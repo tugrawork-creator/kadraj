@@ -1,0 +1,386 @@
+import Foundation
+import CoreGraphics
+import CoreImage
+import SwiftUI
+import AppKit
+
+// MARK: - Basic value types
+
+/// sRGB color that survives JSON round-trips.
+struct RGBAColor: Codable, Hashable {
+    var r: Double
+    var g: Double
+    var b: Double
+    var a: Double = 1
+
+    init(r: Double, g: Double, b: Double, a: Double = 1) {
+        self.r = r; self.g = g; self.b = b; self.a = a
+    }
+
+    init(hex: UInt32, alpha: Double = 1) {
+        r = Double((hex >> 16) & 0xFF) / 255
+        g = Double((hex >> 8) & 0xFF) / 255
+        b = Double(hex & 0xFF) / 255
+        a = alpha
+    }
+
+    init(_ color: Color) {
+        let ns = NSColor(color).usingColorSpace(.sRGB) ?? .white
+        r = Double(ns.redComponent); g = Double(ns.greenComponent)
+        b = Double(ns.blueComponent); a = Double(ns.alphaComponent)
+    }
+
+    static let white = RGBAColor(r: 1, g: 1, b: 1)
+    static let black = RGBAColor(r: 0, g: 0, b: 0)
+
+    var cgColor: CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: a) }
+    var ciColor: CIColor { CIColor(red: r, green: g, blue: b, alpha: a, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)! }
+    var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
+}
+
+// MARK: - Timeline segments
+
+/// A kept piece of the source recording. All times are SOURCE seconds
+/// (0 = the moment recording started, shared by screen, camera and events).
+struct ClipSegment: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var sourceStart: Double
+    var sourceEnd: Double
+    /// Playback speed: 0.25 ... 4. Output duration = sourceDuration / speed.
+    var speed: Double = 1
+
+    var sourceDuration: Double { max(0, sourceEnd - sourceStart) }
+    var outputDuration: Double { sourceDuration / max(speed, 0.01) }
+}
+
+enum ZoomFocus: Codable, Hashable {
+    /// Camera follows the (smoothed) cursor.
+    case followCursor
+    /// Fixed point, normalized screen coordinates (0...1, origin TOP-LEFT).
+    case manual(x: Double, y: Double)
+}
+
+/// Zoom region. Times are SOURCE seconds, so cuts/speed changes don't move zooms.
+struct ZoomSegment: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    /// 1 = no zoom, 2 = 2x ...  (allowed range 1.1 ... 5)
+    var scale: Double = 2
+    var focus: ZoomFocus = .followCursor
+    /// Created by auto-zoom (regenerating auto zooms replaces only these).
+    var isAuto: Bool = false
+}
+
+// MARK: - Style settings
+
+enum AspectRatio: String, Codable, CaseIterable, Identifiable {
+    case auto, landscape16x9, portrait9x16, square, standard4x3, portrait4x5
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .auto: return "Otomatik"
+        case .landscape16x9: return "16:9"
+        case .portrait9x16: return "9:16"
+        case .square: return "1:1"
+        case .standard4x3: return "4:3"
+        case .portrait4x5: return "4:5"
+        }
+    }
+    /// width / height. nil = use the screen recording's own aspect ratio.
+    var ratio: Double? {
+        switch self {
+        case .auto: return nil
+        case .landscape16x9: return 16.0 / 9.0
+        case .portrait9x16: return 9.0 / 16.0
+        case .square: return 1
+        case .standard4x3: return 4.0 / 3.0
+        case .portrait4x5: return 4.0 / 5.0
+        }
+    }
+}
+
+enum BackgroundKind: String, Codable, CaseIterable, Identifiable {
+    case gradient, solid, image, none
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .gradient: return "Gradyan"
+        case .solid: return "Düz Renk"
+        case .image: return "Görsel"
+        case .none: return "Yok"
+        }
+    }
+}
+
+struct BackgroundStyle: Codable, Hashable {
+    var kind: BackgroundKind = .gradient
+    /// Index into BackgroundLibrary.gradients
+    var gradientIndex: Int = 0
+    var solid: RGBAColor = RGBAColor(hex: 0x1E1E2E)
+    /// Absolute path of a user-chosen image (kind == .image)
+    var imagePath: String? = nil
+    /// Blur radius applied to the background image, in reference pixels (0...60)
+    var imageBlur: Double = 0
+}
+
+/// "Reference pixels" (ref px) = pixels on a canvas whose SHORT side is 1080.
+/// Renderers multiply ref px by (canvasShortSide / 1080).
+struct StyleSettings: Codable, Hashable {
+    var background = BackgroundStyle()
+    var aspect: AspectRatio = .auto
+    /// Padding around the screen, fraction of the canvas short side (0 ... 0.3)
+    var padding: Double = 0.08
+    /// Corner radius of the screen frame, ref px (0 ... 60)
+    var cornerRadius: Double = 16
+    /// Drop shadow under the screen frame
+    var shadowOpacity: Double = 0.5   // 0...1
+    var shadowRadius: Double = 40     // ref px, 0...100
+}
+
+enum CameraShape: String, Codable, CaseIterable, Identifiable {
+    case circle, roundedRect, square
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .circle: return "Daire"
+        case .roundedRect: return "Yuvarlak Köşe"
+        case .square: return "Kare"
+        }
+    }
+}
+
+enum ScreenCorner: String, Codable, CaseIterable, Identifiable {
+    case topLeft, topRight, bottomLeft, bottomRight
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .topLeft: return "Sol Üst"
+        case .topRight: return "Sağ Üst"
+        case .bottomLeft: return "Sol Alt"
+        case .bottomRight: return "Sağ Alt"
+        }
+    }
+}
+
+struct CameraStyle: Codable, Hashable {
+    var visible: Bool = true
+    var shape: CameraShape = .circle
+    /// Bubble size, fraction of the canvas short side (0.1 ... 0.6). Bubble is square (shape decides the mask).
+    var size: Double = 0.24
+    var corner: ScreenCorner = .bottomRight
+    /// Distance from canvas edges, fraction of the canvas short side (0 ... 0.15)
+    var margin: Double = 0.04
+    /// Mirror horizontally (selfie view)
+    var mirror: Bool = true
+    /// Border width in ref px (0 ... 20)
+    var borderWidth: Double = 0
+    var borderColor: RGBAColor = .white
+    var shadow: Bool = true
+    /// Corner roundness for .roundedRect, fraction of bubble size (0 ... 0.5)
+    var roundness: Double = 0.22
+}
+
+struct CursorStyle: Codable, Hashable {
+    var visible: Bool = true
+    /// Multiplier on the base cursor size (0.5 ... 4)
+    var size: Double = 1.6
+    /// 0 = raw movement, 1 = very smooth/slow
+    var smoothing: Double = 0.6
+    var showClicks: Bool = true
+    var clickColor: RGBAColor = RGBAColor(r: 0.25, g: 0.55, b: 1, a: 0.55)
+    var hideWhenIdle: Bool = false
+    /// Seconds without movement before hiding (when hideWhenIdle)
+    var idleDelay: Double = 2
+}
+
+struct ZoomSettings: Codable, Hashable {
+    /// Duration of zoom-in / zoom-out animation, seconds (0.2 ... 2)
+    var transitionDuration: Double = 0.8
+    /// Scale used for new zooms (manual and auto)
+    var defaultScale: Double = 2
+}
+
+struct AudioSettings: Codable, Hashable {
+    var systemVolume: Double = 1   // 0 ... 2
+    var micVolume: Double = 1      // 0 ... 2
+    var systemMuted: Bool = false
+    var micMuted: Bool = false
+}
+
+enum ExportFormat: String, Codable, CaseIterable, Identifiable {
+    case mp4H264, mp4HEVC, gif
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .mp4H264: return "MP4 (H.264)"
+        case .mp4HEVC: return "MP4 (HEVC)"
+        case .gif: return "GIF"
+        }
+    }
+    var fileExtension: String { self == .gif ? "gif" : "mp4" }
+}
+
+enum ExportQuality: String, Codable, CaseIterable, Identifiable {
+    case hd720, fhd1080, qhd1440, uhd2160
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .hd720: return "720p"
+        case .fhd1080: return "1080p"
+        case .qhd1440: return "1440p"
+        case .uhd2160: return "4K"
+        }
+    }
+    /// Length of the canvas' LONG side in pixels.
+    var longSide: Double {
+        switch self {
+        case .hd720: return 1280
+        case .fhd1080: return 1920
+        case .qhd1440: return 2560
+        case .uhd2160: return 3840
+        }
+    }
+}
+
+struct ExportSettings: Codable, Hashable {
+    var format: ExportFormat = .mp4H264
+    var quality: ExportQuality = .fhd1080
+    var fps: Int = 60          // 30 or 60 (GIF always uses 15)
+}
+
+// MARK: - Sources
+
+struct ScreenSource: Codable, Hashable {
+    var file: String = "screen.mov"
+    var pixelWidth: Int
+    var pixelHeight: Int
+    /// Backing scale factor of the captured display (2 on Retina)
+    var scale: Double
+    /// "display" or "window"
+    var kind: String
+    var title: String
+    var hasSystemAudio: Bool
+
+    var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
+}
+
+struct CameraSource: Codable, Hashable {
+    var file: String = "camera.mov"
+    var hasVideo: Bool
+    var hasAudio: Bool          // microphone audio lives in this file
+    var pixelWidth: Int
+    var pixelHeight: Int
+
+    var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
+}
+
+// MARK: - Project
+
+struct Project: Codable, Identifiable, Hashable {
+    var id: UUID
+    var name: String
+    var createdAt: Date
+    /// Length of the source recording, seconds.
+    var duration: Double
+    var screen: ScreenSource
+    var camera: CameraSource?
+    var clips: [ClipSegment]
+    var zooms: [ZoomSegment]
+    var style = StyleSettings()
+    var cameraStyle = CameraStyle()
+    var cursorStyle = CursorStyle()
+    var zoomSettings = ZoomSettings()
+    var audio = AudioSettings()
+    var export = ExportSettings()
+
+    static let fileName = "project.json"
+    static let eventsFileName = "events.json"
+    static let thumbnailFileName = "thumbnail.jpg"
+
+    init(id: UUID = UUID(), name: String, createdAt: Date = Date(), duration: Double,
+         screen: ScreenSource, camera: CameraSource?) {
+        self.id = id
+        self.name = name
+        self.createdAt = createdAt
+        self.duration = duration
+        self.screen = screen
+        self.camera = camera
+        self.clips = [ClipSegment(sourceStart: 0, sourceEnd: duration)]
+        self.zooms = []
+    }
+
+    var hasCameraVideo: Bool { camera?.hasVideo == true }
+    var hasMicAudio: Bool { camera?.hasAudio == true }
+    var outputDuration: Double { clips.reduce(0) { $0 + $1.outputDuration } }
+    var timeMap: TimeMap { TimeMap(clips: clips) }
+}
+
+// MARK: - Time mapping (output/composition time <-> source time)
+
+/// OUTPUT time = time in the edited video (after cuts and speed changes).
+/// SOURCE time = time in the original recording.
+struct TimeMap: Hashable {
+    struct Entry: Hashable {
+        var clip: ClipSegment
+        var outputStart: Double
+        var outputEnd: Double { outputStart + clip.outputDuration }
+    }
+
+    let entries: [Entry]
+    let outputDuration: Double
+
+    init(clips: [ClipSegment]) {
+        var t = 0.0
+        var list: [Entry] = []
+        for c in clips where c.sourceDuration > 0 {
+            list.append(Entry(clip: c, outputStart: t))
+            t += c.outputDuration
+        }
+        entries = list
+        outputDuration = t
+    }
+
+    /// Index of the entry containing output time t (clamped to the ends).
+    func entryIndex(atOutput t: Double) -> Int? {
+        guard !entries.isEmpty else { return nil }
+        if t <= 0 { return 0 }
+        for (i, e) in entries.enumerated() where t < e.outputEnd { return i }
+        return entries.count - 1
+    }
+
+    /// Source time shown at output time t (clamped).
+    func sourceTime(atOutput t: Double) -> Double {
+        guard let i = entryIndex(atOutput: t) else { return 0 }
+        let e = entries[i]
+        let local = min(max(t - e.outputStart, 0), e.clip.outputDuration)
+        return e.clip.sourceStart + local * e.clip.speed
+    }
+
+    /// Output time at which source time s is shown; nil if s was cut out.
+    func outputTime(atSource s: Double) -> Double? {
+        for e in entries where s >= e.clip.sourceStart && s <= e.clip.sourceEnd {
+            return e.outputStart + (s - e.clip.sourceStart) / e.clip.speed
+        }
+        return nil
+    }
+
+    /// Output time for source time s, snapping cut-out times to the nearest kept boundary.
+    func nearestOutputTime(atSource s: Double) -> Double {
+        if let o = outputTime(atSource: s) { return o }
+        var best = 0.0
+        var bestDist = Double.infinity
+        for e in entries {
+            let d1 = abs(s - e.clip.sourceStart)
+            if d1 < bestDist { bestDist = d1; best = e.outputStart }
+            let d2 = abs(s - e.clip.sourceEnd)
+            if d2 < bestDist { bestDist = d2; best = e.outputEnd }
+        }
+        return best
+    }
+
+    func speed(atOutput t: Double) -> Double {
+        guard let i = entryIndex(atOutput: t) else { return 1 }
+        return entries[i].clip.speed
+    }
+}
