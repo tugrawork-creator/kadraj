@@ -26,12 +26,25 @@ dependencies, and uses the macOS 26 Liquid Glass design language. The interface 
 
 ![The built-in background presets](docs/backgrounds.png)
 
+## Download
+
+Get `Kadraj-<version>-macos-arm64.zip` from the
+[latest release](https://github.com/tugrawork-creator/kadraj/releases/latest) (Apple Silicon,
+macOS 26+), unzip it and move `Kadraj.app` to Applications.
+
+The app is not notarized by Apple, so macOS blocks the first launch. Either open
+System Settings › Privacy & Security and click **Open Anyway**, or run
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Kadraj.app
+```
+
 ## Requirements
 
 - macOS 26 or later
-- Swift 6 toolchain — Xcode or just the Command Line Tools (`xcode-select --install`)
+- To build from source: Swift 6 toolchain — Xcode or just the Command Line Tools (`xcode-select --install`)
 
-## Build and run
+## Build from source
 
 ```bash
 git clone https://github.com/tugrawork-creator/kadraj.git && cd kadraj
@@ -71,8 +84,8 @@ $BIN --export /tmp/sample out.mp4 mp4 1080 60
 
 ## Status
 
-A personal project, shared as is. There are no prebuilt downloads and no automated tests yet;
-issues and pull requests are welcome.
+A personal project, shared as is. There are no automated tests yet; issues and pull requests
+are welcome.
 
 ## License
 

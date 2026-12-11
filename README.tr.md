@@ -26,12 +26,25 @@ yok ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Arayüz Türkçe.
 
 ![Hazır arka planlar](docs/backgrounds.png)
 
+## İndirme
+
+[Son sürümden](https://github.com/tugrawork-creator/kadraj/releases/latest)
+`Kadraj-<sürüm>-macos-arm64.zip` dosyasını indir (Apple Silicon, macOS 26+), zip'i aç ve
+`Kadraj.app`'i Uygulamalar klasörüne taşı.
+
+Uygulama Apple tarafından onaylanmış (notarized) değil, bu yüzden macOS ilk açılışı engeller.
+Sistem Ayarları › Gizlilik ve Güvenlik'te **Yine de Aç**'a tıkla ya da şunu çalıştır:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Kadraj.app
+```
+
 ## Gereksinimler
 
 - macOS 26 veya üstü
-- Swift 6 araç zinciri — Xcode ya da yalnızca Command Line Tools (`xcode-select --install`)
+- Kaynaktan derlemek için: Swift 6 araç zinciri — Xcode ya da yalnızca Command Line Tools (`xcode-select --install`)
 
-## Derleme ve çalıştırma
+## Kaynaktan derleme
 
 ```bash
 git clone https://github.com/tugrawork-creator/kadraj.git && cd kadraj
@@ -71,8 +84,8 @@ $BIN --export /tmp/sample out.mp4 mp4 1080 60
 
 ## Durum
 
-Kişisel bir proje, olduğu gibi paylaşılıyor. Hazır indirme paketi ve otomatik test henüz yok;
-issue ve pull request'ler memnuniyetle karşılanır.
+Kişisel bir proje, olduğu gibi paylaşılıyor. Otomatik test henüz yok; issue ve pull request'ler
+memnuniyetle karşılanır.
 
 ## Lisans
 
