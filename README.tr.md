@@ -22,7 +22,8 @@ yok ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Arayüz Türkçe.
   yuvarlak köşe, gölge, farklı en-boy oranları
 - **Kamera balonu**: ekran yakınlaşırken yerinde kalır
 - **Dışa aktarma**: 4K'ya kadar, 30 ya da 60 fps H.264 / HEVC MP4 veya GIF
-- Kaydı durdurmak için genel kısayol ⌥⌘R; kayıtlar `~/Movies/Kadraj` altında durur
+- Genel kısayol ⌥⌘R kaydı her yerden durdurur, yenisini aynı ayarlarla başlatır; kayıtlar
+  `~/Movies/Kadraj` altında durur
 
 ![Hazır arka planlar](docs/backgrounds.png)
 
@@ -32,12 +33,32 @@ yok ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Arayüz Türkçe.
 `Kadraj-<sürüm>-macos-arm64.zip` dosyasını indir (Apple Silicon, macOS 26+), zip'i aç ve
 `Kadraj.app`'i Uygulamalar klasörüne taşı.
 
-Uygulama Apple tarafından onaylanmış (notarized) değil, bu yüzden macOS ilk açılışı engeller.
-Sistem Ayarları › Gizlilik ve Güvenlik'te **Yine de Aç**'a tıkla ya da şunu çalıştır:
+Uygulama Apple tarafından onaylanmış (notarized) değil, bu yüzden macOS ilk açılışı engeller:
+
+1. Kadraj'ı bir kez aç. Çıkan uyarıda **Bitti**'ye bas (Çöp Sepeti'ne taşıma).
+2. Sistem Ayarları › Gizlilik ve Güvenlik'i aç, en alta in, **Yine de Aç**'a tıkla. Çıkan ikinci
+   uyarıda da **Yine de Aç**'ı seç ve Mac parolanı gir. Ayarlardaki düğme ancak ilk denemeden sonra
+   görünür.
+
+Ya da şunu çalıştır:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Kadraj.app
 ```
+
+### Güncelleme
+
+Önce Kadraj'dan çık (menü çubuğundaki simge › **Kadraj'dan Çık**), sonra yeni Kadraj'ı eskisinin
+üzerine taşı; kayıtların yerinde kalır. macOS her yeni sürümün ilk açılışını yeniden engeller:
+yukarıdaki iki adımı yinele. Yeni sürüm çıktığında uygulama haber verir. Ekran kaydı izni açık
+göründüğü hâlde çalışmıyorsa Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Sesi Kaydı
+listesinden Kadraj'ı eksi (−) düğmesiyle silip yeniden ekle.
+
+### Gizlilik
+
+Kayıtların yalnızca kendi Mac'inde, `~/Movies/Kadraj` klasöründe durur; Kadraj hiçbir veri toplamaz.
+Tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır; Kadraj
+menüsündeki **Güncellemeleri Otomatik Denetle** ile kapatabilirsin.
 
 ## Gereksinimler
 
@@ -56,9 +77,9 @@ open build/Kadraj.app
 
 ### İzinler
 
-İlk kayıtta macOS **Ekran ve Sistem Sesi Kaydı** iznini, kullanıyorsan **Kamera** ve
-**Mikrofon** izinlerini ister. Sistem Ayarları › Gizlilik ve Güvenlik'ten izin ver, sonra
-Kadraj'ı yeniden başlat.
+macOS ilk kayıttan önce **Ekran ve Sistem Sesi Kaydı** iznini, kamera ve mikrofon seçtiysen
+**Kamera** ve **Mikrofon** izinlerini de ister. Sistem Ayarları › Gizlilik ve Güvenlik'ten izin ver,
+sonra Kadraj'ı yeniden başlat.
 
 Uygulama ad-hoc imzalı olduğu için macOS her derlemeyi yeni bir uygulama sayar: Ekran Kaydı
 anahtarı açık görünmeye devam eder ama izin artık geçerli değildir. Yeniden derledikten sonra
@@ -67,8 +88,11 @@ anahtarı açık görünmeye devam eder ama izin artık geçerli değildir. Yeni
 tccutil reset ScreenCapture app.kadraj.studio
 ```
 
-komutunu çalıştırıp izni yeniden ver. Kendi sabit sertifikanla imzalarsan (`build.sh` içindeki
-`codesign --sign -` satırını değiştir) bu sorun yaşanmaz.
+komutunu çalıştırıp izni yeniden ver. Kendi sabit sertifikanla imzalarsan bu sorun yaşanmaz:
+
+```bash
+KADRAJ_SIGN_IDENTITY="sertifikanın adı" ./build.sh
+```
 
 ## Geliştirme
 

@@ -22,7 +22,8 @@ dependencies, and uses the macOS 26 Liquid Glass design language. The interface 
   rounded corners, shadow, several aspect ratios
 - **Camera bubble** that stays put while the screen zooms
 - **Export** H.264 / HEVC MP4 up to 4K at 30 or 60 fps, or GIF
-- Global shortcut ⌥⌘R to stop a recording; recordings live in `~/Movies/Kadraj`
+- Global shortcut ⌥⌘R stops a recording and starts the next one with the same settings; recordings
+  live in `~/Movies/Kadraj`
 
 ![The built-in background presets](docs/backgrounds.png)
 
@@ -32,12 +33,32 @@ Get `Kadraj-<version>-macos-arm64.zip` from the
 [latest release](https://github.com/tugrawork-creator/kadraj/releases/latest) (Apple Silicon,
 macOS 26+), unzip it and move `Kadraj.app` to Applications.
 
-The app is not notarized by Apple, so macOS blocks the first launch. Either open
-System Settings › Privacy & Security and click **Open Anyway**, or run
+The app is not notarized by Apple, so macOS blocks the first launch:
+
+1. Open Kadraj once. In the warning, click **Done** (not Move to Trash).
+2. Open System Settings › Privacy & Security, scroll to the bottom and click **Open Anyway**. Click
+   **Open Anyway** in the second warning too and enter your Mac password. The button in System
+   Settings only appears after the first attempt.
+
+Or run
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Kadraj.app
 ```
+
+### Updating
+
+Quit Kadraj (menu bar icon › **Kadraj'dan Çık**), then move the new one over the old one; your
+recordings stay where they are. macOS blocks the first launch of every new version: repeat the two
+steps above. The app tells you when a new version is out. If screen recording is switched on but
+does not work, remove Kadraj from System Settings › Privacy & Security › Screen & System Audio
+Recording with the minus (−) button and add it again.
+
+### Privacy
+
+Recordings stay on your Mac, in `~/Movies/Kadraj`; Kadraj collects nothing. Its only network request
+asks GitHub, at most once a day, whether there is a new version. You can switch that off in the Kadraj
+menu (**Güncellemeleri Otomatik Denetle**).
 
 ## Requirements
 
@@ -56,8 +77,8 @@ open build/Kadraj.app
 
 ### Permissions
 
-On first recording macOS asks for **Screen & System Audio Recording**, and for **Camera** and
-**Microphone** if you use them. Grant them in System Settings › Privacy & Security, then restart
+Before the first recording macOS asks for **Screen & System Audio Recording**, and for **Camera** and
+**Microphone** if you picked them. Grant them in System Settings › Privacy & Security, then restart
 Kadraj.
 
 Because the app is signed ad-hoc, macOS treats every rebuild as a new app: the Screen Recording
@@ -67,8 +88,11 @@ switch still looks on, but the permission no longer applies. After rebuilding, r
 tccutil reset ScreenCapture app.kadraj.studio
 ```
 
-and grant the permission again. Signing with your own stable certificate (change the
-`codesign --sign -` line in `build.sh`) avoids this.
+and grant the permission again. Signing with your own stable certificate avoids this:
+
+```bash
+KADRAJ_SIGN_IDENTITY="name of your certificate" ./build.sh
+```
 
 ## Development
 

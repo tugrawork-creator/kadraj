@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <style>
 :root{
-  --ink:#f5f5f7; --muted:#a1a1a6; --dim:#6e6e73; --tile:#101012; --hair:rgba(255,255,255,.1);
+  --ink:#f5f5f7; --muted:#a1a1a6; --dim:#86868b; --tile:#101012; --hair:rgba(255,255,255,.1);
   --rec:#ff453a; --blue:#2997ff; --ease:cubic-bezier(.2,.7,.2,1);
 }
 *{box-sizing:border-box}
@@ -79,6 +79,9 @@ h1 .g{background:linear-gradient(92deg,#7aa2ff 0%,#c58bff 45%,#ff8ab3 100%);-web
 .lead{font-size:clamp(19px,2.2vw,24px);line-height:1.35;color:var(--muted);max-width:27em;margin:0 auto 30px;letter-spacing:-.012em;text-wrap:balance}
 .cta{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
 .meta{margin-top:18px;font-size:13px;color:var(--dim)}
+.meta + .meta{margin-top:6px}
+.meta a{color:var(--muted);text-decoration:underline;text-decoration-color:rgba(255,255,255,.25);text-underline-offset:3px}
+.meta a:hover{color:var(--ink)}
 
 /* ---------- Stage (video) ---------- */
 .stagewrap{margin-top:64px}
@@ -129,6 +132,7 @@ h2 em{font-style:normal;color:var(--dim)}
 .step::before{content:"0" counter(s);font-size:15px;color:var(--dim);font-weight:600;font-variant-numeric:tabular-nums}
 .step h3{font-size:24px;letter-spacing:-.022em;margin:12px 0 8px;font-weight:600}
 .step p{margin:0;color:var(--muted);font-size:16px}
+.step b{color:var(--ink);font-weight:600}
 .fine{margin-top:36px;color:var(--dim);font-size:14px;max-width:60em}
 code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:.9em;color:#d2d2d7;background:rgba(255,255,255,.08);padding:2px 7px;border-radius:7px;word-break:break-word}
 
@@ -154,11 +158,15 @@ footer a:hover{color:var(--ink)}
   nav a.link{display:none}.hero{padding-top:116px}section{padding-top:104px}
   .tile{min-height:260px}
 }
+@media (max-width:430px){
+  .tile{min-height:300px}.trio{gap:8px}.trio b{width:56px;height:56px;border-radius:18px}
+}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}.reveal{opacity:1;transform:none;transition:none}
   .eyebrow i{animation:none}.btn:hover,.stage .pp:hover{transform:none}
 }
 </style>
+<noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 </head>
 <body>
 
@@ -179,7 +187,8 @@ footer a:hover{color:var(--ink)}
     <a class="btn primary" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
     <a class="btn ghost" href="https://github.com/tugrawork-creator/kadraj">Kaynak kodu ›</a>
   </div>
-  <p class="meta">Ücretsiz ve açık kaynak · Apple Silicon · macOS 26 ve üstü · 2,9 MB</p>
+  <p class="meta">Ücretsiz ve açık kaynak · Apple Silicon · macOS 26 ve üstü · 2,6 MB</p>
+  <p class="meta"><a href="#kurulum">macOS ilk açılışta uyarı verir, böyle açılır</a></p>
 
   <div class="stagewrap">
     <div class="stage" id="stage">
@@ -207,7 +216,7 @@ footer a:hover{color:var(--ink)}
       <p>Tüm ekranı ya da tek pencereyi sistem sesiyle birlikte kaydet. Kamera balonu yakınlaşırken bile yerinde kalır.</p>
     </div>
     <div class="tile t2 reveal">
-      <div class="art"><span class="big c1">1,5×</span></div>
+      <div class="art"><span class="big c1">2×</span></div>
       <h3>Otomatik zoom</h3>
       <p>Tıkladığın yere kendiliğinden yakınlaşır. İstersen elle ekle, taşı, sil.</p>
     </div>
@@ -229,25 +238,26 @@ footer a:hover{color:var(--ink)}
     <div class="tile t2 reveal">
       <div class="art"><span class="big c2">4K</span></div>
       <h3>MP4 ve GIF</h3>
-      <p>H.264 ya da HEVC, 60 fps'ye kadar. Ya da doğrudan GIF.</p>
+      <p>H.264 ya da HEVC; 4K'ya ve 60 fps'ye kadar. Ya da doğrudan GIF.</p>
     </div>
     <div class="tile t2 reveal" style="background:linear-gradient(160deg,#3b2f8f,#7a3fb0 55%,#c0527a)">
       <div class="art"><div class="keys"><kbd class="lg">⌥</kbd><kbd class="lg">⌘</kbd><kbd class="lg">R</kbd></div></div>
       <h3>Tek kısayol</h3>
-      <p style="color:rgba(255,255,255,.78)">Kaydı her yerden durdur. Editör kendiliğinden açılır.</p>
+      <p style="color:rgba(255,255,255,.78)">Kaydı her yerden durdur, yenisini aynı ayarlarla başlat. Editör kendiliğinden açılır.</p>
     </div>
   </div>
 </section>
 
 <section id="kurulum" class="wrap">
   <p class="kicker reveal">Kurulum</p>
-  <h2 class="reveal">Bir dakikada hazır.</h2>
+  <h2 class="reveal">Üç adımda hazır.</h2>
   <div class="steps">
     <div class="step reveal"><h3>İndir ve taşı</h3><p>Zip'i aç, <code>Kadraj.app</code> dosyasını Uygulamalar klasörüne sürükle.</p></div>
-    <div class="step reveal"><h3>İlk açılışa izin ver</h3><p>Sistem Ayarları › Gizlilik ve Güvenlik'te “Yine de Aç”a tıkla.</p></div>
+    <div class="step reveal"><h3>İlk açılışa izin ver</h3><p>Kadraj'ı bir kez aç, uyarıda <b>Bitti</b>'ye bas. Sonra Sistem Ayarları › Gizlilik ve Güvenlik'te en alta in, <b>Yine de Aç</b>'a tıkla. Çıkan ikinci uyarıda da <b>Yine de Aç</b>'ı seç ve Mac parolanı gir.</p></div>
     <div class="step reveal"><h3>Kayıt iznini aç</h3><p>Ekran ve Sistem Sesi Kaydı iznini ver, Kadraj'ı yeniden başlat.</p></div>
   </div>
-  <p class="fine reveal">Kadraj Apple tarafından onaylanmış (notarized) değil, bu yüzden macOS ilk açılışı engeller. Terminal'i tercih edersen: <code>xattr -dr com.apple.quarantine /Applications/Kadraj.app</code>. Apple Silicon ve macOS 26 gerekir; arayüz Türkçedir.</p>
+  <p class="fine reveal">Kadraj Apple tarafından onaylanmış (notarized) değil, bu yüzden macOS ilk açılışı engeller; “Yine de Aç” düğmesi o denemeden sonra çıkar. Terminal'i tercih edersen: <code>xattr -dr com.apple.quarantine /Applications/Kadraj.app</code></p>
+  <p class="fine reveal" style="margin-top:14px">Güncellerken önce Kadraj'dan çık (menü çubuğundaki simge › Kadraj'dan Çık), sonra yeni Kadraj'ı eskisinin üzerine taşı. macOS her yeni sürümün ilk açılışını yeniden engeller; 2. adımı yinele. Kayıt izni açık göründüğü hâlde çalışmazsa, izin listesinden Kadraj'ı eksi (−) düğmesiyle silip yeniden ekle.</p>
 </section>
 
 <section id="acik-kaynak" class="wrap">
@@ -260,6 +270,7 @@ footer a:hover{color:var(--ink)}
         <li>Swift, SwiftUI, ScreenCaptureKit, AVFoundation</li>
         <li>Üçüncü taraf bağımlılığı yok</li>
         <li>Kayıtların yalnızca kendi Mac'inde, <code>~/Movies/Kadraj</code> klasöründe</li>
+        <li>Veri toplamaz. Günde bir kez GitHub'da yeni sürüm var mı diye bakar; menüden kapatabilirsin</li>
       </ul>
       <div class="cta" style="justify-content:flex-start;margin-top:22px"><a class="btn primary small" href="https://github.com/tugrawork-creator/kadraj">GitHub'da aç</a><a class="btn ghost small" href="https://github.com/tugrawork-creator/kadraj/issues">Sorun bildir ›</a></div>
     </div>
@@ -283,7 +294,7 @@ footer a:hover{color:var(--ink)}
 </section>
 
 <footer class="wrap">
-  <span>Kadraj 1.0.0 · MIT lisansı</span>
+  <span>Kadraj 1.0.1 · MIT lisansı</span>
   <span><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a> &nbsp;·&nbsp; <a href="https://github.com/tugrawork-creator/kadraj/releases">Sürümler</a></span>
 </footer>
 </main>
