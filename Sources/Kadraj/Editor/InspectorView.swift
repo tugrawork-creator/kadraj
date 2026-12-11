@@ -1,13 +1,1657 @@
 import SwiftUI
+import AppKit
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Right-hand settings panel. Sections/tabs: Arka Plan (background + padding/radius/shadow + aspect),
 /// Kamera (camera bubble), İmleç (cursor), Zoom (selected zoom or zoom defaults), Klip (selected clip speed),
 /// Ses (audio volumes). All edits go through viewModel.update(...).
+///
+/// Every control reads `viewModel.project` and writes through `viewModel.update("<Türkçe eylem adı>")`;
+/// a slider keeps the same action name for the whole drag so the editor can coalesce it into one undo step.
+/// Selecting a zoom / clip in the timeline switches to the matching tab.
 /// OWNER: inspector-export agent.
 struct InspectorView: View {
     @Bindable var viewModel: EditorViewModel
+    @State private var tab: InsTab = .background
+    @Namespace private var tabNamespace
+
+    init(viewModel: EditorViewModel) {
+        _viewModel = Bindable(wrappedValue: viewModel)
+    }
 
     var body: some View {
-        Text("TODO")
+        VStack(spacing: 0) {
+            InsTabBar(selection: $tab, namespace: tabNamespace)
+            Divider()
+            ScrollView(.vertical) {
+                tabContent
+                    .padding(.horizontal, 12)
+                    .padding(.top, 14)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .scrollIndicators(.automatic)
+            .id(tab)
+        }
+        .frame(minWidth: 260, idealWidth: 320, maxWidth: 340, maxHeight: .infinity)
+        .onChange(of: viewModel.selection) { _, newSelection in
+            switch newSelection {
+            case .zoom?:
+                tab = .zoom
+            case .clip?:
+                tab = .clip
+            case nil:
+                break
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch tab {
+        case .background:
+            InsBackgroundTab(viewModel: viewModel)
+        case .camera:
+            InsCameraTab(viewModel: viewModel)
+        case .cursor:
+            InsCursorTab(viewModel: viewModel)
+        case .zoom:
+            InsZoomTab(viewModel: viewModel)
+        case .clip:
+            InsClipTab(viewModel: viewModel)
+        case .audio:
+            InsAudioTab(viewModel: viewModel)
+        }
+    }
+}
+
+// MARK: - Tabs
+
+private enum InsTab: String, CaseIterable, Identifiable {
+    case background, camera, cursor, zoom, clip, audio
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .background: return "Arka Plan"
+        case .camera: return "Kamera"
+        case .cursor: return "İmleç"
+        case .zoom: return "Zoom"
+        case .clip: return "Klip"
+        case .audio: return "Ses"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .background: return "photo.on.rectangle.angled"
+        case .camera: return "web.camera"
+        case .cursor: return "cursorarrow.rays"
+        case .zoom: return "plus.magnifyingglass"
+        case .clip: return "film"
+        case .audio: return "speaker.wave.2"
+        }
+    }
+}
+
+private struct InsTabBar: View {
+    @Binding var selection: InsTab
+    let namespace: Namespace.ID
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(InsTab.allCases) { tab in
+                InsTabButton(tab: tab, isSelected: tab == selection, namespace: namespace) {
+                    withAnimation(.snappy(duration: 0.22)) { selection = tab }
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+    }
+}
+
+private struct InsTabButton: View {
+    let tab: InsTab
+    let isSelected: Bool
+    let namespace: Namespace.ID
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                    .frame(height: 18)
+                Text(tab.title)
+                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 3)
+            .foregroundStyle(isSelected ? Color.accentColor : (isHovering ? Color.primary : Color.secondary))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.15))
+                        .matchedGeometryEffect(id: "inspector-tab-highlight", in: namespace)
+                } else if isHovering {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(tab.title)
+        .accessibilityLabel(Text(tab.title))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+// MARK: - Arka Plan
+
+private struct InsBackgroundTab: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let background = viewModel.project.style.background
+        VStack(alignment: .leading, spacing: 18) {
+            InsSection("Arka Plan", systemImage: "photo.on.rectangle.angled") {
+                InsSegmentedPicker("Arka plan türü",
+                                   selection: insBinding(viewModel, \.style.background.kind, "Arka plan türü"),
+                                   options: BackgroundKind.allCases.map { (value: $0, label: $0.title) })
+
+                switch background.kind {
+                case .gradient:
+                    InsGradientGrid(viewModel: viewModel)
+                case .solid:
+                    InsSolidColorEditor(viewModel: viewModel)
+                case .image:
+                    InsImageBackgroundEditor(viewModel: viewModel)
+                case .none:
+                    InsNote(systemImage: "info.circle",
+                            text: "Arka plan kapalı. Ekranın çevresindeki boşluklar siyah olarak işlenir.")
+                }
+            }
+
+            InsSection("Yerleşim", systemImage: "rectangle.inset.filled") {
+                VStack(alignment: .leading, spacing: 6) {
+                    InsCaption("En boy oranı")
+                    InsAspectGrid(viewModel: viewModel)
+                }
+                InsSliderRow("Kenar boşluğu",
+                             value: insBinding(viewModel, \.style.padding, "Kenar boşluğu"),
+                             range: 0...0.3, step: 0.005, format: InsFormat.percent)
+                InsSliderRow("Köşe yuvarlaklığı",
+                             value: insBinding(viewModel, \.style.cornerRadius, "Köşe yuvarlaklığı"),
+                             range: 0...60, step: 1, format: InsFormat.pixels)
+            }
+
+            InsSection("Gölge", systemImage: "square.filled.on.square") {
+                InsSliderRow("Gölge opaklığı",
+                             value: insBinding(viewModel, \.style.shadowOpacity, "Gölge opaklığı"),
+                             range: 0...1, step: 0.01, format: InsFormat.percent)
+                InsSliderRow("Gölge yumuşaklığı",
+                             value: insBinding(viewModel, \.style.shadowRadius, "Gölge yumuşaklığı"),
+                             range: 0...100, step: 1, format: InsFormat.integer)
+            }
+        }
+    }
+}
+
+private struct InsGradientGrid: View {
+    let viewModel: EditorViewModel
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
+
+    var body: some View {
+        let presets = BackgroundLibrary.gradients
+        let selectedIndex = viewModel.project.style.background.gradientIndex
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(Array(presets.enumerated()), id: \.offset) { index, preset in
+                    InsGradientSwatch(preset: preset, isSelected: index == selectedIndex) {
+                        guard index != selectedIndex || viewModel.project.style.background.kind != .gradient else { return }
+                        viewModel.update("Arka plan gradyanı") { project in
+                            project.style.background.gradientIndex = index
+                            project.style.background.kind = .gradient
+                        }
+                    }
+                }
+            }
+            if presets.indices.contains(selectedIndex) {
+                Text(presets[selectedIndex].name)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct InsGradientSwatch: View {
+    let preset: GradientPreset
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(insLinearGradient(for: preset))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                )
+                .aspectRatio(1, contentMode: .fit)
+                .padding(3)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(isSelected ? Color.accentColor : (isHovering ? Color.primary.opacity(0.25) : Color.clear),
+                                      lineWidth: 2)
+                )
+                .overlay {
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.5), radius: 1.5)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(preset.name)
+        .accessibilityLabel(Text(preset.name))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+private struct InsSolidColorEditor: View {
+    let viewModel: EditorViewModel
+
+    private static let palette: [RGBAColor] = [
+        RGBAColor(hex: 0x1E1E2E), RGBAColor(hex: 0x0B1220), RGBAColor(hex: 0x121212), RGBAColor(hex: 0xF4F4F6),
+        RGBAColor(hex: 0x2F6BFF), RGBAColor(hex: 0x7A4DFF), RGBAColor(hex: 0x10A37F), RGBAColor(hex: 0xF29A1F),
+    ]
+
+    var body: some View {
+        let current = viewModel.project.style.background.solid
+        VStack(alignment: .leading, spacing: 10) {
+            InsColorRow("Renk", color: insColorBinding(viewModel, \.style.background.solid, "Arka plan rengi"))
+            HStack(spacing: 6) {
+                ForEach(Array(Self.palette.enumerated()), id: \.offset) { _, swatch in
+                    let isSelected = insColorsClose(swatch, current)
+                    Button {
+                        guard !isSelected else { return }
+                        viewModel.update("Arka plan rengi") { $0.style.background.solid = swatch }
+                    } label: {
+                        Circle()
+                            .fill(swatch.color)
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.2), lineWidth: 0.5))
+                            .frame(width: 20, height: 20)
+                            .padding(2)
+                            .overlay(Circle().strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 2))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Hazır renk")
+                }
+            }
+        }
+    }
+}
+
+private struct InsImageBackgroundEditor: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let background = viewModel.project.style.background
+        let path = background.imagePath
+        let exists = path.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        VStack(alignment: .leading, spacing: 10) {
+            InsImageThumbnail(path: exists ? path : nil)
+
+            HStack(spacing: 8) {
+                Button {
+                    chooseImage()
+                } label: {
+                    Label("Görsel Seç…", systemImage: "photo")
+                }
+                if path != nil {
+                    Button {
+                        viewModel.update("Arka plan görseli") { $0.style.background.imagePath = nil }
+                    } label: {
+                        Label("Kaldır", systemImage: "xmark")
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .controlSize(.small)
+
+            if let path {
+                Text(URL(fileURLWithPath: path).lastPathComponent)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(path)
+                if !exists {
+                    InsNote(systemImage: "exclamationmark.triangle.fill",
+                            text: "Görsel dosyası bulunamadı. Yerine varsayılan gradyan kullanılır.",
+                            tint: .orange)
+                }
+            } else {
+                InsNote(systemImage: "info.circle",
+                        text: "PNG, JPEG veya HEIC bir görsel seçin. Görsel seçilene kadar varsayılan gradyan kullanılır.")
+            }
+
+            InsSliderRow("Bulanıklık",
+                         value: insBinding(viewModel, \.style.background.imageBlur, "Arka plan bulanıklığı"),
+                         range: 0...60, step: 1, format: InsFormat.integer)
+                .disabled(!exists)
+        }
+    }
+
+    private func chooseImage() {
+        let panel = NSOpenPanel()
+        panel.title = "Arka Plan Görseli Seç"
+        panel.prompt = "Seç"
+        panel.message = "Arka plan olarak kullanılacak görseli seçin (PNG, JPEG veya HEIC)."
+        panel.allowedContentTypes = [.png, .jpeg, .heic]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        if let current = viewModel.project.style.background.imagePath {
+            panel.directoryURL = URL(fileURLWithPath: current).deletingLastPathComponent()
+        } else {
+            panel.directoryURL = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+        }
+
+        let viewModel = self.viewModel
+        let completion: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .OK, let url = panel.url else { return }
+            let path = url.path(percentEncoded: false)
+            viewModel.update("Arka plan görseli") { project in
+                project.style.background.imagePath = path
+                project.style.background.kind = .image
+            }
+        }
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            panel.beginSheetModal(for: window, completionHandler: completion)
+        } else {
+            completion(panel.runModal())
+        }
+    }
+}
+
+private struct InsImageThumbnail: View {
+    let path: String?
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.06))
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                VStack(spacing: 4) {
+                    Image(systemName: "photo")
+                        .font(.system(size: 22))
+                    Text("Görsel seçilmedi")
+                        .font(.system(size: 10.5))
+                }
+                .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 110)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
+        )
+        .task(id: path) {
+            image = nil
+            guard let path else { return }
+            let loaded = await InsThumbnailLoader.load(path: path, maxPixelSize: 640)
+            if !Task.isCancelled { image = loaded }
+        }
+    }
+}
+
+private enum InsThumbnailLoader {
+    /// Decodes a downscaled thumbnail off the main thread.
+    static func load(path: String, maxPixelSize: Int) async -> NSImage? {
+        let box = await Task.detached(priority: .userInitiated) { () -> InsImageBox in
+            let url = URL(fileURLWithPath: path)
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return InsImageBox(image: nil) }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            ]
+            return InsImageBox(image: CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary))
+        }.value
+        guard let cgImage = box.image else { return nil }
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+    }
+}
+
+/// CGImage is immutable; safe to hand from the decoding task to the main actor.
+private struct InsImageBox: @unchecked Sendable {
+    let image: CGImage?
+}
+
+private struct InsAspectGrid: View {
+    let viewModel: EditorViewModel
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
+
+    var body: some View {
+        let current = viewModel.project.style.aspect
+        let screen = viewModel.project.screen
+        let screenRatio = Double(max(screen.pixelWidth, 1)) / Double(max(screen.pixelHeight, 1))
+        LazyVGrid(columns: columns, spacing: 6) {
+            ForEach(AspectRatio.allCases) { aspect in
+                Button {
+                    guard aspect != current else { return }
+                    viewModel.update("En boy oranı") { $0.style.aspect = aspect }
+                } label: {
+                    VStack(spacing: 4) {
+                        InsAspectGlyph(ratio: aspect.ratio ?? screenRatio, dashed: aspect == .auto)
+                        Text(aspect.title)
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                .buttonStyle(InsTileButtonStyle(isSelected: aspect == current))
+                .help(aspect == .auto ? "Kaydın kendi en boy oranı" : aspect.title)
+            }
+        }
+    }
+}
+
+private struct InsAspectGlyph: View {
+    let ratio: Double
+    var dashed = false
+
+    var body: some View {
+        let box: CGFloat = 20
+        let r = CGFloat(ratio.isFinite ? min(max(ratio, 0.25), 4) : 1)
+        let width = r >= 1 ? box : box * r
+        let height = r >= 1 ? box / r : box
+        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+            .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: dashed ? [2.5, 2] : []))
+            .frame(width: width, height: height)
+            .frame(width: box, height: box)
+    }
+}
+
+// MARK: - Kamera
+
+private struct InsCameraTab: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let project = viewModel.project
+        let style = project.cameraStyle
+        let hasCamera = project.hasCameraVideo
+        VStack(alignment: .leading, spacing: 18) {
+            if !hasCamera {
+                InsNote(systemImage: "video.slash",
+                        text: "Bu kayıtta kamera görüntüsü yok. Kamera ayarları yalnızca kamerayla yapılmış kayıtlarda kullanılabilir.",
+                        tint: .orange)
+            }
+
+            Group {
+                InsSection("Kamera Balonu", systemImage: "web.camera") {
+                    InsToggleRow("Göster", isOn: insBinding(viewModel, \.cameraStyle.visible, "Kamerayı göster"))
+                    Group {
+                        VStack(alignment: .leading, spacing: 6) {
+                            InsCaption("Şekil")
+                            InsSegmentedPicker("Kamera şekli",
+                                               selection: insBinding(viewModel, \.cameraStyle.shape, "Kamera şekli"),
+                                               options: CameraShape.allCases.map { (value: $0, label: $0.title) })
+                        }
+                        InsSliderRow("Boyut",
+                                     value: insBinding(viewModel, \.cameraStyle.size, "Kamera boyutu"),
+                                     range: 0.1...0.6, step: 0.01, format: InsFormat.percent)
+                        if style.shape == .roundedRect {
+                            InsSliderRow("Köşe yuvarlaklığı",
+                                         value: insBinding(viewModel, \.cameraStyle.roundness, "Kamera köşe yuvarlaklığı"),
+                                         range: 0...0.5, step: 0.01, format: InsFormat.percent)
+                        }
+                        InsToggleRow("Aynala", subtitle: "Görüntüyü yatay olarak çevirir",
+                                     isOn: insBinding(viewModel, \.cameraStyle.mirror, "Kamerayı aynala"))
+                    }
+                    .disabled(!style.visible)
+                }
+
+                InsSection("Konum", systemImage: "square.grid.2x2") {
+                    InsCornerGrid(viewModel: viewModel)
+                    InsSliderRow("Kenar mesafesi",
+                                 value: insBinding(viewModel, \.cameraStyle.margin, "Kamera kenar mesafesi"),
+                                 range: 0...0.15, step: 0.005, format: InsFormat.percent)
+                }
+                .disabled(!style.visible)
+
+                InsSection("Çerçeve ve Gölge", systemImage: "circle.dashed") {
+                    InsSliderRow("Çerçeve kalınlığı",
+                                 value: insBinding(viewModel, \.cameraStyle.borderWidth, "Kamera çerçeve kalınlığı"),
+                                 range: 0...20, step: 0.5, format: InsFormat.pixels)
+                    InsColorRow("Çerçeve rengi",
+                                color: insColorBinding(viewModel, \.cameraStyle.borderColor, "Kamera çerçeve rengi"),
+                                supportsOpacity: true)
+                        .disabled(style.borderWidth <= 0)
+                    InsToggleRow("Gölge", isOn: insBinding(viewModel, \.cameraStyle.shadow, "Kamera gölgesi"))
+                }
+                .disabled(!style.visible)
+            }
+            .disabled(!hasCamera)
+        }
+    }
+}
+
+private struct InsCornerGrid: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let current = viewModel.project.cameraStyle.corner
+        Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+            GridRow {
+                tile(.topLeft, current: current)
+                tile(.topRight, current: current)
+            }
+            GridRow {
+                tile(.bottomLeft, current: current)
+                tile(.bottomRight, current: current)
+            }
+        }
+    }
+
+    private func tile(_ corner: ScreenCorner, current: ScreenCorner) -> some View {
+        Button {
+            guard corner != current else { return }
+            viewModel.update("Kamera konumu") { $0.cameraStyle.corner = corner }
+        } label: {
+            HStack(spacing: 7) {
+                InsCornerGlyph(corner: corner)
+                Text(corner.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(InsTileButtonStyle(isSelected: corner == current))
+    }
+}
+
+private struct InsCornerGlyph: View {
+    let corner: ScreenCorner
+
+    var body: some View {
+        ZStack(alignment: alignment) {
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                .strokeBorder(lineWidth: 1.2)
+            Circle()
+                .frame(width: 6, height: 6)
+                .padding(2.5)
+        }
+        .frame(width: 22, height: 15)
+    }
+
+    private var alignment: Alignment {
+        switch corner {
+        case .topLeft: return .topLeading
+        case .topRight: return .topTrailing
+        case .bottomLeft: return .bottomLeading
+        case .bottomRight: return .bottomTrailing
+        }
+    }
+}
+
+// MARK: - İmleç
+
+private struct InsCursorTab: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let style = viewModel.project.cursorStyle
+        let hasCursorData = !viewModel.events.cursor.isEmpty
+        VStack(alignment: .leading, spacing: 18) {
+            if !hasCursorData {
+                InsNote(systemImage: "cursorarrow.slash",
+                        text: "Bu kayıtta imleç hareketi verisi yok; imleç ve tıklama efektleri görünmeyebilir.",
+                        tint: .orange)
+            }
+
+            InsSection("İmleç", systemImage: "cursorarrow.rays") {
+                InsToggleRow("İmleci göster", isOn: insBinding(viewModel, \.cursorStyle.visible, "İmleci göster"))
+                Group {
+                    InsSliderRow("Boyut",
+                                 value: insBinding(viewModel, \.cursorStyle.size, "İmleç boyutu"),
+                                 range: 0.5...4, step: 0.05, format: InsFormat.multiplier)
+                    InsSliderRow("Hareket yumuşatma",
+                                 value: insBinding(viewModel, \.cursorStyle.smoothing, "İmleç yumuşatma"),
+                                 range: 0...1, step: 0.01, minLabel: "Doğal", maxLabel: "Yumuşak",
+                                 format: InsFormat.percent)
+                }
+                .disabled(!style.visible)
+            }
+
+            InsSection("Tıklamalar", systemImage: "cursorarrow.click.2") {
+                InsToggleRow("Tıklama efektleri", subtitle: "Her tıklamada halka şeklinde bir dalga gösterir",
+                             isOn: insBinding(viewModel, \.cursorStyle.showClicks, "Tıklama efektleri"))
+                InsColorRow("Efekt rengi",
+                            color: insColorBinding(viewModel, \.cursorStyle.clickColor, "Tıklama efekti rengi"),
+                            supportsOpacity: true)
+                    .disabled(!style.showClicks)
+            }
+            .disabled(!style.visible)
+
+            InsSection("Boşta Gizleme", systemImage: "eye.slash") {
+                InsToggleRow("Hareketsizken gizle", subtitle: "İmleç bir süre kıpırdamazsa yavaşça kaybolur",
+                             isOn: insBinding(viewModel, \.cursorStyle.hideWhenIdle, "İmleci boştayken gizle"))
+                InsSliderRow("Gizleme gecikmesi",
+                             value: insBinding(viewModel, \.cursorStyle.idleDelay, "İmleç gizleme gecikmesi"),
+                             range: 0.5...5, step: 0.1, format: InsFormat.seconds)
+                    .disabled(!style.hideWhenIdle)
+            }
+            .disabled(!style.visible)
+        }
+    }
+}
+
+// MARK: - Zoom
+
+private struct InsZoomTab: View {
+    let viewModel: EditorViewModel
+    @State private var confirmRemoveAll = false
+
+    var body: some View {
+        let zooms = viewModel.project.zooms
+        let autoCount = zooms.filter(\.isAuto).count
+        VStack(alignment: .leading, spacing: 18) {
+            if let zoom = viewModel.selectedZoom {
+                InsSelectedZoomSection(viewModel: viewModel, zoom: zoom)
+            } else {
+                InsNote(systemImage: "hand.tap",
+                        text: "Düzenlemek için zaman çizelgesinde bir zoom seçin ya da zoom izinde boş bir alana tıklayarak yeni bir zoom ekleyin.")
+            }
+
+            InsSection("Zoom Ayarları", systemImage: "slider.horizontal.3") {
+                InsSliderRow("Geçiş süresi",
+                             value: insBinding(viewModel, \.zoomSettings.transitionDuration, "Zoom geçiş süresi"),
+                             range: 0.2...2, step: 0.05, format: InsFormat.seconds)
+                InsSliderRow("Varsayılan ölçek",
+                             value: insBinding(viewModel, \.zoomSettings.defaultScale, "Varsayılan zoom ölçeği"),
+                             range: 1.1...5, step: 0.05, format: InsFormat.multiplier)
+                Text("Varsayılan ölçek, yeni eklenen ve otomatik oluşturulan zoom'lara uygulanır.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            InsSection("Zoom'lar", systemImage: "square.stack.3d.up") {
+                VStack(spacing: 6) {
+                    InsInfoRow("Toplam", "\(zooms.count) zoom")
+                    InsInfoRow("Otomatik", "\(autoCount)")
+                    InsInfoRow("Manuel", "\(zooms.count - autoCount)")
+                }
+                Button {
+                    viewModel.addZoom(atOutput: viewModel.currentTime)
+                } label: {
+                    Label("Oynatma kafasına zoom ekle", systemImage: "plus.magnifyingglass")
+                }
+                .buttonStyle(InsActionButtonStyle())
+                .disabled(viewModel.outputDuration <= 0)
+
+                Button {
+                    viewModel.regenerateAutoZooms()
+                } label: {
+                    Label("Otomatik zoom'ları yeniden oluştur", systemImage: "wand.and.stars")
+                }
+                .buttonStyle(InsActionButtonStyle())
+
+                Button(role: .destructive) {
+                    confirmRemoveAll = true
+                } label: {
+                    Label("Tüm zoom'ları kaldır", systemImage: "trash")
+                }
+                .buttonStyle(InsActionButtonStyle())
+                .disabled(zooms.isEmpty)
+
+                Text(viewModel.events.clicks.isEmpty
+                     ? "Bu kayıtta tıklama olmadığı için otomatik zoom oluşturulamayabilir."
+                     : "Otomatik zoom'lar tıklamalara göre oluşturulur; manuel zoom'lar korunur.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .confirmationDialog("Tüm zoom'lar kaldırılsın mı?", isPresented: $confirmRemoveAll, titleVisibility: .visible) {
+            Button("Tümünü Kaldır", role: .destructive) {
+                viewModel.removeAllZooms()
+            }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text("\(zooms.count) zoom kaldırılacak. Bu işlemi Geri Al (⌘Z) ile geri alabilirsiniz.")
+        }
+    }
+}
+
+private enum InsFocusMode: Hashable {
+    case followCursor
+    case manual
+}
+
+private struct InsSelectedZoomSection: View {
+    let viewModel: EditorViewModel
+    let zoom: ZoomSegment
+
+    var body: some View {
+        let id = zoom.id
+        let manualPoint: CGPoint? = {
+            if case .manual(let x, let y) = zoom.focus { return CGPoint(x: x, y: y) }
+            return nil
+        }()
+        let timeMap = viewModel.timeMap
+        let outStart = timeMap.nearestOutputTime(atSource: zoom.start)
+        let outEnd = max(outStart, timeMap.nearestOutputTime(atSource: zoom.end))
+        let screen = viewModel.project.screen
+        let screenAspect = CGFloat(max(screen.pixelWidth, 1)) / CGFloat(max(screen.pixelHeight, 1))
+
+        InsSection("Seçili Zoom", systemImage: "plus.magnifyingglass") {
+            HStack(spacing: 6) {
+                InsBadge(text: zoom.isAuto ? "Otomatik" : "Manuel",
+                         systemImage: zoom.isAuto ? "wand.and.stars" : "hand.point.up.left")
+                Spacer(minLength: 0)
+            }
+
+            InsSliderRow("Ölçek",
+                         value: insZoomBinding(viewModel, zoomID: id, \.scale, "Zoom ölçeği", fallback: zoom.scale),
+                         range: 1.1...5, step: 0.05, format: InsFormat.multiplier)
+
+            VStack(alignment: .leading, spacing: 6) {
+                InsCaption("Odak")
+                InsSegmentedPicker("Zoom odağı",
+                                   selection: focusModeBinding(id: id),
+                                   options: [(value: InsFocusMode.followCursor, label: "İmleci takip et"),
+                                             (value: InsFocusMode.manual, label: "Sabit nokta")])
+            }
+
+            if let point = manualPoint {
+                InsNote(systemImage: "cursorarrow.click", text: "Önizlemeye tıklayarak odak noktasını seçin")
+                InsFocusPad(aspect: screenAspect, point: point, scale: zoom.scale) { newPoint in
+                    insSetZoomFocus(viewModel, zoomID: id,
+                                    .manual(x: Double(newPoint.x), y: Double(newPoint.y)), actionName: "Zoom odağı")
+                }
+                InsSliderRow("Yatay konum (X)", value: focusComponentBinding(id: id, horizontal: true),
+                             range: 0...1, step: 0.005, format: InsFormat.percent)
+                InsSliderRow("Dikey konum (Y)", value: focusComponentBinding(id: id, horizontal: false),
+                             range: 0...1, step: 0.005, format: InsFormat.percent)
+            }
+
+            Divider()
+
+            VStack(spacing: 6) {
+                InsInfoRow("Başlangıç", InsFormat.preciseSeconds(outStart))
+                InsInfoRow("Bitiş", InsFormat.preciseSeconds(outEnd))
+                InsInfoRow("Süre", InsFormat.preciseSeconds(outEnd - outStart))
+            }
+
+            Button(role: .destructive) {
+                viewModel.deleteZoom(id: id)
+            } label: {
+                Label("Zoom'u Sil", systemImage: "trash")
+            }
+            .buttonStyle(InsActionButtonStyle())
+        }
+    }
+
+    private func focusModeBinding(id: UUID) -> Binding<InsFocusMode> {
+        let viewModel = self.viewModel
+        return Binding(
+            get: {
+                guard let zoom = viewModel.project.zooms.first(where: { $0.id == id }) else { return .followCursor }
+                if case .manual = zoom.focus { return .manual }
+                return .followCursor
+            },
+            set: { mode in
+                switch mode {
+                case .followCursor:
+                    insSetZoomFocus(viewModel, zoomID: id, .followCursor, actionName: "Zoom odak modu")
+                case .manual:
+                    guard let zoom = viewModel.project.zooms.first(where: { $0.id == id }) else { return }
+                    if case .manual = zoom.focus { return }
+                    insSetZoomFocus(viewModel, zoomID: id, .manual(x: 0.5, y: 0.5), actionName: "Zoom odak modu")
+                }
+            }
+        )
+    }
+
+    private func focusComponentBinding(id: UUID, horizontal: Bool) -> Binding<Double> {
+        let viewModel = self.viewModel
+        return Binding(
+            get: {
+                guard let zoom = viewModel.project.zooms.first(where: { $0.id == id }),
+                      case .manual(let x, let y) = zoom.focus else { return 0.5 }
+                return horizontal ? x : y
+            },
+            set: { value in
+                guard let zoom = viewModel.project.zooms.first(where: { $0.id == id }),
+                      case .manual(let x, let y) = zoom.focus else { return }
+                let v = min(max(value, 0), 1)
+                let focus: ZoomFocus = horizontal ? .manual(x: v, y: y) : .manual(x: x, y: v)
+                insSetZoomFocus(viewModel, zoomID: id, focus, actionName: "Zoom odağı")
+            }
+        )
+    }
+}
+
+/// Miniature of the recorded screen: shows the focus point and the zoomed viewport; click/drag to move it.
+private struct InsFocusPad: View {
+    let aspect: CGFloat
+    let point: CGPoint
+    let scale: Double
+    let onChange: (CGPoint) -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            let zoom = CGFloat(max(scale, 1))
+            let viewportWidth = size.width / zoom
+            let viewportHeight = size.height / zoom
+            let focusX = min(max(point.x, 0), 1) * size.width
+            let focusY = min(max(point.y, 0), 1) * size.height
+            let viewportX = min(max(focusX, viewportWidth / 2), size.width - viewportWidth / 2)
+            let viewportY = min(max(focusY, viewportHeight / 2), size.height - viewportHeight / 2)
+
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.primary.opacity(0.10), Color.primary.opacity(0.04)],
+                                         startPoint: .top, endPoint: .bottom))
+                Path { path in
+                    for i in 1...2 {
+                        let x = size.width * CGFloat(i) / 3
+                        let y = size.height * CGFloat(i) / 3
+                        path.move(to: CGPoint(x: x, y: 0))
+                        path.addLine(to: CGPoint(x: x, y: size.height))
+                        path.move(to: CGPoint(x: 0, y: y))
+                        path.addLine(to: CGPoint(x: size.width, y: y))
+                    }
+                }
+                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    )
+                    .frame(width: viewportWidth, height: viewportHeight)
+                    .position(x: viewportX, y: viewportY)
+
+                Circle()
+                    .fill(Color.accentColor)
+                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                    .shadow(color: .black.opacity(0.3), radius: 2)
+                    .frame(width: 12, height: 12)
+                    .position(x: focusX, y: focusY)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard size.width > 0, size.height > 0 else { return }
+                        let x = min(max(value.location.x / size.width, 0), 1)
+                        let y = min(max(value.location.y / size.height, 0), 1)
+                        onChange(CGPoint(x: x, y: y))
+                    }
+            )
+        }
+        .aspectRatio(min(max(aspect, 0.3), 4), contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: 190)
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+        )
+        .help("Odak noktasını taşımak için tıklayın veya sürükleyin")
+        .accessibilityLabel(Text("Zoom odak noktası"))
+    }
+}
+
+// MARK: - Klip
+
+private struct InsClipTab: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let project = viewModel.project
+        VStack(alignment: .leading, spacing: 18) {
+            if let clip = viewModel.selectedClip {
+                InsSelectedClipSection(viewModel: viewModel, clip: clip)
+            } else {
+                InsNote(systemImage: "film", text: "Zaman çizelgesinde bir klip seçin")
+            }
+
+            InsSection("Genel", systemImage: "clock") {
+                VStack(spacing: 6) {
+                    InsInfoRow("Toplam süre", InsFormat.timecode(viewModel.outputDuration))
+                    InsInfoRow("Klip sayısı", "\(project.clips.count)")
+                    InsInfoRow("Kaynak kayıt", InsFormat.timecode(project.duration))
+                }
+                if viewModel.selectedClip == nil {
+                    Text("Klipleri bölmek için oynatma kafasını konumlandırıp S tuşuna basabilir veya bir klip seçip bu sekmeden bölebilirsiniz.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+private struct InsSelectedClipSection: View {
+    let viewModel: EditorViewModel
+    let clip: ClipSegment
+
+    private static let speedPresets: [Double] = [0.5, 1, 1.5, 2, 3, 4]
+
+    var body: some View {
+        let project = viewModel.project
+        let index = project.clips.firstIndex(where: { $0.id == clip.id }).map { $0 + 1 } ?? 0
+        let canDelete = project.clips.count > 1
+        let canSplit = Self.playheadIsInsideAClip(viewModel)
+
+        InsSection("Seçili Klip", systemImage: "film") {
+            if index > 0 {
+                HStack {
+                    InsBadge(text: "Klip \(index) / \(project.clips.count)", systemImage: "rectangle.split.3x1")
+                    Spacer(minLength: 0)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                InsCaption("Hız")
+                HStack(spacing: 4) {
+                    ForEach(Self.speedPresets, id: \.self) { preset in
+                        let isSelected = abs(clip.speed - preset) < 0.001
+                        Button {
+                            guard !isSelected else { return }
+                            viewModel.setSpeed(preset, clipID: clip.id)
+                        } label: {
+                            Text(InsFormat.speed(preset))
+                                .font(.system(size: 11, weight: .semibold))
+                                .monospacedDigit()
+                        }
+                        .buttonStyle(InsTileButtonStyle(isSelected: isSelected, verticalPadding: 5))
+                    }
+                }
+            }
+
+            InsSliderRow("Özel hız", value: speedBinding(clipID: clip.id),
+                         range: 0.25...4, step: 0.05, commitOnRelease: true,
+                         minLabel: "0,25×", maxLabel: "4×", format: InsFormat.speed)
+
+            Divider()
+
+            VStack(spacing: 6) {
+                InsInfoRow("Kaynak aralığı",
+                           "\(InsFormat.timecode(clip.sourceStart)) – \(InsFormat.timecode(clip.sourceEnd))")
+                InsInfoRow("Kaynak süresi", InsFormat.preciseSeconds(clip.sourceDuration))
+                InsInfoRow("Çıktı süresi", InsFormat.preciseSeconds(clip.outputDuration))
+            }
+
+            Button {
+                viewModel.splitAtPlayhead()
+            } label: {
+                Label("Oynatma kafasından böl", systemImage: "scissors")
+            }
+            .buttonStyle(InsActionButtonStyle())
+            .disabled(!canSplit)
+            .help("Oynatma kafasının bulunduğu klibi ikiye böler (S)")
+
+            Button(role: .destructive) {
+                viewModel.deleteClip(id: clip.id)
+            } label: {
+                Label("Klibi Sil", systemImage: "trash")
+            }
+            .buttonStyle(InsActionButtonStyle())
+            .disabled(!canDelete)
+            .help(canDelete ? "Klibi zaman çizelgesinden kaldırır" : "Son kalan klip silinemez")
+        }
+    }
+
+    private func speedBinding(clipID: UUID) -> Binding<Double> {
+        let viewModel = self.viewModel
+        return Binding(
+            get: { viewModel.project.clips.first(where: { $0.id == clipID })?.speed ?? 1 },
+            set: { value in
+                let speed = min(max(value, 0.25), 4)
+                guard let current = viewModel.project.clips.first(where: { $0.id == clipID }),
+                      abs(current.speed - speed) > 0.0001 else { return }
+                viewModel.setSpeed(speed, clipID: clipID)
+            }
+        )
+    }
+
+    /// True when the playhead is inside a clip, far enough from its edges to produce two clips.
+    @MainActor
+    private static func playheadIsInsideAClip(_ viewModel: EditorViewModel) -> Bool {
+        let t = viewModel.currentTime
+        let margin = 0.05
+        return viewModel.timeMap.entries.contains { t > $0.outputStart + margin && t < $0.outputEnd - margin }
+    }
+}
+
+// MARK: - Ses
+
+private struct InsAudioTab: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let project = viewModel.project
+        let audio = project.audio
+        let hasSystemAudio = project.screen.hasSystemAudio
+        let hasMic = project.hasMicAudio
+        VStack(alignment: .leading, spacing: 18) {
+            InsSection("Sistem Sesi", systemImage: "speaker.wave.2") {
+                if !hasSystemAudio {
+                    InsNote(systemImage: "speaker.slash", text: "Bu kayıtta sistem sesi yok.")
+                }
+                Group {
+                    InsSliderRow("Ses düzeyi",
+                                 value: insBinding(viewModel, \.audio.systemVolume, "Sistem sesi düzeyi"),
+                                 range: 0...2, step: 0.01, commitOnRelease: true,
+                                 minLabel: "%0", maxLabel: "%200", format: InsFormat.percent)
+                        .disabled(audio.systemMuted)
+                    InsToggleRow("Sessize al", isOn: insBinding(viewModel, \.audio.systemMuted, "Sistem sesini kapat"))
+                }
+                .disabled(!hasSystemAudio)
+            }
+
+            InsSection("Mikrofon", systemImage: "mic") {
+                if !hasMic {
+                    InsNote(systemImage: "mic.slash", text: "Bu kayıtta mikrofon sesi yok.")
+                }
+                Group {
+                    InsSliderRow("Ses düzeyi",
+                                 value: insBinding(viewModel, \.audio.micVolume, "Mikrofon düzeyi"),
+                                 range: 0...2, step: 0.01, commitOnRelease: true,
+                                 minLabel: "%0", maxLabel: "%200", format: InsFormat.percent)
+                        .disabled(audio.micMuted)
+                    InsToggleRow("Sessize al", isOn: insBinding(viewModel, \.audio.micMuted, "Mikrofonu kapat"))
+                }
+                .disabled(!hasMic)
+            }
+
+            if hasSystemAudio || hasMic {
+                Text(verbatim: "%100'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
+// MARK: - Reusable rows
+
+private struct InsSection<Content: View>: View {
+    let title: String
+    let systemImage: String?
+    let content: Content
+
+    init(_ title: String, systemImage: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.systemImage = systemImage
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4)
+
+            VStack(alignment: .leading, spacing: 12) {
+                content
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+            )
+        }
+    }
+}
+
+private struct InsCaption: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+    }
+}
+
+private struct InsNote: View {
+    let systemImage: String
+    let text: String
+    var tint: Color = .secondary
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(tint.opacity(0.09))
+        )
+    }
+}
+
+private struct InsBadge: View {
+    let text: String
+    let systemImage: String
+
+    var body: some View {
+        Label(text, systemImage: systemImage)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Color.primary.opacity(0.07)))
+    }
+}
+
+private struct InsInfoRow: View {
+    let title: String
+    let value: String
+
+    init(_ title: String, _ value: String) {
+        self.title = title
+        self.value = value
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(value)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .font(.system(size: 12))
+    }
+}
+
+private struct InsToggleRow: View {
+    let title: String
+    let subtitle: String?
+    @Binding var isOn: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: String, subtitle: String? = nil, isOn: Binding<Bool>) {
+        self.title = title
+        self.subtitle = subtitle
+        _isOn = isOn
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 12))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        }
+        .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
+private struct InsColorRow: View {
+    let title: String
+    @Binding var color: Color
+    let supportsOpacity: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: String, color: Binding<Color>, supportsOpacity: Bool = false) {
+        self.title = title
+        _color = color
+        self.supportsOpacity = supportsOpacity
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 12))
+            Spacer(minLength: 8)
+            ColorPicker(title, selection: $color, supportsOpacity: supportsOpacity)
+                .labelsHidden()
+        }
+        .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
+/// Labeled slider with a live value readout.
+/// `commitOnRelease`: while dragging only the readout changes; the value is written once on release
+/// (for edits that rebuild the whole composition, e.g. clip speed or audio levels).
+private struct InsSliderRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let commitOnRelease: Bool
+    let minLabel: String?
+    let maxLabel: String?
+    let format: (Double) -> String
+
+    @State private var draft: Double?
+    @State private var isEditing = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 0,
+         commitOnRelease: Bool = false, minLabel: String? = nil, maxLabel: String? = nil,
+         format: @escaping (Double) -> String) {
+        self.title = title
+        _value = value
+        self.range = range
+        self.step = step
+        self.commitOnRelease = commitOnRelease
+        self.minLabel = minLabel
+        self.maxLabel = maxLabel
+        self.format = format
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                Spacer(minLength: 8)
+                Text(format(draft ?? clamped(value)))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .font(.system(size: 12))
+
+            Slider(value: sliderBinding, in: range, onEditingChanged: { editing in
+                isEditing = editing
+                if !editing, let pending = draft {
+                    draft = nil
+                    if abs(pending - value) > 1e-9 { value = pending }
+                }
+            })
+            .controlSize(.small)
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(Text(format(draft ?? clamped(value))))
+
+            if minLabel != nil || maxLabel != nil {
+                HStack {
+                    Text(minLabel ?? "")
+                    Spacer()
+                    Text(maxLabel ?? "")
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+            }
+        }
+        .opacity(isEnabled ? 1 : 0.5)
+    }
+
+    private var sliderBinding: Binding<Double> {
+        Binding(
+            get: { draft ?? clamped(value) },
+            set: { newValue in
+                let snappedValue = snapped(newValue)
+                if commitOnRelease && isEditing {
+                    draft = snappedValue
+                } else if abs(snappedValue - value) > 1e-9 {
+                    value = snappedValue
+                }
+            }
+        )
+    }
+
+    private func clamped(_ v: Double) -> Double {
+        guard v.isFinite else { return range.lowerBound }
+        return min(max(v, range.lowerBound), range.upperBound)
+    }
+
+    private func snapped(_ v: Double) -> Double {
+        var result = clamped(v)
+        if step > 0 {
+            result = (result / step).rounded() * step
+            result = clamped(result)
+        }
+        return result
+    }
+}
+
+private struct InsTileButtonStyle: ButtonStyle {
+    let isSelected: Bool
+    var verticalPadding: CGFloat = 7
+
+    func makeBody(configuration: Configuration) -> some View {
+        InsTileBody(configuration: configuration, isSelected: isSelected, verticalPadding: verticalPadding)
+    }
+}
+
+private struct InsTileBody: View {
+    let configuration: ButtonStyleConfiguration
+    let isSelected: Bool
+    let verticalPadding: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        configuration.label
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, verticalPadding)
+            .padding(.horizontal, 4)
+            .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+            .background(shape.fill(fill))
+            .overlay(shape.strokeBorder(isSelected ? Color.accentColor.opacity(0.9) : Color.primary.opacity(0.08),
+                                        lineWidth: isSelected ? 1.5 : 1))
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.45)
+            .onHover { isHovering = $0 }
+            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    private var fill: Color {
+        if isSelected { return Color.accentColor.opacity(configuration.isPressed ? 0.24 : 0.16) }
+        if configuration.isPressed { return Color.primary.opacity(0.13) }
+        return Color.primary.opacity(isHovering && isEnabled ? 0.09 : 0.05)
+    }
+}
+
+private struct InsActionButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        InsActionBody(configuration: configuration)
+    }
+}
+
+private struct InsActionBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovering = false
+
+    var body: some View {
+        let destructive = configuration.role == .destructive
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .foregroundStyle(destructive ? Color.red : Color.primary)
+            .background(shape.fill(fill(destructive: destructive)))
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.45)
+            .onHover { isHovering = $0 }
+    }
+
+    private func fill(destructive: Bool) -> Color {
+        let base = destructive ? Color.red : Color.primary
+        if configuration.isPressed { return base.opacity(destructive ? 0.2 : 0.14) }
+        if isHovering && isEnabled { return base.opacity(destructive ? 0.13 : 0.09) }
+        return base.opacity(destructive ? 0.07 : 0.05)
+    }
+}
+
+// MARK: - Segmented control
+
+/// Native segmented control that spans the full width of the inspector column.
+/// SwiftUI's segmented `Picker` on macOS never grows past its intrinsic width, which leaves
+/// short option sets dangling next to full-width sliders.
+private struct InsSegmentedPicker<Value: Hashable>: NSViewRepresentable {
+    private let title: String
+    private let values: [Value]
+    private let labels: [String]
+    @Binding private var selection: Value
+
+    init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)]) {
+        self.title = title
+        self.values = options.map(\.value)
+        self.labels = options.map(\.label)
+        self._selection = selection
+    }
+
+    func makeCoordinator() -> InsSegmentTarget {
+        InsSegmentTarget()
+    }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl()
+        control.trackingMode = .selectOne
+        control.segmentDistribution = .fillEqually
+        control.target = context.coordinator
+        control.action = #selector(InsSegmentTarget.segmentChanged(_:))
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        if control.segmentCount != labels.count {
+            control.segmentCount = labels.count
+        }
+        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
+            control.setLabel(label, forSegment: index)
+        }
+        let selectedIndex = values.firstIndex(of: selection) ?? -1
+        if control.selectedSegment != selectedIndex {
+            control.selectedSegment = selectedIndex
+        }
+        control.isEnabled = context.environment.isEnabled
+        control.setAccessibilityLabel(title)
+
+        let values = self.values
+        let binding = $selection
+        context.coordinator.onChange = { index in
+            guard values.indices.contains(index), binding.wrappedValue != values[index] else { return }
+            binding.wrappedValue = values[index]
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        let intrinsic = nsView.intrinsicContentSize
+        guard let width = proposal.width, width.isFinite else { return intrinsic }
+        return CGSize(width: max(width, 0), height: intrinsic.height)
+    }
+}
+
+/// Target-action receiver for `InsSegmentedPicker`; AppKit calls it on the main thread.
+private final class InsSegmentTarget: NSObject {
+    var onChange: ((Int) -> Void)?
+
+    @objc func segmentChanged(_ sender: NSSegmentedControl) {
+        onChange?(sender.selectedSegment)
+    }
+}
+
+// MARK: - Bindings
+
+/// Binding to a project value; writes go through `viewModel.update(actionName)` and are skipped when unchanged.
+@MainActor
+private func insBinding<Value: Equatable>(_ viewModel: EditorViewModel,
+                                          _ keyPath: WritableKeyPath<Project, Value>,
+                                          _ actionName: String) -> Binding<Value> {
+    Binding(
+        get: { viewModel.project[keyPath: keyPath] },
+        set: { newValue in
+            guard viewModel.project[keyPath: keyPath] != newValue else { return }
+            viewModel.update(actionName) { $0[keyPath: keyPath] = newValue }
+        }
+    )
+}
+
+/// SwiftUI Color binding over an RGBAColor stored in the project.
+@MainActor
+private func insColorBinding(_ viewModel: EditorViewModel,
+                             _ keyPath: WritableKeyPath<Project, RGBAColor>,
+                             _ actionName: String) -> Binding<Color> {
+    Binding(
+        get: { viewModel.project[keyPath: keyPath].color },
+        set: { newColor in
+            let rgba = RGBAColor(newColor)
+            guard !insColorsClose(viewModel.project[keyPath: keyPath], rgba) else { return }
+            viewModel.update(actionName) { $0[keyPath: keyPath] = rgba }
+        }
+    )
+}
+
+/// Binding to a property of one zoom segment (looked up by id on every access).
+@MainActor
+private func insZoomBinding<Value: Equatable>(_ viewModel: EditorViewModel,
+                                              zoomID: UUID,
+                                              _ keyPath: WritableKeyPath<ZoomSegment, Value>,
+                                              _ actionName: String,
+                                              fallback: Value) -> Binding<Value> {
+    Binding(
+        get: { viewModel.project.zooms.first(where: { $0.id == zoomID })?[keyPath: keyPath] ?? fallback },
+        set: { newValue in
+            guard let current = viewModel.project.zooms.first(where: { $0.id == zoomID }),
+                  current[keyPath: keyPath] != newValue else { return }
+            viewModel.update(actionName) { project in
+                guard let index = project.zooms.firstIndex(where: { $0.id == zoomID }) else { return }
+                project.zooms[index][keyPath: keyPath] = newValue
+            }
+        }
+    )
+}
+
+@MainActor
+private func insSetZoomFocus(_ viewModel: EditorViewModel, zoomID: UUID, _ focus: ZoomFocus, actionName: String) {
+    guard let current = viewModel.project.zooms.first(where: { $0.id == zoomID }), current.focus != focus else { return }
+    viewModel.update(actionName) { project in
+        guard let index = project.zooms.firstIndex(where: { $0.id == zoomID }) else { return }
+        project.zooms[index].focus = focus
+    }
+}
+
+private func insColorsClose(_ a: RGBAColor, _ b: RGBAColor) -> Bool {
+    let tolerance = 1.0 / 512
+    return abs(a.r - b.r) < tolerance && abs(a.g - b.g) < tolerance
+        && abs(a.b - b.b) < tolerance && abs(a.a - b.a) < tolerance
+}
+
+/// Swatch preview of a gradient preset. Angle: 0° = left→right, 90° = bottom→top; the gradient line is
+/// stretched so its ends touch the corners (CSS-style), like a background covering the canvas.
+private func insLinearGradient(for preset: GradientPreset) -> LinearGradient {
+    var colors = preset.colors.map(\.color)
+    if colors.isEmpty { colors = [Color.gray, Color.black] }
+    if colors.count == 1 { colors.append(colors[0]) }
+    let radians = (preset.angle.isFinite ? preset.angle : 0) * .pi / 180
+    let cosA = cos(radians)
+    let sinA = sin(radians)
+    let halfLength = (abs(cosA) + abs(sinA)) / 2
+    let dx = cosA * halfLength
+    let dy = sinA * halfLength
+    return LinearGradient(colors: colors,
+                          startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 + dy),
+                          endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 - dy))
+}
+
+// MARK: - Formatting
+
+private enum InsFormat {
+    static let locale = Locale(identifier: "tr_TR")
+
+    static func number(_ value: Double, digits: Int) -> String {
+        guard value.isFinite else { return "–" }
+        return value.formatted(.number.precision(.fractionLength(digits)).locale(locale))
+    }
+
+    /// Turkish percent style: "%50"
+    static func percent(_ value: Double) -> String {
+        guard value.isFinite else { return "–" }
+        return "%" + String(Int((value * 100).rounded()))
+    }
+
+    static func pixels(_ value: Double) -> String {
+        guard value.isFinite else { return "–" }
+        let rounded = (value * 2).rounded() / 2
+        return rounded == rounded.rounded() ? "\(Int(rounded)) px" : number(rounded, digits: 1) + " px"
+    }
+
+    static func integer(_ value: Double) -> String {
+        guard value.isFinite else { return "–" }
+        return String(Int(value.rounded()))
+    }
+
+    static func seconds(_ value: Double) -> String { number(value, digits: 1) + " sn" }
+
+    static func preciseSeconds(_ value: Double) -> String { number(max(0, value), digits: 2) + " sn" }
+
+    static func multiplier(_ value: Double) -> String { number(value, digits: 1) + "×" }
+
+    /// "0,5×", "1×", "1,25×"
+    static func speed(_ value: Double) -> String {
+        guard value.isFinite else { return "–" }
+        return value.formatted(.number.precision(.fractionLength(0...2)).locale(locale)) + "×"
+    }
+
+    /// "1:05,3" / "1:02:03,0"
+    static func timecode(_ seconds: Double) -> String {
+        guard seconds.isFinite else { return "–" }
+        let tenthsTotal = Int((max(0, seconds) * 10).rounded(.down))
+        let tenths = tenthsTotal % 10
+        let total = tenthsTotal / 10
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        if h > 0 { return String(format: "%d:%02d:%02d,%d", h, m, s, tenths) }
+        return String(format: "%d:%02d,%d", m, s, tenths)
     }
 }

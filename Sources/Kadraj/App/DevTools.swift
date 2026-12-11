@@ -1,15 +1,1027 @@
 import Foundation
+import AppKit
+import AVFoundation
+import CoreGraphics
+import CoreImage
+import CoreText
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Headless command-line helpers for testing without UI / permissions:
 ///   Kadraj --make-sample <outFolder>                 synthetic recording project (screen.mov, camera.mov, events.json, project.json)
 ///   Kadraj --frame <projectFolder> <outputSeconds> <out.png>   render one composed frame at 1920 long side
 ///   Kadraj --render <projectFolder> <out.mp4>         export the whole project (1080p, 30 fps) with AVAssetExportSession
+///   Kadraj --timeline <projectFolder> [step]          print zoom / cursor state and how the cursor is framed
 /// OWNER: rendering agent.
 enum DevTools {
     /// Returns true if a dev command was handled (app should exit).
     static func handleCommandLine() -> Bool {
         let args = CommandLine.arguments
         guard args.count >= 2, args[1].hasPrefix("--") else { return false }
-        fatalError("TODO")
+        let rest = Array(args.dropFirst(2))
+        let code: Int32
+        switch args[1] {
+        case "--make-sample":
+            guard let folder = rest.first else { return usageError() }
+            let url = fileURL(folder)
+            code = runBlocking { await makeSample(folder: url) }
+        case "--frame":
+            guard rest.count >= 3, let seconds = Double(rest[1].replacingOccurrences(of: ",", with: ".")) else {
+                return usageError()
+            }
+            let folder = fileURL(rest[0]), output = fileURL(rest[2])
+            code = runBlocking { await renderFrame(folder: folder, outputSeconds: seconds, output: output) }
+        case "--render":
+            guard rest.count >= 2 else { return usageError() }
+            let folder = fileURL(rest[0]), output = fileURL(rest[1])
+            code = runBlocking { await renderMovie(folder: folder, output: output) }
+        case "--timeline":
+            guard let folder = rest.first else { return usageError() }
+            var step = 0.1
+            if rest.count >= 2 {
+                guard let value = Double(rest[1].replacingOccurrences(of: ",", with: ".")), value >= 0.01 else {
+                    return usageError()
+                }
+                step = value
+            }
+            code = printTimeline(folder: fileURL(folder), step: step)
+        case "--help", "--yardim":
+            print(usage)
+            return true
+        default:
+            // Not one of ours: let the app start normally.
+            return false
+        }
+        if code != 0 { exit(code) }
+        return true
+    }
+
+    // MARK: - Plumbing
+
+    private static let usage = """
+    Kadraj geliştirici araçları
+      Kadraj --make-sample <klasör>                       12 sn'lik sentetik örnek proje üretir
+      Kadraj --frame <proje-klasörü> <saniye> <çıktı.png>  tek kare çizer (uzun kenar 1920 px, çıktı zamanı)
+      Kadraj --render <proje-klasörü> <çıktı.mp4>          projeyi 1080p / 30 fps MP4 olarak dışa aktarır
+      Kadraj --timeline <proje-klasörü> [adım-sn]          zoom / imleç zaman çizelgesini ve kadrajlamayı yazdırır
+    """
+
+    private static func usageError() -> Bool {
+        printError(usage)
+        exit(2)
+    }
+
+    private static func fileURL(_ path: String) -> URL {
+        URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
+    }
+
+    private static func log(_ message: String) {
+        print(message)
+        fflush(stdout)
+    }
+
+    private static func printError(_ message: String) {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+    }
+
+    private final class BlockingResult: @unchecked Sendable {
+        private let lock = NSLock()
+        private var code: Int32?
+        func set(_ value: Int32) { lock.lock(); code = value; lock.unlock() }
+        var value: Int32? { lock.lock(); defer { lock.unlock() }; return code }
+    }
+
+    /// Runs async work to completion while keeping the main run loop alive.
+    private static func runBlocking(_ work: @escaping @Sendable () async -> Int32) -> Int32 {
+        let result = BlockingResult()
+        Task.detached(priority: .userInitiated) {
+            result.set(await work())
+        }
+        while result.value == nil {
+            if !RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02)) {
+                usleep(10_000)
+            }
+        }
+        return result.value ?? 1
+    }
+
+    private static func failure(_ code: Int, _ message: String) -> NSError {
+        NSError(domain: "Kadraj.DevTools", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    private static func loadProject(_ folder: URL) throws -> (Project, RecordingEvents) {
+        let url = folder.appendingPathComponent(Project.fileName)
+        guard let data = try? Data(contentsOf: url) else {
+            throw failure(10, "project.json okunamadı: \(url.path)")
+        }
+        let project: Project
+        do {
+            project = try JSONDecoder().decode(Project.self, from: data)
+        } catch {
+            throw failure(11, "project.json çözümlenemedi: \(error.localizedDescription)")
+        }
+        let events = RecordingEvents.load(from: folder.appendingPathComponent(Project.eventsFileName))
+        return (project, events)
+    }
+
+    private static func format(_ value: Double, _ digits: Int = 2) -> String {
+        String(format: "%.\(digits)f", value)
+    }
+
+    // MARK: - --frame
+
+    private static func renderFrame(folder: URL, outputSeconds: Double, output: URL) async -> Int32 {
+        do {
+            let (project, events) = try loadProject(folder)
+            let size = CompositionBuilder.renderSize(for: project, longSide: 1920)
+            let built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
+                                                           renderSize: size, fps: 30)
+            let total = built.composition.duration.seconds
+            let t = min(max(outputSeconds, 0), max(0, total - 1.0 / 60))
+            let image = try await composedFrame(built, atOutput: t)
+            try writeImage(image, to: output, type: .png)
+
+            let context = built.renderContext
+            let source = context.timeMap.sourceTime(atOutput: t)
+            let zoom = context.zoom.state(at: source)
+            let cursor = context.cursor.state(at: source)
+            let tracks = built.composition.tracks.map { "\($0.trackID):\($0.mediaType == .video ? "video" : "ses")" }
+            log("Kare kaydedildi: \(output.path) (\(image.width)x\(image.height)), izler [\(tracks.joined(separator: " "))]")
+            log("  çıktı zamanı \(format(t, 3)) sn -> kaynak zamanı \(format(source, 3)) sn (toplam \(format(total)) sn)")
+            log("  zoom x\(format(zoom.scale)) merkez (\(format(Double(zoom.center.x), 3)), \(format(Double(zoom.center.y), 3)))")
+            log("  imleç (\(format(Double(cursor.position.x), 3)), \(format(Double(cursor.position.y), 3))) "
+                + "opaklık \(format(cursor.opacity)) basma \(format(cursor.pressScale)) dalga \(cursor.ripples.count)")
+            return 0
+        } catch {
+            printError("Hata: \(error.localizedDescription)")
+            return 1
+        }
+    }
+
+    // MARK: - --timeline
+
+    /// Prints zoom and cursor state over OUTPUT time plus where the cursor sits inside the visible viewport
+    /// (-1 ... 1 per axis, 0 = centered, same math as FrameRenderer) to check zoom framing without rendering.
+    private static func printTimeline(folder: URL, step: Double) -> Int32 {
+        let project: Project, events: RecordingEvents
+        do {
+            (project, events) = try loadProject(folder)
+        } catch {
+            printError("Hata: \(error.localizedDescription)")
+            return 1
+        }
+        let size = CompositionBuilder.renderSize(for: project, longSide: 1920)
+        let context = RenderContext(project: project, events: events, renderSize: size)
+        let layout = FrameRenderer.layout(project: project, renderSize: size)
+        let screen = layout.screenRect, canvas = layout.canvas
+        guard screen.width >= 1, screen.height >= 1, canvas.width >= 1, canvas.height >= 1 else {
+            printError("Hata: geçersiz tuval boyutu")
+            return 1
+        }
+        let total = context.timeMap.outputDuration
+        log("Çıktı \(Int(size.width))x\(Int(size.height)), süre \(format(total)) sn, \(project.zooms.count) zoom, "
+            + "\(events.clicks.count) tıklama")
+        log("çıktı-sn kaynak-sn  zoom  merkez(x,y)     imleç(x,y)      görünümde(x,y)")
+        var worst = 0.0
+        var t = 0.0
+        while t <= total + 1e-9 {
+            let source = context.timeMap.sourceTime(atOutput: t)
+            let zoom = context.zoom.state(at: source)
+            let cursor = context.cursor.state(at: source)
+            let s = CGFloat(max(zoom.scale, 1))
+            let focusX = screen.minX + zoom.center.x * screen.width
+            let focusY = screen.maxY - zoom.center.y * screen.height
+            let viewW = canvas.width / s, viewH = canvas.height / s
+            let viewX = min(max(focusX - viewW / 2, canvas.minX), canvas.maxX - viewW)
+            let viewY = min(max(focusY - viewH / 2, canvas.minY), canvas.maxY - viewH)
+            let pointX = screen.minX + cursor.position.x * screen.width
+            let pointY = screen.maxY - cursor.position.y * screen.height
+            let inX = Double((pointX - viewX) / viewW * 2 - 1)
+            let inY = Double(1 - (pointY - viewY) / viewH * 2)   // + = down, like the screen coordinates
+            if zoom.scale > 1.5 && cursor.opacity > 0.5 { worst = max(worst, max(abs(inX), abs(inY))) }
+            log(String(format: "%7.2f %8.2f  x%.2f  (%.3f, %.3f)  (%.3f, %.3f)  (%+.2f, %+.2f)%@",
+                       t, source, zoom.scale, zoom.center.x, zoom.center.y, cursor.position.x, cursor.position.y,
+                       inX, inY, cursor.ripples.isEmpty ? "" : "  tıklama"))
+            t += step
+        }
+        log("En uç imleç konumu (zoom > x1.5, görünür imleç): \(format(worst)) (1 = görüntü kenarı)")
+        return 0
+    }
+
+    private static func composedFrame(_ built: BuiltComposition, atOutput t: Double, maximumSize: CGSize? = nil) async throws -> CGImage {
+        let generator = AVAssetImageGenerator(asset: built.composition)
+        generator.videoComposition = built.videoComposition
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        if let maximumSize { generator.maximumSize = maximumSize }
+        let (image, _) = try await generator.image(at: CMTime(seconds: t, preferredTimescale: 60000))
+        return image
+    }
+
+    private static func writeImage(_ image: CGImage, to url: URL, type: UTType, quality: Double = 0.9) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
+            throw failure(20, "Görsel dosyası oluşturulamadı: \(url.path)")
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+            throw failure(21, "Görsel yazılamadı: \(url.path)")
+        }
+    }
+
+    // MARK: - --render
+
+    private static func renderMovie(folder: URL, output: URL) async -> Int32 {
+        do {
+            let (project, events) = try loadProject(folder)
+            let size = CompositionBuilder.renderSize(for: project, longSide: 1920)
+            let built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
+                                                           renderSize: size, fps: 30)
+            try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: output.path) {
+                try FileManager.default.removeItem(at: output)
+            }
+            guard let session = AVAssetExportSession(asset: built.composition,
+                                                     presetName: AVAssetExportPresetHighestQuality) else {
+                throw failure(30, "Dışa aktarma oturumu oluşturulamadı.")
+            }
+            session.videoComposition = built.videoComposition
+            session.audioMix = built.audioMix
+            session.audioTimePitchAlgorithm = .spectral
+            session.shouldOptimizeForNetworkUse = true
+
+            let expected = built.composition.duration.seconds
+            log("Dışa aktarılıyor: \(Int(size.width))x\(Int(size.height)) @30 fps, \(format(expected)) sn -> \(output.path)")
+            let started = Date()
+            try await export(session, to: output)
+            log("Dışa aktarma bitti (\(format(Date().timeIntervalSince(started), 1)) sn).")
+
+            let asset = AVURLAsset(url: output)
+            let duration = try await asset.load(.duration).seconds
+            var resolution = "?"
+            if let track = try await asset.loadTracks(withMediaType: .video).first {
+                let natural = try await track.load(.naturalSize)
+                resolution = "\(Int(natural.width))x\(Int(natural.height))"
+            }
+            let audioTracks = try await asset.loadTracks(withMediaType: .audio).count
+            let bytes = (try? FileManager.default.attributesOfItem(atPath: output.path)[.size] as? NSNumber)??.int64Value ?? 0
+            log("Doğrulama: süre \(format(duration, 3)) sn (beklenen \(format(expected, 3)) sn), video \(resolution), "
+                + "ses izi \(audioTracks), boyut \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))")
+            guard abs(duration - expected) <= 0.15 else {
+                printError("Hata: çıktı süresi beklenenden farklı.")
+                return 1
+            }
+            log("Tamam.")
+            return 0
+        } catch {
+            printError("Hata: \(error.localizedDescription)")
+            return 1
+        }
+    }
+
+    private static func export(_ session: AVAssetExportSession, to url: URL) async throws {
+        let forceLegacy = ProcessInfo.processInfo.environment["KADRAJ_LEGACY_EXPORT"] == "1"
+        if #available(macOS 15, *), !forceLegacy {
+            let monitor = Task {
+                var last = -1
+                for await state in session.states(updateInterval: 0.25) {
+                    if case .exporting(let progress) = state {
+                        let percent = Int(progress.fractionCompleted * 100)
+                        if percent != last && (percent - last >= 5 || percent == 100) {
+                            last = percent
+                            log("  %\(percent)")
+                        }
+                    }
+                }
+            }
+            defer { monitor.cancel() }
+            try await session.export(to: url, as: .mp4)
+        } else {
+            session.outputURL = url
+            session.outputFileType = .mp4
+            let monitor = Task {
+                var last = -1
+                while !Task.isCancelled {
+                    let percent = Int(session.progress * 100)
+                    if percent != last && percent - last >= 5 {
+                        last = percent
+                        log("  %\(percent)")
+                    }
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+            }
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                session.exportAsynchronously { continuation.resume() }
+            }
+            monitor.cancel()
+            guard session.status == .completed else {
+                throw session.error ?? failure(31, "Dışa aktarma tamamlanamadı.")
+            }
+            log("  %100")
+        }
+    }
+
+    // MARK: - --make-sample
+
+    private static func makeSample(folder: URL) async -> Int32 {
+        do {
+            let fm = FileManager.default
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let duration = SampleScene.duration
+            log("Örnek proje oluşturuluyor: \(folder.path)")
+
+            let events = SampleScene.events()
+            let screenURL = folder.appendingPathComponent("screen.mov")
+            let cameraURL = folder.appendingPathComponent("camera.mov")
+
+            log("1/4 Ekran videosu (2880x1800, 30 fps, H.264 + sistem sesi)...")
+            let staticLayer = SampleScene.makeStaticDesktop()
+            try await writeMovie(url: screenURL, width: 2880, height: 1800, fps: 30, duration: duration,
+                                 bitrate: 18_000_000, label: "ekran",
+                                 audio: { SampleScene.systemAudioSample(at: $0) },
+                                 draw: { ctx, frame, t in SampleScene.drawDesktopFrame(ctx, staticLayer: staticLayer, frame: frame, t: t) })
+
+            log("2/4 Kamera videosu (640x480, 30 fps, H.264 + mikrofon sesi)...")
+            try await writeMovie(url: cameraURL, width: 640, height: 480, fps: 30, duration: duration,
+                                 bitrate: 2_500_000, label: "kamera",
+                                 audio: { SampleScene.microphoneSample(at: $0) },
+                                 draw: { ctx, _, t in SampleScene.drawCameraFrame(ctx, t: t) })
+
+            log("3/4 Olaylar ve proje dosyası...")
+            try events.save(to: folder.appendingPathComponent(Project.eventsFileName))
+            var project = Project(name: "Kadraj Örnek Kayıt", duration: duration,
+                                  screen: ScreenSource(pixelWidth: 2880, pixelHeight: 1800, scale: 2, kind: "display",
+                                                       title: "Örnek Ekran", hasSystemAudio: true),
+                                  camera: CameraSource(hasVideo: true, hasAudio: true, pixelWidth: 640, pixelHeight: 480))
+            project.zooms = AutoZoom.generate(from: events, duration: duration, scale: project.zoomSettings.defaultScale)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(project).write(to: folder.appendingPathComponent(Project.fileName), options: .atomic)
+
+            log("4/4 Küçük resim...")
+            do {
+                let size = CompositionBuilder.renderSize(for: project, longSide: 960)
+                let built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
+                                                               renderSize: size, fps: 30)
+                let thumb = try await composedFrame(built, atOutput: 3.3)
+                try writeImage(thumb, to: folder.appendingPathComponent(Project.thumbnailFileName), type: .jpeg, quality: 0.85)
+            } catch {
+                printError("Uyarı: küçük resim oluşturulamadı: \(error.localizedDescription)")
+            }
+
+            let zoomList = project.zooms.map { "[\(format($0.start, 1))–\(format($0.end, 1)) sn x\(format($0.scale, 1))]" }
+            log("Hazır: \(format(duration, 0)) sn, \(events.cursor.count) imleç örneği, \(events.clicks.count) tıklama, "
+                + "\(project.zooms.count) otomatik zoom \(zoomList.joined(separator: " "))")
+            return 0
+        } catch {
+            printError("Hata: \(error.localizedDescription)")
+            return 1
+        }
+    }
+
+    /// Writes an H.264 .mov (+ optional mono AAC track) from a per-frame drawing callback.
+    private static func writeMovie(url: URL, width: Int, height: Int, fps: Int, duration: Double, bitrate: Int,
+                                   label: String, audio: ((Double) -> Float)?,
+                                   draw: (CGContext, Int, Double) -> Void) async throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+
+        let videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: bitrate,
+                AVVideoMaxKeyFrameIntervalKey: fps,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+            ] as [String: Any],
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+            ],
+        ]
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        videoInput.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        ])
+        guard writer.canAdd(videoInput) else { throw failure(40, "Video izi eklenemedi (\(label)).") }
+        writer.add(videoInput)
+
+        let sampleRate = 48_000
+        var audioInput: AVAssetWriterInput?
+        var audioFormat: CMAudioFormatDescription?
+        if audio != nil {
+            var layout = AudioChannelLayout()
+            layout.mChannelLayoutTag = kAudioChannelLayoutTag_Mono
+            let layoutData = Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
+            let settings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: sampleRate,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderBitRateKey: 128_000,
+                AVChannelLayoutKey: layoutData,
+            ]
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
+            input.expectsMediaDataInRealTime = false
+            guard writer.canAdd(input) else { throw failure(41, "Ses izi eklenemedi (\(label)).") }
+            writer.add(input)
+            audioInput = input
+
+            var asbd = AudioStreamBasicDescription(mSampleRate: Float64(sampleRate), mFormatID: kAudioFormatLinearPCM,
+                                                   mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                                                   mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4,
+                                                   mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
+            guard CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil,
+                                                 magicCookieSize: 0, magicCookie: nil, extensions: nil,
+                                                 formatDescriptionOut: &audioFormat) == noErr else {
+                throw failure(42, "Ses biçimi oluşturulamadı.")
+            }
+        }
+
+        guard writer.startWriting() else {
+            throw writer.error ?? failure(43, "Yazıcı başlatılamadı (\(label)).")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        let frameCount = Int((duration * Double(fps)).rounded())
+        let totalSamples = Int(duration * Double(sampleRate))
+        let chunk = 1024
+        var frame = 0
+        var sampleCursor = 0
+        var idleSince = Date()
+
+        // AVAssetWriter interleaves the tracks itself (it toggles isReadyForMoreMediaData), so simply feed
+        // whichever input is ready; the encoders buffer differently, extra pacing here could deadlock.
+        while frame < frameCount || (audioInput != nil && sampleCursor < totalSamples) {
+            var progressed = false
+            let videoTime = Double(frame) / Double(fps)
+
+            if let input = audioInput, let generator = audio, let format = audioFormat, sampleCursor < totalSamples,
+               input.isReadyForMoreMediaData {
+                let count = min(chunk, totalSamples - sampleCursor)
+                var samples = [Float](repeating: 0, count: count)
+                for i in 0..<count {
+                    samples[i] = generator(Double(sampleCursor + i) / Double(sampleRate))
+                }
+                let buffer = try makeAudioBuffer(samples, start: sampleCursor, sampleRate: sampleRate, format: format)
+                guard input.append(buffer) else {
+                    throw writer.error ?? failure(44, "Ses örneği yazılamadı (\(label)).")
+                }
+                sampleCursor += count
+                progressed = true
+                // Finish each input as soon as its data ends, otherwise the writer keeps waiting to interleave.
+                if sampleCursor >= totalSamples { input.markAsFinished() }
+            }
+
+            if frame < frameCount, videoInput.isReadyForMoreMediaData {
+                guard let pool = adaptor.pixelBufferPool else { throw failure(45, "Piksel havuzu yok (\(label)).") }
+                var pixelBuffer: CVPixelBuffer?
+                guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixelBuffer) == kCVReturnSuccess,
+                      let buffer = pixelBuffer else {
+                    throw failure(46, "Piksel arabelleği ayrılamadı (\(label)).")
+                }
+                CVPixelBufferLockBaseAddress(buffer, [])
+                if let base = CVPixelBufferGetBaseAddress(buffer),
+                   let ctx = CGContext(data: base, width: width, height: height, bitsPerComponent: 8,
+                                       bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: RenderContext.sRGB,
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                           | CGBitmapInfo.byteOrder32Little.rawValue) {
+                    draw(ctx, frame, videoTime)
+                }
+                CVPixelBufferUnlockBaseAddress(buffer, [])
+                guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame),
+                                                                          timescale: CMTimeScale(fps))) else {
+                    throw writer.error ?? failure(47, "Kare yazılamadı (\(label)).")
+                }
+                frame += 1
+                progressed = true
+                if frame >= frameCount { videoInput.markAsFinished() }
+                if frame % 60 == 0 || frame == frameCount {
+                    log("  \(label): \(frame)/\(frameCount) kare")
+                }
+            }
+
+            if progressed {
+                idleSince = Date()
+            } else {
+                if writer.status == .failed { throw writer.error ?? failure(48, "Yazıcı hata verdi (\(label)).") }
+                if Date().timeIntervalSince(idleSince) > 20 {
+                    let state = "kare \(frame)/\(frameCount), ses \(sampleCursor)/\(totalSamples), "
+                        + "video hazır \(videoInput.isReadyForMoreMediaData), ses hazır \(audioInput?.isReadyForMoreMediaData ?? false)"
+                    throw failure(49, "Yazıcı yanıt vermiyor (\(label); \(state)).")
+                }
+                usleep(1000)
+            }
+        }
+
+        writer.endSession(atSourceTime: CMTime(seconds: duration, preferredTimescale: 600))
+        await writer.finishWriting()
+        guard writer.status == .completed else {
+            throw writer.error ?? failure(50, "Video dosyası tamamlanamadı (\(label)).")
+        }
+    }
+
+    private static func makeAudioBuffer(_ samples: [Float], start: Int, sampleRate: Int,
+                                        format: CMAudioFormatDescription) throws -> CMSampleBuffer {
+        let byteCount = samples.count * MemoryLayout<Float>.size
+        var block: CMBlockBuffer?
+        guard CMBlockBufferCreateWithMemoryBlock(allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: byteCount,
+                                                 blockAllocator: kCFAllocatorDefault, customBlockSource: nil,
+                                                 offsetToData: 0, dataLength: byteCount, flags: 0,
+                                                 blockBufferOut: &block) == kCMBlockBufferNoErr, let block else {
+            throw failure(60, "Ses arabelleği ayrılamadı.")
+        }
+        let copied = samples.withUnsafeBytes { raw -> OSStatus in
+            guard let base = raw.baseAddress else { return -1 }
+            return CMBlockBufferReplaceDataBytes(with: base, blockBuffer: block, offsetIntoDestination: 0, dataLength: byteCount)
+        }
+        guard copied == kCMBlockBufferNoErr else { throw failure(61, "Ses verisi kopyalanamadı.") }
+        var sampleBuffer: CMSampleBuffer?
+        guard CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: kCFAllocatorDefault, dataBuffer: block, formatDescription: format,
+            sampleCount: samples.count,
+            presentationTimeStamp: CMTime(value: CMTimeValue(start), timescale: CMTimeScale(sampleRate)),
+            packetDescriptions: nil, sampleBufferOut: &sampleBuffer) == noErr, let sampleBuffer else {
+            throw failure(62, "Ses örneği oluşturulamadı.")
+        }
+        return sampleBuffer
+    }
+}
+
+// MARK: - Synthetic sample content
+
+/// Deterministic fake desktop + webcam + audio + cursor script used by `--make-sample`.
+/// Coordinates are desktop POINTS (1440 x 900, TOP-LEFT origin); the video is rendered at 2x.
+private enum SampleScene {
+    static let duration: Double = 12
+    static let desktopSize = CGSize(width: 1440, height: 900)
+    static let pixelScale: CGFloat = 2
+
+    // Layout (points)
+    static let windowA = CGRect(x: 150, y: 80, width: 820, height: 560)
+    static let windowB = CGRect(x: 1010, y: 140, width: 360, height: 430)
+    static let saveButton = CGRect(x: 370, y: 550, width: 120, height: 36)
+    static let shareButton = CGRect(x: 505, y: 550, width: 120, height: 36)
+    static let exportButton = CGRect(x: 640, y: 550, width: 130, height: 36)
+    static let swatchOrigin = CGPoint(x: 1030, y: 190)
+    static let swatchSize = CGSize(width: 96, height: 72)
+    static let swatchGap: CGFloat = 14
+    static let dock = CGRect(x: 511, y: 828, width: 418, height: 60)
+    static let dockIconSize: CGFloat = 46
+    static let bouncingIcon = 2
+
+    static func swatchRect(row: Int, col: Int) -> CGRect {
+        CGRect(x: swatchOrigin.x + CGFloat(col) * (swatchSize.width + swatchGap),
+               y: swatchOrigin.y + CGFloat(row) * (swatchSize.height + swatchGap),
+               width: swatchSize.width, height: swatchSize.height)
+    }
+
+    static func dockIconRect(_ i: Int) -> CGRect {
+        CGRect(x: dock.minX + 12 + CGFloat(i) * 58, y: dock.minY + 7, width: dockIconSize, height: dockIconSize)
+    }
+
+    static let swatchColors: [UInt32] = [0xFF6B6B, 0xFFB347, 0xFFD93D, 0x6BCB77, 0x4D96FF, 0x9D4EDD, 0x2EC4B6, 0xF15BB5, 0x8D99AE]
+    static let swatchNames = ["Mercan", "Turuncu", "Limon", "Yaprak", "Gök", "Mor", "Turkuaz", "Pembe", "Kurşun"]
+
+    // MARK: Cursor script
+
+    struct Stop {
+        var point: CGPoint
+        var arrive: Double
+        var leave: Double
+    }
+
+    static var stops: [Stop] {
+        let s1 = CGPoint(x: saveButton.midX, y: saveButton.midY)
+        let s2 = CGPoint(x: shareButton.midX, y: shareButton.midY)
+        let s3 = CGPoint(x: exportButton.midX, y: exportButton.midY)
+        let sw1 = CGPoint(x: swatchRect(row: 0, col: 1).midX, y: swatchRect(row: 0, col: 1).midY)
+        let sw2 = CGPoint(x: swatchRect(row: 1, col: 2).midX, y: swatchRect(row: 1, col: 2).midY)
+        let icon = dockIconRect(bouncingIcon)
+        return [
+            Stop(point: CGPoint(x: 720, y: 430), arrive: 0, leave: 0.35),
+            Stop(point: s1, arrive: 1.15, leave: 1.6),
+            Stop(point: s2, arrive: 1.95, leave: 2.35),
+            Stop(point: s3, arrive: 2.6, leave: 3.5),
+            Stop(point: CGPoint(x: 900, y: 380), arrive: 4.6, leave: 4.9),
+            Stop(point: sw1, arrive: 5.95, leave: 6.45),
+            Stop(point: sw2, arrive: 6.75, leave: 7.6),
+            Stop(point: CGPoint(x: 980, y: 640), arrive: 8.7, leave: 8.9),
+            Stop(point: CGPoint(x: icon.midX, y: icon.midY), arrive: 10.2, leave: 10.9),
+            Stop(point: CGPoint(x: 760, y: 700), arrive: 11.6, leave: 12.5),
+        ]
+    }
+
+    /// (time, stop index) of every left click.
+    static let clickPlan: [(t: Double, stop: Int)] = [(1.4, 1), (2.1, 2), (2.8, 3), (6.3, 5), (6.9, 6), (10.6, 8)]
+
+    static func cursorPoint(at t: Double, stops: [Stop]) -> CGPoint {
+        guard let first = stops.first else { return CGPoint(x: 720, y: 450) }
+        if t <= first.leave { return first.point }
+        for i in 0..<(stops.count - 1) {
+            let a = stops[i], b = stops[i + 1]
+            if t <= a.leave { return a.point }
+            if t < b.arrive {
+                let u = (t - a.leave) / (b.arrive - a.leave)
+                let s = u * u * u * (10 - 15 * u + 6 * u * u)   // minimum-jerk profile
+                let dx = b.point.x - a.point.x, dy = b.point.y - a.point.y
+                let length = max(1, sqrt(dx * dx + dy * dy))
+                let bulge = CGFloat(sin(Double.pi * u)) * length * (i % 2 == 0 ? 0.08 : -0.06)
+                let nx = -dy / length, ny = dx / length
+                let jitter = CGFloat(sin(Double.pi * u)) * CGFloat(0.45 * sin(t * 41.3) + 0.3 * sin(t * 67.9 + 1.7))
+                return CGPoint(x: a.point.x + dx * CGFloat(s) + nx * (bulge + jitter),
+                               y: a.point.y + dy * CGFloat(s) + ny * (bulge + jitter))
+            }
+        }
+        return stops[stops.count - 1].point
+    }
+
+    static func events() -> RecordingEvents {
+        let path = stops
+        var events = RecordingEvents(captureWidth: Double(desktopSize.width), captureHeight: Double(desktopSize.height))
+        let rate = 60.0
+        for i in 0...Int(duration * rate) {
+            let t = Double(i) / rate
+            let p = cursorPoint(at: t, stops: path)
+            events.cursor.append(CursorSample(t: t, x: Double(p.x / desktopSize.width), y: Double(p.y / desktopSize.height)))
+        }
+        for click in clickPlan {
+            let p = path[click.stop].point
+            events.clicks.append(ClickEvent(t: click.t, x: Double(p.x / desktopSize.width),
+                                            y: Double(p.y / desktopSize.height), button: 0))
+        }
+        return events
+    }
+
+    static func lastClick(on stop: Int, before t: Double) -> Double? {
+        clickPlan.filter { $0.stop == stop && $0.t <= t }.map(\.t).max()
+    }
+
+    // MARK: Audio
+
+    /// "System audio": short blips at every click.
+    static func systemAudioSample(at t: Double) -> Float {
+        var value = 0.0
+        for click in clickPlan {
+            let dt = t - click.t
+            if dt >= 0 && dt < 0.09 {
+                value += 0.32 * exp(-dt * 38) * sin(2 * Double.pi * 1320 * dt) * min(1, dt / 0.002)
+            }
+        }
+        return Float(value)
+    }
+
+    /// Speech-like envelope shared by the microphone audio and the mouth animation.
+    static func speechEnvelope(_ t: Double) -> Double {
+        let phrase = t.truncatingRemainder(dividingBy: 3.2)
+        guard phrase < 2.5 else { return 0 }   // short pause after each phrase
+        let syllables = max(0, sin(2 * Double.pi * 2.6 * t))
+        let emphasis = 0.65 + 0.35 * sin(2 * Double.pi * 0.41 * t + 0.6)
+        let fade = min(1, phrase / 0.08, (2.5 - phrase) / 0.08)
+        return pow(syllables, 0.7) * emphasis * fade
+    }
+
+    static func microphoneSample(at t: Double) -> Float {
+        let env = speechEnvelope(t)
+        let f = 175.0 + 12 * sin(2 * Double.pi * 0.9 * t)
+        let phase = 2 * Double.pi * f * t
+        let voice = sin(phase) + 0.45 * sin(2 * phase) + 0.2 * sin(3 * phase) + 0.08 * sin(5 * phase)
+        return Float(0.22 * env * voice)
+    }
+
+    // MARK: Drawing helpers (top-left user space)
+
+    static func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
+        CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+
+    static func fill(_ ctx: CGContext, _ rect: CGRect, radius: CGFloat, _ color: CGColor) {
+        ctx.addPath(CGPath(roundedRect: rect, cornerWidth: min(radius, rect.width / 2), cornerHeight: min(radius, rect.height / 2), transform: nil))
+        ctx.setFillColor(color)
+        ctx.fillPath()
+    }
+
+    static func stroke(_ ctx: CGContext, _ rect: CGRect, radius: CGFloat, _ color: CGColor, width: CGFloat) {
+        ctx.addPath(CGPath(roundedRect: rect, cornerWidth: min(radius, rect.width / 2), cornerHeight: min(radius, rect.height / 2), transform: nil))
+        ctx.setStrokeColor(color)
+        ctx.setLineWidth(width)
+        ctx.strokePath()
+    }
+
+    enum Align { case left, center, right }
+
+    @discardableResult
+    static func text(_ ctx: CGContext, _ string: String, x: CGFloat, baseline: CGFloat, size: CGFloat,
+                     weight: NSFont.Weight = .regular, color: CGColor, align: Align = .left, monospacedDigits: Bool = false) -> CGFloat {
+        let font = monospacedDigits ? NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+                                    : NSFont.systemFont(ofSize: size, weight: weight)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
+        ]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: attributes))
+        let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let startX: CGFloat
+        switch align {
+        case .left: startX = x
+        case .center: startX = x - width / 2
+        case .right: startX = x - width
+        }
+        ctx.saveGState()
+        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        ctx.textPosition = CGPoint(x: startX, y: baseline)
+        CTLineDraw(line, ctx)
+        ctx.restoreGState()
+        return width
+    }
+
+    /// Bitmap context in desktop points with a top-left origin.
+    static func flip(_ ctx: CGContext, height: CGFloat, scale: CGFloat) {
+        ctx.translateBy(x: 0, y: height)
+        ctx.scaleBy(x: scale, y: -scale)
+    }
+
+    // MARK: Desktop
+
+    static func makeStaticDesktop() -> CGImage? {
+        let w = Int(desktopSize.width * pixelScale), h = Int(desktopSize.height * pixelScale)
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: RenderContext.sRGB,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
+            return nil
+        }
+        flip(ctx, height: CGFloat(h), scale: pixelScale)
+        drawStaticDesktop(ctx)
+        return ctx.makeImage()
+    }
+
+    static func drawStaticDesktop(_ ctx: CGContext) {
+        let full = CGRect(origin: .zero, size: desktopSize)
+        // Wallpaper
+        if let gradient = CGGradient(colorsSpace: RenderContext.sRGB,
+                                     colors: [color(0x1D3557), color(0x3D6B8F), color(0x83A6BF)] as CFArray,
+                                     locations: [0, 0.6, 1]) {
+            ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 1440, y: 900), options: [])
+        }
+        for (i, c) in [(CGPoint(x: 260, y: 760), 0xFFFFFF), (CGPoint(x: 1260, y: 90), 0xA8DADC), (CGPoint(x: 1120, y: 760), 0xF1FAEE)].enumerated() {
+            let r = CGFloat(140 + i * 50)
+            ctx.setFillColor(color(UInt32(c.1), 0.06))
+            ctx.fillEllipse(in: CGRect(x: c.0.x - r, y: c.0.y - r, width: r * 2, height: r * 2))
+        }
+
+        // Menu bar
+        ctx.setFillColor(color(0xF5F5F7, 0.86))
+        ctx.fill(CGRect(x: 0, y: 0, width: full.width, height: 25))
+        var x: CGFloat = 18
+        for (i, item) in ["Kadraj", "Dosya", "Düzen", "Görünüm", "Pencere", "Yardım"].enumerated() {
+            x += text(ctx, item, x: x, baseline: 17, size: 13, weight: i == 0 ? .bold : .regular, color: color(0x1C1C1E)) + 22
+        }
+
+        // Window A: dashboard
+        drawWindowChrome(ctx, windowA, title: "Proje Panosu — Kadraj Örnek")
+        let sidebar = CGRect(x: windowA.minX, y: windowA.minY + 32, width: 190, height: windowA.height - 32)
+        ctx.saveGState()
+        ctx.addPath(CGPath(roundedRect: windowA, cornerWidth: 12, cornerHeight: 12, transform: nil))
+        ctx.clip()
+        ctx.setFillColor(color(0xF2F3F6))
+        ctx.fill(sidebar)
+        ctx.restoreGState()
+        let items = ["Genel Bakış", "Projeler", "Takvim", "Mesajlar", "Raporlar", "Ayarlar"]
+        let icons: [UInt32] = [0x4D96FF, 0xFFB347, 0x6BCB77, 0xF15BB5, 0x9D4EDD, 0x8D99AE]
+        for (i, item) in items.enumerated() {
+            let y = sidebar.minY + 18 + CGFloat(i) * 34
+            if i == 0 { fill(ctx, CGRect(x: sidebar.minX + 10, y: y - 6, width: 170, height: 28), radius: 7, color(0xDCE6FA)) }
+            fill(ctx, CGRect(x: sidebar.minX + 20, y: y + 1, width: 14, height: 14), radius: 4, color(icons[i]))
+            text(ctx, item, x: sidebar.minX + 44, baseline: y + 13, size: 13, weight: i == 0 ? .semibold : .regular,
+                 color: color(0x2C2C2E))
+        }
+
+        let left = sidebar.maxX + 30
+        text(ctx, "Haftalık Rapor", x: left, baseline: 158, size: 26, weight: .bold, color: color(0x1C1C1E))
+        text(ctx, "Kayıt testi · 12 saniyelik örnek · sola yaslı metin", x: left, baseline: 182, size: 14,
+             color: color(0x8E8E93))
+        for (i, w) in [520, 560, 480, 390].enumerated() {
+            fill(ctx, CGRect(x: left, y: 200 + CGFloat(i) * 17, width: CGFloat(w), height: 9), radius: 4.5, color(0xE3E5EA))
+        }
+        let card = CGRect(x: left, y: 285, width: 570, height: 170)
+        fill(ctx, card, radius: 10, color(0xF7F8FA))
+        stroke(ctx, card, radius: 10, color(0xE3E5EA), width: 1)
+        text(ctx, "Haftalık etkinlik", x: card.minX + 16, baseline: card.minY + 26, size: 13, weight: .semibold,
+             color: color(0x3A3A3C))
+        text(ctx, "Pzt   Sal   Çar   Per   Cum   Cmt   Paz", x: card.minX + 22, baseline: card.maxY - 12, size: 11,
+             color: color(0x8E8E93))
+        text(ctx, "Dışa aktarma ilerlemesi", x: left, baseline: 478, size: 12, color: color(0x6E6E73))
+        fill(ctx, CGRect(x: left, y: 488, width: 570, height: 10), radius: 5, color(0xE5E7EB))
+
+        drawButton(ctx, saveButton, title: "Kaydet", primary: true, pressed: false)
+        drawButton(ctx, shareButton, title: "Paylaş", primary: false, pressed: false)
+        drawButton(ctx, exportButton, title: "Dışa Aktar", primary: false, pressed: false)
+
+        // Window B: palette
+        drawWindowChrome(ctx, windowB, title: "Renk Paleti")
+        for row in 0..<3 {
+            for col in 0..<3 {
+                let i = row * 3 + col
+                fill(ctx, swatchRect(row: row, col: col), radius: 10, color(swatchColors[i]))
+                text(ctx, swatchNames[i], x: swatchRect(row: row, col: col).minX + 8,
+                     baseline: swatchRect(row: row, col: col).maxY - 8, size: 11, weight: .medium, color: color(0xFFFFFF, 0.92))
+            }
+        }
+        text(ctx, "Seçili renk:", x: windowB.minX + 20, baseline: windowB.minY + 345, size: 13, color: color(0x6E6E73))
+
+        // Dock
+        fill(ctx, dock, radius: 18, color(0xFFFFFF, 0.28))
+        stroke(ctx, dock, radius: 18, color(0xFFFFFF, 0.45), width: 1)
+        let dockColors: [UInt32] = [0x4D96FF, 0x6BCB77, 0xFF6B6B, 0xFFB347, 0x9D4EDD, 0x2EC4B6, 0x1C1C1E]
+        for i in 0..<dockColors.count where i != bouncingIcon {
+            drawDockIcon(ctx, dockIconRect(i), color: dockColors[i], index: i)
+        }
+    }
+
+    static func drawWindowChrome(_ ctx: CGContext, _ frame: CGRect, title: String) {
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 30, color: color(0x000000, 0.35))
+        fill(ctx, frame, radius: 12, color(0xFFFFFF))
+        ctx.restoreGState()
+        ctx.saveGState()
+        ctx.addPath(CGPath(roundedRect: frame, cornerWidth: 12, cornerHeight: 12, transform: nil))
+        ctx.clip()
+        ctx.setFillColor(color(0xE9E9EC))
+        ctx.fill(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 32))
+        ctx.setFillColor(color(0xD1D1D6))
+        ctx.fill(CGRect(x: frame.minX, y: frame.minY + 32, width: frame.width, height: 1))
+        ctx.restoreGState()
+        for (i, c) in [0xFF5F57, 0xFEBC2E, 0x28C840].enumerated() {
+            ctx.setFillColor(color(UInt32(c)))
+            ctx.fillEllipse(in: CGRect(x: frame.minX + 14 + CGFloat(i) * 20, y: frame.minY + 10, width: 12, height: 12))
+        }
+        text(ctx, title, x: frame.midX, baseline: frame.minY + 21, size: 13, weight: .semibold, color: color(0x3A3A3C), align: .center)
+    }
+
+    static func drawButton(_ ctx: CGContext, _ rect: CGRect, title: String, primary: Bool, pressed: Bool) {
+        let base: UInt32 = primary ? (pressed ? 0x1E5FCC : 0x2F7BF6) : (pressed ? 0xC9CCD3 : 0xEDEEF1)
+        fill(ctx, rect, radius: 8, color(base))
+        if !primary { stroke(ctx, rect, radius: 8, color(0xD1D5DB), width: 1) }
+        text(ctx, title, x: rect.midX, baseline: rect.midY + 5, size: 14, weight: .semibold,
+             color: primary ? color(0xFFFFFF) : color(0x1C1C1E), align: .center)
+    }
+
+    static func drawDockIcon(_ ctx: CGContext, _ rect: CGRect, color hex: UInt32, index: Int) {
+        fill(ctx, rect, radius: 11, color(hex))
+        fill(ctx, rect.insetBy(dx: 12, dy: 12), radius: 5, color(0xFFFFFF, 0.85))
+        text(ctx, "\(index + 1)", x: rect.midX, baseline: rect.midY + 5, size: 13, weight: .bold, color: color(hex), align: .center)
+    }
+
+    static func drawDesktopFrame(_ ctx: CGContext, staticLayer: CGImage?, frame: Int, t: Double) {
+        let w = CGFloat(ctx.width), h = CGFloat(ctx.height)
+        if let staticLayer {
+            ctx.draw(staticLayer, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        ctx.saveGState()
+        flip(ctx, height: h, scale: pixelScale)
+        if staticLayer == nil { drawStaticDesktop(ctx) }
+
+        // Menu bar clock (changes every second)
+        let seconds = 7 + Int(t)
+        text(ctx, String(format: "Çar 11 Ara  10:42:%02d", seconds), x: 1420, baseline: 17, size: 13,
+             color: color(0x1C1C1E), align: .right, monospacedDigits: true)
+
+        // Animated chart bars
+        let card = CGRect(x: windowA.minX + 220, y: 285, width: 570, height: 170)
+        for i in 0..<7 {
+            let height = 40 + 55 * (0.5 + 0.5 * sin(t * 1.7 + Double(i) * 0.9))
+            let bar = CGRect(x: card.minX + 26 + CGFloat(i) * 37, y: card.maxY - 30 - CGFloat(height), width: 24, height: CGFloat(height))
+            fill(ctx, bar, radius: 5, color(i == Int(t) % 7 ? 0x2F7BF6 : 0x9DBDF7))
+        }
+        text(ctx, String(format: "%d etkinlik", 120 + Int(t * 7)), x: card.maxX - 16, baseline: card.minY + 26, size: 13,
+             weight: .medium, color: color(0x2F7BF6), align: .right, monospacedDigits: true)
+
+        // Progress bar
+        let progress = CGFloat(min(1, t / duration))
+        if progress > 0 {
+            fill(ctx, CGRect(x: card.minX, y: 488, width: max(10, 570 * progress), height: 10), radius: 5, color(0x34C759))
+        }
+
+        // Pressed buttons
+        for (stop, rect, title, primary) in [(1, saveButton, "Kaydet", true), (2, shareButton, "Paylaş", false),
+                                             (3, exportButton, "Dışa Aktar", false)] {
+            if let c = lastClick(on: stop, before: t), t - c < 0.25 {
+                drawButton(ctx, rect, title: title, primary: primary, pressed: true)
+            }
+        }
+        // Toast after "Kaydet"
+        if let c = lastClick(on: 1, before: t), t - c < 1.6 {
+            let alpha = CGFloat(min(1, (t - c) / 0.15, (1.6 - (t - c)) / 0.25))
+            let toast = CGRect(x: windowA.maxX - 230, y: windowA.minY + 48, width: 200, height: 34)
+            fill(ctx, toast, radius: 9, color(0x1C1C1E, 0.88 * alpha))
+            text(ctx, "Kaydedildi ✓", x: toast.midX, baseline: toast.midY + 5, size: 13, weight: .semibold,
+                 color: color(0xFFFFFF, alpha), align: .center)
+        }
+
+        // Timecode
+        text(ctx, String(format: "Kaynak zamanı %05.2f sn · Kare %03d", t, frame), x: card.minX, baseline: 618, size: 13,
+             weight: .medium, color: color(0x3A3A3C), monospacedDigits: true)
+
+        // Palette selection
+        var selected: (row: Int, col: Int)?
+        if let c = lastClick(on: 6, before: t), c <= t { selected = (1, 2) } else if lastClick(on: 5, before: t) != nil { selected = (0, 1) }
+        if let sel = selected {
+            let r = swatchRect(row: sel.row, col: sel.col).insetBy(dx: -4, dy: -4)
+            stroke(ctx, r, radius: 13, color(0x1C1C1E), width: 3)
+            text(ctx, swatchNames[sel.row * 3 + sel.col], x: windowB.minX + 100, baseline: windowB.minY + 345, size: 13,
+                 weight: .semibold, color: color(swatchColors[sel.row * 3 + sel.col]))
+        } else {
+            text(ctx, "—", x: windowB.minX + 100, baseline: windowB.minY + 345, size: 13, color: color(0x8E8E93))
+        }
+
+        // Spinner in window B
+        let center = CGPoint(x: windowB.midX, y: windowB.maxY - 45)
+        for k in 0..<12 {
+            let angle = Double(k) / 12 * 2 * Double.pi + t * 5
+            let alpha = CGFloat(0.15 + 0.85 * Double((k + Int(t * 12)) % 12) / 11)
+            ctx.setStrokeColor(color(0x2F7BF6, alpha))
+            ctx.setLineWidth(3)
+            ctx.setLineCap(.round)
+            ctx.move(to: CGPoint(x: center.x + CGFloat(cos(angle)) * 9, y: center.y + CGFloat(sin(angle)) * 9))
+            ctx.addLine(to: CGPoint(x: center.x + CGFloat(cos(angle)) * 16, y: center.y + CGFloat(sin(angle)) * 16))
+            ctx.strokePath()
+        }
+
+        // Dock icon bounce after its click
+        var icon = dockIconRect(bouncingIcon)
+        if let c = lastClick(on: 8, before: t) {
+            let dt = t - c
+            if dt < 0.9 { icon = icon.offsetBy(dx: 0, dy: -CGFloat(abs(sin(dt / 0.9 * 2 * Double.pi))) * 18 * CGFloat(1 - dt / 0.9)) }
+            ctx.setFillColor(color(0xFFFFFF, 0.9))
+            ctx.fillEllipse(in: CGRect(x: dockIconRect(bouncingIcon).midX - 2, y: dock.maxY - 6, width: 4, height: 4))
+        }
+        drawDockIcon(ctx, icon, color: 0xFF6B6B, index: bouncingIcon)
+        ctx.restoreGState()
+    }
+
+    // MARK: Camera
+
+    static func drawCameraFrame(_ ctx: CGContext, t: Double) {
+        let w = CGFloat(ctx.width), h = CGFloat(ctx.height)
+        ctx.saveGState()
+        flip(ctx, height: h, scale: 1)
+        // Room
+        if let gradient = CGGradient(colorsSpace: RenderContext.sRGB, colors: [color(0x5B6C7D), color(0x2E3A46)] as CFArray,
+                                     locations: [0, 1]) {
+            ctx.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: h), options: [])
+        }
+        fill(ctx, CGRect(x: 430, y: 40, width: 170, height: 210), radius: 6, color(0xF6E7C1, 0.35))   // window light
+        ctx.setFillColor(color(0x2E7D32, 0.8))
+        for k in 0..<5 {
+            let a = Double(k) * 0.6 - 1.2
+            ctx.fillEllipse(in: CGRect(x: 70 + CGFloat(sin(a)) * 40, y: 230 - CGFloat(cos(a)) * 50, width: 34, height: 70))
+        }
+        fill(ctx, CGRect(x: 62, y: 290, width: 70, height: 80), radius: 8, color(0x8D6E63))
+
+        // Person
+        let bob = CGFloat(sin(t * 1.3)) * 5
+        let sway = CGFloat(sin(t * 0.7)) * 8
+        let head = CGPoint(x: w / 2 + sway, y: 215 + bob)
+        fill(ctx, CGRect(x: head.x - 160, y: head.y + 120, width: 320, height: 220), radius: 90, color(0x2F6FDB))  // shoulders
+        ctx.setFillColor(color(0xE0A97E))
+        ctx.fill(CGRect(x: head.x - 32, y: head.y + 80, width: 64, height: 60))   // neck
+        ctx.setFillColor(color(0xEDB98F))
+        ctx.fillEllipse(in: CGRect(x: head.x - 100, y: head.y - 118, width: 200, height: 236))   // face
+        ctx.setFillColor(color(0x3B2A20))
+        ctx.addPath(CGPath(ellipseIn: CGRect(x: head.x - 108, y: head.y - 132, width: 216, height: 140), transform: nil))
+        ctx.fillPath()   // hair
+        ctx.setFillColor(color(0xEDB98F))
+        ctx.fillEllipse(in: CGRect(x: head.x - 86, y: head.y - 70, width: 172, height: 120))   // forehead over hair line
+
+        // Eyes (blink every ~3.1 s)
+        let blink = t.truncatingRemainder(dividingBy: 3.1) < 0.12
+        for dx in [-38.0, 38.0] {
+            let eye = CGPoint(x: head.x + CGFloat(dx), y: head.y - 8)
+            if blink {
+                ctx.setFillColor(color(0x3B2A20))
+                ctx.fill(CGRect(x: eye.x - 14, y: eye.y - 1, width: 28, height: 3))
+            } else {
+                ctx.setFillColor(color(0xFFFFFF))
+                ctx.fillEllipse(in: CGRect(x: eye.x - 15, y: eye.y - 10, width: 30, height: 20))
+                ctx.setFillColor(color(0x3E2723))
+                ctx.fillEllipse(in: CGRect(x: eye.x - 7 + CGFloat(sin(t * 0.8)) * 3, y: eye.y - 7, width: 14, height: 14))
+            }
+        }
+        // Mouth follows the microphone envelope
+        let open = CGFloat(4 + 20 * speechEnvelope(t))
+        ctx.setFillColor(color(0x8E3B3B))
+        ctx.fillEllipse(in: CGRect(x: head.x - 26, y: head.y + 52 - open / 2, width: 52, height: open))
+
+        text(ctx, "KAMERA", x: 16, baseline: 30, size: 18, weight: .heavy, color: color(0xFFFFFF, 0.85))
+        text(ctx, String(format: "%05.2f", t), x: w - 16, baseline: 30, size: 16, weight: .semibold,
+             color: color(0xFFFFFF, 0.85), align: .right, monospacedDigits: true)
+        ctx.restoreGState()
     }
 }

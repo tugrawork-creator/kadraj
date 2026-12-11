@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Editor window root: toolbar (name, undo/redo, aspect ratio, Export), preview, inspector (right), timeline (bottom).
 /// Keyboard: Space play/pause, S split, Delete removes selection, ←/→ step frame, Z add zoom, ⌘Z/⇧⌘Z undo/redo.
@@ -6,7 +7,481 @@ import SwiftUI
 struct EditorView: View {
     let projectID: UUID
 
+    @State private var viewModel: EditorViewModel?
+    @State private var projectMissing = false
+
     var body: some View {
-        Text("TODO")
+        Group {
+            if let viewModel {
+                EditorWorkspace(viewModel: viewModel)
+            } else if projectMissing {
+                ContentUnavailableView {
+                    Label("Proje bulunamadı", systemImage: "questionmark.folder")
+                } description: {
+                    Text("Bu kayıt silinmiş ya da taşınmış olabilir. Kütüphaneden başka bir kayıt açabilirsiniz.")
+                }
+                .frame(minWidth: 520, minHeight: 360)
+                .navigationTitle("Proje bulunamadı")
+            } else {
+                ProgressView("Proje açılıyor…")
+                    .frame(minWidth: 520, minHeight: 360)
+            }
+        }
+        .onAppear(perform: openProjectIfNeeded)
+        .onChange(of: projectID) { _, _ in
+            viewModel?.pause()
+            viewModel?.saveNow()
+            viewModel = nil
+            projectMissing = false
+            openProjectIfNeeded()
+        }
+    }
+
+    /// Creates the view model once per project.
+    private func openProjectIfNeeded() {
+        guard viewModel == nil, !projectMissing else { return }
+        if let project = ProjectStore.shared.project(id: projectID) {
+            viewModel = EditorViewModel(project: project)
+        } else {
+            projectMissing = true
+        }
+    }
+}
+
+// MARK: - Workspace
+
+private struct EditorWorkspace: View {
+    @Bindable var viewModel: EditorViewModel
+    @State private var showExport = false
+
+    var body: some View {
+        content
+            .frame(minWidth: 1000, idealWidth: 1280, minHeight: 640, idealHeight: 800)
+            .navigationTitle(viewModel.project.name)
+            .toolbar { toolbarContent }
+            .modifier(EditorHiddenToolbarTitle())
+            .sheet(isPresented: $showExport) {
+                ExportSheet(viewModel: viewModel)
+            }
+            .background {
+                EditorWindowBridge { event, editingText in
+                    handleKey(event, editingText: editingText)
+                }
+            }
+            .task { await viewModel.load() }
+            .onDisappear {
+                viewModel.pause()
+                viewModel.saveNow()
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let message = viewModel.loadError {
+            EditorLoadFailure(
+                message: message,
+                retry: { Task { await viewModel.load() } },
+                reveal: { NSWorkspace.shared.activateFileViewerSelecting([viewModel.folder]) })
+        } else {
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    PreviewView(viewModel: viewModel)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Divider()
+                    TimelineView(viewModel: viewModel)
+                        .frame(height: 230)
+                }
+                .frame(minWidth: 620, maxWidth: .infinity)
+                Divider()
+                InspectorView(viewModel: viewModel)
+                    .frame(width: 320)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+    }
+
+    // MARK: Toolbar
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            EditorTitleField(viewModel: viewModel)
+
+            Button { viewModel.undo() } label: {
+                Label("Geri Al", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(!viewModel.canUndo)
+            .help("\(viewModel.undoActionTitle) (⌘Z)")
+
+            Button { viewModel.redo() } label: {
+                Label("Yinele", systemImage: "arrow.uturn.forward")
+            }
+            .disabled(!viewModel.canRedo)
+            .help("\(viewModel.redoActionTitle) (⇧⌘Z)")
+        }
+
+        // macOS places .primaryAction at the leading edge; the aspect menu is centred and Export trails instead.
+        ToolbarItem(placement: .principal) {
+            Menu {
+                Picker("En-Boy Oranı", selection: aspectBinding) {
+                    ForEach(AspectRatio.allCases) { ratio in
+                        Label(ratio.title, systemImage: Self.symbol(for: ratio))
+                            .tag(ratio)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                Label(viewModel.project.style.aspect.title, systemImage: "aspectratio")
+            }
+            .labelStyle(.titleAndIcon)
+            .help("En-boy oranı")
+        }
+
+        ToolbarItem(placement: .automatic) {
+            Button {
+                viewModel.pause()
+                viewModel.saveNow()
+                showExport = true
+            } label: {
+                Label("Dışa Aktar", systemImage: "square.and.arrow.up")
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut("e", modifiers: .command)
+            .disabled(viewModel.isLoading || viewModel.loadError != nil)
+            .help("Videoyu MP4 ya da GIF olarak dışa aktar (⌘E)")
+        }
+    }
+
+    private var aspectBinding: Binding<AspectRatio> {
+        Binding(
+            get: { viewModel.project.style.aspect },
+            set: { ratio in viewModel.update("En-Boy Oranı") { $0.style.aspect = ratio } }
+        )
+    }
+
+    private static func symbol(for ratio: AspectRatio) -> String {
+        switch ratio {
+        case .auto: return "rectangle.dashed"
+        case .landscape16x9: return "rectangle.ratio.16.to.9"
+        case .portrait9x16: return "rectangle.ratio.9.to.16"
+        case .square: return "square"
+        case .standard4x3: return "rectangle.ratio.4.to.3"
+        case .portrait4x5: return "rectangle.portrait"
+        }
+    }
+
+    // MARK: Keyboard
+
+    /// Returns true when the key was handled (the event is then swallowed).
+    private func handleKey(_ event: NSEvent, editingText: Bool) -> Bool {
+        guard !showExport else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+
+        // Undo / redo: leave them to the text field while the user is typing (its own undo).
+        if key == "z" && (flags == .command || flags == [.command, .shift]) {
+            guard !editingText else { return false }
+            if flags == .command { viewModel.undo() } else { viewModel.redo() }
+            return true
+        }
+        guard !editingText, !viewModel.isLoading, viewModel.loadError == nil else { return false }
+
+        switch event.keyCode {
+        case EditorKeyCode.space where flags.isEmpty:
+            viewModel.togglePlay()
+            return true
+        case EditorKeyCode.leftArrow where flags.isEmpty:
+            viewModel.stepFrame(forward: false)
+            return true
+        case EditorKeyCode.rightArrow where flags.isEmpty:
+            viewModel.stepFrame(forward: true)
+            return true
+        case EditorKeyCode.leftArrow where flags == .shift:
+            viewModel.seek(toOutput: viewModel.currentTime - 1)
+            return true
+        case EditorKeyCode.rightArrow where flags == .shift:
+            viewModel.seek(toOutput: viewModel.currentTime + 1)
+            return true
+        case EditorKeyCode.home where flags.isEmpty:
+            viewModel.seek(toOutput: 0)
+            return true
+        case EditorKeyCode.end where flags.isEmpty:
+            viewModel.seek(toOutput: viewModel.outputDuration)
+            return true
+        case EditorKeyCode.delete, EditorKeyCode.forwardDelete:
+            guard flags.isEmpty, viewModel.selection != nil else { return false }
+            viewModel.deleteSelection()
+            return true
+        case EditorKeyCode.escape where flags.isEmpty:
+            guard viewModel.selection != nil else { return false }
+            viewModel.selection = nil
+            return true
+        default:
+            break
+        }
+
+        guard flags.isEmpty else { return false }
+        switch key {
+        case "s":
+            viewModel.splitAtPlayhead()
+            return true
+        case "z":
+            viewModel.addZoom(atOutput: viewModel.currentTime)
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// Virtual key codes (layout independent) for the non-character keys we handle.
+private enum EditorKeyCode {
+    static let space: UInt16 = 49
+    static let delete: UInt16 = 51
+    static let forwardDelete: UInt16 = 117
+    static let escape: UInt16 = 53
+    static let leftArrow: UInt16 = 123
+    static let rightArrow: UInt16 = 124
+    static let home: UInt16 = 115
+    static let end: UInt16 = 119
+}
+
+// MARK: - Title field
+
+/// Editable project name in the toolbar (commits on Return / focus loss, Esc reverts).
+private struct EditorTitleField: View {
+    let viewModel: EditorViewModel
+
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Proje adı", text: $draft)
+            .textFieldStyle(.roundedBorder)
+            .font(.system(size: 13, weight: .semibold))
+            .frame(width: 240)
+            .focused($focused)
+            .onSubmit {
+                commit()
+                focused = false
+            }
+            .onExitCommand {
+                draft = viewModel.project.name
+                focused = false
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { commit() }
+            }
+            .onChange(of: viewModel.project.name) { _, name in
+                if !focused { draft = name }
+            }
+            .onAppear { draft = viewModel.project.name }
+            .help("Proje adı")
+    }
+
+    private func commit() {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { viewModel.rename(trimmed) }
+        draft = viewModel.project.name
+    }
+}
+
+// MARK: - Load failure
+
+private struct EditorLoadFailure: View {
+    let message: String
+    let retry: () -> Void
+    let reveal: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Önizleme açılamadı", systemImage: "exclamationmark.triangle.fill")
+        } description: {
+            Text(message)
+        } actions: {
+            HStack(spacing: 12) {
+                Button("Tekrar Dene", action: retry)
+                    .buttonStyle(.borderedProminent)
+                Button("Klasörü Göster", action: reveal)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Window bridge (keyboard + title)
+
+/// The project name is edited in the toolbar, so the window's own title text is hidden there
+/// (it still names the window in the Window menu / Mission Control).
+private struct EditorHiddenToolbarTitle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.toolbar(removing: .title)
+        } else {
+            content   // macOS 14: EditorWindowBridge hides it via NSWindow.titleVisibility
+        }
+    }
+}
+
+/// Window-scoped key handling. A local NSEvent monitor (instead of `.keyboardShortcut` on plain keys)
+/// lets us skip events while a text field is being edited, so typing is never stolen.
+private struct EditorWindowBridge: NSViewRepresentable {
+    let handler: (NSEvent, Bool) -> Bool
+
+    func makeNSView(context: Context) -> EditorWindowBridgeView {
+        let view = EditorWindowBridgeView(frame: .zero)
+        view.handler = handler
+        return view
+    }
+
+    func updateNSView(_ nsView: EditorWindowBridgeView, context: Context) {
+        nsView.handler = handler
+        nsView.hideTitleIfNeeded()
+    }
+
+    static func dismantleNSView(_ nsView: EditorWindowBridgeView, coordinator: ()) {
+        nsView.stopMonitoring()
+    }
+}
+
+private final class EditorWindowBridgeView: NSView {
+    var handler: ((NSEvent, Bool) -> Bool)?
+    private var monitor: Any?
+    private var keyObserver: NSObjectProtocol?
+    private var clearedInitialFocus = false
+
+    func hideTitleIfNeeded() {
+        if #available(macOS 15.0, *) { return }
+        if let window, window.titleVisibility != .hidden { window.titleVisibility = .hidden }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopMonitoring()
+        guard let window else { return }
+        hideTitleIfNeeded()
+        if !clearedInitialFocus {
+            if window.isKeyWindow { clearInitialTextFocus() }
+            keyObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.clearInitialTextFocus() }
+            }
+        }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window, event.window === window,
+                      window.isKeyWindow, window.attachedSheet == nil,
+                      let handler = self.handler else { return event }
+                return handler(event, Self.isEditingText(in: window)) ? nil : event
+            }
+        }
+    }
+
+    func stopMonitoring() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
+        keyObserver = nil
+    }
+
+    /// AppKit hands a new window's first text field (the project name in the toolbar) keyboard focus, which
+    /// would route Space / S / Z into the name instead of the editor. Undo that once, right after opening.
+    private func clearInitialTextFocus() {
+        guard !clearedInitialFocus else { return }
+        clearedInitialFocus = true
+        if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
+        keyObserver = nil
+        for delay in [0.0, 0.35] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, let window = self.window, Self.isEditingText(in: window) else { return }
+                window.makeFirstResponder(nil)
+            }
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    private static func isEditingText(in window: NSWindow) -> Bool {
+        guard let responder = window.firstResponder else { return false }
+        if let textView = responder as? NSTextView { return textView.isEditable }
+        return responder is NSTextField
+    }
+}
+
+// MARK: - Shared helpers (editor views)
+
+/// Time strings used across the editor (preview, timeline).
+enum EditorCoreTimeFormat {
+    /// "mm:ss.f" ("h:mm:ss.f" from one hour on).
+    static func timecode(_ seconds: Double) -> String {
+        let t = seconds.isFinite ? max(0, seconds) : 0
+        let tenths = Int((t * 10 + 1e-6).rounded(.down))
+        let whole = tenths / 10
+        let fraction = tenths % 10
+        let hours = whole / 3600
+        let minutes = (whole / 60) % 60
+        let secs = whole % 60
+        if hours > 0 { return String(format: "%d:%02d:%02d.%d", hours, minutes, secs, fraction) }
+        return String(format: "%02d:%02d.%d", minutes, secs, fraction)
+    }
+
+    /// Ruler labels: "mm:ss", or "mm:ss.f" when ticks are closer than a second.
+    static func rulerLabel(_ seconds: Double, fractional: Bool) -> String {
+        if fractional { return timecode(seconds) }
+        let whole = Int((max(0, seconds) + 1e-6).rounded(.down))
+        if whole >= 3600 { return String(format: "%d:%02d:%02d", whole / 3600, (whole / 60) % 60, whole % 60) }
+        return String(format: "%02d:%02d", whole / 60, whole % 60)
+    }
+
+    /// Compact duration: "4.2 sn" below a minute, "1:05.3" above.
+    static func duration(_ seconds: Double) -> String {
+        let t = seconds.isFinite ? max(0, seconds) : 0
+        if t < 59.95 { return String(format: "%.1f sn", t) }
+        let tenths = Int((t * 10 + 1e-6).rounded(.down))
+        let whole = tenths / 10
+        if whole >= 3600 {
+            return String(format: "%d:%02d:%02d", whole / 3600, (whole / 60) % 60, whole % 60)
+        }
+        return String(format: "%d:%02d.%d", whole / 60, whole % 60, tenths % 10)
+    }
+
+    /// "2x", "0.5x", "1.25x"
+    static func speed(_ value: Double) -> String {
+        String(format: "%gx", (value * 100).rounded() / 100)
+    }
+}
+
+/// Shows `cursor` while the pointer is over the view; push/pop stay balanced even if the view
+/// disappears while hovered.
+struct EditorCoreHoverCursor: ViewModifier {
+    let cursor: NSCursor
+    @State private var pushed = false
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                if inside && !pushed {
+                    cursor.push()
+                    pushed = true
+                } else if !inside && pushed {
+                    NSCursor.pop()
+                    pushed = false
+                }
+            }
+            .onDisappear {
+                if pushed {
+                    NSCursor.pop()
+                    pushed = false
+                }
+            }
+    }
+}
+
+extension View {
+    func editorCoreCursor(_ cursor: NSCursor) -> some View {
+        modifier(EditorCoreHoverCursor(cursor: cursor))
     }
 }

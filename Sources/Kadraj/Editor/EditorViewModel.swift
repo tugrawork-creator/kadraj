@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import Observation
 import SwiftUI
+import AppKit
 
 enum EditorSelection: Hashable {
     case clip(UUID)
@@ -12,6 +13,14 @@ enum EditorSelection: Hashable {
 /// which registers undo, saves project.json (debounced) and refreshes the preview
 /// (full composition rebuild only when clips or audio changed; otherwise only the video composition).
 /// OWNER: editor-core agent.
+///
+/// Implementation notes
+/// - `currentTime` is always expressed in the OUTPUT time of the *current* `project`. The player may briefly
+///   still show an older composition (while a rebuild is in flight); all player times are converted through
+///   source time (`playerTime(forOutput:)` / `outputTime(forPlayer:)`), so the playhead never jumps.
+/// - Preview refreshes are coalesced: at most one rebuild is in flight and the latest project state wins.
+///   Clip / aspect changes rebuild the composition; style / zoom / cursor / camera changes only swap the
+///   video composition; volume changes only swap the audio mix.
 @MainActor
 @Observable
 final class EditorViewModel {
@@ -22,65 +31,767 @@ final class EditorViewModel {
 
     /// Playhead, OUTPUT seconds
     var currentTime: Double = 0
-    var isPlaying: Bool = false
-    var selection: EditorSelection?
+    var isPlaying: Bool = false {
+        didSet { if isPlaying != oldValue { previewModeMayHaveChanged() } }
+    }
+    var selection: EditorSelection? {
+        didSet { if selection != oldValue { previewModeMayHaveChanged() } }
+    }
     var isLoading: Bool = true
     var loadError: String?
     /// Horizontal timeline zoom, pixels per OUTPUT second
     var pixelsPerSecond: Double = 80
 
+    /// Non-fatal preview problem (a rebuild after an edit failed); the last good preview stays visible.
+    private(set) var previewIssue: String?
+
+    /// Frame rate of the editor preview composition (also the frame-step size).
+    nonisolated static let previewFPS = 30
+    /// Edits with the same action name closer together than this collapse into one undo step (slider drags).
+    nonisolated static let undoCoalescingInterval: TimeInterval = 0.6
+    nonisolated static let minimumZoomLength = 0.3
+    nonisolated static let minimumClipLength = 0.1
+    nonisolated static let speedRange: ClosedRange<Double> = 0.25...4
+    nonisolated static let zoomScaleRange: ClosedRange<Double> = 1.1...5
+
+    // MARK: - Private state
+
+    /// Bumped on every undo-stack change so `canUndo` / `canRedo` / titles stay observable.
+    private var undoRevision = 0
+
+    @ObservationIgnored private let store: ProjectStore
+    @ObservationIgnored private let undoManager = UndoManager()
+    @ObservationIgnored private var lastUndoActionName: String?
+    @ObservationIgnored private var lastUndoTimestamp: TimeInterval = 0
+
+    @ObservationIgnored private var built: BuiltComposition?
+    /// The project state the player item currently reflects (composition + video composition + audio mix).
+    @ObservationIgnored private var installedProject: Project?
+    @ObservationIgnored private var installedRenderSize: CGSize = .zero
+    @ObservationIgnored private var loadInFlight = false
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var syncRequested = false
+
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var hasUnsavedChanges = false
+
+    @ObservationIgnored private var seekInFlight = false
+    @ObservationIgnored private var pendingSeek: Double?
+    @ObservationIgnored private var seekGeneration = 0
+
+    private let observers = EditorPlayerObservers()
+
     init(project: Project, store: ProjectStore? = nil) {
         let store = store ?? ProjectStore.shared
-        self.project = project
+        self.store = store
+        self.project = Self.normalized(project, fallback: project)
         self.folder = store.folder(for: project)
         self.events = store.events(for: project)
+        undoManager.groupsByEvent = false
+        undoManager.levelsOfUndo = 200
+        player.actionAtItemEnd = .pause
+        // Local files only: start immediately instead of waiting to "minimize stalling".
+        player.automaticallyWaitsToMinimizeStalling = false
+        observers.player = player
+    }
+
+    deinit {
+        observers.invalidate()
     }
 
     var timeMap: TimeMap { project.timeMap }
     var outputDuration: Double { project.outputDuration }
-    var selectedClip: ClipSegment? { fatalError("TODO") }
-    var selectedZoom: ZoomSegment? { fatalError("TODO") }
-    var canUndo: Bool { fatalError("TODO") }
-    var canRedo: Bool { fatalError("TODO") }
+
+    var selectedClip: ClipSegment? {
+        guard case .clip(let id)? = selection else { return nil }
+        return project.clips.first { $0.id == id }
+    }
+
+    var selectedZoom: ZoomSegment? {
+        guard case .zoom(let id)? = selection else { return nil }
+        return project.zooms.first { $0.id == id }
+    }
+
+    var canUndo: Bool {
+        _ = undoRevision
+        return undoManager.canUndo
+    }
+
+    var canRedo: Bool {
+        _ = undoRevision
+        return undoManager.canRedo
+    }
+
+    /// "Geri Al: Böl" — for tooltips / menus.
+    var undoActionTitle: String {
+        _ = undoRevision
+        let name = undoManager.canUndo ? undoManager.undoActionName : ""
+        return name.isEmpty ? "Geri Al" : "Geri Al: \(name)"
+    }
+
+    /// "Yinele: Böl" — for tooltips / menus.
+    var redoActionTitle: String {
+        _ = undoRevision
+        let name = undoManager.canRedo ? undoManager.redoActionName : ""
+        return name.isEmpty ? "Yinele" : "Yinele: \(name)"
+    }
+
     /// Canvas size used for preview rendering (long side ~1600px, same aspect as export)
-    var previewRenderSize: CGSize { fatalError("TODO") }
+    var previewRenderSize: CGSize { Self.renderSize(for: project) }
+
+    /// The selected manual-focus zoom while playback is paused. The preview then shows the full, unzoomed
+    /// canvas, so PreviewView can draw the focus point / zoom viewport on it and let the user move it.
+    var focusEditingZoom: ZoomSegment? {
+        guard !isPlaying, let zoom = selectedZoom, case .manual = zoom.focus else { return nil }
+        return zoom
+    }
+
+    /// True when the clip under the playhead can be split there (not within 0.1 s of its edges).
+    var canSplitAtPlayhead: Bool { splitPoint(atOutput: currentTime) != nil }
+
+    /// True when `deleteSelection()` would remove something.
+    var canDeleteSelection: Bool {
+        switch selection {
+        case .clip(let id)?:
+            return project.clips.count > 1 && project.clips.contains { $0.id == id }
+        case .zoom(let id)?:
+            return project.zooms.contains { $0.id == id }
+        case nil:
+            return false
+        }
+    }
+
+    // MARK: - Loading
 
     /// Builds the composition and attaches it to the player. Call once from the view's .task.
-    func load() async { fatalError("TODO") }
+    func load() async {
+        startObservingTime()
+        guard built == nil, !loadInFlight else { return }
+        loadInFlight = true
+        defer { loadInFlight = false }
+        isLoading = true
+        loadError = nil
+
+        let screenURL = folder.appendingPathComponent(project.screen.file)
+        guard FileManager.default.fileExists(atPath: screenURL.path) else {
+            loadError = "Ekran kaydı dosyası (\(project.screen.file)) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir."
+            isLoading = false
+            return
+        }
+        guard project.outputDuration > 0 else {
+            loadError = "Bu kayıtta oynatılabilir bir bölüm yok."
+            isLoading = false
+            return
+        }
+
+        let snapshot = previewProject
+        let size = Self.renderSize(for: snapshot)
+        do {
+            let result = try await CompositionBuilder.build(project: snapshot, events: events, folder: folder,
+                                                            renderSize: size, fps: Self.previewFPS)
+            install(result, snapshot: snapshot, renderSize: size)
+            isLoading = false
+            // Edits made while loading (timeline / inspector are usable meanwhile).
+            requestPreviewSync()
+        } catch {
+            // The view disappeared while loading: stay in the loading state, the next .task retries.
+            if error is CancellationError || Task.isCancelled { return }
+            loadError = "Önizleme hazırlanamadı: \(error.localizedDescription)"
+            isLoading = false
+        }
+    }
+
+    // MARK: - Mutation, undo / redo
 
     /// The only way to mutate the project. actionName is shown in Edit > Undo.
-    func update(_ actionName: String, _ change: (inout Project) -> Void) { fatalError("TODO") }
-    func undo() { fatalError("TODO") }
-    func redo() { fatalError("TODO") }
-    func rename(_ name: String) { fatalError("TODO") }
+    func update(_ actionName: String, _ change: (inout Project) -> Void) {
+        let old = project
+        var candidate = old
+        change(&candidate)
+        candidate = Self.normalized(candidate, fallback: old)
+        guard candidate != old else { return }
+        registerUndo(restoring: old, actionName: actionName)
+        commit(candidate, previous: old)
+    }
 
-    // Playback
-    func togglePlay() { fatalError("TODO") }
-    func play() { fatalError("TODO") }
-    func pause() { fatalError("TODO") }
+    func undo() {
+        guard undoManager.canUndo else { return }
+        lastUndoActionName = nil
+        undoManager.undo()
+        undoRevision &+= 1
+    }
+
+    func redo() {
+        guard undoManager.canRedo else { return }
+        lastUndoActionName = nil
+        undoManager.redo()
+        undoRevision &+= 1
+    }
+
+    func rename(_ name: String) {
+        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+        guard !trimmed.isEmpty, trimmed != project.name else { return }
+        update("Yeniden Adlandır") { $0.name = trimmed }
+    }
+
+    // MARK: - Playback
+
+    func togglePlay() {
+        if isPlaying { pause() } else { play() }
+    }
+
+    func play() {
+        guard player.currentItem != nil, outputDuration > 0 else { return }
+        let halfFrame = 0.5 / Double(Self.previewFPS)
+        var atEnd = currentTime >= outputDuration - halfFrame
+        if !atEnd, !seekInFlight, pendingSeek == nil, let item = player.currentItem {
+            let now = item.currentTime(), end = item.duration
+            if now.isNumeric, end.isNumeric, now.seconds >= end.seconds - halfFrame { atEnd = true }
+        }
+        if atEnd { seek(toOutput: 0) }
+        player.play()
+        isPlaying = true
+    }
+
+    func pause() {
+        player.pause()
+        isPlaying = false
+        guard player.currentItem != nil, !seekInFlight, pendingSeek == nil else { return }
+        let now = player.currentTime()
+        if now.isNumeric { currentTime = clampOutput(outputTime(forPlayer: now.seconds)) }
+    }
+
     /// OUTPUT seconds, clamped. Frame-accurate.
-    func seek(toOutput t: Double) { fatalError("TODO") }
-    func stepFrame(forward: Bool) { fatalError("TODO") }
+    func seek(toOutput t: Double) {
+        let target = clampOutput(t)
+        currentTime = target
+        guard player.currentItem != nil else { return }
+        enqueueSeek(toPlayerTime: playerTime(forOutput: target))
+    }
 
-    // Clips (cut / trim / speed)
-    func splitAtPlayhead() { fatalError("TODO") }
-    func deleteClip(id: UUID) { fatalError("TODO") }
-    func setSpeed(_ speed: Double, clipID: UUID) { fatalError("TODO") }
+    func stepFrame(forward: Bool) {
+        if isPlaying { pause() }
+        let fps = Double(Self.previewFPS)
+        let position = currentTime * fps
+        let frame = forward ? (position + 1e-6).rounded(.down) + 1 : (position - 1e-6).rounded(.up) - 1
+        seek(toOutput: frame / fps)
+    }
+
+    // MARK: - Clips (cut / trim / speed)
+
+    func splitAtPlayhead() {
+        guard let point = splitPoint(atOutput: currentTime) else {
+            NSSound.beep()
+            return
+        }
+        let clipID = point.clip.id
+        let cut = point.source
+        update("Böl") { p in
+            guard let i = p.clips.firstIndex(where: { $0.id == clipID }) else { return }
+            var left = p.clips[i]
+            let right = ClipSegment(sourceStart: cut, sourceEnd: left.sourceEnd, speed: left.speed)
+            left.sourceEnd = cut
+            p.clips.replaceSubrange(i...i, with: [left, right])
+        }
+    }
+
+    func deleteClip(id: UUID) {
+        guard project.clips.contains(where: { $0.id == id }) else { return }
+        guard project.clips.count > 1 else {
+            NSSound.beep()   // the last remaining clip can't be deleted
+            return
+        }
+        update("Klibi Sil") { $0.clips.removeAll { $0.id == id } }
+    }
+
+    func setSpeed(_ speed: Double, clipID: UUID) {
+        guard speed.isFinite else { return }
+        let value = min(max(speed, Self.speedRange.lowerBound), Self.speedRange.upperBound)
+        update("Hızı Değiştir") { p in
+            guard let i = p.clips.firstIndex(where: { $0.id == clipID }) else { return }
+            p.clips[i].speed = value
+        }
+    }
+
     /// New source bounds for a clip (validated: min length 0.1s, no overlap with neighbours, within 0...duration)
-    func trimClip(id: UUID, sourceStart: Double, sourceEnd: Double) { fatalError("TODO") }
+    func trimClip(id: UUID, sourceStart: Double, sourceEnd: Double) {
+        guard sourceStart.isFinite, sourceEnd.isFinite,
+              let i = project.clips.firstIndex(where: { $0.id == id }) else { return }
+        let clips = project.clips
+        let clip = clips[i]
+        let minLength = Self.minimumClipLength
+        let lower = i > 0 ? clips[i - 1].sourceEnd : 0
+        let upper = i + 1 < clips.count ? clips[i + 1].sourceStart : project.duration
+        let startMoved = abs(sourceStart - clip.sourceStart) > 1e-9
+        let endMoved = abs(sourceEnd - clip.sourceEnd) > 1e-9
+        guard startMoved || endMoved else { return }
 
-    // Zooms
+        var start = clip.sourceStart
+        var end = clip.sourceEnd
+        if startMoved && endMoved {
+            start = Self.clamp(sourceStart, lower, upper - minLength)
+            end = Self.clamp(sourceEnd, start + minLength, upper)
+        } else if startMoved {
+            start = Self.clamp(sourceStart, lower, end - minLength)
+        } else {
+            end = Self.clamp(sourceEnd, start + minLength, upper)
+        }
+        guard end > start else { return }
+        update("Kırp") { p in
+            guard let j = p.clips.firstIndex(where: { $0.id == id }) else { return }
+            p.clips[j].sourceStart = start
+            p.clips[j].sourceEnd = end
+        }
+    }
+
+    // MARK: - Zooms
+
     /// Adds a zoom of `duration` OUTPUT seconds starting at output time t (default scale from settings), selects it.
-    func addZoom(atOutput t: Double, duration: Double = 2) { fatalError("TODO") }
-    func updateZoom(_ zoom: ZoomSegment) { fatalError("TODO") }
-    func deleteZoom(id: UUID) { fatalError("TODO") }
+    func addZoom(atOutput t: Double, duration: Double = 2) {
+        let total = outputDuration
+        guard total > 0, t.isFinite, duration.isFinite else { return }
+        let length = min(max(duration, Self.minimumZoomLength), total)
+        var outStart = Self.clamp(t, 0, total)
+        if outStart + length > total { outStart = max(0, total - length) }
+        let outEnd = min(outStart + length, total)
+
+        let map = timeMap
+        let start = map.sourceTime(atOutput: outStart)
+        var end = map.sourceEndTime(atOutput: outEnd)
+        // Don't run into the next zoom when there is room to stop before it.
+        let startsInsideZoom = project.zooms.contains { $0.start <= start + 1e-6 && $0.end > start + 1e-6 }
+        if !startsInsideZoom,
+           let next = project.zooms.filter({ $0.start > start + 1e-6 }).min(by: { $0.start < $1.start }),
+           next.start < end, next.start - start >= Self.minimumZoomLength {
+            end = next.start
+        }
+
+        let zoom = ZoomSegment(start: start, end: max(end, start + Self.minimumZoomLength),
+                               scale: project.zoomSettings.defaultScale, focus: .followCursor, isAuto: false)
+        update("Zoom Ekle") { $0.zooms.append(zoom) }
+        if project.zooms.contains(where: { $0.id == zoom.id }) {
+            selection = .zoom(zoom.id)
+        }
+    }
+
+    func updateZoom(_ zoom: ZoomSegment) {
+        guard project.zooms.contains(where: { $0.id == zoom.id }) else { return }
+        update("Zoomu Düzenle") { p in
+            guard let i = p.zooms.firstIndex(where: { $0.id == zoom.id }) else { return }
+            p.zooms[i] = zoom
+        }
+    }
+
+    func deleteZoom(id: UUID) {
+        guard project.zooms.contains(where: { $0.id == id }) else { return }
+        update("Zoomu Sil") { $0.zooms.removeAll { $0.id == id } }
+    }
+
     /// Replaces auto zooms (isAuto == true) with freshly generated ones; keeps manual zooms.
-    func regenerateAutoZooms() { fatalError("TODO") }
-    func removeAllZooms() { fatalError("TODO") }
+    func regenerateAutoZooms() {
+        let generated = AutoZoom.generate(from: events, duration: project.duration,
+                                          scale: project.zoomSettings.defaultScale)
+        update("Otomatik Zoomları Yenile") { p in
+            let manual = p.zooms.filter { !$0.isAuto }
+            // Manual zooms win: drop generated ones that would overlap them.
+            let fresh = generated
+                .filter { g in !manual.contains { m in m.start < g.end && g.start < m.end } }
+                .map { z -> ZoomSegment in
+                    var z = z
+                    z.isAuto = true
+                    return z
+                }
+            p.zooms = manual + fresh
+        }
+    }
+
+    func removeAllZooms() {
+        update("Tüm Zoomları Kaldır") { $0.zooms.removeAll() }
+    }
 
     /// Deletes the selected clip or zoom.
-    func deleteSelection() { fatalError("TODO") }
+    func deleteSelection() {
+        switch selection {
+        case .clip(let id)?: deleteClip(id: id)
+        case .zoom(let id)?: deleteZoom(id: id)
+        case nil: break
+        }
+    }
 
     /// Saves immediately (called on window close too).
-    func saveNow() { fatalError("TODO") }
+    func saveNow() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard hasUnsavedChanges else { return }
+        hasUnsavedChanges = false
+        store.save(project)
+    }
+
+    // MARK: - Undo internals
+
+    private func registerUndo(restoring old: Project, actionName: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if actionName == lastUndoActionName,
+           now - lastUndoTimestamp < Self.undoCoalescingInterval,
+           undoManager.canUndo {
+            // Continuous edit (slider / drag): the existing step already restores the state before it began.
+            lastUndoTimestamp = now
+            return
+        }
+        undoManager.beginUndoGrouping()
+        undoManager.registerUndo(withTarget: self) { target in
+            target.restoreSnapshot(old, actionName: actionName)
+        }
+        undoManager.setActionName(actionName)
+        undoManager.endUndoGrouping()
+        lastUndoActionName = actionName
+        lastUndoTimestamp = now
+        undoRevision &+= 1
+    }
+
+    /// Runs inside UndoManager.undo()/redo(): registers the symmetric step, then applies the snapshot.
+    private func restoreSnapshot(_ snapshot: Project, actionName: String) {
+        let current = project
+        undoManager.registerUndo(withTarget: self) { target in
+            target.restoreSnapshot(current, actionName: actionName)
+        }
+        undoManager.setActionName(actionName)
+        commit(snapshot, previous: current)
+    }
+
+    private func commit(_ newProject: Project, previous old: Project) {
+        if old.clips != newProject.clips {
+            // Keep the playhead on the same source frame: old output -> source -> new output.
+            let source = old.timeMap.sourceTime(atOutput: currentTime)
+            project = newProject
+            currentTime = clampOutput(newProject.timeMap.nearestOutputTime(atSource: source))
+        } else {
+            project = newProject
+        }
+        validateSelection()
+        scheduleSave()
+        requestPreviewSync()
+    }
+
+    private func validateSelection() {
+        switch selection {
+        case .clip(let id)? where !project.clips.contains(where: { $0.id == id }):
+            selection = nil
+        case .zoom(let id)? where !project.zooms.contains(where: { $0.id == id }):
+            selection = nil
+        default:
+            break
+        }
+    }
+
+    private func scheduleSave() {
+        hasUnsavedChanges = true
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    // MARK: - Preview refresh
+
+    private func requestPreviewSync() {
+        syncRequested = true
+        guard syncTask == nil else { return }
+        syncTask = Task { [weak self] in
+            await self?.runPreviewSync()
+        }
+    }
+
+    /// Brings the player item in line with `project`. Only one instance runs at a time; edits made while it
+    /// works set `syncRequested`, and the loop continues with the newest state (latest wins).
+    private func runPreviewSync() async {
+        while syncRequested, !Task.isCancelled {
+            syncRequested = false
+            guard let installed = installedProject, built != nil else { break }   // load() syncs when done
+            let latest = previewProject
+            if Self.needsFullRebuild(from: installed, to: latest) {
+                // Let bursts of structural edits (trim drags) settle instead of building every intermediate state.
+                try? await Task.sleep(nanoseconds: 40_000_000)
+                if Task.isCancelled { break }
+                let target = previewProject
+                guard Self.needsFullRebuild(from: installed, to: target) else {
+                    syncRequested = true
+                    continue
+                }
+                let size = Self.renderSize(for: target)
+                do {
+                    let result = try await CompositionBuilder.build(project: target, events: events, folder: folder,
+                                                                    renderSize: size, fps: Self.previewFPS)
+                    if Task.isCancelled { break }
+                    if Self.needsFullRebuild(from: target, to: previewProject) {
+                        syncRequested = true   // already outdated: build the newest state instead
+                        continue
+                    }
+                    install(result, snapshot: target, renderSize: size)
+                    previewIssue = nil
+                    if target != previewProject { syncRequested = true }   // style-only edits made meanwhile
+                } catch {
+                    if Task.isCancelled || error is CancellationError { break }
+                    previewIssue = "Önizleme güncellenemedi: \(error.localizedDescription)"
+                    break   // the next edit retries
+                }
+            } else if installed != latest {
+                applyLightweightRefresh(from: installed, to: latest)
+                // Throttle video-composition swaps during continuous edits (~30 per second).
+                try? await Task.sleep(nanoseconds: 33_000_000)
+            }
+        }
+        syncTask = nil
+    }
+
+    /// What the player should show: `project` — or, while a manual focus is being edited (`focusEditingZoom`),
+    /// the project without zooms, so neither that zoom nor a neighbour's transition moves the frame under the
+    /// focus overlay. Dragging the focus therefore needs no preview refresh at all.
+    private var previewProject: Project {
+        guard focusEditingZoom != nil else { return project }
+        var p = project
+        p.zooms.removeAll()
+        return p
+    }
+
+    /// Selection / play state changes can toggle the focus-editing preview; the sync loop no-ops otherwise.
+    private func previewModeMayHaveChanged() {
+        guard installedProject != nil else { return }
+        if installedProject != previewProject { requestPreviewSync() }
+    }
+
+    private func install(_ result: BuiltComposition, snapshot: Project, renderSize: CGSize) {
+        let resume = isPlaying
+        let item = AVPlayerItem(asset: result.composition)
+        item.videoComposition = result.videoComposition
+        item.audioMix = result.audioMix
+        item.audioTimePitchAlgorithm = .spectral
+        observeEnd(of: item)
+        // Seeks issued against the old item are cancelled by the replacement.
+        seekGeneration &+= 1
+        seekInFlight = false
+        player.replaceCurrentItem(with: item)
+        built = result
+        installedProject = snapshot
+        installedRenderSize = renderSize
+
+        let t = clampOutput(currentTime)
+        currentTime = t
+        enqueueSeek(toPlayerTime: playerTime(forOutput: t))
+        if resume { player.play() } else { player.pause() }
+    }
+
+    private func applyLightweightRefresh(from installed: Project, to latest: Project) {
+        guard let built, let item = player.currentItem else {
+            installedProject = latest
+            return
+        }
+        let videoChanged = installed.style != latest.style
+            || installed.cameraStyle != latest.cameraStyle
+            || installed.cursorStyle != latest.cursorStyle
+            || installed.zooms != latest.zooms
+            || installed.zoomSettings != latest.zoomSettings
+        if videoChanged {
+            let (videoComposition, _) = CompositionBuilder.makeVideoComposition(
+                for: built.composition, project: latest, events: events,
+                renderSize: installedRenderSize, fps: Self.previewFPS)
+            item.videoComposition = videoComposition
+        }
+        if installed.audio != latest.audio {
+            item.audioMix = CompositionBuilder.makeAudioMix(for: built.composition, project: latest)
+        }
+        installedProject = latest
+        if videoChanged && !isPlaying {
+            // A paused player keeps showing the old frame until it is asked to redraw.
+            enqueueSeek(toPlayerTime: playerTime(forOutput: currentTime))
+        }
+    }
+
+    private nonisolated static func needsFullRebuild(from installed: Project, to latest: Project) -> Bool {
+        installed.clips != latest.clips
+            || installed.style.aspect != latest.style.aspect
+            || installed.duration != latest.duration
+            || installed.screen != latest.screen
+            || installed.camera != latest.camera
+    }
+
+    private nonisolated static func renderSize(for project: Project) -> CGSize {
+        let size = CompositionBuilder.renderSize(for: project, longSide: 1600)
+        guard size.width.isFinite, size.height.isFinite, size.width >= 2, size.height >= 2 else {
+            return CGSize(width: 1600, height: 900)
+        }
+        return size
+    }
+
+    // MARK: - Player time mapping & seeking
+
+    /// Output time (of `project`) -> time in the composition the player currently has.
+    private func playerTime(forOutput t: Double) -> Double {
+        guard let installed = installedProject, installed.clips != project.clips else { return t }
+        return installed.timeMap.nearestOutputTime(atSource: project.timeMap.sourceTime(atOutput: t))
+    }
+
+    /// Player composition time -> output time of `project`.
+    private func outputTime(forPlayer t: Double) -> Double {
+        guard let installed = installedProject, installed.clips != project.clips else { return t }
+        return project.timeMap.nearestOutputTime(atSource: installed.timeMap.sourceTime(atOutput: t))
+    }
+
+    private func clampOutput(_ t: Double) -> Double {
+        guard t.isFinite else { return 0 }
+        return min(max(t, 0), outputDuration)
+    }
+
+    /// Smooth scrubbing: one zero-tolerance seek at a time, the newest request replaces queued ones.
+    private func enqueueSeek(toPlayerTime t: Double) {
+        pendingSeek = t.isFinite ? max(0, t) : 0
+        if !seekInFlight { startPendingSeek() }
+    }
+
+    private func startPendingSeek() {
+        guard let target = pendingSeek else { return }
+        pendingSeek = nil
+        guard player.currentItem != nil else { return }
+        seekGeneration &+= 1
+        let generation = seekGeneration
+        seekInFlight = true
+        let time = CMTime(seconds: target, preferredTimescale: 6000)
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, generation == self.seekGeneration else { return }
+                self.seekInFlight = false
+                self.startPendingSeek()
+            }
+        }
+    }
+
+    // MARK: - Player observation
+
+    private func startObservingTime() {
+        guard observers.timeToken == nil else { return }
+        let interval = CMTime(value: 1, timescale: CMTimeScale(Self.previewFPS))
+        observers.timeToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                self?.playerTimeDidChange(time)
+            }
+        }
+    }
+
+    private func observeEnd(of item: AVPlayerItem) {
+        if let token = observers.endToken { NotificationCenter.default.removeObserver(token) }
+        observers.endToken = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.playbackDidReachEnd()
+            }
+        }
+    }
+
+    private func playerTimeDidChange(_ time: CMTime) {
+        let playing = player.rate != 0
+        if isPlaying != playing { isPlaying = playing }
+        // While seeking the player reports stale times; the playhead already shows the target.
+        guard !seekInFlight, pendingSeek == nil, time.isNumeric else { return }
+        let t = clampOutput(outputTime(forPlayer: time.seconds))
+        if abs(t - currentTime) > 0.0005 { currentTime = t }
+    }
+
+    private func playbackDidReachEnd() {
+        player.pause()
+        isPlaying = false
+        guard !seekInFlight, pendingSeek == nil else { return }
+        currentTime = outputDuration
+    }
+
+    // MARK: - Helpers
+
+    private func splitPoint(atOutput t: Double) -> (clip: ClipSegment, source: Double)? {
+        let map = timeMap
+        guard let i = map.entryIndex(atOutput: t) else { return nil }
+        let entry = map.entries[i]
+        let local = min(max(t - entry.outputStart, 0), entry.clip.outputDuration)
+        let source = entry.clip.sourceStart + local * entry.clip.speed
+        guard source - entry.clip.sourceStart >= Self.minimumClipLength,
+              entry.clip.sourceEnd - source >= Self.minimumClipLength else { return nil }
+        return (entry.clip, source)
+    }
+
+    private nonisolated static func clamp(_ value: Double, _ lower: Double, _ upper: Double) -> Double {
+        guard lower <= upper else { return lower }
+        return min(max(value, lower), upper)
+    }
+
+    /// Clips sorted, inside 0...duration, non-overlapping, speeds clamped; zooms clamped to 0...duration
+    /// with a minimum length, scale / focus clamped, sorted. Never leaves the project without a clip.
+    private nonisolated static func normalized(_ input: Project, fallback: Project) -> Project {
+        var p = input
+        let duration = max(p.duration.isFinite ? p.duration : 0, 0)
+
+        var clips: [ClipSegment] = []
+        for var clip in p.clips.sorted(by: { $0.sourceStart < $1.sourceStart }) {
+            guard clip.sourceStart.isFinite, clip.sourceEnd.isFinite else { continue }
+            clip.speed = clamp(clip.speed.isFinite ? clip.speed : 1, speedRange.lowerBound, speedRange.upperBound)
+            clip.sourceStart = clamp(clip.sourceStart, 0, duration)
+            clip.sourceEnd = clamp(clip.sourceEnd, 0, duration)
+            if let last = clips.last, clip.sourceStart < last.sourceEnd { clip.sourceStart = last.sourceEnd }
+            if clip.sourceEnd - clip.sourceStart > 0.001 { clips.append(clip) }
+        }
+        p.clips = clips.isEmpty ? fallback.clips : clips
+
+        var zooms: [ZoomSegment] = []
+        let minLength = min(minimumZoomLength, duration)
+        for var zoom in p.zooms {
+            guard zoom.start.isFinite, zoom.end.isFinite else { continue }
+            var start = clamp(min(zoom.start, zoom.end), 0, duration)
+            var end = clamp(max(zoom.start, zoom.end), 0, duration)
+            if end - start < minLength - 1e-9 {
+                end = start + minLength
+                if end > duration {
+                    end = duration
+                    start = max(0, duration - minLength)
+                }
+            }
+            zoom.start = start
+            zoom.end = end
+            zoom.scale = clamp(zoom.scale.isFinite ? zoom.scale : 2, zoomScaleRange.lowerBound, zoomScaleRange.upperBound)
+            if case .manual(let x, let y) = zoom.focus {
+                zoom.focus = .manual(x: clamp(x.isFinite ? x : 0.5, 0, 1), y: clamp(y.isFinite ? y : 0.5, 0, 1))
+            }
+            zooms.append(zoom)
+        }
+        zooms.sort { $0.start != $1.start ? $0.start < $1.start : $0.end < $1.end }
+        p.zooms = zooms
+
+        if p.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { p.name = fallback.name }
+        return p
+    }
+}
+
+/// AVFoundation observer tokens, kept outside the main-actor state so `deinit` can release them.
+private final class EditorPlayerObservers: @unchecked Sendable {
+    weak var player: AVPlayer?
+    var timeToken: Any?
+    var endToken: NSObjectProtocol?
+
+    func invalidate() {
+        if let token = timeToken { player?.removeTimeObserver(token) }
+        timeToken = nil
+        if let token = endToken { NotificationCenter.default.removeObserver(token) }
+        endToken = nil
+    }
+}
+
+private extension TimeMap {
+    /// Like `sourceTime(atOutput:)`, but at an exact clip boundary returns the END of the earlier clip
+    /// (the right choice for the end of a range).
+    func sourceEndTime(atOutput t: Double) -> Double {
+        for e in entries where t <= e.outputEnd + 1e-9 {
+            let local = min(max(t - e.outputStart, 0), e.clip.outputDuration)
+            return e.clip.sourceStart + local * e.clip.speed
+        }
+        return entries.last?.clip.sourceEnd ?? 0
+    }
 }
