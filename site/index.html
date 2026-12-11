@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kadraj — macOS için ücretsiz ekran kayıt aracı</title>
+<meta name="description" content="Kadraj, ekranı, kamerayı ve mikrofonu birlikte kaydeden; otomatik zoom, yumuşak imleç ve gradyan arka planlarla aynı uygulamada düzenleyen ücretsiz, açık kaynak macOS ekran kayıt aracı.">
+<meta property="og:title" content="Kadraj — macOS için ücretsiz ekran kayıt aracı">
+<meta property="og:description" content="Kaydet, düzenle, dışa aktar. Tek uygulama, ücretsiz ve açık kaynak.">
+<meta property="og:image" content="assets/frame.jpg">
+<meta name="theme-color" content="#0b0d14">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<style>
+:root{
+  --bg:#0b0d14; --ink:#f3f5fa; --muted:#a4acbf; --line:rgba(255,255,255,.14);
+  --glass:rgba(255,255,255,.07); --glass-hi:rgba(255,255,255,.12); --accent:#7c8cff; --rec:#ff4d5e;
+  --r:22px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.55;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden}
+.backdrop{position:fixed;inset:-20vmax;z-index:-1;filter:blur(90px) saturate(125%);opacity:.75;
+  background:
+    radial-gradient(38vmax 38vmax at 22% 24%,#3b4bff 0,transparent 62%),
+    radial-gradient(34vmax 34vmax at 78% 18%,#b13cff 0,transparent 60%),
+    radial-gradient(40vmax 40vmax at 70% 78%,#0aa3c2 0,transparent 62%),
+    radial-gradient(30vmax 30vmax at 16% 82%,#ff3d8b 0,transparent 60%);
+  animation:drift 26s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(3vmax,-2vmax,0) rotate(6deg) scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.backdrop{animation:none}html{scroll-behavior:auto}}
+.scrim{position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(11,13,20,.55),rgba(11,13,20,.86) 70%)}
+.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
+a{color:inherit}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:var(--r);
+  -webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 50px -24px rgba(0,0,0,.7)}
+nav{position:sticky;top:14px;z-index:10;margin-top:14px}
+nav .bar{display:flex;align-items:center;gap:18px;padding:10px 12px 10px 14px;border-radius:999px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.01em;text-decoration:none;margin-right:auto}
+.brand img{width:30px;height:30px;border-radius:8px}
+nav a.link{color:var(--muted);text-decoration:none;font-size:14.5px}
+nav a.link:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:0 22px;border-radius:999px;
+  font-weight:600;font-size:16px;text-decoration:none;border:1px solid var(--line);background:var(--glass-hi);
+  transition:transform .15s ease,background .15s ease}
+.btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.18)}
+.btn.primary{background:#fff;color:#0b0d14;border-color:#fff}
+.btn.primary:hover{background:#e9ecf5}
+.btn.small{min-height:38px;padding:0 16px;font-size:14.5px}
+.btn:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+header.hero{text-align:center;padding:84px 0 40px}
+.hero img.icon{width:112px;height:112px;filter:drop-shadow(0 22px 34px rgba(0,0,0,.5))}
+.pill{display:inline-flex;gap:8px;align-items:center;padding:6px 14px;border-radius:999px;font-size:13.5px;color:var(--muted);margin:22px 0 18px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--rec);box-shadow:0 0 0 4px rgba(255,77,94,.2)}
+h1{font-size:clamp(40px,6.6vw,76px);line-height:1.04;letter-spacing:-.035em;margin:0 auto 18px;max-width:15ch;font-weight:700;text-wrap:balance}
+.lead{font-size:clamp(17px,2vw,20.5px);color:var(--muted);max-width:60ch;margin:0 auto 30px;text-wrap:pretty}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.meta{margin-top:16px;font-size:13.5px;color:var(--muted)}
+.shot{margin:54px auto 0;padding:10px;border-radius:28px}
+.shot img{display:block;width:100%;height:auto;border-radius:19px}
+section{padding:76px 0 0;scroll-margin-top:20px}
+h2{font-size:clamp(28px,3.6vw,42px);letter-spacing:-.025em;line-height:1.12;margin:0 0 12px;text-wrap:balance}
+.sub{color:var(--muted);max-width:62ch;margin:0 0 32px;font-size:17px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(3,1fr)}
+.card{padding:24px}
+.card h3{margin:14px 0 6px;font-size:18.5px;letter-spacing:-.01em}
+.card p{margin:0;color:var(--muted);font-size:15.5px}
+.ico{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:rgba(255,255,255,.1);border:1px solid var(--line)}
+.ico svg{width:21px;height:21px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.steps{display:grid;gap:16px;grid-template-columns:repeat(3,1fr);counter-reset:s}
+.step{padding:24px;counter-increment:s}
+.step::before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#fff;color:#0b0d14;font-weight:700;margin-bottom:14px}
+.step h3{margin:0 0 6px;font-size:18px}
+.step p{margin:0;color:var(--muted);font-size:15.5px}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:.88em;background:rgba(255,255,255,.1);padding:2px 7px;border-radius:7px;word-break:break-word}
+.note{margin-top:16px;padding:18px 22px;font-size:15px;color:var(--muted)}
+.note b{color:var(--ink)}
+.open{display:grid;grid-template-columns:1.1fr .9fr;gap:16px;align-items:stretch}
+.open .card{display:flex;flex-direction:column;justify-content:center}
+.open ul{margin:8px 0 22px;padding-left:20px;color:var(--muted)}
+.open li{margin:5px 0}
+footer{padding:70px 0 46px;color:var(--muted);font-size:14px;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+footer a{color:var(--muted)}
+@media (max-width:860px){.grid,.steps,.open{grid-template-columns:1fr}nav a.link{display:none}header.hero{padding-top:56px}}
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div><div class="scrim" aria-hidden="true"></div>
+
+<nav class="wrap"><div class="bar glass">
+  <a class="brand" href="#top"><img src="assets/icon.png" alt="">Kadraj</a>
+  <a class="link" href="#ozellikler">Özellikler</a>
+  <a class="link" href="#kurulum">Kurulum</a>
+  <a class="link" href="https://github.com/tugrawork-creator/kadraj">GitHub</a>
+  <a class="btn primary small" href="https://github.com/tugrawork-creator/kadraj/releases/latest">İndir</a>
+</div></nav>
+
+<main id="top" class="wrap">
+<header class="hero">
+  <img class="icon" src="assets/icon.png" width="112" height="112" alt="Kadraj uygulama ikonu">
+  <div><span class="pill glass"><span class="dot"></span>Ücretsiz · Açık kaynak · macOS 26</span></div>
+  <h1>Ekranını kaydet, aynı yerde düzenle.</h1>
+  <p class="lead">Kadraj ekranı, kamerayı ve mikrofonu birlikte kaydeder. Otomatik zoom, yumuşak imleç ve gradyan arka planlarla videoyu aynı uygulamada bitirip MP4 ya da GIF olarak alırsın.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/tugrawork-creator/kadraj/releases/latest">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+      Mac için indir</a>
+    <a class="btn" href="https://github.com/tugrawork-creator/kadraj">Kaynak kodu</a>
+  </div>
+  <p class="meta">Sürüm 1.0.0 · Apple Silicon · macOS 26 ve üstü · 2,9 MB</p>
+  <div class="shot glass"><img src="assets/frame.jpg" width="1920" height="1200" alt="Kadraj ile üretilmiş bir kare: yakınlaştırılmış ekran, büyütülmüş imleç, köşede kamera balonu ve gradyan arka plan"></div>
+</header>
+
+<section id="ozellikler">
+  <h2>Kayıttan paylaşıma tek uygulama</h2>
+  <p class="sub">Ayrı bir kurgu programına gerek yok. Kayıt biter bitmez editör açılır.</p>
+  <div class="grid">
+    <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16.5V20"/></svg></div>
+      <h3>Hepsi aynı anda</h3><p>Tüm ekran ya da tek pencere; sistem sesi, web kamerası ve mikrofon tek kayıtta.</p></div>
+    <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5"/></svg></div>
+      <h3>Otomatik zoom</h3><p>Tıkladığın yerlere kendiliğinden yakınlaşır. Zaman çizelgesinden elle zoom ekleyip düzenleyebilirsin.</p></div>
+    <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M6 4l12 7.5-5.2 1.3L10.5 18z"/></svg></div>
+      <h3>Yumuşak imleç</h3><p>İmleç hareketi yumuşatılır, boyutu ayarlanır, tıklamalar dalga efektiyle görünür olur.</p></div>
+    <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.6 8.4L20 17M8.6 15.6L20 7"/></svg></div>
+      <h3>Hızlı kurgu</h3><p>Böl, kes, kırp, hızlandır. Her adım geri alınabilir.</p></div>
+    <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4 16.5l4.5-4 4 3.5 3-2.5 4.5 4"/></svg></div>
+      <h3>42 arka plan</h3><p>Mesh, pastel, koyu ve klasik gradyanlar; film greni, kenar boşluğu, yuvarlak köşe ve gölge.</p></div>
+    <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3"/></svg></div>
+      <h3>MP4 ve GIF</h3><p>4K'ya kadar, 30 ya da 60 fps H.264 / HEVC; ya da doğrudan GIF.</p></div>
+  </div>
+  <div class="shot glass" style="margin-top:16px"><img loading="lazy" src="assets/backgrounds.jpg" width="1400" height="1165" alt="Kadraj'daki 42 hazır gradyan arka planın tamamı"></div>
+</section>
+
+<section id="kurulum">
+  <h2>Üç adımda kurulum</h2>
+  <p class="sub">Kadraj Apple Silicon Mac'lerde, macOS 26 ve üstünde çalışır. Arayüzü Türkçedir.</p>
+  <div class="steps">
+    <div class="step glass"><h3>İndir ve taşı</h3><p>Zip dosyasını indir, aç ve <code>Kadraj.app</code>'i Uygulamalar klasörüne taşı.</p></div>
+    <div class="step glass"><h3>İlk açılışa izin ver</h3><p>Sistem Ayarları › Gizlilik ve Güvenlik'te <b>Yine de Aç</b>'a tıkla.</p></div>
+    <div class="step glass"><h3>Kayıt iznini aç</h3><p>İlk kayıtta Ekran ve Sistem Sesi Kaydı iznini ver, sonra Kadraj'ı yeniden başlat.</p></div>
+  </div>
+  <div class="note glass"><b>Neden uyarı çıkıyor?</b> Kadraj Apple tarafından onaylanmış (notarized) değil, bu yüzden macOS ilk açılışı engeller. İstersen bunun yerine Terminal'de <code>xattr -dr com.apple.quarantine /Applications/Kadraj.app</code> komutunu çalıştırabilirsin.</div>
+</section>
+
+<section id="acik-kaynak">
+  <div class="open">
+    <div class="card glass">
+      <h2>Açık kaynak, MIT lisanslı</h2>
+      <ul>
+        <li>Swift, SwiftUI, ScreenCaptureKit ve AVFoundation ile yazıldı</li>
+        <li>Üçüncü taraf bağımlılığı yok</li>
+        <li>Xcode gerekmez; <code>./build.sh</code> ile derlenir</li>
+        <li>Hesap ve abonelik yok; kayıtların <code>~/Movies/Kadraj</code> klasöründe durur</li>
+      </ul>
+      <div class="cta" style="justify-content:flex-start">
+        <a class="btn primary" href="https://github.com/tugrawork-creator/kadraj">GitHub'da aç</a>
+        <a class="btn" href="https://github.com/tugrawork-creator/kadraj/issues">Sorun bildir</a>
+      </div>
+    </div>
+    <div class="card glass">
+      <h3 style="margin-top:0">Kaynaktan derle</h3>
+      <p><code>git clone https://github.com/tugrawork-creator/kadraj.git</code></p>
+      <p style="margin-top:10px"><code>cd kadraj &amp;&amp; ./build.sh</code></p>
+      <p style="margin-top:10px"><code>open build/Kadraj.app</code></p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>Kadraj · MIT lisansı</span>
+  <span><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a> · <a href="https://github.com/tugrawork-creator/kadraj/releases">Sürümler</a></span>
+</footer>
+</main>
+</body>
+</html>
