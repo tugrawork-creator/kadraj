@@ -35,6 +35,11 @@ enum DevTools {
             guard rest.count >= 2 else { return usageError() }
             let folder = fileURL(rest[0]), output = fileURL(rest[1])
             code = runBlocking { await renderMovie(folder: folder, output: output) }
+        case "--export":
+            guard rest.count >= 2 else { return usageError() }
+            let folder = fileURL(rest[0]), output = fileURL(rest[1])
+            let options = Array(rest.dropFirst(2))
+            code = runBlocking { await exportWithExporter(folder: folder, output: output, options: options) }
         case "--timeline":
             guard let folder = rest.first else { return usageError() }
             var step = 0.1
@@ -64,6 +69,8 @@ enum DevTools {
       Kadraj --frame <proje-klasörü> <saniye> <çıktı.png>  tek kare çizer (uzun kenar 1920 px, çıktı zamanı)
       Kadraj --render <proje-klasörü> <çıktı.mp4>          projeyi 1080p / 30 fps MP4 olarak dışa aktarır
       Kadraj --timeline <proje-klasörü> [adım-sn]          zoom / imleç zaman çizelgesini ve kadrajlamayı yazdırır
+      Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
+                                                          uygulamanın gerçek Exporter sınıfıyla dışa aktarır
     """
 
     private static func usageError() -> Bool {
@@ -230,6 +237,82 @@ enum DevTools {
     }
 
     // MARK: - --render
+
+    /// Runs the app's real export pipeline (Export/Exporter.swift) headlessly.
+    private static func exportWithExporter(folder: URL, output: URL, options: [String]) async -> Int32 {
+        do {
+            var (project, events) = try loadProject(folder)
+            for option in options {
+                switch option.lowercased() {
+                case "mp4", "h264": project.export.format = .mp4H264
+                case "hevc": project.export.format = .mp4HEVC
+                case "gif": project.export.format = .gif
+                case "720": project.export.quality = .hd720
+                case "1080": project.export.quality = .fhd1080
+                case "1440": project.export.quality = .qhd1440
+                case "2160", "4k": project.export.quality = .uhd2160
+                case "30": project.export.fps = 30
+                case "60": project.export.fps = 60
+                default: throw failure(40, "Bilinmeyen seçenek: \(option)")
+                }
+            }
+            try FileManager.default.createDirectory(at: output.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            let size = Exporter.renderSize(for: project)
+            log("Dışa aktarılıyor: \(project.export.format.title), \(Int(size.width))x\(Int(size.height)), \(Exporter.outputFPS(for: project)) fps")
+
+            let started = Date()
+            let exporter = await MainActor.run { Exporter() }
+            let progress = Task { @MainActor in
+                var last = -1
+                while !Task.isCancelled {
+                    if case .exporting(let value) = exporter.state {
+                        let percent = Int((value * 100).rounded())
+                        if percent / 10 != last / 10 {
+                            last = percent
+                            log("  %\(percent)")
+                        }
+                    }
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+            }
+            await exporter.export(project: project, events: events, folder: folder, to: output)
+            progress.cancel()
+
+            switch await exporter.state {
+            case .finished(let url):
+                let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+                let megabytes = String(format: "%.1f", Double(bytes) / 1_048_576)
+                log("Bitti (\(String(format: "%.1f", Date().timeIntervalSince(started))) sn): \(url.path) — \(megabytes) MB")
+                if project.export.format != .gif {
+                    let asset = AVURLAsset(url: url)
+                    let duration = try await asset.load(.duration).seconds
+                    let videoTracks = try await asset.loadTracks(withMediaType: .video)
+                    let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+                    var description = "süre \(String(format: "%.3f", duration)) sn (beklenen \(String(format: "%.3f", project.outputDuration)) sn), ses izi \(audioTracks.count)"
+                    if let track = videoTracks.first {
+                        let natural = try await track.load(.naturalSize)
+                        let rate = try await track.load(.nominalFrameRate)
+                        description += ", video \(Int(natural.width))x\(Int(natural.height)) @ \(String(format: "%.1f", rate)) fps"
+                    }
+                    log("Doğrulama: " + description)
+                    if abs(duration - project.outputDuration) > 0.25 || videoTracks.isEmpty {
+                        throw failure(41, "Çıktı beklenenle uyuşmuyor.")
+                    }
+                }
+                return 0
+            case .failed(let message):
+                throw failure(42, "Dışa aktarma başarısız: \(message)")
+            case .cancelled:
+                throw failure(43, "Dışa aktarma iptal edildi.")
+            case .idle, .exporting:
+                throw failure(44, "Dışa aktarma beklenmedik durumda bitti.")
+            }
+        } catch {
+            printError("Hata: \(error.localizedDescription)")
+            return 1
+        }
+    }
 
     private static func renderMovie(folder: URL, output: URL) async -> Int32 {
         do {
