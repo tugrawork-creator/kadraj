@@ -2,9 +2,9 @@ import SwiftUI
 import AppKit
 import ImageIO
 
-/// Main window: header with big "Yeni Kayıt" button (opens recorder window), grid of recordings
-/// (thumbnail, name, date, duration), double-click to open editor, context menu: Aç / Yeniden Adlandır /
-/// Finder'da Göster / Sil. Empty state with explanation.
+/// Main window. The recordings are the content: a grid of cards on the ambient stage. Everything you act
+/// with (search, "Yeni Kayıt") lives in the toolbar and floats above as Liquid Glass.
+/// Double-click opens the editor; context menu: Aç / Yeniden Adlandır / Finder'da Göster / Sil.
 /// OWNER: recording-ui agent.
 struct LibraryView: View {
     @Environment(\.openWindow) private var openWindow
@@ -24,9 +24,7 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
+        Group {
             if store.projects.isEmpty {
                 emptyState
             } else if visibleProjects.isEmpty {
@@ -37,7 +35,25 @@ struct LibraryView: View {
             }
         }
         .frame(minWidth: 720, minHeight: 480)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background {
+            AmbientBackdrop(palette: KDS.brandPalette, strength: 0.44)
+        }
+        .navigationTitle("Kadraj")
+        .navigationSubtitle(subtitle)
+        .searchable(text: $searchText, placement: .toolbar, prompt: "Kayıtlarda ara")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: newRecording) {
+                    Label("Yeni Kayıt", systemImage: "record.circle.fill")
+                        .labelStyle(.titleAndIcon)
+                        .fontWeight(.semibold)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(KDS.record)
+                .help("Yeni bir ekran kaydı başlat (⌘N)")
+            }
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .onAppear {
             RecUIAppWiring.capture(openWindow)
             store.reload()
@@ -66,85 +82,56 @@ struct LibraryView: View {
 
     // MARK: - Sections
 
-    private var header: some View {
-        HStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 46, height: 46)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Kadraj")
-                    .font(.title2.weight(.bold))
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 12)
-            if !store.projects.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                    TextField("Kayıtlarda ara", text: $searchText)
-                        .textFieldStyle(.plain)
-                    if !searchText.isEmpty {
-                        Button {
-                            searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .frame(width: 220)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            Button {
-                RecUIAppWiring.capture(openWindow)
-                RecUIAppWiring.open("recorder")
-            } label: {
-                Label("Yeni Kayıt", systemImage: "record.circle.fill")
-                    .fontWeight(.semibold)
-                    .padding(.horizontal, 4)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .controlSize(.large)
-            .help("Yeni bir ekran kaydı başlat (⌘N)")
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-    }
-
     private var subtitle: String {
         let count = store.projects.count
         return count == 0 ? "Ekran, kamera ve ses kaydı — hepsi tek yerde" : "\(count) kayıt"
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label("Henüz kayıt yok", systemImage: "record.circle")
-        } description: {
-            Text("Ekranını, kameranı ve mikrofonunu aynı anda kaydet; ardından otomatik zoom, kesme ve arka planlarla düzenleyip MP4 ya da GIF olarak dışa aktar.\n\nİstediğin an ⌥⌘R ile kaydı başlatıp durdurabilirsin.")
-        } actions: {
-            Button {
-                RecUIAppWiring.capture(openWindow)
-                RecUIAppWiring.open("recorder")
-            } label: {
+        VStack(spacing: 20) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 108, height: 108)
+            VStack(spacing: 8) {
+                Text("Henüz kayıt yok")
+                    .font(.title.weight(.bold))
+                Text("Ekranını, kameranı ve mikrofonunu aynı anda kaydet; ardından otomatik zoom, kesme ve arka planlarla düzenleyip MP4 ya da GIF olarak dışa aktar.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(action: newRecording) {
                 Label("İlk Kaydını Başlat", systemImage: "record.circle.fill")
-                    .padding(.horizontal, 6)
+                    .fontWeight(.semibold)
+                    .padding(.horizontal, 8)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .controlSize(.large)
+            .buttonBorderShape(.capsule)
+            .tint(KDS.record)
+            .controlSize(.extraLarge)
+            HStack(spacing: 5) {
+                LibraryKeycap(symbol: "⌥")
+                LibraryKeycap(symbol: "⌘")
+                LibraryKeycap(symbol: "R")
+                Text("ile istediğin an başlat ve durdur")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 3)
+            }
         }
+        .padding(.horizontal, 44)
+        .padding(.vertical, 38)
+        .frame(maxWidth: 540)
+        .glassCard(cornerRadius: 34)
+        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var grid: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 340), spacing: 14)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 360), spacing: 10)], spacing: 10) {
                 ForEach(visibleProjects) { project in
                     LibraryCard(project: project,
                                 thumbnailURL: store.fileURL(Project.thumbnailFileName, in: project),
@@ -161,7 +148,9 @@ struct LibraryView: View {
                         }
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
         .contentShape(Rectangle())
         .onTapGesture { selection = nil }
@@ -173,6 +162,11 @@ struct LibraryView: View {
     }
 
     // MARK: - Actions
+
+    private func newRecording() {
+        RecUIAppWiring.capture(openWindow)
+        RecUIAppWiring.open("recorder")
+    }
 
     private func open(_ project: Project) {
         selection = project.id
@@ -209,6 +203,21 @@ struct LibraryView: View {
     }
 }
 
+private struct LibraryKeycap: View {
+    let symbol: String
+
+    var body: some View {
+        Text(symbol)
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .frame(minWidth: 22, minHeight: 22)
+            .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5)
+            )
+    }
+}
+
 // MARK: - Card
 
 private struct LibraryCard: View {
@@ -223,7 +232,8 @@ private struct LibraryCard: View {
         .locale(Locale(identifier: "tr_TR"))
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        VStack(alignment: .leading, spacing: 10) {
             thumbnail
             VStack(alignment: .leading, spacing: 3) {
                 Text(project.name)
@@ -246,33 +256,42 @@ private struct LibraryCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 4)
         }
         .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? Color.accentColor.opacity(0.16)
-                                 : (isHovering ? Color.primary.opacity(0.06) : Color.clear))
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background {
+            shape.fill(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.24))
+                                  : AnyShapeStyle(Color.white.opacity(isHovering ? 0.08 : 0)))
+        }
+        .overlay {
+            shape.strokeBorder(isSelected ? Color.accentColor.opacity(0.75)
+                                          : Color.white.opacity(isHovering ? 0.14 : 0), lineWidth: 1)
+        }
+        .contentShape(shape)
         .onHover { isHovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: isHovering)
+        .animation(.easeOut(duration: 0.14), value: isHovering)
+        .animation(.easeOut(duration: 0.14), value: isSelected)
     }
 
     private var thumbnail: some View {
-        Color.black
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        return Color.black
             .aspectRatio(16.0 / 10.0, contentMode: .fit)
             .overlay {
                 LibraryThumbnail(url: thumbnailURL)
             }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.32), radius: 10, y: 6)
             .overlay(alignment: .bottomTrailing) {
                 Text(RecUIFormat.clock(project.outputDuration))
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .padding(7)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .glassCapsule()
+                    .padding(8)
             }
             .overlay {
                 if isHovering {
@@ -280,21 +299,15 @@ private struct LibraryCard: View {
                         Image(systemName: "play.fill")
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 52, height: 52)
-                            .background(.black.opacity(0.55), in: Circle())
-                            .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                            .frame(width: 54, height: 54)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: Circle())
                     .help("Düzenleyicide aç")
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.1),
-                                  lineWidth: isSelected ? 2.5 : 1)
-            )
     }
 }
 

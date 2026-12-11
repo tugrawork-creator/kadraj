@@ -1,120 +1,324 @@
-// Draws Kadraj's app icon (original artwork) into an .iconset folder.
+// Draws Kadraj's app icon (original artwork, Liquid Glass style) into an .iconset folder.
 // Usage: swift scripts/make_icon.swift <out.iconset>
+//
+// The picture: a frosted-glass screen with viewfinder marks ("kadraj" = framing) and, overlapping its
+// corner, a glass camera bubble holding a glossy record bead — the two things Kadraj captures —
+// floating on a vivid mesh-gradient tile. Each glass layer really refracts what is under it:
+// the canvas is snapshotted, blurred and magnified inside the layer's shape.
 import Foundation
 import CoreGraphics
+import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 
 let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+let ciContext = CIContext(options: [.workingColorSpace: sRGB, .outputColorSpace: sRGB])
 
-func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
-    CGColor(colorSpace: sRGB, components: [r, g, b, a])!
+func rgb(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
+    CGColor(colorSpace: sRGB, components: [CGFloat((hex >> 16) & 0xFF) / 255, CGFloat((hex >> 8) & 0xFF) / 255,
+                                           CGFloat(hex & 0xFF) / 255, alpha])!
+}
+func white(_ alpha: CGFloat) -> CGColor { CGColor(colorSpace: sRGB, components: [1, 1, 1, alpha])! }
+func black(_ alpha: CGFloat) -> CGColor { CGColor(colorSpace: sRGB, components: [0, 0, 0, alpha])! }
+
+func gradient(_ stops: [(CGFloat, CGColor)]) -> CGGradient {
+    CGGradient(colorsSpace: sRGB, colors: stops.map { $0.1 } as CFArray, locations: stops.map { $0.0 })!
 }
 
-/// A viewfinder ("kadraj" = framing) around a record dot, on a deep violet squircle.
+/// Rounded rectangle with continuous ("squircle") corners, the shape Apple uses for icons.
+func continuousRect(_ rect: CGRect, radius requested: CGFloat) -> CGPath {
+    let r = min(requested, min(rect.width, rect.height) / 2 / 1.52866483)
+    func tl(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * r, y: rect.minY + y * r) }
+    func tr(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.maxX - x * r, y: rect.minY + y * r) }
+    func br(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.maxX - x * r, y: rect.maxY - y * r) }
+    func bl(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * r, y: rect.maxY - y * r) }
+    let p = CGMutablePath()
+    p.move(to: tl(1.52866483, 0))
+    p.addLine(to: tr(1.52866471, 0))
+    p.addCurve(to: tr(0.66993427, 0.06549600), control1: tr(1.08849323, 0), control2: tr(0.86840689, 0))
+    p.addLine(to: tr(0.63149399, 0.07491100))
+    p.addCurve(to: tr(0.07491176, 0.63149399), control1: tr(0.37282392, 0.16905899), control2: tr(0.16906013, 0.37282401))
+    p.addCurve(to: tr(0, 1.52866483), control1: tr(0, 0.86840701), control2: tr(0, 1.08849299))
+    p.addLine(to: br(0, 1.52866471))
+    p.addCurve(to: br(0.06549569, 0.66993493), control1: br(0, 1.08849323), control2: br(0, 0.86840689))
+    p.addLine(to: br(0.07491111, 0.63149399))
+    p.addCurve(to: br(0.63149399, 0.07491111), control1: br(0.16905883, 0.37282392), control2: br(0.37282392, 0.16905883))
+    p.addCurve(to: br(1.52866471, 0), control1: br(0.86840689, 0), control2: br(1.08849323, 0))
+    p.addLine(to: bl(1.52866483, 0))
+    p.addCurve(to: bl(0.66993397, 0.06549569), control1: bl(1.08849299, 0), control2: bl(0.86840701, 0))
+    p.addLine(to: bl(0.63149399, 0.07491111))
+    p.addCurve(to: bl(0.07491100, 0.63149399), control1: bl(0.37282401, 0.16905883), control2: bl(0.16906001, 0.37282392))
+    p.addCurve(to: bl(0, 1.52866471), control1: bl(0, 0.86840689), control2: bl(0, 1.08849323))
+    p.addLine(to: tl(0, 1.52866483))
+    p.addCurve(to: tl(0.06549600, 0.66993397), control1: tl(0, 1.08849299), control2: tl(0, 0.86840701))
+    p.addLine(to: tl(0.07491100, 0.63149399))
+    p.addCurve(to: tl(0.63149399, 0.07491100), control1: tl(0.16906001, 0.37282401), control2: tl(0.37282401, 0.16906001))
+    p.addCurve(to: tl(1.52866483, 0), control1: tl(0.86840701, 0), control2: tl(1.08849299, 0))
+    p.closeSubpath()
+    return p
+}
+
+struct GlassStyle {
+    var blur: CGFloat            // frosting of what lies under the glass
+    var magnify: CGFloat         // lens effect
+    var tintTop: CGFloat         // white frost where the light enters (top-left)
+    var tintBottom: CGFloat
+    var bloom: CGFloat           // soft specular bloom
+    var edgeGlow: CGFloat        // how far the light creeps in from the edge
+    var shadowBlur: CGFloat
+    var shadowDY: CGFloat
+    var shadowColor: CGColor
+}
+
+/// A drawing surface in a 1024 x 1024 design space with the origin in the top-left corner.
+final class Canvas {
+    let ctx: CGContext
+    let k: CGFloat
+    let full = CGRect(x: 0, y: 0, width: 1024, height: 1024)
+
+    init?(pixels: Int) {
+        guard let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        self.ctx = ctx
+        self.k = CGFloat(pixels) / 1024
+        ctx.setShouldAntialias(true)
+        ctx.setAllowsAntialiasing(true)
+        ctx.interpolationQuality = .high
+        ctx.translateBy(x: 0, y: CGFloat(pixels))
+        ctx.scaleBy(x: k, y: -k)
+    }
+
+    /// A length that never gets thinner than `minPixels` device pixels (keeps rims visible at 16 px).
+    func line(_ design: CGFloat, minPixels: CGFloat = 0.9) -> CGFloat { max(design, minPixels / k) }
+
+    /// Shadow in design units; `dy` > 0 falls downwards.
+    func setShadow(dy: CGFloat, blur: CGFloat, color: CGColor) {
+        ctx.setShadow(offset: CGSize(width: 0, height: -dy * k), blur: blur * k, color: color)
+    }
+
+    func snapshot() -> CGImage? { ctx.makeImage() }
+
+    func blurred(_ image: CGImage, radius: CGFloat) -> CGImage? {
+        let input = CIImage(cgImage: image)
+        let extent = input.extent
+        let output = input.clampedToExtent()
+            .applyingGaussianBlur(sigma: Double(max(radius * k, 0.01)))
+            .cropped(to: extent)
+        return ciContext.createCGImage(output, from: extent, format: .RGBA8, colorSpace: sRGB)
+    }
+
+    /// Draws a full-canvas image (from `snapshot`) in place, optionally magnified around `center`.
+    func draw(_ image: CGImage, magnify: CGFloat = 1, around center: CGPoint = .zero) {
+        ctx.saveGState()
+        ctx.translateBy(x: center.x, y: center.y)
+        ctx.scaleBy(x: magnify, y: magnify)
+        ctx.translateBy(x: -center.x, y: -center.y)
+        ctx.translateBy(x: 0, y: 1024)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(image, in: full)
+        ctx.restoreGState()
+    }
+
+    func linear(_ stops: [(CGFloat, CGColor)], from start: CGPoint, to end: CGPoint) {
+        ctx.drawLinearGradient(gradient(stops), start: start, end: end,
+                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    }
+
+    func radial(_ stops: [(CGFloat, CGColor)], center: CGPoint, radius: CGFloat, innerRadius: CGFloat = 0) {
+        ctx.drawRadialGradient(gradient(stops), startCenter: center, startRadius: innerRadius,
+                               endCenter: center, endRadius: radius, options: [])
+    }
+
+    /// One layer of Liquid Glass: shadow, refracted + frosted backdrop, frost tint, edge glow and a lit rim.
+    func glass(outer: CGPath, inner: CGPath, bounds: CGRect, style: GlassStyle) {
+        guard let backdrop = snapshot(), let soft = blurred(backdrop, radius: style.blur) else { return }
+        let topLeft = CGPoint(x: bounds.minX, y: bounds.minY)
+        let bottomRight = CGPoint(x: bounds.maxX, y: bounds.maxY)
+
+        // Everything but the shape (a little larger than the canvas, so its edges never show).
+        let outside = CGMutablePath()
+        outside.addRect(full.insetBy(dx: -200, dy: -200))
+        outside.addPath(outer)
+
+        // Shadow, painted only outside the shape so the glass itself stays clear.
+        ctx.saveGState()
+        ctx.addPath(outside)
+        ctx.clip(using: .evenOdd)
+        setShadow(dy: style.shadowDY, blur: style.shadowBlur, color: style.shadowColor)
+        ctx.addPath(outer)
+        ctx.setFillColor(black(1))
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        ctx.saveGState()
+        ctx.addPath(outer)
+        ctx.clip()
+        draw(soft, magnify: style.magnify, around: CGPoint(x: bounds.midX, y: bounds.midY))
+        linear([(0, white(style.tintTop)), (1, white(style.tintBottom))], from: topLeft, to: bottomRight)
+        // Thickness: light gathers along the inside of the edge (a white shadow cast inwards).
+        ctx.saveGState()
+        setShadow(dy: 0, blur: style.edgeGlow, color: white(0.55))
+        ctx.addPath(outside)
+        ctx.setFillColor(white(1))
+        ctx.fillPath(using: .evenOdd)
+        ctx.restoreGState()
+        let bloomCenter = CGPoint(x: bounds.minX + bounds.width * 0.2, y: bounds.minY + bounds.height * 0.1)
+        radial([(0, white(style.bloom)), (1, white(0))], center: bloomCenter,
+               radius: max(bounds.width, bounds.height) * 0.62)
+        ctx.restoreGState()
+
+        // Rim: brightest where the light hits (top-left), with a second glint bottom-right.
+        ctx.saveGState()
+        let ring = CGMutablePath()
+        ring.addPath(outer)
+        ring.addPath(inner)
+        ctx.addPath(ring)
+        ctx.clip(using: .evenOdd)
+        linear([(0, white(0.98)), (0.36, white(0.42)), (0.66, white(0.13)), (1, white(0.66))],
+               from: topLeft, to: bottomRight)
+        ctx.restoreGState()
+    }
+}
+
 func drawIcon(pixels: Int) -> CGImage? {
-    guard let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-                              space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-    let size = CGFloat(pixels)
-    let k = size / 1024                      // everything below is laid out on a 1024 grid
-    ctx.setShouldAntialias(true)
-    ctx.setAllowsAntialiasing(true)
-    ctx.interpolationQuality = .high
+    guard let canvas = Canvas(pixels: pixels) else { return nil }
+    let ctx = canvas.ctx
 
-    // macOS icon grid: 824 pt body centered in the 1024 canvas.
-    let body = CGRect(x: 100 * k, y: 100 * k, width: 824 * k, height: 824 * k)
-    let bodyPath = CGPath(roundedRect: body, cornerWidth: 186 * k, cornerHeight: 186 * k, transform: nil)
+    // macOS icon grid: 824 pt body centred in the 1024 canvas.
+    let body = CGRect(x: 100, y: 100, width: 824, height: 824)
+    let bodyPath = continuousRect(body, radius: 185.4)
 
-    // Drop shadow under the body.
+    // --- Tile -------------------------------------------------------------------------------------
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -12 * k), blur: 28 * k, color: color(0, 0, 0, 0.38))
+    canvas.setShadow(dy: 14, blur: 30, color: black(0.36))
     ctx.addPath(bodyPath)
-    ctx.setFillColor(color(0.10, 0.08, 0.24))
+    ctx.setFillColor(rgb(0x1A0E5C))
     ctx.fillPath()
     ctx.restoreGState()
 
-    // Body: diagonal gradient + soft light from the top-left.
     ctx.saveGState()
     ctx.addPath(bodyPath)
     ctx.clip()
-    let bodyGradient = CGGradient(colorsSpace: sRGB,
-                                  colors: [color(0.42, 0.29, 0.98), color(0.22, 0.14, 0.62), color(0.07, 0.05, 0.20)] as CFArray,
-                                  locations: [0, 0.52, 1])!
-    ctx.drawLinearGradient(bodyGradient,
-                           start: CGPoint(x: body.minX, y: body.maxY),
-                           end: CGPoint(x: body.maxX, y: body.minY), options: [])
-    let glow = CGGradient(colorsSpace: sRGB,
-                          colors: [color(1, 1, 1, 0.26), color(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
-    ctx.drawRadialGradient(glow,
-                           startCenter: CGPoint(x: body.minX + 230 * k, y: body.maxY - 150 * k), startRadius: 0,
-                           endCenter: CGPoint(x: body.minX + 230 * k, y: body.maxY - 150 * k), endRadius: 620 * k,
-                           options: [])
-    ctx.restoreGState()
-
-    // Thin inner highlight along the edge.
-    ctx.saveGState()
-    ctx.addPath(CGPath(roundedRect: body.insetBy(dx: 3 * k, dy: 3 * k),
-                       cornerWidth: 183 * k, cornerHeight: 183 * k, transform: nil))
-    ctx.setStrokeColor(color(1, 1, 1, 0.16))
-    ctx.setLineWidth(6 * k)
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // Viewfinder corner brackets.
-    let frame = body.insetBy(dx: 178 * k, dy: 178 * k)
-    let arm = 132 * k
-    let radius = 58 * k
-    let brackets = CGMutablePath()
-    let corners: [(CGPoint, CGFloat, CGFloat)] = [
-        (CGPoint(x: frame.minX, y: frame.maxY), 1, -1),     // top-left
-        (CGPoint(x: frame.maxX, y: frame.maxY), -1, -1),    // top-right
-        (CGPoint(x: frame.minX, y: frame.minY), 1, 1),      // bottom-left
-        (CGPoint(x: frame.maxX, y: frame.minY), -1, 1),     // bottom-right
+    // Mesh gradient: a deep violet wash with four colour blobs.
+    canvas.linear([(0, rgb(0x5131F0)), (1, rgb(0x1B0F66))],
+                  from: CGPoint(x: body.minX, y: body.minY), to: CGPoint(x: body.maxX, y: body.maxY))
+    let blobs: [(CGFloat, CGFloat, CGFloat, UInt32, CGFloat)] = [
+        (200, 220, 560, 0x2F8CFF, 0.95),      // azure, top-left
+        (860, 180, 540, 0xF0409C, 0.95),      // magenta, top-right
+        (150, 900, 560, 0x3320C8, 0.95),      // indigo, bottom-left
+        (500, 560, 360, 0x8A4DFF, 0.50),      // violet heart
+        (600, 960, 400, 0xA238D8, 0.70),      // orchid and pink bridges, so the orange never
+        (900, 640, 430, 0xFF4F9A, 0.80),      // meets the indigo directly (that would turn muddy)
+        (900, 930, 400, 0xFF8F3D, 1.00),      // orange, bottom-right
     ]
-    for (corner, dx, dy) in corners {
-        brackets.move(to: CGPoint(x: corner.x, y: corner.y + dy * arm))
-        brackets.addArc(tangent1End: corner, tangent2End: CGPoint(x: corner.x + dx * arm, y: corner.y), radius: radius)
-        brackets.addLine(to: CGPoint(x: corner.x + dx * arm, y: corner.y))
+    for (x, y, radius, hex, alpha) in blobs {
+        canvas.radial([(0, rgb(hex, alpha)), (1, rgb(hex, 0))], center: CGPoint(x: x, y: y), radius: radius)
+    }
+    // Light from above, a little weight at the bottom.
+    canvas.linear([(0, white(0.20)), (1, white(0))],
+                  from: CGPoint(x: 0, y: body.minY), to: CGPoint(x: 0, y: body.minY + 430))
+    canvas.linear([(0, black(0)), (1, black(0.12))],
+                  from: CGPoint(x: 0, y: body.maxY - 300), to: CGPoint(x: 0, y: body.maxY))
+    ctx.restoreGState()
+
+    // Glass edge of the tile.
+    let tileRim = canvas.line(5)
+    ctx.saveGState()
+    let tileRing = CGMutablePath()
+    tileRing.addPath(bodyPath)
+    tileRing.addPath(continuousRect(body.insetBy(dx: tileRim, dy: tileRim), radius: 185.4 - tileRim))
+    ctx.addPath(tileRing)
+    ctx.clip(using: .evenOdd)
+    canvas.linear([(0, white(0.70)), (0.4, white(0.16)), (0.7, white(0.06)), (1, white(0.34))],
+                  from: CGPoint(x: body.minX, y: body.minY), to: CGPoint(x: body.maxX, y: body.maxY))
+    ctx.restoreGState()
+
+    // --- Glass screen -----------------------------------------------------------------------------
+    let screen = CGRect(x: 182, y: 256, width: 524, height: 352)
+    let screenRadius: CGFloat = 64
+    let screenRim = canvas.line(6, minPixels: 1.0)
+    canvas.glass(outer: continuousRect(screen, radius: screenRadius),
+                 inner: continuousRect(screen.insetBy(dx: screenRim, dy: screenRim), radius: screenRadius - screenRim),
+                 bounds: screen,
+                 style: GlassStyle(blur: 26, magnify: 1.14, tintTop: 0.34, tintBottom: 0.10, bloom: 0.30,
+                                   edgeGlow: 26,
+                                   shadowBlur: 38, shadowDY: 20, shadowColor: rgb(0x12063F, 0.50)))
+
+    // Viewfinder marks on the screen.
+    let frame = screen.insetBy(dx: 52, dy: 52)
+    let arm: CGFloat = 64
+    let marks = CGMutablePath()
+    let corners: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+        (frame.minX, frame.minY, 1, 1), (frame.maxX, frame.minY, -1, 1),
+        (frame.minX, frame.maxY, 1, -1), (frame.maxX, frame.maxY, -1, -1),
+    ]
+    for (x, y, dx, dy) in corners {
+        marks.move(to: CGPoint(x: x, y: y + dy * arm))
+        marks.addArc(tangent1End: CGPoint(x: x, y: y), tangent2End: CGPoint(x: x + dx * arm, y: y), radius: 22)
+        marks.addLine(to: CGPoint(x: x + dx * arm, y: y))
     }
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -6 * k), blur: 16 * k, color: color(0, 0, 0, 0.35))
-    ctx.addPath(brackets)
-    ctx.setStrokeColor(color(1, 1, 1, 0.97))
-    ctx.setLineWidth(44 * k)
+    canvas.setShadow(dy: 4, blur: 10, color: rgb(0x1B0A55, 0.40))
+    ctx.addPath(marks)
+    ctx.setStrokeColor(white(0.95))
+    ctx.setLineWidth(canvas.line(17, minPixels: 1.1))
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
     ctx.strokePath()
     ctx.restoreGState()
 
-    // Record dot with a warm glow.
-    let center = CGPoint(x: body.midX, y: body.midY)
-    let dotRadius = 122 * k
+    // --- Glass camera bubble ----------------------------------------------------------------------
+    let bubbleCenter = CGPoint(x: 686, y: 614)
+    let bubbleRadius: CGFloat = 155
+    let bubble = CGRect(x: bubbleCenter.x - bubbleRadius, y: bubbleCenter.y - bubbleRadius,
+                        width: bubbleRadius * 2, height: bubbleRadius * 2)
+    let bubbleRim = canvas.line(6, minPixels: 1.0)
+    canvas.glass(outer: CGPath(ellipseIn: bubble, transform: nil),
+                 inner: CGPath(ellipseIn: bubble.insetBy(dx: bubbleRim, dy: bubbleRim), transform: nil),
+                 bounds: bubble,
+                 style: GlassStyle(blur: 14, magnify: 1.30, tintTop: 0.22, tintBottom: 0.05, bloom: 0.32,
+                                   edgeGlow: 22,
+                                   shadowBlur: 36, shadowDY: 20, shadowColor: rgb(0x12063F, 0.55)))
+
+    // --- Record bead ------------------------------------------------------------------------------
+    let beadRadius: CGFloat = 80
+    let bead = CGRect(x: bubbleCenter.x - beadRadius, y: bubbleCenter.y - beadRadius,
+                      width: beadRadius * 2, height: beadRadius * 2)
+    // Its red light spills into the glass around it.
     ctx.saveGState()
-    let halo = CGGradient(colorsSpace: sRGB,
-                          colors: [color(1.0, 0.30, 0.32, 0.55), color(1.0, 0.30, 0.32, 0)] as CFArray,
-                          locations: [0, 1])!
-    ctx.drawRadialGradient(halo, startCenter: center, startRadius: dotRadius * 0.6,
-                           endCenter: center, endRadius: dotRadius * 2.1, options: [])
+    ctx.addEllipse(in: bubble)
+    ctx.clip()
+    canvas.radial([(0, rgb(0xFF4058, 0.55)), (1, rgb(0xFF4058, 0))], center: bubbleCenter,
+                  radius: beadRadius * 1.85, innerRadius: beadRadius * 0.8)
     ctx.restoreGState()
 
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -8 * k), blur: 18 * k, color: color(0.35, 0, 0.05, 0.55))
-    ctx.addEllipse(in: CGRect(x: center.x - dotRadius, y: center.y - dotRadius,
-                              width: dotRadius * 2, height: dotRadius * 2))
-    ctx.setFillColor(color(0.95, 0.20, 0.24))
+    canvas.setShadow(dy: 9, blur: 18, color: rgb(0x55000F, 0.60))
+    ctx.addEllipse(in: bead)
+    ctx.setFillColor(rgb(0xF03348))
     ctx.fillPath()
     ctx.restoreGState()
 
     ctx.saveGState()
-    ctx.addEllipse(in: CGRect(x: center.x - dotRadius, y: center.y - dotRadius,
-                              width: dotRadius * 2, height: dotRadius * 2))
+    ctx.addEllipse(in: bead)
     ctx.clip()
-    let dotGradient = CGGradient(colorsSpace: sRGB,
-                                 colors: [color(1.0, 0.52, 0.46), color(0.96, 0.22, 0.26), color(0.78, 0.08, 0.16)] as CFArray,
-                                 locations: [0, 0.55, 1])!
-    ctx.drawRadialGradient(dotGradient,
-                           startCenter: CGPoint(x: center.x - dotRadius * 0.35, y: center.y + dotRadius * 0.4),
-                           startRadius: 0, endCenter: center, endRadius: dotRadius * 1.15, options: [])
+    let lit = CGPoint(x: bubbleCenter.x - beadRadius * 0.32, y: bubbleCenter.y - beadRadius * 0.38)
+    ctx.drawRadialGradient(gradient([(0, rgb(0xFF9D8E)), (0.45, rgb(0xF5364A)), (1, rgb(0xAE0C2B))]),
+                           startCenter: lit, startRadius: 0,
+                           endCenter: bubbleCenter, endRadius: beadRadius * 1.12, options: [.drawsAfterEndLocation])
+    let sparkle = CGPoint(x: bubbleCenter.x - beadRadius * 0.30, y: bubbleCenter.y - beadRadius * 0.44)
+    canvas.radial([(0, white(0.70)), (1, white(0))], center: sparkle, radius: beadRadius * 0.52)
+    ctx.restoreGState()
+
+    let beadRim = canvas.line(4)
+    ctx.saveGState()
+    let beadRing = CGMutablePath()
+    beadRing.addEllipse(in: bead)
+    beadRing.addEllipse(in: bead.insetBy(dx: beadRim, dy: beadRim))
+    ctx.addPath(beadRing)
+    ctx.clip(using: .evenOdd)
+    canvas.linear([(0, white(0.60)), (0.5, white(0.04)), (1, white(0.30))],
+                  from: CGPoint(x: bead.minX, y: bead.minY), to: CGPoint(x: bead.maxX, y: bead.maxY))
     ctx.restoreGState()
 
     return ctx.makeImage()

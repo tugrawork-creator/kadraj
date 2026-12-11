@@ -122,6 +122,8 @@ struct BackgroundStyle: Codable, Hashable {
     var imagePath: String? = nil
     /// Blur radius applied to the background image, in reference pixels (0...60)
     var imageBlur: Double = 0
+    /// Film grain over the background, 0...1 (nil = none; optional so older project files still load)
+    var grain: Double? = nil
 }
 
 /// "Reference pixels" (ref px) = pixels on a canvas whose SHORT side is 1080.

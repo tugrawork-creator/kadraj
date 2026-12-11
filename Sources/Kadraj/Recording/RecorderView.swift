@@ -43,8 +43,13 @@ struct RecorderView: View {
             optionsCard
             recordButton
         }
-        .padding(20)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)          // the hidden title bar still reserves the row of window buttons
+        .padding(.bottom, 20)
         .frame(width: 460)
+        .background {
+            AmbientBackdrop(palette: KDS.brandPalette, strength: 0.5)
+        }
         .task { await load() }
         .onAppear {
             RecUIAppWiring.capture(openWindow)
@@ -66,9 +71,11 @@ struct RecorderView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Image(systemName: "record.circle.fill")
-                .font(.system(size: 30))
+                .font(.system(size: 26))
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.red)
+                .foregroundStyle(KDS.record)
+                .frame(width: 48, height: 48)
+                .glassEffect(.regular, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text("Yeni Kayıt")
                     .font(.title2.weight(.bold))
@@ -113,13 +120,10 @@ struct RecorderView: View {
             }
             .controlSize(.small)
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.orange.opacity(0.35), lineWidth: 1)
-        )
+        .glassEffect(.regular.tint(Color.orange.opacity(0.22)),
+                     in: RoundedRectangle(cornerRadius: KDS.cardRadius, style: .continuous))
     }
 
     private var sourceCard: some View {
@@ -309,9 +313,10 @@ struct RecorderView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 5)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .controlSize(.large)
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.capsule)
+            .tint(KDS.record)
+            .controlSize(.extraLarge)
             .keyboardShortcut(.defaultAction)
             .disabled(!canRecord)
 
@@ -422,13 +427,9 @@ private struct RecUICard<Content: View>: View {
                 .foregroundStyle(.secondary)
             content
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
-        )
+        .glassCard()
     }
 }
 

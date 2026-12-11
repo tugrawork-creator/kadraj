@@ -1,0 +1,79 @@
+<p align="center"><img src="docs/icon.png" width="128" alt="Kadraj ikonu"></p>
+<h1 align="center">Kadraj</h1>
+<p align="center">Dahili editörü olan, ücretsiz ve yerel bir macOS ekran kaydedici.<br>
+<a href="README.md">English</a></p>
+
+![Kadraj'ın ürettiği bir kare: yakınlaştırılmış ekran, yumuşatılmış imleç, kamera balonu, gradyan arka plan](docs/frame.png)
+
+Kadraj ekranı, web kamerasını ve mikrofonu aynı anda kaydeder; ardından kaydı aynı uygulamada
+düzenlemeni sağlar: imleci takip eden otomatik zoom'lar, yumuşatılmış imleç, tıklama dalgaları,
+gradyan arka planlar ve kamera balonu. MP4 ya da GIF olarak dışa aktarır.
+
+Swift ile, SwiftUI, ScreenCaptureKit ve AVFoundation üzerine yazıldı; üçüncü taraf bağımlılığı
+yok ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Arayüz Türkçe.
+
+## Özellikler
+
+- **Kayıt**: bir ekran ya da tek pencere; sistem sesi, web kamerası ve mikrofon birlikte
+- **Otomatik zoom**: tıklamalarından üretilir; zaman çizelgesine elle zoom da eklenir
+- **İmleç**: yumuşatma, boyutlandırma ve tıklama dalgaları
+- **Düzenleme**: böl, kes, kırp, hız değiştir; tam geri al / yinele
+- **Çerçeve**: 42 gradyan arka plan (mesh, pastel, koyu, klasik), film greni, kenar boşluğu,
+  yuvarlak köşe, gölge, farklı en-boy oranları
+- **Kamera balonu**: ekran yakınlaşırken yerinde kalır
+- **Dışa aktarma**: 4K'ya kadar, 30 ya da 60 fps H.264 / HEVC MP4 veya GIF
+- Kaydı durdurmak için genel kısayol ⌥⌘R; kayıtlar `~/Movies/Kadraj` altında durur
+
+![Hazır arka planlar](docs/backgrounds.png)
+
+## Gereksinimler
+
+- macOS 26 veya üstü
+- Swift 6 araç zinciri — Xcode ya da yalnızca Command Line Tools (`xcode-select --install`)
+
+## Derleme ve çalıştırma
+
+```bash
+git clone <repo-url> && cd Kadraj
+./build.sh
+open build/Kadraj.app
+```
+
+`build.sh` release derlemesi alır ve ad-hoc imzalı `build/Kadraj.app` paketini oluşturur.
+
+### İzinler
+
+İlk kayıtta macOS **Ekran ve Sistem Sesi Kaydı** iznini, kullanıyorsan **Kamera** ve
+**Mikrofon** izinlerini ister. Sistem Ayarları › Gizlilik ve Güvenlik'ten izin ver, sonra
+Kadraj'ı yeniden başlat.
+
+Uygulama ad-hoc imzalı olduğu için macOS her derlemeyi yeni bir uygulama sayar: Ekran Kaydı
+anahtarı açık görünmeye devam eder ama izin artık geçerli değildir. Yeniden derledikten sonra
+
+```bash
+tccutil reset ScreenCapture app.kadraj.studio
+```
+
+komutunu çalıştırıp izni yeniden ver. Kendi sabit sertifikanla imzalarsan (`build.sh` içindeki
+`codesign --sign -` satırını değiştir) bu sorun yaşanmaz.
+
+## Geliştirme
+
+Kod haritası, render hattı ve tasarım sistemi kuralları [ARCHITECTURE.md](ARCHITECTURE.md)
+dosyasında. Uygulamanın izin gerektirmeyen komut satırı geliştirme komutları da var:
+
+```bash
+BIN=build/Kadraj.app/Contents/MacOS/Kadraj
+$BIN --make-sample /tmp/sample            # sentetik proje
+$BIN --frame /tmp/sample 2 frame.png      # tek kare üret
+$BIN --export /tmp/sample out.mp4 mp4 1080 60
+```
+
+## Durum
+
+Kişisel bir proje, olduğu gibi paylaşılıyor. Hazır indirme paketi ve otomatik test henüz yok;
+issue ve pull request'ler memnuniyetle karşılanır.
+
+## Lisans
+
+[MIT](LICENSE)

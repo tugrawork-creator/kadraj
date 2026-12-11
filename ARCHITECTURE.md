@@ -1,25 +1,26 @@
-# Kadraj — architecture & implementation contract
+# Kadraj — architecture
 
-Kadraj is a free, native macOS (14+) screen recorder + editor in the spirit of tools like Screen Studio:
+Kadraj is a free, native macOS (26+, Liquid Glass) screen recorder + editor:
 record a display or window (+ system audio), webcam and microphone at the same time, then edit
 (cut, trim, speed, auto/manual zooms that follow the cursor, smoothed cursor, click ripples,
 backgrounds, padding, rounded corners, shadow, camera bubble, aspect ratios) and export MP4/GIF.
 UI language: **Turkish**. Everything is original — no third-party branding or assets.
 
-## Build environment (important)
-- No Xcode. Only Command Line Tools: `swift build` (Swift 6.3 toolchain, **Swift 5 language mode** via tools-version 5.10).
-- Target macOS 14. Guard newer APIs with `if #available(macOS 15, *)`. Host machine is macOS 26 on Apple Silicon.
+## Build environment
+- Xcode is not required. Command Line Tools are enough: `swift build` (Swift 6.3 toolchain, **Swift 5 language mode** via tools-version 5.10).
+- Target macOS 26 (the UI is built on the Liquid Glass APIs: `glassEffect`, `.glassProminent`, `MeshGradient`).
+  Developed on macOS 26, Apple Silicon.
 - Single executable target `Sources/Kadraj`. Frameworks: SwiftUI, AppKit, AVFoundation, ScreenCaptureKit, CoreImage, Metal, Carbon.
 - `build.sh` wraps the binary into `build/Kadraj.app` (Info.plist with camera/mic usage strings), ad-hoc signed.
+  Ad-hoc signing means every rebuild is a "new app" to macOS privacy (TCC): Screen Recording permission has to be
+  granted again after each `build.sh`. Finish building before asking for the permission.
 
-## Shared contracts (DO NOT change signatures)
-- `Models/Project.swift` — Project and all settings, `TimeMap` (output <-> source time). Already implemented.
-- `Models/RecordingEvents.swift` — cursor samples + clicks. Already implemented.
-- `Models/ProjectStore.swift` — library on disk (`~/Movies/Kadraj/<uuid>.kadraj/`). Already implemented.
-- Every other file exists as a compiling stub whose public API is the contract. Implement the bodies.
-  You may ADD private helpers / new private types inside files you own. If you must add a non-private
-  type, prefix it with your module name to avoid collisions (e.g. `RecHelper...`, `RenderHelper...`).
-  Never edit files you don't own.
+## Shared models
+- `Models/Project.swift` — Project and all settings, `TimeMap` (output <-> source time).
+- `Models/RecordingEvents.swift` — cursor samples + clicks.
+- `Models/ProjectStore.swift` — library on disk (`~/Movies/Kadraj/<uuid>.kadraj/`).
+- Every other module (Recording, Rendering, Editor, Export, Library, App) depends on these; treat their
+  public signatures as the contract between modules.
 
 ## Time & coordinates
 - **Source time**: seconds since recording began; shared by screen.mov, camera.mov and events.json.
@@ -55,5 +56,33 @@ status. Stop (pill, menu bar, or ⌥⌘R): shared stop time -> finish writers ->
 `Project(...)` -> thumbnail -> `ProjectStore.shared.save` -> `onProjectCreated` opens the editor window.
 Kadraj's own windows are excluded from the capture (SCContentFilter excludingApplications: self).
 
+## Design system (App/LiquidGlass.swift)
+- One rule for every window: *content* (video canvas, thumbnails) sits on a dark `AmbientBackdrop`
+  (a mesh gradient; in the editor it echoes the project's own background colours); *controls* (inspector,
+  timeline, transport, toolbar buttons, cards) float above it as Liquid Glass (`glassPanel` / `glassCard` /
+  `glassCapsule`). Never glass on glass: inside a glass panel use soft fills and `.borderedProminent`.
+- The app is always dark (`KadrajAppearance`). `KDS` holds radii, gaps and the recording red.
+- The recording HUD (countdown, control bar) lives in transparent floating panels. SwiftUI's `glassEffect`
+  does not sample what is behind a window, so those use a behind-window `NSVisualEffectView` plus a rim.
+- The icon (`scripts/make_icon.swift`) is drawn in code in the same language: mesh-gradient tile, a glass
+  screen with viewfinder corners, a glass camera bubble with the record bead.
+
+## Backgrounds (Rendering/Backgrounds.swift)
+`GradientPreset` has a category (Mesh / Pastel / Koyu / Klasik). Mesh-style presets are a linear wash plus
+soft Gaussian colour blobs in normalized coordinates, so they keep their composition in every aspect ratio.
+Preset ids are stored in projects (`BackgroundStyle.gradientIndex`) — only ever append. `BackgroundStyle.grain`
+adds static film grain. Inspector swatches are drawn by the same renderer (`BackgroundLibrary.swatch`).
+
+## Undo
+Every project change goes through `EditorViewModel.update(_:coalesce:_:)`. Slider / drag edits coalesce into
+one undo step; one-shot actions (split, delete, add zoom, rename) pass `coalesce: false`. Edit ▸ Geri Al / Yinele
+(`App/EditorCommands.swift`) drives the focused editor, and falls back to the text field's own undo while typing
+or while a sheet is open.
+
 ## Dev tools (headless testing without permissions)
-`Kadraj --make-sample <dir>`, `--frame <dir> <t> <out.png>`, `--render <dir> <out.mp4>` (see App/DevTools.swift).
+`Kadraj --make-sample <dir>`, `--frame <dir> <t> <out.png>`, `--render <dir> <out.mp4>`,
+`--export <dir> <out> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]` (the app's real exporter),
+`--timeline <dir> [step]`, `--gradients <out.png> [grain]` (contact sheet of every preset),
+`--selftest-editor <copy of a library project>` (split / delete / speed / trim / zoom / undo / playback / save checks),
+`--snapshot-export <library project> <out.png>` — see App/DevTools.swift.
+Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-export`, `--demo-overlays`.

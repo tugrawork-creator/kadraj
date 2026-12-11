@@ -1,0 +1,82 @@
+import SwiftUI
+import AppKit
+import Observation
+
+// MARK: - Focused editor
+
+private struct KadrajFocusedEditorKey: FocusedValueKey {
+    typealias Value = EditorViewModel
+}
+
+extension FocusedValues {
+    /// The editor shown in the key window, so the main menu can drive it.
+    var kadrajEditor: EditorViewModel? {
+        get { self[KadrajFocusedEditorKey.self] }
+        set { self[KadrajFocusedEditorKey.self] = newValue }
+    }
+}
+
+// MARK: - Text editing state
+
+/// True while the user is typing in a text field: that field's own undo history then owns ⌘Z.
+@MainActor
+@Observable
+final class KadrajTextEditingMonitor {
+    static let shared = KadrajTextEditingMonitor()
+
+    private(set) var isEditing = false
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    func start() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSControl.textDidBeginEditingNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isEditing = true }
+        })
+        observers.append(center.addObserver(forName: NSControl.textDidEndEditingNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isEditing = false }
+        })
+    }
+}
+
+// MARK: - Edit ▸ Geri Al / Yinele
+
+/// Undo / redo in the Edit menu. In an editor window they drive the project's undo history
+/// ("Geri Al: Böl"); while typing in a text field, and in every other window, they act on the text.
+struct KadrajUndoMenuItems: View {
+    @FocusedValue(\.kadrajEditor) private var editor
+
+    var body: some View {
+        let typing = KadrajTextEditingMonitor.shared.isEditing
+        Button(typing ? "Geri Al" : (editor?.undoActionTitle ?? "Geri Al")) {
+            perform(redo: false)
+        }
+        .keyboardShortcut("z", modifiers: .command)
+        .disabled(!(typing || editor == nil || editor?.canUndo == true))
+
+        Button(typing ? "Yinele" : (editor?.redoActionTitle ?? "Yinele")) {
+            perform(redo: true)
+        }
+        .keyboardShortcut("z", modifiers: [.command, .shift])
+        .disabled(!(typing || editor == nil || editor?.canRedo == true))
+    }
+
+    private func perform(redo: Bool) {
+        let window = NSApp.keyWindow
+        let textView = window?.firstResponder as? NSTextView
+        // A sheet, alert or panel is in front: the project must not change underneath it.
+        let modal = NSApp.modalWindow != nil || window?.sheetParent != nil || window?.attachedSheet != nil
+        if let editor, !modal, !(KadrajTextEditingMonitor.shared.isEditing && textView != nil) {
+            if redo { editor.redo() } else { editor.undo() }
+            return
+        }
+        guard let manager = textView?.undoManager ?? window?.undoManager else { return }
+        if redo {
+            if manager.canRedo { manager.redo() }
+        } else if manager.canUndo {
+            manager.undo()
+        }
+    }
+}

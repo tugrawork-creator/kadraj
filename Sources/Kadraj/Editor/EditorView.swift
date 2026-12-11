@@ -68,7 +68,20 @@ private struct EditorWorkspace: View {
                     handleKey(event, editingText: editingText)
                 }
             }
-            .task { await viewModel.load() }
+            .background {
+                // The stage echoes the video's own background colours, like ambient light around a screen.
+                AmbientBackdrop(palette: viewModel.project.style.background.ambientPalette, strength: 0.46)
+            }
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            // While the export sheet is up the Edit menu must not undo project changes behind it.
+            .focusedSceneValue(\.kadrajEditor, showExport ? nil : viewModel)
+            .task {
+                await viewModel.load()
+                // Development aid: open the export sheet right away (`--open-export`).
+                if CommandLine.arguments.contains("--open-export"), viewModel.loadError == nil {
+                    showExport = true
+                }
+            }
             .onDisappear {
                 viewModel.pause()
                 viewModel.saveNow()
@@ -83,20 +96,23 @@ private struct EditorWorkspace: View {
                 retry: { Task { await viewModel.load() } },
                 reveal: { NSWorkspace.shared.activateFileViewerSelecting([viewModel.folder]) })
         } else {
-            HStack(spacing: 0) {
-                VStack(spacing: 0) {
+            // Liquid Glass layout: the canvas is the content; inspector and timeline float around it as glass.
+            HStack(spacing: KDS.gap) {
+                VStack(spacing: KDS.gap) {
                     PreviewView(viewModel: viewModel)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Divider()
                     TimelineView(viewModel: viewModel)
-                        .frame(height: 230)
+                        .frame(height: 236)
+                        .glassPanel()
                 }
                 .frame(minWidth: 620, maxWidth: .infinity)
-                Divider()
                 InspectorView(viewModel: viewModel)
                     .frame(width: 320)
                     .frame(maxHeight: .infinity)
+                    .glassPanel()
             }
+            .padding([.horizontal, .bottom], KDS.gap)
+            .padding(.top, 2)
         }
     }
 

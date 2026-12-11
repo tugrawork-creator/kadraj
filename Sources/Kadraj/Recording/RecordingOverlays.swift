@@ -26,7 +26,7 @@ final class RecordingOverlays {
         let model = RecUICountdownModel(value: total)
         countdownModel = model
 
-        let size = CGSize(width: 260, height: 280)
+        let size = CGSize(width: 300, height: 320)     // room around the card for the glass shadow
         let panel = RecUIPanelFactory.make(size: size)
         panel.isMovableByWindowBackground = false
         panel.contentView = RecUIHostingView(rootView: RecUICountdownView(model: model))
@@ -86,12 +86,12 @@ final class RecordingOverlays {
     func showControlBar(coordinator: RecordingCoordinator, over rect: CGRect) {
         closeControlBar()
 
-        let size = CGSize(width: 360, height: 64)
+        let size = CGSize(width: 400, height: 84)      // room around the pill for the glass shadow
         let panel = RecUIPanelFactory.make(size: size)
         panel.contentView = RecUIHostingView(rootView: RecUIControlBarView(coordinator: coordinator))
 
         let visible = RecUIScreens.screen(containing: rect).visibleFrame
-        panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.minY + 28))
+        panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.minY + 18))
         panel.orderFrontRegardless()
         controlPanel = panel
     }
@@ -100,6 +100,17 @@ final class RecordingOverlays {
         tearDownCountdown(cancelling: true)
         closeBubble()
         closeControlBar()
+    }
+
+    /// Development aid (launch with `--demo-overlays`): shows the countdown and the control bar
+    /// on the main screen without recording anything, so their look can be checked.
+    func runDemo() {
+        let rect = CGDisplayBounds(CGMainDisplayID())
+        showControlBar(coordinator: .shared, over: rect)
+        Task { @MainActor in
+            _ = await runCountdown(seconds: 45, over: rect)
+            closeControlBar()
+        }
     }
 
     // MARK: - Private
@@ -158,6 +169,60 @@ private enum RecUIPanelFactory {
         panel.isMovableByWindowBackground = true
         panel.animationBehavior = .utilityWindow
         return panel
+    }
+}
+
+/// The glass body of a floating recording panel.
+///
+/// These panels are transparent windows floating over other apps, so the material has to sample what
+/// is *behind the window*. SwiftUI's `glassEffect` only samples its own window (here it comes out as a
+/// flat grey slab), so the body is a behind-window AppKit material and SwiftUI adds the lit glass rim.
+private struct RecUIPanelGlass: View {
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        RecUIPanelMaterial(cornerRadius: cornerRadius)
+            .overlay {
+                // Dark smoke keeps the white text readable over a bright window.
+                shape.fill(Color.black.opacity(0.34))
+            }
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.10), .white.opacity(0.28)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.30), radius: 12, y: 5)
+    }
+}
+
+private struct RecUIPanelMaterial: NSViewRepresentable {
+    let cornerRadius: CGFloat
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active                      // the panel never becomes the active window
+        view.appearance = NSAppearance(named: .vibrantDark)
+        view.maskImage = Self.maskImage(cornerRadius: cornerRadius)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+
+    /// Stretchable rounded mask: behind-window blur ignores layer corner radii.
+    private static func maskImage(cornerRadius: CGFloat) -> NSImage {
+        let edge = cornerRadius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: cornerRadius, left: cornerRadius, bottom: cornerRadius, right: cornerRadius)
+        image.resizingMode = .stretch
+        return image
     }
 }
 
@@ -249,14 +314,8 @@ private struct RecUICountdownView: View {
             .help("Geri sayımı iptal et (Esc)")
         }
         .frame(width: 240, height: 260)
-        .background(
-            RoundedRectangle(cornerRadius: 44, style: .continuous)
-                .fill(Color.black.opacity(0.62))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 44, style: .continuous)
-                .strokeBorder(.white.opacity(0.14), lineWidth: 1)
-        )
+        .background { RecUIPanelGlass(cornerRadius: 48) }
+        .environment(\.colorScheme, .dark)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -374,10 +433,9 @@ private struct RecUIControlBarView: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 48)
-        .background(Capsule().fill(Color.black.opacity(0.82)))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+        .frame(height: 50)
+        .background { RecUIPanelGlass(cornerRadius: 25) }
+        .environment(\.colorScheme, .dark)
         .fixedSize()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.easeInOut(duration: 0.15), value: confirmingDiscard)

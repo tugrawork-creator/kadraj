@@ -176,6 +176,9 @@ final class Exporter {
         session.videoComposition = built.videoComposition
         session.audioMix = built.audioMix
         session.audioTimePitchAlgorithm = .spectral
+        // Time-stretched audio (clips with a speed change) can run a few frames past the picture:
+        // end every track exactly where the composition ends.
+        session.timeRange = CMTimeRange(start: .zero, duration: built.composition.duration)
         session.shouldOptimizeForNetworkUse = true
         run.session = session
 

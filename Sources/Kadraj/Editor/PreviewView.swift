@@ -11,31 +11,29 @@ struct PreviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(white: 0.07))
                 ZStack {
+                    // The canvas floats on the ambient stage: a soft shadow instead of a box around it.
+                    RoundedRectangle(cornerRadius: PreviewPlayerNSView.cornerRadius, style: .continuous)
+                        .fill(Color.black)
+                        .shadow(color: .black.opacity(0.55), radius: 26, y: 14)
                     PreviewPlayerSurface(player: viewModel.player)
                     PreviewFocusEditor(viewModel: viewModel)
                 }
                 .aspectRatio(viewModel.previewRenderSize, contentMode: .fit)
-                .padding(18)
+                .padding(.horizontal, 26)
+                .padding(.top, 14)
+                .padding(.bottom, 20)
                 PreviewStatusOverlay(viewModel: viewModel)
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .top) {
                 PreviewZoomHint(viewModel: viewModel)
-                    .padding(.top, 10)
+                    .padding(.top, 22)
             }
-            .environment(\.colorScheme, .dark)
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
 
             PreviewTransportBar(viewModel: viewModel)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
+                .padding(.horizontal, 6)
+                .padding(.bottom, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -75,12 +73,14 @@ private final class PreviewPlayerNSView: NSView {
         configure()
     }
 
+    static let cornerRadius: CGFloat = 10
+
     private func configure() {
         wantsLayer = true
         clipsToBounds = true
         playerLayer.videoGravity = .resizeAspect
         playerLayer.backgroundColor = NSColor.black.cgColor
-        playerLayer.cornerRadius = 6
+        playerLayer.cornerRadius = Self.cornerRadius
         playerLayer.cornerCurve = .continuous
         playerLayer.masksToBounds = true
     }
@@ -282,13 +282,7 @@ private struct PreviewZoomHint: View {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background {
-                Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.1)))
-                    .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
-                    .allowsHitTesting(false)
-            }
+            .glassCapsule()
             .transition(.opacity)
         }
     }
@@ -331,7 +325,7 @@ private struct PreviewStatusOverlay: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(24)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .glassCard()
             }
             if let issue = viewModel.previewIssue {
                 VStack {
@@ -340,8 +334,8 @@ private struct PreviewStatusOverlay: View {
                         .font(.callout)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(.ultraThinMaterial, in: Capsule())
                         .foregroundStyle(.yellow)
+                        .glassCapsule()
                         .padding(.bottom, 14)
                 }
                 .allowsHitTesting(false)
@@ -360,24 +354,33 @@ private struct PreviewTransportBar: View {
         ZStack {
             HStack(spacing: 0) {
                 PreviewTimeReadout(viewModel: viewModel)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .glassCapsule()
                 Spacer(minLength: 12)
                 Text(verbatim: "\(Int(size.width))×\(Int(size.height)) · \(viewModel.project.style.aspect.title)")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .glassCapsule()
                     .help("Önizleme çözünürlüğü ve en-boy oranı")
             }
-            HStack(spacing: 4) {
+            // One glass capsule holds the whole transport, like a floating playback remote.
+            HStack(spacing: 2) {
                 Button { viewModel.seek(toOutput: 0) } label: {
                     Image(systemName: "backward.end.fill")
                 }
                 .buttonStyle(PreviewTransportButtonStyle())
                 .help("Başa git (Home)")
+                .accessibilityLabel(Text("Başa git"))
 
                 Button { viewModel.stepFrame(forward: false) } label: {
                     Image(systemName: "backward.frame.fill")
                 }
                 .buttonStyle(PreviewTransportButtonStyle())
                 .help("Önceki kare (←)")
+                .accessibilityLabel(Text("Önceki kare"))
 
                 PreviewPlayButton(viewModel: viewModel)
                     .padding(.horizontal, 6)
@@ -387,16 +390,21 @@ private struct PreviewTransportBar: View {
                 }
                 .buttonStyle(PreviewTransportButtonStyle())
                 .help("Sonraki kare (→)")
+                .accessibilityLabel(Text("Sonraki kare"))
 
                 Button { viewModel.seek(toOutput: viewModel.outputDuration) } label: {
                     Image(systemName: "forward.end.fill")
                 }
                 .buttonStyle(PreviewTransportButtonStyle())
                 .help("Sona git (End)")
+                .accessibilityLabel(Text("Sona git"))
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .glassCapsule()
         }
         .disabled(viewModel.isLoading || viewModel.loadError != nil)
-        .frame(height: 38)
+        .frame(height: 48)
     }
 }
 

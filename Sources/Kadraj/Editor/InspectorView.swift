@@ -179,6 +179,19 @@ private struct InsBackgroundTab: View {
                     InsNote(systemImage: "info.circle",
                             text: "Arka plan kapalı. Ekranın çevresindeki boşluklar siyah olarak işlenir.")
                 }
+
+                if background.kind != .none {
+                    InsSliderRow("Gren",
+                                 value: Binding(
+                                    get: { viewModel.project.style.background.grain ?? 0 },
+                                    set: { newValue in
+                                        guard (viewModel.project.style.background.grain ?? 0) != newValue else { return }
+                                        viewModel.update("Arka plan greni") {
+                                            $0.style.background.grain = newValue > 0.004 ? newValue : nil
+                                        }
+                                    }),
+                                 range: 0...1, step: 0.01, format: InsFormat.percent)
+                }
             }
 
             InsSection("Yerleşim", systemImage: "rectangle.inset.filled") {
@@ -208,28 +221,46 @@ private struct InsBackgroundTab: View {
 
 private struct InsGradientGrid: View {
     let viewModel: EditorViewModel
+    @State private var category: GradientPreset.Category
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
 
+    init(viewModel: EditorViewModel) {
+        self.viewModel = viewModel
+        let selected = BackgroundLibrary.gradient(at: viewModel.project.style.background.gradientIndex)
+        _category = State(initialValue: selected?.category ?? .mesh)
+    }
+
     var body: some View {
-        let presets = BackgroundLibrary.gradients
         let selectedIndex = viewModel.project.style.background.gradientIndex
-        VStack(alignment: .leading, spacing: 8) {
+        let selected = BackgroundLibrary.gradient(at: selectedIndex)
+        let presets = BackgroundLibrary.gradients(in: category)
+        VStack(alignment: .leading, spacing: 10) {
+            InsSegmentedPicker("Gradyan koleksiyonu", selection: $category,
+                               options: GradientPreset.Category.allCases.map { (value: $0, label: $0.title) })
             LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(Array(presets.enumerated()), id: \.offset) { index, preset in
-                    InsGradientSwatch(preset: preset, isSelected: index == selectedIndex) {
-                        guard index != selectedIndex || viewModel.project.style.background.kind != .gradient else { return }
+                ForEach(presets) { preset in
+                    InsGradientSwatch(preset: preset, isSelected: preset.id == selected?.id) {
+                        guard preset.id != selected?.id || viewModel.project.style.background.kind != .gradient else { return }
                         viewModel.update("Arka plan gradyanı") { project in
-                            project.style.background.gradientIndex = index
+                            project.style.background.gradientIndex = preset.id
                             project.style.background.kind = .gradient
                         }
                     }
                 }
             }
-            if presets.indices.contains(selectedIndex) {
-                Text(presets[selectedIndex].name)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+            if let selected {
+                HStack(spacing: 6) {
+                    Text(selected.name)
+                        .foregroundStyle(.primary)
+                    Text("· \(selected.category.title)")
+                        .foregroundStyle(.tertiary)
+                }
+                .font(.system(size: 11, weight: .medium))
             }
+        }
+        .onChange(of: selectedIndex) { _, index in
+            // Undo / redo can bring back a preset from another collection: follow it.
+            if let preset = BackgroundLibrary.gradient(at: index) { category = preset.category }
         }
     }
 }
@@ -242,17 +273,17 @@ private struct InsGradientSwatch: View {
 
     var body: some View {
         Button(action: action) {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(insLinearGradient(for: preset))
+            InsGradientSwatchFill(preset: preset)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
                 )
                 .aspectRatio(1, contentMode: .fit)
                 .padding(3)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(isSelected ? Color.accentColor : (isHovering ? Color.primary.opacity(0.25) : Color.clear),
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(isSelected ? Color.accentColor : (isHovering ? Color.primary.opacity(0.3) : Color.clear),
                                       lineWidth: 2)
                 )
                 .overlay {
@@ -260,9 +291,11 @@ private struct InsGradientSwatch: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.5), radius: 1.5)
+                            .shadow(color: .black.opacity(0.55), radius: 1.5)
                     }
                 }
+                .scaleEffect(isHovering && !isSelected ? 1.06 : 1)
+                .animation(.snappy(duration: 0.16), value: isHovering)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -270,6 +303,21 @@ private struct InsGradientSwatch: View {
         .help(preset.name)
         .accessibilityLabel(Text(preset.name))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+/// The swatch is drawn by the same renderer as the video background, so what you pick is what you get.
+private struct InsGradientSwatchFill: View {
+    let preset: GradientPreset
+
+    var body: some View {
+        if let image = BackgroundLibrary.swatch(for: preset) {
+            Image(decorative: image, scale: 2)
+                .resizable()
+                .interpolation(.high)
+        } else {
+            Rectangle().fill(insLinearGradient(for: preset))
+        }
     }
 }
 

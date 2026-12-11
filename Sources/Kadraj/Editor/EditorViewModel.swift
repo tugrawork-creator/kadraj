@@ -204,13 +204,15 @@ final class EditorViewModel {
     // MARK: - Mutation, undo / redo
 
     /// The only way to mutate the project. actionName is shown in Edit > Undo.
-    func update(_ actionName: String, _ change: (inout Project) -> Void) {
+    /// `coalesce`: quick successive edits with the same name become one undo step — right for slider and
+    /// drag edits, wrong for one-shot actions (two quick splits are two steps), which pass `false`.
+    func update(_ actionName: String, coalesce: Bool = true, _ change: (inout Project) -> Void) {
         let old = project
         var candidate = old
         change(&candidate)
         candidate = Self.normalized(candidate, fallback: old)
         guard candidate != old else { return }
-        registerUndo(restoring: old, actionName: actionName)
+        registerUndo(restoring: old, actionName: actionName, coalesce: coalesce)
         commit(candidate, previous: old)
     }
 
@@ -231,7 +233,7 @@ final class EditorViewModel {
     func rename(_ name: String) {
         let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
         guard !trimmed.isEmpty, trimmed != project.name else { return }
-        update("Yeniden Adlandır") { $0.name = trimmed }
+        update("Yeniden Adlandır", coalesce: false) { $0.name = trimmed }
     }
 
     // MARK: - Playback
@@ -258,7 +260,9 @@ final class EditorViewModel {
         isPlaying = false
         guard player.currentItem != nil, !seekInFlight, pendingSeek == nil else { return }
         let now = player.currentTime()
-        if now.isNumeric { currentTime = clampOutput(outputTime(forPlayer: now.seconds)) }
+        // Seek exactly there: the paused picture can otherwise be a frame ahead of the reported time,
+        // and edits at the playhead (split, add zoom) must act on the frame the user is looking at.
+        if now.isNumeric { seek(toOutput: outputTime(forPlayer: now.seconds)) }
     }
 
     /// OUTPUT seconds, clamped. Frame-accurate.
@@ -286,7 +290,7 @@ final class EditorViewModel {
         }
         let clipID = point.clip.id
         let cut = point.source
-        update("Böl") { p in
+        update("Böl", coalesce: false) { p in
             guard let i = p.clips.firstIndex(where: { $0.id == clipID }) else { return }
             var left = p.clips[i]
             let right = ClipSegment(sourceStart: cut, sourceEnd: left.sourceEnd, speed: left.speed)
@@ -301,7 +305,7 @@ final class EditorViewModel {
             NSSound.beep()   // the last remaining clip can't be deleted
             return
         }
-        update("Klibi Sil") { $0.clips.removeAll { $0.id == id } }
+        update("Klibi Sil", coalesce: false) { $0.clips.removeAll { $0.id == id } }
     }
 
     func setSpeed(_ speed: Double, clipID: UUID) {
@@ -368,7 +372,7 @@ final class EditorViewModel {
 
         let zoom = ZoomSegment(start: start, end: max(end, start + Self.minimumZoomLength),
                                scale: project.zoomSettings.defaultScale, focus: .followCursor, isAuto: false)
-        update("Zoom Ekle") { $0.zooms.append(zoom) }
+        update("Zoom Ekle", coalesce: false) { $0.zooms.append(zoom) }
         if project.zooms.contains(where: { $0.id == zoom.id }) {
             selection = .zoom(zoom.id)
         }
@@ -384,14 +388,14 @@ final class EditorViewModel {
 
     func deleteZoom(id: UUID) {
         guard project.zooms.contains(where: { $0.id == id }) else { return }
-        update("Zoomu Sil") { $0.zooms.removeAll { $0.id == id } }
+        update("Zoomu Sil", coalesce: false) { $0.zooms.removeAll { $0.id == id } }
     }
 
     /// Replaces auto zooms (isAuto == true) with freshly generated ones; keeps manual zooms.
     func regenerateAutoZooms() {
         let generated = AutoZoom.generate(from: events, duration: project.duration,
                                           scale: project.zoomSettings.defaultScale)
-        update("Otomatik Zoomları Yenile") { p in
+        update("Otomatik Zoomları Yenile", coalesce: false) { p in
             let manual = p.zooms.filter { !$0.isAuto }
             // Manual zooms win: drop generated ones that would overlap them.
             let fresh = generated
@@ -406,7 +410,7 @@ final class EditorViewModel {
     }
 
     func removeAllZooms() {
-        update("Tüm Zoomları Kaldır") { $0.zooms.removeAll() }
+        update("Tüm Zoomları Kaldır", coalesce: false) { $0.zooms.removeAll() }
     }
 
     /// Deletes the selected clip or zoom.
@@ -429,9 +433,9 @@ final class EditorViewModel {
 
     // MARK: - Undo internals
 
-    private func registerUndo(restoring old: Project, actionName: String) {
+    private func registerUndo(restoring old: Project, actionName: String, coalesce: Bool) {
         let now = ProcessInfo.processInfo.systemUptime
-        if actionName == lastUndoActionName,
+        if coalesce, actionName == lastUndoActionName,
            now - lastUndoTimestamp < Self.undoCoalescingInterval,
            undoManager.canUndo {
             // Continuous edit (slider / drag): the existing step already restores the state before it began.
@@ -444,7 +448,7 @@ final class EditorViewModel {
         }
         undoManager.setActionName(actionName)
         undoManager.endUndoGrouping()
-        lastUndoActionName = actionName
+        lastUndoActionName = coalesce ? actionName : nil
         lastUndoTimestamp = now
         undoRevision &+= 1
     }
@@ -634,7 +638,7 @@ final class EditorViewModel {
     }
 
     /// Player composition time -> output time of `project`.
-    private func outputTime(forPlayer t: Double) -> Double {
+    func outputTime(forPlayer t: Double) -> Double {
         guard let installed = installedProject, installed.clips != project.clips else { return t }
         return project.timeMap.nearestOutputTime(atSource: installed.timeMap.sourceTime(atOutput: t))
     }

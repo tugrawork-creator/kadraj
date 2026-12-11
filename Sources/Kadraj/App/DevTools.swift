@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import SwiftUI
 import AVFoundation
 import CoreGraphics
 import CoreImage
@@ -40,6 +41,17 @@ enum DevTools {
             let folder = fileURL(rest[0]), output = fileURL(rest[1])
             let options = Array(rest.dropFirst(2))
             code = runBlocking { await exportWithExporter(folder: folder, output: output, options: options) }
+        case "--selftest-editor":
+            guard let folder = rest.first else { return usageError() }
+            let url = fileURL(folder)
+            code = runBlocking { await selfTestEditor(folder: url) }
+        case "--snapshot-export":
+            guard rest.count >= 2 else { return usageError() }
+            let folder = fileURL(rest[0]), output = fileURL(rest[1])
+            code = MainActor.assumeIsolated { snapshotExportSheet(folder: folder, output: output) }
+        case "--gradients":
+            guard let output = rest.first else { return usageError() }
+            code = renderGradientSheet(output: fileURL(output), grain: rest.count >= 2 ? Double(rest[1]) : nil)
         case "--timeline":
             guard let folder = rest.first else { return usageError() }
             var step = 0.1
@@ -69,6 +81,9 @@ enum DevTools {
       Kadraj --frame <proje-klasörü> <saniye> <çıktı.png>  tek kare çizer (uzun kenar 1920 px, çıktı zamanı)
       Kadraj --render <proje-klasörü> <çıktı.mp4>          projeyi 1080p / 30 fps MP4 olarak dışa aktarır
       Kadraj --timeline <proje-klasörü> [adım-sn]          zoom / imleç zaman çizelgesini ve kadrajlamayı yazdırır
+      Kadraj --gradients <çıktı.png> [gren 0-1]           tüm gradyan ön ayarlarını tek görselde çizer
+      Kadraj --snapshot-export <kütüphane-projesi> <çıktı.png>  dışa aktarma penceresinin görüntüsünü alır
+      Kadraj --selftest-editor <kütüphane-projesi-KOPYASI>  düzenleyici işlemlerini penceresiz sınar (projeyi değiştirir)
       Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
                                                           uygulamanın gerçek Exporter sınıfıyla dışa aktarır
     """
@@ -236,7 +251,249 @@ enum DevTools {
         }
     }
 
-    // MARK: - --render
+    // MARK: - --selftest-editor
+
+    /// Drives the editor's view model without a window — split, delete, speed, trim, zooms, undo / redo,
+    /// playback and save — and checks every result. Run it on a COPY of a project: it saves its edits.
+    @MainActor
+    private static func selfTestEditor(folder: URL) async -> Int32 {
+        var failures = 0
+        func check(_ ok: Bool, _ what: String) {
+            log("  \(ok ? "✓" : "✗ HATA:") \(what)")
+            if !ok { failures += 1 }
+        }
+        func near(_ a: Double, _ b: Double, _ tolerance: Double = 0.02) -> Bool { abs(a - b) <= tolerance }
+        func pause(_ seconds: Double) async {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        }
+        do {
+            let (project, _) = try loadProject(folder)
+            let store = ProjectStore(rootURL: folder.deletingLastPathComponent())
+            guard store.folder(for: project).standardizedFileURL.path == folder.standardizedFileURL.path else {
+                throw failure(60, "Proje klasörü <kimlik>.kadraj biçiminde bir kütüphane klasörü olmalı.")
+            }
+            let vm = EditorViewModel(project: project, store: store)
+            await vm.load()
+            check(vm.loadError == nil && !vm.isLoading, "önizleme yüklendi")
+            let original = vm.project
+            let total = vm.outputDuration
+            guard original.clips.count == 1, total >= 6 else {
+                throw failure(61, "Sınama tek klipli, en az 6 sn'lik bir proje ister.")
+            }
+            check(!vm.canUndo && !vm.canRedo, "başlangıçta geri alınacak adım yok")
+
+            // Every change that should be its own undo step is counted here.
+            var expectedSteps = 0
+            func step(_ body: () -> Void) {
+                let before = vm.project
+                body()
+                if vm.project != before { expectedSteps += 1 }
+            }
+
+            // Split twice in quick succession: two clips more, two separate undo steps.
+            step { vm.seek(toOutput: total / 3); vm.splitAtPlayhead() }
+            step { vm.seek(toOutput: total * 2 / 3); vm.splitAtPlayhead() }
+            check(vm.project.clips.count == 3, "iki kez böl → 3 klip")
+            check(near(vm.outputDuration, total), "bölmek toplam süreyi değiştirmez")
+            check(vm.undoActionTitle == "Geri Al: Böl", "menü başlığı: \(vm.undoActionTitle)")
+            vm.undo()
+            check(vm.project.clips.count == 2, "geri al yalnızca son bölmeyi geri alır")
+            check(vm.redoActionTitle == "Yinele: Böl", "menü başlığı: \(vm.redoActionTitle)")
+            vm.redo()
+            check(vm.project.clips.count == 3, "yinele bölmeyi geri getirir")
+
+            // Delete the middle clip.
+            let middle = vm.project.clips[1]
+            vm.selection = .clip(middle.id)
+            check(vm.canDeleteSelection, "seçili klip silinebilir")
+            step { vm.deleteSelection() }
+            check(vm.project.clips.count == 2 && near(vm.outputDuration, total * 2 / 3),
+                  "ortadaki klibi sil → süre \(String(format: "%.2f", vm.outputDuration)) sn")
+
+            // Speed up the last clip, trim the first one.
+            let last = vm.project.clips[1]
+            step { vm.setSpeed(2, clipID: last.id) }
+            check(near(vm.outputDuration, total / 3 + total / 6),
+                  "son klip 2× hız → süre \(String(format: "%.2f", vm.outputDuration)) sn")
+            let first = vm.project.clips[0]
+            step { vm.trimClip(id: first.id, sourceStart: first.sourceStart + 1, sourceEnd: first.sourceEnd) }
+            check(near(vm.outputDuration, total / 3 + total / 6 - 1),
+                  "ilk klibi baştan 1 sn kırp → süre \(String(format: "%.2f", vm.outputDuration)) sn")
+            let clips = vm.project.clips
+            let ordered = zip(clips, clips.dropFirst()).allSatisfy { $0.sourceEnd <= $1.sourceStart + 1e-6 }
+            check(ordered && clips.allSatisfy { $0.sourceStart >= -1e-6 && $0.sourceEnd <= vm.project.duration + 1e-6
+                                                && $0.sourceEnd > $0.sourceStart },
+                  "klipler sıralı, çakışmıyor, kaynak süresinin içinde")
+
+            // Zooms.
+            step { vm.removeAllZooms() }
+            check(vm.project.zooms.isEmpty, "tüm zoomları kaldır")
+            step { vm.addZoom(atOutput: 0.5) }
+            check(vm.project.zooms.count == 1, "zoom ekle")
+            if case .zoom(let id)? = vm.selection {
+                check(vm.project.zooms.first?.id == id, "eklenen zoom seçili")
+            } else {
+                check(false, "eklenen zoom seçili")
+            }
+            step { vm.deleteSelection() }
+            check(vm.project.zooms.isEmpty, "seçili zoomu sil")
+            step { vm.regenerateAutoZooms() }
+            check(vm.project.zooms.allSatisfy { $0.isAuto }, "otomatik zoomları yenile → \(vm.project.zooms.count) zoom")
+
+            // Style: a gradient pick is one step; a slider drag (many quick changes) is one step too.
+            step {
+                vm.update("Arka plan gradyanı") {
+                    $0.style.background.kind = .gradient
+                    $0.style.background.gradientIndex = 16
+                }
+            }
+            let grainBefore = vm.project.style.background.grain
+            step {
+                for value in 1...5 {
+                    vm.update("Arka plan greni") { $0.style.background.grain = Double(value) * 0.08 }
+                }
+            }
+            check(near(vm.project.style.background.grain ?? 0, 0.40), "gren sürgüsü 0,40")
+            vm.undo()
+            check(vm.project.style.background.grain == grainBefore && vm.project.style.background.gradientIndex == 16,
+                  "sürgü hareketi tek adımda geri alınır, gradyan seçimi yerinde kalır")
+            vm.redo()
+            check(near(vm.project.style.background.grain ?? 0, 0.40), "yinele greni geri getirir")
+
+            // Let the preview catch up with the edits, then play and pause.
+            await pause(1.5)
+            check(vm.previewIssue == nil, "düzenlemelerden sonra önizleme sorunsuz yenilendi")
+            vm.seek(toOutput: 0)
+            await pause(0.4)
+            vm.play()
+            check(vm.isPlaying, "oynat")
+            await pause(1.5)
+            vm.pause()
+            await pause(0.4)
+            let playerOutput = vm.outputTime(forPlayer: vm.player.currentTime().seconds)
+            check(!vm.isPlaying && vm.currentTime > 0.5 && vm.currentTime < 2.6,
+                  "oynatma ilerledi ve duraklatıldı (konum \(String(format: "%.3f", vm.currentTime)) sn)")
+            check(near(playerOutput, vm.currentTime, 0.04),
+                  "duraklatınca gösterilen zaman oynatıcının karesiyle aynı (\(String(format: "%.3f", playerOutput)) sn)")
+            vm.stepFrame(forward: true)
+            let frame = 1.0 / Double(EditorViewModel.previewFPS)
+            check(near((vm.currentTime / frame).rounded() * frame, vm.currentTime, 1e-6),
+                  "kare ilerletme kare sınırına oturuyor (\(String(format: "%.3f", vm.currentTime)) sn)")
+
+            // Undo everything, redo everything.
+            let edited = vm.project
+            var undone = 0
+            while vm.canUndo && undone < 200 { vm.undo(); undone += 1 }
+            check(vm.project == original, "tüm adımları geri al → özgün proje")
+            check(undone == expectedSteps, "geri alma adımı sayısı \(undone) (beklenen \(expectedSteps))")
+            var redone = 0
+            while vm.canRedo && redone < 200 { vm.redo(); redone += 1 }
+            check(vm.project == edited && redone == undone, "tüm adımları yinele → düzenlenmiş proje")
+
+            // Save, and read it back from disk.
+            await pause(0.8)
+            vm.saveNow()
+            let (saved, _) = try loadProject(folder)
+            check(saved == vm.project, "kaydet → diskteki project.json düzenlenmiş projeyle aynı")
+            log(failures == 0 ? "Düzenleyici sınaması: TÜMÜ GEÇTİ (çıktı süresi \(String(format: "%.3f", vm.outputDuration)) sn)"
+                              : "Düzenleyici sınaması: \(failures) HATA")
+            return failures == 0 ? 0 : 1
+        } catch {
+            printError("Hata: \(error.localizedDescription)")
+            return 1
+        }
+    }
+
+    // MARK: - --snapshot-export / --gradients
+
+    /// Draws the export sheet into an image without showing a window (layout check; materials are not drawn).
+    @MainActor
+    private static func snapshotExportSheet(folder: URL, output: URL) -> Int32 {
+        do {
+            let (project, _) = try loadProject(folder)
+            let store = ProjectStore(rootURL: folder.deletingLastPathComponent())
+            guard store.folder(for: project).standardizedFileURL.path == folder.standardizedFileURL.path else {
+                throw failure(60, "Proje klasörü <kimlik>.kadraj biçiminde bir kütüphane klasörü olmalı.")
+            }
+            let dark = NSAppearance(named: .darkAqua)
+            NSApplication.shared.appearance = dark
+            let model = EditorViewModel(project: project, store: store)
+            let host = NSHostingView(rootView: ExportSheet(viewModel: model)
+                .background(Color(nsColor: NSColor.windowBackgroundColor))
+                .environment(\.colorScheme, .dark))
+            let size = host.fittingSize
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.appearance = dark
+            window.contentView = host
+            host.frame = NSRect(origin: .zero, size: size)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.8))      // let SwiftUI settle
+            host.layoutSubtreeIfNeeded()
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                throw failure(62, "Görüntü oluşturulamadı.")
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let image = rep.cgImage else { throw failure(62, "Görüntü oluşturulamadı.") }
+            try writeImage(image, to: output, type: .png)
+            log("Dışa aktarma penceresi: \(image.width)x\(image.height) → \(output.path)")
+            return 0
+        } catch {
+            printError("Hata: \(error.localizedDescription)")
+            return 1
+        }
+    }
+
+    /// Contact sheet of every gradient preset, drawn by the real background renderer.
+    private static func renderGradientSheet(output: URL, grain: Double?) -> Int32 {
+        let presets = BackgroundLibrary.gradients
+        let tileW = 320, tileH = 200, columns = 6, gap = 14, label = 24
+        let rows = (presets.count + columns - 1) / columns
+        let width = columns * tileW + (columns + 1) * gap
+        let height = rows * (tileH + label) + (rows + 1) * gap
+        let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 1 }
+        ctx.setFillColor(CGColor(srgbRed: 0.09, green: 0.09, blue: 0.11, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let ci = CIContext()
+        for (index, preset) in presets.enumerated() {
+            var style = BackgroundStyle()
+            style.kind = .gradient
+            style.gradientIndex = preset.id
+            style.grain = grain
+            let rect = CGRect(x: 0, y: 0, width: tileW, height: tileH)
+            let image = BackgroundLibrary.image(for: style, size: rect.size)
+            guard let tile = ci.createCGImage(image, from: rect, format: .RGBA8, colorSpace: sRGB) else { continue }
+            let x = gap + (index % columns) * (tileW + gap)
+            let top = gap + (index / columns) * (tileH + label + gap)
+            let y = height - top - tileH
+            ctx.saveGState()
+            ctx.addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: tileW, height: tileH),
+                               cornerWidth: 12, cornerHeight: 12, transform: nil))
+            ctx.clip()
+            ctx.draw(tile, in: CGRect(x: x, y: y, width: tileW, height: tileH))
+            ctx.restoreGState()
+            let text = NSAttributedString(string: "\(preset.id) · \(preset.name) · \(preset.category.title)", attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0.85, alpha: 1),
+            ])
+            ctx.textMatrix = .identity
+            ctx.textPosition = CGPoint(x: CGFloat(x + 4), y: CGFloat(y - 17))
+            CTLineDraw(CTLineCreateWithAttributedString(text), ctx)
+        }
+        do {
+            guard let sheet = ctx.makeImage() else { throw failure(50, "Görsel oluşturulamadı.") }
+            try writeImage(sheet, to: output, type: .png)
+            log("\(presets.count) gradyan: \(output.path)")
+            return 0
+        } catch {
+            printError("Hata: \(error.localizedDescription)")
+            return 1
+        }
+    }
+
+    // MARK: - --export / --render
 
     /// Runs the app's real export pipeline (Export/Exporter.swift) headlessly.
     private static func exportWithExporter(folder: URL, output: URL, options: [String]) async -> Int32 {

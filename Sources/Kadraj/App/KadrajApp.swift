@@ -29,6 +29,8 @@ struct KadrajApp: App {
         Window("Yeni Kayıt", id: "recorder") {
             RecorderView()
         }
+        .windowStyle(.hiddenTitleBar)
+        .windowBackgroundDragBehavior(.enabled)
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
@@ -71,6 +73,10 @@ private struct KadrajCommands: Commands {
                 RecUIAppWiring.open("library")
             }
             .keyboardShortcut("l", modifiers: [.command, .shift])
+        }
+
+        CommandGroup(replacing: .undoRedo) {
+            KadrajUndoMenuItems()
         }
     }
 }
@@ -147,8 +153,25 @@ private struct KadrajMenuBarContent: View {
 final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        KadrajAppearance.install()
+        KadrajTextEditingMonitor.shared.start()
         NSWindow.allowsAutomaticWindowTabbing = false
         RecUIAppWiring.install()
+        // Development aids, for checking windows that otherwise need a click to appear.
+        if CommandLine.arguments.contains("--demo-overlays") {
+            RecordingOverlays.shared.runDemo()
+        }
+        if CommandLine.arguments.contains("--open-recorder") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.open("recorder") }
+        }
+        if CommandLine.arguments.contains("--open-export") {
+            // The export sheet opens in the restored editor window; move the library out of its way.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                for window in NSApp.windows where ["Kadraj", "Yeni Kayıt"].contains(window.title) {
+                    window.orderOut(nil)
+                }
+            }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

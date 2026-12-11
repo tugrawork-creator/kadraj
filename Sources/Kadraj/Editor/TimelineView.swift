@@ -26,7 +26,6 @@ struct TimelineView: View {
                 trackArea
             }
         }
-        .background(Color(nsColor: .underPageBackgroundColor).opacity(0.35))
         .task(id: viewModel.folder) {
             thumbnails.load(url: viewModel.folder.appendingPathComponent(viewModel.project.screen.file),
                             duration: viewModel.project.duration)
