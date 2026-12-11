@@ -34,7 +34,7 @@ dependencies, and uses the macOS 26 Liquid Glass design language. The interface 
 ## Build and run
 
 ```bash
-git clone <repo-url> && cd Kadraj
+git clone https://github.com/tugrawork-creator/kadraj.git && cd kadraj
 ./build.sh
 open build/Kadraj.app
 ```

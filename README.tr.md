@@ -34,7 +34,7 @@ yok ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Arayüz Türkçe.
 ## Derleme ve çalıştırma
 
 ```bash
-git clone <repo-url> && cd Kadraj
+git clone https://github.com/tugrawork-creator/kadraj.git && cd kadraj
 ./build.sh
 open build/Kadraj.app
 ```
