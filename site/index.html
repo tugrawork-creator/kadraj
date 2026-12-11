@@ -6,9 +6,13 @@
 <title>Kadraj — Mac için ücretsiz ekran kayıt aracı</title>
 <meta name="description" content="Kadraj, ekranı, kamerayı ve mikrofonu birlikte kaydeden; otomatik zoom, yumuşak imleç ve gradyan arka planlarla aynı uygulamada düzenleyen ücretsiz, açık kaynak Mac ekran kayıt aracı.">
 <link rel="canonical" href="https://kadraj.space/">
+<link rel="alternate" hreflang="tr" href="https://kadraj.space/">
+<link rel="alternate" hreflang="en" href="https://kadraj.space/en">
+<link rel="alternate" hreflang="x-default" href="https://kadraj.space/en">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kadraj">
 <meta property="og:locale" content="tr_TR">
+<meta property="og:locale:alternate" content="en_US">
 <meta property="og:url" content="https://kadraj.space/">
 <meta property="og:title" content="Kadraj — Mac için ücretsiz ekran kayıt aracı">
 <meta property="og:description" content="Kaydet. Düzenle. Paylaş. Tek uygulama, ücretsiz ve açık kaynak.">
@@ -21,152 +25,8 @@
 <meta name="twitter:image" content="https://kadraj.space/assets/og.jpg">
 <meta name="theme-color" content="#000000">
 <link rel="icon" type="image/png" href="assets/favicon.png">
-<style>
-:root{
-  --ink:#f5f5f7; --muted:#a1a1a6; --dim:#86868b; --tile:#101012; --hair:rgba(255,255,255,.1);
-  --rec:#ff453a; --blue:#2997ff; --ease:cubic-bezier(.2,.7,.2,1);
-}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;background:#000}
-body{margin:0;color:var(--ink);background:#000;line-height:1.47;overflow-x:hidden;
-  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
-  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-a{color:inherit;text-decoration:none}
-.wrap{width:min(1080px,100% - 44px);margin-inline:auto}
-:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:8px}
-
-/* ---------- Liquid Glass ---------- */
-.lg{position:relative;isolation:isolate;
-  background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));
-  -webkit-backdrop-filter:blur(22px) saturate(190%) brightness(1.08);
-          backdrop-filter:blur(22px) saturate(190%) brightness(1.08);
-  border:1px solid rgba(255,255,255,.24);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.55),
-    inset 0 -1px 0 rgba(255,255,255,.1),
-    inset 0 0 22px rgba(255,255,255,.07),
-    0 12px 40px -12px rgba(0,0,0,.55)}
-.lg::before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
-  background:radial-gradient(140px 90px at var(--mx,30%) var(--my,0%),rgba(255,255,255,.3),transparent 70%);
-  opacity:.7;transition:opacity .3s}
-.lg.dark{background:linear-gradient(180deg,rgba(40,40,46,.62),rgba(22,22,26,.5))}
-
-/* ---------- Nav ---------- */
-nav{position:fixed;top:14px;left:0;right:0;z-index:20;display:flex;justify-content:center;pointer-events:none}
-nav .bar{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;border-radius:999px}
-.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px;letter-spacing:-.01em;margin-right:10px}
-.brand img{width:24px;height:24px;border-radius:6px}
-nav a.link{font-size:13.5px;color:rgba(255,255,255,.82);padding:8px 12px;border-radius:999px;transition:background .2s}
-nav a.link:hover{background:rgba(255,255,255,.12)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 26px;border-radius:999px;
-  font-size:17px;font-weight:500;letter-spacing:-.01em;transition:transform .2s var(--ease),background .2s,filter .2s}
-.btn:hover{transform:scale(1.03)}
-.btn:active{transform:scale(.98)}
-.btn.primary{background:#fff;color:#000}
-.btn.primary:hover{background:#e8e8ed}
-.btn.ghost{color:var(--blue);padding:0 14px}
-.btn.ghost:hover{transform:none;text-decoration:underline;text-underline-offset:4px}
-.btn.small{min-height:36px;padding:0 16px;font-size:13.5px}
-
-/* ---------- Hero ---------- */
-.hero{text-align:center;padding:150px 0 0}
-.eyebrow{font-size:15px;color:var(--muted);letter-spacing:.01em;display:inline-flex;gap:9px;align-items:center}
-.eyebrow i{width:8px;height:8px;border-radius:50%;background:var(--rec);box-shadow:0 0 0 4px rgba(255,69,58,.22);animation:blink 1.6s ease-in-out infinite}
-@keyframes blink{50%{opacity:.35}}
-h1{font-size:clamp(52px,10.4vw,124px);line-height:.98;letter-spacing:-.045em;font-weight:700;margin:18px 0 22px}
-h1 span{display:block}
-h1 .g{background:linear-gradient(92deg,#7aa2ff 0%,#c58bff 45%,#ff8ab3 100%);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:.16em;margin-bottom:-.16em}
-.lead{font-size:clamp(19px,2.2vw,24px);line-height:1.35;color:var(--muted);max-width:27em;margin:0 auto 30px;letter-spacing:-.012em;text-wrap:balance}
-.cta{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
-.meta{margin-top:18px;font-size:13px;color:var(--dim)}
-.meta + .meta{margin-top:6px}
-.meta a{color:var(--muted);text-decoration:underline;text-decoration-color:rgba(255,255,255,.25);text-underline-offset:3px}
-.meta a:hover{color:var(--ink)}
-
-/* ---------- Stage (video) ---------- */
-.stagewrap{margin-top:64px}
-.stage{position:relative;aspect-ratio:1920/1246;border-radius:clamp(18px,3.4vw,40px);overflow:hidden;background:#b9527e;
-  box-shadow:-30px 70px 130px -60px rgba(176,62,150,.7),30px 70px 130px -60px rgba(247,141,92,.6),0 0 0 1px rgba(255,255,255,.08)}
-.stage video{display:block;width:100%;height:100%;object-fit:cover}
-.stage .pp{position:absolute;left:1.9%;bottom:2.2%;width:40px;height:40px;padding:0;border-radius:50%;color:#fff;font:inherit;cursor:pointer;
-  display:grid;place-items:center;transition:transform .2s var(--ease)}
-.stage .pp:hover{transform:scale(1.08)}
-.stage .pp svg{width:18px;height:18px;fill:currentColor}
-.stage .pp .play,.stage.paused .pp .pause{display:none}
-.stage.paused .pp .play{display:block}
-.caption{margin-top:14px;text-align:center;font-size:13.5px;color:var(--dim)}
-
-/* ---------- Sections ---------- */
-section{padding:150px 0 0;scroll-margin-top:-60px}
-.kicker{font-size:17px;font-weight:600;color:var(--muted);margin:0 0 8px}
-h2{font-size:clamp(36px,5.6vw,64px);line-height:1.04;letter-spacing:-.035em;font-weight:700;margin:0 0 44px;max-width:14em;text-wrap:balance}
-h2 em{font-style:normal;color:var(--dim)}
-
-.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
-.tile{background:var(--tile);border-radius:28px;padding:30px;min-height:290px;display:flex;flex-direction:column;justify-content:flex-end;position:relative;overflow:hidden;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.tile h3{font-size:24px;line-height:1.12;letter-spacing:-.022em;margin:0 0 6px;font-weight:600}
-.tile p{margin:0;color:var(--muted);font-size:15.5px;line-height:1.4;max-width:30em}
-.t3{grid-column:span 3}.t2{grid-column:span 2}.t4{grid-column:span 4}
-.art{position:absolute;inset:0 0 auto 0;height:58%;display:grid;place-items:center;pointer-events:none}
-.big{font-size:clamp(64px,8vw,104px);font-weight:700;letter-spacing:-.05em;line-height:1;background:linear-gradient(180deg,#fff,#8e8e93);-webkit-background-clip:text;background-clip:text;color:transparent}
-.big.c1{background-image:linear-gradient(120deg,#7aa2ff,#c58bff)}
-.big.c2{background-image:linear-gradient(120deg,#ffb86b,#ff6aa0)}
-.big.c3{background-image:linear-gradient(120deg,#5ee6c4,#4aa8ff)}
-.trio{display:flex;gap:12px;align-items:center}
-.trio b{width:68px;height:68px;border-radius:22px;display:grid;place-items:center;background:linear-gradient(160deg,var(--a),var(--b))}
-.trio svg,.keys svg{width:30px;height:30px;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.trio i{font-style:normal;color:var(--dim);font-size:26px;font-weight:300}
-.swatches{display:grid;grid-template-columns:repeat(7,1fr);gap:9px;width:min(88%,480px)}
-.swatches b{aspect-ratio:1.5;border-radius:10px}
-.curs{position:relative;width:70%;height:70%}
-.curs svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.keys{display:flex;gap:10px}
-.keys kbd{font:600 26px/1 -apple-system,"SF Pro Display",sans-serif;width:64px;height:64px;border-radius:17px;display:grid;place-items:center;color:#fff}
-.cut{display:flex;gap:6px;width:78%}
-.cut b{height:54px;border-radius:12px;background:linear-gradient(180deg,#3a3a40,#26262b);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
-.cut b.x{background:repeating-linear-gradient(135deg,rgba(255,69,58,.35) 0 6px,rgba(255,69,58,.12) 6px 12px);box-shadow:inset 0 0 0 1px rgba(255,69,58,.5)}
-
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;counter-reset:s}
-.step{counter-increment:s;border-top:1px solid rgba(255,255,255,.16);padding:22px 0 0}
-.step::before{content:"0" counter(s);font-size:15px;color:var(--dim);font-weight:600;font-variant-numeric:tabular-nums}
-.step h3{font-size:24px;letter-spacing:-.022em;margin:12px 0 8px;font-weight:600}
-.step p{margin:0;color:var(--muted);font-size:16px}
-.step b{color:var(--ink);font-weight:600}
-.fine{margin-top:36px;color:var(--dim);font-size:14px;max-width:60em}
-code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:.9em;color:#d2d2d7;background:rgba(255,255,255,.08);padding:2px 7px;border-radius:7px;word-break:break-word}
-
-.oss{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.oss .tile{min-height:320px;justify-content:space-between}
-.oss ul{list-style:none;padding:0;margin:0;color:var(--muted);font-size:17px}
-.oss li{padding:11px 0;border-top:1px solid rgba(255,255,255,.08)}
-.oss li:first-child{border-top:0}
-pre{margin:0;font:13px/2 "SF Mono",ui-monospace,Menlo,monospace;color:#d2d2d7;white-space:pre;overflow-x:auto}
-pre b{color:var(--dim);font-weight:400;user-select:none}
-
-.final{text-align:center;padding:170px 0 0}
-.final img{width:120px;height:120px;filter:drop-shadow(0 30px 50px rgba(110,90,255,.45))}
-.final h2{margin:26px auto 28px;max-width:none}
-footer{margin-top:130px;padding:22px 0 40px;border-top:1px solid rgba(255,255,255,.1);color:var(--dim);font-size:12.5px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
-footer a:hover{color:var(--ink)}
-
-.reveal{opacity:0;transform:translateY(26px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
-.reveal.in{opacity:1;transform:none}
-@media (max-width:820px){
-  .t3,.t2,.t4{grid-column:span 6}.steps,.oss{grid-template-columns:1fr}
-  .stage .pp{width:34px;height:34px;left:8px;bottom:8px}.stage .pp svg{width:15px;height:15px}
-  nav a.link{display:none}.hero{padding-top:116px}section{padding-top:104px}
-  .tile{min-height:260px}
-}
-@media (max-width:430px){
-  .tile{min-height:300px}.trio{gap:8px}.trio b{width:56px;height:56px;border-radius:18px}
-}
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}.reveal{opacity:1;transform:none;transition:none}
-  .eyebrow i{animation:none}.btn:hover,.stage .pp:hover{transform:none}
-}
-</style>
-<noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script>
@@ -178,6 +38,7 @@ footer a:hover{color:var(--ink)}
   <a class="link" href="#ozellikler">Özellikler</a>
   <a class="link" href="#kurulum">Kurulum</a>
   <a class="link" href="#acik-kaynak">Açık kaynak</a>
+  <a class="link lang" href="/en" hreflang="en" lang="en">English</a>
   <a class="btn primary small" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>İndir</a>
 </div></nav>
 
@@ -190,7 +51,7 @@ footer a:hover{color:var(--ink)}
     <a class="btn primary" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
     <a class="btn ghost" href="https://github.com/tugrawork-creator/kadraj">Kaynak kodu ›</a>
   </div>
-  <p class="meta">Ücretsiz ve açık kaynak · Apple Silicon · macOS 26 ve üstü · 2,6 MB</p>
+  <p class="meta"><span>Ücretsiz ve açık kaynak ·</span> <span>Apple Silicon ·</span> <span>macOS 26 ve üstü ·</span> <span>2,6 MB</span></p>
   <p class="meta"><a href="#kurulum">macOS ilk açılışta uyarı verir, böyle açılır</a></p>
 
   <div class="stagewrap">
@@ -199,7 +60,7 @@ footer a:hover{color:var(--ink)}
         <source src="assets/lp-hevc.mp4" type='video/mp4; codecs="hvc1.1.6.L150.B0"'>
         <source src="assets/lp.mp4" type='video/mp4; codecs="avc1.640032"'>
       </video>
-      <button class="pp lg dark" id="pp" type="button" aria-label="Videoyu duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M7 4.5h3.4v15H7zM13.6 4.5H17v15h-3.4z"/><path class="play" d="M8 4.8v14.4c0 .8.9 1.3 1.6.8l10.6-7.2c.6-.4.6-1.2 0-1.6L9.6 4c-.7-.5-1.6 0-1.6.8z"/></svg></button>
+      <button class="pp lg dark" id="pp" type="button" aria-label="Videoyu duraklat" data-play="Videoyu oynat" data-pause="Videoyu duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M7 4.5h3.4v15H7zM13.6 4.5H17v15h-3.4z"/><path class="play" d="M8 4.8v14.4c0 .8.9 1.3 1.6.8l10.6-7.2c.6-.4.6-1.2 0-1.6L9.6 4c-.7-.5-1.6 0-1.6.8z"/></svg></button>
     </div>
     <p class="caption">Kadraj ile kaydedildi ve düzenlendi.</p>
   </div>
@@ -215,7 +76,7 @@ footer a:hover{color:var(--ink)}
         <b style="--a:#c58bff;--b:#7a4dff"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5L21 7.5v9l-5.5-3"/></svg></b><i>+</i>
         <b style="--a:#ff8ab3;--b:#ff4d6d"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/></svg></b>
       </div></div>
-      <h3>Ekran, kamera, mikrofon. Aynı anda.</h3>
+      <h3><span>Ekran, kamera, mikrofon.</span> <span>Aynı anda.</span></h3>
       <p>Tüm ekranı ya da tek pencereyi sistem sesiyle birlikte kaydet. Kamera balonu yakınlaşırken bile yerinde kalır.</p>
     </div>
     <div class="tile t2 reveal">
@@ -265,7 +126,7 @@ footer a:hover{color:var(--ink)}
 
 <section id="acik-kaynak" class="wrap">
   <p class="kicker reveal">Açık kaynak</p>
-  <h2 class="reveal">Hesap yok. Abonelik yok. <em>Kod ortada.</em></h2>
+  <h2 class="reveal"><span>Hesap yok.</span> <span>Abonelik yok.</span> <em>Kod ortada.</em></h2>
   <div class="oss">
     <div class="tile reveal">
       <ul>
@@ -273,7 +134,7 @@ footer a:hover{color:var(--ink)}
         <li>Swift, SwiftUI, ScreenCaptureKit, AVFoundation</li>
         <li>Üçüncü taraf bağımlılığı yok</li>
         <li>Kayıtların yalnızca kendi Mac'inde, <code>~/Movies/Kadraj</code> klasöründe</li>
-        <li>Uygulama veri toplamaz. Günde bir kez GitHub'da yeni sürüm var mı diye bakar; menüden kapatabilirsin</li>
+        <li>Uygulama veri toplamaz. Günde bir kez GitHub'da yeni sürüm var mı diye bakar; Kadraj menüsünden kapatabilirsin</li>
       </ul>
       <div class="cta" style="justify-content:flex-start;margin-top:22px"><a class="btn primary small" href="https://github.com/tugrawork-creator/kadraj">GitHub'da aç</a><a class="btn ghost small" href="https://github.com/tugrawork-creator/kadraj/issues">Sorun bildir ›</a></div>
     </div>
@@ -298,54 +159,9 @@ footer a:hover{color:var(--ink)}
 
 <footer class="wrap">
   <span>Kadraj 1.0.1 · MIT lisansı · Bu site ziyaretleri çerezsiz sayar</span>
-  <span><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a> &nbsp;·&nbsp; <a href="https://github.com/tugrawork-creator/kadraj/releases">Sürümler</a></span>
+  <span><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a> &nbsp;·&nbsp; <a href="https://github.com/tugrawork-creator/kadraj/releases">Sürümler</a> &nbsp;·&nbsp; <a href="/en" hreflang="en" lang="en">English</a></span>
 </footer>
 </main>
 
-<script>
-(() => {
-  const $ = id => document.getElementById(id);
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  /* ---- the video: plays while on screen, stays still if the visitor paused it ---- */
-  const stage = $('stage'), take = $('take'), pp = $('pp');
-  let held = reduce;
-  const play = () => take.play().catch(() => {});
-  const sync = () => {
-    stage.classList.toggle('paused', take.paused);
-    pp.setAttribute('aria-label', take.paused ? 'Videoyu oynat' : 'Videoyu duraklat');
-  };
-  take.addEventListener('play', sync);
-  take.addEventListener('pause', sync);
-  pp.addEventListener('click', () => { held = !take.paused; held ? take.pause() : play(); });
-  if (reduce) { take.autoplay = false; take.pause(); }
-  new IntersectionObserver(es => { if (!es.at(-1).isIntersecting) take.pause(); else if (!held) play(); }, { threshold: .1 }).observe(stage);
-  sync();
-
-  /* ---- swatches on the backgrounds tile ---- */
-  const mesh = (a, b, c, d, base) =>
-    `radial-gradient(70% 80% at 12% 16%, ${a}, transparent 62%),radial-gradient(60% 70% at 88% 12%, ${b}, transparent 60%),` +
-    `radial-gradient(70% 80% at 84% 88%, ${c}, transparent 62%),radial-gradient(60% 70% at 10% 92%, ${d}, transparent 60%),${base}`;
-  [ mesh('#2ec5ff','#ff3d9a','#7b3dff','#2b4dff','#5a3df0'), mesh('#ffb347','#ff5f7e','#8a3dff','#ff8a3d','#ff7a59'),
-    mesh('#ffe45c','#00c2ff','#2f6bff','#2fe08f','#19c3b1'), mesh('#00d4ff','#7a3dff','#ff2d95','#1f3dff','#3a3dff'),
-    mesh('#ffe45c','#ff8a1f','#ff4d5e','#ffb347','#ffa033'), mesh('#ff6ad5','#a35bff','#3d1fcf','#ff9a8b','#9a3de0'),
-    mesh('#cfe6ff','#f1ddff','#ffd9ec','#dff5ee','#eef0fb'), mesh('#0b4f8a','#0c8f86','#1a2fb0','#061a3a','#06203f'),
-    mesh('#ffd1e8','#d6e4ff','#e7d6ff','#fff0cf','#f4e9ff'), mesh('#8affc1','#7ad7ff','#ffb3e6','#fff3a3','#b9e6ff'),
-    mesh('#3a1fd0','#e0267d','#0a9bd1','#1b1466','#1a1050'), mesh('#ff6b3d','#5a0f0f','#d98a1f','#2a0808','#3a0d0d'),
-    'linear-gradient(135deg,#5ad1e6,#1f6fd1)', 'linear-gradient(135deg,#ff7a8a,#ffc3a0)',
-  ].forEach(bg => { const b = document.createElement('b'); b.style.background = bg; $('swatches').appendChild(b); });
-
-  /* ---- glass highlight follows the pointer ---- */
-  document.querySelectorAll('.lg').forEach(el => el.addEventListener('pointermove', e => {
-    const r = el.getBoundingClientRect();
-    el.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
-    el.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
-  }));
-
-  /* ---- reveal on scroll ---- */
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
-  document.querySelectorAll('.reveal').forEach((el, i) => { el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
-})();
-</script>
 </body>
 </html>

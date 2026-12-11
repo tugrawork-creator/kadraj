@@ -3,7 +3,7 @@
 <p align="center">A free, native macOS screen recorder with a built-in editor.<br>
 <a href="README.tr.md">Türkçe</a></p>
 
-<p align="center"><a href="https://kadraj.space"><img src="docs/demo.webp" width="1200" alt="A recording made and edited with Kadraj: a browser window on a gradient background, an automatic zoom on the search box, and the camera bubble in the corner"></a></p>
+<p align="center"><a href="https://kadraj.space/en"><img src="docs/demo.webp" width="1200" alt="A recording made and edited with Kadraj: a browser window on a gradient background, an automatic zoom on the search box, and the camera bubble in the corner"></a></p>
 
 Kadraj records your screen, webcam and microphone at the same time, then lets you polish the
 recording in the same app: automatic zooms that follow the cursor, a smoothed cursor, click

@@ -1,0 +1,45 @@
+/* kadraj.space, Turkish and English page */
+document.documentElement.classList.add('js'); // without this file nothing waits to be revealed
+addEventListener('DOMContentLoaded', () => {
+  const $ = id => document.getElementById(id);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- the video: plays while on screen, stays still if the visitor paused it ---- */
+  const stage = $('stage'), take = $('take'), pp = $('pp');
+  let held = reduce;
+  const play = () => take.play().catch(() => {});
+  const sync = () => {
+    stage.classList.toggle('paused', take.paused);
+    pp.setAttribute('aria-label', take.paused ? pp.dataset.play : pp.dataset.pause);
+  };
+  take.addEventListener('play', sync);
+  take.addEventListener('pause', sync);
+  pp.addEventListener('click', () => { held = !take.paused; held ? take.pause() : play(); });
+  if (reduce) { take.autoplay = false; take.pause(); }
+  new IntersectionObserver(es => { if (!es.at(-1).isIntersecting) take.pause(); else if (!held) play(); }, { threshold: .1 }).observe(stage);
+  sync();
+
+  /* ---- swatches on the backgrounds tile ---- */
+  const mesh = (a, b, c, d, base) =>
+    `radial-gradient(70% 80% at 12% 16%, ${a}, transparent 62%),radial-gradient(60% 70% at 88% 12%, ${b}, transparent 60%),` +
+    `radial-gradient(70% 80% at 84% 88%, ${c}, transparent 62%),radial-gradient(60% 70% at 10% 92%, ${d}, transparent 60%),${base}`;
+  [ mesh('#2ec5ff','#ff3d9a','#7b3dff','#2b4dff','#5a3df0'), mesh('#ffb347','#ff5f7e','#8a3dff','#ff8a3d','#ff7a59'),
+    mesh('#ffe45c','#00c2ff','#2f6bff','#2fe08f','#19c3b1'), mesh('#00d4ff','#7a3dff','#ff2d95','#1f3dff','#3a3dff'),
+    mesh('#ffe45c','#ff8a1f','#ff4d5e','#ffb347','#ffa033'), mesh('#ff6ad5','#a35bff','#3d1fcf','#ff9a8b','#9a3de0'),
+    mesh('#cfe6ff','#f1ddff','#ffd9ec','#dff5ee','#eef0fb'), mesh('#0b4f8a','#0c8f86','#1a2fb0','#061a3a','#06203f'),
+    mesh('#ffd1e8','#d6e4ff','#e7d6ff','#fff0cf','#f4e9ff'), mesh('#8affc1','#7ad7ff','#ffb3e6','#fff3a3','#b9e6ff'),
+    mesh('#3a1fd0','#e0267d','#0a9bd1','#1b1466','#1a1050'), mesh('#ff6b3d','#5a0f0f','#d98a1f','#2a0808','#3a0d0d'),
+    'linear-gradient(135deg,#5ad1e6,#1f6fd1)', 'linear-gradient(135deg,#ff7a8a,#ffc3a0)',
+  ].forEach(bg => { const b = document.createElement('b'); b.style.background = bg; $('swatches').appendChild(b); });
+
+  /* ---- glass highlight follows the pointer ---- */
+  document.querySelectorAll('.lg').forEach(el => el.addEventListener('pointermove', e => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+    el.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+  }));
+
+  /* ---- reveal on scroll ---- */
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach((el, i) => { el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
+});
