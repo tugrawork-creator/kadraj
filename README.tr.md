@@ -3,7 +3,7 @@
 <p align="center">Dahili editörü olan, ücretsiz ve yerel bir macOS ekran kaydedici.<br>
 <a href="README.md">English</a></p>
 
-![Kadraj'ın ürettiği bir kare: yakınlaştırılmış ekran, yumuşatılmış imleç, kamera balonu, gradyan arka plan](docs/frame.png)
+<p align="center"><a href="https://kadraj.space"><img src="docs/demo.webp" width="1200" alt="Kadraj ile kaydedilip düzenlenmiş bir video: gradyan arka planın önünde bir tarayıcı penceresi, arama kutusuna otomatik zoom ve köşede kamera balonu"></a></p>
 
 Kadraj ekranı, web kamerasını ve mikrofonu aynı anda kaydeder; ardından kaydı aynı uygulamada
 düzenlemeni sağlar: imleci takip eden otomatik zoom'lar, yumuşatılmış imleç, tıklama dalgaları,
