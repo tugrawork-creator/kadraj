@@ -5,9 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kadraj — Mac için ücretsiz ekran kayıt aracı</title>
 <meta name="description" content="Kadraj, ekranı, kamerayı ve mikrofonu birlikte kaydeden; otomatik zoom, yumuşak imleç ve gradyan arka planlarla aynı uygulamada düzenleyen ücretsiz, açık kaynak Mac ekran kayıt aracı.">
+<link rel="canonical" href="https://kadraj.space/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kadraj">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:url" content="https://kadraj.space/">
 <meta property="og:title" content="Kadraj — Mac için ücretsiz ekran kayıt aracı">
 <meta property="og:description" content="Kaydet. Düzenle. Paylaş. Tek uygulama, ücretsiz ve açık kaynak.">
-<meta property="og:image" content="assets/frame.jpg">
+<meta property="og:image" content="https://kadraj.space/assets/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Renkli, dalgalı bir gradyan üzerinde Kadraj ikonu ve adı: Mac için ücretsiz ekran kayıt aracı">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kadraj.space/assets/og.jpg">
 <meta name="theme-color" content="#000000">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <style>
@@ -64,64 +75,22 @@ nav a.link:hover{background:rgba(255,255,255,.12)}
 @keyframes blink{50%{opacity:.35}}
 h1{font-size:clamp(52px,10.4vw,124px);line-height:.98;letter-spacing:-.045em;font-weight:700;margin:18px 0 22px}
 h1 span{display:block}
-h1 .g{background:linear-gradient(92deg,#7aa2ff 0%,#c58bff 45%,#ff8ab3 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1 .g{background:linear-gradient(92deg,#7aa2ff 0%,#c58bff 45%,#ff8ab3 100%);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:.16em;margin-bottom:-.16em}
 .lead{font-size:clamp(19px,2.2vw,24px);line-height:1.35;color:var(--muted);max-width:27em;margin:0 auto 30px;letter-spacing:-.012em;text-wrap:balance}
 .cta{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
 .meta{margin-top:18px;font-size:13px;color:var(--dim)}
 
-/* ---------- Stage (live demo) ---------- */
+/* ---------- Stage (video) ---------- */
 .stagewrap{margin-top:64px}
-.stage{position:relative;container-type:inline-size;aspect-ratio:16/10;border-radius:clamp(22px,3.4vw,40px);overflow:hidden;
-  background:var(--bg);transition:background 0s;box-shadow:0 60px 120px -50px var(--glow,rgba(110,90,255,.55)),0 0 0 1px rgba(255,255,255,.08)}
-.stage .fade{position:absolute;inset:0;background:var(--bg2);opacity:0;transition:opacity .7s ease}
-.scene{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform}
-.win{position:absolute;left:18%;top:17%;width:64%;aspect-ratio:16/10.3;border-radius:1.5cqw;background:#f5f5f7;color:#1d1d1f;overflow:hidden;
-  box-shadow:0 3cqw 6cqw -1.5cqw rgba(0,0,0,.5),0 0 0 .08cqw rgba(0,0,0,.12);display:grid;grid-template-columns:23% 1fr;font-size:1.25cqw}
-.side{background:#e9e9ee;padding:1.3cqw 1cqw;border-right:.08cqw solid rgba(0,0,0,.07)}
-.dots{display:flex;gap:.55cqw;margin-bottom:1.6cqw}
-.dots b{width:.95cqw;height:.95cqw;border-radius:50%;background:#ff5f57}
-.dots b:nth-child(2){background:#febc2e}.dots b:nth-child(3){background:#28c840}
-.side p{margin:0 0 .35cqw;padding:.55cqw .7cqw;border-radius:.6cqw;display:flex;gap:.7cqw;align-items:center;color:#3a3a3c}
-.side p::before{content:"";width:1.1cqw;height:1.1cqw;border-radius:.3cqw;background:#b9bcc8}
-.side p.on{background:#fff;color:#000;font-weight:600;box-shadow:0 .1cqw .3cqw rgba(0,0,0,.08)}
-.side p.on::before{background:#0a84ff}
-.main{padding:1.8cqw 2.2cqw;display:flex;flex-direction:column;gap:1.3cqw;min-width:0}
-.main h4{margin:0;font-size:1.9cqw;letter-spacing:-.02em}
-.panel{background:#fff;border-radius:1.1cqw;padding:1.3cqw 1.5cqw;box-shadow:0 0 0 .08cqw rgba(0,0,0,.06);flex:1;display:flex;flex-direction:column;min-height:0}
-.panel small{display:flex;justify-content:space-between;font-size:1.15cqw;color:#6e6e73;font-weight:600}
-.panel small em{font-style:normal;color:#0a84ff}
-.bars{flex:1;display:flex;align-items:flex-end;gap:1.7cqw;padding-top:1cqw}
-.bars u{flex:1;border-radius:.45cqw .45cqw .2cqw .2cqw;background:#a9c7ff;transition:background .3s}
-.bars u.hot{background:#0a84ff}
-.row{display:flex;gap:1cqw}
-.row span{padding:.8cqw 1.8cqw;border-radius:.8cqw;background:#e9e9ee;font-weight:600;transition:transform .15s,filter .15s}
-.row span.pri{background:#0a84ff;color:#fff}
-.row span.tap{transform:scale(.95);filter:brightness(.92)}
-.cursor{position:absolute;left:0;top:0;width:2.5cqw;min-width:14px;z-index:3;pointer-events:none;filter:drop-shadow(0 .3cqw .5cqw rgba(0,0,0,.35));will-change:transform}
-.ripple{position:absolute;width:5cqw;height:5cqw;margin:-2.5cqw 0 0 -2.5cqw;border-radius:50%;border:.28cqw solid rgba(10,132,255,.9);background:rgba(10,132,255,.18);z-index:2;pointer-events:none;animation:rip .65s ease-out forwards}
-@keyframes rip{from{transform:scale(.2);opacity:1}to{transform:scale(1.25);opacity:0}}
-
-.hud{position:absolute;z-index:5}
-.recpill{left:50%;top:3.2%;transform:translateX(-50%);display:flex;align-items:center;gap:1.1cqw;padding:.75cqw 1.4cqw .75cqw 1.2cqw;border-radius:999px;
-  font-size:max(1.3cqw,11px);font-weight:600;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.25)}
-.recpill i{width:.95cqw;height:.95cqw;min-width:7px;min-height:7px;border-radius:50%;background:var(--rec);animation:blink 1.2s ease-in-out infinite}
-.recpill s{width:1cqw;height:1cqw;min-width:7px;min-height:7px;border-radius:.22cqw;background:#fff;opacity:.9}
-.cam{right:3.2%;bottom:5%;width:13.5%;aspect-ratio:1;border-radius:50%;padding:.35cqw}
-.cam div{width:100%;height:100%;border-radius:50%;overflow:hidden;background:linear-gradient(160deg,#5b6b8c,#2b3247)}
-.cam svg{width:100%;height:100%;display:block}
-.zoomchip{left:3.2%;bottom:5%;padding:.6cqw 1.2cqw;border-radius:999px;font-size:max(1.2cqw,11px);font-weight:600;color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.25)}
-
-/* timeline + dock under the stage */
-.under{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;margin-top:16px}
-.timeline{min-width:0;position:relative;height:52px;border-radius:16px;background:var(--tile);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden}
-.timeline .seg{position:absolute;top:9px;bottom:9px;border-radius:9px;background:linear-gradient(180deg,#8f7bff,#6a55f0);display:flex;align-items:center;padding-left:10px;font-size:11.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;opacity:.55;transition:opacity .25s}
-.timeline .seg.live{opacity:1}
-.timeline .head{position:absolute;top:0;bottom:0;width:2px;background:#fff;left:0;box-shadow:0 0 10px rgba(255,255,255,.7)}
-.dock{display:flex;gap:9px;padding:9px 12px;border-radius:999px;background:var(--tile);box-shadow:inset 0 0 0 1px var(--hair)}
-.dock button{all:unset;cursor:pointer;width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:transform .2s var(--ease)}
-.dock button:hover{transform:scale(1.12)}
-.dock button[aria-pressed=true]{box-shadow:0 0 0 2px #000,0 0 0 4px #fff}
-.dock button:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+.stage{position:relative;aspect-ratio:1920/1246;border-radius:clamp(18px,3.4vw,40px);overflow:hidden;background:#b9527e;
+  box-shadow:-30px 70px 130px -60px rgba(176,62,150,.7),30px 70px 130px -60px rgba(247,141,92,.6),0 0 0 1px rgba(255,255,255,.08)}
+.stage video{display:block;width:100%;height:100%;object-fit:cover}
+.stage .pp{position:absolute;left:1.9%;bottom:2.2%;width:40px;height:40px;padding:0;border-radius:50%;color:#fff;font:inherit;cursor:pointer;
+  display:grid;place-items:center;transition:transform .2s var(--ease)}
+.stage .pp:hover{transform:scale(1.08)}
+.stage .pp svg{width:18px;height:18px;fill:currentColor}
+.stage .pp .play,.stage.paused .pp .pause{display:none}
+.stage.paused .pp .play{display:block}
 .caption{margin-top:14px;text-align:center;font-size:13.5px;color:var(--dim)}
 
 /* ---------- Sections ---------- */
@@ -181,13 +150,13 @@ footer a:hover{color:var(--ink)}
 .reveal.in{opacity:1;transform:none}
 @media (max-width:820px){
   .t3,.t2,.t4{grid-column:span 6}.steps,.oss{grid-template-columns:1fr}
-  .under{grid-template-columns:minmax(0,1fr)}.dock{justify-self:center;gap:7px;padding:8px 10px}.dock button{width:28px;height:28px}
+  .stage .pp{width:34px;height:34px;left:8px;bottom:8px}.stage .pp svg{width:15px;height:15px}
   nav a.link{display:none}.hero{padding-top:116px}section{padding-top:104px}
   .tile{min-height:260px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}.reveal{opacity:1;transform:none;transition:none}
-  .eyebrow i,.recpill i{animation:none}.btn:hover{transform:none}
+  .eyebrow i{animation:none}.btn:hover,.stage .pp:hover{transform:none}
 }
 </style>
 </head>
@@ -213,34 +182,14 @@ footer a:hover{color:var(--ink)}
   <p class="meta">Ücretsiz ve açık kaynak · Apple Silicon · macOS 26 ve üstü · 2,9 MB</p>
 
   <div class="stagewrap">
-    <div class="stage" id="stage" role="img" aria-label="Canlı örnek: imleç bir pencerede tıkladıkça görüntü o noktaya yakınlaşıyor, köşede kamera balonu duruyor">
-      <div class="fade" id="fade"></div>
-      <div class="scene" id="scene">
-        <div class="win">
-          <div class="side">
-            <div class="dots"><b></b><b></b><b></b></div>
-            <p class="on">Genel bakış</p><p>Projeler</p><p>Ekip</p><p data-t="a">Ayarlar</p>
-          </div>
-          <div class="main">
-            <h4>Genel bakış</h4>
-            <div class="panel">
-              <small>Haftalık etkinlik <em>134 etkinlik</em></small>
-              <div class="bars"><u style="height:52%"></u><u style="height:36%"></u><u style="height:38%"></u><u style="height:54%"></u><u style="height:76%" data-t="b"></u><u style="height:88%"></u><u style="height:72%"></u></div>
-            </div>
-            <div class="row"><span class="pri" data-t="e">Kaydet</span><span data-t="c">Paylaş</span><span data-t="d">Dışa Aktar</span></div>
-          </div>
-        </div>
-        <svg class="cursor" id="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.5v17.2l4.6-4.3 3 6.6 2.9-1.3-3-6.5 6.3-.3z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>
-      </div>
-      <div class="hud recpill lg dark" aria-hidden="true"><i></i><span id="clock">00:00</span><s></s></div>
-      <div class="hud zoomchip lg dark" id="zoomchip" aria-hidden="true">1,0×</div>
-      <div class="hud cam lg" aria-hidden="true"><div><svg viewBox="0 0 100 100"><circle cx="50" cy="40" r="17" fill="#f1c9a5"/><path d="M33 38c0-13 8-19 17-19s17 6 17 19c-4-7-10-9-17-9s-13 2-17 9z" fill="#3b2a22"/><path d="M16 104c0-24 15-36 34-36s34 12 34 36z" fill="#0a84ff"/></svg></div></div>
+    <div class="stage" id="stage">
+      <video id="take" width="1920" height="1246" autoplay muted loop playsinline preload="metadata" poster="assets/lp-poster.jpg" aria-label="Kadraj ile çekilmiş örnek kayıt: gradyan arka planın önünde bir tarayıcı penceresi, sağ altta kamera balonu; arama kutusuna tıklanınca görüntü yakınlaşıyor">
+        <source src="assets/lp-hevc.mp4" type='video/mp4; codecs="hvc1.1.6.L150.B0"'>
+        <source src="assets/lp.mp4" type='video/mp4; codecs="avc1.640032"'>
+      </video>
+      <button class="pp lg dark" id="pp" type="button" aria-label="Videoyu duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M7 4.5h3.4v15H7zM13.6 4.5H17v15h-3.4z"/><path class="play" d="M8 4.8v14.4c0 .8.9 1.3 1.6.8l10.6-7.2c.6-.4.6-1.2 0-1.6L9.6 4c-.7-.5-1.6 0-1.6.8z"/></svg></button>
     </div>
-    <div class="under">
-      <div class="timeline" id="timeline" aria-hidden="true"><div class="head" id="head"></div></div>
-      <div class="dock" id="dock" role="group" aria-label="Arka planı değiştir"></div>
-    </div>
-    <p class="caption">Canlı örnek. Mor bloklar otomatik zoom'lar. Arka planı sen seç.</p>
+    <p class="caption">Kadraj ile kaydedildi ve düzenlendi.</p>
   </div>
 </header>
 
@@ -342,138 +291,35 @@ footer a:hover{color:var(--ink)}
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const stage = $('stage'), scene = $('scene'), cursor = $('cursor'), fade = $('fade');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ---- backgrounds ---- */
+  /* ---- the video: plays while on screen, stays still if the visitor paused it ---- */
+  const stage = $('stage'), take = $('take'), pp = $('pp');
+  let held = reduce;
+  const play = () => take.play().catch(() => {});
+  const sync = () => {
+    stage.classList.toggle('paused', take.paused);
+    pp.setAttribute('aria-label', take.paused ? 'Videoyu oynat' : 'Videoyu duraklat');
+  };
+  take.addEventListener('play', sync);
+  take.addEventListener('pause', sync);
+  pp.addEventListener('click', () => { held = !take.paused; held ? take.pause() : play(); });
+  if (reduce) { take.autoplay = false; take.pause(); }
+  new IntersectionObserver(es => { if (!es.at(-1).isIntersecting) take.pause(); else if (!held) play(); }, { threshold: .1 }).observe(stage);
+  sync();
+
+  /* ---- swatches on the backgrounds tile ---- */
   const mesh = (a, b, c, d, base) =>
     `radial-gradient(70% 80% at 12% 16%, ${a}, transparent 62%),radial-gradient(60% 70% at 88% 12%, ${b}, transparent 60%),` +
     `radial-gradient(70% 80% at 84% 88%, ${c}, transparent 62%),radial-gradient(60% 70% at 10% 92%, ${d}, transparent 60%),${base}`;
-  const presets = [
-    ['Neon Rüya',   mesh('#2ec5ff','#ff3d9a','#7b3dff','#2b4dff','#5a3df0'), 'rgba(110,90,255,.55)'],
-    ['Gün Batımı',  mesh('#ffb347','#ff5f7e','#8a3dff','#ff8a3d','#ff7a59'), 'rgba(255,110,90,.5)'],
-    ['Tropik',      mesh('#ffe45c','#00c2ff','#2f6bff','#2fe08f','#19c3b1'), 'rgba(40,200,180,.45)'],
-    ['Elektrik',    mesh('#00d4ff','#7a3dff','#ff2d95','#1f3dff','#3a3dff'), 'rgba(80,90,255,.55)'],
-    ['Mango',       mesh('#ffe45c','#ff8a1f','#ff4d5e','#ffb347','#ffa033'), 'rgba(255,150,50,.45)'],
-    ['Orkide',      mesh('#ff6ad5','#a35bff','#3d1fcf','#ff9a8b','#9a3de0'), 'rgba(170,80,230,.5)'],
-    ['Sabah Sisi',  mesh('#cfe6ff','#f1ddff','#ffd9ec','#dff5ee','#eef0fb'), 'rgba(190,200,255,.35)'],
-    ['Derin Deniz', mesh('#0b4f8a','#0c8f86','#1a2fb0','#061a3a','#06203f'), 'rgba(20,110,170,.5)'],
-  ];
-  const dock = $('dock');
-  let current = 0;
-  const setBg = (i, instant) => {
-    const [, bg, glow] = presets[i];
-    if (instant || reduce) { stage.style.setProperty('--bg', bg); }
-    else {
-      stage.style.setProperty('--bg2', bg); fade.style.transition = ''; fade.style.opacity = 1;
-      setTimeout(() => { stage.style.setProperty('--bg', bg); fade.style.transition = 'none'; fade.style.opacity = 0; }, 720);
-    }
-    stage.style.setProperty('--glow', glow);
-    [...dock.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
-    current = i;
-  };
-  presets.forEach(([name, bg], i) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.style.background = bg; b.setAttribute('aria-label', name); b.title = name;
-    b.addEventListener('click', () => setBg(i));
-    dock.appendChild(b);
-  });
-  setBg(0, true);
-
-  /* feature-tile swatches */
-  const sw = $('swatches');
-  const more = [mesh('#ffd1e8','#d6e4ff','#e7d6ff','#fff0cf','#f4e9ff'), mesh('#8affc1','#7ad7ff','#ffb3e6','#fff3a3','#b9e6ff'),
+  [ mesh('#2ec5ff','#ff3d9a','#7b3dff','#2b4dff','#5a3df0'), mesh('#ffb347','#ff5f7e','#8a3dff','#ff8a3d','#ff7a59'),
+    mesh('#ffe45c','#00c2ff','#2f6bff','#2fe08f','#19c3b1'), mesh('#00d4ff','#7a3dff','#ff2d95','#1f3dff','#3a3dff'),
+    mesh('#ffe45c','#ff8a1f','#ff4d5e','#ffb347','#ffa033'), mesh('#ff6ad5','#a35bff','#3d1fcf','#ff9a8b','#9a3de0'),
+    mesh('#cfe6ff','#f1ddff','#ffd9ec','#dff5ee','#eef0fb'), mesh('#0b4f8a','#0c8f86','#1a2fb0','#061a3a','#06203f'),
+    mesh('#ffd1e8','#d6e4ff','#e7d6ff','#fff0cf','#f4e9ff'), mesh('#8affc1','#7ad7ff','#ffb3e6','#fff3a3','#b9e6ff'),
     mesh('#3a1fd0','#e0267d','#0a9bd1','#1b1466','#1a1050'), mesh('#ff6b3d','#5a0f0f','#d98a1f','#2a0808','#3a0d0d'),
-    'linear-gradient(135deg,#5ad1e6,#1f6fd1)', 'linear-gradient(135deg,#ff7a8a,#ffc3a0)'];
-  [...presets.map(p => p[1]), ...more].forEach(bg => { const b = document.createElement('b'); b.style.background = bg; sw.appendChild(b); });
-
-  /* ---- the take: a 12 s loop, like a real project ---- */
-  const DUR = 12, MAXZ = 1.5;
-  const segs = [[0.8, 4.6], [5.7, 8.7], [10, 11.7]];
-  const tl = $('timeline'), head = $('head');
-  const segEls = segs.map(([a, b]) => {
-    const s = document.createElement('div'); s.className = 'seg'; s.textContent = 'Zoom';
-    s.style.left = (a / DUR * 100) + '%'; s.style.width = ((b - a) / DUR * 100) + '%';
-    tl.insertBefore(s, head); return s;
-  });
-
-  const targets = {};
-  const measure = () => {
-    const W = scene.offsetWidth, H = scene.offsetHeight;
-    scene.querySelectorAll('[data-t]').forEach(el => {
-      let x = el.offsetWidth / 2, y = el.offsetHeight / 2, n = el;
-      while (n && n !== scene) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
-      targets[el.dataset.t] = { x: x / W, y: y / H, el };
-    });
-  };
-  const way = [
-    { t: 0,    p: [.52, .56] },
-    { t: 1.3,  k: 'a', click: 1 },
-    { t: 3.3,  k: 'b', click: 1 },
-    { t: 5.0,  p: [.56, .5] },
-    { t: 6.3,  k: 'c', click: 1 },
-    { t: 7.9,  k: 'd', click: 1 },
-    { t: 9.4,  p: [.5, .46] },
-    { t: 10.6, k: 'e', click: 1 },
-    { t: 12,   p: [.52, .56] },
-  ];
-  const pos = w => w.k ? [targets[w.k].x, targets[w.k].y] : w.p;
-  const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-  const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
-
-  let focus = [.5, .5], lastT = -1;
-  const clock = $('clock'), chip = $('zoomchip');
-  const click = w => {
-    const [x, y] = pos(w);
-    const r = document.createElement('div'); r.className = 'ripple';
-    r.style.left = x * 100 + '%'; r.style.top = y * 100 + '%';
-    r.addEventListener('animationend', () => r.remove()); scene.appendChild(r);
-    const el = targets[w.k].el;
-    if (el.tagName === 'U') { scene.querySelectorAll('.bars u').forEach(u => u.classList.remove('hot')); el.classList.add('hot'); }
-    else { el.classList.add('tap'); setTimeout(() => el.classList.remove('tap'), 180); }
-  };
-  const render = (t, snap) => {
-    let i = 0; while (i < way.length - 2 && t >= way[i + 1].t) i++;
-    const a = way[i], b = way[i + 1];
-    // travel during the last 0.9 s before each waypoint, rest before that
-    const k = ease(smooth((t - (b.t - Math.min(.9, b.t - a.t))) / Math.min(.9, b.t - a.t)));
-    const pa = pos(a), pb = pos(b);
-    const cx = pa[0] + (pb[0] - pa[0]) * k, cy = pa[1] + (pb[1] - pa[1]) * k;
-    cursor.style.transform = `translate(${cx * scene.offsetWidth}px,${cy * scene.offsetHeight}px)`;
-
-    let z = 0;
-    segs.forEach(([s, e], n) => { const v = Math.min(smooth((t - s) / .55), smooth((e - t) / .55)); z = Math.max(z, v); segEls[n].classList.toggle('live', t >= s && t <= e); });
-    const scale = 1 + (MAXZ - 1) * z;
-    const f = snap ? 1 : .07;
-    focus[0] += (cx - focus[0]) * f; focus[1] += (cy - focus[1]) * f;
-    const m = (1 - 1 / scale) / 2 * 100;
-    scene.style.transform = `scale(${scale}) translate(${clamp((.5 - focus[0]) * 100, m)}%,${clamp((.5 - focus[1]) * 100, m)}%)`;
-
-    head.style.left = (t / DUR * 100) + '%';
-    clock.textContent = '00:' + String(Math.floor(t)).padStart(2, '0');
-    chip.textContent = scale.toFixed(1).replace('.', ',') + '×';
-
-    if (!snap) way.forEach(w => { if (w.click && lastT < w.t && t >= w.t) click(w); });
-    lastT = t;
-  };
-
-  let visible = true, t0 = performance.now();
-  const frame = now => {
-    if (visible && !document.hidden) {
-      const t = ((now - t0) / 1000) % DUR;
-      if (t < lastT) lastT = -1;
-      render(t);
-    }
-    requestAnimationFrame(frame);
-  };
-  measure();
-  addEventListener('resize', () => { measure(); if (reduce) render(2.6, true); });
-  if (reduce) { render(2.6, true); }
-  else {
-    new IntersectionObserver(e => { visible = e[0].isIntersecting; }, { threshold: .05 }).observe(stage);
-    requestAnimationFrame(frame);
-  }
+    'linear-gradient(135deg,#5ad1e6,#1f6fd1)', 'linear-gradient(135deg,#ff7a8a,#ffc3a0)',
+  ].forEach(bg => { const b = document.createElement('b'); b.style.background = bg; $('swatches').appendChild(b); });
 
   /* ---- glass highlight follows the pointer ---- */
   document.querySelectorAll('.lg').forEach(el => el.addEventListener('pointermove', e => {
