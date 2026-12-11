@@ -1,6 +1,8 @@
 #!/bin/bash
-# Builds Kadraj and wraps it into build/Kadraj.app (ad-hoc signed).
+# Builds Kadraj and wraps it into build/Kadraj.app.
 # Usage: ./build.sh [release|debug]
+#   KADRAJ_SIGN_IDENTITY  a "Developer ID Application: ..." certificate to sign with (default: ad-hoc)
+#   KADRAJ_STRIP=1        remove the symbols before signing, as scripts/release.sh does
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -31,8 +33,24 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-echo "==> signing (ad-hoc)"
-codesign --force --sign - --timestamp=none "$APP"
+if [ "${KADRAJ_STRIP:-0}" = 1 ]; then
+  # -no_code_signature_warning: the linker's signature goes, but the real one comes next.
+  strip -S -x -no_code_signature_warning "$APP/Contents/MacOS/Kadraj"
+fi
+
+# Hardened runtime: without it any program on this Mac could load its own code into Kadraj and use Kadraj's
+# screen, camera and microphone permission. It needs the entitlements, or camera and microphone stay silent.
+if [ -n "${KADRAJ_SIGN_IDENTITY:-}" ]; then
+  echo "==> signing ($KADRAJ_SIGN_IDENTITY)"
+  IDENTITY="$KADRAJ_SIGN_IDENTITY"
+  TIMESTAMP="--timestamp"
+else
+  echo "==> signing (ad-hoc)"
+  IDENTITY="-"
+  TIMESTAMP="--timestamp=none"
+fi
+codesign --force --sign "$IDENTITY" "$TIMESTAMP" --options runtime \
+  --entitlements Resources/Kadraj.entitlements "$APP"
 codesign --verify --strict "$APP"
 
 echo "==> done: $(pwd)/$APP"

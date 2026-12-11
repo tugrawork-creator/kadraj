@@ -15,10 +15,17 @@ struct TimelineView: View {
     /// pixelsPerSecond last chosen by fit-to-width; while the user hasn't zoomed, resizes keep the whole fitted.
     @State private var autoFitPPS: Double?
     @State private var magnifyBase: Double?
+    @State private var viewport: CGFloat = 0
+    /// Where the timeline is scrolled to, in steps of a whole viewport.
+    @State private var page: CGFloat = 0
+
+    private var ppsRange: ClosedRange<Double> {
+        TL.ppsRange(duration: viewModel.outputDuration, viewport: viewport)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            TimelineToolbar(viewModel: viewModel)
+            TimelineToolbar(viewModel: viewModel, ppsRange: ppsRange)
             Divider()
             HStack(spacing: 0) {
                 TimelineTrackHeaders()
@@ -40,23 +47,33 @@ struct TimelineView: View {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                     TimelineContent(viewModel: viewModel, width: contentWidth, height: contentHeight, pps: pps,
+                                    built: TL.builtRange(page: page, viewport: geo.size.width),
                                     thumbnails: thumbnails, metrics: metrics, proxy: proxy)
                 }
-                .coordinateSpace(.named(TL.scrollSpace))
-                .onPreferenceChange(TimelineScrollOffsetKey.self) { metrics.offset = $0 }
+                .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, visible in
+                    metrics.offset = visible.minX
+                    page = TL.page(at: visible.minX, viewport: visible.width)
+                }
                 .onChange(of: viewModel.pixelsPerSecond) {
                     // Keep the playhead in view while zooming the timeline.
+                    page = TL.page(at: TL.x(forOutput: viewModel.currentTime, pps: pps) - geo.size.width / 2,
+                                   viewport: geo.size.width)
                     DispatchQueue.main.async { proxy.scrollTo(TL.playheadAnchor, anchor: .center) }
                 }
                 .simultaneousGesture(magnifyGesture)
             }
             .onAppear {
                 metrics.viewport = geo.size.width
+                viewport = geo.size.width
                 fitToWidth(geo.size.width)
             }
             .onChange(of: geo.size.width) { _, width in
                 metrics.viewport = width
+                viewport = width
                 fitToWidth(width)
+            }
+            .onChange(of: viewModel.project.clips.count) {
+                fitToWidth(geo.size.width)      // a deleted clip can leave little of the recording
             }
         }
     }
@@ -67,7 +84,7 @@ struct TimelineView: View {
             .onChanged { value in
                 let base = magnifyBase ?? viewModel.pixelsPerSecond
                 if magnifyBase == nil { magnifyBase = base }
-                viewModel.pixelsPerSecond = TL.clampPPS(base * Double(value.magnification))
+                viewModel.pixelsPerSecond = TL.clamp(base * Double(value.magnification), to: ppsRange)
             }
             .onEnded { _ in magnifyBase = nil }
     }
@@ -83,8 +100,8 @@ struct TimelineView: View {
             }
         }
         didInitialFit = true
-        let usable = Double(width - TL.leading - TL.trailing)
-        let pps = TL.clampPPS(usable / viewModel.outputDuration)
+        let pps = TL.clamp(TL.fittingPPS(duration: viewModel.outputDuration, viewport: width),
+                           to: TL.ppsRange(duration: viewModel.outputDuration, viewport: width))
         autoFitPPS = pps
         if viewModel.pixelsPerSecond != pps { viewModel.pixelsPerSecond = pps }
     }
@@ -106,11 +123,15 @@ private enum TL {
     static let handleWidth: CGFloat = 9
     static let minZoomOutput = 0.3
     static let newZoomDuration = 2.0
-    static let ppsRange: ClosedRange<Double> = 20...400
+    /// Drawn (and clickable) width of clips and zooms that would be narrower.
+    static let minBlockWidth: CGFloat = 6
+    /// Narrower blocks have no handles at their edges, so that there is something left to click.
+    static let minBlockWidthForHandles: CGFloat = 12
+    /// Only a drag this long edits. Zoomed out, a click that slips by a single point would change seconds.
+    static let dragThreshold: CGFloat = 3
     static let speedPresets: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
     static let scalePresets: [Double] = [1.25, 1.5, 2, 2.5, 3, 4]
 
-    static let scrollSpace = "kadraj.timeline.scroll"
     static let contentSpace = "kadraj.timeline.content"
     static let playheadAnchor = "kadraj.timeline.playhead"
 
@@ -118,13 +139,46 @@ private enum TL {
         rulerHeight + gap + clipTrackHeight + gap + zoomTrackHeight + bottomPadding
     }
 
-    static func clampPPS(_ value: Double) -> Double {
-        guard value.isFinite else { return ppsRange.lowerBound }
-        return min(max(value, ppsRange.lowerBound), ppsRange.upperBound)
+    /// Pixels per second at which the whole recording is visible.
+    static func fittingPPS(duration: Double, viewport: CGFloat) -> Double {
+        max(Double(viewport - leading - trailing), 1) / duration
+    }
+
+    /// Zoom levels of the timeline: from the whole recording to single frames.
+    static func ppsRange(duration: Double, viewport: CGFloat) -> ClosedRange<Double> {
+        guard duration > 0, viewport > 0 else { return 20...400 }
+        return min(20, fittingPPS(duration: duration, viewport: viewport))...400
+    }
+
+    static func clamp(_ pps: Double, to range: ClosedRange<Double>) -> Double {
+        guard pps.isFinite else { return range.lowerBound }
+        return min(max(pps, range.lowerBound), range.upperBound)
     }
 
     static func x(forOutput t: Double, pps: Double) -> CGFloat {
         leading + CGFloat(t * pps)
+    }
+
+    static func page(at offset: CGFloat, viewport: CGFloat) -> CGFloat {
+        viewport > 0 ? (offset / viewport).rounded() * viewport : 0
+    }
+
+    /// The part of the timeline that is built: what is visible and at least a viewport on either side. A recording
+    /// of two hours can have hundreds of clips and zooms and be millions of points wide. (A LazyHStack only guesses
+    /// where its tiles belong, and shows the wrong ones after a change of the zoom level.)
+    static func builtRange(page: CGFloat, viewport: CGFloat) -> ClosedRange<CGFloat> {
+        page - 1.5 * viewport...page + 2.5 * viewport
+    }
+
+    static func isIn(_ range: ClosedRange<CGFloat>, outputStart: Double, outputEnd: Double, pps: Double) -> Bool {
+        x(forOutput: outputEnd, pps: pps) >= range.lowerBound && x(forOutput: outputStart, pps: pps) <= range.upperBound
+    }
+
+    /// Those of a row of tiles that lie in this range.
+    static func tiles(_ count: Int, width: CGFloat, in range: ClosedRange<CGFloat>) -> Range<Int> {
+        let first = min(max(Int((range.lowerBound / width).rounded(.down)), 0), count)
+        let end = min(max(Int((range.upperBound / width).rounded(.up)), first), count)
+        return first..<end
     }
 
     static func outputTime(forX x: CGFloat, pps: Double) -> Double {
@@ -160,24 +214,18 @@ private final class TimelineScrollMetrics {
     var viewport: CGFloat = 0
 }
 
-private struct TimelineScrollOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
 // MARK: - Toolbar
 
 private struct TimelineToolbar: View {
     let viewModel: EditorViewModel
+    let ppsRange: ClosedRange<Double>
 
     var body: some View {
         // Narrow windows fall back to icon-only buttons (titles stay available as tooltips).
         ViewThatFits(in: .horizontal) {
-            TimelineToolbarRow(viewModel: viewModel, compact: false)
+            TimelineToolbarRow(viewModel: viewModel, ppsRange: ppsRange, compact: false)
                 .labelStyle(.titleAndIcon)
-            TimelineToolbarRow(viewModel: viewModel, compact: true)
+            TimelineToolbarRow(viewModel: viewModel, ppsRange: ppsRange, compact: true)
                 .labelStyle(.iconOnly)
         }
         .controlSize(.small)
@@ -188,6 +236,7 @@ private struct TimelineToolbar: View {
 
 private struct TimelineToolbarRow: View {
     let viewModel: EditorViewModel
+    let ppsRange: ClosedRange<Double>
     let compact: Bool
 
     var body: some View {
@@ -225,7 +274,7 @@ private struct TimelineToolbarRow: View {
 
             Spacer(minLength: 12)
 
-            TimelineZoomSlider(viewModel: viewModel, sliderWidth: compact ? 72 : 120)
+            TimelineZoomSlider(viewModel: viewModel, range: ppsRange, sliderWidth: compact ? 72 : 120)
 
             Divider().frame(height: 18)
 
@@ -249,18 +298,18 @@ private struct TimelineSplitButton: View {
 
 private struct TimelineZoomSlider: View {
     let viewModel: EditorViewModel
+    let range: ClosedRange<Double>
     let sliderWidth: CGFloat
 
     var body: some View {
         // Logarithmic: equal slider steps feel like equal zoom steps.
-        let range = TL.ppsRange
         let ratio = range.upperBound / range.lowerBound
         let binding = Binding<Double>(
-            get: { log(TL.clampPPS(viewModel.pixelsPerSecond) / range.lowerBound) / log(ratio) },
-            set: { viewModel.pixelsPerSecond = TL.clampPPS(range.lowerBound * pow(ratio, min(max($0, 0), 1))) }
+            get: { log(TL.clamp(viewModel.pixelsPerSecond, to: range) / range.lowerBound) / log(ratio) },
+            set: { setPPS(range.lowerBound * pow(ratio, min(max($0, 0), 1))) }
         )
         HStack(spacing: 6) {
-            Button { viewModel.pixelsPerSecond = TL.clampPPS(viewModel.pixelsPerSecond / 1.5) } label: {
+            Button { setPPS(viewModel.pixelsPerSecond / 1.5) } label: {
                 Image(systemName: "minus.magnifyingglass")
             }
             .buttonStyle(.borderless)
@@ -268,7 +317,7 @@ private struct TimelineZoomSlider: View {
             Slider(value: binding, in: 0...1)
                 .controlSize(.mini)
                 .frame(width: sliderWidth)
-            Button { viewModel.pixelsPerSecond = TL.clampPPS(viewModel.pixelsPerSecond * 1.5) } label: {
+            Button { setPPS(viewModel.pixelsPerSecond * 1.5) } label: {
                 Image(systemName: "plus.magnifyingglass")
             }
             .buttonStyle(.borderless)
@@ -276,6 +325,10 @@ private struct TimelineZoomSlider: View {
         }
         .foregroundStyle(.secondary)
         .help("Zaman çizelgesini yakınlaştır / uzaklaştır")
+    }
+
+    private func setPPS(_ pps: Double) {
+        viewModel.pixelsPerSecond = TL.clamp(pps, to: range)
     }
 }
 
@@ -328,6 +381,7 @@ private struct TimelineContent: View {
     let width: CGFloat
     let height: CGFloat
     let pps: Double
+    let built: ClosedRange<CGFloat>
     let thumbnails: TimelineThumbnailStore
     let metrics: TimelineScrollMetrics
     let proxy: ScrollViewProxy
@@ -340,11 +394,11 @@ private struct TimelineContent: View {
                 .onTapGesture { viewModel.selection = nil }
 
             VStack(alignment: .leading, spacing: 0) {
-                TimelineRuler(viewModel: viewModel, width: width, pps: pps)
+                TimelineRuler(viewModel: viewModel, width: width, pps: pps, built: built)
                 Color.clear.frame(height: TL.gap)
-                TimelineClipTrack(viewModel: viewModel, pps: pps, thumbnails: thumbnails)
+                TimelineClipTrack(viewModel: viewModel, pps: pps, built: built, thumbnails: thumbnails)
                 Color.clear.frame(height: TL.gap)
-                TimelineZoomTrack(viewModel: viewModel, width: width, pps: pps)
+                TimelineZoomTrack(viewModel: viewModel, width: width, pps: pps, built: built)
             }
 
             TimelineAutoScroller(viewModel: viewModel, pps: pps, metrics: metrics, proxy: proxy)
@@ -352,12 +406,6 @@ private struct TimelineContent: View {
         .frame(width: width, height: height, alignment: .topLeading)
         .overlay(alignment: .topLeading) {
             TimelinePlayhead(viewModel: viewModel, pps: pps, height: height)
-        }
-        .background {
-            GeometryReader { g in
-                Color.clear.preference(key: TimelineScrollOffsetKey.self,
-                                       value: -g.frame(in: .named(TL.scrollSpace)).minX)
-            }
         }
         .coordinateSpace(.named(TL.contentSpace))
     }
@@ -371,18 +419,19 @@ private struct TimelineAutoScroller: View {
     let proxy: ScrollViewProxy
 
     var body: some View {
-        Color.clear
-            .frame(width: 1, height: 1)
-            .id(TL.playheadAnchor)
-            .position(x: TL.x(forOutput: viewModel.currentTime, pps: pps), y: 0.5)
-            .allowsHitTesting(false)
-            .onChange(of: viewModel.currentTime) { _, time in
-                guard viewModel.isPlaying, metrics.viewport > 0 else { return }
-                let x = TL.x(forOutput: time, pps: pps)
-                if x > metrics.offset + metrics.viewport - 24 || x < metrics.offset {
-                    proxy.scrollTo(TL.playheadAnchor, anchor: UnitPoint(x: 0.08, y: 0.5))
-                }
+        // In a stack, not with .position: scrollTo() would go to the middle of the whole timeline.
+        HStack(spacing: 0) {
+            Color.clear.frame(width: TL.x(forOutput: viewModel.currentTime, pps: pps), height: 1)
+            Color.clear.frame(width: 1, height: 1).id(TL.playheadAnchor)
+        }
+        .allowsHitTesting(false)
+        .onChange(of: viewModel.currentTime) { _, time in
+            guard viewModel.isPlaying, metrics.viewport > 0 else { return }
+            let x = TL.x(forOutput: time, pps: pps)
+            if x > metrics.offset + metrics.viewport - 24 || x < metrics.offset {
+                proxy.scrollTo(TL.playheadAnchor, anchor: UnitPoint(x: 0.08, y: 0.5))
             }
+        }
     }
 }
 
@@ -392,17 +441,19 @@ private struct TimelineRuler: View {
     let viewModel: EditorViewModel
     let width: CGFloat
     let pps: Double
+    let built: ClosedRange<CGFloat>
 
     @State private var resumeAfterScrub: Bool?
 
     var body: some View {
         let duration = viewModel.outputDuration
         let spacing = TimelineRulerSpacing(pps: pps)
-        // Tiles keep every Canvas small; LazyHStack only draws the visible ones.
+        // Tiles keep every Canvas small.
         let tileWidth: CGFloat = 512
-        let count = max(1, Int((width / tileWidth).rounded(.up)))
-        LazyHStack(spacing: 0) {
-            ForEach(0..<count, id: \.self) { index in
+        let tiles = TL.tiles(max(1, Int((width / tileWidth).rounded(.up))), width: tileWidth, in: built)
+        HStack(spacing: 0) {
+            Color.clear.frame(width: CGFloat(tiles.lowerBound) * tileWidth)
+            ForEach(tiles, id: \.self) { index in
                 let tileStart = CGFloat(index) * tileWidth
                 TimelineRulerTile(origin: tileStart, pps: pps, duration: duration, spacing: spacing)
                     .frame(width: max(min(tileWidth, width - tileStart), 1), height: TL.rulerHeight)
@@ -415,7 +466,7 @@ private struct TimelineRuler: View {
         }
         .contentShape(Rectangle())
         .gesture(scrubGesture)
-        .help("Oynatma konumunu değiştirmek için tıklayın veya sürükleyin")
+        .help("Oynatma konumunu değiştirmek için tıkla veya sürükle")
     }
 
     private var scrubGesture: some Gesture {
@@ -442,7 +493,8 @@ private struct TimelineRulerSpacing: Equatable {
     init(pps: Double) {
         let table: [(Double, Int)] = [
             (0.2, 4), (0.5, 5), (1, 5), (2, 4), (5, 5), (10, 5), (15, 3), (30, 6),
-            (60, 6), (120, 4), (300, 5), (600, 5), (900, 3), (1800, 6), (3600, 6)
+            (60, 6), (120, 4), (300, 5), (600, 5), (900, 3), (1800, 6), (3600, 6),
+            (7200, 4), (21_600, 6), (86_400, 4)
         ]
         let pick = table.first { $0.0 * pps >= 64 } ?? table[table.count - 1]
         major = pick.0
@@ -497,10 +549,13 @@ private struct TimelineRulerTile: View {
 private struct TimelineClipTrack: View {
     let viewModel: EditorViewModel
     let pps: Double
+    let built: ClosedRange<CGFloat>
     let thumbnails: TimelineThumbnailStore
 
     var body: some View {
-        let entries = viewModel.timeMap.entries
+        let entries = viewModel.timeMap.entries.filter {
+            TL.isIn(built, outputStart: $0.outputStart, outputEnd: $0.outputEnd, pps: pps)
+        }
         let selectedID: UUID? = {
             if case .clip(let id)? = viewModel.selection { return id }
             return nil
@@ -510,12 +565,18 @@ private struct TimelineClipTrack: View {
         let aspect = screen.pixelWidth > 0 && screen.pixelHeight > 0
             ? CGFloat(screen.pixelWidth) / CGFloat(screen.pixelHeight) : 16.0 / 10.0
         HStack(spacing: 0) {
-            Color.clear.frame(width: TL.leading, height: 1)
+            Color.clear.frame(width: TL.x(forOutput: entries.first?.outputStart ?? 0, pps: pps), height: 1)
             ForEach(entries, id: \.clip.id) { entry in
+                let width = CGFloat(entry.clip.outputDuration * pps)
+                let x = TL.x(forOutput: entry.outputStart, pps: pps)
                 TimelineClipBlock(viewModel: viewModel, clip: entry.clip, pps: pps,
+                                  built: built.lowerBound - x...built.upperBound - x,
                                   isSelected: entry.clip.id == selectedID, canDelete: canDelete,
                                   thumbnails: thumbnails, screenAspect: aspect)
-                    .frame(width: max(CGFloat(entry.clip.outputDuration * pps), 0), height: TL.clipTrackHeight)
+                    .frame(width: max(width, TL.minBlockWidth), height: TL.clipTrackHeight)
+                    // A very short clip overlaps its neighbours a little, but does not move them.
+                    .frame(width: max(width, 0))
+                    .zIndex(width < TL.minBlockWidth ? 1 : 0)
             }
         }
         .frame(height: TL.clipTrackHeight, alignment: .leading)
@@ -526,6 +587,8 @@ private struct TimelineClipBlock: View {
     let viewModel: EditorViewModel
     let clip: ClipSegment
     let pps: Double
+    /// In the block's own coordinates.
+    let built: ClosedRange<CGFloat>
     let isSelected: Bool
     let canDelete: Bool
     let thumbnails: TimelineThumbnailStore
@@ -533,6 +596,7 @@ private struct TimelineClipBlock: View {
 
     @State private var isHovering = false
     @State private var trimOrigin: ClipSegment?
+    @State private var didTrim = false
 
     private let inset: CGFloat = 1
 
@@ -543,7 +607,8 @@ private struct TimelineClipBlock: View {
             shape.fill(LinearGradient(colors: [TLColor.clipTop, TLColor.clipBottom],
                                       startPoint: .top, endPoint: .bottom))
             TimelineClipThumbnails(clip: clip, pps: pps, width: max(width - inset * 2, 1),
-                                   height: TL.clipTrackHeight - 4, aspect: screenAspect, store: thumbnails)
+                                   height: TL.clipTrackHeight - 4, aspect: screenAspect, built: built,
+                                   store: thumbnails)
                 .opacity(0.88)
             LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
                 .allowsHitTesting(false)
@@ -636,7 +701,8 @@ private struct TimelineClipBlock: View {
         .contentShape(Rectangle())
         .gesture(trimGesture(edge))
         .editorCoreCursor(.resizeLeftRight)
-        .help(edge == .leading ? "Başlangıcı kırpmak için sürükleyin" : "Sonu kırpmak için sürükleyin")
+        .help(edge == .leading ? "Başlangıcı kırpmak için sürükle" : "Sonu kırpmak için sürükle")
+        .allowsHitTesting(blockWidth >= TL.minBlockWidthForHandles || trimOrigin != nil)
     }
 
     private func trimGesture(_ edge: HorizontalEdge) -> some Gesture {
@@ -647,6 +713,8 @@ private struct TimelineClipBlock: View {
                     viewModel.selection = .clip(clip.id)
                     if viewModel.isPlaying { viewModel.pause() }
                 }
+                guard didTrim || abs(value.translation.width) >= TL.dragThreshold else { return }
+                didTrim = true
                 guard let origin = trimOrigin, pps > 0 else { return }
                 // Pixels -> output seconds -> source seconds of this clip.
                 let delta = Double(value.translation.width) / pps * origin.speed
@@ -657,25 +725,30 @@ private struct TimelineClipBlock: View {
                     viewModel.trimClip(id: origin.id, sourceStart: origin.sourceStart, sourceEnd: origin.sourceEnd + delta)
                 }
             }
-            .onEnded { _ in trimOrigin = nil }
+            .onEnded { _ in
+                trimOrigin = nil
+                didTrim = false
+            }
     }
 }
 
-/// Sparse thumbnail strip: one cached frame per tile, tiles created lazily.
+/// Sparse thumbnail strip: one cached frame per tile.
 private struct TimelineClipThumbnails: View {
     let clip: ClipSegment
     let pps: Double
     let width: CGFloat
     let height: CGFloat
     let aspect: CGFloat
+    let built: ClosedRange<CGFloat>
     let store: TimelineThumbnailStore
 
     var body: some View {
         if store.hasThumbnails, pps > 0, width > 4 {
             let tileWidth = max(28, (height * aspect).rounded())
-            let count = min(max(1, Int((width / tileWidth).rounded(.up))), 6000)
-            LazyHStack(spacing: 0) {
-                ForEach(0..<count, id: \.self) { index in
+            let tiles = TL.tiles(max(1, Int((width / tileWidth).rounded(.up))), width: tileWidth, in: built)
+            HStack(spacing: 0) {
+                Color.clear.frame(width: CGFloat(tiles.lowerBound) * tileWidth)
+                ForEach(tiles, id: \.self) { index in
                     tile(index: index, tileWidth: tileWidth)
                 }
             }
@@ -779,12 +852,18 @@ private struct TimelineZoomPlacement: Identifiable {
     let start: Double
     let end: Double
     var id: UUID { zoom.id }
+
+    func width(pps: Double) -> CGFloat { max(CGFloat((end - start) * pps), TL.minBlockWidth) }
+
+    /// Whether output time t is under the block, which can be drawn wider than the zoom is long.
+    func covers(_ t: Double, pps: Double) -> Bool { t >= start && t <= start + Double(width(pps: pps)) / pps }
 }
 
 private struct TimelineZoomTrack: View {
     let viewModel: EditorViewModel
     let width: CGFloat
     let pps: Double
+    let built: ClosedRange<CGFloat>
 
     @State private var hoverX: CGFloat?
 
@@ -812,7 +891,7 @@ private struct TimelineZoomTrack: View {
                         .onEnded { value in
                             let t = Double(value.location.x) / pps
                             guard pps > 0, t >= 0, t <= total else { return }
-                            if placements.contains(where: { t >= $0.start && t <= $0.end }) { return }
+                            if placements.contains(where: { $0.covers(t, pps: pps) }) { return }
                             viewModel.addZoom(atOutput: t, duration: TL.newZoomDuration)
                         }
                 )
@@ -822,11 +901,11 @@ private struct TimelineZoomTrack: View {
                     case .ended: hoverX = nil
                     }
                 }
-                .help("Zoom eklemek için boş alana tıklayın")
+                .help("Zoom eklemek için boş alana tıkla")
                 .padding(.leading, TL.leading)
 
             if placements.isEmpty && laneWidth > 180 {
-                Text("Zoom eklemek için buraya tıklayın")
+                Text("Zoom eklemek için buraya tıkla")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                     .frame(height: TL.zoomTrackHeight)
@@ -839,15 +918,19 @@ private struct TimelineZoomTrack: View {
                     .strokeBorder(Color.purple.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.purple.opacity(0.12)))
                     .overlay(Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.purple))
-                    .frame(width: CGFloat((ghost.upperBound - ghost.lowerBound) * pps), height: TL.zoomBlockHeight)
+                    .frame(width: max(CGFloat((ghost.upperBound - ghost.lowerBound) * pps), TL.minBlockWidth),
+                           height: TL.zoomBlockHeight)
                     .offset(x: TL.x(forOutput: ghost.lowerBound, pps: pps), y: blockY)
                     .allowsHitTesting(false)
             }
 
-            ForEach(placements) { placement in
+            // The selected one stays, as it may be in the middle of a drag.
+            ForEach(placements.filter {
+                $0.id == selectedID || TL.isIn(built, outputStart: $0.start, outputEnd: $0.end, pps: pps)
+            }) { placement in
                 TimelineZoomBlock(viewModel: viewModel, zoom: placement.zoom, outStart: placement.start,
                                   outEnd: placement.end, pps: pps, isSelected: placement.id == selectedID)
-                    .frame(width: max(CGFloat((placement.end - placement.start) * pps), 6), height: TL.zoomBlockHeight)
+                    .frame(width: placement.width(pps: pps), height: TL.zoomBlockHeight)
                     .offset(x: TL.x(forOutput: placement.start, pps: pps), y: blockY)
             }
         }
@@ -859,7 +942,7 @@ private struct TimelineZoomTrack: View {
         guard let hoverX, pps > 0, total > 0 else { return nil }
         let t = Double(hoverX) / pps
         guard t >= 0, t <= total else { return nil }
-        if placements.contains(where: { t >= $0.start && t <= $0.end }) { return nil }
+        if placements.contains(where: { $0.covers(t, pps: pps) }) { return nil }
         let length = min(TL.newZoomDuration, total)
         let start = min(t, max(0, total - length))
         var end = min(start + length, total)
@@ -1002,16 +1085,20 @@ private struct TimelineZoomBlock: View {
         if pausing && viewModel.isPlaying { viewModel.pause() }
     }
 
+    /// True once the mouse has moved far enough to mean it.
+    private func isDragging(_ value: DragGesture.Value) -> Bool {
+        beginDragIfNeeded(pausing: false)
+        if didMove { return true }
+        guard abs(value.translation.width) >= TL.dragThreshold else { return false }
+        didMove = true
+        beginDragIfNeeded(pausing: true)
+        return true
+    }
+
     private var moveGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                beginDragIfNeeded(pausing: false)
-                guard let origin, pps > 0 else { return }
-                if !didMove && abs(value.translation.width) < 3 { return }
-                if !didMove {
-                    didMove = true
-                    beginDragIfNeeded(pausing: true)
-                }
+                guard isDragging(value), let origin, pps > 0 else { return }
                 let length = origin.outEnd - origin.outStart
                 let total = origin.map.outputDuration
                 let start = min(max(origin.outStart + Double(value.translation.width) / pps, 0), max(total - length, 0))
@@ -1041,13 +1128,13 @@ private struct TimelineZoomBlock: View {
         .contentShape(Rectangle())
         .gesture(resizeGesture(edge))
         .editorCoreCursor(.resizeLeftRight)
+        .allowsHitTesting(blockWidth >= TL.minBlockWidthForHandles || origin != nil)
     }
 
     private func resizeGesture(_ edge: HorizontalEdge) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                beginDragIfNeeded(pausing: true)
-                guard let origin, pps > 0 else { return }
+                guard isDragging(value), let origin, pps > 0 else { return }
                 let delta = Double(value.translation.width) / pps
                 let total = origin.map.outputDuration
                 var z = currentZoom
@@ -1063,7 +1150,10 @@ private struct TimelineZoomBlock: View {
                 }
                 viewModel.updateZoom(z)
             }
-            .onEnded { _ in origin = nil }
+            .onEnded { _ in
+                origin = nil
+                didMove = false
+            }
     }
 }
 

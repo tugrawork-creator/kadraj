@@ -11,9 +11,13 @@ UI language: **Turkish**. Everything is original — no third-party branding or 
 - Target macOS 26 (the UI is built on the Liquid Glass APIs: `glassEffect`, `.glassProminent`, `MeshGradient`).
   Developed on macOS 26, Apple Silicon.
 - Single executable target `Sources/Kadraj`. Frameworks: SwiftUI, AppKit, AVFoundation, ScreenCaptureKit, CoreImage, Metal, Carbon.
-- `build.sh` wraps the binary into `build/Kadraj.app` (Info.plist with camera/mic usage strings), ad-hoc signed.
-  Ad-hoc signing means every rebuild is a "new app" to macOS privacy (TCC): Screen Recording permission has to be
-  granted again after each `build.sh`. Finish building before asking for the permission.
+- `build.sh` wraps the binary into `build/Kadraj.app` (Info.plist with camera/mic usage strings) and signs it with the
+  hardened runtime, so that other programs cannot load code into Kadraj and use its permissions. The only exceptions
+  are the camera and the microphone (`Resources/Kadraj.entitlements`).
+- Signing is ad-hoc unless `KADRAJ_SIGN_IDENTITY` names a Developer ID. Ad-hoc means every rebuild is a "new app" to
+  macOS privacy (TCC): Screen Recording permission has to be granted again after each `build.sh`. Finish building
+  before asking for the permission.
+- `scripts/release.sh <version>` builds, checks and zips a release into `dist/`.
 
 ## Shared models
 - `Models/Project.swift` — Project and all settings, `TimeMap` (output <-> source time).
@@ -35,12 +39,23 @@ UI language: **Turkish**. Everything is original — no third-party branding or 
 ## Files on disk per project
 `project.json`, `events.json`, `screen.mov` (HEVC video + optional system audio AAC), `camera.mov` (optional H.264 webcam video and/or AAC mic audio), `thumbnail.jpg`.
 
+Only while recording: `recording.json` (`RecordingMarker`, locked by the app that records) and the hidden names
+`.screen.mov` / `.camera.mov` (hard links, see `RecMediaWriter`).
+
+A project.json from an older or newer Kadraj always opens: missing or unknown values get their defaults
+(`Models/TolerantDecoding.swift`).
+
 ## Rendering pipeline
 `CompositionBuilder.build` -> AVMutableComposition (fixed track IDs: screen 1, camera 2, system audio 3, mic 4;
 each clip's source range inserted for all tracks, then `scaleTimeRange` for speed) + AVMutableVideoComposition with
 `customVideoCompositorClass = KadrajCompositor.self` and one `KadrajInstruction` spanning the whole duration.
 The compositor maps composition time -> source time (`renderer.context.timeMap`) and calls `FrameRenderer.render`.
-The same path is used for the editor preview (AVPlayer) and export (AVAssetExportSession / AVAssetImageGenerator).
+The same path is used for the editor preview (AVPlayer) and export (`ExporterMovieWriter`: AVAssetReader + AVAssetWriter;
+GIF: AVAssetImageGenerator).
+
+Colors: every frame is rendered in sRGB, and both the video composition and the movie files are labelled that way
+(BT.709 primaries and matrix, sRGB transfer function). The plain BT.709 label has another tone curve: players would
+show the picture washed out. `AVAssetExportSession` converts back to it, one more reason not to use it.
 
 Frame composition order: background (+ blur) -> screen shadow -> screen (aspect-fit in padded area, rounded corners)
 -> cursor + click ripples (drawn in screen space) -> **zoom** (scale whole scene around focus, viewport clamped inside canvas)
@@ -55,6 +70,21 @@ prepare ScreenRecorder + CameraRecorder (streams start, nothing written) -> coun
 status. Stop (pill, menu bar, or ⌥⌘R): shared stop time -> finish writers -> events -> `AutoZoom.generate` ->
 `Project(...)` -> thumbnail -> `ProjectStore.shared.save` -> `onProjectCreated` opens the editor window.
 Kadraj's own windows are excluded from the capture (SCContentFilter excludingApplications: self).
+
+Nothing that was recorded may get lost:
+- The movies are written in fragments, so they can be played up to the last few seconds even if Kadraj crashes.
+  `RecordingRecovery` finds such recordings (a screen.mov without project.json) and the library offers to rebuild them.
+- If a writer fails or the disk fills up, recording stops and `RecordingRebuilder` saves what is there.
+- Quitting waits until the recording is saved.
+
+Alerts while recording are opened from the run loop (`RecAlert`, `RecUIAppWiring.performOnRunLoop`): a modal alert in
+a task or main-queue block would stop the clock and the Stop button.
+`RecUIFocus` gives the focus back to the app that was in front before Kadraj.
+The camera preview of the "Yeni Kayıt" window runs only while that window can be seen and Kadraj is in front.
+
+## Update check (App/UpdateChecker.swift)
+Once a day, the tag of the latest GitHub release is compared with the app's own version; nothing else is sent or
+downloaded. A newer version shows up in the menu bar menu, which opens https://kadraj.space.
 
 ## Design system (App/LiquidGlass.swift)
 - One rule for every window: *content* (video canvas, thumbnails) sits on a dark `AmbientBackdrop`

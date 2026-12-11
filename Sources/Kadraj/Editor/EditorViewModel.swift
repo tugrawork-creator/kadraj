@@ -45,6 +45,12 @@ final class EditorViewModel {
     /// Non-fatal preview problem (a rebuild after an edit failed); the last good preview stays visible.
     private(set) var previewIssue: String?
 
+    /// Why the project could not be saved: for the user, who is told once (the view then sets this back to nil)
+    /// and not again at every further attempt that fails.
+    var saveIssue: String?
+    /// The recording was moved to the Trash: the window closes and nothing is saved any more.
+    private(set) var isDeleted = false
+
     /// Frame rate of the editor preview composition (also the frame-step size).
     nonisolated static let previewFPS = 30
     /// Edits with the same action name closer together than this collapse into one undo step (slider drags).
@@ -74,6 +80,7 @@ final class EditorViewModel {
 
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var hasUnsavedChanges = false
+    @ObservationIgnored private var lastSaveFailed = false
 
     @ObservationIgnored private var seekInFlight = false
     @ObservationIgnored private var pendingSeek: Double?
@@ -93,6 +100,15 @@ final class EditorViewModel {
         // Local files only: start immediately instead of waiting to "minimize stalling".
         player.automaticallyWaitsToMinimizeStalling = false
         observers.player = player
+        // Quitting does not wait for the delayed save.
+        observers.quitToken = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                _ = self?.saveNow()
+            }
+        }
+        store.editors.add(self)
     }
 
     deinit {
@@ -422,13 +438,28 @@ final class EditorViewModel {
         }
     }
 
-    /// Saves immediately (called on window close too).
-    func saveNow() {
+    /// Saves immediately (called on window close and on quitting too). After a failure the project stays unsaved,
+    /// so the next change and closing the window try again.
+    @discardableResult
+    func saveNow() -> Error? {
         saveTask?.cancel()
         saveTask = nil
-        guard hasUnsavedChanges else { return }
+        guard hasUnsavedChanges, !isDeleted else { return nil }
+        if let error = store.save(project, in: folder) {
+            if !lastSaveFailed { saveIssue = error.localizedDescription }
+            lastSaveFailed = true
+            return error
+        }
         hasUnsavedChanges = false
-        store.save(project)
+        lastSaveFailed = false
+        saveIssue = nil
+        return nil
+    }
+
+    func recordingWasDeleted() {
+        isDeleted = true
+        saveIssue = nil
+        pause()
     }
 
     // MARK: - Undo internals
@@ -779,12 +810,15 @@ private final class EditorPlayerObservers: @unchecked Sendable {
     weak var player: AVPlayer?
     var timeToken: Any?
     var endToken: NSObjectProtocol?
+    var quitToken: NSObjectProtocol?
 
     func invalidate() {
         if let token = timeToken { player?.removeTimeObserver(token) }
         timeToken = nil
         if let token = endToken { NotificationCenter.default.removeObserver(token) }
         endToken = nil
+        if let token = quitToken { NotificationCenter.default.removeObserver(token) }
+        quitToken = nil
     }
 }
 

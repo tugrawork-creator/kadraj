@@ -8,14 +8,14 @@ import os
 
 /// Renders the edited project to MP4 (H.264/HEVC) or GIF using CompositionBuilder at export resolution.
 ///
-/// - MP4: `CompositionBuilder.build` at the export canvas size + `AVAssetExportSession`
-///   (HEVC -> `AVAssetExportPresetHEVCHighestQuality`, H.264 -> `AVAssetExportPresetHighestQuality`),
-///   progress is polled every 0.1 s into `state`.
+/// - MP4: `CompositionBuilder.build` at the export canvas size + ExporterMovieWriter. Only on a Mac that cannot
+///   write the movie that way, `AVAssetExportSession` steps in (progress is then polled every 0.1 s into `state`).
 /// - GIF: 15 fps, long side at most 960 px, frames pulled one by one with `AVAssetImageGenerator`
 ///   (zero tolerance, same custom video composition), encoded by ImageIO in short passes and streamed
 ///   into one infinitely looping GIF file off the main thread (memory stays bounded for long GIFs).
 ///
-/// `cancel()` stops the running export, sets `.cancelled` and removes the partial file.
+/// Every export is written to a temporary folder; a file that already exists at the destination is replaced
+/// only once the new one is complete. `cancel()` stops the running export and sets `.cancelled`.
 /// OWNER: inspector-export agent.
 @MainActor
 @Observable
@@ -88,10 +88,9 @@ final class Exporter {
 
     // MARK: - Export
 
-    /// Uses project.export settings. Overwrites `url` if it exists.
+    /// Uses project.export settings. Replaces `url` if it exists (only after success).
     func export(project: Project, events: RecordingEvents, folder: URL, to url: URL) async {
-        // A cancelled export may still be unwinding (its partial file could live at the same URL):
-        // give it a moment to clean up before starting over.
+        // A cancelled export may still be unwinding: give it a moment to free the encoder before starting over.
         var waits = 0
         while runsInFlight > 0, activeRun == nil, waits < 100 {
             try? await Task.sleep(nanoseconds: 30_000_000)
@@ -104,8 +103,12 @@ final class Exporter {
         activeRun = run
         runsInFlight += 1
         state = .exporting(progress: 0)
+        // A long export must not be stopped by the Mac falling asleep (or by App Nap behind other windows).
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                             reason: "Video dışa aktarılıyor")
 
         let outcome = await perform(run: run, project: project, events: events, folder: folder)
+        ProcessInfo.processInfo.endActivity(activity)
         complete(run, with: outcome)
         runsInFlight -= 1
     }
@@ -118,34 +121,51 @@ final class Exporter {
         run.cancel()
         activeRun = nil
         state = .cancelled
-        Self.removeFileIfPresent(at: run.url)
     }
 
     // MARK: - Pipeline
 
     private func perform(run: ExporterRun, project: Project, events: RecordingEvents, folder: URL) async -> ExporterOutcome {
-        if let problem = Self.validate(project: project, folder: folder, destination: run.url) {
+        // Saving through a link replaces the file it leads to.
+        let destination = run.url.resolvingSymlinksInPath()
+        if let problem = Self.validate(project: project, folder: folder, destination: destination) {
             return .failed(problem)
-        }
-        let fm = FileManager.default
-        if fm.fileExists(atPath: run.url.path(percentEncoded: false)) {
-            do {
-                try fm.removeItem(at: run.url)
-            } catch {
-                return .failed("Mevcut dosyanın üzerine yazılamadı: \(error.localizedDescription)")
-            }
         }
         if run.isCancelled || Task.isCancelled { return .cancelled }
 
+        let temporaryFolder: URL
+        do {
+            temporaryFolder = try Self.makeTemporaryFolder(for: destination)
+        } catch {
+            return .failed("Geçici dosya oluşturulamadı: \(error.localizedDescription)")
+        }
+        defer { try? FileManager.default.removeItem(at: temporaryFolder) }
+        let file = temporaryFolder.appendingPathComponent(destination.lastPathComponent)
+
+        let outcome: ExporterOutcome
         switch project.export.format {
         case .gif:
-            return await exportGIF(run: run, project: project, events: events, folder: folder)
+            outcome = await exportGIF(run: run, project: project, events: events, folder: folder, to: file)
         case .mp4H264, .mp4HEVC:
-            return await exportMovie(run: run, project: project, events: events, folder: folder)
+            outcome = await exportMovie(run: run, project: project, events: events, folder: folder, to: file)
         }
+        guard case .finished = outcome else { return outcome }
+
+        // Nothing suspends from here on, so a cancel comes either before the file is replaced or too late.
+        if run.isCancelled || Task.isCancelled { return .cancelled }
+        if let problem = Self.problem(withDestination: destination, project: project, folder: folder) {
+            return .failed(problem)
+        }
+        do {
+            try Self.move(file, to: destination)
+        } catch {
+            return .failed("Dosya seçilen yere kaydedilemedi: \(error.localizedDescription)")
+        }
+        return .finished
     }
 
-    private func exportMovie(run: ExporterRun, project: Project, events: RecordingEvents, folder: URL) async -> ExporterOutcome {
+    private func exportMovie(run: ExporterRun, project: Project, events: RecordingEvents, folder: URL,
+                             to file: URL) async -> ExporterOutcome {
         let renderSize = Self.renderSize(for: project)
         let fps = Self.outputFPS(for: project)
 
@@ -158,9 +178,20 @@ final class Exporter {
         }
         if run.isCancelled || Task.isCancelled { return .cancelled }
 
-        let preset = project.export.format == .mp4HEVC
-            ? AVAssetExportPresetHEVCHighestQuality
-            : AVAssetExportPresetHighestQuality
+        let cancelFlag = run.cancelFlag
+        let codec: AVVideoCodecType = project.export.format == .mp4HEVC ? .hevc : .h264
+        if let writer = await ExporterMovieWriter(built: built, codec: codec, fps: fps, to: file,
+                                                  cancelFlag: cancelFlag) {
+            return await withTaskCancellationHandler {
+                await writer.write { fraction in
+                    Task { @MainActor in self.reportProgress(fraction, for: run) }
+                }
+            } onCancel: {
+                cancelFlag.cancel()
+            }
+        }
+
+        let preset = codec == .hevc ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality
         // HEVC can be unavailable on some configurations: fall back to H.264 instead of failing.
         guard let session = AVAssetExportSession(asset: built.composition, presetName: preset)
                 ?? AVAssetExportSession(asset: built.composition, presetName: AVAssetExportPresetHighestQuality) else {
@@ -171,7 +202,7 @@ final class Exporter {
         guard let fileType = [AVFileType.mp4, .m4v, .mov].first(where: { supportedTypes.contains($0) }) else {
             return .failed("Bu Mac'te MP4 dosyası oluşturulamıyor.")
         }
-        session.outputURL = run.url
+        session.outputURL = file
         session.outputFileType = fileType
         session.videoComposition = built.videoComposition
         session.audioMix = built.audioMix
@@ -219,7 +250,8 @@ final class Exporter {
         }
     }
 
-    private func exportGIF(run: ExporterRun, project: Project, events: RecordingEvents, folder: URL) async -> ExporterOutcome {
+    private func exportGIF(run: ExporterRun, project: Project, events: RecordingEvents, folder: URL,
+                           to file: URL) async -> ExporterOutcome {
         let renderSize = Self.renderSize(for: project)
         let fps = Self.gifFPS
 
@@ -247,14 +279,15 @@ final class Exporter {
             run.generator = nil
             return .cancelled
         }
-        let frameCount = max(1, Int((duration * Double(fps) - 1e-6).rounded(.up)))
+        // Limited before the conversion: a damaged project can hold any duration.
+        let frameCount = Int(min(max((duration * Double(fps) - 1e-6).rounded(.up), 1), 1e9))
 
         let progress: @Sendable (Double) -> Void = { fraction in
             Task { @MainActor in self.reportProgress(fraction, for: run) }
         }
         // Frame generation, GIF quantization and finalizing run off the main actor.
         let outcome = await ExporterGIFWriter.write(generator: ExporterUnchecked(value: generator),
-                                                    to: run.url,
+                                                    to: file,
                                                     frameCount: frameCount,
                                                     fps: fps,
                                                     cancelFlag: run.cancelFlag,
@@ -282,10 +315,6 @@ final class Exporter {
         if case .cancelled = outcome { wasCancelled = true } else { wasCancelled = run.isCancelled }
 
         if wasCancelled {
-            // Never delete a file that a newer export is writing to.
-            if activeRun == nil || activeRun === run || activeRun?.url != run.url {
-                Self.removeFileIfPresent(at: run.url)
-            }
             if activeRun === run {
                 activeRun = nil
                 state = .cancelled
@@ -299,7 +328,6 @@ final class Exporter {
         case .finished:
             state = .finished(run.url)
         case .failed(let message):
-            Self.removeFileIfPresent(at: run.url)
             state = .failed(message)
         case .cancelled:
             state = .cancelled
@@ -313,15 +341,33 @@ final class Exporter {
         if project.outputDuration <= 0.01 {
             return "Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."
         }
+        if !CompositionBuilder.hasValidFileNames(project) {
+            return CompositionBuilder.invalidFileNameMessage
+        }
         let screenURL = folder.appendingPathComponent(project.screen.file)
         if !fm.fileExists(atPath: screenURL.path(percentEncoded: false)) {
             return "Ekran kaydı dosyası (\(project.screen.file)) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir."
         }
-        if destination.standardizedFileURL == screenURL.standardizedFileURL {
-            return "Dışa aktarılan dosya, projenin kendi kayıt dosyasının yerine yazılamaz. Lütfen başka bir ad seçin."
+        return problem(withDestination: destination, project: project, folder: folder)
+    }
+
+    /// What speaks against putting the exported file at `destination` (nil = nothing).
+    nonisolated private static func problem(withDestination destination: URL, project: Project, folder: URL) -> String? {
+        let fm = FileManager.default
+        let projectFiles = [Project.fileName, Project.eventsFileName, project.screen.file, project.camera?.file]
+        if projectFiles.contains(where: { $0 != nil && isSameFile(destination, folder.appendingPathComponent($0 ?? "")) }) {
+            return "Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç."
+        }
+        var isDirectory: ObjCBool = false
+        if fm.fileExists(atPath: destination.path(percentEncoded: false), isDirectory: &isDirectory) {
+            if isDirectory.boolValue {
+                return "Bu adda bir klasör var. Başka bir ad seç."
+            }
+            if !fm.isWritableFile(atPath: destination.path(percentEncoded: false)) {
+                return "Aynı adlı dosya kilitli, üzerine yazılamıyor. Başka bir ad seç."
+            }
         }
         let directory = destination.deletingLastPathComponent()
-        var isDirectory: ObjCBool = false
         guard fm.fileExists(atPath: directory.path(percentEncoded: false), isDirectory: &isDirectory),
               isDirectory.boolValue else {
             return "Hedef klasör bulunamadı."
@@ -332,24 +378,53 @@ final class Exporter {
         return nil
     }
 
-    nonisolated private static func removeFileIfPresent(at url: URL) {
+    /// True if both paths lead to the same file, however they are spelled (upper / lower case, links).
+    nonisolated private static func isSameFile(_ a: URL, _ b: URL) -> Bool {
+        let a = a.resolvingSymlinksInPath(), b = b.resolvingSymlinksInPath()
+        if a.path(percentEncoded: false).caseInsensitiveCompare(b.path(percentEncoded: false)) == .orderedSame {
+            return true
+        }
+        let key = URLResourceKey.fileResourceIdentifierKey
+        guard let idA = (try? a.resourceValues(forKeys: [key]))?.fileResourceIdentifier,
+              let idB = (try? b.resourceValues(forKeys: [key]))?.fileResourceIdentifier else { return false }
+        return idA.isEqual(idB)
+    }
+
+    /// A new folder for the unfinished file, on the volume of `destination` so that moving it there is instant.
+    nonisolated private static func makeTemporaryFolder(for destination: URL) throws -> URL {
         let fm = FileManager.default
-        if fm.fileExists(atPath: url.path(percentEncoded: false)) {
-            try? fm.removeItem(at: url)
+        if let folder = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                    appropriateFor: destination, create: true) {
+            return folder
+        }
+        // Shared and external drives can refuse their common temporary folder: use one beside the destination.
+        let folder = destination.deletingLastPathComponent()
+            .appendingPathComponent("Kadraj geçici \(UUID().uuidString.prefix(8))", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        return folder
+    }
+
+    /// Puts the finished file in its place. If that fails, an existing file at `destination` stays as it was.
+    nonisolated private static func move(_ file: URL, to destination: URL) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: destination.path(percentEncoded: false)) {
+            _ = try fm.replaceItemAt(destination, withItemAt: file, options: .usingNewMetadataOnly)
+        } else {
+            try fm.moveItem(at: file, to: destination)
         }
     }
 }
 
 // MARK: - Private types
 
-private enum ExporterOutcome: Sendable {
+enum ExporterOutcome: Sendable {
     case finished
     case cancelled
     case failed(String)
 }
 
 /// Thread-safe cancellation flag (read by the background GIF loop, set from the main actor).
-private final class ExporterCancelFlag: Sendable {
+final class ExporterCancelFlag: Sendable {
     private let flag = OSAllocatedUnfairLock(initialState: false)
 
     var isCancelled: Bool { flag.withLock { $0 } }

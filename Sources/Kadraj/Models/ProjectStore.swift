@@ -10,7 +10,14 @@ final class ProjectStore {
 
     /// Newest first.
     private(set) var projects: [Project] = []
+    /// Folders of recordings whose project.json is there but cannot be read.
+    private(set) var unreadable: [URL] = []
     let rootURL: URL
+
+    /// Where each project was found: its folder may have been given another name in Finder.
+    private var folders: [UUID: URL] = [:]
+    /// The open editors: they have to hear when their recording is renamed or deleted.
+    let editors = NSHashTable<EditorViewModel>.weakObjects()
 
     init(rootURL: URL? = nil) {
         if let rootURL {
@@ -27,7 +34,7 @@ final class ProjectStore {
     nonisolated static func folderName(for id: UUID) -> String { "\(id.uuidString).kadraj" }
 
     func folder(for id: UUID) -> URL {
-        rootURL.appendingPathComponent(Self.folderName(for: id), isDirectory: true)
+        folders[id] ?? rootURL.appendingPathComponent(Self.folderName(for: id), isDirectory: true)
     }
 
     func folder(for project: Project) -> URL { folder(for: project.id) }
@@ -45,34 +52,59 @@ final class ProjectStore {
 
     func reload() {
         let fm = FileManager.default
-        let items = (try? fm.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: nil)) ?? []
+        let names = (try? fm.contentsOfDirectory(atPath: rootURL.path)) ?? []
         var list: [Project] = []
-        let decoder = JSONDecoder()
-        for dir in items where dir.pathExtension == "kadraj" {
+        var folders: [UUID: URL] = [:]
+        var unreadable: [URL] = []
+        for name in names.sorted() {
+            let dir = rootURL.appendingPathComponent(name, isDirectory: true)
             let file = dir.appendingPathComponent(Project.fileName)
-            if let data = try? Data(contentsOf: file),
-               let p = try? decoder.decode(Project.self, from: data) {
-                list.append(p)
+            guard dir.pathExtension == "kadraj", fm.fileExists(atPath: file.path) else { continue }
+            guard let project = Self.read(file) else {
+                unreadable.append(dir)
+                continue
             }
+            if folders[project.id] != nil {
+                // The same id twice: a copy made in Finder. The folder with the name given by Kadraj is the real one.
+                guard name == Self.folderName(for: project.id) else { continue }
+                list.removeAll { $0.id == project.id }
+            }
+            list.append(project)
+            folders[project.id] = dir
         }
+        self.folders = folders
+        self.unreadable = unreadable
         projects = list.sorted { $0.createdAt > $1.createdAt }
     }
 
     func project(id: UUID) -> Project? {
         if let p = projects.first(where: { $0.id == id }) { return p }
-        let file = folder(for: id).appendingPathComponent(Project.fileName)
+        return Self.read(folder(for: id).appendingPathComponent(Project.fileName))
+    }
+
+    private static func read(_ file: URL) -> Project? {
         guard let data = try? Data(contentsOf: file) else { return nil }
         return try? JSONDecoder().decode(Project.self, from: data)
     }
 
     /// Writes project.json and updates the in-memory list.
-    func save(_ project: Project) {
-        let dir = folder(for: project)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? enc.encode(project) {
-            try? data.write(to: dir.appendingPathComponent(Project.fileName), options: .atomic)
+    /// Returns the error when the file could not be written (the caller decides how to tell the user).
+    @discardableResult
+    func save(_ project: Project) -> Error? {
+        save(project, in: folder(for: project))
+    }
+
+    /// For editors, which stay with the folder they have opened: if that is deleted, a copy must not be overwritten.
+    func save(_ project: Project, in dir: URL) -> Error? {
+        // Creating the folder again would bring a deleted recording back, without its video.
+        guard FileManager.default.fileExists(atPath: dir.path) else { return ProjectFolderMissing() }
+        var failure: Error?
+        do {
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try enc.encode(project).write(to: dir.appendingPathComponent(Project.fileName), options: .atomic)
+        } catch {
+            failure = error
         }
         if let i = projects.firstIndex(where: { $0.id == project.id }) {
             projects[i] = project
@@ -80,19 +112,45 @@ final class ProjectStore {
             projects.insert(project, at: 0)
             projects.sort { $0.createdAt > $1.createdAt }
         }
+        return failure
     }
 
     func events(for project: Project) -> RecordingEvents {
         RecordingEvents.load(from: fileURL(Project.eventsFileName, in: project))
     }
 
-    /// Moves the project folder to the Trash.
-    func delete(_ project: Project) {
-        try? FileManager.default.trashItem(at: folder(for: project), resultingItemURL: nil)
+    /// Renames the recording in an open editor too: its next save would otherwise bring the old name back.
+    func rename(_ project: Project, to name: String) -> Error? {
+        var renamed = project
+        renamed.name = name
+        if let error = save(renamed) {
+            reload()   // the list keeps showing the old name
+            return error
+        }
+        for editor in editors.allObjects where editor.project.id == project.id { editor.rename(name) }
+        return nil
+    }
+
+    /// Moves the project folder to the Trash and closes the editor that has the recording open.
+    func delete(_ project: Project) -> Error? {
+        let dir = folder(for: project)
+        do {
+            try FileManager.default.trashItem(at: dir, resultingItemURL: nil)
+        } catch {
+            // Already removed in Finder is fine too.
+            if FileManager.default.fileExists(atPath: dir.path) { return error }
+        }
         projects.removeAll { $0.id == project.id }
+        folders[project.id] = nil
+        for editor in editors.allObjects where editor.project.id == project.id { editor.recordingWasDeleted() }
+        return nil
     }
 
     func revealInFinder(_ project: Project) {
         NSWorkspace.shared.activateFileViewerSelecting([folder(for: project)])
     }
+}
+
+private struct ProjectFolderMissing: LocalizedError {
+    var errorDescription: String? { "Kaydın klasörü bulunamadı. Silinmiş ya da taşınmış olabilir." }
 }

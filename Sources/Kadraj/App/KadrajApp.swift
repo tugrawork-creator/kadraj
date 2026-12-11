@@ -33,6 +33,8 @@ struct KadrajApp: App {
         .windowBackgroundDragBehavior(.enabled)
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+        // The panel shows the camera, which must only come on after a click: macOS must not reopen it by itself.
+        .restorationBehavior(.disabled)
 
         WindowGroup("Editör", id: "editor", for: UUID.self) { $projectID in
             if let projectID {
@@ -63,6 +65,10 @@ private struct KadrajCommands: Commands {
         // to get hold of the window-opening action for app-level events (hotkey, finished recording).
         let _ = RecUIAppWiring.capture(openWindow)
 
+        CommandGroup(after: .appInfo) {
+            KadrajUpdateMenuItems()
+        }
+
         CommandGroup(replacing: .newItem) {
             Button("Yeni Kayıt…") {
                 RecUIAppWiring.open("recorder")
@@ -78,6 +84,19 @@ private struct KadrajCommands: Commands {
         CommandGroup(replacing: .undoRedo) {
             KadrajUndoMenuItems()
         }
+    }
+}
+
+/// Below "Kadraj Hakkında". A view, so that the items follow the checker's state.
+private struct KadrajUpdateMenuItems: View {
+    @Bindable private var updates = UpdateChecker.shared
+
+    var body: some View {
+        Button("Güncellemeleri Denetle…") {
+            updates.checkNow()
+        }
+        .disabled(updates.isChecking || RecordingCoordinator.shared.isBusy)
+        Toggle("Güncellemeleri Otomatik Denetle", isOn: $updates.isAutomatic)
     }
 }
 
@@ -110,8 +129,8 @@ private struct KadrajMenuBarContent: View {
                 Button("Kaydı Durdur") {
                     Task { await coordinator.stop() }
                 }
-                Button("Kaydı İptal Et ve Sil") {
-                    Task { await coordinator.cancel() }
+                Button("Kaydı İptal Et ve Sil…") {
+                    RecUIAppWiring.askToDiscardRecording()
                 }
             case .preparing, .countdown:
                 Button("Kaydı İptal Et") {
@@ -137,11 +156,16 @@ private struct KadrajMenuBarContent: View {
                 RecUIAppWiring.capture(openWindow)
                 RecUIAppWiring.open("library")
             }
+            if let version = UpdateChecker.shared.availableVersion, !coordinator.isBusy {
+                Button("Yeni Sürümü İndir (\(version))…") {
+                    UpdateChecker.shared.openDownloadPage()
+                }
+            }
 
             Divider()
 
             Button("Kadraj'dan Çık") {
-                NSApp.terminate(nil)
+                KadrajAppDelegate.quit()
             }
             .keyboardShortcut("q", modifiers: .command)
         }
@@ -150,6 +174,7 @@ private struct KadrajMenuBarContent: View {
 
 // MARK: - App delegate
 
+@MainActor
 final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -157,6 +182,9 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
         KadrajTextEditingMonitor.shared.start()
         NSWindow.allowsAutomaticWindowTabbing = false
         RecUIAppWiring.install()
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {     // not with the development aids below
+            UpdateChecker.shared.start()
+        }
         // Development aids, for checking windows that otherwise need a click to appear.
         if CommandLine.arguments.contains("--demo-overlays") {
             RecordingOverlays.shared.runDemo()
@@ -190,29 +218,52 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard RecordingCoordinator.shared.isBusy else { return .terminateNow }
+        Self.isEndingRecording = true
+        let timeLimit = Task { @MainActor in
+            // A recording that cannot be ended must not keep Kadraj from quitting. What has been written of it so
+            // far stays on the disk and is offered for recovery at the next start.
+            try await Task.sleep(for: .seconds(60))
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        Task { @MainActor in
+            let mayQuit = await Self.endRecording()
+            timeLimit.cancel()
+            Self.isEndingRecording = false
+            NSApp.reply(toApplicationShouldTerminate: mayQuit)
+        }
+        return .terminateLater
+    }
+
+    /// macOS waits for our answer to `applicationShouldTerminate`.
+    private static var isEndingRecording = false
+
+    /// For our own menu items: another NSApp.terminate(_:) while macOS waits for the answer to the first one would
+    /// quit at once, in the middle of saving.
+    static func quit() {
+        guard !isEndingRecording else { return }
+        NSApp.terminate(nil)
+    }
+
+    /// Never lose a recording: it is finished and saved before Kadraj quits. False if that did not work; then Kadraj
+    /// stays, or nobody would get to read why.
+    private static func endRecording() async -> Bool {
         let coordinator = RecordingCoordinator.shared
         switch coordinator.phase {
-        case .recording, .finishing:
-            // Never lose a recording: finish and save it first, then quit.
-            Task { @MainActor in
-                if coordinator.phase == .recording {
-                    await coordinator.stop()
-                }
-                while coordinator.phase == .finishing {
-                    try? await Task.sleep(nanoseconds: 100_000_000)
-                }
-                NSApp.reply(toApplicationShouldTerminate: true)
+        case .recording:
+            if await coordinator.stop() != nil { return true }
+        case .finishing:
+            while coordinator.phase == .finishing {
+                try? await Task.sleep(nanoseconds: 100_000_000)
             }
-            return .terminateLater
         case .preparing, .countdown:
-            Task { @MainActor in
-                await coordinator.cancel()
-                NSApp.reply(toApplicationShouldTerminate: true)
-            }
-            return .terminateLater
+            await coordinator.cancel()          // nothing has been recorded yet
+            return true
         case .idle, .failed:
-            return .terminateNow
+            return true
         }
+        if case .failed = coordinator.phase { return false }
+        return true
     }
 }
 
@@ -273,7 +324,52 @@ enum RecUIAppWiring {
             }
         }
 
+        RecUIFocus.shared.start()
         RecUIPhaseObserver.shared.start()
+    }
+
+    /// "Kaydı İptal Et ve Sil…": asks first. The recording goes on while the question is open.
+    static func askToDiscardRecording() {
+        let session = RecUIPhaseObserver.shared.session
+        performOnRunLoop {
+            guard RecordingCoordinator.shared.phase == .recording else { return }
+            let wasInFront = NSApp.isActive
+            let alert = NSAlert()
+            alert.messageText = "Kayıt silinsin mi?"
+            alert.informativeText = "Kayıt durdurulur ve Çöp Sepeti'ne taşınır; oradan geri alabilirsin. "
+                + "Sen yanıtlayana kadar kayıt sürer."
+            let discard = alert.addButton(withTitle: "Çöp Sepeti'ne Taşı")
+            discard.hasDestructiveAction = true
+            discard.keyEquivalent = ""                  // not with the Return key
+            alert.addButton(withTitle: "Vazgeç").keyEquivalent = "\u{1b}"
+            NSApp.activate(ignoringOtherApps: true)
+            let response = alert.runModal()
+
+            // Meanwhile this recording may have ended, and even another one begun.
+            guard RecordingCoordinator.shared.phase == .recording,
+                  RecUIPhaseObserver.shared.session == session else {
+                if response == .alertFirstButtonReturn {
+                    let note = NSAlert()
+                    note.messageText = "Bu kayıt zaten bitti"
+                    note.informativeText = "Kütüphanede duruyorsa oradan silebilirsin."
+                    note.runModal()
+                }
+                return
+            }
+            if response == .alertFirstButtonReturn {
+                Task { await RecordingCoordinator.shared.cancel() }
+            } else if !wasInFront {
+                RecUIFocus.shared.giveBack()
+            }
+        }
+    }
+
+    /// For modal alerts. Opened in a task or a main-queue block, an alert stops all other main-actor work until it is
+    /// closed (also the recording's clock and Stop button); opened from the run loop, it doesn't.
+    static func performOnRunLoop(_ action: @escaping @MainActor @Sendable () -> Void) {
+        RunLoop.main.perform {
+            MainActor.assumeIsolated(action)
+        }
     }
 
     /// Quits and starts Kadraj again (needed after granting the Screen Recording permission).
@@ -320,6 +416,11 @@ final class RecUIWindowStash {
 
     /// `closingRecorder`: the recording succeeded, so the setup panel is closed instead of shown again.
     func restore(closingRecorder: Bool) {
+        if closingRecorder, NSApp.isHidden {
+            // The editor is about to do this anyway; the setup panel would come back with it.
+            NSApp.unhideWithoutActivation()
+            hidden += NSApp.windows.filter { Self.isRecorder($0) && Self.isAppWindow($0) && $0.isVisible }
+        }
         let windows = hidden
         hidden = []
         for window in windows {
@@ -332,13 +433,60 @@ final class RecUIWindowStash {
     }
 }
 
+/// Gives the focus back to the app that was in front before Kadraj, so that a full-screen recording does not begin
+/// with Kadraj's menu bar.
+@MainActor
+final class RecUIFocus {
+    static let shared = RecUIFocus()
+
+    private var previousApp: NSRunningApplication?
+
+    func start() {
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                          object: nil, queue: .main) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                if let app, app != .current { self?.previousApp = app }
+            }
+        }
+    }
+
+    func giveBack() {
+        guard NSApp.isActive, let app = appToActivate else { return }
+        NSApp.yieldActivation(to: app)
+        app.activate(from: .current)
+    }
+
+    /// The app that was in front before Kadraj, if it has a window on the screen: activating one that is hidden or on
+    /// another Space would bring something into the picture that the user has put away. Otherwise the app whose
+    /// window is in front now, and the Finder if there is none.
+    private var appToActivate: NSRunningApplication? {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        let visibleApps = windows.compactMap { window -> NSRunningApplication? in
+            guard window[kCGWindowLayer as String] as? Int == 0,        // an ordinary window
+                  let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let app = NSRunningApplication(processIdentifier: pid),
+                  app != .current, app.activationPolicy == .regular else { return nil }
+            return app
+        }
+        return visibleApps.first { $0 == previousApp } ?? visibleApps.first
+            ?? NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+    }
+}
+
 /// Follows RecordingCoordinator.phase outside of any view, so it also works while all windows are hidden.
 @MainActor
 final class RecUIPhaseObserver {
     static let shared = RecUIPhaseObserver()
 
+    /// Counts the recordings, to tell one from the next.
+    private(set) var session = 0
+
     private var isStarted = false
     private var lastPhase: RecordingCoordinator.Phase = .idle
+    /// Kadraj was the app in front when the recording began.
+    private var wasInFront = false
 
     func start() {
         guard !isStarted else { return }
@@ -376,28 +524,39 @@ final class RecUIPhaseObserver {
         let isActive = Self.isActive(phase)
         if !wasActive, isActive {
             // A recording session begins: clear the screen and release the setup panel's camera preview.
+            session += 1
+            wasInFront = NSApp.isActive
             RecUIWindowStash.shared.hideAll()
             Task { await RecUICameraPreview.shared.suspend() }
         }
-        if wasActive, !isActive {
+        if phase == .recording {
+            // Not earlier: Esc during the countdown needs Kadraj in front.
+            RecUIFocus.shared.giveBack()
+        }
+        if !isActive {
             // Cancelled or failed (after a successful recording the windows were already restored
             // by onProjectCreated, which makes this a no-op).
-            RecUIWindowStash.shared.restore(closingRecorder: false)
+            if RecUIWindowStash.shared.hasHiddenWindows {
+                RecUIWindowStash.shared.restore(closingRecorder: false)
+                if wasInFront {
+                    // The focus has gone to another app since, and the windows would come back behind it.
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
             RecUICameraPreview.shared.resume()
         }
         if case .failed(let message) = phase {
-            // In its own task: the alert is modal, and phase tracking must be re-armed before it shows.
-            let whileSaving = previous == .finishing
-            Task { @MainActor [weak self] in
-                self?.showFailure(message, whileSaving: whileSaving)
+            let hasBegun = previous == .recording || previous == .finishing
+            RecUIAppWiring.performOnRunLoop { [weak self] in
+                self?.showFailure(message, hasBegun: hasBegun)
             }
         }
     }
 
-    private func showFailure(_ message: String, whileSaving: Bool) {
+    private func showFailure(_ message: String, hasBegun: Bool) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = whileSaving ? "Kayıt kaydedilemedi" : "Kayıt başlatılamadı"
+        alert.messageText = hasBegun ? "Kayıt kaydedilemedi" : "Kayıt başlatılamadı"
         alert.informativeText = message
         alert.addButton(withTitle: "Tamam")
         let needsPermission = !CGPreflightScreenCaptureAccess()
@@ -410,8 +569,10 @@ final class RecUIPhaseObserver {
             CaptureSources.openScreenRecordingSettings()
         }
         // Clear the error so the next attempt starts clean (unless a new attempt already began meanwhile).
-        if case .failed = RecordingCoordinator.shared.phase {
-            Task { await RecordingCoordinator.shared.cancel() }
+        Task {
+            if case .failed = RecordingCoordinator.shared.phase {
+                await RecordingCoordinator.shared.cancel()
+            }
         }
     }
 }

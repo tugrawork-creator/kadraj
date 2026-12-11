@@ -18,6 +18,14 @@ struct ClickEvent: Codable, Hashable {
     var button: Int = 0
 }
 
+extension ClickEvent {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(t: try c.decode(Double.self, forKey: .t), x: try c.decode(Double.self, forKey: .x),
+                  y: try c.decode(Double.self, forKey: .y), button: c.value(.button, or: 0))
+    }
+}
+
 /// Everything recorded besides the media files. Saved as events.json.
 struct RecordingEvents: Codable, Hashable {
     /// Size of the captured area in points (for aspect/scale reference).
@@ -39,5 +47,14 @@ struct RecordingEvents: Codable, Hashable {
     func save(to url: URL) throws {
         let data = try JSONEncoder().encode(self)
         try data.write(to: url, options: .atomic)
+    }
+}
+
+extension RecordingEvents {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // 0 = unknown: the renderer then goes by the size of the video.
+        self.init(captureWidth: c.value(.captureWidth, or: 0), captureHeight: c.value(.captureHeight, or: 0),
+                  cursor: c.elements(.cursor), clicks: c.elements(.clicks))
     }
 }

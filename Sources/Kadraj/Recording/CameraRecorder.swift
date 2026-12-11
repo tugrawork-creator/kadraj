@@ -1,5 +1,8 @@
 import Foundation
+import Accelerate
 import CoreMedia
+import QuartzCore
+import os
 @preconcurrency import AVFoundation
 
 /// Records webcam video and/or microphone audio into camera.mov (H.264 + AAC) using AVCaptureSession.
@@ -9,6 +12,12 @@ final class CameraRecorder: NSObject {
     /// The running capture session (for live preview bubbles). nil until prepare().
     /// Only changed on the main actor, where the UI reads it.
     private(set) var session: AVCaptureSession?
+
+    /// Called once on the main queue when camera.mov can't be written any more (full disk, encoder error).
+    var onWriteFailed: ((Error) -> Void)?
+    /// Called on the main queue when a chosen device stops delivering while recording (unplugged, session error,
+    /// interruption ...) and when it comes back.
+    var onDeliveryChange: ((_ media: AVMediaType, _ isDelivering: Bool) -> Void)?
 
     /// Sample delivery queue for both data outputs; all mutable state below lives on it.
     private let queue = DispatchQueue(label: "Kadraj.CameraRecorder.samples", qos: .userInteractive)
@@ -23,7 +32,29 @@ final class CameraRecorder: NSObject {
     private var isCancelled = false
     private var isFinishing = false
     private var firstFrameSize: CGSize?
+    /// What is known about each chosen device.
+    private var deliveries: [AVMediaType: Delivery] = [:]
+    /// Looks every second whether the chosen devices still deliver; runs on `queue`.
+    private var watchdog: DispatchSourceTimer?
+    /// Loudest microphone sample (0...1): since the control bar last asked, and since recording began.
+    private let peaks = OSAllocatedUnfairLock(initialState: (recent: Float(0), overall: Float(0)))
+    /// Notification tokens; set once while preparing.
+    private var observers: [NSObjectProtocol] = []
     private var firstFrameWaiter: CheckedContinuation<Void, Never>?
+
+    private struct Delivery {
+        let deviceID: String
+        /// Host seconds of the newest sample.
+        var latest: Double
+        var isLost = false
+        /// Unplugged: whatever still arrives is a leftover.
+        var isGone = false
+    }
+
+    /// A device that delivers nothing for this long counts as lost.
+    private static let lostAfter: Double = 3
+    /// Longest wait for AVFoundation to stop the session, seconds.
+    private static let stopTimeLimit: Double = 5
 
     private struct Setup {
         let session: AVCaptureSession
@@ -37,6 +68,11 @@ final class CameraRecorder: NSObject {
     init(outputURL: URL) {
         self.outputURL = outputURL
         super.init()
+    }
+
+    deinit {
+        watchdog?.cancel()
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     /// Configures and starts the capture session. Either id may be nil (but not both).
@@ -63,12 +99,16 @@ final class CameraRecorder: NSObject {
             guard !self.isCancelled else { return false }
             self.captureSession = setup.session
             self.sourceClock = RecClock.isHostClock(clock) ? nil : clock
+            let now = CACurrentMediaTime()
+            self.deliveries[.video] = cameraID.map { Delivery(deviceID: $0, latest: now) }
+            self.deliveries[.audio] = microphoneID.map { Delivery(deviceID: $0, latest: now) }
             return true
         }
         guard attached else {
             await stopRunning(setup.session)
             throw RecError.cancelled
         }
+        watchDevices(of: setup.session)
 
         // 2. The first frame tells the real output size (presets may scale the device format).
         var frameSize: CGSize?
@@ -107,6 +147,9 @@ final class CameraRecorder: NSObject {
                 writer.cancel()
                 return false
             }
+            writer.onFailure = { [weak self] error in
+                DispatchQueue.main.async { self?.onWriteFailed?(error) }
+            }
             self.mediaWriter = writer
             return true
         }
@@ -125,9 +168,34 @@ final class CameraRecorder: NSObject {
     func begin(at hostTime: CMTime) {
         queue.async {
             guard !self.isCancelled, !self.isFinishing else { return }
+            self.peaks.withLock { $0.overall = 0 }
             self.mediaWriter?.begin(at: hostTime)
+            self.startWatchdog()
         }
     }
+
+    /// Attaching a preview makes the session rebuild itself, and for 0.2-0.3 s it delivers nothing. Call this right
+    /// after showing one: returns when every chosen device delivers again, at the latest after half a second.
+    func waitUntilDelivering() async {
+        let start = CACurrentMediaTime()
+        while CACurrentMediaTime() - start < 0.5 {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            let oldest = await onQueue { self.deliveries.values.map(\.latest).min() }
+            // Samples from the first moments may still be from before the rebuild.
+            guard let oldest, oldest < start + 0.25 else { return }
+        }
+    }
+
+    /// Loudest microphone sample (0...1) since the last call.
+    func takeMicrophonePeak() -> Float {
+        peaks.withLock { peaks in
+            defer { peaks.recent = 0 }
+            return peaks.recent
+        }
+    }
+
+    /// Nothing anybody could hear has come from the microphone since recording began (muted, lid closed ...).
+    var wasMicrophoneSilent: Bool { peaks.withLock { $0.overall < 0.0001 } }
 
     /// Stops the session and finalizes the file.
     func finish() async throws -> (hasVideo: Bool, hasAudio: Bool, pixelSize: CGSize) {
@@ -139,6 +207,7 @@ final class CameraRecorder: NSObject {
         let parts = await onQueue { () -> (session: AVCaptureSession?, writer: RecMediaWriter?) in
             guard !self.isCancelled, !self.isFinishing else { return (nil, nil) }
             self.isFinishing = true
+            self.stopWatchdog()
             self.mediaWriter?.markStop(at: stopTime)
             let session = self.captureSession
             self.captureSession = nil
@@ -163,6 +232,7 @@ final class CameraRecorder: NSObject {
     func cancel() async {
         let parts = await onQueue { () -> (session: AVCaptureSession?, finishing: Bool) in
             self.isCancelled = true
+            self.stopWatchdog()
             self.resumeFirstFrameWaiter()
             let finishing = self.isFinishing
             if !finishing {
@@ -292,11 +362,101 @@ final class CameraRecorder: NSObject {
     }
 
     private func stopRunning(_ session: AVCaptureSession) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            sessionQueue.async {
-                if session.isRunning { session.stopRunning() }
-                continuation.resume()
+        // Saving the file must not depend on a device that hangs.
+        let done: Void? = await RecWait.limited(to: Self.stopTimeLimit) {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                self.sessionQueue.async {
+                    if session.isRunning { session.stopRunning() }
+                    continuation.resume()
+                }
             }
+        }
+        if done == nil { RecLog.backend.error("stopRunning did not return") }
+    }
+
+    // MARK: - Lost devices
+
+    private func watchDevices(of session: AVCaptureSession) {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: nil,
+                                            queue: nil) { [weak self] notification in
+            guard let id = (notification.object as? AVCaptureDevice)?.uniqueID else { return }
+            self?.queue.async { self?.deviceWasUnplugged(id) }
+        })
+        for name in [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
+            observers.append(center.addObserver(forName: name, object: session, queue: nil) { [weak self] notification in
+                let error = notification.userInfo?[AVCaptureSessionErrorKey] as? Error
+                RecLog.backend.error("Camera session: \(error?.localizedDescription ?? name.rawValue, privacy: .public)")
+                // Which device that hits shows by itself: the one whose samples stop coming. Just look sooner.
+                self?.queue.async { self?.expectTrouble() }
+            })
+        }
+    }
+
+    /// Must run on `queue`, like everything below.
+    private func deviceWasUnplugged(_ deviceID: String) {
+        for (media, delivery) in deliveries where delivery.deviceID == deviceID {
+            deliveries[media]?.isGone = true
+        }
+        if watchdog != nil { lookForLostDevices() }
+    }
+
+    private func expectTrouble() {
+        let latest = CACurrentMediaTime() - Self.lostAfter + 1
+        for (media, delivery) in deliveries where delivery.latest > latest {
+            deliveries[media]?.latest = latest
+        }
+    }
+
+    private func startWatchdog() {
+        guard watchdog == nil, !deliveries.isEmpty else { return }
+        let now = CACurrentMediaTime()
+        for media in deliveries.keys { deliveries[media]?.latest = now }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(100))
+        timer.setEventHandler { [weak self] in self?.lookForLostDevices() }
+        watchdog = timer
+        timer.resume()
+    }
+
+    private func stopWatchdog() {
+        watchdog?.cancel()
+        watchdog = nil
+    }
+
+    private func lookForLostDevices() {
+        let now = CACurrentMediaTime()
+        for (media, delivery) in deliveries where delivery.isGone || now - delivery.latest > Self.lostAfter {
+            if media == .video, delivery.isGone { mediaWriter?.endVideo() }
+            guard !delivery.isLost else { continue }
+            deliveries[media]?.isLost = true
+            RecLog.backend.error("No more samples: \(media.rawValue, privacy: .public)")
+            DispatchQueue.main.async { self.onDeliveryChange?(media, false) }
+        }
+    }
+
+    /// A sample arrived.
+    private func noteDelivery(_ media: AVMediaType) {
+        guard let delivery = deliveries[media] else { return }
+        deliveries[media]?.latest = CACurrentMediaTime()
+        if delivery.isLost, !delivery.isGone {
+            deliveries[media]?.isLost = false
+            DispatchQueue.main.async { self.onDeliveryChange?(media, true) }
+        }
+    }
+
+    /// Loudest sample of a buffer (32-bit float, see `makeSession`).
+    private static func peak(of sampleBuffer: CMSampleBuffer) -> Float {
+        guard let block = CMSampleBufferGetDataBuffer(sampleBuffer) else { return 0 }
+        var length = 0
+        var bytes: UnsafeMutablePointer<CChar>?
+        guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: &length, totalLengthOut: nil,
+                                          dataPointerOut: &bytes) == kCMBlockBufferNoErr, let bytes else { return 0 }
+        let count = length / MemoryLayout<Float>.size
+        return bytes.withMemoryRebound(to: Float.self, capacity: count) { samples in
+            var peak: Float = 0
+            vDSP_maxmgv(samples, 1, &peak, vDSP_Length(count))
+            return peak
         }
     }
 
@@ -364,8 +524,12 @@ extension CameraRecorder: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptur
                                         height: CVPixelBufferGetHeight(pixelBuffer))
                 resumeFirstFrameWaiter()
             }
+            noteDelivery(.video)
             mediaWriter?.receiveVideoFrame(pixelBuffer, at: time)
         } else {
+            noteDelivery(.audio)
+            let peak = Self.peak(of: sampleBuffer)
+            peaks.withLock { $0 = (recent: max($0.recent, peak), overall: max($0.overall, peak)) }
             mediaWriter?.receiveAudio(sampleBuffer, at: time)
         }
     }

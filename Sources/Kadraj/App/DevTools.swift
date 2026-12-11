@@ -146,6 +146,26 @@ enum DevTools {
         return (project, events)
     }
 
+    /// Refuses an output path where something would be lost: a command replaces whatever is there.
+    private static func checkOutput(_ output: URL, folder: URL, project: Project) throws {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: output.path, isDirectory: &isFolder) else { return }
+        guard !isFolder.boolValue else {
+            throw failure(22, "Çıktı yolu bir klasör; üzerine yazılmaz: \(output.path)")
+        }
+        // Compares the files, not their paths: "SCREEN.MOV" or a link can be the same file as "screen.mov".
+        func identity(_ url: URL) -> NSObjectProtocol? {
+            try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+        }
+        let outputIdentity = identity(output)
+        for name in [Project.fileName, Project.eventsFileName, Project.thumbnailFileName,
+                     project.screen.file, project.camera?.file].compactMap({ $0 }) {
+            if let own = identity(folder.appendingPathComponent(name)), own.isEqual(outputIdentity) {
+                throw failure(23, "Çıktı yolu projenin kendi dosyası; üzerine yazılmaz: \(output.path)")
+            }
+        }
+    }
+
     private static func format(_ value: Double, _ digits: Int = 2) -> String {
         String(format: "%.\(digits)f", value)
     }
@@ -155,6 +175,7 @@ enum DevTools {
     private static func renderFrame(folder: URL, outputSeconds: Double, output: URL) async -> Int32 {
         do {
             let (project, events) = try loadProject(folder)
+            try checkOutput(output, folder: folder, project: project)
             let size = CompositionBuilder.renderSize(for: project, longSide: 1920)
             let built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
                                                            renderSize: size, fps: 30)
@@ -513,6 +534,7 @@ enum DevTools {
                 default: throw failure(40, "Bilinmeyen seçenek: \(option)")
                 }
             }
+            try checkOutput(output, folder: folder, project: project)
             try FileManager.default.createDirectory(at: output.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
             let size = Exporter.renderSize(for: project)
@@ -574,6 +596,7 @@ enum DevTools {
     private static func renderMovie(folder: URL, output: URL) async -> Int32 {
         do {
             let (project, events) = try loadProject(folder)
+            try checkOutput(output, folder: folder, project: project)
             let size = CompositionBuilder.renderSize(for: project, longSide: 1920)
             let built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
                                                            renderSize: size, fps: 30)
@@ -666,6 +689,12 @@ enum DevTools {
     private static func makeSample(folder: URL) async -> Int32 {
         do {
             let fm = FileManager.default
+            // A sample's files have the same names as a real recording's, and would replace them.
+            let contents = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
+            if contents.contains(where: { $0 != ".DS_Store" }),
+               (try? loadProject(folder))?.0.screen.title != SampleScene.title {
+                throw failure(51, "Klasör boş değil ve eski bir örnek proje de değil; üzerine yazılmaz: \(folder.path)")
+            }
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             let duration = SampleScene.duration
             log("Örnek proje oluşturuluyor: \(folder.path)")
@@ -691,7 +720,7 @@ enum DevTools {
             try events.save(to: folder.appendingPathComponent(Project.eventsFileName))
             var project = Project(name: "Kadraj Örnek Kayıt", duration: duration,
                                   screen: ScreenSource(pixelWidth: 2880, pixelHeight: 1800, scale: 2, kind: "display",
-                                                       title: "Örnek Ekran", hasSystemAudio: true),
+                                                       title: SampleScene.title, hasSystemAudio: true),
                                   camera: CameraSource(hasVideo: true, hasAudio: true, pixelWidth: 640, pixelHeight: 480))
             project.zooms = AutoZoom.generate(from: events, duration: duration, scale: project.zoomSettings.defaultScale)
             let encoder = JSONEncoder()
@@ -899,6 +928,8 @@ enum DevTools {
 /// Deterministic fake desktop + webcam + audio + cursor script used by `--make-sample`.
 /// Coordinates are desktop POINTS (1440 x 900, TOP-LEFT origin); the video is rendered at 2x.
 private enum SampleScene {
+    /// Also tells a sample from a real recording.
+    static let title = "Örnek Ekran"
     static let duration: Double = 12
     static let desktopSize = CGSize(width: 1440, height: 900)
     static let pixelScale: CGFloat = 2

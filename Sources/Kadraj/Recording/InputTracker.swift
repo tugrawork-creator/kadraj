@@ -7,7 +7,17 @@ import QuartzCore
 /// no Accessibility permission needed for mouse events).
 /// OWNER: recording-backend agent.
 final class InputTracker {
+    /// Where the positions come from (tests put their own here).
+    struct Sources {
+        /// Pointer position in global top-left points; reading it needs no permission.
+        var cursor: () -> CGPoint? = { CGEvent(source: nil)?.location }
+        var windowBounds: (CGWindowID) -> CGRect? = InputTracker.bounds(of:)
+    }
+
     private let captureRect: CGRect
+    /// The recorded window. Its picture follows the window around, so positions must do the same.
+    private let windowID: CGWindowID?
+    private let sources: Sources
     private let lock = NSLock()
     private let sampleQueue = DispatchQueue(label: "Kadraj.InputTracker", qos: .userInteractive)
 
@@ -17,13 +27,33 @@ final class InputTracker {
     private var isFinished = false
     private var cursor: [CursorSample] = []
     private var clicks: [ClickEvent] = []
+    private var latestSampleTime: Double = -1
+    /// Window recordings: where the window was when it was last looked at (source seconds, global points), and
+    /// everything that happened since then, waiting for the next look.
+    private var window: (time: Double, rect: CGRect)?
+    private var waiting: [RawEvent] = []
+    /// Where the window's picture sits inside the frame (0...1); nil = not known.
+    private var contentRect: CGRect?
+    private var distrustsContentRect = false
     private var timer: DispatchSourceTimer?
     /// NSEvent monitor tokens; installed and removed on the main thread only.
     private var monitors: [Any] = []
+    /// Only touched on `sampleQueue`.
+    private var sampleCount = 0
+
+    private struct RawEvent {
+        var t: Double
+        var location: CGPoint
+        /// nil = cursor position, otherwise a click.
+        var button: Int?
+    }
 
     /// captureRect: global points, TOP-LEFT origin (see ScreenCaptureGeometry.captureRect)
-    init(captureRect: CGRect) {
+    /// windowID: set when a window is recorded.
+    init(captureRect: CGRect, windowID: CGWindowID? = nil, sources: Sources = Sources()) {
         self.captureRect = captureRect.standardized
+        self.windowID = windowID
+        self.sources = sources
     }
 
     deinit {
@@ -65,12 +95,20 @@ final class InputTracker {
         isFinished = true
         let timer = self.timer
         self.timer = nil
-        var cursor = self.cursor
-        var clicks = self.clicks
+        placeWaiting(windowAt: window?.rect ?? captureRect, time: latestSampleTime)
         lock.unlock()
 
         timer?.cancel()
         onMain { [weak self] in self?.removeMonitors() }
+        return snapshot()
+    }
+
+    /// Everything recorded so far; can be called at any time, from any thread.
+    func snapshot() -> RecordingEvents {
+        lock.lock()
+        var cursor = self.cursor
+        var clicks = self.clicks
+        lock.unlock()
 
         cursor.sort { $0.t < $1.t }
         clicks.sort { $0.t < $1.t }
@@ -82,19 +120,56 @@ final class InputTracker {
 
     /// Runs on `sampleQueue` at ~60 Hz.
     private func sampleCursor() {
-        // CGEvent(source: nil) carries the current pointer position in global top-left points;
-        // reading it needs no permission.
-        guard let location = CGEvent(source: nil)?.location else { return }
+        guard let location = sources.cursor() else { return }
+        let now = CACurrentMediaTime()
+        lock.lock()
+        if isRunning, now - hostStart >= 0, now - hostStart > latestSampleTime {
+            latestSampleTime = now - hostStart
+            add(RawEvent(t: latestSampleTime, location: location))
+        }
+        lock.unlock()
+
+        // About ten times a second is enough for the window: in between its place is interpolated.
+        if let windowID {
+            if sampleCount % 6 == 0 { lookAtWindow(windowID) }
+            sampleCount += 1
+        }
+    }
+
+    private func lookAtWindow(_ windowID: CGWindowID) {
+        let bounds = sources.windowBounds(windowID)
         let now = CACurrentMediaTime()
         lock.lock()
         defer { lock.unlock() }
         guard isRunning else { return }
-        let t = now - hostStart
-        guard t >= 0 else { return }
-        if let last = cursor.last, t <= last.t { return }
-        let point = normalized(location)
-        cursor.append(CursorSample(t: Self.rounded(t, 10_000), x: Self.rounded(point.x, 100_000),
-                                   y: Self.rounded(point.y, 100_000)))
+        placeWaiting(windowAt: bounds ?? window?.rect ?? captureRect, time: max(now - hostStart, 0))
+    }
+
+    /// Bounds of a window in global top-left points; needs no permission (unlike its title or picture).
+    private static func bounds(of windowID: CGWindowID) -> CGRect? {
+        guard let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[CFString: Any]],
+              let dictionary = list.first?[kCGWindowBounds] as? NSDictionary,
+              let rect = CGRect(dictionaryRepresentation: dictionary),
+              rect.width >= 1, rect.height >= 1 else { return nil }
+        return rect
+    }
+
+    /// Where the system draws the window's picture inside the frame (see ScreenRecorder.onContentRect).
+    func setContentRect(_ rect: CGRect) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !distrustsContentRect else { return }
+        if contentRect == nil {
+            // Recording starts with the window filling the frame. If that isn't what is reported,
+            // the numbers mean something else than expected and are better left alone.
+            let isWholeFrame = abs(rect.minX) < 0.01 && abs(rect.minY) < 0.01
+                && abs(rect.width - 1) < 0.01 && abs(rect.height - 1) < 0.01
+            guard isWholeFrame else {
+                distrustsContentRect = true
+                return
+            }
+        }
+        contentRect = rect
     }
 
     // MARK: - Clicks
@@ -144,13 +219,20 @@ final class InputTracker {
         if isLocal, event.window != nil {
             return
         }
+        // On macOS 26 the menu bar icon is in a window of the Control Center: a click on it looks like one in
+        // another app.
+        let mouse = NSEvent.mouseLocation
+        if NSApp.windows.contains(where: {
+            $0.className.hasSuffix("StatusBarWindow") && $0.frame.insetBy(dx: -1, dy: -1).contains(mouse)
+        }) {
+            return
+        }
 
         let location: CGPoint
         if let cgLocation = event.cgEvent?.location {
             location = cgLocation
         } else {
             // Cocoa global coordinates (bottom-left origin) -> CG global (top-left origin of the primary screen).
-            let mouse = NSEvent.mouseLocation
             let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
             location = CGPoint(x: mouse.x, y: primaryHeight - mouse.y)
         }
@@ -171,25 +253,73 @@ final class InputTracker {
         let now = CACurrentMediaTime()
         var timestamp = event.timestamp
         if !(timestamp > 0) || abs(now - timestamp) > 1 { timestamp = now }
+        recordClick(at: location, hostSeconds: timestamp, button: button)
+    }
 
+    /// `location`: global top-left points.
+    func recordClick(at location: CGPoint, hostSeconds: Double, button: Int) {
         lock.lock()
         defer { lock.unlock() }
-        guard isRunning else { return }
-        let t = timestamp - hostStart
-        guard t >= 0 else { return }
-        let point = normalized(location)
-        clicks.append(ClickEvent(t: Self.rounded(t, 10_000), x: Self.rounded(point.x, 100_000),
-                                 y: Self.rounded(point.y, 100_000), button: button))
+        guard isRunning, hostSeconds >= hostStart else { return }
+        add(RawEvent(t: hostSeconds - hostStart, location: location, button: button))
+    }
+
+    // MARK: - Positions (call with `lock` held)
+
+    private func add(_ event: RawEvent) {
+        if windowID == nil {
+            place(event, in: captureRect)
+        } else {
+            waiting.append(event)
+        }
+    }
+
+    /// The window is at `rect` now: places everything that happened since the last look, assuming the window
+    /// moved evenly in between.
+    private func placeWaiting(windowAt rect: CGRect, time: Double) {
+        let old = window ?? (time: time, rect: rect)
+        for event in waiting {
+            let progress = time > old.time ? min(max((event.t - old.time) / (time - old.time), 0), 1) : 1
+            place(event, in: Self.mix(old.rect, rect, progress))
+        }
+        waiting.removeAll(keepingCapacity: true)
+        window = (time: time, rect: rect)
+    }
+
+    private func place(_ event: RawEvent, in rect: CGRect) {
+        let point = normalized(event.location, in: rect)
+        let t = Self.rounded(event.t, 10_000)
+        let x = Self.rounded(point.x, 100_000), y = Self.rounded(point.y, 100_000)
+        guard let button = event.button else {
+            cursor.append(CursorSample(t: t, x: x, y: y))
+            return
+        }
+        // A click outside (another display, another window) isn't in the video; stored, it would cause a zoom.
+        guard (0...1).contains(x), (0...1).contains(y) else { return }
+        clicks.append(ClickEvent(t: t, x: x, y: y, button: button))
+    }
+
+    /// Global top-left points -> frame-normalized (0...1 inside, may exceed outside). `rect`: the captured area.
+    private func normalized(_ point: CGPoint, in rect: CGRect) -> CGPoint {
+        let x = (point.x - rect.minX) / max(rect.width, 1)
+        let y = (point.y - rect.minY) / max(rect.height, 1)
+        // ScreenCaptureKit scales a resized window into the frame and keeps its aspect ratio. With the old aspect
+        // ratio it still fills the frame; with another one part of the frame stays empty, and only the system
+        // knows which part. Where it doesn't say, no cursor (far outside) is better than one in the wrong place.
+        if abs(rect.width * captureRect.height - rect.height * captureRect.width)
+            <= 0.005 * rect.width * captureRect.height {
+            return CGPoint(x: x, y: y)
+        }
+        guard let contentRect else { return CGPoint(x: -1, y: -1) }
+        return CGPoint(x: contentRect.minX + x * contentRect.width, y: contentRect.minY + y * contentRect.height)
+    }
+
+    private static func mix(_ a: CGRect, _ b: CGRect, _ u: Double) -> CGRect {
+        CGRect(x: a.minX + (b.minX - a.minX) * u, y: a.minY + (b.minY - a.minY) * u,
+               width: a.width + (b.width - a.width) * u, height: a.height + (b.height - a.height) * u)
     }
 
     // MARK: - Helpers
-
-    /// Global top-left points -> capture-area-normalized (0...1 inside, may exceed outside).
-    private func normalized(_ point: CGPoint) -> CGPoint {
-        let width = max(captureRect.width, 1)
-        let height = max(captureRect.height, 1)
-        return CGPoint(x: (point.x - captureRect.minX) / width, y: (point.y - captureRect.minY) / height)
-    }
 
     /// Keeps events.json compact: 0.1 ms for times, 1e-5 for positions (sub-pixel even on 6K).
     private static func rounded(_ value: Double, _ scale: Double) -> Double {

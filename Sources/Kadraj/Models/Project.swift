@@ -38,6 +38,14 @@ struct RGBAColor: Codable, Hashable {
     var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
 }
 
+extension RGBAColor {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(r: try c.decode(Double.self, forKey: .r), g: try c.decode(Double.self, forKey: .g),
+                  b: try c.decode(Double.self, forKey: .b), a: c.value(.a, or: 1))
+    }
+}
+
 // MARK: - Timeline segments
 
 /// A kept piece of the source recording. All times are SOURCE seconds
@@ -51,6 +59,17 @@ struct ClipSegment: Codable, Identifiable, Hashable {
 
     var sourceDuration: Double { max(0, sourceEnd - sourceStart) }
     var outputDuration: Double { sourceDuration / max(speed, 0.01) }
+}
+
+extension ClipSegment {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let start = c.contains(.sourceStart) ? try c.seconds(.sourceStart) : 0
+        // Without an end the clip is empty, and empty clips are left out everywhere.
+        self.init(id: c.value(.id, or: UUID()), sourceStart: start,
+                  sourceEnd: c.contains(.sourceEnd) ? try c.seconds(.sourceEnd) : start,
+                  speed: c.value(.speed, or: 1))
+    }
 }
 
 enum ZoomFocus: Codable, Hashable {
@@ -70,6 +89,17 @@ struct ZoomSegment: Codable, Identifiable, Hashable {
     var focus: ZoomFocus = .followCursor
     /// Created by auto-zoom (regenerating auto zooms replaces only these).
     var isAuto: Bool = false
+}
+
+extension ZoomSegment {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: c.value(.id, or: UUID()), start: try c.decode(Double.self, forKey: .start),
+                  end: try c.decode(Double.self, forKey: .end))
+        scale = c.value(.scale, or: scale)
+        focus = c.value(.focus, or: focus)
+        isAuto = c.value(.isAuto, or: isAuto)
+    }
 }
 
 // MARK: - Style settings
@@ -122,8 +152,21 @@ struct BackgroundStyle: Codable, Hashable {
     var imagePath: String? = nil
     /// Blur radius applied to the background image, in reference pixels (0...60)
     var imageBlur: Double = 0
-    /// Film grain over the background, 0...1 (nil = none; optional so older project files still load)
+    /// Film grain over the background, 0...1 (nil = none)
     var grain: Double? = nil
+}
+
+extension BackgroundStyle {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = c.value(.kind, or: kind)
+        gradientIndex = c.value(.gradientIndex, or: gradientIndex)
+        solid = c.value(.solid, or: solid)
+        imagePath = c.value(.imagePath, or: imagePath)
+        imageBlur = c.value(.imageBlur, or: imageBlur)
+        if c.contains(.grain) { grain = c.value(.grain, or: 0) }
+    }
 }
 
 /// "Reference pixels" (ref px) = pixels on a canvas whose SHORT side is 1080.
@@ -138,6 +181,19 @@ struct StyleSettings: Codable, Hashable {
     /// Drop shadow under the screen frame
     var shadowOpacity: Double = 0.5   // 0...1
     var shadowRadius: Double = 40     // ref px, 0...100
+}
+
+extension StyleSettings {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        background = c.value(.background, or: background)
+        aspect = c.value(.aspect, or: aspect)
+        padding = c.value(.padding, or: padding)
+        cornerRadius = c.value(.cornerRadius, or: cornerRadius)
+        shadowOpacity = c.value(.shadowOpacity, or: shadowOpacity)
+        shadowRadius = c.value(.shadowRadius, or: shadowRadius)
+    }
 }
 
 enum CameraShape: String, Codable, CaseIterable, Identifiable {
@@ -183,6 +239,23 @@ struct CameraStyle: Codable, Hashable {
     var roundness: Double = 0.22
 }
 
+extension CameraStyle {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        visible = c.value(.visible, or: visible)
+        shape = c.value(.shape, or: shape)
+        size = c.value(.size, or: size)
+        corner = c.value(.corner, or: corner)
+        margin = c.value(.margin, or: margin)
+        mirror = c.value(.mirror, or: mirror)
+        borderWidth = c.value(.borderWidth, or: borderWidth)
+        borderColor = c.value(.borderColor, or: borderColor)
+        shadow = c.value(.shadow, or: shadow)
+        roundness = c.value(.roundness, or: roundness)
+    }
+}
+
 struct CursorStyle: Codable, Hashable {
     var visible: Bool = true
     /// Multiplier on the base cursor size (0.5 ... 4)
@@ -196,6 +269,20 @@ struct CursorStyle: Codable, Hashable {
     var idleDelay: Double = 2
 }
 
+extension CursorStyle {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        visible = c.value(.visible, or: visible)
+        size = c.value(.size, or: size)
+        smoothing = c.value(.smoothing, or: smoothing)
+        showClicks = c.value(.showClicks, or: showClicks)
+        clickColor = c.value(.clickColor, or: clickColor)
+        hideWhenIdle = c.value(.hideWhenIdle, or: hideWhenIdle)
+        idleDelay = c.value(.idleDelay, or: idleDelay)
+    }
+}
+
 struct ZoomSettings: Codable, Hashable {
     /// Duration of zoom-in / zoom-out animation, seconds (0.2 ... 2)
     var transitionDuration: Double = 0.8
@@ -203,11 +290,31 @@ struct ZoomSettings: Codable, Hashable {
     var defaultScale: Double = 2
 }
 
+extension ZoomSettings {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        transitionDuration = c.value(.transitionDuration, or: transitionDuration)
+        defaultScale = c.value(.defaultScale, or: defaultScale)
+    }
+}
+
 struct AudioSettings: Codable, Hashable {
     var systemVolume: Double = 1   // 0 ... 2
     var micVolume: Double = 1      // 0 ... 2
     var systemMuted: Bool = false
     var micMuted: Bool = false
+}
+
+extension AudioSettings {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        systemVolume = c.value(.systemVolume, or: systemVolume)
+        micVolume = c.value(.micVolume, or: micVolume)
+        systemMuted = c.value(.systemMuted, or: systemMuted)
+        micMuted = c.value(.micMuted, or: micMuted)
+    }
 }
 
 enum ExportFormat: String, Codable, CaseIterable, Identifiable {
@@ -251,6 +358,16 @@ struct ExportSettings: Codable, Hashable {
     var fps: Int = 60          // 30 or 60 (GIF always uses 15)
 }
 
+extension ExportSettings {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        format = c.value(.format, or: format)
+        quality = c.value(.quality, or: quality)
+        fps = c.value(.fps, or: fps)
+    }
+}
+
 // MARK: - Sources
 
 struct ScreenSource: Codable, Hashable {
@@ -267,6 +384,17 @@ struct ScreenSource: Codable, Hashable {
     var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
 }
 
+extension ScreenSource {
+    /// Sizes of 0 and tracks that do not exist are fine: the renderer goes by the video itself.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(file: try c.fileName(.file, or: "screen.mov"),
+                  pixelWidth: c.value(.pixelWidth, or: 0), pixelHeight: c.value(.pixelHeight, or: 0),
+                  scale: c.value(.scale, or: 2), kind: c.value(.kind, or: "display"),
+                  title: c.value(.title, or: ""), hasSystemAudio: c.value(.hasSystemAudio, or: true))
+    }
+}
+
 struct CameraSource: Codable, Hashable {
     var file: String = "camera.mov"
     var hasVideo: Bool
@@ -277,9 +405,21 @@ struct CameraSource: Codable, Hashable {
     var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
 }
 
+extension CameraSource {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(file: try c.fileName(.file, or: "camera.mov"),
+                  hasVideo: c.value(.hasVideo, or: true), hasAudio: c.value(.hasAudio, or: true),
+                  pixelWidth: c.value(.pixelWidth, or: 0), pixelHeight: c.value(.pixelHeight, or: 0))
+    }
+}
+
 // MARK: - Project
 
 struct Project: Codable, Identifiable, Hashable {
+    /// Layout of project.json, for a later version that has to tell old files apart (Kadraj 1.0 wrote none).
+    /// A new setting does not change it: every version skips the keys it does not know, see `init(from:)`.
+    let formatVersion = 1
     var id: UUID
     var name: String
     var createdAt: Date
@@ -299,6 +439,8 @@ struct Project: Codable, Identifiable, Hashable {
     static let fileName = "project.json"
     static let eventsFileName = "events.json"
     static let thumbnailFileName = "thumbnail.jpg"
+    /// Seconds. Nobody records for longer than a week: anything beyond is a damaged file.
+    static let longestDuration = 7 * 86_400.0
 
     init(id: UUID = UUID(), name: String, createdAt: Date = Date(), duration: Double,
          screen: ScreenSource, camera: CameraSource?) {
@@ -316,6 +458,29 @@ struct Project: Codable, Identifiable, Hashable {
     var hasMicAudio: Bool { camera?.hasAudio == true }
     var outputDuration: Double { clips.reduce(0) { $0 + $1.outputDuration } }
     var timeMap: TimeMap { TimeMap(clips: clips) }
+}
+
+extension Project {
+    /// Without an id, a length and a screen recording there is nothing to show; everything else has a default.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // This starts with a single clip of the whole recording.
+        self.init(id: try c.decode(UUID.self, forKey: .id),
+                  name: c.value(.name, or: "Adsız Kayıt"),
+                  createdAt: c.value(.createdAt, or: Date(timeIntervalSinceReferenceDate: 0)),
+                  duration: try c.seconds(.duration),
+                  screen: try c.decode(ScreenSource.self, forKey: .screen),
+                  camera: try c.decodeIfPresent(CameraSource.self, forKey: .camera))
+        let saved = try c.decodeIfPresent([ClipSegment].self, forKey: .clips) ?? []
+        if saved.contains(where: { $0.sourceDuration > 0 }) { clips = saved }
+        zooms = c.elements(.zooms)
+        style = c.value(.style, or: style)
+        cameraStyle = c.value(.cameraStyle, or: cameraStyle)
+        cursorStyle = c.value(.cursorStyle, or: cursorStyle)
+        zoomSettings = c.value(.zoomSettings, or: zoomSettings)
+        audio = c.value(.audio, or: audio)
+        export = c.value(.export, or: export)
+    }
 }
 
 // MARK: - Time mapping (output/composition time <-> source time)

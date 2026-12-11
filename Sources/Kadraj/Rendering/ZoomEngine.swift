@@ -55,8 +55,9 @@ final class ZoomTimeline {
             return Segment(start: z.start, end: z.end, scale: min(max(z.scale, 1), 10), manual: manual)
         }.sorted { $0.start < $1.start }
 
-        let count = min(Self.maxTableSamples, max(2, Int((span * Self.tableRate).rounded(.up)) + 1))
-        let rate = span > 0 ? Double(count - 1) / span : Self.tableRate
+        // Limited before the conversion: a damaged project can hold any duration.
+        let count = Int(min(Double(Self.maxTableSamples), max(2, (span * Self.tableRate).rounded(.up) + 1)))
+        let rate = span > 1e-3 ? Double(count - 1) / span : Self.tableRate
         self.rate = rate
         let dt = 1 / rate
 
@@ -207,6 +208,8 @@ enum AutoZoom {
         let zoomScale = scale.isFinite ? min(max(scale, 1.1), 5) : 2
         let times = events.clicks
             .filter { $0.button == 0 && $0.t.isFinite && $0.t >= ignoreFirst && $0.t <= duration }
+            // Clicks beside the recorded area (second monitor, another window) have nothing to zoom to.
+            .filter { (0...1).contains($0.x) && (0...1).contains($0.y) }
             .map(\.t)
             .sorted()
         guard !times.isEmpty else { return [] }

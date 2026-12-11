@@ -267,7 +267,7 @@ private struct PreviewZoomHint: View {
                         .buttonStyle(.borderless)
                         .foregroundStyle(Color.accentColor)
                 case .manual:
-                    Label("Odak için önizlemeye tıklayın veya sürükleyin", systemImage: "scope")
+                    Label("Odak için önizlemeye tıkla veya sürükle", systemImage: "scope")
                         .allowsHitTesting(false)
                     Button("İmleci Takip Et") {
                         var z = zoom

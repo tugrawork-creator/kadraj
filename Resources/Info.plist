@@ -19,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>1.0.1</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.video</string>
 	<key>LSMinimumSystemVersion</key>
@@ -34,6 +34,12 @@
 	<string>Kadraj, ekran kaydına kamera görüntünü ekleyebilmek için kameraya erişir.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Kadraj, kayıtlarına sesini ekleyebilmek için mikrofona erişir.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Kadraj, videolarını Masaüstü'ne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Kadraj, videolarını Belgeler klasörüne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Kadraj, videolarını İndirilenler klasörüne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.</string>
 	<key>NSCameraUseContinuityCameraDeviceType</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

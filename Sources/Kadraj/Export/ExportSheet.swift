@@ -160,7 +160,7 @@ struct ExportSheet: View {
         return VStack(alignment: .leading, spacing: 16) {
             if case .cancelled = exporter.state {
                 ExpBanner(systemImage: "xmark.circle.fill",
-                          text: "Dışa aktarma iptal edildi. Ayarları değiştirip yeniden deneyebilirsiniz.",
+                          text: "Dışa aktarma iptal edildi. Ayarları değiştirip yeniden deneyebilirsin.",
                           tint: .orange)
             }
 
@@ -284,7 +284,7 @@ struct ExportSheet: View {
                 } label: {
                     Label(didCopy ? "Kopyalandı" : "Kopyala", systemImage: didCopy ? "checkmark" : "doc.on.doc")
                 }
-                .help("Dosyayı panoya kopyalar; Finder'a ya da bir sohbete yapıştırabilirsiniz.")
+                .help("Dosyayı panoya kopyalar; Finder'a ya da bir sohbete yapıştırabilirsin.")
             }
             .controlSize(.large)
         }
@@ -651,7 +651,12 @@ private enum ExpFormat {
 
     static func integer(_ value: Double) -> String {
         guard value.isFinite else { return "–" }
-        return String(Int(value.rounded()))
+        return String(whole(value))
+    }
+
+    /// Limited before the conversion: a damaged project can hold any number.
+    private static func whole(_ value: Double) -> Int {
+        Int(min(max(value.rounded(), -1e15), 1e15))
     }
 
     static func integer(_ value: CGFloat) -> String {
@@ -661,7 +666,7 @@ private enum ExpFormat {
     /// "0:42", "12:05", "1:02:03"
     static func duration(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "–" }
-        let total = Int(max(0, seconds).rounded())
+        let total = whole(max(0, seconds))
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
         if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
         return String(format: "%d:%02d", m, s)
@@ -671,7 +676,7 @@ private enum ExpFormat {
     static func remaining(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "–" }
         if seconds < 5 { return "birkaç saniye" }
-        let total = Int(seconds.rounded())
+        let total = whole(seconds)
         if total < 60 { return "\(total) sn" }
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
         if h > 0 { return "\(h) sa \(m) dk" }

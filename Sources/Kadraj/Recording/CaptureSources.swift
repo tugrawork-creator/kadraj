@@ -3,6 +3,7 @@ import CoreGraphics
 import AVFoundation
 import ScreenCaptureKit
 import AppKit
+import Combine
 import Observation
 
 /// What to record.
@@ -29,6 +30,47 @@ struct DeviceOption: Identifiable, Hashable {
     var name: String
 }
 
+/// The camera or microphone chosen in the recorder panel. The choice stays while the device is not connected:
+/// dropping it would make the next recording silent without a word. Once the device is back, it is simply used again.
+struct DeviceChoice {
+    /// AVCaptureDevice.uniqueID; empty = deliberately off.
+    var id: String
+    /// The device's name when it was last connected, to show it while it is absent.
+    var lastKnownName: String
+    /// The devices connected right now; nil while nobody has looked yet.
+    var connected: [DeviceOption]?
+
+    /// The chosen device, if it is connected.
+    var device: DeviceOption? { connected?.first { $0.id == id } }
+
+    var isMissing: Bool { !id.isEmpty && connected != nil && device == nil }
+
+    /// The rows of the picker. The chosen device is always one of them, connected or not.
+    func rows(unnamed: String) -> [DeviceOption] {
+        var rows = connected ?? []
+        if !id.isEmpty, device == nil {
+            let name = lastKnownName.isEmpty ? unnamed : lastKnownName
+            rows.append(DeviceOption(id: id, name: isMissing ? Self.missingTitle(name) : name))
+        }
+        return rows
+    }
+
+    /// "AirPods (bağlı değil)". The menu cuts off what does not fit, and that must not be the part that matters.
+    private static func missingTitle(_ name: String) -> String {
+        let short = name.count > 17 ? name.prefix(16).trimmingCharacters(in: .whitespaces) + "…" : name
+        return "\(short) (bağlı değil)"
+    }
+
+    /// What a recording is started with, missing or not: RecordingCoordinator asks before it goes on without it.
+    var idForRecording: String? { id.isEmpty ? nil : id }
+
+    /// The microphone to preselect on the very first launch; nil once a choice has been saved, which may be "off".
+    /// There is no counterpart for the camera: its light must not come on before somebody has asked for it.
+    static func firstLaunchMicrophone(hasSavedChoice: Bool, connected: [DeviceOption]) -> String? {
+        hasSavedChoice ? nil : connected.first?.id ?? ""
+    }
+}
+
 /// Lists displays / windows / cameras / microphones and handles permissions.
 /// OWNER: recording-backend agent.
 @MainActor
@@ -38,17 +80,34 @@ final class CaptureSources {
     var windows: [WindowOption] = []
     var cameras: [DeviceOption] = []
     var microphones: [DeviceOption] = []
+    /// false until `refreshDevices()` has run: up to then the two lists above say nothing.
+    var devicesListed = false
+    /// The user has refused Kadraj the microphone (or a policy on this Mac has).
+    var microphoneDenied = false
     /// false when SCShareableContent failed (no Screen Recording permission)
     var screenPermissionGranted: Bool = true
 
     init() {}
 
-    /// Re-enumerates everything. Windows: only normal, on-screen, titled windows of other apps.
-    func refresh() async {
-        // Capture devices can be listed without any permission.
+    /// The cameras and microphones may have changed: one was plugged in or out, or the user comes back from
+    /// System Settings, where the permissions are. RunLoop.main delivers in its default mode only, so never while
+    /// a menu is open — its rows must not move under the pointer.
+    static let deviceChanges = Publishers.MergeMany(
+        [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification,
+         NSApplication.didBecomeActiveNotification].map { NotificationCenter.default.publisher(for: $0) }
+    ).receive(on: RunLoop.main)
+
+    /// Re-enumerates cameras and microphones (they can be listed without any permission).
+    func refreshDevices() {
         cameras = Self.discoverCameras()
         microphones = Self.discoverMicrophones()
+        devicesListed = true
+        let access = AVCaptureDevice.authorizationStatus(for: .audio)
+        microphoneDenied = access == .denied || access == .restricted
+    }
 
+    /// Re-enumerates displays and windows. Windows: only normal, on-screen, titled windows of other apps.
+    func refresh() async {
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             displays = Self.displayOptions(from: content.displays)
@@ -77,15 +136,27 @@ final class CaptureSources {
         return CGRequestScreenCaptureAccess()
     }
 
-    /// Opens System Settings > Privacy & Security > Screen Recording.
-    static func openScreenRecordingSettings() {
+    /// The pages of System Settings > Privacy & Security that Kadraj sends people to.
+    enum PrivacyPane: String {
+        case screenRecording = "Privacy_ScreenCapture"
+        case camera = "Privacy_Camera"
+        case microphone = "Privacy_Microphone"
+    }
+
+    /// Opens System Settings > Privacy & Security at `pane`.
+    static func openPrivacySettings(_ pane: PrivacyPane) {
         let candidates = [
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+            "x-apple.systempreferences:com.apple.preference.security?\(pane.rawValue)",
             "x-apple.systempreferences:com.apple.preference.security",
         ]
         for string in candidates {
             if let url = URL(string: string), NSWorkspace.shared.open(url) { return }
         }
+    }
+
+    /// Opens System Settings > Privacy & Security > Screen Recording.
+    static func openScreenRecordingSettings() {
+        openPrivacySettings(.screenRecording)
     }
 
     // MARK: - Permissions

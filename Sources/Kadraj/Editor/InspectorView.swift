@@ -703,6 +703,12 @@ private struct InsCursorTab: View {
                             color: insColorBinding(viewModel, \.cursorStyle.clickColor, "Tıklama efekti rengi"),
                             supportsOpacity: true)
                     .disabled(!style.showClicks)
+                if !style.visible {
+                    Text("İmleç gizliyken tıklama efektleri de görünmez.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .disabled(!style.visible)
 
@@ -733,7 +739,7 @@ private struct InsZoomTab: View {
                 InsSelectedZoomSection(viewModel: viewModel, zoom: zoom)
             } else {
                 InsNote(systemImage: "hand.tap",
-                        text: "Düzenlemek için zaman çizelgesinde bir zoom seçin ya da zoom izinde boş bir alana tıklayarak yeni bir zoom ekleyin.")
+                        text: "Düzenlemek için zaman çizelgesinde bir zoom seç ya da zoom izinde boş bir alana tıklayarak yeni bir zoom ekle.")
             }
 
             InsSection("Zoom Ayarları", systemImage: "slider.horizontal.3") {
@@ -792,7 +798,7 @@ private struct InsZoomTab: View {
             }
             Button("Vazgeç", role: .cancel) {}
         } message: {
-            Text("\(zooms.count) zoom kaldırılacak. Bu işlemi Geri Al (⌘Z) ile geri alabilirsiniz.")
+            Text("\(zooms.count) zoom kaldırılacak. Bu işlemi Geri Al (⌘Z) ile geri alabilirsin.")
         }
     }
 }
@@ -973,7 +979,7 @@ private struct InsFocusPad: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
         )
-        .help("Odak noktasını taşımak için tıklayın veya sürükleyin")
+        .help("Odak noktasını taşımak için tıkla veya sürükle")
         .accessibilityLabel(Text("Zoom odak noktası"))
     }
 }
@@ -999,7 +1005,7 @@ private struct InsClipTab: View {
                     InsInfoRow("Kaynak kayıt", InsFormat.timecode(project.duration))
                 }
                 if viewModel.selectedClip == nil {
-                    Text("Klipleri bölmek için oynatma kafasını konumlandırıp S tuşuna basabilir veya bir klip seçip bu sekmeden bölebilirsiniz.")
+                    Text("Klipleri bölmek için oynatma kafasını konumlandırıp S tuşuna basabilir veya bir klip seçip bu sekmeden bölebilirsin.")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

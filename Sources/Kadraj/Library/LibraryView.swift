@@ -14,8 +14,12 @@ struct LibraryView: View {
     @State private var renameTarget: Project?
     @State private var renameText = ""
     @State private var deleteTarget: Project?
+    @State private var discardTarget: RecordingRecovery.Item?
+    @State private var isRecovering = false
+    @State private var problem: LibraryProblem?
 
     private var store: ProjectStore { ProjectStore.shared }
+    private var recovery: RecordingRecovery { RecordingRecovery.shared }
 
     private var visibleProjects: [Project] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -34,6 +38,7 @@ struct LibraryView: View {
                 grid
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { notices }
         .frame(minWidth: 720, minHeight: 480)
         .background {
             AmbientBackdrop(palette: KDS.brandPalette, strength: 0.44)
@@ -57,9 +62,11 @@ struct LibraryView: View {
         .onAppear {
             RecUIAppWiring.capture(openWindow)
             store.reload()
+            recovery.scan()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             store.reload()
+            recovery.scan()
         }
         .alert("Kaydı Yeniden Adlandır", isPresented: renameBinding) {
             TextField("Ad", text: $renameText)
@@ -67,10 +74,10 @@ struct LibraryView: View {
             Button("Vazgeç", role: .cancel) { renameTarget = nil }
         }
         .confirmationDialog(deleteTitle, isPresented: deleteBinding, titleVisibility: .visible) {
-            Button("Çöp Sepetine Taşı", role: .destructive) {
+            Button("Çöp Sepeti'ne Taşı", role: .destructive) {
                 if let project = deleteTarget {
                     if selection == project.id { selection = nil }
-                    store.delete(project)
+                    report(store.delete(project), as: "Kayıt Çöp Sepeti'ne taşınamadı")
                 }
                 deleteTarget = nil
             }
@@ -78,6 +85,69 @@ struct LibraryView: View {
         } message: {
             Text("Kayıt dosyaları Çöp Sepeti'ne taşınır; oradan geri alabilirsin.")
         }
+        .confirmationDialog("Yarım kalan kayıt silinsin mi?", isPresented: discardBinding, titleVisibility: .visible,
+                            presenting: discardTarget) { item in
+            Button("Çöp Sepeti'ne Taşı", role: .destructive) { discard(item) }
+            Button("Vazgeç", role: .cancel) {}
+        } message: { item in
+            Text("\(Self.describe(item))\n\nKayıt dosyaları Çöp Sepeti'ne taşınır; oradan geri alabilirsin.")
+        }
+    }
+
+    // MARK: - Notices
+
+    /// Above the recordings: what the user should know. Most of the time nothing.
+    private var notices: some View {
+        VStack(spacing: 0) {
+            if let problem {
+                LibraryNotice(symbol: "exclamationmark.triangle.fill", title: problem.title, detail: problem.detail) {
+                    Button("Tamam") { self.problem = nil }
+                }
+            }
+            if let version = UpdateChecker.shared.availableVersion {
+                LibraryNotice(symbol: "arrow.down.circle.fill", title: "Kadraj \(version) çıktı",
+                              detail: "Yeni sürümü indirme sayfasından alabilirsin.") {
+                    Button("Daha Sonra") { UpdateChecker.shared.dismiss() }
+                    Button("İndir") { UpdateChecker.shared.openDownloadPage() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            if let item = recovery.items.first {
+                recoveryNotice(for: item, of: recovery.items.count)
+            }
+            if !store.unreadable.isEmpty {
+                let count = store.unreadable.count
+                LibraryNotice(symbol: "questionmark.folder.fill",
+                              title: count == 1 ? "Bir kayıt okunamıyor" : "\(count) kayıt okunamıyor",
+                              detail: "Proje dosyası bozulmuş olabilir; videoları klasöründe duruyor.") {
+                    Button("Finder'da Göster") { NSWorkspace.shared.activateFileViewerSelecting(store.unreadable) }
+                }
+            }
+        }
+    }
+
+    /// One unfinished recording at a time, the newest first.
+    private func recoveryNotice(for item: RecordingRecovery.Item, of count: Int) -> some View {
+        LibraryNotice(symbol: "film.fill",
+                      title: count == 1 ? "Yarım kalan bir kayıt var" : "Yarım kalan \(count) kayıt var",
+                      detail: (count == 1 ? "" : "En yenisi: ") + Self.describe(item)) {
+            if isRecovering {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Kurtarılıyor…")
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("Çöp Sepeti'ne Taşı") { discardTarget = item }
+                Button("Kurtar") { recover(item) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    /// "11 Ara 2026 14:03 · 1,2 GB"
+    private static func describe(_ item: RecordingRecovery.Item) -> String {
+        let size = item.bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: "tr_TR")))
+        return "\(item.date.formatted(LibraryCard.dateStyle)) · \(size)"
     }
 
     // MARK: - Sections
@@ -184,10 +254,39 @@ struct LibraryView: View {
         let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let target = renameTarget, !name.isEmpty else { return }
         // Use the latest saved state of the project (an open editor may have changed it meanwhile).
-        guard var project = store.project(id: target.id) else { return }
+        guard let project = store.project(id: target.id) else { return }
         guard project.name != name else { return }
-        project.name = name
-        store.save(project)
+        report(store.rename(project, to: name), as: "Kayıt yeniden adlandırılamadı")
+    }
+
+    private func recover(_ item: RecordingRecovery.Item) {
+        problem = nil
+        isRecovering = true
+        Task {
+            do {
+                let project = try await recovery.recover(item)
+                store.reload()
+                open(project)
+            } catch {
+                report(error, as: "Kayıt kurtarılamadı")
+            }
+            recovery.scan()
+            isRecovering = false
+        }
+    }
+
+    private func discard(_ item: RecordingRecovery.Item) {
+        do {
+            try recovery.discard(item)
+        } catch {
+            report(error, as: "Kayıt Çöp Sepeti'ne taşınamadı")
+        }
+        recovery.scan()
+    }
+
+    private func report(_ error: Error?, as title: String) {
+        guard let error else { return }
+        problem = LibraryProblem(title: title, detail: error.localizedDescription)
     }
 
     private var renameBinding: Binding<Bool> {
@@ -200,6 +299,49 @@ struct LibraryView: View {
 
     private var deleteTitle: String {
         "“\(deleteTarget?.name ?? "")” silinsin mi?"
+    }
+
+    private var discardBinding: Binding<Bool> {
+        Binding(get: { discardTarget != nil }, set: { if !$0 { discardTarget = nil } })
+    }
+}
+
+private struct LibraryProblem {
+    let title: String
+    let detail: String
+}
+
+/// A quiet glass line above the recordings, with what can be done about it.
+private struct LibraryNotice<Actions: View>: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .frame(width: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 12)
+            actions
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .glassCard()
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
     }
 }
 
@@ -228,7 +370,7 @@ private struct LibraryCard: View {
 
     @State private var isHovering = false
 
-    private static let dateStyle = Date.FormatStyle(date: .abbreviated, time: .shortened)
+    static let dateStyle = Date.FormatStyle(date: .abbreviated, time: .shortened)
         .locale(Locale(identifier: "tr_TR"))
 
     var body: some View {

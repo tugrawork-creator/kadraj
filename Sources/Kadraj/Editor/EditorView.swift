@@ -7,6 +7,7 @@ import AppKit
 struct EditorView: View {
     let projectID: UUID
 
+    @Environment(\.dismiss) private var dismiss
     @State private var viewModel: EditorViewModel?
     @State private var projectMissing = false
 
@@ -14,11 +15,12 @@ struct EditorView: View {
         Group {
             if let viewModel {
                 EditorWorkspace(viewModel: viewModel)
+                    .id(ObjectIdentifier(viewModel))   // another project: start over (load, title field, …)
             } else if projectMissing {
                 ContentUnavailableView {
                     Label("Proje bulunamadı", systemImage: "questionmark.folder")
                 } description: {
-                    Text("Bu kayıt silinmiş ya da taşınmış olabilir. Kütüphaneden başka bir kayıt açabilirsiniz.")
+                    Text("Bu kayıt silinmiş ya da taşınmış olabilir. Kütüphaneden başka bir kayıt açabilirsin.")
                 }
                 .frame(minWidth: 520, minHeight: 360)
                 .navigationTitle("Proje bulunamadı")
@@ -34,6 +36,12 @@ struct EditorView: View {
             viewModel = nil
             projectMissing = false
             openProjectIfNeeded()
+        }
+        .onChange(of: viewModel?.isDeleted) { _, isDeleted in
+            guard isDeleted == true else { return }
+            viewModel = nil
+            projectMissing = true
+            dismiss()
         }
     }
 
@@ -82,10 +90,33 @@ private struct EditorWorkspace: View {
                     showExport = true
                 }
             }
+            .alert("Değişiklikler kaydedilemedi", isPresented: saveIssueBinding, presenting: viewModel.saveIssue) { _ in
+                Button("Tamam", role: .cancel) {}
+            } message: { issue in
+                Text("\(issue)\n\nBir sonraki değişiklikte ve pencereyi kapatırken yeniden denenecek.")
+            }
             .onDisappear {
                 viewModel.pause()
-                viewModel.saveNow()
+                if let error = viewModel.saveNow() { Self.reportUnsavedChanges(error) }
             }
+    }
+
+    private var saveIssueBinding: Binding<Bool> {
+        Binding(get: { viewModel.saveIssue != nil }, set: { if !$0 { viewModel.saveIssue = nil } })
+    }
+
+    /// The window is closing: the changes are lost now, and it cannot show an alert of its own any more.
+    private static func reportUnsavedChanges(_ error: Error) {
+        let reason = error.localizedDescription
+        RunLoop.main.perform {
+            MainActor.assumeIsolated {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Son değişiklikler kaydedilemedi"
+                alert.informativeText = reason
+                alert.runModal()
+            }
+        }
     }
 
     @ViewBuilder
@@ -271,6 +302,10 @@ private struct EditorTitleField: View {
     let viewModel: EditorViewModel
 
     @State private var draft = ""
+    /// The name the field was last filled with: only what has been typed since then is a new one. (A closed window
+    /// lives on until the next one opens. It doesn't hear of a name given in the library any more, but still
+    /// disappears later, or sees Kadraj quit.)
+    @State private var shown = ""
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -284,23 +319,39 @@ private struct EditorTitleField: View {
                 focused = false
             }
             .onExitCommand {
-                draft = viewModel.project.name
+                show(viewModel.project.name)
                 focused = false
             }
             .onChange(of: focused) { _, isFocused in
                 if !isFocused { commit() }
             }
-            .onChange(of: viewModel.project.name) { _, name in
-                if !focused { draft = name }
+            .onChange(of: viewModel.project.name) { oldName, name in
+                // Also while the field has the focus, unless something else has been typed: leaving it
+                // would otherwise undo a name that was given in the library meanwhile.
+                if !focused || draft == oldName { show(name) }
             }
-            .onAppear { draft = viewModel.project.name }
+            .onAppear { show(viewModel.project.name) }
+            // A name that was typed but not confirmed before quitting or closing the window.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                commit()
+                viewModel.saveNow()
+            }
+            .onDisappear {
+                commit()
+                viewModel.saveNow()
+            }
             .help("Proje adı")
+    }
+
+    private func show(_ name: String) {
+        draft = name
+        shown = name
     }
 
     private func commit() {
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { viewModel.rename(trimmed) }
-        draft = viewModel.project.name
+        if draft != shown, !trimmed.isEmpty { viewModel.rename(trimmed) }
+        show(viewModel.project.name)
     }
 }
 

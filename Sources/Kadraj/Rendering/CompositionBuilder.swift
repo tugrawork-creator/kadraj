@@ -38,6 +38,7 @@ enum CompositionBuilder {
     /// folder: project folder containing screen.mov / camera.mov.
     static func build(project: Project, events: RecordingEvents, folder: URL, renderSize: CGSize, fps: Int) async throws -> BuiltComposition {
         let fm = FileManager.default
+        guard hasValidFileNames(project) else { throw buildError(9, invalidFileNameMessage) }
         let screenURL = folder.appendingPathComponent(project.screen.file)
         guard fm.fileExists(atPath: screenURL.path) else {
             throw buildError(1, "Ekran kaydı dosyası bulunamadı: \(project.screen.file)")
@@ -177,8 +178,10 @@ enum CompositionBuilder {
         videoComposition.renderSize = size
         let rate = min(max(fps, 1), 240)
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(rate))
+        // What KadrajCompositor renders: sRGB. Labelled as plain BT.709, which has another tone curve, the same
+        // values would look washed out.
         videoComposition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
-        videoComposition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+        videoComposition.colorTransferFunction = AVVideoTransferFunction_IEC_sRGB
         videoComposition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
 
         let hasCamera = composition.tracks.contains { track in
@@ -215,6 +218,16 @@ enum CompositionBuilder {
     }
 
     // MARK: - Helpers
+
+    static let invalidFileNameMessage = "Proje dosyası bozuk: kayıt dosyasının adı geçersiz."
+
+    /// Recordings lie directly in the project folder. A name that leads out of it ("../x.mov", "/x.mov") can only
+    /// come from a damaged or prepared project: never open such a file.
+    static func hasValidFileNames(_ project: Project) -> Bool {
+        [project.screen.file, project.camera?.file].compactMap { $0 }.allSatisfy {
+            !$0.isEmpty && !$0.contains("/") && $0 != "." && $0 != ".."
+        }
+    }
 
     private struct RangeSource {
         let compositionTrack: AVMutableCompositionTrack

@@ -43,7 +43,7 @@ final class RenderContext {
         return CIContext(options: [.cacheIntermediates: false])
     }()
 
-    /// sRGB, used for every render target in the pipeline.
+    /// sRGB, used for every render target in the pipeline. CompositionBuilder labels the frames accordingly.
     static let sRGB: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
     /// Renders `image` once into an IOSurface-backed BGRA pixel buffer and returns an image backed by those

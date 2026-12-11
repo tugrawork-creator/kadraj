@@ -82,13 +82,17 @@ final class RecordingOverlays {
         bubblePanel = panel
     }
 
-    /// Small floating pill: red dot, elapsed time, Stop button, Cancel (trash) button.
+    /// Small floating pill: red dot, elapsed time, what is being recorded, Stop button, Cancel (trash) button.
     func showControlBar(coordinator: RecordingCoordinator, over rect: CGRect) {
         closeControlBar()
 
-        let size = CGSize(width: 400, height: 84)      // room around the pill for the glass shadow
+        // Room for the largest pill (with a warning) and for the glass shadow around it. What isn't drawn on
+        // lets clicks through.
+        let size = CGSize(width: 520, height: 116)
         let panel = RecUIPanelFactory.make(size: size)
-        panel.contentView = RecUIHostingView(rootView: RecUIControlBarView(coordinator: coordinator))
+        panel.contentView = RecUIHostingView(rootView: RecUIControlBarView(coordinator: coordinator) { [weak self] in
+            self?.keepControlBarOnScreen(pillSize: $0)
+        })
 
         let visible = RecUIScreens.screen(containing: rect).visibleFrame
         panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.minY + 18))
@@ -141,6 +145,17 @@ final class RecordingOverlays {
         controlPanel?.close()
         controlPanel = nil
     }
+
+    /// The pill has grown or shrunk: if it sits near the edge of the screen, it must not grow beyond it.
+    private func keepControlBarOnScreen(pillSize: CGSize) {
+        guard let panel = controlPanel, let screen = panel.screen else { return }
+        let pill = CGRect(x: panel.frame.midX - pillSize.width / 2, y: panel.frame.minY + RecUIControlBarView.margin,
+                          width: pillSize.width, height: pillSize.height)
+        let x = max(min(pill.minX, screen.frame.maxX - pill.width), screen.frame.minX)
+        let y = max(min(pill.minY, screen.frame.maxY - pill.height), screen.frame.minY)
+        guard x != pill.minX || y != pill.minY else { return }
+        panel.setFrameOrigin(NSPoint(x: panel.frame.minX + x - pill.minX, y: panel.frame.minY + y - pill.minY))
+    }
 }
 
 // MARK: - Panels
@@ -163,8 +178,10 @@ private enum RecUIPanelFactory {
         panel.hasShadow = false
         panel.level = .statusBar
         panel.isFloatingPanel = true
+        panel.worksWhenModal = true             // stopping works while a question is open, too
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
+        panel.canHide = false                   // and showing it must not bring a hidden Kadraj's windows back
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.isMovableByWindowBackground = true
         panel.animationBehavior = .utilityWindow
@@ -378,12 +395,43 @@ private final class RecUICameraBubbleView: NSView {
 // MARK: - Control bar
 
 private struct RecUIControlBarView: View {
+    /// Room for the glass shadow under the pill.
+    static let margin: CGFloat = 17
+
     let coordinator: RecordingCoordinator
+    /// Gets the pill's size whenever it changes.
+    let onResize: (CGSize) -> Void
 
     @State private var confirmingDiscard = false
     @State private var pulse = false
 
     var body: some View {
+        VStack(spacing: -4) {
+            if let warning = coordinator.status.warning {
+                HStack(spacing: 5) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(warning)
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundStyle(.yellow)
+                .padding(.top, 10)
+            }
+            controls
+                .frame(height: 50)
+        }
+        .padding(.horizontal, 16)
+        .background { RecUIPanelGlass(cornerRadius: 25) }
+        .environment(\.colorScheme, .dark)
+        .fixedSize()
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { onResize($0) }
+        .padding(.bottom, Self.margin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(.easeInOut(duration: 0.15), value: confirmingDiscard)
+        .animation(.easeInOut(duration: 0.15), value: coordinator.status)
+    }
+
+    private var controls: some View {
         HStack(spacing: 12) {
             Circle()
                 .fill(Color.red)
@@ -398,9 +446,7 @@ private struct RecUIControlBarView: View {
                 .foregroundStyle(.white)
                 .frame(minWidth: 52, alignment: .leading)
 
-            Rectangle()
-                .fill(.white.opacity(0.18))
-                .frame(width: 1, height: 22)
+            divider
 
             if confirmingDiscard {
                 Text("Kayıt silinsin mi?")
@@ -413,6 +459,13 @@ private struct RecUIControlBarView: View {
                     confirmingDiscard = false
                 }
             } else {
+                microphone
+                if coordinator.status.camera != .off {
+                    camera
+                }
+
+                divider
+
                 pillButton("Durdur", symbol: "stop.fill", tint: .red) {
                     Task { await coordinator.stop() }
                 }
@@ -429,16 +482,45 @@ private struct RecUIControlBarView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help("Kaydı iptal et ve sil")
+                .help("Kaydı iptal et ve Çöp Sepeti'ne taşı")
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 50)
-        .background { RecUIPanelGlass(cornerRadius: 25) }
-        .environment(\.colorScheme, .dark)
-        .fixedSize()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.easeInOut(duration: 0.15), value: confirmingDiscard)
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(.white.opacity(0.18))
+            .frame(width: 1, height: 22)
+    }
+
+    private var microphone: some View {
+        let state = coordinator.status.microphone
+        return HStack(spacing: 5) {
+            Image(systemName: state == .on ? "mic.fill" : "mic.slash.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(tint(for: state))
+                .frame(width: 16)
+            if state == .on {
+                RecUILevelMeter(level: coordinator.microphoneLevel)
+            }
+        }
+        .help(state == .on ? "Mikrofon kaydediliyor" : "Mikrofon kaydedilmiyor")
+    }
+
+    private var camera: some View {
+        let state = coordinator.status.camera
+        return Image(systemName: state == .on ? "video.fill" : "video.slash.fill")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(tint(for: state))
+            .help(state == .on ? "Kamera kaydediliyor" : "Kamera kaydedilmiyor")
+    }
+
+    private func tint(for state: RecordingStatus.Device) -> Color {
+        switch state {
+        case .on: return .white.opacity(0.85)
+        case .off: return .white.opacity(0.45)
+        case .lost: return .yellow
+        }
     }
 
     private func pillButton(_ title: String, symbol: String?, tint: Color, action: @escaping () -> Void) -> some View {
@@ -459,13 +541,41 @@ private struct RecUIControlBarView: View {
     }
 }
 
+/// Four small bars that show how loud the microphone is.
+private struct RecUILevelMeter: View {
+    let level: Int
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            ForEach(0..<4, id: \.self) { index in
+                Capsule()
+                    .fill(.white.opacity(index < level ? 0.95 : 0.25))
+                    .frame(width: 2.5, height: 5 + 3 * CGFloat(index))
+            }
+        }
+    }
+}
+
 /// Small formatting helpers shared by the recording UI files.
 enum RecUIFormat {
     /// "03:07" or "1:02:45"
     static func clock(_ seconds: TimeInterval) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
-        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        let (h, m, s) = parts(of: seconds)
         if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
         return String(format: "%02d:%02d", m, s)
+    }
+
+    /// "45 saniye", "12 dakika 31 saniye" or "1 saat 4 dakika"
+    static func words(_ seconds: TimeInterval) -> String {
+        let (h, m, s) = parts(of: seconds)
+        if h > 0 { return m > 0 ? "\(h) saat \(m) dakika" : "\(h) saat" }
+        if m > 0 { return s > 0 ? "\(m) dakika \(s) saniye" : "\(m) dakika" }
+        return "\(max(s, 1)) saniye"
+    }
+
+    /// Whole hours, minutes and seconds. Int() traps on NaN, infinity and values it can't hold.
+    private static func parts(of seconds: TimeInterval) -> (h: Int, m: Int, s: Int) {
+        let total = seconds.isFinite ? Int(min(max(seconds, 0), 359_999)) : 0
+        return (total / 3600, (total % 3600) / 60, total % 60)
     }
 }

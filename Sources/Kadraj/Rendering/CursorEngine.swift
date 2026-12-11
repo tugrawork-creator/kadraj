@@ -67,8 +67,9 @@ final class CursorTimeline {
         if span <= 0, let last = samples.last { span = max(0, last.t) }
         self.duration = span
 
-        let count = min(Self.maxTableSamples, max(2, Int((span * Self.tableRate).rounded(.up)) + 1))
-        self.rate = span > 0 ? Double(count - 1) / span : Self.tableRate
+        // Limited before the conversion: a damaged project can hold any duration.
+        let count = Int(min(Double(Self.maxTableSamples), max(2, (span * Self.tableRate).rounded(.up) + 1)))
+        self.rate = span > 1e-3 ? Double(count - 1) / span : Self.tableRate
 
         self.hasCursor = !samples.isEmpty
         self.clickTimes = clicks.map(\.t)
