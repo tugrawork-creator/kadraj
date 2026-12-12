@@ -32,6 +32,8 @@ namespace Kadraj.App
 
         /// <summary>The user knows that Kadraj goes on running when its windows are closed.</summary>
         public bool ToldAboutTray;
+        /// <summary>The user was asked whether to install Kadraj, and would rather not.</summary>
+        public bool UsedWithoutSetup;
 
         /// <summary>Where a window was: "library", "left top width height" or "... max"</summary>
         public sealed class WindowPlace : Model

@@ -82,9 +82,13 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: |
-          "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4"
+          failed=0
+          "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4" || failed=1
+          "$BIN" --ui-setup check/setup || failed=1
+          exit $failed
 
-      # The program as a user starts it, with the real mouse and keyboard: records the whole screen, edits, exports.
+      # The program as a user starts it, with the real mouse and keyboard: installs it, records the whole screen, edits,
+      # exports, updates and removes it.
       - name: Use the desktop
         if: ${{ !cancelled() }}
         timeout-minutes: 6

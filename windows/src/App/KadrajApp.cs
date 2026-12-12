@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -33,46 +34,79 @@ namespace Kadraj.App
 
         static RecordingCoordinator Coordinator { get { return RecordingCoordinator.Shared; } }
 
+        /// <summary>What one Kadraj knows the other by. Copies with another library (tests) don't count.</summary>
+        static string Name { get { return @"Local\Kadraj." + ((uint)ProjectStore.Shared.Root.ToUpperInvariant().GetHashCode()).ToString("x8"); } }
+
         /// <summary>Runs until the user quits. On the thread of the interface.</summary>
-        public static int Run()
+        /// <param name="startedBy">The process that has started this one and is about to end; null = the user did</param>
+        public static int Run(string startedBy)
         {
-            // A second start only brings the first one to the front. Copies with another library (tests) don't count.
-            string name = "Kadraj." + ((uint)ProjectStore.Shared.Root.ToUpperInvariant().GetHashCode()).ToString("x8");
+            if (startedBy != null) Setup.WaitFor(startedBy);
+            if (Setup.IsDue && Setup.Begin()) return 0;
+            // A second start only brings the first one to the front.
             bool isFirst;
-            using (Mutex mutex = new Mutex(false, @"Local\" + name, out isFirst))
-            using (EventWaitHandle knock = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name + ".open"))
+            using (Mutex mutex = new Mutex(false, Name, out isFirst))
+            using (EventWaitHandle knock = new EventWaitHandle(false, EventResetMode.AutoReset, Name + ".open"))
+            using (EventWaitHandle leave = new EventWaitHandle(false, EventResetMode.AutoReset, Name + ".quit"))
             {
                 if (!isFirst)
                 {
                     knock.Set();
                     return 0;
                 }
-                Application app = Create(true);
-                RegisteredWaitHandle waiting = ThreadPool.RegisterWaitForSingleObject(knock, delegate { app.Dispatcher.BeginInvoke((Action)OpenLibrary); }, null, -1, false);
+                Application app = Create();
+                hotKeys = new HotKeys();
+                hotKeys.RecordPressed += Record;
+                hotKeys.PausePressed += Coordinator.TogglePause;
+                RegisteredWaitHandle knocking = ThreadPool.RegisterWaitForSingleObject(knock, delegate { app.Dispatcher.BeginInvoke((Action)OpenLibrary); }, null, -1, false);
+                RegisteredWaitHandle leaving = ThreadPool.RegisterWaitForSingleObject(leave, delegate
+                {
+                    // Not in the middle of a recording: whoever asked will be told that Kadraj is still open.
+                    app.Dispatcher.BeginInvoke((Action)delegate { if (!Coordinator.IsBusy) Quit(); });
+                }, null, -1, false);
                 tray = new TrayIcon();
                 UpdateChecker.Shared.Start();
                 OpenLibrary();
                 int code = app.Run();
-                waiting.Unregister(null);
+                knocking.Unregister(null);
+                leaving.Unregister(null);
                 tray.Dispose();
                 hotKeys.Dispose();
                 return code;
             }
         }
 
-        /// <summary>The application without any window; also for the developer commands.</summary>
-        public static Application Create(bool withHotKeys)
+        /// <summary>Another Kadraj waits beside the clock, or has windows open.</summary>
+        public static bool IsRunning
         {
+            get
+            {
+                Mutex mutex;
+                if (!Mutex.TryOpenExisting(Name, out mutex)) return false;
+                mutex.Dispose();
+                return true;
+            }
+        }
+
+        /// <summary>Asks the other Kadraj to quit, and waits until it is gone. False = it is still there.</summary>
+        public static bool QuitOther(int milliseconds)
+        {
+            EventWaitHandle leave;
+            if (!EventWaitHandle.TryOpenExisting(Name + ".quit", out leave)) return true;
+            leave.Set();
+            leave.Dispose();
+            for (Stopwatch waited = Stopwatch.StartNew(); waited.ElapsedMilliseconds < milliseconds; Thread.Sleep(50)) if (!IsRunning) return true;
+            return false;
+        }
+
+        /// <summary>The application without any window; also for the developer commands.</summary>
+        public static Application Create()
+        {
+            if (Application.Current != null) return Application.Current;
             Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             // So that "await" comes back to this thread, also in windows that are opened before the application runs.
             SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher));
             Theme.Install(app);
-            if (withHotKeys)
-            {
-                hotKeys = new HotKeys();
-                hotKeys.RecordPressed += Record;
-                hotKeys.PausePressed += Coordinator.TogglePause;
-            }
             Coordinator.PhaseChanged += OnPhase;
             Coordinator.Finished += OnFinished;
             Coordinator.Failed += OnFailed;
@@ -166,6 +200,10 @@ namespace Kadraj.App
             });
             automatic.IsChecked = Settings.Shared.AutomaticUpdates;
             menu.Items.Add(automatic);
+            if (Setup.IsInstalled) return;
+            MenuItem install = Ui.MenuItem(Text.Get("Kadraj'ı Bilgisayara Kur…"), delegate { Setup.AskToInstall(ActiveWindow); }, Glyph.Display);
+            install.IsEnabled = !Coordinator.IsBusy;
+            menu.Items.Add(install);
         }
 
         static Window ActiveWindow
@@ -184,8 +222,14 @@ namespace Kadraj.App
             if (answer == 1) UpdateChecker.OpenDownloadPage();
         }
 
+        public static void Quit()
+        {
+            Quit(null);
+        }
+
         /// <summary>Never loses a recording: it is finished and saved before Kadraj quits.</summary>
-        public static async void Quit()
+        /// <param name="last">To be done when everything is closed</param>
+        public static async void Quit(Action last)
         {
             if (isQuitting) return;
             isQuitting = true;
@@ -201,6 +245,7 @@ namespace Kadraj.App
             }
             if (recorder != null) recorder.Close();
             if (library != null) library.Close();
+            if (last != null) last();
             Application.Current.Shutdown();
         }
 

@@ -37,7 +37,7 @@ namespace Kadraj.App
             Default("KADRAJ_SETTINGS", "settings.json");
             KadrajWindow.IsTest = true;
             Desktop.DeletesForGood = true;
-            KadrajApp.Create(false);
+            KadrajApp.Create();
             HotKeys.IsAvailable = true;
         }
 

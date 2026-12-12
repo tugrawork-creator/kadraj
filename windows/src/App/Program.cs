@@ -8,7 +8,9 @@ namespace Kadraj.App
         [STAThread]
         static int Main(string[] arguments)
         {
-            if (arguments.Length == 0 || !arguments[0].StartsWith("--")) return KadrajApp.Run();
+            if (arguments.Length == 0 || !arguments[0].StartsWith("--")) return KadrajApp.Run(null);
+            if (arguments[0] == Setup.StartedByCommand) return KadrajApp.Run(arguments.Length > 1 ? arguments[1] : null);
+            if (arguments[0] == Setup.UninstallCommand) return Setup.Uninstall();
             int code = 1;
             if (arguments[0].StartsWith("--ui-")) code = DevTools.Run(arguments);
             else

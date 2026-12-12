@@ -63,6 +63,26 @@
 "%@ açılamadı: Windows'ta bu video biçimi için kod çözücü yok. Kayıt HEVC ise Microsoft Store'daki “HEVC Video Uzantıları” gerekir." = "%@ could not be opened: Windows has no decoder for this video format. For HEVC recordings, get “HEVC Video Extensions” from the Microsoft Store.";
 "%@ açılamadı: %@" = "%@ could not be opened: %@";
 
+/* Setup */
+"Kadraj'ı Bilgisayara Kur…" = "Install Kadraj…";
+"Kadraj kurulsun mu?" = "Install Kadraj?";
+"Başlat menüsüne eklenir, yeni sürümlere geçmek kolaylaşır. Yönetici izni gerekmez; istediğin zaman Windows'un uygulama listesinden kaldırabilirsin." = "It is added to the Start menu, and moving to new versions gets easier. No administrator rights are needed, and you can remove it at any time from the list of apps in Windows.";
+"Kur" = "Install";
+"Kurmadan Kullan" = "Use Without Installing";
+"Kadraj güncellensin mi?" = "Update Kadraj?";
+"Kurulu olan %@, açtığın dosya %@. Kayıtların, stillerin ve ayarların yerinde kalır." = "Version %@ is installed, and the file you opened is %@. Your recordings, styles and settings stay as they are.";
+"Güncelle" = "Update";
+"Kurmadan Aç" = "Open Without Installing";
+"Kadraj kurulamadı" = "Kadraj could not be installed";
+"Yeniden Dene" = "Try Again";
+"Kadraj hâlâ açık" = "Kadraj is still open";
+"Süren bir kaydı ya da dışa aktarmayı bitiriyor olabilir. Bitince yeniden dene." = "It may be in the middle of a recording or an export. Try again when that is done.";
+"Ekran kaydı ve düzenleme" = "Screen recording and editing";
+"Kadraj kaldırılsın mı?" = "Uninstall Kadraj?";
+"Kayıtların silinmez, %@ klasöründe kalır." = "Your recordings are not deleted. They stay in %@.";
+"Kadraj'ı Kaldır" = "Uninstall";
+"Kadraj tam olarak kaldırılamadı" = "Kadraj could not be removed completely";
+
 /* Background */
 "Bu görsel açılamadı. Yerine varsayılan gradyan kullanılır." = "This image could not be opened. The default gradient is used instead.";
 "Görseller" = "Images";

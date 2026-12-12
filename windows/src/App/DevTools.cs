@@ -47,6 +47,7 @@ namespace Kadraj.App
                     case "--ui-editor": return UiTest.EditorShots(a[1]);
                     case "--ui-edit": return UiTest.EditFlow(a[1]);
                     case "--ui-idle": return UiTest.Idle(a[1]);
+                    case "--ui-setup": return UiTest.SetUp(a[1]);
                     default:
                         Console.WriteLine(Usage);
                         return a[0] == "--help" ? 0 : 2;
@@ -76,6 +77,7 @@ namespace Kadraj.App
   Kadraj --ui-editor <klasör>                            içindeki kütüphanenin ilk kaydını düzenleyicide açıp resmini çeker
   Kadraj --ui-edit <klasör>                              o kaydı baştan sona düzenler, dışa aktarır ve siler
   Kadraj --ui-idle <klasör>                              hareketsiz bölümlerin bulunmasını sınar
+  Kadraj --ui-setup <klasör>                             Kadraj'ı o klasöre kurar, günceller ve kaldırır
   Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar";
 
         /// <summary>Only counts the windows: their titles are nobody's business.</summary>

@@ -41,7 +41,7 @@ namespace Kadraj.App
                 + ", yönetici: " + new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator) + ", DWM: " + (hr < 0 ? "0x" + hr.ToString("X8") : composed.ToString()));
             try
             {
-                Console.WriteLine("Windows.Graphics.Capture: " + GraphicsCaptureSession.IsSupported());
+                Console.WriteLine("Windows.Graphics.Capture: " + GraphicsCaptureSession.IsSupported() + ", çerçevesiz kayıt izni: " + (GraphicsCapture.HideBorder(null) ?? "yok"));
             }
             catch (Exception e)
             {

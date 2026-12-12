@@ -97,7 +97,7 @@ namespace Kadraj.Capture
                 pool.FrameArrived += OnFrame;
                 session = pool.CreateCaptureSession(item);
                 session.IsCursorCaptureEnabled = false;
-                HideBorder(session);
+                GraphicsCapture.HideBorder(session);
                 session.StartCapture();
                 if (withSound) sound = SoundCapture.Computer(OnSound);
             }
@@ -112,17 +112,6 @@ namespace Kadraj.Capture
             thread.Priority = ThreadPriority.AboveNormal;
             thread.SetApartmentState(ApartmentState.MTA);
             thread.Start();
-        }
-
-        /// <summary>Windows 11 can leave out the yellow frame around what is being captured.</summary>
-        static void HideBorder(GraphicsCaptureSession session)
-        {
-            if (!Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired")) return;
-            try
-            {
-                session.IsBorderRequired = false;
-            }
-            catch (UnauthorizedAccessException) { }
         }
 
         public bool WaitForPicture(int milliseconds)

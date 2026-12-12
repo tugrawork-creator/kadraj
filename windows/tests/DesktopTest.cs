@@ -11,10 +11,12 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Automation;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 /// <summary>
 /// Uses the finished Kadraj.exe as somebody would who sits in front of it: with the real mouse and the real keyboard,
-/// recording the whole screen. Knows nothing about the inside of the program but the files it leaves behind.
+/// recording the whole screen. Installs it first, and removes it in the end. Knows nothing about the inside of the
+/// program but the files it leaves behind.
 ///
 /// It takes over mouse and keyboard, so it only runs on GitHub's machines, where nobody works.
 ///
@@ -23,6 +25,11 @@ using System.Windows.Forms;
 static class DesktopTest
 {
     const string Red = "Kırmızı", Green = "Yeşil", Blue = "Mavi";
+
+    const string AppsKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Kadraj";
+
+    static readonly string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Kadraj\Kadraj.exe");
+    static readonly string shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Kadraj.lnk");
 
     static string exe, pictures, library, settings;
     static int problems, pictureNumber;
@@ -52,7 +59,11 @@ static class DesktopTest
         Environment.SetEnvironmentVariable("KADRAJ_LANGUAGE", "tr");
         try
         {
+            Install();
             Everything(work);
+            Update(work);
+            CheckLog(work);
+            Remove();
         }
         catch (Exception e)
         {
@@ -62,21 +73,118 @@ static class DesktopTest
             Tree();
         }
         if (kadraj != null && !kadraj.HasExited) kadraj.Kill();
-        string log = Path.Combine(work, "log.txt");
-        if (File.Exists(log))
-        {
-            problems++;
-            Console.WriteLine("Hata kaydı:");
-            Console.WriteLine(File.ReadAllText(log));
-        }
+        CheckLog(work);
         Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
         return problems == 0 ? 0 : 1;
     }
 
+    /// <summary>Kadraj notes unexpected errors there.</summary>
+    static void CheckLog(string work)
+    {
+        string log = Path.Combine(work, "log.txt");
+        if (!File.Exists(log)) return;
+        problems++;
+        Console.WriteLine("Hata kaydı:");
+        Console.WriteLine(File.ReadAllText(log));
+    }
+
+    // ------------------------------------------------------------------ Setup
+
+    static void Install()
+    {
+        Console.WriteLine("Ekran " + Screen.PrimaryScreen.Bounds.Width + "×" + Screen.PrimaryScreen.Bounds.Height);
+        Console.WriteLine("Kurulum");
+        kadraj = Process.Start(exe);
+        Answer("Kadraj kurulsun mu?", "Kur", "kurulum");
+        Check(kadraj.WaitForExit(15000) && kadraj.ExitCode == 0, "indirilen dosyanın işi bitti");
+        TakeInstalled();
+        Check(Window("Kadraj", 20) != null, "kurulu olan açıldı");
+        Check(File.Exists(shortcut), "başlat menüsünde");
+        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(AppsKey))
+            Check(key != null && (string)key.GetValue("DisplayName") == "Kadraj", "uygulama listesinde, sürüm " + (key == null ? "?" : key.GetValue("DisplayVersion")));
+        Leave();
+        // From here on the installed one, which must not ask anything.
+        exe = installed;
+    }
+
+    /// <summary>A download that differs from the installed one, opened while that one waits beside the clock.</summary>
+    static void Update(string work)
+    {
+        Console.WriteLine("Güncelleme");
+        string fresh = Path.Combine(work, "Kadraj-yeni.exe");
+        File.WriteAllBytes(fresh, File.ReadAllBytes(installed).Concat(new byte[] { 0 }).ToArray());
+        Process old = kadraj = Process.Start(installed);
+        Check(Window("Kadraj", 20) != null, "eskisi açık");
+        kadraj = Process.Start(fresh);
+        Answer("Kadraj güncellensin mi?", "Güncelle", "guncelleme-sorusu");
+        Check(old.WaitForExit(15000) && old.ExitCode == 0, "eskisi kapandı");
+        Check(kadraj.WaitForExit(15000) && kadraj.ExitCode == 0, "indirilen dosyanın işi bitti");
+        Check(new FileInfo(installed).Length == new FileInfo(fresh).Length, "yenisi kuruldu");
+        TakeInstalled();
+        Check(Window("Kadraj", 20) != null, "yenisi açıldı");
+        Thread.Sleep(800);
+        Shot("guncellendi");
+    }
+
+    /// <summary>With the command that Windows' list of apps has, while Kadraj is open.</summary>
+    static void Remove()
+    {
+        Console.WriteLine("Kaldırma");
+        string command;
+        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(AppsKey)) command = (string)key.GetValue("UninstallString");
+        Check(command == "\"" + installed + "\" --uninstall", "komut: " + command);
+        Process old = kadraj;
+        kadraj = Process.Start(installed, "--uninstall");
+        Answer("Kadraj kaldırılsın mı?", "Kadraj'ı Kaldır", "kaldirma");
+        Check(old.WaitForExit(15000) && old.ExitCode == 0, "açık olan kapandı");
+        Check(kadraj.WaitForExit(15000) && kadraj.ExitCode == 0, "kaldırıldı");
+        Check(!Directory.Exists(Path.GetDirectoryName(installed)) && !File.Exists(shortcut) && !File.Exists(settings), "program, kısayol ve ayarlar gitti");
+        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(AppsKey)) Check(key == null, "uygulama listesinden çıktı");
+        Check(Recordings().Count > 0, "kayıtlar duruyor: " + Recordings().Count);
+    }
+
+    static void Answer(string question, string button, string picture)
+    {
+        AutomationElement dialog = Window(question, 20);
+        Check(dialog != null, question);
+        if (dialog == null) throw new InvalidOperationException("Soru gelmedi: " + question);
+        Thread.Sleep(500);
+        Shot(picture);
+        Click(Find(dialog, button, 3));
+    }
+
+    /// <summary>The installed one that another has started.</summary>
+    static void TakeInstalled()
+    {
+        Process found = null;
+        Until(delegate
+        {
+            foreach (Process p in Process.GetProcessesByName("Kadraj"))
+                try
+                {
+                    if (!p.HasExited && string.Equals(p.MainModule.FileName, installed, StringComparison.OrdinalIgnoreCase)) found = p;
+                }
+                catch (System.ComponentModel.Win32Exception) { }        // is just beginning or ending
+                catch (InvalidOperationException) { }
+            return found != null;
+        }, 15);
+        Check(found != null, "kurulu olan çalışıyor");
+        if (found == null) throw new InvalidOperationException("Kurulu Kadraj başlamadı");
+        kadraj = found;
+        IntPtr handle = found.Handle;       // without it there is no exit code later
+    }
+
+    static void Leave()
+    {
+        Menu(Window("Kadraj", 5), "Kadraj'dan Çık");
+        Check(kadraj.WaitForExit(8000) && kadraj.ExitCode == 0, "menüden çıkıldı");
+    }
+
+    // ------------------------------------------------------------------ Everyday use
+
     static void Everything(string work)
     {
         Document document = Document.Open();
-        Console.WriteLine("Ekran " + Screen.PrimaryScreen.Bounds.Width + "×" + Screen.PrimaryScreen.Bounds.Height);
 
         Console.WriteLine("Açılış");
         double before = Now;
@@ -121,6 +229,7 @@ static class DesktopTest
         Keys(Control, 'C');
         Thread.Sleep(500);
         Shot("kayit-sirasinda");
+        Check(!HasBorder(), "Windows ekranın çevresine sarı çerçeve çizmiyor");
         double paused = Now;
         Keys(Control, Alt, 'P');
         Thread.Sleep(600);
@@ -322,8 +431,7 @@ static class DesktopTest
         Process.Start(exe).WaitForExit(8000);
         window = Window("Kadraj", 8);
         Check(window != null, "yeniden açıldı");
-        Menu(window, "Kadraj'dan Çık");
-        Check(kadraj.WaitForExit(8000) && kadraj.ExitCode == 0, "menüden çıkıldı");
+        Leave();
         Check(File.Exists(settings), "ayarlar kaydedildi");
         document.End();
     }
@@ -614,6 +722,23 @@ static class DesktopTest
                 Console.WriteLine("  (ekran görüntüsü alınamadı: " + e.Message + ")");
             }
         }
+    }
+
+    /// <summary>The yellow frame that Windows draws around a display that is being captured.</summary>
+    static bool HasBorder()
+    {
+        Rectangle r = Screen.PrimaryScreen.Bounds;
+        int yellow = 0;
+        using (Bitmap b = new Bitmap(2, r.Height, PixelFormat.Format24bppRgb))
+        {
+            using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, b.Size);
+            for (int y = 0; y < b.Height; y++)
+            {
+                Color c = b.GetPixel(1, y);
+                if (c.R > 180 && c.G > 150 && c.B < 110) yellow++;
+            }
+        }
+        return yellow > r.Height / 2;
     }
 
     static void Run(params string[] arguments)

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Graphics.Capture;
@@ -32,6 +33,33 @@ namespace Kadraj.Interop
                 if (e.ErrorCode != refused || !Desktop.IsWindow(window)) throw;
                 throw new UserException(Text.Get("Windows bu pencerenin kaydedilmesine izin vermiyor. Onun yerine bütün ekranı kaydedebilirsin."));
             }
+        }
+
+        /// <summary>
+        /// Windows 11 draws a yellow frame around what is being captured. It leaves that out if one has asked before; the
+        /// answer comes at once, out of the privacy settings. Returns the answer, or null where there is nothing to ask for.
+        /// </summary>
+        public static string HideBorder(GraphicsCaptureSession session)
+        {
+            if (!Windows.Foundation.Metadata.ApiInformation.IsTypePresent("Windows.Graphics.Capture.GraphicsCaptureAccess")
+                || !Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired")) return null;
+            try
+            {
+                return CaptureWithoutBorder(session);
+            }
+            catch (UnauthorizedAccessException e) { return e.Message; }         // then the frame stays, nothing worse
+            catch (COMException e) { return e.Message; }
+        }
+
+        /// <summary>On its own, because Windows 10 does not know the names in it: .NET looks them up when a method begins.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static string CaptureWithoutBorder(GraphicsCaptureSession session)
+        {
+            Windows.Foundation.IAsyncOperation<Windows.Security.Authorization.AppCapabilityAccess.AppCapabilityAccessStatus> answer =
+                GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless);
+            for (int i = 0; i < 200 && answer.Status == Windows.Foundation.AsyncStatus.Started; i++) System.Threading.Thread.Sleep(10);
+            if (session != null) session.IsBorderRequired = false;
+            return answer.Status == Windows.Foundation.AsyncStatus.Completed ? answer.GetResults().ToString() : answer.Status.ToString();
         }
 
         delegate int Creator(IGraphicsCaptureItemInterop factory, out IntPtr item);
