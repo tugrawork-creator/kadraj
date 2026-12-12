@@ -25,6 +25,15 @@ namespace Kadraj.App
         readonly Gpu gpu;
         int problems;
 
+        /// <summary>Where the window is in the picture, from this moment of the recording on.</summary>
+        struct Phase
+        {
+            public long Start;
+            public Area Content;
+        }
+
+        readonly List<Phase> phases = new List<Phase>();
+
         CaptureTest(Gpu gpu)
         {
             this.gpu = gpu;
@@ -85,8 +94,7 @@ namespace Kadraj.App
             });
             bool audible = output.WaitUntilOpen(2000);
             Console.WriteLine(audible ? "Ses çıkışı açık" : "Ses çıkışı yok (0x" + output.Failure.ToString("X8") + ")");
-            long resized = 0, opened, first, resumed;
-            Area before, after;
+            long opened, first, resumed;
             double clicksWanted = 0;
             RecordingEvents events;
             int width, height;
@@ -102,17 +110,15 @@ namespace Kadraj.App
                 {
                     Wait(clock, 2.5);
                     if (moveMouse) clicksWanted = ClickInside(source.Bounds);
-                    before = recorder.Content;
+                    phases.Add(new Phase { Content = recorder.Content });
                     PauseWhileStill(window, clock);
                     Thread.Sleep(800);
                     resumed = RecordingClock.Now;
                     clock.Resume(resumed);
-                    Wait(clock, 5);
-                    window.Wanted = new Size(400, 360);
-                    resized = clock.Position(RecordingClock.Now);
-                    Wait(clock, 7);
-                    recorder.Tend();
-                    after = recorder.Content;
+                    Wait(clock, 4.5);
+                    Resize(window, new Size(400, 360), recorder, clock);
+                    Resize(window, new Size(700, 300), recorder, clock);
+                    Resize(window, new Size(640, 360), recorder, clock);
                     // Stopped while it is paused.
                     PauseWhileStill(window, clock);
                     Thread.Sleep(400);
@@ -133,9 +139,23 @@ namespace Kadraj.App
             }
             output.Dispose();
             double length = clock.Position(long.MaxValue) / 1e7;
-            Pictures(path, window.Origin, clock, length, width, height, before, after, resized, resumed);
+            Pictures(path, window.Origin, clock, length, width, height, resumed);
             if (audible) Tones(path, clock, toneStarts, length);
             Cursor(events, length, clicksWanted);
+        }
+
+        /// <summary>The window keeps its shape in the middle of the picture, whatever size it gets.</summary>
+        void Resize(TestWindow window, Size size, ScreenRecorder recorder, RecordingClock clock)
+        {
+            window.Wanted = size;
+            long start = clock.Position(RecordingClock.Now);
+            Wait(clock, start / 1e7 + 1.2);
+            recorder.Tend();
+            Area content = recorder.Content;
+            phases.Add(new Phase { Start = start, Content = content });
+            double k = Math.Min(recorder.Width / (double)size.Width, recorder.Height / (double)size.Height), w = size.Width * k / recorder.Width, h = size.Height * k / recorder.Height;
+            Check(Math.Abs(content.Width - w) < 0.02 && Math.Abs(content.Height - h) < 0.02 && Math.Abs(content.Left + content.Right - 1) < 0.02 && Math.Abs(content.Top + content.Bottom - 1) < 0.02,
+                "pencere " + size.Width + "x" + size.Height + " olunca yeri " + Print(content));
         }
 
         static void Wait(RecordingClock clock, double until)
@@ -154,10 +174,8 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ Comparison
 
-        void Pictures(string path, long origin, RecordingClock clock, double length, int width, int height, Area before, Area after, long resized, long resumed)
+        void Pictures(string path, long origin, RecordingClock clock, double length, int width, int height, long resumed)
         {
-            Console.WriteLine("İçerik: önce " + Print(before) + ", sonra " + Print(after));
-            Check(Math.Abs(after.Width - 400.0 / 640) < 0.02 && after.Height > 0.98, "pencere daralınca görüntü ortalandı");
             using (VideoReader reader = new VideoReader(gpu, path))
             using (FrameRenderer renderer = new FrameRenderer(gpu))
             using (Surface canvas = gpu.CreateCanvas(width, height))
@@ -170,16 +188,19 @@ namespace Kadraj.App
                 List<double> delays = new List<double>(), steps = new List<double>();
                 double last = -1;
                 int unreadable = 0;
-                string odd = "", paused = "";
+                string odd = "", paused = "", broken = "";
                 for (double t = 0; t < length; t += 0.002)
                 {
                     VideoPicture picture = reader.At(t);
                     if (picture == null || picture.Time == last) continue;
                     if (last >= 0) steps.Add(picture.Time - last);
                     last = picture.Time;
-                    if (Math.Abs(last * 1e7 - resized) < Second / 4) continue;   // in between
+                    Phase phase = phases.FindLast(delegate(Phase x) { return x.Start <= last * 1e7 + Second / 4; });
                     renderer.Draw(scene, picture, null, t, canvas);
-                    int ms = Read(gpu.ReadPixels(canvas), width, height, last * 1e7 < resized ? before : after);
+                    byte[] pixels = gpu.ReadPixels(canvas);
+                    if (!HasColours(pixels, width, height)) broken += " " + last.ToString("0.000");
+                    if (phase.Start > 0 && last * 1e7 < phase.Start + Second / 4) continue;     // in between
+                    int ms = Read(pixels, width, height, phase.Content);
                     long drawn = origin + ms * 10000L;
                     bool running;
                     double delay = last * 1e7 - clock.Position(drawn, out running);
@@ -200,6 +221,7 @@ namespace Kadraj.App
                 Check(delays.Count > length * (gpu.IsSoftware ? 15 : 40), delays.Count + " kare okundu, " + (steps.Count / length).ToString("0.0") + " kare/sn");
                 Check(unreadable <= 1, unreadable + " kare yanlış zamanda" + odd);
                 Check(paused == "", "duraklatılmışken görünenler filmde yok" + paused);
+                Check(broken == "", "boyut değişirken de bozuk kare yok" + broken);
                 if (delays.Count < 10) return;
                 double median = delays[delays.Count / 2], low = delays[delays.Count / 50], high = delays[delays.Count - 1 - delays.Count / 50];
                 Check(high - low < (gpu.IsSoftware ? Second / 8 : Second / 25), "çizimden görüntüye " + Ms(low) + " / " + Ms(median) + " / " + Ms(high) + " ms (en az, orta, en çok)");
@@ -210,6 +232,14 @@ namespace Kadraj.App
         static string Print(Area a)
         {
             return a.Left.ToString("0.000") + " " + a.Top.ToString("0.000") + " " + a.Right.ToString("0.000") + " " + a.Bottom.ToString("0.000");
+        }
+
+        /// <summary>The lower half of the window is orange and blue. A picture that was lost on its way is black.</summary>
+        static bool HasColours(byte[] pixels, int width, int height)
+        {
+            int orange = 0, y = height * 5 / 8;
+            for (int x = 0; x < width; x++) if (Math.Abs(pixels[(y * width + x) * 4 + 1] - Color.Orange.G) < 16) orange++;
+            return orange > width * 0.15;
         }
 
         static int Read(byte[] pixels, int width, int height, Area content)

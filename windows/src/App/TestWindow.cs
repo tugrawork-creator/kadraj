@@ -32,7 +32,8 @@ namespace Kadraj.App
             StartPosition = FormStartPosition.Manual;
             RectI area = CaptureSource.Displays()[display].Bounds;
             ClientSize = Wanted = new Size(640, 360);
-            Location = new Point(area.Right - 660, area.Bottom - 440);
+            // Windows 10 does not show what lies beyond the edge of the display. Up to 700 pixels are needed.
+            Location = new Point(area.Right - 720, area.Bottom - 440);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             Text = "Kadraj deneme penceresi";
         }

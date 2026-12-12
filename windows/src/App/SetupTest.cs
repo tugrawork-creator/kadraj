@@ -16,6 +16,17 @@ namespace Kadraj.App
         [DllImport("kernel32.dll", ExactSpelling = true)]
         static extern bool FreeLibrary(IntPtr module);
 
+        /// <summary>Looks at a file for a moment and lets nobody else near it, as a virus scanner does.</summary>
+        static void Hold(string file)
+        {
+            FileStream stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            new System.Threading.Thread(delegate()
+            {
+                System.Threading.Thread.Sleep(700);
+                stream.Dispose();
+            }).Start();
+        }
+
         /// <summary>
         /// "--ui-setup": installs, updates and removes Kadraj in a folder of its own, and takes pictures of the questions.
         /// Opens no other Kadraj; the test of the desktop does that.
@@ -61,6 +72,7 @@ namespace Kadraj.App
             // As if it was running
             IntPtr running = LoadLibraryExW(Setup.InstalledFile, IntPtr.Zero, 0x20);
             Check(running != IntPtr.Zero, "kurulu olan kullanımda");
+            Hold(Setup.InstalledFile);
             Check(Setup.Begin() && Setup.OpenedInTest == 1, "güncellenince kurulu olan açılıyor");
             Check(questions.Count == 1 && questions[0] == Text.Get("Kadraj güncellensin mi?"), "bir soru soruldu: " + string.Join(", ", questions));
             Check(File.ReadAllBytes(Setup.InstalledFile).SequenceEqual(own), "yenisi yerinde");
@@ -85,6 +97,7 @@ namespace Kadraj.App
             Settings.Shared.Save();
             questions.Clear();
             running = LoadLibraryExW(Setup.InstalledFile, IntPtr.Zero, 0x20);
+            Hold(Setup.ShortcutFile);
             Check(Setup.Uninstall() == 0 && questions.Count == 1, "kaldırıldı: " + string.Join(", ", questions));
             FreeLibrary(running);
             Check(!Directory.Exists(Path.GetDirectoryName(Setup.InstalledFile)) && !File.Exists(Setup.ShortcutFile) && !File.Exists(Settings.FileName), "geride dosya kalmadı");

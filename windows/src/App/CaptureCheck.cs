@@ -61,13 +61,16 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ A window that changes its size
 
+        /// <summary>When the pool of pictures gets the new size: after a while, with the first picture that tells it, or as soon as the window has it.</summary>
+        enum Renewal { Later, Picture, Window }
+
         /// <summary>--capture-sizes</summary>
         public static int Resized()
         {
-            foreach (Listener kind in Enum.GetValues(typeof(Listener)))
+            foreach (Renewal kind in Enum.GetValues(typeof(Renewal)))
             {
-                Listener listener = kind;
-                Thread thread = new Thread(delegate() { Sizes(listener); });
+                Renewal renewal = kind;
+                Thread thread = new Thread(delegate() { Sizes(renewal); });
                 thread.SetApartmentState(ApartmentState.MTA);
                 thread.Start();
                 thread.Join();
@@ -75,31 +78,17 @@ namespace Kadraj.App
             return 0;
         }
 
-        /// <summary>What the thread does that the recording belongs to.</summary>
-        enum Listener { Nothing, Messages, Queue }
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct QueueOptions
+        static void Sizes(Renewal renewal)
         {
-            public int Size, ThreadType, ApartmentType;
-        }
-
-        [DllImport("CoreMessaging.dll", ExactSpelling = true)]
-        static extern int CreateDispatcherQueueController(QueueOptions options, out IntPtr controller);
-
-        /// <summary>Windows 11 tells the new size with the next picture. What do others do?</summary>
-        static void Sizes(Listener listener)
-        {
-            Console.WriteLine("Boyutu değişen pencere, " + (listener == Listener.Nothing ? "ileti beklemeyen iş parçacığı" : listener == Listener.Messages ? "ileti işleyen iş parçacığı" : "ileti kuyruğu olan iş parçacığı"));
+            Console.WriteLine("Boyutu değişen pencere; görüntü havuzu " + (renewal == Renewal.Later ? "700 ms sonra yenileniyor" : renewal == Renewal.Picture ? "görüntüyle birlikte yenileniyor" : "pencereyle birlikte yenileniyor"));
             TestWindow window = TestWindow.Open(0);
             try
             {
-                IntPtr controller = IntPtr.Zero;
-                if (listener == Listener.Queue) MF.Check(CreateDispatcherQueueController(new QueueOptions { Size = 12, ThreadType = 2 }, out controller));
                 GraphicsCaptureItem item = GraphicsCapture.ForWindow(window.Window);
                 const DirectXPixelFormat format = DirectXPixelFormat.B8G8R8A8UIntNormalized;
+                Windows.Graphics.SizeInt32 size = item.Size;
                 using (Gpu gpu = new Gpu())
-                using (Direct3D11CaptureFramePool pool = Direct3D11CaptureFramePool.CreateFreeThreaded(GraphicsCapture.Wrap(gpu.Device), format, 3, item.Size))
+                using (Direct3D11CaptureFramePool pool = Direct3D11CaptureFramePool.CreateFreeThreaded(GraphicsCapture.Wrap(gpu.Device), format, 3, size))
                 using (GraphicsCaptureSession session = pool.CreateCaptureSession(item))
                 {
                     session.StartCapture();
@@ -108,29 +97,35 @@ namespace Kadraj.App
                         window.Wanted = wanted;
                         Console.WriteLine("  " + wanted.Width + "x" + wanted.Height);
                         string last = "";
-                        bool renewed = false;
-                        for (Stopwatch time = Stopwatch.StartNew(); time.ElapsedMilliseconds < 1400; )
+                        int pictures = 0;
+                        Stopwatch time = Stopwatch.StartNew();
+                        while (time.ElapsedMilliseconds < 1400)
                         {
-                            if (listener != Listener.Nothing) Application.DoEvents();
-                            if (!renewed && time.ElapsedMilliseconds > 700)
+                            Windows.Graphics.SizeInt32 now = size;
+                            if (renewal == Renewal.Later && time.ElapsedMilliseconds > 700) now = new Windows.Graphics.SizeInt32 { Width = wanted.Width, Height = wanted.Height };
+                            if (renewal == Renewal.Window) now = item.Size;
+                            Direct3D11CaptureFrame frame = null;
+                            if (Same(now, size))
                             {
-                                renewed = true;
-                                last = "";
-                                pool.Recreate(GraphicsCapture.Wrap(gpu.Device), format, 3, new Windows.Graphics.SizeInt32 { Width = wanted.Width, Height = wanted.Height });
+                                frame = pool.TryGetNextFrame();
+                                if (frame == null)
+                                {
+                                    Thread.Sleep(5);
+                                    continue;
+                                }
+                                pictures++;
+                                string what = Describe(gpu, frame) + ", pencere " + item.Size.Width + "x" + item.Size.Height;
+                                if (what != last) Console.WriteLine("    " + time.ElapsedMilliseconds + " ms, " + pictures + ". görüntü: " + what);
+                                last = what;
+                                if (renewal == Renewal.Picture) now = frame.ContentSize;
+                                frame.Dispose();
                             }
-                            Direct3D11CaptureFrame frame = pool.TryGetNextFrame();
-                            if (frame == null)
-                            {
-                                Thread.Sleep(5);
-                                continue;
-                            }
-                            string now = Describe(gpu, frame) + ", öge " + item.Size.Width + "x" + item.Size.Height;
-                            frame.Dispose();
-                            if (now != last) Console.WriteLine("    " + time.ElapsedMilliseconds + " ms" + (renewed ? ", havuz yeni: " : ": ") + now);
-                            last = now;
+                            if (Same(now, size)) continue;
+                            size = now;
+                            pool.Recreate(GraphicsCapture.Wrap(gpu.Device), format, 3, size);
+                            Console.WriteLine("    " + time.ElapsedMilliseconds + " ms, havuz " + size.Width + "x" + size.Height);
                         }
-                        GraphicsCaptureItem other = GraphicsCapture.ForWindow(window.Window);
-                        Console.WriteLine("    yeni öge " + other.Size.Width + "x" + other.Size.Height);
+                        Console.WriteLine("    " + pictures + " görüntü");
                     }
                 }
             }
@@ -144,14 +139,18 @@ namespace Kadraj.App
             }
         }
 
+        static bool Same(Windows.Graphics.SizeInt32 a, Windows.Graphics.SizeInt32 b)
+        {
+            return a.Width == b.Width && a.Height == b.Height;
+        }
+
         /// <summary>The size that the picture claims to have, and how far the two colours of the test window really reach.</summary>
         static string Describe(Gpu gpu, Direct3D11CaptureFrame frame)
         {
+            TextureDesc d = GraphicsCapture.Describe(frame.Surface);
             IntPtr texture = GraphicsCapture.TextureOf(frame.Surface);
             try
             {
-                TextureDesc d;
-                ((ID3D11Texture2D)Marshal.GetObjectForIUnknown(texture)).GetDesc(out d);
                 using (Surface copy = gpu.CreateCanvas((int)d.Width, (int)d.Height))
                 {
                     Box all = new Box { Right = d.Width, Bottom = d.Height, Back = 1 };

@@ -23,6 +23,7 @@ namespace Kadraj.Capture
         /// <summary>The encoders of most graphics cards refuse larger H.264 pictures.</summary>
         const int LongestSide = 4096;
         const long Second = RecordingClock.Second;
+        const int Buffers = 3;
         /// <summary>A still picture is repeated after this time.</summary>
         const long Idle = Second / 5;
         /// <summary>Changes may come this much before their turn, and the next one is waited for this long after it.</summary>
@@ -51,6 +52,8 @@ namespace Kadraj.Capture
         Direct3D11CaptureFrame pending;
         long pendingTime, last = -1, due;
         int poolWidth, poolHeight;
+        /// <summary>How many pictures may still come in textures of the size that the source had before.</summary>
+        int late;
         volatile bool closing;
         bool isGone;
         Area content = Area.Unit;
@@ -93,7 +96,7 @@ namespace Kadraj.Capture
                 device = GraphicsCapture.Wrap(gpu.Device);
                 poolWidth = size.Width;
                 poolHeight = size.Height;
-                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, 3, size);
+                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, Buffers, size);
                 pool.FrameArrived += OnFrame;
                 session = pool.CreateCaptureSession(item);
                 session.IsCursorCaptureEnabled = false;
@@ -196,8 +199,19 @@ namespace Kadraj.Capture
                     next.Dispose();
                     poolWidth = size.Width;
                     poolHeight = size.Height;
-                    pool.Recreate(device, format, 3, size);
+                    pool.Recreate(device, format, Buffers, size);
+                    late = Buffers;
                     continue;
+                }
+                if (late > 0)
+                {
+                    late--;
+                    TextureDesc texture = GraphicsCapture.Describe(next.Surface);
+                    if (texture.Width < size.Width || texture.Height < size.Height)
+                    {
+                        next.Dispose();     // a part of it is missing
+                        continue;
+                    }
                 }
                 if (pending != null) pending.Dispose();
                 pending = next;

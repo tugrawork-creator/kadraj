@@ -277,6 +277,10 @@ namespace Kadraj.App
             ProjectStore store = ProjectStore.Shared;
             int before = store.Projects.Count;
 
+            string unknown = "";
+            foreach (System.Reflection.FieldInfo f in typeof(Glyph).GetFields()) if (!Glyph.Exists((string)f.GetValue(null))) unknown += " " + f.Name;
+            Check(unknown == "", "bu Windows bütün simgeleri tanıyor" + unknown);
+
             Console.WriteLine("Baştan sona bir kayıt");
             KadrajApp.OpenLibrary();
             LibraryWindow library = Open<LibraryWindow>();

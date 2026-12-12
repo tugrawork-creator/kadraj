@@ -191,9 +191,9 @@ namespace Kadraj.App
                 Directory.CreateDirectory(Folder);
                 string fresh = InstalledFile + ".new";
                 File.WriteAllBytes(fresh, File.ReadAllBytes(OwnFile));
-                Remove(InstalledFile);
-                File.Move(fresh, InstalledFile);
-                MakeShortcut();
+                Patiently(delegate { Remove(InstalledFile); });
+                Patiently(delegate { File.Move(fresh, InstalledFile); });
+                Patiently(MakeShortcut);
                 Register();
                 return null;
             }
@@ -201,6 +201,23 @@ namespace Kadraj.App
             catch (UnauthorizedAccessException e) { return e.Message; }
             catch (System.Security.SecurityException e) { return e.Message; }
             catch (COMException e) { return e.Message; }
+        }
+
+        /// <summary>Somebody else may be looking at a file just now, the start menu or a virus scanner, but not for long.</summary>
+        static void Patiently(Action step)
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                try
+                {
+                    step();
+                    return;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                Thread.Sleep(150);
+            }
+            step();
         }
 
         static void Remove(string file)
@@ -269,8 +286,8 @@ namespace Kadraj.App
             try
             {
                 Environment.CurrentDirectory = Path.GetTempPath();          // a folder that somebody is in cannot be deleted
-                foreach (string file in new[] { ShortcutFile, Settings.FileName, CrashLog.FileName }) if (File.Exists(file)) File.Delete(file);
-                Remove(InstalledFile);
+                foreach (string file in new[] { ShortcutFile, Settings.FileName, CrashLog.FileName }) Patiently(delegate { if (File.Exists(file)) File.Delete(file); });
+                Patiently(delegate { Remove(InstalledFile); });
                 Registry.CurrentUser.DeleteSubKeyTree(RegistryPath, false);     // not before, for one may have to try again from there
                 foreach (string file in new[] { InstalledFile, Settings.FileName, CrashLog.FileName }) RemoveIfEmpty(Path.GetDirectoryName(Path.GetFullPath(file)));
                 return null;

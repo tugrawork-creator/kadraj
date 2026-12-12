@@ -101,6 +101,21 @@ namespace Kadraj.Interop
         {
             return ((IDirect3DDxgiInterfaceAccess)(object)surface).GetInterface(D3D.IidTexture2D);
         }
+
+        public static TextureDesc Describe(IDirect3DSurface surface)
+        {
+            IntPtr texture = TextureOf(surface);
+            try
+            {
+                TextureDesc d;
+                ((ID3D11Texture2D)Marshal.GetObjectForIUnknown(texture)).GetDesc(out d);
+                return d;
+            }
+            finally
+            {
+                Marshal.Release(texture);
+            }
+        }
     }
 
     [ComImport, Guid("3628e81b-3cac-4c60-b7f4-23ce0e0c3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
