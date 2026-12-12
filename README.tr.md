@@ -108,8 +108,8 @@ Kayıtların iki durumda da bilgisayarında kalır.
 ### Gizlilik
 
 Kayıtların yalnızca kendi bilgisayarında, `~/Movies/Kadraj` ya da `Videolar\Kadraj` klasöründe durur; Kadraj hiçbir
-veri toplamaz. Tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır; Kadraj menüsündeki
-**Güncellemeleri Otomatik Denetle** ile kapatabilirsin.
+veri toplamaz. Tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır. Bunu **Güncellemeleri
+Otomatik Denetle** ile kapatabilirsin: Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.
 
 ## Kaynaktan derleme
 

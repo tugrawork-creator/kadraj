@@ -107,8 +107,8 @@ Your recordings stay on your computer either way.
 ### Privacy
 
 Recordings stay on your computer, in `~/Movies/Kadraj` or `Videos\Kadraj`; Kadraj collects nothing. Its only network
-request asks GitHub, at most once a day, whether there is a new version. You can switch that off in the Kadraj menu
-(**Check for Updates Automatically**).
+request asks GitHub, at most once a day, whether there is a new version. You can switch that off with **Check for Updates
+Automatically**: in the Kadraj menu on the Mac, in the ••• menu of the library on Windows.
 
 ## Build from source
 
