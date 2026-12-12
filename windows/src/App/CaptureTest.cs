@@ -68,6 +68,7 @@ namespace Kadraj.App
                     window.End();
                     window = TestWindow.Open(display, true);
                     t.RecordFramed(window, folder);
+                    t.OpenAtOnce(display);
                     Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
                     return t.problems == 0 ? 0 : 1;
                 }
@@ -76,6 +77,27 @@ namespace Kadraj.App
             {
                 window.End();
             }
+        }
+
+        /// <summary>Windows may refuse a window in the moment in which it appears.</summary>
+        void OpenAtOnce(int display)
+        {
+            long longest = 0;
+            int accepted = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                TestWindow window = TestWindow.Open(display);
+                long begin = RecordingClock.Now;
+                try
+                {
+                    GraphicsCapture.ForWindow(window.Window);
+                    accepted++;
+                }
+                catch (UserException) { }
+                longest = Math.Max(longest, RecordingClock.Now - begin);
+                window.End();
+            }
+            Check(accepted == 20, accepted + " yeni pencere kaydedilebiliyor, en uzun bekleme " + Ms(longest) + " ms");
         }
 
         void Record(TestWindow window, string folder, bool moveMouse)

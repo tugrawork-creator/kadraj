@@ -321,6 +321,7 @@ extension DevTools {
 
     /// The picture at a cut is the first one of the next clip, wherever the sums of the lengths end up: the player takes
     /// it from there, so masks, zooms and the cursor have to be those of the same moment.
+    @MainActor
     static func testCuts(_ check: Check) {
         let clips = [(3, 12), (30, 96), (153, 162), (200, 211), (301, 400), (430, 437), (440, 451), (500, 600)]
         let map = TimeMap(clips: clips.map { ClipSegment(sourceStart: Double($0.0) / 30, sourceEnd: Double($0.1) / 30) })

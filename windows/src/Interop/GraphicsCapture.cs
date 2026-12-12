@@ -23,15 +23,20 @@ namespace Kadraj.Interop
 
         public static GraphicsCaptureItem ForWindow(IntPtr window)
         {
-            try
+            for (int tries = 1; ; tries++)
             {
-                return Item(delegate(IGraphicsCaptureItemInterop f, out IntPtr p) { return f.CreateForWindow(window, ItemId, out p); });
-            }
-            catch (COMException e)
-            {
-                const int refused = unchecked((int)0x80070057);
-                if (e.ErrorCode != refused || !Desktop.IsWindow(window)) throw;
-                throw new UserException(Text.Get("Windows bu pencerenin kaydedilmesine izin vermiyor. Onun yerine bütün ekranı kaydedebilirsin."));
+                try
+                {
+                    return Item(delegate(IGraphicsCaptureItemInterop f, out IntPtr p) { return f.CreateForWindow(window, ItemId, out p); });
+                }
+                catch (COMException e)
+                {
+                    const int refused = unchecked((int)0x80070057);
+                    if (e.ErrorCode != refused || !Desktop.IsWindow(window)) throw;
+                    // Some windows are always refused, but also one that has appeared only just now.
+                    if (tries > 10) throw new UserException(Text.Get("Windows bu pencerenin kaydedilmesine izin vermiyor. Onun yerine bütün ekranı kaydedebilirsin."));
+                }
+                System.Threading.Thread.Sleep(50);
             }
         }
 
