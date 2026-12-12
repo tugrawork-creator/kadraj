@@ -115,7 +115,7 @@ namespace Kadraj.App
             w.Player.Shown -= count;
             Check(!m.IsPlaying, "durdu");
             Check(at > passed - 0.45 && at < passed + 0.05, "oynatma hızı: " + passed.ToString("0.00") + " sn'de " + at.ToString("0.00") + " sn");
-            Check(isInOrder && shown > 20, shown + " kare, en büyük adım " + (largestStep * 1000).ToString("0") + " ms");
+            Check(isInOrder && shown > (w.Player.IsSlow ? 8 : 20), shown + " kare, en büyük adım " + (largestStep * 1000).ToString("0") + " ms");
             double stopped = m.Time;
             Wait(300);
             Check(m.Time == stopped, "kafa yerinde");

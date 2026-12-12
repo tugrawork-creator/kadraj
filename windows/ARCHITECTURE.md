@@ -1,0 +1,128 @@
+# Kadraj for Windows — architecture
+
+The Windows app has the features, the look and the project files of the Mac app, but no code in common with it. What both
+share (the model, times and coordinates, what a frame is made of) is described in [../ARCHITECTURE.md](../ARCHITECTURE.md);
+this file covers what is different here.
+
+## Build environment
+- `build.cmd` needs nothing but Windows: it calls the C# compiler of .NET Framework 4.8 (`csc.exe`) and references the
+  libraries of .NET and the `.winmd` files in `%WINDIR%\System32\WinMetadata`. Result: `build\Kadraj.exe`, about 1 MB,
+  one file without anything beside it. It takes a few seconds.
+- That compiler speaks **C# 5**: no `?.`, no `$"…"`, no `nameof`, no `=>` members, no `out var`, no tuples, no exception
+  filters. `async`/`await` and lambdas are fine, `await` in `catch` and `finally` is not.
+- Runs on Windows 10 version 2004 (build 19041) and later, 64-bit. The only newer call is the one for capture without a
+  frame (`Interop/GraphicsCapture.cs`). .NET looks names up when a method is compiled, so a method that mentions a name
+  Windows 10 does not know must be one of its own (`NoInlining`) and be called only after asking `ApiInformation`.
+- `windows\release.ps1 <version>` builds, checks and zips a release into `dist\`. The GitHub workflow "Release" runs it.
+  The version is in `src/App/AssemblyInfo.cs`; it has to be that of `Resources/Info.plist`.
+
+## Map (`src/`)
+- `Models/` — the project, events and saved styles, and the JSON reader and writer for them.
+- `Interop/` — Direct3D 11, Media Foundation, WASAPI, the desktop: declared by hand, only what is used.
+- `Capture/` — screen, camera, sound, mouse and shortcuts of a running recording.
+- `Media/` — files: MP4 writer and reader, encoders, GIF, sound mix.
+- `Rendering/` — frames: `Scene` (what is where) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
+- `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
+- `Design/` — colours, controls (`Styles.xaml`), `KadrajWindow`, and `Ui`: short words for building interfaces in code.
+- `App/` — start, settings, texts, setup, update check, icon beside the clock, dev tools and tests.
+
+## Languages
+The texts in the source code are Turkish and are the keys of the English table, as on the Mac: `Text.Get("…")`,
+`Text.Format("…", …)`. Texts that both apps have come from `Resources/en.lproj`, those that only exist here from
+`res/en.strings`. `scripts/check_windows_texts.py` finds missing and unused ones; the GitHub build runs it.
+To try a language: `set KADRAJ_LANGUAGE=en`.
+
+## Threads
+- Direct3D 11 and Media Foundation objects have no COM proxies: they are touched from MTA threads only, never from the
+  thread of the interface. `PreviewPlayer`, `Thumbnails`, `IdleParts`, `RecordingSession` and the exporter have threads
+  and a `Gpu` of their own.
+- Textures, views and samples are released at once by whoever owns them. Waiting for the garbage collector would keep
+  gigabytes of video memory.
+- Events of WinRT objects do not arrive on threads without a message loop; ask for the state instead.
+
+## Recording
+`RecorderWindow` (options) -> `RecordingCoordinator.Start` (interface thread, leads) -> `RecordingSession` (does it, MTA):
+devices open and deliver, nothing is written -> countdown -> `RecordingClock.Start` -> `ScreenRecorder` and
+`CameraRecorder` write, `InputTracker` notes the mouse -> stop -> `AutoZoom` -> project, thumbnail -> editor.
+
+- `RecordingClock` translates the performance counter into the time of the recording and leaves pauses out. Everything
+  uses the same one, so nothing can drift apart. Windows going to sleep pauses, too.
+- The screen comes from Windows.Graphics.Capture. A picture arrives whenever something changed and keeps the time at
+  which it was on the screen. The pointer is left out, Kadraj draws its own.
+- Kadraj's floating windows are kept out of the picture with `WDA_EXCLUDEFROMCAPTURE`.
+- Windows draws a yellow frame around what is captured. It is never in the video; Windows 11 leaves it out altogether if
+  the app asks first and the privacy settings allow it (`GraphicsCapture.HideBorder`).
+- System sound is a WASAPI loopback of the default output, the microphone an ordinary capture; both at 48 kHz.
+- Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.
+  AltGr types letters and is left out. Nothing else of the keyboard is kept.
+
+Nothing that was recorded may get lost. `Mp4Writer` keeps a small index file beside the running movie, from which
+`Recover` finishes it up to its last half second. `recording.json` (`RecordingMarker`) holds what is needed to make a
+project of it; the library offers that for every folder with a `screen.mov` but no `project.json`.
+
+## Files
+`Videos\Kadraj\<id>.kadraj\` has the layout of the Mac: `project.json`, `events.json`, `screen.mov`, `camera.mov`,
+`thumbnail.jpg`. Folders can be copied between the two.
+- Positions and the capture size are in points (pixels divided by the scale of the display), as on the Mac.
+- `Json.cs` maps objects field by field and is tolerant: an unknown value costs only itself. Unknown keys survive saving.
+- Windows ignores the "edit lists" of Mac movies (how much of a track is skipped at its beginning) and reports a wrong
+  height for some HEVC files. `Mp4Info` reads both from the file.
+- Settings, saved styles: `%APPDATA%\Kadraj`. Log of unexpected errors: `%LOCALAPPDATA%\Kadraj\log.txt`.
+
+## Rendering
+`Scene` is built from a project for one canvas size: every rectangle, the path of the cursor and the zooms. It is
+immutable, so the preview can draw one while the editor prepares the next. `FrameRenderer` draws it with Direct3D 11. The
+rules and constants are those of `FrameRenderer.swift`, and both have to show the same picture. Where Core Image does
+something particular (linear light for blending, the film grain, how masks average), the shaders do it, too.
+
+- Blending happens in linear light, through sRGB views. Pictures are resized in two passes with Catmull-Rom (`Resampler`).
+- The background is drawn once and kept; everything else is drawn for every frame.
+- Video pictures are NV12; `Shaders.hlsl` converts them with the matrix of the file. Encoders work in blocks of 16 rows
+  and fill up the last one with anything: what is read stays inside the visible size (`SetColors`), otherwise the last row
+  of a recording gets a green tint.
+- A file does not say where its colour samples lie. Windows takes the usual place, on every second column; the Mac takes
+  them as centred. A recording that is opened on the other system has its colours half a pixel aside, which nobody sees.
+- Without a graphics card Windows gives a software device ("Microsoft Basic Render Driver"). Everything works, more slowly.
+
+The same renderer serves the preview, the thumbnails and the export. `Exporter` writes into a temporary file beside the
+destination and replaces it in one step. `VideoEncoder` takes the encoder of the graphics card, or that of Windows.
+
+## Editor
+`EditorModel` never changes a project in place: each edit makes a copy, undo goes back to the old one. Drags coalesce into
+one step. `PreviewPlayer` draws and plays on its own thread; the last wish of the interface counts. `Tracks` is the
+timeline, `PreviewOverlays` the handles in the picture (crop, masks, zoom), `InspectorPages` the panel on the right.
+`IdleRules` has the rules of `IdleParts.swift`.
+
+## Interface
+WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which is read when the program starts. Windows
+draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Fonts are those of Windows 11 with those of
+Windows 10 behind them. Everything can be used with the keyboard and has a name for screen readers (`Ui.Tip`).
+
+Things that cost time once: in a `Window`, `Resources` and `Text` are members of WPF, so write `Rendering.Resources` and
+`App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from
+`MeasureOverride`; `ShowDialog` disables every window of the thread.
+
+## Setup (App/Setup.cs)
+There is no installer. `Kadraj.exe` started from anywhere but its own folder offers to copy itself to
+`%LOCALAPPDATA%\Programs\Kadraj`, with an entry in the Start menu and in the list of apps. A newer one offers to replace
+the installed one, which quits first (not while recording). `Kadraj.exe --uninstall` is what the list of apps calls: it
+removes all of it and leaves the recordings. No administrator is needed for any of this.
+
+Only one Kadraj runs at a time; a second start brings the first one forward. `App/UpdateChecker.cs` works as on the Mac and
+offers only releases that contain a file for Windows.
+
+## Dev tools and tests
+`Kadraj.exe --help` lists the commands. Most of them need no window:
+`--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`.
+
+Tests: `--media-test` (encoders and files), `--session-test <dir>` and `--capture-test <dir>` (record windows of their
+own), `--ui-idle <dir>`, `--ui-setup <dir>`, `--ui-test <dir> <camera video>` (the whole interface, off the edge of the
+desktop), `--ui-edit <dir>` (edits the recording of the library in that folder, exports and deletes it). They never touch
+the recordings, settings or the installation of the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number
+of problems.
+
+`tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
+exports, updates and removes it. It refuses to run anywhere but on GitHub's machines.
+
+Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_LIBRARY=<folder>`, `KADRAJ_SETTINGS=<file>`,
+`KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering), `KADRAJ_SOFTWARE_ENCODER=1`.

@@ -69,12 +69,14 @@ float Cubic(float x)
 //
 // Rows     A: source columns per canvas pixel, source column of canvas x = 0, kernel scale, number of taps
 //          B: first and last usable source column, source row of the target's first row
-//          C: 1 / chroma width, 1 / chroma height      D, E: YCbCr matrix, see ColorMatrix
+//          C: 1 / chroma width, 1 / chroma height, the last chroma position that is picture
+//          D, E: YCbCr matrix, see ColorMatrix
 float3 VideoTexel(int column, int row)
 {
     float luma = First.Load(int3(column, row, 0)).r;
     // Chroma samples sit on every second luma column and between two luma rows (MPEG-2 / H.264 "left" siting).
-    float2 uv = float2(column * 0.5 + 0.5, row * 0.5 + 0.25) * C.xy;
+    // Behind the picture come the rows that only fill up the last block. Their colour must not get in.
+    float2 uv = min(float2(column * 0.5 + 0.5, row * 0.5 + 0.25), C.zw) * C.xy;
     float2 c = Second.SampleLevel(Linear, uv, 0).rg - 128.0 / 255;
     luma = luma * D.x + D.y;
     return saturate(float3(luma + D.z * c.y, luma + E.x * c.x + E.y * c.y, luma + D.w * c.x));

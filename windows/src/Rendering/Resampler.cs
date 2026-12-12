@@ -101,8 +101,7 @@ namespace Kadraj.Rendering
         {
             if (!r.IsVisible) return;
             Constants c = RowConstants(r, slot);
-            c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, 0, 0);
-            picture.Matrix.Coefficients(out c.D, out c.E);
+            SetColors(ref c, picture);
             gpu.Draw("RowsVideo", ref c, false, picture.Luma, picture.Chroma);
         }
 
@@ -111,8 +110,7 @@ namespace Kadraj.Rendering
         {
             Constants c = RowConstants(r, rows);
             c.A = Resampling.AverageAxis(r.ScaleX, r.OffsetX);
-            c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, 0, 0);
-            picture.Matrix.Coefficients(out c.D, out c.E);
+            SetColors(ref c, picture);
             gpu.Draw("AverageRows", ref c, false, picture.Luma, picture.Chroma);
             Surface target = Scratch(cells, r.Width, (int)r.Visible.Height);
             gpu.Begin(target.Target, target.Width, target.Height);
@@ -129,6 +127,13 @@ namespace Kadraj.Rendering
             if (!r.IsVisible) return;
             Constants c = RowConstants(r, slot);
             gpu.Draw("RowsPicture", ref c, false, picture.Raw);
+        }
+
+        /// <summary>Where the colours of a video are, and what they mean.</summary>
+        static void SetColors(ref Constants c, VideoPicture picture)
+        {
+            c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, (picture.VisibleWidth + 1) / 2 - 0.5, (picture.VisibleHeight + 1) / 2 - 0.5);
+            picture.Matrix.Coefficients(out c.D, out c.E);
         }
 
         Constants RowConstants(Resampling r, int slot)

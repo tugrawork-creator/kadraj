@@ -61,6 +61,8 @@ namespace Kadraj.Editor
         public string LoadError { get; private set; }
         /// <summary>Why the picture shown is not the newest one.</summary>
         public string Issue { get; private set; }
+        /// <summary>There is no graphics card: smaller and fewer pictures.</summary>
+        public bool IsSlow { get; private set; }
 
         public PreviewPlayer(string folder, RecordingEvents events)
         {
@@ -338,6 +340,7 @@ namespace Kadraj.Editor
         {
             if (gpu != null && gpu.IsLost) throw new InvalidOperationException("The graphics device is lost");
             if (gpu == null) gpu = new Gpu();
+            IsSlow = gpu.IsSoftware;
             if (renderer == null) renderer = new FrameRenderer(gpu);
             if (screen == null) screen = Open(w.Project.Screen.File);
             if (camera == null && w.Project.HasCameraVideo && w.Project.CameraStyle.Visible) camera = Open(w.Project.Camera.File);

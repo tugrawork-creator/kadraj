@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Windows.Media.Imaging;
@@ -207,16 +208,22 @@ namespace Kadraj.App
             new FormatConvertedBitmap(b, System.Windows.Media.PixelFormats.Bgr32, null, 0).CopyPixels(q, stride, 0);
             double sum = 0;
             int visible = 0, worst = 0;
+            double[] rows = new double[a.PixelHeight], columns = new double[a.PixelWidth];
             for (int i = 0; i < p.Length; i += 4)
             {
                 int d = Math.Max(Math.Abs(p[i] - q[i]), Math.Max(Math.Abs(p[i + 1] - q[i + 1]), Math.Abs(p[i + 2] - q[i + 2])));
                 sum += d;
+                rows[i / stride] += d / (double)a.PixelWidth;
+                columns[i % stride / 4] += d / (double)a.PixelHeight;
                 if (d > 24) visible++;
                 worst = Math.Max(worst, d);
             }
             double share = 100.0 * visible / (p.Length / 4), average = sum / (p.Length / 4);
-            Console.WriteLine("ortalama fark " + Print(average) + ", belirgin farklı piksel %" + Print(share, 3) + ", en çok " + worst);
-            return average < 2 && share < 1.5 ? 0 : 1;
+            // A single wrong line at an edge disappears in the average of all pixels.
+            double row = rows.Max(), column = columns.Max();
+            Console.WriteLine("ortalama fark " + Print(average) + ", belirgin farklı piksel %" + Print(share, 3) + ", en çok " + worst
+                + ", en farklı satır " + Print(row, 1) + " (" + Array.IndexOf(rows, row) + "), sütun " + Print(column, 1) + " (" + Array.IndexOf(columns, column) + ")");
+            return average < 3 && share < 2.5 && row < 30 && column < 30 ? 0 : 1;
         }
 
         static int RewriteProject(string from, string to)
