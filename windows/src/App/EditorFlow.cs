@@ -93,6 +93,20 @@ namespace Kadraj.App
             Check(isRight, "kesimdeki kare sonraki klibin ilk karesi");
         }
 
+        /// <summary>What the video shows of the keyboard: shortcuts, and nothing that types a character.</summary>
+        static void CheckShortcuts()
+        {
+            Func<int, bool, string, string> names = delegate(int key, bool extended, string held)
+            {
+                List<string> k = InputTracker.Shortcut(key, extended, held.Contains("c"), held.Contains("a"), held.Contains("g"), held.Contains("s"), held.Contains("w"));
+                return k == null ? "-" : string.Join("+", k);
+            };
+            string shown = string.Join(" ", names('K', false, "cs"), names('D', false, "w"), names(0x25, true, "a"), names(0x74, false, ""), names(0x64, false, "c"));
+            Check(shown == "Ctrl+Shift+K Win+D Alt+← F5 Ctrl+4", "kısayollar: " + shown);
+            string typed = string.Join(" ", names('K', false, ""), names('K', false, "s"), names('Q', false, "cg"), names(0x66, false, "a"), names(0x25, false, "a"), names(0x0C, false, "as"));
+            Check(typed == "- - - - - -", "yazılanlar gösterilmiyor: " + typed);
+        }
+
         static void Edit(EditorWindow w, Action<int> answerWith, List<string> questions)
         {
             EditorModel m = w.Model;
@@ -174,6 +188,7 @@ namespace Kadraj.App
 
             Console.WriteLine("Klipler");
             CheckCuts();
+            CheckShortcuts();
             m.Seek(whole / 2);
             Key(w, System.Windows.Input.Key.S);
             Check(m.Project.Clips.Count == 2 && Near(m.Duration, whole), "bölündü");

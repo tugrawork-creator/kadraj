@@ -183,6 +183,12 @@ namespace Kadraj.Capture
             {
                 if (Desktop.VisibleBounds(source.Handle, out now) && !Desktop.IsIconic(source.Handle)) bounds = now;
             }
+            else
+            {
+                // Its resolution and its place beside the others may change, too.
+                now = source.Display;
+                if (now.Width > 0 && now.Height > 0) bounds = now;
+            }
             double x = (p.X + 0.5 - bounds.Left) / bounds.Width, y = (p.Y + 0.5 - bounds.Top) / bounds.Height;
             Area c = content();
             return new Vec(Round(c.Left + x * c.Width), Round(c.Top + y * c.Height));
@@ -249,6 +255,9 @@ namespace Kadraj.Capture
             if (key >= 0x10 && key <= 0x12 || key >= 0xA0 && key <= 0xA5 || key == 0x5B || key == 0x5C || altGr) return null;
             bool function = key >= 0x70 && key <= 0x87;
             if (!control && !alt && !windows && !function) return null;
+            // With Alt and the digits of the number pad one types characters, too: 6 and 4 are @. Without Num Lock they have other names.
+            bool isOnPad = key >= 0x60 && key <= 0x69 || !extended && (key >= 0x21 && key <= 0x28 || key == 0x2D || key == 0x0C);
+            if (alt && !control && !windows && isOnPad) return null;
             string name = KeyName(key, extended);
             if (name == null) return null;
             List<string> names = new List<string>();

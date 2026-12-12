@@ -213,8 +213,17 @@ namespace Kadraj.Media
                 catch (ObjectDisposedException) { }
                 finished = true;
             }
-            if (index != null) index.Dispose();
-            file.Dispose();
+            // On a full disk the last bytes fail once more. What matters is that both files are closed.
+            try
+            {
+                if (index != null) index.Dispose();
+            }
+            catch (IOException) { }
+            try
+            {
+                file.Dispose();
+            }
+            catch (IOException) { }
         }
 
         static void WriteContents(FileStream file, List<Track> all, long dataStart, long dataEnd, long reserved, double duration)

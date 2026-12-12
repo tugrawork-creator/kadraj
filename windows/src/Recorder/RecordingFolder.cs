@@ -291,7 +291,11 @@ namespace Kadraj.Recorder
             {
                 Mp4Writer.Recover(path);
             }
-            catch (IOException) { }
+            catch (IOException e)
+            {
+                // Somebody else has opened the file, or the disk is full. It works later, as long as the index is kept.
+                throw new UserException(UserException.Describe(e, Text.Get("Dosyaları başka bir program kullanıyor olabilir.")));
+            }
             catch (UnauthorizedAccessException) { }
         }
 
