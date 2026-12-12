@@ -45,6 +45,9 @@ enum DevTools {
             guard let folder = rest.first else { return usageError() }
             let url = fileURL(folder)
             code = runBlocking { await selfTestEditor(folder: url) }
+        case "--selftest-recording":
+            guard !rest.isEmpty else { return usageError() }
+            return false            // see `recordingTestFolder`
         case "--snapshot-export":
             guard rest.count >= 2 else { return usageError() }
             let folder = fileURL(rest[0]), output = fileURL(rest[1])
@@ -84,6 +87,7 @@ enum DevTools {
       Kadraj --gradients <çıktı.png> [gren 0-1]           tüm gradyan ön ayarlarını tek görselde çizer
       Kadraj --snapshot-export <kütüphane-projesi> <çıktı.png>  dışa aktarma penceresinin görüntüsünü alır
       Kadraj --selftest-editor <kütüphane-projesi-KOPYASI>  düzenleyici işlemlerini penceresiz sınar (projeyi değiştirir)
+      Kadraj --selftest-recording <klasör>                gerçek ekran kaydı yapıp sonucu sınar (imleci oynatır, izin ister)
       Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
                                                           uygulamanın gerçek Exporter sınıfıyla dışa aktarır
     """
@@ -424,6 +428,116 @@ enum DevTools {
             printError("Hata: \(error.localizedDescription)")
             return 1
         }
+    }
+
+    // MARK: - --selftest-recording
+
+    /// The folder of `--selftest-recording <folder>`. The test needs the running app (overlays, event monitors), so
+    /// the app delegate begins it.
+    static var recordingTestFolder: URL? {
+        let args = CommandLine.arguments
+        guard args.count >= 3, args[1] == "--selftest-recording" else { return nil }
+        return fileURL(args[2])
+    }
+
+    /// Makes real recordings — the main display and, if there is one, a window — while the pointer moves and clicks,
+    /// and checks what ends up in `folder`. Needs the Screen Recording permission; without Accessibility nothing is
+    /// clicked. It really moves the pointer, so leave the mouse alone meanwhile.
+    @MainActor
+    static func selfTestRecording(in folder: URL) async -> Int32 {
+        var failures = 0
+        func check(_ ok: Bool, _ what: String) {
+            log("  \(ok ? "✓" : "✗ HATA:") \(what)")
+            if !ok { failures += 1 }
+        }
+        func near(_ a: Double, _ b: Double, _ tolerance: Double) -> Bool { abs(a - b) <= tolerance }
+
+        let sources = CaptureSources()
+        await sources.refresh()
+        log("Ekran kaydı sınaması: \(sources.displays.count) ekran, \(sources.windows.count) pencere")
+        check(sources.screenPermissionGranted, "ekran kaydı izni var")
+        let display = CGMainDisplayID()
+        var targets: [(target: CaptureTarget, area: CGRect)] = [(.display(display), CGDisplayBounds(display))]
+        for window in sources.windows {
+            guard let area = InputTracker.Sources().windowBounds(window.id) else { continue }
+            targets.append((.window(window.id), area))
+            break
+        }
+
+        let store = ProjectStore(rootURL: folder)
+        var environment = RecordingEnvironment()
+        environment.store = { store }
+        environment.findUnfinished = {}
+        environment.show = { alert, _ in
+            log("  uyarı: \(alert.title). \(alert.text)")
+            return 0
+        }
+        let canClick = CGPreflightPostEventAccess()
+        if !canClick { log("  (Erişilebilirlik izni yok: tıklama sınanmıyor)") }
+
+        for (target, area) in targets {
+            let isDisplay = target == .display(display)
+            log(isDisplay ? "Ekran:" : "Pencere:")
+            let coordinator = RecordingCoordinator(environment: environment)
+            await coordinator.start(RecordingOptions(target: target, countdown: isDisplay))
+            guard coordinator.phase == .recording else {
+                check(false, "kayıt başladı (\(coordinator.phase))")
+                continue
+            }
+
+            // Four seconds: the pointer crosses the picture in three of them, with a click on the way.
+            let start = CGPoint(x: 0.3, y: 0.35), end = CGPoint(x: 0.7, y: 0.65)
+            let began = CACurrentMediaTime()
+            var hasClicked = false
+            while CACurrentMediaTime() - began < 4 {
+                let t = CACurrentMediaTime() - began
+                let u = min(t / 3, 1)
+                let point = CGPoint(x: area.minX + area.width * (start.x + (end.x - start.x) * u),
+                                    y: area.minY + area.height * (start.y + (end.y - start.y) * u))
+                CGWarpMouseCursorPosition(point)
+                if canClick, !hasClicked, t >= 2 {
+                    hasClicked = true
+                    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point,
+                                mouseButton: .left)?.post(tap: .cghidEventTap)
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            let expected = CACurrentMediaTime() - began
+            guard let project = await coordinator.stop() else {
+                check(false, "kayıt kaydedildi (\(coordinator.phase))")
+                continue
+            }
+
+            let recording = store.folder(for: project)
+            check(coordinator.phase == .idle, "kayıt kaydedildi: \(recording.lastPathComponent)")
+            check(near(project.duration, expected, 0.5), "süre \(format(project.duration)) sn (beklenen \(format(expected)))")
+            let files = RecordingFolder.contents(of: recording).map(\.lastPathComponent).sorted()
+            check(files == ["events.json", "project.json", "screen.mov", "thumbnail.jpg"],
+                  "dosyalar: \(files.joined(separator: ", "))")
+
+            let movie = AVURLAsset(url: recording.appendingPathComponent(project.screen.file))
+            let length = (try? await movie.load(.duration))?.seconds ?? 0
+            let video = try? await movie.loadTracks(withMediaType: .video).first
+            let size = (try? await video?.load(.naturalSize)) ?? .zero
+            check(size.width > 0 && size == project.screen.pixelSize, "görüntü \(Int(size.width))x\(Int(size.height))")
+            check(near(length, project.duration, 0.1), "screen.mov \(format(length)) sn")
+            let audio = (try? await movie.loadTracks(withMediaType: .audio)) ?? []
+            check(project.screen.hasSystemAudio && audio.count == 1, "sistem sesi izi var")
+
+            let events = store.events(for: project)
+            check(events.cursor.count > Int(project.duration * 30), "\(events.cursor.count) imleç konumu")
+            let last = events.cursor.last ?? CursorSample(t: 0, x: -1, y: -1)
+            check(near(last.x, end.x, 0.02) && near(last.y, end.y, 0.02),
+                  "imleç en son (\(format(last.x)), \(format(last.y))) konumunda")
+            if canClick {
+                check(events.clicks.count == 1 && project.zooms.count == 1,
+                      "\(events.clicks.count) tıklama → \(project.zooms.count) otomatik zoom")
+            }
+        }
+        log(failures == 0 ? "Ekran kaydı sınaması: TÜMÜ GEÇTİ" : "Ekran kaydı sınaması: \(failures) HATA")
+        return failures == 0 ? 0 : 1
     }
 
     // MARK: - --snapshot-export / --gradients

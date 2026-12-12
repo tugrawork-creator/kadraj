@@ -126,5 +126,8 @@ or while a sheet is open.
 `--timeline <dir> [step]`, `--gradients <out.png> [grain]` (contact sheet of every preset),
 `--selftest-editor <copy of a library project>` (split / delete / speed / trim / zoom / undo / playback / save checks),
 `--snapshot-export <library project> <out.png>` — see App/DevTools.swift.
+`--selftest-recording <dir>` is the exception: it records the display and a window for real, moves the pointer, clicks,
+and checks the result, so it needs the Screen Recording (and, for the click, Accessibility) permission. The GitHub
+build runs it too.
 Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
 newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio>`, `--open-export`, `--demo-overlays`.

@@ -195,6 +195,9 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--open-editor"), let project = ProjectStore.shared.projects.first {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.openEditor(for: project.id) }
         }
+        if let folder = DevTools.recordingTestFolder {
+            Task { exit(await DevTools.selfTestRecording(in: folder)) }
+        }
         if CommandLine.arguments.contains("--open-export") {
             // The export sheet opens in the restored editor window; move the library out of its way.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {

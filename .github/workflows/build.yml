@@ -56,6 +56,25 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/check_translations.py .build/strings
 
+      # Real recordings of the display and of a Finder window. The runner image gives its shell the Screen Recording
+      # permission, and an app that the shell starts directly may use it.
+      - name: Record the screen
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: |
+          BIN=build/Kadraj.app/Contents/MacOS/Kadraj
+          mkdir -p check
+          open "$HOME"
+          sleep 3
+          STATUS=0
+          "$BIN" --selftest-recording "$RUNNER_TEMP/recordings" || STATUS=$?
+          N=0
+          for PROJECT in "$RUNNER_TEMP"/recordings/*.kadraj; do
+            N=$((N + 1))
+            "$BIN" --frame "$PROJECT" 2.6 "check/recording-$N.png" || true
+          done
+          exit "$STATUS"
+
       # The headless dev commands: they need no screen recording, camera or microphone permission.
       - name: Render a sample project
         if: ${{ !cancelled() }}
