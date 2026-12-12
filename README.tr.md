@@ -78,6 +78,8 @@ Sistem Ayarları › Gizlilik ve Güvenlik'ten izin ver, sonra Kadraj'ı yeniden
 
 [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip)
 dosyasını indir (Windows 11 ya da Windows 10 sürüm 2004 ve üstü, 64 bit), zip'i aç ve `Kadraj.exe`'yi çalıştır.
+Windows'un “N” sürümlerine önce **Medya Özellik Paketi**'ni eklemen gerekir (Ayarlar › İsteğe bağlı özellikler);
+eksikse Kadraj söyler.
 
 Uygulama paralı bir sertifikayla imzalı değil, bu yüzden Windows bilgisayarını koruduğunu söyleyebilir: **Ek bilgi**'ye,
 sonra **Yine de çalıştır**'a tıkla. Akıllı Uygulama Denetimi açıksa Windows imzasız uygulamaların hepsini engeller, tek
@@ -164,7 +166,9 @@ düzenler, dışa aktarır, kendi arayüzlerini kullanır ve birbirlerinin proje
 
 ## Durum
 
-Kişisel bir proje, olduğu gibi paylaşılıyor. Issue ve pull request'ler memnuniyetle karşılanır.
+Kişisel bir proje, olduğu gibi paylaşılıyor. Issue ve pull request'ler memnuniyetle karşılanır. Windows'ta Kadraj
+beklenmedik bir sorun bildirirse ayrıntısı `%LOCALAPPDATA%\Kadraj\log.txt` dosyasındadır. Issue'ya eklemeden önce göz
+at, içinde klasör adları geçebilir.
 
 ## Lisans
 

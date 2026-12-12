@@ -63,6 +63,12 @@
 "%@ açılamadı: Windows'ta bu video biçimi için kod çözücü yok. Kayıt HEVC ise Microsoft Store'daki “HEVC Video Uzantıları” gerekir." = "%@ could not be opened: Windows has no decoder for this video format. For HEVC recordings, get “HEVC Video Extensions” from the Microsoft Store.";
 "%@ açılamadı: %@" = "%@ could not be opened: %@";
 
+/* What Windows lacks */
+"Kadraj bu Windows'ta çalışmaz" = "Kadraj does not run on this Windows";
+"Windows 11 ya da Windows 10'un 2004 veya daha yeni bir sürümü gerekir. Windows'u güncelleyip yeniden dene." = "It needs Windows 11, or Windows 10 version 2004 or later. Update Windows and try again.";
+"Windows'un video parçaları eksik" = "Windows is missing its video components";
+"Windows'un “N” sürümleri, Kadraj'ın kayıt ve oynatma için kullandığı parçalar olmadan gelir. Ayarlar'daki isteğe bağlı özelliklerden “Medya Özellik Paketi”ni (Media Feature Pack) ekle, bilgisayarı yeniden başlat ve Kadraj'ı tekrar aç." = "The “N” editions of Windows come without the components that Kadraj uses to record and play video. Add the “Media Feature Pack” from the optional features in Settings, restart your PC and open Kadraj again.";
+
 /* Setup */
 "Kadraj'ı Bilgisayara Kur…" = "Install Kadraj…";
 "Kadraj kurulsun mu?" = "Install Kadraj?";

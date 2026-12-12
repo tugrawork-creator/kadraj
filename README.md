@@ -77,7 +77,8 @@ System Settings › Privacy & Security, then restart Kadraj.
 ### Windows
 
 Get [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip)
-(Windows 11, or Windows 10 version 2004 and later, 64-bit), open it and start `Kadraj.exe`.
+(Windows 11, or Windows 10 version 2004 and later, 64-bit), open it and start `Kadraj.exe`. On the “N” editions of
+Windows, first add the **Media Feature Pack** (Settings › Optional features); Kadraj tells you if it is missing.
 
 The app is not signed with a paid certificate, so Windows may say that it protected your PC: click
 **More info**, then **Run anyway**. If Smart App Control is switched on, Windows blocks every unsigned app and has no
@@ -164,7 +165,9 @@ interface, and open each other's projects to compare the pictures.
 
 ## Status
 
-A personal project, shared as is. Issues and pull requests are welcome.
+A personal project, shared as is. Issues and pull requests are welcome. If Kadraj for Windows reports an unexpected
+problem, `%LOCALAPPDATA%\Kadraj\log.txt` says more about it. Look through it before you attach it to an issue: it may
+contain names of folders.
 
 ## License
 

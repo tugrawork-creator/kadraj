@@ -331,8 +331,7 @@ namespace Kadraj.App
                 return Math.Min(answer, buttons.Length - 1);
             };
             Edit(OpenFirst(p => p.HasCameraVideo), i => answer = i, questions);
-            Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
-            return problems == 0 ? 0 : 1;
+            return Finish();
         }
     }
 }

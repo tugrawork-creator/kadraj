@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
@@ -39,6 +40,18 @@ namespace Kadraj.App
             Desktop.DeletesForGood = true;
             KadrajApp.Create();
             HotKeys.IsAvailable = true;
+            if (File.Exists(CrashLog.FileName)) File.Delete(CrashLog.FileName);
+        }
+
+        /// <summary>The end of a test. Errors that nobody has seen are in the log.</summary>
+        static int Finish()
+        {
+            // Tasks tell about an error that nobody asked for when they are collected.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            if (File.Exists(CrashLog.FileName)) Check(false, "hata kaydı: " + File.ReadAllText(CrashLog.FileName));
+            Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
+            return problems == 0 ? 0 : 1;
         }
 
         static void Default(string variable, string name)
@@ -172,6 +185,7 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(2500);
             Shoot(recorder, "recorder");
+            foreach (ComboBox box in All<ComboBox>(recorder).Where(b => b.IsVisible).ToList()) ShootList(box, "list-" + box.Items.Count);
             if (Environment.GetEnvironmentVariable("KADRAJ_DUMP") != null) Dump(recorder, 9);
             Press(Button(recorder, "Pencere"));
             Settings.Shared.CameraId = "";
@@ -195,6 +209,16 @@ namespace Kadraj.App
             e.Measure(new Size(2000, 2000));
             e.Arrange(new Rect(e.DesiredSize));
             return e;
+        }
+
+        static void ShootList(ComboBox box, string name)
+        {
+            box.IsDropDownOpen = true;
+            Wait(400);
+            Popup popup = (Popup)box.Template.FindName("PART_Popup", box);
+            Shoot((FrameworkElement)popup.Child, name);
+            box.IsDropDownOpen = false;
+            Wait(200);
         }
 
         static void ShootDialog(string name, Action open)
@@ -370,8 +394,7 @@ namespace Kadraj.App
             library.Close();
             System.Threading.Tasks.Task.Run(delegate { tone.Dispose(); }).Wait();
             Wait(300);
-            Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
-            return problems == 0 ? 0 : 1;
+            return Finish();
         }
 
         static void Pretend(string video)

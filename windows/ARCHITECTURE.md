@@ -67,7 +67,8 @@ project of it; the library offers that for every folder with a `screen.mov` but 
 - `Json.cs` maps objects field by field and is tolerant: an unknown value costs only itself. Unknown keys survive saving.
 - Windows ignores the "edit lists" of Mac movies (how much of a track is skipped at its beginning) and reports a wrong
   height for some HEVC files. `Mp4Info` reads both from the file.
-- Settings, saved styles: `%APPDATA%\Kadraj`. Log of unexpected errors: `%LOCALAPPDATA%\Kadraj\log.txt`.
+- Settings, saved styles: `%APPDATA%\Kadraj`. Log of unexpected errors, of all threads: `%LOCALAPPDATA%\Kadraj\log.txt`.
+  The tests of the interface fail if there is anything in it.
 
 ## Rendering
 `Scene` is built from a project for one canvas size: every rectangle, the path of the cursor and the zooms. It is
@@ -107,6 +108,9 @@ There is no installer. `Kadraj.exe` started from anywhere but its own folder off
 `%LOCALAPPDATA%\Programs\Kadraj`, with an entry in the Start menu and in the list of apps. A newer one offers to replace
 the installed one, which quits first (not while recording). `Kadraj.exe --uninstall` is what the list of apps calls: it
 removes all of it and leaves the recordings. No administrator is needed for any of this.
+
+Before all of this, `App/Requirements.cs` looks whether this Windows is new enough and has Media Foundation. The "N"
+editions lack it until the user adds the Media Feature Pack.
 
 Only one Kadraj runs at a time; a second start brings the first one forward. `App/UpdateChecker.cs` works as on the Mac and
 offers only releases that contain a file for Windows.

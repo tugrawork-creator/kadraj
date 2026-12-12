@@ -66,8 +66,7 @@ namespace Kadraj.App
                 Check(clips.Count == 0, "yalnızca boşluktan geriye bir şey kalmıyor");
             }
             InEditor(p, events, screen, camera);
-            Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
-            return problems == 0 ? 0 : 1;
+            return Finish();
         }
 
         /// <summary>The same with the buttons of the editor.</summary>

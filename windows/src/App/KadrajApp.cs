@@ -31,6 +31,8 @@ namespace Kadraj.App
         static bool wasInFront, isQuitting;
         /// <summary>Counts the recordings, to tell one from the next.</summary>
         static int session;
+        /// <summary>Counts the unexpected errors. When they come again and again it is better to give up.</summary>
+        static int errors;
 
         static RecordingCoordinator Coordinator { get { return RecordingCoordinator.Shared; } }
 
@@ -42,6 +44,7 @@ namespace Kadraj.App
         public static int Run(string startedBy)
         {
             if (startedBy != null) Setup.WaitFor(startedBy);
+            if (!Requirements.AreMet()) return 1;
             if (Setup.IsDue && Setup.Begin()) return 0;
             // A second start only brings the first one to the front.
             bool isFirst;
@@ -125,10 +128,14 @@ namespace Kadraj.App
             {
                 if (KadrajWindow.IsTest) return;
                 // Better a message than a program that is gone, perhaps in the middle of a recording.
-                e.Handled = CrashLog.Write(e.Exception);
+                CrashLog.Write(e.Exception);
+                e.Handled = ++errors <= 20;
                 if (e.Handled && Coordinator.Phase != RecordingPhase.Recording)
                     Dialog.Tell(null, Text.Get("Beklenmedik bir sorun oluştu"), Text.Format("Kadraj çalışmaya devam ediyor. Sorun sürerse yeniden başlat.\n\n%@", e.Exception.Message));
             };
+            // On other threads nothing can be saved any more, but at least the reason can be looked up.
+            AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) { CrashLog.Write(e.ExceptionObject as Exception); };
+            TaskScheduler.UnobservedTaskException += delegate(object sender, UnobservedTaskExceptionEventArgs e) { CrashLog.Write(e.Exception); };
             return app;
         }
 

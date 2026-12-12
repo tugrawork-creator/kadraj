@@ -35,6 +35,11 @@ namespace Kadraj.App
                 File.WriteAllBytes(Setup.InstalledFile, content);
             };
 
+            Console.WriteLine("Windows'ta eksik olanlar");
+            Check(Requirements.AreMet(), "bu Windows yeterli");
+            ShootDialog("missing-media", delegate { Check(!Requirements.WantsMediaFoundation(), "kapatılınca ayarlar açılmıyor"); });
+            ShootDialog("missing-windows", Requirements.TellAboutWindows);
+
             Console.WriteLine("Sorular");
             Check(!Setup.IsInstalled && Setup.IsDue, "kurulu değil, sorulacak");
             ShootDialog("setup-install", delegate { Check(!Setup.Begin(), "kapatılınca kurmadan devam ediyor"); });
@@ -85,11 +90,8 @@ namespace Kadraj.App
             Check(!Directory.Exists(Path.GetDirectoryName(Setup.InstalledFile)) && !File.Exists(Setup.ShortcutFile) && !File.Exists(Settings.FileName), "geride dosya kalmadı");
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(Setup.RegistryPath)) Check(key == null, "uygulama listesinden çıktı");
             Check(Directory.Exists(place), "başka bir şeye dokunulmadı");
-            if (File.Exists(CrashLog.FileName)) Check(false, "hata kaydı: " + File.ReadAllText(CrashLog.FileName));
             Directory.Delete(place, true);
-
-            Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
-            return problems == 0 ? 0 : 1;
+            return Finish();
         }
     }
 }
