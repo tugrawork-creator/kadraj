@@ -245,6 +245,7 @@ namespace Kadraj.Design
 
         public static void SetContent(Button b, string title, string glyph)
         {
+            AutomationProperties.SetName(b, title);
             TextBlock t = Text(title, b.FontSize);
             t.Foreground = null;
             t.ClearValue(TextBlock.ForegroundProperty);
@@ -267,11 +268,21 @@ namespace Kadraj.Design
             return b;
         }
 
+        /// <summary>For elements without words: the tip is their name, also for those who listen to the screen.</summary>
         public static T Tip<T>(T element, string tip) where T : FrameworkElement
         {
+            AutomationProperties.SetName(element, tip);
             element.ToolTip = tip;
             ToolTipService.SetShowOnDisabled(element, true);
-            AutomationProperties.SetName(element, tip);
+            return element;
+        }
+
+        /// <summary>More about an element that has a title.</summary>
+        public static T Explain<T>(T element, string text) where T : FrameworkElement
+        {
+            AutomationProperties.SetHelpText(element, text);
+            element.ToolTip = text;
+            ToolTipService.SetShowOnDisabled(element, true);
             return element;
         }
 

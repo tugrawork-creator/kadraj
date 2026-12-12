@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using Kadraj.Design;
+using Kadraj.Editor;
+using Kadraj.Models;
+using Kadraj.Recorder;
+
+namespace Kadraj.App
+{
+    /// <summary>Saved styles: applying, saving, and what new recordings make of them.</summary>
+    static partial class UiTest
+    {
+        static void Choose(ContextMenu menu, string title)
+        {
+            MenuItem item = menu.Items.OfType<MenuItem>().FirstOrDefault(m => (string)m.Header == Text.Get(title));
+            if (item == null || !item.IsEnabled) Check(false, "menüde yok: " + title);
+            else item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Wait(30);
+        }
+
+        static void Looks(EditorWindow w, Action<int> answerWith)
+        {
+            Console.WriteLine("Stiller");
+            EditorModel m = w.Model;
+            SavedStyles all = SavedStyles.Shared;
+            w.Inspector.Tab = InspectorTab.Background;
+            Wait(150);
+            BackgroundPage page = (BackgroundPage)w.Inspector.Page;
+            Func<List<Tile>> tiles = () => All<Tile>(page).Where(t => All<StylePicture>(t).Any()).ToList();
+            Func<string, Tile> tile = name => tiles().FirstOrDefault(t => TextOf(t).Split('·')[0].Trim() == name);
+            Func<string> chosen = () => string.Join(", ", tiles().Where(t => t.IsChosen).Select(t => TextOf(t).Split('·')[0].Trim()));
+            Press(tile("Varsayılan"));
+            Check(chosen() == "Varsayılan", "görünüm varsayılan: " + chosen());
+            Press(tile("Vitrin"));
+            Check(m.Project.Style.Padding == 0.12 && chosen() == "Vitrin", "hazır stil uygulandı: " + chosen());
+            m.Undo();
+            Wait(30);
+            Check(chosen() == "Varsayılan", "geri alındı");
+            m.Update("deneme", delegate(Project p)
+            {
+                p.Style.Padding = 0.1234567;
+                p.Style.Background.Grain = 1 / 3.0;
+                p.CursorStyle.Size = 2.3;
+                p.CameraStyle.Size = 0.3;
+                p.ZoomSettings.DefaultScale = 1.7;
+            }, false);
+            Wait(30);
+            Check(chosen() == "", "kendi görünümü hiçbir stile benzemiyor");
+
+            answerWith(0);
+            Dialog.RobotText = "Benim Stilim";
+            Press(Button(page, "Görünümü Stil Olarak Kaydet…"));
+            Check(all.All.Count == 1 && chosen() == "Benim Stilim", "kaydedildi: " + chosen());
+            Press(tile("Yalın"));
+            Check(chosen() == "Yalın" && m.Project.CursorStyle.Size == 1.6, "başka stil");
+            Press(tile("Benim Stilim"));
+            Check(chosen() == "Benim Stilim" && m.Project.Style.Padding == 0.1234567 && m.Project.CursorStyle.Size == 2.3, "kendi stili geri geldi");
+            Choose(page.MenuFor(all.All[0]), "Yeni Kayıtlarda Kullan");
+            Check(all.Standard != null && TextOf(tile("Benim Stilim")).Contains("·") && !TextOf(tile("Varsayılan")).Contains("·"), "yeni kayıtların stili");
+            SavedStyles again = new SavedStyles(Path.Combine(folder, "styles.json"));
+            Check(again.All.Count == 1 && again.Standard != null && again.Standard.Matches(m.Project), "dosyadan aynısı okunuyor");
+            RecordingEvents events = new RecordingEvents();
+            for (int i = 0; i < 3; i++) events.Clicks.Add(new ClickEvent { T = 2 + i * 0.3, X = 0.3, Y = 0.3 });
+            Project fresh = RecordingRebuilder.MakeProject(Guid.NewGuid(), m.Project.CreatedAt, 9, m.Project.Screen, m.Project.Camera, events);
+            Check(all.Standard.Matches(fresh) && fresh.Zooms.Count == 1 && fresh.Zooms[0].Scale == 1.7, "yeni kayıt bu stille başlıyor");
+            fresh = RecordingRebuilder.MakeProject(Guid.NewGuid(), m.Project.CreatedAt, 9, m.Project.Screen, null, events);
+            Check(!fresh.CameraStyle.Visible, "kamerasız kayıtta kamera kapalı");
+
+            Dialog.RobotText = "Başka Ad";
+            Choose(page.MenuFor(all.All[0]), "Yeniden Adlandır…");
+            m.Update("deneme", p => p.Style.CornerRadius = 33, false);
+            Wait(30);
+            Check(tile("Başka Ad") != null && chosen() == "", "adı değişti");
+            Choose(page.MenuFor(all.All[0]), "Şimdiki Görünümle Güncelle");
+            Check(all.All.Count == 1 && all.All[0].Name == "Başka Ad" && all.All[0].Style.CornerRadius == 33 && chosen() == "Başka Ad" && all.Standard != null, "güncellendi");
+            ShootPage(w, "background-styles");
+            Choose(page.MenuFor(all.All[0]), "Sil…");
+            Check(all.All.Count == 0 && all.Standard == null && tile("Başka Ad") == null && TextOf(tile("Varsayılan")).Contains("·"), "silindi");
+            Check(m.Project.Style.CornerRadius == 33, "video olduğu gibi kaldı");
+            Check(page.MenuFor(SavedStyle.BuiltIn[1]).Items.Count == 1, "hazır stiller silinemiyor");
+            Press(tile("Varsayılan"));
+        }
+    }
+}

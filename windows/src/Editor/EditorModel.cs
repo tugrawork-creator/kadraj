@@ -575,6 +575,13 @@ namespace Kadraj.Editor
             Update(Text.Get("Hareketsiz Bölümleri Kes"), delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, 0); }, false);
         }
 
+        // ------------------------------------------------------------------ The look
+
+        public void Apply(SavedStyle look)
+        {
+            Update(Text.Get("Stili Uygula"), look.ApplyTo, false);
+        }
+
         // ------------------------------------------------------------------ Zooms
 
         /// <summary>Where a new zoom would lie (seconds of the edited video), also for the hint in the timeline.</summary>

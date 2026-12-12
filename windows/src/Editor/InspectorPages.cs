@@ -17,7 +17,7 @@ using Microsoft.Win32;
 namespace Kadraj.Editor
 {
     /// <summary>What lies behind the recording, and how the recording lies on it.</summary>
-    sealed class BackgroundPage : InspectorPage
+    sealed partial class BackgroundPage : InspectorPage
     {
         static readonly uint[] ReadyColors = { 0x1E1E2E, 0x0B1220, 0x121212, 0xF4F4F6, 0x2F6BFF, 0x7A4DFF, 0x10A37F, 0xF29A1F };
 
@@ -25,6 +25,7 @@ namespace Kadraj.Editor
         {
             Func<BackgroundKind, Func<bool>> isKind = k => () => Chosen.Kind == k;
             Add(
+                Styles(),
                 Card(Text.Get("Arka Plan"), Glyph.Picture,
                     Choice(Text.Get("Arka plan türü"), Titles.Names<BackgroundKind>(Titles.Of), p => (int)p.Style.Background.Kind, (p, i) => p.Style.Background.Kind = (BackgroundKind)i),
                     ShownWhile(isKind(BackgroundKind.Gradient), Gradients()),
@@ -574,12 +575,12 @@ namespace Kadraj.Editor
             speeds.Changed += i => SetSpeed(Speeds[i]);
             OnUpdate(delegate { speeds.Selected = Array.FindIndex(Speeds, s => Math.Abs(s - Of(c => c.Speed)) < 0.001); });
             Button split = Wide(Text.Get("Oynatma kafasından böl"), Glyph.Cut, model.Split), delete = Wide(Text.Get("Klibi Sil"), Glyph.Delete, delegate { if (has()) model.DeleteClip(Selected.Id); }, true);
-            Ui.Tip(split, Text.Get("Oynatma kafasının bulunduğu klibi ikiye böler (S)"));
+            Ui.Explain(split, Text.Get("Oynatma kafasının bulunduğu klibi ikiye böler (S)"));
             OnUpdate(delegate
             {
                 split.IsEnabled = model.CanSplit;
                 delete.IsEnabled = Project.Clips.Count > 1;
-                Ui.Tip(delete, Text.Get(delete.IsEnabled ? "Klibi zaman çizelgesinden kaldırır" : "Son kalan klip silinemez"));
+                Ui.Explain(delete, Text.Get(delete.IsEnabled ? "Klibi zaman çizelgesinden kaldırır" : "Son kalan klip silinemez"));
             });
             model.Moved += delegate { if (IsVisible) split.IsEnabled = model.CanSplit; };
             Add(
@@ -608,8 +609,8 @@ namespace Kadraj.Editor
             const double speed = EditorModel.FastestSpeed;
             TextBlock found = Ui.Text("", 12.5);
             Button faster = Wide(Text.Format("%@ Hızlandır", Format.Factor(speed)), Glyph.Lightning, delegate { Model.SpeedUpIdle(speed); }), cut = Wide(Text.Get("Kes"), Glyph.Cut, Model.CutIdle);
-            Ui.Tip(faster, Text.Get("Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır"));
-            Ui.Tip(cut, Text.Get("Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez"));
+            Ui.Explain(faster, Text.Get("Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır"));
+            Ui.Explain(cut, Text.Get("Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez"));
             Action show = delegate
             {
                 List<IdlePart> parts = Model.IdleInVideo();

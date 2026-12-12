@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX.Direct3D11;
+using Kadraj.App;
 
 namespace Kadraj.Interop
 {
@@ -21,7 +22,16 @@ namespace Kadraj.Interop
 
         public static GraphicsCaptureItem ForWindow(IntPtr window)
         {
-            return Item(delegate(IGraphicsCaptureItemInterop f, out IntPtr p) { return f.CreateForWindow(window, ItemId, out p); });
+            try
+            {
+                return Item(delegate(IGraphicsCaptureItemInterop f, out IntPtr p) { return f.CreateForWindow(window, ItemId, out p); });
+            }
+            catch (COMException e)
+            {
+                const int refused = unchecked((int)0x80070057);
+                if (e.ErrorCode != refused || !Desktop.IsWindow(window)) throw;
+                throw new UserException(Text.Get("Windows bu pencerenin kaydedilmesine izin vermiyor. Onun yerine bütün ekranı kaydedebilirsin."));
+            }
         }
 
         delegate int Creator(IGraphicsCaptureItemInterop factory, out IntPtr item);

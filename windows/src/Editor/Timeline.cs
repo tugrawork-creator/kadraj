@@ -42,7 +42,7 @@ namespace Kadraj.Editor
                 TextBlock sign = Ui.Icon(glyph, 14);
                 sign.ClearValue(TextBlock.ForegroundProperty);
                 Content = Ui.Row(7, sign, label, opensMenu ? Ui.Icon(Glyph.ChevronDown, 8, Theme.Text2) : null);
-                Ui.Tip(this, tip);
+                Ui.Explain(this, tip);
                 System.Windows.Automation.AutomationProperties.SetName(this, title);
                 Click += delegate { action(); };
             }

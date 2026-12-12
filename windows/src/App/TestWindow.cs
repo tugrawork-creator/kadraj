@@ -24,7 +24,8 @@ namespace Kadraj.App
         TestWindow(int display)
         {
             FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
+            // Windows 11 24H2 and Windows Server 2025 refuse windows that cannot be switched to.
+            ShowInTaskbar = true;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             RectI area = CaptureSource.Displays()[display].Bounds;

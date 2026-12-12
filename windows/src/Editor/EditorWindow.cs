@@ -62,7 +62,7 @@ namespace Kadraj.Editor
             aspect.Content = Ui.Row(8, Ui.Icon(Glyph.FullScreen, 13), aspectText, Ui.Icon(Glyph.ChevronDown, 8, Theme.Text2));
             Ui.Tip(aspect, Text.Get("En-boy oranı"));
             share = Ui.Button(Text.Get("Dışa Aktar"), OpenExport, "AccentButton", Glyph.Share);
-            Ui.Tip(share, Text.Get("Videoyu MP4 ya da GIF olarak dışa aktar (Ctrl+E)"));
+            Ui.Explain(share, Text.Get("Videoyu MP4 ya da GIF olarak dışa aktar (Ctrl+E)"));
             share.HorizontalAlignment = HorizontalAlignment.Right;
             tools = Ui.Row(0, Ui.Stretch(left), aspect, Ui.Stretch(share));
             // As much room on the left as the buttons of the window take on the right: so the middle is in the middle.

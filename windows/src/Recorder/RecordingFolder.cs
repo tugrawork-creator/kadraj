@@ -328,6 +328,8 @@ namespace Kadraj.Recorder
             Project p = Project.New(name, duration, screen, camera);
             p.Id = id;
             p.CreatedAt = createdAt;
+            SavedStyle standard = SavedStyles.Shared.Standard;
+            if (standard != null) standard.ApplyTo(p);
             p.Zooms = AutoZoom.Generate(events, duration, p.ZoomSettings.DefaultScale);
             if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
             return p;

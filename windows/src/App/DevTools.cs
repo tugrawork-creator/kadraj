@@ -46,7 +46,7 @@ namespace Kadraj.App
                     case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));
                     case "--ui-editor": return UiTest.EditorShots(a[1]);
                     case "--ui-edit": return UiTest.EditFlow(a[1]);
-                    case "--idle-test": return UiTest.Idle(a[1]);
+                    case "--ui-idle": return UiTest.Idle(a[1]);
                     default:
                         Console.WriteLine(Usage);
                         return a[0] == "--help" ? 0 : 2;
@@ -75,7 +75,7 @@ namespace Kadraj.App
   Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker
   Kadraj --ui-editor <klasör>                            içindeki kütüphanenin ilk kaydını düzenleyicide açıp resmini çeker
   Kadraj --ui-edit <klasör>                              o kaydı baştan sona düzenler, dışa aktarır ve siler
-  Kadraj --idle-test <klasör>                            hareketsiz bölümlerin bulunmasını sınar
+  Kadraj --ui-idle <klasör>                              hareketsiz bölümlerin bulunmasını sınar
   Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar";
 
         /// <summary>Only counts the windows: their titles are nobody's business.</summary>

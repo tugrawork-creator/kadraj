@@ -135,7 +135,8 @@ namespace Kadraj.Capture
             if (!Desktop.IsWindowVisible(window) || Desktop.IsIconic(window) || Desktop.IsCloaked(window)) return false;
             long style = Desktop.GetWindowLongPtr(window, Desktop.ExStyle).ToInt64();
             if ((style & Desktop.ToolWindow) != 0) return false;
-            if (Desktop.GetWindow(window, owner) != IntPtr.Zero && (style & Desktop.AppWindow) == 0) return false;
+            // Those that one cannot switch to: some versions of Windows do not let them be recorded.
+            if ((Desktop.GetWindow(window, owner) != IntPtr.Zero || (style & Desktop.NoActivate) != 0) && (style & Desktop.AppWindow) == 0) return false;
             uint affinity;
             if (Desktop.GetWindowDisplayAffinity(window, out affinity) && affinity != 0) return false;
             string kind = Desktop.ClassName(window);

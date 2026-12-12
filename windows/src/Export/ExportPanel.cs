@@ -438,7 +438,7 @@ namespace Kadraj.Export
             name.ToolTip = about.ToolTip = destination;
             Button copy = null;
             copy = Ui.Button(Text.Get("Kopyala"), delegate { Copy(copy); }, "Button", Glyph.Copy);
-            Ui.Tip(copy, Text.Get("Dosyayı panoya kopyalar; bir klasöre ya da sohbete yapıştırabilirsin."));
+            Ui.Explain(copy, Text.Get("Dosyayı panoya kopyalar; bir klasöre ya da sohbete yapıştırabilirsin."));
             Stack actions = Ui.Row(8, Ui.Button(Text.Get("Oynat"), Play, "Button", Glyph.Play), Ui.Button(Text.Get("Klasörde Göster"), delegate { ProjectStore.Reveal(destination); }, "Button", Glyph.Folder), copy);
             actions.HorizontalAlignment = HorizontalAlignment.Center;
             ShowPage(Ui.Margin(Ui.Column(15, sign, Ui.Column(4, Middle(Ui.Text(Text.Get("Dışa aktarma tamamlandı"), 15, FontWeights.SemiBold)), name, about), actions), 0, 6, 0, 4),

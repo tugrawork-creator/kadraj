@@ -60,7 +60,7 @@ jobs:
           mkdir -p check
           "$BIN" --backgrounds check/backgrounds.png
           "$BIN" --media-test "$RUNNER_TEMP/media"
-          "$BIN" --idle-test "$RUNNER_TEMP/idle"
+          "$BIN" --ui-idle check/idle
 
       - name: Record a window
         if: ${{ !cancelled() }}

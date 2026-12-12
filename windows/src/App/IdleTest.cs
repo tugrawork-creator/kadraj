@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Controls;
 using Kadraj.Editor;
+using Kadraj.Library;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -13,7 +15,7 @@ namespace Kadraj.App
     /// <summary>The search for parts in which nothing happens, with a recording made for it.</summary>
     static partial class UiTest
     {
-        /// <summary>"--idle-test"</summary>
+        /// <summary>"--ui-idle"</summary>
         public static int Idle(string output)
         {
             Start(output);
@@ -30,7 +32,7 @@ namespace Kadraj.App
                 events.Cursor.Add(new CursorSample { T = t, X = 0.2 + Math.Min(t, 3) * 0.1 + (t > 4 ? Math.Sin(t * 40) * 0.0008 : 0), Y = 0.5 });
             events.Clicks.Add(new ClickEvent { T = 12.5, X = 0.5, Y = 0.5 });
             Project p = Project.New("Boş", length, new ScreenSource { File = Path.GetFileName(screen), PixelWidth = 1280, PixelHeight = 720 },
-                new CameraSource { File = Path.GetFileName(camera), HasAudio = true });
+                new CameraSource { File = Path.GetFileName(camera), HasVideo = false, HasAudio = true });
 
             Console.WriteLine("Arama");
             using (IdleParts parts = new IdleParts(folder, events))
@@ -63,8 +65,56 @@ namespace Kadraj.App
                 clips = IdleRules.Apply(new List<Clip> { new Clip { SourceStart = 3.35, SourceEnd = 5 } }, parts.Parts, 0);
                 Check(clips.Count == 0, "yalnızca boşluktan geriye bir şey kalmıyor");
             }
+            InEditor(p, events, screen, camera);
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             return problems == 0 ? 0 : 1;
+        }
+
+        /// <summary>The same with the buttons of the editor.</summary>
+        static void InEditor(Project p, RecordingEvents events, string screen, string camera)
+        {
+            Console.WriteLine("Düzenleyici");
+            p = Json.Copy(p);
+            string place = ProjectStore.Shared.MakeFolder(p.Id);
+            File.Copy(screen, Path.Combine(place, p.Screen.File));
+            File.Copy(camera, Path.Combine(place, p.Camera.File));
+            File.WriteAllText(Path.Combine(place, Project.EventsFileName), Json.Write(Json.From(events)));
+            ProjectStore.Shared.Save(p);
+            KadrajApp.OpenEditor(p);
+            EditorWindow w = Open<EditorWindow>();
+            EditorModel m = w.Model;
+            Wait(800);
+            Check(m.Idle.Parts == null, "sormadan aranmıyor");
+            w.Inspector.Tab = InspectorTab.Clip;
+            Wait(30);
+            Check(Says(w, "Aranıyor…") || m.Idle.Parts != null, "aranıyor");
+            Check(WaitFor(() => m.Idle.Parts != null, 20000) && Says(w, Text.Format("%lld bölüm", 2), true), "iki bölüm yazıyor");
+            Wait(50);
+            ShootPage(w, "clip-idle");
+            Press(Button(w.Inspector, "4× Hızlandır"));
+            Check(m.Project.Clips.Count == 5 && m.Duration < 11.6, "hızlandırıldı, süre " + m.Duration.ToString("0.00"));
+            Check(!Button(w.Inspector, "4× Hızlandır").IsEnabled && Button(w.Inspector, "Kes").IsEnabled, "ikinci kez hızlandırılamıyor, kesilebiliyor");
+            Shoot(w, "editor-idle");
+            m.Undo();
+            Wait(30);
+            Check(m.Project.Clips.Count == 1 && Button(w.Inspector, "4× Hızlandır").IsEnabled, "tek adımda geri alındı");
+            Press(Button(w.Inspector, "Kes"));
+            Check(m.Project.Clips.Count == 3 && m.Duration < 10.8 && Says(w, "Yok"), "kesildi, süre " + m.Duration.ToString("0.00"));
+            Check(!Button(w.Inspector, "Kes").IsEnabled, "kesilecek bir şey kalmadı");
+            m.Update("a", x => x.Audio.MicMuted = true, false);
+            Check(WaitFor(() => m.Idle.Parts != null && !Says(w, "Yok"), 20000), "mikrofon kapanınca söz de boşluk sayılıyor");
+            // Closing while it is looking must not keep the files.
+            m.Update("a", x => x.Audio.MicMuted = false, false);
+            Project latest = ProjectStore.Shared.Projects.Find(x => x.Id == p.Id);
+            ProjectStore.Shared.Delete(latest ?? p);
+            Wait(100);
+            Check(Open<EditorWindow>() == null && !Directory.Exists(place), "silindi, dosyalar bırakıldı");
+        }
+
+        static bool Says(EditorWindow w, string text, bool isBeginning = false)
+        {
+            string wanted = isBeginning ? text : Text.Get(text);
+            return All<TextBlock>(w.Inspector.Page).Any(t => isBeginning ? t.Text.StartsWith(wanted) : t.Text == wanted);
         }
 
         static void Expect(List<IdlePart> parts, params double[] edges)

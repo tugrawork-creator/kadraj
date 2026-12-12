@@ -135,6 +135,10 @@ namespace Kadraj.App
             Key(w, System.Windows.Input.Key.Right, ModifierKeys.Shift);
             Check(Near(m.Time, 59 / 30.0), "bir saniye ileri");
 
+            Looks(w, answerWith);
+            questions.Clear();
+            w.Inspector.Tab = InspectorTab.Clip;
+
             Console.WriteLine("Klipler");
             m.Seek(whole / 2);
             Key(w, System.Windows.Input.Key.S);

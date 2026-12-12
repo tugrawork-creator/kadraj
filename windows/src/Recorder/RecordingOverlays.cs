@@ -284,7 +284,7 @@ namespace Kadraj.Recorder
             normal = Ui.Row(12,
                 Ui.Row(6, microphone, meter), camera, Ui.VerticalLine(22),
                 pause,
-                Ui.Tip(Pill(Text.Get("Durdur"), Glyph.Stop, Theme.Record, delegate { Task t = coordinator.Stop(); }), Text.Format("Kaydı durdur ve düzenleyicide aç (%@)", HotKeys.RecordName)),
+                Ui.Explain(Pill(Text.Get("Durdur"), Glyph.Stop, Theme.Record, delegate { Task t = coordinator.Stop(); }), Text.Format("Kaydı durdur ve düzenleyicide aç (%@)", HotKeys.RecordName)),
                 Round(Glyph.Delete, Text.Get("Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı"), delegate { Ask(true); }));
             question = Ui.Row(10, Ui.Text(Text.Get("Kayıt silinsin mi?"), 13, FontWeights.Medium),
                 Pill(Text.Get("Sil"), Glyph.Delete, Theme.Record, delegate { Task t = coordinator.Cancel(); }),

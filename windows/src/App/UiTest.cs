@@ -287,7 +287,7 @@ namespace Kadraj.App
             Shoot(bar, "bar-question", 2);
             Press(Button(bar, "Vazgeç"));
             Wait(2600);
-            Press(Button(bar, "Kaydı durdur ve düzenleyicide aç (%@)"));
+            Press(Button(bar, "Durdur"));
             Reaches(RecordingPhase.Idle);
             Wait(1200);
             Check(store.Projects.Count == before + 1, "kayıt kütüphanede");
