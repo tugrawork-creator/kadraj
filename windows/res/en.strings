@@ -107,6 +107,7 @@
 
 /* Export */
 "Bu bilgisayarda HEVC kodlayıcı yok; videolar H.264 ile oluşturulur." = "This computer has no HEVC encoder; videos are made with H.264.";
+"Bu bilgisayar bu boyutta HEVC oluşturamıyor; video H.264 ile oluşturulur." = "This computer cannot make HEVC in this size; the video is made with H.264.";
 "GIF görüntüsü" = "GIF image";
 "MP4 videosu" = "MP4 video";
 "Bu sırada kütüphaneyi kullanabilir, yeni bir kayıt başlatabilirsin." = "Meanwhile you can use the library or start a new recording.";

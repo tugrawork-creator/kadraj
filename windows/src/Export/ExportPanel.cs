@@ -33,7 +33,7 @@ namespace Kadraj.Export
     /// </summary>
     sealed class ExportPanel : Grid
     {
-        static Task<bool> hevc;
+        static Task<int> hevc;
 
         readonly EditorModel model;
         readonly Border body = new Border { Padding = new Thickness(20, 18, 20, 18) };
@@ -46,7 +46,8 @@ namespace Kadraj.Export
         UIElement fpsField, empty;
         Action updateSummary;
         Button begin;
-        bool isWithoutHevc;
+        /// <summary>The highest picture that this computer can write as HEVC.</summary>
+        int hevcRows = int.MaxValue;
 
         // Running
         TextBlock stage, percent, remaining;
@@ -161,15 +162,15 @@ namespace Kadraj.Export
                 {
                     try
                     {
-                        using (Gpu gpu = new Gpu()) return VideoEncoder.IsAvailable(gpu, VideoCodec.Hevc);
+                        using (Gpu gpu = new Gpu()) return VideoEncoder.MostRows(gpu, VideoCodec.Hevc);
                     }
                     catch (Exception e)
                     {
                         CrashLog.Write(e);
-                        return false;
+                        return 0;
                     }
                 });
-            isWithoutHevc = !await hevc;
+            hevcRows = await hevc;
             UpdateSettings();
         }
 
@@ -251,15 +252,18 @@ namespace Kadraj.Export
             ExportSettings e = model.Project.Export;
             bool isGif = e.Format == ExportFormat.Gif;
             format.Selected = (int)e.Format;
-            format.Enable((int)ExportFormat.Mp4HEVC, !isWithoutHevc);
+            format.Enable((int)ExportFormat.Mp4HEVC, hevcRows > 0);
             quality.Selected = (int)e.Quality;
             quality.IsEnabled = !isGif;
             quality.Opacity = isGif ? 0.45 : 1;
             fps.Selected = e.Fps == 30 ? 0 : e.Fps == 60 ? 1 : -1;
             Ui.Show(fpsField, !isGif);
             double side = Exporter.LongSide(model.Project);
+            int width, height;
+            Scene.CanvasSize(model.Project, side, out width, out height);
             Say(formatNote, isGif ? Text.Get("GIF'ler 15 fps ile ve sonsuz döngüde oluşturulur; ses içermez.")
-                : isWithoutHevc ? Text.Get("Bu bilgisayarda HEVC kodlayıcı yok; videolar H.264 ile oluşturulur.") : null);
+                : hevcRows == 0 ? Text.Get("Bu bilgisayarda HEVC kodlayıcı yok; videolar H.264 ile oluşturulur.")
+                : e.Format == ExportFormat.Mp4HEVC && height > hevcRows ? Text.Get("Bu bilgisayar bu boyutta HEVC oluşturamıyor; video H.264 ile oluşturulur.") : null);
             Say(qualityNote, isGif ? Text.Get("GIF en fazla 960px")
                 : side + 0.5 < Exporter.LongSideOf(e.Quality) ? Text.Format("Kayıt çözünürlüğü daha düşük olduğu için çıktı %@ px ile sınırlanır.", side) : null);
             bool hasContent = model.Duration > 0.01;

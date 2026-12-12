@@ -400,9 +400,14 @@ namespace Kadraj.Interop
 
         public static bool DeletesForGood;
 
-        /// <summary>Moves a file or folder to the recycle bin without asking. False if it is still there.</summary>
-        public static bool Recycle(string path)
+        /// <summary>
+        /// Moves a file or folder to the recycle bin without asking. Where there is none, as on a network drive, or where it
+        /// is too small, Windows asks whether it may delete for good. False if it is still there.
+        /// </summary>
+        /// <param name="isKept">The answer was no.</param>
+        public static bool Recycle(string path, out bool isKept)
         {
+            isKept = false;
             // Only tests, which use a library of their own: their leftovers do not belong in the user's recycle bin.
             if (DeletesForGood)
             {
@@ -410,12 +415,15 @@ namespace Kadraj.Interop
                 return true;
             }
             const uint delete = 3;
-            const ushort silent = 4, noConfirmation = 0x10, allowUndo = 0x40, noErrors = 0x400;
+            const ushort silent = 4, noConfirmation = 0x10, allowUndo = 0x40, noErrors = 0x400, askBeforeLosing = 0x4000;
+            const int cancelled = 1223;
             FileOperation o = new FileOperation();
             o.Function = delete;
             o.From = path + "\0";
-            o.Flags = silent | noConfirmation | allowUndo | noErrors;
-            return SHFileOperation(ref o) == 0 && !o.Aborted;
+            o.Flags = silent | noConfirmation | allowUndo | noErrors | askBeforeLosing;
+            int result = SHFileOperation(ref o);
+            isKept = o.Aborted || result == cancelled;
+            return result == 0 && !o.Aborted;
         }
     }
 }

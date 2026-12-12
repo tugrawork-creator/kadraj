@@ -199,7 +199,7 @@ namespace Kadraj.App
         {
             Console.WriteLine("Bitirme ve durdurma");
             Random random = new Random(7);
-            bool hasHevc = VideoEncoder.IsAvailable(gpu, VideoCodec.Hevc);
+            bool hasHevc = VideoEncoder.MostRows(gpu, VideoCodec.Hevc) > 0;
             long[] longest = new long[2];
             int missing = 0, slow = 0;
             Surface[] pictures = { gpu.CreatePicture(Picture(5, 1280, 720), 1280, 720), gpu.CreatePicture(Picture(6, 3840, 2160), 3840, 2160) };
@@ -268,7 +268,7 @@ namespace Kadraj.App
 
         void Pictures(VideoCodec codec, int w, int h, int count)
         {
-            if (!VideoEncoder.IsAvailable(gpu, codec))
+            if (VideoEncoder.MostRows(gpu, codec) < h)
             {
                 Console.WriteLine(codec + ": bu bilgisayarda kodlayıcı yok");
                 return;

@@ -42,6 +42,7 @@ namespace Kadraj.App
                     case "--media-info": return MediaTest.Inspect(a[1]);
                     case "--capture-test": return CaptureTest.Run(a[1], Array.IndexOf(a, "mouse") > 0, a.Length > 2 && a[2] != "mouse" ? (int)Number(a[2]) - 1 : 0);
                     case "--session-test": return SessionTest.Run(a[1]);
+                    case "--recycle-test": return RecycleTest.Run(a[1]);
                     case "--session-crash": return SessionTest.RecordForever(a[1]);
                     case "--devices": return ListDevices();
                     case "--capture-check": return CaptureCheck.Run();
@@ -79,6 +80,7 @@ namespace Kadraj.App
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
   Kadraj --capture-sizes                                 boyutu değişen bir pencereden ne geldiğini yazar
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar
+  Kadraj --recycle-test <klasör>                         silinenlerin Geri Dönüşüm Kutusu'na gittiğini sınar
   Kadraj --ui-test <klasör> <video>                      pencerelerin düğmeleriyle baştan sona kayıtlar yapar
   Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker
   Kadraj --ui-editor <klasör>                            içindeki kütüphanenin ilk kaydını düzenleyicide açıp resmini çeker

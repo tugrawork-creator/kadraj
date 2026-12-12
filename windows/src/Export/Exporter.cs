@@ -127,15 +127,13 @@ namespace Kadraj.Export
             using (Source source = new Source(project, events, folder, width, height))
             using (AudioMix sound = new AudioMix(project, folder))
             {
-                VideoCodec codec = project.Export.Format == ExportFormat.Mp4HEVC && VideoEncoder.IsAvailable(source.Gpu, VideoCodec.Hevc) ? VideoCodec.Hevc : VideoCodec.H264;
-                VideoSettings settings = new VideoSettings { Codec = codec, Width = width, Height = height, Fps = fps, KeyframeInterval = fps };
-                settings.BitRate = BitRate(width, height, fps, codec);
+                VideoSettings settings = new VideoSettings { Codec = project.Export.Format == ExportFormat.Mp4HEVC ? VideoCodec.Hevc : VideoCodec.H264, Width = width, Height = height, Fps = fps, KeyframeInterval = fps };
                 object gate = new object();
                 Mp4Writer.Track picture = null, voice = null;
                 using (Mp4Writer file = Mp4Writer.Export(path, duration, fps, fps, sound.HasSound))
-                using (VideoEncoder encoder = new VideoEncoder(source.Gpu, settings, delegate(Packet p) { lock (gate) file.WriteVideo(picture, p); }))
+                using (VideoEncoder encoder = Encoder(source.Gpu, settings, delegate(Packet p) { lock (gate) file.WriteVideo(picture, p); }))
                 {
-                    picture = file.AddVideo(codec, width, height);
+                    picture = file.AddVideo(settings.Codec, width, height);
                     AudioEncoder audio = null;
                     try
                     {
@@ -182,6 +180,24 @@ namespace Kadraj.Export
                         if (audio != null) audio.Dispose();
                     }
                 }
+            }
+        }
+
+        /// <summary>Changes the settings to H.264 if this computer cannot write HEVC, or not in this size.</summary>
+        static VideoEncoder Encoder(Gpu gpu, VideoSettings settings, Action<Packet> output)
+        {
+            while (true)
+            {
+                settings.BitRate = BitRate(settings.Width, settings.Height, settings.Fps, settings.Codec);
+                try
+                {
+                    return new VideoEncoder(gpu, settings, output);
+                }
+                catch (NotSupportedException)
+                {
+                    if (settings.Codec == VideoCodec.H264) throw;
+                }
+                settings.Codec = VideoCodec.H264;
             }
         }
 

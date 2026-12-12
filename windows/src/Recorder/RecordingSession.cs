@@ -405,7 +405,8 @@ namespace Kadraj.Recorder
             journal.Finish(events);
             Close(false);
             // If it does not work it stays in the library, as an unfinished recording.
-            Desktop.Recycle(Folder);
+            bool isKept;
+            Desktop.Recycle(Folder, out isKept);
         }
 
         public void Dispose()

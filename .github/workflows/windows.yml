@@ -90,6 +90,7 @@ jobs:
           mkdir -p check
           "$BIN" --backgrounds check/backgrounds.png
           "$BIN" --media-test "$RUNNER_TEMP/media"
+          "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
 
       - name: Record a window

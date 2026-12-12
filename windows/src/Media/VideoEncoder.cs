@@ -98,7 +98,10 @@ namespace Kadraj.Media
         public string Name { get; private set; }
         public bool IsHardware { get; private set; }
 
-        /// <summary>Throws if this computer cannot do it.</summary>
+        /// <summary>Windows' own HEVC encoder ends the whole program if pictures have more rows.</summary>
+        const int MostRowsOfWindows = 3072;
+
+        /// <summary>Throws NotSupportedException if this computer cannot do it.</summary>
         public VideoEncoder(Gpu gpu, VideoSettings settings, Action<Packet> output)
         {
             this.gpu = gpu;
@@ -109,6 +112,7 @@ namespace Kadraj.Media
             bool forceSoftware = gpu.IsSoftware || Environment.GetEnvironmentVariable("KADRAJ_SOFTWARE_ENCODER") == "1";
             for (int pass = forceSoftware ? 1 : 0; pass < 2 && transform == null; pass++)
             {
+                if (pass == 1 && settings.Codec == VideoCodec.Hevc && settings.Height > MostRowsOfWindows) break;
                 foreach (IMFActivate candidate in Find(gpu, settings.Codec, pass == 0))
                 {
                     if (transform != null) break;
@@ -140,20 +144,20 @@ namespace Kadraj.Media
             worker.Start();
         }
 
-        /// <summary>True if there is an encoder at all. Whether it takes a certain size shows when it is created.</summary>
-        public static bool IsAvailable(Gpu gpu, VideoCodec codec)
+        /// <summary>How many rows a picture may have; 0 = no encoder. Whether it really takes a certain size shows when it is created.</summary>
+        public static int MostRows(Gpu gpu, VideoCodec codec)
         {
             MF.Start();
-            bool any = false;
+            int rows = 0;
             for (int pass = gpu.IsSoftware ? 1 : 0; pass < 2; pass++)
             {
                 foreach (IMFActivate a in Find(gpu, codec, pass == 0))
                 {
-                    any = true;
+                    rows = Math.Max(rows, pass == 1 && codec == VideoCodec.Hevc ? MostRowsOfWindows : int.MaxValue);
                     MF.Free(a);
                 }
             }
-            return any;
+            return rows;
         }
 
         static List<IMFActivate> Find(Gpu gpu, VideoCodec codec, bool hardware)

@@ -237,7 +237,8 @@ namespace Kadraj.Library
             int answer = Dialog.Ask(this, Text.Format("“%@” silinsin mi?", p.Name), Text.Get("Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin."),
                 new[] { Text.Get("Sil"), Text.Get("Vazgeç") }, 1, 0);
             if (answer != 0) return;
-            if (!Store.Delete(p)) Report(Text.Get("Kayıt Geri Dönüşüm Kutusu'na taşınamadı"), Text.Get("Dosyaları başka bir program kullanıyor olabilir."));
+            bool isKept;
+            if (!Store.Delete(p, out isKept) && !isKept) Report(Text.Get("Kayıt Geri Dönüşüm Kutusu'na taşınamadı"), Text.Get("Dosyaları başka bir program kullanıyor olabilir."));
         }
 
         void Report(string title, string detail)
@@ -351,7 +352,8 @@ namespace Kadraj.Library
             int answer = Dialog.Ask(this, Text.Get("Yarım kalan kayıt silinsin mi?"), described + "\n\n" + Text.Get("Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin."),
                 new[] { Text.Get("Sil"), Text.Get("Vazgeç") }, 1, 0);
             if (answer != 0) return;
-            if (!Interop.Desktop.Recycle(r.Folder)) Report(Text.Get("Kayıt Geri Dönüşüm Kutusu'na taşınamadı"), Text.Get("Dosyaları başka bir program kullanıyor olabilir."));
+            bool isKept;
+            if (!Interop.Desktop.Recycle(r.Folder, out isKept) && !isKept) Report(Text.Get("Kayıt Geri Dönüşüm Kutusu'na taşınamadı"), Text.Get("Dosyaları başka bir program kullanıyor olabilir."));
             Scan();
         }
 
