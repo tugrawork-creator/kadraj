@@ -1,0 +1,531 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Kadraj.App;
+
+namespace Kadraj.Models
+{
+    // The same data as Sources/Kadraj/Models/Project.swift, field by field: the field names are the keys of project.json.
+
+    /// <summary>sRGB colour.</summary>
+    struct Rgba
+    {
+        public double R, G, B, A;
+
+        public Rgba(double r, double g, double b, double a = 1)
+        {
+            R = r;
+            G = g;
+            B = b;
+            A = a;
+        }
+
+        public static Rgba Hex(uint hex, double alpha = 1)
+        {
+            return new Rgba((hex >> 16 & 0xFF) / 255.0, (hex >> 8 & 0xFF) / 255.0, (hex & 0xFF) / 255.0, alpha);
+        }
+
+        public static readonly Rgba White = new Rgba(1, 1, 1);
+        public static readonly Rgba Black = new Rgba(0, 0, 0);
+    }
+
+    /// <summary>
+    /// A kept piece of the source recording. All times are SOURCE seconds
+    /// (0 = the moment recording started, shared by screen, camera and events).
+    /// </summary>
+    sealed class Clip : Model
+    {
+        public Guid Id = Guid.NewGuid();
+        public double SourceStart, SourceEnd;
+        /// <summary>Playback speed: 0.25 ... 4.</summary>
+        public double Speed = 1;
+
+        public double SourceDuration { get { return Math.Max(0, SourceEnd - SourceStart); } }
+        public double OutputDuration { get { return SourceDuration / Math.Max(Speed, 0.01); } }
+    }
+
+    /// <summary>The zoom follows the cursor, or stays on a point (normalized screen position, origin TOP-LEFT).</summary>
+    struct ZoomFocus : IJsonValue
+    {
+        public bool Manual;
+        public double X, Y;
+
+        public static ZoomFocus At(double x, double y)
+        {
+            ZoomFocus f = new ZoomFocus();
+            f.Manual = true;
+            f.X = x;
+            f.Y = y;
+            return f;
+        }
+
+        // The way Swift writes enums with values: {"followCursor":{}} or {"manual":{"x":0.5,"y":0.5}}.
+        public object ToJson()
+        {
+            Dictionary<string, object> outer = new Dictionary<string, object>(), inner = new Dictionary<string, object>();
+            if (Manual)
+            {
+                inner["x"] = X;
+                inner["y"] = Y;
+            }
+            outer[Manual ? "manual" : "followCursor"] = inner;
+            return outer;
+        }
+
+        public bool FromJson(object json)
+        {
+            Dictionary<string, object> outer = json as Dictionary<string, object>;
+            if (outer == null) return false;
+            if (outer.ContainsKey("followCursor")) return true;
+            object value, x, y;
+            if (!outer.TryGetValue("manual", out value)) return false;
+            Dictionary<string, object> inner = value as Dictionary<string, object>;
+            if (inner == null || !inner.TryGetValue("x", out x) || !inner.TryGetValue("y", out y) || !(x is double) || !(y is double)) return false;
+            Manual = true;
+            X = (double)x;
+            Y = (double)y;
+            return true;
+        }
+    }
+
+    /// <summary>Zoom region. Times are SOURCE seconds, so cuts and speed changes don't move zooms.</summary>
+    sealed class Zoom : Model
+    {
+        public Guid Id = Guid.NewGuid();
+        [Required] public double Start, End;
+        /// <summary>2 = twice as large (1.1 ... 5).</summary>
+        public double Scale = 2;
+        public ZoomFocus Focus;
+        /// <summary>Made by auto zoom (making auto zooms again replaces only these).</summary>
+        public bool IsAuto;
+    }
+
+    enum AspectRatio { Auto, Landscape16x9, Portrait9x16, Square, Standard4x3, Portrait4x5 }
+
+    enum BackgroundKind { Gradient, Solid, Image, None }
+
+    sealed class BackgroundStyle : Model
+    {
+        public BackgroundKind Kind = BackgroundKind.Gradient;
+        /// <summary>Index into Backgrounds.All</summary>
+        public int GradientIndex;
+        public Rgba Solid = Rgba.Hex(0x1E1E2E);
+        /// <summary>Absolute path of the user's own picture (Kind == Image).</summary>
+        public string ImagePath;
+        /// <summary>Blur of that picture, reference pixels (0 ... 60).</summary>
+        public double ImageBlur;
+        /// <summary>Film grain over the background, 0 ... 1 (null = none).</summary>
+        public double? Grain;
+    }
+
+    /// <summary>
+    /// "Reference pixels" (ref px) = pixels on a canvas whose SHORT side is 1080.
+    /// The renderer multiplies them by (canvas short side / 1080).
+    /// </summary>
+    sealed class StyleSettings : Model
+    {
+        public BackgroundStyle Background = new BackgroundStyle();
+        public AspectRatio Aspect = AspectRatio.Auto;
+        /// <summary>Space around the screen, fraction of the canvas short side (0 ... 0.3).</summary>
+        public double Padding = 0.08;
+        /// <summary>Corner radius of the screen, ref px (0 ... 60).</summary>
+        public double CornerRadius = 16;
+        public double ShadowOpacity = 0.5;
+        /// <summary>ref px, 0 ... 100</summary>
+        public double ShadowRadius = 40;
+    }
+
+    enum CameraShape { Circle, RoundedRect, Square }
+
+    enum ScreenCorner { TopLeft, TopRight, BottomLeft, BottomRight }
+
+    sealed class CameraStyle : Model
+    {
+        public bool Visible = true;
+        public CameraShape Shape = CameraShape.Circle;
+        /// <summary>Size of the (square) bubble, fraction of the canvas short side (0.1 ... 0.6).</summary>
+        public double Size = 0.24;
+        public ScreenCorner Corner = ScreenCorner.BottomRight;
+        /// <summary>Distance from the canvas edges, fraction of the canvas short side (0 ... 0.15).</summary>
+        public double Margin = 0.04;
+        public bool Mirror = true;
+        /// <summary>ref px, 0 ... 20</summary>
+        public double BorderWidth;
+        public Rgba BorderColor = Rgba.White;
+        public bool Shadow = true;
+        /// <summary>For RoundedRect: corner radius as a fraction of the size (0 ... 0.5).</summary>
+        public double Roundness = 0.22;
+    }
+
+    sealed class CursorStyle : Model
+    {
+        public bool Visible = true;
+        public double Size = 1.6;
+        /// <summary>0 = raw movement, 1 = very smooth and slow.</summary>
+        public double Smoothing = 0.6;
+        public bool ShowClicks = true;
+        public Rgba ClickColor = new Rgba(0.25, 0.55, 1, 0.55);
+        public bool HideWhenIdle;
+        /// <summary>Seconds without movement before hiding.</summary>
+        public double IdleDelay = 2;
+    }
+
+    /// <summary>The part of the recording that is shown, in fractions of it (origin TOP-LEFT).</summary>
+    sealed class Crop : Model
+    {
+        public double X, Y, Width = 1, Height = 1;
+    }
+
+    enum MaskKind { Blur, Pixelate }
+
+    /// <summary>
+    /// Makes an area of the recording unreadable for some time. Position in fractions of the whole recording, times are
+    /// SOURCE seconds.
+    /// </summary>
+    sealed class Mask : Model
+    {
+        public Guid Id = Guid.NewGuid();
+        [Required] public double Start, End;
+        [Required] public double X, Y, Width, Height;
+        public MaskKind Kind = MaskKind.Blur;
+        /// <summary>0 ... 1</summary>
+        public double Strength = 0.5;
+    }
+
+    /// <summary>Keyboard shortcuts shown over the video.</summary>
+    sealed class KeyStyle : Model
+    {
+        public bool Visible = true;
+        /// <summary>0.5 ... 2</summary>
+        public double Size = 1;
+    }
+
+    sealed class ZoomSettings : Model
+    {
+        /// <summary>Length of the zoom-in and zoom-out animation, seconds (0.2 ... 2).</summary>
+        public double TransitionDuration = 0.8;
+        /// <summary>Scale of new zooms.</summary>
+        public double DefaultScale = 2;
+    }
+
+    sealed class AudioSettings : Model
+    {
+        /// <summary>0 ... 2</summary>
+        public double SystemVolume = 1, MicVolume = 1;
+        public bool SystemMuted, MicMuted;
+    }
+
+    enum ExportFormat { Mp4H264, Mp4HEVC, Gif }
+
+    enum ExportQuality { Hd720, Fhd1080, Qhd1440, Uhd2160 }
+
+    sealed class ExportSettings : Model
+    {
+        public ExportFormat Format = ExportFormat.Mp4H264;
+        public ExportQuality Quality = ExportQuality.Fhd1080;
+        /// <summary>30 or 60 (GIF always uses 15).</summary>
+        public int Fps = 60;
+    }
+
+    sealed class ScreenSource : Model
+    {
+        public string File = "screen.mov";
+        public int PixelWidth, PixelHeight;
+        /// <summary>Pixels per point of the recorded display (2 = 200 %).</summary>
+        public double Scale = 2;
+        /// <summary>"display" or "window"</summary>
+        public string Kind = "display";
+        public string Title = "";
+        public bool HasSystemAudio = true;
+    }
+
+    /// <summary>Camera picture and / or microphone: both live in this one file.</summary>
+    sealed class CameraSource : Model
+    {
+        public string File = "camera.mov";
+        public bool HasVideo = true, HasAudio = true;
+        public int PixelWidth, PixelHeight;
+    }
+
+    sealed class Project : Model
+    {
+        public const string FileName = "project.json", EventsFileName = "events.json", ThumbnailFileName = "thumbnail.jpg";
+        /// <summary>Seconds. Nobody records for longer than a week: anything beyond is a damaged file.</summary>
+        public const double LongestDuration = 7 * 86400;
+
+        /// <summary>Layout of project.json, for a later version that has to tell old files apart.</summary>
+        public int FormatVersion = 1;
+        [Required] public Guid Id = Guid.NewGuid();
+        public string Name = "";
+        public Timestamp CreatedAt;
+        /// <summary>Length of the source recording, seconds.</summary>
+        [Required] public double Duration;
+        [Required] public ScreenSource Screen = new ScreenSource();
+        public CameraSource Camera;
+        public List<Clip> Clips = new List<Clip>();
+        public List<Zoom> Zooms = new List<Zoom>();
+        public List<Mask> Masks = new List<Mask>();
+        /// <summary>Null: everything is shown.</summary>
+        public Crop Crop;
+        public StyleSettings Style = new StyleSettings();
+        public CameraStyle CameraStyle = new CameraStyle();
+        public CursorStyle CursorStyle = new CursorStyle();
+        public KeyStyle KeyStyle = new KeyStyle();
+        public ZoomSettings ZoomSettings = new ZoomSettings();
+        public AudioSettings Audio = new AudioSettings();
+        public ExportSettings Export = new ExportSettings();
+
+        public static Project New(string name, double duration, ScreenSource screen, CameraSource camera)
+        {
+            Project p = new Project();
+            p.Name = name;
+            p.CreatedAt = Timestamp.Now;
+            p.Duration = duration;
+            p.Screen = screen;
+            p.Camera = camera;
+            p.Clips.Add(new Clip { SourceStart = 0, SourceEnd = duration });
+            return p;
+        }
+
+        public bool HasCameraVideo { get { return Camera != null && Camera.HasVideo; } }
+        public bool HasMicAudio { get { return Camera != null && Camera.HasAudio; } }
+        public TimeMap TimeMap { get { return new TimeMap(Clips); } }
+
+        public double OutputDuration
+        {
+            get
+            {
+                double sum = 0;
+                foreach (Clip c in Clips) sum += c.OutputDuration;
+                return sum;
+            }
+        }
+
+        public string ToText()
+        {
+            return Json.Write(Json.From(this));
+        }
+
+        /// <summary>
+        /// Null when the file cannot be used: without an id, a length and a screen recording there is nothing to show;
+        /// everything else has a default.
+        /// </summary>
+        public static Project FromText(string text)
+        {
+            Project p;
+            try
+            {
+                p = Json.To<Project>(Json.Parse(text));
+            }
+            catch (FormatException)
+            {
+                return null;
+            }
+            if (p == null || !IsTime(p.Duration) || !IsFileName(p.Screen.File)) return null;
+            if (p.Camera != null && !IsFileName(p.Camera.File)) return null;
+            bool any = false;
+            foreach (Clip c in p.Clips)
+            {
+                if (!IsTime(c.SourceStart) || !IsTime(c.SourceEnd)) return null;
+                any |= c.SourceDuration > 0;
+            }
+            if (!any)
+            {
+                p.Clips.Clear();
+                p.Clips.Add(new Clip { SourceStart = 0, SourceEnd = p.Duration });
+            }
+            if (p.Name.Length == 0) p.Name = Text.Get("Adsız Kayıt");
+            return p;
+        }
+
+        static bool IsTime(double t)
+        {
+            return t >= 0 && t <= LongestDuration;
+        }
+
+        /// <summary>
+        /// Recordings lie directly in the project folder. A name that leads out of it can only come from a damaged or
+        /// prepared project: never open such a file.
+        /// </summary>
+        public static bool IsFileName(string name)
+        {
+            return !string.IsNullOrEmpty(name) && name != "." && name != ".." && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+        }
+    }
+
+    /// <summary>A date as Swift stores it: seconds since 2001-01-01 UTC.</summary>
+    struct Timestamp : IJsonValue
+    {
+        static readonly DateTime Epoch = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        public double Seconds;
+
+        public static Timestamp Now
+        {
+            get
+            {
+                Timestamp t = new Timestamp();
+                t.Seconds = (DateTime.UtcNow - Epoch).TotalSeconds;
+                return t;
+            }
+        }
+
+        public DateTime Local { get { return Epoch.AddSeconds(Seconds).ToLocalTime(); } }
+
+        public object ToJson()
+        {
+            return Seconds;
+        }
+
+        public bool FromJson(object json)
+        {
+            if (!(json is double) || !(Math.Abs((double)json) < 3e10)) return false;
+            Seconds = (double)json;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// OUTPUT time = time in the edited video (after cuts and speed changes).
+    /// SOURCE time = time in the original recording.
+    /// </summary>
+    sealed class TimeMap
+    {
+        public struct Entry
+        {
+            public Clip Clip;
+            public double OutputStart, OutputEnd;
+        }
+
+        public readonly Entry[] Entries;
+        public readonly double OutputDuration;
+
+        public TimeMap(List<Clip> clips)
+        {
+            List<Entry> list = new List<Entry>();
+            double t = 0;
+            foreach (Clip c in clips)
+            {
+                if (c.SourceDuration <= 0) continue;
+                Entry e = new Entry();
+                e.Clip = c;
+                e.OutputStart = t;
+                t += c.OutputDuration;
+                e.OutputEnd = t;
+                list.Add(e);
+            }
+            Entries = list.ToArray();
+            OutputDuration = t;
+        }
+
+        /// <summary>The entry that contains output time t (clamped to the ends), -1 without entries.</summary>
+        public int IndexAt(double t)
+        {
+            for (int i = 0; i < Entries.Length; i++) if (t < Entries[i].OutputEnd) return i;
+            return Entries.Length - 1;
+        }
+
+        /// <summary>Source time shown at output time t (clamped).</summary>
+        public double SourceTime(double t)
+        {
+            int i = IndexAt(t);
+            return i < 0 ? 0 : SourceTime(Entries[i], t);
+        }
+
+        static double SourceTime(Entry e, double t)
+        {
+            double local = Math.Min(Math.Max(t - e.OutputStart, 0), e.Clip.OutputDuration);
+            return e.Clip.SourceStart + local * e.Clip.Speed;
+        }
+
+        /// <summary>Like SourceTime, but exactly between two clips the END of the earlier one (right for the end of a range).</summary>
+        public double SourceEndTime(double t)
+        {
+            foreach (Entry e in Entries) if (t <= e.OutputEnd + 1e-9) return SourceTime(e, t);
+            return Entries.Length == 0 ? 0 : Entries[Entries.Length - 1].Clip.SourceEnd;
+        }
+
+        /// <summary>Output time at which source time s is shown; null if s was cut out.</summary>
+        public double? OutputTime(double s)
+        {
+            foreach (Entry e in Entries)
+                if (s >= e.Clip.SourceStart && s <= e.Clip.SourceEnd) return e.OutputStart + (s - e.Clip.SourceStart) / e.Clip.Speed;
+            return null;
+        }
+
+        /// <summary>Output time for source time s; times that were cut out snap to the nearest kept edge.</summary>
+        public double NearestOutputTime(double s)
+        {
+            double? exact = OutputTime(s);
+            if (exact.HasValue) return exact.Value;
+            double best = 0, distance = double.PositiveInfinity;
+            foreach (Entry e in Entries)
+            {
+                double d = Math.Abs(s - e.Clip.SourceStart);
+                if (d < distance) { distance = d; best = e.OutputStart; }
+                d = Math.Abs(s - e.Clip.SourceEnd);
+                if (d < distance) { distance = d; best = e.OutputEnd; }
+            }
+            return best;
+        }
+    }
+
+    /// <summary>Cursor position, normalized to the recorded area: (0,0) = TOP-LEFT. Outside 0 ... 1 beside that area.</summary>
+    struct CursorSample
+    {
+        [Required] public double T, X, Y;
+    }
+
+    /// <summary>Mouse button press. 0 = left, 1 = right, 2 = other.</summary>
+    struct ClickEvent
+    {
+        [Required] public double T, X, Y;
+        public int Button;
+    }
+
+    /// <summary>A pressed keyboard shortcut, one text per key: "Ctrl", "Shift", "K".</summary>
+    sealed class KeyPress : Model
+    {
+        [Required] public double T;
+        [Required] public List<string> Keys = new List<string>();
+    }
+
+    /// <summary>Everything recorded besides the media files (events.json). Times are SOURCE seconds, sorted.</summary>
+    sealed class RecordingEvents : Model
+    {
+        /// <summary>Size of the recorded area in points; 0 = unknown, the renderer then goes by the size of the video.</summary>
+        public double CaptureWidth, CaptureHeight;
+        public List<CursorSample> Cursor = new List<CursorSample>();
+        public List<ClickEvent> Clicks = new List<ClickEvent>();
+        public List<KeyPress> Keys = new List<KeyPress>();
+
+        public static RecordingEvents Load(string path)
+        {
+            try
+            {
+                RecordingEvents e = Json.To<RecordingEvents>(Json.Parse(File.ReadAllText(path)));
+                if (e != null) return e;
+            }
+            catch (FormatException) { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return new RecordingEvents();
+        }
+
+        public void Save(string path)
+        {
+            Files.WriteSafely(path, Json.Write(Json.From(this), false));
+        }
+    }
+
+    static class Files
+    {
+        /// <summary>Writes beside the file and swaps, so that a crash or a full disk never leaves half a file.</summary>
+        public static void WriteSafely(string path, string text)
+        {
+            string temporary = path + ".tmp";
+            File.WriteAllText(temporary, text);
+            if (File.Exists(path)) File.Replace(temporary, path, null);
+            else File.Move(temporary, path);
+        }
+    }
+}

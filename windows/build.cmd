@@ -1,0 +1,20 @@
+@echo off
+rem Builds build\Kadraj.exe with nothing but what Windows 10 (2004) and 11 bring along: the C# compiler and the
+rem libraries of .NET Framework 4.8. That compiler speaks C# 5.
+setlocal
+cd /d "%~dp0"
+set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
+if not exist build mkdir build
+"%FW%\csc.exe" /nologo /noconfig /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe /debug:pdbonly ^
+ /warn:4 /nowarn:0649 /out:build\Kadraj.exe /win32manifest:res\app.manifest /win32icon:res\kadraj.ico ^
+ "/lib:%FW%,%FW%\WPF,%WINDIR%\System32\WinMetadata" ^
+ /r:System.dll /r:System.Core.dll /r:System.Xml.dll /r:System.Runtime.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
+ /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll ^
+ /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll ^
+ /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd ^
+ /res:src\Rendering\Shaders.hlsl,Shaders.hlsl ^
+ /res:..\Resources\en.lproj\Localizable.strings,en.strings ^
+ /res:..\Resources\en.lproj\Localizable.stringsdict,en.stringsdict ^
+ /res:res\en.strings,en.windows.strings ^
+ /res:res\kadraj.ico,kadraj.ico ^
+ /recurse:src\*.cs

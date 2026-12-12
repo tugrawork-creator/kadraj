@@ -1,0 +1,319 @@
+// Everything Kadraj draws. Compiled when the program starts (d3dcompiler_47.dll is part of Windows), shader model 4.0.
+//
+// Positions are canvas pixels, origin TOP-LEFT, pixel centres at .5. Colours are linear light and premultiplied with
+// their alpha: the targets are sRGB surfaces, so the card converts after blending. Kadraj for Mac blends the same way
+// (Core Image works in linear sRGB).
+
+cbuffer Constants : register(b0)
+{
+    float4 Canvas;     // 1 / target width, 1 / target height, canvas position of the target's first pixel
+    float4 Quad;       // the rectangle to draw: left, top, right, bottom
+    float4 A, B, C, D, E, F;
+};
+
+Texture2D<float4> First : register(t0);
+Texture2D<float4> Second : register(t1);
+SamplerState Linear : register(s0);
+
+static const float Pi = 3.14159265;
+
+void QuadVertex(uint id : SV_VertexID, out float4 position : SV_Position)
+{
+    float2 p = lerp(Quad.xy, Quad.zw, float2(id & 1, id >> 1)) - Canvas.zw;
+    position = float4(p * Canvas.xy * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+
+float2 At(float4 position)
+{
+    return position.xy + Canvas.zw;
+}
+
+float3 ToLinear(float3 c)
+{
+    c = saturate(c);
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+
+// ---------------------------------------------------------------------------------------------- Shapes
+
+/// Signed distance to a rounded rectangle, pixels; negative inside.
+float RoundedDistance(float2 p, float4 rect, float radius)
+{
+    float2 q = abs(p - (rect.xy + rect.zw) * 0.5) - (rect.zw - rect.xy) * 0.5 + radius;
+    return length(max(q, 0)) + min(max(q.x, q.y), 0) - radius;
+}
+
+float Coverage(float distance)
+{
+    return saturate(0.5 - distance);
+}
+
+// ---------------------------------------------------------------------------------------------- Pictures
+
+/// A: texture position = p * A.xy + A.zw.  B.x: opacity
+float4 Copy(float4 position : SV_Position) : SV_Target
+{
+    return First.SampleLevel(Linear, At(position) * A.xy + A.zw, 0) * B.x;
+}
+
+/// Cubic (Catmull-Rom) kernel: sharp when enlarging; stretched by the scale, it is a clean low-pass when reducing.
+float Cubic(float x)
+{
+    x = abs(x);
+    float x2 = x * x, x3 = x2 * x;
+    return x < 1 ? 1.5 * x3 - 2.5 * x2 + 1 : x < 2 ? -0.5 * x3 + 2.5 * x2 - 4 * x + 2 : 0;
+}
+
+// Resampling works in two passes: first along the rows into a floating point surface, then along the columns. It mixes
+// the stored sRGB values, not linear light, as Core Image does: dark text on white keeps its weight that way.
+//
+// Rows     A: source columns per canvas pixel, source column of canvas x = 0, kernel scale, number of taps
+//          B: first and last usable source column, source row of the target's first row
+//          C: 1 / chroma width, 1 / chroma height      D, E: YCbCr matrix, see ColorMatrix
+float3 VideoTexel(int column, int row)
+{
+    float luma = First.Load(int3(column, row, 0)).r;
+    // Chroma samples sit on every second luma column and between two luma rows (MPEG-2 / H.264 "left" siting).
+    float2 uv = float2(column * 0.5 + 0.5, row * 0.5 + 0.25) * C.xy;
+    float2 c = Second.SampleLevel(Linear, uv, 0).rg - 128.0 / 255;
+    luma = luma * D.x + D.y;
+    return saturate(float3(luma + D.z * c.y, luma + E.x * c.x + E.y * c.y, luma + D.w * c.x));
+}
+
+float4 RowsVideo(float4 position : SV_Position) : SV_Target
+{
+    float source = At(position).x * A.x + A.y;
+    int first = (int)ceil(source - 2 * A.z - 0.5), row = (int)position.y + (int)B.z;
+    float4 sum = 0;
+    [loop] for (int i = 0; i < (int)A.w; i++)
+    {
+        float weight = Cubic((first + i + 0.5 - source) / A.z);
+        sum += float4(VideoTexel(clamp(first + i, (int)B.x, (int)B.y), row), 1) * weight;
+    }
+    return float4(sum.rgb / sum.a, 1);
+}
+
+float4 RowsPicture(float4 position : SV_Position) : SV_Target
+{
+    float source = At(position).x * A.x + A.y;
+    int first = (int)ceil(source - 2 * A.z - 0.5), row = (int)position.y + (int)B.z;
+    float4 sum = 0;
+    [loop] for (int i = 0; i < (int)A.w; i++)
+    {
+        float weight = Cubic((first + i + 0.5 - source) / A.z);
+        sum += float4(First.Load(int3(clamp(first + i, (int)B.x, (int)B.y), row, 0)).rgb, 1) * weight;
+    }
+    return float4(sum.rgb / sum.a, 1);
+}
+
+// Columns  A: source rows per canvas pixel, source row of canvas y = 0, kernel scale, number of taps (rows of the surface)
+//          B: first and last usable row, canvas x of the surface's first column
+//          C: rounded rectangle that stays visible      D: its radius, opacity
+float4 Columns(float4 position : SV_Position) : SV_Target
+{
+    float2 p = At(position);
+    float source = p.y * A.x + A.y;
+    int first = (int)ceil(source - 2 * A.z - 0.5), column = (int)floor(p.x - B.z);
+    float4 sum = 0;
+    [loop] for (int i = 0; i < (int)A.w; i++)
+    {
+        float weight = Cubic((first + i + 0.5 - source) / A.z);
+        sum += float4(First.Load(int3(column, clamp(first + i, (int)B.x, (int)B.y), 0)).rgb, 1) * weight;
+    }
+    float alpha = Coverage(RoundedDistance(p, C, D.x)) * D.y;
+    return float4(ToLinear(sum.rgb / sum.a) * alpha, alpha);
+}
+
+/// The few cells of a masked area, enlarged.  A: cell position = p * A.xy + A.zw  B: last column and row, 1 = smooth
+/// C: the area  D: the screen, whose corners stay round  E: their radius
+float4 Cells(float4 position : SV_Position) : SV_Target
+{
+    float2 p = At(position), cell = p * A.xy + A.zw;
+    float3 color = 0;
+    if (B.z < 0.5) color = First.Load(int3(clamp(floor(cell), 0, B.xy), 0)).rgb;
+    else
+    {
+        // Cubic B-spline: soft, without the grid.
+        float2 base = floor(cell - 0.5), f = cell - 0.5 - base, g = 1 - f;
+        float4 wx = float4(g.x * g.x * g.x, 4 - 3 * f.x * f.x * (2 - f.x), 4 - 3 * g.x * g.x * (2 - g.x), f.x * f.x * f.x) / 6;
+        float4 wy = float4(g.y * g.y * g.y, 4 - 3 * f.y * f.y * (2 - f.y), 4 - 3 * g.y * g.y * (2 - g.y), f.y * f.y * f.y) / 6;
+        for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 4; x++)
+                color += First.Load(int3(clamp(base + float2(x - 1, y - 1), 0, B.xy), 0)).rgb * wx[x] * wy[y];
+    }
+    float alpha = min(Coverage(RoundedDistance(p, C, 0)), Coverage(RoundedDistance(p, D, E.x)));
+    return float4(color * alpha, alpha);
+}
+
+/// Gaussian blur along one axis.  A: step between taps (texture), sigma in taps, number of taps to each side
+float4 Blur(float4 position : SV_Position) : SV_Target
+{
+    float2 uv = position.xy * Canvas.xy;
+    float4 sum = First.SampleLevel(Linear, uv, 0);
+    float total = 1;
+    [loop] for (int i = 1; i <= (int)A.w; i++)
+    {
+        float weight = exp(-0.5 * i * i / (A.z * A.z));
+        sum += (First.SampleLevel(Linear, uv + A.xy * i, 0) + First.SampleLevel(Linear, uv - A.xy * i, 0)) * weight;
+        total += 2 * weight;
+    }
+    return sum / total;
+}
+
+// ---------------------------------------------------------------------------------------------- Plain shapes
+
+/// A: rounded rectangle.  B: radius, width of a frame (0 = filled)  C: colour
+float4 Fill(float4 position : SV_Position) : SV_Target
+{
+    float2 p = At(position);
+    float alpha = Coverage(RoundedDistance(p, A, B.x));
+    if (B.y > 0) alpha *= 1 - Coverage(RoundedDistance(p, A + float4(B.yy, -B.yy), max(0, B.x - B.y)));
+    return float4(C.rgb, 1) * C.a * alpha;
+}
+
+float2 Erf(float2 x)
+{
+    float2 s = sign(x), a = abs(x);
+    float2 r = 1 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a;
+    r *= r;
+    return s - s / (r * r);
+}
+
+/// The blurred shadow of a rounded rectangle, exactly along x and summed up along y.
+/// A: rounded rectangle.  B: radius, sigma, opacity
+float4 Shadow(float4 position : SV_Position) : SV_Target
+{
+    float2 size = (A.zw - A.xy) * 0.5, p = At(position) - (A.xy + A.zw) * 0.5;
+    float radius = B.x, sigma = B.y, value = 0;
+    float low = p.y - size.y, high = p.y + size.y;
+    float from = clamp(-3 * sigma, low, high), to = clamp(3 * sigma, low, high);
+    const int Steps = 12;
+    float height = (to - from) / Steps;
+    for (int i = 0; i < Steps; i++)
+    {
+        float y = from + height * (i + 0.5);
+        float inset = min(size.y - radius - abs(p.y - y), 0);
+        float reach = size.x - radius + sqrt(max(0, radius * radius - inset * inset));
+        float2 edges = 0.5 + 0.5 * Erf((p.x + float2(-reach, reach)) * (0.70710678 / sigma));
+        value += (edges.y - edges.x) * exp(-y * y / (2 * sigma * sigma)) / (sqrt(2 * Pi) * sigma) * height;
+    }
+    return float4(0, 0, 0, saturate(value) * B.z);
+}
+
+/// Click ripple: a ring over a disc.  A: centre, radius, ring width  B: opacity of the disc and the ring  C: colour
+float4 Ripple(float4 position : SV_Position) : SV_Target
+{
+    const float Edge = 1.2;
+    float d = distance(At(position), A.xy), inner = max(0, A.z - A.w);
+    float disc = 1 - saturate((d - max(0, A.z - Edge)) / Edge);
+    float hole = 1 - saturate((d - max(0, inner - Edge)) / max(inner - max(0, inner - Edge), 0.01));
+    float ring = disc * B.y * (1 - hole);
+    float alpha = ring + disc * B.x * (1 - ring);
+    return float4(C.rgb * alpha, alpha);
+}
+
+// The arrow in units of its height, tip at (0, 0).
+static const int Corners = 7;
+static const float2 Arrow[Corners] =
+{
+    float2(0.000, 0.000), float2(0.000, 0.795), float2(0.198, 0.618), float2(0.322, 0.905),
+    float2(0.452, 0.850), float2(0.330, 0.572), float2(0.585, 0.572)
+};
+
+float ArrowDistance(float2 p)
+{
+    float d = dot(p, p), side = 1;
+    for (int i = 0, j = Corners - 1; i < Corners; j = i, i++)
+    {
+        float2 e = Arrow[j] - Arrow[i], w = p - Arrow[i];
+        float2 b = w - e * saturate(dot(w, e) / dot(e, e));
+        d = min(d, dot(b, b));
+        bool3 crossing = bool3(p.y >= Arrow[i].y, p.y < Arrow[j].y, e.x * w.y > e.y * w.x);
+        if (all(crossing) || !any(crossing)) side = -side;
+    }
+    return side * sqrt(d);
+}
+
+/// The cursor: white with a dark outline and a soft shadow.  A: tip, height, opacity
+float4 Cursor(float4 position : SV_Position) : SV_Target
+{
+    float height = A.z;
+    float2 p = At(position) - A.xy;
+    float outline = max(1.5, height / 15), sigma = max(1.5, height * 0.09) * 0.5, drop = max(0.75, height * 0.035);
+    float fall = ArrowDistance((p - float2(0, drop)) / height) * height;
+    float shadow = 0.38 * (0.5 - 0.5 * Erf((fall / (1.41421356 * sigma)).xx).x);
+    float d = ArrowDistance(p / height) * height;
+    float fill = Coverage(d), stroke = Coverage(abs(d) - outline * 0.5);
+    float4 c = float4(0, 0, 0, shadow);
+    c = float4(1, 1, 1, 1) * fill + c * (1 - fill);
+    c = float4(ToLinear(float3(0.07, 0.07, 0.09)), 1) * stroke + c * (1 - stroke);
+    return c * A.w;
+}
+
+// ---------------------------------------------------------------------------------------------- Backgrounds
+
+float4 Solid(float4 position : SV_Position) : SV_Target
+{
+    return C;
+}
+
+/// A straight gradient.  A: centre, direction  B: half length, number of colours (2 or 3)  C, D, E: colours
+float4 Gradient(float4 position : SV_Position) : SV_Target
+{
+    float t = saturate(dot(At(position) - A.xy, A.zw) / (2 * B.x) + 0.5);
+    if (B.y < 2.5) return lerp(C, D, t);
+    return t < 0.5 ? lerp(C, D, t * 2) : lerp(D, E, t * 2 - 1);
+}
+
+/// A soft blob that stretches with the canvas.  A: centre (fraction of the canvas), radius  B: canvas size  C: colour
+float4 Glow(float4 position : SV_Position) : SV_Target
+{
+    float d = saturate(distance(At(position) / B.xy, A.xy) / A.z);
+    float alpha = C.a * (1 - d * d * (3 - 2 * d));
+    return float4(C.rgb * alpha, alpha);
+}
+
+float Random(float2 cell)
+{
+    // PCG-like integer hash: the same everywhere and without visible patterns.
+    uint2 v = (uint2)(int2)cell;
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v = v ^ (v >> 16);
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v = v ^ (v >> 16);
+    // Three values in one: their mean lies around the middle, like grain, not evenly everywhere.
+    return ((v.x & 0xFFFF) + (v.x >> 16) + (v.y & 0xFFFF)) / (3 * 65535.0);
+}
+
+/// Film grain laid over the picture First.  A: size of a grain, strength
+float4 Grain(float4 position : SV_Position) : SV_Target
+{
+    float3 c = First.Load(int3(position.xy, 0)).rgb;
+    float2 g = position.xy / A.x - 0.5, cell = floor(g), f = g - cell;
+    float noise = lerp(lerp(Random(cell), Random(cell + float2(1, 0)), f.x),
+                       lerp(Random(cell + float2(0, 1)), Random(cell + float2(1, 1)), f.x), f.y);
+    float3 overlay = c <= 0.5 ? 2 * c * noise : 1 - 2 * (1 - c) * (1 - noise);
+    return float4(lerp(c, overlay, A.y), 1);
+}
+
+// ---------------------------------------------------------------------------------------------- RGB to NV12 (BT.709, limited)
+
+// Both read the stored sRGB values, not linear light.
+float Luma(float4 position : SV_Position) : SV_Target
+{
+    return (16 + 219 * dot(First.Load(int3(position.xy, 0)).rgb, float3(0.2126, 0.7152, 0.0722))) / 255;
+}
+
+/// Canvas: 1 / size of the chroma plane.
+float2 Chroma(float4 position : SV_Position) : SV_Target
+{
+    // Between the luma rows, on the even luma columns: two bilinear taps make the weights 1 2 1.
+    float2 size = 0.5 * Canvas.xy, luma = float2(position.x * 2 - 0.5, position.y * 2);
+    float3 c = 0.5 * (First.SampleLevel(Linear, (luma - float2(0.5, 0)) * size, 0).rgb
+                    + First.SampleLevel(Linear, (luma + float2(0.5, 0)) * size, 0).rgb);
+    float y = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return (128 + 224 * float2((c.b - y) / 1.8556, (c.r - y) / 1.5748)) / 255;
+}
