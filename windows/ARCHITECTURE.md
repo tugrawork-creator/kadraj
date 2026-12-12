@@ -53,6 +53,8 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
 - Windows draws a yellow frame around what is captured. It is never in the video; Windows 11 leaves it out altogether if
   the app asks first and the privacy settings allow it (`GraphicsCapture.HideBorder`). Windows Server 2022 then loses
   sight of the size of a window; the recorder notices that and goes on with the frame (`ScreenRecorder.HasLostSize`).
+- The first picture decides how large the video is, not what Windows says about the window: Windows Server 2022 counts
+  the invisible edges of a window, too, and everything would be enlarged a little and blurred.
 - System sound is a WASAPI loopback of the default output, the microphone an ordinary capture; both at 48 kHz.
 - Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.
   AltGr types letters and is left out. Nothing else of the keyboard is kept.
