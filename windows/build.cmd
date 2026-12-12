@@ -1,11 +1,14 @@
 @echo off
 rem Builds build\Kadraj.exe with nothing but what Windows 10 (2004) and 11 bring along: the C# compiler and the
 rem libraries of .NET Framework 4.8. That compiler speaks C# 5.
+rem "build.cmd release" leaves out the place of the debug file (Kadraj.pdb), which names a folder of this computer.
 setlocal
 cd /d "%~dp0"
 set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
+set DEBUG=/debug:pdbonly
+if "%~1"=="release" set DEBUG=/debug-
 if not exist build mkdir build
-"%FW%\csc.exe" /nologo /noconfig /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe /debug:pdbonly ^
+"%FW%\csc.exe" /nologo /noconfig /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe %DEBUG% ^
  /warn:4 /nowarn:0649 /out:build\Kadraj.exe /win32manifest:res\app.manifest /win32icon:res\kadraj.ico ^
  "/lib:%FW%,%FW%\WPF,%WINDIR%\System32\WinMetadata" ^
  /r:System.dll /r:System.Core.dll /r:System.Xml.dll /r:System.Runtime.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^

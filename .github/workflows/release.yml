@@ -1,7 +1,8 @@
-# Makes the zips of a release on a macOS 26 machine, for the version in Resources/Info.plist: scripts/release.sh builds,
-# checks and packs. The zips are in the run's artifacts; tagging and publishing are done by hand.
+# Makes the zips of a release, for the version in Resources/Info.plist: scripts/release.sh builds, checks and packs the
+# Mac app on a macOS 26 machine, windows/release.ps1 the Windows app. The zips are in the run's artifacts; tagging and
+# publishing are done by hand, with the zips of both in one release.
 #   gh workflow run release.yml && gh run watch
-#   gh run download <run> --name Kadraj-release
+#   gh run download <run> --pattern "Kadraj-release-*"
 name: Release
 
 on:
@@ -11,7 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  zip:
+  mac:
+    name: macOS
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -27,7 +29,33 @@ jobs:
       - name: Upload the zips
         uses: actions/upload-artifact@v7
         with:
-          name: Kadraj-release
+          name: Kadraj-release-macos
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Windows' own PowerShell, the one that everybody has.
+      - name: Build, check and pack
+        shell: powershell
+        run: |
+          [xml]$plist = Get-Content Resources\Info.plist
+          $keys = @($plist.plist.dict.ChildNodes)
+          $version = $keys[[array]::IndexOf($keys.InnerText, "CFBundleShortVersionString") + 1].InnerText
+          windows\release.ps1 $version
+
+      - name: Upload the zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kadraj-release-windows
           path: dist/*.zip
           if-no-files-found: error
           retention-days: 30
