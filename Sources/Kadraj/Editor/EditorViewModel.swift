@@ -7,11 +7,12 @@ import AppKit
 enum EditorSelection: Hashable {
     case clip(UUID)
     case zoom(UUID)
+    case mask(UUID)
 }
 
 /// State + actions of one editor window. Every project mutation goes through `update(_:_:)`,
 /// which registers undo, saves project.json (debounced) and refreshes the preview
-/// (full composition rebuild only when clips or audio changed; otherwise only the video composition).
+/// (full composition rebuild only when clips, audio or the canvas size changed; otherwise only the video composition).
 /// OWNER: editor-core agent.
 ///
 /// Implementation notes
@@ -19,7 +20,7 @@ enum EditorSelection: Hashable {
 ///   still show an older composition (while a rebuild is in flight); all player times are converted through
 ///   source time (`playerTime(forOutput:)` / `outputTime(forPlayer:)`), so the playhead never jumps.
 /// - Preview refreshes are coalesced: at most one rebuild is in flight and the latest project state wins.
-///   Clip / aspect changes rebuild the composition; style / zoom / cursor / camera changes only swap the
+///   Clip / aspect changes rebuild the composition; style / zoom / mask / cursor / camera changes only swap the
 ///   video composition; volume changes only swap the audio mix.
 @MainActor
 @Observable
@@ -37,8 +38,15 @@ final class EditorViewModel {
     var selection: EditorSelection? {
         didSet { if selection != oldValue { previewModeMayHaveChanged() } }
     }
+    /// The frame that is drawn while the recording is being cropped, in fractions of it; nil = not cropping.
+    /// Nothing is changed before `applyCrop()`. The preview shows the whole recording meanwhile.
+    var cropFrame: CGRect? {
+        didSet { if (cropFrame == nil) != (oldValue == nil) { previewModeMayHaveChanged() } }
+    }
     var isLoading: Bool = true
     var loadError: String?
+    /// Parts of the recording in which nothing happens.
+    let idle: IdleFinder
     /// Horizontal timeline zoom, pixels per OUTPUT second
     var pixelsPerSecond: Double = 80
 
@@ -57,6 +65,11 @@ final class EditorViewModel {
     nonisolated static let undoCoalescingInterval: TimeInterval = 0.6
     nonisolated static let minimumZoomLength = 0.3
     nonisolated static let minimumClipLength = 0.1
+    nonisolated static let minimumMaskLength = 0.1
+    nonisolated static let newMaskLength = 3.0
+    /// Fractions of the recording
+    nonisolated static let smallestMask = 0.01
+    nonisolated static let smallestCrop = 0.05
     nonisolated static let speedRange: ClosedRange<Double> = 0.25...4
     nonisolated static let zoomScaleRange: ClosedRange<Double> = 1.1...5
 
@@ -92,8 +105,10 @@ final class EditorViewModel {
         let store = store ?? ProjectStore.shared
         self.store = store
         self.project = Self.normalized(project, fallback: project)
-        self.folder = store.folder(for: project)
-        self.events = store.events(for: project)
+        let folder = store.folder(for: project), events = store.events(for: project)
+        self.folder = folder
+        self.events = events
+        self.idle = IdleFinder(folder: folder, events: events)
         undoManager.groupsByEvent = false
         undoManager.levelsOfUndo = 200
         player.actionAtItemEnd = .pause
@@ -128,6 +143,11 @@ final class EditorViewModel {
         return project.zooms.first { $0.id == id }
     }
 
+    var selectedMask: MaskSegment? {
+        guard case .mask(let id)? = selection else { return nil }
+        return project.masks.first { $0.id == id }
+    }
+
     var canUndo: Bool {
         _ = undoRevision
         return undoManager.canUndo
@@ -153,14 +173,19 @@ final class EditorViewModel {
     }
 
     /// Canvas size used for preview rendering (long side ~1600px, same aspect as export)
-    var previewRenderSize: CGSize { Self.renderSize(for: project) }
+    var previewRenderSize: CGSize { Self.renderSize(for: previewProject) }
 
     /// The selected manual-focus zoom while playback is paused. The preview then shows the full, unzoomed
     /// canvas, so PreviewView can draw the focus point / zoom viewport on it and let the user move it.
     var focusEditingZoom: ZoomSegment? {
-        guard !isPlaying, let zoom = selectedZoom, case .manual = zoom.focus else { return nil }
+        guard !isPlaying, !isCropping, let zoom = selectedZoom, case .manual = zoom.focus else { return nil }
         return zoom
     }
+
+    /// The selected mask while playback is paused: it can be moved and resized in the preview, which is not zoomed then.
+    var editedMask: MaskSegment? { isPlaying || isCropping ? nil : selectedMask }
+
+    var isCropping: Bool { cropFrame != nil }
 
     /// True when the clip under the playhead can be split there (not within 0.1 s of its edges).
     var canSplitAtPlayhead: Bool { splitPoint(atOutput: currentTime) != nil }
@@ -172,6 +197,8 @@ final class EditorViewModel {
             return project.clips.count > 1 && project.clips.contains { $0.id == id }
         case .zoom(let id)?:
             return project.zooms.contains { $0.id == id }
+        case .mask(let id)?:
+            return project.masks.contains { $0.id == id }
         case nil:
             return false
         }
@@ -260,6 +287,7 @@ final class EditorViewModel {
 
     func play() {
         guard player.currentItem != nil, outputDuration > 0 else { return }
+        cancelCropping()
         let halfFrame = 0.5 / Double(Self.previewFPS)
         var atEnd = currentTime >= outputDuration - halfFrame
         if !atEnd, !seekInFlight, pendingSeek == nil, let item = player.currentItem {
@@ -402,6 +430,9 @@ final class EditorViewModel {
         }
     }
 
+    /// Where a zoom looks that has just got a fixed focus: the middle of what is shown.
+    var newManualFocus: ZoomFocus { .manual(x: Double(project.shownArea.midX), y: Double(project.shownArea.midY)) }
+
     func deleteZoom(id: UUID) {
         guard project.zooms.contains(where: { $0.id == id }) else { return }
         update("Zoomu Sil", coalesce: false) { $0.zooms.removeAll { $0.id == id } }
@@ -429,11 +460,113 @@ final class EditorViewModel {
         update("Tüm Zoomları Kaldır", coalesce: false) { $0.zooms.removeAll() }
     }
 
-    /// Deletes the selected clip or zoom.
+    // MARK: - Masks
+
+    /// Where a new mask would lie, OUTPUT seconds; also for the hint in the timeline.
+    func newMaskRange(atOutput t: Double) -> ClosedRange<Double> {
+        let length = min(Self.newMaskLength, outputDuration)
+        let start = Self.clamp(t.isFinite ? t : 0, 0, outputDuration - length)
+        return start...start + length
+    }
+
+    /// Adds a mask in the middle of the picture and selects it.
+    func addMask(atOutput t: Double) {
+        guard outputDuration > 0, !isCropping else { return }
+        let range = newMaskRange(atOutput: t)
+        let map = timeMap, shown = project.shownArea
+        let size = CGSize(width: shown.width * 0.3, height: shown.height * 0.2)
+        let mask = MaskSegment(start: map.sourceTime(atOutput: range.lowerBound),
+                               end: map.sourceEndTime(atOutput: range.upperBound),
+                               x: shown.midX - size.width / 2, y: shown.midY - size.height / 2,
+                               width: size.width, height: size.height)
+        update("Maske Ekle", coalesce: false) { $0.masks.append(mask) }
+        selectMask(id: mask.id)
+    }
+
+    /// Also brings the playhead to where the mask can be seen.
+    func selectMask(id: UUID) {
+        guard let mask = project.masks.first(where: { $0.id == id }) else { return }
+        let source = timeMap.sourceTime(atOutput: currentTime)
+        if !isPlaying, source < mask.start || source >= mask.end - 0.001 {
+            seek(toOutput: timeMap.nearestOutputTime(atSource: mask.start) + 0.001)
+        }
+        selection = .mask(id)
+    }
+
+    func updateMask(id: UUID, coalesce: Bool = true, _ change: (inout MaskSegment) -> Void) {
+        guard project.masks.contains(where: { $0.id == id }) else { return }
+        update("Maskeyi Düzenle", coalesce: coalesce) { p in
+            guard let i = p.masks.firstIndex(where: { $0.id == id }) else { return }
+            change(&p.masks[i])
+        }
+    }
+
+    func deleteMask(id: UUID) {
+        guard project.masks.contains(where: { $0.id == id }) else { return }
+        update("Maskeyi Sil", coalesce: false) { $0.masks.removeAll { $0.id == id } }
+    }
+
+    // MARK: - Crop
+
+    func beginCropping() {
+        guard !isCropping, !isLoading, loadError == nil else { return }
+        if isPlaying { pause() }
+        cropFrame = project.shownArea
+    }
+
+    func applyCrop() {
+        guard let frame = cropFrame else { return }
+        cropFrame = nil
+        update("Görüntüyü Kırp", coalesce: false) { $0.crop = CropArea(frame) }
+    }
+
+    func cancelCropping() {
+        if isCropping { cropFrame = nil }
+    }
+
+    func removeCrop() {
+        update("Görüntüyü Kırp", coalesce: false) { $0.crop = nil }
+    }
+
+    // MARK: - Idle parts
+
+    /// What can still be done about the idle parts: those that the video has and that are slower than this.
+    func idleInVideo(slowerThan speed: Double = .infinity) -> [IdlePart] {
+        IdleRules.within(project.clips, idle.parts ?? [], slowerThan: speed)
+    }
+
+    func speedUpIdle(_ speed: Double) {
+        guard let parts = idle.parts else { return }
+        update("Hareketsiz Bölümleri Hızlandır", coalesce: false) {
+            $0.clips = IdleRules.apply(to: $0.clips, parts, speed: speed)
+        }
+    }
+
+    func cutIdle() {
+        guard let parts = idle.parts else { return }
+        guard !IdleRules.apply(to: project.clips, parts, speed: 0).isEmpty else {
+            NSSound.beep()   // nothing would be left
+            return
+        }
+        update("Hareketsiz Bölümleri Kes", coalesce: false) {
+            $0.clips = IdleRules.apply(to: $0.clips, parts, speed: 0)
+        }
+    }
+
+    // MARK: - Look
+
+    func apply(_ style: SavedStyle) {
+        update("Stili Uygula", coalesce: false) { style.apply(to: &$0) }
+    }
+
+    // MARK: - Selection, saving
+
+    /// Deletes the selected clip, zoom or mask.
     func deleteSelection() {
         switch selection {
         case .clip(let id)?: deleteClip(id: id)
         case .zoom(let id)?: deleteZoom(id: id)
+        case .mask(let id)?: deleteMask(id: id)
         case nil: break
         }
     }
@@ -514,6 +647,8 @@ final class EditorViewModel {
             selection = nil
         case .zoom(let id)? where !project.zooms.contains(where: { $0.id == id }):
             selection = nil
+        case .mask(let id)? where !project.masks.contains(where: { $0.id == id }):
+            selection = nil
         default:
             break
         }
@@ -581,17 +716,24 @@ final class EditorViewModel {
         syncTask = nil
     }
 
-    /// What the player should show: `project` — or, while a manual focus is being edited (`focusEditingZoom`),
-    /// the project without zooms, so neither that zoom nor a neighbour's transition moves the frame under the
-    /// focus overlay. Dragging the focus therefore needs no preview refresh at all.
-    private var previewProject: Project {
-        guard focusEditingZoom != nil else { return project }
+    /// What the player should show: `project` — or, while a manual focus or a mask is being edited
+    /// (`focusEditingZoom`, `editedMask`), the project without zooms, so neither that zoom nor a neighbour's
+    /// transition moves the frame under the overlay. Dragging the focus therefore needs no preview refresh at all.
+    /// While cropping it is the whole recording and nothing else, so that its edges are the edges of the picture.
+    var previewProject: Project {
+        guard isCropping || focusEditingZoom != nil || editedMask != nil else { return project }
         var p = project
         p.zooms.removeAll()
+        guard isCropping else { return p }
+        p.crop = nil
+        p.cameraStyle.visible = false
+        p.keyStyle.visible = false
+        p.style = StyleSettings(background: BackgroundStyle(kind: .none), padding: 0, cornerRadius: 0, shadowOpacity: 0)
         return p
     }
 
-    /// Selection / play state changes can toggle the focus-editing preview; the sync loop no-ops otherwise.
+    /// Changes of the selection, of playing and of cropping can change what the preview shows; the sync loop
+    /// no-ops otherwise.
     private func previewModeMayHaveChanged() {
         guard installedProject != nil else { return }
         if installedProject != previewProject { requestPreviewSync() }
@@ -626,8 +768,11 @@ final class EditorViewModel {
         let videoChanged = installed.style != latest.style
             || installed.cameraStyle != latest.cameraStyle
             || installed.cursorStyle != latest.cursorStyle
+            || installed.keyStyle != latest.keyStyle
             || installed.zooms != latest.zooms
             || installed.zoomSettings != latest.zoomSettings
+            || installed.masks != latest.masks
+            || installed.crop != latest.crop
         if videoChanged {
             let (videoComposition, _) = CompositionBuilder.makeVideoComposition(
                 for: built.composition, project: latest, events: events,
@@ -646,7 +791,7 @@ final class EditorViewModel {
 
     private nonisolated static func needsFullRebuild(from installed: Project, to latest: Project) -> Bool {
         installed.clips != latest.clips
-            || installed.style.aspect != latest.style.aspect
+            || renderSize(for: installed) != renderSize(for: latest)
             || installed.duration != latest.duration
             || installed.screen != latest.screen
             || installed.camera != latest.camera
@@ -759,8 +904,9 @@ final class EditorViewModel {
         return min(max(value, lower), upper)
     }
 
-    /// Clips sorted, inside 0...duration, non-overlapping, speeds clamped; zooms clamped to 0...duration
-    /// with a minimum length, scale / focus clamped, sorted. Never leaves the project without a clip.
+    /// Clips sorted, inside 0...duration, non-overlapping, speeds clamped; zooms and masks clamped to 0...duration
+    /// with a minimum length, scale / focus / place clamped, sorted; a crop of everything is none. Never leaves the
+    /// project without a clip.
     private nonisolated static func normalized(_ input: Project, fallback: Project) -> Project {
         var p = input
         let duration = max(p.duration.isFinite ? p.duration : 0, 0)
@@ -776,21 +922,17 @@ final class EditorViewModel {
         }
         p.clips = clips.isEmpty ? fallback.clips : clips
 
+        func range(_ a: Double, _ b: Double, shortest: Double) -> (start: Double, end: Double) {
+            let length = min(shortest, duration)
+            let start = clamp(min(a, b), 0, duration), end = clamp(max(a, b), 0, duration)
+            if end - start >= length - 1e-9 { return (start, end) }
+            return start + length > duration ? (max(0, duration - length), duration) : (start, start + length)
+        }
+
         var zooms: [ZoomSegment] = []
-        let minLength = min(minimumZoomLength, duration)
         for var zoom in p.zooms {
             guard zoom.start.isFinite, zoom.end.isFinite else { continue }
-            var start = clamp(min(zoom.start, zoom.end), 0, duration)
-            var end = clamp(max(zoom.start, zoom.end), 0, duration)
-            if end - start < minLength - 1e-9 {
-                end = start + minLength
-                if end > duration {
-                    end = duration
-                    start = max(0, duration - minLength)
-                }
-            }
-            zoom.start = start
-            zoom.end = end
+            (zoom.start, zoom.end) = range(zoom.start, zoom.end, shortest: minimumZoomLength)
             zoom.scale = clamp(zoom.scale.isFinite ? zoom.scale : 2, zoomScaleRange.lowerBound, zoomScaleRange.upperBound)
             if case .manual(let x, let y) = zoom.focus {
                 zoom.focus = .manual(x: clamp(x.isFinite ? x : 0.5, 0, 1), y: clamp(y.isFinite ? y : 0.5, 0, 1))
@@ -799,6 +941,29 @@ final class EditorViewModel {
         }
         zooms.sort { $0.start != $1.start ? $0.start < $1.start : $0.end < $1.end }
         p.zooms = zooms
+
+        var masks: [MaskSegment] = []
+        for var mask in p.masks {
+            guard (mask.start + mask.end + mask.x + mask.y + mask.width + mask.height).isFinite else { continue }
+            (mask.start, mask.end) = range(mask.start, mask.end, shortest: minimumMaskLength)
+            mask.width = clamp(mask.width, smallestMask, 1)
+            mask.height = clamp(mask.height, smallestMask, 1)
+            mask.x = clamp(mask.x, 0, 1 - mask.width)
+            mask.y = clamp(mask.y, 0, 1 - mask.height)
+            mask.strength = clamp(mask.strength.isFinite ? mask.strength : 0.5, 0, 1)
+            masks.append(mask)
+        }
+        masks.sort { $0.start != $1.start ? $0.start < $1.start : $0.end < $1.end }
+        p.masks = masks
+
+        if p.crop != nil {
+            var area = p.shownArea
+            area.size.width = max(area.width, smallestCrop)
+            area.size.height = max(area.height, smallestCrop)
+            area.origin.x = min(area.minX, 1 - area.width)
+            area.origin.y = min(area.minY, 1 - area.height)
+            p.crop = area.width > 0.9995 && area.height > 0.9995 ? nil : CropArea(area)
+        }
 
         if p.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { p.name = fallback.name }
         return p
@@ -822,7 +987,7 @@ private final class EditorPlayerObservers: @unchecked Sendable {
     }
 }
 
-private extension TimeMap {
+extension TimeMap {
     /// Like `sourceTime(atOutput:)`, but at an exact clip boundary returns the END of the earlier clip
     /// (the right choice for the end of a range).
     func sourceEndTime(atOutput t: Double) -> Double {

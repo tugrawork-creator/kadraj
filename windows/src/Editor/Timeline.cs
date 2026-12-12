@@ -135,7 +135,7 @@ namespace Kadraj.Editor
         {
             bool isComplete = !model.IsCropping;
             split.IsEnabled = model.CanSplit && isComplete;
-            delete.IsEnabled = model.CanDelete;
+            delete.IsEnabled = isComplete && model.CanDelete;
             auto.IsEnabled = zoom.IsEnabled = mask.IsEnabled = isComplete;
             Ui.Show(maskSign, tracks.HasMasks);
             trackRow.Height = new GridLength(tracks.FullHeight);

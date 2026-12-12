@@ -4,7 +4,8 @@ import AppKit
 
 /// Timeline in OUTPUT time: ruler, playhead (drag to scrub), clip track (select, trim edges,
 /// speed badge), zoom track (click empty space to add, drag to move, drag edges to resize, select),
-/// toolbar row (split, delete, add zoom, auto-zoom, timeline zoom slider).
+/// mask track (the same, only there while the project has masks),
+/// toolbar row (split, delete, add zoom, auto-zoom, add mask, timeline zoom slider).
 /// OWNER: editor-core agent.
 struct TimelineView: View {
     @Bindable var viewModel: EditorViewModel
@@ -23,12 +24,19 @@ struct TimelineView: View {
         TL.ppsRange(duration: viewModel.outputDuration, viewport: viewport)
     }
 
+    private var hasMasks: Bool { !viewModel.project.masks.isEmpty }
+
+    /// The height at which all tracks can be seen.
+    static func height(hasMasks: Bool) -> CGFloat {
+        TL.toolbarHeight + TL.contentHeight(hasMasks: hasMasks) + 32
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             TimelineToolbar(viewModel: viewModel, ppsRange: ppsRange)
             Divider()
             HStack(spacing: 0) {
-                TimelineTrackHeaders()
+                TimelineTrackHeaders(hasMasks: hasMasks)
                 Divider()
                 trackArea
             }
@@ -43,7 +51,7 @@ struct TimelineView: View {
         GeometryReader { geo in
             let pps = viewModel.pixelsPerSecond
             let contentWidth = max(geo.size.width, TL.leading + CGFloat(viewModel.outputDuration * pps) + TL.trailing)
-            let contentHeight = max(geo.size.height, TL.contentHeight)
+            let contentHeight = max(geo.size.height, TL.contentHeight(hasMasks: hasMasks))
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                     TimelineContent(viewModel: viewModel, width: contentWidth, height: contentHeight, pps: pps,
@@ -119,6 +127,8 @@ private enum TL {
     static let clipTrackHeight: CGFloat = 70
     static let zoomTrackHeight: CGFloat = 42
     static let zoomBlockHeight: CGFloat = 32
+    static let maskTrackHeight: CGFloat = 32
+    static let maskBlockHeight: CGFloat = 24
     static let bottomPadding: CGFloat = 10
     static let handleWidth: CGFloat = 9
     static let minZoomOutput = 0.3
@@ -135,8 +145,8 @@ private enum TL {
     static let contentSpace = "kadraj.timeline.content"
     static let playheadAnchor = "kadraj.timeline.playhead"
 
-    static var contentHeight: CGFloat {
-        rulerHeight + gap + clipTrackHeight + gap + zoomTrackHeight + bottomPadding
+    static func contentHeight(hasMasks: Bool) -> CGFloat {
+        rulerHeight + gap + clipTrackHeight + gap + zoomTrackHeight + (hasMasks ? gap + maskTrackHeight : 0) + bottomPadding
     }
 
     /// Pixels per second at which the whole recording is visible.
@@ -185,14 +195,6 @@ private enum TL {
         guard pps > 0 else { return 0 }
         return Double(x - leading) / pps
     }
-
-    /// Output range at which a zoom is visible; nil when it lies entirely inside cut-out material.
-    static func outputRange(of zoom: ZoomSegment, in map: TimeMap) -> ClosedRange<Double>? {
-        let start = map.nearestOutputTime(atSource: zoom.start)
-        let end = map.nearestOutputTime(atSource: zoom.end)
-        guard end - start > 0.001 else { return nil }
-        return start...end
-    }
 }
 
 private enum TLColor {
@@ -202,6 +204,9 @@ private enum TLColor {
     static let zoomBottom = Color(red: 0.50, green: 0.30, blue: 0.88)
     static let autoZoomTop = Color(red: 0.48, green: 0.45, blue: 0.97)
     static let autoZoomBottom = Color(red: 0.36, green: 0.33, blue: 0.85)
+    static let maskTop = Color(red: 0.18, green: 0.65, blue: 0.63)
+    static let maskBottom = Color(red: 0.12, green: 0.50, blue: 0.50)
+    static let maskGhost = Color(red: 0.33, green: 0.81, blue: 0.78)
     static let playhead = Color(red: 1.0, green: 0.31, blue: 0.36)
     static let lane = Color.primary.opacity(0.05)
 }
@@ -246,15 +251,15 @@ private struct TimelineToolbarRow: View {
             Button { viewModel.deleteSelection() } label: {
                 Label("Sil", systemImage: "trash")
             }
-            .disabled(!viewModel.canDeleteSelection)
-            .help("Seçili klibi ya da zoomu sil (⌫)")
+            .disabled(!viewModel.canDeleteSelection || viewModel.isCropping)
+            .help("Seçili klibi, zoomu ya da maskeyi sil (⌫)")
 
             Divider().frame(height: 18)
 
             Button { viewModel.addZoom(atOutput: viewModel.currentTime) } label: {
                 Label("Zoom Ekle", systemImage: "plus.magnifyingglass")
             }
-            .disabled(viewModel.outputDuration <= 0)
+            .disabled(viewModel.outputDuration <= 0 || viewModel.isCropping)
             .help("Oynatma başlığına 2 saniyelik zoom ekle (Z)")
 
             Menu {
@@ -270,7 +275,14 @@ private struct TimelineToolbarRow: View {
                 Label("Otomatik Zoom", systemImage: "wand.and.stars")
             }
             .fixedSize()
+            .disabled(viewModel.isCropping)
             .help("Otomatik zoom: tıklamalardan yeniden oluştur veya tüm zoomları kaldır")
+
+            Button { viewModel.addMask(atOutput: viewModel.currentTime) } label: {
+                Label("Maske Ekle", systemImage: "eye.slash")
+            }
+            .disabled(viewModel.outputDuration <= 0 || viewModel.isCropping)
+            .help("Görüntünün bir bölümünü bulanıklaştır (M)")
 
             Spacer(minLength: 12)
 
@@ -291,7 +303,7 @@ private struct TimelineSplitButton: View {
         Button { viewModel.splitAtPlayhead() } label: {
             Label("Böl", systemImage: "scissors")
         }
-        .disabled(!viewModel.canSplitAtPlayhead)
+        .disabled(!viewModel.canSplitAtPlayhead || viewModel.isCropping)
         .help("Klibi oynatma başlığından ikiye böl (S)")
     }
 }
@@ -352,6 +364,8 @@ private struct TimelineTimeReadout: View {
 // MARK: - Track headers
 
 private struct TimelineTrackHeaders: View {
+    let hasMasks: Bool
+
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: TL.rulerHeight + TL.gap)
@@ -360,6 +374,11 @@ private struct TimelineTrackHeaders: View {
             Color.clear.frame(height: TL.gap)
             header("plus.magnifyingglass", help: "Zoomlar")
                 .frame(height: TL.zoomTrackHeight)
+            if hasMasks {
+                Color.clear.frame(height: TL.gap)
+                header("eye.slash", help: "Maskeler")
+                    .frame(height: TL.maskTrackHeight)
+            }
             Spacer(minLength: 0)
         }
         .frame(width: TL.headerWidth)
@@ -399,6 +418,10 @@ private struct TimelineContent: View {
                 TimelineClipTrack(viewModel: viewModel, pps: pps, built: built, thumbnails: thumbnails)
                 Color.clear.frame(height: TL.gap)
                 TimelineZoomTrack(viewModel: viewModel, width: width, pps: pps, built: built)
+                if !viewModel.project.masks.isEmpty {
+                    Color.clear.frame(height: TL.gap)
+                    TimelineMaskTrack(viewModel: viewModel, width: width, pps: pps, built: built)
+                }
             }
 
             TimelineAutoScroller(viewModel: viewModel, pps: pps, metrics: metrics, proxy: proxy)
@@ -845,54 +868,65 @@ private final class TimelineThumbnailStore {
     }
 }
 
-// MARK: - Zoom track
+// MARK: - Blocks on a lane
 
-private struct TimelineZoomPlacement: Identifiable {
-    let zoom: ZoomSegment
+/// Where a zoom or a mask lies in the timeline, OUTPUT seconds.
+private struct TimelinePlacement<Segment: Identifiable>: Identifiable {
+    let segment: Segment
     let start: Double
     let end: Double
-    var id: UUID { zoom.id }
+    var id: Segment.ID { segment.id }
+
+    /// nil when it lies entirely inside cut-out material.
+    init?(_ segment: Segment, sourceStart: Double, sourceEnd: Double, in map: TimeMap) {
+        self.segment = segment
+        start = map.nearestOutputTime(atSource: sourceStart)
+        end = map.nearestOutputTime(atSource: sourceEnd)
+        if !(end - start > 0.001) { return nil }
+    }
 
     func width(pps: Double) -> CGFloat { max(CGFloat((end - start) * pps), TL.minBlockWidth) }
 
-    /// Whether output time t is under the block, which can be drawn wider than the zoom is long.
+    /// Whether output time t is under the block, which can be drawn wider than the segment is long.
     func covers(_ t: Double, pps: Double) -> Bool { t >= start && t <= start + Double(width(pps: pps)) / pps }
 }
 
-private struct TimelineZoomTrack: View {
-    let viewModel: EditorViewModel
+/// The track of the zooms or of the masks: a click on an empty place of the lane adds one there.
+private struct TimelineLane<Segment: Identifiable, Block: View>: View where Segment.ID == UUID {
+    let placements: [TimelinePlacement<Segment>]
+    let selectedID: UUID?
     let width: CGFloat
+    let height: CGFloat
+    let blockHeight: CGFloat
     let pps: Double
+    /// Length of the whole timeline, OUTPUT seconds.
+    let total: Double
     let built: ClosedRange<CGFloat>
+    let tint: Color
+    let help: LocalizedStringResource
+    /// Shown while there is nothing on the lane.
+    var hint: LocalizedStringResource?
+    /// What a click at this time would add.
+    let ghost: (Double) -> ClosedRange<Double>
+    let add: (Double) -> Void
+    @ViewBuilder let block: (TimelinePlacement<Segment>) -> Block
 
     @State private var hoverX: CGFloat?
 
     var body: some View {
-        let map = viewModel.timeMap
-        let total = map.outputDuration
-        let placements: [TimelineZoomPlacement] = viewModel.project.zooms.compactMap { zoom in
-            TL.outputRange(of: zoom, in: map).map { TimelineZoomPlacement(zoom: zoom, start: $0.lowerBound, end: $0.upperBound) }
-        }
-        let selectedID: UUID? = {
-            if case .zoom(let id)? = viewModel.selection { return id }
-            return nil
-        }()
         let laneWidth = max(CGFloat(total * pps), 0)
-        let blockY = (TL.zoomTrackHeight - TL.zoomBlockHeight) / 2
+        let blockY = (height - blockHeight) / 2
 
         ZStack(alignment: .topLeading) {
             // Lane + click-to-add area (gesture coordinates are relative to the lane: x = 0 is output time 0).
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(TLColor.lane)
-                .frame(width: laneWidth, height: TL.zoomTrackHeight)
+                .frame(width: laneWidth, height: height)
                 .contentShape(Rectangle())
                 .gesture(
                     SpatialTapGesture()
                         .onEnded { value in
-                            let t = Double(value.location.x) / pps
-                            guard pps > 0, t >= 0, t <= total else { return }
-                            if placements.contains(where: { $0.covers(t, pps: pps) }) { return }
-                            viewModel.addZoom(atOutput: t, duration: TL.newZoomDuration)
+                            if let t = emptyTime(atX: value.location.x) { add(t) }
                         }
                 )
                 .onContinuousHover { phase in
@@ -901,26 +935,27 @@ private struct TimelineZoomTrack: View {
                     case .ended: hoverX = nil
                     }
                 }
-                .help("Zoom eklemek için boş alana tıkla")
+                .help(Text(help))
                 .padding(.leading, TL.leading)
 
-            if placements.isEmpty && laneWidth > 180 {
-                Text("Zoom eklemek için buraya tıkla")
+            if let hint, placements.isEmpty && laneWidth > 180 {
+                Text(hint)
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
-                    .frame(height: TL.zoomTrackHeight)
+                    .frame(height: height)
                     .offset(x: TL.leading + 12)
                     .allowsHitTesting(false)
             }
 
-            if let ghost = ghostRange(placements: placements, total: total) {
+            if let hoverX, let t = emptyTime(atX: hoverX) {
+                let range = ghost(t)
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.purple.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.purple.opacity(0.12)))
-                    .overlay(Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.purple))
-                    .frame(width: max(CGFloat((ghost.upperBound - ghost.lowerBound) * pps), TL.minBlockWidth),
-                           height: TL.zoomBlockHeight)
-                    .offset(x: TL.x(forOutput: ghost.lowerBound, pps: pps), y: blockY)
+                    .strokeBorder(tint.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.opacity(0.12)))
+                    .overlay(Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(tint))
+                    .frame(width: max(CGFloat((range.upperBound - range.lowerBound) * pps), TL.minBlockWidth),
+                           height: blockHeight)
+                    .offset(x: TL.x(forOutput: range.lowerBound, pps: pps), y: blockY)
                     .allowsHitTesting(false)
             }
 
@@ -928,78 +963,68 @@ private struct TimelineZoomTrack: View {
             ForEach(placements.filter {
                 $0.id == selectedID || TL.isIn(built, outputStart: $0.start, outputEnd: $0.end, pps: pps)
             }) { placement in
-                TimelineZoomBlock(viewModel: viewModel, zoom: placement.zoom, outStart: placement.start,
-                                  outEnd: placement.end, pps: pps, isSelected: placement.id == selectedID)
-                    .frame(width: placement.width(pps: pps), height: TL.zoomBlockHeight)
+                block(placement)
+                    .frame(width: placement.width(pps: pps), height: blockHeight)
                     .offset(x: TL.x(forOutput: placement.start, pps: pps), y: blockY)
+                    .zIndex(placement.id == selectedID ? 1 : 0)
             }
         }
-        .frame(width: width, height: TL.zoomTrackHeight, alignment: .topLeading)
+        .frame(width: width, height: height, alignment: .topLeading)
     }
 
-    /// Preview of the zoom a click would add at the hovered position.
-    private func ghostRange(placements: [TimelineZoomPlacement], total: Double) -> ClosedRange<Double>? {
-        guard let hoverX, pps > 0, total > 0 else { return nil }
-        let t = Double(hoverX) / pps
-        guard t >= 0, t <= total else { return nil }
-        if placements.contains(where: { $0.covers(t, pps: pps) }) { return nil }
-        let length = min(TL.newZoomDuration, total)
-        let start = min(t, max(0, total - length))
-        var end = min(start + length, total)
-        if let next = placements.filter({ $0.start > start }).map(\.start).min(), next < end,
-           next - start >= TL.minZoomOutput {
-            end = next
-        }
-        return end > start ? start...end : nil
+    /// The output time at this place of the lane, if there is nothing yet.
+    private func emptyTime(atX x: CGFloat) -> Double? {
+        guard pps > 0, total > 0 else { return nil }
+        let t = Double(x) / pps
+        guard t >= 0, t <= total, !placements.contains(where: { $0.covers(t, pps: pps) }) else { return nil }
+        return t
     }
 }
 
-private struct TimelineZoomDragOrigin {
-    let zoom: ZoomSegment
-    let outStart: Double
-    let outEnd: Double
-    let map: TimeMap
-}
-
-private struct TimelineZoomBlock: View {
+/// A zoom or a mask on its lane: can be moved, and resized at its edges. The mouse down selects it; playback pauses
+/// only once it is really being edited, so a plain click just selects.
+private struct TimelineBlock<Caption: View>: View {
     let viewModel: EditorViewModel
-    let zoom: ZoomSegment
-    let outStart: Double
-    let outEnd: Double
+    /// OUTPUT seconds
+    let start: Double
+    let end: Double
+    /// SOURCE seconds
+    let sourceStart: Double
+    let sourceEnd: Double
     let pps: Double
     let isSelected: Bool
+    let colors: [Color]
+    /// It cannot be made shorter than this, OUTPUT seconds.
+    let shortest: Double
+    let select: () -> Void
+    /// Gets SOURCE seconds.
+    let change: (_ start: Double, _ end: Double) -> Void
+    @ViewBuilder let label: (_ width: CGFloat) -> Caption
 
-    @State private var origin: TimelineZoomDragOrigin?
+    /// What it was when the mouse went down.
+    private struct Origin {
+        let start: Double
+        let end: Double
+        let sourceStart: Double
+        let sourceEnd: Double
+        let map: TimeMap
+    }
+
+    @State private var origin: Origin?
     @State private var didMove = false
     @State private var isHovering = false
 
     var body: some View {
-        let width = CGFloat((outEnd - outStart) * pps)
+        let width = CGFloat((end - start) * pps)
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        let colors = zoom.isAuto ? [TLColor.autoZoomTop, TLColor.autoZoomBottom] : [TLColor.zoomTop, TLColor.zoomBottom]
         ZStack(alignment: .leading) {
             shape.fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
             if width > 34 {
-                HStack(spacing: 4) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 10, weight: .bold))
-                    Text(String(format: "%.1fx", zoom.scale))
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    if width > 92, case .manual = zoom.focus {
-                        Image(systemName: "scope")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .opacity(0.85)
-                    }
-                    if width > 110, zoom.isAuto {
-                        Text("Oto")
-                            .font(.system(size: 9, weight: .bold))
-                            .opacity(0.75)
-                    }
-                }
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .padding(.leading, 9)
-                .allowsHitTesting(false)
+                HStack(spacing: 4) { label(width) }
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.leading, 9)
+                    .allowsHitTesting(false)
             }
         }
         .clipShape(shape)
@@ -1014,6 +1039,152 @@ private struct TimelineZoomBlock: View {
         .overlay(alignment: .leading) { resizeHandle(.leading, blockWidth: width) }
         .overlay(alignment: .trailing) { resizeHandle(.trailing, blockWidth: width) }
         .onHover { isHovering = $0 }
+    }
+
+    private func beginDragIfNeeded(pausing: Bool) {
+        if origin == nil {
+            origin = Origin(start: start, end: end, sourceStart: sourceStart, sourceEnd: sourceEnd, map: viewModel.timeMap)
+            select()
+        }
+        if pausing && viewModel.isPlaying { viewModel.pause() }
+    }
+
+    /// True once the mouse has moved far enough to mean it.
+    private func isDragging(_ value: DragGesture.Value) -> Bool {
+        beginDragIfNeeded(pausing: false)
+        if didMove { return true }
+        guard abs(value.translation.width) >= TL.dragThreshold else { return false }
+        didMove = true
+        beginDragIfNeeded(pausing: true)
+        return true
+    }
+
+    private func dragEnded() {
+        origin = nil
+        didMove = false
+    }
+
+    private var moveGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                guard isDragging(value), let origin, pps > 0 else { return }
+                let length = origin.end - origin.start
+                let total = origin.map.outputDuration
+                let start = min(max(origin.start + Double(value.translation.width) / pps, 0), max(total - length, 0))
+                change(origin.map.sourceTime(atOutput: start), origin.map.sourceEndTime(atOutput: start + length))
+            }
+            .onEnded { _ in dragEnded() }
+    }
+
+    private func resizeHandle(_ edge: HorizontalEdge, blockWidth: CGFloat) -> some View {
+        let handleWidth = min(TL.handleWidth, max(blockWidth / 4, 3))
+        return ZStack {
+            Color.clear
+            if (isSelected || isHovering) && blockWidth > 18 {
+                Capsule()
+                    .fill(Color.white.opacity(0.9))
+                    .frame(width: 3, height: 14)
+            }
+        }
+        .frame(width: handleWidth)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .gesture(resizeGesture(edge))
+        .editorCoreCursor(.resizeLeftRight)
+        .allowsHitTesting(blockWidth >= TL.minBlockWidthForHandles || origin != nil)
+    }
+
+    private func resizeGesture(_ edge: HorizontalEdge) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                guard isDragging(value), let origin, pps > 0 else { return }
+                let delta = Double(value.translation.width) / pps
+                switch edge {
+                case .leading:
+                    let start = min(max(origin.start + delta, 0), origin.end - shortest)
+                    change(origin.map.sourceTime(atOutput: start), origin.sourceEnd)
+                case .trailing:
+                    let end = max(min(origin.end + delta, origin.map.outputDuration), origin.start + shortest)
+                    change(origin.sourceStart, origin.map.sourceEndTime(atOutput: end))
+                }
+            }
+            .onEnded { _ in dragEnded() }
+    }
+}
+
+// MARK: - Zoom track
+
+private struct TimelineZoomTrack: View {
+    let viewModel: EditorViewModel
+    let width: CGFloat
+    let pps: Double
+    let built: ClosedRange<CGFloat>
+
+    var body: some View {
+        let map = viewModel.timeMap
+        let total = map.outputDuration
+        let placements = viewModel.project.zooms.compactMap {
+            TimelinePlacement($0, sourceStart: $0.start, sourceEnd: $0.end, in: map)
+        }
+        let selectedID = viewModel.selectedZoom?.id
+        TimelineLane(placements: placements, selectedID: selectedID, width: width,
+                     height: TL.zoomTrackHeight, blockHeight: TL.zoomBlockHeight, pps: pps, total: total, built: built,
+                     tint: .purple, help: "Zoom eklemek için boş alana tıkla", hint: "Zoom eklemek için buraya tıkla",
+                     ghost: { t in newRange(at: t, placements: placements, total: total) },
+                     add: { t in viewModel.addZoom(atOutput: t, duration: TL.newZoomDuration) }) { placement in
+            TimelineZoomBlock(viewModel: viewModel, zoom: placement.segment, outStart: placement.start,
+                              outEnd: placement.end, pps: pps, isSelected: placement.id == selectedID)
+        }
+    }
+
+    /// Preview of the zoom a click would add at the hovered position.
+    private func newRange(at t: Double, placements: [TimelinePlacement<ZoomSegment>], total: Double) -> ClosedRange<Double> {
+        let length = min(TL.newZoomDuration, total)
+        let start = min(t, max(0, total - length))
+        var end = min(start + length, total)
+        if let next = placements.filter({ $0.start > start }).map(\.start).min(), next < end,
+           next - start >= TL.minZoomOutput {
+            end = next
+        }
+        return start...max(start, end)
+    }
+}
+
+private struct TimelineZoomBlock: View {
+    let viewModel: EditorViewModel
+    let zoom: ZoomSegment
+    let outStart: Double
+    let outEnd: Double
+    let pps: Double
+    let isSelected: Bool
+
+    var body: some View {
+        TimelineBlock(viewModel: viewModel, start: outStart, end: outEnd, sourceStart: zoom.start, sourceEnd: zoom.end,
+                      pps: pps, isSelected: isSelected,
+                      colors: zoom.isAuto ? [TLColor.autoZoomTop, TLColor.autoZoomBottom] : [TLColor.zoomTop, TLColor.zoomBottom],
+                      shortest: TL.minZoomOutput,
+                      select: { viewModel.selection = .zoom(zoom.id) },
+                      change: { start, end in
+                          var z = currentZoom
+                          z.start = start
+                          z.end = end
+                          viewModel.updateZoom(z)
+                      }) { width in
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 10, weight: .bold))
+            Text(String(format: "%.1fx", zoom.scale))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            if width > 92, case .manual = zoom.focus {
+                Image(systemName: "scope")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .opacity(0.85)
+            }
+            if width > 110, zoom.isAuto {
+                Text("Oto")
+                    .font(.system(size: 9, weight: .bold))
+                    .opacity(0.75)
+            }
+        }
         .contextMenu { contextMenu }
         .help(zoom.isAuto ? "Otomatik zoom · \(String(format: "%.1fx", zoom.scale))"
                           : "Zoom · \(String(format: "%.1fx", zoom.scale))")
@@ -1048,7 +1219,7 @@ private struct TimelineZoomBlock: View {
         Button {
             var z = currentZoom
             if case .manual = z.focus { return }
-            z.focus = .manual(x: 0.5, y: 0.5)
+            z.focus = viewModel.newManualFocus
             viewModel.updateZoom(z)
             viewModel.selection = .zoom(z.id)
         } label: {
@@ -1074,98 +1245,67 @@ private struct TimelineZoomBlock: View {
         z.scale = scale
         viewModel.updateZoom(z)
     }
-
-    /// Mouse down on the block or a handle: remember where the zoom was and select it. Playback pauses only
-    /// once the zoom is really being edited, so a plain click just selects.
-    private func beginDragIfNeeded(pausing: Bool) {
-        if origin == nil {
-            origin = TimelineZoomDragOrigin(zoom: currentZoom, outStart: outStart, outEnd: outEnd, map: viewModel.timeMap)
-            viewModel.selection = .zoom(zoom.id)
-        }
-        if pausing && viewModel.isPlaying { viewModel.pause() }
-    }
-
-    /// True once the mouse has moved far enough to mean it.
-    private func isDragging(_ value: DragGesture.Value) -> Bool {
-        beginDragIfNeeded(pausing: false)
-        if didMove { return true }
-        guard abs(value.translation.width) >= TL.dragThreshold else { return false }
-        didMove = true
-        beginDragIfNeeded(pausing: true)
-        return true
-    }
-
-    private var moveGesture: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { value in
-                guard isDragging(value), let origin, pps > 0 else { return }
-                let length = origin.outEnd - origin.outStart
-                let total = origin.map.outputDuration
-                let start = min(max(origin.outStart + Double(value.translation.width) / pps, 0), max(total - length, 0))
-                var z = currentZoom
-                z.start = origin.map.sourceTime(atOutput: start)
-                z.end = origin.map.zoomSourceEnd(atOutput: start + length)
-                viewModel.updateZoom(z)
-            }
-            .onEnded { _ in
-                origin = nil
-                didMove = false
-            }
-    }
-
-    private func resizeHandle(_ edge: HorizontalEdge, blockWidth: CGFloat) -> some View {
-        let handleWidth = min(TL.handleWidth, max(blockWidth / 4, 3))
-        return ZStack {
-            Color.clear
-            if (isSelected || isHovering) && blockWidth > 18 {
-                Capsule()
-                    .fill(Color.white.opacity(0.9))
-                    .frame(width: 3, height: 14)
-            }
-        }
-        .frame(width: handleWidth)
-        .frame(maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .gesture(resizeGesture(edge))
-        .editorCoreCursor(.resizeLeftRight)
-        .allowsHitTesting(blockWidth >= TL.minBlockWidthForHandles || origin != nil)
-    }
-
-    private func resizeGesture(_ edge: HorizontalEdge) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { value in
-                guard isDragging(value), let origin, pps > 0 else { return }
-                let delta = Double(value.translation.width) / pps
-                let total = origin.map.outputDuration
-                var z = currentZoom
-                switch edge {
-                case .leading:
-                    let start = min(max(origin.outStart + delta, 0), origin.outEnd - TL.minZoomOutput)
-                    z.start = origin.map.sourceTime(atOutput: start)
-                    z.end = origin.zoom.end
-                case .trailing:
-                    let end = max(min(origin.outEnd + delta, total), origin.outStart + TL.minZoomOutput)
-                    z.start = origin.zoom.start
-                    z.end = origin.map.zoomSourceEnd(atOutput: end)
-                }
-                viewModel.updateZoom(z)
-            }
-            .onEnded { _ in
-                origin = nil
-                didMove = false
-            }
-    }
 }
 
-private extension TimeMap {
-    /// Source time for the END of a range at output time t: at an exact clip boundary this is the end of the
-    /// earlier clip rather than the start of the next one.
-    func zoomSourceEnd(atOutput t: Double) -> Double {
-        for e in entries where t <= e.outputEnd + 1e-9 {
-            let local = min(max(t - e.outputStart, 0), e.clip.outputDuration)
-            return e.clip.sourceStart + local * e.clip.speed
+// MARK: - Mask track
+
+/// Only there while the project has masks. They may overlap.
+private struct TimelineMaskTrack: View {
+    let viewModel: EditorViewModel
+    let width: CGFloat
+    let pps: Double
+    let built: ClosedRange<CGFloat>
+
+    var body: some View {
+        let map = viewModel.timeMap
+        let placements = viewModel.project.masks.compactMap {
+            TimelinePlacement($0, sourceStart: $0.start, sourceEnd: $0.end, in: map)
         }
-        return entries.last?.clip.sourceEnd ?? 0
+        let selectedID = viewModel.selectedMask?.id
+        TimelineLane(placements: placements, selectedID: selectedID, width: width,
+                     height: TL.maskTrackHeight, blockHeight: TL.maskBlockHeight, pps: pps, total: map.outputDuration,
+                     built: built, tint: TLColor.maskGhost, help: "Maske eklemek için boş alana tıkla",
+                     ghost: { t in viewModel.newMaskRange(atOutput: t) },
+                     add: { t in viewModel.addMask(atOutput: t) }) { placement in
+            block(placement, isSelected: placement.id == selectedID)
+        }
+    }
+
+    private func block(_ placement: TimelinePlacement<MaskSegment>, isSelected: Bool) -> some View {
+        let mask = placement.segment
+        return TimelineBlock(viewModel: viewModel, start: placement.start, end: placement.end,
+                             sourceStart: mask.start, sourceEnd: mask.end, pps: pps, isSelected: isSelected,
+                             colors: [TLColor.maskTop, TLColor.maskBottom], shortest: EditorViewModel.minimumMaskLength,
+                             select: { viewModel.selectMask(id: mask.id) },
+                             change: { start, end in
+                                 viewModel.updateMask(id: mask.id) {
+                                     $0.start = start
+                                     $0.end = end
+                                 }
+                             }) { width in
+            Image(systemName: "eye.slash")
+                .font(.system(size: 9.5, weight: .bold))
+            if width > 74 {
+                Text(mask.kind.title)
+                    .font(.system(size: 10.5, weight: .semibold))
+            }
+        }
+        .contextMenu {
+            ForEach(MaskKind.allCases) { kind in
+                Button { viewModel.updateMask(id: mask.id, coalesce: false) { $0.kind = kind } } label: {
+                    if mask.kind == kind {
+                        Label(kind.title, systemImage: "checkmark")
+                    } else {
+                        Text(kind.title)
+                    }
+                }
+            }
+            Divider()
+            Button(role: .destructive) { viewModel.deleteMask(id: mask.id) } label: {
+                Label("Maskeyi Sil", systemImage: "trash")
+            }
+        }
+        .help("Maske · \(mask.kind.title)")
     }
 }
 

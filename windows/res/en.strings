@@ -59,83 +59,27 @@
 "Dışa aktarma sürüyor" = "The export is still running";
 "Pencereyi kapatırsan dışa aktarma durur ve yarım kalan dosya silinir." = "If you close the window, the export stops and the unfinished file is deleted.";
 "Durdur ve Kapat" = "Stop and Close";
-"Sıfırla" = "Reset";
 "Dışa aktarma çözünürlüğü ve en-boy oranı" = "Export resolution and aspect ratio";
 "Seçili klibi, zoomu ya da maskeyi sil (Delete)" = "Delete the selected clip, zoom or mask (Delete)";
-"Görüntünün bir bölümünü bulanıklaştır (M)" = "Blur a part of the picture (M)";
 "Sabit" = "Fixed";
 "%@ açılamadı: Windows'ta bu video biçimi için kod çözücü yok. Kayıt HEVC ise Microsoft Store'daki “HEVC Video Uzantıları” gerekir." = "%@ could not be opened: Windows has no decoder for this video format. For HEVC recordings, get “HEVC Video Extensions” from the Microsoft Store.";
 "%@ açılamadı: %@" = "%@ could not be opened: %@";
 
-/* Background, cropping */
+/* Background */
 "Bu görsel açılamadı. Yerine varsayılan gradyan kullanılır." = "This image could not be opened. The default gradient is used instead.";
 "Görseller" = "Images";
 "Tüm dosyalar" = "All files";
-"Görüntüyü Kırp" = "Crop the Picture";
-"Kırpmayı Düzenle" = "Edit the Crop";
-"Görünen bölüm" = "Visible part";
-"Tamamı" = "All of it";
 "Mango" = "Mango";
 
-/* Styles */
-"Stiller" = "Styles";
-"Görünümü Stil Olarak Kaydet…" = "Save the Look as a Style…";
-"Arka planı, yerleşimi, gölgeyi, kamerayı, imleci ve zoom ayarlarını bir arada saklar" = "Keeps background, layout, shadow, camera, cursor and zoom settings together";
-"Adını değiştirmek, silmek ya da yeni kayıtlarda kullanmak için bir stile sağ tıkla." = "Right-click a style to rename it, delete it or use it for new recordings.";
-"yeni kayıtlar böyle başlar" = "new recordings start like this";
-"Yeni Kayıtlarda Kullan" = "Use for New Recordings";
-"Stili Yeniden Adlandır" = "Rename the Style";
-"Şimdiki Görünümle Güncelle" = "Update with the Current Look";
-"Bu stille hazırlanmış videolar değişmez." = "Videos that were made with this style do not change.";
-"Stilin Adı" = "Name of the Style";
-"Stil %lld" = "Style %lld";
-"Stiller kaydedilemedi" = "The styles could not be saved";
-"Stili Uygula" = "Apply Style";
-"Varsayılan" = "Default";
-"Yalın" = "Plain";
-"Vitrin" = "Showcase";
-"Stüdyo" = "Studio";
-"Dikey" = "Vertical";
-
 /* Keyboard shortcuts */
-"Klavye Kısayolları" = "Keyboard Shortcuts";
-"Bu kayıtta kısayol yok. Kaydetmek için kayıt penceresinde “Klavye kısayollarını kaydet” seçeneğini aç; yazdığın metinler hiçbir zaman kaydedilmez." = "This recording has no shortcuts. To record them, switch on “Record keyboard shortcuts” in the recorder; the text you type is never recorded.";
-"Klavye kısayollarını göster" = "Show Keyboard Shortcuts";
-"Basılan kısayolları göster" = "Show pressed shortcuts";
 "Ctrl+C gibi kısayollar, basıldıkları anda videonun altında belirir" = "Shortcuts such as Ctrl+C appear at the bottom of the video when they are pressed";
-"Kısayol boyutu" = "Shortcut Size";
 
-/* Zooms and masks */
+/* Zooms */
 "Önizlemeye tıklayarak da odak noktasını seçebilirsin." = "You can also choose the focus by clicking in the preview.";
 "%lld zoom kaldırılacak. Bu işlemi Geri Al (Ctrl+Z) ile geri alabilirsin." = "%lld zoom will be removed. You can bring it back with Undo (Ctrl+Z).|%lld zooms will be removed. You can bring them back with Undo (Ctrl+Z).";
-"Maske" = "Mask";
-"Maske · %@" = "Mask · %@";
-"Maskeler" = "Masks";
-"%lld maske" = "%lld mask|%lld masks";
-"Seçili Maske" = "Selected Mask";
-"Maske Ekle" = "Add Mask";
-"Maskeyi Düzenle" = "Edit Mask";
-"Maskeyi Sil" = "Delete Mask";
-"Parola, e-posta ya da bildirim gibi görünmesini istemediğin yerleri maskeyle kapat. Maskeyi önizlemede sürükleyerek yerleştirebilir, zaman çizelgesinde süresini ayarlayabilirsin." = "Cover what nobody should see, such as passwords, e-mails or notifications. Drag the mask into place in the preview and set its duration in the timeline.";
-"Görünüm" = "Look";
-"Yoğunluk" = "Strength";
-"Parola gibi gizli bilgiler için “Düz” en güvenlisidir: altındakinden iz kalmaz." = "For secrets such as passwords, “Solid” is the safest: nothing remains of what is below.";
-"Tüm videoya uygula" = "Apply to the Whole Video";
-"Maske, altındaki görüntüyü dışa aktarılan videodan tamamen çıkarır. Projedeki asıl kayıt değişmez." = "A mask removes the picture below it from the exported video for good. The recording in the project stays as it is.";
 
-/* Clips and idle parts */
+/* Clips */
 "Sıra" = "Position";
-"Hareketsiz Bölümler" = "Idle Parts";
-"Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler." = "Parts longer than 2 seconds without mouse movement, clicks, sound or changes on the screen.";
-"Bulunan" = "Found";
-"Aranıyor…" = "Looking…";
-"%lld bölüm" = "%lld part|%lld parts";
-"%@ Hızlandır" = "Speed Up %@";
-"Kes" = "Cut Out";
-"Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır" = "Makes clips of the idle parts and speeds them up";
-"Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez" = "Takes the idle parts out of the video; the recording itself stays as it is";
-"Hareketsiz Bölümleri Hızlandır" = "Speed Up Idle Parts";
-"Hareketsiz Bölümleri Kes" = "Cut Out Idle Parts";
 
 /* Export */
 "Bu bilgisayarda HEVC kodlayıcı yok; videolar H.264 ile oluşturulur." = "This computer has no HEVC encoder; videos are made with H.264.";

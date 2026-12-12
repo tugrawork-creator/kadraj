@@ -110,14 +110,43 @@
 "Mikrofon düzeyi" = "Microphone Volume";
 "Mikrofonu kapat" = "Mute Microphone";
 "Dışa aktarma ayarı" = "Export Setting";
+"Görüntüyü Kırp" = "Crop the Picture";
+"Stili Uygula" = "Apply Style";
+"Klavye kısayollarını göster" = "Show Keyboard Shortcuts";
+"Kısayol boyutu" = "Shortcut Size";
+"Maske Ekle" = "Add Mask";
+"Maskeyi Düzenle" = "Edit Mask";
+"Maskeyi Sil" = "Delete Mask";
+"Hareketsiz Bölümleri Hızlandır" = "Speed Up Idle Parts";
+"Hareketsiz Bölümleri Kes" = "Cut Out Idle Parts";
 
 /* Inspector: tabs */
 "Arka Plan" = "Background";
 "Kamera" = "Camera";
 "İmleç" = "Cursor";
 "Zoom" = "Zoom";
+"Maske" = "Mask";
 "Klip" = "Clip";
 "Ses" = "Audio";
+
+/* Inspector: styles */
+"Stiller" = "Styles";
+"Varsayılan" = "Default";
+"Yalın" = "Plain";
+"Vitrin" = "Showcase";
+"Stüdyo" = "Studio";
+"Dikey" = "Vertical";
+"Görünümü Stil Olarak Kaydet…" = "Save the Look as a Style…";
+"Arka planı, yerleşimi, gölgeyi, kamerayı, imleci ve zoom ayarlarını bir arada saklar" = "Keeps background, layout, shadow, camera, cursor and zoom settings together";
+"Adını değiştirmek, silmek ya da yeni kayıtlarda kullanmak için bir stile sağ tıkla." = "Right-click a style to rename it, delete it or use it for new recordings.";
+"yeni kayıtlar böyle başlar" = "new recordings start like this";
+"Yeni Kayıtlarda Kullan" = "Use for New Recordings";
+"Şimdiki Görünümle Güncelle" = "Update with the Current Look";
+"Stilin Adı" = "Name of the Style";
+"Stili Yeniden Adlandır" = "Rename the Style";
+"Stil %lld" = "Style %lld";
+"Bu stille hazırlanmış videolar değişmez." = "Videos that were made with this style do not change.";
+"Stiller kaydedilemedi" = "The styles could not be saved";
 
 /* Inspector: background */
 "Arka plan türü" = "Background Type";
@@ -128,6 +157,10 @@
 "Kaydın kendi en boy oranı" = "The recording's own aspect ratio";
 "Kenar boşluğu" = "Padding";
 "Köşe yuvarlaklığı" = "Corner Radius";
+"Görünen bölüm" = "Visible part";
+"Tamamı" = "All of it";
+"Kırpmayı Düzenle" = "Edit the Crop";
+"Sıfırla" = "Reset";
 "Gölge" = "Shadow";
 "Gölge opaklığı" = "Shadow Opacity";
 "Gölge yumuşaklığı" = "Shadow Softness";
@@ -192,6 +225,10 @@
 "Hareketsizken gizle" = "Hide When Still";
 "İmleç bir süre kıpırdamazsa yavaşça kaybolur" = "Fades out the cursor when it hasn't moved for a while";
 "Gizleme gecikmesi" = "Hide Delay";
+"Klavye Kısayolları" = "Keyboard Shortcuts";
+"Basılan kısayolları göster" = "Show pressed shortcuts";
+"Bu kayıtta kısayol yok. Kaydetmek için kayıt penceresinde “Klavye kısayollarını kaydet” seçeneğini aç; yazdığın metinler hiçbir zaman kaydedilmez." = "This recording has no shortcuts. To record them, switch on “Record keyboard shortcuts” in the recorder; the text you type is never recorded.";
+"⌘C gibi kısayollar, basıldıkları anda videonun altında belirir" = "Shortcuts such as ⌘C appear at the bottom of the video when they are pressed";
 
 /* Inspector: zoom */
 "Düzenlemek için zaman çizelgesinde bir zoom seç ya da zoom izinde boş bir alana tıklayarak yeni bir zoom ekle." = "Select a zoom in the timeline to edit it, or click an empty spot in the zoom track to add one.";
@@ -227,6 +264,17 @@
 "Odak noktasını taşımak için tıkla veya sürükle" = "Click or drag to move the focus point";
 "Zoom odak noktası" = "Zoom focus point";
 
+/* Inspector: masks */
+"Parola, e-posta ya da bildirim gibi görünmesini istemediğin yerleri maskeyle kapat. Maskeyi önizlemede sürükleyerek yerleştirebilir, zaman çizelgesinde süresini ayarlayabilirsin." = "Cover what nobody should see, such as passwords, e-mails or notifications. Drag the mask into place in the preview and set its duration in the timeline.";
+"Seçili Maske" = "Selected Mask";
+"Görünüm" = "Look";
+"Yoğunluk" = "Strength";
+"Parola gibi gizli bilgiler için “Düz” en güvenlisidir: altındakinden iz kalmaz." = "For secrets such as passwords, “Solid” is the safest: nothing remains of what is below.";
+"Tüm videoya uygula" = "Apply to the Whole Video";
+"Maskeler" = "Masks";
+"%lld maske" = "%lld masks";
+"Maske, altındaki görüntüyü dışa aktarılan videodan tamamen çıkarır. Projedeki asıl kayıt değişmez." = "A mask removes the picture below it from the exported video for good. The recording in the project stays as it is.";
+
 /* Inspector: clip */
 "Zaman çizelgesinde bir klip seçin" = "Select a clip in the timeline";
 "Genel" = "General";
@@ -245,6 +293,15 @@
 "Oynatma kafasının bulunduğu klibi ikiye böler (S)" = "Splits the clip under the playhead in two (S)";
 "Klibi zaman çizelgesinden kaldırır" = "Removes the clip from the timeline";
 "Son kalan klip silinemez" = "The last clip cannot be deleted";
+"Hareketsiz Bölümler" = "Idle Parts";
+"Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler." = "Parts longer than 2 seconds without mouse movement, clicks, sound or changes on the screen.";
+"Bulunan" = "Found";
+"Aranıyor…" = "Looking…";
+"%lld bölüm" = "%lld parts";
+"%@ Hızlandır" = "Speed Up %@";
+"Kes" = "Cut Out";
+"Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır" = "Makes clips of the idle parts and speeds them up";
+"Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez" = "Takes the idle parts out of the video; the recording itself stays as it is";
 
 /* Inspector: audio */
 "Sistem Sesi" = "System Audio";
@@ -275,8 +332,9 @@
 
 /* Timeline */
 "Sil" = "Delete";
-"Seçili klibi ya da zoomu sil (⌫)" = "Delete the selected clip or zoom (⌫)";
+"Seçili klibi, zoomu ya da maskeyi sil (⌫)" = "Delete the selected clip, zoom or mask (⌫)";
 "Oynatma başlığına 2 saniyelik zoom ekle (Z)" = "Add a 2-second zoom at the playhead (Z)";
+"Görüntünün bir bölümünü bulanıklaştır (M)" = "Blur a part of the picture (M)";
 "Yeniden Oluştur" = "Regenerate";
 "Otomatik Zoom" = "Auto Zoom";
 "Otomatik zoom: tıklamalardan yeniden oluştur veya tüm zoomları kaldır" = "Auto zoom: regenerate from clicks or remove all zooms";
@@ -292,9 +350,11 @@
 "Sonu kırpmak için sürükle" = "Drag to trim the end";
 "Zoom eklemek için boş alana tıkla" = "Click an empty spot to add a zoom";
 "Zoom eklemek için buraya tıkla" = "Click here to add a zoom";
+"Maske eklemek için boş alana tıkla" = "Click an empty spot to add a mask";
 "Oto" = "Auto";
 "Otomatik zoom · %@" = "Auto zoom · %@";
 "Zoom · %@" = "Zoom · %@";
+"Maske · %@" = "Mask · %@";
 "Sabit Odak" = "Fixed Focus";
 "Oynatma başlığı — sürükleyerek konumu değiştirin" = "Playhead — drag to move it";
 

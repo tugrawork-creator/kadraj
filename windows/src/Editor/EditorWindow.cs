@@ -243,13 +243,17 @@ namespace Kadraj.Editor
                     case Key.Right: Model.StepBy(1); break;
                     case Key.Home: Model.Seek(0); break;
                     case Key.End: Model.Seek(Model.Duration); break;
-                    case Key.S: Model.Split(); break;
-                    case Key.Z: Model.AddZoom(Model.Time); break;
-                    case Key.M: Model.AddMask(Model.Time); break;
+                    case Key.S:
+                    case Key.Z:
+                    case Key.M:
                     case Key.Delete:
                     case Key.Back:
-                        if (!Model.CanDelete) return false;
-                        Model.DeleteSelection();
+                        if (Model.IsCropping) return false;        // the crop comes first
+                        if (key == Key.S) Model.Split();
+                        else if (key == Key.Z) Model.AddZoom(Model.Time);
+                        else if (key == Key.M) Model.AddMask(Model.Time);
+                        else if (Model.CanDelete) Model.DeleteSelection();
+                        else return false;
                         break;
                     case Key.Enter:
                         if (!Model.IsCropping) return false;

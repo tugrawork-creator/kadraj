@@ -3,7 +3,8 @@ import AVFoundation
 import AppKit
 
 /// Video preview (AVPlayerLayer) with transport bar (play/pause, time / duration).
-/// When the selected zoom has manual focus, clicking on the preview sets its focus point.
+/// When the selected zoom has manual focus, clicking on the preview sets its focus point. The selected mask and
+/// the crop have handles there (PreviewOverlays.swift).
 /// OWNER: editor-core agent.
 struct PreviewView: View {
     @Bindable var viewModel: EditorViewModel
@@ -18,6 +19,8 @@ struct PreviewView: View {
                         .shadow(color: .black.opacity(0.55), radius: 26, y: 14)
                     PreviewPlayerSurface(player: viewModel.player)
                     PreviewFocusEditor(viewModel: viewModel)
+                    PreviewMaskEditor(viewModel: viewModel)
+                    PreviewCropEditor(viewModel: viewModel)
                 }
                 .aspectRatio(viewModel.previewRenderSize, contentMode: .fit)
                 .padding(.horizontal, 26)
@@ -27,8 +30,11 @@ struct PreviewView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .top) {
-                PreviewZoomHint(viewModel: viewModel)
-                    .padding(.top, 22)
+                Group {
+                    PreviewZoomHint(viewModel: viewModel)
+                    PreviewCropBar(viewModel: viewModel)
+                }
+                .padding(.top, 22)
             }
 
             PreviewTransportBar(viewModel: viewModel)
@@ -97,91 +103,33 @@ private final class PreviewPlayerNSView: NSView {
 
 // MARK: - Manual zoom focus
 
-/// Canvas <-> view conversions for the preview. The canvas is shown aspect-fit inside the view;
-/// canvas coordinates are Core Image style (pixels, origin bottom-left), normalized screen coordinates
-/// are 0...1 inside the screen recording with origin top-left.
-private struct PreviewCanvasMapper {
-    let videoRect: CGRect
-    let renderSize: CGSize
-    let canvas: CGRect
-    let screenRect: CGRect
-
-    var isValid: Bool {
-        videoRect.width > 1 && videoRect.height > 1 && renderSize.width > 1 && renderSize.height > 1
-            && screenRect.width > 1 && screenRect.height > 1
-    }
-
-    func viewPoint(canvas p: CGPoint) -> CGPoint {
-        CGPoint(x: videoRect.minX + p.x / renderSize.width * videoRect.width,
-                y: videoRect.minY + (renderSize.height - p.y) / renderSize.height * videoRect.height)
-    }
-
-    func canvasPoint(view p: CGPoint) -> CGPoint {
-        CGPoint(x: (p.x - videoRect.minX) / videoRect.width * renderSize.width,
-                y: renderSize.height - (p.y - videoRect.minY) / videoRect.height * renderSize.height)
-    }
-
-    func canvasPoint(normalized n: CGPoint) -> CGPoint {
-        CGPoint(x: screenRect.minX + n.x * screenRect.width, y: screenRect.maxY - n.y * screenRect.height)
-    }
-
-    func normalized(view p: CGPoint) -> CGPoint {
-        let c = canvasPoint(view: p)
-        let x = (c.x - screenRect.minX) / screenRect.width
-        let y = (screenRect.maxY - c.y) / screenRect.height
-        return CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1))
-    }
-
-    func viewRect(canvas r: CGRect) -> CGRect {
-        let topLeft = viewPoint(canvas: CGPoint(x: r.minX, y: r.maxY))
-        let bottomRight = viewPoint(canvas: CGPoint(x: r.maxX, y: r.minY))
-        return CGRect(x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y)
-    }
-
-    /// The part of the canvas that stays visible at `scale` (canvas / scale centred on the focus,
-    /// clamped inside the canvas — the same rule the renderer uses), in view coordinates.
-    func zoomViewport(focus n: CGPoint, scale: Double) -> CGRect {
-        let s = CGFloat(max(scale, 1))
-        let focus = canvasPoint(normalized: n)
-        let w = canvas.width / s, h = canvas.height / s
-        let x = min(max(focus.x - w / 2, canvas.minX), canvas.maxX - w)
-        let y = min(max(focus.y - h / 2, canvas.minY), canvas.maxY - h)
-        return viewRect(canvas: CGRect(x: x, y: y, width: w, height: h))
-    }
-}
-
 /// Crosshair + zoom viewport for the selected manual-focus zoom; click / drag moves the focus point.
 private struct PreviewFocusEditor: View {
     let viewModel: EditorViewModel
 
     var body: some View {
         if let zoom = viewModel.focusEditingZoom, case .manual(let fx, let fy) = zoom.focus {
-            GeometryReader { geo in
-                let size = viewModel.previewRenderSize
-                let layout = FrameRenderer.layout(project: viewModel.project, renderSize: size)
-                let mapper = PreviewCanvasMapper(
-                    videoRect: AVMakeRect(aspectRatio: size, insideRect: CGRect(origin: .zero, size: geo.size)),
-                    renderSize: size, canvas: layout.canvas, screenRect: layout.screenRect)
-                if mapper.isValid {
-                    let focus = CGPoint(x: fx, y: fy)
-                    PreviewFocusOverlay(
-                        bounds: CGRect(origin: .zero, size: geo.size),
-                        screen: mapper.viewRect(canvas: layout.screenRect),
-                        viewport: mapper.zoomViewport(focus: focus, scale: zoom.scale),
-                        point: mapper.viewPoint(canvas: mapper.canvasPoint(normalized: focus)),
-                        scale: zoom.scale)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                let n = mapper.normalized(view: value.location)
-                                guard var current = viewModel.selectedZoom else { return }
-                                current.focus = .manual(x: Double(n.x), y: Double(n.y))
-                                viewModel.updateZoom(current)
-                            }
-                    )
-                    .editorCoreCursor(.crosshair)
-                }
+            PreviewMappedOverlay(viewModel: viewModel) { mapper, size in
+                // A point that has been cropped away acts like the nearest one that is left.
+                let focus = CGPoint(x: min(max(fx, mapper.shown.minX), mapper.shown.maxX),
+                                    y: min(max(fy, mapper.shown.minY), mapper.shown.maxY))
+                PreviewFocusOverlay(
+                    bounds: CGRect(origin: .zero, size: size),
+                    screen: mapper.viewRect(canvas: mapper.screenRect),
+                    viewport: mapper.zoomViewport(focus: focus, scale: zoom.scale),
+                    point: mapper.viewPoint(canvas: mapper.canvasPoint(normalized: focus)),
+                    scale: zoom.scale)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let n = mapper.normalizedInside(view: value.location)
+                            guard var current = viewModel.selectedZoom else { return }
+                            current.focus = .manual(x: Double(n.x), y: Double(n.y))
+                            viewModel.updateZoom(current)
+                        }
+                )
+                .editorCoreCursor(.crosshair)
             }
         }
     }
@@ -220,17 +168,6 @@ private struct PreviewFocusOverlay: View {
     }
 }
 
-private struct PreviewHoleShape: Shape {
-    let hole: CGRect
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.addRect(rect)
-        path.addRoundedRect(in: hole, cornerSize: CGSize(width: 4, height: 4))
-        return path
-    }
-}
-
 private struct PreviewCrosshair: View {
     var body: some View {
         ZStack {
@@ -256,7 +193,7 @@ private struct PreviewZoomHint: View {
     let viewModel: EditorViewModel
 
     var body: some View {
-        if let zoom = viewModel.selectedZoom, !viewModel.isPlaying, !viewModel.isLoading {
+        if let zoom = viewModel.selectedZoom, !viewModel.isPlaying, !viewModel.isLoading, !viewModel.isCropping {
             HStack(spacing: 8) {
                 // Only the button takes clicks: the rest of the pill lets focus clicks / drags through.
                 switch zoom.focus {

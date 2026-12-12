@@ -3,13 +3,14 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Right-hand settings panel. Sections/tabs: Arka Plan (background + padding/radius/shadow + aspect),
-/// Kamera (camera bubble), İmleç (cursor), Zoom (selected zoom or zoom defaults), Klip (selected clip speed),
-/// Ses (audio volumes). All edits go through viewModel.update(...).
+/// Right-hand settings panel. Sections/tabs: Arka Plan (styles + background + padding/radius/shadow + aspect + crop),
+/// Kamera (camera bubble), İmleç (cursor + pressed shortcuts), Zoom (selected zoom or zoom defaults), Maske (selected
+/// mask), Klip (selected clip speed + idle parts), Ses (audio volumes). All edits go through viewModel.update(...).
 ///
 /// Every control reads `viewModel.project` and writes through `viewModel.update("<Türkçe eylem adı>")`;
 /// a slider keeps the same action name for the whole drag so the editor can coalesce it into one undo step.
-/// Selecting a zoom / clip in the timeline switches to the matching tab.
+/// Selecting a zoom / mask / clip in the timeline switches to the matching tab.
+/// The styles and the mask tab have files of their own: InspectorStyles.swift, InspectorMasks.swift.
 /// OWNER: inspector-export agent.
 struct InspectorView: View {
     @Bindable var viewModel: EditorViewModel
@@ -39,6 +40,8 @@ struct InspectorView: View {
             switch newSelection {
             case .zoom?:
                 tab = .zoom
+            case .mask?:
+                tab = .mask
             case .clip?:
                 tab = .clip
             case nil:
@@ -46,10 +49,21 @@ struct InspectorView: View {
             }
         }
         .task {
-            // Development aid: start in another tab (`--inspector=camera`), with something selected to show there.
-            guard let name = CommandLine.arguments.first(where: { $0.hasPrefix("--inspector=") })?.dropFirst(12),
-                  let wanted = InsTab(rawValue: String(name)) else { return }
+            // Development aid: start in another tab (`--inspector=camera`), with something selected to show there,
+            // or while cropping (`--inspector=crop`).
+            guard let name = CommandLine.arguments.first(where: { $0.hasPrefix("--inspector=") })?.dropFirst(12)
+            else { return }
+            while viewModel.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            if name == "crop" {
+                viewModel.beginCropping()
+                viewModel.cropFrame = CGRect(x: 0.12, y: 0.1, width: 0.7, height: 0.75)
+            }
+            guard let wanted = InsTab(rawValue: String(name)) else { return }
             tab = wanted
+            if wanted == .mask {
+                if viewModel.project.masks.isEmpty { viewModel.addMask(atOutput: viewModel.outputDuration / 3) }
+                if let mask = viewModel.project.masks.first { viewModel.selectMask(id: mask.id) }
+            }
             if wanted == .zoom, let zoom = viewModel.project.zooms.first { viewModel.selection = .zoom(zoom.id) }
             if wanted == .clip, let clip = viewModel.project.clips.first { viewModel.selection = .clip(clip.id) }
         }
@@ -66,6 +80,8 @@ struct InspectorView: View {
             InsCursorTab(viewModel: viewModel)
         case .zoom:
             InsZoomTab(viewModel: viewModel)
+        case .mask:
+            InsMaskTab(viewModel: viewModel)
         case .clip:
             InsClipTab(viewModel: viewModel)
         case .audio:
@@ -77,7 +93,7 @@ struct InspectorView: View {
 // MARK: - Tabs
 
 private enum InsTab: String, CaseIterable, Identifiable {
-    case background, camera, cursor, zoom, clip, audio
+    case background, camera, cursor, zoom, mask, clip, audio
 
     var id: String { rawValue }
 
@@ -87,6 +103,7 @@ private enum InsTab: String, CaseIterable, Identifiable {
         case .camera: return String(localized: "Kamera")
         case .cursor: return String(localized: "İmleç")
         case .zoom: return String(localized: "Zoom")
+        case .mask: return String(localized: "Maske")
         case .clip: return String(localized: "Klip")
         case .audio: return String(localized: "Ses")
         }
@@ -98,6 +115,7 @@ private enum InsTab: String, CaseIterable, Identifiable {
         case .camera: return "web.camera"
         case .cursor: return "cursorarrow.rays"
         case .zoom: return "plus.magnifyingglass"
+        case .mask: return "eye.slash"
         case .clip: return "film"
         case .audio: return "speaker.wave.2"
         }
@@ -138,7 +156,7 @@ private struct InsTabButton: View {
                     .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
                     .fixedSize()        // a longer title takes its room from the other tabs
             }
-            .padding(.horizontal, 3)
+            .padding(.horizontal, 2)
             .foregroundStyle(isSelected ? Color.accentColor : (isHovering ? Color.primary : Color.secondary))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
@@ -170,6 +188,8 @@ private struct InsBackgroundTab: View {
     var body: some View {
         let background = viewModel.project.style.background
         VStack(alignment: .leading, spacing: 18) {
+            InsStylesSection(viewModel: viewModel)
+
             InsSection("Arka Plan", systemImage: "photo.on.rectangle.angled") {
                 InsSegmentedPicker("Arka plan türü",
                                    selection: insBinding(viewModel, \.style.background.kind, "Arka plan türü"),
@@ -212,6 +232,8 @@ private struct InsBackgroundTab: View {
                 InsSliderRow("Köşe yuvarlaklığı",
                              value: insBinding(viewModel, \.style.cornerRadius, "Köşe yuvarlaklığı"),
                              range: 0...60, step: 1, format: InsFormat.pixels)
+                Divider()
+                InsCropControls(viewModel: viewModel)
             }
 
             InsSection("Gölge", systemImage: "square.filled.on.square") {
@@ -222,6 +244,40 @@ private struct InsBackgroundTab: View {
                              value: insBinding(viewModel, \.style.shadowRadius, "Gölge yumuşaklığı"),
                              range: 0...100, step: 1, format: InsFormat.integer)
             }
+        }
+    }
+}
+
+/// How much of the recording is shown; the frame itself is drawn in the preview.
+private struct InsCropControls: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let project = viewModel.project
+        let isCropped = project.crop != nil
+        let size = project.shownPixelSize
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                InsCaption("Görünen bölüm")
+                Spacer(minLength: 8)
+                Text(isCropped ? "\(Int(size.width)) × \(Int(size.height))" as String : String(localized: "Tamamı"))
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 6) {
+                Button { viewModel.beginCropping() } label: {
+                    Label(isCropped ? "Kırpmayı Düzenle" : "Görüntüyü Kırp", systemImage: "crop")
+                }
+                .disabled(viewModel.isCropping)
+                if isCropped && !viewModel.isCropping {
+                    Button { viewModel.removeCrop() } label: {
+                        Label("Kaldır", systemImage: "xmark")
+                    }
+                    .fixedSize()
+                }
+            }
+            .buttonStyle(InsActionButtonStyle())
         }
     }
 }
@@ -484,7 +540,7 @@ private struct InsImageThumbnail: View {
     }
 }
 
-private enum InsThumbnailLoader {
+enum InsThumbnailLoader {
     /// Decodes a downscaled thumbnail off the main thread.
     static func load(path: String, maxPixelSize: Int) async -> NSImage? {
         let box = await Task.detached(priority: .userInitiated) { () -> InsImageBox in
@@ -513,8 +569,7 @@ private struct InsAspectGrid: View {
 
     var body: some View {
         let current = viewModel.project.style.aspect
-        let screen = viewModel.project.screen
-        let screenRatio = Double(max(screen.pixelWidth, 1)) / Double(max(screen.pixelHeight, 1))
+        let screenRatio = viewModel.project.shownAspect ?? 16.0 / 9.0
         LazyVGrid(columns: columns, spacing: 6) {
             ForEach(AspectRatio.allCases) { aspect in
                 Button {
@@ -711,10 +766,7 @@ private struct InsCursorTab: View {
                             supportsOpacity: true)
                     .disabled(!style.showClicks)
                 if !style.visible {
-                    Text("İmleç gizliyken tıklama efektleri de görünmez.")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    InsFootnote("İmleç gizliyken tıklama efektleri de görünmez.")
                 }
             }
             .disabled(!style.visible)
@@ -728,6 +780,20 @@ private struct InsCursorTab: View {
                     .disabled(!style.hideWhenIdle)
             }
             .disabled(!style.visible)
+
+            InsSection("Klavye Kısayolları", systemImage: "keyboard") {
+                if viewModel.events.keys.isEmpty {
+                    InsFootnote("Bu kayıtta kısayol yok. Kaydetmek için kayıt penceresinde “Klavye kısayollarını kaydet” seçeneğini aç; yazdığın metinler hiçbir zaman kaydedilmez.")
+                } else {
+                    InsToggleRow("Basılan kısayolları göster",
+                                 subtitle: "⌘C gibi kısayollar, basıldıkları anda videonun altında belirir",
+                                 isOn: insBinding(viewModel, \.keyStyle.visible, "Klavye kısayollarını göster"))
+                    InsSliderRow("Boyut",
+                                 value: insBinding(viewModel, \.keyStyle.size, "Kısayol boyutu"),
+                                 range: 0.5...2, step: 0.05, format: InsFormat.multiplier)
+                        .disabled(!viewModel.project.keyStyle.visible)
+                }
+            }
         }
     }
 }
@@ -756,10 +822,7 @@ private struct InsZoomTab: View {
                 InsSliderRow("Varsayılan ölçek",
                              value: insBinding(viewModel, \.zoomSettings.defaultScale, "Varsayılan zoom ölçeği"),
                              range: 1.1...5, step: 0.05, format: InsFormat.multiplier)
-                Text("Varsayılan ölçek, yeni eklenen ve otomatik oluşturulan zoom'lara uygulanır.")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                InsFootnote("Varsayılan ölçek, yeni eklenen ve otomatik oluşturulan zoom'lara uygulanır.")
             }
 
             InsSection("Zoom'lar", systemImage: "square.stack.3d.up") {
@@ -791,12 +854,9 @@ private struct InsZoomTab: View {
                 .buttonStyle(InsActionButtonStyle())
                 .disabled(zooms.isEmpty)
 
-                Text(viewModel.events.clicks.isEmpty
+                InsFootnote(viewModel.events.clicks.isEmpty
                      ? "Bu kayıtta tıklama olmadığı için otomatik zoom oluşturulamayabilir."
                      : "Otomatik zoom'lar tıklamalara göre oluşturulur; manuel zoom'lar korunur.")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .confirmationDialog("Tüm zoom'lar kaldırılsın mı?", isPresented: $confirmRemoveAll, titleVisibility: .visible) {
@@ -821,15 +881,18 @@ private struct InsSelectedZoomSection: View {
 
     var body: some View {
         let id = zoom.id
+        // The pad shows what is left by the crop; the project keeps fractions of the whole recording.
+        let shown = viewModel.project.shownArea
         let manualPoint: CGPoint? = {
-            if case .manual(let x, let y) = zoom.focus { return CGPoint(x: x, y: y) }
+            if case .manual(let x, let y) = zoom.focus {
+                return CGPoint(x: (x - shown.minX) / shown.width, y: (y - shown.minY) / shown.height)
+            }
             return nil
         }()
         let timeMap = viewModel.timeMap
         let outStart = timeMap.nearestOutputTime(atSource: zoom.start)
         let outEnd = max(outStart, timeMap.nearestOutputTime(atSource: zoom.end))
-        let screen = viewModel.project.screen
-        let screenAspect = CGFloat(max(screen.pixelWidth, 1)) / CGFloat(max(screen.pixelHeight, 1))
+        let screenAspect = CGFloat(viewModel.project.shownAspect ?? 16.0 / 9.0)
 
         InsSection("Seçili Zoom", systemImage: "plus.magnifyingglass") {
             HStack(spacing: 6) {
@@ -854,7 +917,8 @@ private struct InsSelectedZoomSection: View {
                 InsNote(systemImage: "cursorarrow.click", text: "Önizlemeye tıklayarak odak noktasını seçin")
                 InsFocusPad(aspect: screenAspect, point: point, scale: zoom.scale) { newPoint in
                     insSetZoomFocus(viewModel, zoomID: id,
-                                    .manual(x: Double(newPoint.x), y: Double(newPoint.y)), actionName: "Zoom odağı")
+                                    .manual(x: Double(shown.minX + newPoint.x * shown.width),
+                                            y: Double(shown.minY + newPoint.y * shown.height)), actionName: "Zoom odağı")
                 }
                 InsSliderRow("Yatay konum (X)", value: focusComponentBinding(id: id, horizontal: true),
                              range: 0...1, step: 0.005, format: InsFormat.percent)
@@ -894,25 +958,29 @@ private struct InsSelectedZoomSection: View {
                 case .manual:
                     guard let zoom = viewModel.project.zooms.first(where: { $0.id == id }) else { return }
                     if case .manual = zoom.focus { return }
-                    insSetZoomFocus(viewModel, zoomID: id, .manual(x: 0.5, y: 0.5), actionName: "Zoom odak modu")
+                    insSetZoomFocus(viewModel, zoomID: id, viewModel.newManualFocus, actionName: "Zoom odak modu")
                 }
             }
         )
     }
 
+    /// 0 ... 1 of what is shown.
     private func focusComponentBinding(id: UUID, horizontal: Bool) -> Binding<Double> {
         let viewModel = self.viewModel
         return Binding(
             get: {
                 guard let zoom = viewModel.project.zooms.first(where: { $0.id == id }),
                       case .manual(let x, let y) = zoom.focus else { return 0.5 }
-                return horizontal ? x : y
+                let shown = viewModel.project.shownArea
+                return horizontal ? (x - shown.minX) / shown.width : (y - shown.minY) / shown.height
             },
             set: { value in
                 guard let zoom = viewModel.project.zooms.first(where: { $0.id == id }),
                       case .manual(let x, let y) = zoom.focus else { return }
+                let shown = viewModel.project.shownArea
                 let v = min(max(value, 0), 1)
-                let focus: ZoomFocus = horizontal ? .manual(x: v, y: y) : .manual(x: x, y: v)
+                let focus: ZoomFocus = horizontal ? .manual(x: shown.minX + v * shown.width, y: y)
+                                                  : .manual(x: x, y: shown.minY + v * shown.height)
                 insSetZoomFocus(viewModel, zoomID: id, focus, actionName: "Zoom odağı")
             }
         )
@@ -1005,6 +1073,8 @@ private struct InsClipTab: View {
                 InsNote(systemImage: "film", text: "Zaman çizelgesinde bir klip seçin")
             }
 
+            InsIdleSection(viewModel: viewModel)
+
             InsSection("Genel", systemImage: "clock") {
                 VStack(spacing: 6) {
                     InsInfoRow("Toplam süre", InsFormat.timecode(viewModel.outputDuration))
@@ -1012,13 +1082,47 @@ private struct InsClipTab: View {
                     InsInfoRow("Kaynak kayıt", InsFormat.timecode(project.duration))
                 }
                 if viewModel.selectedClip == nil {
-                    Text("Klipleri bölmek için oynatma kafasını konumlandırıp S tuşuna basabilir veya bir klip seçip bu sekmeden bölebilirsin.")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    InsFootnote("Klipleri bölmek için oynatma kafasını konumlandırıp S tuşuna basabilir veya bir klip seçip bu sekmeden bölebilirsin.")
                 }
             }
         }
+    }
+}
+
+/// Parts of the recording in which nothing happens. They are looked for as soon as this can be seen.
+private struct InsIdleSection: View {
+    let viewModel: EditorViewModel
+
+    private static let speed = 4.0
+
+    var body: some View {
+        let parts = viewModel.idleInVideo()
+        InsSection("Hareketsiz Bölümler", systemImage: "hare") {
+            InsFootnote("Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")
+            InsInfoRow("Bulunan", summary(of: parts))
+            HStack(spacing: 6) {
+                Button { viewModel.speedUpIdle(Self.speed) } label: {
+                    Label("\(InsFormat.speed(Self.speed)) Hızlandır", systemImage: "hare")
+                }
+                .disabled(viewModel.idleInVideo(slowerThan: Self.speed).isEmpty)
+                .help("Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır")
+                Button { viewModel.cutIdle() } label: {
+                    Label("Kes", systemImage: "scissors")
+                }
+                .disabled(parts.isEmpty)
+                .help("Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez")
+            }
+            .buttonStyle(InsActionButtonStyle())
+        }
+        .onAppear { viewModel.idle.look(in: viewModel.project) }
+        .onChange(of: viewModel.project.audio) { viewModel.idle.look(in: viewModel.project) }
+    }
+
+    private func summary(of parts: [IdlePart]) -> String {
+        if viewModel.idle.parts == nil { return String(localized: "Aranıyor…") }
+        if parts.isEmpty { return String(localized: "Yok") }
+        let seconds = parts.reduce(0) { $0 + $1.length }
+        return String(localized: "\(parts.count) bölüm") + " · " + InsFormat.seconds(seconds)
     }
 }
 
@@ -1157,10 +1261,7 @@ private struct InsAudioTab: View {
             }
 
             if hasSystemAudio || hasMic {
-                Text("\(InsFormat.percent(1))'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir.")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                InsFootnote("\(InsFormat.percent(1))'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir.")
                     .padding(.horizontal, 4)
             }
         }
@@ -1169,7 +1270,7 @@ private struct InsAudioTab: View {
 
 // MARK: - Reusable rows
 
-private struct InsSection<Content: View>: View {
+struct InsSection<Content: View>: View {
     let title: LocalizedStringResource
     let systemImage: String?
     let content: Content
@@ -1210,7 +1311,7 @@ private struct InsSection<Content: View>: View {
     }
 }
 
-private struct InsCaption: View {
+struct InsCaption: View {
     let text: LocalizedStringResource
 
     init(_ text: LocalizedStringResource) {
@@ -1224,7 +1325,23 @@ private struct InsCaption: View {
     }
 }
 
-private struct InsNote: View {
+/// A few words that explain what is above.
+struct InsFootnote: View {
+    let text: LocalizedStringResource
+
+    init(_ text: LocalizedStringResource) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10.5))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct InsNote: View {
     let systemImage: String
     let text: LocalizedStringResource
     var tint: Color = .secondary
@@ -1262,7 +1379,7 @@ private struct InsBadge: View {
     }
 }
 
-private struct InsInfoRow: View {
+struct InsInfoRow: View {
     let title: LocalizedStringResource
     let value: String
 
@@ -1302,10 +1419,7 @@ private struct InsToggleRow: View {
                 Text(title)
                     .font(.system(size: 12))
                 if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    InsFootnote(subtitle)
                 }
             }
             Spacer(minLength: 8)
@@ -1345,7 +1459,7 @@ private struct InsColorRow: View {
 /// Labeled slider with a live value readout.
 /// `commitOnRelease`: while dragging only the readout changes; the value is written once on release
 /// (for edits that rebuild the whole composition, e.g. clip speed or audio levels).
-private struct InsSliderRow: View {
+struct InsSliderRow: View {
     let title: LocalizedStringResource
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -1436,7 +1550,7 @@ private struct InsSliderRow: View {
     }
 }
 
-private struct InsTileButtonStyle: ButtonStyle {
+struct InsTileButtonStyle: ButtonStyle {
     let isSelected: Bool
     var verticalPadding: CGFloat = 7
 
@@ -1475,7 +1589,7 @@ private struct InsTileBody: View {
     }
 }
 
-private struct InsActionButtonStyle: ButtonStyle {
+struct InsActionButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         InsActionBody(configuration: configuration)
     }
@@ -1517,7 +1631,7 @@ private struct InsActionBody: View {
 /// Native segmented control that spans the full width of the inspector column.
 /// SwiftUI's segmented `Picker` on macOS never grows past its intrinsic width, which leaves
 /// short option sets dangling next to full-width sliders.
-private struct InsSegmentedPicker<Value: Hashable>: NSViewRepresentable {
+struct InsSegmentedPicker<Value: Hashable>: NSViewRepresentable {
     private let title: LocalizedStringResource
     private let values: [Value]
     private let labels: [String]
@@ -1575,7 +1689,7 @@ private struct InsSegmentedPicker<Value: Hashable>: NSViewRepresentable {
 }
 
 /// Target-action receiver for `InsSegmentedPicker`; AppKit calls it on the main thread.
-private final class InsSegmentTarget: NSObject {
+final class InsSegmentTarget: NSObject {
     var onChange: ((Int) -> Void)?
 
     @objc func segmentChanged(_ sender: NSSegmentedControl) {
@@ -1668,7 +1782,7 @@ private func insLinearGradient(for preset: GradientPreset) -> LinearGradient {
 
 // MARK: - Formatting
 
-private enum InsFormat {
+enum InsFormat {
     static func number(_ value: Double, digits: Int) -> String {
         guard value.isFinite else { return "–" }
         return value.formatted(.number.precision(.fractionLength(digits)).locale(AppLanguage.locale))

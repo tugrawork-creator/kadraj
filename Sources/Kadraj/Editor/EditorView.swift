@@ -2,7 +2,8 @@ import SwiftUI
 import AppKit
 
 /// Editor window root: toolbar (name, undo/redo, aspect ratio, Export), preview, inspector (right), timeline (bottom).
-/// Keyboard: Space play/pause, S split, Delete removes selection, ←/→ step frame, Z add zoom, ⌘Z/⇧⌘Z undo/redo.
+/// Keyboard: Space play/pause, S split, Delete removes selection, ←/→ step frame, Z add zoom, M add mask, Return/Esc
+/// apply/cancel the crop, ⌘Z/⇧⌘Z undo/redo.
 /// OWNER: editor-core agent.
 struct EditorView: View {
     let projectID: UUID
@@ -133,7 +134,7 @@ private struct EditorWorkspace: View {
                     PreviewView(viewModel: viewModel)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     TimelineView(viewModel: viewModel)
-                        .frame(height: 236)
+                        .frame(height: TimelineView.height(hasMasks: !viewModel.project.masks.isEmpty))
                         .glassPanel()
                 }
                 .frame(minWidth: 620, maxWidth: .infinity)
@@ -187,6 +188,7 @@ private struct EditorWorkspace: View {
 
         ToolbarItem(placement: .automatic) {
             Button {
+                viewModel.cancelCropping()
                 viewModel.pause()
                 viewModel.saveNow()
                 showExport = true
@@ -258,24 +260,31 @@ private struct EditorWorkspace: View {
             viewModel.seek(toOutput: viewModel.outputDuration)
             return true
         case EditorKeyCode.delete, EditorKeyCode.forwardDelete:
-            guard flags.isEmpty, viewModel.selection != nil else { return false }
+            guard flags.isEmpty, viewModel.selection != nil, !viewModel.isCropping else { return false }
             viewModel.deleteSelection()
             return true
         case EditorKeyCode.escape where flags.isEmpty:
-            guard viewModel.selection != nil else { return false }
-            viewModel.selection = nil
+            guard viewModel.isCropping || viewModel.selection != nil else { return false }
+            if viewModel.isCropping { viewModel.cancelCropping() } else { viewModel.selection = nil }
+            return true
+        case EditorKeyCode.returnKey where flags.isEmpty, EditorKeyCode.enter where flags.isEmpty:
+            guard viewModel.isCropping else { return false }
+            viewModel.applyCrop()
             return true
         default:
             break
         }
 
-        guard flags.isEmpty else { return false }
+        guard flags.isEmpty, !viewModel.isCropping else { return false }
         switch key {
         case "s":
             viewModel.splitAtPlayhead()
             return true
         case "z":
             viewModel.addZoom(atOutput: viewModel.currentTime)
+            return true
+        case "m":
+            viewModel.addMask(atOutput: viewModel.currentTime)
             return true
         default:
             return false
@@ -289,6 +298,8 @@ private enum EditorKeyCode {
     static let delete: UInt16 = 51
     static let forwardDelete: UInt16 = 117
     static let escape: UInt16 = 53
+    static let returnKey: UInt16 = 36
+    static let enter: UInt16 = 76
     static let leftArrow: UInt16 = 123
     static let rightArrow: UInt16 = 124
     static let home: UInt16 = 115
