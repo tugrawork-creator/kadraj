@@ -1,0 +1,33 @@
+# Makes the zips of a release on a macOS 26 machine, for the version in Resources/Info.plist: scripts/release.sh builds,
+# checks and packs. The zips are in the run's artifacts; tagging and publishing are done by hand.
+#   gh workflow run release.yml && gh run watch
+#   gh run download <run> --name Kadraj-release
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zip:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build, check and pack
+        run: |
+          swift --version
+          scripts/release.sh "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+
+      - name: Upload the zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kadraj-release
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 30

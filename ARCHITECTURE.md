@@ -17,7 +17,9 @@ UI languages: **English and Turkish**, following macOS (see "Languages"). Everyt
 - Signing is ad-hoc unless `KADRAJ_SIGN_IDENTITY` names a Developer ID. Ad-hoc means every rebuild is a "new app" to
   macOS privacy (TCC): Screen Recording permission has to be granted again after each `build.sh`. Finish building
   before asking for the permission.
-- `scripts/release.sh <version>` builds, checks and zips a release into `dist/`.
+- `scripts/release.sh <version>` builds, checks and zips a release into `dist/`. Without a Mac at hand, the GitHub
+  workflow "Release" runs it. Every release that GitHub calls the latest needs `Kadraj-macos-arm64.zip`: the website
+  links to that name, and the app tells its users about the version in that release's tag.
 
 ## Languages
 - The texts in the source code are Turkish, and they are the keys of `Resources/en.lproj/Localizable.strings` (plural

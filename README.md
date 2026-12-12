@@ -48,7 +48,7 @@ xattr -dr com.apple.quarantine /Applications/Kadraj.app
 
 ### Updating
 
-Quit Kadraj (menu bar icon › **Kadraj'dan Çık**), then move the new one over the old one; your
+Quit Kadraj (menu bar icon › **Quit Kadraj**), then move the new one over the old one; your
 recordings stay where they are. macOS blocks the first launch of every new version: repeat the two
 steps above. The app tells you when a new version is out. If screen recording is switched on but
 does not work, remove Kadraj from System Settings › Privacy & Security › Screen & System Audio
@@ -58,7 +58,7 @@ Recording with the minus (−) button and add it again.
 
 Recordings stay on your Mac, in `~/Movies/Kadraj`; Kadraj collects nothing. Its only network request
 asks GitHub, at most once a day, whether there is a new version. You can switch that off in the Kadraj
-menu (**Güncellemeleri Otomatik Denetle**).
+menu (**Check for Updates Automatically**).
 
 ## Requirements
 
