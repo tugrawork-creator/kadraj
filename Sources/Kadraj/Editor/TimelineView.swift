@@ -365,12 +365,12 @@ private struct TimelineTrackHeaders: View {
         .frame(width: TL.headerWidth)
     }
 
-    private func header(_ symbol: String, help: String) -> some View {
+    private func header(_ symbol: String, help: LocalizedStringResource) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .help(help)
+            .help(Text(help))
     }
 }
 
@@ -629,7 +629,7 @@ private struct TimelineClipBlock: View {
         .onTapGesture { viewModel.selection = .clip(clip.id) }
         .onHover { isHovering = $0 }
         .contextMenu { contextMenu }
-        .help("Klip · \(EditorCoreTimeFormat.duration(clip.outputDuration))"
+        .help(String(localized: "Klip · \(EditorCoreTimeFormat.duration(clip.outputDuration))")
               + (abs(clip.speed - 1) > 0.001 ? " · \(EditorCoreTimeFormat.speed(clip.speed))" : ""))
     }
 

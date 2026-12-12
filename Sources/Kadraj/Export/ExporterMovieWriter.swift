@@ -153,8 +153,8 @@ final class ExporterMovieWriter: @unchecked Sendable {
 
         if cancelFlag.isCancelled { return .cancelled }
         guard writer.status == .completed else {
-            let reason = (reader.error ?? writer.error)?.localizedDescription ?? "Bilinmeyen bir hata oluştu."
-            return .failed("Video kodlanırken bir hata oluştu: \(reason)")
+            let reason = (reader.error ?? writer.error)?.localizedDescription ?? String(localized: "Bilinmeyen bir hata oluştu.")
+            return .failed(String(localized: "Video kodlanırken bir hata oluştu: \(reason)"))
         }
         return .finished
     }

@@ -192,10 +192,13 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--open-recorder") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.open("recorder") }
         }
+        if CommandLine.arguments.contains("--open-editor"), let project = ProjectStore.shared.projects.first {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.openEditor(for: project.id) }
+        }
         if CommandLine.arguments.contains("--open-export") {
             // The export sheet opens in the restored editor window; move the library out of its way.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                for window in NSApp.windows where ["Kadraj", "Yeni Kayıt"].contains(window.title) {
+                for window in NSApp.windows where ["Kadraj", String(localized: "Yeni Kayıt")].contains(window.title) {
                     window.orderOut(nil)
                 }
             }
@@ -335,13 +338,12 @@ enum RecUIAppWiring {
             guard RecordingCoordinator.shared.phase == .recording else { return }
             let wasInFront = NSApp.isActive
             let alert = NSAlert()
-            alert.messageText = "Kayıt silinsin mi?"
-            alert.informativeText = "Kayıt durdurulur ve Çöp Sepeti'ne taşınır; oradan geri alabilirsin. "
-                + "Sen yanıtlayana kadar kayıt sürer."
-            let discard = alert.addButton(withTitle: "Çöp Sepeti'ne Taşı")
+            alert.messageText = String(localized: "Kayıt silinsin mi?")
+            alert.informativeText = String(localized: "Kayıt durdurulur ve Çöp Sepeti'ne taşınır; oradan geri alabilirsin. Sen yanıtlayana kadar kayıt sürer.")
+            let discard = alert.addButton(withTitle: String(localized: "Çöp Sepeti'ne Taşı"))
             discard.hasDestructiveAction = true
             discard.keyEquivalent = ""                  // not with the Return key
-            alert.addButton(withTitle: "Vazgeç").keyEquivalent = "\u{1b}"
+            alert.addButton(withTitle: String(localized: "Vazgeç")).keyEquivalent = "\u{1b}"
             NSApp.activate(ignoringOtherApps: true)
             let response = alert.runModal()
 
@@ -350,8 +352,8 @@ enum RecUIAppWiring {
                   RecUIPhaseObserver.shared.session == session else {
                 if response == .alertFirstButtonReturn {
                     let note = NSAlert()
-                    note.messageText = "Bu kayıt zaten bitti"
-                    note.informativeText = "Kütüphanede duruyorsa oradan silebilirsin."
+                    note.messageText = String(localized: "Bu kayıt zaten bitti")
+                    note.informativeText = String(localized: "Kütüphanede duruyorsa oradan silebilirsin.")
                     note.runModal()
                 }
                 return
@@ -403,7 +405,7 @@ final class RecUIWindowStash {
 
     private static func isRecorder(_ window: NSWindow) -> Bool {
         (window.identifier?.rawValue ?? "").localizedCaseInsensitiveContains("recorder")
-            || window.title == "Yeni Kayıt"
+            || window.title == String(localized: "Yeni Kayıt")
     }
 
     func hideAll() {
@@ -556,12 +558,12 @@ final class RecUIPhaseObserver {
     private func showFailure(_ message: String, hasBegun: Bool) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = hasBegun ? "Kayıt kaydedilemedi" : "Kayıt başlatılamadı"
+        alert.messageText = hasBegun ? String(localized: "Kayıt kaydedilemedi") : String(localized: "Kayıt başlatılamadı")
         alert.informativeText = message
-        alert.addButton(withTitle: "Tamam")
+        alert.addButton(withTitle: String(localized: "Tamam"))
         let needsPermission = !CGPreflightScreenCaptureAccess()
         if needsPermission {
-            alert.addButton(withTitle: "Sistem Ayarlarını Aç")
+            alert.addButton(withTitle: String(localized: "Sistem Ayarlarını Aç"))
         }
         NSApp.activate(ignoringOtherApps: true)
         let response = alert.runModal()

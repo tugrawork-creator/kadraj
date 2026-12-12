@@ -75,12 +75,12 @@ private enum InsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .background: return "Arka Plan"
-        case .camera: return "Kamera"
-        case .cursor: return "İmleç"
-        case .zoom: return "Zoom"
-        case .clip: return "Klip"
-        case .audio: return "Ses"
+        case .background: return String(localized: "Arka Plan")
+        case .camera: return String(localized: "Kamera")
+        case .cursor: return String(localized: "İmleç")
+        case .zoom: return String(localized: "Zoom")
+        case .clip: return String(localized: "Klip")
+        case .audio: return String(localized: "Ses")
         }
     }
 
@@ -409,9 +409,9 @@ private struct InsImageBackgroundEditor: View {
 
     private func chooseImage() {
         let panel = NSOpenPanel()
-        panel.title = "Arka Plan Görseli Seç"
-        panel.prompt = "Seç"
-        panel.message = "Arka plan olarak kullanılacak görseli seçin (PNG, JPEG veya HEIC)."
+        panel.title = String(localized: "Arka Plan Görseli Seç")
+        panel.prompt = String(localized: "Seç")
+        panel.message = String(localized: "Arka plan olarak kullanılacak görseli seçin (PNG, JPEG veya HEIC).")
         panel.allowedContentTypes = [.png, .jpeg, .heic]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -523,7 +523,7 @@ private struct InsAspectGrid: View {
                     }
                 }
                 .buttonStyle(InsTileButtonStyle(isSelected: aspect == current))
-                .help(aspect == .auto ? "Kaydın kendi en boy oranı" : aspect.title)
+                .help(aspect == .auto ? String(localized: "Kaydın kendi en boy oranı") : aspect.title)
             }
         }
     }
@@ -690,7 +690,7 @@ private struct InsCursorTab: View {
                                  range: 0.5...4, step: 0.05, format: InsFormat.multiplier)
                     InsSliderRow("Hareket yumuşatma",
                                  value: insBinding(viewModel, \.cursorStyle.smoothing, "İmleç yumuşatma"),
-                                 range: 0...1, step: 0.01, minLabel: "Doğal", maxLabel: "Yumuşak",
+                                 range: 0...1, step: 0.01, minLabel: String(localized: "Doğal"), maxLabel: String(localized: "Yumuşak"),
                                  format: InsFormat.percent)
                 }
                 .disabled(!style.visible)
@@ -757,7 +757,7 @@ private struct InsZoomTab: View {
 
             InsSection("Zoom'lar", systemImage: "square.stack.3d.up") {
                 VStack(spacing: 6) {
-                    InsInfoRow("Toplam", "\(zooms.count) zoom")
+                    InsInfoRow("Toplam", String(localized: "\(zooms.count) zoom"))
                     InsInfoRow("Otomatik", "\(autoCount)")
                     InsInfoRow("Manuel", "\(zooms.count - autoCount)")
                 }
@@ -839,8 +839,8 @@ private struct InsSelectedZoomSection: View {
                 InsCaption("Odak")
                 InsSegmentedPicker("Zoom odağı",
                                    selection: focusModeBinding(id: id),
-                                   options: [(value: InsFocusMode.followCursor, label: "İmleci takip et"),
-                                             (value: InsFocusMode.manual, label: "Sabit nokta")])
+                                   options: [(value: InsFocusMode.followCursor, label: String(localized: "İmleci takip et")),
+                                             (value: InsFocusMode.manual, label: String(localized: "Sabit nokta"))])
             }
 
             if let point = manualPoint {
@@ -1055,7 +1055,7 @@ private struct InsSelectedClipSection: View {
 
             InsSliderRow("Özel hız", value: speedBinding(clipID: clip.id),
                          range: 0.25...4, step: 0.05, commitOnRelease: true,
-                         minLabel: "0,25×", maxLabel: "4×", format: InsFormat.speed)
+                         minLabel: InsFormat.speed(0.25), maxLabel: InsFormat.speed(4), format: InsFormat.speed)
 
             Divider()
 
@@ -1127,7 +1127,7 @@ private struct InsAudioTab: View {
                     InsSliderRow("Ses düzeyi",
                                  value: insBinding(viewModel, \.audio.systemVolume, "Sistem sesi düzeyi"),
                                  range: 0...2, step: 0.01, commitOnRelease: true,
-                                 minLabel: "%0", maxLabel: "%200", format: InsFormat.percent)
+                                 minLabel: InsFormat.percent(0), maxLabel: InsFormat.percent(2), format: InsFormat.percent)
                         .disabled(audio.systemMuted)
                     InsToggleRow("Sessize al", isOn: insBinding(viewModel, \.audio.systemMuted, "Sistem sesini kapat"))
                 }
@@ -1142,7 +1142,7 @@ private struct InsAudioTab: View {
                     InsSliderRow("Ses düzeyi",
                                  value: insBinding(viewModel, \.audio.micVolume, "Mikrofon düzeyi"),
                                  range: 0...2, step: 0.01, commitOnRelease: true,
-                                 minLabel: "%0", maxLabel: "%200", format: InsFormat.percent)
+                                 minLabel: InsFormat.percent(0), maxLabel: InsFormat.percent(2), format: InsFormat.percent)
                         .disabled(audio.micMuted)
                     InsToggleRow("Sessize al", isOn: insBinding(viewModel, \.audio.micMuted, "Mikrofonu kapat"))
                 }
@@ -1150,7 +1150,7 @@ private struct InsAudioTab: View {
             }
 
             if hasSystemAudio || hasMic {
-                Text(verbatim: "%100'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir.")
+                Text("\(InsFormat.percent(1))'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir.")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1163,11 +1163,11 @@ private struct InsAudioTab: View {
 // MARK: - Reusable rows
 
 private struct InsSection<Content: View>: View {
-    let title: String
+    let title: LocalizedStringResource
     let systemImage: String?
     let content: Content
 
-    init(_ title: String, systemImage: String? = nil, @ViewBuilder content: () -> Content) {
+    init(_ title: LocalizedStringResource, systemImage: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
         self.systemImage = systemImage
         self.content = content()
@@ -1204,9 +1204,9 @@ private struct InsSection<Content: View>: View {
 }
 
 private struct InsCaption: View {
-    let text: String
+    let text: LocalizedStringResource
 
-    init(_ text: String) {
+    init(_ text: LocalizedStringResource) {
         self.text = text
     }
 
@@ -1219,7 +1219,7 @@ private struct InsCaption: View {
 
 private struct InsNote: View {
     let systemImage: String
-    let text: String
+    let text: LocalizedStringResource
     var tint: Color = .secondary
 
     var body: some View {
@@ -1242,11 +1242,11 @@ private struct InsNote: View {
 }
 
 private struct InsBadge: View {
-    let text: String
+    let text: LocalizedStringResource
     let systemImage: String
 
     var body: some View {
-        Label(text, systemImage: systemImage)
+        Label(String(localized: text), systemImage: systemImage)
             .font(.system(size: 10.5, weight: .semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
@@ -1256,10 +1256,10 @@ private struct InsBadge: View {
 }
 
 private struct InsInfoRow: View {
-    let title: String
+    let title: LocalizedStringResource
     let value: String
 
-    init(_ title: String, _ value: String) {
+    init(_ title: LocalizedStringResource, _ value: String) {
         self.title = title
         self.value = value
     }
@@ -1278,12 +1278,12 @@ private struct InsInfoRow: View {
 }
 
 private struct InsToggleRow: View {
-    let title: String
-    let subtitle: String?
+    let title: LocalizedStringResource
+    let subtitle: LocalizedStringResource?
     @Binding var isOn: Bool
     @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: String, subtitle: String? = nil, isOn: Binding<Bool>) {
+    init(_ title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil, isOn: Binding<Bool>) {
         self.title = title
         self.subtitle = subtitle
         _isOn = isOn
@@ -1302,7 +1302,7 @@ private struct InsToggleRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Toggle(title, isOn: $isOn)
+            Toggle(String(localized: title), isOn: $isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
@@ -1312,12 +1312,12 @@ private struct InsToggleRow: View {
 }
 
 private struct InsColorRow: View {
-    let title: String
+    let title: LocalizedStringResource
     @Binding var color: Color
     let supportsOpacity: Bool
     @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: String, color: Binding<Color>, supportsOpacity: Bool = false) {
+    init(_ title: LocalizedStringResource, color: Binding<Color>, supportsOpacity: Bool = false) {
         self.title = title
         _color = color
         self.supportsOpacity = supportsOpacity
@@ -1328,7 +1328,7 @@ private struct InsColorRow: View {
             Text(title)
                 .font(.system(size: 12))
             Spacer(minLength: 8)
-            ColorPicker(title, selection: $color, supportsOpacity: supportsOpacity)
+            ColorPicker(String(localized: title), selection: $color, supportsOpacity: supportsOpacity)
                 .labelsHidden()
         }
         .opacity(isEnabled ? 1 : 0.5)
@@ -1339,7 +1339,7 @@ private struct InsColorRow: View {
 /// `commitOnRelease`: while dragging only the readout changes; the value is written once on release
 /// (for edits that rebuild the whole composition, e.g. clip speed or audio levels).
 private struct InsSliderRow: View {
-    let title: String
+    let title: LocalizedStringResource
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double
@@ -1352,7 +1352,7 @@ private struct InsSliderRow: View {
     @State private var isEditing = false
     @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 0,
+    init(_ title: LocalizedStringResource, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 0,
          commitOnRelease: Bool = false, minLabel: String? = nil, maxLabel: String? = nil,
          format: @escaping (Double) -> String) {
         self.title = title
@@ -1511,12 +1511,12 @@ private struct InsActionBody: View {
 /// SwiftUI's segmented `Picker` on macOS never grows past its intrinsic width, which leaves
 /// short option sets dangling next to full-width sliders.
 private struct InsSegmentedPicker<Value: Hashable>: NSViewRepresentable {
-    private let title: String
+    private let title: LocalizedStringResource
     private let values: [Value]
     private let labels: [String]
     @Binding private var selection: Value
 
-    init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)]) {
+    init(_ title: LocalizedStringResource, selection: Binding<Value>, options: [(value: Value, label: String)]) {
         self.title = title
         self.values = options.map(\.value)
         self.labels = options.map(\.label)
@@ -1550,7 +1550,7 @@ private struct InsSegmentedPicker<Value: Hashable>: NSViewRepresentable {
             control.selectedSegment = selectedIndex
         }
         control.isEnabled = context.environment.isEnabled
-        control.setAccessibilityLabel(title)
+        control.setAccessibilityLabel(String(localized: title))
 
         let values = self.values
         let binding = $selection
@@ -1582,7 +1582,7 @@ private final class InsSegmentTarget: NSObject {
 @MainActor
 private func insBinding<Value: Equatable>(_ viewModel: EditorViewModel,
                                           _ keyPath: WritableKeyPath<Project, Value>,
-                                          _ actionName: String) -> Binding<Value> {
+                                          _ actionName: LocalizedStringResource) -> Binding<Value> {
     Binding(
         get: { viewModel.project[keyPath: keyPath] },
         set: { newValue in
@@ -1596,7 +1596,7 @@ private func insBinding<Value: Equatable>(_ viewModel: EditorViewModel,
 @MainActor
 private func insColorBinding(_ viewModel: EditorViewModel,
                              _ keyPath: WritableKeyPath<Project, RGBAColor>,
-                             _ actionName: String) -> Binding<Color> {
+                             _ actionName: LocalizedStringResource) -> Binding<Color> {
     Binding(
         get: { viewModel.project[keyPath: keyPath].color },
         set: { newColor in
@@ -1612,7 +1612,7 @@ private func insColorBinding(_ viewModel: EditorViewModel,
 private func insZoomBinding<Value: Equatable>(_ viewModel: EditorViewModel,
                                               zoomID: UUID,
                                               _ keyPath: WritableKeyPath<ZoomSegment, Value>,
-                                              _ actionName: String,
+                                              _ actionName: LocalizedStringResource,
                                               fallback: Value) -> Binding<Value> {
     Binding(
         get: { viewModel.project.zooms.first(where: { $0.id == zoomID })?[keyPath: keyPath] ?? fallback },
@@ -1628,7 +1628,7 @@ private func insZoomBinding<Value: Equatable>(_ viewModel: EditorViewModel,
 }
 
 @MainActor
-private func insSetZoomFocus(_ viewModel: EditorViewModel, zoomID: UUID, _ focus: ZoomFocus, actionName: String) {
+private func insSetZoomFocus(_ viewModel: EditorViewModel, zoomID: UUID, _ focus: ZoomFocus, actionName: LocalizedStringResource) {
     guard let current = viewModel.project.zooms.first(where: { $0.id == zoomID }), current.focus != focus else { return }
     viewModel.update(actionName) { project in
         guard let index = project.zooms.firstIndex(where: { $0.id == zoomID }) else { return }
@@ -1662,17 +1662,15 @@ private func insLinearGradient(for preset: GradientPreset) -> LinearGradient {
 // MARK: - Formatting
 
 private enum InsFormat {
-    static let locale = Locale(identifier: "tr_TR")
-
     static func number(_ value: Double, digits: Int) -> String {
         guard value.isFinite else { return "–" }
-        return value.formatted(.number.precision(.fractionLength(digits)).locale(locale))
+        return value.formatted(.number.precision(.fractionLength(digits)).locale(AppLanguage.locale))
     }
 
-    /// Turkish percent style: "%50"
+    /// "%50" in Turkish, "50%" in English
     static func percent(_ value: Double) -> String {
         guard value.isFinite else { return "–" }
-        return "%" + String(Int((value * 100).rounded()))
+        return AppLanguage.percent(Int((value * 100).rounded()))
     }
 
     static func pixels(_ value: Double) -> String {
@@ -1686,26 +1684,27 @@ private enum InsFormat {
         return String(Int(value.rounded()))
     }
 
-    static func seconds(_ value: Double) -> String { number(value, digits: 1) + " sn" }
+    static func seconds(_ value: Double) -> String { String(localized: "\(number(value, digits: 1)) sn") }
 
-    static func preciseSeconds(_ value: Double) -> String { number(max(0, value), digits: 2) + " sn" }
+    static func preciseSeconds(_ value: Double) -> String { String(localized: "\(number(max(0, value), digits: 2)) sn") }
 
     static func multiplier(_ value: Double) -> String { number(value, digits: 1) + "×" }
 
     /// "0,5×", "1×", "1,25×"
     static func speed(_ value: Double) -> String {
         guard value.isFinite else { return "–" }
-        return value.formatted(.number.precision(.fractionLength(0...2)).locale(locale)) + "×"
+        return value.formatted(.number.precision(.fractionLength(0...2)).locale(AppLanguage.locale)) + "×"
     }
 
-    /// "1:05,3" / "1:02:03,0"
+    /// "1:05,3" / "1:02:03,0"; with a point in English
     static func timecode(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "–" }
         let tenthsTotal = Int((max(0, seconds) * 10).rounded(.down))
         let tenths = tenthsTotal % 10
         let total = tenthsTotal / 10
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
-        if h > 0 { return String(format: "%d:%02d:%02d,%d", h, m, s, tenths) }
-        return String(format: "%d:%02d,%d", m, s, tenths)
+        let separator = AppLanguage.locale.decimalSeparator ?? "."
+        if h > 0 { return String(format: "%d:%02d:%02d%@%d", h, m, s, separator, tenths) }
+        return String(format: "%d:%02d%@%d", m, s, separator, tenths)
     }
 }

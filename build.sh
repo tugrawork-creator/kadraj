@@ -3,6 +3,7 @@
 # Usage: ./build.sh [release|debug]
 #   KADRAJ_SIGN_IDENTITY  a "Developer ID Application: ..." certificate to sign with (default: ad-hoc)
 #   KADRAJ_STRIP=1        remove the symbols before signing, as scripts/release.sh does
+#   KADRAJ_SWIFT_FLAGS    more arguments for "swift build"
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,7 +12,7 @@ APP="build/Kadraj.app"
 ICNS="build/AppIcon.icns"
 
 echo "==> swift build -c $CONFIG"
-swift build -c "$CONFIG"
+swift build -c "$CONFIG" ${KADRAJ_SWIFT_FLAGS:-}
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/Kadraj"
 
 mkdir -p build
@@ -31,6 +32,12 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Kadraj"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
+cp -R Resources/en.lproj Resources/tr.lproj "$APP/Contents/Resources/"
+# The texts in the source code are Turkish, so in the Turkish table every key stands for itself. It has to be
+# there all the same: macOS would show the English text of a key that it does not find.
+LC_ALL=C sed -E 's/^("([^"\]|\\.)*") = .*;$/\1 = \1;/' Resources/en.lproj/Localizable.strings \
+  > "$APP/Contents/Resources/tr.lproj/Localizable.strings"
+plutil -lint -s "$APP"/Contents/Resources/*.lproj/*.strings*
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 if [ "${KADRAJ_STRIP:-0}" = 1 ]; then

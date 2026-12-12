@@ -41,17 +41,17 @@ enum CompositionBuilder {
         guard hasValidFileNames(project) else { throw buildError(9, invalidFileNameMessage) }
         let screenURL = folder.appendingPathComponent(project.screen.file)
         guard fm.fileExists(atPath: screenURL.path) else {
-            throw buildError(1, "Ekran kaydı dosyası bulunamadı: \(project.screen.file)")
+            throw buildError(1, String(localized: "Ekran kaydı dosyası bulunamadı: \(project.screen.file)"))
         }
         let screenAsset = AVURLAsset(url: screenURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let screenVideoTracks: [AVAssetTrack]
         do {
             screenVideoTracks = try await screenAsset.loadTracks(withMediaType: .video)
         } catch {
-            throw buildError(2, "Ekran kaydı okunamadı: \(error.localizedDescription)")
+            throw buildError(2, String(localized: "Ekran kaydı okunamadı: \(error.localizedDescription)"))
         }
         guard let screenVideo = screenVideoTracks.first else {
-            throw buildError(3, "Ekran kaydında görüntü bulunamadı.")
+            throw buildError(3, String(localized: "Ekran kaydında görüntü bulunamadı."))
         }
         let systemAudio = (try? await screenAsset.loadTracks(withMediaType: .audio))?.first
 
@@ -81,15 +81,15 @@ enum CompositionBuilder {
             do {
                 range = try await track.load(.timeRange)
             } catch {
-                if required { throw buildError(4, "Kayıt süresi okunamadı: \(error.localizedDescription)") }
+                if required { throw buildError(4, String(localized: "Kayıt süresi okunamadı: \(error.localizedDescription)")) }
                 return
             }
             guard range.isValid, !range.isEmpty, range.duration.seconds > 0 else {
-                if required { throw buildError(5, "Ekran kaydı boş görünüyor.") }
+                if required { throw buildError(5, String(localized: "Ekran kaydı boş görünüyor.")) }
                 return
             }
             guard let compTrack = composition.addMutableTrack(withMediaType: type, preferredTrackID: id) else {
-                if required { throw buildError(6, "Kompozisyon izi oluşturulamadı.") }
+                if required { throw buildError(6, String(localized: "Kompozisyon izi oluşturulamadı.")) }
                 return
             }
             sources.append(RangeSource(compositionTrack: compTrack, sourceTrack: track, available: range))
@@ -125,7 +125,7 @@ enum CompositionBuilder {
                     tracksWithMedia.insert(source.compositionTrack.trackID)
                 } catch {
                     if source.compositionTrack.trackID == screenTrackID {
-                        throw buildError(7, "Klip eklenemedi: \(error.localizedDescription)")
+                        throw buildError(7, String(localized: "Klip eklenemedi: \(error.localizedDescription)"))
                     }
                     source.compositionTrack.insertEmptyTimeRange(CMTimeRange(start: cursor + lead, duration: part.duration))
                 }
@@ -151,7 +151,7 @@ enum CompositionBuilder {
         withExtendedLifetime(cameraAsset) {}
 
         guard cursor > .zero, tracksWithMedia.contains(screenTrackID) else {
-            throw buildError(8, "Projede oynatılacak klip kalmadı.")
+            throw buildError(8, String(localized: "Projede oynatılacak klip kalmadı."))
         }
         // Optional tracks that ended up without any media (e.g. camera shorter than every kept clip) are dropped.
         for source in sources where !tracksWithMedia.contains(source.compositionTrack.trackID) {
@@ -219,7 +219,7 @@ enum CompositionBuilder {
 
     // MARK: - Helpers
 
-    static let invalidFileNameMessage = "Proje dosyası bozuk: kayıt dosyasının adı geçersiz."
+    static let invalidFileNameMessage = String(localized: "Proje dosyası bozuk: kayıt dosyasının adı geçersiz.")
 
     /// Recordings lie directly in the project folder. A name that leads out of it ("../x.mov", "/x.mov") can only
     /// come from a damaged or prepared project: never open such a file.

@@ -34,7 +34,11 @@ jobs:
         run: swift --version
 
       - name: Build
-        run: ./build.sh release
+        run: |
+          STRINGS="$PWD/.build/strings"
+          mkdir -p "$STRINGS"
+          KADRAJ_SWIFT_FLAGS="-Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc $STRINGS" \
+            ./build.sh release
 
       # Packed here as in scripts/release.sh: upload-artifact alone would lose the executable bit.
       - name: Pack
@@ -48,8 +52,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Check the translations
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_translations.py .build/strings
+
       # The headless dev commands: they need no screen recording, camera or microphone permission.
       - name: Render a sample project
+        if: ${{ !cancelled() }}
         run: |
           BIN=build/Kadraj.app/Contents/MacOS/Kadraj
           mkdir -p check
@@ -57,6 +66,29 @@ jobs:
           "$BIN" --frame "$RUNNER_TEMP/sample" 2 check/frame.png
           "$BIN" --gradients check/gradients.png
           "$BIN" --export "$RUNNER_TEMP/sample" check/export.mp4 mp4 720 30
+
+      # Every window in both languages, with the sample as the only recording in the library.
+      - name: Take screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          BIN="$PWD/build/Kadraj.app/Contents/MacOS/Kadraj"
+          ID="$(plutil -extract id raw "$RUNNER_TEMP/sample/project.json")"
+          PROJECT="$HOME/Movies/Kadraj/$ID.kadraj"
+          mkdir -p "$HOME/Movies/Kadraj"
+          cp -R "$RUNNER_TEMP/sample" "$PROJECT"
+          cp -R "$PROJECT" "$RUNNER_TEMP/$ID.kadraj"
+          for LANGUAGE in en tr; do
+            "$BIN" --selftest-editor "$RUNNER_TEMP/$ID.kadraj" -AppleLanguages "($LANGUAGE)"
+            rm -rf "$RUNNER_TEMP/$ID.kadraj"
+            cp -R "$PROJECT" "$RUNNER_TEMP/$ID.kadraj"
+            "$BIN" --snapshot-export "$PROJECT" "check/export-$LANGUAGE.png" -AppleLanguages "($LANGUAGE)"
+            for WINDOW in library recorder editor; do
+              "$BIN" "--open-$WINDOW" -AppleLanguages "($LANGUAGE)" -ApplePersistenceIgnoreState YES &
+              sleep 8
+              screencapture -x "check/$WINDOW-$LANGUAGE.png" || true
+              kill %% && wait %% || true
+            done
+          done
 
       - name: Upload the rendered files
         if: ${{ !cancelled() }}

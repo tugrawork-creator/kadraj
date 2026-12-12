@@ -58,7 +58,7 @@ struct DeviceChoice {
     /// "AirPods (bağlı değil)". The menu cuts off what does not fit, and that must not be the part that matters.
     private static func missingTitle(_ name: String) -> String {
         let short = name.count > 17 ? name.prefix(16).trimmingCharacters(in: .whitespaces) + "…" : name
-        return "\(short) (bağlı değil)"
+        return String(localized: "\(short) (bağlı değil)")
     }
 
     /// What a recording is started with, missing or not: RecordingCoordinator asks before it goes on without it.
@@ -185,7 +185,7 @@ final class CaptureSources {
         let byID = Dictionary(scDisplays.map { ($0.displayID, $0) }, uniquingKeysWith: { first, _ in first })
         return RecDisplayNames.ordered(ids).compactMap { id in
             guard let display = byID[id] else { return nil }
-            return DisplayOption(id: id, name: names[id] ?? "Ekran", width: display.width, height: display.height)
+            return DisplayOption(id: id, name: names[id] ?? String(localized: "Ekran"), width: display.width, height: display.height)
         }
     }
 
@@ -194,7 +194,7 @@ final class CaptureSources {
         let names = RecDisplayNames.names(for: ids)
         return RecDisplayNames.ordered(ids).map { id in
             let bounds = CGDisplayBounds(id)
-            return DisplayOption(id: id, name: names[id] ?? "Ekran",
+            return DisplayOption(id: id, name: names[id] ?? String(localized: "Ekran"),
                                  width: Int(bounds.width.rounded()), height: Int(bounds.height.rounded()))
         }
     }
@@ -263,7 +263,7 @@ final class CaptureSources {
         for device in devices where device.isConnected {
             guard seen.insert(device.uniqueID).inserted else { continue }
             let name = device.localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
-            options.append(DeviceOption(id: device.uniqueID, name: name.isEmpty ? "Aygıt" : name))
+            options.append(DeviceOption(id: device.uniqueID, name: name.isEmpty ? String(localized: "Aygıt") : name))
         }
         if let preferred, let index = options.firstIndex(where: { $0.id == preferred.uniqueID }), index > 0 {
             options.insert(options.remove(at: index), at: 0)
@@ -302,7 +302,7 @@ enum RecDisplayNames {
         for (index, id) in ordered(ids).enumerated() {
             var base = (screenNames[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if base.isEmpty {
-                base = CGDisplayIsBuiltin(id) != 0 ? "Yerleşik Ekran" : "Ekran \(index + 1)"
+                base = CGDisplayIsBuiltin(id) != 0 ? String(localized: "Yerleşik Ekran") : String(localized: "Ekran \(index + 1)")
             }
             let count = (usage[base] ?? 0) + 1
             usage[base] = count
@@ -314,7 +314,7 @@ enum RecDisplayNames {
     static func name(for id: CGDirectDisplayID) -> String {
         var ids = activeDisplayIDs()
         if !ids.contains(id) { ids.append(id) }
-        return names(for: ids)[id] ?? "Ekran"
+        return names(for: ids)[id] ?? String(localized: "Ekran")
     }
 
     nonisolated static func activeDisplayIDs() -> [CGDirectDisplayID] {

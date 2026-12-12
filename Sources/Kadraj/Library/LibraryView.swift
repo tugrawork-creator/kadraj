@@ -77,7 +77,7 @@ struct LibraryView: View {
             Button("Çöp Sepeti'ne Taşı", role: .destructive) {
                 if let project = deleteTarget {
                     if selection == project.id { selection = nil }
-                    report(store.delete(project), as: "Kayıt Çöp Sepeti'ne taşınamadı")
+                    report(store.delete(project), as: String(localized: "Kayıt Çöp Sepeti'ne taşınamadı"))
                 }
                 deleteTarget = nil
             }
@@ -105,8 +105,8 @@ struct LibraryView: View {
                 }
             }
             if let version = UpdateChecker.shared.availableVersion {
-                LibraryNotice(symbol: "arrow.down.circle.fill", title: "Kadraj \(version) çıktı",
-                              detail: "Yeni sürümü indirme sayfasından alabilirsin.") {
+                LibraryNotice(symbol: "arrow.down.circle.fill", title: String(localized: "Kadraj \(version) çıktı"),
+                              detail: String(localized: "Yeni sürümü indirme sayfasından alabilirsin.")) {
                     Button("Daha Sonra") { UpdateChecker.shared.dismiss() }
                     Button("İndir") { UpdateChecker.shared.openDownloadPage() }
                         .buttonStyle(.borderedProminent)
@@ -118,8 +118,8 @@ struct LibraryView: View {
             if !store.unreadable.isEmpty {
                 let count = store.unreadable.count
                 LibraryNotice(symbol: "questionmark.folder.fill",
-                              title: count == 1 ? "Bir kayıt okunamıyor" : "\(count) kayıt okunamıyor",
-                              detail: "Proje dosyası bozulmuş olabilir; videoları klasöründe duruyor.") {
+                              title: count == 1 ? String(localized: "Bir kayıt okunamıyor") : String(localized: "\(count) kayıt okunamıyor"),
+                              detail: String(localized: "Proje dosyası bozulmuş olabilir; videoları klasöründe duruyor.")) {
                     Button("Finder'da Göster") { NSWorkspace.shared.activateFileViewerSelecting(store.unreadable) }
                 }
             }
@@ -129,8 +129,8 @@ struct LibraryView: View {
     /// One unfinished recording at a time, the newest first.
     private func recoveryNotice(for item: RecordingRecovery.Item, of count: Int) -> some View {
         LibraryNotice(symbol: "film.fill",
-                      title: count == 1 ? "Yarım kalan bir kayıt var" : "Yarım kalan \(count) kayıt var",
-                      detail: (count == 1 ? "" : "En yenisi: ") + Self.describe(item)) {
+                      title: count == 1 ? String(localized: "Yarım kalan bir kayıt var") : String(localized: "Yarım kalan \(count) kayıt var"),
+                      detail: count == 1 ? Self.describe(item) : String(localized: "En yenisi: \(Self.describe(item))")) {
             if isRecovering {
                 ProgressView()
                     .controlSize(.small)
@@ -146,7 +146,7 @@ struct LibraryView: View {
 
     /// "11 Ara 2026 14:03 · 1,2 GB"
     private static func describe(_ item: RecordingRecovery.Item) -> String {
-        let size = item.bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: "tr_TR")))
+        let size = item.bytes.formatted(.byteCount(style: .file).locale(AppLanguage.locale))
         return "\(item.date.formatted(LibraryCard.dateStyle)) · \(size)"
     }
 
@@ -154,7 +154,7 @@ struct LibraryView: View {
 
     private var subtitle: String {
         let count = store.projects.count
-        return count == 0 ? "Ekran, kamera ve ses kaydı — hepsi tek yerde" : "\(count) kayıt"
+        return count == 0 ? String(localized: "Ekran, kamera ve ses kaydı — hepsi tek yerde") : String(localized: "\(count) kayıt")
     }
 
     private var emptyState: some View {
@@ -256,7 +256,7 @@ struct LibraryView: View {
         // Use the latest saved state of the project (an open editor may have changed it meanwhile).
         guard let project = store.project(id: target.id) else { return }
         guard project.name != name else { return }
-        report(store.rename(project, to: name), as: "Kayıt yeniden adlandırılamadı")
+        report(store.rename(project, to: name), as: String(localized: "Kayıt yeniden adlandırılamadı"))
     }
 
     private func recover(_ item: RecordingRecovery.Item) {
@@ -268,7 +268,7 @@ struct LibraryView: View {
                 store.reload()
                 open(project)
             } catch {
-                report(error, as: "Kayıt kurtarılamadı")
+                report(error, as: String(localized: "Kayıt kurtarılamadı"))
             }
             recovery.scan()
             isRecovering = false
@@ -279,7 +279,7 @@ struct LibraryView: View {
         do {
             try recovery.discard(item)
         } catch {
-            report(error, as: "Kayıt Çöp Sepeti'ne taşınamadı")
+            report(error, as: String(localized: "Kayıt Çöp Sepeti'ne taşınamadı"))
         }
         recovery.scan()
     }
@@ -298,7 +298,7 @@ struct LibraryView: View {
     }
 
     private var deleteTitle: String {
-        "“\(deleteTarget?.name ?? "")” silinsin mi?"
+        String(localized: "“\(deleteTarget?.name ?? "")” silinsin mi?")
     }
 
     private var discardBinding: Binding<Bool> {
@@ -371,7 +371,7 @@ private struct LibraryCard: View {
     @State private var isHovering = false
 
     static let dateStyle = Date.FormatStyle(date: .abbreviated, time: .shortened)
-        .locale(Locale(identifier: "tr_TR"))
+        .locale(AppLanguage.locale)
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)

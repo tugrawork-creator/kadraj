@@ -152,5 +152,5 @@ final class ProjectStore {
 }
 
 private struct ProjectFolderMissing: LocalizedError {
-    var errorDescription: String? { "Kaydın klasörü bulunamadı. Silinmiş ya da taşınmış olabilir." }
+    var errorDescription: String? { String(localized: "Kaydın klasörü bulunamadı. Silinmiş ya da taşınmış olabilir.") }
 }

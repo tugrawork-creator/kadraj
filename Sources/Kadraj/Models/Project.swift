@@ -109,7 +109,7 @@ enum AspectRatio: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .auto: return "Otomatik"
+        case .auto: return String(localized: "Otomatik")
         case .landscape16x9: return "16:9"
         case .portrait9x16: return "9:16"
         case .square: return "1:1"
@@ -135,10 +135,10 @@ enum BackgroundKind: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .gradient: return "Gradyan"
-        case .solid: return "Düz Renk"
-        case .image: return "Görsel"
-        case .none: return "Yok"
+        case .gradient: return String(localized: "Gradyan")
+        case .solid: return String(localized: "Düz Renk")
+        case .image: return String(localized: "Görsel")
+        case .none: return String(localized: "Yok")
         }
     }
 }
@@ -201,9 +201,9 @@ enum CameraShape: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .circle: return "Daire"
-        case .roundedRect: return "Yuvarlak Köşe"
-        case .square: return "Kare"
+        case .circle: return String(localized: "Daire")
+        case .roundedRect: return String(localized: "Yuvarlak Köşe")
+        case .square: return String(localized: "Kare")
         }
     }
 }
@@ -213,10 +213,10 @@ enum ScreenCorner: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .topLeft: return "Sol Üst"
-        case .topRight: return "Sağ Üst"
-        case .bottomLeft: return "Sol Alt"
-        case .bottomRight: return "Sağ Alt"
+        case .topLeft: return String(localized: "Sol Üst")
+        case .topRight: return String(localized: "Sağ Üst")
+        case .bottomLeft: return String(localized: "Sol Alt")
+        case .bottomRight: return String(localized: "Sağ Alt")
         }
     }
 }
@@ -466,7 +466,7 @@ extension Project {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // This starts with a single clip of the whole recording.
         self.init(id: try c.decode(UUID.self, forKey: .id),
-                  name: c.value(.name, or: "Adsız Kayıt"),
+                  name: c.value(.name, or: String(localized: "Adsız Kayıt")),
                   createdAt: c.value(.createdAt, or: Date(timeIntervalSinceReferenceDate: 0)),
                   duration: try c.seconds(.duration),
                   screen: try c.decode(ScreenSource.self, forKey: .screen),

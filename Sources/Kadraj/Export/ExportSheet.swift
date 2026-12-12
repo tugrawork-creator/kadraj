@@ -70,7 +70,7 @@ struct ExportSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Dışa Aktar")
                     .font(.title3.weight(.semibold))
-                Text(viewModel.project.name.isEmpty ? "Adsız Kayıt" : viewModel.project.name)
+                Text(viewModel.project.name.isEmpty ? String(localized: "Adsız Kayıt") : viewModel.project.name)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -229,7 +229,7 @@ struct ExportSheet: View {
                 Text(clamped < 0.001 ? "Hazırlanıyor…" : "Dışa aktarılıyor…")
                     .font(.headline)
                 Spacer()
-                Text(verbatim: "%\(percent)")
+                Text(verbatim: AppLanguage.percent(percent))
                     .font(.system(.title2, design: .rounded).weight(.semibold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -391,10 +391,10 @@ struct ExportSheet: View {
     }
 
     private func remainingText(progress: Double) -> String {
-        guard let startedAt, progress >= 0.02 else { return "Kalan süre hesaplanıyor…" }
+        guard let startedAt, progress >= 0.02 else { return String(localized: "Kalan süre hesaplanıyor…") }
         let elapsed = Date().timeIntervalSince(startedAt)
         let remaining = elapsed * (1 - progress) / progress
-        return "Kalan süre: " + ExpFormat.remaining(remaining)
+        return String(localized: "Kalan süre: \(ExpFormat.remaining(remaining))")
     }
 
     private func finishedDetails(url: URL) -> String {
@@ -404,7 +404,7 @@ struct ExportSheet: View {
         }
         if let startedAt {
             let elapsed = Date().timeIntervalSince(startedAt)
-            if elapsed.isFinite, elapsed > 0 { parts.append("\(ExpFormat.remaining(elapsed)) sürdü") }
+            if elapsed.isFinite, elapsed > 0 { parts.append(String(localized: "\(ExpFormat.remaining(elapsed)) sürdü")) }
         }
         parts.append(url.deletingLastPathComponent().lastPathComponent)
         return parts.joined(separator: " · ")
@@ -416,12 +416,12 @@ struct ExportSheet: View {
 /// Native segmented control that fills the sheet's content width (SwiftUI's segmented `Picker`
 /// on macOS keeps its intrinsic width).
 private struct ExpSegmentedPicker<Value: Hashable>: NSViewRepresentable {
-    private let title: String
+    private let title: LocalizedStringResource
     private let values: [Value]
     private let labels: [String]
     @Binding private var selection: Value
 
-    init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)]) {
+    init(_ title: LocalizedStringResource, selection: Binding<Value>, options: [(value: Value, label: String)]) {
         self.title = title
         self.values = options.map(\.value)
         self.labels = options.map(\.label)
@@ -455,7 +455,7 @@ private struct ExpSegmentedPicker<Value: Hashable>: NSViewRepresentable {
             control.selectedSegment = selectedIndex
         }
         control.isEnabled = context.environment.isEnabled
-        control.setAccessibilityLabel(title)
+        control.setAccessibilityLabel(String(localized: title))
 
         let values = self.values
         let binding = $selection
@@ -482,11 +482,11 @@ private final class ExpSegmentTarget: NSObject {
 }
 
 private struct ExpField<Content: View>: View {
-    let title: String
-    let note: String?
+    let title: LocalizedStringResource
+    let note: LocalizedStringResource?
     let content: Content
 
-    init(_ title: String, note: String? = nil, @ViewBuilder content: () -> Content) {
+    init(_ title: LocalizedStringResource, note: LocalizedStringResource? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
         self.note = note
         self.content = content()
@@ -499,7 +499,7 @@ private struct ExpField<Content: View>: View {
                 .foregroundStyle(.secondary)
             content
             if let note {
-                Label(note, systemImage: "info.circle")
+                Label(String(localized: note), systemImage: "info.circle")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -510,7 +510,7 @@ private struct ExpField<Content: View>: View {
 
 private struct ExpInfoRow: View {
     let systemImage: String
-    let title: String
+    let title: LocalizedStringResource
     let value: String
 
     var body: some View {
@@ -532,7 +532,7 @@ private struct ExpInfoRow: View {
 
 private struct ExpBanner: View {
     let systemImage: String
-    let text: String
+    let text: LocalizedStringResource
     let tint: Color
 
     var body: some View {
@@ -563,12 +563,12 @@ private enum ExpSavePanel {
     static func chooseDestination(for project: Project) async -> URL? {
         let format = project.export.format
         let panel = NSSavePanel()
-        panel.title = "Dışa Aktar"
-        panel.prompt = "Dışa Aktar"
+        panel.title = String(localized: "Dışa Aktar")
+        panel.prompt = String(localized: "Dışa Aktar")
         panel.message = format == .gif
-            ? "GIF dosyasının kaydedileceği yeri seçin."
-            : "Videonun kaydedileceği yeri seçin."
-        panel.nameFieldLabel = "Dosya adı:"
+            ? String(localized: "GIF dosyasının kaydedileceği yeri seçin.")
+            : String(localized: "Videonun kaydedileceği yeri seçin.")
+        panel.nameFieldLabel = String(localized: "Dosya adı:")
         panel.nameFieldStringValue = "\(fileBaseName(for: project.name)).\(format.fileExtension)"
         panel.allowedContentTypes = [format == .gif ? UTType.gif : UTType.mpeg4Movie]
         panel.canCreateDirectories = true
@@ -616,7 +616,7 @@ private enum ExpSavePanel {
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         while cleaned.hasPrefix(".") { cleaned.removeFirst() }
-        return cleaned.isEmpty ? "Kadraj Kaydı" : cleaned
+        return cleaned.isEmpty ? String(localized: "Kadraj Kaydı") : cleaned
     }
 }
 
@@ -647,8 +647,6 @@ private enum ExpEstimate {
 }
 
 private enum ExpFormat {
-    static let locale = Locale(identifier: "tr_TR")
-
     static func integer(_ value: Double) -> String {
         guard value.isFinite else { return "–" }
         return String(whole(value))
@@ -675,12 +673,12 @@ private enum ExpFormat {
     /// "birkaç saniye", "35 sn", "2 dk 10 sn", "1 sa 5 dk"
     static func remaining(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "–" }
-        if seconds < 5 { return "birkaç saniye" }
+        if seconds < 5 { return String(localized: "birkaç saniye") }
         let total = whole(seconds)
-        if total < 60 { return "\(total) sn" }
+        if total < 60 { return String(localized: "\(total) sn") }
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
-        if h > 0 { return "\(h) sa \(m) dk" }
-        return s == 0 ? "\(m) dk" : "\(m) dk \(s) sn"
+        if h > 0 { return String(localized: "\(h) sa \(m) dk") }
+        return s == 0 ? String(localized: "\(m) dk") : String(localized: "\(m) dk \(s) sn")
     }
 
     /// Decimal units like Finder: "850 KB", "46,6 MB", "1,25 GB"
@@ -690,14 +688,14 @@ private enum ExpFormat {
         let mb = value / 1_000_000
         let gb = value / 1_000_000_000
         if gb >= 1 {
-            return gb.formatted(.number.precision(.fractionLength(2)).locale(locale)) + " GB"
+            return gb.formatted(.number.precision(.fractionLength(2)).locale(AppLanguage.locale)) + " GB"
         }
         if mb >= 100 {
-            return mb.formatted(.number.precision(.fractionLength(0)).locale(locale)) + " MB"
+            return mb.formatted(.number.precision(.fractionLength(0)).locale(AppLanguage.locale)) + " MB"
         }
         if mb >= 1 {
-            return mb.formatted(.number.precision(.fractionLength(1)).locale(locale)) + " MB"
+            return mb.formatted(.number.precision(.fractionLength(1)).locale(AppLanguage.locale)) + " MB"
         }
-        return max(1, kb).formatted(.number.precision(.fractionLength(0)).locale(locale)) + " KB"
+        return max(1, kb).formatted(.number.precision(.fractionLength(0)).locale(AppLanguage.locale)) + " KB"
     }
 }

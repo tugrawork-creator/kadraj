@@ -523,7 +523,7 @@ private struct RecUIControlBarView: View {
         }
     }
 
-    private func pillButton(_ title: String, symbol: String?, tint: Color, action: @escaping () -> Void) -> some View {
+    private func pillButton(_ title: LocalizedStringResource, symbol: String?, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let symbol {
@@ -568,9 +568,9 @@ enum RecUIFormat {
     /// "45 saniye", "12 dakika 31 saniye" or "1 saat 4 dakika"
     static func words(_ seconds: TimeInterval) -> String {
         let (h, m, s) = parts(of: seconds)
-        if h > 0 { return m > 0 ? "\(h) saat \(m) dakika" : "\(h) saat" }
-        if m > 0 { return s > 0 ? "\(m) dakika \(s) saniye" : "\(m) dakika" }
-        return "\(max(s, 1)) saniye"
+        if h > 0 { return m > 0 ? String(localized: "\(h) saat \(m) dakika") : String(localized: "\(h) saat") }
+        if m > 0 { return s > 0 ? String(localized: "\(m) dakika \(s) saniye") : String(localized: "\(m) dakika") }
+        return String(localized: "\(max(s, 1)) saniye")
     }
 
     /// Whole hours, minutes and seconds. Int() traps on NaN, infinity and values it can't hold.

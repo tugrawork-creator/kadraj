@@ -1,0 +1,7 @@
+/* Turkish. The English texts are in Info.plist. */
+"NSCameraUsageDescription" = "Kadraj, ekran kaydına kamera görüntünü ekleyebilmek için kameraya erişir.";
+"NSMicrophoneUsageDescription" = "Kadraj, kayıtlarına sesini ekleyebilmek için mikrofona erişir.";
+"NSDesktopFolderUsageDescription" = "Kadraj, videolarını Masaüstü'ne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.";
+"NSDocumentsFolderUsageDescription" = "Kadraj, videolarını Belgeler klasörüne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.";
+"NSDownloadsFolderUsageDescription" = "Kadraj, videolarını İndirilenler klasörüne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.";
+"NSHumanReadableCopyright" = "MIT lisansı ile açık kaynak.";

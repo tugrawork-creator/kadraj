@@ -30,14 +30,14 @@ struct RecordingStatus: Equatable {
 
     /// One short line; nil = all is well.
     var warning: String? {
-        if isDiskLow { return "Diskte yer azalıyor" }
+        if isDiskLow { return String(localized: "Diskte yer azalıyor") }
         switch (camera, microphone) {
         case (.lost, .lost):
-            return hasCameraFileFailed ? "Kamera ve sesin artık kaydedilmiyor" : "Kamera ve mikrofon yanıt vermiyor"
+            return hasCameraFileFailed ? String(localized: "Kamera ve sesin artık kaydedilmiyor") : String(localized: "Kamera ve mikrofon yanıt vermiyor")
         case (.lost, _):
-            return hasCameraFileFailed ? "Kamera artık kaydedilmiyor" : "Kameradan görüntü gelmiyor"
+            return hasCameraFileFailed ? String(localized: "Kamera artık kaydedilmiyor") : String(localized: "Kameradan görüntü gelmiyor")
         case (_, .lost):
-            return hasCameraFileFailed ? "Sesin artık kaydedilmiyor" : "Mikrofondan ses gelmiyor"
+            return hasCameraFileFailed ? String(localized: "Sesin artık kaydedilmiyor") : String(localized: "Mikrofondan ses gelmiyor")
         default:
             return nil
         }
@@ -129,7 +129,7 @@ final class RecordingCoordinator {
 
         // 1. Room for the recording.
         if let free = await freeSpace(), free < RecDiskSpace.neededToStart {
-            await abort(attempt, message: "Kayıt için en az \(Self.size(RecDiskSpace.neededToStart)) boş yer gerekiyor; diskinde şu anda \(Self.size(free)) var. Biraz yer açıp tekrar dene.")
+            await abort(attempt, message: String(localized: "Kayıt için en az \(Self.size(RecDiskSpace.neededToStart)) boş yer gerekiyor; diskinde şu anda \(Self.size(free)) var. Biraz yer açıp tekrar dene."))
             return
         }
         guard active === attempt else { return }
@@ -158,7 +158,7 @@ final class RecordingCoordinator {
         do {
             folder = try environment.store().makeFolder(for: attempt.id)
         } catch {
-            await abort(attempt, message: Self.describe(error, fallback: "Kayıt klasörü oluşturulamadı."))
+            await abort(attempt, message: Self.describe(error, fallback: String(localized: "Kayıt klasörü oluşturulamadı.")))
             return
         }
         attempt.folder = folder
@@ -192,7 +192,7 @@ final class RecordingCoordinator {
             geometry = try await screen.prepare(target: options.target, captureSystemAudio: options.systemAudio,
                                                 fps: options.fps)
         } catch {
-            await abort(attempt, message: Self.describe(error, fallback: "Ekran kaydı başlatılamadı."))
+            await abort(attempt, message: Self.describe(error, fallback: String(localized: "Ekran kaydı başlatılamadı.")))
             return
         }
         guard active === attempt else { return }
@@ -218,7 +218,7 @@ final class RecordingCoordinator {
                 attempt.cameraSize = try await camera.prepare(cameraID: attempt.cameraID,
                                                               microphoneID: attempt.microphoneID)
             } catch {
-                await abort(attempt, message: Self.describe(error, fallback: "Kamera veya mikrofon başlatılamadı."))
+                await abort(attempt, message: Self.describe(error, fallback: String(localized: "Kamera veya mikrofon başlatılamadı.")))
                 return
             }
             guard active === attempt else { return }
@@ -293,7 +293,7 @@ final class RecordingCoordinator {
         }
         guard let geometry = attempt.geometry, let startTime = attempt.startTime,
               let folder = attempt.folder, let journal = attempt.journal else {
-            await abort(attempt, message: "Kayıt durumu geçersiz.")
+            await abort(attempt, message: String(localized: "Kayıt durumu geçersiz."))
             return nil
         }
 
@@ -312,7 +312,7 @@ final class RecordingCoordinator {
 
         let project: Project
         /// Why the recording ends earlier than the user wanted.
-        var reason = becauseSpaceIsLow ? "Diskte yer azaldı." : nil
+        var reason = becauseSpaceIsLow ? String(localized: "Diskte yer azaldı.") : nil
         switch files.screen {
         case .success(let screenFile):
             // Events: source seconds within the recording only.
@@ -346,7 +346,7 @@ final class RecordingCoordinator {
             return nil
         case .failure(let error):
             RecLog.backend.error("Screen finish failed: \(error.localizedDescription, privacy: .public)")
-            let cause = Self.sentence(Self.describe(error, fallback: "Kayıt dosyası kaydedilemedi."))
+            let cause = Self.sentence(Self.describe(error, fallback: String(localized: "Kayıt dosyası kaydedilemedi.")))
             reason = cause
             await journal.finish(events)
             do {
@@ -456,10 +456,10 @@ final class RecordingCoordinator {
 
     /// Nothing of the screen can be played; `cause` says why.
     private func discardUnplayable(_ attempt: RecordingAttempt, cause: String) async {
-        let message = cause + " Ekran kaydının oynatılabilir bir bölümü yok."
+        let message = cause + String(localized: " Ekran kaydının oynatılabilir bir bölümü yok.")
         guard let folder = attempt.folder, !RecordingFolder.holdsFootage(folder) else {
             keepForRecovery(attempt, message: message
-                + " Dosyalar silinmedi; Filmler klasöründeki Kadraj klasöründe duruyorlar.")
+                + String(localized: " Dosyalar silinmedi; Filmler klasöründeki Kadraj klasöründe duruyorlar."))
             return
         }
         await attempt.journal?.close(deletingMarker: true)
@@ -492,34 +492,34 @@ final class RecordingCoordinator {
         var missing: RecAlert?
         switch (isCameraMissing, isSoundMissing) {
         case (true, true):
-            missing = RecAlert(title: "Kamera ve mikrofon kaydedilmedi", text: "İkisinden de bir şey alınamadı.")
+            missing = RecAlert(title: String(localized: "Kamera ve mikrofon kaydedilmedi"), text: String(localized: "İkisinden de bir şey alınamadı."))
         case (true, false):
-            missing = RecAlert(title: "Kamera görüntün kaydedilmedi", text: "Kameradan hiç görüntü alınamadı.")
+            missing = RecAlert(title: String(localized: "Kamera görüntün kaydedilmedi"), text: String(localized: "Kameradan hiç görüntü alınamadı."))
         case (false, true):
-            missing = RecAlert(title: "Sesin kaydedilmedi", text: "Mikrofondan hiç ses alınamadı.")
+            missing = RecAlert(title: String(localized: "Sesin kaydedilmedi"), text: String(localized: "Mikrofondan hiç ses alınamadı."))
         case (false, false):
             // There at first, but not until the end.
             switch (devices.camera == .lost, devices.microphone == .lost) {
             case (true, true):
-                missing = RecAlert(title: "Kameran ve sesin sonuna kadar kaydedilmedi",
-                                   text: "Kamera ve mikrofon kayıt sırasında kesildi.")
+                missing = RecAlert(title: String(localized: "Kameran ve sesin sonuna kadar kaydedilmedi"),
+                                   text: String(localized: "Kamera ve mikrofon kayıt sırasında kesildi."))
             case (true, false):
-                missing = RecAlert(title: "Kamera görüntün sonuna kadar kaydedilmedi",
-                                   text: "Kamera kayıt sırasında kesildi.")
+                missing = RecAlert(title: String(localized: "Kamera görüntün sonuna kadar kaydedilmedi"),
+                                   text: String(localized: "Kamera kayıt sırasında kesildi."))
             case (false, true):
-                missing = RecAlert(title: "Sesin sonuna kadar kaydedilmedi",
-                                   text: "Mikrofon kayıt sırasında kesildi.")
+                missing = RecAlert(title: String(localized: "Sesin sonuna kadar kaydedilmedi"),
+                                   text: String(localized: "Mikrofon kayıt sırasında kesildi."))
             case (false, false):
                 break
             }
         }
         guard let reason else {
-            missing?.text += " Kaydın geri kalanı tamam."
+            missing?.text += String(localized: " Kaydın geri kalanı tamam.")
             return missing
         }
-        var text = "\(reason) İlk \(RecUIFormat.words(project.duration)) kaydedildi ve kütüphanende."
+        var text = String(localized: "\(reason) İlk \(RecUIFormat.words(project.duration)) kaydedildi ve kütüphanende.")
         if let missing { text += " \(missing.text)" }
-        return RecAlert(title: "Kayıt erken durdu", text: text)
+        return RecAlert(title: String(localized: "Kayıt erken durdu"), text: text)
     }
 
     /// A chosen device stopped delivering, or is back.
@@ -548,7 +548,7 @@ final class RecordingCoordinator {
         case .recording:
             await stop()       // keep what has been recorded
         case .preparing, .countdown:
-            await abort(attempt, message: "Ekran yakalama sistem tarafından durduruldu. Lütfen tekrar dene.")
+            await abort(attempt, message: String(localized: "Ekran yakalama sistem tarafından durduruldu. Lütfen tekrar dene."))
         default:
             break
         }
@@ -648,7 +648,7 @@ final class RecordingCoordinator {
 
     /// "412 MB"
     private static func size(_ bytes: Int64) -> String {
-        bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: "tr_TR")))
+        bytes.formatted(.byteCount(style: .file).locale(AppLanguage.locale))
     }
 }
 

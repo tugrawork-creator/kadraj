@@ -11,7 +11,7 @@ struct RecorderView: View {
     private enum SourceMode: String, CaseIterable, Identifiable {
         case display, window
         var id: String { rawValue }
-        var title: String { self == .display ? "Tüm Ekran" : "Pencere" }
+        var title: String { self == .display ? String(localized: "Tüm Ekran") : String(localized: "Pencere") }
     }
 
     @Environment(\.openWindow) private var openWindow
@@ -235,12 +235,12 @@ struct RecorderView: View {
                 cameraPreview
                 VStack(alignment: .leading, spacing: 10) {
                     labeledPicker("Kamera", symbol: "video.fill", selection: $cameraID,
-                                  noneTitle: "Kamera kapalı", devices: camera.rows(unnamed: "Seçtiğin kamera"))
+                                  noneTitle: "Kamera kapalı", devices: camera.rows(unnamed: String(localized: "Seçtiğin kamera")))
                     if preview.accessDenied {
                         deniedRow("Kamera izni yok", pane: .camera)
                     }
                     labeledPicker("Mikrofon", symbol: "mic.fill", selection: $microphoneID,
-                                  noneTitle: "Mikrofon kapalı", devices: microphone.rows(unnamed: "Seçtiğin mikrofon"))
+                                  noneTitle: "Mikrofon kapalı", devices: microphone.rows(unnamed: String(localized: "Seçtiğin mikrofon")))
                     if sources.microphoneDenied, !microphoneID.isEmpty {
                         deniedRow("Mikrofon izni yok", pane: .microphone)
                     }
@@ -284,13 +284,13 @@ struct RecorderView: View {
                                    : "Kamera önizlemesi")
     }
 
-    private func labeledPicker(_ title: String, symbol: String, selection: Binding<String>,
-                               noneTitle: String, devices: [DeviceOption]) -> some View {
+    private func labeledPicker(_ title: LocalizedStringResource, symbol: String, selection: Binding<String>,
+                               noneTitle: LocalizedStringResource, devices: [DeviceOption]) -> some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
-            Picker(title, selection: selection) {
+            Picker(String(localized: title), selection: selection) {
                 Text(noneTitle).tag("")
                 if !devices.isEmpty { Divider() }
                 ForEach(devices) { device in
@@ -303,7 +303,7 @@ struct RecorderView: View {
     }
 
     /// Below the picker of a device that Kadraj may not use: says so, and leads to where that can be changed.
-    private func deniedRow(_ title: String, pane: CaptureSources.PrivacyPane) -> some View {
+    private func deniedRow(_ title: LocalizedStringResource, pane: CaptureSources.PrivacyPane) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "lock.fill")
                 .foregroundStyle(.orange)
@@ -460,13 +460,13 @@ struct RecorderView: View {
 // MARK: - Card container
 
 private struct RecUICard<Content: View>: View {
-    let title: String
+    let title: LocalizedStringResource
     let symbol: String
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: symbol)
+            Label(String(localized: title), systemImage: symbol)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             content
@@ -758,8 +758,8 @@ private final class RecUIWindowReaderView: NSView {
 /// What the round preview says while it has no picture to show.
 private struct RecUIPreviewNote: View {
     let symbol: String
-    let title: String
-    var hint: String?
+    let title: LocalizedStringResource
+    var hint: LocalizedStringResource?
 
     var body: some View {
         VStack(spacing: 4) {

@@ -118,7 +118,7 @@ final class ScreenRecorder: NSObject {
             kind = "window"
         }
         guard captureRect.width >= 1, captureRect.height >= 1 else {
-            throw RecError.captureFailed("Yakalanacak alan geçersiz.")
+            throw RecError.captureFailed(String(localized: "Yakalanacak alan geçersiz."))
         }
 
         // Frames cover exactly captureRect (the space events are normalized to), at the display's pixel density.
@@ -331,7 +331,7 @@ final class ScreenRecorder: NSObject {
                 if firstError == nil { firstError = error }
             }
         }
-        throw firstError ?? RecError.fileCreationFailed("Video kodlayıcı kullanılamıyor.")
+        throw firstError ?? RecError.fileCreationFailed(String(localized: "Video kodlayıcı kullanılamıyor."))
     }
 
     /// Captured points * backing scale, limited to `maxLongSide`, even numbers (4:2:0).
@@ -357,7 +357,7 @@ final class ScreenRecorder: NSObject {
         let title = (window.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !title.isEmpty { return title }
         let app = (window.owningApplication?.applicationName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return app.isEmpty ? "Pencere" : app
+        return app.isEmpty ? String(localized: "Pencere") : app
     }
 
     /// Kadraj itself (matched by bundle id or pid) so all of its windows — overlays included — stay out of the video.
@@ -497,53 +497,53 @@ enum RecError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .screenPermissionDenied:
-            return "Kadraj'ın ekranı kaydetme izni yok. Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Sesi Kaydı bölümünden Kadraj'a izin ver (izin açık görünüyorsa Kadraj'ı listeden silip yeniden ekle) ve uygulamayı yeniden aç."
+            return String(localized: "Kadraj'ın ekranı kaydetme izni yok. Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Sesi Kaydı bölümünden Kadraj'a izin ver (izin açık görünüyorsa Kadraj'ı listeden silip yeniden ekle) ve uygulamayı yeniden aç.")
         case .displayNotFound:
-            return "Seçilen ekran bulunamadı. Ekranın bağlı olduğundan emin ol ve listeyi yenile."
+            return String(localized: "Seçilen ekran bulunamadı. Ekranın bağlı olduğundan emin ol ve listeyi yenile.")
         case .windowNotFound:
-            return "Seçilen pencere artık mevcut değil. Pencere listesini yenileyip tekrar dene."
+            return String(localized: "Seçilen pencere artık mevcut değil. Pencere listesini yenileyip tekrar dene.")
         case .windowNotVisible:
-            return "Seçilen pencere şu anda görünmüyor. Pencereyi Dock'tan geri getirip tekrar dene."
+            return String(localized: "Seçilen pencere şu anda görünmüyor. Pencereyi Dock'tan geri getirip tekrar dene.")
         case .captureFailed(let detail):
-            return "Ekran yakalama başlatılamadı: \(detail)"
+            return String(localized: "Ekran yakalama başlatılamadı: \(detail)")
         case .fileCreationFailed(let detail):
-            return "Kayıt dosyası oluşturulamadı: \(detail)"
+            return String(localized: "Kayıt dosyası oluşturulamadı: \(detail)")
         case .writeFailed(let detail):
-            return "Kayıt dosyası yazılamadı: \(detail)"
+            return String(localized: "Kayıt dosyası yazılamadı: \(detail)")
         case .diskFull:
-            return "Diskte yer kalmadı."
+            return String(localized: "Diskte yer kalmadı.")
         case .closingTimedOut:
-            return "Kayıt dosyası zamanında kapatılamadı. Dosyalar silinmedi; Kadraj'ı yeniden açınca kaydı kütüphaneden kurtarabilirsin."
+            return String(localized: "Kayıt dosyası zamanında kapatılamadı. Dosyalar silinmedi; Kadraj'ı yeniden açınca kaydı kütüphaneden kurtarabilirsin.")
         case .notPlayable:
-            return "Bu kaydın videosu yarım kalmış ve açılamıyor. İstersen Çöp Sepeti'ne taşıyabilirsin."
+            return String(localized: "Bu kaydın videosu yarım kalmış ve açılamıyor. İstersen Çöp Sepeti'ne taşıyabilirsin.")
         case .projectNotSaved(let error) where Self.isDiskFull(error):
-            return "Diskte yer kalmadığı için proje kaydedilemedi, ama videon duruyor. Biraz yer açınca kaydı kütüphaneden kurtarabilirsin."
+            return String(localized: "Diskte yer kalmadığı için proje kaydedilemedi, ama videon duruyor. Biraz yer açınca kaydı kütüphaneden kurtarabilirsin.")
         case .projectNotSaved(let error):
-            return "Proje kaydedilemedi, ama videon duruyor; kaydı kütüphaneden kurtarabilirsin. (\(error.localizedDescription))"
+            return String(localized: "Proje kaydedilemedi, ama videon duruyor; kaydı kütüphaneden kurtarabilirsin. (\(error.localizedDescription))")
         case .noScreenFrames:
-            return "Ekrandan hiç görüntü alınamadı. Ekran kaydı iznini kontrol edip tekrar dene."
+            return String(localized: "Ekrandan hiç görüntü alınamadı. Ekran kaydı iznini kontrol edip tekrar dene.")
         case .notRecording:
-            return "Devam eden bir kayıt yok."
+            return String(localized: "Devam eden bir kayıt yok.")
         case .busy:
-            return "Kayıt zaten hazırlanıyor."
+            return String(localized: "Kayıt zaten hazırlanıyor.")
         case .noDevicesSelected:
-            return "Kamera veya mikrofon seçilmedi."
+            return String(localized: "Kamera veya mikrofon seçilmedi.")
         case .cameraNotFound:
-            return "Seçilen kamera bulunamadı. Kameranın bağlı olduğundan emin ol."
+            return String(localized: "Seçilen kamera bulunamadı. Kameranın bağlı olduğundan emin ol.")
         case .microphoneNotFound:
-            return "Seçilen mikrofon bulunamadı. Mikrofonun bağlı olduğundan emin ol."
+            return String(localized: "Seçilen mikrofon bulunamadı. Mikrofonun bağlı olduğundan emin ol.")
         case .cameraUnavailable(let detail):
-            return "Kamera başlatılamadı: \(detail)"
+            return String(localized: "Kamera başlatılamadı: \(detail)")
         case .microphoneUnavailable(let detail):
-            return "Mikrofon başlatılamadı: \(detail)"
+            return String(localized: "Mikrofon başlatılamadı: \(detail)")
         case .cancelled:
-            return "Kayıt iptal edildi."
+            return String(localized: "Kayıt iptal edildi.")
         }
     }
 
     /// The reason a file could not be written.
     static func writing(_ error: Error?) -> RecError {
-        guard let error else { return .writeFailed("Bilinmeyen hata.") }
+        guard let error else { return .writeFailed(String(localized: "Bilinmeyen hata.")) }
         return isDiskFull(error) ? .diskFull : .writeFailed(error.localizedDescription)
     }
 
@@ -724,12 +724,12 @@ final class RecMediaWriter {
         if let video {
             let settings = Self.outputSettings(for: video)
             guard writer.canApply(outputSettings: settings, forMediaType: .video) else {
-                throw RecError.fileCreationFailed("\(video.codec.rawValue) video ayarları desteklenmiyor.")
+                throw RecError.fileCreationFailed(String(localized: "\(video.codec.rawValue) video ayarları desteklenmiyor."))
             }
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             input.expectsMediaDataInRealTime = true
             guard writer.canAdd(input) else {
-                throw RecError.fileCreationFailed("Video izi eklenemedi.")
+                throw RecError.fileCreationFailed(String(localized: "Video izi eklenemedi."))
             }
             writer.add(input)
             videoInput = input
@@ -745,19 +745,19 @@ final class RecMediaWriter {
                 AVEncoderBitRateKey: audio.bitrate,
             ]
             guard writer.canApply(outputSettings: settings, forMediaType: .audio) else {
-                throw RecError.fileCreationFailed("Ses ayarları desteklenmiyor.")
+                throw RecError.fileCreationFailed(String(localized: "Ses ayarları desteklenmiyor."))
             }
             let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
             input.expectsMediaDataInRealTime = true
             guard writer.canAdd(input) else {
-                throw RecError.fileCreationFailed("Ses izi eklenemedi.")
+                throw RecError.fileCreationFailed(String(localized: "Ses izi eklenemedi."))
             }
             writer.add(input)
             audioInput = input
         }
 
         guard writer.startWriting() else {
-            let detail = writer.error?.localizedDescription ?? "Yazıcı başlatılamadı."
+            let detail = writer.error?.localizedDescription ?? String(localized: "Yazıcı başlatılamadı.")
             try? FileManager.default.removeItem(at: workingURL)
             throw RecError.fileCreationFailed(detail)
         }

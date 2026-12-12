@@ -275,7 +275,7 @@ final class CameraRecorder: NSObject {
                 throw RecError.cameraUnavailable(error.localizedDescription)
             }
             guard session.canAddInput(input) else {
-                throw RecError.cameraUnavailable("Kamera başka bir uygulama tarafından kullanılıyor olabilir.")
+                throw RecError.cameraUnavailable(String(localized: "Kamera başka bir uygulama tarafından kullanılıyor olabilir."))
             }
             session.addInput(input)
 
@@ -292,7 +292,7 @@ final class CameraRecorder: NSObject {
             ]
             output.setSampleBufferDelegate(self, queue: queue)
             guard session.canAddOutput(output) else {
-                throw RecError.cameraUnavailable("Kamera görüntüsü alınamıyor.")
+                throw RecError.cameraUnavailable(String(localized: "Kamera görüntüsü alınamıyor."))
             }
             session.addOutput(output)
             camera = device
@@ -310,7 +310,7 @@ final class CameraRecorder: NSObject {
                 throw RecError.microphoneUnavailable(error.localizedDescription)
             }
             guard session.canAddInput(input) else {
-                throw RecError.microphoneUnavailable("Mikrofon başka bir uygulama tarafından kullanılıyor olabilir.")
+                throw RecError.microphoneUnavailable(String(localized: "Mikrofon başka bir uygulama tarafından kullanılıyor olabilir."))
             }
             session.addInput(input)
 
@@ -328,7 +328,7 @@ final class CameraRecorder: NSObject {
             ]
             output.setSampleBufferDelegate(self, queue: queue)
             guard session.canAddOutput(output) else {
-                throw RecError.microphoneUnavailable("Mikrofon sesi alınamıyor.")
+                throw RecError.microphoneUnavailable(String(localized: "Mikrofon sesi alınamıyor."))
             }
             session.addOutput(output)
             microphoneChannels = channels
@@ -339,9 +339,9 @@ final class CameraRecorder: NSObject {
         session.startRunning()
         guard session.isRunning else {
             if camera != nil {
-                throw RecError.cameraUnavailable("Kamera oturumu başlatılamadı. Kamera başka bir uygulama tarafından kullanılıyor olabilir.")
+                throw RecError.cameraUnavailable(String(localized: "Kamera oturumu başlatılamadı. Kamera başka bir uygulama tarafından kullanılıyor olabilir."))
             }
-            throw RecError.microphoneUnavailable("Ses oturumu başlatılamadı.")
+            throw RecError.microphoneUnavailable(String(localized: "Ses oturumu başlatılamadı."))
         }
 
         var formatSize: CGSize?

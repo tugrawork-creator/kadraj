@@ -312,14 +312,15 @@ enum DevTools {
             }
 
             // Split twice in quick succession: two clips more, two separate undo steps.
+            let split = String(localized: "Böl")
             step { vm.seek(toOutput: total / 3); vm.splitAtPlayhead() }
             step { vm.seek(toOutput: total * 2 / 3); vm.splitAtPlayhead() }
             check(vm.project.clips.count == 3, "iki kez böl → 3 klip")
             check(near(vm.outputDuration, total), "bölmek toplam süreyi değiştirmez")
-            check(vm.undoActionTitle == "Geri Al: Böl", "menü başlığı: \(vm.undoActionTitle)")
+            check(vm.undoActionTitle == String(localized: "Geri Al: \(split)"), "menü başlığı: \(vm.undoActionTitle)")
             vm.undo()
             check(vm.project.clips.count == 2, "geri al yalnızca son bölmeyi geri alır")
-            check(vm.redoActionTitle == "Yinele: Böl", "menü başlığı: \(vm.redoActionTitle)")
+            check(vm.redoActionTitle == String(localized: "Yinele: \(split)"), "menü başlığı: \(vm.redoActionTitle)")
             vm.redo()
             check(vm.project.clips.count == 3, "yinele bölmeyi geri getirir")
 

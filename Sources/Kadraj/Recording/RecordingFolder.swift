@@ -237,7 +237,7 @@ enum RecordingRebuilder {
 
         let screen = ScreenSource(file: RecordingFolder.screenFileName,
                                   pixelWidth: Int(size.width.rounded()), pixelHeight: Int(size.height.rounded()),
-                                  scale: scale, kind: marker?.kind ?? "display", title: marker?.title ?? "Ekran",
+                                  scale: scale, kind: marker?.kind ?? "display", title: marker?.title ?? String(localized: "Ekran"),
                                   hasSystemAudio: !sound.isEmpty)
         return project(id: id, createdAt: marker?.createdAt ?? RecordingFolder.creationDate(of: folder) ?? Date(),
                        duration: duration, screen: screen, camera: await cameraSource(in: folder), events: events)
@@ -279,10 +279,10 @@ enum RecordingRebuilder {
     /// "Kayıt 10 Ara 2026 14.32"
     private static func name(for date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "tr_TR")
+        formatter.locale = AppLanguage.locale
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "d MMM yyyy HH.mm"
-        return "Kayıt \(formatter.string(from: date))"
+        return String(localized: "Kayıt \(formatter.string(from: date))")
     }
 
     /// thumbnail.jpg: a frame at min(1 s, duration / 2), at most 640 px on the long side.

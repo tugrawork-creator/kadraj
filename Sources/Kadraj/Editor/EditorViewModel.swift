@@ -142,14 +142,14 @@ final class EditorViewModel {
     var undoActionTitle: String {
         _ = undoRevision
         let name = undoManager.canUndo ? undoManager.undoActionName : ""
-        return name.isEmpty ? "Geri Al" : "Geri Al: \(name)"
+        return name.isEmpty ? String(localized: "Geri Al") : String(localized: "Geri Al: \(name)")
     }
 
     /// "Yinele: Böl" — for tooltips / menus.
     var redoActionTitle: String {
         _ = undoRevision
         let name = undoManager.canRedo ? undoManager.redoActionName : ""
-        return name.isEmpty ? "Yinele" : "Yinele: \(name)"
+        return name.isEmpty ? String(localized: "Yinele") : String(localized: "Yinele: \(name)")
     }
 
     /// Canvas size used for preview rendering (long side ~1600px, same aspect as export)
@@ -190,12 +190,12 @@ final class EditorViewModel {
 
         let screenURL = folder.appendingPathComponent(project.screen.file)
         guard FileManager.default.fileExists(atPath: screenURL.path) else {
-            loadError = "Ekran kaydı dosyası (\(project.screen.file)) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir."
+            loadError = String(localized: "Ekran kaydı dosyası (\(project.screen.file)) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir.")
             isLoading = false
             return
         }
         guard project.outputDuration > 0 else {
-            loadError = "Bu kayıtta oynatılabilir bir bölüm yok."
+            loadError = String(localized: "Bu kayıtta oynatılabilir bir bölüm yok.")
             isLoading = false
             return
         }
@@ -212,7 +212,7 @@ final class EditorViewModel {
         } catch {
             // The view disappeared while loading: stay in the loading state, the next .task retries.
             if error is CancellationError || Task.isCancelled { return }
-            loadError = "Önizleme hazırlanamadı: \(error.localizedDescription)"
+            loadError = String(localized: "Önizleme hazırlanamadı: \(error.localizedDescription)")
             isLoading = false
         }
     }
@@ -222,13 +222,13 @@ final class EditorViewModel {
     /// The only way to mutate the project. actionName is shown in Edit > Undo.
     /// `coalesce`: quick successive edits with the same name become one undo step — right for slider and
     /// drag edits, wrong for one-shot actions (two quick splits are two steps), which pass `false`.
-    func update(_ actionName: String, coalesce: Bool = true, _ change: (inout Project) -> Void) {
+    func update(_ actionName: LocalizedStringResource, coalesce: Bool = true, _ change: (inout Project) -> Void) {
         let old = project
         var candidate = old
         change(&candidate)
         candidate = Self.normalized(candidate, fallback: old)
         guard candidate != old else { return }
-        registerUndo(restoring: old, actionName: actionName, coalesce: coalesce)
+        registerUndo(restoring: old, actionName: String(localized: actionName), coalesce: coalesce)
         commit(candidate, previous: old)
     }
 
@@ -569,7 +569,7 @@ final class EditorViewModel {
                     if target != previewProject { syncRequested = true }   // style-only edits made meanwhile
                 } catch {
                     if Task.isCancelled || error is CancellationError { break }
-                    previewIssue = "Önizleme güncellenemedi: \(error.localizedDescription)"
+                    previewIssue = String(localized: "Önizleme güncellenemedi: \(error.localizedDescription)")
                     break   // the next edit retries
                 }
             } else if installed != latest {

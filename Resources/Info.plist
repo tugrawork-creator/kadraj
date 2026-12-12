@@ -3,7 +3,12 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>tr</string>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>tr</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Kadraj</string>
 	<key>CFBundleExecutable</key>
@@ -31,18 +36,18 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Kadraj, ekran kaydına kamera görüntünü ekleyebilmek için kameraya erişir.</string>
+	<string>Kadraj uses the camera to add your picture to the screen recording.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Kadraj, kayıtlarına sesini ekleyebilmek için mikrofona erişir.</string>
+	<string>Kadraj uses the microphone to add your voice to your recordings.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Kadraj, videolarını Masaüstü'ne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.</string>
+	<string>Kadraj needs this folder to save your videos to the Desktop and to open background images you choose there.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>Kadraj, videolarını Belgeler klasörüne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.</string>
+	<string>Kadraj needs this folder to save your videos to Documents and to open background images you choose there.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Kadraj, videolarını İndirilenler klasörüne kaydedebilmek ve oradan seçtiğin arka plan görselini açabilmek için bu klasöre erişir.</string>
+	<string>Kadraj needs this folder to save your videos to Downloads and to open background images you choose there.</string>
 	<key>NSCameraUseContinuityCameraDeviceType</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>MIT lisansı ile açık kaynak.</string>
+	<string>Open source under the MIT license.</string>
 </dict>
 </plist>

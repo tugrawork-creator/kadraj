@@ -50,13 +50,13 @@ struct KadrajUndoMenuItems: View {
 
     var body: some View {
         let typing = KadrajTextEditingMonitor.shared.isEditing
-        Button(typing ? "Geri Al" : (editor?.undoActionTitle ?? "Geri Al")) {
+        Button(typing ? String(localized: "Geri Al") : (editor?.undoActionTitle ?? String(localized: "Geri Al"))) {
             perform(redo: false)
         }
         .keyboardShortcut("z", modifiers: .command)
         .disabled(!(typing || editor == nil || editor?.canUndo == true))
 
-        Button(typing ? "Yinele" : (editor?.redoActionTitle ?? "Yinele")) {
+        Button(typing ? String(localized: "Yinele") : (editor?.redoActionTitle ?? String(localized: "Yinele"))) {
             perform(redo: true)
         }
         .keyboardShortcut("z", modifiers: [.command, .shift])

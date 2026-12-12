@@ -128,19 +128,19 @@ final class UpdateChecker {
         var isNews = false
         if let latest {
             isNews = Self.isNewer(latest, than: currentVersion)
-            alert.messageText = isNews ? "Kadraj \(latest) çıktı" : "Kadraj güncel"
+            alert.messageText = isNews ? String(localized: "Kadraj \(latest) çıktı") : String(localized: "Kadraj güncel")
             alert.informativeText = isNews
-                ? "Sende \(currentVersion) var. Yeni sürümü kadraj.space adresinden indirebilirsin."
-                : "En yeni sürümü kullanıyorsun: \(currentVersion)"
+                ? String(localized: "Sende \(currentVersion) var. Yeni sürümü kadraj.space adresinden indirebilirsin.")
+                : String(localized: "En yeni sürümü kullanıyorsun: \(currentVersion)")
         } else {
-            alert.messageText = "Güncellemeler denetlenemedi"
-            alert.informativeText = "İnternet bağlantını kontrol edip biraz sonra yeniden dene."
+            alert.messageText = String(localized: "Güncellemeler denetlenemedi")
+            alert.informativeText = String(localized: "İnternet bağlantını kontrol edip biraz sonra yeniden dene.")
         }
         if isNews {
-            alert.addButton(withTitle: "İndirme Sayfasını Aç")
-            alert.addButton(withTitle: "Daha Sonra").keyEquivalent = "\u{1b}"
+            alert.addButton(withTitle: String(localized: "İndirme Sayfasını Aç"))
+            alert.addButton(withTitle: String(localized: "Daha Sonra")).keyEquivalent = "\u{1b}"
         } else {
-            alert.addButton(withTitle: "Tamam")
+            alert.addButton(withTitle: String(localized: "Tamam"))
         }
         NSApp.activate(ignoringOtherApps: true)
         let response = alert.runModal()

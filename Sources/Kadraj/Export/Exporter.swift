@@ -137,7 +137,7 @@ final class Exporter {
         do {
             temporaryFolder = try Self.makeTemporaryFolder(for: destination)
         } catch {
-            return .failed("Geçici dosya oluşturulamadı: \(error.localizedDescription)")
+            return .failed(String(localized: "Geçici dosya oluşturulamadı: \(error.localizedDescription)"))
         }
         defer { try? FileManager.default.removeItem(at: temporaryFolder) }
         let file = temporaryFolder.appendingPathComponent(destination.lastPathComponent)
@@ -159,7 +159,7 @@ final class Exporter {
         do {
             try Self.move(file, to: destination)
         } catch {
-            return .failed("Dosya seçilen yere kaydedilemedi: \(error.localizedDescription)")
+            return .failed(String(localized: "Dosya seçilen yere kaydedilemedi: \(error.localizedDescription)"))
         }
         return .finished
     }
@@ -174,7 +174,7 @@ final class Exporter {
             built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
                                                        renderSize: renderSize, fps: fps)
         } catch {
-            return .failed("Video hazırlanamadı: \(error.localizedDescription)")
+            return .failed(String(localized: "Video hazırlanamadı: \(error.localizedDescription)"))
         }
         if run.isCancelled || Task.isCancelled { return .cancelled }
 
@@ -195,12 +195,12 @@ final class Exporter {
         // HEVC can be unavailable on some configurations: fall back to H.264 instead of failing.
         guard let session = AVAssetExportSession(asset: built.composition, presetName: preset)
                 ?? AVAssetExportSession(asset: built.composition, presetName: AVAssetExportPresetHighestQuality) else {
-            return .failed("Dışa aktarma başlatılamadı. Seçilen biçim bu Mac'te desteklenmiyor olabilir.")
+            return .failed(String(localized: "Dışa aktarma başlatılamadı. Seçilen biçim bu Mac'te desteklenmiyor olabilir."))
         }
         // Assigning an unsupported file type raises an Objective-C exception, so check first.
         let supportedTypes = session.supportedFileTypes
         guard let fileType = [AVFileType.mp4, .m4v, .mov].first(where: { supportedTypes.contains($0) }) else {
-            return .failed("Bu Mac'te MP4 dosyası oluşturulamıyor.")
+            return .failed(String(localized: "Bu Mac'te MP4 dosyası oluşturulamıyor."))
         }
         session.outputURL = file
         session.outputFileType = fileType
@@ -243,10 +243,10 @@ final class Exporter {
         case .cancelled:
             return .cancelled
         case .failed:
-            let reason = session.error?.localizedDescription ?? "Bilinmeyen bir hata oluştu."
-            return .failed("Video kodlanırken bir hata oluştu: \(reason)")
+            let reason = session.error?.localizedDescription ?? String(localized: "Bilinmeyen bir hata oluştu.")
+            return .failed(String(localized: "Video kodlanırken bir hata oluştu: \(reason)"))
         default:
-            return .failed("Dışa aktarma beklenmedik şekilde sona erdi.")
+            return .failed(String(localized: "Dışa aktarma beklenmedik şekilde sona erdi."))
         }
     }
 
@@ -260,7 +260,7 @@ final class Exporter {
             built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
                                                        renderSize: renderSize, fps: fps)
         } catch {
-            return .failed("GIF hazırlanamadı: \(error.localizedDescription)")
+            return .failed(String(localized: "GIF hazırlanamadı: \(error.localizedDescription)"))
         }
         if run.isCancelled || Task.isCancelled { return .cancelled }
 
@@ -339,14 +339,14 @@ final class Exporter {
     nonisolated private static func validate(project: Project, folder: URL, destination: URL) -> String? {
         let fm = FileManager.default
         if project.outputDuration <= 0.01 {
-            return "Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."
+            return String(localized: "Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı.")
         }
         if !CompositionBuilder.hasValidFileNames(project) {
             return CompositionBuilder.invalidFileNameMessage
         }
         let screenURL = folder.appendingPathComponent(project.screen.file)
         if !fm.fileExists(atPath: screenURL.path(percentEncoded: false)) {
-            return "Ekran kaydı dosyası (\(project.screen.file)) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir."
+            return String(localized: "Ekran kaydı dosyası (\(project.screen.file)) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir.")
         }
         return problem(withDestination: destination, project: project, folder: folder)
     }
@@ -356,24 +356,24 @@ final class Exporter {
         let fm = FileManager.default
         let projectFiles = [Project.fileName, Project.eventsFileName, project.screen.file, project.camera?.file]
         if projectFiles.contains(where: { $0 != nil && isSameFile(destination, folder.appendingPathComponent($0 ?? "")) }) {
-            return "Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç."
+            return String(localized: "Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç.")
         }
         var isDirectory: ObjCBool = false
         if fm.fileExists(atPath: destination.path(percentEncoded: false), isDirectory: &isDirectory) {
             if isDirectory.boolValue {
-                return "Bu adda bir klasör var. Başka bir ad seç."
+                return String(localized: "Bu adda bir klasör var. Başka bir ad seç.")
             }
             if !fm.isWritableFile(atPath: destination.path(percentEncoded: false)) {
-                return "Aynı adlı dosya kilitli, üzerine yazılamıyor. Başka bir ad seç."
+                return String(localized: "Aynı adlı dosya kilitli, üzerine yazılamıyor. Başka bir ad seç.")
             }
         }
         let directory = destination.deletingLastPathComponent()
         guard fm.fileExists(atPath: directory.path(percentEncoded: false), isDirectory: &isDirectory),
               isDirectory.boolValue else {
-            return "Hedef klasör bulunamadı."
+            return String(localized: "Hedef klasör bulunamadı.")
         }
         if !fm.isWritableFile(atPath: directory.path(percentEncoded: false)) {
-            return "Seçilen klasöre yazma izni yok. Lütfen başka bir konum seçin."
+            return String(localized: "Seçilen klasöre yazma izni yok. Lütfen başka bir konum seçin.")
         }
         return nil
     }
@@ -479,7 +479,7 @@ private enum ExporterGIFWriter {
         do {
             file = try ExporterGIFFile(url: url)
         } catch {
-            return .failed("GIF dosyası oluşturulamadı. Seçilen konuma yazılamıyor olabilir.")
+            return .failed(String(localized: "GIF dosyası oluşturulamadı. Seçilen konuma yazılamıyor olabilir."))
         }
         defer { file.close() }
 
@@ -493,7 +493,7 @@ private enum ExporterGIFWriter {
             let encoded = NSMutableData()
             guard let destination = CGImageDestinationCreateWithData(encoded, UTType.gif.identifier as CFString,
                                                                      passEnd - passStart, nil) else {
-                return .failed("GIF kareleri kodlanamadı.")
+                return .failed(String(localized: "GIF kareleri kodlanamadı."))
             }
 
             for index in passStart..<passEnd {
@@ -527,8 +527,8 @@ private enum ExporterGIFWriter {
                 // A single failed frame (e.g. right at the end) repeats the previous one so the
                 // declared frame count and the timing stay consistent.
                 guard let image = frame ?? previous else {
-                    let reason = failure?.localizedDescription ?? "bilinmeyen hata"
-                    return .failed("GIF kareleri oluşturulamadı: \(reason)")
+                    let reason = failure?.localizedDescription ?? String(localized: "bilinmeyen hata")
+                    return .failed(String(localized: "GIF kareleri oluşturulamadı: \(reason)"))
                 }
 
                 let delay = Exporter.gifFrameDelay(index: index, fps: fps)
@@ -551,14 +551,14 @@ private enum ExporterGIFWriter {
 
             if cancelFlag.isCancelled || Task.isCancelled { return .cancelled }
             guard CGImageDestinationFinalize(destination) else {
-                return .failed("GIF kareleri kodlanamadı.")
+                return .failed(String(localized: "GIF kareleri kodlanamadı."))
             }
             do {
                 try file.append(pass: encoded as Data)
             } catch is ExporterGIFFile.FormatError {
-                return .failed("GIF kareleri kodlanamadı.")
+                return .failed(String(localized: "GIF kareleri kodlanamadı."))
             } catch {
-                return .failed("GIF dosyası diske yazılamadı: \(error.localizedDescription)")
+                return .failed(String(localized: "GIF dosyası diske yazılamadı: \(error.localizedDescription)"))
             }
             passStart = passEnd
         }
@@ -567,9 +567,9 @@ private enum ExporterGIFWriter {
         do {
             try file.finish()
         } catch is ExporterGIFFile.FormatError {
-            return .failed("GIF kareleri kodlanamadı.")
+            return .failed(String(localized: "GIF kareleri kodlanamadı."))
         } catch {
-            return .failed("GIF dosyası diske yazılamadı: \(error.localizedDescription)")
+            return .failed(String(localized: "GIF dosyası diske yazılamadı: \(error.localizedDescription)"))
         }
         return .finished
     }

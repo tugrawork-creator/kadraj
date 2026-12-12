@@ -112,7 +112,7 @@ private struct EditorWorkspace: View {
             MainActor.assumeIsolated {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText = "Son değişiklikler kaydedilemedi"
+                alert.messageText = String(localized: "Son değişiklikler kaydedilemedi")
                 alert.informativeText = reason
                 alert.runModal()
             }
@@ -506,7 +506,7 @@ enum EditorCoreTimeFormat {
     /// Compact duration: "4.2 sn" below a minute, "1:05.3" above.
     static func duration(_ seconds: Double) -> String {
         let t = seconds.isFinite ? max(0, seconds) : 0
-        if t < 59.95 { return String(format: "%.1f sn", t) }
+        if t < 59.95 { return String(localized: "\(String(format: "%.1f", t)) sn") }
         let tenths = Int((t * 10 + 1e-6).rounded(.down))
         let whole = tenths / 10
         if whole >= 3600 {

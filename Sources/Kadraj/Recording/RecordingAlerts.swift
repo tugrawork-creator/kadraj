@@ -6,7 +6,7 @@ struct RecAlert: Equatable {
     var title: String
     var text: String
     /// The first is the default button; the last of several means "never mind" (Esc).
-    var buttons = ["Tamam"]
+    var buttons = [String(localized: "Tamam")]
 
     /// Shows the alert (after `delay` seconds) and returns the index of the button that was pressed.
     ///
@@ -91,36 +91,36 @@ struct RecMissingDevices: Equatable {
         let title: String
         switch (camera, microphone) {
         case (nil, nil): return nil
-        case (.noPermission?, nil): title = "Kamera izni yok"
-        case (.notConnected?, nil): title = "Kamera bağlı değil"
-        case (nil, .noPermission?): title = "Mikrofon izni yok"
-        case (nil, .notConnected?): title = "Mikrofon bağlı değil"
-        case (.noPermission?, .noPermission?): title = "Kamera ve mikrofon izni yok"
-        case (.notConnected?, .notConnected?): title = "Kamera ve mikrofon bağlı değil"
-        case (.noPermission?, .notConnected?): title = "Kamera izni yok, mikrofon bağlı değil"
-        case (.notConnected?, .noPermission?): title = "Kamera bağlı değil, mikrofon izni yok"
+        case (.noPermission?, nil): title = String(localized: "Kamera izni yok")
+        case (.notConnected?, nil): title = String(localized: "Kamera bağlı değil")
+        case (nil, .noPermission?): title = String(localized: "Mikrofon izni yok")
+        case (nil, .notConnected?): title = String(localized: "Mikrofon bağlı değil")
+        case (.noPermission?, .noPermission?): title = String(localized: "Kamera ve mikrofon izni yok")
+        case (.notConnected?, .notConnected?): title = String(localized: "Kamera ve mikrofon bağlı değil")
+        case (.noPermission?, .notConnected?): title = String(localized: "Kamera izni yok, mikrofon bağlı değil")
+        case (.notConnected?, .noPermission?): title = String(localized: "Kamera bağlı değil, mikrofon izni yok")
         }
 
         let lost: String, goOn: String
         if camera != nil, microphone != nil {
-            lost = "kamera görüntün ve sesin"
-            goOn = "Yalnızca Ekranı Kaydet"
+            lost = String(localized: "kamera görüntün ve sesin")
+            goOn = String(localized: "Yalnızca Ekranı Kaydet")
         } else if camera != nil {
-            lost = "kamera görüntün"
-            goOn = "Kamerasız Kaydet"
+            lost = String(localized: "kamera görüntün")
+            goOn = String(localized: "Kamerasız Kaydet")
         } else {
-            lost = "sesin"
-            goOn = "Mikrofonsuz Kaydet"
+            lost = String(localized: "sesin")
+            goOn = String(localized: "Mikrofonsuz Kaydet")
         }
 
         var buttons = [goOn]
         var answers = [Answer.recordWithout]
         if microphone == .noPermission || camera == .noPermission {
-            buttons.append("Ayarları Aç")
+            buttons.append(String(localized: "Ayarları Aç"))
             answers.append(.openSettings(microphone == .noPermission ? .microphone : .camera))
         }
-        buttons.append("Vazgeç")
+        buttons.append(String(localized: "Vazgeç"))
         answers.append(.cancel)
-        return (RecAlert(title: title, text: "Böyle devam edersen \(lost) kaydedilmez.", buttons: buttons), answers)
+        return (RecAlert(title: title, text: String(localized: "Böyle devam edersen \(lost) kaydedilmez."), buttons: buttons), answers)
     }
 }

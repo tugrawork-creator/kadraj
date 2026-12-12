@@ -106,11 +106,11 @@ final class KadrajCompositor: NSObject, AVVideoCompositing {
 
     private func renderFrame(for request: AVAsynchronousVideoCompositionRequest) throws -> CVPixelBuffer {
         guard let instruction = request.videoCompositionInstruction as? KadrajInstruction else {
-            throw Self.error(1, "Video kompozisyon talimatı tanınmadı.")
+            throw Self.error(1, String(localized: "Video kompozisyon talimatı tanınmadı."))
         }
         // The request's own render context is authoritative (it may differ from the last one announced).
         guard let output = request.renderContext.newPixelBuffer() else {
-            throw Self.error(2, "Çıktı karesi için bellek ayrılamadı.")
+            throw Self.error(2, String(localized: "Çıktı karesi için bellek ayrılamadı."))
         }
 
         let screen = request.sourceFrame(byTrackID: instruction.screenTrackID).map {
