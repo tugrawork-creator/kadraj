@@ -154,6 +154,9 @@ namespace Kadraj.Interop
         public static extern int MFEnumDeviceSources(IMFAttributes attributes, out IntPtr activates, out uint count);
 
         [DllImport("mfplat.dll", ExactSpelling = true)]
+        public static extern int MFCreateSourceResolver([MarshalAs(UnmanagedType.Interface)] out IMFSourceResolver resolver);
+
+        [DllImport("mfplat.dll", ExactSpelling = true)]
         public static extern int MFTEnumEx([MarshalAs(UnmanagedType.Struct)] Guid category, uint flags, IntPtr input,
             ref RegisterTypeInfo output, out IntPtr activates, out uint count);
 
@@ -432,6 +435,12 @@ namespace Kadraj.Interop
         [PreserveSig] int OnReadSample(int status, uint index, uint flags, long time, [MarshalAs(UnmanagedType.Interface)] IMFSample sample);
         [PreserveSig] int OnFlush(uint index);
         [PreserveSig] int OnEvent(uint index, IntPtr e);
+    }
+
+    [ComImport, Guid("fbe5a32d-a497-4b61-bb85-97b1a848a6e3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMFSourceResolver
+    {
+        [PreserveSig] int CreateObjectFromURL([MarshalAs(UnmanagedType.LPWStr)] string url, uint flags, IntPtr properties, out int kind, [MarshalAs(UnmanagedType.IUnknown)] out object source);
     }
 
     /// <summary>IMFMediaSource (only passed around, plus Shutdown).</summary>

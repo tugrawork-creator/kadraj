@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using Kadraj.Capture;
+using Kadraj.Interop;
+using Kadraj.Library;
+using Kadraj.Media;
+using Kadraj.Models;
+using Kadraj.Recorder;
+using Kadraj.Rendering;
+
+namespace Kadraj.App
+{
+    /// <summary>
+    /// --session-test: whole recordings of a window of its own, from the options to the project in the library. The
+    /// camera is a video file, the microphone hears the test tones. Also what happens when things go wrong: a camera that
+    /// is unplugged, a window that is closed, a program that crashes.
+    /// </summary>
+    sealed class SessionTest
+    {
+        const int CameraWidth = 1280, CameraHeight = 720;
+        readonly string folder;
+        readonly ProjectStore store;
+        int problems;
+
+        SessionTest(string folder)
+        {
+            this.folder = folder;
+            store = new ProjectStore(Path.Combine(folder, "Kadraj"));
+        }
+
+        void Check(bool fine, string what)
+        {
+            if (!fine) problems++;
+            Console.WriteLine((fine ? "  tamam  " : "  HATA   ") + what);
+        }
+
+        public static int Run(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            SessionTest t = new SessionTest(folder);
+            string camera = Path.Combine(folder, "kamera.mp4"), shortCamera = Path.Combine(folder, "kisa-kamera.mp4");
+            using (Gpu gpu = new Gpu())
+            {
+                MediaTest.WriteNumbered(gpu, camera, CameraWidth, CameraHeight, 900);
+                MediaTest.WriteNumbered(gpu, shortCamera, CameraWidth, CameraHeight, 150);
+            }
+            t.Whole(camera);
+            t.Unplugged(shortCamera);
+            t.Closed();
+            t.Discarded();
+            t.Crashed();
+            Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
+            return t.problems == 0 ? 0 : 1;
+        }
+
+        RecordingSession Open(TestWindow window, string camera, bool sound)
+        {
+            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = sound };
+            if (camera != null) o.MicrophoneId = SoundCapture.LoopbackId;
+            Guid id = Guid.NewGuid();
+            RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), camera != null ? new CameraCapture("file:" + camera, 60) : null);
+            s.WaitForDevices(3000);
+            return s;
+        }
+
+        static void Wait(RecordingSession s, double until)
+        {
+            while (s.Clock.Length < until * RecordingClock.Second)
+            {
+                s.Poll();
+                Thread.Sleep(50);
+            }
+        }
+
+        Project Save(RecordingSession s)
+        {
+            Stopwatch clock = Stopwatch.StartNew();
+            RecordingResult r = s.Finish();
+            Exception problem = r.Project == null ? null : store.Save(r.Project);
+            s.Close(r.Project != null && problem == null);
+            Console.WriteLine("  bitti: " + clock.ElapsedMilliseconds + " ms" + (r.Reason != null ? ", " + r.Reason : ""));
+            Check(r.Project != null && problem == null, "proje kaydedildi " + problem);
+            last = r;
+            return r.Project;
+        }
+
+        RecordingResult last;
+
+        // ------------------------------------------------------------------ A normal recording
+
+        void Whole(string cameraFile)
+        {
+            Console.WriteLine("Ekran, kamera, mikrofon ve sistem sesi, ortada duraklatma");
+            TestWindow window = TestWindow.Open(0);
+            long played = 0;
+            SoundOutput output = new SoundOutput(delegate(float[] samples, int frames)
+            {
+                // Very quiet and high, so that nobody is disturbed.
+                for (int i = 0; i < frames; i++, played++) samples[i * 2] = samples[i * 2 + 1] = (float)(0.01 * Math.Sin(2 * Math.PI * 16000 * played / 48000));
+            });
+            bool audible = output.WaitUntilOpen(2000);
+            RecordingSession s = Open(window, cameraFile, true);
+            long paused, resumed;
+            s.Begin();
+            Wait(s, 2);
+            paused = RecordingClock.Now;
+            s.Clock.Pause(paused);
+            Thread.Sleep(1200);
+            resumed = RecordingClock.Now;
+            s.Clock.Resume(resumed);
+            Wait(s, 4);
+            RecordingStatus status = s.Poll();
+            Check(status.Camera == DeviceState.On, "kamera çalışıyor");
+            if (audible) Check(status.Microphone == DeviceState.On, "mikrofon çalışıyor");
+            Check(status.Warning == null || !audible, "uyarı yok " + status.Warning);
+            Check(RecordingFolder.IsInUse(s.Folder), "klasör kullanımda görünüyor");
+            bool undecided;
+            Check(RecordingRecovery.Find(store.Folders(), out undecided).Count == 0 && undecided, "süren kayıt kurtarılacaklar arasında değil");
+            Check(File.Exists(Path.Combine(s.Folder, RecordingMarker.FileName)), "recording.json var");
+            Project p = Save(s);
+            output.Dispose();
+            window.End();
+            if (p == null) return;
+            Check(Math.Abs(p.Duration - 4) < 0.2, "süre " + p.Duration.ToString("0.000"));
+            Check(p.Name.StartsWith(Text.IsTurkish ? "Kayıt " : "Recording "), "ad: " + p.Name);
+            Check(p.HasCameraVideo && p.Camera.PixelWidth == CameraWidth && p.Camera.PixelHeight == CameraHeight && (p.HasMicAudio || !audible), "kamera ve ses projede");
+            string[] expected = { "camera.mov", "events.json", "project.json", "screen.mov", "thumbnail.jpg" };
+            List<string> names = new List<string>();
+            foreach (string f in Directory.GetFiles(s.Folder)) names.Add(Path.GetFileName(f).ToLowerInvariant());
+            names.Sort(StringComparer.Ordinal);
+            Check(string.Join(" ", names) == string.Join(" ", expected), "dosyalar: " + string.Join(" ", names));
+            CameraTimes(Path.Combine(s.Folder, "camera.mov"), p.Duration, s.Clock.Position(paused) / 1e7, (resumed - paused) / 1e7);
+            ProjectStore again = new ProjectStore(store.Root);
+            Check(again.Projects.Count == 1 && Json.Same(again.Projects[0].Screen, p.Screen) && again.Projects[0].Id == p.Id, "kütüphane yeniden okundu");
+            Check(again.EventsOf(p).CaptureWidth == 640, "events.json okundu");
+        }
+
+        /// <summary>The numbers in the pictures of the camera say when they were "taken": 60 a second, also during the pause.</summary>
+        void CameraTimes(string path, double duration, double pausedAt, double pause)
+        {
+            using (Gpu gpu = new Gpu())
+            using (VideoReader reader = new VideoReader(gpu, path))
+            using (Resampler resampler = new Resampler(gpu))
+            using (Surface canvas = gpu.CreateCanvas(CameraWidth, CameraHeight))
+            {
+                Check(Math.Abs(reader.Duration - duration) < 0.05, "kamera süresi " + reader.Duration.ToString("0.000"));
+                List<double> before = new List<double>(), after = new List<double>();
+                double shown = -1;
+                int count = 0;
+                for (double t = 0; t < duration; t += 0.004)
+                {
+                    VideoPicture picture = reader.At(t);
+                    if (picture == null || picture.Time == shown) continue;
+                    shown = picture.Time;
+                    count++;
+                    resampler.Draw(picture, canvas);
+                    double taken = MediaTest.NumberIn(gpu.ReadPixels(canvas), CameraWidth, CameraHeight) / 60.0;
+                    if (shown == 0) continue;
+                    (shown < pausedAt ? before : after).Add(taken - shown);
+                }
+                before.Sort();
+                after.Sort();
+                if (before.Count < 20 || after.Count < 20)
+                {
+                    Check(false, "yalnızca " + count + " kamera karesi");
+                    return;
+                }
+                double spreadBefore = before[before.Count - 2] - before[1], spreadAfter = after[after.Count - 2] - after[1];
+                double gap = after[after.Count / 2] - before[before.Count / 2];
+                Check(count > duration * 50, count + " kamera karesi");
+                // Without a graphics card the processor has to do everything, and is late now and then.
+                double allowed = gpu.IsSoftware ? 0.2 : 0.05;
+                Check(spreadBefore < allowed && spreadAfter < allowed, "kamera kareleri eşit akıyor, sapma " + (spreadBefore * 1000).ToString("0") + " / " + (spreadAfter * 1000).ToString("0") + " ms");
+                Check(Math.Abs(gap - pause) < 0.04, "duraklatma kamerada da atlandı: " + gap.ToString("0.000") + " / " + pause.ToString("0.000") + " sn");
+            }
+        }
+
+        // ------------------------------------------------------------------ Trouble
+
+        void Unplugged(string cameraFile)
+        {
+            Console.WriteLine("Kamera kayıt sırasında kopuyor");
+            TestWindow window = TestWindow.Open(0);
+            RecordingSession s = Open(window, cameraFile, false);
+            s.Begin();
+            Wait(s, 3.5);
+            RecordingStatus status = s.Poll();
+            Check(status.Camera == DeviceState.Lost && status.Warning != null, "fark edildi: " + status.Warning);
+            Project p = Save(s);
+            window.End();
+            if (p == null) return;
+            Check(p.HasCameraVideo && last.CameraCut && !last.CameraMissing, "o ana kadarki görüntü projede");
+            Check(Math.Abs(p.Duration - 3.5) < 0.2, "süre " + p.Duration.ToString("0.000"));
+        }
+
+        void Closed()
+        {
+            Console.WriteLine("Kaydedilen pencere kapanıyor");
+            TestWindow window = TestWindow.Open(0);
+            RecordingSession s = Open(window, null, false);
+            ManualResetEvent ended = new ManualResetEvent(false);
+            s.Ended += delegate { ended.Set(); };
+            s.Begin();
+            Wait(s, 1.5);
+            window.End();
+            for (int i = 0; i < 20 && !ended.WaitOne(50); i++) s.Poll();
+            Check(ended.WaitOne(0), "fark edildi");
+            Project p = Save(s);
+            if (p != null) Check(p.Duration > 1.4 && p.Duration < 5 && !p.HasCameraVideo && !p.CameraStyle.Visible, "süre " + p.Duration.ToString("0.000") + ", kamera yok");
+        }
+
+        void Discarded()
+        {
+            Console.WriteLine("Vazgeçilen kayıt");
+            TestWindow window = TestWindow.Open(0);
+            RecordingSession s = Open(window, null, false);
+            s.Discard();
+            Check(!Directory.Exists(s.Folder), "başlamadan vazgeçilince klasör silindi");
+            window.End();
+        }
+
+        /// <summary>--session-crash: records until it is killed.</summary>
+        public static int RecordForever(string folder)
+        {
+            SessionTest t = new SessionTest(folder);
+            RecordingSession s = t.Open(TestWindow.Open(0), Path.Combine(folder, "kamera.mp4"), true);
+            s.Begin();
+            Console.WriteLine(s.Folder);
+            while (true)
+            {
+                s.Poll();
+                Thread.Sleep(50);
+            }
+        }
+
+        void Crashed()
+        {
+            Console.WriteLine("Kadraj kayıt sırasında ölüyor");
+            ProcessStartInfo info = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "--session-crash \"" + folder + "\"");
+            info.UseShellExecute = false;
+            info.RedirectStandardOutput = true;
+            info.StandardOutputEncoding = System.Text.Encoding.UTF8;
+            using (Process child = Process.Start(info))
+            {
+                string path = child.StandardOutput.ReadLine();
+                Thread.Sleep(4000);
+                bool undecided;
+                Check(RecordingRecovery.Find(store.Folders(), out undecided).Count == 0 && undecided, "başka bir Kadraj'ın süren kaydına dokunulmuyor");
+                child.Kill();
+                child.WaitForExit();
+                List<UnfinishedRecording> found = RecordingRecovery.Find(store.Folders(), out undecided);
+                Check(found.Count == 1 && !undecided && found[0].Folder == path, found.Count + " yarım kayıt bulundu");
+                if (found.Count != 1) return;
+                Project p = RecordingRecovery.Recover(found[0], store.Root);
+                store.Reload();
+                Check(store.Projects.Exists(delegate(Project other) { return other.Id == p.Id; }), "kütüphaneye geri döndü");
+                Check(p.Duration > 2.8 && p.Duration < 5, "kurtarılan süre " + p.Duration.ToString("0.000"));
+                Check(p.HasCameraVideo && p.Screen.Title == "Kadraj deneme penceresi", "kamera ve başlık da kurtarıldı");
+                string left = "";
+                foreach (string f in Directory.GetFiles(path)) left += " " + Path.GetFileName(f);
+                Check(!left.Contains(".index") && !left.Contains("recording.json"), "dosyalar:" + left);
+                Check(RecordingRecovery.Find(store.Folders(), out undecided).Count == 0, "geride yarım kayıt yok");
+            }
+        }
+    }
+}

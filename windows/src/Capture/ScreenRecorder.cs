@@ -52,6 +52,7 @@ namespace Kadraj.Capture
         long pendingTime, last = -1, due;
         int poolWidth, poolHeight;
         volatile bool closing;
+        bool isGone;
         Area content = Area.Unit;
 
         public readonly int Width, Height;
@@ -72,7 +73,6 @@ namespace Kadraj.Capture
             try
             {
                 item = source.IsWindow ? GraphicsCapture.ForWindow(source.Handle) : GraphicsCapture.ForMonitor(source.Handle);
-                item.Closed += OnClosed;
                 SizeInt32 size = item.Size;
                 if (size.Width < 2 || size.Height < 2) throw new InvalidOperationException("GraphicsCaptureItem " + size.Width + "x" + size.Height);
                 double k = Math.Min(1, LongestSide / (double)Math.Max(size.Width, size.Height));
@@ -145,18 +145,28 @@ namespace Kadraj.Capture
             wake.Set();
         }
 
-        void OnClosed(GraphicsCaptureItem sender, object e)
-        {
-            Action ended = Ended;
-            if (ended != null) ended();
-        }
-
         void OnSound(float[] samples, int frames, long time, bool jumped)
         {
             bool starts, ends;
             long position = clock.Position(time, out starts);
             clock.Position(time + (long)frames * Second / 48000, out ends);
-            if (starts || position < 0 && ends) file.WriteSound(samples, 0, frames, position, jumped);
+            if (!starts && !(position < 0 && ends) || Failure != null) return;
+            try
+            {
+                file.WriteSound(samples, 0, frames, position, jumped);
+            }
+            catch (Exception e)
+            {
+                Fail(e);
+            }
+        }
+
+        void Fail(Exception e)
+        {
+            if (Failure != null) return;
+            Failure = e;
+            Action ended = Ended;
+            if (ended != null && !closing) ended();
         }
 
         // ------------------------------------------------------------------ Pictures
@@ -180,9 +190,7 @@ namespace Kadraj.Capture
             }
             catch (Exception e)
             {
-                Failure = e;
-                Action ended = Ended;
-                if (ended != null && !closing) ended();
+                Fail(e);
             }
         }
 
@@ -356,7 +364,21 @@ namespace Kadraj.Capture
         /// <summary>Call regularly while recording.</summary>
         public void Tend()
         {
-            file.FillSilence(clock.Position(RecordingClock.Now));
+            // Windows would only tell a thread that handles messages.
+            if (!isGone && !source.Exists)
+            {
+                isGone = true;
+                Action ended = Ended;
+                if (ended != null) ended();
+            }
+            try
+            {
+                if (Failure == null) file.FillSilence(clock.Position(RecordingClock.Now));
+            }
+            catch (Exception e)
+            {
+                Fail(e);
+            }
         }
 
         /// <summary>Completes the file after the clock has been stopped. Takes a moment.</summary>
@@ -376,7 +398,6 @@ namespace Kadraj.Capture
 
         void CloseSession()
         {
-            if (item != null) item.Closed -= OnClosed;
             if (session != null) session.Dispose();
             if (pool != null)
             {

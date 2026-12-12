@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Kadraj.App;
+using Kadraj.Capture;
+using Kadraj.Interop;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Recorder
+{
+    sealed class RecordingOptions
+    {
+        public CaptureSource Source;
+        /// <summary>null = without</summary>
+        public string CameraId, MicrophoneId;
+        public bool SystemAudio = true, Countdown = true;
+        /// <summary>Notes keyboard shortcuts, to show them in the video.</summary>
+        public bool Shortcuts;
+        public int Fps = 60;
+
+        public RecordingOptions Copy()
+        {
+            return (RecordingOptions)MemberwiseClone();
+        }
+    }
+
+    enum DeviceState
+    {
+        Off,
+        On,
+        /// <summary>Chosen, but nothing comes from it any more.</summary>
+        Lost
+    }
+
+    /// <summary>What the control bar tells about the running recording.</summary>
+    sealed class RecordingStatus
+    {
+        public DeviceState Camera, Microphone;
+        /// <summary>camera.mov (camera and microphone) cannot be written any more.</summary>
+        public bool CameraFileFailed;
+        public bool DiskLow;
+        /// <summary>Seconds</summary>
+        public double Elapsed;
+        /// <summary>The loudest sample of the microphone since the last status, 0 ... 1.</summary>
+        public float Peak;
+
+        /// <summary>One short line; null = all is well.</summary>
+        public string Warning
+        {
+            get
+            {
+                if (DiskLow) return Text.Get("Diskte yer azalıyor");
+                bool camera = Camera == DeviceState.Lost, microphone = Microphone == DeviceState.Lost;
+                if (camera && microphone) return CameraFileFailed ? Text.Get("Kamera ve sesin artık kaydedilmiyor") : Text.Get("Kamera ve mikrofon yanıt vermiyor");
+                if (camera) return CameraFileFailed ? Text.Get("Kamera artık kaydedilmiyor") : Text.Get("Kameradan görüntü gelmiyor");
+                if (microphone) return CameraFileFailed ? Text.Get("Sesin artık kaydedilmiyor") : Text.Get("Mikrofondan ses gelmiyor");
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Free space on the disk that holds the library.</summary>
+    static class DiskSpace
+    {
+        /// <summary>With less than this a recording is not started.</summary>
+        public const long NeededToStart = 1000000000;
+        /// <summary>With less than this a running recording warns ...</summary>
+        public const long Low = 2000000000;
+        /// <summary>... and with less than this it is stopped, while there is still room to save it properly.</summary>
+        public const long Critical = 500000000;
+    }
+
+    /// <summary>What became of a recording.</summary>
+    sealed class RecordingResult
+    {
+        /// <summary>null: nothing that could be opened. It still has to be saved.</summary>
+        public Project Project;
+        /// <summary>Why the recording ended before the user wanted; or why there is no project. null = all went well</summary>
+        public string Reason;
+        /// <summary>The files stay where they are, the library offers to recover them.</summary>
+        public bool IsKept;
+        /// <summary>The chosen devices of which nothing is in the recording, or not all.</summary>
+        public bool CameraMissing, SoundMissing, CameraCut, SoundCut;
+    }
+
+    /// <summary>
+    /// One recording, from the opened devices to the finished project. Knows nothing of windows and buttons. MTA threads.
+    /// </summary>
+    sealed class RecordingSession : IDisposable
+    {
+        const long Second = RecordingClock.Second, LostAfter = 3 * Second;
+        /// <summary>Longest wait for the files to be closed: a disk that hangs must not block Kadraj forever.</summary>
+        const int ClosingLimit = 60000;
+
+        public readonly Guid Id;
+        public readonly Timestamp CreatedAt = Timestamp.Now;
+        public readonly string Folder;
+        public readonly RecordingClock Clock = new RecordingClock();
+
+        readonly RecordingOptions options;
+        readonly Gpu gpu;
+        readonly CameraCapture camera;
+        readonly ScreenRecorder screen;
+        readonly CameraRecorder cameraFile;
+        readonly double scale;
+        readonly object sync = new object();
+        InputTracker input;
+        RecordingJournal journal;
+        RecordingStatus status = new RecordingStatus();
+        long lastSpaceCheck;
+        bool spaceIsCritical, ended;
+
+        /// <summary>Opens everything; the recording does not begin yet. Throws UserException.</summary>
+        /// <param name="folder">Exists and is empty</param>
+        /// <param name="camera">Already running; belongs to this recording from now on. null = without</param>
+        public RecordingSession(Guid id, RecordingOptions options, string folder, CameraCapture camera)
+        {
+            Id = id;
+            Folder = folder;
+            this.options = options;
+            this.camera = camera;
+            try
+            {
+                CheckSource(options.Source);
+                scale = options.Source.Scale;
+                try
+                {
+                    gpu = new Gpu();
+                    screen = new ScreenRecorder(gpu, options.Source, options.Fps, options.SystemAudio, Path.Combine(folder, RecordingFolder.ScreenFile), Clock);
+                }
+                catch (Exception e)
+                {
+                    throw new UserException(UserException.Describe(e, Text.Get("Ekran kaydı başlatılamadı.")));
+                }
+                if (camera != null || options.MicrophoneId != null)
+                {
+                    try
+                    {
+                        cameraFile = new CameraRecorder(camera, options.MicrophoneId, Path.Combine(folder, RecordingFolder.CameraFile), Clock);
+                    }
+                    catch (Exception e)
+                    {
+                        throw new UserException(UserException.Describe(e, Text.Get("Kamera veya mikrofon başlatılamadı.")));
+                    }
+                }
+                if (!screen.WaitForPicture(5000)) throw new UserException(Text.Get("Ekrandan hiç görüntü alınamadı. Tekrar dene."));
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        static void CheckSource(CaptureSource s)
+        {
+            if (s == null) throw new UserException(Text.Get("Seçilen ekran bulunamadı. Ekranın bağlı olduğundan emin ol ve listeyi yenile."));
+            if (!s.IsWindow) return;
+            if (!Desktop.IsWindow(s.Handle)) throw new UserException(Text.Get("Seçilen pencere artık mevcut değil. Pencere listesini yenileyip tekrar dene."));
+            if (Desktop.IsIconic(s.Handle)) throw new UserException(Text.Get("Seçilen pencere simge durumunda. Görev çubuğundan geri getirip tekrar dene."));
+        }
+
+        /// <summary>The source is gone or nothing more can be recorded. Any thread.</summary>
+        public event Action Ended
+        {
+            add { screen.Ended += value; }
+            remove { screen.Ended -= value; }
+        }
+
+        public bool HasCamera { get { return camera != null; } }
+
+        /// <summary>Waits until the camera and the microphone deliver, or not.</summary>
+        public void WaitForDevices(int milliseconds)
+        {
+            long until = RecordingClock.Now + milliseconds * 10000L;
+            if (camera != null) camera.WaitForPicture(milliseconds);
+            if (cameraFile != null && cameraFile.Microphone != null) cameraFile.Microphone.WaitUntilOpen((int)Math.Max(0, (until - RecordingClock.Now) / 10000));
+        }
+
+        /// <summary>From this moment on everything is recorded.</summary>
+        public void Begin()
+        {
+            Clock.Start(RecordingClock.Now);
+            if (cameraFile != null) cameraFile.Begin();
+            input = new InputTracker(options.Source, delegate { return screen.Content; }, options.Shortcuts, Clock);
+            journal = new RecordingJournal(Folder);
+            try
+            {
+                journal.Begin(Marker(), input.Snapshot);
+            }
+            catch (IOException) { }                     // a recording without a net is still a recording
+            catch (UnauthorizedAccessException) { }
+        }
+
+        RecordingMarker Marker()
+        {
+            CaptureSource s = options.Source;
+            return new RecordingMarker
+            {
+                Id = Id, CreatedAt = CreatedAt, Kind = s.IsWindow ? "window" : "display", Title = s.Title, Scale = scale,
+                PixelWidth = screen.Width, PixelHeight = screen.Height, PointWidth = s.Bounds.Width / scale, PointHeight = s.Bounds.Height / scale,
+                SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null
+            };
+        }
+
+        // ------------------------------------------------------------------ While it runs
+
+        /// <summary>Looks after the files and tells how things are going. Call about ten times a second.</summary>
+        public RecordingStatus Poll()
+        {
+            lock (sync)
+            {
+                if (ended) return status;
+                screen.Tend();
+                RecordingStatus s = new RecordingStatus { Elapsed = Clock.Length / (double)Second, DiskLow = status.DiskLow };
+                if (cameraFile != null)
+                {
+                    cameraFile.Tend();
+                    s.CameraFileFailed = cameraFile.Failure != null;
+                    if (camera != null) s.Camera = s.CameraFileFailed || camera.Failure != 0 || camera.Quiet > LostAfter ? DeviceState.Lost : DeviceState.On;
+                    SoundCapture m = cameraFile.Microphone;
+                    if (m != null)
+                    {
+                        s.Microphone = s.CameraFileFailed || m.Failure != 0 || m.Quiet > LostAfter ? DeviceState.Lost : DeviceState.On;
+                        s.Peak = s.Microphone == DeviceState.On ? m.TakePeak() : 0;
+                    }
+                }
+                if (RecordingClock.Now - lastSpaceCheck > 5 * Second)
+                {
+                    lastSpaceCheck = RecordingClock.Now;
+                    long free = Desktop.FreeSpace(Folder);
+                    s.DiskLow = free >= 0 && free < DiskSpace.Low;
+                    spaceIsCritical = free >= 0 && free < DiskSpace.Critical;
+                }
+                return status = s;
+            }
+        }
+
+        /// <summary>The recording has to be stopped now, while there is still room to save it.</summary>
+        public bool IsSpaceCritical { get { return spaceIsCritical; } }
+
+        // ------------------------------------------------------------------ End
+
+        /// <summary>Ends the recording and makes a project of it. Takes a moment.</summary>
+        public RecordingResult Finish()
+        {
+            Clock.Stop(RecordingClock.Now);
+            RecordingStatus devices;
+            lock (sync)
+            {
+                ended = true;
+                devices = status;
+            }
+            RecordingEvents events = input.Snapshot();
+            input.Dispose();
+            double duration = Clock.Position(long.MaxValue) / (double)Second;
+            RecordingResult result = new RecordingResult();
+            if (spaceIsCritical) result.Reason = Text.Get("Diskte yer azaldı.");
+
+            Exception screenProblem, cameraProblem;
+            if (!CloseFiles(out screenProblem, out cameraProblem))
+            {
+                journal.Finish(events);
+                result.IsKept = true;
+                result.Reason = Text.Get("Kayıt dosyası zamanında kapatılamadı. Dosyalar silinmedi; Kadraj'ı yeniden açınca kaydı kütüphaneden kurtarabilirsin.");
+                return result;
+            }
+            screenProblem = screenProblem ?? screen.Failure;
+            if (screenProblem == null)
+            {
+                RecordingRebuilder.Trim(events, duration);
+                journal.Finish(events);
+                ScreenSource source = new ScreenSource
+                {
+                    PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? "window" : "display",
+                    Title = options.Source.Title, HasSystemAudio = options.SystemAudio
+                };
+                CameraSource recorded = null;
+                if (cameraProblem != null || cameraFile != null && cameraFile.Failure != null) recorded = Rescued();
+                else if (cameraFile != null && (cameraFile.HasPictures || cameraFile.HasSound))
+                    recorded = new CameraSource { HasVideo = cameraFile.HasPictures, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
+                result.Project = RecordingRebuilder.MakeProject(Id, CreatedAt, duration, source, recorded, events);
+                WriteThumbnail();
+            }
+            else
+            {
+                result.Reason = Sentence(UserException.Describe(screenProblem, Text.Get("Kayıt dosyası kaydedilemedi.")));
+                journal.Finish(events);
+                ReleaseFiles();
+                try
+                {
+                    result.Project = RecordingRebuilder.Rebuild(Folder, Id, Marker(), events);
+                }
+                catch (UserException)
+                {
+                    result.Reason += Text.Get(" Ekran kaydının oynatılabilir bir bölümü yok.");
+                    result.IsKept = RecordingFolder.HoldsFootage(Folder);
+                    if (result.IsKept) result.Reason += Text.Get(" Dosyalar silinmedi; Videolar klasöründeki Kadraj klasöründe duruyorlar.");
+                    return result;
+                }
+            }
+            Judge(result, devices);
+            return result;
+        }
+
+        /// <summary>Tells what is missing compared to what was chosen.</summary>
+        void Judge(RecordingResult result, RecordingStatus devices)
+        {
+            result.CameraMissing = camera != null && !result.Project.HasCameraVideo;
+            result.SoundMissing = options.MicrophoneId != null && (!result.Project.HasMicAudio || cameraFile.Loudest < 0.0001f);
+            result.CameraCut = !result.CameraMissing && devices.Camera == DeviceState.Lost;
+            result.SoundCut = !result.SoundMissing && devices.Microphone == DeviceState.Lost;
+        }
+
+        CameraSource Rescued()
+        {
+            cameraFile.Dispose();
+            try
+            {
+                Media.Mp4Writer.Recover(Path.Combine(Folder, RecordingFolder.CameraFile));
+            }
+            catch (IOException) { }
+            return RecordingRebuilder.CameraSourceOf(gpu, Folder);
+        }
+
+        void WriteThumbnail()
+        {
+            try
+            {
+                using (Media.VideoReader r = new Media.VideoReader(gpu, Path.Combine(Folder, RecordingFolder.ScreenFile)))
+                    RecordingRebuilder.WriteThumbnail(gpu, r, Folder);
+            }
+            catch (COMException) { }
+            catch (InvalidOperationException) { }
+        }
+
+        /// <summary>Closes both files at the same time. False if that takes too long.</summary>
+        bool CloseFiles(out Exception screenProblem, out Exception cameraProblem)
+        {
+            Task<Exception> first = Attempt(screen.Finish), second = cameraFile != null ? Attempt(cameraFile.Finish) : Task.FromResult<Exception>(null);
+            bool inTime = Task.WaitAll(new Task[] { first, second }, ClosingLimit);
+            screenProblem = inTime ? first.Result : null;
+            cameraProblem = inTime ? second.Result : null;
+            return inTime;
+        }
+
+        static Task<Exception> Attempt(Action action)
+        {
+            return Task.Run(delegate
+            {
+                try
+                {
+                    action();
+                    return null;
+                }
+                catch (Exception e)
+                {
+                    return e;
+                }
+            });
+        }
+
+        void ReleaseFiles()
+        {
+            if (cameraFile != null) cameraFile.Dispose();
+            screen.Dispose();
+        }
+
+        /// <summary>The project has been saved (or not): lets go of the folder.</summary>
+        public void Close(bool saved)
+        {
+            Dispose();
+            if (journal != null) journal.Close(saved);
+            journal = null;
+        }
+
+        /// <summary>
+        /// Throws the recording away: closes the files properly, because the recycle bin should hold something that can
+        /// be used, and moves them there. Before the beginning there is nothing worth keeping.
+        /// </summary>
+        public void Discard()
+        {
+            if (!Clock.HasStarted)
+            {
+                Dispose();
+                RecordingFolder.RemoveFolder(Folder);
+                return;
+            }
+            Clock.Stop(RecordingClock.Now);
+            lock (sync) ended = true;
+            RecordingEvents events = input.Snapshot();
+            input.Dispose();
+            Exception a, b;
+            CloseFiles(out a, out b);
+            journal.Finish(events);
+            Close(false);
+            // If it does not work it stays in the library, as an unfinished recording.
+            Desktop.Recycle(Folder);
+        }
+
+        public void Dispose()
+        {
+            lock (sync) ended = true;
+            if (input != null) input.Dispose();
+            if (cameraFile != null) cameraFile.Dispose();
+            if (camera != null) camera.Dispose();
+            if (screen != null) screen.Dispose();
+            if (gpu != null) gpu.Dispose();
+        }
+
+        /// <summary>Ends with a full stop, so that another sentence can follow.</summary>
+        static string Sentence(string text)
+        {
+            return text.Length > 0 && ".!?…)".IndexOf(text[text.Length - 1]) < 0 ? text + "." : text;
+        }
+    }
+}

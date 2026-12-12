@@ -14,6 +14,7 @@ namespace Kadraj.Capture
         readonly RecordingClock clock;
         readonly MovieFile file;
         readonly SoundCapture microphone;
+        readonly int microphoneChannels;
         readonly Resampler resampler;
         readonly Surface latest;
         readonly object sync = new object();
@@ -29,7 +30,7 @@ namespace Kadraj.Capture
         {
             this.camera = camera;
             this.clock = clock;
-            int channels = microphoneId != null ? SoundCapture.ChannelsOf(microphoneId) : 0;
+            int channels = microphoneChannels = microphoneId != null ? SoundCapture.ChannelsOf(microphoneId) : 0;
             VideoSettings video = null;
             if (camera != null)
             {
@@ -59,7 +60,7 @@ namespace Kadraj.Capture
         public bool HasSound { get { return file.HasSound; } }
         /// <summary>The loudest sample of the whole recording.</summary>
         public float Loudest { get; private set; }
-        /// <summary>What went wrong with the pictures; null = nothing</summary>
+        /// <summary>Why nothing more can be written; null = all is well</summary>
         public Exception Failure { get { return failure; } }
 
         void OnSound(float[] samples, int frames, long time, bool jumped)
@@ -68,21 +69,15 @@ namespace Kadraj.Capture
             long position = clock.Position(time, out starts);
             clock.Position(time + (long)frames * Second / AudioEncoder.Rate, out ends);
             if (!starts && !(position < 0 && ends)) return;
-            for (int i = 0; i < frames * microphone.Channels; i++) if (Math.Abs(samples[i]) > Loudest) Loudest = Math.Abs(samples[i]);
-            file.WriteSound(samples, 0, frames, position, jumped);
-        }
-
-        internal static void Draw(Gpu gpu, Resampler resampler, VideoPicture picture, Surface canvas)
-        {
-            Resampling r = new Resampling(new Area(0, 0, picture.VisibleWidth, picture.VisibleHeight), new Area(0, 0, canvas.Width, canvas.Height), false, canvas.Width, canvas.Height);
-            lock (gpu.Sync)
+            for (int i = 0; i < frames * microphoneChannels; i++) if (Math.Abs(samples[i]) > Loudest) Loudest = Math.Abs(samples[i]);
+            if (failure != null) return;
+            try
             {
-                resampler.Rows(r, picture, 0);
-                gpu.Begin(canvas.Target, canvas.Width, canvas.Height);
-                Constants c = new Constants();
-                c.SetCanvas(canvas.Width, canvas.Height);
-                resampler.Columns(ref c, r, 0, 0);
-                gpu.End();
+                file.WriteSound(samples, 0, frames, position, jumped);
+            }
+            catch (Exception e)
+            {
+                failure = e;
             }
         }
 
@@ -94,7 +89,7 @@ namespace Kadraj.Capture
                 if (stopped || failure != null) return;
                 try
                 {
-                    Draw(camera.Gpu, resampler, picture, latest);
+                    resampler.Draw(picture, latest);
                     latestTime = time;
                     if (!clock.HasStarted) return;
                     bool running;
@@ -139,7 +134,14 @@ namespace Kadraj.Capture
         /// <summary>Call regularly while recording.</summary>
         public void Tend()
         {
-            file.FillSilence(clock.Position(RecordingClock.Now));
+            try
+            {
+                if (failure == null) file.FillSilence(clock.Position(RecordingClock.Now));
+            }
+            catch (Exception e)
+            {
+                failure = e;
+            }
         }
 
         /// <summary>Completes the file after the clock has been stopped. Takes a moment.</summary>

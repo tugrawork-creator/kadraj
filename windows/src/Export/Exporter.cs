@@ -9,12 +9,6 @@ using Kadraj.Rendering;
 
 namespace Kadraj.Export
 {
-    /// <summary>A problem whose message can be shown to the user as it is.</summary>
-    sealed class ExportException : Exception
-    {
-        public ExportException(string message) : base(message) { }
-    }
-
     /// <summary>
     /// Renders the edited project to MP4 or GIF. The unfinished file lies beside the destination; a file that already
     /// exists there is only replaced once the new one is complete.
@@ -65,7 +59,7 @@ namespace Kadraj.Export
         // ------------------------------------------------------------------ Export
 
         /// <summary>
-        /// Writes the file; call on an MTA thread. Throws ExportException, or OperationCanceledException after a cancel.
+        /// Writes the file; call on an MTA thread. Throws UserException, or OperationCanceledException after a cancel.
         /// </summary>
         public static void Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel)
         {
@@ -80,12 +74,12 @@ namespace Kadraj.Export
                 }
                 catch (UnauthorizedAccessException)
                 {
-                    throw new ExportException(Text.Get("Seçilen klasöre yazma izni yok. Lütfen başka bir konum seçin."));
+                    throw new UserException(Text.Get("Seçilen klasöre yazma izni yok. Lütfen başka bir konum seçin."));
                 }
                 catch (Exception e)
                 {
-                    if (e is ExportException || e is OperationCanceledException) throw;
-                    throw new ExportException(Text.Format("Video kodlanırken bir hata oluştu: %@", e.Message.Trim()));
+                    if (e is UserException || e is OperationCanceledException) throw;
+                    throw new UserException(Text.Format("Video kodlanırken bir hata oluştu: %@", e.Message.Trim()));
                 }
                 cancel.ThrowIfCancellationRequested();
                 Validate(project, folder, destination);
@@ -96,7 +90,7 @@ namespace Kadraj.Export
                 catch (Exception e)
                 {
                     if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                    throw new ExportException(Text.Format("Dosya seçilen yere kaydedilemedi: %@", e.Message.Trim()));
+                    throw new UserException(Text.Format("Dosya seçilen yere kaydedilemedi: %@", e.Message.Trim()));
                 }
             }
             finally
@@ -203,16 +197,16 @@ namespace Kadraj.Export
 
         static void Validate(Project project, string folder, string destination)
         {
-            if (project.OutputDuration <= 0.01) throw new ExportException(Text.Get("Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."));
+            if (project.OutputDuration <= 0.01) throw new UserException(Text.Get("Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."));
             if (!File.Exists(Path.Combine(folder, project.Screen.File)))
-                throw new ExportException(Text.Format("Ekran kaydı dosyası (%@) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir.", project.Screen.File));
+                throw new UserException(Text.Format("Ekran kaydı dosyası (%@) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir.", project.Screen.File));
             string own = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
             if (Path.GetFullPath(destination).StartsWith(own, StringComparison.OrdinalIgnoreCase))
-                throw new ExportException(Text.Get("Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç."));
-            if (Directory.Exists(destination)) throw new ExportException(Text.Get("Bu adda bir klasör var. Başka bir ad seç."));
+                throw new UserException(Text.Get("Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç."));
+            if (Directory.Exists(destination)) throw new UserException(Text.Get("Bu adda bir klasör var. Başka bir ad seç."));
             if (File.Exists(destination) && (File.GetAttributes(destination) & FileAttributes.ReadOnly) != 0)
-                throw new ExportException(Text.Get("Aynı adlı dosya kilitli, üzerine yazılamıyor. Başka bir ad seç."));
-            if (!Directory.Exists(Path.GetDirectoryName(destination))) throw new ExportException(Text.Get("Hedef klasör bulunamadı."));
+                throw new UserException(Text.Get("Aynı adlı dosya kilitli, üzerine yazılamıyor. Başka bir ad seç."));
+            if (!Directory.Exists(Path.GetDirectoryName(destination))) throw new UserException(Text.Get("Hedef klasör bulunamadı."));
         }
 
         /// <summary>The frames of an edited project, one after the other.</summary>
@@ -252,7 +246,7 @@ namespace Kadraj.Export
                 }
                 catch (COMException e)
                 {
-                    throw new ExportException(VideoReader.Explain(e, file));
+                    throw new UserException(VideoReader.Explain(e, file));
                 }
             }
 
@@ -260,7 +254,7 @@ namespace Kadraj.Export
             {
                 double t = map.SourceTime(outputTime);
                 renderer.Draw(scene, screen.At(t), camera != null ? camera.At(t) : null, t, Canvas);
-                if (Gpu.IsLost) throw new ExportException(Text.Get("Ekran kartının sürücüsü yeniden başladı. Tekrar dene."));
+                if (Gpu.IsLost) throw new UserException(Text.Get("Ekran kartının sürücüsü yeniden başladı. Tekrar dene."));
             }
 
             public void Dispose()

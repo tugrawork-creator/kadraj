@@ -15,6 +15,8 @@ namespace Kadraj.Capture
     sealed class CameraCapture : IDisposable
     {
         const int LongestSide = 1920;
+        /// <summary>For tests: "file:C:\video.mp4" plays a video as if it were a camera, which is unplugged at the end.</summary>
+        const string FilePrefix = "file:";
 
         readonly Gpu gpu;
         readonly Callback callback;
@@ -26,7 +28,7 @@ namespace Kadraj.Capture
         VideoPicture picture;
         bool closed;
         int failure;
-        long lastArrival;
+        long lastArrival, fileStart;
 
         // What the pictures go to
         CameraRecorder recorder;
@@ -103,7 +105,8 @@ namespace Kadraj.Capture
 
         void Open(int fps)
         {
-            foreach (IMFActivate a in Find())
+            if (Id.StartsWith(FilePrefix)) source = OpenFile(Id.Substring(FilePrefix.Length));
+            else foreach (IMFActivate a in Find())
             {
                 string link;
                 uint length;
@@ -136,6 +139,19 @@ namespace Kadraj.Capture
             ReadFormat();
             lastArrival = RecordingClock.Now;
             MF.Check(Request());
+        }
+
+        static IMFMediaSource OpenFile(string path)
+        {
+            MF.Start();
+            IMFSourceResolver resolver;
+            MF.Check(MF.MFCreateSourceResolver(out resolver));
+            int kind;
+            object o;
+            int hr = resolver.CreateObjectFromURL(path, 1, IntPtr.Zero, out kind, out o);
+            MF.Free(resolver);
+            MF.Check(hr);
+            return (IMFMediaSource)o;
         }
 
         /// <summary>Full HD, otherwise HD, otherwise the best there is; not faster than wanted.</summary>
@@ -231,6 +247,7 @@ namespace Kadraj.Capture
             {
                 try
                 {
+                    if (camera.Id.StartsWith(FilePrefix) && sample != null) camera.Wait(time);
                     camera.Take(status, flags, sample);
                 }
                 catch (Exception e)
@@ -260,6 +277,14 @@ namespace Kadraj.Capture
         {
             failure = error != 0 ? error : MF.DeviceInvalidated;
             started.Set();
+        }
+
+        /// <summary>Files come as fast as they can be read, cameras do not.</summary>
+        void Wait(long time)
+        {
+            if (fileStart == 0) fileStart = RecordingClock.Now - time;
+            long early = fileStart + time - RecordingClock.Now;
+            if (early > 0) Thread.Sleep((int)(early / 10000));
         }
 
         void Take(int status, uint flags, IMFSample sample)
@@ -303,6 +328,11 @@ namespace Kadraj.Capture
             lock (sync) preview = p;
         }
 
+        internal void RemovePreview(CameraPreview p)
+        {
+            lock (sync) if (preview == p) preview = null;
+        }
+
         // ------------------------------------------------------------------ End
 
         public void Dispose()
@@ -332,7 +362,7 @@ namespace Kadraj.Capture
     }
 
     /// <summary>Small pictures of the camera for the screen, in main memory.</summary>
-    sealed class CameraPreview
+    sealed class CameraPreview : IDisposable
     {
         readonly int height;
         readonly Action<byte[], int, int> output;
@@ -362,8 +392,16 @@ namespace Kadraj.Capture
                 if (canvas != null) canvas.Dispose();
                 canvas = camera.Gpu.CreateCanvas(w, h);
             }
-            CameraRecorder.Draw(camera.Gpu, resampler, picture, canvas);
+            resampler.Draw(picture, canvas);
             output(camera.Gpu.ReadPixels(canvas), w, h);
+        }
+
+        public void Dispose()
+        {
+            camera.RemovePreview(this);
+            if (canvas != null) canvas.Dispose();
+            canvas = null;
+            resampler.Dispose();
         }
     }
 }

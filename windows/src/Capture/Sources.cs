@@ -36,6 +36,18 @@ namespace Kadraj.Capture
             }
         }
 
+        /// <summary>False once the window has been closed or the display unplugged.</summary>
+        public bool Exists
+        {
+            get
+            {
+                if (IsWindow) return Desktop.IsWindow(Handle);
+                Desktop.MonitorInfo info = new Desktop.MonitorInfo();
+                info.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
+                return Desktop.GetMonitorInfo(Handle, ref info);
+            }
+        }
+
         /// <summary>What stands in the list.</summary>
         public string Name
         {

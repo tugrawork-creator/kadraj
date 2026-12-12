@@ -364,10 +364,15 @@ namespace Kadraj.Models
         {
             get
             {
-                Timestamp t = new Timestamp();
-                t.Seconds = (DateTime.UtcNow - Epoch).TotalSeconds;
-                return t;
+                return From(DateTime.UtcNow);
             }
+        }
+
+        public static Timestamp From(DateTime utc)
+        {
+            Timestamp t = new Timestamp();
+            t.Seconds = (utc - Epoch).TotalSeconds;
+            return t;
         }
 
         public DateTime Local { get { return Epoch.AddSeconds(Seconds).ToLocalTime(); } }

@@ -1,0 +1,364 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Kadraj.App;
+using Kadraj.Media;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Recorder
+{
+    // What a recording leaves in its project folder, and how to make a project out of it even when the recording did not
+    // end the normal way.
+
+    /// <summary>
+    /// recording.json: everything needed to rebuild the project without the program that recorded it. It exists from the
+    /// moment a recording really starts until project.json has been written.
+    /// </summary>
+    sealed class RecordingMarker : Model
+    {
+        public const string FileName = "recording.json";
+
+        public int Version = 1;
+        public Guid Id;
+        public Timestamp CreatedAt;
+        /// <summary>"display" or "window"</summary>
+        public string Kind = "display";
+        public string Title = "";
+        public double Scale = 1;
+        public int PixelWidth, PixelHeight;
+        public double PointWidth, PointHeight;
+        /// <summary>What was asked for, whether or not it made it into the files.</summary>
+        public bool SystemAudio, Camera, Microphone;
+
+        /// <summary>Null if there is none or it cannot be read.</summary>
+        public static RecordingMarker Load(string folder)
+        {
+            try
+            {
+                string path = Path.Combine(folder, FileName);
+                using (StreamReader r = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
+                    return Json.To<RecordingMarker>(Json.Parse(r.ReadToEnd()));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (FormatException) { }
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Keeps the folder of a running recording ready for a crash: writes the marker at the start and, every now and then,
+    /// the mouse and the clicks so far. Any thread.
+    /// </summary>
+    sealed class RecordingJournal
+    {
+        const double Interval = 10;
+        /// <summary>
+        /// So many bytes per second on average: events.json grows by about 10 MB an hour and is always written as a
+        /// whole, so the pauses between saves have to grow with it.
+        /// </summary>
+        const double AverageRate = 100000;
+
+        readonly string folder;
+        readonly object sync = new object();
+        readonly Timer timer;
+        Func<RecordingEvents> events;
+        /// <summary>
+        /// recording.json, held open while the recording lasts. Windows closes it together with the program, which is how
+        /// RecordingRecovery (in this or another Kadraj) tells a running recording from one that was cut off.
+        /// </summary>
+        FileStream marker;
+
+        public RecordingJournal(string folder)
+        {
+            this.folder = folder;
+            timer = new Timer(delegate { SaveNow(); }, null, Timeout.Infinite, Timeout.Infinite);
+        }
+
+        /// <param name="events">What has been recorded so far</param>
+        public void Begin(RecordingMarker m, Func<RecordingEvents> events)
+        {
+            lock (sync)
+            {
+                this.events = events;
+                marker = new FileStream(Path.Combine(folder, RecordingMarker.FileName), FileMode.Create, FileAccess.Write, FileShare.Read);
+                byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(Json.Write(Json.From(m)));
+                marker.Write(bytes, 0, bytes.Length);
+                marker.Flush(true);
+                timer.Change((int)(Interval * 1000), Timeout.Infinite);
+            }
+        }
+
+        void SaveNow()
+        {
+            lock (sync)
+            {
+                if (events == null) return;
+                long bytes = Save(events());
+                timer.Change((int)(Math.Max(Interval, bytes / AverageRate) * 1000), Timeout.Infinite);
+            }
+        }
+
+        long Save(RecordingEvents e)
+        {
+            try
+            {
+                string path = Path.Combine(folder, Project.EventsFileName);
+                e.Save(path);
+                return RecordingFolder.SizeOf(path);
+            }
+            catch (IOException)
+            {
+                return 0;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>The recording is over: writes the final events; no save of older ones follows.</summary>
+        public void Finish(RecordingEvents e)
+        {
+            lock (sync)
+            {
+                events = null;
+                Save(e);
+            }
+        }
+
+        /// <summary>
+        /// Lets go of the folder. The marker is deleted once project.json exists; otherwise it stays for RecordingRecovery.
+        /// </summary>
+        public void Close(bool deleteMarker)
+        {
+            lock (sync)
+            {
+                events = null;
+                timer.Dispose();
+                if (marker != null) marker.Dispose();
+                marker = null;
+                if (deleteMarker) RecordingFolder.Remove(Path.Combine(folder, RecordingMarker.FileName));
+            }
+        }
+    }
+
+    /// <summary>What the files in a recording's folder say.</summary>
+    static class RecordingFolder
+    {
+        public const string ScreenFile = "screen.mov", CameraFile = "camera.mov";
+
+        /// <summary>0 if there is none.</summary>
+        public static long SizeOf(string path)
+        {
+            try
+            {
+                return File.Exists(path) ? new FileInfo(path).Length : 0;
+            }
+            catch (IOException)
+            {
+                return 0;
+            }
+        }
+
+        public static void Remove(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public static void RemoveFolder(string folder)
+        {
+            try
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        /// <summary>Deletes what only an unfinished recording needs.</summary>
+        public static void RemoveLeftovers(string folder)
+        {
+            Remove(Mp4Writer.IndexPath(Path.Combine(folder, ScreenFile)));
+            Remove(Mp4Writer.IndexPath(Path.Combine(folder, CameraFile)));
+            Remove(Path.Combine(folder, RecordingMarker.FileName));
+        }
+
+        /// <summary>Some movie in there holds more than the empty shell that every recording starts with.</summary>
+        public static bool HoldsFootage(string folder)
+        {
+            return SizeOf(Path.Combine(folder, ScreenFile)) > 16384 || SizeOf(Path.Combine(folder, CameraFile)) > 16384;
+        }
+
+        /// <summary>A recording is being made in this folder right now, by this or another running Kadraj.</summary>
+        public static bool IsInUse(string folder)
+        {
+            foreach (string name in new[] { RecordingMarker.FileName, ScreenFile, CameraFile })
+            {
+                string path = Path.Combine(folder, name);
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete).Dispose();
+                }
+                catch (IOException)
+                {
+                    return true;
+                }
+                catch (UnauthorizedAccessException) { }
+            }
+            return false;
+        }
+    }
+
+    /// <summary>Turns the files of a recording into a project. MTA threads.</summary>
+    static class RecordingRebuilder
+    {
+        /// <summary>
+        /// For a recording that could not be finished normally: keeps everything that can be played. The project gets the
+        /// length of the playable video; it still has to be saved. Throws UserException when no picture can be read.
+        /// Never deletes anything but the index files that are no longer needed.
+        /// </summary>
+        public static Project Rebuild(string folder, Guid id, RecordingMarker marker, RecordingEvents known)
+        {
+            marker = marker ?? RecordingMarker.Load(folder);
+            string screenPath = Path.Combine(folder, RecordingFolder.ScreenFile);
+            Recover(screenPath);
+            Recover(Path.Combine(folder, RecordingFolder.CameraFile));
+            using (Gpu gpu = new Gpu())
+            {
+                ScreenSource screen = new ScreenSource();
+                double duration = 0;
+                try
+                {
+                    // The file may open and still be broken: being able to decode a picture is the real test.
+                    using (VideoReader r = new VideoReader(gpu, screenPath))
+                    {
+                        duration = r.Duration;
+                        screen.PixelWidth = r.Width;
+                        screen.PixelHeight = r.Height;
+                        if (duration <= 0 || !WriteThumbnail(gpu, r, folder)) duration = 0;
+                    }
+                }
+                catch (Exception e)
+                {
+                    if (!IsUnplayable(e)) throw;
+                    duration = 0;
+                }
+                if (duration <= 0) throw new UserException(Text.Get("Bu kaydın videosu yarım kalmış ve açılamıyor. İstersen Geri Dönüşüm Kutusu'na taşıyabilirsin."));
+
+                screen.Scale = marker != null ? marker.Scale : 1;
+                screen.Kind = marker != null ? marker.Kind : "display";
+                screen.Title = marker != null ? marker.Title : Text.Get("Ekran");
+                using (AudioReader sound = AudioReader.Open(screenPath)) screen.HasSystemAudio = sound != null;
+
+                string eventsPath = Path.Combine(folder, Project.EventsFileName);
+                RecordingEvents events = known ?? RecordingEvents.Load(eventsPath);
+                if (events.CaptureWidth <= 0 || events.CaptureHeight <= 0)
+                {
+                    events.CaptureWidth = marker != null ? marker.PointWidth : screen.PixelWidth / screen.Scale;
+                    events.CaptureHeight = marker != null ? marker.PointHeight : screen.PixelHeight / screen.Scale;
+                }
+                Trim(events, duration);
+                try
+                {
+                    events.Save(eventsPath);
+                }
+                catch (IOException) { }                     // on a full disk the version saved while recording is still there
+                catch (UnauthorizedAccessException) { }
+
+                Timestamp created = marker != null ? marker.CreatedAt : Timestamp.From(Directory.GetCreationTimeUtc(folder));
+                return MakeProject(id, created, duration, screen, CameraSourceOf(gpu, folder), events);
+            }
+        }
+
+        static bool IsUnplayable(Exception e)
+        {
+            return e is COMException || e is InvalidOperationException || e is IOException || e is UnauthorizedAccessException;
+        }
+
+        static void Recover(string path)
+        {
+            try
+            {
+                Mp4Writer.Recover(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        /// <summary>What can be played of camera.mov; null if nothing.</summary>
+        public static CameraSource CameraSourceOf(Gpu gpu, string folder)
+        {
+            string path = Path.Combine(folder, RecordingFolder.CameraFile);
+            if (RecordingFolder.SizeOf(path) == 0) return null;
+            CameraSource c = new CameraSource { HasVideo = false };
+            try
+            {
+                using (VideoReader r = new VideoReader(gpu, path))
+                {
+                    if (r.Duration > 0 && r.At(0) != null)
+                    {
+                        c.HasVideo = true;
+                        c.PixelWidth = r.Width;
+                        c.PixelHeight = r.Height;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                if (!IsUnplayable(e)) throw;
+            }
+            using (AudioReader sound = AudioReader.Open(path)) c.HasAudio = sound != null;
+            return c.HasVideo || c.HasAudio ? c : null;
+        }
+
+        /// <summary>The project of a fresh recording, not saved yet.</summary>
+        public static Project MakeProject(Guid id, Timestamp createdAt, double duration, ScreenSource screen, CameraSource camera, RecordingEvents events)
+        {
+            string name = Text.Format("Kayıt %@", createdAt.Local.ToString("d MMM yyyy HH.mm", Text.Culture));
+            Project p = Project.New(name, duration, screen, camera);
+            p.Id = id;
+            p.CreatedAt = createdAt;
+            p.Zooms = AutoZoom.Generate(events, duration, p.ZoomSettings.DefaultScale);
+            if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
+            return p;
+        }
+
+        /// <summary>Drops everything after the end (source seconds).</summary>
+        public static void Trim(RecordingEvents e, double duration)
+        {
+            e.Cursor.RemoveAll(delegate(CursorSample s) { return s.T > duration; });
+            e.Clicks.RemoveAll(delegate(ClickEvent c) { return c.T > duration; });
+            e.Keys.RemoveAll(delegate(KeyPress k) { return k.T > duration; });
+        }
+
+        /// <summary>thumbnail.jpg: the picture after a second, at most 640 pixels. False if the video has no picture.</summary>
+        public static bool WriteThumbnail(Gpu gpu, VideoReader reader, string folder)
+        {
+            VideoPicture picture = reader.At(Math.Min(1, reader.Duration / 2));
+            if (picture == null) return false;
+            double k = Math.Min(1, 640.0 / Math.Max(picture.VisibleWidth, picture.VisibleHeight));
+            int width = Math.Max(2, (int)Math.Round(picture.VisibleWidth * k)), height = Math.Max(2, (int)Math.Round(picture.VisibleHeight * k));
+            using (Surface canvas = gpu.CreateCanvas(width, height))
+            using (Resampler resampler = new Resampler(gpu))
+            {
+                resampler.Draw(picture, canvas);
+                try
+                {
+                    Pictures.Save(Pictures.FromPixels(gpu.ReadPixels(canvas), width, height), Path.Combine(folder, Project.ThumbnailFileName));
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return true;
+        }
+    }
+}

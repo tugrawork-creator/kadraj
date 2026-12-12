@@ -17,6 +17,8 @@ namespace Kadraj.App
         readonly string folder;
         readonly Gpu gpu;
         readonly FrameRenderer renderer;
+        /// <summary>60 pictures a second instead of irregular times.</summary>
+        bool even;
         int problems;
 
         MediaTest(string folder, Gpu gpu)
@@ -161,7 +163,7 @@ namespace Kadraj.App
                         clock.Start();
                         EncoderFrame f = encoder.Rent(true);
                         lock (gpu.Sync) FrameRenderer.ToNv12(gpu, picture, f.Luma, f.Chroma);
-                        encoder.Encode(f, TimeOf(n));
+                        encoder.Encode(f, even ? n * 10000000L / 60 : TimeOf(n));
                         clock.Stop();
                     }
                 }
@@ -170,6 +172,30 @@ namespace Kadraj.App
                 seconds = clock.Elapsed.TotalSeconds;
             }
             return packets;
+        }
+
+        /// <summary>A video whose pictures say their number, 60 a second.</summary>
+        public static void WriteNumbered(Gpu gpu, string path, int w, int h, int count)
+        {
+            using (Mp4Writer file = Mp4Writer.Export(path, count / 60.0, 60, 60, false))
+            {
+                string name;
+                double seconds;
+                MediaTest t = new MediaTest("", gpu);
+                t.even = true;
+                t.Encode(file, VideoCodec.H264, w, h, count, false, out name, out seconds);
+                file.Finish(count / 60.0);
+                t.renderer.Dispose();
+            }
+        }
+
+        /// <summary>The number in a drawn picture (BGRA).</summary>
+        public static int NumberIn(byte[] p, int w, int h)
+        {
+            int number = 0;
+            for (int b = 0; b < Bars; b++)
+                if (p[(h / 8 * w + (2 * b + 1) * w / Bars / 2) * 4] > 128) number |= 1 << b;
+            return number;
         }
 
         void Pictures(VideoCodec codec, int w, int h, int count)
@@ -238,9 +264,7 @@ namespace Kadraj.App
             if (picture == null) return -1;
             renderer.Draw(scene, picture, null, time, canvas);
             byte[] p = gpu.ReadPixels(canvas);
-            int number = 0, w = canvas.Width, h = canvas.Height;
-            for (int b = 0; b < Bars; b++)
-                if (p[(h / 8 * w + (2 * b + 1) * w / Bars / 2) * 4] > 128) number |= 1 << b;
+            int w = canvas.Width, h = canvas.Height, number = NumberIn(p, w, h);
             byte[] original = Picture(expected, w, h);
             for (int y = h * 3 / 8; y < h; y += h / 9)
                 for (int x = w / 20; x < w; x += w / 11)

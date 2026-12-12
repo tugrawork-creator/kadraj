@@ -129,5 +129,21 @@ namespace Kadraj.Rendering
             c.D = new Float4(radius > 0.5 ? radius : 0, 1, 0, 0);
             gpu.Draw("Columns", ref c, true, slots[slot].View);
         }
+
+        /// <summary>Fills a canvas with a whole picture. Takes the lock itself.</summary>
+        public void Draw(VideoPicture picture, Surface canvas)
+        {
+            Area source = new Area(0, 0, picture.VisibleWidth, picture.VisibleHeight), all = new Area(0, 0, canvas.Width, canvas.Height);
+            Resampling r = new Resampling(source, all, false, canvas.Width, canvas.Height);
+            lock (gpu.Sync)
+            {
+                Rows(r, picture, 0);
+                gpu.Begin(canvas.Target, canvas.Width, canvas.Height);
+                Constants c = new Constants();
+                c.SetCanvas(canvas.Width, canvas.Height);
+                Columns(ref c, r, 0, 0);
+                gpu.End();
+            }
+        }
     }
 }

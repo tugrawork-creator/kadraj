@@ -24,6 +24,9 @@ namespace Kadraj.Capture
         /// <param name="jumped">Something is missing before it</param>
         public delegate void Receiver(float[] samples, int frames, long time, bool jumped);
 
+        /// <summary>For tests: what the computer plays, as if it were a microphone.</summary>
+        public const string LoopbackId = "loopback";
+
         readonly string id;
         readonly Receiver receiver;
         readonly Thread thread;
@@ -113,6 +116,7 @@ namespace Kadraj.Capture
         /// <summary>1 for microphones with one channel, 2 for all others. MTA threads.</summary>
         public static int ChannelsOf(string id)
         {
+            if (id == LoopbackId) return 2;
             IMMDeviceEnumerator all = CoreAudio.Enumerator();
             IMMDevice device = null;
             object client = null;
@@ -167,7 +171,8 @@ namespace Kadraj.Capture
             object client = null, capture = null;
             try
             {
-                int hr = id == null ? all.GetDefaultAudioEndpoint(CoreAudio.Render, 0, out device) : all.GetDevice(id, out device);
+                bool computer = id == null || id == LoopbackId;
+                int hr = computer ? all.GetDefaultAudioEndpoint(CoreAudio.Render, 0, out device) : all.GetDevice(id, out device);
                 if (hr < 0) return hr;
                 string current;
                 device.GetId(out current);
@@ -175,7 +180,7 @@ namespace Kadraj.Capture
                 if (hr < 0) return hr;
                 IAudioClient c = (IAudioClient)client;
                 WaveFormat format = CoreAudio.Format(Channels);
-                uint flags = CoreAudio.EventCallback | CoreAudio.AutoConvert | CoreAudio.GoodQuality | (id == null ? CoreAudio.Loopback : 0);
+                uint flags = CoreAudio.EventCallback | CoreAudio.AutoConvert | CoreAudio.GoodQuality | (computer ? CoreAudio.Loopback : 0);
                 hr = c.Initialize(0, flags, 2000000, 0, ref format, IntPtr.Zero);
                 if (hr < 0) return hr;
                 hr = c.SetEventHandle(filled.SafeWaitHandle.DangerousGetHandle());

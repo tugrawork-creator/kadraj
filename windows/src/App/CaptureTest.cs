@@ -19,74 +19,8 @@ namespace Kadraj.App
     /// </summary>
     sealed class CaptureTest
     {
-        const int Bars = 16, TonePitch = 15000;
+        const int Bars = TestWindow.Bars, TonePitch = 15000;
         const long Second = RecordingClock.Second;
-
-        /// <summary>Shows the milliseconds since it was opened as black and white bars.</summary>
-        sealed class TimeWindow : Form
-        {
-            public readonly long Origin = RecordingClock.Now;
-            public readonly ManualResetEvent Ready = new ManualResetEvent(false);
-            public volatile bool Closing_;
-            public Size Wanted;
-            public IntPtr Window;
-
-            public TimeWindow(int display)
-            {
-                FormBorderStyle = FormBorderStyle.None;
-                ShowInTaskbar = false;
-                TopMost = true;
-                StartPosition = FormStartPosition.Manual;
-                RectI area = CaptureSource.Displays()[display].Bounds;
-                ClientSize = Wanted = new Size(640, 360);
-                Location = new Point(area.Right - 660, area.Bottom - 440);
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
-                Text = "Kadraj deneme penceresi";
-            }
-
-            protected override bool ShowWithoutActivation { get { return true; } }
-
-            protected override CreateParams CreateParams
-            {
-                get
-                {
-                    CreateParams p = base.CreateParams;
-                    p.ExStyle |= (int)Desktop.NoActivate;
-                    return p;
-                }
-            }
-
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                long ms = (RecordingClock.Now - Origin) / 10000;
-                int w = ClientSize.Width, h = ClientSize.Height;
-                for (int b = 0; b < Bars; b++)
-                    e.Graphics.FillRectangle((ms >> b & 1) != 0 ? Brushes.White : Brushes.Black, Rectangle.FromLTRB(b * w / Bars, 0, (b + 1) * w / Bars, h / 2));
-                e.Graphics.FillRectangle(Brushes.Orange, 0, h / 2, w / 2, h - h / 2);
-                e.Graphics.FillRectangle(Brushes.SteelBlue, w / 2, h / 2, w - w / 2, h - h / 2);
-                e.Graphics.FillRectangle(Brushes.White, (int)(ms / 4 % w), h * 3 / 4, 24, h / 8);
-            }
-
-            public void Loop()
-            {
-                Show();
-                Window = Handle;
-                Refresh();
-                Ready.Set();
-                IntPtr timer = Desktop.CreateExactTimer();
-                IntPtr[] signals = { timer };
-                while (!Closing_)
-                {
-                    Application.DoEvents();
-                    if (ClientSize != Wanted) ClientSize = Wanted;
-                    Refresh();
-                    Desktop.SetTimer(timer, Second / 60);
-                    Desktop.MsgWaitForMultipleObjectsEx(1, signals, 100, 0, 0);
-                }
-                Desktop.CloseHandle(timer);
-                Close();
-            }
-        }
 
         readonly Gpu gpu;
         int problems;
@@ -111,18 +45,7 @@ namespace Kadraj.App
         public static int Run(string folder, bool moveMouse, int display)
         {
             Directory.CreateDirectory(folder);
-            TimeWindow window = null;
-            ManualResetEvent made = new ManualResetEvent(false);
-            Thread ui = new Thread(delegate()
-            {
-                window = new TimeWindow(display);
-                made.Set();
-                window.Loop();
-            });
-            ui.SetApartmentState(ApartmentState.STA);
-            ui.Start();
-            made.WaitOne();
-            window.Ready.WaitOne(5000);
+            TestWindow window = TestWindow.Open(display);
             try
             {
                 using (Gpu gpu = new Gpu())
@@ -136,12 +59,11 @@ namespace Kadraj.App
             }
             finally
             {
-                window.Closing_ = true;
-                ui.Join(3000);
+                window.End();
             }
         }
 
-        void Record(TimeWindow window, string folder, bool moveMouse)
+        void Record(TestWindow window, string folder, bool moveMouse)
         {
             string path = Path.Combine(folder, "kayit.mov");
             CaptureSource source = CaptureSource.Window(window.Window);

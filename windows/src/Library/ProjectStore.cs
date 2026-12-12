@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using Kadraj.App;
+using Kadraj.Interop;
+using Kadraj.Models;
+
+namespace Kadraj.Library
+{
+    /// <summary>
+    /// The recordings on the disk: Videos\Kadraj\&lt;id&gt;.kadraj\{project.json, events.json, screen.mov, camera.mov,
+    /// thumbnail.jpg}, the same layout as on the Mac. One thread at a time.
+    /// </summary>
+    sealed class ProjectStore
+    {
+        public const string Extension = ".kadraj";
+
+        static ProjectStore shared;
+
+        public static ProjectStore Shared
+        {
+            get { return shared ?? (shared = new ProjectStore(DefaultRoot())); }
+        }
+
+        public readonly string Root;
+        /// <summary>Newest first.</summary>
+        public readonly List<Project> Projects = new List<Project>();
+        /// <summary>Folders of recordings whose project.json is there but cannot be read.</summary>
+        public readonly List<string> Unreadable = new List<string>();
+
+        /// <summary>Where each project was found: its folder may have been given another name in the Explorer.</summary>
+        readonly Dictionary<Guid, string> folders = new Dictionary<Guid, string>();
+
+        public event Action Changed;
+        /// <summary>For the open editors: their next save would otherwise bring the old name back.</summary>
+        public event Action<Project> Renamed;
+        public event Action<Project> Deleted;
+
+        public ProjectStore(string root)
+        {
+            Root = root;
+            try
+            {
+                Directory.CreateDirectory(Root);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            Reload();
+        }
+
+        static string DefaultRoot()
+        {
+            string root = Environment.GetEnvironmentVariable("KADRAJ_LIBRARY");
+            if (!string.IsNullOrEmpty(root)) return Path.GetFullPath(root);
+            string videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+            if (videos.Length == 0) videos = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Videos");
+            return Path.Combine(videos, "Kadraj");
+        }
+
+        static string NameOf(Guid id)
+        {
+            return id.ToString().ToUpperInvariant() + Extension;
+        }
+
+        public string FolderOf(Guid id)
+        {
+            string folder;
+            return folders.TryGetValue(id, out folder) ? folder : Path.Combine(Root, NameOf(id));
+        }
+
+        public string FolderOf(Project p)
+        {
+            return FolderOf(p.Id);
+        }
+
+        /// <summary>The folder for a new recording.</summary>
+        public string MakeFolder(Guid id)
+        {
+            string folder = FolderOf(id);
+            Directory.CreateDirectory(folder);
+            return folder;
+        }
+
+        public void Reload()
+        {
+            Projects.Clear();
+            Unreadable.Clear();
+            folders.Clear();
+            foreach (string folder in Folders())
+            {
+                string file = Path.Combine(folder, Project.FileName);
+                if (!File.Exists(file)) continue;
+                Project p = Read(file);
+                if (p == null)
+                {
+                    Unreadable.Add(folder);
+                    continue;
+                }
+                if (folders.ContainsKey(p.Id))
+                {
+                    // The same id twice: a copy made in the Explorer. The folder with the name given by Kadraj is the real one.
+                    if (!Path.GetFileName(folder).Equals(NameOf(p.Id), StringComparison.OrdinalIgnoreCase)) continue;
+                    Projects.RemoveAll(delegate(Project other) { return other.Id == p.Id; });
+                }
+                Projects.Add(p);
+                folders[p.Id] = folder;
+            }
+            Sort();
+            Notify();
+        }
+
+        /// <summary>All folders of recordings, finished or not, by name.</summary>
+        public List<string> Folders()
+        {
+            List<string> result = new List<string>();
+            try
+            {
+                foreach (string folder in Directory.GetDirectories(Root))
+                    if (Path.GetExtension(folder).Equals(Extension, StringComparison.OrdinalIgnoreCase)) result.Add(folder);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            result.Sort(StringComparer.OrdinalIgnoreCase);
+            return result;
+        }
+
+        void Sort()
+        {
+            Projects.Sort(delegate(Project a, Project b) { return b.CreatedAt.Seconds.CompareTo(a.CreatedAt.Seconds); });
+        }
+
+        void Notify()
+        {
+            Action changed = Changed;
+            if (changed != null) changed();
+        }
+
+        static Project Read(string file)
+        {
+            try
+            {
+                return Project.FromText(File.ReadAllText(file));
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        public RecordingEvents EventsOf(Project p)
+        {
+            return RecordingEvents.Load(Path.Combine(FolderOf(p), Project.EventsFileName));
+        }
+
+        /// <summary>Writes project.json and updates the list. Null, or why it could not be written.</summary>
+        public Exception Save(Project p)
+        {
+            return Save(p, FolderOf(p));
+        }
+
+        /// <summary>For editors, which stay with the folder they have opened: if that is deleted, a copy must not be overwritten.</summary>
+        public Exception Save(Project p, string folder)
+        {
+            Exception problem = Write(p, folder);
+            int i = Projects.FindIndex(delegate(Project other) { return other.Id == p.Id; });
+            if (i >= 0) Projects[i] = p;
+            else
+            {
+                Projects.Add(p);
+                Sort();
+            }
+            Notify();
+            return problem;
+        }
+
+        /// <summary>Writes project.json. Null, or why that did not work. Any thread.</summary>
+        public static Exception Write(Project p, string folder)
+        {
+            // Creating the folder again would bring a deleted recording back, without its video.
+            if (!Directory.Exists(folder)) return new UserException(Text.Get("Kaydın klasörü bulunamadı. Silinmiş ya da taşınmış olabilir."));
+            try
+            {
+                Files.WriteSafely(Path.Combine(folder, Project.FileName), p.ToText());
+                return null;
+            }
+            catch (IOException e)
+            {
+                return e;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                return e;
+            }
+        }
+
+        public Exception Rename(Project p, string name)
+        {
+            Project renamed = Json.Copy(p);
+            renamed.Name = name;
+            Exception problem = Save(renamed);
+            if (problem != null)
+            {
+                Reload();   // the list keeps showing the old name
+                return problem;
+            }
+            Action<Project> told = Renamed;
+            if (told != null) told(renamed);
+            return null;
+        }
+
+        /// <summary>Moves the recording to the recycle bin. False if it is still there.</summary>
+        public bool Delete(Project p)
+        {
+            string folder = FolderOf(p);
+            // The open editor lets go of the files first.
+            Action<Project> told = Deleted;
+            if (told != null) told(p);
+            if (Directory.Exists(folder) && !Desktop.Recycle(folder) && Directory.Exists(folder)) return false;
+            Projects.RemoveAll(delegate(Project other) { return other.Id == p.Id; });
+            folders.Remove(p.Id);
+            Notify();
+            return true;
+        }
+
+        public static void Reveal(string path)
+        {
+            Process.Start("explorer.exe", "/select,\"" + path + "\"");
+        }
+    }
+}
