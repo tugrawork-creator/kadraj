@@ -479,6 +479,7 @@ enum DevTools {
             let isDisplay = target == .display(display)
             log(isDisplay ? "Ekran:" : "Pencere:")
             let coordinator = RecordingCoordinator(environment: environment)
+            let called = CACurrentMediaTime()
             await coordinator.start(RecordingOptions(target: target, countdown: isDisplay))
             guard coordinator.phase == .recording else {
                 check(false, "kayıt başladı (\(coordinator.phase))")
@@ -504,7 +505,9 @@ enum DevTools {
                 }
                 try? await Task.sleep(for: .milliseconds(16))
             }
-            let expected = CACurrentMediaTime() - began
+            // The recording begins somewhere in start(): after the countdown, before the control bar appears.
+            let stopped = CACurrentMediaTime()
+            let shortest = stopped - began, longest = stopped - called - (isDisplay ? 3 : 0)
             guard let project = await coordinator.stop() else {
                 check(false, "kayıt kaydedildi (\(coordinator.phase))")
                 continue
@@ -512,7 +515,8 @@ enum DevTools {
 
             let recording = store.folder(for: project)
             check(coordinator.phase == .idle, "kayıt kaydedildi: \(recording.lastPathComponent)")
-            check(near(project.duration, expected, 0.5), "süre \(format(project.duration)) sn (beklenen \(format(expected)))")
+            check(project.duration >= shortest - 0.05 && project.duration <= longest + 0.1,
+                  "süre \(format(project.duration)) sn (\(format(shortest)) … \(format(longest)))")
             let files = RecordingFolder.contents(of: recording).map(\.lastPathComponent).sorted()
             check(files == ["events.json", "project.json", "screen.mov", "thumbnail.jpg"],
                   "dosyalar: \(files.joined(separator: ", "))")
