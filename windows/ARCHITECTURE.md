@@ -87,7 +87,10 @@ something particular (linear light for blending, the film grain, how masks avera
 - Without a graphics card Windows gives a software device ("Microsoft Basic Render Driver"). Everything works, more slowly.
 
 The same renderer serves the preview, the thumbnails and the export. `Exporter` writes into a temporary file beside the
-destination and replaces it in one step. `VideoEncoder` takes the encoder of the graphics card, or that of Windows.
+destination and replaces it in one step. `VideoEncoder` takes the encoder of the graphics card, or that of Windows. The
+first kind must come to an end before it is closed, also if nobody wants the video any more, and it hears that nothing
+more comes only after it has given back all pictures (`Drain`). Otherwise that of NVIDIA waits for itself for five seconds
+now and then, or crashes the whole process.
 
 ## Editor
 `EditorModel` never changes a project in place: each edit makes a copy, undo goes back to the old one. Drags coalesce into
@@ -120,11 +123,12 @@ offers only releases that contain a file for Windows.
 `Kadraj.exe --help` lists the commands. Most of them need no window:
 `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`.
 
-Tests: `--media-test` (encoders and files), `--session-test <dir>` and `--capture-test <dir>` (record windows of their
-own), `--ui-idle <dir>`, `--ui-setup <dir>`, `--ui-test <dir> <camera video>` (the whole interface, off the edge of the
-desktop), `--ui-edit <dir>` (edits the recording of the library in that folder, exports and deletes it). They never touch
-the recordings, settings or the installation of the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number
-of problems.
+Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
+every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
+`--session-test <dir>` and `--capture-test <dir>` (record windows of their own), `--ui-idle <dir>`, `--ui-setup <dir>`,
+`--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-edit <dir>` (edits the recording
+of the library in that folder, exports and deletes it). They never touch the recordings, settings or the installation of
+the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
 exports, updates and removes it. It refuses to run anywhere but on GitHub's machines.

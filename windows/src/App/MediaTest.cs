@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -42,6 +43,21 @@ namespace Kadraj.App
                 t.Pictures(VideoCodec.H264, 3840, 2160, 90);
                 t.Pictures(VideoCodec.Hevc, 1920, 1080, 150);
                 t.Interrupted();
+                t.Endings(gpu.IsSoftware ? 16 : 48);
+                t.renderer.Dispose();
+                Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
+                return t.problems == 0 ? 0 : 1;
+            }
+        }
+
+        /// <summary>--encoder-test: many encoders that are ended at every possible moment.</summary>
+        public static int RunEndings(int rounds)
+        {
+            using (Gpu gpu = new Gpu())
+            {
+                Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
+                MediaTest t = new MediaTest("", gpu);
+                t.Endings(rounds);
                 t.renderer.Dispose();
                 Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
                 return t.problems == 0 ? 0 : 1;
@@ -173,6 +189,54 @@ namespace Kadraj.App
                 seconds = clock.Elapsed.TotalSeconds;
             }
             return packets;
+        }
+
+        /// <summary>
+        /// Ends encoders when they are done and in the middle of their work, busy and waiting. Drivers wait for themselves
+        /// or take the whole process along if they are asked for it in the wrong moment.
+        /// </summary>
+        void Endings(int rounds)
+        {
+            Console.WriteLine("Bitirme ve durdurma");
+            Random random = new Random(7);
+            bool hasHevc = VideoEncoder.IsAvailable(gpu, VideoCodec.Hevc);
+            long[] longest = new long[2];
+            int missing = 0, slow = 0;
+            Surface[] pictures = { gpu.CreatePicture(Picture(5, 1280, 720), 1280, 720), gpu.CreatePicture(Picture(6, 3840, 2160), 3840, 2160) };
+            for (int i = 0; i < rounds; i++)
+            {
+                Surface picture = pictures[i / 2 % 2];
+                bool isStopped = i / 4 % 2 == 1;
+                int count = random.Next(0, 24), pause = random.Next(3) == 0 ? random.Next(1, 20) : 0, packets = 0;
+                int load = random.Next(2) == 0 ? 1 : random.Next(2, 60);
+                VideoSettings s = new VideoSettings { Codec = i % 2 == 1 && hasHevc ? VideoCodec.Hevc : VideoCodec.H264, Width = picture.Width, Height = picture.Height, BitRate = 2e7 };
+                Stopwatch clock = new Stopwatch();
+                using (VideoEncoder encoder = new VideoEncoder(gpu, s, delegate { packets++; }))
+                {
+                    for (int n = 0; n < count; n++)
+                    {
+                        EncoderFrame f = encoder.Rent(true);
+                        // Pictures of an export keep the graphics card busy for a while, too.
+                        lock (gpu.Sync) for (int k = 0; k < load; k++) FrameRenderer.ToNv12(gpu, picture, f.Luma, f.Chroma);
+                        encoder.Encode(f, n * 10000000L / 60);
+                        if (pause > 0) Thread.Sleep(pause);
+                    }
+                    clock.Start();
+                    if (!isStopped)
+                    {
+                        encoder.Finish();
+                        if (packets != count) missing++;
+                    }
+                }
+                long time = clock.ElapsedMilliseconds;
+                longest[isStopped ? 1 : 0] = Math.Max(longest[isStopped ? 1 : 0], time);
+                if (time < 1500) continue;
+                slow++;
+                Console.WriteLine("  " + time + " ms: " + (isStopped ? "durdurma" : "bitirme") + ", " + s.Codec + " " + s.Width + "x" + s.Height + ", " + count + " kare, ara " + pause + " ms, yük " + load);
+            }
+            foreach (Surface p in pictures) p.Dispose();
+            Check(missing == 0, rounds + " kez, kare eksik kalan " + missing);
+            Check(slow == 0, "en uzun bitirme " + longest[0] + " ms, durdurma " + longest[1] + " ms");
         }
 
         /// <summary>A video whose pictures say their number, with the same distance between all of them.</summary>

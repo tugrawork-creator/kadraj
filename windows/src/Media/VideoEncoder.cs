@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -83,8 +84,13 @@ namespace Kadraj.Media
         IMFMediaEventGenerator events;
         IMFVideoSampleAllocatorEx allocator;
         TransformOutputInfo outputInfo;
-        bool firstPacket = true, finishing, drainSent, done, closed;
+        bool firstPacket = true, finishing, drainSent, ended, closed;
         int requests;
+        /// <summary>Pictures that the encoder got, and how many of them have come back as packets.</summary>
+        int given, taken;
+        /// <summary>When the encoder last said something, in milliseconds; -1 = never.</summary>
+        long lastEvent = -1;
+        readonly Stopwatch clock = Stopwatch.StartNew();
         Exception failure;
 
         public string Name { get; private set; }
@@ -396,11 +402,27 @@ namespace Kadraj.Media
             lock (sync)
             {
                 finishing = true;
-                if (events != null) Feed();
                 Monitor.PulseAll(sync);
-                while (!done && failure == null) Monitor.Wait(sync, 200);
+                if (events != null) MF.Check(Drain());
+                while (!ended && failure == null) Monitor.Wait(sync, 200);
                 Rethrow();
             }
+        }
+
+        /// <summary>
+        /// Tells the encoder of a graphics card that nothing more comes, but only once it has given back every picture: that
+        /// of NVIDIA waits five seconds for itself if it hears it while it takes one, and it may take the whole process along
+        /// if it is closed before it is done. Others keep the last pictures until they hear it; they are asked after half
+        /// a second in which nothing happened. Call with the lock held.
+        /// </summary>
+        int Drain()
+        {
+            long begin = clock.ElapsedMilliseconds;
+            while (!ended && (waiting.Count > 0 || (taken < given || lastEvent < 0) && clock.ElapsedMilliseconds - Math.Max(begin, lastEvent) < 500))
+                Monitor.Wait(sync, 20);
+            if (ended || drainSent) return 0;
+            drainSent = true;
+            return transform.ProcessMessage(MF.MessageDrain, IntPtr.Zero);
         }
 
         void Rethrow()
@@ -414,26 +436,20 @@ namespace Kadraj.Media
             {
                 if (closed) return;
                 closed = true;
+                while (waiting.Count > 0)
+                {
+                    EncoderFrame f = waiting.Dequeue();
+                    if (f.Sample != null) MF.Free(f.Sample);
+                }
                 Monitor.PulseAll(sync);
+                if (events != null) Drain();
             }
-            // An encoder that waits for pictures only wakes up for an event of its own.
-            if (events != null && !done && failure == null) transform.ProcessMessage(MF.MessageDrain, IntPtr.Zero);
             if (!worker.Join(3000)) return;   // stuck in the driver: better leave it behind than hang as well
-            while (waiting.Count > 0)
-            {
-                EncoderFrame f = waiting.Dequeue();
-                if (f.Sample != null) MF.Free(f.Sample);
-            }
             Close();
         }
 
         void Close()
         {
-            if (allocator != null) MF.Free(allocator);
-            allocator = null;
-            foreach (Planes p in allPlanes) p.Dispose();
-            allPlanes.Clear();
-            freePlanes.Clear();
             if (transform != null)
             {
                 IMFShutdown shutdown = transform as IMFShutdown;
@@ -442,6 +458,11 @@ namespace Kadraj.Media
             }
             transform = null;
             events = null;
+            if (allocator != null) MF.Free(allocator);
+            allocator = null;
+            foreach (Planes p in allPlanes) p.Dispose();
+            allPlanes.Clear();
+            freePlanes.Clear();
         }
 
         // ------------------------------------------------------------------ Work in the background
@@ -452,19 +473,24 @@ namespace Kadraj.Media
             {
                 if (events != null) HandleEvents();
                 else EncodeInTurn();
-                lock (sync)
-                {
-                    done = true;
-                    Monitor.PulseAll(sync);
-                }
             }
             catch (Exception e)
             {
-                lock (sync)
-                {
-                    failure = e;
-                    Monitor.PulseAll(sync);
-                }
+                Fail(e);
+            }
+            lock (sync)
+            {
+                ended = true;
+                Monitor.PulseAll(sync);
+            }
+        }
+
+        void Fail(Exception e)
+        {
+            lock (sync)
+            {
+                failure = failure ?? e;
+                Monitor.PulseAll(sync);
             }
         }
 
@@ -481,17 +507,23 @@ namespace Kadraj.Media
                 MF.Check(e.GetStatus(out status));
                 MF.Free(e);
                 MF.Check(status);
-                if (type == MF.EventNeedInput)
+                lock (sync)
                 {
-                    lock (sync)
+                    lastEvent = clock.ElapsedMilliseconds;
+                    if (type == MF.EventNeedInput)
                     {
                         requests++;
                         Feed();
                     }
+                    Monitor.PulseAll(sync);
                 }
-                else if (type == MF.EventHaveOutput) Collect();
-                else if (type == MF.EventDrainComplete) return;
-                if (closed && !finishing) return;
+                if (type == MF.EventDrainComplete) return;
+                if (type != MF.EventHaveOutput || !Collect()) continue;
+                lock (sync)
+                {
+                    taken++;
+                    Monitor.PulseAll(sync);
+                }
             }
         }
 
@@ -506,10 +538,8 @@ namespace Kadraj.Media
                 MF.Free(f.Sample);
                 f.Sample = null;
                 MF.Check(hr);
+                given++;
             }
-            if (!finishing || drainSent || waiting.Count > 0) return;
-            drainSent = true;
-            MF.Check(transform.ProcessMessage(MF.MessageDrain, IntPtr.Zero));
         }
 
         void EncodeInTurn()
@@ -628,12 +658,26 @@ namespace Kadraj.Media
                     byte[] header = Header();
                     if (header != null) p.Data = Memory.Join(header, p.Data);
                 }
-                output(p);
+                Send(p);
                 return true;
             }
             finally
             {
                 MF.Free(sample);
+            }
+        }
+
+        /// <summary>If nobody can take the packets any more (a full disk), the encoder still has to come to an end.</summary>
+        void Send(Packet p)
+        {
+            lock (sync) if (closed || failure != null) return;
+            try
+            {
+                output(p);
+            }
+            catch (Exception e)
+            {
+                Fail(e);
             }
         }
 

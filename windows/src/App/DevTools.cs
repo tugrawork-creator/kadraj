@@ -33,10 +33,12 @@ namespace Kadraj.App
                     case "--frame": return DrawFrame(a[1], Number(a[2]), a[3]);
                     case "--timeline": return PrintTimeline(a[1], a.Length > 2 ? Number(a[2]) : 0.1);
                     case "--export": return Export(a);
+                    case "--cancel-test": return CancelExports(a[1], a.Length > 2 ? (int)Number(a[2]) : 40);
                     case "--compare": return Compare(a[1], a[2]);
                     case "--json": return RewriteProject(a[1], a[2]);
                     case "--backgrounds": return ShowBackgrounds(a[1]);
                     case "--media-test": return MediaTest.Run(a[1]);
+                    case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
                     case "--capture-test": return CaptureTest.Run(a[1], Array.IndexOf(a, "mouse") > 0, a.Length > 2 && a[2] != "mouse" ? (int)Number(a[2]) - 1 : 0);
                     case "--session-test": return SessionTest.Run(a[1]);
@@ -66,10 +68,12 @@ namespace Kadraj.App
   Kadraj --frame <proje-klasörü> <saniye> <çıktı.png>    tek kare çizer (uzun kenar 1920 px, çıktı zamanı)
   Kadraj --timeline <proje-klasörü> [adım-sn]            zoom / imleç zaman çizelgesini yazdırır
   Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
+  Kadraj --cancel-test <proje-klasörü> [sayı]            dışa aktarmayı başlatıp her seferinde başka bir anda durdurur
   Kadraj --compare <a.png> <b.png>                       iki görüntünün farkını ölçer
   Kadraj --json <proje.json> <çıktı.json>                projeyi okuyup yeniden yazar
   Kadraj --backgrounds <çıktı.png>                       tüm arka planları tek görselde çizer
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
+  Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --capture-test <klasör> [ekran] [mouse]         kendi penceresini kaydedip zamanları karşılaştırır
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
@@ -192,6 +196,50 @@ namespace Kadraj.App
             Console.WriteLine("Dışa aktarıldı: " + path + ", " + Print(p.OutputDuration) + " sn video, " + Print(clock.Elapsed.TotalSeconds) + " sn sürdü, "
                 + Print(new FileInfo(path).Length / 1e6) + " MB");
             return 0;
+        }
+
+        /// <summary>
+        /// Stops exports in the middle, while encoder and decoder are busy. A driver that does not like it would take the
+        /// whole process along.
+        /// </summary>
+        static int CancelExports(string folder, int count)
+        {
+            RecordingEvents events;
+            Project p = Load(folder, out events);
+            p.Export.Quality = ExportQuality.Uhd2160;
+            p.Export.Fps = 60;
+            string path = Path.Combine(Path.GetTempPath(), "kadraj-cancel-" + Process.GetCurrentProcess().Id + ".mp4");
+            Random random = new Random(1);
+            int stopped = 0, left = 0;
+            long longest = 0;
+            for (int i = 0; i < count; i++)
+            {
+                p.Export.Format = i % 2 == 0 ? ExportFormat.Mp4H264 : ExportFormat.Mp4HEVC;
+                int pictures = 0, last = random.Next(1, 30);
+                using (CancellationTokenSource cancel = new CancellationTokenSource())
+                {
+                    Stopwatch clock = Stopwatch.StartNew();
+                    try
+                    {
+                        Exporter.Run(p, events, folder, path, delegate
+                        {
+                            if (++pictures != last) return;
+                            cancel.Cancel();
+                            clock.Restart();
+                        }, cancel.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        stopped++;
+                    }
+                    longest = Math.Max(longest, clock.ElapsedMilliseconds);
+                }
+                if (File.Exists(path)) left++;
+                Console.Write(".");
+            }
+            Console.WriteLine();
+            Console.WriteLine(stopped + " / " + count + " kez durduruldu, en uzunu " + longest + " ms sürdü, " + left + " dosya kaldı");
+            return stopped == count && left == 0 ? 0 : 1;
         }
 
         /// <summary>How much two pictures differ: average, and the part of the pixels that differ visibly.</summary>
