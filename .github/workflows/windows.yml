@@ -1,0 +1,86 @@
+# Builds Kadraj.exe with the compiler that Windows brings along and lets it test itself on a real desktop.
+# The exe and the pictures are in the run's artifacts.
+name: Windows
+
+on:
+  push:
+    paths:
+      - "windows/**"
+      - "Resources/en.lproj/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run that is still going.
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      BIN: windows/build/Kadraj.exe
+      KADRAJ_LANGUAGE: tr
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          cmd //c "windows\\build.cmd"
+          ls -l "$BIN"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kadraj-windows-dev
+          path: windows/build/Kadraj.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: What this machine has
+        run: |
+          "$BIN" --devices
+          powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version; Get-CimInstance Win32_VideoController | Format-List Name"
+
+      - name: Encoders, files and readers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          mkdir -p check
+          "$BIN" --backgrounds check/backgrounds.png
+          "$BIN" --media-test "$RUNNER_TEMP/media"
+
+      - name: Record a window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          "$BIN" --capture-test "$RUNNER_TEMP/capture"
+          "$BIN" --session-test "$RUNNER_TEMP/session"
+
+      # From the button "new recording" to the exported file, then the same for everything that can go wrong.
+      - name: Use the interface
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          "$BIN" --ui-test check/ui "$RUNNER_TEMP/media/H264-720.mp4"
+
+      - name: Upload the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-check
+          path: |
+            check/**/*.png
+            check/**/*.log
+          if-no-files-found: ignore
+          retention-days: 14
