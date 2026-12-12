@@ -83,12 +83,8 @@ namespace Kadraj.Capture
             try
             {
                 item = source.IsWindow ? GraphicsCapture.ForWindow(source.Handle) : GraphicsCapture.ForMonitor(source.Handle);
-                size = window = item.Size;
+                room = size = window = item.Size;
                 if (size.Width < 2 || size.Height < 2) throw new InvalidOperationException("GraphicsCaptureItem " + size.Width + "x" + size.Height);
-                double k = Math.Min(1, LongestSide / (double)Math.Max(size.Width, size.Height));
-                Width = Math.Max(64, (int)Math.Round(size.Width * k) & ~1);
-                Height = Math.Max(64, (int)Math.Round(size.Height * k) & ~1);
-                latest = gpu.CreateCanvas(Width, Height);
 
                 // Displays in HDR mode: more than 8 bits, in which ordinary white is not 1.
                 DisplayDetails display = DisplayDetails.Of(source.Monitor);
@@ -96,13 +92,24 @@ namespace Kadraj.Capture
                 format = advanced ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.B8G8R8A8UIntNormalized;
                 white = display.IsAdvanced ? display.White : 1;
 
+                device = GraphicsCapture.Wrap(gpu.Device);
+                OpenSession();
+                // The first picture says how large the video has to be. Windows 10 counts the invisible edge of a window, too.
+                for (int i = 0; i < 100 && pending == null; i++)
+                {
+                    TakeNewest();
+                    if (pending == null) wake.WaitOne(10);
+                }
+                sizeAt = 0;
+                double k = Math.Min(1, LongestSide / (double)Math.Max(size.Width, size.Height));
+                Width = Math.Max(64, (int)Math.Round(size.Width * k) & ~1);
+                Height = Math.Max(64, (int)Math.Round(size.Height * k) & ~1);
+                latest = gpu.CreateCanvas(Width, Height);
+
                 VideoSettings video = new VideoSettings { Codec = VideoCodec.H264, Width = Width, Height = Height, Fps = fps, Quality = 75, KeyframeInterval = fps };
                 video.BitRate = Math.Min(80e6, Width * (double)Height * fps * 0.12);
                 file = new MovieFile(path, gpu, video, withSound ? 2 : 0, 192000);
 
-                device = GraphicsCapture.Wrap(gpu.Device);
-                room = size;
-                OpenSession();
                 if (withSound) sound = SoundCapture.Computer(OnSound);
             }
             catch
@@ -125,6 +132,8 @@ namespace Kadraj.Capture
 
         /// <summary>Whether the computer played something.</summary>
         public bool HasSound { get { return file.HasSound; } }
+        /// <summary>Whether Windows draws its yellow frame around the source on the screen.</summary>
+        public bool HasFrame { get { return hasFrame; } }
         public string EncoderName { get { return file.EncoderName; } }
 
         /// <summary>Where the source lies in the picture (fractions): smaller than all of it after a window has changed its shape.</summary>
@@ -233,13 +242,17 @@ namespace Kadraj.Capture
         bool HasLostSize()
         {
             if (hasFrame || !source.IsWindow) return false;
-            SizeInt32 now = item.Size;
-            if (IsNew(now, window))
+            long now = RecordingClock.Now;
+            SizeInt32 s = item.Size;
+            if (IsNew(s, window))
             {
-                window = now;
-                windowAt = RecordingClock.Now;
+                window = s;
+                windowAt = now;
             }
-            return windowAt > sizeAt && IsNew(window, size) && RecordingClock.Now - windowAt > Second * 2 / 5 && !Desktop.IsIconic(source.Handle);
+            // Usually the pictures tell a new size at about the same time as the window.
+            if (windowAt == 0 || sizeAt > windowAt - Second / 2 || now - windowAt < Second * 2 / 5 || Desktop.IsIconic(source.Handle)) return false;
+            RectI visible;
+            return Desktop.VisibleBounds(source.Handle, out visible) && (Math.Abs(visible.Width - size.Width) > 2 || Math.Abs(visible.Height - size.Height) > 2);
         }
 
         /// <summary>Goes on with the frame. It is only on the screen, not in the pictures.</summary>

@@ -65,6 +65,9 @@ namespace Kadraj.App
                     Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
                     CaptureTest t = new CaptureTest(gpu);
                     t.Record(window, folder, moveMouse);
+                    window.End();
+                    window = TestWindow.Open(display, true);
+                    t.RecordFramed(window, folder);
                     Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
                     return t.problems == 0 ? 0 : 1;
                 }
@@ -148,6 +151,35 @@ namespace Kadraj.App
             Cursor(events, length, clicksWanted);
         }
 
+        /// <summary>
+        /// Most windows have edges that nobody sees. They must not get into the size of the video, or everything in it would
+        /// be blurred a little.
+        /// </summary>
+        void RecordFramed(TestWindow window, string folder)
+        {
+            Console.WriteLine("Çerçeveli pencere");
+            CaptureSource source = CaptureSource.Window(window.Window);
+            RecordingClock clock = new RecordingClock();
+            using (ScreenRecorder recorder = new ScreenRecorder(gpu, source, 60, false, Path.Combine(folder, "cerceveli.mov"), clock))
+            {
+                Check(recorder.WaitForPicture(3000), "ilk görüntü");
+                clock.Start(RecordingClock.Now);
+                Wait(clock, 0.7);
+                Check(recorder.Width == (source.Bounds.Width & ~1) && recorder.Height == (source.Bounds.Height & ~1) && Print(recorder.Content) == Print(Area.Unit),
+                    "görünen boyutuyla kaydediliyor: " + source.Bounds.Width + "x" + source.Bounds.Height + " / " + recorder.Width + "x" + recorder.Height + ", yeri " + Print(recorder.Content));
+                bool hadFrame = recorder.HasFrame;
+                window.Wanted = new Size(400, 360);
+                Wait(clock, 2);
+                RectI now = CaptureSource.Window(window.Window).Bounds;
+                CheckPlace(recorder, now.Width, now.Height);
+                // Windows 11 24H2 tells every size.
+                Check(recorder.HasFrame == hadFrame || Environment.OSVersion.Version.Build < 26100, "ekrandaki sarı çerçeve " + (hadFrame ? "baştan beri var" : recorder.HasFrame ? "geri geldi" : "yok"));
+                clock.Stop(RecordingClock.Now);
+                recorder.Finish();
+                Check(recorder.Failure == null, "kayıt hatasız " + recorder.Failure);
+            }
+        }
+
         /// <summary>The window keeps its shape in the middle of the picture, whatever size it gets.</summary>
         void Resize(TestWindow window, Size size, ScreenRecorder recorder, RecordingClock clock)
         {
@@ -155,11 +187,16 @@ namespace Kadraj.App
             long start = clock.Position(RecordingClock.Now);
             Wait(clock, start / 1e7 + 1.2);
             recorder.Tend();
+            phases.Add(new Phase { Start = start, Content = recorder.Content });
+            CheckPlace(recorder, size.Width, size.Height);
+        }
+
+        void CheckPlace(ScreenRecorder recorder, int width, int height)
+        {
             Area content = recorder.Content;
-            phases.Add(new Phase { Start = start, Content = content });
-            double k = Math.Min(recorder.Width / (double)size.Width, recorder.Height / (double)size.Height), w = size.Width * k / recorder.Width, h = size.Height * k / recorder.Height;
+            double k = Math.Min(recorder.Width / (double)width, recorder.Height / (double)height), w = width * k / recorder.Width, h = height * k / recorder.Height;
             Check(Math.Abs(content.Width - w) < 0.02 && Math.Abs(content.Height - h) < 0.02 && Math.Abs(content.Left + content.Right - 1) < 0.02 && Math.Abs(content.Top + content.Bottom - 1) < 0.02,
-                "pencere " + size.Width + "x" + size.Height + " olunca yeri " + Print(content));
+                "pencere " + width + "x" + height + " olunca yeri " + Print(content));
         }
 
         long pullStart, pullEnd;
@@ -243,7 +280,7 @@ namespace Kadraj.App
                 delays.Sort();
                 steps.Sort();
                 // Without a graphics card, Windows itself draws fewer pictures, and not at regular times.
-                Check(delays.Count > length * (gpu.IsSoftware ? 15 : 40), delays.Count + " kare okundu, " + (steps.Count / length).ToString("0.0") + " kare/sn");
+                Check(steps.Count > length * (gpu.IsSoftware ? 15 : 40) && delays.Count > length * 10, delays.Count + " kare okundu, " + (steps.Count / length).ToString("0.0") + " kare/sn");
                 Check(unreadable <= 1, unreadable + " kare yanlış zamanda" + odd);
                 Check(paused == "", "duraklatılmışken görünenler filmde yok" + paused);
                 Check(broken == "", "boyut değişirken de bozuk kare yok" + broken);

@@ -23,9 +23,9 @@ namespace Kadraj.App
         public Size Wanted;
         public IntPtr Window;
 
-        TestWindow(int display)
+        TestWindow(int display, bool isFramed)
         {
-            FormBorderStyle = FormBorderStyle.None;
+            FormBorderStyle = isFramed ? FormBorderStyle.Sizable : FormBorderStyle.None;
             // Windows 11 24H2 and Windows Server 2025 refuse windows that cannot be switched to.
             ShowInTaskbar = true;
             TopMost = true;
@@ -63,13 +63,14 @@ namespace Kadraj.App
 
         /// <summary>On a thread of its own.</summary>
         /// <param name="display">0 = the main one</param>
-        public static TestWindow Open(int display)
+        /// <param name="isFramed">With a title and edges, like most windows</param>
+        public static TestWindow Open(int display, bool isFramed = false)
         {
             TestWindow window = null;
             ManualResetEvent made = new ManualResetEvent(false);
             Thread thread = new Thread(delegate()
             {
-                window = new TestWindow(display);
+                window = new TestWindow(display, isFramed);
                 made.Set();
                 window.Loop();
             });
