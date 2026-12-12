@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using Kadraj.Media;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.App
+{
+    /// <summary>
+    /// --media-test: writes numbered pictures and clicks with every encoder that there is, reads them again and compares.
+    /// </summary>
+    sealed class MediaTest
+    {
+        const int Bars = 12;
+        readonly string folder;
+        readonly Gpu gpu;
+        readonly FrameRenderer renderer;
+        int problems;
+
+        MediaTest(string folder, Gpu gpu)
+        {
+            this.folder = folder;
+            this.gpu = gpu;
+            renderer = new FrameRenderer(gpu);
+        }
+
+        public static int Run(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            using (Gpu gpu = new Gpu())
+            {
+                Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
+                MediaTest t = new MediaTest(folder, gpu);
+                t.Sound();
+                t.Pictures(VideoCodec.H264, 1280, 720, 150);
+                t.Pictures(VideoCodec.H264, 1920, 1080, 150);
+                t.Pictures(VideoCodec.H264, 3840, 2160, 90);
+                t.Pictures(VideoCodec.Hevc, 1920, 1080, 150);
+                t.Interrupted();
+                t.renderer.Dispose();
+                Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
+                return t.problems == 0 ? 0 : 1;
+            }
+        }
+
+        /// <summary>--media-info: what our readers make of a file.</summary>
+        public static int Inspect(string path)
+        {
+            Mp4Info info = Mp4Info.Read(path);
+            Console.WriteLine("Dosya: " + info.Width + "x" + info.Height + ", atlanacak görüntü " + info.VideoSkip.ToString("0.0000") + " sn, ses " + info.AudioSkip.ToString("0.0000") + " sn");
+            using (Gpu gpu = new Gpu())
+            {
+                try
+                {
+                    using (VideoReader reader = new VideoReader(gpu, path))
+                    {
+                        Console.WriteLine("Görüntü: " + reader.Width + "x" + reader.Height + ", " + reader.Duration.ToString("0.0000") + " sn");
+                        string times = "";
+                        for (double t = 0, last = -1; t < 1 && times.Length < 80; t += 0.004)
+                        {
+                            VideoPicture p = reader.At(t);
+                            if (p == null || p.Time == last) continue;
+                            last = p.Time;
+                            times += " " + last.ToString("0.0000");
+                        }
+                        Console.WriteLine("İlk kareler:" + times);
+                    }
+                }
+                catch (System.Runtime.InteropServices.COMException e)
+                {
+                    Console.WriteLine("Görüntü yok: " + e.Message);
+                }
+            }
+            using (AudioReader reader = AudioReader.Open(path))
+            {
+                if (reader == null)
+                {
+                    Console.WriteLine("Ses yok");
+                    return 0;
+                }
+                float[] second = new float[AudioReader.Rate * 2];
+                string peaks = "";
+                for (int s = 0; s < 5; s++)
+                {
+                    reader.Read(s * AudioReader.Rate, second, 0, AudioReader.Rate);
+                    int at = 0;
+                    for (int i = 0; i < AudioReader.Rate; i++) if (Math.Abs(second[i * 2]) > Math.Abs(second[at * 2])) at = i;
+                    peaks += " " + (s * AudioReader.Rate + at) + " (" + second[at * 2].ToString("0.00") + ")";
+                }
+                Console.WriteLine("Ses: " + reader.SourceChannels + " kanal, en yüksek örnekler:" + peaks);
+            }
+            return 0;
+        }
+
+        void Check(bool fine, string what)
+        {
+            if (!fine) problems++;
+            Console.WriteLine((fine ? "  tamam  " : "  HATA   ") + what);
+        }
+
+        // ------------------------------------------------------------------ Pictures
+
+        /// <summary>Bars at the top say the number, colours below can be compared.</summary>
+        static byte[] Picture(int number, int w, int h)
+        {
+            byte[] p = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+            {
+                bool top = y < h / 4;
+                for (int x = 0; x < w; x++)
+                {
+                    int i = (y * w + x) * 4;
+                    if (top)
+                    {
+                        byte v = (number >> x * Bars / w & 1) != 0 ? (byte)235 : (byte)20;
+                        p[i] = p[i + 1] = p[i + 2] = v;
+                    }
+                    else
+                    {
+                        p[i] = (byte)(x * 255 / w);
+                        p[i + 1] = (byte)((y - h / 4) * 255 / (h - h / 4));
+                        p[i + 2] = (byte)(255 - x * 255 / w);
+                    }
+                    p[i + 3] = 255;
+                }
+            }
+            return p;
+        }
+
+        /// <summary>Irregular times like in a screen recording: after every tenth picture nothing changes for a while.</summary>
+        static long TimeOf(int n)
+        {
+            return (long)((n + n / 10 * 7) / 60.0 * 10000000);
+        }
+
+        int Encode(Mp4Writer file, VideoCodec codec, int w, int h, int count, bool recording, out string name, out double seconds)
+        {
+            Mp4Writer.Track track = file.AddVideo(codec, w, h);
+            object gate = new object();
+            int packets = 0;
+            VideoSettings s = new VideoSettings { Codec = codec, Width = w, Height = h, BitRate = w * h * 8.0, Quality = recording ? 75 : 0 };
+            Surface[] pictures = new Surface[8];
+            for (int i = 0; i < pictures.Length; i++) pictures[i] = null;
+            using (VideoEncoder encoder = new VideoEncoder(gpu, s, delegate(Packet p)
+            {
+                lock (gate)
+                {
+                    file.WriteVideo(track, p);
+                    packets++;
+                }
+            }))
+            {
+                name = encoder.Name;
+                Stopwatch clock = new Stopwatch();
+                for (int n = 0; n < count; n++)
+                {
+                    using (Surface picture = gpu.CreatePicture(Picture(n, w, h), w, h))
+                    {
+                        clock.Start();
+                        EncoderFrame f = encoder.Rent(true);
+                        lock (gpu.Sync) FrameRenderer.ToNv12(gpu, picture, f.Luma, f.Chroma);
+                        encoder.Encode(f, TimeOf(n));
+                        clock.Stop();
+                    }
+                }
+                clock.Start();
+                encoder.Finish();
+                seconds = clock.Elapsed.TotalSeconds;
+            }
+            return packets;
+        }
+
+        void Pictures(VideoCodec codec, int w, int h, int count)
+        {
+            if (!VideoEncoder.IsAvailable(gpu, codec))
+            {
+                Console.WriteLine(codec + ": bu bilgisayarda kodlayıcı yok");
+                return;
+            }
+            string path = Path.Combine(folder, codec + "-" + h + ".mp4"), name;
+            double seconds, end = TimeOf(count) / 1e7;
+            int packets;
+            using (Mp4Writer file = Mp4Writer.Export(path, end, 60, 60, false))
+            {
+                packets = Encode(file, codec, w, h, count, false, out name, out seconds);
+                file.Finish(end);
+            }
+            Console.WriteLine(codec + " " + w + "x" + h + ": " + name + ", " + (count / seconds).ToString("0") + " kare/sn, " + (new FileInfo(path).Length / 1e6).ToString("0.0") + " MB");
+            Check(packets == count, packets + " / " + count + " kare");
+            Read(path, w, h, count, end);
+        }
+
+        void Read(string path, int w, int h, int count, double end)
+        {
+            Project p = Project.New("Deneme", end, new ScreenSource { PixelWidth = w, PixelHeight = h }, null);
+            p.Style.Padding = 0;
+            p.Style.CornerRadius = 0;
+            p.Style.ShadowOpacity = 0;
+            p.CursorStyle.Visible = false;
+            Scene scene = new Scene(p, new RecordingEvents(), w, h, null);
+            using (VideoReader reader = new VideoReader(gpu, path))
+            using (Surface canvas = gpu.CreateCanvas(w, h))
+            {
+                Check(reader.Width == w && reader.Height == h, "boyut " + reader.Width + "x" + reader.Height);
+                Check(Math.Abs(reader.Duration - end) < 0.02, "süre " + reader.Duration.ToString("0.000") + " / " + end.ToString("0.000"));
+                int wrong = 0, worst = 0;
+                Stopwatch clock = Stopwatch.StartNew();
+                for (int n = 0; n < count; n++)
+                {
+                    int difference;
+                    if (NumberAt(reader, scene, canvas, TimeOf(n) / 1e7, n, out difference) != n) wrong++;
+                    worst = Math.Max(worst, difference);
+                }
+                Check(wrong == 0, "sırayla okuma: " + wrong + " yanlış kare, " + (clock.ElapsedMilliseconds / count) + " ms/kare");
+                Check(worst <= 6, "en büyük renk farkı " + worst);
+                Random random = new Random(1);
+                wrong = 0;
+                for (int i = 0; i < 25; i++)
+                {
+                    // Also in the middle of the time that a picture stays.
+                    int n = random.Next(count), difference;
+                    double from = TimeOf(n) / 1e7, to = TimeOf(n + 1) / 1e7;
+                    if (NumberAt(reader, scene, canvas, from + (to - from) * random.NextDouble() * 0.9, n, out difference) != n) wrong++;
+                }
+                Check(wrong == 0, "atlayarak okuma: " + wrong + " yanlış kare");
+                NumberAt(reader, scene, canvas, end + 5, count - 1, out worst);
+                Check(reader.At(end + 5) != null && NumberAt(reader, scene, canvas, end + 5, count - 1, out worst) == count - 1, "sondan sonrası");
+                Check(NumberAt(reader, scene, canvas, 0, 0, out worst) == 0, "başa dönüş");
+            }
+        }
+
+        int NumberAt(VideoReader reader, Scene scene, Surface canvas, double time, int expected, out int difference)
+        {
+            difference = 0;
+            VideoPicture picture = reader.At(time);
+            if (picture == null) return -1;
+            renderer.Draw(scene, picture, null, time, canvas);
+            byte[] p = gpu.ReadPixels(canvas);
+            int number = 0, w = canvas.Width, h = canvas.Height;
+            for (int b = 0; b < Bars; b++)
+                if (p[(h / 8 * w + (2 * b + 1) * w / Bars / 2) * 4] > 128) number |= 1 << b;
+            byte[] original = Picture(expected, w, h);
+            for (int y = h * 3 / 8; y < h; y += h / 9)
+                for (int x = w / 20; x < w; x += w / 11)
+                    for (int c = 0; c < 3; c++)
+                        difference = Math.Max(difference, Math.Abs(p[(y * w + x) * 4 + c] - original[(y * w + x) * 4 + c]));
+            return number;
+        }
+
+        /// <summary>A recording that stops in the middle, as after a crash.</summary>
+        void Interrupted()
+        {
+            string path = Path.Combine(folder, "yarim.mp4"), name;
+            double seconds;
+            const int count = 130;
+            using (Mp4Writer file = Mp4Writer.Recording(path)) Encode(file, VideoCodec.H264, 1280, 720, count, true, out name, out seconds);
+            Console.WriteLine("Yarım kalan kayıt");
+            using (FileStream s = new FileStream(Mp4Writer.IndexPath(path), FileMode.Open)) s.SetLength(s.Length - 700);
+            double length = Mp4Writer.Recover(path);
+            Check(length > 2, "kurtarılan süre " + length.ToString("0.000"));
+            int rescued = 0;
+            while (TimeOf(rescued) / 1e7 < length - 0.001) rescued++;
+            Read(path, 1280, 720, rescued, length);
+            Check(!File.Exists(Mp4Writer.IndexPath(path)), "dizin dosyası silindi");
+        }
+
+        // ------------------------------------------------------------------ Sound
+
+        void Sound()
+        {
+            Console.WriteLine("AAC");
+            foreach (int channels in new[] { 2, 1 })
+            {
+                string path = Path.Combine(folder, "ses-" + channels + ".mp4");
+                const int frames = 48000 * 4 + 333;
+                int[] clicks = { 5000, 48000, 100000, 150001, 190000 };
+                using (Mp4Writer file = Mp4Writer.Export(path, frames / 48000.0, 60, 60, true))
+                {
+                    Mp4Writer.Track track = null;
+                    using (AudioEncoder encoder = new AudioEncoder(channels, 192000, delegate(byte[] data, long first) { file.WriteAudio(track, data, first); }))
+                    {
+                        track = file.AddAudio(AudioEncoder.Rate, channels, encoder.Configuration, AudioEncoder.Priming);
+                        float[] samples = new float[frames * channels];
+                        foreach (int c in clicks)
+                            for (int i = 0; i < 400; i++)
+                                for (int k = 0; k < channels; k++) samples[(c + i) * channels + k] = (float)(0.8 * Math.Sin(i * 0.13) * Math.Exp(-i / 90.0));
+                        encoder.Write(samples, frames);
+                        encoder.Finish();
+                    }
+                    file.Finish(frames / 48000.0);
+                }
+                using (AudioReader reader = AudioReader.Open(path))
+                {
+                    Check(reader != null && reader.SourceChannels == channels, channels + " kanal");
+                    if (reader == null) continue;
+                    float[] all = new float[(frames + 48000) * 2];
+                    reader.Read(0, all, 0, frames + 48000);
+                    string places = "";
+                    int worst = 0;
+                    foreach (int c in clicks)
+                    {
+                        int shift = Shift(all, c);
+                        places += " " + shift;
+                        worst = Math.Max(worst, Math.Abs(shift));
+                    }
+                    Check(worst <= 2, "kaymalar (örnek):" + places);
+                    // The same again, but jumping there.
+                    places = "";
+                    worst = 0;
+                    foreach (int i in new[] { 3, 0, 4, 2, 1 })
+                    {
+                        float[] part = new float[6000 * 2];
+                        reader.Read(clicks[i] - 2000, part, 0, 6000);
+                        int shift = Shift(part, 2000);
+                        places += " " + shift;
+                        worst = Math.Max(worst, Math.Abs(shift));
+                    }
+                    Check(worst <= 2, "atlayarak:" + places);
+                }
+            }
+        }
+
+        /// <summary>How far the click that should begin at this frame has moved.</summary>
+        static int Shift(float[] stereo, int expected)
+        {
+            double best = 0;
+            int at = int.MinValue;
+            for (int s = -1900; s <= 3000; s++)
+            {
+                double sum = 0;
+                for (int i = 0; i < 400; i += 3)
+                {
+                    int k = (expected + s + i) * 2;
+                    if (k >= 0 && k < stereo.Length) sum += stereo[k] * Math.Sin(i * 0.13) * Math.Exp(-i / 90.0);
+                }
+                if (sum > best)
+                {
+                    best = sum;
+                    at = s;
+                }
+            }
+            return at;
+        }
+    }
+}

@@ -45,20 +45,40 @@ namespace Kadraj.Rendering
         public int VisibleWidth, VisibleHeight;
         public ColorMatrix Matrix = ColorMatrix.Bt709;
 
-        public VideoPicture(Gpu gpu, int width, int height, uint extraBind = 0)
+        /// <summary>The chroma plane when it is a texture of its own (software decoding).</summary>
+        public IntPtr ChromaTexture;
+
+        /// <param name="split">Two textures that are filled from main memory, instead of one in the format NV12</param>
+        public VideoPicture(Gpu gpu, int width, int height, bool split = false)
         {
             Width = VisibleWidth = width;
             Height = VisibleHeight = height;
-            TextureDesc d = new TextureDesc(width, height, D3D.FormatNv12, D3D.BindShader | extraBind);
+            TextureDesc d = new TextureDesc(width, height, split ? D3D.FormatR8 : D3D.FormatNv12, D3D.BindShader);
             Texture = gpu.CreateTexture(ref d, IntPtr.Zero);
             Luma = gpu.CreateView(Texture, D3D.FormatR8);
-            Chroma = gpu.CreateView(Texture, D3D.FormatRg8);
+            if (split)
+            {
+                d = new TextureDesc(width / 2, height / 2, D3D.FormatRg8, D3D.BindShader);
+                ChromaTexture = gpu.CreateTexture(ref d, IntPtr.Zero);
+            }
+            Chroma = gpu.CreateView(split ? ChromaTexture : Texture, D3D.FormatRg8);
+        }
+
+        /// <summary>Fills a split picture with rows of NV12 from main memory.</summary>
+        public void Upload(Gpu gpu, IntPtr luma, IntPtr chroma, int pitch)
+        {
+            lock (gpu.Sync)
+            {
+                gpu.Context.UpdateSubresource(Texture, 0, IntPtr.Zero, luma, (uint)pitch, 0);
+                gpu.Context.UpdateSubresource(ChromaTexture, 0, IntPtr.Zero, chroma, (uint)pitch, 0);
+            }
         }
 
         public void Dispose()
         {
             D3D.Release(ref Luma);
             D3D.Release(ref Chroma);
+            D3D.Release(ref ChromaTexture);
             D3D.Release(ref Texture);
         }
     }
@@ -108,6 +128,8 @@ namespace Kadraj.Rendering
         public readonly string Name;
         /// <summary>Drawn by the processor because there is no usable graphics card (virtual machines).</summary>
         public readonly bool IsSoftware;
+        /// <summary>The system's number for this graphics card.</summary>
+        public readonly long Luid;
 
         IntPtr vertexShader, constants, opaque, blended, rasterizer, linearClamp, query;
         readonly Dictionary<string, IntPtr> pixelShaders = new Dictionary<string, IntPtr>();
@@ -144,6 +166,7 @@ namespace Kadraj.Rendering
             IDXGIAdapter1 adapter = ((IDXGIDevice)Device).GetAdapter();
             adapter.GetDesc1(out desc);
             Name = desc.Description;
+            Luid = desc.Luid;
 
             MF.Start();
             uint token;

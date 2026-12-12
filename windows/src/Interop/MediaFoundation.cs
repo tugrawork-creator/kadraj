@@ -82,6 +82,22 @@ namespace Kadraj.Interop
         public static readonly Guid QualityVsSpeed = new Guid("98332df8-03cd-476b-89fa-3f9e442dec9f");
         public static readonly Guid RealTime = new Guid("143a0ff6-a131-43da-b81e-98fbb8ec378e");
 
+        // Encoders themselves (IMFTransform)
+        public static readonly Guid ForceKeyframe = new Guid("398c1b98-8353-475a-9ef2-8f265d260345");
+        public static readonly Guid TransformAsync = new Guid("f81a699a-649a-497d-8c73-29f8fed6ad7a");
+        public static readonly Guid TransformAsyncUnlock = new Guid("e5666d6b-3422-4eb6-a421-da7db1f8e207");
+        public static readonly Guid SequenceHeader = new Guid("3c036de7-3ad0-4c9e-9216-ee6d6ac21cb3");
+        public static readonly Guid DecodeTimestamp = new Guid("73a954d4-09e2-4861-befc-94bd97c08e6e");
+        public static readonly Guid AdapterLuid = new Guid("1d39518c-e220-4da8-a07f-ba172552d6b1");
+        public static readonly Guid UserData = new Guid("b6bc765f-4c3b-40a4-bd51-2535b66fe09d");
+        public static readonly Guid AacPayloadType = new Guid("bfbabe79-7434-4d1c-94f0-72a3b9e17188");
+        public static readonly Guid AacEncoder = new Guid("93af0c51-2275-45d2-a35b-f2ba21caed00");
+        public const uint MessageFlush = 0, MessageDrain = 1, MessageSetD3DManager = 2, MessageBeginStreaming = 0x10000000,
+            MessageEndStreaming = 0x10000001, MessageStartOfStream = 0x10000003;
+        public const uint EventError = 1, EventNeedInput = 601, EventHaveOutput = 602, EventDrainComplete = 603;
+        public const int NeedMoreInput = unchecked((int)0xC00D6D72), NotAccepting = unchecked((int)0xC00D36B5),
+            StreamChange = unchecked((int)0xC00D6D61);
+
         // Encoder search
         public static readonly Guid CategoryVideoEncoder = new Guid("f79eac7d-e545-4387-bdee-d647d7bde42a");
         public static readonly Guid FriendlyName = new Guid("314ffbae-5b41-4c95-9c19-4e7d586face3");
@@ -138,6 +154,11 @@ namespace Kadraj.Interop
         [DllImport("mfplat.dll", ExactSpelling = true)]
         public static extern int MFTEnumEx([MarshalAs(UnmanagedType.Struct)] Guid category, uint flags, IntPtr input,
             ref RegisterTypeInfo output, out IntPtr activates, out uint count);
+
+        /// <summary>Like MFTEnumEx, for the encoders of one graphics card.</summary>
+        [DllImport("mfplat.dll", ExactSpelling = true)]
+        public static extern int MFTEnum2([MarshalAs(UnmanagedType.Struct)] Guid category, uint flags, IntPtr input,
+            ref RegisterTypeInfo output, IMFAttributes attributes, out IntPtr activates, out uint count);
 
         static readonly object startLock = new object();
         static bool started;
@@ -202,6 +223,22 @@ namespace Kadraj.Interop
         [FieldOffset(8)] public double Double;
         [FieldOffset(8)] public IntPtr Pointer;
 
+        public static PropVariant FromUInt(uint value)
+        {
+            PropVariant v = new PropVariant();
+            v.Kind = 19;
+            v.UInt = value;
+            return v;
+        }
+
+        public static PropVariant FromBool(bool value)
+        {
+            PropVariant v = new PropVariant();
+            v.Kind = 11;
+            v.UInt = value ? 0xFFFFu : 0;
+            return v;
+        }
+
         public static PropVariant FromLong(long value)
         {
             PropVariant v = new PropVariant();
@@ -235,7 +272,7 @@ namespace Kadraj.Interop
         void _VtblGap5_1();
         void SetGUID([MarshalAs(UnmanagedType.LPStruct)] Guid key, [MarshalAs(UnmanagedType.LPStruct)] Guid value);
         void SetString([MarshalAs(UnmanagedType.LPStruct)] Guid key, [MarshalAs(UnmanagedType.LPWStr)] string value);
-        void _VtblGap6_1();
+        void SetBlob([MarshalAs(UnmanagedType.LPStruct)] Guid key, [MarshalAs(UnmanagedType.LPArray)] byte[] data, uint size);
         void SetUnknown([MarshalAs(UnmanagedType.LPStruct)] Guid key, [MarshalAs(UnmanagedType.IUnknown)] object value);
         void _VtblGap7_4();
         void CopyAllItems(IMFAttributes destination);
@@ -249,7 +286,8 @@ namespace Kadraj.Interop
         [PreserveSig] int GetUINT64([MarshalAs(UnmanagedType.LPStruct)] Guid key, out ulong value);
         void _VtblGap2_1();
         [PreserveSig] int GetGUID([MarshalAs(UnmanagedType.LPStruct)] Guid key, out Guid value);
-        void _VtblGap3_4();
+        void _VtblGap3_3();
+        [PreserveSig] int GetBlobSize([MarshalAs(UnmanagedType.LPStruct)] Guid key, out uint size);
         [PreserveSig] int GetBlob([MarshalAs(UnmanagedType.LPStruct)] Guid key, [Out, MarshalAs(UnmanagedType.LPArray)] byte[] buffer, uint size, out uint written);
         void _VtblGap4_2();
         void SetItem([MarshalAs(UnmanagedType.LPStruct)] Guid key, ref PropVariant value);
@@ -259,9 +297,11 @@ namespace Kadraj.Interop
         void SetUINT64([MarshalAs(UnmanagedType.LPStruct)] Guid key, ulong value);
         void _VtblGap6_1();
         void SetGUID([MarshalAs(UnmanagedType.LPStruct)] Guid key, [MarshalAs(UnmanagedType.LPStruct)] Guid value);
-        void _VtblGap7_7();
-        void CopyAllItems(IMFAttributes destination);
+        void _VtblGap7_1();
+        void SetBlob([MarshalAs(UnmanagedType.LPStruct)] Guid key, [MarshalAs(UnmanagedType.LPArray)] byte[] data, uint size);
         void _VtblGap8_5();
+        void CopyAllItems(IMFAttributes destination);
+        void _VtblGap9_5();
     }
 
     [ComImport, Guid("c40a00f2-b93a-4d80-ae8c-5a1c634f58e4"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -270,7 +310,8 @@ namespace Kadraj.Interop
         void _VtblGap1_4();
         [PreserveSig] int GetUINT32([MarshalAs(UnmanagedType.LPStruct)] Guid key, out uint value);
         [PreserveSig] int GetUINT64([MarshalAs(UnmanagedType.LPStruct)] Guid key, out ulong value);
-        void _VtblGap2_27();
+        void _VtblGap2_26();
+        [PreserveSig] int GetSampleTime(out long time);
         void SetSampleTime(long time);
         [PreserveSig] int GetSampleDuration(out long duration);
         void SetSampleDuration(long duration);
@@ -386,5 +427,67 @@ namespace Kadraj.Interop
         void _VtblGap3_19();
         [PreserveSig] int ActivateObject([MarshalAs(UnmanagedType.LPStruct)] Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object value);
         [PreserveSig] int ShutdownObject();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct TransformOutputInfo
+    {
+        public uint Flags, Size, Alignment;
+        public const uint ProvidesSamples = 0x100, CanProvideSamples = 0x200;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct TransformOutput
+    {
+        public uint Stream;
+        public IntPtr Sample;
+        public uint Status;
+        public IntPtr Events;
+    }
+
+    [ComImport, Guid("bf94c121-5b05-4e6f-8000-ba598961414d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMFTransform
+    {
+        void _VtblGap1_4();
+        [PreserveSig] int GetOutputStreamInfo(uint stream, out TransformOutputInfo info);
+        [PreserveSig] int GetAttributes([MarshalAs(UnmanagedType.Interface)] out IMFAttributes attributes);
+        void _VtblGap2_5();
+        [PreserveSig] int GetOutputAvailableType(uint stream, uint index, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType type);
+        [PreserveSig] int SetInputType(uint stream, IMFMediaType type, uint flags);
+        [PreserveSig] int SetOutputType(uint stream, IMFMediaType type, uint flags);
+        void _VtblGap3_1();
+        [PreserveSig] int GetOutputCurrentType(uint stream, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType type);
+        void _VtblGap4_4();
+        [PreserveSig] int ProcessMessage(uint message, IntPtr parameter);
+        [PreserveSig] int ProcessInput(uint stream, IMFSample sample, uint flags);
+        [PreserveSig] int ProcessOutput(uint flags, uint count, ref TransformOutput output, out uint status);
+    }
+
+    [ComImport, Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ICodecAPI
+    {
+        void _VtblGap1_6();
+        [PreserveSig] int SetValue([MarshalAs(UnmanagedType.LPStruct)] Guid key, ref PropVariant value);
+    }
+
+    [ComImport, Guid("2cd0bd52-bcd5-4b89-b62c-eadc0c031e7d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMFMediaEventGenerator
+    {
+        [PreserveSig] int GetEvent(uint flags, [MarshalAs(UnmanagedType.Interface)] out IMFMediaEvent e);
+    }
+
+    [ComImport, Guid("df598932-f10c-4e39-bba2-c308f101daa3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMFMediaEvent
+    {
+        void _VtblGap1_30();
+        [PreserveSig] int GetEventType(out uint type);
+        void _VtblGap2_1();
+        [PreserveSig] int GetStatus(out int status);
+    }
+
+    [ComImport, Guid("97ec2ea4-0e42-4937-97ac-9d6d328824e1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMFShutdown
+    {
+        [PreserveSig] int Shutdown();
     }
 }

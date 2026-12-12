@@ -24,6 +24,8 @@ namespace Kadraj.App
                 switch (a[0])
                 {
                     case "--backgrounds": return ShowBackgrounds(a[1]);
+                    case "--media-test": return MediaTest.Run(a[1]);
+                    case "--media-info": return MediaTest.Inspect(a[1]);
                     default:
                         Console.WriteLine("Bilinmeyen komut: " + a[0]);
                         return 2;

@@ -1,0 +1,691 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Kadraj.Interop;
+using Kadraj.Rendering;
+
+namespace Kadraj.Media
+{
+    sealed class VideoSettings
+    {
+        public VideoCodec Codec;
+        public int Width, Height, Fps = 60;
+        /// <summary>Average bits per second.</summary>
+        public double BitRate;
+        /// <summary>1 ... 100: constant quality instead of a constant average. 0 = BitRate counts.</summary>
+        public int Quality;
+        /// <summary>Most pictures from one key picture to the next.</summary>
+        public int KeyframeInterval = 60;
+    }
+
+    /// <summary>A picture that is waiting to be drawn and encoded: targets for the luma and chroma plane.</summary>
+    sealed class EncoderFrame
+    {
+        public IntPtr Luma, Chroma;
+        internal IMFSample Sample;
+        /// <summary>Only for encoders that work in main memory.</summary>
+        internal Planes Planes;
+        internal long Time;
+    }
+
+    /// <summary>Luma and chroma as two ordinary textures with copies that the processor can read.</summary>
+    sealed class Planes : IDisposable
+    {
+        public IntPtr LumaTexture, ChromaTexture, Luma, Chroma, LumaCopy, ChromaCopy;
+
+        public Planes(Gpu gpu, int width, int height)
+        {
+            TextureDesc d = new TextureDesc(width, height, D3D.FormatR8, D3D.BindTarget);
+            LumaTexture = gpu.CreateTexture(ref d, IntPtr.Zero);
+            Luma = gpu.CreateTarget(LumaTexture, D3D.FormatR8);
+            d = new TextureDesc(width / 2, height / 2, D3D.FormatRg8, D3D.BindTarget);
+            ChromaTexture = gpu.CreateTexture(ref d, IntPtr.Zero);
+            Chroma = gpu.CreateTarget(ChromaTexture, D3D.FormatRg8);
+            d = new TextureDesc(width, height, D3D.FormatR8, 0);
+            d.Usage = D3D.UsageStaging;
+            d.CpuAccess = D3D.CpuRead;
+            LumaCopy = gpu.CreateTexture(ref d, IntPtr.Zero);
+            d.Width /= 2;
+            d.Height /= 2;
+            d.Format = D3D.FormatRg8;
+            ChromaCopy = gpu.CreateTexture(ref d, IntPtr.Zero);
+        }
+
+        public void Dispose()
+        {
+            D3D.Release(ref Luma);
+            D3D.Release(ref Chroma);
+            D3D.Release(ref LumaTexture);
+            D3D.Release(ref ChromaTexture);
+            D3D.Release(ref LumaCopy);
+            D3D.Release(ref ChromaCopy);
+        }
+    }
+
+    /// <summary>
+    /// Compresses pictures to H.264 or HEVC: with the encoder of the graphics card, without one with that of Windows.
+    /// Works in the background. Packets arrive on a thread of the encoder, in the order of the pictures.
+    /// </summary>
+    sealed class VideoEncoder : IDisposable
+    {
+        readonly Gpu gpu;
+        readonly VideoSettings settings;
+        readonly Action<Packet> output;
+        readonly object sync = new object();
+        readonly Queue<EncoderFrame> waiting = new Queue<EncoderFrame>();
+        readonly Stack<Planes> freePlanes = new Stack<Planes>();
+        readonly List<Planes> allPlanes = new List<Planes>();
+        readonly Thread worker;
+
+        IMFTransform transform;
+        IMFMediaEventGenerator events;
+        IMFVideoSampleAllocatorEx allocator;
+        TransformOutputInfo outputInfo;
+        bool firstPacket = true, finishing, drainSent, done, closed;
+        int requests;
+        Exception failure;
+
+        public string Name { get; private set; }
+        public bool IsHardware { get; private set; }
+
+        /// <summary>Throws if this computer cannot do it.</summary>
+        public VideoEncoder(Gpu gpu, VideoSettings settings, Action<Packet> output)
+        {
+            this.gpu = gpu;
+            this.settings = settings;
+            this.output = output;
+            MF.Start();
+            string problems = "";
+            bool forceSoftware = gpu.IsSoftware || Environment.GetEnvironmentVariable("KADRAJ_SOFTWARE_ENCODER") == "1";
+            for (int pass = forceSoftware ? 1 : 0; pass < 2 && transform == null; pass++)
+            {
+                foreach (IMFActivate candidate in Find(gpu, settings.Codec, pass == 0))
+                {
+                    if (transform != null) break;
+                    string name = NameOf(candidate);
+                    try
+                    {
+                        Open(candidate, pass == 0);
+                        Name = name;
+                        IsHardware = pass == 0;
+                    }
+                    catch (Exception e)
+                    {
+                        if (!(e is COMException || e is ArgumentException || e is NotImplementedException || e is InvalidCastException)) throw;
+                        problems += name + ": " + e.Message + " ";
+                        Close();
+                        candidate.ShutdownObject();
+                    }
+                    finally
+                    {
+                        MF.Free(candidate);
+                    }
+                }
+            }
+            if (transform == null) throw new NotSupportedException(settings.Codec + " " + settings.Width + "x" + settings.Height + " " + problems);
+            worker = new Thread(Work);
+            worker.Name = "Video encoder";
+            worker.IsBackground = true;
+            worker.SetApartmentState(ApartmentState.MTA);
+            worker.Start();
+        }
+
+        /// <summary>True if there is an encoder at all. Whether it takes a certain size shows when it is created.</summary>
+        public static bool IsAvailable(Gpu gpu, VideoCodec codec)
+        {
+            MF.Start();
+            bool any = false;
+            for (int pass = gpu.IsSoftware ? 1 : 0; pass < 2; pass++)
+            {
+                foreach (IMFActivate a in Find(gpu, codec, pass == 0))
+                {
+                    any = true;
+                    MF.Free(a);
+                }
+            }
+            return any;
+        }
+
+        static List<IMFActivate> Find(Gpu gpu, VideoCodec codec, bool hardware)
+        {
+            RegisterTypeInfo type = new RegisterTypeInfo();
+            type.Major = MF.Video;
+            type.Subtype = codec == VideoCodec.H264 ? MF.H264 : MF.Hevc;
+            const uint synchronous = 1, asynchronous = 2, hardwareFlag = 4, sorted = 0x40;
+            uint flags = (hardware ? hardwareFlag : synchronous | asynchronous) | sorted;
+            IntPtr list = IntPtr.Zero;
+            uint count = 0;
+            int hr = -1;
+            if (hardware)
+            {
+                // Only encoders of the graphics card that draws: notebooks often have two.
+                IMFAttributes a = MF.Attributes();
+                a.SetBlob(MF.AdapterLuid, BitConverter.GetBytes(gpu.Luid), 8);
+                hr = MF.MFTEnum2(MF.CategoryVideoEncoder, flags, IntPtr.Zero, ref type, a, out list, out count);
+                MF.Free(a);
+            }
+            if (hr < 0) hr = MF.MFTEnumEx(MF.CategoryVideoEncoder, flags, IntPtr.Zero, ref type, out list, out count);
+            List<IMFActivate> result = new List<IMFActivate>();
+            if (hr < 0 || list == IntPtr.Zero) return result;
+            for (int i = 0; i < count; i++)
+            {
+                IntPtr p = Marshal.ReadIntPtr(list, i * IntPtr.Size);
+                result.Add((IMFActivate)Marshal.GetObjectForIUnknown(p));
+                Marshal.Release(p);
+            }
+            Marshal.FreeCoTaskMem(list);
+            return result;
+        }
+
+        static string NameOf(IMFActivate a)
+        {
+            string name;
+            uint length;
+            return a.GetAllocatedString(MF.FriendlyName, out name, out length) >= 0 ? name : "?";
+        }
+
+        // ------------------------------------------------------------------ Preparation
+
+        void Open(IMFActivate candidate, bool hardware)
+        {
+            object o;
+            MF.Check(candidate.ActivateObject(typeof(IMFTransform).GUID, out o));
+            transform = (IMFTransform)o;
+            uint asynchronous = 0;
+            IMFAttributes attributes;
+            if (transform.GetAttributes(out attributes) >= 0 && attributes != null)
+            {
+                attributes.GetUINT32(MF.TransformAsync, out asynchronous);
+                if (asynchronous != 0) attributes.SetUINT32(MF.TransformAsyncUnlock, 1);
+                MF.Free(attributes);
+            }
+            if (asynchronous != 0) events = (IMFMediaEventGenerator)transform;
+            if (hardware)
+            {
+                IntPtr manager = Marshal.GetIUnknownForObject(gpu.Manager);
+                try
+                {
+                    MF.Check(transform.ProcessMessage(MF.MessageSetD3DManager, manager));
+                }
+                finally
+                {
+                    Marshal.Release(manager);
+                }
+            }
+
+            // Not every encoder knows every setting; what is missing is no reason to give up.
+            ICodecAPI codec = transform as ICodecAPI;
+            if (codec != null)
+            {
+                Set(codec, MF.RateControl, settings.Quality > 0 ? 3u : 1u);
+                if (settings.Quality > 0) Set(codec, MF.Quality, (uint)settings.Quality);
+                else
+                {
+                    Set(codec, MF.MeanBitrate, (uint)settings.BitRate);
+                    Set(codec, MF.MaxBitrate, (uint)Math.Min(settings.BitRate * 2, uint.MaxValue));
+                }
+                Set(codec, MF.GopSize, (uint)settings.KeyframeInterval);
+                Set(codec, MF.BFrames, 0);
+                if (!hardware) Set(codec, MF.QualityVsSpeed, 50);
+            }
+
+            IMFMediaType compressed = MF.MediaType(MF.Video, settings.Codec == VideoCodec.H264 ? MF.H264 : MF.Hevc);
+            compressed.SetUINT32(MF.AvgBitrate, (uint)Math.Min(settings.BitRate, uint.MaxValue));
+            compressed.SetUINT32(MF.Profile, settings.Codec == VideoCodec.H264 ? 100u : 1u);
+            compressed.SetUINT32(MF.MaxKeyframeSpacing, (uint)settings.KeyframeInterval);
+            Describe(compressed);
+            MF.Check(transform.SetOutputType(0, compressed, 0));
+            MF.Free(compressed);
+
+            IMFMediaType raw = MF.MediaType(MF.Video, MF.Nv12);
+            Describe(raw);
+            MF.Check(transform.SetInputType(0, raw, 0));
+
+            if (hardware)
+            {
+                MF.MFCreateVideoSampleAllocatorEx(typeof(IMFVideoSampleAllocatorEx).GUID, out allocator);
+                allocator.SetDirectXManager(gpu.Manager);
+                IMFAttributes a = MF.Attributes();
+                a.SetUINT32(MF.AllocatorBindFlags, D3D.BindTarget | D3D.BindShader);
+                a.SetUINT32(MF.AllocatorUsage, D3D.UsageDefault);
+                allocator.InitializeSampleAllocatorEx(4, 16, a, raw);
+                MF.Free(a);
+            }
+            else
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    Planes p = new Planes(gpu, settings.Width, settings.Height);
+                    allPlanes.Add(p);
+                    freePlanes.Push(p);
+                }
+            }
+            MF.Free(raw);
+            MF.Check(transform.GetOutputStreamInfo(0, out outputInfo));
+            MF.Check(transform.ProcessMessage(MF.MessageBeginStreaming, IntPtr.Zero));
+            MF.Check(transform.ProcessMessage(MF.MessageStartOfStream, IntPtr.Zero));
+        }
+
+        static void Set(ICodecAPI codec, Guid key, uint value)
+        {
+            PropVariant v = PropVariant.FromUInt(value);
+            codec.SetValue(key, ref v);
+        }
+
+        void Describe(IMFMediaType t)
+        {
+            t.SetUINT64(MF.FrameSize, MF.Pack(settings.Width, settings.Height));
+            t.SetUINT64(MF.FrameRate, MF.Pack(settings.Fps, 1));
+            t.SetUINT64(MF.PixelAspect, MF.Pack(1, 1));
+            t.SetUINT32(MF.Interlace, 2);
+            // BT.709 with the tone curve of sRGB, limited range: see Mp4Writer.
+            t.SetUINT32(MF.YuvMatrix, 1);
+            t.SetUINT32(MF.Primaries, 2);
+            t.SetUINT32(MF.Transfer, 7);
+            t.SetUINT32(MF.NominalRange, 2);
+        }
+
+        // ------------------------------------------------------------------ Pictures
+
+        /// <summary>
+        /// Something to draw the next picture into. Every picture has to go to Encode or Return. If all are busy: waits,
+        /// or gives null.
+        /// </summary>
+        public EncoderFrame Rent(bool wait)
+        {
+            EncoderFrame f = new EncoderFrame();
+            if (allocator == null)
+            {
+                lock (sync)
+                {
+                    while (freePlanes.Count == 0)
+                    {
+                        Rethrow();
+                        if (!wait) return null;
+                        Monitor.Wait(sync, 100);
+                    }
+                    f.Planes = freePlanes.Pop();
+                }
+                f.Luma = f.Planes.Luma;
+                f.Chroma = f.Planes.Chroma;
+                return f;
+            }
+            while (true)
+            {
+                lock (sync) Rethrow();
+                int hr = allocator.AllocateSample(out f.Sample);
+                if (hr >= 0) break;
+                if (hr != MF.AllocatorEmpty) MF.Check(hr);
+                if (!wait) return null;
+                Thread.Sleep(1);
+            }
+            IMFMediaBuffer buffer;
+            f.Sample.GetBufferByIndex(0, out buffer);
+            IntPtr texture;
+            uint slice, length;
+            IMFDXGIBuffer picture = (IMFDXGIBuffer)buffer;
+            picture.GetResource(D3D.IidTexture2D, out texture);
+            picture.GetSubresourceIndex(out slice);
+            buffer.GetMaxLength(out length);
+            buffer.SetCurrentLength(length);
+            TargetViewDesc d = new TargetViewDesc();
+            d.Dimension = 5;   // one picture of a texture array
+            d.FirstArraySlice = slice;
+            d.ArraySize = 1;
+            d.Format = D3D.FormatR8;
+            f.Luma = gpu.Device.CreateRenderTargetView(texture, ref d);
+            d.Format = D3D.FormatRg8;
+            f.Chroma = gpu.Device.CreateRenderTargetView(texture, ref d);
+            Marshal.Release(texture);
+            MF.Free(buffer);
+            return f;
+        }
+
+        /// <summary>Gives back a picture that is not needed after all.</summary>
+        public void Return(EncoderFrame f)
+        {
+            if (f.Planes == null)
+            {
+                D3D.Release(ref f.Luma);
+                D3D.Release(ref f.Chroma);
+                MF.Free(f.Sample);
+                f.Sample = null;
+                return;
+            }
+            lock (sync)
+            {
+                freePlanes.Push(f.Planes);
+                Monitor.PulseAll(sync);
+            }
+        }
+
+        /// <summary>Takes a drawn picture. Times (100 ns units) have to grow.</summary>
+        public void Encode(EncoderFrame f, long time)
+        {
+            f.Time = time;
+            if (f.Planes == null)
+            {
+                D3D.Release(ref f.Luma);
+                D3D.Release(ref f.Chroma);
+                f.Sample.SetSampleTime(time);
+                f.Sample.SetSampleDuration((long)(MF.Second / settings.Fps));
+            }
+            else
+            {
+                lock (gpu.Sync)
+                {
+                    gpu.Context.CopyResource(f.Planes.LumaCopy, f.Planes.LumaTexture);
+                    gpu.Context.CopyResource(f.Planes.ChromaCopy, f.Planes.ChromaTexture);
+                    gpu.Context.Flush();
+                }
+            }
+            lock (sync)
+            {
+                Rethrow();
+                waiting.Enqueue(f);
+                if (events != null) Feed();
+                Monitor.PulseAll(sync);
+            }
+        }
+
+        /// <summary>Waits until everything is encoded.</summary>
+        public void Finish()
+        {
+            lock (sync)
+            {
+                finishing = true;
+                if (events != null) Feed();
+                Monitor.PulseAll(sync);
+                while (!done && failure == null) Monitor.Wait(sync, 200);
+                Rethrow();
+            }
+        }
+
+        void Rethrow()
+        {
+            if (failure != null) throw new IOException(failure.Message, failure);
+        }
+
+        public void Dispose()
+        {
+            lock (sync)
+            {
+                if (closed) return;
+                closed = true;
+                Monitor.PulseAll(sync);
+            }
+            // An encoder that waits for pictures only wakes up for an event of its own.
+            if (events != null && !done && failure == null) transform.ProcessMessage(MF.MessageDrain, IntPtr.Zero);
+            if (!worker.Join(3000)) return;   // stuck in the driver: better leave it behind than hang as well
+            while (waiting.Count > 0)
+            {
+                EncoderFrame f = waiting.Dequeue();
+                if (f.Sample != null) MF.Free(f.Sample);
+            }
+            Close();
+        }
+
+        void Close()
+        {
+            if (allocator != null) MF.Free(allocator);
+            allocator = null;
+            foreach (Planes p in allPlanes) p.Dispose();
+            allPlanes.Clear();
+            freePlanes.Clear();
+            if (transform != null)
+            {
+                IMFShutdown shutdown = transform as IMFShutdown;
+                if (shutdown != null) shutdown.Shutdown();
+                MF.Free(transform);
+            }
+            transform = null;
+            events = null;
+        }
+
+        // ------------------------------------------------------------------ Work in the background
+
+        void Work()
+        {
+            try
+            {
+                if (events != null) HandleEvents();
+                else EncodeInTurn();
+                lock (sync)
+                {
+                    done = true;
+                    Monitor.PulseAll(sync);
+                }
+            }
+            catch (Exception e)
+            {
+                lock (sync)
+                {
+                    failure = e;
+                    Monitor.PulseAll(sync);
+                }
+            }
+        }
+
+        /// <summary>Encoders of graphics cards say themselves when they want pictures and when packets are ready.</summary>
+        void HandleEvents()
+        {
+            while (true)
+            {
+                IMFMediaEvent e;
+                uint type;
+                int status;
+                MF.Check(events.GetEvent(0, out e));
+                MF.Check(e.GetEventType(out type));
+                MF.Check(e.GetStatus(out status));
+                MF.Free(e);
+                MF.Check(status);
+                if (type == MF.EventNeedInput)
+                {
+                    lock (sync)
+                    {
+                        requests++;
+                        Feed();
+                    }
+                }
+                else if (type == MF.EventHaveOutput) Collect();
+                else if (type == MF.EventDrainComplete) return;
+                if (closed && !finishing) return;
+            }
+        }
+
+        /// <summary>Hands waiting pictures to the encoder as far as it asked for some. Call with the lock held.</summary>
+        void Feed()
+        {
+            while (requests > 0 && waiting.Count > 0)
+            {
+                EncoderFrame f = waiting.Dequeue();
+                requests--;
+                int hr = transform.ProcessInput(0, f.Sample, 0);
+                MF.Free(f.Sample);
+                f.Sample = null;
+                MF.Check(hr);
+            }
+            if (!finishing || drainSent || waiting.Count > 0) return;
+            drainSent = true;
+            MF.Check(transform.ProcessMessage(MF.MessageDrain, IntPtr.Zero));
+        }
+
+        void EncodeInTurn()
+        {
+            while (true)
+            {
+                EncoderFrame f;
+                lock (sync)
+                {
+                    while (waiting.Count == 0 && !finishing && !closed) Monitor.Wait(sync);
+                    if (closed) return;
+                    f = waiting.Count > 0 ? waiting.Dequeue() : null;
+                }
+                if (f == null) break;
+                IMFSample sample = ReadBack(f);
+                Return(f);
+                try
+                {
+                    int hr = transform.ProcessInput(0, sample, 0);
+                    if (hr == MF.NotAccepting)
+                    {
+                        while (Collect()) { }
+                        hr = transform.ProcessInput(0, sample, 0);
+                    }
+                    MF.Check(hr);
+                }
+                finally
+                {
+                    MF.Free(sample);
+                }
+                while (Collect()) { }
+            }
+            MF.Check(transform.ProcessMessage(MF.MessageDrain, IntPtr.Zero));
+            while (Collect()) { }
+        }
+
+        /// <summary>Copies a drawn picture into main memory.</summary>
+        unsafe IMFSample ReadBack(EncoderFrame f)
+        {
+            int w = settings.Width, h = settings.Height;
+            IMFMediaBuffer buffer;
+            MF.MFCreateMemoryBuffer((uint)(w * h * 3 / 2), out buffer);
+            IntPtr data;
+            uint most, length;
+            buffer.Lock(out data, out most, out length);
+            byte* to = (byte*)data;
+            lock (gpu.Sync)
+            {
+                MappedSubresource m;
+                MF.Check(gpu.Context.Map(f.Planes.LumaCopy, 0, D3D.MapRead, 0, out m));
+                for (int y = 0; y < h; y++) Memory.Copy(to + (long)y * w, (byte*)m.Data + (long)y * m.RowPitch, w);
+                gpu.Context.Unmap(f.Planes.LumaCopy, 0);
+                to += (long)w * h;
+                MF.Check(gpu.Context.Map(f.Planes.ChromaCopy, 0, D3D.MapRead, 0, out m));
+                for (int y = 0; y < h / 2; y++) Memory.Copy(to + (long)y * w, (byte*)m.Data + (long)y * m.RowPitch, w);
+                gpu.Context.Unmap(f.Planes.ChromaCopy, 0);
+            }
+            buffer.Unlock();
+            buffer.SetCurrentLength((uint)(w * h * 3 / 2));
+            IMFSample sample;
+            MF.MFCreateSample(out sample);
+            sample.AddBuffer(buffer);
+            MF.Free(buffer);
+            sample.SetSampleTime(f.Time);
+            sample.SetSampleDuration((long)(MF.Second / settings.Fps));
+            return sample;
+        }
+
+        /// <summary>Takes one packet from the encoder; false if there is none.</summary>
+        bool Collect()
+        {
+            bool own = (outputInfo.Flags & (TransformOutputInfo.ProvidesSamples | TransformOutputInfo.CanProvideSamples)) == 0;
+            TransformOutput o = new TransformOutput();
+            if (own)
+            {
+                IMFSample empty;
+                IMFMediaBuffer room;
+                MF.MFCreateSample(out empty);
+                MF.MFCreateMemoryBuffer(Math.Max(outputInfo.Size, (uint)(settings.Width * settings.Height * 3 / 2)), out room);
+                empty.AddBuffer(room);
+                MF.Free(room);
+                o.Sample = Marshal.GetIUnknownForObject(empty);
+                MF.Free(empty);
+            }
+            uint status;
+            int hr = transform.ProcessOutput(0, 1, ref o, out status);
+            if (o.Events != IntPtr.Zero) Marshal.Release(o.Events);
+            IMFSample sample = null;
+            if (o.Sample != IntPtr.Zero)
+            {
+                sample = (IMFSample)Marshal.GetObjectForIUnknown(o.Sample);
+                Marshal.Release(o.Sample);
+            }
+            try
+            {
+                if (hr == MF.StreamChange)
+                {
+                    IMFMediaType type;
+                    MF.Check(transform.GetOutputAvailableType(0, 0, out type));
+                    MF.Check(transform.SetOutputType(0, type, 0));
+                    MF.Free(type);
+                    MF.Check(transform.GetOutputStreamInfo(0, out outputInfo));
+                    return true;
+                }
+                if (hr == MF.NeedMoreInput) return false;
+                MF.Check(hr);
+                if (sample == null) return false;
+                Packet p = new Packet();
+                p.Data = Contents(sample);
+                MF.Check(sample.GetSampleTime(out p.Time));
+                uint clean;
+                p.IsKey = sample.GetUINT32(MF.CleanPoint, out clean) >= 0 && clean != 0;
+                if (firstPacket)
+                {
+                    firstPacket = false;
+                    byte[] header = Header();
+                    if (header != null) p.Data = Memory.Join(header, p.Data);
+                }
+                output(p);
+                return true;
+            }
+            finally
+            {
+                MF.Free(sample);
+            }
+        }
+
+        static byte[] Contents(IMFSample sample)
+        {
+            IMFMediaBuffer buffer;
+            sample.ConvertToContiguousBuffer(out buffer);
+            IntPtr data;
+            uint most, length;
+            buffer.Lock(out data, out most, out length);
+            byte[] result = new byte[length];
+            Marshal.Copy(data, result, 0, (int)length);
+            buffer.Unlock();
+            MF.Free(buffer);
+            return result;
+        }
+
+        /// <summary>The parameter sets. Some encoders only give them here and not in front of the first picture.</summary>
+        byte[] Header()
+        {
+            IMFMediaType type;
+            if (transform.GetOutputCurrentType(0, out type) < 0) return null;
+            try
+            {
+                uint size;
+                if (type.GetBlobSize(MF.SequenceHeader, out size) < 0 || size < 8) return null;
+                byte[] header = new byte[size];
+                return type.GetBlob(MF.SequenceHeader, header, size, out size) >= 0 ? header : null;
+            }
+            finally
+            {
+                MF.Free(type);
+            }
+        }
+    }
+
+    static unsafe class Memory
+    {
+        [DllImport("kernel32.dll", EntryPoint = "RtlMoveMemory", ExactSpelling = true)]
+        static extern void Move(void* destination, void* source, IntPtr length);
+
+        public static void Copy(void* destination, void* source, int length)
+        {
+            Move(destination, source, (IntPtr)length);
+        }
+
+        public static byte[] Join(byte[] a, byte[] b)
+        {
+            byte[] result = new byte[a.Length + b.Length];
+            Buffer.BlockCopy(a, 0, result, 0, a.Length);
+            Buffer.BlockCopy(b, 0, result, a.Length, b.Length);
+            return result;
+        }
+    }
+}
