@@ -86,6 +86,23 @@ jobs:
           "$BIN" --gradients check/gradients.png
           "$BIN" --export "$RUNNER_TEMP/sample" check/export.mp4 mp4 720 30
 
+      # The Windows workflow opens this project and has to draw the same pictures.
+      - name: Draw the reference for Windows
+        if: ${{ !cancelled() }}
+        run: |
+          cp -R "$RUNNER_TEMP/sample" "$RUNNER_TEMP/reference-sample"
+          python3 scripts/compat_frames.py "$PWD/build/Kadraj.app/Contents/MacOS/Kadraj" "$RUNNER_TEMP/sample" reference/frames
+          mv "$RUNNER_TEMP/reference-sample" reference/sample
+
+      - name: Upload the reference
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: reference
+          path: reference/
+          if-no-files-found: ignore
+          retention-days: 90
+
       # Every window in both languages, with the sample as the only recording in the library.
       - name: Take screenshots
         if: ${{ !cancelled() }}

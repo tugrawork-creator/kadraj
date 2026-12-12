@@ -9,11 +9,20 @@ namespace Kadraj.Media
     {
         public const int Rate = 48000;
 
+        /// <summary>So much stays readable behind the current place (frames): time stretching steps back all the time.</summary>
+        const int Behind = 8192, Capacity = 1 << 16;
+
         IMFSourceReader reader;
-        float[] block = new float[0];
-        long blockStart, length, skip;
-        int blockFrames, rate, channels;
+        long length, skip;
+        int rate, channels;
         bool ended;
+        /// <summary>The sound from start to end without gaps.</summary>
+        readonly float[] cache = new float[Capacity * 2];
+        long start, end;
+        /// <summary>The last decoded block, until it is in the cache.</summary>
+        float[] block = new float[0];
+        long blockStart;
+        int blockFrames;
 
         /// <summary>1 = mono: both sides carry the same.</summary>
         public int SourceChannels { get; private set; }
@@ -82,59 +91,78 @@ namespace Kadraj.Media
         {
             Array.Clear(buffer, offset * 2, frames * 2);
             position += skip;
-            long end = position + frames;
-            bool jumped = false;
-            while (position < end)
+            while (frames > 0)
             {
-                long blockEnd = blockStart + blockFrames;
-                if (position < blockStart || position > blockEnd + Rate / 2)
+                if (position < 0)
                 {
-                    // In front of this block: either a gap that we just came across, or we have to go back.
-                    if (position < blockStart && (jumped || position >= gapStart))
-                    {
-                        if (blockStart >= end) return;
-                        position = blockStart;
-                        continue;
-                    }
-                    if (position < 0)
-                    {
-                        position = Math.Min(0, end);
-                        continue;
-                    }
-                    Seek(position);
-                    jumped = true;
+                    int silent = (int)Math.Min(frames, -position);
+                    position += silent;
+                    offset += silent;
+                    frames -= silent;
                     continue;
                 }
-                if (position >= blockEnd)
-                {
-                    if (ended || !ReadBlock()) return;
-                    continue;
-                }
-                int count = (int)Math.Min(end, blockEnd) - (int)position;
-                Array.Copy(block, (position - blockStart) * 2, buffer, (offset + frames - (end - position)) * 2, count * 2);
+                if (position < start || position > end + Rate / 2) Seek(position);
+                int wanted = Math.Min(frames, Capacity / 2);
+                while (end < position + wanted && Extend(position, position + wanted)) { }
+                int count = (int)Math.Min(wanted, end - position);
+                if (count <= 0) return;
+                Array.Copy(cache, (position - start) * 2, buffer, offset * 2, count * 2);
                 position += count;
+                offset += count;
+                frames -= count;
             }
         }
 
-        /// <summary>From here to the current block the file has nothing.</summary>
-        long gapStart;
-
         void Seek(long position)
         {
-            // A decoder needs a moment to swing in; what comes before the position is thrown away.
-            blockStart = Math.Max(0, position - 4096);
+            // A decoder needs a moment to swing in.
+            start = end = Math.Max(0, position - 4096);
             blockFrames = 0;
-            gapStart = blockStart;
             // Files refuse positions behind their end.
-            ended = length > 0 && blockStart >= length;
+            ended = length > 0 && start >= length;
             if (ended) return;
-            PropVariant v = PropVariant.FromLong((long)(blockStart * MF.Second / Rate));
+            PropVariant v = PropVariant.FromLong((long)(start * MF.Second / Rate));
             MF.Check(reader.SetCurrentPosition(Guid.Empty, ref v));
         }
 
-        unsafe bool ReadBlock()
+        /// <summary>Adds to the end of the cache; false at the end of the file.</summary>
+        bool Extend(long position, long until)
         {
-            while (true)
+            if (blockFrames == 0 && !ended) Decode();
+            if (blockFrames == 0) return false;
+            // Rounded times must not tear the sound apart.
+            if (Math.Abs(blockStart - end) < 100) blockStart = end;
+            int drop = (int)Math.Min(blockFrames, Math.Max(0, end - blockStart));
+            int count = blockStart > end ? (int)Math.Min(blockStart - end, until - end) : blockFrames - drop;
+            if (end - start + count > Capacity)
+            {
+                long keep = Math.Max(start, Math.Min(end, position - Behind));
+                Array.Copy(cache, (keep - start) * 2, cache, 0, (end - keep) * 2);
+                start = keep;
+            }
+            count = (int)Math.Min(count, Capacity - (end - start));
+            if (blockStart > end)
+            {
+                Array.Clear(cache, (int)(end - start) * 2, count * 2);
+                end += count;
+                return true;
+            }
+            Array.Copy(block, drop * 2, cache, (end - start) * 2, count * 2);
+            end += count;
+            if (drop + count >= blockFrames)
+            {
+                blockFrames = 0;
+                return true;
+            }
+            blockStart = end;
+            blockFrames -= drop + count;
+            Array.Copy(block, (drop + count) * 2, block, 0, blockFrames * 2);
+            return true;
+        }
+
+        unsafe void Decode()
+        {
+            while (!ended && blockFrames == 0)
             {
                 uint index;
                 int flags;
@@ -143,41 +171,30 @@ namespace Kadraj.Media
                 MF.Check(reader.ReadSample(MF.FirstAudioStream, 0, out index, out flags, out time, out sample));
                 if ((flags & MF.TypeChangedFlag) != 0) ReadFormat();
                 if ((flags & (MF.EndOfStreamFlag | MF.ErrorFlag)) != 0) ended = true;
-                if (sample == null)
-                {
-                    if (ended) return false;
-                    continue;
-                }
+                if (sample == null) continue;
                 IMFMediaBuffer buffer;
                 sample.ConvertToContiguousBuffer(out buffer);
                 IntPtr data;
-                uint most, length;
-                buffer.Lock(out data, out most, out length);
-                int frames = (int)(length / 4 / channels);
-                long start = (long)Math.Round(time * (double)Rate / MF.Second), end = blockStart + blockFrames;
-                // Rounded times must not tear the sound apart.
-                if (Math.Abs(start - end) < 100) start = end;
-                int converted = rate == Rate ? frames : (int)((long)frames * Rate / rate);
-                if (block.Length < converted * 2) block = new float[converted * 2];
+                uint most, size;
+                buffer.Lock(out data, out most, out size);
+                int frames = (int)(size / 4 / channels);
+                blockStart = (long)Math.Round(time * (double)Rate / MF.Second);
+                blockFrames = rate == Rate ? frames : (int)((long)frames * Rate / rate);
+                if (block.Length < blockFrames * 2) block = new float[blockFrames * 2];
                 float* from = (float*)data;
-                for (int i = 0; i < converted; i++)
+                int right = channels > 1 ? 1 : 0;
+                for (int i = 0; i < blockFrames; i++)
                 {
                     double place = rate == Rate ? i : i * (double)rate / Rate;
                     int at = (int)place, after = Math.Min(at + 1, frames - 1);
                     float part = (float)(place - at);
                     float* a = from + (long)at * channels, b = from + (long)after * channels;
-                    int right = channels > 1 ? 1 : 0;
                     block[i * 2] = a[0] + (b[0] - a[0]) * part;
                     block[i * 2 + 1] = a[right] + (b[right] - a[right]) * part;
                 }
                 buffer.Unlock();
                 MF.Free(buffer);
                 MF.Free(sample);
-                if (converted == 0) continue;
-                gapStart = end;
-                blockStart = start;
-                blockFrames = converted;
-                return true;
             }
         }
     }

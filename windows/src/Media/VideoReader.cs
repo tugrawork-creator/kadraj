@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Kadraj.App;
 using Kadraj.Interop;
 using Kadraj.Rendering;
 
@@ -69,6 +70,14 @@ namespace Kadraj.Media
             reader = null;
             if (picture != null) picture.Dispose();
             picture = null;
+        }
+
+        /// <summary>Why a file could not be opened, for the user.</summary>
+        public static string Explain(COMException e, string file)
+        {
+            if (e.ErrorCode == MF.TopologyCodecNotFound || e.ErrorCode == MF.InvalidMediaType)
+                return Text.Format("%@ açılamadı: Windows'ta bu video biçimi için kod çözücü yok. Kayıt HEVC ise Microsoft Store'daki “HEVC Video Uzantıları” gerekir.", file);
+            return Text.Format("%@ açılamadı: %@", file, e.Message.Trim());
         }
 
         void ReadFormat()

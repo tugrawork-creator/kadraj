@@ -1,0 +1,276 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Kadraj.App;
+using Kadraj.Media;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Export
+{
+    /// <summary>A problem whose message can be shown to the user as it is.</summary>
+    sealed class ExportException : Exception
+    {
+        public ExportException(string message) : base(message) { }
+    }
+
+    /// <summary>
+    /// Renders the edited project to MP4 or GIF. The unfinished file lies beside the destination; a file that already
+    /// exists there is only replaced once the new one is complete.
+    /// </summary>
+    static class Exporter
+    {
+        public const int GifFps = 15;
+        const double GifLongSide = 960;
+        /// <summary>Exports are never larger than the recording, except that tiny ones may still grow to this.</summary>
+        const double SmallestLimit = 1280;
+
+        // ------------------------------------------------------------------ Sizes (also for the export window)
+
+        public static double LongSideOf(ExportQuality q)
+        {
+            return q == ExportQuality.Hd720 ? 1280 : q == ExportQuality.Fhd1080 ? 1920 : q == ExportQuality.Qhd1440 ? 2560 : 3840;
+        }
+
+        public static double LongSide(Project p)
+        {
+            double wanted = LongSideOf(p.Export.Quality);
+            if (p.Export.Format == ExportFormat.Gif) wanted = Math.Min(wanted, GifLongSide);
+            Area crop = Scene.CropOf(p);
+            double source = Math.Max(p.Screen.PixelWidth * crop.Width, p.Screen.PixelHeight * crop.Height);
+            if (!(source > 0)) return wanted;
+            return Math.Min(wanted, Math.Max(SmallestLimit, Math.Max(2, Math.Floor(source / 2) * 2)));
+        }
+
+        public static int Fps(Project p)
+        {
+            return p.Export.Format == ExportFormat.Gif ? GifFps : p.Export.Fps > 0 ? Math.Min(p.Export.Fps, 120) : 60;
+        }
+
+        /// <summary>Average bits per second, the same as on the Mac: at 1080p60 16.5 million with H.264 and 14.5 with HEVC.</summary>
+        public static double BitRate(int width, int height, int fps, VideoCodec codec)
+        {
+            double megapixels = width * (double)height / 1000000, rate = Math.Max(fps, 1) / 60.0;
+            double h264 = (7 + 4.6 * megapixels) * Math.Pow(rate, 0.57), hevc = (8.5 + 2.9 * megapixels) * Math.Pow(rate, 0.65);
+            return (codec == VideoCodec.Hevc ? Math.Min(h264, hevc) : h264) * 1000000;
+        }
+
+        /// <summary>GIFs count in 1/100 s: 7, 7, 6, 7, 7, 6 ... keeps them exactly in time.</summary>
+        static int GifDelay(int index)
+        {
+            return (int)(Math.Round((index + 1) * 100.0 / GifFps) - Math.Round(index * 100.0 / GifFps));
+        }
+
+        // ------------------------------------------------------------------ Export
+
+        /// <summary>
+        /// Writes the file; call on an MTA thread. Throws ExportException, or OperationCanceledException after a cancel.
+        /// </summary>
+        public static void Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel)
+        {
+            Validate(project, folder, destination);
+            string temporary = Path.Combine(Path.GetDirectoryName(destination), "~" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".kadraj-tmp");
+            try
+            {
+                try
+                {
+                    if (project.Export.Format == ExportFormat.Gif) WriteGif(project, events, folder, temporary, progress, cancel);
+                    else WriteMovie(project, events, folder, temporary, progress, cancel);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    throw new ExportException(Text.Get("Seçilen klasöre yazma izni yok. Lütfen başka bir konum seçin."));
+                }
+                catch (Exception e)
+                {
+                    if (e is ExportException || e is OperationCanceledException) throw;
+                    throw new ExportException(Text.Format("Video kodlanırken bir hata oluştu: %@", e.Message.Trim()));
+                }
+                cancel.ThrowIfCancellationRequested();
+                Validate(project, folder, destination);
+                try
+                {
+                    Files.Move(temporary, destination);
+                }
+                catch (Exception e)
+                {
+                    if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                    throw new ExportException(Text.Format("Dosya seçilen yere kaydedilemedi: %@", e.Message.Trim()));
+                }
+            }
+            finally
+            {
+                try
+                {
+                    File.Delete(temporary);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        static void WriteMovie(Project project, RecordingEvents events, string folder, string path, Action<double> progress, CancellationToken cancel)
+        {
+            int width, height, fps = Fps(project);
+            Scene.CanvasSize(project, LongSide(project), out width, out height);
+            double duration = project.OutputDuration;
+            int count = FrameCount(duration, fps);
+            using (Source source = new Source(project, events, folder, width, height))
+            using (AudioMix sound = new AudioMix(project, folder))
+            {
+                VideoCodec codec = project.Export.Format == ExportFormat.Mp4HEVC && VideoEncoder.IsAvailable(source.Gpu, VideoCodec.Hevc) ? VideoCodec.Hevc : VideoCodec.H264;
+                VideoSettings settings = new VideoSettings { Codec = codec, Width = width, Height = height, Fps = fps, KeyframeInterval = fps };
+                settings.BitRate = BitRate(width, height, fps, codec);
+                object gate = new object();
+                Mp4Writer.Track picture = null, voice = null;
+                using (Mp4Writer file = Mp4Writer.Export(path, duration, fps, fps, sound.HasSound))
+                using (VideoEncoder encoder = new VideoEncoder(source.Gpu, settings, delegate(Packet p) { lock (gate) file.WriteVideo(picture, p); }))
+                {
+                    picture = file.AddVideo(codec, width, height);
+                    AudioEncoder audio = null;
+                    try
+                    {
+                        int channels = sound.Channels;
+                        long soundDone = 0, soundLength = sound.Length;
+                        float[] buffer = new float[AudioMix.Rate / 4 * 2];
+                        if (sound.HasSound)
+                        {
+                            audio = new AudioEncoder(channels, channels == 1 ? 128000 : 192000, delegate(byte[] data, long first) { lock (gate) file.WriteAudio(voice, data, first); });
+                            voice = file.AddAudio(AudioEncoder.Rate, channels, audio.Configuration, AudioEncoder.Priming);
+                        }
+                        for (int i = 0; i < count; i++)
+                        {
+                            cancel.ThrowIfCancellationRequested();
+                            // Sound stays half a second ahead, so that both lie side by side in the file.
+                            while (audio != null && soundDone < soundLength && soundDone < (i / (double)fps + 0.5) * AudioMix.Rate)
+                            {
+                                int frames = (int)Math.Min(buffer.Length / 2, soundLength - soundDone);
+                                sound.Read(buffer, frames);
+                                if (channels == 1) for (int k = 0; k < frames; k++) buffer[k] = buffer[k * 2];
+                                audio.Write(buffer, frames);
+                                soundDone += frames;
+                            }
+                            EncoderFrame f = encoder.Rent(true);
+                            try
+                            {
+                                source.Draw(i / (double)fps);
+                                FrameRenderer.ToNv12(source.Gpu, source.Canvas, f.Luma, f.Chroma);
+                            }
+                            catch
+                            {
+                                encoder.Return(f);
+                                throw;
+                            }
+                            encoder.Encode(f, (long)Math.Round(i * 1e7 / fps));
+                            progress((i + 1) / (double)count * 0.99);
+                        }
+                        encoder.Finish();
+                        if (audio != null) audio.Finish();
+                        lock (gate) file.Finish(duration);
+                    }
+                    finally
+                    {
+                        if (audio != null) audio.Dispose();
+                    }
+                }
+            }
+        }
+
+        static void WriteGif(Project project, RecordingEvents events, string folder, string path, Action<double> progress, CancellationToken cancel)
+        {
+            int width, height;
+            Scene.CanvasSize(project, LongSide(project), out width, out height);
+            int count = FrameCount(project.OutputDuration, GifFps);
+            using (Source source = new Source(project, events, folder, width, height))
+            using (GifWriter gif = new GifWriter(path, width, height))
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    source.Draw(i / (double)GifFps);
+                    gif.Write(source.Gpu.ReadPixels(source.Canvas), GifDelay(i));
+                    progress((i + 1) / (double)count * 0.99);
+                }
+                gif.Finish();
+            }
+        }
+
+        static int FrameCount(double duration, int fps)
+        {
+            return (int)Math.Min(Math.Max(Math.Ceiling(duration * fps - 1e-6), 1), 1e8);
+        }
+
+        static void Validate(Project project, string folder, string destination)
+        {
+            if (project.OutputDuration <= 0.01) throw new ExportException(Text.Get("Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."));
+            if (!File.Exists(Path.Combine(folder, project.Screen.File)))
+                throw new ExportException(Text.Format("Ekran kaydı dosyası (%@) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir.", project.Screen.File));
+            string own = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
+            if (Path.GetFullPath(destination).StartsWith(own, StringComparison.OrdinalIgnoreCase))
+                throw new ExportException(Text.Get("Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç."));
+            if (Directory.Exists(destination)) throw new ExportException(Text.Get("Bu adda bir klasör var. Başka bir ad seç."));
+            if (File.Exists(destination) && (File.GetAttributes(destination) & FileAttributes.ReadOnly) != 0)
+                throw new ExportException(Text.Get("Aynı adlı dosya kilitli, üzerine yazılamıyor. Başka bir ad seç."));
+            if (!Directory.Exists(Path.GetDirectoryName(destination))) throw new ExportException(Text.Get("Hedef klasör bulunamadı."));
+        }
+
+        /// <summary>The frames of an edited project, one after the other.</summary>
+        sealed class Source : IDisposable
+        {
+            public readonly Gpu Gpu;
+            public readonly Surface Canvas;
+            readonly FrameRenderer renderer;
+            readonly VideoReader screen, camera;
+            readonly Scene scene;
+            readonly TimeMap map;
+
+            public Source(Project project, RecordingEvents events, string folder, int width, int height)
+            {
+                Gpu = new Gpu();
+                try
+                {
+                    renderer = new FrameRenderer(Gpu);
+                    Canvas = Gpu.CreateCanvas(width, height);
+                    screen = Open(folder, project.Screen.File);
+                    if (project.HasCameraVideo && project.CameraStyle.Visible) camera = Open(folder, project.Camera.File);
+                    scene = new Scene(project, events, width, height);
+                    map = project.TimeMap;
+                }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
+            }
+
+            VideoReader Open(string folder, string file)
+            {
+                try
+                {
+                    return new VideoReader(Gpu, Path.Combine(folder, file));
+                }
+                catch (COMException e)
+                {
+                    throw new ExportException(VideoReader.Explain(e, file));
+                }
+            }
+
+            public void Draw(double outputTime)
+            {
+                double t = map.SourceTime(outputTime);
+                renderer.Draw(scene, screen.At(t), camera != null ? camera.At(t) : null, t, Canvas);
+                if (Gpu.IsLost) throw new ExportException(Text.Get("Ekran kartının sürücüsü yeniden başladı. Tekrar dene."));
+            }
+
+            public void Dispose()
+            {
+                if (screen != null) screen.Dispose();
+                if (camera != null) camera.Dispose();
+                if (renderer != null) renderer.Dispose();
+                if (Canvas != null) Canvas.Dispose();
+                Gpu.Dispose();
+            }
+        }
+    }
+}

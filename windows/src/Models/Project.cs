@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using Kadraj.App;
 
 namespace Kadraj.Models
@@ -524,8 +525,21 @@ namespace Kadraj.Models
         {
             string temporary = path + ".tmp";
             File.WriteAllText(temporary, text);
-            if (File.Exists(path)) File.Replace(temporary, path, null);
-            else File.Move(temporary, path);
+            Move(temporary, path);
         }
+
+        /// <summary>Puts a file in its final place, where it may replace an older one, in a single step.</summary>
+        public static void Move(string from, string to)
+        {
+            const uint replace = 1, copyAllowed = 2, writeThrough = 8;
+            if (MoveFileEx(from, to, replace | copyAllowed | writeThrough)) return;
+            int error = Marshal.GetLastWin32Error();
+            string message = new System.ComponentModel.Win32Exception(error).Message;
+            if (error == 5) throw new UnauthorizedAccessException(message);
+            throw new IOException(message);
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = false)]
+        static extern bool MoveFileEx(string from, string to, uint flags);
     }
 }
