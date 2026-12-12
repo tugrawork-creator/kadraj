@@ -16,6 +16,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 ## Features
 
+![The editor on Windows: a recording on a colorful background, a blurred area, and below it the timeline with automatic zooms and a mask](docs/editor-windows.webp)
+
 **Recording**
 
 - A display or a single window, with system audio, webcam and microphone together

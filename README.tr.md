@@ -16,6 +16,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 ## Özellikler
 
+![Windows'ta düzenleyici: renkli arka plan üstünde bir kayıt, bulanıklaştırılmış bir alan ve altta otomatik zoom'larla maskenin durduğu zaman çizelgesi](docs/editor-windows-tr.webp)
+
 **Kayıt**
 
 - Bir ekran ya da tek pencere; sistem sesi, web kamerası ve mikrofon birlikte
