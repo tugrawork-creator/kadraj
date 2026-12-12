@@ -529,11 +529,16 @@ namespace Kadraj.Models
 
     static class Files
     {
-        /// <summary>Writes beside the file and swaps, so that a crash or a full disk never leaves half a file.</summary>
+        /// <summary>Writes beside the file and swaps, so that a crash, a full disk or a power cut never leaves half a file.</summary>
         public static void WriteSafely(string path, string text)
         {
             string temporary = path + ".tmp";
-            File.WriteAllText(temporary, text);
+            byte[] data = new System.Text.UTF8Encoding(false).GetBytes(text);
+            using (FileStream f = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                f.Write(data, 0, data.Length);
+                f.Flush(true);      // otherwise the new name may reach the disk before the contents
+            }
             Move(temporary, path);
         }
 

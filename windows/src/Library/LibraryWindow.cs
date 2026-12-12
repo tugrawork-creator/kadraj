@@ -251,7 +251,7 @@ namespace Kadraj.Library
         void OpenMenu(FrameworkElement target)
         {
             ContextMenu menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-            menu.Items.Add(Ui.MenuItem(Text.Get("Kayıtların Klasörünü Aç"), delegate { System.Diagnostics.Process.Start("explorer.exe", "\"" + Store.Root + "\""); }, Glyph.Folder));
+            menu.Items.Add(Ui.MenuItem(Text.Get("Kayıtların Klasörünü Aç"), Store.OpenFolder, Glyph.Folder));
             menu.Items.Add(new Separator());
             KadrajApp.AddUpdateItems(menu);
             menu.Items.Add(new Separator());

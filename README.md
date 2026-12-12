@@ -95,7 +95,8 @@ The app tells you when a new version is out.
   first launch of every new version: repeat the two steps above. If screen recording is switched on but does not work,
   remove Kadraj from System Settings › Privacy & Security › Screen & System Audio Recording with the minus (−) button
   and add it again.
-- **Windows**: open the new `Kadraj.exe`. It offers to replace the installed one.
+- **Windows**: open the new `Kadraj.exe`. It offers to replace the installed one. If you use Kadraj without installing
+  it, first quit the old one at its icon beside the clock.
 
 ### Removing
 

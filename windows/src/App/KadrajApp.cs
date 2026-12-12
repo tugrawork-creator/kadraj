@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -48,9 +50,9 @@ namespace Kadraj.App
             if (Setup.IsDue && Setup.Begin()) return 0;
             // A second start only brings the first one to the front.
             bool isFirst;
-            using (Mutex mutex = new Mutex(false, Name, out isFirst))
-            using (EventWaitHandle knock = new EventWaitHandle(false, EventResetMode.AutoReset, Name + ".open"))
-            using (EventWaitHandle leave = new EventWaitHandle(false, EventResetMode.AutoReset, Name + ".quit"))
+            using (Mutex mutex = Mark(out isFirst))
+            using (EventWaitHandle knock = Signal(".open"))
+            using (EventWaitHandle leave = Signal(".quit"))
             {
                 if (!isFirst)
                 {
@@ -77,6 +79,23 @@ namespace Kadraj.App
                 hotKeys.Dispose();
                 return code;
             }
+        }
+
+        // One that was started as administrator would otherwise be out of reach for those that were not.
+
+        static Mutex Mark(out bool isFirst)
+        {
+            MutexSecurity rights = new MutexSecurity();
+            rights.AddAccessRule(new MutexAccessRule(WindowsIdentity.GetCurrent().User, MutexRights.FullControl, AccessControlType.Allow));
+            return new Mutex(false, Name, out isFirst, rights);
+        }
+
+        static EventWaitHandle Signal(string what)
+        {
+            bool isNew;
+            EventWaitHandleSecurity rights = new EventWaitHandleSecurity();
+            rights.AddAccessRule(new EventWaitHandleAccessRule(WindowsIdentity.GetCurrent().User, EventWaitHandleRights.FullControl, AccessControlType.Allow));
+            return new EventWaitHandle(false, EventResetMode.AutoReset, Name + what, out isNew, rights);
         }
 
         /// <summary>Another Kadraj waits beside the clock, or has windows open.</summary>

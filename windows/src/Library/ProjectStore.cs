@@ -237,7 +237,18 @@ namespace Kadraj.Library
 
         public static void Reveal(string path)
         {
-            Process.Start("explorer.exe", "/select,\"" + path + "\"");
+            Explore("/select,\"" + path + "\"");
+        }
+
+        /// <summary>With the whole path, because Windows would look for the program in the current folder first.</summary>
+        static void Explore(string arguments)
+        {
+            Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), arguments);
+        }
+
+        public void OpenFolder()
+        {
+            Explore("\"" + Root + "\"");
         }
     }
 }
