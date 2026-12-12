@@ -226,7 +226,7 @@ namespace Kadraj.App
         static bool Reaches(RecordingPhase phase, int milliseconds = 15000)
         {
             bool reached = WaitFor(delegate { return Coordinator.Phase == phase; }, milliseconds);
-            Check(reached, "aşama: " + phase);
+            Check(reached, "aşama: " + phase + (reached ? "" : ", ama " + Coordinator.Phase));
             return reached;
         }
 

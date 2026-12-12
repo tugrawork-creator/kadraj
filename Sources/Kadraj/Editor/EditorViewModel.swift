@@ -253,10 +253,20 @@ final class EditorViewModel {
         let old = project
         var candidate = old
         change(&candidate)
+        Self.markChangedZooms(in: &candidate, comparedTo: old)
         candidate = Self.normalized(candidate, fallback: old)
         guard candidate != old else { return }
         registerUndo(restoring: old, actionName: String(localized: actionName), coalesce: coalesce)
         commit(candidate, previous: old)
+    }
+
+    /// An automatic zoom that somebody changes is theirs from then on: making the automatic ones anew leaves it alone.
+    private static func markChangedZooms(in project: inout Project, comparedTo old: Project) {
+        guard project.zooms != old.zooms else { return }
+        for i in project.zooms.indices where project.zooms[i].isAuto {
+            let zoom = project.zooms[i]
+            if let before = old.zooms.first(where: { $0.id == zoom.id }), before != zoom { project.zooms[i].isAuto = false }
+        }
     }
 
     func undo() {

@@ -271,6 +271,7 @@ enum RecordingRebuilder {
         var project = Project(id: id, name: name(for: createdAt), createdAt: createdAt, duration: duration,
                               screen: screen, camera: camera)
         style?.apply(to: &project)
+        project.export = .last
         project.zooms = AutoZoom.generate(from: events, duration: duration, scale: project.zoomSettings.defaultScale)
         if !project.hasCameraVideo {
             project.cameraStyle.visible = false

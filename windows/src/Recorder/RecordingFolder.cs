@@ -330,6 +330,7 @@ namespace Kadraj.Recorder
             p.CreatedAt = createdAt;
             SavedStyle standard = SavedStyles.Shared.Standard;
             if (standard != null) standard.ApplyTo(p);
+            if (Settings.Shared.LastExport != null) p.Export = Json.Copy(Settings.Shared.LastExport);
             p.Zooms = AutoZoom.Generate(events, duration, p.ZoomSettings.DefaultScale);
             if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
             return p;

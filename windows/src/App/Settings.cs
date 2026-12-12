@@ -22,6 +22,8 @@ namespace Kadraj.App
         // Export
         /// <summary>Where the last file went.</summary>
         public string ExportFolder = "";
+        /// <summary>What it was like; new recordings begin with it. Never changed in place: recordings end on other threads.</summary>
+        public ExportSettings LastExport = new ExportSettings();
 
         // Updates
         public bool AutomaticUpdates = true;

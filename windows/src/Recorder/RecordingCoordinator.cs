@@ -146,7 +146,8 @@ namespace Kadraj.Recorder
                 return;
             }
 
-            session.Ended += OnEnded;
+            RecordingSession own = session;
+            session.Ended += delegate { OnEnded(own); };
             if (o.Source.IsWindow) Desktop.SetForegroundWindow(o.Source.Handle);
             if (session.HasCamera) await overlays.ShowBubble(session.Camera, o.Source);
             if (!wantsToCancel && o.Countdown)
@@ -203,15 +204,15 @@ namespace Kadraj.Recorder
         }
 
         /// <summary>The source is gone, or the file cannot be written any more. Any thread.</summary>
-        void OnEnded()
+        void OnEnded(RecordingSession s)
         {
             overlays.Dispatcher.BeginInvoke((Action)delegate
             {
+                if (session != s) return;       // the news of an earlier recording must not end the next one
                 sourceIsGone = true;
                 if (Phase == RecordingPhase.Countdown) overlays.CancelCountdown();
                 if (Phase != RecordingPhase.Recording) return;
-                RecordingSession s = session;
-                string reason = s == null || s.HasFailed ? null
+                string reason = s.HasFailed ? null
                     : LastOptions.Source.IsWindow ? Text.Get("Kaydedilen pencere kapandı.") : Text.Get("Kaydedilen ekranın bağlantısı kesildi.");
                 Task stopping = Stop(reason);
             });

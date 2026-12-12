@@ -203,7 +203,9 @@ static class DesktopTest
         if (export != null)
         {
             Click(export);
-            Thread.Sleep(2500);
+            // The first one on a fresh machine takes its time; the field for the name has the keyboard when it is ready.
+            Check(Until(delegate { return Focused() == "Edit"; }, 30), "dosya penceresi açıldı");
+            Thread.Sleep(700);
             Shot("dosya-penceresi");
             Keys(Control, 'A');
             Type(film);
@@ -552,6 +554,19 @@ static class DesktopTest
         Thread.Sleep(30);
         foreach (int k in keys.Reverse()) Key(k, false);
         Thread.Sleep(60);
+    }
+
+    /// <summary>The kind of control that has the keyboard.</summary>
+    static string Focused()
+    {
+        try
+        {
+            return AutomationElement.FocusedElement.Current.ClassName;
+        }
+        catch (ElementNotAvailableException)
+        {
+            return "";
+        }
     }
 
     static void Type(string text)

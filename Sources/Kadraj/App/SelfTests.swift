@@ -256,20 +256,21 @@ extension DevTools {
                                                    pixelWidth: 0, pixelHeight: 0))
 
         let finder = IdleFinder(folder: folder, events: events)
-        // Pictures are compared every half second only, and slow writing is noticed after the second letter.
-        func expect(_ edges: [Double], _ what: String) async -> [IdlePart] {
+        // Pictures are compared every half second only.
+        func expect(_ edges: [Double], within tolerance: Double = 0.55, _ what: String) async -> [IdlePart] {
             for _ in 0..<600 where finder.parts == nil { try? await Task.sleep(for: .milliseconds(50)) }
             let parts = finder.parts ?? []
             let found = parts.flatMap { [$0.start, $0.end] }
             let list = parts.map { String(format: "%.2f–%.2f", $0.start, $0.end) }.joined(separator: ", ")
-            check(found.count == edges.count && zip(found, edges).allSatisfy { abs($0 - $1) < 0.55 }, "\(what): \(list)")
+            check(found.count == edges.count && zip(found, edges).allSatisfy { abs($0 - $1) < tolerance }, "\(what): \(list)")
             return parts
         }
         finder.look(in: project)
         let idle = await expect([3.35, 5.2, 9.8, 12.2], "hareketsiz bölümler")
         project.audio.micMuted = true
         finder.look(in: project)
-        _ = await expect([3.35, 6.9, 9.8, 12.2], "mikrofon kapalıyken")
+        // Slow writing is noticed after the first letter or after the second one, and then it counts from two seconds before.
+        _ = await expect([3.35, 6.4, 9.8, 12.2], within: 0.95, "mikrofon kapalıyken")
 
         let whole = project.clips
         let faster = IdleRules.apply(to: whole, idle, speed: 4)

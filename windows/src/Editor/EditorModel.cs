@@ -166,6 +166,7 @@ namespace Kadraj.Editor
             if (IsDeleted) return;
             Project old = Project, next = Json.Copy(old);
             change(next);
+            MarkChangedZooms(next, old);
             Normalize(next, old);
             if (Json.Same(next, old)) return;
             long now = RecordingClock.Now;
@@ -179,6 +180,17 @@ namespace Kadraj.Editor
             lastName = together ? name : null;
             lastChange = now;
             Commit(next);
+        }
+
+        /// <summary>An automatic zoom that somebody changes is theirs from then on: making the automatic ones anew leaves it alone.</summary>
+        static void MarkChangedZooms(Project next, Project old)
+        {
+            foreach (Zoom zoom in next.Zooms)
+            {
+                if (!zoom.IsAuto) continue;
+                Zoom before = old.Zooms.Find(delegate(Zoom z) { return z.Id == zoom.Id; });
+                if (before != null && !Json.Same(before, zoom)) zoom.IsAuto = false;
+            }
         }
 
         /// <summary>From pressing the button of the mouse to letting go: however long that takes, it is one step.</summary>

@@ -358,6 +358,7 @@ struct ExportSheet: View {
         didCopy = false
         let exporter = self.exporter
         let project = viewModel.project
+        ExportSettings.last = project.export
         let events = viewModel.events
         let folder = viewModel.folder
         exportTask = Task { @MainActor in

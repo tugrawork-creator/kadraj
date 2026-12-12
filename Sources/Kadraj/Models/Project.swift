@@ -448,6 +448,16 @@ extension ExportSettings {
         quality = c.value(.quality, or: quality)
         fps = c.value(.fps, or: fps)
     }
+
+    private static let lastKey = "export.last"
+
+    /// Those of the last export; new recordings begin with them.
+    static var last: ExportSettings {
+        get {
+            UserDefaults.standard.data(forKey: lastKey).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self()
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: lastKey) }
+    }
 }
 
 // MARK: - Sources

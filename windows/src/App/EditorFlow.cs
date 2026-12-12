@@ -14,6 +14,7 @@ using Kadraj.Export;
 using Kadraj.Library;
 using Kadraj.Media;
 using Kadraj.Models;
+using Kadraj.Recorder;
 using Kadraj.Rendering;
 
 namespace Kadraj.App
@@ -163,6 +164,12 @@ namespace Kadraj.App
             Check(Near(m.Duration, whole * 0.75 - 0.4, 0.02), "yinelendi");
 
             Console.WriteLine("Zoom");
+            Zoom made = new Zoom { Start = 0.2, End = 1.4, Scale = 2, IsAuto = true };
+            m.Update("Sınama", p => { p.Zooms.Clear(); p.Zooms.Add(made); }, false);
+            m.UpdateZoom(made.Id, z => z.Scale = 3);
+            m.RenewAutoZooms();
+            Zoom kept = m.Project.Zooms.Find(z => z.Id == made.Id);
+            Check(kept != null && kept.Scale == 3 && !kept.IsAuto, "elle değiştirilen otomatik zoom yenilenince yerinde kalıyor");
             m.RemoveAllZooms();
             m.Seek(0.2);
             Key(w, System.Windows.Input.Key.Z);
@@ -233,6 +240,8 @@ namespace Kadraj.App
             if (w.Export.IsRunning) Shoot(w, "export-running");
             Check(WaitFor(() => !w.Export.IsRunning, 60000), "bitti");
             Check(w.Export.Problem == null && w.Export.Result == file, "sonuç " + w.Export.Problem);
+            ExportSettings next = RecordingRebuilder.MakeProject(Guid.NewGuid(), m.Project.CreatedAt, 9, m.Project.Screen, null, new RecordingEvents()).Export;
+            Check(next.Quality == ExportQuality.Hd720 && next.Fps == 30, "yeni kayıt da bu ayarlarla başlıyor");
             Wait(200);
             Shoot(w, "export-finished");
             if (File.Exists(file))

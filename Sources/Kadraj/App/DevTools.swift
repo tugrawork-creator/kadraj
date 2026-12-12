@@ -366,6 +366,15 @@ enum DevTools {
             check(vm.project.zooms.isEmpty, "seçili zoomu sil")
             step { vm.regenerateAutoZooms() }
             check(vm.project.zooms.allSatisfy { $0.isAuto }, "otomatik zoomları yenile → \(vm.project.zooms.count) zoom")
+            if var zoom = vm.project.zooms.first {
+                let count = vm.project.zooms.count
+                zoom.scale = 3.3
+                step { vm.updateZoom(zoom) }
+                step { vm.regenerateAutoZooms() }
+                let kept = vm.project.zooms.first { $0.id == zoom.id }
+                check(kept?.scale == 3.3 && kept?.isAuto == false && vm.project.zooms.count == count,
+                      "elle değiştirilen otomatik zoom yenilenince yerinde kalıyor")
+            }
 
             // Style: a gradient pick is one step; a slider drag (many quick changes) is one step too.
             step {
@@ -532,8 +541,9 @@ enum DevTools {
         func click(at point: CGPoint) {
             guard canClick else { return }
             for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-                CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point,
-                        mouseButton: .left)?.post(tap: .cghidEventTap)
+                let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+                event?.flags = []       // otherwise ⌃ from the shortcut before it makes this a right click
+                event?.post(tap: .cghidEventTap)
             }
         }
         // With all four modifiers no app does anything; without any of them it is typed text.

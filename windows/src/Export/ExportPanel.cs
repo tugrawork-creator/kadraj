@@ -338,6 +338,8 @@ namespace Kadraj.Export
             Project project = model.Project;
             RecordingEvents events = model.Events;
             string folder = model.Folder;
+            Settings.Shared.LastExport = Json.Copy(project.Export);
+            Settings.Shared.Save();
             work = Task.Run(delegate { Exporter.Run(project, events, folder, path, v => progress = (float)v, token); });
             bool wasCancelled = false;
             try
