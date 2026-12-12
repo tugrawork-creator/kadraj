@@ -631,11 +631,15 @@ struct TimeMap: Hashable {
         outputDuration = t
     }
 
+    /// The player's cuts lie on multiples of 1/60000 s (see CompositionBuilder), ours wherever the sums end up: from
+    /// half of that before a cut on, the player shows the next clip.
+    private static let rounding = 0.5 / 60_000
+
     /// Index of the entry containing output time t (clamped to the ends).
     func entryIndex(atOutput t: Double) -> Int? {
         guard !entries.isEmpty else { return nil }
         if t <= 0 { return 0 }
-        for (i, e) in entries.enumerated() where t < e.outputEnd { return i }
+        for (i, e) in entries.enumerated() where t < e.outputEnd - Self.rounding { return i }
         return entries.count - 1
     }
 

@@ -317,6 +317,23 @@ extension DevTools {
         }
     }
 
+    // MARK: - Cuts
+
+    /// The picture at a cut is the first one of the next clip, wherever the sums of the lengths end up: the player takes
+    /// it from there, so masks, zooms and the cursor have to be those of the same moment.
+    static func testCuts(_ check: Check) {
+        let clips = [(3, 12), (30, 96), (153, 162), (200, 211), (301, 400), (430, 437), (440, 451), (500, 600)]
+        let map = TimeMap(clips: clips.map { ClipSegment(sourceStart: Double($0.0) / 30, sourceEnd: Double($0.1) / 30) })
+        var cut = 0
+        var isRight = true
+        for (i, clip) in clips.dropLast().enumerated() {
+            cut += clip.1 - clip.0
+            isRight = isRight && map.entryIndex(atOutput: Double(cut) / 30) == i + 1
+                && map.entryIndex(atOutput: Double(cut - 1) / 30) == i
+        }
+        check(isRight, "kesimdeki kare sonraki klibin ilk karesi")
+    }
+
     // MARK: - Saved styles
 
     @MainActor
@@ -348,9 +365,11 @@ extension DevTools {
         let fresh = RecordingRebuilder.project(id: UUID(), createdAt: Date(), duration: 9, screen: project.screen,
                                                camera: project.camera, events: events, style: again.standard)
         check(own.matches(fresh) && fresh.zooms.map { $0.scale } == [1.7], "yeni kayıt bu stille başlıyor")
-        let silent = RecordingRebuilder.project(id: UUID(), createdAt: Date(), duration: 9, screen: project.screen,
+        var silent = RecordingRebuilder.project(id: UUID(), createdAt: Date(), duration: 9, screen: project.screen,
                                                 camera: nil, events: events, style: again.standard)
         check(!silent.cameraStyle.visible, "kamerasız kayıtta kamera kapalı")
+        let blind = SavedStyle(of: silent, name: "Kamerasız")
+        check(blind.cameraStyle.visible && blind.matches(silent), "kamerasız kayıttan alınan stil kamerayı gizlemiyor")
 
         try styles.rename(own.id, to: " Başka Ad ")
         project.style.cornerRadius = 33
@@ -358,6 +377,13 @@ extension DevTools {
         let changed = styles.all.first
         check(styles.all.count == 1 && changed?.name == "Başka Ad" && changed?.style.cornerRadius == 33
               && styles.standard != nil, "adı değişti, görünümü güncellendi")
+        project.cameraStyle.size = 0.31
+        try styles.replace(own.id, with: project)
+        silent.style.cornerRadius = 12
+        silent.cameraStyle.size = 0.19
+        try styles.replace(own.id, with: silent)
+        check(styles.all.first?.style.cornerRadius == 12 && styles.all.first?.cameraStyle == project.cameraStyle,
+              "kamerasız kayıtla güncellenen stilin kamerası yerinde")
         try styles.delete(own.id)
         check(styles.all.isEmpty && styles.standard == nil, "silinince yeni kayıtlar varsayılan stile döndü")
         try? FileManager.default.removeItem(at: place)

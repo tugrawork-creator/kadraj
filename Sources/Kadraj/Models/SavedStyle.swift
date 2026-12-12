@@ -28,6 +28,8 @@ extension SavedStyle {
     init(of project: Project, name: String) {
         self.init(name: name, style: project.style, cameraStyle: project.cameraStyle, cursorStyle: project.cursorStyle,
                   keyStyle: project.keyStyle, zoomSettings: project.zoomSettings)
+        // Off because there was no camera (see apply), which must not hide the camera of other recordings.
+        if !project.hasCameraVideo { cameraStyle.visible = true }
     }
 
     func apply(to project: inout Project) {
@@ -163,6 +165,8 @@ final class SavedStyles {
             guard let i = content.styles.firstIndex(where: { $0.id == id }) else { return }
             var style = SavedStyle(of: project, name: content.styles[i].name)
             style.id = id
+            // Nobody has seen a camera there, so its look stays as it was.
+            if !project.hasCameraVideo { style.cameraStyle = content.styles[i].cameraStyle }
             content.styles[i] = style
         }
     }

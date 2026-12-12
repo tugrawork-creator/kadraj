@@ -76,6 +76,23 @@ namespace Kadraj.App
             m.Seek(0);
         }
 
+        /// <summary>The picture at a cut is the first one of the next clip, wherever the sums of the lengths end up.</summary>
+        static void CheckCuts()
+        {
+            int[,] clips = { { 3, 12 }, { 30, 96 }, { 153, 162 }, { 200, 211 }, { 301, 400 }, { 430, 437 }, { 440, 451 }, { 500, 600 } };
+            List<Clip> list = new List<Clip>();
+            for (int i = 0; i < clips.GetLength(0); i++) list.Add(new Clip { SourceStart = clips[i, 0] / 30.0, SourceEnd = clips[i, 1] / 30.0 });
+            TimeMap map = new TimeMap(list);
+            int cut = 0;
+            bool isRight = true;
+            for (int i = 0; i < list.Count - 1; i++)
+            {
+                cut += clips[i, 1] - clips[i, 0];
+                isRight &= map.IndexAt(cut / 30.0) == i + 1 && map.IndexAt((cut - 1) / 30.0) == i;
+            }
+            Check(isRight, "kesimdeki kare sonraki klibin ilk karesi");
+        }
+
         static void Edit(EditorWindow w, Action<int> answerWith, List<string> questions)
         {
             EditorModel m = w.Model;
@@ -156,6 +173,7 @@ namespace Kadraj.App
             w.Inspector.Tab = InspectorTab.Clip;
 
             Console.WriteLine("Klipler");
+            CheckCuts();
             m.Seek(whole / 2);
             Key(w, System.Windows.Input.Key.S);
             Check(m.Project.Clips.Count == 2 && Near(m.Duration, whole), "bölündü");
@@ -208,6 +226,7 @@ namespace Kadraj.App
             Console.WriteLine("Maske");
             Key(w, System.Windows.Input.Key.M);
             Check(m.Project.Masks.Count == 1 && m.SelectedMask != null && m.EditedMask != null, "eklendi ve seçildi");
+            Check(m.SelectedMask.Start <= m.Map.SourceTime(m.Time - 1 / EditorModel.StepRate) + 1e-6, "bir önceki karede de var");
             Wait(50);
             Check(w.Inspector.Tab == InspectorTab.Mask, "ayar paneli maskeye geçti");
             Press(Button(w.Inspector, "Düz"));

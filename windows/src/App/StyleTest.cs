@@ -69,6 +69,13 @@ namespace Kadraj.App
             Check(all.Standard.Matches(fresh) && fresh.Zooms.Count == 1 && fresh.Zooms[0].Scale == 1.7, "yeni kayıt bu stille başlıyor");
             fresh = RecordingRebuilder.MakeProject(Guid.NewGuid(), m.Project.CreatedAt, 9, m.Project.Screen, null, events);
             Check(!fresh.CameraStyle.Visible, "kamerasız kayıtta kamera kapalı");
+            SavedStyle blind = SavedStyle.Of(fresh, "Kamerasız");
+            Check(blind.CameraStyle.Visible && blind.Matches(fresh), "kamerasız kayıttan alınan stil kamerayı gizlemiyor");
+            fresh.Style.CornerRadius = 12;
+            fresh.CameraStyle.Size = 0.19;
+            all.Replace(all.All[0].Id, fresh);
+            Check(all.All[0].Style.CornerRadius == 12 && all.All[0].CameraStyle.Visible && all.All[0].CameraStyle.Size == 0.3, "kamerasız kayıtla güncellenen stilin kamerası yerinde");
+            Wait(30);
 
             Dialog.RobotText = "Başka Ad";
             Choose(page.MenuFor(all.All[0]), "Yeniden Adlandır…");

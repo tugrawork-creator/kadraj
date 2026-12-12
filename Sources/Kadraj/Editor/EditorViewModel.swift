@@ -61,6 +61,8 @@ final class EditorViewModel {
 
     /// Frame rate of the editor preview composition (also the frame-step size).
     nonisolated static let previewFPS = 30
+    /// How long the preview shows a picture.
+    nonisolated static let previewFrame = 1 / Double(previewFPS)
     /// Edits with the same action name closer together than this collapse into one undo step (slider drags).
     nonisolated static let undoCoalescingInterval: TimeInterval = 0.6
     nonisolated static let minimumZoomLength = 0.3
@@ -485,7 +487,9 @@ final class EditorViewModel {
         let range = newMaskRange(atOutput: t)
         let map = timeMap, shown = project.shownArea
         let size = CGSize(width: shown.width * 0.3, height: shown.height * 0.2)
-        let mask = MaskSegment(start: map.sourceTime(atOutput: range.lowerBound),
+        // One picture earlier: a paused player shows the last one BEFORE the playhead, and an export at 60 fps has one
+        // more in between. What somebody wants to hide is on them too.
+        let mask = MaskSegment(start: map.sourceTime(atOutput: max(0, range.lowerBound - Self.previewFrame)),
                                end: map.sourceEndTime(atOutput: range.upperBound),
                                x: shown.midX - size.width / 2, y: shown.midY - size.height / 2,
                                width: size.width, height: size.height)
@@ -496,9 +500,10 @@ final class EditorViewModel {
     /// Also brings the playhead to where the mask can be seen.
     func selectMask(id: UUID) {
         guard let mask = project.masks.first(where: { $0.id == id }) else { return }
-        let source = timeMap.sourceTime(atOutput: currentTime)
+        let map = timeMap, source = map.sourceTime(atOutput: currentTime)
         if !isPlaying, source < mask.start || source >= mask.end - 0.001 {
-            seek(toOutput: timeMap.nearestOutputTime(atSource: mask.start) + 0.001)
+            let start = map.nearestOutputTime(atSource: mask.start), end = map.nearestOutputTime(atSource: mask.end)
+            seek(toOutput: min(start + Self.previewFrame, max(start, end - 0.001)))
         }
         selection = .mask(id)
     }

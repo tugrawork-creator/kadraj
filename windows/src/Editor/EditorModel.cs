@@ -684,7 +684,9 @@ namespace Kadraj.Editor
             double start, end;
             NewMaskRange(time, out start, out end);
             Area shown = Scene.CropOf(Project);
-            Mask mask = new Mask { Start = Map.SourceTime(start), End = Map.SourceEndTime(end) };
+            // One picture earlier, as on the Mac: an export at 60 fps has one more between this one and the last that
+            // somebody has looked at, and what they want to hide may already be on it.
+            Mask mask = new Mask { Start = Map.SourceTime(Math.Max(0, start - 1 / StepRate)), End = Map.SourceEndTime(end) };
             mask.Width = shown.Width * 0.3;
             mask.Height = shown.Height * 0.2;
             mask.X = shown.CenterX - mask.Width / 2;

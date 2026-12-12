@@ -159,7 +159,8 @@ final class FrameRenderer {
         // 3) Click ripples + cursor (positions follow the zoom, sizes scale with it). Hiding the cursor hides both.
         if cursorStyle.visible && (hasCursorData || cursorStyle.showClicks) {
             let cursor = context.cursor.state(at: t)
-            for ripple in cursor.ripples {
+            let shown: ClosedRange<CGFloat> = 0...1   // clicks beside it are no part of the picture
+            for ripple in cursor.ripples where shown.contains(ripple.position.x) && shown.contains(ripple.position.y) {
                 let center = screenPoint(ripple.position, layout: layout).applying(zoom)
                 out = rippleImage(center: center, progress: ripple.progress, zoom: s).composited(over: out)
             }

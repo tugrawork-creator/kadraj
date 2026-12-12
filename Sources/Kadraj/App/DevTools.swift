@@ -453,6 +453,35 @@ enum DevTools {
             check(near((vm.currentTime / interval).rounded() * interval, vm.currentTime, 1e-6),
                   "kare ilerletme kare sınırına oturuyor (\(String(format: "%.3f", vm.currentTime)) sn)")
 
+            // A paused player shows the last picture before the playhead. A mask added there has to be on that one too.
+            let pictures = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+            vm.player.currentItem?.add(pictures)
+            vm.seek(toOutput: 0.6543)
+            step { vm.addMask(atOutput: vm.currentTime) }
+            await pause(0.8)
+            if let mask = vm.selectedMask {
+                func isHidden(at output: Double) -> Bool {
+                    let source = vm.timeMap.sourceTime(atOutput: output)
+                    return source >= mask.start && source < mask.end
+                }
+                func lastPicture() -> Double { (vm.currentTime / interval + 1e-6).rounded(.down) * interval }
+                check(near(vm.currentTime, 0.6543, 1e-6) && isHidden(at: lastPicture()), "yeni maske gösterilen karede de var")
+                var shownAt = CMTime.invalid
+                if pictures.copyPixelBuffer(forItemTime: vm.player.currentTime(), itemTimeForDisplay: &shownAt) != nil {
+                    check(isHidden(at: shownAt.seconds),
+                          "oynatıcı \(String(format: "%.4f", shownAt.seconds)) sn'deki kareyi gösteriyor, maske orada")
+                } else {
+                    log("  (oynatıcı bu makinede karesini vermiyor)")
+                }
+                vm.seek(toOutput: 0)
+                vm.selectMask(id: mask.id)
+                check(isHidden(at: lastPicture()), "seçilen maskenin göründüğü kareye gidiliyor")
+                step { vm.deleteSelection() }
+            } else {
+                check(false, "eklenen maske seçili")
+            }
+            vm.player.currentItem?.remove(pictures)
+
             // Undo everything, redo everything.
             let edited = vm.project
             var undone = 0
@@ -470,6 +499,7 @@ enum DevTools {
             check(saved == vm.project, "kaydet → diskteki project.json düzenlenmiş projeyle aynı")
 
             let scratch = folder.deletingLastPathComponent()
+            testCuts(check)
             try testStyles(in: scratch, check)
             try await testIdleParts(in: scratch, check)
             log(failures == 0 ? "Düzenleyici sınaması: TÜMÜ GEÇTİ (çıktı süresi \(String(format: "%.3f", vm.outputDuration)) sn)"

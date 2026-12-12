@@ -23,11 +23,14 @@ namespace Kadraj.Models
         /// <summary>What a project looks like right now.</summary>
         public static SavedStyle Of(Project p, string name)
         {
-            return new SavedStyle
+            SavedStyle s = new SavedStyle
             {
                 Name = name, Style = Json.Copy(p.Style), CameraStyle = Json.Copy(p.CameraStyle), CursorStyle = Json.Copy(p.CursorStyle), KeyStyle = Json.Copy(p.KeyStyle),
                 ZoomSettings = Json.Copy(p.ZoomSettings)
             };
+            // Off because there was no camera (see ApplyTo), which must not hide the camera of other recordings.
+            if (!p.HasCameraVideo) s.CameraStyle.Visible = true;
+            return s;
         }
 
         public void ApplyTo(Project p)
@@ -190,6 +193,8 @@ namespace Kadraj.Models
                 if (i < 0) return;
                 SavedStyle now = SavedStyle.Of(p, c.Styles[i].Name);
                 now.Id = id;
+                // Nobody has seen a camera there, so its look stays as it was.
+                if (!p.HasCameraVideo) now.CameraStyle = c.Styles[i].CameraStyle;
                 c.Styles[i] = now;
             });
         }

@@ -353,7 +353,12 @@ namespace Kadraj.Rendering
             CursorStyle style = scene.Project.CursorStyle;
             if (!style.Visible || !(scene.HasCursor || style.ShowClicks)) return;
             CursorState state = scene.Cursor.StateAt(time);
-            foreach (Ripple r in state.Ripples) DrawRipple(scene, zoom.Apply(scene.Screen.Point(r.Position)), r.Progress, zoom.Scale);
+            foreach (Ripple r in state.Ripples)
+            {
+                // Clicks beside the shown part are no part of the picture.
+                Vec p = r.Position;
+                if (p.X >= 0 && p.X <= 1 && p.Y >= 0 && p.Y <= 1) DrawRipple(scene, zoom.Apply(scene.Screen.Point(p)), r.Progress, zoom.Scale);
+            }
             if (!scene.HasCursor || state.Opacity <= 0.004) return;
 
             Vec tip = zoom.Apply(scene.Screen.Point(state.Position));

@@ -403,6 +403,9 @@ namespace Kadraj.Models
             public double OutputStart, OutputEnd;
         }
 
+        /// <summary>Sums of times end up a little beside the picture at a cut, which belongs to the next clip. The same as on the Mac.</summary>
+        const double Rounding = 0.5 / 60000;
+
         public readonly Entry[] Entries;
         public readonly double OutputDuration;
 
@@ -427,7 +430,7 @@ namespace Kadraj.Models
         /// <summary>The entry that contains output time t (clamped to the ends), -1 without entries.</summary>
         public int IndexAt(double t)
         {
-            for (int i = 0; i < Entries.Length; i++) if (t < Entries[i].OutputEnd) return i;
+            for (int i = 0; i < Entries.Length; i++) if (t < Entries[i].OutputEnd - Rounding) return i;
             return Entries.Length - 1;
         }
 
