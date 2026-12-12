@@ -186,8 +186,8 @@ namespace Kadraj.Editor
                         bool isLost = gpu != null && gpu.IsLost;
                         Release();
                         // The driver of the graphics card was started anew: so do we.
-                        if (isLost && losses++ < 3) continue;
-                        last = w;
+                        last = isLost && losses++ < 3 ? null : w;
+                        if (last == null) continue;
                         endedRun = w.Run;
                         Report(w, e);
                     }

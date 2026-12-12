@@ -344,12 +344,13 @@ namespace Kadraj.Export
             string folder = model.Folder;
             Settings.Shared.LastExport = Json.Copy(project.Export);
             Settings.Shared.Save();
-            work = Task.Run(delegate { Exporter.Run(project, events, folder, path, v => progress = (float)v, token); });
+            string written = null;
+            work = Task.Run(delegate { written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token); });
             bool wasCancelled = false;
             try
             {
                 await work;
-                Result = path;
+                Result = destination = written;
             }
             catch (OperationCanceledException)
             {
@@ -367,7 +368,7 @@ namespace Kadraj.Export
             if (Closed == null) return;         // the window is gone
             if (wasCancelled) ShowSettings(true);
             else if (Problem != null) ShowFailed();
-            else ShowFinished();
+            else ShowFinished(written != path);
             Window window = Window.GetWindow(this);
             if (!wasCancelled && window != null && !window.IsActive && !KadrajWindow.IsTest) Desktop.Flash(((KadrajWindow)window).Handle);
         }
@@ -430,7 +431,8 @@ namespace Kadraj.Export
 
         // ------------------------------------------------------------------ Afterwards
 
-        void ShowFinished()
+        /// <param name="isOther">Not the name that was chosen, see Exporter.Place</param>
+        void ShowFinished(bool isOther)
         {
             string details = Format.Roughly(watch.Elapsed.TotalSeconds), folder = Path.GetFileName(Path.GetDirectoryName(destination));
             details = Text.Format("%@ sürdü", details) + (folder.Length > 0 ? " · " + folder : "");
@@ -447,7 +449,10 @@ namespace Kadraj.Export
             Ui.Explain(copy, Text.Get("Dosyayı panoya kopyalar; bir klasöre ya da sohbete yapıştırabilirsin."));
             Stack actions = Ui.Row(8, Ui.Button(Text.Get("Oynat"), Play, "Button", Glyph.Play), Ui.Button(Text.Get("Klasörde Göster"), delegate { ProjectStore.Reveal(destination); }, "Button", Glyph.Folder), copy);
             actions.HorizontalAlignment = HorizontalAlignment.Center;
-            ShowPage(Ui.Margin(Ui.Column(15, sign, Ui.Column(4, Middle(Ui.Text(Text.Get("Dışa aktarma tamamlandı"), 15, FontWeights.SemiBold)), name, about), actions), 0, 6, 0, 4),
+            TextBlock note = Ui.Note(Text.Get("Aynı adlı eski dosya başka bir programda açık olduğu için video bu adla kaydedildi."), 12);
+            note.TextAlignment = TextAlignment.Center;
+            Ui.Show(note, isOther);
+            ShowPage(Ui.Margin(Ui.Column(15, sign, Ui.Column(4, Middle(Ui.Text(Text.Get("Dışa aktarma tamamlandı"), 15, FontWeights.SemiBold)), name, about, note), actions), 0, 6, 0, 4),
                 Action(Text.Get("Yeniden Dışa Aktar"), delegate { ShowSettings(false); }), Action(Text.Get("Kapat"), Close, "AccentButton"));
         }
 

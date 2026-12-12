@@ -27,6 +27,10 @@
 "Kayıt Geri Dönüşüm Kutusu'na taşınamadı" = "The recording could not be moved to the Recycle Bin";
 "Bu kayıt Geri Dönüşüm Kutusu'na gidemiyor: bulunduğu yerin kutusu yok ya da kayıt kutuya sığmıyor. Silersen geri alamazsın." = "This recording can't go to the Recycle Bin: either there is none where it is stored, or the recording is too large for it. If you delete it, you can't get it back.";
 "Kalıcı Olarak Sil" = "Delete Permanently";
+"Pencereyi şimdi kapatırsan kaybolurlar." = "If you close the window now, they are lost.";
+"Kaydetmeden Kapat" = "Close Without Saving";
+"Aynı adlı dosya başka bir programda açık, belki bir oynatıcıda. Orada kapat ya da başka bir ad seç." = "A file of that name is open in another program, perhaps in a player. Close it there or choose another name.";
+"Aynı adlı eski dosya başka bir programda açık olduğu için video bu adla kaydedildi." = "The old file of that name is open in another program, so the video was saved under this name.";
 "Kayıt silinemedi" = "The recording could not be deleted";
 "Dosyaları başka bir program kullanıyor olabilir." = "Another program may be using its files.";
 "Kayıtların Klasörünü Aç" = "Open the Recordings Folder";

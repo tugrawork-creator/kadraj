@@ -266,7 +266,7 @@ namespace Kadraj.App
             {
                 e.Close();
                 if (!e.IsVisible) continue;
-                isQuitting = false;         // an export is running, and shall go on
+                isQuitting = false;         // an export shall go on, or something could not be saved
                 return;
             }
             if (recorder != null) recorder.Close();

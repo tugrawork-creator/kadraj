@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Threading;
 using Kadraj.App;
 using Kadraj.Interop;
@@ -71,11 +72,13 @@ namespace Kadraj.Export
         // ------------------------------------------------------------------ Export
 
         /// <summary>
-        /// Writes the file; call on an MTA thread. Throws UserException, or OperationCanceledException after a cancel.
+        /// Writes the file and returns where it is; call on an MTA thread. Throws UserException, or OperationCanceledException
+        /// after a cancel.
         /// </summary>
-        public static void Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel)
+        public static string Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel)
         {
             Validate(project, folder, destination);
+            if (IsHeld(destination)) throw new UserException(Text.Get("Aynı adlı dosya başka bir programda açık, belki bir oynatıcıda. Orada kapat ya da başka bir ad seç."));
             string temporary = Path.Combine(Path.GetDirectoryName(destination), "~" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".kadraj-tmp");
             Desktop.KeepAwake(true, false);
             try
@@ -95,16 +98,7 @@ namespace Kadraj.Export
                     throw new UserException(Text.Format("Video kodlanırken bir hata oluştu: %@", e.Message.Trim()));
                 }
                 cancel.ThrowIfCancellationRequested();
-                Validate(project, folder, destination);
-                try
-                {
-                    Files.Move(temporary, destination);
-                }
-                catch (Exception e)
-                {
-                    if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                    throw new UserException(Text.Format("Dosya seçilen yere kaydedilemedi: %@", e.Message.Trim()));
-                }
+                return Place(temporary, destination);
             }
             finally
             {
@@ -115,6 +109,56 @@ namespace Kadraj.Export
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        /// <summary>How long a virus scanner or a backup may take to look at the old file, in milliseconds.</summary>
+        const int Patience = 2000;
+
+        /// <summary>A file that a program has opened cannot be replaced. Windows would only say so when all the work is done.</summary>
+        static bool IsHeld(string path)
+        {
+            for (int waited = 0; File.Exists(path); waited += 100)
+            {
+                try
+                {
+                    new FileStream(path, FileMode.Open, FileSystemRights.Delete, FileShare.None, 1, FileOptions.None).Dispose();
+                    return false;
+                }
+                catch (IOException)
+                {
+                    if (waited >= Patience) return true;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    throw new UserException(Text.Get("Seçilen klasöre yazma izni yok. Lütfen başka bir konum seçin."));
+                }
+                Thread.Sleep(100);
+            }
+            return false;
+        }
+
+        /// <summary>Gives the finished file its name, or one like it if somebody has opened the old file in the meantime.</summary>
+        static string Place(string temporary, string destination)
+        {
+            try
+            {
+                Files.Move(temporary, destination, Patience);
+                return destination;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            string start = Path.Combine(Path.GetDirectoryName(destination), Path.GetFileNameWithoutExtension(destination)), other = null;
+            for (int i = 2; other == null || File.Exists(other) || Directory.Exists(other); i++) other = start + " (" + i + ")" + Path.GetExtension(destination);
+            try
+            {
+                Files.Move(temporary, other);
+                return other;
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                throw new UserException(Text.Format("Dosya seçilen yere kaydedilemedi: %@", e.Message.Trim()));
             }
         }
 

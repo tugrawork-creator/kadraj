@@ -204,7 +204,7 @@ namespace Kadraj.App
             }
             Stopwatch clock = Stopwatch.StartNew();
             string path = Path.GetFullPath(a[2]);
-            Exporter.Run(p, events, a[1], path, delegate { }, CancellationToken.None);
+            path = Exporter.Run(p, events, a[1], path, delegate { }, CancellationToken.None);
             Console.WriteLine("Dışa aktarıldı: " + path + ", " + Print(p.OutputDuration) + " sn video, " + Print(clock.Elapsed.TotalSeconds) + " sn sürdü, "
                 + Print(new FileInfo(path).Length / 1e6) + " MB");
             return 0;

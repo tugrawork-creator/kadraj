@@ -67,8 +67,8 @@ project of it; the library offers that for every folder with a `screen.mov` but 
 the disk is full, recovering stops with a message and deletes nothing, so that it can be tried again.
 
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
-Windows would delete it at once without a word, and the flag `FOF_WANTNUKEWARNING` changes nothing about that when no
-windows are wanted. Kadraj finds out before it asks and says so in the question.
+Windows would delete it at once without a word (the flag `FOF_WANTNUKEWARNING` helps only in the second case). Kadraj
+finds out before it asks and says so in the question.
 
 ## Files
 `Videos\Kadraj\<id>.kadraj\` has the layout of the Mac: `project.json`, `events.json`, `screen.mov`, `camera.mov`,
@@ -96,11 +96,13 @@ something particular (linear light for blending, the film grain, how masks avera
 - Without a graphics card Windows gives a software device ("Microsoft Basic Render Driver"). Everything works, more slowly.
 
 The same renderer serves the preview, the thumbnails and the export. `Exporter` writes into a temporary file beside the
-destination and replaces it in one step. `VideoEncoder` takes the encoder of the graphics card, or that of Windows. The
-first kind must come to an end before it is closed, also if nobody wants the video any more, and it hears that nothing
-more comes only after it has given back all pictures (`Drain`). Otherwise that of NVIDIA waits for itself for five seconds
-now and then, or crashes the whole process. The HEVC encoder of Windows itself crashes the process if a picture has more
-than 3072 rows; such videos become H.264 when the graphics card cannot make them (`VideoEncoder.MostRows`).
+destination and replaces it in one step. Windows does not replace a file that a player still shows: that is said before
+the work begins, and if it happens later the video gets a free name beside it. `VideoEncoder` takes the encoder of the
+graphics card, or that of Windows. The first kind must come to an end before it is closed, also if nobody wants the
+video any more, and it hears that nothing more comes only after it has given back all pictures (`Drain`). Otherwise that
+of NVIDIA waits for itself for five seconds now and then, or crashes the whole process. The HEVC encoder of Windows
+itself crashes the process if a picture has more than 3072 rows; such videos become H.264 when the graphics card cannot
+make them (`VideoEncoder.MostRows`).
 
 ## Editor
 `EditorModel` never changes a project in place: each edit makes a copy, undo goes back to the old one. Drags coalesce into

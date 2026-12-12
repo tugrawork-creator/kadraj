@@ -325,8 +325,10 @@ namespace Kadraj.Editor
             isClosing = true;
             name.Commit();
             Exception problem = Model.SaveNow();
-            if (problem != null)
-                Dispatcher.BeginInvoke((Action)delegate { Dialog.Tell(null, Text.Get("Son değişiklikler kaydedilemedi"), problem.Message); });
+            if (problem == null || Dialog.Ask(this, Text.Get("Son değişiklikler kaydedilemedi"), problem.Message + "\n\n" + Text.Get("Pencereyi şimdi kapatırsan kaybolurlar."),
+                new[] { Text.Get("Kaydetmeden Kapat"), Text.Get("Vazgeç") }, 1, 0) == 0) return;
+            isClosing = false;
+            e.Cancel = true;
         }
 
         void OnClosed(object sender, EventArgs e)

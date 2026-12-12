@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -316,6 +317,8 @@ namespace Kadraj.App
             Press(Button(w.Export, "Kapat"));
             Check(w.Export == null, "sayfa kapandı");
 
+            ExportOverOpenFile(m, file);
+
             Console.WriteLine("Dışa aktarmayı durdurma");
             File.Delete(file);
             m.Update("deneme", delegate(Project p)
@@ -366,6 +369,34 @@ namespace Kadraj.App
             Check(!Directory.Exists(where), "klasör gitti");
             Check(!File.Exists(file) && Leftovers(file).Count == 0, "dosya kalmadı");
             ExportPanel.Robot = null;
+        }
+
+        /// <summary>Somebody exports again while a player still shows the last video.</summary>
+        static void ExportOverOpenFile(EditorModel m, string file)
+        {
+            Func<FileStream> open = () => File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            string told = null, written = null;
+            long before = new FileInfo(file).Length;
+            Task.Run(delegate
+            {
+                using (open())
+                {
+                    try
+                    {
+                        Exporter.Run(m.Project, m.Events, m.Folder, file, delegate { }, CancellationToken.None);
+                    }
+                    catch (UserException e)
+                    {
+                        told = e.Message;
+                    }
+                }
+                FileStream player = null;
+                written = Exporter.Run(m.Project, m.Events, m.Folder, file, delegate { player = player ?? open(); }, CancellationToken.None);
+                player.Dispose();
+            }).Wait();
+            Check(told != null && new FileInfo(file).Length == before, "açık dosya baştan söylendi: " + told);
+            Check(Path.GetFileName(written) == "deneme (2).mp4" && new FileInfo(written).Length > 10000 && Leftovers(file).Count == 0, "sonradan açılınca yanına kaydedildi: " + Path.GetFileName(written));
+            File.Delete(written);
         }
 
         /// <summary>"--ui-edit": edits the first recording with a camera in the library of the folder, which is deleted in the end.</summary>
