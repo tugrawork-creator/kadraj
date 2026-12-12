@@ -23,6 +23,7 @@ namespace Kadraj.App
 
         const string DownloadPage = "https://kadraj.space", LatestRelease = "https://api.github.com/repos/tugrawork-creator/kadraj/releases/latest";
         const int MaximumBytes = 1000000;
+        const string NotForWindows = "0";
         const double Day = 86400, DismissalTime = 7 * Day;
 
         static Settings Settings { get { return Settings.Shared; } }
@@ -108,7 +109,7 @@ namespace Kadraj.App
             return passed < 0 || passed >= Day;
         }
 
-        /// <summary>The version of the latest release; null if that could not be found out.</summary>
+        /// <summary>The version of the latest release, "0" if that one is not for Windows; null if it could not be found out.</summary>
         async Task<string> Check()
         {
             Timestamp? previous = Settings.LastCheck;
@@ -117,7 +118,7 @@ namespace Kadraj.App
             try
             {
                 version = VersionOf(await Task.Run(delegate { return Fetch(); }));
-                if (version != null) Settings.LatestVersion = version;
+                if (version != null && version != NotForWindows) Settings.LatestVersion = version;
             }
             catch (WebException e)
             {
@@ -126,6 +127,10 @@ namespace Kadraj.App
             }
             catch (IOException) { }
             catch (FormatException) { }
+            catch (Exception e)
+            {
+                CrashLog.Write(e);      // nothing that the user should be bothered with
+            }
             Settings.Save();
             Update();
             return version;
@@ -175,8 +180,8 @@ namespace Kadraj.App
         }
 
         /// <summary>
-        /// GitHub's answer -> "2.0.1"; null for drafts, test versions, releases without a Windows version and everything
-        /// that does not look like a release.
+        /// GitHub's answer -> "2.0.1"; "0" for a release that brings nothing for Windows; null for drafts, test versions
+        /// and everything that does not look like a release.
         /// </summary>
         public static string VersionOf(string answer)
         {
@@ -192,8 +197,8 @@ namespace Kadraj.App
                     object name;
                     if (asset != null && asset.TryGetValue("name", out name) && name is string && ((string)name).IndexOf("windows", StringComparison.OrdinalIgnoreCase) >= 0) forWindows = true;
                 }
-            List<int> numbers = forWindows ? Numbers((string)tag) : null;
-            return numbers == null ? null : string.Join(".", numbers);
+            List<int> numbers = Numbers((string)tag);
+            return numbers == null ? null : forWindows ? string.Join(".", numbers) : NotForWindows;
         }
 
         // ------------------------------------------------------------------ Network

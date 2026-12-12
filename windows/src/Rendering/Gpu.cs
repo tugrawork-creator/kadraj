@@ -167,6 +167,9 @@ namespace Kadraj.Rendering
             adapter.GetDesc1(out desc);
             Name = desc.Description;
             Luid = desc.Luid;
+            // Windows offers its own drawing by the processor as if it were a card when there is none.
+            const uint softwareAdapter = 2;
+            IsSoftware |= (desc.Flags & softwareAdapter) != 0 || desc.VendorId == 0x1414 && desc.DeviceId == 0x8c;
 
             MF.Start();
             uint token;

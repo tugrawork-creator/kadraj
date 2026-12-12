@@ -84,6 +84,13 @@ jobs:
         run: |
           "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4"
 
+      # The program as a user starts it, with the real mouse and keyboard: records the whole screen, edits, exports.
+      - name: Use the desktop
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: |
+          cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop"
+
       - name: Upload the pictures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

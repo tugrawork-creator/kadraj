@@ -20,7 +20,11 @@ namespace Kadraj.App
     /// </summary>
     sealed class SessionTest
     {
-        const int CameraWidth = 1280, CameraHeight = 720;
+        /// <summary>The processor alone cannot draw, decode and encode as much as a graphics card can.</summary>
+        static bool weak;
+        static int CameraWidth { get { return weak ? 640 : 1280; } }
+        static int CameraHeight { get { return weak ? 360 : 720; } }
+        static int CameraFps { get { return weak ? 30 : 60; } }
         readonly string folder;
         readonly ProjectStore store;
         int problems;
@@ -44,8 +48,10 @@ namespace Kadraj.App
             string camera = Path.Combine(folder, "kamera.mp4"), shortCamera = Path.Combine(folder, "kisa-kamera.mp4");
             using (Gpu gpu = new Gpu())
             {
-                MediaTest.WriteNumbered(gpu, camera, CameraWidth, CameraHeight, 900);
-                MediaTest.WriteNumbered(gpu, shortCamera, CameraWidth, CameraHeight, 150);
+                weak = gpu.IsSoftware;
+                Console.WriteLine(gpu.Name + (weak ? " (yazılım)" : ""));
+                MediaTest.WriteNumbered(gpu, camera, CameraWidth, CameraHeight, CameraFps, 15 * CameraFps);
+                MediaTest.WriteNumbered(gpu, shortCamera, CameraWidth, CameraHeight, CameraFps, 5 * CameraFps / 2);
             }
             t.Whole(camera);
             t.Unplugged(shortCamera);
@@ -61,7 +67,7 @@ namespace Kadraj.App
             RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = sound };
             if (camera != null) o.MicrophoneId = SoundCapture.LoopbackId;
             Guid id = Guid.NewGuid();
-            RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), camera != null ? new CameraCapture("file:" + camera, 60) : null);
+            RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), camera != null ? new CameraCapture("file:" + camera, CameraFps) : null);
             s.WaitForDevices(3000);
             return s;
         }
@@ -143,7 +149,7 @@ namespace Kadraj.App
             Check(again.EventsOf(p).CaptureWidth == 640, "events.json okundu");
         }
 
-        /// <summary>The numbers in the pictures of the camera say when they were "taken": 60 a second, also during the pause.</summary>
+        /// <summary>The numbers in the pictures of the camera say when they were "taken", also during the pause.</summary>
         void CameraTimes(string path, double duration, double pausedAt, double pause)
         {
             using (Gpu gpu = new Gpu())
@@ -162,7 +168,7 @@ namespace Kadraj.App
                     shown = picture.Time;
                     count++;
                     resampler.Draw(picture, canvas);
-                    double taken = MediaTest.NumberIn(gpu.ReadPixels(canvas), CameraWidth, CameraHeight) / 60.0;
+                    double taken = MediaTest.NumberIn(gpu.ReadPixels(canvas), CameraWidth, CameraHeight) / (double)CameraFps;
                     if (shown == 0) continue;
                     (shown < pausedAt ? before : after).Add(taken - shown);
                 }
@@ -175,11 +181,10 @@ namespace Kadraj.App
                 }
                 double spreadBefore = before[before.Count - 2] - before[1], spreadAfter = after[after.Count - 2] - after[1];
                 double gap = after[after.Count / 2] - before[before.Count / 2];
-                Check(count > duration * 50, count + " kamera karesi");
-                // Without a graphics card the processor has to do everything, and is late now and then.
-                double allowed = gpu.IsSoftware ? 0.2 : 0.05;
+                Check(count > duration * CameraFps * (weak ? 0.5 : 0.8), count + " kamera karesi");
+                double allowed = weak ? 0.2 : 0.05;
                 Check(spreadBefore < allowed && spreadAfter < allowed, "kamera kareleri eşit akıyor, sapma " + (spreadBefore * 1000).ToString("0") + " / " + (spreadAfter * 1000).ToString("0") + " ms");
-                Check(Math.Abs(gap - pause) < 0.04, "duraklatma kamerada da atlandı: " + gap.ToString("0.000") + " / " + pause.ToString("0.000") + " sn");
+                Check(Math.Abs(gap - pause) < (weak ? 0.1 : 0.04), "duraklatma kamerada da atlandı: " + gap.ToString("0.000") + " / " + pause.ToString("0.000") + " sn");
             }
         }
 

@@ -18,7 +18,8 @@ namespace Kadraj.App
         readonly Gpu gpu;
         readonly FrameRenderer renderer;
         /// <summary>60 pictures a second instead of irregular times.</summary>
-        bool even;
+        /// <summary>Pictures per second; 0 = with gaps, as a recording has them</summary>
+        int even;
         int problems;
 
         MediaTest(string folder, Gpu gpu)
@@ -163,7 +164,7 @@ namespace Kadraj.App
                         clock.Start();
                         EncoderFrame f = encoder.Rent(true);
                         lock (gpu.Sync) FrameRenderer.ToNv12(gpu, picture, f.Luma, f.Chroma);
-                        encoder.Encode(f, even ? n * 10000000L / 60 : TimeOf(n));
+                        encoder.Encode(f, even > 0 ? n * 10000000L / even : TimeOf(n));
                         clock.Stop();
                     }
                 }
@@ -174,17 +175,17 @@ namespace Kadraj.App
             return packets;
         }
 
-        /// <summary>A video whose pictures say their number, 60 a second.</summary>
-        public static void WriteNumbered(Gpu gpu, string path, int w, int h, int count)
+        /// <summary>A video whose pictures say their number, with the same distance between all of them.</summary>
+        public static void WriteNumbered(Gpu gpu, string path, int w, int h, int fps, int count)
         {
-            using (Mp4Writer file = Mp4Writer.Export(path, count / 60.0, 60, 60, false))
+            using (Mp4Writer file = Mp4Writer.Export(path, count / (double)fps, fps, fps, false))
             {
                 string name;
                 double seconds;
                 MediaTest t = new MediaTest("", gpu);
-                t.even = true;
+                t.even = fps;
                 t.Encode(file, VideoCodec.H264, w, h, count, false, out name, out seconds);
-                file.Finish(count / 60.0);
+                file.Finish(count / (double)fps);
                 t.renderer.Dispose();
             }
         }

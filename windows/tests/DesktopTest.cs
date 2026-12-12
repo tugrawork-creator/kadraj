@@ -1,0 +1,659 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Automation;
+using System.Windows.Forms;
+
+/// <summary>
+/// Uses the finished Kadraj.exe as somebody would who sits in front of it: with the real mouse and the real keyboard,
+/// recording the whole screen. Knows nothing about the inside of the program but the files it leaves behind.
+///
+/// It takes over mouse and keyboard, so it only runs on GitHub's machines, where nobody works.
+///
+///     tests\desktop-test.cmd [folder for pictures]
+/// </summary>
+static class DesktopTest
+{
+    const string Red = "Kırmızı", Green = "Yeşil", Blue = "Mavi";
+
+    static string exe, pictures, library, settings;
+    static int problems, pictureNumber;
+    static Process kadraj;
+    static readonly Stopwatch clock = Stopwatch.StartNew();
+
+    static double Now { get { return clock.Elapsed.TotalSeconds; } }
+
+    [STAThread]
+    static int Main(string[] a)
+    {
+        if (Environment.GetEnvironmentVariable("CI") != "true")
+        {
+            Console.WriteLine("This test takes over the mouse and the keyboard. It only runs on GitHub's machines (CI=true).");
+            return 2;
+        }
+        Console.OutputEncoding = new UTF8Encoding(false);
+        exe = Path.GetFullPath(a[0]);
+        pictures = Path.GetFullPath(a[1]);
+        Directory.CreateDirectory(pictures);
+        string work = Path.Combine(Path.GetTempPath(), "kadraj-desktop-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        library = Path.Combine(work, "Kadraj");
+        settings = Path.Combine(work, "settings.json");
+        Directory.CreateDirectory(work);
+        Environment.SetEnvironmentVariable("KADRAJ_LIBRARY", library);
+        Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", settings);
+        Environment.SetEnvironmentVariable("KADRAJ_LANGUAGE", "tr");
+        try
+        {
+            Everything(work);
+        }
+        catch (Exception e)
+        {
+            problems++;
+            Console.WriteLine(e);
+            Shot("olmadi");
+            Tree();
+        }
+        if (kadraj != null && !kadraj.HasExited) kadraj.Kill();
+        Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
+        return problems == 0 ? 0 : 1;
+    }
+
+    static void Everything(string work)
+    {
+        Document document = Document.Open();
+        Console.WriteLine("Ekran " + Screen.PrimaryScreen.Bounds.Width + "×" + Screen.PrimaryScreen.Bounds.Height);
+
+        Console.WriteLine("Açılış");
+        double before = Now;
+        kadraj = Process.Start(exe);
+        AutomationElement window = Window("Kadraj", 20);
+        Console.WriteLine("  kütüphane " + (Now - before).ToString("0.0") + " sn sonra açıldı");
+        Thread.Sleep(1500);
+        Shot("kutuphane-bos");
+        Process second = Process.Start(exe);
+        Check(second.WaitForExit(8000) && second.ExitCode == 0, "ikinci kez başlatılınca yenisi açılmıyor");
+        Check(!kadraj.HasExited, "ilki çalışmaya devam ediyor");
+
+        Console.WriteLine("Kısayolla kayıt paneli");
+        Keys(Control, Alt, 'R');
+        AutomationElement recorder = Window("Yeni Kayıt", 8);
+        Thread.Sleep(1200);
+        Shot("kayit-paneli");
+        Click(Find(recorder, "Klavye kısayollarını kaydet", 3));
+        Thread.Sleep(300);
+        Click(Find(recorder, "Kaydı Başlat", 3));
+        AutomationElement stop = FindAnywhere("Durdur", 15);
+        Check(stop != null, "kayıt başladı");
+        if (stop == null) return;
+        Rectangle stopButton = Bounds(stop);
+
+        Console.WriteLine("Kayıt: fare, tıklamalar, kısayollar, yazı, duraklatma");
+        document.BringUp();
+        Thread.Sleep(700);
+        Point start = Cursor.Position;
+        Move(document.Place(Red), 0.8);
+        double red = Press();
+        Thread.Sleep(500);
+        Move(document.Place("yazı"), 0.5);
+        double text = Press();
+        Thread.Sleep(200);
+        Type("gizli metin");
+        Thread.Sleep(400);
+        double shortcut = Now;
+        Keys(Control, Shift, 'K');
+        Thread.Sleep(700);
+        double copy = Now;
+        Keys(Control, 'C');
+        Thread.Sleep(500);
+        Shot("kayit-sirasinda");
+        double paused = Now;
+        Keys(Control, Alt, 'P');
+        Thread.Sleep(600);
+        Check(FindAnywhere("Devam et", 2) != null, "kısayolla duraklatıldı");
+        Move(document.Place(Green), 0.4);
+        Press();
+        Thread.Sleep(500);
+        double resumed = Now;
+        Keys(Control, Alt, 'P');
+        Thread.Sleep(900);
+        Check(FindAnywhere("Duraklat", 2) != null, "kısayolla sürdürüldü");
+        Move(document.Place(Blue), 0.7);
+        double blue = Press();
+        Thread.Sleep(900);
+        Keys(Control, Alt, 'R');
+
+        Console.WriteLine("Düzenleyici");
+        string recording = null;
+        Check(Until(delegate { recording = Directory.Exists(library) ? Directory.GetDirectories(library).FirstOrDefault(d => File.Exists(Path.Combine(d, "project.json"))) : null; return recording != null; }, 10), "kayıt kütüphanede");
+        if (recording == null) return;
+        document.Back();
+        Dictionary<string, object> project = Read(recording, "project.json");
+        string name = (string)project["name"];
+        Console.WriteLine("  " + name + ", " + project["duration"] + " sn");
+        AutomationElement editor = Window(name, 12);
+        Check(editor != null, "düzenleyici açıldı");
+        if (editor == null) return;
+        Thread.Sleep(3000);
+        Shot("duzenleyici");
+
+        Console.WriteLine("Kaydedilen fare ve klavye");
+        Dictionary<string, object> events = Read(recording, "events.json");
+        List<Dictionary<string, object>> clicks = List(events, "clicks"), keys = List(events, "keys"), cursor = List(events, "cursor");
+        Check(clicks.Count == 3, clicks.Count + " tıklama (üçü beklenir; duraklatılmışkenki sayılmaz)");
+        if (clicks.Count == 3)
+        {
+            double pause = resumed - paused, t0 = Number(clicks[0], "t");
+            Near(Number(clicks[1], "t") - t0, text - red, 0.06, "ikinci tıklamanın anı");
+            Near(Number(clicks[2], "t") - t0, blue - red - pause, 0.12, "duraklatmadan sonraki tıklamanın anı");
+            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            Point p = document.Place(Blue);
+            Near(Number(clicks[2], "x") * screen.Width, p.X + 0.5, 1.5, "yatay yeri");
+            Near(Number(clicks[2], "y") * screen.Height, p.Y + 0.5, 1.5, "dikey yeri");
+            string noted = string.Join(" | ", keys.Select(k => string.Join("+", ((System.Collections.ArrayList)k["keys"]).Cast<string>())));
+            Check(noted == "Ctrl+Shift+K | Ctrl+C", "kısayollar: " + noted);
+            if (keys.Count == 2) Near(Number(keys[0], "t") - t0, shortcut - red, 0.06, "kısayolun anı");
+            string everything = File.ReadAllText(Path.Combine(recording, "events.json"));
+            Check(everything.IndexOf("gizli", StringComparison.OrdinalIgnoreCase) < 0 && !keys.Any(k => ((System.Collections.ArrayList)k["keys"]).Count < 2), "yazılan metinden iz yok");
+            Check(cursor.Count > 60, cursor.Count + " fare konumu");
+            Frames(recording, document, t0, Number(clicks[2], "t"), stopButton, Number(project, "duration"));
+            Run("--frame", recording, (Number(keys.Count > 0 ? keys[0] : clicks[0], "t") + 0.4).ToString(System.Globalization.CultureInfo.InvariantCulture), Path.Combine(pictures, "kare-kisayol.png"));
+        }
+
+        Console.WriteLine("Düzenleyicide klavye");
+        Focus(editor);
+        Keys(0x24);             // Home
+        Thread.Sleep(300);
+        Keys(0x20);
+        Check(Until(delegate { return Find(editor, "Duraklat (Boşluk)", 0) != null; }, 3), "boşluk oynatıyor");
+        Thread.Sleep(1000);
+        Keys(0x20);
+        Check(Until(delegate { return Find(editor, "Oynat (Boşluk)", 0) != null; }, 3), "boşluk durduruyor");
+        Keys('S');
+        Thread.Sleep(300);
+        Keys('M');
+        Thread.Sleep(600);
+        Shot("duzenleyici-maske");
+        Keys(Control, 'Z');
+        Thread.Sleep(300);
+        Keys(Control, 'Y');
+        Thread.Sleep(300);
+
+        Console.WriteLine("Dışa aktarma");
+        Keys(Control, 'E');
+        AutomationElement export = null;
+        Check(Until(delegate { export = Find(editor, "Dışa Aktar…", 0); return export != null; }, 4), "sayfa açıldı");
+        Thread.Sleep(500);
+        Shot("disa-aktar");
+        string film = Path.Combine(work, "film.mp4");
+        if (export != null)
+        {
+            Click(export);
+            Thread.Sleep(2500);
+            Shot("dosya-penceresi");
+            Keys(Control, 'A');
+            Type(film);
+            Thread.Sleep(300);
+            Keys(0x0D);
+            AutomationElement done = null;
+            Check(Until(delegate { done = Find(editor, "Dışa aktarma tamamlandı", 0); return done != null; }, 60), "dışa aktarma tamamlandı");
+            Thread.Sleep(400);
+            Shot("disa-aktarildi");
+            Check(File.Exists(film) && new FileInfo(film).Length > 50000, "dosya: " + (File.Exists(film) ? new FileInfo(film).Length / 1000 + " KB" : "yok"));
+            Click(Find(editor, "Klasörde Göster", 2));
+            Thread.Sleep(3000);
+            Shot("klasorde");
+            Focus(editor);
+            Click(Find(editor, "Kapat", 2));
+            Thread.Sleep(300);
+        }
+        Focus(editor);
+        Keys(Alt, 0x73);        // Alt+F4
+        Check(Until(delegate { return Window(name, 0) == null; }, 8), "düzenleyici kapandı");
+        project = Read(recording, "project.json");
+        Check(List(project, "clips").Count == 2, "bölme kaydedildi: " + List(project, "clips").Count + " klip");
+        Check(List(project, "masks").Count == 1, "maske kaydedildi: " + List(project, "masks").Count);
+
+        Console.WriteLine("Kütüphane");
+        Process.Start(exe).WaitForExit(8000);
+        window = Window("Kadraj", 8);
+        Check(window != null, "ikinci başlatma kütüphaneyi öne getirdi");
+        if (window == null) return;
+        Focus(window);
+        Thread.Sleep(1200);
+        Shot("kutuphane");
+        AutomationElement card = Find(window, name, 3);
+        Check(card != null, "kaydın kartı");
+        if (card != null)
+        {
+            Click(card);
+            Thread.Sleep(300);
+            Keys(0x71);         // F2
+            Thread.Sleep(900);
+            Shot("yeniden-adlandir");
+            Keys(Control, 'A');
+            Type("Masaustu denemesi");
+            Keys(0x0D);
+            Check(Until(delegate { return (string)Read(recording, "project.json")["name"] == "Masaustu denemesi"; }, 4), "F2 ile adlandırıldı");
+        }
+
+        Console.WriteLine("Güncelleme denetimi");
+        Menu(window, "Güncellemeleri Denetle…");
+        Thread.Sleep(4000);
+        Shot("guncelleme");
+        bool answered = FindAnywhere("Kadraj güncel", 1) != null;
+        Check(answered || FindAnywhere("Güncellemeler denetlenemedi", 1) != null, answered ? "Kadraj güncel" : "denetlenemedi (GitHub bu adrese yanıt vermedi)");
+        Keys(0x0D);
+        Thread.Sleep(500);
+
+        Console.WriteLine("Kayıt sırasında öldürülen Kadraj");
+        Keys(Control, Alt, 'R');
+        stop = FindAnywhere("Durdur", 15);
+        Check(stop != null, "son ayarlarla kayıt başladı");
+        Thread.Sleep(3500);
+        kadraj.Kill();
+        kadraj.WaitForExit();
+        kadraj = Process.Start(exe);
+        window = Window("Kadraj", 20);
+        Check(Until(delegate { return Directory.GetDirectories(library).Count(d => File.Exists(Path.Combine(d, "project.json"))) == 2; }, 15), "yarım kalan kayıt geri geldi");
+        Thread.Sleep(2500);
+        Shot("kurtarilan");
+        Keys(0x0D);             // the notice about it
+        Thread.Sleep(600);
+
+        Console.WriteLine("Silme ve çıkış");
+        window = Window("Kadraj", 5);
+        Focus(window);
+        card = Find(window, "Masaustu denemesi", 3);
+        if (card != null)
+        {
+            Click(card);
+            Thread.Sleep(300);
+            Keys(0x2E);         // Delete
+            Thread.Sleep(900);
+            Shot("sil");
+            AutomationElement delete = FindAnywhere("Sil", 2);
+            if (delete != null) Click(delete);
+            Check(Until(delegate { return !Directory.Exists(recording); }, 6), "kayıt Geri Dönüşüm Kutusu'nda");
+        }
+        Focus(window);
+        Keys(Alt, 0x73);
+        Check(Until(delegate { return Window("Kadraj", 0) == null; }, 5) && !kadraj.HasExited, "pencere kapanınca program arkada kalıyor");
+        Thread.Sleep(1500);
+        Shot("arkada");
+        Process.Start(exe).WaitForExit(8000);
+        window = Window("Kadraj", 8);
+        Check(window != null, "yeniden açıldı");
+        Menu(window, "Kadraj'dan Çık");
+        Check(kadraj.WaitForExit(8000) && kadraj.ExitCode == 0, "menüden çıkıldı");
+        Check(File.Exists(settings), "ayarlar kaydedildi");
+        document.End();
+    }
+
+    // ------------------------------------------------------------------ The recorded picture
+
+    /// <summary>The plain recording at some moments: the lamp of the document tells which click had already happened.</summary>
+    static void Frames(string recording, Document document, double red, double blue, Rectangle stopButton, double duration)
+    {
+        string plain = recording + "-sade";
+        Directory.CreateDirectory(plain);
+        foreach (string f in Directory.GetFiles(recording)) File.Copy(f, Path.Combine(plain, Path.GetFileName(f)), true);
+        Dictionary<string, object> p = Read(plain, "project.json");
+        Dictionary<string, object> style = (Dictionary<string, object>)p["style"];
+        style["padding"] = style["cornerRadius"] = style["shadowOpacity"] = 0;
+        ((Dictionary<string, object>)p["cursorStyle"])["visible"] = false;
+        p["zooms"] = new object[0];
+        File.WriteAllText(Path.Combine(plain, "project.json"), new JavaScriptSerializer().Serialize(p));
+        Lamp(plain, document, red - 0.25, "önce", Color.FromArgb(90, 90, 90), stopButton);
+        Lamp(plain, document, red + 0.35, "kırmızı", Color.FromArgb(220, 40, 40), stopButton);
+        Lamp(plain, document, blue - 0.3, "yeşil", Color.FromArgb(40, 170, 70), stopButton);
+        Lamp(plain, document, Math.Min(blue + 0.35, duration - 0.05), "mavi", Color.FromArgb(40, 80, 220), stopButton);
+        Directory.Delete(plain, true);
+    }
+
+    static void Lamp(string folder, Document document, double time, string name, Color wanted, Rectangle stopButton)
+    {
+        string file = Path.Combine(pictures, "kare-" + name.Replace("ö", "o").Replace("ı", "i").Replace("ş", "s") + ".png");
+        Run("--frame", folder, time.ToString(System.Globalization.CultureInfo.InvariantCulture), file);
+        using (Bitmap b = new Bitmap(file))
+        {
+            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            Point lamp = document.Place("lamba");
+            Color c = b.GetPixel(lamp.X * b.Width / screen.Width, lamp.Y * b.Height / screen.Height);
+            int away = Math.Max(Math.Abs(c.R - wanted.R), Math.Max(Math.Abs(c.G - wanted.G), Math.Abs(c.B - wanted.B)));
+            Check(away < 30, time.ToString("0.00") + " sn: lamba " + name + " (" + c.R + "," + c.G + "," + c.B + ")");
+            // The bar with the red button "Stop" must not be in the picture.
+            Point at = new Point((stopButton.Left + 12) * b.Width / screen.Width, (stopButton.Top + stopButton.Height / 2) * b.Height / screen.Height);
+            Color under = b.GetPixel(at.X, at.Y);
+            Check(!(under.R > 220 && under.G < 110 && under.B < 120), "kontrol çubuğu videoda yok (" + under.R + "," + under.G + "," + under.B + ")");
+        }
+    }
+
+    // ------------------------------------------------------------------ Windows and buttons
+
+    static AutomationElement Window(string title, double seconds)
+    {
+        AutomationElement found = null;
+        Until(delegate
+        {
+            foreach (AutomationElement w in Windows())
+                try
+                {
+                    if (w.Current.Name == title && w.Current.BoundingRectangle.Width > 100) found = w;
+                }
+                catch (ElementNotAvailableException) { }
+            return found != null;
+        }, seconds);
+        if (found == null && seconds > 0) Console.WriteLine("  (pencere yok: " + title + ")");
+        return found;
+    }
+
+    static List<AutomationElement> Windows()
+    {
+        return AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, kadraj.Id)).Cast<AutomationElement>().ToList();
+    }
+
+    /// <summary>The visible element with this name; null after the time is up.</summary>
+    static AutomationElement Find(AutomationElement root, string name, double seconds)
+    {
+        AutomationElement found = null;
+        Until(delegate
+        {
+            try
+            {
+                foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name)))
+                    if (!e.Current.IsOffscreen && e.Current.BoundingRectangle.Width > 0)
+                    {
+                        found = e;
+                        // The button rather than the text in it
+                        if (e.Current.ControlType != ControlType.Text) break;
+                    }
+            }
+            catch (ElementNotAvailableException) { }
+            catch (COMException) { }
+            return found != null;
+        }, seconds);
+        return found;
+    }
+
+    static AutomationElement FindAnywhere(string name, double seconds)
+    {
+        AutomationElement found = null;
+        Until(delegate
+        {
+            foreach (AutomationElement w in Windows())
+            {
+                found = Find(w, name, 0);
+                if (found != null) return true;
+            }
+            return false;
+        }, seconds);
+        return found;
+    }
+
+    static void Menu(AutomationElement window, string item)
+    {
+        Focus(window);
+        AutomationElement more = Find(window, "Diğer", 3);
+        if (more == null) throw new InvalidOperationException("Menü düğmesi yok");
+        Click(more);
+        AutomationElement entry = FindAnywhere(item, 3);
+        if (entry == null) throw new InvalidOperationException("Menüde yok: " + item);
+        Shot("menu");
+        Click(entry);
+    }
+
+    static Rectangle Bounds(AutomationElement e)
+    {
+        System.Windows.Rect r = e.Current.BoundingRectangle;
+        return new Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height);
+    }
+
+    static void Click(AutomationElement e)
+    {
+        if (e == null) throw new InvalidOperationException("Tıklanacak öğe yok");
+        Rectangle r = Bounds(e);
+        Move(new Point(r.Left + r.Width / 2, r.Top + r.Height / 2), 0.2);
+        Press();
+    }
+
+    static void Focus(AutomationElement window)
+    {
+        SetForegroundWindow(new IntPtr(window.Current.NativeWindowHandle));
+        Thread.Sleep(300);
+    }
+
+    static void Tree()
+    {
+        if (kadraj == null || kadraj.HasExited) return;
+        foreach (AutomationElement w in Windows())
+        {
+            Console.WriteLine("Pencere: " + w.Current.Name + " " + w.Current.BoundingRectangle);
+            foreach (AutomationElement e in w.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().Take(120))
+                try
+                {
+                    if (e.Current.Name.Length > 0 && !e.Current.IsOffscreen) Console.WriteLine("    " + e.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + ": " + e.Current.Name);
+                }
+                catch (ElementNotAvailableException) { }
+        }
+    }
+
+    // ------------------------------------------------------------------ Mouse and keyboard
+
+    const int Control = 0x11, Alt = 0x12, Shift = 0x10;
+
+    [DllImport("user32.dll")]
+    static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
+
+    [DllImport("user32.dll")]
+    static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
+
+    [DllImport("user32.dll")]
+    static extern uint MapVirtualKey(uint code, uint kind);
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr window);
+
+    static void Move(Point to, double seconds)
+    {
+        Point from = Cursor.Position;
+        double begin = Now, t;
+        while ((t = (Now - begin) / seconds) < 1)
+        {
+            double e = t * t * (3 - 2 * t);
+            Cursor.Position = new Point((int)(from.X + (to.X - from.X) * e), (int)(from.Y + (to.Y - from.Y) * e));
+            Thread.Sleep(8);
+        }
+        Cursor.Position = to;
+        Thread.Sleep(60);
+    }
+
+    /// <summary>Clicks where the mouse is and tells when.</summary>
+    static double Press()
+    {
+        double t = Now;
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        Thread.Sleep(70);
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        Thread.Sleep(60);
+        return t;
+    }
+
+    static void Key(int key, bool down)
+    {
+        bool extended = key >= 0x21 && key <= 0x2E;
+        keybd_event((byte)key, (byte)MapVirtualKey((uint)key, 0), (down ? 0u : 2u) | (extended ? 1u : 0u), IntPtr.Zero);
+    }
+
+    /// <summary>All of them together, the last one last.</summary>
+    static void Keys(params int[] keys)
+    {
+        foreach (int k in keys)
+        {
+            Key(k, true);
+            Thread.Sleep(15);
+        }
+        Thread.Sleep(30);
+        foreach (int k in keys.Reverse()) Key(k, false);
+        Thread.Sleep(60);
+    }
+
+    static void Type(string text)
+    {
+        SendKeys.SendWait(string.Concat(text.Select(c => "+^%~(){}[]".IndexOf(c) >= 0 ? "{" + c + "}" : c.ToString())));
+        Thread.Sleep(150);
+    }
+
+    // ------------------------------------------------------------------ Small things
+
+    static void Check(bool fine, string what)
+    {
+        if (!fine) problems++;
+        Console.WriteLine((fine ? "  tamam  " : "  HATA   ") + what);
+    }
+
+    static void Near(double value, double wanted, double tolerance, string what)
+    {
+        Check(Math.Abs(value - wanted) <= tolerance, what + " " + value.ToString("0.000") + " (beklenen " + wanted.ToString("0.000") + ")");
+    }
+
+    static bool Until(Func<bool> condition, double seconds)
+    {
+        double end = Now + seconds;
+        while (true)
+        {
+            if (condition()) return true;
+            if (Now >= end) return false;
+            Thread.Sleep(80);
+        }
+    }
+
+    static void Shot(string name)
+    {
+        Rectangle r = Screen.PrimaryScreen.Bounds;
+        using (Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format24bppRgb))
+        {
+            try
+            {
+                using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size);
+                b.Save(Path.Combine(pictures, (++pictureNumber).ToString("00") + "-" + name + ".png"), ImageFormat.Png);
+            }
+            catch (System.ComponentModel.Win32Exception e)
+            {
+                Console.WriteLine("  (ekran görüntüsü alınamadı: " + e.Message + ")");
+            }
+        }
+    }
+
+    static void Run(params string[] arguments)
+    {
+        ProcessStartInfo i = new ProcessStartInfo(exe, string.Join(" ", arguments.Select(x => "\"" + x + "\""))) { UseShellExecute = false };
+        using (Process p = Process.Start(i)) p.WaitForExit(60000);
+    }
+
+    static Dictionary<string, object> Read(string folder, string file)
+    {
+        return (Dictionary<string, object>)new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject2(File.ReadAllText(Path.Combine(folder, file)));
+    }
+
+    static Dictionary<string, object> DeserializeObject2(this JavaScriptSerializer s, string text)
+    {
+        return s.Deserialize<Dictionary<string, object>>(text);
+    }
+
+    static List<Dictionary<string, object>> List(Dictionary<string, object> from, string key)
+    {
+        object list;
+        if (!from.TryGetValue(key, out list) || !(list is System.Collections.ArrayList)) return new List<Dictionary<string, object>>();
+        return ((System.Collections.ArrayList)list).Cast<Dictionary<string, object>>().ToList();
+    }
+
+    static double Number(Dictionary<string, object> from, string key)
+    {
+        return Convert.ToDouble(from[key], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // ------------------------------------------------------------------ What is recorded
+
+    /// <summary>A window with three buttons, a lamp that takes their colour, and a field for text. On a thread of its own.</summary>
+    sealed class Document : Form
+    {
+        readonly Panel lamp = new Panel { Bounds = new Rectangle(30, 30, 200, 200), BackColor = Color.FromArgb(90, 90, 90) };
+        readonly Dictionary<string, Control> parts = new Dictionary<string, Control>();
+
+        Document()
+        {
+            Text = "Deneme belgesi";
+            StartPosition = FormStartPosition.Manual;
+            Bounds = new Rectangle(110, 60, 780, 480);
+            BackColor = Color.White;
+            Font = new Font("Segoe UI", 14);
+            Controls.Add(lamp);
+            parts["lamba"] = lamp;
+            Add(Red, 270, Color.FromArgb(220, 40, 40));
+            Add(Green, 430, Color.FromArgb(40, 170, 70));
+            Add(Blue, 590, Color.FromArgb(40, 80, 220));
+            TextBox text = new TextBox { Bounds = new Rectangle(270, 170, 450, 40) };
+            parts["yazı"] = text;
+            Controls.Add(text);
+            Controls.Add(new Label { Text = "Kadraj bu pencereyi bütün ekranla birlikte kaydediyor.", Bounds = new Rectangle(30, 270, 700, 40) });
+        }
+
+        void Add(string name, int x, Color color)
+        {
+            Button b = new Button { Text = name, Bounds = new Rectangle(x, 40, 130, 80) };
+            b.MouseDown += delegate { lamp.BackColor = color; lamp.Refresh(); };
+            parts[name] = b;
+            Controls.Add(b);
+        }
+
+        public static Document Open()
+        {
+            Document d = null;
+            ManualResetEvent shown = new ManualResetEvent(false);
+            Thread t = new Thread(delegate()
+            {
+                d = new Document();
+                d.Shown += delegate { shown.Set(); };
+                Application.Run(d);
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+            shown.WaitOne(10000);
+            return d;
+        }
+
+        /// <summary>The middle of one of its parts on the screen</summary>
+        public Point Place(string part)
+        {
+            return (Point)Invoke((Func<Point>)delegate
+            {
+                Control c = parts[part];
+                return c.PointToScreen(new Point(c.Width / 2, c.Height / 2));
+            });
+        }
+
+        public void BringUp()
+        {
+            Invoke((Action)delegate { TopMost = true; Activate(); });
+        }
+
+        public void Back()
+        {
+            Invoke((Action)delegate { TopMost = false; SendToBack(); });
+        }
+
+        public void End()
+        {
+            Invoke((Action)Close);
+        }
+    }
+}
