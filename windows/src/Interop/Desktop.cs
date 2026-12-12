@@ -1,0 +1,387 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Kadraj.Interop
+{
+    /// <summary>Displays, windows, mouse and keyboard.</summary>
+    static class Desktop
+    {
+        public delegate bool MonitorCallback(IntPtr monitor, IntPtr dc, IntPtr rect, IntPtr data);
+        public delegate bool WindowCallback(IntPtr window, IntPtr data);
+        public delegate IntPtr WindowProcedure(IntPtr window, uint message, IntPtr w, IntPtr l);
+
+        // ------------------------------------------------------------------ Displays
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct MonitorInfo
+        {
+            public int Size;
+            public RectI Bounds, WorkArea;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+        }
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorCallback callback, IntPtr data);
+
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        public static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern IntPtr MonitorFromPoint(PointI point, uint flags);
+
+        [DllImport("shcore.dll", ExactSpelling = true)]
+        public static extern int GetDpiForMonitor(IntPtr monitor, int kind, out uint x, out uint y);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern uint GetDpiForWindow(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern int QueryDisplayConfig(uint flags, ref uint paths, [Out, MarshalAs(UnmanagedType.LPArray)] DisplayPath[] path,
+            ref uint modes, [Out, MarshalAs(UnmanagedType.LPArray)] DisplayMode[] mode, IntPtr topology);
+
+        /// <summary>The buffer begins with type, size, adapter and id, see DISPLAYCONFIG_DEVICE_INFO_HEADER.</summary>
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern int DisplayConfigGetDeviceInfo([In, Out, MarshalAs(UnmanagedType.LPArray)] byte[] info);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct DisplayPath
+        {
+            public long SourceAdapter;
+            public uint SourceId, SourceMode, SourceStatus;
+            public uint TargetAdapterLow, TargetAdapterHigh, TargetId, TargetMode, Technology, Rotation, Scaling, RateNumerator,
+                RateDenominator, ScanLine, Available, TargetStatus, Flags;
+
+            public long TargetAdapter { get { return (long)TargetAdapterHigh << 32 | TargetAdapterLow; } }
+        }
+
+        [StructLayout(LayoutKind.Sequential, Size = 64)]
+        public struct DisplayMode
+        {
+            public uint Kind;
+        }
+
+        // ------------------------------------------------------------------ Windows
+
+        public const int ExStyle = -20;
+        public const long ToolWindow = 0x80, AppWindow = 0x40000, NoActivate = 0x08000000, Layered = 0x80000, Transparent = 0x20;
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool EnumWindows(WindowCallback callback, IntPtr data);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool EnumChildWindows(IntPtr parent, WindowCallback callback, IntPtr data);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool IsIconic(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool IsWindow(IntPtr window);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", ExactSpelling = true)]
+        public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", ExactSpelling = true)]
+        public static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern IntPtr GetWindow(IntPtr window, uint command);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowTextW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+
+        [DllImport("user32.dll", EntryPoint = "GetClassNameW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool GetWindowRect(IntPtr window, out RectI rect);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool ShowWindow(IntPtr window, int command);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool SetForegroundWindow(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern IntPtr WindowFromPoint(PointI point);
+
+        /// <param name="kind">2 = the window itself, without the parts it is made of</param>
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern IntPtr GetAncestor(IntPtr window, uint kind);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+
+        [DllImport("dwmapi.dll", ExactSpelling = true)]
+        public static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out int value, uint size);
+
+        [DllImport("dwmapi.dll", ExactSpelling = true)]
+        public static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out RectI value, uint size);
+
+        [DllImport("dwmapi.dll", ExactSpelling = true)]
+        public static extern int DwmSetWindowAttribute(IntPtr window, uint attribute, ref int value, uint size);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        static extern IntPtr OpenProcess(uint access, bool inherit, uint id);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        public static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref uint size);
+
+        public static string WindowText(IntPtr window)
+        {
+            StringBuilder b = new StringBuilder(512);
+            GetWindowText(window, b, b.Capacity);
+            return b.ToString();
+        }
+
+        public static string ClassName(IntPtr window)
+        {
+            StringBuilder b = new StringBuilder(256);
+            GetClassName(window, b, b.Capacity);
+            return b.ToString();
+        }
+
+        public static uint ProcessOf(IntPtr window)
+        {
+            uint id;
+            GetWindowThreadProcessId(window, out id);
+            return id;
+        }
+
+        /// <summary>The program file of a process; null if Windows does not tell.</summary>
+        public static string ProgramOf(uint process)
+        {
+            const uint queryLimited = 0x1000;
+            IntPtr handle = OpenProcess(queryLimited, false, process);
+            if (handle == IntPtr.Zero) return null;
+            StringBuilder b = new StringBuilder(1024);
+            uint size = (uint)b.Capacity;
+            bool ok = QueryFullProcessImageName(handle, 0, b, ref size);
+            CloseHandle(handle);
+            return ok ? b.ToString() : null;
+        }
+
+        /// <summary>What one sees of a window, without its invisible frame and shadow. Pixels of the desktop.</summary>
+        public static bool VisibleBounds(IntPtr window, out RectI bounds)
+        {
+            const uint extendedFrameBounds = 9;
+            return DwmGetWindowAttribute(window, extendedFrameBounds, out bounds, 16) >= 0 && bounds.Width > 0 && bounds.Height > 0;
+        }
+
+        /// <summary>Hidden by Windows although it counts as visible: on another virtual desktop, a sleeping app ...</summary>
+        public static bool IsCloaked(IntPtr window)
+        {
+            const uint cloaked = 14;
+            int value;
+            return DwmGetWindowAttribute(window, cloaked, out value, 4) >= 0 && value != 0;
+        }
+
+        // ------------------------------------------------------------------ Mouse and keyboard
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct PointI
+        {
+            public int X, Y;
+
+            public PointI(int x, int y)
+            {
+                X = x;
+                Y = y;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RawInputDevice
+        {
+            public ushort UsagePage, Usage;
+            public uint Flags;
+            public IntPtr Target;
+        }
+
+        /// <summary>RAWINPUT for 64 bit programs: the header and, over each other, the mouse and the keyboard.</summary>
+        [StructLayout(LayoutKind.Explicit, Size = 64)]
+        public struct RawInput
+        {
+            [FieldOffset(0)] public uint Kind;
+            [FieldOffset(4)] public uint Size;
+            [FieldOffset(28)] public ushort MouseButtons;
+            [FieldOffset(24)] public ushort ScanCode;
+            [FieldOffset(26)] public ushort KeyFlags;
+            [FieldOffset(30)] public ushort VirtualKey;
+        }
+
+        public const uint InputMessage = 0xFF, RawMouse = 0, RawKeyboard = 1;
+        public const uint InputSink = 0x100, RemoveDevice = 1;
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool RegisterRawInputDevices([In, MarshalAs(UnmanagedType.LPArray)] RawInputDevice[] devices, uint count, uint size);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern int GetRawInputData(IntPtr input, uint command, out RawInput data, ref uint size, uint headerSize);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool GetCursorPos(out PointI point);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool SetCursorPos(int x, int y);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern int GetSystemMetrics(int index);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern short GetAsyncKeyState(int key);
+
+        [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW", ExactSpelling = true)]
+        public static extern uint MapVirtualKey(uint code, uint kind);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool UnregisterHotKey(IntPtr window, int id);
+
+        // ------------------------------------------------------------------ A thread with messages of its own
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct WindowClass
+        {
+            public uint Style;
+            public IntPtr Procedure;
+            public int ClassExtra, WindowExtra;
+            public IntPtr Instance, Icon, Cursor, Background;
+            public string Menu, Name;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Message
+        {
+            public IntPtr Window;
+            public uint Id;
+            public IntPtr W, L;
+            public uint Time;
+            public PointI Point;
+        }
+
+        public static readonly IntPtr MessageOnly = new IntPtr(-3);
+
+        [DllImport("user32.dll", EntryPoint = "RegisterClassW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        public static extern ushort RegisterClass(ref WindowClass c);
+
+        [DllImport("user32.dll", EntryPoint = "CreateWindowExW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        public static extern IntPtr CreateWindowEx(uint exStyle, string className, string name, uint style, int x, int y, int width, int height,
+            IntPtr parent, IntPtr menu, IntPtr instance, IntPtr data);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool DestroyWindow(IntPtr window);
+
+        [DllImport("user32.dll", EntryPoint = "DefWindowProcW", ExactSpelling = true)]
+        public static extern IntPtr DefWindowProc(IntPtr window, uint message, IntPtr w, IntPtr l);
+
+        [DllImport("user32.dll", EntryPoint = "PeekMessageW", ExactSpelling = true)]
+        public static extern bool PeekMessage(out Message message, IntPtr window, uint first, uint last, uint remove);
+
+        [DllImport("user32.dll", EntryPoint = "DispatchMessageW", ExactSpelling = true)]
+        public static extern IntPtr DispatchMessage(ref Message message);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern uint MsgWaitForMultipleObjectsEx(uint count, [In, MarshalAs(UnmanagedType.LPArray)] IntPtr[] handles, uint milliseconds, uint wakeMask, uint flags);
+
+        [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        public static extern IntPtr GetModuleHandle(string name);
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateWaitableTimerExW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern IntPtr CreateWaitableTimerEx(IntPtr security, string name, uint flags, uint access);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        static extern bool SetWaitableTimer(IntPtr timer, ref long due, int period, IntPtr routine, IntPtr argument, bool resume);
+
+        /// <summary>A timer that is exact to about half a millisecond; ordinary waiting is only exact to 15.</summary>
+        public static IntPtr CreateExactTimer()
+        {
+            const uint highResolution = 2, all = 0x1F0003;
+            IntPtr timer = CreateWaitableTimerEx(IntPtr.Zero, null, highResolution, all);
+            return timer != IntPtr.Zero ? timer : CreateWaitableTimerEx(IntPtr.Zero, null, 0, all);
+        }
+
+        /// <param name="delay">100 ns units</param>
+        public static void SetTimer(IntPtr timer, long delay)
+        {
+            long due = -Math.Max(1, delay);
+            SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false);
+        }
+
+        // ------------------------------------------------------------------ Power, files
+
+        /// <summary>Keeps the display on as long as the calling thread lives; false = no longer.</summary>
+        public static void KeepAwake(bool on)
+        {
+            const uint continuous = 0x80000000, system = 1, display = 2;
+            SetThreadExecutionState(on ? continuous | system | display : continuous);
+        }
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        static extern uint SetThreadExecutionState(uint flags);
+
+        [DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern bool GetDiskFreeSpaceEx(string folder, out ulong available, out ulong total, out ulong free);
+
+        /// <summary>Bytes the user may still write into this folder; -1 = unknown.</summary>
+        public static long FreeSpace(string folder)
+        {
+            ulong available, total, free;
+            return GetDiskFreeSpaceEx(folder, out available, out total, out free) ? (long)Math.Min(available, long.MaxValue) : -1;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct FileOperation
+        {
+            public IntPtr Window;
+            public uint Function;
+            public string From, To;
+            public ushort Flags;
+            public bool Aborted;
+            public IntPtr Mappings;
+            public string Title;
+        }
+
+        [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern int SHFileOperation(ref FileOperation operation);
+
+        /// <summary>Moves a file or folder to the recycle bin without asking. False if it is still there.</summary>
+        public static bool Recycle(string path)
+        {
+            const uint delete = 3;
+            const ushort silent = 4, noConfirmation = 0x10, allowUndo = 0x40, noErrors = 0x400;
+            FileOperation o = new FileOperation();
+            o.Function = delete;
+            o.From = path + "\0";
+            o.Flags = silent | noConfirmation | allowUndo | noErrors;
+            return SHFileOperation(ref o) == 0 && !o.Aborted;
+        }
+    }
+}

@@ -1,0 +1,408 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Kadraj.Interop;
+using Kadraj.Media;
+using Kadraj.Rendering;
+using Windows.Graphics;
+using Windows.Graphics.Capture;
+using Windows.Graphics.DirectX;
+using Windows.Graphics.DirectX.Direct3D11;
+
+namespace Kadraj.Capture
+{
+    /// <summary>
+    /// Records a display or a window, and what the computer plays. The mouse pointer is left out: Kadraj draws its own.
+    ///
+    /// Windows hands over a picture whenever something has changed. They keep the time at which they were on the screen;
+    /// how busy the computer is at that moment makes no difference.
+    /// </summary>
+    sealed class ScreenRecorder : IDisposable
+    {
+        /// <summary>The encoders of most graphics cards refuse larger H.264 pictures.</summary>
+        const int LongestSide = 4096;
+        const long Second = RecordingClock.Second;
+        /// <summary>A still picture is repeated after this time.</summary>
+        const long Idle = Second / 5;
+        /// <summary>Changes may come this much before their turn, and the next one is waited for this long after it.</summary>
+        const long Early = Second / 500, Grace = Second / 125;
+
+        readonly Gpu gpu;
+        readonly CaptureSource source;
+        readonly RecordingClock clock;
+        readonly MovieFile file;
+        readonly SoundCapture sound;
+        readonly Resampler resampler;
+        readonly long interval;
+        readonly DirectXPixelFormat format;
+        readonly double white;
+        readonly AutoResetEvent wake = new AutoResetEvent(false);
+        readonly ManualResetEvent firstPicture = new ManualResetEvent(false);
+        readonly IDirect3DDevice device;
+        readonly GraphicsCaptureItem item;
+        readonly Direct3D11CaptureFramePool pool;
+        readonly GraphicsCaptureSession session;
+        readonly Thread thread;
+
+        /// <summary>The newest picture as it goes into the file, and as it came if it has another size.</summary>
+        readonly Surface latest;
+        Surface raw;
+        Direct3D11CaptureFrame pending;
+        long pendingTime, last = -1, due;
+        int poolWidth, poolHeight;
+        volatile bool closing;
+        Area content = Area.Unit;
+
+        public readonly int Width, Height;
+
+        /// <summary>The display was unplugged, the window closed, or the recording is not possible any more.</summary>
+        public event Action Ended;
+        /// <summary>Why it ended; null = the source is gone</summary>
+        public Exception Failure { get; private set; }
+
+        /// <summary>Begins to watch. The recording itself begins with the clock.</summary>
+        public ScreenRecorder(Gpu gpu, CaptureSource source, int fps, bool withSound, string path, RecordingClock clock)
+        {
+            this.gpu = gpu;
+            this.source = source;
+            this.clock = clock;
+            interval = Second / fps;
+            resampler = new Resampler(gpu);
+            try
+            {
+                item = source.IsWindow ? GraphicsCapture.ForWindow(source.Handle) : GraphicsCapture.ForMonitor(source.Handle);
+                item.Closed += OnClosed;
+                SizeInt32 size = item.Size;
+                if (size.Width < 2 || size.Height < 2) throw new InvalidOperationException("GraphicsCaptureItem " + size.Width + "x" + size.Height);
+                double k = Math.Min(1, LongestSide / (double)Math.Max(size.Width, size.Height));
+                Width = Math.Max(64, (int)Math.Round(size.Width * k) & ~1);
+                Height = Math.Max(64, (int)Math.Round(size.Height * k) & ~1);
+                latest = gpu.CreateCanvas(Width, Height);
+
+                // Displays in HDR mode: more than 8 bits, in which ordinary white is not 1.
+                DisplayDetails display = DisplayDetails.Of(source.Monitor);
+                bool advanced = display.IsAdvanced || Environment.GetEnvironmentVariable("KADRAJ_HDR") == "1";
+                format = advanced ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.B8G8R8A8UIntNormalized;
+                white = display.IsAdvanced ? display.White : 1;
+
+                VideoSettings video = new VideoSettings { Codec = VideoCodec.H264, Width = Width, Height = Height, Fps = fps, Quality = 75, KeyframeInterval = fps };
+                video.BitRate = Math.Min(80e6, Width * (double)Height * fps * 0.12);
+                file = new MovieFile(path, gpu, video, withSound ? 2 : 0, 192000);
+
+                device = GraphicsCapture.Wrap(gpu.Device);
+                poolWidth = size.Width;
+                poolHeight = size.Height;
+                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, 3, size);
+                pool.FrameArrived += OnFrame;
+                session = pool.CreateCaptureSession(item);
+                session.IsCursorCaptureEnabled = false;
+                HideBorder(session);
+                session.StartCapture();
+                if (withSound) sound = SoundCapture.Computer(OnSound);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+            thread = new Thread(Run);
+            thread.Name = "Screen";
+            thread.IsBackground = true;
+            thread.Priority = ThreadPriority.AboveNormal;
+            thread.SetApartmentState(ApartmentState.MTA);
+            thread.Start();
+        }
+
+        /// <summary>Windows 11 can leave out the yellow frame around what is being captured.</summary>
+        static void HideBorder(GraphicsCaptureSession session)
+        {
+            if (!Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired")) return;
+            try
+            {
+                session.IsBorderRequired = false;
+            }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public bool WaitForPicture(int milliseconds)
+        {
+            return firstPicture.WaitOne(milliseconds);
+        }
+
+        /// <summary>Whether the computer played something.</summary>
+        public bool HasSound { get { return file.HasSound; } }
+        public string EncoderName { get { return file.EncoderName; } }
+
+        /// <summary>Where the source lies in the picture (fractions): smaller than all of it after a window has changed its shape.</summary>
+        public Area Content
+        {
+            get { lock (firstPicture) return content; }
+        }
+
+        void OnFrame(Direct3D11CaptureFramePool sender, object e)
+        {
+            wake.Set();
+        }
+
+        void OnClosed(GraphicsCaptureItem sender, object e)
+        {
+            Action ended = Ended;
+            if (ended != null) ended();
+        }
+
+        void OnSound(float[] samples, int frames, long time, bool jumped)
+        {
+            bool starts, ends;
+            long position = clock.Position(time, out starts);
+            clock.Position(time + (long)frames * Second / 48000, out ends);
+            if (starts || position < 0 && ends) file.WriteSound(samples, 0, frames, position, jumped);
+        }
+
+        // ------------------------------------------------------------------ Pictures
+
+        void Run()
+        {
+            try
+            {
+                while (!closing)
+                {
+                    TakeNewest();
+                    long wait = Second;
+                    if (!clock.HasStarted)
+                    {
+                        if (pending != null) firstPicture.Set();
+                    }
+                    else wait = Write();
+                    if (clock.HasStopped) break;
+                    if (wait > 0) wake.WaitOne((int)Math.Min(1000, wait / 10000 + 1));
+                }
+            }
+            catch (Exception e)
+            {
+                Failure = e;
+                Action ended = Ended;
+                if (ended != null && !closing) ended();
+            }
+        }
+
+        void TakeNewest()
+        {
+            while (true)
+            {
+                Direct3D11CaptureFrame next = pool.TryGetNextFrame();
+                if (next == null) return;
+                SizeInt32 size = next.ContentSize;
+                if ((size.Width != poolWidth || size.Height != poolHeight) && size.Width > 0 && size.Height > 0)
+                {
+                    // The window has another size now. Its next picture comes in a texture that fits.
+                    next.Dispose();
+                    poolWidth = size.Width;
+                    poolHeight = size.Height;
+                    pool.Recreate(device, format, 3, size);
+                    continue;
+                }
+                if (pending != null) pending.Dispose();
+                pending = next;
+                pendingTime = next.SystemRelativeTime.Ticks;
+            }
+        }
+
+        /// <summary>Writes what is due and gives the time until the next thing is (100 ns units).</summary>
+        long Write()
+        {
+            long now = clock.Position(RecordingClock.Now);
+            if (clock.HasStopped)
+            {
+                // The last change still counts, however early it comes.
+                bool belongs;
+                long at = clock.Position(pendingTime, out belongs);
+                if (pending != null && (belongs || last < 0)) WritePending(Math.Min(at, now - Second / 1000), true);
+                return 0;
+            }
+            if (last < 0)
+            {
+                if (pending == null) return Second;
+                return WritePending(0, false);
+            }
+            if (pending != null)
+            {
+                long shown = clock.Position(pendingTime);
+                if (shown >= due - Early) return WritePending(shown, false);
+                if (now >= due + Grace) return WritePending(due, false);
+                return due + Grace - now;
+            }
+            if (now - last >= Idle)
+            {
+                // A little in the past, because the next change may be on its way already.
+                EncoderFrame f = file.Rent();
+                if (f == null) return Second / 200;
+                last = Math.Max(last + 1, now - Second / 100);
+                Encode(f);
+            }
+            return last + Idle - now;
+        }
+
+        long WritePending(long at, bool wait)
+        {
+            EncoderFrame f = file.Rent();
+            for (int tries = 0; f == null && wait && tries < 200; tries++)
+            {
+                Thread.Sleep(5);
+                f = file.Rent();
+            }
+            // The encoder is busy: a newer picture will take the place of this one.
+            if (f == null) return Second / 500;
+            try
+            {
+                Convert(pending);
+            }
+            catch
+            {
+                file.Return(f);
+                throw;
+            }
+            pending.Dispose();
+            pending = null;
+            at = Math.Max(at, last + 1);
+            due = last < 0 || at - due > interval ? at + interval : due + interval;
+            last = at;
+            Encode(f);
+            return Math.Min(Idle, due - at);
+        }
+
+        void Encode(EncoderFrame f)
+        {
+            FrameRenderer.ToNv12(gpu, latest, f.Luma, f.Chroma);
+            file.WritePicture(f, last);
+        }
+
+        /// <summary>Copies a captured picture into "latest".</summary>
+        void Convert(Direct3D11CaptureFrame frame)
+        {
+            int width = Math.Min(poolWidth, frame.ContentSize.Width), height = Math.Min(poolHeight, frame.ContentSize.Height);
+            IntPtr texture = GraphicsCapture.TextureOf(frame.Surface);
+            try
+            {
+                bool advanced = format == DirectXPixelFormat.R16G16B16A16Float;
+                Box box = new Box { Right = (uint)width, Bottom = (uint)height, Back = 1 };
+                // One odd row or column of pixels is simply cut off.
+                bool same = (width & ~1) == Width && (height & ~1) == Height;
+                if (same && !advanced)
+                {
+                    box.Right = (uint)Width;
+                    box.Bottom = (uint)Height;
+                    lock (gpu.Sync) gpu.Context.CopySubresourceRegion(latest.Texture, 0, 0, 0, 0, texture, 0, ref box);
+                    SetContent(Area.Unit);
+                    return;
+                }
+                if (raw == null || raw.Width != width || raw.Height != height)
+                {
+                    if (raw != null) raw.Dispose();
+                    raw = null;
+                    raw = gpu.CreateCanvas(width, height);
+                }
+                lock (gpu.Sync)
+                {
+                    if (advanced)
+                    {
+                        // Linear light with ordinary white at "white"; what is brighter is cut off.
+                        IntPtr view = gpu.CreateView(texture, D3D.FormatRgba16Float);
+                        Constants c = new Constants();
+                        c.SetCanvas(width, height);
+                        c.Quad = new Float4(0, 0, width, height);
+                        c.A = new Float4(1.0 / poolWidth, 1.0 / poolHeight, 0, 0);
+                        c.B = new Float4(1 / white, 0, 0, 0);
+                        gpu.Begin(raw.Target, width, height);
+                        gpu.Draw("Copy", ref c, false, view);
+                        gpu.End();
+                        D3D.Release(ref view);
+                    }
+                    else gpu.Context.CopySubresourceRegion(raw.Texture, 0, 0, 0, 0, texture, 0, ref box);
+                    Fit(width, height);
+                }
+            }
+            finally
+            {
+                Marshal.Release(texture);
+            }
+        }
+
+        /// <summary>Draws "raw" into the middle of "latest", as large as possible.</summary>
+        void Fit(int width, int height)
+        {
+            double k = Math.Min(Width / (double)width, Height / (double)height), w = width * k, h = height * k;
+            if (Math.Abs(w - Width) < 2) w = Width;
+            if (Math.Abs(h - Height) < 2) h = Height;
+            Area target = new Area((Width - w) / 2, (Height - h) / 2, (Width + w) / 2, (Height + h) / 2);
+            Resampling r = new Resampling(new Area(0, 0, width, height), target, false, Width, Height);
+            resampler.Rows(r, raw, 0);
+            gpu.Begin(latest.Target, Width, Height);
+            gpu.Context.ClearRenderTargetView(latest.Target, new[] { 0f, 0f, 0f, 1f });
+            Constants c = new Constants();
+            c.SetCanvas(Width, Height);
+            resampler.Columns(ref c, r, 0, 0);
+            gpu.End();
+            SetContent(new Area(target.Left / Width, target.Top / Height, target.Right / Width, target.Bottom / Height));
+        }
+
+        void SetContent(Area area)
+        {
+            lock (firstPicture) content = area;
+        }
+
+        // ------------------------------------------------------------------ End
+
+        /// <summary>Call regularly while recording.</summary>
+        public void Tend()
+        {
+            file.FillSilence(clock.Position(RecordingClock.Now));
+        }
+
+        /// <summary>Completes the file after the clock has been stopped. Takes a moment.</summary>
+        public void Finish()
+        {
+            wake.Set();
+            thread.Join(5000);
+            // The last sound is still on its way.
+            if (sound != null)
+            {
+                Thread.Sleep(60);
+                sound.Dispose();
+            }
+            CloseSession();
+            file.Finish(clock.Position(long.MaxValue));
+        }
+
+        void CloseSession()
+        {
+            if (item != null) item.Closed -= OnClosed;
+            if (session != null) session.Dispose();
+            if (pool != null)
+            {
+                pool.FrameArrived -= OnFrame;
+                pool.Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            closing = true;
+            wake.Set();
+            if (thread != null) thread.Join(5000);
+            if (sound != null) sound.Dispose();
+            try
+            {
+                CloseSession();
+            }
+            catch (COMException) { }
+            catch (ObjectDisposedException) { }
+            if (pending != null) pending.Dispose();
+            pending = null;
+            if (file != null) file.Dispose();
+            if (raw != null) raw.Dispose();
+            if (latest != null) latest.Dispose();
+            resampler.Dispose();
+        }
+    }
+}

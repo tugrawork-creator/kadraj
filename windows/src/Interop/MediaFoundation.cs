@@ -107,6 +107,8 @@ namespace Kadraj.Interop
         public static readonly Guid VideoCapture = new Guid("8ac3587a-4ae7-42d8-99e0-0a6013eef90f");
         public static readonly Guid DeviceName = new Guid("60d0e559-52f8-4fa2-bbce-acdb34a8ec01");
         public static readonly Guid DeviceLink = new Guid("58f0aad8-22bf-4f8a-bb3d-d2c4978c6e2f");
+        public static readonly Guid AsyncCallback = new Guid("1e3dbeac-bb43-4c35-b507-cd644464c965");
+        public const int DeviceInvalidated = unchecked((int)0xC00D3EA2), AccessDenied = unchecked((int)0x80070005);
 
         public static Guid FourCC(string code)
         {
@@ -407,6 +409,29 @@ namespace Kadraj.Interop
         [PreserveSig] int GetServiceForStream(uint index, [MarshalAs(UnmanagedType.LPStruct)] Guid service,
             [MarshalAs(UnmanagedType.LPStruct)] Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object value);
         [PreserveSig] int GetPresentationAttribute(uint index, [MarshalAs(UnmanagedType.LPStruct)] Guid key, out PropVariant value);
+    }
+
+    /// <summary>IMFSourceReader as it is used when the samples come through a callback: nothing is returned.</summary>
+    [ComImport, Guid("7b981cf0-560e-4116-9875-b099895f23d7"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMFSourceReaderAsync
+    {
+        void _VtblGap1_2();
+        [PreserveSig] int GetNativeMediaType(uint index, uint typeIndex, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType type);
+        [PreserveSig] int GetCurrentMediaType(uint index, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType type);
+        [PreserveSig] int SetCurrentMediaType(uint index, IntPtr reserved, IMFMediaType type);
+        void _VtblGap2_1();
+        [PreserveSig] int ReadSample(uint index, uint control, IntPtr actualIndex, IntPtr flags, IntPtr time, IntPtr sample);
+        [PreserveSig] int Flush(uint index);
+        void _VtblGap3_2();
+        [PreserveSig] int SetNativeMediaType(uint index, IMFMediaType type, out uint flags);
+    }
+
+    [ComImport, Guid("deec8d99-fa1d-4d82-84c2-2c8969944867"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMFSourceReaderCallback
+    {
+        [PreserveSig] int OnReadSample(int status, uint index, uint flags, long time, [MarshalAs(UnmanagedType.Interface)] IMFSample sample);
+        [PreserveSig] int OnFlush(uint index);
+        [PreserveSig] int OnEvent(uint index, IntPtr e);
     }
 
     /// <summary>IMFMediaSource (only passed around, plus Shutdown).</summary>

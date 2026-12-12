@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace Kadraj.Interop
+{
+    /// <summary>The parts of the Windows sound interface (WASAPI) that Kadraj uses.</summary>
+    static class CoreAudio
+    {
+        public const int Render = 0, Capture = 1;
+        public const uint Loopback = 0x20000, EventCallback = 0x40000, AutoConvert = 0x80000000, GoodQuality = 0x08000000;
+        public const uint FlagDiscontinuity = 1, FlagSilent = 2, FlagTimestampError = 4;
+        public const int DeviceInvalidated = unchecked((int)0x88890004), ServiceNotRunning = unchecked((int)0x88890010),
+            BufferEmpty = 0x08890001, AccessDenied = unchecked((int)0x80070005), NotFound = unchecked((int)0x80070490);
+
+        public static IMMDeviceEnumerator Enumerator()
+        {
+            return (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("bcde0395-e52f-467c-8e3d-c4579291692e")));
+        }
+
+        /// <summary>48 kHz floating point: what everything in Kadraj works with. Windows converts for every device.</summary>
+        public static WaveFormat Format(int channels)
+        {
+            WaveFormat f = new WaveFormat();
+            f.Tag = 3;
+            f.Channels = (ushort)channels;
+            f.Rate = 48000;
+            f.BitsPerSample = 32;
+            f.BlockAlign = (ushort)(channels * 4);
+            f.BytesPerSecond = (uint)(48000 * channels * 4);
+            return f;
+        }
+
+        /// <summary>The identification of the device that Windows uses by default; null = there is none.</summary>
+        public static string DefaultId(IMMDeviceEnumerator all, int flow)
+        {
+            IMMDevice device;
+            if (all.GetDefaultAudioEndpoint(flow, flow == Render ? 0 : 0, out device) < 0) return null;
+            try
+            {
+                string id;
+                return device.GetId(out id) >= 0 ? id : null;
+            }
+            finally
+            {
+                MF.Free(device);
+            }
+        }
+
+        /// <summary>The channels of the device itself.</summary>
+        public static int Channels(IAudioClient client)
+        {
+            IntPtr format;
+            if (client.GetMixFormat(out format) < 0) return 2;
+            int channels = Marshal.ReadInt16(format, 2);
+            Marshal.FreeCoTaskMem(format);
+            return channels;
+        }
+
+        public static string NameOf(IMMDevice device)
+        {
+            IPropertyStore store;
+            if (device.OpenPropertyStore(0, out store) < 0) return "";
+            PropertyKey key = new PropertyKey();
+            key.Set = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0");
+            key.Id = 14;
+            PropVariant value;
+            string name = "";
+            if (store.GetValue(ref key, out value) >= 0)
+            {
+                if (value.Kind == 31 && value.Pointer != IntPtr.Zero) name = Marshal.PtrToStringUni(value.Pointer);
+                value.Clear();
+            }
+            MF.Free(store);
+            return name;
+        }
+
+        [DllImport("avrt.dll", EntryPoint = "AvSetMmThreadCharacteristicsW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern IntPtr AvSetMmThreadCharacteristics(string task, ref uint index);
+
+        /// <summary>Lets the calling thread run before ordinary ones, so that no sound is lost.</summary>
+        public static void RaisePriority()
+        {
+            uint index = 0;
+            AvSetMmThreadCharacteristics("Audio", ref index);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    struct WaveFormat
+    {
+        public ushort Tag, Channels;
+        public uint Rate, BytesPerSecond;
+        public ushort BlockAlign, BitsPerSample, ExtraSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PropertyKey
+    {
+        public Guid Set;
+        public uint Id;
+    }
+
+    [ComImport, Guid("a95664d2-9614-4f35-a746-de8db63617e6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator
+    {
+        [PreserveSig] int EnumAudioEndpoints(int flow, uint states, [MarshalAs(UnmanagedType.Interface)] out IMMDeviceCollection devices);
+        [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, [MarshalAs(UnmanagedType.Interface)] out IMMDevice device);
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.Interface)] out IMMDevice device);
+    }
+
+    [ComImport, Guid("0bd7a1be-7a1a-44db-8397-cc5392387b5e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceCollection
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int Item(uint index, [MarshalAs(UnmanagedType.Interface)] out IMMDevice device);
+    }
+
+    [ComImport, Guid("d666063f-1587-4e43-81f1-b948e807363f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice
+    {
+        [PreserveSig] int Activate([MarshalAs(UnmanagedType.LPStruct)] Guid iid, uint context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object value);
+        [PreserveSig] int OpenPropertyStore(uint access, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        [PreserveSig] int GetState(out uint state);
+    }
+
+    [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore
+    {
+        void _VtblGap1_2();
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+    }
+
+    [ComImport, Guid("1cb9ad4c-dbfa-4c32-b178-c2f568a703b2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioClient
+    {
+        [PreserveSig] int Initialize(int mode, uint flags, long bufferDuration, long period, ref WaveFormat format, IntPtr session);
+        [PreserveSig] int GetBufferSize(out uint frames);
+        [PreserveSig] int GetStreamLatency(out long latency);
+        [PreserveSig] int GetCurrentPadding(out uint frames);
+        void _VtblGap1_1();
+        [PreserveSig] int GetMixFormat(out IntPtr format);
+        [PreserveSig] int GetDevicePeriod(out long usual, out long least);
+        [PreserveSig] int Start();
+        [PreserveSig] int Stop();
+        [PreserveSig] int Reset();
+        [PreserveSig] int SetEventHandle(IntPtr handle);
+        [PreserveSig] int GetService([MarshalAs(UnmanagedType.LPStruct)] Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object value);
+    }
+
+    [ComImport, Guid("c8adbd64-e71e-48a0-a4de-185c395cd317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioCaptureClient
+    {
+        [PreserveSig] int GetBuffer(out IntPtr data, out uint frames, out uint flags, out long devicePosition, out long time);
+        [PreserveSig] int ReleaseBuffer(uint frames);
+        [PreserveSig] int GetNextPacketSize(out uint frames);
+    }
+
+    [ComImport, Guid("f294acfc-3146-4483-a7bf-addca7c260e2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioRenderClient
+    {
+        [PreserveSig] int GetBuffer(uint frames, out IntPtr data);
+        [PreserveSig] int ReleaseBuffer(uint frames, uint flags);
+    }
+
+    [ComImport, Guid("cd63314f-3fba-4a1b-812c-ef96358728e7"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioClock
+    {
+        [PreserveSig] int GetFrequency(out long frequency);
+        [PreserveSig] int GetPosition(out long position, out long time);
+    }
+}

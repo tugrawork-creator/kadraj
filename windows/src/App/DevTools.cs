@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Windows.Media.Imaging;
+using Kadraj.Capture;
 using Kadraj.Export;
 using Kadraj.Media;
 using Kadraj.Models;
@@ -36,6 +37,8 @@ namespace Kadraj.App
                     case "--backgrounds": return ShowBackgrounds(a[1]);
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--media-info": return MediaTest.Inspect(a[1]);
+                    case "--capture-test": return CaptureTest.Run(a[1], Array.IndexOf(a, "mouse") > 0, a.Length > 2 && a[2] != "mouse" ? (int)Number(a[2]) - 1 : 0);
+                    case "--devices": return ListDevices();
                     default:
                         Console.WriteLine(Usage);
                         return a[0] == "--help" ? 0 : 2;
@@ -56,7 +59,23 @@ namespace Kadraj.App
   Kadraj --json <proje.json> <çıktı.json>                projeyi okuyup yeniden yazar
   Kadraj --backgrounds <çıktı.png>                       tüm arka planları tek görselde çizer
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
-  Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır";
+  Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
+  Kadraj --capture-test <klasör> [ekran] [mouse]         kendi penceresini kaydedip zamanları karşılaştırır
+  Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar";
+
+        /// <summary>Only counts the windows: their titles are nobody's business.</summary>
+        static int ListDevices()
+        {
+            foreach (CaptureSource s in CaptureSource.Displays())
+            {
+                DisplayDetails d = DisplayDetails.Of(s.Handle);
+                Console.WriteLine("Ekran: " + s.Title + ", " + s.Bounds.Width + "x" + s.Bounds.Height + ", ölçek " + Print(s.Scale) + (d.IsAdvanced ? ", HDR, beyaz " + Print(d.White) : ""));
+            }
+            Console.WriteLine(CaptureSource.Windows().Count + " pencere");
+            foreach (CaptureDevice d in CameraCapture.Devices()) Console.WriteLine("Kamera: " + d.Name);
+            foreach (CaptureDevice d in SoundCapture.Microphones()) Console.WriteLine("Mikrofon: " + d.Name + ", " + SoundCapture.ChannelsOf(d.Id) + " kanal");
+            return 0;
+        }
 
         static double Number(string s)
         {

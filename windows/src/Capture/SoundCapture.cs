@@ -1,0 +1,250 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Kadraj.Interop;
+
+namespace Kadraj.Capture
+{
+    /// <summary>A microphone or camera of this computer.</summary>
+    sealed class CaptureDevice
+    {
+        /// <summary>The same after every restart.</summary>
+        public string Id = "";
+        public string Name = "";
+    }
+
+    /// <summary>
+    /// Listens to a microphone, or to everything that the computer plays. Delivers 48 kHz floating point samples on a
+    /// thread of its own.
+    /// </summary>
+    sealed class SoundCapture : IDisposable
+    {
+        /// <param name="time">When the first sample sounded (<see cref="RecordingClock.Now"/>)</param>
+        /// <param name="jumped">Something is missing before it</param>
+        public delegate void Receiver(float[] samples, int frames, long time, bool jumped);
+
+        readonly string id;
+        readonly Receiver receiver;
+        readonly Thread thread;
+        readonly ManualResetEvent stop = new ManualResetEvent(false), opened = new ManualResetEvent(false);
+        readonly AutoResetEvent filled = new AutoResetEvent(false);
+        float[] samples = new float[4800];
+        int failure;
+        long lastArrival;
+        float peak;
+
+        public int Channels { get; private set; }
+
+        SoundCapture(string id, int channels, Receiver receiver)
+        {
+            this.id = id;
+            this.receiver = receiver;
+            Channels = channels;
+            lastArrival = RecordingClock.Now;
+            thread = new Thread(Run);
+            thread.Name = id == null ? "System sound" : "Microphone";
+            thread.IsBackground = true;
+            thread.SetApartmentState(ApartmentState.MTA);
+            thread.Start();
+        }
+
+        /// <summary>What the computer plays. Follows when the user changes the output.</summary>
+        public static SoundCapture Computer(Receiver receiver)
+        {
+            return new SoundCapture(null, 2, receiver);
+        }
+
+        /// <param name="channels">See <see cref="ChannelsOf"/></param>
+        public static SoundCapture Microphone(string id, int channels, Receiver receiver)
+        {
+            return new SoundCapture(id, channels, receiver);
+        }
+
+        /// <summary>Error of the sound interface: 0 = none. A microphone with an error is gone for good.</summary>
+        public int Failure { get { return failure; } }
+
+        /// <summary>Waits until the device runs. False if it does not.</summary>
+        public bool WaitUntilOpen(int milliseconds)
+        {
+            return opened.WaitOne(milliseconds) && failure == 0;
+        }
+
+        /// <summary>How long nothing has arrived (100 ns units).</summary>
+        public long Quiet { get { return RecordingClock.Now - Interlocked.Read(ref lastArrival); } }
+
+        /// <summary>The loudest sample since the last call, 0 ... 1.</summary>
+        public float TakePeak()
+        {
+            return Interlocked.Exchange(ref peak, 0);
+        }
+
+        /// <summary>The default microphone first, then by name. MTA threads.</summary>
+        public static List<CaptureDevice> Microphones()
+        {
+            List<CaptureDevice> result = new List<CaptureDevice>();
+            IMMDeviceEnumerator all = CoreAudio.Enumerator();
+            IMMDeviceCollection devices;
+            const uint active = 1;
+            string first = CoreAudio.DefaultId(all, CoreAudio.Capture);
+            if (all.EnumAudioEndpoints(CoreAudio.Capture, active, out devices) >= 0)
+            {
+                uint count;
+                devices.GetCount(out count);
+                for (uint i = 0; i < count; i++)
+                {
+                    IMMDevice device;
+                    string id;
+                    if (devices.Item(i, out device) < 0) continue;
+                    if (device.GetId(out id) >= 0) result.Add(new CaptureDevice { Id = id, Name = CoreAudio.NameOf(device) });
+                    MF.Free(device);
+                }
+                MF.Free(devices);
+            }
+            MF.Free(all);
+            result.Sort(delegate(CaptureDevice a, CaptureDevice b)
+            {
+                if ((a.Id == first) != (b.Id == first)) return a.Id == first ? -1 : 1;
+                return string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+            });
+            return result;
+        }
+
+        /// <summary>1 for microphones with one channel, 2 for all others. MTA threads.</summary>
+        public static int ChannelsOf(string id)
+        {
+            IMMDeviceEnumerator all = CoreAudio.Enumerator();
+            IMMDevice device = null;
+            object client = null;
+            try
+            {
+                if (all.GetDevice(id, out device) < 0) return 1;
+                if (device.Activate(typeof(IAudioClient).GUID, 23, IntPtr.Zero, out client) < 0) return 1;
+                return CoreAudio.Channels((IAudioClient)client) == 1 ? 1 : 2;
+            }
+            finally
+            {
+                MF.Free(client);
+                MF.Free(device);
+                MF.Free(all);
+            }
+        }
+
+        // ------------------------------------------------------------------ The thread
+
+        void Run()
+        {
+            CoreAudio.RaisePriority();
+            while (true)
+            {
+                int result;
+                try
+                {
+                    result = Listen();
+                }
+                catch (COMException e)
+                {
+                    result = e.ErrorCode;
+                }
+                if (stop.WaitOne(0)) return;
+                if (id != null)
+                {
+                    failure = result != 0 ? result : CoreAudio.DeviceInvalidated;
+                    opened.Set();
+                    return;
+                }
+                // Nothing to play on, or another output from now on.
+                opened.Set();
+                if (stop.WaitOne(result == 0 ? 0 : 500)) return;
+            }
+        }
+
+        /// <summary>Until it is stopped, the device disappears or another one takes its place.</summary>
+        int Listen()
+        {
+            IMMDeviceEnumerator all = CoreAudio.Enumerator();
+            IMMDevice device = null;
+            object client = null, capture = null;
+            try
+            {
+                int hr = id == null ? all.GetDefaultAudioEndpoint(CoreAudio.Render, 0, out device) : all.GetDevice(id, out device);
+                if (hr < 0) return hr;
+                string current;
+                device.GetId(out current);
+                hr = device.Activate(typeof(IAudioClient).GUID, 23, IntPtr.Zero, out client);
+                if (hr < 0) return hr;
+                IAudioClient c = (IAudioClient)client;
+                WaveFormat format = CoreAudio.Format(Channels);
+                uint flags = CoreAudio.EventCallback | CoreAudio.AutoConvert | CoreAudio.GoodQuality | (id == null ? CoreAudio.Loopback : 0);
+                hr = c.Initialize(0, flags, 2000000, 0, ref format, IntPtr.Zero);
+                if (hr < 0) return hr;
+                hr = c.SetEventHandle(filled.SafeWaitHandle.DangerousGetHandle());
+                if (hr >= 0) hr = c.GetService(typeof(IAudioCaptureClient).GUID, out capture);
+                if (hr >= 0) hr = c.Start();
+                if (hr < 0) return hr;
+                opened.Set();
+                try
+                {
+                    WaitHandle[] signals = { stop, filled };
+                    long lastCheck = RecordingClock.Now;
+                    while (WaitHandle.WaitAny(signals, 100) != 0)
+                    {
+                        hr = ReadAll((IAudioCaptureClient)capture);
+                        if (hr < 0) return hr;
+                        if (id != null || RecordingClock.Now - lastCheck < RecordingClock.Second) continue;
+                        lastCheck = RecordingClock.Now;
+                        if (CoreAudio.DefaultId(all, CoreAudio.Render) != current) return 0;
+                    }
+                }
+                finally
+                {
+                    c.Stop();
+                }
+                return 0;
+            }
+            finally
+            {
+                MF.Free(capture);
+                MF.Free(client);
+                MF.Free(device);
+                MF.Free(all);
+            }
+        }
+
+        int ReadAll(IAudioCaptureClient capture)
+        {
+            while (true)
+            {
+                IntPtr data;
+                uint frames, flags;
+                long position, time;
+                int hr = capture.GetBuffer(out data, out frames, out flags, out position, out time);
+                if (hr < 0) return hr;
+                if (hr == CoreAudio.BufferEmpty || frames == 0) return 0;
+                int count = (int)frames * Channels;
+                if (samples.Length < count) samples = new float[count];
+                float loudest = 0;
+                if ((flags & CoreAudio.FlagSilent) != 0) Array.Clear(samples, 0, count);
+                else
+                {
+                    Marshal.Copy(data, samples, 0, count);
+                    for (int i = 0; i < count; i++) loudest = Math.Max(loudest, Math.Abs(samples[i]));
+                }
+                capture.ReleaseBuffer(frames);
+                long now = RecordingClock.Now;
+                // Some drivers do not know the time.
+                if ((flags & CoreAudio.FlagTimestampError) != 0 || time <= 0 || Math.Abs(now - time) > 2 * RecordingClock.Second)
+                    time = now - (long)frames * RecordingClock.Second / 48000;
+                Interlocked.Exchange(ref lastArrival, now);
+                if (loudest > peak) peak = loudest;
+                receiver(samples, (int)frames, time, (flags & CoreAudio.FlagDiscontinuity) != 0);
+            }
+        }
+
+        public void Dispose()
+        {
+            stop.Set();
+            if (Thread.CurrentThread != thread) thread.Join(2000);
+        }
+    }
+}
