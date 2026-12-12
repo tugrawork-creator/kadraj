@@ -1,5 +1,9 @@
 /* kadraj.space, Turkish and English page */
 document.documentElement.classList.add('js'); // without this file nothing waits to be revealed
+/* The visitor's system decides which download comes first. On phones both are offered. */
+const os = /Windows NT/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) ? 'mac' : '';
+if (os) document.documentElement.dataset.os = os;
+
 addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -18,6 +22,28 @@ addEventListener('DOMContentLoaded', () => {
   if (reduce) { take.autoplay = false; take.pause(); }
   new IntersectionObserver(es => { if (!es.at(-1).isIntersecting) take.pause(); else if (!held) play(); }, { threshold: .1 }).observe(stage);
   sync();
+
+  /* ---- the button in the menu ---- */
+  const download = os && document.querySelector('.get.' + os);
+  if (download) { $('get').href = download.href; $('get').download = ''; }
+
+  /* ---- how to install: one system at a time ---- */
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  const choose = chosen => tabs.forEach(tab => {
+    tab.setAttribute('aria-selected', tab === chosen);
+    tab.tabIndex = tab === chosen ? 0 : -1;
+    $(tab.getAttribute('aria-controls')).hidden = tab !== chosen;
+  });
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => choose(tab));
+    tab.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const next = tabs[(i + 1) % tabs.length];
+      choose(next);
+      next.focus();
+    });
+  });
+  choose($('tab-' + os) || tabs[0]);
 
   /* ---- swatches on the backgrounds tile ---- */
   const mesh = (a, b, c, d, base) =>

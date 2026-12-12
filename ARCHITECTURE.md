@@ -1,10 +1,14 @@
 # Kadraj — architecture
 
-Kadraj is a free, native macOS (26+, Liquid Glass) screen recorder + editor:
+Kadraj is a free, native screen recorder + editor for macOS (26+, Liquid Glass) and Windows:
 record a display or window (+ system audio), webcam and microphone at the same time, then edit
-(cut, trim, speed, auto/manual zooms that follow the cursor, smoothed cursor, click ripples,
-backgrounds, padding, rounded corners, shadow, camera bubble, aspect ratios) and export MP4/GIF.
-UI languages: **English and Turkish**, following macOS (see "Languages"). Everything is original — no third-party branding or assets.
+(cut, trim, crop, speed, idle parts, masks, auto/manual zooms that follow the cursor, smoothed cursor, click ripples,
+pressed shortcuts, backgrounds, padding, rounded corners, shadow, camera bubble, aspect ratios) and export MP4/GIF.
+UI languages: **English and Turkish**, following the system (see "Languages"). Everything is original — no third-party branding or assets.
+
+The two apps share their project files, their rules and the English texts, but no code. This file describes the Mac app
+(`Sources/`) and what both have in common; [windows/ARCHITECTURE.md](windows/ARCHITECTURE.md) describes the Windows app.
+A feature belongs into both: whoever changes a rule or a constant here changes it there, too.
 
 ## Build environment
 - Xcode is not required. Command Line Tools are enough: `swift build` (Swift 6.3 toolchain, **Swift 5 language mode** via tools-version 5.10).
@@ -17,9 +21,17 @@ UI languages: **English and Turkish**, following macOS (see "Languages"). Everyt
 - Signing is ad-hoc unless `KADRAJ_SIGN_IDENTITY` names a Developer ID. Ad-hoc means every rebuild is a "new app" to
   macOS privacy (TCC): Screen Recording permission has to be granted again after each `build.sh`. Finish building
   before asking for the permission.
-- `scripts/release.sh <version>` builds, checks and zips a release into `dist/`. Without a Mac at hand, the GitHub
-  workflow "Release" runs it. Every release that GitHub calls the latest needs `Kadraj-macos-arm64.zip`: the website
-  links to that name, and the app tells its users about the version in that release's tag.
+- `scripts/release.sh <version>` builds, checks and zips a release into `dist/`.
+
+## GitHub workflows
+- **Build** (Mac) and **Windows** build the apps and let them test themselves: real recordings, the editor, the export,
+  the interface. Their artifacts hold the apps and pictures of every window.
+- **Compatibility** lets each app open what the other has made and compares the pictures.
+- **Release**, started by hand, makes the zips of both apps. Both have the same version (`Resources/Info.plist`,
+  `windows/src/App/AssemblyInfo.cs`). Tagging and publishing are done by hand.
+- Every release that GitHub calls the latest needs `Kadraj-macos-arm64.zip` and `Kadraj-windows-x64.zip`: the website
+  links to these names, and the apps tell their users about the version in that release's tag. A push to `main`
+  publishes the website, so the release comes first.
 
 ## Languages
 - The texts in the source code are Turkish, and they are the keys of `Resources/en.lproj/Localizable.strings` (plural
@@ -34,7 +46,8 @@ UI languages: **English and Turkish**, following macOS (see "Languages"). Everyt
 
 ## Shared models
 - `Models/Project.swift` — Project and all settings, `TimeMap` (output <-> source time).
-- `Models/RecordingEvents.swift` — cursor samples + clicks.
+- `Models/RecordingEvents.swift` — cursor samples, clicks, pressed shortcuts.
+- `Models/SavedStyle.swift` — saved looks: everything of a project that does not depend on the recording.
 - `Models/ProjectStore.swift` — library on disk (`~/Movies/Kadraj/<uuid>.kadraj/`).
 - Every other module (Recording, Rendering, Editor, Export, Library, App) depends on these; treat their
   public signatures as the contract between modules.
@@ -46,7 +59,10 @@ UI languages: **English and Turkish**, following macOS (see "Languages"). Everyt
   so file time 0 == source time 0. Stop uses one shared stop host time for `endSession(atSourceTime:)`.
 - **Output time**: time in the edited video (after cuts/speed). `TimeMap` converts. Zoom segments and events use SOURCE time.
   The timeline UI displays OUTPUT time.
-- Event/zoom positions: normalized to the captured area, origin **top-left**. Core Image is **bottom-left** — convert (y' = 1 - y).
+- **Pauses** are not in the files at all: `RecPauses` takes them out of every time before anything is written, so source
+  time runs on without them.
+- Event/zoom/mask positions: normalized to the captured area, origin **top-left**. Core Image is **bottom-left** — convert (y' = 1 - y).
+  They keep these places when the recording is cropped; only the renderer maps them (`RenderContext.shownArea`).
 - `ScreenCaptureGeometry.captureRect`: global CG points, top-left origin (same space as `CGEvent.location` / `CGDisplayBounds`).
 
 ## Files on disk per project
@@ -56,7 +72,9 @@ Only while recording: `recording.json` (`RecordingMarker`, locked by the app tha
 `.screen.mov` / `.camera.mov` (hard links, see `RecMediaWriter`).
 
 A project.json from an older or newer Kadraj always opens: missing or unknown values get their defaults
-(`Models/TolerantDecoding.swift`).
+(`Models/TolerantDecoding.swift`). So do those from Windows: a project folder can be copied from one to the other. New
+keys are added without raising `formatVersion` as long as an older version can do without them. Since 2.0: `crop`
+(fractions of the recording, missing = all of it), `masks`, `keyStyle`, and `keys` in events.json.
 
 ## Rendering pipeline
 `CompositionBuilder.build` -> AVMutableComposition (fixed track IDs: screen 1, camera 2, system audio 3, mic 4;
@@ -70,19 +88,33 @@ Colors: every frame is rendered in sRGB, and both the video composition and the 
 (BT.709 primaries and matrix, sRGB transfer function). The plain BT.709 label has another tone curve: players would
 show the picture washed out. `AVAssetExportSession` converts back to it, one more reason not to use it.
 
-Frame composition order: background (+ blur) -> screen shadow -> screen (aspect-fit in padded area, rounded corners)
--> cursor + click ripples (drawn in screen space) -> **zoom** (scale whole scene around focus, viewport clamped inside canvas)
--> camera bubble (not zoomed) . Static layers (background, shadow) are cached per RenderContext.
-Sizes in settings use "ref px" (pixels at canvas short side 1080) — multiply by `layout.unit`.
-Cursor drawn height = 22 pt * (screenRect.width / events.captureWidth) * cursorStyle.size.
+Frame composition order: background (+ blur) -> screen shadow -> screen (cropped, aspect-fit in padded area, rounded
+corners) with its masks -> cursor + click ripples (drawn in screen space) -> **zoom** (scale whole scene around focus,
+viewport clamped inside canvas) -> camera bubble -> pressed shortcut (both not zoomed). Static layers (background, shadow)
+are cached per RenderContext. Sizes in settings use "ref px" (pixels at canvas short side 1080) — multiply by `layout.unit`.
+Cursor drawn height = 22 pt * (screenRect.width / width of the shown part in points) * cursorStyle.size.
+
+Masks: the area is divided into cells of min(video width, height) × (0.012 + 0.033 × strength); each cell becomes the
+plain average of its pixels in linear light. *Pixelate* shows the cells, *blur* runs a cubic B-spline between them,
+*cover* is a single cell. Nothing finer than a cell is left, so nothing can be restored from the video. The cells come from
+a real pixel buffer: chained Core Image transforms would be merged and read the original pixels again.
+
+Shortcuts (`Rendering/KeyOverlay.swift`): shown for 1.4 s, faded in and out; one that follows directly takes the place of
+the one before without fading.
 
 ## Recording flow
 RecorderView (options) -> hides Kadraj's normal windows -> `RecordingCoordinator.start(options)`:
 prepare ScreenRecorder + CameraRecorder (streams start, nothing written) -> countdown overlay -> take host time T0
 -> `begin(at: T0)` on both + `InputTracker.begin(atHostSeconds:)` -> overlays (camera bubble, control pill) + menu bar
-status. Stop (pill, menu bar, or ⌥⌘R): shared stop time -> finish writers -> events -> `AutoZoom.generate` ->
+status. Pause and resume (pill, menu bar, or ⌥⌘P): one shared host time for both recorders and the tracker. Stop (pill,
+menu bar, or ⌥⌘R): shared stop time -> finish writers -> events -> `AutoZoom.generate` ->
 `Project(...)` -> thumbnail -> `ProjectStore.shared.save` -> `onProjectCreated` opens the editor window.
 Kadraj's own windows are excluded from the capture (SCContentFilter excludingApplications: self).
+
+Shortcuts are recorded only if the user switches it on (`ShortcutListener`, an event tap that can only listen; permission:
+Input Monitoring). It passes on combinations with ⌘ or ⌃, ⌥ with a key that types nothing, and function keys. Letters
+typed with or without ⌥ are never noted, nor anything while Kadraj is in front; when a window is recorded, only what is
+pressed in its app. Cursor and clicks need no permission.
 
 Nothing that was recorded may get lost:
 - The movies are written in fragments, so they can be played up to the last few seconds even if Kadraj crashes.
@@ -98,6 +130,17 @@ The camera preview of the "Yeni Kayıt" window runs only while that window can b
 ## Update check (App/UpdateChecker.swift)
 Once a day, the tag of the latest GitHub release is compared with the app's own version; nothing else is sent or
 downloaded. A newer version shows up in the menu bar menu, which opens https://kadraj.space.
+
+## Editing
+- **Idle parts** (`Editor/IdleParts.swift`): the mouse rests, nothing is clicked or pressed, nothing can be heard and the
+  picture stays as it is, for 2 s or longer. The level of "nothing can be heard" comes from the recording itself (its
+  quiet tenth + 12 dB). Pictures are compared every 0.5 s, small ones; a blinking caret does not count. The
+  search runs when the user opens the tab; the result can be sped up or cut in one undo step.
+- **Crop** (`cropFrame`, `applyCrop()` in `EditorViewModel`): a mode of the preview, in which the uncropped recording is
+  shown.
+- **Zooms** that were made automatically become manual ones as soon as they are changed, and survive "regenerate".
+- **Styles**: six are built in, the user's own are in `~/Library/Application Support/Kadraj/styles.json`. One of them can
+  be the look of new recordings.
 
 ## Design system (App/LiquidGlass.swift)
 - One rule for every window: *content* (video canvas, thumbnails) sits on a dark `AmbientBackdrop`
@@ -126,10 +169,11 @@ or while a sheet is open.
 `Kadraj --make-sample <dir>`, `--frame <dir> <t> <out.png>`, `--render <dir> <out.mp4>`,
 `--export <dir> <out> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]` (the app's real exporter),
 `--timeline <dir> [step]`, `--gradients <out.png> [grain]` (contact sheet of every preset),
-`--selftest-editor <copy of a library project>` (split / delete / speed / trim / zoom / undo / playback / save checks),
-`--snapshot-export <library project> <out.png>` — see App/DevTools.swift.
+`--selftest-editor <copy of a library project>` (split / delete / speed / trim / zoom / crop / masks / idle parts / styles /
+undo / playback / save checks), `--snapshot-export <library project> <out.png>` — see App/DevTools.swift and App/SelfTests.swift.
 `--selftest-recording <dir>` is the exception: it records the display and a window for real, moves the pointer, clicks,
 and checks the result, so it needs the Screen Recording (and, for the click, Accessibility) permission. The GitHub
 build runs it too.
 Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
-newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio>`, `--open-export`, `--demo-overlays`.
+newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|mask|crop>`, `--open-export`, `--demo-overlays`,
+`--demo-overlays=paused`.

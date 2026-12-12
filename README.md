@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="Kadraj icon"></p>
 <h1 align="center">Kadraj</h1>
-<p align="center">A free, native macOS screen recorder with a built-in editor.<br>
+<p align="center">A free, native screen recorder with a built-in editor, for macOS and Windows.<br>
 <a href="README.tr.md">Türkçe</a></p>
 
 <p align="center"><a href="https://kadraj.space/en"><img src="docs/demo.webp" width="1200" alt="A recording made and edited with Kadraj: a browser window on a gradient background, an automatic zoom on the search box, and the camera bubble in the corner"></a></p>
@@ -9,29 +9,51 @@ Kadraj records your screen, webcam and microphone at the same time, then lets yo
 recording in the same app: automatic zooms that follow the cursor, a smoothed cursor, click
 ripples, gradient backgrounds and a camera bubble. Export to MP4 or GIF.
 
-It is written in Swift with SwiftUI, ScreenCaptureKit and AVFoundation, has no third-party
-dependencies, and uses the macOS 26 Liquid Glass design language. The interface is in English and Turkish.
+There are two native apps with the same features and the same project files. The Mac app is written in Swift
+with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
+Windows app is written in C# on top of what Windows brings along: WPF, Direct3D 11 and Media Foundation.
+Neither has third-party dependencies. The interface is in English and Turkish.
 
 ## Features
 
-- **Record** a display or a single window, with system audio, webcam and microphone together
+**Recording**
+
+- A display or a single window, with system audio, webcam and microphone together
+- Pause and resume; the breaks are not in the video
+- One shortcut stops a recording from anywhere and starts the next one with the same settings:
+  ⌥⌘R, on Windows Ctrl+Alt+R
+- Nothing gets lost: a recording that was interrupted by a crash or a power cut can be recovered
+
+**Editing**
+
 - **Auto zoom** generated from your clicks, plus manual zoom segments on the timeline
+- **Idle parts** in which nothing moves and nobody speaks are found for you: speed them up or cut them all at once
+- **Masks** blur, pixelate or cover what nobody should see, for as long as you like
+- **Crop** the recording to the part that matters
+- **Keyboard shortcuts** you press can appear in the video as key caps. Only shortcuts, never what you type, and only
+  if you switch it on before recording
 - **Cursor** smoothing, resizing and click ripples
-- **Edit**: split, cut, trim, change speed, full undo/redo
-- **Frame**: 42 gradient backgrounds (mesh, pastel, dark, classic), film grain, padding,
-  rounded corners, shadow, several aspect ratios
-- **Camera bubble** that stays put while the screen zooms
-- **Export** H.264 / HEVC MP4 up to 4K at 30 or 60 fps, or GIF
-- Global shortcut ⌥⌘R stops a recording and starts the next one with the same settings; recordings
-  live in `~/Movies/Kadraj`
+- Split, cut, trim, change speed, full undo/redo
+
+**Looks**
+
+- 42 gradient backgrounds (mesh, pastel, dark, classic), film grain, padding, rounded corners, shadow, several
+  aspect ratios
+- A camera bubble that stays put while the screen zooms
+- **Styles** keep a complete look under a name and apply it to other recordings with one click; six are built in
+
+**Export**
+
+- H.264 / HEVC MP4 up to 4K at 30 or 60 fps, or GIF
 
 ![The built-in background presets](docs/backgrounds.png)
 
 ## Download
 
-Get `Kadraj-<version>-macos-arm64.zip` from the
-[latest release](https://github.com/tugrawork-creator/kadraj/releases/latest) (Apple Silicon,
-macOS 26+), unzip it and move `Kadraj.app` to Applications.
+### macOS
+
+Get [`Kadraj-macos-arm64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip)
+(Apple silicon, macOS 26 or later), unzip it and move `Kadraj.app` to Applications.
 
 The app is not notarized by Apple, so macOS blocks the first launch:
 
@@ -46,26 +68,50 @@ Or run
 xattr -dr com.apple.quarantine /Applications/Kadraj.app
 ```
 
+Before the first recording macOS asks for **Screen & System Audio Recording**, and for **Camera** and
+**Microphone** if you picked them. Showing keyboard shortcuts needs **Input Monitoring**. Grant them in
+System Settings › Privacy & Security, then restart Kadraj.
+
+### Windows
+
+Get [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip)
+(Windows 11, or Windows 10 version 2004 and later, 64-bit), open it and start `Kadraj.exe`.
+
+The app is not signed with a paid certificate, so Windows may say that it protected your PC: click
+**More info**, then **Run anyway**. If Smart App Control is switched on, Windows blocks every unsigned app and has no
+exception for a single one.
+
+Kadraj then offers to install itself. It needs no administrator: it copies itself to your own programs
+folder and adds itself to the Start menu. It also works without being installed.
+
 ### Updating
 
-Quit Kadraj (menu bar icon › **Quit Kadraj**), then move the new one over the old one; your
-recordings stay where they are. macOS blocks the first launch of every new version: repeat the two
-steps above. The app tells you when a new version is out. If screen recording is switched on but
-does not work, remove Kadraj from System Settings › Privacy & Security › Screen & System Audio
-Recording with the minus (−) button and add it again.
+The app tells you when a new version is out.
+
+- **macOS**: quit Kadraj (menu bar icon › **Quit Kadraj**), then move the new one over the old one. macOS blocks the
+  first launch of every new version: repeat the two steps above. If screen recording is switched on but does not work,
+  remove Kadraj from System Settings › Privacy & Security › Screen & System Audio Recording with the minus (−) button
+  and add it again.
+- **Windows**: open the new `Kadraj.exe`. It offers to replace the installed one.
+
+### Removing
+
+- **macOS**: move `Kadraj.app` to the Trash.
+- **Windows**: Settings › Apps › Installed apps › Kadraj › **Uninstall**.
+
+Your recordings stay on your computer either way.
 
 ### Privacy
 
-Recordings stay on your Mac, in `~/Movies/Kadraj`; Kadraj collects nothing. Its only network request
-asks GitHub, at most once a day, whether there is a new version. You can switch that off in the Kadraj
-menu (**Check for Updates Automatically**).
-
-## Requirements
-
-- macOS 26 or later
-- To build from source: Swift 6 toolchain — Xcode or just the Command Line Tools (`xcode-select --install`)
+Recordings stay on your computer, in `~/Movies/Kadraj` or `Videos\Kadraj`; Kadraj collects nothing. Its only network
+request asks GitHub, at most once a day, whether there is a new version. You can switch that off in the Kadraj menu
+(**Check for Updates Automatically**).
 
 ## Build from source
+
+### macOS
+
+You need macOS 26 and a Swift 6 toolchain: Xcode or just the Command Line Tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/tugrawork-creator/kadraj.git && cd kadraj
@@ -73,16 +119,9 @@ git clone https://github.com/tugrawork-creator/kadraj.git && cd kadraj
 open build/Kadraj.app
 ```
 
-`build.sh` compiles a release build and wraps it into `build/Kadraj.app`, signed ad-hoc.
-
-### Permissions
-
-Before the first recording macOS asks for **Screen & System Audio Recording**, and for **Camera** and
-**Microphone** if you picked them. Grant them in System Settings › Privacy & Security, then restart
-Kadraj.
-
-Because the app is signed ad-hoc, macOS treats every rebuild as a new app: the Screen Recording
-switch still looks on, but the permission no longer applies. After rebuilding, run
+`build.sh` compiles a release build and wraps it into `build/Kadraj.app`, signed ad-hoc. Because of that, macOS treats
+every rebuild as a new app: the Screen Recording switch still looks on, but the permission no longer applies. After
+rebuilding, run
 
 ```bash
 tccutil reset ScreenCapture app.kadraj.studio
@@ -94,10 +133,22 @@ and grant the permission again. Signing with your own stable certificate avoids 
 KADRAJ_SIGN_IDENTITY="name of your certificate" ./build.sh
 ```
 
+### Windows
+
+There is nothing to install. `build.cmd` uses the C# compiler that is part of Windows and takes a few seconds:
+
+```bat
+git clone https://github.com/tugrawork-creator/kadraj.git
+cd kadraj
+windows\build.cmd
+windows\build\Kadraj.exe
+```
+
 ## Development
 
-The code map, rendering pipeline and design-system rules are in [ARCHITECTURE.md](ARCHITECTURE.md).
-The binary also has headless dev commands that need no permissions, for example:
+The code map, rendering pipeline and design-system rules are in [ARCHITECTURE.md](ARCHITECTURE.md), those of the
+Windows app in [windows/ARCHITECTURE.md](windows/ARCHITECTURE.md). Both apps also have dev commands that need no
+window and no permission, for example:
 
 ```bash
 BIN=build/Kadraj.app/Contents/MacOS/Kadraj
@@ -106,10 +157,12 @@ $BIN --frame /tmp/sample 2 frame.png      # render one frame
 $BIN --export /tmp/sample out.mp4 mp4 1080 60
 ```
 
+Every push is built and tested on GitHub's machines. The apps record real windows, edit and export there, use their own
+interface, and open each other's projects to compare the pictures.
+
 ## Status
 
-A personal project, shared as is. There are no automated tests yet; issues and pull requests
-are welcome.
+A personal project, shared as is. Issues and pull requests are welcome.
 
 ## License
 
