@@ -45,6 +45,14 @@ struct InspectorView: View {
                 break
             }
         }
+        .task {
+            // Development aid: start in another tab (`--inspector=camera`), with something selected to show there.
+            guard let name = CommandLine.arguments.first(where: { $0.hasPrefix("--inspector=") })?.dropFirst(12),
+                  let wanted = InsTab(rawValue: String(name)) else { return }
+            tab = wanted
+            if wanted == .zoom, let zoom = viewModel.project.zooms.first { viewModel.selection = .zoom(zoom.id) }
+            if wanted == .clip, let clip = viewModel.project.clips.first { viewModel.selection = .clip(clip.id) }
+        }
     }
 
     @ViewBuilder
@@ -128,8 +136,7 @@ private struct InsTabButton: View {
                     .frame(height: 18)
                 Text(tab.title)
                     .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .fixedSize()        // a longer title takes its room from the other tabs
             }
             .padding(.horizontal, 3)
             .foregroundStyle(isSelected ? Color.accentColor : (isHovering ? Color.primary : Color.secondary))

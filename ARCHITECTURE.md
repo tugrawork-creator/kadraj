@@ -4,7 +4,7 @@ Kadraj is a free, native macOS (26+, Liquid Glass) screen recorder + editor:
 record a display or window (+ system audio), webcam and microphone at the same time, then edit
 (cut, trim, speed, auto/manual zooms that follow the cursor, smoothed cursor, click ripples,
 backgrounds, padding, rounded corners, shadow, camera bubble, aspect ratios) and export MP4/GIF.
-UI language: **Turkish**. Everything is original — no third-party branding or assets.
+UI languages: **English and Turkish**, following macOS (see "Languages"). Everything is original — no third-party branding or assets.
 
 ## Build environment
 - Xcode is not required. Command Line Tools are enough: `swift build` (Swift 6.3 toolchain, **Swift 5 language mode** via tools-version 5.10).
@@ -18,6 +18,17 @@ UI language: **Turkish**. Everything is original — no third-party branding or 
   macOS privacy (TCC): Screen Recording permission has to be granted again after each `build.sh`. Finish building
   before asking for the permission.
 - `scripts/release.sh <version>` builds, checks and zips a release into `dist/`.
+
+## Languages
+- The texts in the source code are Turkish, and they are the keys of `Resources/en.lproj/Localizable.strings` (plural
+  forms: `Localizable.stringsdict`). `build.sh` makes the Turkish table from those keys. Anyone whose macOS is in
+  another language gets English.
+- SwiftUI translates literals by itself (`Text("…")`, `Button("…")`). Wherever a plain `String` is built, write
+  `String(localized: "…")`. A literal in a ternary next to a `String` variable counts as a plain `String` too.
+- Numbers, dates and percentages go through `App/AppLanguage.swift`.
+- `scripts/check_translations.py` compares the table with the texts the compiler finds; the GitHub build runs it and
+  fails on a missing or unused translation. The output of the dev tools stays Turkish.
+- To try a language: `build/Kadraj.app/Contents/MacOS/Kadraj -AppleLanguages '(en)'`.
 
 ## Shared models
 - `Models/Project.swift` — Project and all settings, `TimeMap` (output <-> source time).
@@ -115,4 +126,5 @@ or while a sheet is open.
 `--timeline <dir> [step]`, `--gradients <out.png> [grain]` (contact sheet of every preset),
 `--selftest-editor <copy of a library project>` (split / delete / speed / trim / zoom / undo / playback / save checks),
 `--snapshot-export <library project> <out.png>` — see App/DevTools.swift.
-Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-export`, `--demo-overlays`.
+Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
+newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio>`, `--open-export`, `--demo-overlays`.

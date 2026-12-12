@@ -300,7 +300,7 @@ private struct RecUICountdownView: View {
     var body: some View {
         VStack(spacing: 10) {
             ZStack {
-                Text("\(model.value)")
+                Text(verbatim: "\(model.value)")
                     .font(.system(size: 132, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)

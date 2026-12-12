@@ -156,6 +156,8 @@ struct ExportSheet: View {
         let isGIF = settings.format == .gif
         let longSide = Exporter.outputLongSide(for: project)
         let cappedBySource = !isGIF && longSide + 0.5 < settings.quality.longSide
+        let cappedNote: LocalizedStringResource =
+            "Kayıt çözünürlüğü daha düşük olduğu için çıktı \(ExpFormat.integer(longSide)) px ile sınırlanır."
 
         return VStack(alignment: .leading, spacing: 16) {
             if case .cancelled = exporter.state {
@@ -172,8 +174,7 @@ struct ExportSheet: View {
             }
 
             ExpField("Kalite",
-                     note: isGIF ? "GIF en fazla 960px" :
-                        (cappedBySource ? "Kayıt çözünürlüğü daha düşük olduğu için çıktı \(ExpFormat.integer(longSide)) px ile sınırlanır." : nil)) {
+                     note: isGIF ? "GIF en fazla 960px" : (cappedBySource ? cappedNote : nil)) {
                 ExpSegmentedPicker("Kalite",
                                    selection: settingBinding(\.quality),
                                    options: ExportQuality.allCases.map { (value: $0, label: $0.title) })

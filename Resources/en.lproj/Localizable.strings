@@ -404,7 +404,6 @@
 "Kaynak" = "Source";
 "Kaynak türü" = "Source type";
 "Ekran bulunamadı." = "No display was found.";
-"%lld × %lld" = "%lld × %lld";
 "Kaydedilebilecek açık pencere bulunamadı." = "There is no open window to record.";
 "Pencereleri listelemek için ekran kaydı izni gerekli." = "Listing the windows needs the screen recording permission.";
 "Pencere seç" = "Choose a window";

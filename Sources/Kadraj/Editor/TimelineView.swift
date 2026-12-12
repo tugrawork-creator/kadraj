@@ -339,7 +339,7 @@ private struct TimelineTimeReadout: View {
         HStack(spacing: 3) {
             Text(EditorCoreTimeFormat.timecode(viewModel.currentTime))
                 .foregroundStyle(.primary)
-            Text("/")
+            Text(verbatim: "/")
                 .foregroundStyle(.tertiary)
             Text(EditorCoreTimeFormat.timecode(viewModel.outputDuration))
                 .foregroundStyle(.secondary)

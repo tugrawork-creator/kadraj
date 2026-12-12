@@ -10,7 +10,7 @@ recording in the same app: automatic zooms that follow the cursor, a smoothed cu
 ripples, gradient backgrounds and a camera bubble. Export to MP4 or GIF.
 
 It is written in Swift with SwiftUI, ScreenCaptureKit and AVFoundation, has no third-party
-dependencies, and uses the macOS 26 Liquid Glass design language. The interface is in Turkish.
+dependencies, and uses the macOS 26 Liquid Glass design language. The interface is in English and Turkish.
 
 ## Features
 

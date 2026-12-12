@@ -82,11 +82,21 @@ jobs:
             rm -rf "$RUNNER_TEMP/$ID.kadraj"
             cp -R "$PROJECT" "$RUNNER_TEMP/$ID.kadraj"
             "$BIN" --snapshot-export "$PROJECT" "check/export-$LANGUAGE.png" -AppleLanguages "($LANGUAGE)"
-            for WINDOW in library recorder editor; do
-              "$BIN" "--open-$WINDOW" -AppleLanguages "($LANGUAGE)" -ApplePersistenceIgnoreState YES &
-              sleep 8
-              screencapture -x "check/$WINDOW-$LANGUAGE.png" || true
-              kill %% && wait %% || true
+            # Opened like a user would, through LaunchServices: started directly, Kadraj shows no library window.
+            defaults write app.kadraj.studio AppleLanguages -array "$LANGUAGE"
+            defaults write app.kadraj.studio ApplePersistenceIgnoreState -bool YES
+            shoot() {
+              open -n build/Kadraj.app --args "${@:2}"
+              sleep 7
+              screencapture -x "check/$1-$LANGUAGE.png" || true
+              pkill -x Kadraj || true
+              sleep 1
+            }
+            shoot library --open-library
+            shoot recorder --open-recorder
+            shoot overlays --demo-overlays
+            for TAB in background camera cursor zoom clip audio; do
+              shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done
           done
 

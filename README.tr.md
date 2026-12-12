@@ -10,7 +10,7 @@ düzenlemeni sağlar: imleci takip eden otomatik zoom'lar, yumuşatılmış imle
 gradyan arka planlar ve kamera balonu. MP4 ya da GIF olarak dışa aktarır.
 
 Swift ile, SwiftUI, ScreenCaptureKit ve AVFoundation üzerine yazıldı; üçüncü taraf bağımlılığı
-yok ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Arayüz Türkçe.
+yok ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Arayüz Türkçe ve İngilizce.
 
 ## Özellikler
 

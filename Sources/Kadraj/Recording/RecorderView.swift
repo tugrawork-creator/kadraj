@@ -180,7 +180,7 @@ struct RecorderView: View {
                         Text(display.name)
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        Text("\(display.width) × \(display.height)")
+                        Text(verbatim: "\(display.width) × \(display.height)")
                             .font(.callout.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
