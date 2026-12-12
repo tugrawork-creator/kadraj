@@ -61,16 +61,17 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ A window that changes its size
 
-        /// <summary>When the pool of pictures gets the new size: after a while, with the first picture that tells it, or as soon as the window has it.</summary>
-        enum Renewal { Later, Picture, Window }
+        /// <summary>What the recorder wants from Windows, alone and all together.</summary>
+        [Flags]
+        enum Wish { None, NoCursor = 1, NoBorder = 2, HoldPicture = 4, All = 7 }
 
-        /// <summary>--capture-sizes</summary>
+        /// <summary>--capture-sizes: where Windows tells the new size of a window, and what the pictures look like then.</summary>
         public static int Resized()
         {
-            foreach (Renewal kind in Enum.GetValues(typeof(Renewal)))
+            foreach (Wish w in Enum.GetValues(typeof(Wish)))
             {
-                Renewal renewal = kind;
-                Thread thread = new Thread(delegate() { Sizes(renewal); });
+                Wish wish = w;
+                Thread thread = new Thread(delegate() { Sizes(wish); });
                 thread.SetApartmentState(ApartmentState.MTA);
                 thread.Start();
                 thread.Join();
@@ -78,19 +79,21 @@ namespace Kadraj.App
             return 0;
         }
 
-        static void Sizes(Renewal renewal)
+        static void Sizes(Wish wish)
         {
-            Console.WriteLine("Boyutu değişen pencere; görüntü havuzu " + (renewal == Renewal.Later ? "700 ms sonra yenileniyor" : renewal == Renewal.Picture ? "görüntüyle birlikte yenileniyor" : "pencereyle birlikte yenileniyor"));
+            Console.WriteLine("Boyutu değişen pencere: " + wish);
             TestWindow window = TestWindow.Open(0);
+            Direct3D11CaptureFrame held = null;
             try
             {
                 GraphicsCaptureItem item = GraphicsCapture.ForWindow(window.Window);
                 const DirectXPixelFormat format = DirectXPixelFormat.B8G8R8A8UIntNormalized;
-                Windows.Graphics.SizeInt32 size = item.Size;
                 using (Gpu gpu = new Gpu())
-                using (Direct3D11CaptureFramePool pool = Direct3D11CaptureFramePool.CreateFreeThreaded(GraphicsCapture.Wrap(gpu.Device), format, 3, size))
+                using (Direct3D11CaptureFramePool pool = Direct3D11CaptureFramePool.CreateFreeThreaded(GraphicsCapture.Wrap(gpu.Device), format, 3, new Windows.Graphics.SizeInt32 { Width = 800, Height = 600 }))
                 using (GraphicsCaptureSession session = pool.CreateCaptureSession(item))
                 {
+                    if ((wish & Wish.NoCursor) != 0) session.IsCursorCaptureEnabled = false;
+                    if ((wish & Wish.NoBorder) != 0) GraphicsCapture.HideBorder(session);
                     session.StartCapture();
                     foreach (Size wanted in new[] { new Size(640, 360), new Size(400, 360), new Size(700, 300) })
                     {
@@ -99,34 +102,26 @@ namespace Kadraj.App
                         string last = "";
                         int pictures = 0;
                         Stopwatch time = Stopwatch.StartNew();
-                        while (time.ElapsedMilliseconds < 1400)
+                        while (time.ElapsedMilliseconds < 800)
                         {
-                            Windows.Graphics.SizeInt32 now = size;
-                            if (renewal == Renewal.Later && time.ElapsedMilliseconds > 700) now = new Windows.Graphics.SizeInt32 { Width = wanted.Width, Height = wanted.Height };
-                            if (renewal == Renewal.Window) now = item.Size;
-                            Direct3D11CaptureFrame frame = null;
-                            if (Same(now, size))
+                            Direct3D11CaptureFrame frame = pool.TryGetNextFrame();
+                            if (frame == null)
                             {
-                                frame = pool.TryGetNextFrame();
-                                if (frame == null)
-                                {
-                                    Thread.Sleep(5);
-                                    continue;
-                                }
-                                pictures++;
-                                string what = Describe(gpu, frame) + ", pencere " + item.Size.Width + "x" + item.Size.Height;
-                                if (what != last) Console.WriteLine("    " + time.ElapsedMilliseconds + " ms, " + pictures + ". görüntü: " + what);
-                                last = what;
-                                if (renewal == Renewal.Picture) now = frame.ContentSize;
-                                frame.Dispose();
+                                Thread.Sleep(5);
+                                continue;
                             }
-                            if (Same(now, size)) continue;
-                            size = now;
-                            pool.Recreate(GraphicsCapture.Wrap(gpu.Device), format, 3, size);
-                            Console.WriteLine("    " + time.ElapsedMilliseconds + " ms, havuz " + size.Width + "x" + size.Height);
+                            pictures++;
+                            string what = Describe(gpu, frame) + ", pencere " + item.Size.Width + "x" + item.Size.Height;
+                            if (what != last) Console.WriteLine("    " + time.ElapsedMilliseconds + " ms, " + pictures + ". görüntü: " + what);
+                            last = what;
+                            if (held != null) held.Dispose();
+                            held = null;
+                            if ((wish & Wish.HoldPicture) != 0) held = frame;
+                            else frame.Dispose();
                         }
                         Console.WriteLine("    " + pictures + " görüntü");
                     }
+                    if (held != null) held.Dispose();
                 }
             }
             catch (Exception e)
@@ -137,11 +132,6 @@ namespace Kadraj.App
             {
                 window.End();
             }
-        }
-
-        static bool Same(Windows.Graphics.SizeInt32 a, Windows.Graphics.SizeInt32 b)
-        {
-            return a.Width == b.Width && a.Height == b.Height;
         }
 
         /// <summary>The size that the picture claims to have, and how far the two colours of the test window really reach.</summary>

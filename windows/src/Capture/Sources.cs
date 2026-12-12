@@ -36,6 +36,17 @@ namespace Kadraj.Capture
             }
         }
 
+        /// <summary>The whole display, also for a window on it.</summary>
+        public RectI Display
+        {
+            get
+            {
+                Desktop.MonitorInfo info = new Desktop.MonitorInfo();
+                info.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
+                return Desktop.GetMonitorInfo(Monitor, ref info) ? info.Bounds : new RectI();
+            }
+        }
+
         /// <summary>False once the window has been closed or the display unplugged.</summary>
         public bool Exists
         {

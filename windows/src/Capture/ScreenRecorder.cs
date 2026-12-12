@@ -50,10 +50,16 @@ namespace Kadraj.Capture
         readonly Surface latest;
         Surface raw;
         Direct3D11CaptureFrame pending;
+        SizeInt32 pendingSize;
         long pendingTime, last = -1, due;
-        int poolWidth, poolHeight;
-        /// <summary>How many pictures may still come in textures of the size that the source had before.</summary>
+        /// <summary>The textures that the pictures come in. They only grow.</summary>
+        SizeInt32 room;
+        /// <summary>How many pictures may still come in smaller ones.</summary>
         int late;
+        /// <summary>How large the source is, and what the pictures and the window said last about it.</summary>
+        SizeInt32 size, told, measured;
+        long toldAt, measuredAt;
+        bool isSilent;
         volatile bool closing;
         bool isGone;
         Area content = Area.Unit;
@@ -76,7 +82,7 @@ namespace Kadraj.Capture
             try
             {
                 item = source.IsWindow ? GraphicsCapture.ForWindow(source.Handle) : GraphicsCapture.ForMonitor(source.Handle);
-                SizeInt32 size = item.Size;
+                size = told = measured = item.Size;
                 if (size.Width < 2 || size.Height < 2) throw new InvalidOperationException("GraphicsCaptureItem " + size.Width + "x" + size.Height);
                 double k = Math.Min(1, LongestSide / (double)Math.Max(size.Width, size.Height));
                 Width = Math.Max(64, (int)Math.Round(size.Width * k) & ~1);
@@ -94,9 +100,8 @@ namespace Kadraj.Capture
                 file = new MovieFile(path, gpu, video, withSound ? 2 : 0, 192000);
 
                 device = GraphicsCapture.Wrap(gpu.Device);
-                poolWidth = size.Width;
-                poolHeight = size.Height;
-                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, Buffers, size);
+                room = size;
+                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, Buffers, room);
                 pool.FrameArrived += OnFrame;
                 session = pool.CreateCaptureSession(item);
                 session.IsCursorCaptureEnabled = false;
@@ -192,15 +197,15 @@ namespace Kadraj.Capture
             {
                 Direct3D11CaptureFrame next = pool.TryGetNextFrame();
                 if (next == null) return;
-                SizeInt32 size = next.ContentSize;
-                if ((size.Width != poolWidth || size.Height != poolHeight) && size.Width > 0 && size.Height > 0)
+                Measure(next);
+                if (size.Width > room.Width || size.Height > room.Height)
                 {
-                    // The window has another size now. Its next picture comes in a texture that fits.
+                    // New textures cost some pictures. With these, the window can become as large as its display.
                     next.Dispose();
-                    poolWidth = size.Width;
-                    poolHeight = size.Height;
-                    pool.Recreate(device, format, Buffers, size);
-                    late = Buffers;
+                    RectI display = source.Display;
+                    room = Larger(Larger(room, size), new SizeInt32 { Width = display.Width, Height = display.Height });
+                    pool.Recreate(device, format, Buffers, room);
+                    late = Buffers + 1;
                     continue;
                 }
                 if (late > 0)
@@ -215,8 +220,45 @@ namespace Kadraj.Capture
                 }
                 if (pending != null) pending.Dispose();
                 pending = next;
+                pendingSize = size;
                 pendingTime = next.SystemRelativeTime.Ticks;
             }
+        }
+
+        /// <summary>
+        /// How large the source is in this picture. Some versions of Windows 10 do not tell it with the pictures, if they
+        /// are to come without the pointer or the frame; then the window itself has to be asked.
+        /// </summary>
+        void Measure(Direct3D11CaptureFrame picture)
+        {
+            long now = RecordingClock.Now;
+            SizeInt32 s = picture.ContentSize;
+            if (IsNew(s, told))
+            {
+                size = told = s;
+                toldAt = now;
+                isSilent = false;
+            }
+            if (!source.IsWindow) return;
+            s = item.Size;
+            if (IsNew(s, measured))
+            {
+                measured = s;
+                measuredAt = now;
+            }
+            if (measuredAt <= toldAt || !IsNew(measured, size) || !isSilent && now - measuredAt < Second / 5) return;
+            isSilent = true;
+            size = measured;
+        }
+
+        static bool IsNew(SizeInt32 now, SizeInt32 before)
+        {
+            return now.Width > 0 && now.Height > 0 && (now.Width != before.Width || now.Height != before.Height);
+        }
+
+        static SizeInt32 Larger(SizeInt32 a, SizeInt32 b)
+        {
+            return new SizeInt32 { Width = Math.Max(a.Width, b.Width), Height = Math.Max(a.Height, b.Height) };
         }
 
         /// <summary>Writes what is due and gives the time until the next thing is (100 ns units).</summary>
@@ -294,7 +336,8 @@ namespace Kadraj.Capture
         /// <summary>Copies a captured picture into "latest".</summary>
         void Convert(Direct3D11CaptureFrame frame)
         {
-            int width = Math.Min(poolWidth, frame.ContentSize.Width), height = Math.Min(poolHeight, frame.ContentSize.Height);
+            TextureDesc whole = GraphicsCapture.Describe(frame.Surface);
+            int width = Math.Min((int)whole.Width, pendingSize.Width), height = Math.Min((int)whole.Height, pendingSize.Height);
             IntPtr texture = GraphicsCapture.TextureOf(frame.Surface);
             try
             {
@@ -325,7 +368,7 @@ namespace Kadraj.Capture
                         Constants c = new Constants();
                         c.SetCanvas(width, height);
                         c.Quad = new Float4(0, 0, width, height);
-                        c.A = new Float4(1.0 / poolWidth, 1.0 / poolHeight, 0, 0);
+                        c.A = new Float4(1.0 / whole.Width, 1.0 / whole.Height, 0, 0);
                         c.B = new Float4(1 / white, 0, 0, 0);
                         gpu.Begin(raw.Target, width, height);
                         gpu.Draw("Copy", ref c, false, view);

@@ -119,6 +119,7 @@ namespace Kadraj.App
                     Resize(window, new Size(400, 360), recorder, clock);
                     Resize(window, new Size(700, 300), recorder, clock);
                     Resize(window, new Size(640, 360), recorder, clock);
+                    Pull(window, recorder, clock);
                     // Stopped while it is paused.
                     PauseWhileStill(window, clock);
                     Thread.Sleep(400);
@@ -158,6 +159,24 @@ namespace Kadraj.App
                 "pencere " + size.Width + "x" + size.Height + " olunca yeri " + Print(content));
         }
 
+        long pullStart, pullEnd;
+
+        /// <summary>Somebody pulls at the edge of the window for a second.</summary>
+        void Pull(TestWindow window, ScreenRecorder recorder, RecordingClock clock)
+        {
+            pullStart = clock.Position(RecordingClock.Now);
+            for (int i = 1; i <= 60; i++)
+            {
+                int d = 4 * Math.Min(i, 60 - i);
+                window.Wanted = new Size(640 - d, 360 - d / 2);
+                Thread.Sleep(16);
+            }
+            pullEnd = clock.Position(RecordingClock.Now);
+            Wait(clock, pullEnd / 1e7 + 0.6);
+            phases.Add(new Phase { Start = pullEnd, Content = recorder.Content });
+            Check(Math.Abs(recorder.Content.Width - 1) < 0.02 && Math.Abs(recorder.Content.Height - 1) < 0.02, "kenarından çekildikten sonra yeri " + Print(recorder.Content));
+        }
+
         static void Wait(RecordingClock clock, double until)
         {
             while (clock.Position(RecordingClock.Now) < until * Second) Thread.Sleep(5);
@@ -189,17 +208,19 @@ namespace Kadraj.App
                 double last = -1;
                 int unreadable = 0;
                 string odd = "", paused = "", broken = "";
+                double still = 0;
                 for (double t = 0; t < length; t += 0.002)
                 {
                     VideoPicture picture = reader.At(t);
                     if (picture == null || picture.Time == last) continue;
                     if (last >= 0) steps.Add(picture.Time - last);
+                    if (picture.Time * 1e7 > pullStart && last * 1e7 < pullEnd) still = Math.Max(still, picture.Time - last);
                     last = picture.Time;
                     Phase phase = phases.FindLast(delegate(Phase x) { return x.Start <= last * 1e7 + Second / 4; });
                     renderer.Draw(scene, picture, null, t, canvas);
                     byte[] pixels = gpu.ReadPixels(canvas);
                     if (!HasColours(pixels, width, height)) broken += " " + last.ToString("0.000");
-                    if (phase.Start > 0 && last * 1e7 < phase.Start + Second / 4) continue;     // in between
+                    if (phase.Start > 0 && last * 1e7 < phase.Start + Second / 4 || last * 1e7 > pullStart && last * 1e7 < pullEnd + Second / 4) continue;     // in between
                     int ms = Read(pixels, width, height, phase.Content);
                     long drawn = origin + ms * 10000L;
                     bool running;
@@ -222,6 +243,7 @@ namespace Kadraj.App
                 Check(unreadable <= 1, unreadable + " kare yanlış zamanda" + odd);
                 Check(paused == "", "duraklatılmışken görünenler filmde yok" + paused);
                 Check(broken == "", "boyut değişirken de bozuk kare yok" + broken);
+                Check(still > 0 && still < 0.12, "kenarından çekilirken görüntü akıyor, en uzun duraklama " + Ms(still * 1e7) + " ms");
                 if (delays.Count < 10) return;
                 double median = delays[delays.Count / 2], low = delays[delays.Count / 50], high = delays[delays.Count - 1 - delays.Count / 50];
                 Check(high - low < (gpu.IsSoftware ? Second / 8 : Second / 25), "çizimden görüntüye " + Ms(low) + " / " + Ms(median) + " / " + Ms(high) + " ms (en az, orta, en çok)");

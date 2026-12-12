@@ -215,8 +215,9 @@ namespace Kadraj.App
         {
             box.IsDropDownOpen = true;
             Wait(400);
-            Popup popup = (Popup)box.Template.FindName("PART_Popup", box);
-            Shoot((FrameworkElement)popup.Child, name);
+            FrameworkElement list = (FrameworkElement)((Popup)box.Template.FindName("PART_Popup", box)).Child;
+            for (FrameworkElement e = list; e != null; e = VisualTreeHelper.GetParent(e) as FrameworkElement) list = e;
+            Shoot(list, name);
             box.IsDropDownOpen = false;
             Wait(200);
         }

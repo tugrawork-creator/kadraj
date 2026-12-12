@@ -128,5 +128,8 @@ of problems.
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
 exports, updates and removes it. It refuses to run anywhere but on GitHub's machines.
 
+The workflow "Windows" runs all of them twice: on Windows Server 2025, a relative of Windows 11, and on Windows
+Server 2022, the nearest relative of Windows 10 that GitHub has.
+
 Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_LIBRARY=<folder>`, `KADRAJ_SETTINGS=<file>`,
 `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering), `KADRAJ_SOFTWARE_ENCODER=1`.
