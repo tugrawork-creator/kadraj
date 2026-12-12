@@ -120,6 +120,21 @@ namespace Kadraj.App
             Wait(300);
             Check(m.Time == stopped, "kafa yerinde");
 
+            // A picture that was under way when it paused must not be shown any more: it would jump ahead and back again.
+            double ahead = 0;
+            Action<int, double> watch = delegate(int run, double time) { if (!m.IsPlaying) ahead = Math.Max(ahead, time - m.Time); };
+            w.Player.Shown += watch;
+            for (int i = 0; i < 12; i++)
+            {
+                m.Seek(0.2);
+                m.Play();
+                Wait(80 + 5 * i);
+                m.Pause();
+                Wait(50);
+            }
+            w.Player.Shown -= watch;
+            Check(ahead <= 0, "duraklatınca görüntü sıçramıyor" + (ahead > 0 ? ", " + (ahead * 1000).ToString("0") + " ms ileri gitti" : ""));
+
             m.Seek(whole - 0.5);
             Key(w, System.Windows.Input.Key.Space);
             Check(WaitFor(() => !m.IsPlaying, 3000) && Near(m.Time, whole, 0.02), "sonda durdu " + m.Time.ToString("0.000"));

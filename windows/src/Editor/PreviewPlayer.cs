@@ -403,6 +403,13 @@ namespace Kadraj.Editor
         void Take(Wish w, double at, bool isEnd, IntPtr data, int width, int height)
         {
             if (isClosed) return;
+            if (w.IsPlaying && !isPlaying)
+            {
+                // It was paused while this one was drawn. The playhead stays on the picture before it, so that one has to stay, too.
+                isTaken = true;
+                wake.Set();
+                return;
+            }
             bool isNew = Picture == null || Picture.PixelWidth != width || Picture.PixelHeight != height;
             if (isNew) Picture = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgr32, null);
             Picture.WritePixels(new Int32Rect(0, 0, width, height), data, width * 4 * height, width * 4);
