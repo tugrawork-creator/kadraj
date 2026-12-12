@@ -234,11 +234,22 @@ namespace Kadraj.Library
 
         public void Delete(Project p)
         {
-            int answer = Dialog.Ask(this, Text.Format("“%@” silinsin mi?", p.Name), Text.Get("Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin."),
-                new[] { Text.Get("Sil"), Text.Get("Vazgeç") }, 1, 0);
-            if (answer != 0) return;
-            bool isKept;
-            if (!Store.Delete(p, out isKept) && !isKept) Report(Text.Get("Kayıt Geri Dönüşüm Kutusu'na taşınamadı"), Text.Get("Dosyaları başka bir program kullanıyor olabilir."));
+            bool isForGood;
+            if (AskToDelete(Text.Format("“%@” silinsin mi?", p.Name), "", Store.FolderOf(p), out isForGood) && !Store.Delete(p, isForGood)) ReportKept(isForGood);
+        }
+
+        bool AskToDelete(string title, string described, string folder, out bool isForGood)
+        {
+            isForGood = !Interop.RecycleBin.Takes(folder);
+            return Dialog.Ask(this, title, described + (isForGood
+                ? Text.Get("Bu kayıt Geri Dönüşüm Kutusu'na gidemiyor: bulunduğu yerin kutusu yok ya da kayıt kutuya sığmıyor. Silersen geri alamazsın.")
+                : Text.Get("Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin.")),
+                new[] { isForGood ? Text.Get("Kalıcı Olarak Sil") : Text.Get("Sil"), Text.Get("Vazgeç") }, 1, 0) == 0;
+        }
+
+        void ReportKept(bool isForGood)
+        {
+            Report(isForGood ? Text.Get("Kayıt silinemedi") : Text.Get("Kayıt Geri Dönüşüm Kutusu'na taşınamadı"), Text.Get("Dosyaları başka bir program kullanıyor olabilir."));
         }
 
         void Report(string title, string detail)
@@ -349,11 +360,9 @@ namespace Kadraj.Library
 
         void Discard(UnfinishedRecording r, string described)
         {
-            int answer = Dialog.Ask(this, Text.Get("Yarım kalan kayıt silinsin mi?"), described + "\n\n" + Text.Get("Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin."),
-                new[] { Text.Get("Sil"), Text.Get("Vazgeç") }, 1, 0);
-            if (answer != 0) return;
-            bool isKept;
-            if (!Interop.Desktop.Recycle(r.Folder, out isKept) && !isKept) Report(Text.Get("Kayıt Geri Dönüşüm Kutusu'na taşınamadı"), Text.Get("Dosyaları başka bir program kullanıyor olabilir."));
+            bool isForGood;
+            if (!AskToDelete(Text.Get("Yarım kalan kayıt silinsin mi?"), described + "\n\n", r.Folder, out isForGood)) return;
+            if (!ProjectStore.Remove(r.Folder, isForGood)) ReportKept(isForGood);
             Scan();
         }
 

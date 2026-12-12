@@ -80,7 +80,7 @@ namespace Kadraj.App
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
   Kadraj --capture-sizes                                 boyutu değişen bir pencereden ne geldiğini yazar
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar
-  Kadraj --recycle-test <klasör>                         silinenlerin Geri Dönüşüm Kutusu'na gittiğini sınar
+  Kadraj --recycle-test <klasör>                         silinenlerin nereye gittiğini sınar
   Kadraj --ui-test <klasör> <video>                      pencerelerin düğmeleriyle baştan sona kayıtlar yapar
   Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker
   Kadraj --ui-editor <klasör>                            içindeki kütüphanenin ilk kaydını düzenleyicide açıp resmini çeker

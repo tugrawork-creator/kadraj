@@ -25,6 +25,9 @@
 "Dosya Gezgini'nde Göster" = "Show in File Explorer";
 "Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin." = "The recording's files move to the Recycle Bin, where you can get them back.";
 "Kayıt Geri Dönüşüm Kutusu'na taşınamadı" = "The recording could not be moved to the Recycle Bin";
+"Bu kayıt Geri Dönüşüm Kutusu'na gidemiyor: bulunduğu yerin kutusu yok ya da kayıt kutuya sığmıyor. Silersen geri alamazsın." = "This recording can't go to the Recycle Bin: either there is none where it is stored, or the recording is too large for it. If you delete it, you can't get it back.";
+"Kalıcı Olarak Sil" = "Delete Permanently";
+"Kayıt silinemedi" = "The recording could not be deleted";
 "Dosyaları başka bir program kullanıyor olabilir." = "Another program may be using its files.";
 "Kayıtların Klasörünü Aç" = "Open the Recordings Folder";
 "Kadraj Hakkında" = "About Kadraj";

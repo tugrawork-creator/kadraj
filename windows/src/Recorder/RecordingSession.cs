@@ -404,9 +404,8 @@ namespace Kadraj.Recorder
             CloseFiles(out a, out b);
             journal.Finish(events);
             Close(false);
-            // If it does not work it stays in the library, as an unfinished recording.
-            bool isKept;
-            Desktop.Recycle(Folder, out isKept);
+            // What the recycle bin cannot take stays in the library, as an unfinished recording.
+            RecycleBin.Move(Folder);
         }
 
         public void Dispose()

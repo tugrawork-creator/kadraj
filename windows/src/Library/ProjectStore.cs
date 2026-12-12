@@ -213,26 +213,27 @@ namespace Kadraj.Library
             return null;
         }
 
-        public bool Delete(Project p)
+        /// <summary>False if the recording is still there.</summary>
+        /// <param name="isForGood">Not into the recycle bin, see RecycleBin.Takes</param>
+        public bool Delete(Project p, bool isForGood = false)
         {
-            bool isKept;
-            return Delete(p, out isKept);
-        }
-
-        /// <summary>Moves the recording to the recycle bin. False if it is still there.</summary>
-        /// <param name="isKept">There is no recycle bin, and the user does not want to lose it for good.</param>
-        public bool Delete(Project p, out bool isKept)
-        {
-            isKept = false;
             string folder = FolderOf(p);
             // The open editor lets go of the files first.
             Action<Project> told = Deleted;
             if (told != null) told(p);
-            if (Directory.Exists(folder) && !Desktop.Recycle(folder, out isKept) && Directory.Exists(folder)) return false;
+            if (!Remove(folder, isForGood)) return false;
             Projects.RemoveAll(delegate(Project other) { return other.Id == p.Id; });
             folders.Remove(p.Id);
             Notify();
             return true;
+        }
+
+        /// <summary>The folder of a recording. False if it is still there.</summary>
+        public static bool Remove(string folder, bool isForGood)
+        {
+            if (isForGood) Recorder.RecordingFolder.RemoveFolder(folder);
+            else if (Directory.Exists(folder)) RecycleBin.Move(folder);
+            return !Directory.Exists(folder);
         }
 
         public static void Reveal(string path)

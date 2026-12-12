@@ -383,47 +383,11 @@ namespace Kadraj.Interop
             return GetDiskFreeSpaceEx(folder, out available, out total, out free) ? (long)Math.Min(available, long.MaxValue) : -1;
         }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct FileOperation
+        /// <summary>All bytes of a drive, used or not; -1 = unknown.</summary>
+        public static long DriveSize(string folder)
         {
-            public IntPtr Window;
-            public uint Function;
-            public string From, To;
-            public ushort Flags;
-            public bool Aborted;
-            public IntPtr Mappings;
-            public string Title;
-        }
-
-        [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", ExactSpelling = true, CharSet = CharSet.Unicode)]
-        static extern int SHFileOperation(ref FileOperation operation);
-
-        public static bool DeletesForGood;
-
-        /// <summary>
-        /// Moves a file or folder to the recycle bin without asking. Where there is none, as on a network drive, or where it
-        /// is too small, Windows asks whether it may delete for good. False if it is still there.
-        /// </summary>
-        /// <param name="isKept">The answer was no.</param>
-        public static bool Recycle(string path, out bool isKept)
-        {
-            isKept = false;
-            // Only tests, which use a library of their own: their leftovers do not belong in the user's recycle bin.
-            if (DeletesForGood)
-            {
-                System.IO.Directory.Delete(path, true);
-                return true;
-            }
-            const uint delete = 3;
-            const ushort silent = 4, noConfirmation = 0x10, allowUndo = 0x40, noErrors = 0x400, askBeforeLosing = 0x4000;
-            const int cancelled = 1223;
-            FileOperation o = new FileOperation();
-            o.Function = delete;
-            o.From = path + "\0";
-            o.Flags = silent | noConfirmation | allowUndo | noErrors | askBeforeLosing;
-            int result = SHFileOperation(ref o);
-            isKept = o.Aborted || result == cancelled;
-            return result == 0 && !o.Aborted;
+            ulong available, total, free;
+            return GetDiskFreeSpaceEx(folder, out available, out total, out free) ? (long)Math.Min(total, long.MaxValue) : -1;
         }
     }
 }

@@ -37,7 +37,7 @@ namespace Kadraj.App
             Default("KADRAJ_LIBRARY", "Kadraj");
             Default("KADRAJ_SETTINGS", "settings.json");
             KadrajWindow.IsTest = true;
-            Desktop.DeletesForGood = true;
+            RecycleBin.IsBypassed = true;
             KadrajApp.Create();
             HotKeys.IsAvailable = true;
             if (File.Exists(CrashLog.FileName)) File.Delete(CrashLog.FileName);
