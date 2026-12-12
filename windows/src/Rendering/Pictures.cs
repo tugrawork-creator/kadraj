@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Kadraj.Models;
 
 namespace Kadraj.Rendering
 {
@@ -97,8 +98,7 @@ namespace Kadraj.Rendering
             e.Frames.Add(BitmapFrame.Create(picture));
             string temporary = path + ".tmp";
             using (FileStream s = File.Create(temporary)) e.Save(s);
-            if (File.Exists(path)) File.Replace(temporary, path, null);
-            else File.Move(temporary, path);
+            Files.Move(temporary, path);
         }
     }
 }

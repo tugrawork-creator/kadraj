@@ -1,8 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Windows.Media.Imaging;
+using Kadraj.Export;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
@@ -23,12 +28,17 @@ namespace Kadraj.App
             {
                 switch (a[0])
                 {
+                    case "--frame": return DrawFrame(a[1], Number(a[2]), a[3]);
+                    case "--timeline": return PrintTimeline(a[1], a.Length > 2 ? Number(a[2]) : 0.1);
+                    case "--export": return Export(a);
+                    case "--compare": return Compare(a[1], a[2]);
+                    case "--json": return RewriteProject(a[1], a[2]);
                     case "--backgrounds": return ShowBackgrounds(a[1]);
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--media-info": return MediaTest.Inspect(a[1]);
                     default:
-                        Console.WriteLine("Bilinmeyen komut: " + a[0]);
-                        return 2;
+                        Console.WriteLine(Usage);
+                        return a[0] == "--help" ? 0 : 2;
                 }
             }
             catch (Exception e)
@@ -36,6 +46,149 @@ namespace Kadraj.App
                 Console.WriteLine(e);
                 return 1;
             }
+        }
+
+        const string Usage = @"Kadraj geliştirici araçları
+  Kadraj --frame <proje-klasörü> <saniye> <çıktı.png>    tek kare çizer (uzun kenar 1920 px, çıktı zamanı)
+  Kadraj --timeline <proje-klasörü> [adım-sn]            zoom / imleç zaman çizelgesini yazdırır
+  Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
+  Kadraj --compare <a.png> <b.png>                       iki görüntünün farkını ölçer
+  Kadraj --json <proje.json> <çıktı.json>                projeyi okuyup yeniden yazar
+  Kadraj --backgrounds <çıktı.png>                       tüm arka planları tek görselde çizer
+  Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
+  Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır";
+
+        static double Number(string s)
+        {
+            return double.Parse(s.Replace(',', '.'), CultureInfo.InvariantCulture);
+        }
+
+        static string Print(double v, int digits = 2)
+        {
+            return v.ToString("F" + digits, CultureInfo.InvariantCulture);
+        }
+
+        static Project Load(string folder, out RecordingEvents events)
+        {
+            Project p = Project.FromText(File.ReadAllText(Path.Combine(folder, Project.FileName)));
+            if (p == null) throw new InvalidDataException("project.json çözümlenemedi: " + folder);
+            events = RecordingEvents.Load(Path.Combine(folder, Project.EventsFileName));
+            return p;
+        }
+
+        static int DrawFrame(string folder, double seconds, string path)
+        {
+            RecordingEvents events;
+            Project p = Load(folder, out events);
+            int width, height;
+            Scene.CanvasSize(p, 1920, out width, out height);
+            using (Gpu gpu = new Gpu())
+            using (FrameRenderer renderer = new FrameRenderer(gpu))
+            using (Surface canvas = gpu.CreateCanvas(width, height))
+            using (VideoReader screen = new VideoReader(gpu, Path.Combine(folder, p.Screen.File)))
+            using (VideoReader camera = p.HasCameraVideo ? new VideoReader(gpu, Path.Combine(folder, p.Camera.File)) : null)
+            {
+                TimeMap map = p.TimeMap;
+                double t = Math.Min(Math.Max(seconds, 0), Math.Max(0, map.OutputDuration - 1.0 / 60)), source = map.SourceTime(t);
+                Scene scene = new Scene(p, events, width, height);
+                renderer.Draw(scene, screen.At(source), camera != null ? camera.At(source) : null, source, canvas);
+                Pictures.Save(Pictures.FromPixels(gpu.ReadPixels(canvas), width, height), path);
+                ZoomState zoom = scene.Zoom.StateAt(source);
+                CursorState cursor = scene.Cursor.StateAt(source);
+                Console.WriteLine("Kare kaydedildi: " + path + " (" + width + "x" + height + ")");
+                Console.WriteLine("  çıktı zamanı " + Print(t, 3) + " sn -> kaynak zamanı " + Print(source, 3) + " sn");
+                Console.WriteLine("  zoom x" + Print(zoom.Scale) + " merkez (" + Print(zoom.Center.X, 3) + ", " + Print(zoom.Center.Y, 3) + ")");
+                Console.WriteLine("  imleç (" + Print(cursor.Position.X, 3) + ", " + Print(cursor.Position.Y, 3) + ") opaklık " + Print(cursor.Opacity) + " basma " + Print(cursor.PressScale));
+            }
+            return 0;
+        }
+
+        /// <summary>The same lines as the Mac version prints.</summary>
+        static int PrintTimeline(string folder, double step)
+        {
+            RecordingEvents events;
+            Project p = Load(folder, out events);
+            int width, height;
+            Scene.CanvasSize(p, 1920, out width, out height);
+            Scene scene = new Scene(p, events, width, height);
+            TimeMap map = p.TimeMap;
+            Console.WriteLine("Çıktı " + width + "x" + height + ", süre " + Print(map.OutputDuration) + " sn, " + p.Zooms.Count + " zoom, " + events.Clicks.Count + " tıklama");
+            Console.WriteLine("çıktı-sn kaynak-sn  zoom  merkez(x,y)     imleç(x,y)      görünümde(x,y)");
+            for (double t = 0; t <= map.OutputDuration + 1e-9; t += step)
+            {
+                double source = map.SourceTime(t);
+                ZoomState zoom = scene.Zoom.StateAt(source);
+                CursorState cursor = scene.Cursor.StateAt(source);
+                Vec at = scene.TransformAt(source).Apply(scene.Screen.Point(cursor.Position));
+                double x = at.X / width * 2 - 1, y = at.Y / height * 2 - 1;
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,7:F2} {1,8:F2}  x{2:F2}  ({3:F3}, {4:F3})  ({5:F3}, {6:F3})  ({7:+0.00;-0.00;+0.00}, {8:+0.00;-0.00;+0.00}){9}",
+                    t, source, zoom.Scale, zoom.Center.X, zoom.Center.Y, cursor.Position.X, cursor.Position.Y, x, y, cursor.Ripples.Count == 0 ? "" : "  tıklama"));
+            }
+            return 0;
+        }
+
+        static int Export(string[] a)
+        {
+            RecordingEvents events;
+            Project p = Load(a[1], out events);
+            for (int i = 3; i < a.Length; i++)
+            {
+                switch (a[i])
+                {
+                    case "mp4": p.Export.Format = ExportFormat.Mp4H264; break;
+                    case "hevc": p.Export.Format = ExportFormat.Mp4HEVC; break;
+                    case "gif": p.Export.Format = ExportFormat.Gif; break;
+                    case "720": p.Export.Quality = ExportQuality.Hd720; break;
+                    case "1080": p.Export.Quality = ExportQuality.Fhd1080; break;
+                    case "1440": p.Export.Quality = ExportQuality.Qhd1440; break;
+                    case "2160": p.Export.Quality = ExportQuality.Uhd2160; break;
+                    case "30": p.Export.Fps = 30; break;
+                    case "60": p.Export.Fps = 60; break;
+                    default: Console.WriteLine(Usage); return 2;
+                }
+            }
+            Stopwatch clock = Stopwatch.StartNew();
+            string path = Path.GetFullPath(a[2]);
+            Exporter.Run(p, events, a[1], path, delegate { }, CancellationToken.None);
+            Console.WriteLine("Dışa aktarıldı: " + path + ", " + Print(p.OutputDuration) + " sn video, " + Print(clock.Elapsed.TotalSeconds) + " sn sürdü, "
+                + Print(new FileInfo(path).Length / 1e6) + " MB");
+            return 0;
+        }
+
+        /// <summary>How much two pictures differ: average, and the part of the pixels that differ visibly.</summary>
+        static int Compare(string first, string second)
+        {
+            BitmapSource a = Pictures.Open(first, int.MaxValue), b = Pictures.Open(second, int.MaxValue);
+            if (a == null || b == null) throw new FileNotFoundException(a == null ? first : second);
+            if (a.PixelWidth != b.PixelWidth || a.PixelHeight != b.PixelHeight)
+            {
+                Console.WriteLine("Boyutlar farklı: " + a.PixelWidth + "x" + a.PixelHeight + " / " + b.PixelWidth + "x" + b.PixelHeight);
+                return 1;
+            }
+            int stride = a.PixelWidth * 4;
+            byte[] p = new byte[stride * a.PixelHeight], q = new byte[p.Length];
+            new FormatConvertedBitmap(a, System.Windows.Media.PixelFormats.Bgr32, null, 0).CopyPixels(p, stride, 0);
+            new FormatConvertedBitmap(b, System.Windows.Media.PixelFormats.Bgr32, null, 0).CopyPixels(q, stride, 0);
+            double sum = 0;
+            int visible = 0, worst = 0;
+            for (int i = 0; i < p.Length; i += 4)
+            {
+                int d = Math.Max(Math.Abs(p[i] - q[i]), Math.Max(Math.Abs(p[i + 1] - q[i + 1]), Math.Abs(p[i + 2] - q[i + 2])));
+                sum += d;
+                if (d > 24) visible++;
+                worst = Math.Max(worst, d);
+            }
+            double share = 100.0 * visible / (p.Length / 4), average = sum / (p.Length / 4);
+            Console.WriteLine("ortalama fark " + Print(average) + ", belirgin farklı piksel %" + Print(share, 3) + ", en çok " + worst);
+            return average < 2 && share < 1.5 ? 0 : 1;
+        }
+
+        static int RewriteProject(string from, string to)
+        {
+            Project p = Project.FromText(File.ReadAllText(from));
+            if (p == null) throw new InvalidDataException("project.json çözümlenemedi");
+            File.WriteAllText(to, p.ToText());
+            return 0;
         }
 
         /// <summary>All backgrounds in one picture.</summary>
