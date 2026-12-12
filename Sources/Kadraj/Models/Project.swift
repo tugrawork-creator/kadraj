@@ -102,6 +102,72 @@ extension ZoomSegment {
     }
 }
 
+// MARK: - Crop and masks
+
+/// The part of the recording that is shown, in fractions of it (origin TOP-LEFT). Cursor, clicks, zoom centers and
+/// masks keep their places in the WHOLE recording: only the renderer moves them, so a crop can be changed or
+/// removed at any time.
+struct CropArea: Codable, Hashable {
+    var x: Double = 0
+    var y: Double = 0
+    var width: Double = 1
+    var height: Double = 1
+
+    static let everything = CGRect(x: 0, y: 0, width: 1, height: 1)
+}
+
+extension CropArea {
+    init(_ rect: CGRect) {
+        self.init(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+    }
+}
+
+enum MaskKind: String, Codable, CaseIterable, Identifiable {
+    case blur, pixelate
+    /// One plain color: nothing at all is left of what is below.
+    case cover
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .blur: return String(localized: "Bulanık")
+        case .pixelate: return String(localized: "Mozaik")
+        case .cover: return String(localized: "Düz")
+        }
+    }
+}
+
+/// Makes an area of the recording unreadable for some time. Place in fractions of the whole recording (origin
+/// TOP-LEFT), times are SOURCE seconds.
+struct MaskSegment: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var x: Double
+    var y: Double
+    var width: Double
+    var height: Double
+    var kind: MaskKind = .blur
+    /// 0 ... 1
+    var strength: Double = 0.5
+
+    var rect: CGRect {
+        get { CGRect(x: x, y: y, width: width, height: height) }
+        set { x = newValue.minX; y = newValue.minY; width = newValue.width; height = newValue.height }
+    }
+}
+
+extension MaskSegment {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: c.value(.id, or: UUID()),
+                  start: try c.decode(Double.self, forKey: .start), end: try c.decode(Double.self, forKey: .end),
+                  x: try c.decode(Double.self, forKey: .x), y: try c.decode(Double.self, forKey: .y),
+                  width: try c.decode(Double.self, forKey: .width), height: try c.decode(Double.self, forKey: .height))
+        kind = c.value(.kind, or: kind)
+        strength = c.value(.strength, or: strength)
+    }
+}
+
 // MARK: - Style settings
 
 enum AspectRatio: String, Codable, CaseIterable, Identifiable {
@@ -283,6 +349,22 @@ extension CursorStyle {
     }
 }
 
+/// Pressed keyboard shortcuts, shown over the video.
+struct KeyStyle: Codable, Hashable {
+    var visible: Bool = true
+    /// 0.5 ... 2
+    var size: Double = 1
+}
+
+extension KeyStyle {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        visible = c.value(.visible, or: visible)
+        size = c.value(.size, or: size)
+    }
+}
+
 struct ZoomSettings: Codable, Hashable {
     /// Duration of zoom-in / zoom-out animation, seconds (0.2 ... 2)
     var transitionDuration: Double = 0.8
@@ -429,9 +511,13 @@ struct Project: Codable, Identifiable, Hashable {
     var camera: CameraSource?
     var clips: [ClipSegment]
     var zooms: [ZoomSegment]
+    var masks: [MaskSegment] = []
+    /// nil = the whole recording
+    var crop: CropArea?
     var style = StyleSettings()
     var cameraStyle = CameraStyle()
     var cursorStyle = CursorStyle()
+    var keyStyle = KeyStyle()
     var zoomSettings = ZoomSettings()
     var audio = AudioSettings()
     var export = ExportSettings()
@@ -458,6 +544,30 @@ struct Project: Codable, Identifiable, Hashable {
     var hasMicAudio: Bool { camera?.hasAudio == true }
     var outputDuration: Double { clips.reduce(0) { $0 + $1.outputDuration } }
     var timeMap: TimeMap { TimeMap(clips: clips) }
+
+    /// The shown part of the recording in fractions of it; all of it when the crop is missing, damaged or tiny.
+    var shownArea: CGRect {
+        guard let crop, (crop.x + crop.y + crop.width + crop.height).isFinite, crop.width > 0, crop.height > 0 else {
+            return CropArea.everything
+        }
+        let area = CGRect(x: crop.x, y: crop.y, width: crop.width, height: crop.height)
+            .intersection(CropArea.everything)
+        return area.width < 0.01 || area.height < 0.01 ? CropArea.everything : area
+    }
+
+    /// Size of the shown part in pixels of the recording; zero when the size of the recording is not known.
+    var shownPixelSize: CGSize {
+        let area = shownArea
+        return CGSize(width: CGFloat(max(screen.pixelWidth, 0)) * area.width,
+                      height: CGFloat(max(screen.pixelHeight, 0)) * area.height)
+    }
+
+    /// Width / height of the shown part; nil when the size of the recording is not known.
+    var shownAspect: Double? {
+        let size = shownPixelSize
+        guard size.width > 0, size.height > 0 else { return nil }
+        return Double(size.width / size.height)
+    }
 }
 
 extension Project {
@@ -474,9 +584,12 @@ extension Project {
         let saved = try c.decodeIfPresent([ClipSegment].self, forKey: .clips) ?? []
         if saved.contains(where: { $0.sourceDuration > 0 }) { clips = saved }
         zooms = c.elements(.zooms)
+        masks = c.elements(.masks)
+        crop = try? c.decodeIfPresent(CropArea.self, forKey: .crop)
         style = c.value(.style, or: style)
         cameraStyle = c.value(.cameraStyle, or: cameraStyle)
         cursorStyle = c.value(.cursorStyle, or: cursorStyle)
+        keyStyle = c.value(.keyStyle, or: keyStyle)
         zoomSettings = c.value(.zoomSettings, or: zoomSettings)
         audio = c.value(.audio, or: audio)
         export = c.value(.export, or: export)

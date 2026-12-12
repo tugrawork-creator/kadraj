@@ -8,7 +8,10 @@ import Metal
 /// OWNER: rendering agent.
 final class RenderContext {
     let project: Project
+    /// As recorded: places are fractions of the WHOLE recording. `cursor` and `zoom` go by its shown part.
     let events: RecordingEvents
+    /// The shown part of the recording (see `Project.shownArea`).
+    let shownArea: CGRect
     let renderSize: CGSize
     let timeMap: TimeMap
     let cursor: CursorTimeline
@@ -23,7 +26,10 @@ final class RenderContext {
         self.events = events
         self.renderSize = renderSize
         self.timeMap = project.timeMap
-        self.cursor = CursorTimeline(events: events, style: project.cursorStyle, duration: project.duration)
+        let area = project.shownArea
+        self.shownArea = area
+        self.cursor = CursorTimeline(events: events.seen(in: area), style: project.cursorStyle,
+                                     duration: project.duration)
         // Size of the visible (unzoomed) viewport in screen units, so the zoom dead zone matches what is on screen.
         let layout = FrameRenderer.layout(project: project, renderSize: renderSize)
         var extent = CGSize(width: 1, height: 1)
@@ -31,8 +37,8 @@ final class RenderContext {
             extent = CGSize(width: layout.canvas.width / layout.screenRect.width,
                             height: layout.canvas.height / layout.screenRect.height)
         }
-        self.zoom = ZoomTimeline(zooms: project.zooms, settings: project.zoomSettings, cursor: cursor,
-                                 duration: project.duration, viewportExtent: extent)
+        self.zoom = ZoomTimeline(zooms: project.zooms.map { $0.seen(in: area) }, settings: project.zoomSettings,
+                                 cursor: cursor, duration: project.duration, viewportExtent: extent)
     }
 
     /// One Metal-backed CIContext for the whole app.
@@ -50,8 +56,14 @@ final class RenderContext {
     /// pixels (positioned at `rect`). Used for static layers so that blurs / generators are evaluated only once
     /// instead of every frame. Falls back to the (lazy) input image if the buffer cannot be created.
     static func rasterize(_ image: CIImage, in rect: CGRect) -> CIImage {
+        pixels(of: image, in: rect) ?? image
+    }
+
+    /// The same without a way out: nil if the buffer cannot be created. What it returns holds nothing but these
+    /// pixels, while a lazy image still leads to everything it was made from.
+    static func pixels(of image: CIImage, in rect: CGRect) -> CIImage? {
         let r = rect.integral
-        guard r.width >= 1, r.height >= 1, r.width < 16_384, r.height < 16_384 else { return image }
+        guard r.width >= 1, r.height >= 1, r.width < 16_384, r.height < 16_384 else { return nil }
         let width = Int(r.width), height = Int(r.height)
         let attrs: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -64,11 +76,43 @@ final class RenderContext {
         var buffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
                                          attrs as CFDictionary, &buffer)
-        guard status == kCVReturnSuccess, let pb = buffer else { return image }
+        guard status == kCVReturnSuccess, let pb = buffer else { return nil }
         let shifted = image.transformed(by: CGAffineTransform(translationX: -r.minX, y: -r.minY))
         ciContext.render(shifted, to: pb, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: sRGB)
         return CIImage(cvPixelBuffer: pb, options: [.colorSpace: sRGB])
             .transformed(by: CGAffineTransform(translationX: r.minX, y: r.minY))
+    }
+}
+
+// MARK: - From the whole recording to its shown part
+
+extension RecordingEvents {
+    /// The same events with places and size relative to `area` (fractions of the recording).
+    func seen(in area: CGRect) -> RecordingEvents {
+        guard area != CropArea.everything else { return self }
+        var events = self
+        events.captureWidth *= area.width
+        events.captureHeight *= area.height
+        for i in events.cursor.indices {
+            events.cursor[i].x = (events.cursor[i].x - area.minX) / area.width
+            events.cursor[i].y = (events.cursor[i].y - area.minY) / area.height
+        }
+        for i in events.clicks.indices {
+            events.clicks[i].x = (events.clicks[i].x - area.minX) / area.width
+            events.clicks[i].y = (events.clicks[i].y - area.minY) / area.height
+        }
+        return events
+    }
+}
+
+extension ZoomSegment {
+    /// The same zoom with a fixed center relative to `area` (fractions of the recording).
+    func seen(in area: CGRect) -> ZoomSegment {
+        guard area != CropArea.everything, case let .manual(x, y) = focus else { return self }
+        var zoom = self
+        zoom.focus = .manual(x: min(max((x - area.minX) / area.width, 0), 1),
+                             y: min(max((y - area.minY) / area.height, 0), 1))
+        return zoom
     }
 }
 

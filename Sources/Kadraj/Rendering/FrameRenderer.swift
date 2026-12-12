@@ -13,7 +13,8 @@ struct CanvasLayout {
     var unit: CGFloat
 }
 
-/// Composes one output frame: background, shadow, rounded screen, zoom, cursor, clicks, camera bubble.
+/// Composes one output frame: background, shadow, rounded screen, masks, zoom, cursor, clicks, camera bubble,
+/// pressed shortcuts.
 /// OWNER: rendering agent.
 final class FrameRenderer {
     let context: RenderContext
@@ -22,6 +23,7 @@ final class FrameRenderer {
     private let style: StyleSettings
     private let cameraStyle: CameraStyle
     private let cursorStyle: CursorStyle
+    private let keys: KeyOverlay?
     /// Cursor height in canvas pixels at zoom 1 (before press animation).
     private let cursorBaseHeight: CGFloat
     /// Screen corner radius in canvas pixels at zoom 1.
@@ -48,12 +50,15 @@ final class FrameRenderer {
         }
         if !(captureWidth.isFinite && captureWidth > 0) { captureWidth = Double(max(layout.screenRect.width, 1)) }
         let size = project.cursorStyle.size.isFinite ? min(max(project.cursorStyle.size, 0.25), 8) : 1.6
-        self.cursorBaseHeight = 22 * layout.screenRect.width / CGFloat(captureWidth) * CGFloat(size)
+        self.cursorBaseHeight = 22 * layout.screenRect.width / (CGFloat(captureWidth) * context.shownArea.width)
+            * CGFloat(size)
 
         let radius = project.style.cornerRadius.isFinite ? max(0, project.style.cornerRadius) : 0
         self.cornerRadius = min(CGFloat(radius) * layout.unit,
                                 min(layout.screenRect.width, layout.screenRect.height) / 2)
         self.hasCursorData = !context.events.cursor.isEmpty
+        self.keys = KeyOverlay(events: context.events.keys, style: project.keyStyle, canvas: layout.canvas,
+                               unit: layout.unit, cache: context.layerCache)
     }
 
     // MARK: - Layout
@@ -71,8 +76,7 @@ final class FrameRenderer {
         let available = CGRect(x: padding, y: padding,
                                width: max(0, width - padding * 2), height: max(0, height - padding * 2))
 
-        var aspect = Double(project.screen.pixelWidth) / Double(max(project.screen.pixelHeight, 1))
-        if !(aspect.isFinite && aspect > 0) || project.screen.pixelWidth <= 0 { aspect = 16.0 / 10.0 }
+        let aspect = project.shownAspect ?? 16.0 / 10.0
         var screenW = available.width
         var screenH = screenW / CGFloat(aspect)
         if screenH > available.height {
@@ -128,14 +132,18 @@ final class FrameRenderer {
         // 2) Screen recording with rounded corners.
         let screenDest = layout.screenRect.applying(zoom)
         if let frame = frames.screen, Self.isUsable(frame.extent) {
-            let ext = frame.extent
+            let ext = Self.part(context.shownArea, of: frame.extent)
             let fit = Self.aspectFit(ext.size, in: screenDest)
             let transform = CGAffineTransform(translationX: -ext.minX, y: -ext.minY)
                 .concatenating(CGAffineTransform(scaleX: fit.width / ext.width, y: fit.height / ext.height))
                 .concatenating(CGAffineTransform(translationX: fit.minX, y: fit.minY))
-            let placed = frame.clampedToExtent()
+            let shown = ext == frame.extent ? frame : frame.cropped(to: ext.integral.intersection(frame.extent))
+            var placed = shown.clampedToExtent()
                 .transformed(by: transform, highQualityDownsample: true)
                 .cropped(to: fit)
+            for mask in context.project.masks where t >= mask.start && t < mask.end {
+                placed = hide(mask, of: frame, screen: fit, in: placed)
+            }
             let radius = min(cornerRadius * s, min(fit.width, fit.height) / 2)
             if radius > 0.5 {
                 let mask = Self.roundedRect(fit, radius: radius, color: CIColor(red: 1, green: 1, blue: 1))
@@ -167,6 +175,9 @@ final class FrameRenderer {
             out = drawCamera(cam, in: rect, over: out)
         }
 
+        // 5) The pressed shortcut (never zoomed, above everything).
+        if let shortcut = keys?.image(at: t) { out = shortcut.composited(over: out) }
+
         return out.cropped(to: canvas)
     }
 
@@ -194,6 +205,13 @@ final class FrameRenderer {
         return CGPoint(x: r.minX + p.x * r.width, y: r.maxY - p.y * r.height)
     }
 
+    /// `area` in fractions (TOP-LEFT origin) -> the same part of `rect` (CI, BOTTOM-LEFT origin).
+    private static func part(_ area: CGRect, of rect: CGRect) -> CGRect {
+        guard area != CropArea.everything else { return rect }
+        return CGRect(x: rect.minX + area.minX * rect.width, y: rect.maxY - area.maxY * rect.height,
+                      width: area.width * rect.width, height: area.height * rect.height)
+    }
+
     /// Viewport = canvas / scale centered on the focus point, clamped inside the canvas;
     /// returns the transform mapping that viewport onto the full canvas.
     private func zoomTransform(_ state: ZoomState, layout: CanvasLayout) -> (CGAffineTransform, CGFloat) {
@@ -215,6 +233,55 @@ final class FrameRenderer {
         // Nearly identical aspect (recorders round sizes): fill the rect exactly.
         if abs(w - rect.width) < 1.5 && abs(h - rect.height) < 1.5 { return rect }
         return CGRect(x: rect.midX - w / 2, y: rect.midY - h / 2, width: w, height: h)
+    }
+
+    // MARK: - Masks
+
+    /// Covers the masked area of `picture`, the recording as it lies at `screen` on the canvas. The area is first
+    /// reduced to a few cells, each the average of what it covers, in memory of their own: whatever is drawn from
+    /// them, the original cannot be read.
+    private func hide(_ mask: MaskSegment, of frame: CIImage, screen: CGRect, in picture: CIImage) -> CIImage {
+        guard (mask.x + mask.y + mask.width + mask.height).isFinite, mask.width > 0, mask.height > 0 else { return picture }
+        let shown = context.shownArea
+        let area = mask.rect.intersection(shown)
+        guard area.width > 0, area.height > 0 else { return picture }
+        let place = Self.part(CGRect(x: (area.minX - shown.minX) / shown.width, y: (area.minY - shown.minY) / shown.height,
+                                     width: area.width / shown.width, height: area.height / shown.height), of: screen)
+        guard place.width > 0, place.height > 0, place.intersects(layoutInfo.canvas) else { return picture }
+
+        let extent = frame.extent
+        let source = Self.part(area, of: extent)
+        let strength = mask.strength.isFinite ? min(max(mask.strength, 0), 1) : 0.5
+        let cell = min(extent.width, extent.height) * CGFloat(0.012 + 0.033 * strength)
+        // One cell is the average of everything: a plain color that fits the surroundings.
+        let most: CGFloat = mask.kind == .cover ? 1 : 200
+        let columns = min(max((source.width / cell).rounded(), 1), most)
+        let rows = min(max((source.height / cell).rounded(), 1), most)
+        let reduced = frame.cropped(to: source.integral.intersection(extent)).clampedToExtent()
+            .transformed(by: CGAffineTransform(translationX: -source.minX, y: -source.minY)
+                .concatenating(CGAffineTransform(scaleX: columns / source.width, y: rows / source.height)),
+                         highQualityDownsample: true)
+        let cover: CIImage
+        if let cells = RenderContext.pixels(of: reduced, in: CGRect(x: 0, y: 0, width: columns, height: rows)) {
+            let scaleX = place.width / columns, scaleY = place.height / rows
+            let enlarged: CIImage
+            if mask.kind == .blur {
+                // B = 1, C = 0: the cubic B-spline, soft and without a grid.
+                enlarged = cells.clampedToExtent().applyingFilter("CIBicubicScaleTransform", parameters: [
+                    kCIInputScaleKey: scaleY, kCIInputAspectRatioKey: scaleX / scaleY, "inputB": 1, "inputC": 0,
+                ])
+            } else {
+                enlarged = cells.clampedToExtent().samplingNearest()
+                    .transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+            }
+            cover = enlarged.transformed(by: CGAffineTransform(translationX: place.minX, y: place.minY))
+        } else {
+            cover = CIImage(color: CIColor(red: 0, green: 0, blue: 0))   // no memory: better black than readable
+        }
+        return cover.cropped(to: place.insetBy(dx: -1, dy: -1).integral).applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: picture,
+            kCIInputMaskImageKey: Self.roundedRect(place, radius: 0, color: CIColor(red: 1, green: 1, blue: 1)),
+        ]).cropped(to: picture.extent)
     }
 
     // MARK: - Static layers

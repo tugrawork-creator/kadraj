@@ -26,6 +26,13 @@ extension ClickEvent {
     }
 }
 
+/// A pressed keyboard shortcut, never typed text. t = SOURCE seconds.
+struct ShortcutEvent: Codable, Hashable {
+    var t: Double
+    /// What is written on the key caps, in the order in which they are shown.
+    var keys: [String]
+}
+
 /// Everything recorded besides the media files. Saved as events.json.
 struct RecordingEvents: Codable, Hashable {
     /// Size of the captured area in points (for aspect/scale reference).
@@ -35,6 +42,8 @@ struct RecordingEvents: Codable, Hashable {
     var cursor: [CursorSample] = []
     /// Sorted by t.
     var clicks: [ClickEvent] = []
+    /// Sorted by t. Empty unless the user wanted shortcuts to be shown.
+    var keys: [ShortcutEvent] = []
 
     static let empty = RecordingEvents(captureWidth: 1, captureHeight: 1)
 
@@ -55,6 +64,6 @@ extension RecordingEvents {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // 0 = unknown: the renderer then goes by the size of the video.
         self.init(captureWidth: c.value(.captureWidth, or: 0), captureHeight: c.value(.captureHeight, or: 0),
-                  cursor: c.elements(.cursor), clicks: c.elements(.clicks))
+                  cursor: c.elements(.cursor), clicks: c.elements(.clicks), keys: c.elements(.keys))
     }
 }

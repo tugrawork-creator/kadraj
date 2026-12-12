@@ -268,8 +268,10 @@ enum BackgroundLibrary {
         // Grain size follows the output resolution (about 1.3 px on a 1080p canvas).
         let unit = max(1, min(rect.width, rect.height) / 1080 * 1.3)
         let third = CIVector(x: 1.0 / 3, y: 1.0 / 3, z: 1.0 / 3, w: 0)
+        // The generator's alpha is random too, and CIColorMatrix divides by it: over black, the noise stays as it is.
         let grain = noise
             .transformed(by: CGAffineTransform(scaleX: unit, y: unit))
+            .composited(over: CIImage(color: CIColor(red: 0, green: 0, blue: 0)))
             .applyingFilter("CIColorMatrix", parameters: [
                 "inputRVector": third,
                 "inputGVector": third,

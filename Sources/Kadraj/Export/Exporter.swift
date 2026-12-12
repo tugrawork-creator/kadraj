@@ -54,12 +54,13 @@ final class Exporter {
     // MARK: - Output geometry (shared with ExportSheet)
 
     /// Long side (pixels) of the exported canvas: the quality preset's long side (GIF: at most 960),
-    /// capped to the source screen's long pixel side (rounded down to even) unless the source is smaller
+    /// capped to the long pixel side of what is shown of the recording (rounded down to even) unless that is smaller
     /// than 1280 px — i.e. never upscale beyond the source unless the source is tiny.
     nonisolated static func outputLongSide(for project: Project) -> Double {
         let quality = project.export.quality.longSide
         let requested = project.export.format == .gif ? min(gifMaxLongSide, quality) : quality
-        let sourceLong = Double(max(project.screen.pixelWidth, project.screen.pixelHeight))
+        let source = project.shownPixelSize
+        let sourceLong = Double(max(source.width, source.height))
         guard sourceLong.isFinite, sourceLong > 0 else { return requested }
         let evenSource = max(2, (sourceLong / 2).rounded(.down) * 2)
         return min(requested, max(minimumCapLongSide, evenSource))

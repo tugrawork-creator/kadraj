@@ -9,10 +9,16 @@ the sample project with the pictures ("reference"), the Windows workflow draws t
 import json, os, shutil, subprocess, sys
 
 program, sample, output = sys.argv[1:4]
-MOMENTS = {"default": [0.5, 2, 3.3, 5.1, 7.4, 9.9], "tall": [2, 5.1, 9.9], "plain": [3.3, 7.4], "cuts": [1, 4, 6]}
+MOMENTS = {"default": [0.5, 2, 3.3, 5.1, 7.4, 9.9], "tall": [2, 5.1, 9.9], "plain": [3.3, 7.4], "cuts": [1, 4, 6],
+           "hidden": [0.5, 2, 4.2, 5.1, 7.4, 9.9]}
 
 
-def variant(name, p):
+def mask(number, start, end, x, y, width, height, kind, strength):
+    return {"id": f"00000000-0000-4000-8000-0000000001{number:02}", "start": start, "end": end, "x": x, "y": y,
+            "width": width, "height": height, "kind": kind, "strength": strength}
+
+
+def variant(name, p, events):
     style, camera, cursor = p["style"], p["cameraStyle"], p["cursorStyle"]
     if name == "tall":
         style.update(aspect="portrait9x16", padding=0.05, cornerRadius=40, shadowOpacity=0.8, shadowRadius=80)
@@ -30,18 +36,25 @@ def variant(name, p):
         first.update(id="00000000-0000-4000-8000-000000000001", sourceStart=1.0, sourceEnd=4.0, speed=2.0)
         second.update(id="00000000-0000-4000-8000-000000000002", sourceStart=6.0, sourceEnd=11.0, speed=0.75)
         p["clips"] = [first, second]
-    return p
+    if name == "hidden":
+        p["crop"] = {"x": 0.08, "y": 0.1, "width": 0.7, "height": 0.75}
+        p["masks"] = [mask(1, 0, 12, 0.2, 0.2, 0.3, 0.12, "blur", 0.5), mask(2, 1, 8, 0.55, 0.3, 0.3, 0.2, "pixelate", 0.3),
+                      mask(3, 0, 6, 0.05, 0.6, 0.2, 0.1, "cover", 0.5), mask(4, 7, 12, 0.3, 0.45, 0.35, 0.3, "blur", 1)]
+        p["keyStyle"] = {"visible": True, "size": 1.5}
+        events["keys"] = [{"t": 1.5, "keys": ["Ctrl", "Shift", "K"]}, {"t": 4.05, "keys": ["F5"]},
+                          {"t": 4.8, "keys": ["Alt", "Tab"]}, {"t": 8.7, "keys": ["Ctrl", "C"]}]
 
 
 os.makedirs(output, exist_ok=True)
 for name, moments in MOMENTS.items():
     folder = os.path.join(output, "project-" + name)
     shutil.copytree(sample, folder, dirs_exist_ok=True)
-    path = os.path.join(folder, "project.json")
-    with open(path, encoding="utf-8") as f:
-        project = variant(name, json.load(f))
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(project, f, indent=2, ensure_ascii=False)
+    files = [os.path.join(folder, "project.json"), os.path.join(folder, "events.json")]
+    contents = [json.load(open(path, encoding="utf-8")) for path in files]
+    variant(name, *contents)
+    for path, content in zip(files, contents):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(content, f, indent=2, ensure_ascii=False)
     for t in moments:
         subprocess.run([program, "--frame", folder, str(t), os.path.join(output, f"{name}-{t}.png")], check=True)
     with open(os.path.join(output, name + ".txt"), "w", encoding="utf-8") as f:
