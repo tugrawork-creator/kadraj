@@ -343,11 +343,31 @@ namespace Kadraj.Interop
 
         // ------------------------------------------------------------------ Power, files
 
-        /// <summary>Keeps the display on as long as the calling thread lives; false = no longer.</summary>
-        public static void KeepAwake(bool on)
+        /// <summary>Keeps the computer and its display on as long as the calling thread lives; false = no longer.</summary>
+        public static void KeepAwake(bool on, bool display = true)
         {
-            const uint continuous = 0x80000000, system = 1, display = 2;
-            SetThreadExecutionState(on ? continuous | system | display : continuous);
+            const uint continuous = 0x80000000, system = 1, screen = 2;
+            SetThreadExecutionState(on ? continuous | system | (display ? screen : 0) : continuous);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct FlashInfo
+        {
+            public int Size;
+            public IntPtr Window;
+            public uint Flags, Count, Interval;
+        }
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern bool FlashWindowEx(ref FlashInfo info);
+
+        /// <summary>The button in the taskbar asks for attention until the window is in front.</summary>
+        public static void Flash(IntPtr window)
+        {
+            const uint taskbar = 2, untilInFront = 12;
+            FlashInfo info = new FlashInfo { Window = window, Flags = taskbar | untilInFront, Count = 3 };
+            info.Size = Marshal.SizeOf(typeof(FlashInfo));
+            FlashWindowEx(ref info);
         }
 
         [DllImport("kernel32.dll", ExactSpelling = true)]

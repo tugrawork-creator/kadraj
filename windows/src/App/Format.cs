@@ -28,6 +28,16 @@ namespace Kadraj.App
             return seconds >= 0 ? (int)Math.Min(seconds, 359999) : 0;
         }
 
+        /// <summary>How long something will still take: "birkaç saniye", "35 sn", "2 dk 10 sn", "1 sa 5 dk"</summary>
+        public static string Roughly(double seconds)
+        {
+            if (!(seconds >= 5)) return Text.Get("birkaç saniye");
+            int total = Whole(Math.Round(seconds)), h = total / 3600, m = total % 3600 / 60, s = total % 60;
+            if (total < 60) return Text.Format("%lld sn", total);
+            if (h > 0) return Text.Format("%lld sa %lld dk", h, m);
+            return s == 0 ? Text.Format("%lld dk", m) : Text.Format("%lld dk %lld sn", m, s);
+        }
+
         /// <summary>"34 MB", "1,2 GB"</summary>
         public static string Bytes(long bytes)
         {

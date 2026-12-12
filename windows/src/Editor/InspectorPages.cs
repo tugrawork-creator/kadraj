@@ -51,7 +51,7 @@ namespace Kadraj.Editor
         {
             GradientCategory[] all = Titles.All<GradientCategory>();
             Segments categories = new Segments(Titles.Names<GradientCategory>(Backgrounds.Title), 0);
-            Ui.Tip(categories, null);
+            System.Windows.Automation.AutomationProperties.SetName(categories, Text.Get("Gradyan koleksiyonu"));
             UniformGrid grid = new UniformGrid { Columns = 6, Margin = new Thickness(-3, 0, -3, 0) };
             Dictionary<GradientPreset, Tile> tiles = new Dictionary<GradientPreset, Tile>();
             foreach (GradientPreset each in Backgrounds.All)

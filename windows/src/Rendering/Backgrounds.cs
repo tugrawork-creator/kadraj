@@ -61,6 +61,35 @@ namespace Kadraj.Rendering
             }
         }
 
+        /// <summary>The colours that light the surroundings of a video: upper left, upper right, lower right, lower left.</summary>
+        public static Rgba[] Ambience(BackgroundStyle style)
+        {
+            if (style.Kind == BackgroundKind.Solid)
+                return new[] { style.Solid, Mix(style.Solid, Rgba.Hex(0xFFFFFF), 0.25), style.Solid, Mix(style.Solid, Rgba.Hex(0x000000), 0.35) };
+            if (style.Kind != BackgroundKind.Gradient) return new[] { Rgba.Hex(0x5B3DF5), Rgba.Hex(0xC2399B), Rgba.Hex(0x1F6FEB), Rgba.Hex(0xFF6F61) };
+            GradientPreset p = At(style.GradientIndex);
+            Rgba middle = p.Colors[p.Colors.Length / 2];
+            if (p.Glows.Count == 0) return new[] { p.Colors[p.Colors.Length - 1], middle, p.Colors[0], middle };
+            Rgba[] corners = new Rgba[4];
+            for (int i = 0; i < 4; i++)
+            {
+                double x = i == 1 || i == 2 ? 1 : 0, y = i >= 2 ? 1 : 0, nearest = double.MaxValue;
+                foreach (GradientGlow g in p.Glows)
+                {
+                    double distance = (g.X - x) * (g.X - x) + (g.Y - y) * (g.Y - y);
+                    if (distance >= nearest) continue;
+                    nearest = distance;
+                    corners[i] = Mix(middle, g.Color, g.Color.A);
+                }
+            }
+            return corners;
+        }
+
+        static Rgba Mix(Rgba a, Rgba b, double t)
+        {
+            return new Rgba(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t);
+        }
+
         static GradientPreset Add(string name, GradientCategory category, double angle, params uint[] colors)
         {
             GradientPreset p = new GradientPreset();

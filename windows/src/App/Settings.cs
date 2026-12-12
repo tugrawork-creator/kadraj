@@ -19,6 +19,10 @@ namespace Kadraj.App
         /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>
         public bool DidPickDefaults;
 
+        // Export
+        /// <summary>Where the last file went.</summary>
+        public string ExportFolder = "";
+
         // Updates
         public bool AutomaticUpdates = true;
         public Timestamp? LastCheck, DismissedAt;
@@ -101,6 +105,14 @@ namespace Kadraj.App
                     if (parts.Length > 4) window.Loaded += delegate { window.WindowState = WindowState.Maximized; };
                 }
             }
+            // Two of a kind do not lie exactly on top of each other.
+            if (window.WindowStartupLocation == WindowStartupLocation.Manual && !Design.KadrajWindow.IsTest)
+                foreach (Window other in Application.Current.Windows)
+                    if (other != window && other.IsVisible && Math.Abs(other.Left - window.Left) < 8 && Math.Abs(other.Top - window.Top) < 8)
+                    {
+                        window.Left += 32;
+                        window.Top += 32;
+                    }
             window.Closing += delegate { Remember(window, name); };
         }
 

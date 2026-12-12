@@ -24,7 +24,7 @@ namespace Kadraj.App
     /// Opens the windows of Kadraj beyond the edge of the desktop, presses their buttons and takes pictures of them.
     /// Nobody's work is disturbed, and no camera or microphone is switched on. STA thread.
     /// </summary>
-    static class UiTest
+    static partial class UiTest
     {
         static string folder;
 
@@ -286,7 +286,7 @@ namespace Kadraj.App
             Wait(200);
             Shoot(bar, "bar-question", 2);
             Press(Button(bar, "Vazgeç"));
-            Wait(1000);
+            Wait(2600);
             Press(Button(bar, "Kaydı durdur ve düzenleyicide aç (%@)"));
             Reaches(RecordingPhase.Idle);
             Wait(1200);
@@ -300,9 +300,11 @@ namespace Kadraj.App
             if (store.Projects.Count > 0)
             {
                 Project p = store.Projects[0];
-                Check(p.HasCameraVideo && p.Duration > 2.5 && p.Duration < 5, "süre " + p.Duration.ToString("0.00"));
+                Check(p.HasCameraVideo && p.Duration > 4 && p.Duration < 7, "süre " + p.Duration.ToString("0.00"));
             }
-            if (editor != null) editor.Close();
+            if (editor != null) Edit(editor, i => answer = i, questions);
+            Check(store.Projects.Count == before, "kayıt silindi");
+            questions.Clear();
 
             Console.WriteLine("Kısayolla başlat, geri sayımda vazgeç");
             int folders = store.Folders().Count;
@@ -343,7 +345,7 @@ namespace Kadraj.App
             Reaches(RecordingPhase.Idle);
             Wait(1200);
             Check(questions.Count == 1 && questions[0] == Text.Get("Kayıt erken durdu"), "bildirim: " + string.Join(", ", questions));
-            Check(store.Projects.Count == before + 2, "kayıt kütüphanede");
+            Check(store.Projects.Count == before + 1, "kayıt kütüphanede");
             editor = Open<Kadraj.Editor.EditorWindow>();
             if (editor != null) editor.Close();
 
@@ -362,7 +364,7 @@ namespace Kadraj.App
             Wait(300);
             Shoot(library, "library-after");
             library.Delete(store.Projects[0]);
-            Check(store.Projects.Count == before + 1 && new ProjectStore(store.Root).Projects.Count == before + 1, "silindi");
+            Check(store.Projects.Count == before && new ProjectStore(store.Root).Projects.Count == before, "silindi");
             library.Close();
             System.Threading.Tasks.Task.Run(delegate { tone.Dispose(); }).Wait();
             Wait(300);

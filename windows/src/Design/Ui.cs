@@ -336,7 +336,46 @@ namespace Kadraj.Design
     /// <summary>One of a few values, next to each other.</summary>
     sealed class Segments : Border
     {
-        readonly UniformGrid grid = new UniformGrid { Rows = 1 };
+        /// <summary>Equal columns if all names have room in them; otherwise long names get more than short ones.</summary>
+        sealed class Columns : Panel
+        {
+            protected override Size MeasureOverride(Size available)
+            {
+                double widest = 0, sum = 0, height = 0;
+                foreach (UIElement e in InternalChildren)
+                {
+                    e.Measure(new Size(double.PositiveInfinity, available.Height));
+                    widest = Math.Max(widest, e.DesiredSize.Width);
+                    sum += e.DesiredSize.Width;
+                    height = Math.Max(height, e.DesiredSize.Height);
+                }
+                return new Size(Math.Min(widest * InternalChildren.Count, double.IsInfinity(available.Width) ? double.MaxValue : Math.Max(Math.Min(sum, available.Width), available.Width)), height);
+            }
+
+            protected override Size ArrangeOverride(Size final)
+            {
+                int count = InternalChildren.Count;
+                if (count == 0) return final;
+                double widest = 0, sum = 0, x = 0;
+                foreach (UIElement e in InternalChildren)
+                {
+                    widest = Math.Max(widest, e.DesiredSize.Width);
+                    sum += e.DesiredSize.Width;
+                }
+                bool isEqual = widest <= final.Width / count + 0.01;
+                foreach (UIElement e in InternalChildren)
+                {
+                    double width = isEqual ? final.Width / count : sum <= final.Width ? e.DesiredSize.Width + (final.Width - sum) / count : e.DesiredSize.Width * final.Width / sum;
+                    // The name is cut to what it gets.
+                    if (width < e.DesiredSize.Width) e.Measure(new Size(width, final.Height));
+                    e.Arrange(new Rect(x, 0, width, final.Height));
+                    x += width;
+                }
+                return final;
+            }
+        }
+
+        readonly Columns grid = new Columns();
         int selected = -1;
 
         public event Action<int> Changed;

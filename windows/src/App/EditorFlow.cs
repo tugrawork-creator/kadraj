@@ -1,0 +1,325 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using Kadraj.Capture;
+using Kadraj.Design;
+using Kadraj.Editor;
+using Kadraj.Export;
+using Kadraj.Library;
+using Kadraj.Media;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.App
+{
+    /// <summary>Edits a recording the way a user would: with the keys, the buttons and by dragging.</summary>
+    static partial class UiTest
+    {
+        static bool Near(double a, double b, double tolerance = 1e-6)
+        {
+            return Math.Abs(a - b) <= tolerance;
+        }
+
+        static void Key(EditorWindow w, Key key, ModifierKeys modifiers = ModifierKeys.None)
+        {
+            if (!w.React(key, modifiers)) Check(false, "tuş bir şey yapmadı: " + key);
+            Wait(30);
+        }
+
+        static void Drag(Tracks t, Part part, Edge edge, double seconds)
+        {
+            Point p = t.PointOf(part, edge);
+            t.Press(p);
+            for (int i = 1; i <= 6; i++)
+            {
+                t.Drag(new Point(p.X + seconds * t.Scale * i / 6, p.Y));
+                Wait(10);
+            }
+            t.Release();
+        }
+
+        static List<string> Leftovers(string path)
+        {
+            return Directory.GetFiles(Path.GetDirectoryName(path)).Where(f => f.EndsWith(".kadraj-tmp")).Select(Path.GetFileName).ToList();
+        }
+
+        /// <summary>The average of a part of the preview.</summary>
+        static double Brightness(BitmapSource b)
+        {
+            byte[] pixels = new byte[b.PixelWidth * b.PixelHeight * 4];
+            b.CopyPixels(pixels, b.PixelWidth * 4, 0);
+            double sum = 0;
+            for (int i = 0; i < pixels.Length; i += 4) sum += pixels[i] + pixels[i + 1] + pixels[i + 2];
+            return sum / (pixels.Length / 4 * 3);
+        }
+
+        /// <summary>As if it had never been edited.</summary>
+        static void Reset(EditorModel m)
+        {
+            m.Update("temizle", delegate(Project p)
+            {
+                p.Clips = new List<Clip> { new Clip { SourceEnd = p.Duration } };
+                p.Masks.Clear();
+                p.Crop = null;
+                p.Style = new StyleSettings();
+                p.CameraStyle = new CameraStyle();
+                p.Export = new ExportSettings();
+            });
+            m.RenewAutoZooms();
+            m.Seek(0);
+        }
+
+        static void Edit(EditorWindow w, Action<int> answerWith, List<string> questions)
+        {
+            EditorModel m = w.Model;
+            Guid id = m.Project.Id;
+            Reset(m);
+            Console.WriteLine("Önizleme");
+            Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "açıldı " + w.Player.LoadError);
+            Check(WaitFor(() => w.Player.Picture != null, 5000) && w.Player.Issue == null, "ilk kare " + w.Player.Issue);
+            if (w.Player.Picture == null) return;
+            Check(Brightness(w.Player.Picture) > 8, "kare boş değil");
+            Check(WaitFor(() => w.Thumbnails.IsComplete, 20000), "küçük kareler hazır");
+            double whole = m.Duration;
+            Check(whole > 2.5, "süre " + whole.ToString("0.00"));
+
+            int shown = 0;
+            double last = -1, largestStep = 0;
+            bool isInOrder = true;
+            Action<int, double> count = delegate(int run, double time)
+            {
+                shown++;
+                if (last >= 0)
+                {
+                    isInOrder &= time >= last;
+                    largestStep = Math.Max(largestStep, time - last);
+                }
+                last = time;
+            };
+            Key(w, System.Windows.Input.Key.Home);
+            Wait(200);
+            w.Player.Shown += count;
+            long begin = RecordingClock.Now;
+            Key(w, System.Windows.Input.Key.Space);
+            Check(m.IsPlaying, "oynuyor");
+            Wait(1500);
+            double passed = (RecordingClock.Now - begin) / 1e7, at = m.Time;
+            Key(w, System.Windows.Input.Key.Space);
+            w.Player.Shown -= count;
+            Check(!m.IsPlaying, "durdu");
+            Check(at > passed - 0.45 && at < passed + 0.05, "oynatma hızı: " + passed.ToString("0.00") + " sn'de " + at.ToString("0.00") + " sn");
+            Check(isInOrder && shown > 20, shown + " kare, en büyük adım " + (largestStep * 1000).ToString("0") + " ms");
+            double stopped = m.Time;
+            Wait(300);
+            Check(m.Time == stopped, "kafa yerinde");
+
+            m.Seek(whole - 0.5);
+            Key(w, System.Windows.Input.Key.Space);
+            Check(WaitFor(() => !m.IsPlaying, 3000) && Near(m.Time, whole, 0.02), "sonda durdu " + m.Time.ToString("0.000"));
+            Key(w, System.Windows.Input.Key.Space);
+            Wait(250);
+            Check(m.IsPlaying && m.Time < 0.6, "sondan yeniden başladı");
+            m.Pause();
+            m.Seek(1);
+            Key(w, System.Windows.Input.Key.Right);
+            Check(Near(m.Time, 31 / 30.0), "bir kare ileri");
+            Key(w, System.Windows.Input.Key.Left);
+            Key(w, System.Windows.Input.Key.Left);
+            Check(Near(m.Time, 29 / 30.0), "iki kare geri");
+            Key(w, System.Windows.Input.Key.Right, ModifierKeys.Shift);
+            Check(Near(m.Time, 59 / 30.0), "bir saniye ileri");
+
+            Console.WriteLine("Klipler");
+            m.Seek(whole / 2);
+            Key(w, System.Windows.Input.Key.S);
+            Check(m.Project.Clips.Count == 2 && Near(m.Duration, whole), "bölündü");
+            Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
+            Check(m.Project.Clips.Count == 1, "geri alındı");
+            Key(w, System.Windows.Input.Key.Y, ModifierKeys.Control);
+            Check(m.Project.Clips.Count == 2, "yinelendi");
+            w.Timeline.UpdateLayout();
+            Part first = new Part(PartKind.Clip, m.Project.Clips[0].Id), second = new Part(PartKind.Clip, m.Project.Clips[1].Id);
+            m.Selection = first;
+            Wait(50);
+            Check(w.Inspector.Tab == InspectorTab.Clip, "ayar paneli klibe geçti");
+            Press(Button(w.Inspector, "2×"));
+            Check(Near(m.Duration, whole * 0.75, 0.001), "ilk klip iki kat hızlı " + m.Duration.ToString("0.00"));
+            Drag(w.Timeline.Tracks, second, Edge.End, -0.4);
+            Check(Near(m.Duration, whole * 0.75 - 0.4, 0.02), "ikinci klip sondan kısaltıldı " + m.Duration.ToString("0.00"));
+            Check(m.UndoTitle == Text.Format("Geri Al: %@", Text.Get("Kırp")), "geri alma: " + m.UndoTitle);
+            Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
+            Check(Near(m.Duration, whole * 0.75, 0.001), "sürükleme tek adımda geri alındı");
+            Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control | ModifierKeys.Shift);
+            Check(Near(m.Duration, whole * 0.75 - 0.4, 0.02), "yinelendi");
+
+            Console.WriteLine("Zoom");
+            m.RemoveAllZooms();
+            m.Seek(0.2);
+            Key(w, System.Windows.Input.Key.Z);
+            Check(m.Project.Zooms.Count == 1 && m.SelectedZoom != null, "eklendi ve seçildi");
+            Wait(50);
+            Check(w.Inspector.Tab == InspectorTab.Zoom, "ayar paneli zoom'a geçti");
+            Part zoom = m.Selection.Value;
+            double start = m.SelectedZoom.Start, end = m.SelectedZoom.End;
+            Drag(w.Timeline.Tracks, zoom, Edge.End, -0.5);
+            Check(Near(m.SelectedZoom.Start, start, 0.001) && m.SelectedZoom.End < end - 0.3, "sonu çekildi " + (m.SelectedZoom.End - end).ToString("0.00"));
+            end = m.SelectedZoom.End;
+            Drag(w.Timeline.Tracks, zoom, Edge.None, 0.3);
+            Check(m.SelectedZoom.Start > start + 0.2, "kaydırıldı " + (m.SelectedZoom.Start - start).ToString("0.00"));
+            m.UpdateZoom(zoom.Id, z => z.Scale = 3);
+            Check(m.SelectedZoom.Scale == 3, "ölçek");
+            Key(w, System.Windows.Input.Key.Delete);
+            Check(m.Project.Zooms.Count == 0 && !m.Selection.HasValue, "silindi");
+            Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
+            Check(m.Project.Zooms.Count == 1, "geri geldi");
+
+            Console.WriteLine("Maske");
+            Key(w, System.Windows.Input.Key.M);
+            Check(m.Project.Masks.Count == 1 && m.SelectedMask != null && m.EditedMask != null, "eklendi ve seçildi");
+            Wait(50);
+            Check(w.Inspector.Tab == InspectorTab.Mask, "ayar paneli maskeye geçti");
+            Press(Button(w.Inspector, "Düz"));
+            Check(m.SelectedMask.Kind == MaskKind.Cover, "düz maske");
+            Press(Button(w.Inspector, "Tüm videoya uygula"));
+            Check(m.SelectedMask.Start == 0 && Near(m.SelectedMask.End, m.Project.Duration, 0.001), "tüm videoya");
+
+            Console.WriteLine("Kırpma");
+            w.Inspector.Tab = InspectorTab.Background;
+            Wait(50);
+            Press(Button(w.Inspector, "Görüntüyü Kırp"));
+            Check(m.IsCropping, "kırpma açıldı");
+            w.Preview.CropFrame.Area = new Area(0.1, 0.2, 0.9, 0.9);
+            Key(w, System.Windows.Input.Key.Escape);
+            Check(!m.IsCropping && m.Project.Crop == null, "vazgeçildi");
+            Press(Button(w.Inspector, "Görüntüyü Kırp"));
+            w.Preview.CropFrame.Area = new Area(0.1, 0.2, 0.9, 0.9);
+            Key(w, System.Windows.Input.Key.Enter);
+            Check(!m.IsCropping && m.Project.Crop != null && Near(m.Project.Crop.Width, 0.8, 0.01), "uygulandı");
+
+            Console.WriteLine("Ad ve dosya");
+            TextBox name = All<TextBox>(w).First();
+            name.Text = "  Düzenlenmiş kayıt  ";
+            w.SaveNow();
+            Check(m.Project.Name == "Düzenlenmiş kayıt" && w.Title == m.Project.Name, "ad değişti");
+            Check(ProjectStore.Shared.Projects.Find(p => p.Id == id).Name == m.Project.Name, "kütüphane de biliyor");
+            Project saved = new ProjectStore(ProjectStore.Shared.Root).Projects.Find(p => p.Id == id);
+            Check(saved != null && Json.Same(saved, m.Project), "diskteki aynı");
+            m.Update("deneme", p => p.Style.Padding = 0.12);
+            Wait(900);
+            saved = new ProjectStore(ProjectStore.Shared.Root).Projects.Find(p => p.Id == id);
+            Check(saved != null && Near(saved.Style.Padding, 0.12), "kendiliğinden kaydedildi");
+
+            Console.WriteLine("Dışa aktarma");
+            string file = Path.Combine(folder, "deneme.mp4");
+            ExportPanel.Robot = () => file;
+            Key(w, System.Windows.Input.Key.E, ModifierKeys.Control);
+            Check(w.Export != null, "sayfa açıldı");
+            Wait(300);
+            Press(Button(w.Export, "720p"));
+            Press(Button(w.Export, "30 fps"));
+            Press(Button(w.Export, "Dışa Aktar…"));
+            Check(w.Export.IsRunning, "başladı");
+            Wait(350);
+            if (w.Export.IsRunning) Shoot(w, "export-running");
+            Check(WaitFor(() => !w.Export.IsRunning, 60000), "bitti");
+            Check(w.Export.Problem == null && w.Export.Result == file, "sonuç " + w.Export.Problem);
+            Wait(200);
+            Shoot(w, "export-finished");
+            if (File.Exists(file))
+            {
+                int width, height;
+                Scene.CanvasSize(m.Project, 1280, out width, out height);
+                double duration = m.Duration;
+                Task.Run(delegate
+                {
+                    using (Gpu gpu = new Gpu())
+                    using (VideoReader video = new VideoReader(gpu, file))
+                    using (AudioReader sound = AudioReader.Open(file))
+                    {
+                        Check(video.Width == width && video.Height == height, "boyut " + video.Width + "×" + video.Height);
+                        Check(Near(video.Duration, duration, 0.05), "süre " + video.Duration.ToString("0.00"));
+                        Check(video.At(duration / 2) != null, "ortası okunuyor");
+                        Check(sound != null, "ses var");
+                    }
+                }).Wait();
+            }
+            else Check(false, "dosya yok");
+            Check(Leftovers(file).Count == 0, "geçici dosya kalmadı");
+            Press(Button(w.Export, "Kapat"));
+            Check(w.Export == null, "sayfa kapandı");
+
+            Console.WriteLine("Dışa aktarmayı durdurma");
+            File.Delete(file);
+            m.Update("deneme", delegate(Project p)
+            {
+                p.Export.Quality = ExportQuality.Uhd2160;
+                p.Export.Fps = 60;
+            });
+            w.OpenExport();
+            Wait(150);
+            Press(Button(w.Export, "Dışa Aktar…"));
+            Wait(150);
+            Press(Button(w.Export, "İptal"));
+            Check(WaitFor(() => !w.Export.IsRunning, 10000) && w.Export.Result == null && w.Export.Problem == null, "iptal edildi");
+            Check(!File.Exists(file) && Leftovers(file).Count == 0, "dosya kalmadı " + string.Join(", ", Leftovers(file)));
+            Wait(100);
+            Shoot(w, "export-cancelled");
+            questions.Clear();
+            Press(Button(w.Export, "Dışa Aktar…"));
+            Wait(100);
+            answerWith(1);
+            w.Close();
+            Check(questions.Count == 1 && questions[0] == Text.Get("Dışa aktarma sürüyor"), "kapatırken soruldu: " + string.Join(", ", questions));
+            Check(Open<EditorWindow>() == w, "vazgeçince açık kaldı");
+            answerWith(0);
+            if (w.Export != null && w.Export.IsRunning) w.Close();
+            else Check(false, "dışa aktarma soru sırasında bitti");
+            Wait(100);
+            Check(Open<EditorWindow>() == null, "durdurup kapattı");
+            Check(!File.Exists(file) && Leftovers(file).Count == 0, "dosya kalmadı");
+
+            Console.WriteLine("Yeniden açma ve açıkken silme");
+            questions.Clear();
+            Project again = ProjectStore.Shared.Projects.Find(p => p.Id == id);
+            KadrajApp.OpenEditor(again);
+            KadrajApp.OpenEditor(again);
+            Check(Application.Current.Windows.OfType<EditorWindow>().Count() == 1, "aynı kayıt tek pencerede");
+            w = Open<EditorWindow>();
+            Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "açıldı");
+            Check(w.Model.Project.Clips.Count == 2 && w.Model.Project.Masks.Count == 1 && w.Model.Project.Crop != null && !w.Model.CanUndo, "düzenlemeler yerinde");
+            w.OpenExport();
+            Wait(150);
+            Press(Button(w.Export, "Dışa Aktar…"));
+            Wait(100);
+            string where = ProjectStore.Shared.FolderOf(again);
+            ProjectStore.Shared.Delete(again);
+            Wait(100);
+            Check(Open<EditorWindow>() == null && questions.Count == 0, "silinince pencere sormadan kapandı " + string.Join(", ", questions));
+            Check(!Directory.Exists(where), "klasör gitti");
+            Check(!File.Exists(file) && Leftovers(file).Count == 0, "dosya kalmadı");
+            ExportPanel.Robot = null;
+        }
+
+        /// <summary>"--ui-edit": edits the first recording with a camera in the library of the folder, which is deleted in the end.</summary>
+        public static int EditFlow(string output)
+        {
+            Start(output);
+            List<string> questions = new List<string>();
+            int answer = 0;
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                questions.Add(title);
+                return Math.Min(answer, buttons.Length - 1);
+            };
+            Edit(OpenFirst(p => p.HasCameraVideo), i => answer = i, questions);
+            Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
+            return problems == 0 ? 0 : 1;
+        }
+    }
+}

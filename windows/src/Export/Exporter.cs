@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Kadraj.App;
+using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -50,6 +51,17 @@ namespace Kadraj.Export
             return (codec == VideoCodec.Hevc ? Math.Min(h264, hevc) : h264) * 1000000;
         }
 
+        /// <summary>About how many bytes the file will have. Pictures that hardly change need far less.</summary>
+        public static double Estimate(Project p)
+        {
+            int width, height, fps = Fps(p);
+            Scene.CanvasSize(p, LongSide(p), out width, out height);
+            double duration = Math.Max(0, p.OutputDuration);
+            if (p.Export.Format == ExportFormat.Gif) return width * (double)height * 0.1 * duration * GifFps;
+            bool hasSound = p.Screen.HasSystemAudio && !p.Audio.SystemMuted || p.HasMicAudio && !p.Audio.MicMuted;
+            return (BitRate(width, height, fps, p.Export.Format == ExportFormat.Mp4HEVC ? VideoCodec.Hevc : VideoCodec.H264) * 0.75 + (hasSound ? 192000 : 0)) / 8 * duration;
+        }
+
         /// <summary>GIFs count in 1/100 s: 7, 7, 6, 7, 7, 6 ... keeps them exactly in time.</summary>
         static int GifDelay(int index)
         {
@@ -65,6 +77,7 @@ namespace Kadraj.Export
         {
             Validate(project, folder, destination);
             string temporary = Path.Combine(Path.GetDirectoryName(destination), "~" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".kadraj-tmp");
+            Desktop.KeepAwake(true, false);
             try
             {
                 try
@@ -95,6 +108,7 @@ namespace Kadraj.Export
             }
             finally
             {
+                Desktop.KeepAwake(false);
                 try
                 {
                     File.Delete(temporary);

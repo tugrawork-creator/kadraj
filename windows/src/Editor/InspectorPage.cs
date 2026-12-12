@@ -61,6 +61,7 @@ namespace Kadraj.Editor
         protected InspectorPage(EditorModel model)
         {
             Model = model;
+            Style = (Style)Theme.Styles[typeof(ScrollViewer)];      // a class of its own does not get it by itself
             Focusable = false;
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             Content = cards;
