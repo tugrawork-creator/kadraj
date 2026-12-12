@@ -451,7 +451,7 @@
 "Böyle devam edersen %@ kaydedilmez." = "If you continue like this, %@ won't be recorded.";
 
 /* While recording */
-"Kayıt başlıyor…" = "The recording starts…";
+"Kayıt başlıyor…" = "Starting recording…";
 "Geri sayımı iptal et (Esc)" = "Cancel the countdown (Esc)";
 "Durdur" = "Stop";
 "Kaydı durdur ve düzenleyicide aç (⌥⌘R)" = "Stop the recording and open it in the editor (⌥⌘R)";
