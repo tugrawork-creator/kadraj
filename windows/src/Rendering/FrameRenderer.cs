@@ -15,7 +15,7 @@ namespace Kadraj.Rendering
 
         readonly Gpu gpu;
         readonly KeyOverlay keys;
-        readonly List<Surface> scratch = new List<Surface>();
+        readonly Resampler resampler;
         Surface baseLayer, photo;
         object[] baseKey, photoKey;
 
@@ -23,12 +23,12 @@ namespace Kadraj.Rendering
         {
             this.gpu = gpu;
             keys = new KeyOverlay(gpu);
+            resampler = new Resampler(gpu);
         }
 
         public void Dispose()
         {
-            foreach (Surface s in scratch) if (s != null) s.Dispose();
-            scratch.Clear();
+            resampler.Dispose();
             if (baseLayer != null) baseLayer.Dispose();
             if (photo != null) photo.Dispose();
             baseLayer = photo = null;
@@ -57,7 +57,7 @@ namespace Kadraj.Rendering
                         crop.Right * screen.VisibleWidth, crop.Bottom * screen.VisibleHeight);
                     shown = Fit(source.Width, source.Height, zoom.Apply(scene.Screen));
                     picture = new Resampling(source, shown, false, scene.Width, scene.Height);
-                    Rows(picture, screen, ScreenRows);
+                    resampler.Rows(picture, screen, ScreenRows);
                     masks = Masks(scene, screen, shown, time);
                 }
                 if (camera != null && camera.Time >= 0 && scene.Camera.HasValue)
@@ -65,7 +65,7 @@ namespace Kadraj.Rendering
                     double w = camera.VisibleWidth, h = camera.VisibleHeight, side = Math.Min(w, h);
                     Area source = new Area((w - side) / 2, (h - side) / 2, (w + side) / 2, (h + side) / 2);
                     bubble = new Resampling(source, scene.Camera.Value, scene.Project.CameraStyle.Mirror, scene.Width, scene.Height);
-                    Rows(bubble, camera, CameraRows);
+                    resampler.Rows(bubble, camera, CameraRows);
                 }
 
                 gpu.Begin(target.Target, target.Width, target.Height);
@@ -80,7 +80,7 @@ namespace Kadraj.Rendering
                 if (picture.IsVisible)
                 {
                     c = NewConstants(scene);
-                    Columns(ref c, picture, ScreenRows, radius);
+                    resampler.Columns(ref c, picture, ScreenRows, radius);
                 }
                 if (masks != null) foreach (MaskLayer m in masks) DrawMask(scene, m, shown, radius);
                 Pointer(scene, zoom, time);
@@ -141,105 +141,6 @@ namespace Kadraj.Rendering
             if (b == null || a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++) if (!Json.Same(a[i], b[i])) return false;
             return true;
-        }
-
-        // ------------------------------------------------------------------ Resampling
-
-        /// <summary>How a part of a picture is brought to its size on the canvas.</summary>
-        struct Resampling
-        {
-            public Area Destination;
-            /// <summary>The whole canvas pixels that are needed of it.</summary>
-            public Area Visible;
-            /// <summary>source position = canvas position * Scale + Offset</summary>
-            public double ScaleX, OffsetX, ScaleY, OffsetY;
-            /// <summary>The source pixels that may be used.</summary>
-            public int FirstColumn, LastColumn, FirstRow, LastRow;
-
-            public bool IsVisible { get { return !Visible.IsEmpty; } }
-            public int Width { get { return (int)Visible.Width; } }
-            public int RowCount { get { return LastRow - FirstRow + 1; } }
-
-            public Resampling(Area source, Area destination, bool mirrored, double canvasWidth, double canvasHeight)
-            {
-                Destination = destination;
-                Visible = destination.Outward().Intersect(new Area(0, 0, canvasWidth, canvasHeight));
-                if (source.IsEmpty || destination.IsEmpty || Visible.IsEmpty) Visible = new Area();
-                ScaleX = source.Width / destination.Width * (mirrored ? -1 : 1);
-                OffsetX = (mirrored ? source.Right : source.Left) - destination.Left * ScaleX;
-                ScaleY = source.Height / destination.Height;
-                OffsetY = source.Top - destination.Top * ScaleY;
-                FirstColumn = (int)Math.Floor(source.Left + 0.001);
-                LastColumn = Math.Max(FirstColumn, (int)Math.Ceiling(source.Right - 0.001) - 1);
-                FirstRow = (int)Math.Floor(source.Top + 0.001);
-                LastRow = Math.Max(FirstRow, (int)Math.Ceiling(source.Bottom - 0.001) - 1);
-                if (Visible.IsEmpty) return;
-                double reach = 2 * Math.Max(1, ScaleY) + 1;
-                FirstRow = Math.Min(LastRow, Math.Max(FirstRow, (int)Math.Floor(Visible.Top * ScaleY + OffsetY - reach)));
-                LastRow = Math.Max(FirstRow, Math.Min(LastRow, (int)Math.Ceiling(Visible.Bottom * ScaleY + OffsetY + reach)));
-            }
-
-            /// <summary>Scale, offset, kernel scale and number of taps for a shader.</summary>
-            public static Float4 Axis(double scale, double offset)
-            {
-                double kernel = Math.Max(1, Math.Abs(scale));
-                return new Float4(scale, offset, kernel, Math.Ceiling(kernel * 4) + 1);
-            }
-        }
-
-        /// <summary>A floating point surface of at least this size, kept for the next frames.</summary>
-        Surface Scratch(int slot, int width, int height)
-        {
-            while (scratch.Count <= slot) scratch.Add(null);
-            Surface s = scratch[slot];
-            if (s != null && s.Width >= width && s.Height >= height) return s;
-            if (s != null)
-            {
-                width = Math.Max(width, s.Width);
-                height = Math.Max(height, s.Height);
-                s.Dispose();
-            }
-            return scratch[slot] = gpu.CreateFloatSurface((width + 63) & ~63, (height + 63) & ~63);
-        }
-
-        /// <summary>The first of the two passes: to the final width, rows as in the source.</summary>
-        void Rows(Resampling r, VideoPicture picture, int slot)
-        {
-            if (!r.IsVisible) return;
-            Constants c = RowConstants(r, slot);
-            c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, 0, 0);
-            picture.Matrix.Coefficients(out c.D, out c.E);
-            gpu.Draw("RowsVideo", ref c, false, picture.Luma, picture.Chroma);
-        }
-
-        void Rows(Resampling r, Surface picture, int slot)
-        {
-            if (!r.IsVisible) return;
-            Constants c = RowConstants(r, slot);
-            gpu.Draw("RowsPicture", ref c, false, picture.Raw);
-        }
-
-        Constants RowConstants(Resampling r, int slot)
-        {
-            Surface s = Scratch(slot, r.Width, r.RowCount);
-            gpu.Begin(s.Target, s.Width, s.Height);
-            Constants c = new Constants();
-            c.SetCanvas(s.Width, s.Height, r.Visible.Left, 0);
-            c.Quad = new Float4(r.Visible.Left, 0, r.Visible.Right, r.RowCount);
-            c.A = Resampling.Axis(r.ScaleX, r.OffsetX);
-            c.B = new Float4(r.FirstColumn, r.LastColumn, r.FirstRow, 0);
-            return c;
-        }
-
-        /// <summary>The second pass: to the final height, onto the current target and inside a rounded rectangle.</summary>
-        void Columns(ref Constants c, Resampling r, int slot, double radius)
-        {
-            c.Quad = r.Visible.ToFloat4();
-            c.A = Resampling.Axis(r.ScaleY, r.OffsetY - r.FirstRow);
-            c.B = new Float4(0, r.RowCount - 1, r.Visible.Left, 0);
-            c.C = r.Destination.ToFloat4();
-            c.D = new Float4(radius > 0.5 ? radius : 0, 1, 0, 0);
-            gpu.Draw("Columns", ref c, true, scratch[slot].View);
         }
 
         // ------------------------------------------------------------------ Background
@@ -346,12 +247,12 @@ namespace Kadraj.Rendering
                 double w = source.Width * k, h = source.Height * k;
                 Resampling r = new Resampling(new Area(0, 0, source.Width, source.Height),
                     new Area((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2), false, width, height);
-                Rows(r, source, ScreenRows);
+                resampler.Rows(r, source, ScreenRows);
                 photo = gpu.CreateCanvas(width, height);
                 gpu.Begin(photo.Target, width, height);
                 Constants c = new Constants();
                 c.SetCanvas(width, height);
-                Columns(ref c, r, ScreenRows, 0);
+                resampler.Columns(ref c, r, ScreenRows, 0);
             }
             return photo;
         }
@@ -362,13 +263,13 @@ namespace Kadraj.Rendering
             double shrink = Math.Max(1, sigma / 5);
             int w = (int)Math.Max(1, Math.Round(picture.Width / shrink)), h = (int)Math.Max(1, Math.Round(picture.Height / shrink));
             Resampling r = new Resampling(new Area(0, 0, picture.Width, picture.Height), new Area(0, 0, w, h), false, w, h);
-            Rows(r, picture, ScreenRows);
+            resampler.Rows(r, picture, ScreenRows);
             // Reading stops at the border of the surface: these two have to have exactly the size of the copy.
-            Surface from = Exactly(BlurFrom, w, h), to = Exactly(BlurTo, w, h);
+            Surface from = resampler.Exactly(BlurFrom, w, h), to = resampler.Exactly(BlurTo, w, h);
             gpu.Begin(from.Target, w, h);
             Constants c = new Constants();
             c.SetCanvas(w, h);
-            Columns(ref c, r, ScreenRows, 0);
+            resampler.Columns(ref c, r, ScreenRows, 0);
             double taps = sigma * w / picture.Width;
             for (int pass = 0; pass < 2; pass++)
             {
@@ -381,12 +282,6 @@ namespace Kadraj.Rendering
                 to = swap;
             }
             return from;
-        }
-
-        Surface Exactly(int slot, int width, int height)
-        {
-            Scratch(slot, 1, 1).Dispose();
-            return scratch[slot] = gpu.CreateFloatSurface(width, height);
         }
 
         // ------------------------------------------------------------------ Masks
@@ -422,12 +317,12 @@ namespace Kadraj.Rendering
                 layer.Slot = FirstMask + layers.Count;
 
                 Resampling r = new Resampling(source, new Area(0, 0, layer.Columns, layer.Rows), false, layer.Columns, layer.Rows);
-                Rows(r, screen, MaskRows);
-                Surface cells = Scratch(layer.Slot, layer.Columns, layer.Rows);
+                resampler.Rows(r, screen, MaskRows);
+                Surface cells = resampler.Scratch(layer.Slot, layer.Columns, layer.Rows);
                 gpu.Begin(cells.Target, cells.Width, cells.Height);
                 Constants c = new Constants();
                 c.SetCanvas(cells.Width, cells.Height);
-                Columns(ref c, r, MaskRows, 0);
+                resampler.Columns(ref c, r, MaskRows, 0);
                 layers.Add(layer);
             }
             return layers;
@@ -444,7 +339,7 @@ namespace Kadraj.Rendering
             c.C = place.ToFloat4();
             c.D = shown.ToFloat4();
             c.E = new Float4(radius > 0.5 ? radius : 0, 0, 0, 0);
-            gpu.Draw("Cells", ref c, true, scratch[layer.Slot].View);
+            gpu.Draw("Cells", ref c, true, resampler[layer.Slot].View);
         }
 
         /// <summary>Sets the rectangle to draw; false if it lies outside of the canvas.</summary>
@@ -496,7 +391,7 @@ namespace Kadraj.Rendering
             double radius = scene.CameraRadius;
             if (style.Shadow) DrawShadow(scene, place.Offset(0, place.Width * 0.022), radius, Math.Max(2, place.Width * 0.045), 0.42);
             Constants c = NewConstants(scene);
-            Columns(ref c, picture, CameraRows, radius);
+            resampler.Columns(ref c, picture, CameraRows, radius);
 
             double border = Maths.Sane(style.BorderWidth, 0, 60, 0) * scene.Unit;
             if (border < 0.5) return;

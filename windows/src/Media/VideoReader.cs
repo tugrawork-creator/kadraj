@@ -18,12 +18,11 @@ namespace Kadraj.Media
         IMFSample next;
         long nextTime, shownTime = -1, skip;
         bool ended, shownIsFirst, seeked;
-        int fileWidth, fileHeight, codedWidth, codedHeight, stride;
-        Area visible;
-        ColorMatrix matrix;
+        int fileWidth, fileHeight;
+        SampleFormat format;
 
-        public int Width { get { return (int)visible.Width; } }
-        public int Height { get { return (int)visible.Height; } }
+        public int Width { get { return format.Width; } }
+        public int Height { get { return format.Height; } }
         /// <summary>Seconds</summary>
         public double Duration { get; private set; }
 
@@ -86,29 +85,7 @@ namespace Kadraj.Media
             MF.Check(reader.GetCurrentMediaType(MF.FirstVideoStream, out t));
             try
             {
-                ulong size;
-                uint value, written;
-                MF.Check(t.GetUINT64(MF.FrameSize, out size));
-                codedWidth = (int)(size >> 32);
-                codedHeight = (int)(size & 0xFFFFFFFF);
-                stride = t.GetUINT32(MF.DefaultStride, out value) >= 0 && (int)value > 0 ? (int)value : codedWidth;
-                visible = new Area(0, 0, codedWidth, codedHeight);
-                // MFVideoArea: x and y (fraction, integer), width, height. Decoders round the stored size up.
-                byte[] area = new byte[16];
-                if (t.GetBlob(MF.MinimumAperture, area, 16, out written) >= 0 && written == 16)
-                {
-                    int x = BitConverter.ToInt16(area, 2), y = BitConverter.ToInt16(area, 6);
-                    int w = BitConverter.ToInt32(area, 8), h = BitConverter.ToInt32(area, 12);
-                    if (x == 0 && y == 0 && w > 0 && h > 0 && w <= codedWidth && h <= codedHeight) visible = new Area(0, 0, w, h);
-                }
-                else if (fileWidth > 0 && fileWidth <= codedWidth && fileHeight <= codedHeight && codedWidth - fileWidth < 64 && codedHeight - fileHeight < 64)
-                {
-                    // The decoder for HEVC does not tell.
-                    visible = new Area(0, 0, fileWidth, fileHeight);
-                }
-                matrix = new ColorMatrix();
-                matrix.Bt601 = t.GetUINT32(MF.YuvMatrix, out value) >= 0 && value != 0 ? value == 2 : codedHeight <= 576;
-                matrix.FullRange = t.GetUINT32(MF.NominalRange, out value) >= 0 && value == 1;
+                format = new SampleFormat(t, fileWidth, fileHeight);
             }
             finally
             {
@@ -148,7 +125,7 @@ namespace Kadraj.Media
             {
                 try
                 {
-                    Show(best);
+                    format.Copy(gpu, best, ref picture);
                 }
                 finally
                 {
@@ -184,58 +161,6 @@ namespace Kadraj.Media
                 nextTime -= skip;
                 if ((flags & MF.TypeChangedFlag) != 0) ReadFormat();
                 if ((flags & MF.EndOfStreamFlag) != 0) ended = true;
-            }
-        }
-
-        /// <summary>Copies a decoded picture into the texture that everybody sees. Decoders need theirs back soon.</summary>
-        void Show(IMFSample sample)
-        {
-            IMFMediaBuffer buffer;
-            sample.GetBufferByIndex(0, out buffer);
-            try
-            {
-                IMFDXGIBuffer onGpu = buffer as IMFDXGIBuffer;
-                if (picture == null || picture.Width != codedWidth || picture.Height != codedHeight || picture.ChromaTexture == IntPtr.Zero != (onGpu != null))
-                {
-                    if (picture != null) picture.Dispose();
-                    picture = null;
-                    picture = new VideoPicture(gpu, codedWidth, codedHeight, onGpu == null);
-                }
-                picture.VisibleWidth = Width;
-                picture.VisibleHeight = Height;
-                picture.Matrix = matrix;
-                if (onGpu != null)
-                {
-                    IntPtr texture;
-                    uint slice;
-                    onGpu.GetResource(D3D.IidTexture2D, out texture);
-                    onGpu.GetSubresourceIndex(out slice);
-                    Box box = new Box();
-                    box.Right = (uint)codedWidth;
-                    box.Bottom = (uint)codedHeight;
-                    box.Back = 1;
-                    lock (gpu.Sync) gpu.Context.CopySubresourceRegion(picture.Texture, 0, 0, 0, 0, texture, slice, ref box);
-                    Marshal.Release(texture);
-                    return;
-                }
-                IMF2DBuffer rows = buffer as IMF2DBuffer;
-                IntPtr data;
-                if (rows != null)
-                {
-                    int pitch;
-                    rows.Lock2D(out data, out pitch);
-                    picture.Upload(gpu, data, IntPtr.Add(data, pitch * codedHeight), pitch);
-                    rows.Unlock2D();
-                    return;
-                }
-                uint most, length;
-                buffer.Lock(out data, out most, out length);
-                if (length >= stride * codedHeight * 3L / 2) picture.Upload(gpu, data, IntPtr.Add(data, stride * codedHeight), stride);
-                buffer.Unlock();
-            }
-            finally
-            {
-                MF.Free(buffer);
             }
         }
     }

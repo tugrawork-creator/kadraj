@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+
+namespace Kadraj.Rendering
+{
+    /// <summary>How a part of a picture is brought to its size on the canvas.</summary>
+    struct Resampling
+    {
+        public Area Destination;
+        /// <summary>The whole canvas pixels that are needed of it.</summary>
+        public Area Visible;
+        /// <summary>source position = canvas position * Scale + Offset</summary>
+        public double ScaleX, OffsetX, ScaleY, OffsetY;
+        /// <summary>The source pixels that may be used.</summary>
+        public int FirstColumn, LastColumn, FirstRow, LastRow;
+
+        public bool IsVisible { get { return !Visible.IsEmpty; } }
+        public int Width { get { return (int)Visible.Width; } }
+        public int RowCount { get { return LastRow - FirstRow + 1; } }
+
+        public Resampling(Area source, Area destination, bool mirrored, double canvasWidth, double canvasHeight)
+        {
+            Destination = destination;
+            Visible = destination.Outward().Intersect(new Area(0, 0, canvasWidth, canvasHeight));
+            if (source.IsEmpty || destination.IsEmpty || Visible.IsEmpty) Visible = new Area();
+            ScaleX = source.Width / destination.Width * (mirrored ? -1 : 1);
+            OffsetX = (mirrored ? source.Right : source.Left) - destination.Left * ScaleX;
+            ScaleY = source.Height / destination.Height;
+            OffsetY = source.Top - destination.Top * ScaleY;
+            FirstColumn = (int)Math.Floor(source.Left + 0.001);
+            LastColumn = Math.Max(FirstColumn, (int)Math.Ceiling(source.Right - 0.001) - 1);
+            FirstRow = (int)Math.Floor(source.Top + 0.001);
+            LastRow = Math.Max(FirstRow, (int)Math.Ceiling(source.Bottom - 0.001) - 1);
+            if (Visible.IsEmpty) return;
+            double reach = 2 * Math.Max(1, ScaleY) + 1;
+            FirstRow = Math.Min(LastRow, Math.Max(FirstRow, (int)Math.Floor(Visible.Top * ScaleY + OffsetY - reach)));
+            LastRow = Math.Max(FirstRow, Math.Min(LastRow, (int)Math.Ceiling(Visible.Bottom * ScaleY + OffsetY + reach)));
+        }
+
+        /// <summary>Scale, offset, kernel scale and number of taps for a shader.</summary>
+        public static Float4 Axis(double scale, double offset)
+        {
+            double kernel = Math.Max(1, Math.Abs(scale));
+            return new Float4(scale, offset, kernel, Math.Ceiling(kernel * 4) + 1);
+        }
+    }
+
+    /// <summary>
+    /// Brings pictures to another size, in two passes: along the rows into a surface of its own ("slot"), then along the
+    /// columns onto the current target. Used with the lock of the graphics card held.
+    /// </summary>
+    sealed class Resampler : IDisposable
+    {
+        readonly Gpu gpu;
+        readonly List<Surface> slots = new List<Surface>();
+
+        public Resampler(Gpu gpu)
+        {
+            this.gpu = gpu;
+        }
+
+        public void Dispose()
+        {
+            foreach (Surface s in slots) if (s != null) s.Dispose();
+            slots.Clear();
+        }
+
+        public Surface this[int slot] { get { return slots[slot]; } }
+
+        /// <summary>A floating point surface of at least this size, kept for the next frames.</summary>
+        public Surface Scratch(int slot, int width, int height)
+        {
+            while (slots.Count <= slot) slots.Add(null);
+            Surface s = slots[slot];
+            if (s != null && s.Width >= width && s.Height >= height) return s;
+            if (s != null)
+            {
+                width = Math.Max(width, s.Width);
+                height = Math.Max(height, s.Height);
+                s.Dispose();
+            }
+            slots[slot] = null;
+            return slots[slot] = gpu.CreateFloatSurface((width + 63) & ~63, (height + 63) & ~63);
+        }
+
+        public Surface Exactly(int slot, int width, int height)
+        {
+            Scratch(slot, 1, 1).Dispose();
+            slots[slot] = null;
+            return slots[slot] = gpu.CreateFloatSurface(width, height);
+        }
+
+        /// <summary>The first of the two passes: to the final width, rows as in the source.</summary>
+        public void Rows(Resampling r, VideoPicture picture, int slot)
+        {
+            if (!r.IsVisible) return;
+            Constants c = RowConstants(r, slot);
+            c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, 0, 0);
+            picture.Matrix.Coefficients(out c.D, out c.E);
+            gpu.Draw("RowsVideo", ref c, false, picture.Luma, picture.Chroma);
+        }
+
+        public void Rows(Resampling r, Surface picture, int slot)
+        {
+            if (!r.IsVisible) return;
+            Constants c = RowConstants(r, slot);
+            gpu.Draw("RowsPicture", ref c, false, picture.Raw);
+        }
+
+        Constants RowConstants(Resampling r, int slot)
+        {
+            Surface s = Scratch(slot, r.Width, r.RowCount);
+            gpu.Begin(s.Target, s.Width, s.Height);
+            Constants c = new Constants();
+            c.SetCanvas(s.Width, s.Height, r.Visible.Left, 0);
+            c.Quad = new Float4(r.Visible.Left, 0, r.Visible.Right, r.RowCount);
+            c.A = Resampling.Axis(r.ScaleX, r.OffsetX);
+            c.B = new Float4(r.FirstColumn, r.LastColumn, r.FirstRow, 0);
+            return c;
+        }
+
+        /// <summary>The second pass: to the final height, onto the current target and inside a rounded rectangle.</summary>
+        public void Columns(ref Constants c, Resampling r, int slot, double radius)
+        {
+            c.Quad = r.Visible.ToFloat4();
+            c.A = Resampling.Axis(r.ScaleY, r.OffsetY - r.FirstRow);
+            c.B = new Float4(0, r.RowCount - 1, r.Visible.Left, 0);
+            c.C = r.Destination.ToFloat4();
+            c.D = new Float4(radius > 0.5 ? radius : 0, 1, 0, 0);
+            gpu.Draw("Columns", ref c, true, slots[slot].View);
+        }
+    }
+}
