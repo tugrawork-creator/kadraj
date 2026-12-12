@@ -1,0 +1,245 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Kadraj.App;
+using Kadraj.Design;
+using Kadraj.Export;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Editor
+{
+    /// <summary>The picture of the edited video, with what is laid over it, and the buttons for playing below.</summary>
+    sealed class PreviewPane : Grid
+    {
+        const double Corner = 10;
+
+        readonly EditorModel model;
+        readonly PreviewPlayer player;
+        readonly Stage stage;
+        readonly ImageBrush picture = new ImageBrush { Stretch = Stretch.Fill };
+        readonly FocusOverlay focus;
+        readonly MaskOverlay mask;
+        readonly CropOverlay crop;
+        readonly Border loading, issue, zoomHint, cropBar;
+        readonly TextBlock issueText, zoomText, cropText, time, total, size;
+        readonly Button zoomButton, play;
+        readonly UIElement transport;
+        bool wasCropping;
+
+        public PreviewPane(EditorModel model, PreviewPlayer player)
+        {
+            this.model = model;
+            this.player = player;
+            RowDefinitions.Add(new RowDefinition());
+            RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
+
+            // The picture floats above the backdrop. Its shadow is a thing of its own, so that it is not drawn anew with
+            // every picture.
+            Border shadow = new Border
+            {
+                Background = Brushes.Black, CornerRadius = new CornerRadius(Corner), CacheMode = new BitmapCache(), IsHitTestVisible = false,
+                Effect = new DropShadowEffect { BlurRadius = 46, ShadowDepth = 14, Direction = 270, Opacity = 0.55, Color = Colors.Black }
+            };
+            Rectangle screen = new Rectangle { RadiusX = Corner, RadiusY = Corner, Fill = picture };
+            RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.Linear);
+            focus = new FocusOverlay(model);
+            mask = new MaskOverlay(model);
+            crop = new CropOverlay(model);
+            stage = new Stage(this);
+            foreach (UIElement e in new UIElement[] { shadow, screen, focus, mask, crop }) stage.Children.Add(e);
+            Children.Add(stage);
+
+            loading = Pill(Ui.Column(12, new Spinner(26), Ui.Text(Text.Get("Önizleme hazırlanıyor…"), 13, null, Theme.Text2)), 14, new Thickness(24, 20, 24, 18));
+            Children.Add(Ui.Centered(loading));
+            issueText = Ui.Text("", 12.5, null, Theme.Warning);
+            issue = Pill(Ui.Row(8, Ui.Icon(Glyph.Warning, 14, Theme.Warning), issueText), 16, new Thickness(12, 7, 14, 7));
+            issue.VerticalAlignment = VerticalAlignment.Bottom;
+            issue.Margin = new Thickness(40, 0, 40, 34);
+            issue.IsHitTestVisible = false;
+            Children.Add(issue);
+
+            zoomText = Ui.Text("", 12.5, FontWeights.SemiBold);
+            zoomText.IsHitTestVisible = false;
+            zoomButton = Ui.Button("", ToggleFocus, "PlainButton");
+            zoomButton.Foreground = Theme.Brush(0xFF7DB4FF);
+            zoomButton.FontWeight = FontWeights.SemiBold;
+            zoomHint = Pill(Ui.Row(6, zoomText, zoomButton), 17, new Thickness(14, 3, 6, 3));
+            zoomHint.VerticalAlignment = VerticalAlignment.Top;
+            zoomHint.Margin = new Thickness(0, 24, 0, 0);
+            Children.Add(zoomHint);
+
+            cropText = Ui.Text("", 12.5, FontWeights.SemiBold);
+            cropText.MinWidth = 84;
+            cropBar = Pill(Ui.Row(6, Ui.Icon(Glyph.Crop, 14), Ui.Margin(cropText, 2, 0, 8, 0),
+                Ui.Button(Text.Get("Sıfırla"), delegate { crop.Area = Area.Unit; }), Ui.Button(Text.Get("Vazgeç"), CancelCrop),
+                Ui.Button(Text.Get("Tamam"), ApplyCrop, "AccentButton")), 20, new Thickness(14, 5, 5, 5));
+            cropBar.VerticalAlignment = VerticalAlignment.Top;
+            cropBar.Margin = new Thickness(0, 24, 0, 0);
+            Children.Add(cropBar);
+            crop.Changed += delegate { cropText.Text = Pixels(crop.Area); };
+
+            time = Ui.Text("", 12.5, FontWeights.SemiBold);
+            total = Ui.Text("", 12.5, null, Theme.Text2);
+            size = Ui.Text("", 11.5, FontWeights.SemiBold, Theme.Text2);
+            play = Ui.IconButton(Glyph.Play, "", model.TogglePlay, "AccentButton", 15);
+            play.Width = play.Height = 36;
+            play.Padding = new Thickness(0);
+            Look.SetRadius(play, new CornerRadius(18));
+            transport = Transport();
+            SetRow(transport, 1);
+            Children.Add(transport);
+
+            model.Changed += Update;
+            model.StateChanged += Update;
+            model.Moved += UpdateTime;
+            player.Changed += Update;
+            Update();
+        }
+
+        static Border Pill(UIElement content, double radius, Thickness padding)
+        {
+            return new Border
+            {
+                Background = Theme.Brush(0xE61B1B26), BorderBrush = Theme.Rim, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(radius), Padding = padding,
+                HorizontalAlignment = HorizontalAlignment.Center, Child = content
+            };
+        }
+
+        static Border Capsule(UIElement content, double height, double side)
+        {
+            Border b = Ui.Glass(content, height / 2, 0);
+            b.Height = height;
+            b.Padding = new Thickness(side, 0, side, 0);
+            b.VerticalAlignment = VerticalAlignment.Center;
+            return b;
+        }
+
+        UIElement Transport()
+        {
+            Grid g = new Grid { Margin = new Thickness(6, 0, 6, 2) };
+            Border left = Capsule(Ui.Row(5, time, Ui.Text("/", 12.5, null, Theme.Text3), total), 30, 13), right = Capsule(size, 30, 13);
+            left.HorizontalAlignment = HorizontalAlignment.Left;
+            right.HorizontalAlignment = HorizontalAlignment.Right;
+            right.ToolTip = Text.Get("Dışa aktarma çözünürlüğü ve en-boy oranı");
+            Border middle = Capsule(Ui.Row(2,
+                Ui.IconButton(Glyph.Previous, Text.Get("Başa git (Home)"), delegate { model.Seek(0); }),
+                Ui.IconButton(Glyph.ChevronLeft, Text.Get("Önceki kare (←)"), delegate { model.StepBy(-1); }),
+                Ui.Margin(play, 6, 0, 6, 0),
+                Ui.IconButton(Glyph.ChevronRight, Text.Get("Sonraki kare (→)"), delegate { model.StepBy(1); }),
+                Ui.IconButton(Glyph.Next, Text.Get("Sona git (End)"), delegate { model.Seek(model.Duration); })), 46, 9);
+            middle.HorizontalAlignment = HorizontalAlignment.Center;
+            g.Children.Add(left);
+            g.Children.Add(right);
+            g.Children.Add(middle);
+            return g;
+        }
+
+        string Pixels(Area a)
+        {
+            return Math.Round(a.Width * model.Project.Screen.PixelWidth) + " × " + Math.Round(a.Height * model.Project.Screen.PixelHeight);
+        }
+
+        // ------------------------------------------------------------------ What is shown
+
+        void Update()
+        {
+            picture.ImageSource = player.Picture;
+            Zoom zoom = model.IsPlaying || player.IsLoading || model.IsCropping ? null : model.SelectedZoom;
+            bool canEdit = player.Picture != null;
+            Ui.Show(focus, canEdit && model.EditedFocus != null);
+            Ui.Show(mask, canEdit && model.EditedMask != null);
+            Ui.Show(crop, canEdit && model.IsCropping);
+            Ui.Show(loading, player.IsLoading);
+            Ui.Show(issue, player.Issue != null);
+            issueText.Text = player.Issue ?? "";
+            Ui.Show(zoomHint, zoom != null);
+            if (zoom != null)
+            {
+                zoomText.Text = Text.Get(zoom.Focus.Manual ? "Odak için önizlemeye tıkla veya sürükle" : "Zoom imleci takip ediyor");
+                Ui.SetContent(zoomButton, Text.Get(zoom.Focus.Manual ? "İmleci Takip Et" : "Odağı Elle Seç"), null);
+            }
+            Ui.Show(cropBar, model.IsCropping);
+            if (model.IsCropping && !wasCropping) crop.Area = Scene.CropOf(model.Project);
+            wasCropping = model.IsCropping;
+
+            ((TextBlock)play.Content).Text = model.IsPlaying ? Glyph.Pause : Glyph.Play;
+            Ui.Tip(play, Text.Get(model.IsPlaying ? "Duraklat (Boşluk)" : "Oynat (Boşluk)"));
+            transport.IsEnabled = !player.IsLoading && player.LoadError == null;
+            int width, height;
+            Scene.CanvasSize(model.Project, Exporter.LongSide(model.Project), out width, out height);
+            size.Text = width + "×" + height + " · " + Titles.Of(model.Project.Style.Aspect);
+            stage.InvalidateArrange();
+            focus.InvalidateVisual();
+            mask.InvalidateVisual();
+            UpdateTime();
+        }
+
+        void UpdateTime()
+        {
+            time.Text = Format.Timecode(model.Time);
+            total.Text = Format.Timecode(model.Duration);
+            if (mask.IsVisible) mask.InvalidateVisual();
+        }
+
+        void ToggleFocus()
+        {
+            Zoom zoom = model.SelectedZoom;
+            if (zoom == null) return;
+            ZoomFocus next = zoom.Focus.Manual ? new ZoomFocus() : model.CursorAt(zoom);
+            model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = next; });
+        }
+
+        public void ApplyCrop()
+        {
+            if (!model.IsCropping) return;
+            Area a = crop.Area;
+            model.IsCropping = false;
+            if (Json.Same(a, Area.Unit)) model.RemoveCrop();
+            else model.SetCrop(a);
+        }
+
+        public void CancelCrop()
+        {
+            model.IsCropping = false;
+        }
+
+        /// <summary>For the automatic tests.</summary>
+        public CropOverlay CropFrame { get { return crop; } }
+
+        /// <summary>Gives the picture all the room there is, on whole pixels of the display.</summary>
+        sealed class Stage : Panel
+        {
+            const double Side = 26, Above = 14, Below = 20;
+
+            readonly PreviewPane pane;
+
+            public Stage(PreviewPane pane)
+            {
+                this.pane = pane;
+            }
+
+            protected override Size MeasureOverride(Size available)
+            {
+                foreach (UIElement e in InternalChildren) e.Measure(available);
+                return new Size();
+            }
+
+            protected override Size ArrangeOverride(Size final)
+            {
+                double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                int width = (int)Math.Floor(Math.Max(2, final.Width - 2 * Side) * scale), height = (int)Math.Floor(Math.Max(2, final.Height - Above - Below) * scale);
+                pane.player.SetRoom(width, height);
+                int w, h;
+                PreviewPlayer.CanvasIn(pane.model.Shown, width, height, int.MaxValue, out w, out h);
+                double left = Math.Round(Side * scale) + Math.Floor((width - w) / 2.0), top = Math.Round(Above * scale) + Math.Floor((height - h) / 2.0);
+                Rect r = new Rect(left / scale, top / scale, w / scale, h / scale);
+                foreach (UIElement e in InternalChildren) e.Arrange(r);
+                return final;
+            }
+        }
+    }
+}

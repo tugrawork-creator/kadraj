@@ -247,6 +247,30 @@
     </Setter>
   </Style>
 
+  <Style x:Key="Tab" TargetType="RadioButton">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Foreground" Value="{StaticResource Text2}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Border x:Name="Back" Background="Transparent" CornerRadius="9" Padding="0,7,0,6">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="#12FFFFFF"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="#262F86FF"/>
+              <Setter Property="Foreground" Value="#8DBDFF"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="Choice" TargetType="RadioButton">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
     <Setter Property="Foreground" Value="{StaticResource Text}"/>
@@ -414,9 +438,24 @@
               <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed"/>
               <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center"/>
               <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{StaticResource Text3}" FontSize="12" Margin="28,0,0,0" VerticalAlignment="Center"/>
+              <TextBlock x:Name="More" Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="10" Foreground="{StaticResource Text2}"
+                         Margin="28,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+              <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-4" VerticalOffset="-10" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                     IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                <Border Margin="10,4,14,16" Background="{StaticResource Menu}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="5"
+                        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+                  <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="5" Direction="270" Opacity="0.5" Color="Black"/>
+                  </Border.Effect>
+                  <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                </Border>
+              </Popup>
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
+            <Trigger Property="HasItems" Value="True">
+              <Setter TargetName="More" Property="Visibility" Value="Visible"/>
+            </Trigger>
             <Trigger Property="IsHighlighted" Value="True">
               <Setter TargetName="Back" Property="Background" Value="#24FFFFFF"/>
             </Trigger>

@@ -42,6 +42,69 @@ namespace Kadraj.App
             return value.ToString(unit >= 2 && value < 99.95 ? "0.#" : "0", Text.Culture) + " " + units[unit];
         }
 
+        // ------------------------------------------------------------------ In the editor
+
+        static string Number(double value, string format)
+        {
+            return value.ToString(format, Text.Culture);
+        }
+
+        static string Comma { get { return Text.Culture.NumberFormat.NumberDecimalSeparator; } }
+
+        /// <summary>Whole tenths of a second, rounded down like a clock.</summary>
+        static int Tenths(double seconds)
+        {
+            return seconds >= 0 ? (int)Math.Min(seconds * 10 + 1e-6, 3599999) : 0;
+        }
+
+        /// <summary>Where the playhead is: "00:12,3", "1:02:45,0"</summary>
+        public static string Timecode(double seconds)
+        {
+            int tenths = Tenths(seconds);
+            return Clock(tenths / 10) + Comma + tenths % 10;
+        }
+
+        /// <summary>A length: "4,2 sn", "1:05,3"</summary>
+        public static string Length(double seconds)
+        {
+            if (!(seconds >= 59.95)) return Seconds(seconds, 1);
+            int tenths = Tenths(seconds), whole = tenths / 10;
+            if (whole >= 3600) return Clock(whole);
+            return whole / 60 + ":" + (whole % 60).ToString("00") + Comma + tenths % 10;
+        }
+
+        /// <summary>"4,2 sn"</summary>
+        public static string Seconds(double seconds, int digits)
+        {
+            return Text.Format("%@ sn", Number(seconds > 0 ? seconds : 0, "0." + new string('0', digits)));
+        }
+
+        /// <summary>"1,5×"</summary>
+        public static string Factor(double value)
+        {
+            return Number(value, "0.##") + "×";
+        }
+
+        /// <summary>"16 px"</summary>
+        public static string Pixels(double value)
+        {
+            return Number(value, "0.#") + " px";
+        }
+
+        /// <summary>The size of a file, with three digits: "850 KB", "46,6 MB", "1,25 GB"</summary>
+        public static string FileSize(double bytes)
+        {
+            string[] units = { "KB", "MB", "GB", "TB" };
+            double value = Math.Max(0, bytes) / 1000;
+            int unit = 0;
+            while (value >= 999.5 && unit < units.Length - 1)
+            {
+                value /= 1000;
+                unit++;
+            }
+            return Number(value, unit == 0 || value >= 99.95 ? "0" : value >= 9.995 ? "0.#" : "0.##") + " " + units[unit];
+        }
+
         /// <summary>"12 Ara 2026 19:46"</summary>
         public static string Date(Timestamp t)
         {

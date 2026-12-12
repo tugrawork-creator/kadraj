@@ -177,7 +177,8 @@ namespace Kadraj.Models
         public double X, Y, Width = 1, Height = 1;
     }
 
-    enum MaskKind { Blur, Pixelate }
+    /// <summary>Cover: one plain colour, so that nothing at all is left of what is below.</summary>
+    enum MaskKind { Blur, Pixelate, Cover }
 
     /// <summary>
     /// Makes an area of the recording unreadable for some time. Position in fractions of the whole recording, times are

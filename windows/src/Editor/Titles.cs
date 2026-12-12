@@ -1,0 +1,64 @@
+using System;
+using Kadraj.App;
+using Kadraj.Models;
+
+namespace Kadraj.Editor
+{
+    /// <summary>The names of the choices in a project.</summary>
+    static class Titles
+    {
+        public static string Of(AspectRatio a)
+        {
+            switch (a)
+            {
+                case AspectRatio.Landscape16x9: return "16:9";
+                case AspectRatio.Portrait9x16: return "9:16";
+                case AspectRatio.Square: return "1:1";
+                case AspectRatio.Standard4x3: return "4:3";
+                case AspectRatio.Portrait4x5: return "4:5";
+                default: return Text.Get("Otomatik");
+            }
+        }
+
+        public static string Of(BackgroundKind k)
+        {
+            return Text.Get(k == BackgroundKind.Gradient ? "Gradyan" : k == BackgroundKind.Solid ? "Düz Renk" : k == BackgroundKind.Image ? "Görsel" : "Yok");
+        }
+
+        public static string Of(CameraShape s)
+        {
+            return Text.Get(s == CameraShape.Circle ? "Daire" : s == CameraShape.RoundedRect ? "Yuvarlak Köşe" : "Kare");
+        }
+
+        public static string Of(ScreenCorner c)
+        {
+            return Text.Get(c == ScreenCorner.TopLeft ? "Sol Üst" : c == ScreenCorner.TopRight ? "Sağ Üst" : c == ScreenCorner.BottomLeft ? "Sol Alt" : "Sağ Alt");
+        }
+
+        public static string Of(MaskKind k)
+        {
+            return Text.Get(k == MaskKind.Blur ? "Bulanık" : k == MaskKind.Pixelate ? "Mozaik" : "Düz");
+        }
+
+        public static string Of(ExportFormat f)
+        {
+            return f == ExportFormat.Mp4H264 ? "MP4 (H.264)" : f == ExportFormat.Mp4HEVC ? "MP4 (HEVC)" : "GIF";
+        }
+
+        public static string Of(ExportQuality q)
+        {
+            return q == ExportQuality.Hd720 ? "720p" : q == ExportQuality.Fhd1080 ? "1080p" : q == ExportQuality.Qhd1440 ? "1440p" : "4K";
+        }
+
+        /// <summary>In the order of their declaration.</summary>
+        public static T[] All<T>()
+        {
+            return (T[])Enum.GetValues(typeof(T));
+        }
+
+        public static string[] Names<T>(Func<T, string> title)
+        {
+            return Array.ConvertAll(All<T>(), v => title(v));
+        }
+    }
+}

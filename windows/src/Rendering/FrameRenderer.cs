@@ -309,8 +309,10 @@ namespace Kadraj.Rendering
                 double cell = Math.Min(screen.VisibleWidth, screen.VisibleHeight) * (0.012 + 0.033 * Maths.Sane(mask.Strength, 0, 1, 0.5));
                 MaskLayer layer = new MaskLayer();
                 layer.Mask = mask;
-                layer.Columns = (int)Maths.Clamp(Maths.Round(source.Width / cell), 1, 200);
-                layer.Rows = (int)Maths.Clamp(Maths.Round(source.Height / cell), 1, 200);
+                // One cell is the average of everything: a plain colour that fits the surroundings.
+                int most = mask.Kind == MaskKind.Cover ? 1 : 200;
+                layer.Columns = (int)Maths.Clamp(Maths.Round(source.Width / cell), 1, most);
+                layer.Rows = (int)Maths.Clamp(Maths.Round(source.Height / cell), 1, most);
                 Vec p0 = shown.Point(scene.Crop.Fraction(new Vec(area.Left, area.Top))), p1 = shown.Point(scene.Crop.Fraction(new Vec(area.Right, area.Bottom)));
                 layer.Place = new Area(p0.X, p0.Y, p1.X, p1.Y);
                 if (layers == null) layers = new List<MaskLayer>();

@@ -188,7 +188,8 @@ namespace Kadraj.Rendering
             return Maths.IsFinite(aspect) && aspect > 0 ? aspect : fallback;
         }
 
-        static Area ScreenArea(Project project, double width, double height)
+        /// <summary>Where the recording lies on a canvas of this size while nothing is zoomed.</summary>
+        public static Area ScreenArea(Project project, double width, double height)
         {
             double padding = Maths.Sane(project.Style.Padding, 0, 0.45, 0.08) * Math.Min(width, height);
             double availableWidth = Math.Max(0, width - padding * 2), availableHeight = Math.Max(0, height - padding * 2);

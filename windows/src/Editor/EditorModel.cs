@@ -1,0 +1,718 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Threading;
+using Kadraj.App;
+using Kadraj.Capture;
+using Kadraj.Library;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Editor
+{
+    enum PartKind { Clip, Zoom, Mask }
+
+    /// <summary>Something in the timeline that can be selected.</summary>
+    struct Part
+    {
+        public readonly PartKind Kind;
+        public readonly Guid Id;
+
+        public Part(PartKind kind, Guid id)
+        {
+            Kind = kind;
+            Id = id;
+        }
+
+        public bool Is(PartKind kind, Guid id)
+        {
+            return Kind == kind && Id == id;
+        }
+    }
+
+    /// <summary>
+    /// The state of one editor and everything that can be done in it. A project is never changed in place: each edit
+    /// makes a copy, the old one is what undo goes back to, and the preview can go on drawing it meanwhile.
+    /// Thread of the interface.
+    /// </summary>
+    sealed class EditorModel
+    {
+        /// <summary>The arrow keys move by one of these per second.</summary>
+        public const double StepRate = 30;
+        public const double ShortestZoom = 0.3, ShortestClip = 0.1, ShortestMask = 0.1, SmallestPart = 0.01, SmallestCrop = 0.05;
+        public const double SlowestSpeed = 0.25, FastestSpeed = 4, SmallestScale = 1.1, LargestScale = 5;
+        public const double NewZoomLength = 2, NewMaskLength = 3;
+        const int UndoLevels = 200;
+        /// <summary>Edits of the same name that follow each other faster than this are one step of undo.</summary>
+        const double Together = 0.6;
+
+        sealed class Step
+        {
+            public string Name;
+            public Project Project;
+        }
+
+        public readonly string Folder;
+        public readonly RecordingEvents Events;
+        readonly List<Step> past = new List<Step>(), future = new List<Step>();
+        readonly DispatcherTimer saving = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        string lastName;
+        long lastChange;
+        bool isDragging, isUnsaved, hasToldAboutSaving, isPlaying, isCropping;
+        Part? selection;
+        PreviewPlayer player;
+        int run;
+
+        public Project Project { get; private set; }
+        public TimeMap Map { get; private set; }
+        /// <summary>What the preview shows: not always the video as it will be.</summary>
+        public Project Shown { get; private set; }
+        /// <summary>The playhead, seconds of the edited video</summary>
+        public double Time { get; private set; }
+        /// <summary>The recording was deleted in the library: nothing is saved any more.</summary>
+        public bool IsDeleted { get; private set; }
+
+        /// <summary>The project is another one.</summary>
+        public event Action Changed;
+        /// <summary>Other things about the editor: selection, playing, cropping.</summary>
+        public event Action StateChanged;
+        /// <summary>The playhead moved.</summary>
+        public event Action Moved;
+        public event Action<Exception> SaveFailed;
+
+        public EditorModel(Project project)
+        {
+            Folder = ProjectStore.Shared.FolderOf(project);
+            Events = ProjectStore.Shared.EventsOf(project);
+            Project = Json.Copy(project);
+            Normalize(Project, project);
+            Map = Project.TimeMap;
+            Shown = Project;
+            saving.Tick += delegate { SaveNow(); };
+        }
+
+        static void Raise(Action e)
+        {
+            if (e != null) e();
+        }
+
+        static void Beep()
+        {
+            if (!Design.KadrajWindow.IsTest) System.Media.SystemSounds.Beep.Play();
+        }
+
+        // ------------------------------------------------------------------ What there is
+
+        public double Duration { get { return Map.OutputDuration; } }
+
+        public Clip ClipOf(Guid id)
+        {
+            return Project.Clips.Find(delegate(Clip c) { return c.Id == id; });
+        }
+
+        public Zoom ZoomOf(Guid id)
+        {
+            return Project.Zooms.Find(delegate(Zoom z) { return z.Id == id; });
+        }
+
+        public Mask MaskOf(Guid id)
+        {
+            return Project.Masks.Find(delegate(Mask m) { return m.Id == id; });
+        }
+
+        public Part? Selection
+        {
+            get { return selection; }
+            set
+            {
+                if (selection.HasValue == value.HasValue && (!value.HasValue || value.Value.Is(selection.Value.Kind, selection.Value.Id))) return;
+                selection = value;
+                Sync(false);
+                Raise(StateChanged);
+            }
+        }
+
+        public Clip SelectedClip { get { return selection.HasValue && selection.Value.Kind == PartKind.Clip ? ClipOf(selection.Value.Id) : null; } }
+        public Zoom SelectedZoom { get { return selection.HasValue && selection.Value.Kind == PartKind.Zoom ? ZoomOf(selection.Value.Id) : null; } }
+        public Mask SelectedMask { get { return selection.HasValue && selection.Value.Kind == PartKind.Mask ? MaskOf(selection.Value.Id) : null; } }
+
+        /// <summary>The zoom whose fixed point is moved in the preview right now.</summary>
+        public Zoom EditedFocus
+        {
+            get
+            {
+                Zoom z = isPlaying || isCropping ? null : SelectedZoom;
+                return z != null && z.Focus.Manual ? z : null;
+            }
+        }
+
+        /// <summary>The mask that is moved in the preview right now.</summary>
+        public Mask EditedMask { get { return isPlaying || isCropping ? null : SelectedMask; } }
+
+        // ------------------------------------------------------------------ Changing the project
+
+        public bool CanUndo { get { return past.Count > 0; } }
+        public bool CanRedo { get { return future.Count > 0; } }
+        public string UndoTitle { get { return CanUndo ? Text.Format("Geri Al: %@", past[past.Count - 1].Name) : Text.Get("Geri Al"); } }
+        public string RedoTitle { get { return CanRedo ? Text.Format("Yinele: %@", future[future.Count - 1].Name) : Text.Get("Yinele"); } }
+
+        /// <summary>The only way to change the project.</summary>
+        /// <param name="name">For undo</param>
+        /// <param name="together">Several in a row make one step (sliders); false for actions that stand for themselves</param>
+        public void Update(string name, Action<Project> change, bool together = true)
+        {
+            if (IsDeleted) return;
+            Project old = Project, next = Json.Copy(old);
+            change(next);
+            Normalize(next, old);
+            if (Json.Same(next, old)) return;
+            long now = RecordingClock.Now;
+            bool continues = together && name == lastName && past.Count > 0 && (isDragging || now - lastChange < Together * 1e7);
+            if (!continues)
+            {
+                past.Add(new Step { Name = name, Project = old });
+                if (past.Count > UndoLevels) past.RemoveAt(0);
+            }
+            future.Clear();
+            lastName = together ? name : null;
+            lastChange = now;
+            Commit(next);
+        }
+
+        /// <summary>From pressing the button of the mouse to letting go: however long that takes, it is one step.</summary>
+        public void BeginDrag()
+        {
+            isDragging = true;
+            lastName = null;
+        }
+
+        public void EndDrag()
+        {
+            isDragging = false;
+            lastName = null;
+        }
+
+        public void Undo()
+        {
+            Travel(past, future);
+        }
+
+        public void Redo()
+        {
+            Travel(future, past);
+        }
+
+        void Travel(List<Step> from, List<Step> to)
+        {
+            if (from.Count == 0 || IsDeleted) return;
+            Step step = from[from.Count - 1];
+            from.RemoveAt(from.Count - 1);
+            Step back = new Step { Name = step.Name, Project = Project };
+            to.Add(back);
+            lastName = null;
+            Project next = step.Project;
+            if (next.Name != Project.Name && step.Name != RenameTitle)
+            {
+                // The name was changed in the library meanwhile. That is not a step of this editor.
+                next = Json.Copy(next);
+                next.Name = Project.Name;
+            }
+            Commit(next);
+        }
+
+        void Commit(Project next)
+        {
+            bool moves = !Json.Same(next.Clips, Project.Clips);
+            double source = Map.SourceTime(Time);
+            Project = next;
+            if (moves)
+            {
+                // The playhead stays on the picture where it was.
+                Map = next.TimeMap;
+                Time = Math.Min(Map.NearestOutputTime(source), Duration);
+            }
+            if (selection.HasValue && !Exists(selection.Value)) selection = null;
+            isUnsaved = true;
+            saving.Stop();
+            saving.Start();
+            Sync(moves);
+            Raise(Changed);
+            if (moves) Raise(Moved);
+        }
+
+        bool Exists(Part part)
+        {
+            return part.Kind == PartKind.Clip ? ClipOf(part.Id) != null : part.Kind == PartKind.Zoom ? ZoomOf(part.Id) != null : MaskOf(part.Id) != null;
+        }
+
+        /// <summary>Puts everything in order: nothing overlaps or lies outside of the recording, no clip is empty, and one is left.</summary>
+        static void Normalize(Project p, Project old)
+        {
+            double duration = Maths.IsFinite(p.Duration) ? Math.Max(0, p.Duration) : 0;
+            List<Clip> sorted = new List<Clip>(p.Clips), clips = new List<Clip>();
+            Sort(sorted, delegate(Clip a, Clip b) { return a.SourceStart.CompareTo(b.SourceStart); });
+            foreach (Clip c in sorted)
+            {
+                if (!Maths.IsFinite(c.SourceStart + c.SourceEnd)) continue;
+                c.Speed = Maths.Sane(c.Speed, SlowestSpeed, FastestSpeed, 1);
+                c.SourceStart = Maths.Clamp(c.SourceStart, 0, duration);
+                c.SourceEnd = Maths.Clamp(c.SourceEnd, 0, duration);
+                if (clips.Count > 0) c.SourceStart = Math.Max(c.SourceStart, clips[clips.Count - 1].SourceEnd);
+                if (c.SourceEnd - c.SourceStart > 0.001) clips.Add(c);
+            }
+            p.Clips = clips.Count > 0 ? clips : Json.Copy(old.Clips);
+
+            p.Zooms.RemoveAll(delegate(Zoom z) { return !Maths.IsFinite(z.Start + z.End); });
+            foreach (Zoom z in p.Zooms)
+            {
+                Range(ref z.Start, ref z.End, duration, ShortestZoom);
+                z.Scale = Maths.Sane(z.Scale, SmallestScale, LargestScale, 2);
+                if (z.Focus.Manual) z.Focus = ZoomFocus.At(Maths.Sane(z.Focus.X, 0, 1, 0.5), Maths.Sane(z.Focus.Y, 0, 1, 0.5));
+            }
+            Sort(p.Zooms, delegate(Zoom a, Zoom b) { return a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.End.CompareTo(b.End); });
+
+            p.Masks.RemoveAll(delegate(Mask m) { return !Maths.IsFinite(m.Start + m.End + m.X + m.Y + m.Width + m.Height); });
+            foreach (Mask m in p.Masks)
+            {
+                Range(ref m.Start, ref m.End, duration, ShortestMask);
+                m.Width = Maths.Clamp(m.Width, SmallestPart, 1);
+                m.Height = Maths.Clamp(m.Height, SmallestPart, 1);
+                m.X = Maths.Clamp(m.X, 0, 1 - m.Width);
+                m.Y = Maths.Clamp(m.Y, 0, 1 - m.Height);
+                m.Strength = Maths.Sane(m.Strength, 0, 1, 0.5);
+            }
+            Sort(p.Masks, delegate(Mask a, Mask b) { return a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.End.CompareTo(b.End); });
+
+            if (p.Crop != null)
+            {
+                Area a = Scene.CropOf(p);
+                double w = Math.Max(a.Width, SmallestCrop), h = Math.Max(a.Height, SmallestCrop);
+                if (w > 0.9995 && h > 0.9995) p.Crop = null;
+                else p.Crop = new Crop { X = Math.Min(a.Left, 1 - w), Y = Math.Min(a.Top, 1 - h), Width = w, Height = h, Extra = p.Crop.Extra };
+            }
+            if (p.Name.Trim().Length == 0) p.Name = old.Name;
+        }
+
+        /// <summary>List.Sort may exchange equal ones; this does not.</summary>
+        static void Sort<T>(List<T> list, Comparison<T> compare)
+        {
+            for (int i = 1; i < list.Count; i++)
+            {
+                T item = list[i];
+                int at = i;
+                while (at > 0 && compare(list[at - 1], item) > 0)
+                {
+                    list[at] = list[at - 1];
+                    at--;
+                }
+                list[at] = item;
+            }
+        }
+
+        static void Range(ref double start, ref double end, double duration, double shortest)
+        {
+            double a = Maths.Clamp(Math.Min(start, end), 0, duration), b = Maths.Clamp(Math.Max(start, end), 0, duration);
+            shortest = Math.Min(shortest, duration);
+            if (b - a < shortest - 1e-9)
+            {
+                b = a + shortest;
+                if (b > duration)
+                {
+                    b = duration;
+                    a = Math.Max(0, duration - shortest);
+                }
+            }
+            start = a;
+            end = b;
+        }
+
+        // ------------------------------------------------------------------ Name and file
+
+        static string RenameTitle { get { return Text.Get("Yeniden Adlandır"); } }
+
+        public void Rename(string name)
+        {
+            name = name.Trim();
+            if (name.Length > 160) name = name.Substring(0, 160).Trim();
+            if (name.Length > 0) Update(RenameTitle, delegate(Project p) { p.Name = name; }, false);
+        }
+
+        /// <summary>Somebody gave it another name in the library, which is saved already.</summary>
+        public void WasRenamed(string name)
+        {
+            if (Project.Name == name) return;
+            Project next = Json.Copy(Project);
+            next.Name = name;
+            Project = next;
+            Raise(Changed);
+        }
+
+        public void WasDeleted()
+        {
+            IsDeleted = true;
+            saving.Stop();
+            Pause();
+        }
+
+        /// <summary>Null, or why it did not work. It is tried again with the next change and when the window is closed.</summary>
+        public Exception SaveNow()
+        {
+            saving.Stop();
+            if (!isUnsaved || IsDeleted) return null;
+            Exception problem = ProjectStore.Shared.Save(Project, Folder);
+            if (problem == null)
+            {
+                isUnsaved = hasToldAboutSaving = false;
+                return null;
+            }
+            if (!hasToldAboutSaving)
+            {
+                hasToldAboutSaving = true;
+                Action<Exception> e = SaveFailed;
+                if (e != null) e(problem);
+            }
+            return problem;
+        }
+
+        // ------------------------------------------------------------------ Playing
+
+        public bool IsPlaying { get { return isPlaying; } }
+
+        /// <summary>From now on this one shows what the model says.</summary>
+        public void Attach(PreviewPlayer preview)
+        {
+            player = preview;
+            if (player == null) return;
+            player.Shown += delegate(int of, double time)
+            {
+                // Pictures from before the last jump must not pull the playhead back.
+                if (!isPlaying || of != run) return;
+                Time = Math.Min(time, Duration);
+                Raise(Moved);
+            };
+            player.Ended += delegate(int of, double time)
+            {
+                if (!isPlaying || of != run) return;
+                isPlaying = false;
+                Time = Math.Min(time, Duration);
+                Sync(true);
+                Raise(Moved);
+                Raise(StateChanged);
+            };
+            Sync(true);
+        }
+
+        void Sync(bool restart)
+        {
+            if (restart) run++;
+            Shown = ForPreview();
+            if (player != null) player.Show(Shown, Time, isPlaying, run);
+        }
+
+        Project ForPreview()
+        {
+            if (isCropping)
+            {
+                // The whole recording and nothing else, so that its edges are the edges of the picture.
+                Project p = Json.Copy(Project);
+                p.Crop = null;
+                p.Zooms.Clear();
+                p.CameraStyle.Visible = false;
+                p.KeyStyle.Visible = false;
+                p.Style = new StyleSettings { Padding = 0, CornerRadius = 0, ShadowOpacity = 0 };
+                p.Style.Background.Kind = BackgroundKind.None;
+                return p;
+            }
+            if (EditedFocus == null && EditedMask == null) return Project;
+            Project without = Json.Copy(Project);
+            without.Zooms.Clear();
+            return without;
+        }
+
+        public void TogglePlay()
+        {
+            if (isPlaying) Pause();
+            else Play();
+        }
+
+        public void Play()
+        {
+            if (Duration <= 0 || isPlaying || IsDeleted) return;
+            isCropping = false;
+            if (Time >= Duration - 0.5 / StepRate) Time = 0;
+            isPlaying = true;
+            Sync(true);
+            Raise(Moved);
+            Raise(StateChanged);
+        }
+
+        /// <summary>The playhead stays on the picture that was shown last.</summary>
+        public void Pause()
+        {
+            if (!isPlaying) return;
+            isPlaying = false;
+            Sync(true);
+            Raise(StateChanged);
+        }
+
+        public void Seek(double time)
+        {
+            time = Maths.IsFinite(time) ? Maths.Clamp(time, 0, Duration) : 0;
+            if (time == Time && !isPlaying) return;
+            Time = time;
+            Sync(true);
+            Raise(Moved);
+        }
+
+        public void StepBy(int frames)
+        {
+            Pause();
+            double at = Time * StepRate;
+            Seek((frames > 0 ? Math.Floor(at + 1e-6) + frames : Math.Ceiling(at - 1e-6) + frames) / StepRate);
+        }
+
+        // ------------------------------------------------------------------ Clips
+
+        bool SplitPoint(out Clip clip, out double at)
+        {
+            int i = Map.IndexAt(Time);
+            clip = i < 0 ? null : Map.Entries[i].Clip;
+            at = Map.SourceTime(Time);
+            return clip != null && at - clip.SourceStart >= ShortestClip && clip.SourceEnd - at >= ShortestClip;
+        }
+
+        public bool CanSplit
+        {
+            get
+            {
+                Clip clip;
+                double at;
+                return SplitPoint(out clip, out at);
+            }
+        }
+
+        public void Split()
+        {
+            Clip clip;
+            double at;
+            if (!SplitPoint(out clip, out at))
+            {
+                Beep();
+                return;
+            }
+            Update(Text.Get("Böl"), delegate(Project p)
+            {
+                int i = p.Clips.FindIndex(delegate(Clip c) { return c.Id == clip.Id; });
+                Clip right = Json.Copy(p.Clips[i]);
+                right.Id = Guid.NewGuid();
+                right.SourceStart = at;
+                p.Clips[i].SourceEnd = at;
+                p.Clips.Insert(i + 1, right);
+            }, false);
+        }
+
+        public void DeleteClip(Guid id)
+        {
+            if (ClipOf(id) == null) return;
+            if (Project.Clips.Count < 2)
+            {
+                Beep();
+                return;
+            }
+            Update(Text.Get("Klibi Sil"), delegate(Project p) { p.Clips.RemoveAll(delegate(Clip c) { return c.Id == id; }); }, false);
+        }
+
+        public void SetSpeed(Guid id, double speed)
+        {
+            Update(Text.Get("Hızı Değiştir"), delegate(Project p)
+            {
+                Clip clip = p.Clips.Find(delegate(Clip c) { return c.Id == id; });
+                if (clip != null && Maths.IsFinite(speed)) clip.Speed = speed;
+            });
+        }
+
+        /// <summary>New edges of a clip, seconds of the recording. Neighbours and the ends of the recording are the limit.</summary>
+        public void Trim(Guid id, double start, double end)
+        {
+            int i = Project.Clips.FindIndex(delegate(Clip c) { return c.Id == id; });
+            if (i < 0 || !Maths.IsFinite(start + end)) return;
+            Clip clip = Project.Clips[i];
+            double lower = i > 0 ? Project.Clips[i - 1].SourceEnd : 0, upper = i + 1 < Project.Clips.Count ? Project.Clips[i + 1].SourceStart : Project.Duration;
+            if (Math.Abs(start - clip.SourceStart) > 1e-9) start = Math.Max(lower, Math.Min(start, clip.SourceEnd - ShortestClip));
+            else start = clip.SourceStart;
+            if (Math.Abs(end - clip.SourceEnd) > 1e-9) end = Math.Min(upper, Math.Max(end, start + ShortestClip));
+            else end = clip.SourceEnd;
+            if (end <= start) return;
+            Update(Text.Get("Kırp"), delegate(Project p)
+            {
+                p.Clips[i].SourceStart = start;
+                p.Clips[i].SourceEnd = end;
+            });
+        }
+
+        // ------------------------------------------------------------------ Zooms
+
+        /// <summary>Where a new zoom would lie (seconds of the edited video), also for the hint in the timeline.</summary>
+        public void NewZoomRange(double time, out double start, out double end)
+        {
+            double length = Math.Min(Math.Max(NewZoomLength, ShortestZoom), Duration);
+            start = Maths.Clamp(time, 0, Math.Max(0, Duration - length));
+            end = Math.Min(start + length, Duration);
+            double source = Map.SourceTime(start), next = double.PositiveInfinity;
+            foreach (Zoom z in Project.Zooms)
+            {
+                if (z.Start <= source + 1e-6 && z.End > source + 1e-6) return;     // begins inside of another one
+                if (z.Start > source + 1e-6) next = Math.Min(next, z.Start);
+            }
+            if (next < Map.SourceEndTime(end) && next - source >= ShortestZoom) end = Math.Max(start, Map.NearestOutputTime(next));
+        }
+
+        public void AddZoom(double time)
+        {
+            if (Duration <= 0) return;
+            double start, end;
+            NewZoomRange(time, out start, out end);
+            Zoom zoom = new Zoom { Start = Map.SourceTime(start), End = Map.SourceEndTime(end), Scale = Project.ZoomSettings.DefaultScale };
+            zoom.End = Math.Max(zoom.End, zoom.Start + ShortestZoom);
+            Update(Text.Get("Zoom Ekle"), delegate(Project p) { p.Zooms.Add(zoom); }, false);
+            if (ZoomOf(zoom.Id) != null) Selection = new Part(PartKind.Zoom, zoom.Id);
+        }
+
+        public void UpdateZoom(Guid id, Action<Zoom> change)
+        {
+            Update(Text.Get("Zoomu Düzenle"), delegate(Project p)
+            {
+                Zoom zoom = p.Zooms.Find(delegate(Zoom z) { return z.Id == id; });
+                if (zoom != null) change(zoom);
+            });
+        }
+
+        public void DeleteZoom(Guid id)
+        {
+            Update(Text.Get("Zoomu Sil"), delegate(Project p) { p.Zooms.RemoveAll(delegate(Zoom z) { return z.Id == id; }); }, false);
+        }
+
+        /// <summary>Makes the automatic zooms anew; those made by hand stay and win where both are.</summary>
+        public void RenewAutoZooms()
+        {
+            List<Zoom> made = AutoZoom.Generate(Events, Project.Duration, Project.ZoomSettings.DefaultScale);
+            Update(Text.Get("Otomatik Zoomları Yenile"), delegate(Project p)
+            {
+                p.Zooms.RemoveAll(delegate(Zoom z) { return z.IsAuto; });
+                made.RemoveAll(delegate(Zoom a) { return p.Zooms.Exists(delegate(Zoom m) { return m.Start < a.End && a.Start < m.End; }); });
+                p.Zooms.AddRange(made);
+            }, false);
+        }
+
+        public void RemoveAllZooms()
+        {
+            Update(Text.Get("Tüm Zoomları Kaldır"), delegate(Project p) { p.Zooms.Clear(); }, false);
+        }
+
+        /// <summary>Where the mouse was in the middle of a zoom; the middle of the picture if nobody knows.</summary>
+        public ZoomFocus CursorAt(Zoom zoom)
+        {
+            double t = (zoom.Start + zoom.End) / 2;
+            int low = 0, high = Events.Cursor.Count - 1;
+            if (high < 0) return ZoomFocus.At(0.5, 0.5);
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (Events.Cursor[middle].T < t) low = middle + 1;
+                else high = middle;
+            }
+            CursorSample s = Events.Cursor[low];
+            return ZoomFocus.At(Maths.Sane(s.X, 0, 1, 0.5), Maths.Sane(s.Y, 0, 1, 0.5));
+        }
+
+        // ------------------------------------------------------------------ Masks
+
+        public void NewMaskRange(double time, out double start, out double end)
+        {
+            double length = Math.Min(NewMaskLength, Duration);
+            start = Maths.Clamp(time, 0, Duration - length);
+            end = start + length;
+        }
+
+        public void AddMask(double time)
+        {
+            if (Duration <= 0) return;
+            double start, end;
+            NewMaskRange(time, out start, out end);
+            Area shown = Scene.CropOf(Project);
+            Mask mask = new Mask { Start = Map.SourceTime(start), End = Map.SourceEndTime(end) };
+            mask.Width = shown.Width * 0.3;
+            mask.Height = shown.Height * 0.2;
+            mask.X = shown.CenterX - mask.Width / 2;
+            mask.Y = shown.CenterY - mask.Height / 2;
+            Update(Text.Get("Maske Ekle"), delegate(Project p) { p.Masks.Add(mask); }, false);
+            if (MaskOf(mask.Id) != null) SelectMask(mask.Id);
+        }
+
+        /// <summary>Also brings the playhead to where the mask can be seen.</summary>
+        public void SelectMask(Guid id)
+        {
+            Mask mask = MaskOf(id);
+            if (mask == null) return;
+            double source = Map.SourceTime(Time);
+            if (!isPlaying && (source < mask.Start || source >= mask.End - 0.001))
+                Seek(Math.Min(Map.NearestOutputTime(mask.Start) + 0.001, Duration));
+            Selection = new Part(PartKind.Mask, id);
+        }
+
+        public void UpdateMask(Guid id, Action<Mask> change)
+        {
+            Update(Text.Get("Maskeyi Düzenle"), delegate(Project p)
+            {
+                Mask mask = p.Masks.Find(delegate(Mask m) { return m.Id == id; });
+                if (mask != null) change(mask);
+            });
+        }
+
+        public void DeleteMask(Guid id)
+        {
+            Update(Text.Get("Maskeyi Sil"), delegate(Project p) { p.Masks.RemoveAll(delegate(Mask m) { return m.Id == id; }); }, false);
+        }
+
+        // ------------------------------------------------------------------ Crop
+
+        /// <summary>The preview shows the whole recording with the frame of what is kept.</summary>
+        public bool IsCropping
+        {
+            get { return isCropping; }
+            set
+            {
+                if (isCropping == value) return;
+                if (value) Pause();
+                isCropping = value;
+                Sync(false);
+                Raise(StateChanged);
+            }
+        }
+
+        public void SetCrop(Area area)
+        {
+            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { p.Crop = new Crop { X = area.Left, Y = area.Top, Width = area.Width, Height = area.Height }; });
+        }
+
+        public void RemoveCrop()
+        {
+            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { p.Crop = null; }, false);
+        }
+
+        // ------------------------------------------------------------------ Selection
+
+        public bool CanDelete
+        {
+            get { return selection.HasValue && Exists(selection.Value) && (selection.Value.Kind != PartKind.Clip || Project.Clips.Count > 1); }
+        }
+
+        public void DeleteSelection()
+        {
+            if (!selection.HasValue) return;
+            Part part = selection.Value;
+            if (part.Kind == PartKind.Clip) DeleteClip(part.Id);
+            else if (part.Kind == PartKind.Zoom) DeleteZoom(part.Id);
+            else DeleteMask(part.Id);
+        }
+    }
+}
