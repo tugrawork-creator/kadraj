@@ -317,7 +317,7 @@ struct PreviewCropEditor: View {
     }
 }
 
-/// Size of the crop and what can be done with it, floating above the preview.
+/// Size of the crop and what can be done with it, in the place of the buttons for playing.
 struct PreviewCropBar: View {
     let viewModel: EditorViewModel
 

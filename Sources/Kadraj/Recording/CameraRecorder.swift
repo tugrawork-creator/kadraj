@@ -174,6 +174,15 @@ final class CameraRecorder: NSObject {
         }
     }
 
+    /// Same semantics as ScreenRecorder.pause(at:) and resume(at:).
+    func pause(at hostTime: CMTime) {
+        queue.async { self.mediaWriter?.pause(at: hostTime) }
+    }
+
+    func resume(at hostTime: CMTime) {
+        queue.async { self.mediaWriter?.resume(at: hostTime) }
+    }
+
     /// Attaching a preview makes the session rebuild itself, and for 0.2-0.3 s it delivers nothing. Call this right
     /// after showing one: returns when every chosen device delivers again, at the latest after half a second.
     func waitUntilDelivering() async {

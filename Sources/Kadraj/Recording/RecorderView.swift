@@ -22,6 +22,7 @@ struct RecorderView: View {
     @State private var selectedWindow: CGWindowID?
     @State private var isStarting = false
     @State private var isRefreshing = false
+    @State private var mayListenToKeys = ShortcutListener.isAllowed
 
     @AppStorage("recorder.cameraID") private var cameraID = ""
     @AppStorage("recorder.cameraName") private var cameraName = ""
@@ -30,6 +31,7 @@ struct RecorderView: View {
     @AppStorage("recorder.systemAudio") private var systemAudio = true
     @AppStorage("recorder.countdown") private var countdown = true
     @AppStorage("recorder.fps") private var fps = 60
+    @AppStorage("recorder.keys") private var keys = false
     /// Tells "nothing saved yet" (false) from "deliberately off" (true): both look like an empty id above.
     @AppStorage("recorder.didPickDefaults") private var didPickDefaults = false
 
@@ -336,6 +338,19 @@ struct RecorderView: View {
                 .labelsHidden()
                 .frame(width: 150)
             }
+            Toggle(isOn: $keys) {
+                Label("Klavye kısayollarını kaydet", systemImage: "keyboard")
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .help("⌘C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez.")
+            .onChange(of: keys) {
+                if keys, !ShortcutListener.isAllowed { ShortcutListener.requestAccess() }
+                mayListenToKeys = ShortcutListener.isAllowed
+            }
+            if keys, !mayListenToKeys {
+                deniedRow("Klavye izni yok", pane: .keyboard)
+            }
         }
     }
 
@@ -431,6 +446,7 @@ struct RecorderView: View {
     private func refreshSources() async {
         guard !isRefreshing else { return }
         isRefreshing = true
+        mayListenToKeys = ShortcutListener.isAllowed
         await sources.refresh()
         isRefreshing = false
     }
@@ -443,7 +459,8 @@ struct RecorderView: View {
                                        microphoneID: microphone.idForRecording,
                                        systemAudio: systemAudio,
                                        countdown: countdown,
-                                       fps: fps)
+                                       fps: fps,
+                                       keys: keys)
         Task {
             // Free the camera before the recorder opens it. Window hiding, error alerts and restoring
             // are handled app-wide by RecUIPhaseObserver (so the ⌥⌘R path behaves the same).

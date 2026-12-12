@@ -141,6 +141,7 @@ final class CaptureSources {
         case screenRecording = "Privacy_ScreenCapture"
         case camera = "Privacy_Camera"
         case microphone = "Privacy_Microphone"
+        case keyboard = "Privacy_ListenEvent"
     }
 
     /// Opens System Settings > Privacy & Security at `pane`.

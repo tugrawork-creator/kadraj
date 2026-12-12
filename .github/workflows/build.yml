@@ -132,6 +132,7 @@ jobs:
             shoot library --open-library
             shoot recorder --open-recorder
             shoot overlays --demo-overlays
+            shoot overlays-paused --demo-overlays=paused
             for TAB in background camera cursor zoom clip audio mask crop; do
               shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done

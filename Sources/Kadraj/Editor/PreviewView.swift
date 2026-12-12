@@ -30,11 +30,8 @@ struct PreviewView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .top) {
-                Group {
-                    PreviewZoomHint(viewModel: viewModel)
-                    PreviewCropBar(viewModel: viewModel)
-                }
-                .padding(.top, 22)
+                PreviewZoomHint(viewModel: viewModel)
+                    .padding(.top, 22)
             }
 
             PreviewTransportBar(viewModel: viewModel)
@@ -295,53 +292,64 @@ private struct PreviewTransportBar: View {
                     .frame(height: 30)
                     .glassCapsule()
                 Spacer(minLength: 12)
-                Text(verbatim: "\(Int(size.width))×\(Int(size.height)) · \(viewModel.project.style.aspect.title)")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .glassCapsule()
-                    .help("Önizleme çözünürlüğü ve en-boy oranı")
+                if !viewModel.isCropping {
+                    Text(verbatim: "\(Int(size.width))×\(Int(size.height)) · \(viewModel.project.style.aspect.title)")
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .glassCapsule()
+                        .help("Önizleme çözünürlüğü ve en-boy oranı")
+                }
             }
-            // One glass capsule holds the whole transport, like a floating playback remote.
-            HStack(spacing: 2) {
-                Button { viewModel.seek(toOutput: 0) } label: {
-                    Image(systemName: "backward.end.fill")
-                }
-                .buttonStyle(PreviewTransportButtonStyle())
-                .help("Başa git (Home)")
-                .accessibilityLabel(Text("Başa git"))
-
-                Button { viewModel.stepFrame(forward: false) } label: {
-                    Image(systemName: "backward.frame.fill")
-                }
-                .buttonStyle(PreviewTransportButtonStyle())
-                .help("Önceki kare (←)")
-                .accessibilityLabel(Text("Önceki kare"))
-
-                PreviewPlayButton(viewModel: viewModel)
-                    .padding(.horizontal, 6)
-
-                Button { viewModel.stepFrame(forward: true) } label: {
-                    Image(systemName: "forward.frame.fill")
-                }
-                .buttonStyle(PreviewTransportButtonStyle())
-                .help("Sonraki kare (→)")
-                .accessibilityLabel(Text("Sonraki kare"))
-
-                Button { viewModel.seek(toOutput: viewModel.outputDuration) } label: {
-                    Image(systemName: "forward.end.fill")
-                }
-                .buttonStyle(PreviewTransportButtonStyle())
-                .help("Sona git (End)")
-                .accessibilityLabel(Text("Sona git"))
+            if viewModel.isCropping {
+                // Not on the picture: there it would cover the edge of a frame.
+                PreviewCropBar(viewModel: viewModel)
+            } else {
+                playback
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .glassCapsule()
         }
         .disabled(viewModel.isLoading || viewModel.loadError != nil)
         .frame(height: 48)
+    }
+
+    /// One glass capsule holds the whole transport, like a floating playback remote.
+    private var playback: some View {
+        HStack(spacing: 2) {
+            Button { viewModel.seek(toOutput: 0) } label: {
+                Image(systemName: "backward.end.fill")
+            }
+            .buttonStyle(PreviewTransportButtonStyle())
+            .help("Başa git (Home)")
+            .accessibilityLabel(Text("Başa git"))
+
+            Button { viewModel.stepFrame(forward: false) } label: {
+                Image(systemName: "backward.frame.fill")
+            }
+            .buttonStyle(PreviewTransportButtonStyle())
+            .help("Önceki kare (←)")
+            .accessibilityLabel(Text("Önceki kare"))
+
+            PreviewPlayButton(viewModel: viewModel)
+                .padding(.horizontal, 6)
+
+            Button { viewModel.stepFrame(forward: true) } label: {
+                Image(systemName: "forward.frame.fill")
+            }
+            .buttonStyle(PreviewTransportButtonStyle())
+            .help("Sonraki kare (→)")
+            .accessibilityLabel(Text("Sonraki kare"))
+
+            Button { viewModel.seek(toOutput: viewModel.outputDuration) } label: {
+                Image(systemName: "forward.end.fill")
+            }
+            .buttonStyle(PreviewTransportButtonStyle())
+            .help("Sona git (End)")
+            .accessibilityLabel(Text("Sona git"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .glassCapsule()
     }
 }
 

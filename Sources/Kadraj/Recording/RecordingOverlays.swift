@@ -408,14 +408,9 @@ private struct RecUIControlBarView: View {
     var body: some View {
         VStack(spacing: -4) {
             if let warning = coordinator.status.warning {
-                HStack(spacing: 5) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10, weight: .bold))
-                    Text(warning)
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .foregroundStyle(.yellow)
-                .padding(.top, 10)
+                note(warning, symbol: "exclamationmark.triangle.fill")
+            } else if coordinator.isPaused {
+                note(String(localized: "Duraklatıldı"), symbol: "pause.fill")
             }
             controls
                 .frame(height: 50)
@@ -429,15 +424,29 @@ private struct RecUIControlBarView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(.easeInOut(duration: 0.15), value: confirmingDiscard)
         .animation(.easeInOut(duration: 0.15), value: coordinator.status)
+        .animation(.easeInOut(duration: 0.15), value: coordinator.isPaused)
+    }
+
+    private func note(_ text: String, symbol: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+            Text(verbatim: text)
+                .font(.system(size: 12, weight: .medium))
+        }
+        .foregroundStyle(.yellow)
+        .padding(.top, 10)
     }
 
     private var controls: some View {
         HStack(spacing: 12) {
             Circle()
                 .fill(Color.red)
-                .frame(width: 10, height: 10)
                 .opacity(pulse ? 0.35 : 1)
                 .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
+                .opacity(coordinator.isPaused ? 0 : 1)
+                .overlay { Circle().fill(.yellow).opacity(coordinator.isPaused ? 1 : 0) }
+                .frame(width: 10, height: 10)
                 .onAppear { pulse = true }
 
             Text(RecUIFormat.clock(coordinator.elapsed))
@@ -466,25 +475,34 @@ private struct RecUIControlBarView: View {
 
                 divider
 
+                roundButton(coordinator.isPaused ? "play.fill" : "pause.fill",
+                            help: coordinator.isPaused ? "Kayda devam et (⌥⌘P)" : "Kaydı duraklat (⌥⌘P)") {
+                    coordinator.togglePause()
+                }
                 pillButton("Durdur", symbol: "stop.fill", tint: .red) {
                     Task { await coordinator.stop() }
                 }
                 .help("Kaydı durdur ve düzenleyicide aç (⌥⌘R)")
-
-                Button {
+                roundButton("trash", help: "Kaydı iptal et ve Çöp Sepeti'ne taşı") {
                     confirmingDiscard = true
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 30, height: 30)
-                        .background(.white.opacity(0.14), in: Circle())
-                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
-                .help("Kaydı iptal et ve Çöp Sepeti'ne taşı")
             }
         }
+    }
+
+    private func roundButton(_ symbol: String, help: LocalizedStringResource,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(width: 30, height: 30)
+                .background(.white.opacity(0.14), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(Text(help))
+        .accessibilityLabel(Text(help))
     }
 
     private var divider: some View {

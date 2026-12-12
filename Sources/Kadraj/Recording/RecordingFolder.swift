@@ -202,7 +202,7 @@ enum RecordingRebuilder {
     /// the length of the playable video; it still has to be saved.
     /// Throws `RecError.notPlayable` when no picture can be read. Never deletes anything.
     static func rebuild(_ folder: URL, id: UUID, marker: RecordingMarker? = nil,
-                        events knownEvents: RecordingEvents? = nil) async throws -> Project {
+                        events knownEvents: RecordingEvents? = nil, style: SavedStyle?) async throws -> Project {
         let marker = marker ?? RecordingMarker.load(from: folder)
         let screenURL = folder.appendingPathComponent(RecordingFolder.screenFileName)
         let asset = AVURLAsset(url: screenURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
@@ -240,7 +240,8 @@ enum RecordingRebuilder {
                                   scale: scale, kind: marker?.kind ?? "display", title: marker?.title ?? String(localized: "Ekran"),
                                   hasSystemAudio: !sound.isEmpty)
         return project(id: id, createdAt: marker?.createdAt ?? RecordingFolder.creationDate(of: folder) ?? Date(),
-                       duration: duration, screen: screen, camera: await cameraSource(in: folder), events: events)
+                       duration: duration, screen: screen, camera: await cameraSource(in: folder), events: events,
+                       style: style)
     }
 
     /// What can be played of camera.mov; nil if nothing.
@@ -264,12 +265,13 @@ enum RecordingRebuilder {
         return source.hasVideo || source.hasAudio ? source : nil
     }
 
-    /// The project of a fresh recording, not saved yet.
+    /// The project of a fresh recording, not saved yet. `style`: how it looks (nil = as in a new project).
     static func project(id: UUID, createdAt: Date, duration: Double, screen: ScreenSource, camera: CameraSource?,
-                        events: RecordingEvents) -> Project {
+                        events: RecordingEvents, style: SavedStyle?) -> Project {
         var project = Project(id: id, name: name(for: createdAt), createdAt: createdAt, duration: duration,
                               screen: screen, camera: camera)
-        project.zooms = AutoZoom.generate(from: events, duration: duration, scale: ZoomSettings().defaultScale)
+        style?.apply(to: &project)
+        project.zooms = AutoZoom.generate(from: events, duration: duration, scale: project.zoomSettings.defaultScale)
         if !project.hasCameraVideo {
             project.cameraStyle.visible = false
         }
@@ -323,6 +325,7 @@ extension RecordingEvents {
     mutating func trim(to duration: Double) {
         cursor.removeAll { $0.t > duration }
         clicks.removeAll { $0.t > duration }
+        keys.removeAll { $0.t > duration }
     }
 }
 

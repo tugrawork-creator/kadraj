@@ -25,6 +25,7 @@ namespace Kadraj.Editor
         readonly MaskOverlay mask;
         readonly CropOverlay crop;
         readonly Border loading, issue, zoomHint, cropBar;
+        Border playback, canvas;
         readonly TextBlock issueText, zoomText, cropText, time, total, size;
         readonly Button zoomButton, play;
         readonly UIElement transport;
@@ -74,12 +75,12 @@ namespace Kadraj.Editor
 
             cropText = Ui.Text("", 12.5, FontWeights.SemiBold);
             cropText.MinWidth = 84;
+            // In the place of the buttons for playing: on the picture it would cover the edge of a frame.
             cropBar = Pill(Ui.Row(6, Ui.Icon(Glyph.Crop, 14), Ui.Margin(cropText, 2, 0, 8, 0),
                 Ui.Button(Text.Get("Sıfırla"), delegate { crop.Area = Area.Unit; }), Ui.Button(Text.Get("Vazgeç"), CancelCrop),
                 Ui.Button(Text.Get("Tamam"), ApplyCrop, "AccentButton")), 20, new Thickness(14, 5, 5, 5));
-            cropBar.VerticalAlignment = VerticalAlignment.Top;
-            cropBar.Margin = new Thickness(0, 24, 0, 0);
-            Children.Add(cropBar);
+            cropBar.VerticalAlignment = VerticalAlignment.Center;
+            SetRow(cropBar, 1);
             crop.Changed += delegate { cropText.Text = Pixels(crop.Area); };
 
             time = Ui.Text("", 12.5, FontWeights.SemiBold);
@@ -92,6 +93,7 @@ namespace Kadraj.Editor
             transport = Transport();
             SetRow(transport, 1);
             Children.Add(transport);
+            Children.Add(cropBar);
 
             model.Changed += Update;
             model.StateChanged += Update;
@@ -121,20 +123,21 @@ namespace Kadraj.Editor
         UIElement Transport()
         {
             Grid g = new Grid { Margin = new Thickness(6, 0, 6, 2) };
-            Border left = Capsule(Ui.Row(5, time, Ui.Text("/", 12.5, null, Theme.Text3), total), 30, 13), right = Capsule(size, 30, 13);
+            Border left = Capsule(Ui.Row(5, time, Ui.Text("/", 12.5, null, Theme.Text3), total), 30, 13);
             left.HorizontalAlignment = HorizontalAlignment.Left;
-            right.HorizontalAlignment = HorizontalAlignment.Right;
-            right.ToolTip = Text.Get("Dışa aktarma çözünürlüğü ve en-boy oranı");
-            Border middle = Capsule(Ui.Row(2,
+            canvas = Capsule(size, 30, 13);
+            canvas.HorizontalAlignment = HorizontalAlignment.Right;
+            canvas.ToolTip = Text.Get("Dışa aktarma çözünürlüğü ve en-boy oranı");
+            playback = Capsule(Ui.Row(2,
                 Ui.IconButton(Glyph.Previous, Text.Get("Başa git (Home)"), delegate { model.Seek(0); }),
                 Ui.IconButton(Glyph.ChevronLeft, Text.Get("Önceki kare (←)"), delegate { model.StepBy(-1); }),
                 Ui.Margin(play, 6, 0, 6, 0),
                 Ui.IconButton(Glyph.ChevronRight, Text.Get("Sonraki kare (→)"), delegate { model.StepBy(1); }),
                 Ui.IconButton(Glyph.Next, Text.Get("Sona git (End)"), delegate { model.Seek(model.Duration); })), 46, 9);
-            middle.HorizontalAlignment = HorizontalAlignment.Center;
+            playback.HorizontalAlignment = HorizontalAlignment.Center;
             g.Children.Add(left);
-            g.Children.Add(right);
-            g.Children.Add(middle);
+            g.Children.Add(canvas);
+            g.Children.Add(playback);
             return g;
         }
 
@@ -163,6 +166,8 @@ namespace Kadraj.Editor
                 Ui.SetContent(zoomButton, Text.Get(zoom.Focus.Manual ? "İmleci Takip Et" : "Odağı Elle Seç"), null);
             }
             Ui.Show(cropBar, model.IsCropping);
+            Ui.Show(playback, !model.IsCropping);
+            Ui.Show(canvas, !model.IsCropping);
             if (model.IsCropping && !wasCropping) crop.Area = Scene.CropOf(model.Project);
             wasCropping = model.IsCropping;
 

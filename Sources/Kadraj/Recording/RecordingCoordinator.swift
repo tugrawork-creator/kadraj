@@ -11,6 +11,8 @@ struct RecordingOptions: Hashable {
     var systemAudio: Bool = true
     var countdown: Bool = true
     var fps: Int = 60
+    /// Note keyboard shortcuts (never typed text), so that the video can show them.
+    var keys: Bool = false
 }
 
 /// What the control bar tells about the running recording.
@@ -51,7 +53,11 @@ struct RecordingEnvironment {
     var overlays: RecordingOverlays? = .shared
     var makeScreen: (URL) -> ScreenRecorder = { ScreenRecorder(outputURL: $0) }
     var makeCamera: (URL) -> CameraRecorder = { CameraRecorder(outputURL: $0) }
-    var makeTracker: (CGRect, CGWindowID?) -> InputTracker = { InputTracker(captureRect: $0, windowID: $1) }
+    var makeTracker: (CGRect, CGWindowID?, _ withKeys: Bool) -> InputTracker = {
+        InputTracker(captureRect: $0, windowID: $1, withKeys: $2)
+    }
+    /// How new recordings look.
+    var style: () -> SavedStyle? = { SavedStyles.shared.standard }
     /// Free bytes on the disk of a folder, nil = unknown. Called off the main thread.
     var freeSpace: @Sendable (URL) -> Int64? = { RecDiskSpace.free(at: $0) }
     var missingDevices: (_ cameraID: String?, _ microphoneID: String?) async -> RecMissingDevices = {
@@ -81,8 +87,10 @@ final class RecordingCoordinator {
     }
 
     var phase: Phase = .idle
-    /// Seconds since recording began (updated ~10x per second while recording)
+    /// Seconds since recording began, without the pauses (updated ~10x per second while recording)
     var elapsed: TimeInterval = 0
+    /// The recording waits: what happens now does not get into it. Only while `phase` is `.recording`.
+    var isPaused = false
     var isBusy: Bool { phase != .idle && !{ if case .failed = phase { return true } else { return false } }() }
     /// Running camera session while preparing/recording (for preview bubble), else nil.
     var cameraSession: AVCaptureSession?
@@ -123,6 +131,7 @@ final class RecordingCoordinator {
         active = attempt
         phase = .preparing
         elapsed = 0
+        isPaused = false
         status = RecordingStatus()
         microphoneLevel = 0
         cameraSession = nil
@@ -255,7 +264,7 @@ final class RecordingCoordinator {
         attempt.startTime = startTime
         screen.begin(at: startTime)
         attempt.camera?.begin(at: startTime)
-        let tracker = environment.makeTracker(geometry.captureRect, attempt.windowID)
+        let tracker = environment.makeTracker(geometry.captureRect, attempt.windowID, options.keys)
         attempt.contentRects.forEach { tracker.setContentRect($0) }
         tracker.begin(atHostSeconds: CMTimeGetSeconds(startTime))
         attempt.tracker = tracker
@@ -269,7 +278,16 @@ final class RecordingCoordinator {
         status.camera = attempt.cameraSize == nil ? .off : .on
         status.microphone = attempt.microphoneID == nil ? .off : .on
         environment.overlays?.showControlBar(coordinator: self, over: geometry.captureRect)
-        startUpdates(for: attempt, from: CMTimeGetSeconds(startTime))
+        startUpdates(for: attempt, from: startTime)
+    }
+
+    /// Pauses the recording, or goes on with it. Everything keeps running meanwhile; what comes is left out.
+    func togglePause() {
+        guard phase == .recording, let attempt = active else { return }
+        // One moment for screen, camera and input events.
+        attempt.togglePause(at: RecClock.now())
+        isPaused = attempt.pauses.isPaused
+        if isPaused { microphoneLevel = 0 }
     }
 
     /// Stops, finalizes files, creates + saves the Project (with auto zooms and thumbnail),
@@ -304,7 +322,7 @@ final class RecordingCoordinator {
         var events = endSession(of: attempt)
             ?? RecordingEvents(captureWidth: Double(geometry.captureRect.width),
                                captureHeight: Double(geometry.captureRect.height))
-        let duration = max(0, CMTimeGetSeconds(CMTimeSubtract(stopTime, startTime)))
+        let duration = max(0, (attempt.pauses.position(of: stopTime) - startTime).seconds)
         elapsed = duration
 
         let files = await attempt.closeFiles(at: stopTime)
@@ -337,7 +355,8 @@ final class RecordingCoordinator {
                 cameraSource = await RecordingRebuilder.cameraSource(in: folder)     // what was written until then
             }
             project = RecordingRebuilder.project(id: attempt.id, createdAt: attempt.createdAt, duration: duration,
-                                                 screen: screenSource, camera: cameraSource, events: events)
+                                                 screen: screenSource, camera: cameraSource, events: events,
+                                                 style: environment.style())
             await RecordingRebuilder.writeThumbnail(from: folder.appendingPathComponent(RecordingFolder.screenFileName),
                                                     duration: duration,
                                                     to: folder.appendingPathComponent(Project.thumbnailFileName))
@@ -351,7 +370,8 @@ final class RecordingCoordinator {
             await journal.finish(events)
             do {
                 project = try await RecordingRebuilder.rebuild(folder, id: attempt.id,
-                                                               marker: attempt.marker(for: geometry), events: events)
+                                                               marker: attempt.marker(for: geometry), events: events,
+                                                               style: environment.style())
             } catch {
                 await discardUnplayable(attempt, cause: cause)
                 return nil
@@ -425,6 +445,7 @@ final class RecordingCoordinator {
     private func endSession(of attempt: RecordingAttempt) -> RecordingEvents? {
         countdownTask?.cancel()
         countdownTask = nil
+        isPaused = false
         stopUpdates()
         endActivity()
         let events = attempt.tracker?.finish()
@@ -568,13 +589,13 @@ final class RecordingCoordinator {
         }
     }
 
-    private func startUpdates(for attempt: RecordingAttempt, from startSeconds: Double) {
+    private func startUpdates(for attempt: RecordingAttempt, from startTime: CMTime) {
         stopUpdates()
         elapsedTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                self.elapsed = max(0, CACurrentMediaTime() - startSeconds)
-                if self.status.microphone == .on, let camera = attempt.camera {
+                self.elapsed = max(0, (attempt.pauses.position(of: RecClock.now()) - startTime).seconds)
+                if self.status.microphone == .on, !self.isPaused, let camera = attempt.camera {
                     // Falls by one bar at a time, which is calmer to look at.
                     self.microphoneLevel = max(Self.meterBars(for: camera.takeMicrophonePeak()),
                                                self.microphoneLevel - 1)
@@ -675,12 +696,27 @@ private final class RecordingAttempt {
     var cameraSize: CGSize?
     /// Set once the recording has really begun.
     var startTime: CMTime?
+    private(set) var pauses = RecPauses()
 
     /// Longest wait for the files to be closed, seconds: a disk that hangs must not block Kadraj forever.
     private static let closingTimeLimit: Double = 60
 
     init(options: RecordingOptions) {
         self.options = options
+    }
+
+    func togglePause(at time: CMTime) {
+        if pauses.isPaused {
+            pauses.resume(at: time)
+            screen?.resume(at: time)
+            camera?.resume(at: time)
+            tracker?.resume(at: time)
+        } else {
+            pauses.pause(at: time)
+            screen?.pause(at: time)
+            camera?.pause(at: time)
+            tracker?.pause(at: time)
+        }
     }
 
     /// The recorded window, if it is one.

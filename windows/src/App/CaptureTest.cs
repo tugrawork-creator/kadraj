@@ -85,7 +85,7 @@ namespace Kadraj.App
             });
             bool audible = output.WaitUntilOpen(2000);
             Console.WriteLine(audible ? "Ses çıkışı açık" : "Ses çıkışı yok (0x" + output.Failure.ToString("X8") + ")");
-            long resized = 0, opened, first;
+            long resized = 0, opened, first, resumed;
             Area before, after;
             double clicksWanted = 0;
             RecordingEvents events;
@@ -103,15 +103,19 @@ namespace Kadraj.App
                     Wait(clock, 2.5);
                     if (moveMouse) clicksWanted = ClickInside(source.Bounds);
                     before = recorder.Content;
-                    clock.Pause(RecordingClock.Now);
+                    PauseWhileStill(window, clock);
                     Thread.Sleep(800);
-                    clock.Resume(RecordingClock.Now);
+                    resumed = RecordingClock.Now;
+                    clock.Resume(resumed);
                     Wait(clock, 5);
                     window.Wanted = new Size(400, 360);
                     resized = clock.Position(RecordingClock.Now);
                     Wait(clock, 7);
                     recorder.Tend();
                     after = recorder.Content;
+                    // Stopped while it is paused.
+                    PauseWhileStill(window, clock);
+                    Thread.Sleep(400);
                     clock.Stop(RecordingClock.Now);
                     events = input.Snapshot();
                 }
@@ -129,7 +133,7 @@ namespace Kadraj.App
             }
             output.Dispose();
             double length = clock.Position(long.MaxValue) / 1e7;
-            Pictures(path, window.Origin, clock, length, width, height, before, after, resized);
+            Pictures(path, window.Origin, clock, length, width, height, before, after, resized, resumed);
             if (audible) Tones(path, clock, toneStarts, length);
             Cursor(events, length, clicksWanted);
         }
@@ -139,9 +143,18 @@ namespace Kadraj.App
             while (clock.Position(RecordingClock.Now) < until * Second) Thread.Sleep(5);
         }
 
+        /// <summary>The first change after some time of rest comes when it is paused already: that is the hardest case.</summary>
+        static void PauseWhileStill(TestWindow window, RecordingClock clock)
+        {
+            window.IsStill = true;
+            Thread.Sleep(100);
+            clock.Pause(RecordingClock.Now);
+            window.IsStill = false;
+        }
+
         // ------------------------------------------------------------------ Comparison
 
-        void Pictures(string path, long origin, RecordingClock clock, double length, int width, int height, Area before, Area after, long resized)
+        void Pictures(string path, long origin, RecordingClock clock, double length, int width, int height, Area before, Area after, long resized, long resumed)
         {
             Console.WriteLine("İçerik: önce " + Print(before) + ", sonra " + Print(after));
             Check(Math.Abs(after.Width - 400.0 / 640) < 0.02 && after.Height > 0.98, "pencere daralınca görüntü ortalandı");
@@ -157,7 +170,7 @@ namespace Kadraj.App
                 List<double> delays = new List<double>(), steps = new List<double>();
                 double last = -1;
                 int unreadable = 0;
-                string odd = "";
+                string odd = "", paused = "";
                 for (double t = 0; t < length; t += 0.002)
                 {
                     VideoPicture picture = reader.At(t);
@@ -172,6 +185,8 @@ namespace Kadraj.App
                     double delay = last * 1e7 - clock.Position(drawn, out running);
                     // The very first picture was drawn before the beginning and is shown from zero on.
                     if (last == 0) continue;
+                    // Only what is on the screen when it goes on may come from a pause.
+                    if (!running && clock.Position(drawn) > 0 && (drawn < resumed - Second / 10 || drawn > resumed)) paused += " " + last.ToString("0.000");
                     if (delay < -Second / 20 || delay > Second / 4)
                     {
                         unreadable++;
@@ -184,6 +199,7 @@ namespace Kadraj.App
                 // Without a graphics card, Windows itself draws fewer pictures, and not at regular times.
                 Check(delays.Count > length * (gpu.IsSoftware ? 15 : 40), delays.Count + " kare okundu, " + (steps.Count / length).ToString("0.0") + " kare/sn");
                 Check(unreadable <= 1, unreadable + " kare yanlış zamanda" + odd);
+                Check(paused == "", "duraklatılmışken görünenler filmde yok" + paused);
                 if (delays.Count < 10) return;
                 double median = delays[delays.Count / 2], low = delays[delays.Count / 50], high = delays[delays.Count - 1 - delays.Count / 50];
                 Check(high - low < (gpu.IsSoftware ? Second / 8 : Second / 25), "çizimden görüntüye " + Ms(low) + " / " + Ms(median) + " / " + Ms(high) + " ms (en az, orta, en çok)");

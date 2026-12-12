@@ -1,0 +1,364 @@
+import AppKit
+import AVFoundation
+import Carbon.HIToolbox
+import CoreGraphics
+import QuartzCore
+
+/// The parts of `--selftest-recording` and `--selftest-editor` that make up their own data. They need no permission
+/// and leave nothing behind.
+extension DevTools {
+    typealias Check = @MainActor (_ ok: Bool, _ what: String) -> Void
+
+    // MARK: - Pauses
+
+    @MainActor
+    static func testPauses(_ check: Check) {
+        func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 1000) }
+        var pauses = RecPauses()
+        pauses.pause(at: time(2))
+        pauses.resume(at: time(5))
+        pauses.pause(at: time(6))
+        let moments: [Double] = [1, 2, 3.5, 5, 5.5, 6, 9]
+        let positions = moments.map { pauses.position(of: time($0)).seconds }
+        check(positions == [1, 2, 2, 2, 2.5, 3, 3], "duraklatmalar süreden düşülüyor: \(positions)")
+        let left = moments.map { pauses.contains(time($0)) }
+        check(left == [false, true, true, false, false, true, true] && pauses.isPaused,
+              "neyin kayda girmediği belli")
+    }
+
+    /// The pointer runs to the right at a steady pace, so that its place tells when it was there.
+    @MainActor
+    static func testPausedTracker(_ check: Check) async {
+        let start = CACurrentMediaTime()
+        let tracker = InputTracker(captureRect: CGRect(x: 0, y: 0, width: 1000, height: 100),
+                                   sources: steadyPointer(since: start))
+        tracker.begin(atHostSeconds: start)
+        func press() {
+            let now = CACurrentMediaTime()
+            tracker.recordClick(at: CGPoint(x: 500, y: 50), hostSeconds: now, button: 0)
+            tracker.recordShortcut(["⌘", "C"], hostSeconds: now)
+        }
+        try? await Task.sleep(for: .milliseconds(500))
+        press()
+        let paused = RecClock.now()
+        tracker.pause(at: paused)
+        try? await Task.sleep(for: .milliseconds(700))
+        press()
+        let resumed = RecClock.now()
+        tracker.resume(at: resumed)
+        try? await Task.sleep(for: .milliseconds(500))
+        press()
+        let events = tracker.finish()
+
+        let pause = (resumed - paused).seconds
+        // How far the place is ahead of the time that was noted: not at all before the pause, all of it afterwards.
+        let ahead = events.cursor.map { $0.x * 10 - $0.t }
+        let before = ahead.filter { abs($0) < 0.05 }.count, after = ahead.filter { abs($0 - pause) < 0.05 }.count
+        check(before >= 15 && after >= 15 && before + after == ahead.count,
+              "imleç: duraklatmadan önce \(before), sonra \(after) konum, arada \(ahead.count - before - after)")
+        check(events.clicks.count == 2 && events.keys.count == 2, "duraklatılmışken tıklama ve kısayol yazılmıyor")
+    }
+
+    private static func steadyPointer(since start: Double) -> InputTracker.Sources {
+        var sources = InputTracker.Sources()
+        sources.cursor = { CGPoint(x: (CACurrentMediaTime() - start) * 100, y: 50) }
+        return sources
+    }
+
+    /// Writes a film of two seconds. Blue is recorded, red is what happens during the pauses; the screen turns green
+    /// before it goes on and does not change any more.
+    @MainActor
+    static func testPausedMovie(in folder: URL, _ check: Check) async throws {
+        let url = folder.appendingPathComponent("duraklatma.mov")
+        let queue = DispatchQueue(label: "Kadraj.SelfTest")
+        let writer = try RecMediaWriter(url: url, video: .init(codec: .h264, width: 320, height: 240, fps: 30, bitrate: 2_000_000),
+                                        audio: .init(channels: 1, bitrate: 96_000), repeatsStaticFrames: true,
+                                        staleFrameLimit: nil, queue: queue)
+        guard let blue = picture(red: 0, green: 0, blue: 230), let red = picture(red: 230, green: 0, blue: 0),
+              let green = picture(red: 0, green: 200, blue: 0),
+              let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1) else {
+            throw failure(70, "Sınama görüntüleri oluşturulamadı.")
+        }
+
+        let begin = RecClock.now()
+        queue.sync { writer.begin(at: begin) }
+        for n in 0..<105 {
+            let time = begin + CMTime(value: CMTimeValue(n), timescale: 30)
+            try await Task.sleep(for: .seconds(max(0, (time - RecClock.now()).seconds)))
+            let isPaused = (30..<60).contains(n) || n >= 90
+            let sound = try tone(isPaused ? 880 : 440, part: n, format: format)
+            var frame: CVPixelBuffer?
+            if n < 30 { frame = blue }
+            if (30..<50).contains(n) || n >= 90 { frame = red }
+            if n == 50 { frame = green }
+            queue.sync {
+                if n == 30 || n == 90 { writer.pause(at: time) }
+                if n == 60 { writer.resume(at: time) }
+                if let frame { writer.receiveVideoFrame(frame, at: time) }
+                writer.receiveAudio(sound, at: time)
+            }
+        }
+        // Stopped in the middle of the second pause.
+        let stop = begin + CMTime(value: 105, timescale: 30)
+        let result = await withCheckedContinuation { (done: CheckedContinuation<Result<RecMediaWriter.Outcome, Error>, Never>) in
+            queue.async { writer.finish(at: stop, requiresVideo: true) { done.resume(returning: $0) } }
+        }
+        _ = try result.get()
+
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let length = try await asset.load(.duration).seconds
+        check(abs(length - 2) < 0.05, "iki duraklatmalı film \(String(format: "%.2f", length)) sn (beklenen 2)")
+        let shown = try await colors(in: asset)
+        let first = shown.filter { $0.time < 0.99 }, second = shown.filter { $0.time >= 0.99 }
+        let isRight = first.allSatisfy { $0.color == "mavi" } && second.allSatisfy { $0.color == "yeşil" }
+        var counts: [String: Int] = [:]
+        for picture in shown { counts[picture.color, default: 0] += 1 }
+        check(isRight && first.count >= 25 && second.count >= 5, "duraklatılmışken olanlar filmde yok: \(counts)")
+        let recorded = try await loudness(of: 440, in: asset), left = try await loudness(of: 880, in: asset)
+        check(abs(recorded.seconds - 2) < 0.06 && recorded.amplitude > 0.2 && left.amplitude < recorded.amplitude / 50,
+              String(format: "ses de atlanıyor: %.2f sn, kaydedilen %.3f, duraklatılmışken çalan %.4f",
+                     recorded.seconds, recorded.amplitude, left.amplitude))
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// A thirtieth of a second of a tone.
+    private static func tone(_ pitch: Double, part n: Int, format: AVAudioFormat) throws -> CMSampleBuffer {
+        let samples = (0..<1600).map { i -> Float in
+            let time = Double(n * 1600 + i) / 48_000
+            return Float(sin(2 * Double.pi * pitch * time) * 0.3)
+        }
+        return try makeAudioBuffer(samples, start: n * 1600, sampleRate: 48_000, format: format.formatDescription)
+    }
+
+    private static func picture(red: UInt8, green: UInt8, blue: UInt8) -> CVPixelBuffer? {
+        var made: CVPixelBuffer?
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()] as CFDictionary
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240, kCVPixelFormatType_32BGRA, attributes, &made) == kCVReturnSuccess,
+              let buffer = made else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+        for y in 0..<240 {
+            let row = base.advanced(by: y * bytesPerRow).assumingMemoryBound(to: UInt8.self)
+            for x in 0..<320 {
+                row[x * 4] = blue
+                row[x * 4 + 1] = green
+                row[x * 4 + 2] = red
+                row[x * 4 + 3] = 255
+            }
+        }
+        return buffer
+    }
+
+    /// What is in the middle of every picture.
+    private static func colors(in asset: AVAsset) async throws -> [(time: Double, color: String)] {
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { return [] }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        ])
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? failure(71, "Film okunamadı.") }
+        var found: [(time: Double, color: String)] = []
+        while let sample = output.copyNextSampleBuffer() {
+            guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddress(buffer) else { continue }
+            let middle = 120 * CVPixelBufferGetBytesPerRow(buffer) + 160 * 4
+            let pixel = base.advanced(by: middle).assumingMemoryBound(to: UInt8.self)
+            let blue = pixel[0], green = pixel[1], red = pixel[2]
+            var color = "başka"
+            if blue > 150, red < 80 { color = "mavi" }
+            if red > 150, blue < 80 { color = "kırmızı" }
+            if green > 120, red < 80, blue < 80 { color = "yeşil" }
+            found.append((time: CMSampleBufferGetPresentationTimeStamp(sample).seconds, color: color))
+        }
+        return found
+    }
+
+    /// How strong a tone is in the sound of a film (its amplitude if it were there all the time), and how long that lasts.
+    private static func loudness(of pitch: Double, in asset: AVAsset) async throws -> (amplitude: Double, seconds: Double) {
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return (0, 0) }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false,
+        ])
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? failure(72, "Filmin sesi okunamadı.") }
+        var sine = 0.0, cosine = 0.0, count = 0
+        while let sample = output.copyNextSampleBuffer() {
+            guard let data = CMSampleBufferGetDataBuffer(sample) else { continue }
+            var values = [Float](repeating: 0, count: CMBlockBufferGetDataLength(data) / 4)
+            guard !values.isEmpty else { continue }
+            let status = values.withUnsafeMutableBytes { bytes in
+                CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: bytes.count, destination: bytes.baseAddress!)
+            }
+            guard status == kCMBlockBufferNoErr else { continue }
+            for value in values {
+                let angle = 2 * Double.pi * pitch * Double(count) / 48_000
+                sine += Double(value) * sin(angle)
+                cosine += Double(value) * cos(angle)
+                count += 1
+            }
+        }
+        guard count > 0 else { return (0, 0) }
+        return (2 * (sine * sine + cosine * cosine).squareRoot() / Double(count), Double(count) / 48_000)
+    }
+
+    // MARK: - Shortcuts
+
+    @MainActor
+    static func testShortcutNames(_ check: Check) {
+        let all: CGEventFlags = [.maskCommand, .maskShift, .maskAlternate, .maskControl]
+        let none: CGEventFlags = []
+        let cases: [(key: Int, flags: CGEventFlags, caps: String?)] = [
+            (kVK_ANSI_C, .maskCommand, "⌘C"), (kVK_ANSI_C, all, "⌃⌥⇧⌘C"), (kVK_Return, .maskCommand, "⌘↩"),
+            (kVK_LeftArrow, .maskAlternate, "⌥←"), (kVK_F5, none, "F5"), (kVK_Space, .maskControl, "⌃Space"),
+            // Typed text
+            (kVK_ANSI_C, none, nil), (kVK_ANSI_C, .maskShift, nil), (kVK_ANSI_C, .maskAlternate, nil),
+            (kVK_ANSI_C, [.maskAlternate, .maskShift], nil), (kVK_Return, none, nil), (kVK_Space, .maskShift, nil),
+            (kVK_Delete, none, nil), (kVK_LeftArrow, none, nil),
+        ]
+        var wrong: [String] = []
+        for item in cases {
+            let caps = ShortcutListener.caps(keyCode: item.key, flags: item.flags, character: { _ in "C" })?.joined()
+            if caps != item.caps { wrong.append("\(item.caps ?? "–") yerine \(caps ?? "–")") }
+        }
+        check(wrong.isEmpty, "kısayollar tanınıyor, yazılan metin sayılmıyor" + wrong.map { "; " + $0 }.joined())
+        let letter = ShortcutListener.character(of: kVK_ANSI_C) ?? ""
+        check(letter.count == 1 && letter == letter.uppercased(), "C tuşunun üstünde “\(letter)” yazıyor")
+        check(GlobalHotKey.isOwn(keyCode: kVK_ANSI_P, flags: [.maskCommand, .maskAlternate])
+              && !GlobalHotKey.isOwn(keyCode: kVK_ANSI_P, flags: .maskCommand), "Kadraj'ın kendi kısayolları ayrılıyor")
+    }
+
+    // MARK: - Idle parts
+
+    /// The same made-up recording as in the test of the Windows app (IdleTest.cs), and the same answers.
+    @MainActor
+    static func testIdleParts(in folder: URL, _ check: Check) async throws {
+        let length = 14.0
+        try await writeQuietScreen(to: folder.appendingPathComponent("bos-ekran.mov"), length: length)
+        try await writeQuietRoom(to: folder.appendingPathComponent("bos-ses.mov"), length: length)
+
+        // The mouse moves for three seconds; later it only trembles.
+        var events = RecordingEvents(captureWidth: 1280, captureHeight: 720)
+        events.cursor = stride(from: 0, to: length, by: 1 / 60.0).map { t in
+            CursorSample(t: t, x: 0.2 + min(t, 3) * 0.1 + (t > 4 ? sin(t * 40) * 0.0008 : 0), y: 0.5)
+        }
+        events.clicks = [ClickEvent(t: 12.5, x: 0.5, y: 0.5)]
+        var project = Project(name: "Boş", duration: length,
+                              screen: ScreenSource(file: "bos-ekran.mov", pixelWidth: 1280, pixelHeight: 720, scale: 1,
+                                                   kind: "display", title: "Boş", hasSystemAudio: false),
+                              camera: CameraSource(file: "bos-ses.mov", hasVideo: false, hasAudio: true,
+                                                   pixelWidth: 0, pixelHeight: 0))
+
+        let finder = IdleFinder(folder: folder, events: events)
+        // Pictures are compared every half second only, and slow writing is noticed after the second letter.
+        func expect(_ edges: [Double], _ what: String) async -> [IdlePart] {
+            for _ in 0..<600 where finder.parts == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            let parts = finder.parts ?? []
+            let found = parts.flatMap { [$0.start, $0.end] }
+            let list = parts.map { String(format: "%.2f–%.2f", $0.start, $0.end) }.joined(separator: ", ")
+            check(found.count == edges.count && zip(found, edges).allSatisfy { abs($0 - $1) < 0.55 }, "\(what): \(list)")
+            return parts
+        }
+        finder.look(in: project)
+        let idle = await expect([3.35, 5.2, 9.8, 12.2], "hareketsiz bölümler")
+        project.audio.micMuted = true
+        finder.look(in: project)
+        _ = await expect([3.35, 6.9, 9.8, 12.2], "mikrofon kapalıyken")
+
+        let whole = project.clips
+        let faster = IdleRules.apply(to: whole, idle, speed: 4)
+        let hasNoGaps = zip(faster, faster.dropFirst()).allSatisfy { $0.sourceEnd == $1.sourceStart }
+        let isWhole = faster.first?.sourceStart == 0 && faster.last?.sourceEnd == whole.last?.sourceEnd
+        check(faster.map { $0.speed } == [1, 4, 1, 4, 1] && hasNoGaps && isWhole && Set(faster.map { $0.id }).count == 5,
+              "hızlandırınca \(faster.count) klip, arada boşluk yok")
+        check(IdleRules.within(faster, idle, slowerThan: 4).isEmpty && IdleRules.apply(to: faster, idle, speed: 4).count == 5,
+              "ikinci kez bir şey değişmiyor")
+        let cut = IdleRules.apply(to: whole, idle, speed: 0)
+        let left = cut.reduce(0.0) { $0 + $1.sourceEnd - $1.sourceStart }, rest = idle.reduce(0.0) { $0 + $1.length }
+        check(cut.count == 3 && abs(left - (length - rest)) < 0.001, String(format: "kesince %.2f sn kalıyor", left))
+        for name in ["bos-ekran.mov", "bos-ses.mov"] {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
+    /// Until 3 s a window moves, from 7 s to 9.5 s somebody types, and from then on only the cursor in the text blinks.
+    private static func writeQuietScreen(to url: URL, length: Double) async throws {
+        try await writeMovie(url: url, width: 1280, height: 720, fps: 20, duration: length, bitrate: 6_000_000,
+                             label: "boş ekran", audio: nil) { ctx, frame, _ in
+            func block(_ x: Int, _ y: Int, _ width: Int, _ height: Int, _ gray: Int) {
+                let value = CGFloat(gray) / 255
+                ctx.setFillColor(CGColor(srgbRed: value, green: value, blue: value, alpha: 1))
+                ctx.fill(CGRect(x: x, y: y, width: width, height: height))
+            }
+            block(0, 0, 1280, 720, 245)
+            for n in 0...min(frame, 59) { block(100 + n * 8, 100, 200, 150, 60 + n) }
+            for n in stride(from: 144, through: min(frame, 189), by: 12) { block(300 + (n - 140) * 3 / 4, 500, 7, 15, 30) }
+            if frame >= 190 { block(420, 498, 2, 20, frame / 10 % 2 == 0 ? 20 : 245) }
+        }
+    }
+
+    /// A little noise all the time, and one word at 5.5 s.
+    private static func writeQuietRoom(to url: URL, length: Double) async throws {
+        func sound(at t: Double) -> Float {
+            let noise = (sin(t * 91_000.7) * 43_758.5453).truncatingRemainder(dividingBy: 1) / 2
+            let word = t >= 5.5 && t < 5.7 ? sin(t * 1440) * 0.15 : 0
+            return Float(noise * 0.004 + word)
+        }
+        try await writeMovie(url: url, width: 320, height: 240, fps: 5, duration: length, bitrate: 200_000,
+                             label: "boş ses", audio: { sound(at: $0) }) { ctx, _, _ in
+            ctx.clear(CGRect(x: 0, y: 0, width: 320, height: 240))
+        }
+    }
+
+    // MARK: - Saved styles
+
+    @MainActor
+    static func testStyles(in folder: URL, _ check: Check) throws {
+        let place = folder.appendingPathComponent("stil-sinamasi")
+        try? FileManager.default.removeItem(at: place)
+        let file = place.appendingPathComponent("styles.json")
+        let styles = SavedStyles(file: file)
+        let standard = SavedStyle.builtIn[0]
+        check(styles.all.isEmpty && styles.standard == nil && styles.isStandard(standard), "başta kayıtlı stil yok")
+
+        var project = Project(name: "Stil", duration: 9,
+                              screen: ScreenSource(pixelWidth: 2880, pixelHeight: 1800, scale: 2, kind: "display",
+                                                   title: "Stil", hasSystemAudio: true),
+                              camera: CameraSource(hasVideo: true, hasAudio: true, pixelWidth: 640, pixelHeight: 480))
+        check(standard.matches(project), "yeni proje varsayılan stilde")
+        project.style.padding = 0.1234567
+        project.style.background.grain = 1 / 3.0
+        project.cursorStyle.size = 2.3
+        project.zoomSettings.defaultScale = 1.7
+        let own = SavedStyle(of: project, name: "Benim Stilim")
+        try styles.add(own)
+        try styles.setStandard(own)
+        let again = SavedStyles(file: file)
+        check(again.all == [own] && again.standard?.matches(project) == true, "dosyadan aynı stil okunuyor")
+
+        var events = RecordingEvents(captureWidth: 1440, captureHeight: 900)
+        events.clicks = [2.0, 2.3, 2.6].map { ClickEvent(t: $0, x: 0.3, y: 0.3) }
+        let fresh = RecordingRebuilder.project(id: UUID(), createdAt: Date(), duration: 9, screen: project.screen,
+                                               camera: project.camera, events: events, style: again.standard)
+        check(own.matches(fresh) && fresh.zooms.map { $0.scale } == [1.7], "yeni kayıt bu stille başlıyor")
+        let silent = RecordingRebuilder.project(id: UUID(), createdAt: Date(), duration: 9, screen: project.screen,
+                                                camera: nil, events: events, style: again.standard)
+        check(!silent.cameraStyle.visible, "kamerasız kayıtta kamera kapalı")
+
+        try styles.rename(own.id, to: " Başka Ad ")
+        project.style.cornerRadius = 33
+        try styles.replace(own.id, with: project)
+        let changed = styles.all.first
+        check(styles.all.count == 1 && changed?.name == "Başka Ad" && changed?.style.cornerRadius == 33
+              && styles.standard != nil, "adı değişti, görünümü güncellendi")
+        try styles.delete(own.id)
+        check(styles.all.isEmpty && styles.standard == nil, "silinince yeni kayıtlar varsayılan stile döndü")
+        try? FileManager.default.removeItem(at: place)
+    }
+}

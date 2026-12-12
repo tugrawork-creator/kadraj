@@ -2,34 +2,54 @@ import Foundation
 import Carbon
 import AppKit
 
-/// System-wide hotkey via Carbon RegisterEventHotKey (no Accessibility permission needed).
+/// System-wide hotkeys via Carbon RegisterEventHotKey (no Accessibility permission needed).
 /// OWNER: recording-ui agent.
 final class GlobalHotKey {
     static let shared = GlobalHotKey()
 
-    private var hotKeyRef: EventHotKeyRef?
+    /// All of them with ⌥⌘.
+    enum Key: UInt32, CaseIterable {
+        /// ⌥⌘R: start and stop, always.
+        case record = 1
+        /// ⌥⌘P: only while something is recorded; at other times it belongs to the other apps.
+        case pause = 2
+
+        var keyCode: Int { self == .record ? kVK_ANSI_R : kVK_ANSI_P }
+    }
+
+    private var registered: [Key: EventHotKeyRef] = [:]
+    private var handlers: [Key: () -> Void] = [:]
     private var eventHandlerRef: EventHandlerRef?
-    private var handler: (() -> Void)?
 
     /// 'KDRJ'
     private static let signature: OSType = 0x4B44_524A
-    private static let recordToggleID: UInt32 = 1
 
-    /// Registers ⌥⌘R (Option-Command-R) to call `handler` on the main thread. Safe to call more than once.
-    func registerRecordToggle(handler: @escaping () -> Void) {
-        self.handler = handler
+    /// Calls `handler` on the main thread whenever the key is pressed in any app. Safe to call more than once.
+    func register(_ key: Key, handler: @escaping () -> Void) {
+        handlers[key] = handler
         installEventHandlerIfNeeded()
-        guard hotKeyRef == nil else { return }
+        guard registered[key] == nil else { return }
 
-        let hotKeyID = EventHotKeyID(signature: Self.signature, id: Self.recordToggleID)
         var ref: EventHotKeyRef?
-        let status = RegisterEventHotKey(UInt32(kVK_ANSI_R), UInt32(cmdKey | optionKey), hotKeyID,
+        let status = RegisterEventHotKey(UInt32(key.keyCode), UInt32(cmdKey | optionKey),
+                                         EventHotKeyID(signature: Self.signature, id: key.rawValue),
                                          GetApplicationEventTarget(), 0, &ref)
         if status == noErr {
-            hotKeyRef = ref
+            registered[key] = ref
         } else {
-            NSLog("Kadraj: ⌥⌘R kısayolu kaydedilemedi (OSStatus %d)", status)
+            NSLog("Kadraj: %@ kısayolu kaydedilemedi (OSStatus %d)", "\(key)", status)
         }
+    }
+
+    func unregister(_ key: Key) {
+        if let ref = registered.removeValue(forKey: key) { UnregisterEventHotKey(ref) }
+        handlers[key] = nil
+    }
+
+    /// Whether somebody pressed one of these: that is no part of a recording.
+    static func isOwn(keyCode: Int, flags: CGEventFlags) -> Bool {
+        flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]) == [.maskCommand, .maskAlternate]
+            && Key.allCases.contains { $0.keyCode == keyCode }
     }
 
     private func installEventHandlerIfNeeded() {
@@ -45,7 +65,8 @@ final class GlobalHotKey {
                 return OSStatus(eventNotHandledErr)
             }
             let owner = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
-            DispatchQueue.main.async { owner.handler?() }
+            guard let key = Key(rawValue: hotKeyID.id) else { return OSStatus(eventNotHandledErr) }
+            DispatchQueue.main.async { owner.handlers[key]?() }
             return noErr
         }
         // `self` is the process-wide singleton, so the unretained pointer stays valid.

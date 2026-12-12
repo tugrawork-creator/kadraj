@@ -1,10 +1,11 @@
 import Foundation
 import AppKit
 import CoreGraphics
+import CoreMedia
 import QuartzCore
 
 /// Samples the cursor at 60 Hz and records mouse clicks (global + local NSEvent monitors,
-/// no Accessibility permission needed for mouse events).
+/// no Accessibility permission needed for mouse events) and, only if that is wanted, keyboard shortcuts.
 /// OWNER: recording-backend agent.
 final class InputTracker {
     /// Where the positions come from (tests put their own here).
@@ -17,16 +18,19 @@ final class InputTracker {
     private let captureRect: CGRect
     /// The recorded window. Its picture follows the window around, so positions must do the same.
     private let windowID: CGWindowID?
+    private let withKeys: Bool
     private let sources: Sources
     private let lock = NSLock()
     private let sampleQueue = DispatchQueue(label: "Kadraj.InputTracker", qos: .userInteractive)
 
     // Guarded by `lock`.
     private var hostStart: Double = 0
+    private var pauses = RecPauses()
     private var isRunning = false
     private var isFinished = false
     private var cursor: [CursorSample] = []
     private var clicks: [ClickEvent] = []
+    private var keys: [ShortcutEvent] = []
     private var latestSampleTime: Double = -1
     /// Window recordings: where the window was when it was last looked at (source seconds, global points), and
     /// everything that happened since then, waiting for the next look.
@@ -38,6 +42,8 @@ final class InputTracker {
     private var timer: DispatchSourceTimer?
     /// NSEvent monitor tokens; installed and removed on the main thread only.
     private var monitors: [Any] = []
+    /// Main thread only.
+    private var shortcuts: ShortcutListener?
     /// Only touched on `sampleQueue`.
     private var sampleCount = 0
 
@@ -50,18 +56,21 @@ final class InputTracker {
 
     /// captureRect: global points, TOP-LEFT origin (see ScreenCaptureGeometry.captureRect)
     /// windowID: set when a window is recorded.
-    init(captureRect: CGRect, windowID: CGWindowID? = nil, sources: Sources = Sources()) {
+    /// withKeys: notes keyboard shortcuts too, if macOS allows it (see ShortcutListener).
+    init(captureRect: CGRect, windowID: CGWindowID? = nil, withKeys: Bool = false, sources: Sources = Sources()) {
         self.captureRect = captureRect.standardized
         self.windowID = windowID
+        self.withKeys = withKeys
         self.sources = sources
     }
 
     deinit {
         timer?.cancel()
-        let tokens = monitors
-        if !tokens.isEmpty {
+        let tokens = monitors, shortcuts = self.shortcuts
+        if !tokens.isEmpty || shortcuts != nil {
             DispatchQueue.main.async {
                 tokens.forEach { NSEvent.removeMonitor($0) }
+                shortcuts?.stop()
             }
         }
     }
@@ -88,6 +97,19 @@ final class InputTracker {
         onMain { [weak self] in self?.installMonitors() }
     }
 
+    /// Nothing from `hostTime` on counts until `resume(at:)`.
+    func pause(at hostTime: CMTime) {
+        lock.lock()
+        pauses.pause(at: hostTime)
+        lock.unlock()
+    }
+
+    func resume(at hostTime: CMTime) {
+        lock.lock()
+        pauses.resume(at: hostTime)
+        lock.unlock()
+    }
+
     /// Stop and return everything (times in source seconds, positions normalized top-left).
     func finish() -> RecordingEvents {
         lock.lock()
@@ -108,12 +130,22 @@ final class InputTracker {
         lock.lock()
         var cursor = self.cursor
         var clicks = self.clicks
+        var keys = self.keys
         lock.unlock()
 
         cursor.sort { $0.t < $1.t }
         clicks.sort { $0.t < $1.t }
+        keys.sort { $0.t < $1.t }
         return RecordingEvents(captureWidth: Double(captureRect.width), captureHeight: Double(captureRect.height),
-                               cursor: cursor, clicks: clicks)
+                               cursor: cursor, clicks: clicks, keys: keys)
+    }
+
+    /// Source time of a moment of the host clock, without the pauses; nil if it is not part of the recording.
+    /// Call with `lock` held.
+    private func sourceTime(ofHostSeconds seconds: Double) -> Double? {
+        let time = CMTime(seconds: seconds, preferredTimescale: 1_000_000_000)
+        guard isRunning, seconds >= hostStart, !pauses.contains(time) else { return nil }
+        return pauses.position(of: time).seconds - hostStart
     }
 
     // MARK: - Cursor
@@ -123,9 +155,9 @@ final class InputTracker {
         guard let location = sources.cursor() else { return }
         let now = CACurrentMediaTime()
         lock.lock()
-        if isRunning, now - hostStart >= 0, now - hostStart > latestSampleTime {
-            latestSampleTime = now - hostStart
-            add(RawEvent(t: latestSampleTime, location: location))
+        if let t = sourceTime(ofHostSeconds: now), t > latestSampleTime {
+            latestSampleTime = t
+            add(RawEvent(t: t, location: location))
         }
         lock.unlock()
 
@@ -142,7 +174,8 @@ final class InputTracker {
         lock.lock()
         defer { lock.unlock() }
         guard isRunning else { return }
-        placeWaiting(windowAt: bounds ?? window?.rect ?? captureRect, time: max(now - hostStart, 0))
+        let time = pauses.position(of: CMTime(seconds: now, preferredTimescale: 1_000_000_000)).seconds
+        placeWaiting(windowAt: bounds ?? window?.rect ?? captureRect, time: max(time - hostStart, 0))
     }
 
     /// Bounds of a window in global top-left points; needs no permission (unlike its title or picture).
@@ -200,6 +233,16 @@ final class InputTracker {
         lock.lock()
         monitors = tokens
         lock.unlock()
+
+        if withKeys {
+            let owner = windowID.flatMap(Self.owner(of:))
+            shortcuts = ShortcutListener { [weak self] keys, hostSeconds in
+                let app = NSWorkspace.shared.frontmostApplication
+                // What is pressed in Kadraj, or in another app than that of the recorded window, is not in the picture.
+                guard app != .current, owner == nil || app?.processIdentifier == owner else { return }
+                self?.recordShortcut(keys, hostSeconds: hostSeconds)
+            }
+        }
     }
 
     /// Main thread.
@@ -209,6 +252,8 @@ final class InputTracker {
         monitors = []
         lock.unlock()
         tokens.forEach { NSEvent.removeMonitor($0) }
+        shortcuts?.stop()
+        shortcuts = nil
     }
 
     /// Main thread (monitor callbacks).
@@ -260,8 +305,24 @@ final class InputTracker {
     func recordClick(at location: CGPoint, hostSeconds: Double, button: Int) {
         lock.lock()
         defer { lock.unlock() }
-        guard isRunning, hostSeconds >= hostStart else { return }
-        add(RawEvent(t: hostSeconds - hostStart, location: location, button: button))
+        guard let t = sourceTime(ofHostSeconds: hostSeconds) else { return }
+        add(RawEvent(t: t, location: location, button: button))
+    }
+
+    // MARK: - Shortcuts
+
+    /// `keys`: what is written on the caps, see ShortcutListener.
+    func recordShortcut(_ keys: [String], hostSeconds: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let t = sourceTime(ofHostSeconds: hostSeconds) else { return }
+        self.keys.append(ShortcutEvent(t: Self.rounded(t, 10_000), keys: keys))
+    }
+
+    /// The process a window belongs to.
+    private static func owner(of windowID: CGWindowID) -> pid_t? {
+        let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[CFString: Any]]
+        return list?.first?[kCGWindowOwnerPID] as? pid_t
     }
 
     // MARK: - Positions (call with `lock` held)

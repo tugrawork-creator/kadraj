@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import SwiftUI
 import AVFoundation
+import Carbon.HIToolbox
 import CoreGraphics
 import CoreImage
 import CoreText
@@ -131,7 +132,7 @@ enum DevTools {
         return result.value ?? 1
     }
 
-    private static func failure(_ code: Int, _ message: String) -> NSError {
+    static func failure(_ code: Int, _ message: String) -> NSError {
         NSError(domain: "Kadraj.DevTools", code: code, userInfo: [NSLocalizedDescriptionKey: message])
     }
 
@@ -386,6 +387,43 @@ enum DevTools {
             vm.redo()
             check(near(vm.project.style.background.grain ?? 0, 0.40), "yinele greni geri getirir")
 
+            // Crop.
+            let frame = CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.4)
+            vm.beginCropping()
+            check(vm.isCropping && vm.cropFrame == CropArea.everything, "kırpma başladı")
+            vm.cropFrame = frame
+            vm.cancelCropping()
+            check(!vm.isCropping && vm.project.crop == nil, "vazgeçince bir şey kırpılmadı")
+            vm.beginCropping()
+            vm.cropFrame = frame
+            step { vm.applyCrop() }
+            let shown = vm.project.shownArea
+            check(near(shown.minX, 0.1, 1e-9) && near(shown.minY, 0.2, 1e-9) && near(shown.width, 0.5, 1e-9)
+                  && near(shown.height, 0.4, 1e-9), "kırpıldı: \(vm.project.shownPixelSize)")
+
+            // Masks: a new one lies in what is left of the picture; dragging its slider is one step.
+            step { vm.addMask(atOutput: 1) }
+            if let mask = vm.selectedMask {
+                check(shown.contains(mask.rect) && mask.end > mask.start, "eklenen maske seçili ve görüntünün içinde")
+                step {
+                    for value in 1...5 { vm.updateMask(id: mask.id) { $0.strength = Double(value) / 5 } }
+                }
+                check(vm.selectedMask?.strength == 1, "maskenin yoğunluğu 1")
+                vm.undo()
+                check(vm.selectedMask?.strength == mask.strength, "yoğunluk tek adımda geri alınır")
+                vm.redo()
+                step { vm.deleteSelection() }
+                check(vm.project.masks.isEmpty, "seçili maskeyi sil")
+                step { vm.addMask(atOutput: 1) }
+            } else {
+                check(false, "eklenen maske seçili")
+            }
+
+            // Looks.
+            step { vm.apply(SavedStyle.builtIn[2]) }
+            check(SavedStyle.builtIn[2].matches(vm.project) && vm.project.crop != nil && vm.project.masks.count == 1,
+                  "hazır stil uygulandı, kırpma ve maske yerinde")
+
             // Let the preview catch up with the edits, then play and pause.
             await pause(1.5)
             check(vm.previewIssue == nil, "düzenlemelerden sonra önizleme sorunsuz yenilendi")
@@ -402,8 +440,8 @@ enum DevTools {
             check(near(playerOutput, vm.currentTime, 0.04),
                   "duraklatınca gösterilen zaman oynatıcının karesiyle aynı (\(String(format: "%.3f", playerOutput)) sn)")
             vm.stepFrame(forward: true)
-            let frame = 1.0 / Double(EditorViewModel.previewFPS)
-            check(near((vm.currentTime / frame).rounded() * frame, vm.currentTime, 1e-6),
+            let interval = 1.0 / Double(EditorViewModel.previewFPS)
+            check(near((vm.currentTime / interval).rounded() * interval, vm.currentTime, 1e-6),
                   "kare ilerletme kare sınırına oturuyor (\(String(format: "%.3f", vm.currentTime)) sn)")
 
             // Undo everything, redo everything.
@@ -421,6 +459,10 @@ enum DevTools {
             vm.saveNow()
             let (saved, _) = try loadProject(folder)
             check(saved == vm.project, "kaydet → diskteki project.json düzenlenmiş projeyle aynı")
+
+            let scratch = folder.deletingLastPathComponent()
+            try testStyles(in: scratch, check)
+            try await testIdleParts(in: scratch, check)
             log(failures == 0 ? "Düzenleyici sınaması: TÜMÜ GEÇTİ (çıktı süresi \(String(format: "%.3f", vm.outputDuration)) sn)"
                               : "Düzenleyici sınaması: \(failures) HATA")
             return failures == 0 ? 0 : 1
@@ -441,8 +483,9 @@ enum DevTools {
     }
 
     /// Makes real recordings — the main display and, if there is one, a window — while the pointer moves and clicks,
-    /// and checks what ends up in `folder`. Needs the Screen Recording permission; without Accessibility nothing is
-    /// clicked. It really moves the pointer, so leave the mouse alone meanwhile.
+    /// and checks what ends up in `folder`. Each of them is paused once; what happens then must not show up in it.
+    /// Needs the Screen Recording permission; without Accessibility nothing is clicked or pressed. It really moves the
+    /// pointer, so leave the mouse alone meanwhile.
     @MainActor
     static func selfTestRecording(in folder: URL) async -> Int32 {
         var failures = 0
@@ -451,6 +494,17 @@ enum DevTools {
             if !ok { failures += 1 }
         }
         func near(_ a: Double, _ b: Double, _ tolerance: Double) -> Bool { abs(a - b) <= tolerance }
+
+        log("Duraklatma ve kısayollar:")
+        testPauses(check)
+        testShortcutNames(check)
+        await testPausedTracker(check)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try await testPausedMovie(in: folder, check)
+        } catch {
+            check(false, "duraklatılan film: \(error.localizedDescription)")
+        }
 
         let sources = CaptureSources()
         await sources.refresh()
@@ -472,42 +526,84 @@ enum DevTools {
             log("  uyarı: \(alert.title). \(alert.text)")
             return 0
         }
-        let canClick = CGPreflightPostEventAccess()
+        let canClick = CGPreflightPostEventAccess(), canListen = canClick && ShortcutListener.isAllowed
         if !canClick { log("  (Erişilebilirlik izni yok: tıklama sınanmıyor)") }
+        if !canListen { log("  (Klavye izni yok: kısayollar sınanmıyor)") }
+        func click(at point: CGPoint) {
+            guard canClick else { return }
+            for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point,
+                        mouseButton: .left)?.post(tap: .cghidEventTap)
+            }
+        }
+        // With all four modifiers no app does anything; without any of them it is typed text.
+        func press(_ keyCode: Int, _ flags: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]) {
+            guard canListen else { return }
+            for isDown in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: isDown)
+                event?.flags = flags
+                event?.post(tap: .cghidEventTap)
+            }
+        }
 
         for (target, area) in targets {
             let isDisplay = target == .display(display)
             log(isDisplay ? "Ekran:" : "Pencere:")
             let coordinator = RecordingCoordinator(environment: environment)
             let called = CACurrentMediaTime()
-            await coordinator.start(RecordingOptions(target: target, countdown: isDisplay))
+            await coordinator.start(RecordingOptions(target: target, countdown: isDisplay, keys: true))
             guard coordinator.phase == .recording else {
                 check(false, "kayıt başladı (\(coordinator.phase))")
                 continue
             }
+            RecUIFocus.shared.giveBack()        // Kadraj's own shortcuts are not noted
 
-            // Four seconds: the pointer crosses the picture in three of them, with a click on the way.
-            let start = CGPoint(x: 0.3, y: 0.35), end = CGPoint(x: 0.7, y: 0.65)
+            // Four seconds: the pointer crosses the picture in three of them, with a click and a shortcut on the way.
+            let start = CGPoint(x: 0.3, y: 0.35), end = CGPoint(x: 0.7, y: 0.65), away = CGPoint(x: 0.9, y: 0.9)
+            func place(_ point: CGPoint) -> CGPoint {
+                CGPoint(x: area.minX + area.width * point.x, y: area.minY + area.height * point.y)
+            }
             let began = CACurrentMediaTime()
-            var hasClicked = false
-            while CACurrentMediaTime() - began < 4 {
-                let t = CACurrentMediaTime() - began
+            var hasClicked = false, pause = 0.0
+            while CACurrentMediaTime() - began - pause < 4 {
+                let t = CACurrentMediaTime() - began - pause
                 let u = min(t / 3, 1)
-                let point = CGPoint(x: area.minX + area.width * (start.x + (end.x - start.x) * u),
-                                    y: area.minY + area.height * (start.y + (end.y - start.y) * u))
+                let point = place(CGPoint(x: start.x + (end.x - start.x) * u, y: start.y + (end.y - start.y) * u))
                 CGWarpMouseCursorPosition(point)
-                if canClick, !hasClicked, t >= 2 {
+                if t >= 1, pause == 0 {
+                    let paused = CACurrentMediaTime()
+                    coordinator.togglePause()
+                    try? await Task.sleep(for: .milliseconds(300))
+                    let elapsed = coordinator.elapsed
+                    click(at: point)
+                    press(kVK_ANSI_J)
+                    try? await Task.sleep(for: .milliseconds(200))
+                    CGWarpMouseCursorPosition(place(away))
+                    try? await Task.sleep(for: .milliseconds(700))
+                    check(coordinator.isPaused && coordinator.elapsed == elapsed, "duraklatıldı, süre \(format(elapsed)) sn'de duruyor")
+                    CGWarpMouseCursorPosition(point)
+                    try? await Task.sleep(for: .milliseconds(100))
+                    coordinator.togglePause()
+                    pause = CACurrentMediaTime() - paused
+                    check(!coordinator.isPaused, "devam ediyor")
+                }
+                if !hasClicked, t >= 2 {
                     hasClicked = true
-                    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-                        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point,
-                                mouseButton: .left)?.post(tap: .cghidEventTap)
-                    }
+                    click(at: point)
+                    press(kVK_ANSI_K)
+                    press(kVK_ANSI_K, [])
                 }
                 try? await Task.sleep(for: .milliseconds(16))
             }
             // The recording begins somewhere in start(): after the countdown, before the control bar appears.
             let stopped = CACurrentMediaTime()
-            let shortest = stopped - began, longest = stopped - called - (isDisplay ? 3 : 0)
+            let shortest = stopped - began - pause, longest = stopped - called - pause - (isDisplay ? 3 : 0)
+            if !isDisplay {
+                // Stopped while it is paused.
+                coordinator.togglePause()
+                CGWarpMouseCursorPosition(place(away))
+                try? await Task.sleep(for: .milliseconds(700))
+            }
             guard let project = await coordinator.stop() else {
                 check(false, "kayıt kaydedildi (\(coordinator.phase))")
                 continue
@@ -535,9 +631,16 @@ enum DevTools {
             let last = events.cursor.last ?? CursorSample(t: 0, x: -1, y: -1)
             check(near(last.x, end.x, 0.02) && near(last.y, end.y, 0.02),
                   "imleç en son (\(format(last.x)), \(format(last.y))) konumunda")
+            check(!events.cursor.contains { near($0.x, away.x, 0.02) && near($0.y, away.y, 0.02) },
+                  "imlecin duraklatılmışken gittiği yer kayıtta yok")
             if canClick {
                 check(events.clicks.count == 1 && project.zooms.count == 1,
                       "\(events.clicks.count) tıklama → \(project.zooms.count) otomatik zoom")
+            }
+            if canListen {
+                // Those of a window only count while its app is in front, which it need not be here.
+                let keys = events.keys.map { $0.keys.joined() }
+                check(keys == ["⌃⌥⇧⌘K"] || (!isDisplay && keys.isEmpty), "kısayollar: \(keys.joined(separator: ", "))")
             }
         }
         log(failures == 0 ? "Ekran kaydı sınaması: TÜMÜ GEÇTİ" : "Ekran kaydı sınaması: \(failures) HATA")
@@ -868,9 +971,9 @@ enum DevTools {
     }
 
     /// Writes an H.264 .mov (+ optional mono AAC track) from a per-frame drawing callback.
-    private static func writeMovie(url: URL, width: Int, height: Int, fps: Int, duration: Double, bitrate: Int,
-                                   label: String, audio: ((Double) -> Float)?,
-                                   draw: (CGContext, Int, Double) -> Void) async throws {
+    static func writeMovie(url: URL, width: Int, height: Int, fps: Int, duration: Double, bitrate: Int,
+                           label: String, audio: ((Double) -> Float)?,
+                           draw: (CGContext, Int, Double) -> Void) async throws {
         let fm = FileManager.default
         if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -1015,8 +1118,8 @@ enum DevTools {
         }
     }
 
-    private static func makeAudioBuffer(_ samples: [Float], start: Int, sampleRate: Int,
-                                        format: CMAudioFormatDescription) throws -> CMSampleBuffer {
+    static func makeAudioBuffer(_ samples: [Float], start: Int, sampleRate: Int,
+                                format: CMAudioFormatDescription) throws -> CMSampleBuffer {
         let byteCount = samples.count * MemoryLayout<Float>.size
         var block: CMBlockBuffer?
         guard CMBlockBufferCreateWithMemoryBlock(allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: byteCount,
@@ -1146,6 +1249,8 @@ private enum SampleScene {
             events.clicks.append(ClickEvent(t: click.t, x: Double(p.x / desktopSize.width),
                                             y: Double(p.y / desktopSize.height), button: 0))
         }
+        // Not where compat_frames.py compares pictures: letters never look the same on both systems.
+        events.keys = [ShortcutEvent(t: 3.6, keys: ["⌘", "C"]), ShortcutEvent(t: 7.9, keys: ["⇧", "⌘", "V"])]
         return events
     }
 

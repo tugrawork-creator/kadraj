@@ -17,6 +17,8 @@ namespace Kadraj.App
         public readonly long Origin = RecordingClock.Now;
         readonly ManualResetEvent ready = new ManualResetEvent(false);
         volatile bool closing;
+        /// <summary>The picture does not change any more.</summary>
+        public volatile bool IsStill;
         Thread thread;
         public Size Wanted;
         public IntPtr Window;
@@ -96,7 +98,7 @@ namespace Kadraj.App
             {
                 Application.DoEvents();
                 if (ClientSize != Wanted) ClientSize = Wanted;
-                Refresh();
+                if (!IsStill) Refresh();
                 Desktop.SetTimer(timer, RecordingClock.Second / 60);
                 Desktop.MsgWaitForMultipleObjectsEx(1, signals, 100, 0, 0);
             }

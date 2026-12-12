@@ -12,6 +12,8 @@
 "Güncellemeleri Denetle…" = "Check for Updates…";
 "Güncellemeleri Otomatik Denetle" = "Check for Updates Automatically";
 "Kaydı Durdur" = "Stop Recording";
+"Kaydı Duraklat (⌥⌘P)" = "Pause Recording (⌥⌘P)";
+"Kayda Devam Et (⌥⌘P)" = "Resume Recording (⌥⌘P)";
 "Kaydı İptal Et ve Sil…" = "Cancel and Delete Recording…";
 "Kaydı İptal Et" = "Cancel Recording";
 "Kayıt kaydediliyor…" = "Saving the recording…";
@@ -480,6 +482,9 @@
 "Seçtiğin mikrofon" = "Your microphone";
 "Mikrofon izni yok" = "No microphone permission";
 "Sistem sesini kaydet" = "Record system audio";
+"Klavye kısayollarını kaydet" = "Record keyboard shortcuts";
+"⌘C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez." = "Shortcuts such as ⌘C can be shown in the video. The text you type is never recorded.";
+"Klavye izni yok" = "No keyboard permission";
 "İzin yok" = "No permission";
 "Bağlı değil" = "Not connected";
 "Kamera duraklatıldı" = "Camera paused";
@@ -518,6 +523,9 @@
 "Geri sayımı iptal et (Esc)" = "Cancel the countdown (Esc)";
 "Durdur" = "Stop";
 "Kaydı durdur ve düzenleyicide aç (⌥⌘R)" = "Stop the recording and open it in the editor (⌥⌘R)";
+"Kaydı duraklat (⌥⌘P)" = "Pause the recording (⌥⌘P)";
+"Kayda devam et (⌥⌘P)" = "Resume the recording (⌥⌘P)";
+"Duraklatıldı" = "Paused";
 "Kaydı iptal et ve Çöp Sepeti'ne taşı" = "Cancel the recording and move it to the Trash";
 "Mikrofon kaydediliyor" = "The microphone is being recorded";
 "Mikrofon kaydedilmiyor" = "The microphone is not being recorded";

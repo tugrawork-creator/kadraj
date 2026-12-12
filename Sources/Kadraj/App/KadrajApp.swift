@@ -107,7 +107,8 @@ private struct KadrajMenuBarLabel: View {
         let coordinator = RecordingCoordinator.shared
         Group {
             if coordinator.phase == .recording {
-                Label(RecUIFormat.clock(coordinator.elapsed), systemImage: "record.circle.fill")
+                Label(RecUIFormat.clock(coordinator.elapsed),
+                      systemImage: coordinator.isPaused ? "pause.circle.fill" : "record.circle.fill")
                     .labelStyle(.titleAndIcon)
                     .monospacedDigit()
             } else {
@@ -128,6 +129,9 @@ private struct KadrajMenuBarContent: View {
             case .recording:
                 Button("Kaydı Durdur") {
                     Task { await coordinator.stop() }
+                }
+                Button(coordinator.isPaused ? "Kayda Devam Et (⌥⌘P)" : "Kaydı Duraklat (⌥⌘P)") {
+                    coordinator.togglePause()
                 }
                 Button("Kaydı İptal Et ve Sil…") {
                     RecUIAppWiring.askToDiscardRecording()
@@ -186,7 +190,8 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
             UpdateChecker.shared.start()
         }
         // Development aids, for checking windows that otherwise need a click to appear.
-        if CommandLine.arguments.contains("--demo-overlays") {
+        if let demo = CommandLine.arguments.first(where: { $0.hasPrefix("--demo-overlays") }) {
+            RecordingCoordinator.shared.isPaused = demo.hasSuffix("=paused")
             RecordingOverlays.shared.runDemo()
         }
         if CommandLine.arguments.contains("--open-recorder") {
@@ -317,7 +322,7 @@ enum RecUIAppWiring {
             openEditor(for: project.id)
         }
 
-        GlobalHotKey.shared.registerRecordToggle {
+        GlobalHotKey.shared.register(.record) {
             MainActor.assumeIsolated {
                 RecordingCoordinator.shared.toggle()
             }
@@ -537,6 +542,11 @@ final class RecUIPhaseObserver {
         if phase == .recording {
             // Not earlier: Esc during the countdown needs Kadraj in front.
             RecUIFocus.shared.giveBack()
+            GlobalHotKey.shared.register(.pause) {
+                MainActor.assumeIsolated { RecordingCoordinator.shared.togglePause() }
+            }
+        } else {
+            GlobalHotKey.shared.unregister(.pause)
         }
         if !isActive {
             // Cancelled or failed (after a successful recording the windows were already restored

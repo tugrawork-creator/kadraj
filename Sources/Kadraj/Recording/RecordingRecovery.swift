@@ -74,7 +74,7 @@ final class RecordingRecovery {
         let name = item.folder.deletingPathExtension().lastPathComponent
         let known = UUID(uuidString: name).flatMap { $0.uuidString == name ? $0 : nil }
         let id = known ?? UUID()
-        let project = try await RecordingRebuilder.rebuild(item.folder, id: id)
+        let project = try await RecordingRebuilder.rebuild(item.folder, id: id, style: SavedStyles.shared.standard)
 
         let folder = store.folder(for: id)
         if known == nil {

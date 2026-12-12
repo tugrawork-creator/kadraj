@@ -235,7 +235,10 @@ namespace Kadraj.Capture
             }
             if (pending != null)
             {
-                long shown = clock.Position(pendingTime);
+                bool belongs;
+                long shown = clock.Position(pendingTime, out belongs);
+                // What changes during a pause is not shown before it goes on; what came earlier has nothing to wait for.
+                if (clock.IsPaused) return belongs ? WritePending(shown, false) : Second / 50;
                 if (shown >= due - Early) return WritePending(shown, false);
                 if (now >= due + Grace) return WritePending(due, false);
                 return due + Grace - now;

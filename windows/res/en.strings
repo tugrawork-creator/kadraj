@@ -31,7 +31,6 @@
 "Bu kaydın videosu yarım kalmış ve açılamıyor. İstersen Geri Dönüşüm Kutusu'na taşıyabilirsin." = "The video of this recording is incomplete and can't be opened. You can move it to the Recycle Bin.";
 
 /* Recorder */
-"Klavye kısayollarını kaydet" = "Record keyboard shortcuts";
 "Ctrl+C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez." = "Shortcuts such as Ctrl+C can be shown in the video. The text you type is never recorded.";
 "Kaydı durdurmak için ekrandaki kontrol çubuğunu, görev çubuğundaki Kadraj simgesini ya da %@ kısayolunu kullan." = "To stop the recording, use the control bar on the screen, the Kadraj icon in the taskbar or %@.";
 "Kaydı durdurmak için ekrandaki kontrol çubuğunu ya da görev çubuğundaki Kadraj simgesini kullan." = "To stop the recording, use the control bar on the screen or the Kadraj icon in the taskbar.";
@@ -47,7 +46,6 @@
 "Kaydedilen ekranın bağlantısı kesildi." = "The recorded display was disconnected.";
 "Kaydı durdur ve düzenleyicide aç (%@)" = "Stop the recording and open it in the editor (%@)";
 "Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı" = "Cancel the recording and move it to the Recycle Bin";
-"Duraklatıldı" = "Paused";
 "Ekrandan hiç görüntü alınamadı. Tekrar dene." = "No picture came from the screen. Try again.";
 "Seçilen pencere simge durumunda. Görev çubuğundan geri getirip tekrar dene." = "The chosen window is minimized. Bring it back from the taskbar and try again.";
 " Dosyalar silinmedi; Videolar klasöründeki Kadraj klasöründe duruyorlar." = " The files were not deleted; they are in the Kadraj folder in your Videos folder.";

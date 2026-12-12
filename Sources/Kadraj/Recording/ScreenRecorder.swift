@@ -223,6 +223,15 @@ final class ScreenRecorder: NSObject {
         }
     }
 
+    /// Nothing from `hostTime` on gets into the file until `resume(at:)`; there is no gap in it. The stream goes on.
+    func pause(at hostTime: CMTime) {
+        queue.async { self.mediaWriter?.pause(at: hostTime) }
+    }
+
+    func resume(at hostTime: CMTime) {
+        queue.async { self.mediaWriter?.resume(at: hostTime) }
+    }
+
     /// Stops the stream and finalizes the file. Returns whether an audio track was written.
     func finish() async throws -> (hasAudio: Bool, pixelSize: CGSize) {
         try await finish(stoppingAt: RecClock.now())
@@ -585,6 +594,42 @@ enum RecClock {
     }
 }
 
+/// When a recording was paused, on the host clock. Pictures, sound, the pointer and the clock all leave the pauses out
+/// with one of these, so nothing can drift apart.
+struct RecPauses {
+    private var spans: [(from: CMTime, to: CMTime)] = []
+    private var pausedAt: CMTime?
+
+    var isPaused: Bool { pausedAt != nil }
+
+    mutating func pause(at time: CMTime) {
+        guard pausedAt == nil, time.isValid else { return }
+        pausedAt = spans.last.map { max($0.to, time) } ?? time
+    }
+
+    mutating func resume(at time: CMTime) {
+        guard let from = pausedAt, time.isValid else { return }
+        pausedAt = nil
+        spans.append((from: from, to: max(from, time)))
+    }
+
+    /// Whether this moment is left out.
+    func contains(_ time: CMTime) -> Bool {
+        if let pausedAt, time >= pausedAt { return true }
+        return spans.contains { time >= $0.from && time < $0.to }
+    }
+
+    /// This moment without the pauses before it. A moment within a pause lies where that began.
+    func position(of time: CMTime) -> CMTime {
+        var position = time
+        for span in spans where time > span.from {
+            position = position - (min(time, span.to) - span.from)
+        }
+        if let pausedAt, time > pausedAt { position = position - (time - pausedAt) }
+        return position
+    }
+}
+
 /// Waiting for something that may never come back (system services, a disk that hangs).
 enum RecWait {
     /// Waits for `work`, but not longer than `seconds`: after that it is left to itself and nil is returned.
@@ -626,6 +671,8 @@ enum RecWait {
 /// With `repeatsStaticFrames`, the latest frame is re-appended whenever nothing new arrived for 3 frame
 /// intervals (ScreenCaptureKit sends nothing while the screen is static) and once more right before the stop
 /// time, so the track always spans the whole recording.
+///
+/// Pauses are taken out of every host time that comes in (`RecPauses`); all times kept here are without them.
 ///
 /// Audio is laid end to end by the encoder, so it is kept on the real-time line explicitly: holes become
 /// silence, overlapping buffers are skipped and long quiet stretches are filled while recording.
@@ -682,6 +729,9 @@ final class RecMediaWriter {
 
     private var startTime: CMTime?
     private var stopTime: CMTime?
+    private var pauses = RecPauses()
+    /// The newest picture that came since the recording was paused.
+    private var frameDuringPause: CVPixelBuffer?
     private var latestFrame: CVPixelBuffer?
     private var latestFrameTime = CMTime.invalid
     private var lastVideoTime = CMTime.invalid
@@ -809,9 +859,31 @@ final class RecMediaWriter {
         startTimer()
     }
 
-    /// A captured frame (`time` = host time). Kept as "latest frame" and written when inside the session.
-    func receiveVideoFrame(_ pixelBuffer: CVPixelBuffer, at time: CMTime) {
-        guard !isClosed, time.isValid else { return }
+    /// From `hostTime` on nothing counts any more until `resume(at:)`.
+    func pause(at hostTime: CMTime) {
+        guard !isClosed, startTime != nil, stopTime == nil else { return }
+        pauses.pause(at: hostTime)
+    }
+
+    /// Goes on writing, beginning with what is in the picture now.
+    func resume(at hostTime: CMTime) {
+        guard !isClosed, stopTime == nil, pauses.isPaused else { return }
+        pauses.resume(at: hostTime)
+        guard let frame = frameDuringPause else { return }
+        frameDuringPause = nil
+        if repeatsStaticFrames { latestFrame = frame }
+        append(frame, at: pauses.position(of: hostTime))
+    }
+
+    /// A captured frame. Kept as "latest frame" and written when inside the session.
+    func receiveVideoFrame(_ pixelBuffer: CVPixelBuffer, at hostTime: CMTime) {
+        guard !isClosed, hostTime.isValid else { return }
+        if pauses.isPaused, pauses.contains(hostTime) {
+            // Not for the film, unless it is still there when the recording goes on.
+            frameDuringPause = pixelBuffer
+            return
+        }
+        let time = pauses.position(of: hostTime)
         if startTime == nil || repeatsStaticFrames {
             latestFrame = pixelBuffer
             latestFrameTime = time
@@ -821,13 +893,13 @@ final class RecMediaWriter {
         append(pixelBuffer, at: time)
     }
 
-    /// A captured audio buffer (`time` = its presentation time converted to host time).
+    /// A captured audio buffer (`hostTime` = its presentation time converted to host time).
     ///
     /// The AAC encoder lays buffers end to end and ignores gaps between their timestamps, so a hole (a dropped
     /// buffer, a source that stops sending while quiet) would pull all later audio forward. Holes are therefore
     /// filled with silence and buffers overlapping audio already written are skipped: audio stays in sync with video.
-    func receiveAudio(_ sampleBuffer: CMSampleBuffer, at time: CMTime) {
-        guard !isClosed, let input = audioInput, time.isValid,
+    func receiveAudio(_ sampleBuffer: CMSampleBuffer, at hostTime: CMTime) {
+        guard !isClosed, let input = audioInput, hostTime.isValid,
               CMSampleBufferDataIsReady(sampleBuffer),
               let format = CMSampleBufferGetFormatDescription(sampleBuffer),
               let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
@@ -837,6 +909,8 @@ final class RecMediaWriter {
             lastAudioFormat = format
             lastAudioDescription = asbd
         }
+        guard !pauses.contains(hostTime) else { return }
+        let time = pauses.position(of: hostTime)
         guard let start = startTime, time >= start else { return }
         if let stop = stopTime, time >= stop { return }
         guard writer.status == .writing else {
@@ -872,10 +946,10 @@ final class RecMediaWriter {
         audioCursor = position + Self.duration(frames: frameCount, sampleRate: asbd.mSampleRate)
     }
 
-    /// From now on drop everything at/after `time` (called as soon as the user stops).
-    func markStop(at time: CMTime) {
-        guard stopTime == nil, time.isValid else { return }
-        stopTime = time
+    /// From now on drop everything at/after `hostTime` (called as soon as the user stops).
+    func markStop(at hostTime: CMTime) {
+        guard stopTime == nil, hostTime.isValid else { return }
+        stopTime = pauses.position(of: hostTime)
         stopTimer()
     }
 
@@ -903,7 +977,7 @@ final class RecMediaWriter {
             return
         }
 
-        var stop = stopTime ?? requestedStop
+        var stop = stopTime ?? pauses.position(of: requestedStop)
         if !stop.isValid || stop <= start {
             // Cannot happen with a sane clock; fall back to the last written frame.
             stop = lastVideoTime.isValid && lastVideoTime > start ? lastVideoTime + frameDuration : start + frameDuration
@@ -916,6 +990,7 @@ final class RecMediaWriter {
             if finalTime > start { append(frame, at: finalTime) }
         }
         latestFrame = nil
+        frameDuringPause = nil
         isClosed = true
 
         let outcome = Outcome(videoFrames: videoFrames, audioBuffers: audioBuffers)
@@ -1124,7 +1199,7 @@ final class RecMediaWriter {
         guard !isClosed, stopTime == nil, let input = audioInput, let start = startTime,
               let format = lastAudioFormat, let asbd = lastAudioDescription,
               writer.status == .writing else { return }
-        let now = RecClock.now()
+        let now = pauses.position(of: RecClock.now())
         let position = audioCursor.isValid ? audioCursor : start
         guard (now - position).seconds > Self.quietAudioDelay else { return }
         let target = now - CMTime(seconds: Self.quietAudioLag, preferredTimescale: 1_000_000_000)
@@ -1133,7 +1208,7 @@ final class RecMediaWriter {
 
     private func repeatLatestFrameIfIdle() {
         guard !isClosed, stopTime == nil, let start = startTime, let frame = latestFrame else { return }
-        let now = RecClock.now()
+        let now = pauses.position(of: RecClock.now())
         let reference = lastVideoTime.isValid ? lastVideoTime : start
         guard (now - reference).seconds > 3 * frameDuration.seconds else { return }
         // One frame interval in the past leaves room for a real frame that is still in flight.
@@ -1144,6 +1219,7 @@ final class RecMediaWriter {
         isClosed = true
         stopTimer()
         latestFrame = nil
+        frameDuringPause = nil
         if writer.status == .writing { writer.cancelWriting() }
         for file in [url, workingURL] { try? FileManager.default.removeItem(at: file) }
     }
