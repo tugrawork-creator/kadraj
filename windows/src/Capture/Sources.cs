@@ -21,7 +21,7 @@ namespace Kadraj.Capture
         public string Program = "";
         /// <summary>Finds the display again after a restart ("\\.\DISPLAY1").</summary>
         public string Device = "";
-        /// <summary>Where it is on the desktop, in pixels.</summary>
+        /// <summary>Where it was on the desktop when the list was made, in pixels.</summary>
         public RectI Bounds;
         public bool IsPrimary;
 
@@ -45,6 +45,18 @@ namespace Kadraj.Capture
                 info.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
                 return Desktop.GetMonitorInfo(Monitor, ref info) ? info.Bounds : new RectI();
             }
+        }
+
+        /// <summary>
+        /// Where it is now: windows are moved, displays change their resolution or their place beside the others. Leaves the
+        /// given rectangle alone if that cannot be told, for example of a minimized window.
+        /// </summary>
+        public void Locate(ref RectI place)
+        {
+            RectI now;
+            if (!IsWindow) now = Display;
+            else if (!Desktop.VisibleBounds(Handle, out now) || Desktop.IsIconic(Handle)) return;
+            if (now.Width > 0 && now.Height > 0) place = now;
         }
 
         /// <summary>False once the window has been closed or the display unplugged.</summary>

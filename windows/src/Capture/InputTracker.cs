@@ -22,7 +22,8 @@ namespace Kadraj.Capture
         readonly RecordingClock clock;
         readonly Func<Area> content;
         readonly bool withKeys;
-        readonly double width, height;
+        /// <summary>The size of the source at the beginning, without its scale.</summary>
+        public readonly double Width, Height;
         readonly uint ownProcess = (uint)Process.GetCurrentProcess().Id, sourceProcess;
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         readonly Thread thread;
@@ -47,10 +48,11 @@ namespace Kadraj.Capture
             this.withKeys = withKeys;
             this.clock = clock;
             bounds = source.Bounds;
+            source.Locate(ref bounds);
             sourceProcess = source.IsWindow ? Desktop.ProcessOf(source.Handle) : 0;
             double scale = source.Scale;
-            width = source.Bounds.Width / scale;
-            height = source.Bounds.Height / scale;
+            Width = bounds.Width / scale;
+            Height = bounds.Height / scale;
             thread = new Thread(Run);
             thread.Name = "Mouse";
             thread.IsBackground = true;
@@ -61,7 +63,7 @@ namespace Kadraj.Capture
         /// <summary>Everything so far. Any thread.</summary>
         public RecordingEvents Snapshot()
         {
-            RecordingEvents e = new RecordingEvents { CaptureWidth = width, CaptureHeight = height };
+            RecordingEvents e = new RecordingEvents { CaptureWidth = Width, CaptureHeight = Height };
             lock (sync)
             {
                 e.Cursor.AddRange(cursor);
@@ -176,19 +178,9 @@ namespace Kadraj.Capture
         }
 
         /// <summary>From pixels of the desktop to fractions of the recorded picture.</summary>
-        Vec Place(Desktop.PointI p)
+        internal Vec Place(Desktop.PointI p)
         {
-            RectI now;
-            if (source.IsWindow)
-            {
-                if (Desktop.VisibleBounds(source.Handle, out now) && !Desktop.IsIconic(source.Handle)) bounds = now;
-            }
-            else
-            {
-                // Its resolution and its place beside the others may change, too.
-                now = source.Display;
-                if (now.Width > 0 && now.Height > 0) bounds = now;
-            }
+            source.Locate(ref bounds);
             double x = (p.X + 0.5 - bounds.Left) / bounds.Width, y = (p.Y + 0.5 - bounds.Top) / bounds.Height;
             Area c = content();
             return new Vec(Round(c.Left + x * c.Width), Round(c.Top + y * c.Height));

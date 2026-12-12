@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Kadraj.Interop;
 using Kadraj.Library;
+using Microsoft.Win32;
 
 namespace Kadraj.App
 {
@@ -23,7 +24,7 @@ namespace Kadraj.App
         static extern int SHQueryRecycleBin(string root, ref BinContent content);
 
         [DllImport("kernel32.dll", ExactSpelling = true)]
-        static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint code, IntPtr input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
+        static extern bool DeviceIoControl(SafeHandle file, uint code, IntPtr input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
 
         static string folder;
         static int problems;
@@ -38,6 +39,20 @@ namespace Kadraj.App
                 long before = Items();
                 Check(ProjectStore.Remove(path, false) && !Directory.Exists(path), "kutuya taşınan yerinde değil");
                 Check(Items() == before + 1, "Geri Dönüşüm Kutusu'nda " + before + " -> " + Items());
+
+                path = Make("acik");
+                using (File.Open(Path.Combine(path, "screen.mov"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                    Check(!ProjectStore.Remove(path, false) && Exists(path), "başka bir programda açık olan yerinde kalıyor");
+                Check(Items() == before + 1, "kutuda hâlâ " + Items());
+
+                using (RegistryKey bin = Registry.CurrentUser.CreateSubKey(RecycleBin.SettingsOf(path)))
+                {
+                    object present = bin.GetValue("NukeOnDelete");
+                    bin.SetValue("NukeOnDelete", 1, RegistryValueKind.DWord);
+                    Refused(path, "kutu kapalıyken");
+                    if (present != null) bin.SetValue("NukeOnDelete", present);
+                    else bin.DeleteValue("NukeOnDelete");
+                }
             }
 
             // A file that only looks large.
@@ -60,9 +75,9 @@ namespace Kadraj.App
 
         static void Refused(string path, string what)
         {
-            Check(!RecycleBin.Takes(path), what + " kutuya gidemez");
-            Check(!ProjectStore.Remove(path, false) && Exists(path), what + " kendiliğinden silinmiyor");
-            Check(ProjectStore.Remove(path, true) && !Directory.Exists(path), what + " istenince siliniyor");
+            Check(!RecycleBin.Takes(path), what + ": kutuya gidemez");
+            Check(!ProjectStore.Remove(path, false) && Exists(path), what + ": kendiliğinden silinmiyor");
+            Check(ProjectStore.Remove(path, true) && !Directory.Exists(path), what + ": istenince siliniyor");
         }
 
         static void Check(bool fine, string what)

@@ -69,6 +69,7 @@ namespace Kadraj.App
                     window = TestWindow.Open(display, true);
                     t.RecordFramed(window, folder);
                     t.OpenAtOnce(display);
+                    t.ChangedDisplay();
                     Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
                     return t.problems == 0 ? 0 : 1;
                 }
@@ -76,6 +77,20 @@ namespace Kadraj.App
             finally
             {
                 window.End();
+            }
+        }
+
+        /// <summary>Kadraj waits beside the clock for days, and the shortcut takes the display from the old list.</summary>
+        void ChangedDisplay()
+        {
+            CaptureSource s = CaptureSource.Displays()[0];
+            RectI real = s.Bounds;
+            s.Bounds = new RectI(real.Left - 2560, real.Top, real.Left - 2560 + real.Width * 4 / 3, real.Top + real.Height * 4 / 3);
+            using (InputTracker t = new InputTracker(s, delegate { return new Area(0, 0, 1, 1); }, false, new RecordingClock()))
+            {
+                Vec middle = t.Place(new Desktop.PointI { X = real.Left + real.Width / 2, Y = real.Top + real.Height / 2 });
+                Check(Math.Abs(middle.X - 0.5) < 0.001 && Math.Abs(middle.Y - 0.5) < 0.001 && Math.Abs(t.Width - real.Width / s.Scale) < 1,
+                    "sonradan değişen ekranda imleç yerinde: " + middle.X.ToString("0.000") + ", " + middle.Y.ToString("0.000"));
             }
         }
 

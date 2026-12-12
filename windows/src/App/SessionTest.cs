@@ -264,6 +264,19 @@ namespace Kadraj.App
                 List<UnfinishedRecording> found = RecordingRecovery.Find(store.Folders(), out undecided);
                 Check(found.Count == 1 && !undecided && found[0].Folder == path, found.Count + " yarım kayıt bulundu");
                 if (found.Count != 1) return;
+                string told = null;
+                using (File.Open(Path.Combine(path, "camera.mov"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    try
+                    {
+                        RecordingRecovery.Recover(found[0], store.Root);
+                    }
+                    catch (UserException e)
+                    {
+                        told = e.Message;
+                    }
+                }
+                Check(told != null && File.Exists(Path.Combine(path, "camera.mov.index")) && !File.Exists(Path.Combine(path, "project.json")), "kamera dosyası başka programda açıkken bekliyor: " + told);
                 Project p = RecordingRecovery.Recover(found[0], store.Root);
                 store.Reload();
                 Check(store.Projects.Exists(delegate(Project other) { return other.Id == p.Id; }), "kütüphaneye geri döndü");

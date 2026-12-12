@@ -285,7 +285,11 @@ namespace Kadraj.Recorder
             return e is COMException || e is InvalidOperationException || e is IOException || e is UnauthorizedAccessException;
         }
 
-        static void Recover(string path)
+        /// <summary>
+        /// Makes an unfinished movie playable. Throws UserException when somebody else has opened the file or the disk is full:
+        /// that works later, as long as nobody deletes the index.
+        /// </summary>
+        public static void Recover(string path)
         {
             try
             {
@@ -293,8 +297,7 @@ namespace Kadraj.Recorder
             }
             catch (IOException e)
             {
-                // Somebody else has opened the file, or the disk is full. It works later, as long as the index is kept.
-                throw new UserException(UserException.Describe(e, Text.Get("Dosyaları başka bir program kullanıyor olabilir.")));
+                throw new UserException(RecordingRecovery.NotSaved(e));
             }
             catch (UnauthorizedAccessException) { }
         }

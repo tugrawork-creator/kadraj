@@ -280,7 +280,7 @@ namespace Kadraj.Recorder
                     ProjectStore.Shared.Reload();
                 }
             }
-            await Task.Run(delegate { s.Close(problem == null); });
+            await CleanUp(delegate { s.Close(problem == null); });
             session = null;
             if (problem != null)
             {
@@ -290,6 +290,22 @@ namespace Kadraj.Recorder
             SetPhase(RecordingPhase.Idle);
             Action<RecordingResult> finished = Finished;
             if (finished != null) finished(result);
+        }
+
+        /// <summary>Whatever goes wrong there, Kadraj has to be ready for the next recording afterwards.</summary>
+        static Task CleanUp(Action action)
+        {
+            return Task.Run(delegate
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception e)
+                {
+                    CrashLog.Write(e);
+                }
+            });
         }
 
         /// <summary>Calls the recording off. One that has begun goes to the recycle bin.</summary>
@@ -310,7 +326,7 @@ namespace Kadraj.Recorder
                     SetPhase(RecordingPhase.Finishing);
                     Desktop.KeepAwake(false);
                     await overlays.Hide();
-                    await Task.Run(delegate { s.Discard(); });
+                    await CleanUp(s.Discard);
                     SetPhase(RecordingPhase.Idle);
                     break;
             }

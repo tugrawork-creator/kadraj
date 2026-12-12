@@ -51,7 +51,12 @@ jobs:
           for PROJECT in session/Kadraj/*.kadraj; do
             N=$((N + 1))
             cp -R "$PROJECT" "from-windows/project-$N.kadraj"
-            for T in $MOMENTS; do "$BIN" --frame "$PROJECT" "$T" "from-windows/frames/$N-$T.png"; done
+            for T in $MOMENTS; do
+              # In the moment in which one picture follows another both apps are right, whichever they show: 5 ms later, then.
+              if "$BIN" --frame "$PROJECT" "$T" frame.png | grep "tam bu anda"; then T="${T}05"; fi
+              "$BIN" --frame "$PROJECT" "$T" "from-windows/frames/$N-$T.png"
+              echo "$T" >> "from-windows/moments-$N.txt"
+            done
           done
           ls -R from-windows
 
@@ -89,7 +94,7 @@ jobs:
             N=$((N + 1))
             echo "== $PROJECT"
             "$BIN" --timeline "$PROJECT" 0.5
-            for T in $MOMENTS; do "$BIN" --frame "$PROJECT" "$T" "from-mac/frames/$N-$T.png"; done
+            for T in $(cat "from-windows/moments-$N.txt"); do "$BIN" --frame "$PROJECT" "$T" "from-mac/frames/$N-$T.png"; done
             "$BIN" --export "$PROJECT" "from-mac/export-$N.mp4" mp4 720 30
           done
 

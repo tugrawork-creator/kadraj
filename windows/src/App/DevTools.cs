@@ -136,6 +136,7 @@ namespace Kadraj.App
                 TimeMap map = p.TimeMap;
                 double t = Math.Min(Math.Max(seconds, 0), Math.Max(0, map.OutputDuration - 1.0 / 60)), source = map.SourceTime(t);
                 Scene scene = new Scene(p, events, width, height);
+                bool isEdge = IsEdge(screen, source) || IsEdge(camera, source);
                 renderer.Draw(scene, screen.At(source), camera != null ? camera.At(source) : null, source, canvas);
                 Pictures.Save(Pictures.FromPixels(gpu.ReadPixels(canvas), width, height), path);
                 ZoomState zoom = scene.Zoom.StateAt(source);
@@ -144,8 +145,17 @@ namespace Kadraj.App
                 Console.WriteLine("  çıktı zamanı " + Print(t, 3) + " sn -> kaynak zamanı " + Print(source, 3) + " sn");
                 Console.WriteLine("  zoom x" + Print(zoom.Scale) + " merkez (" + Print(zoom.Center.X, 3) + ", " + Print(zoom.Center.Y, 3) + ")");
                 Console.WriteLine("  imleç (" + Print(cursor.Position.X, 3) + ", " + Print(cursor.Position.Y, 3) + ") opaklık " + Print(cursor.Opacity) + " basma " + Print(cursor.PressScale));
+                if (isEdge) Console.WriteLine("  videoda kare tam bu anda değişiyor");
             }
             return 0;
+        }
+
+        /// <summary>One picture ends here and the next begins; which of them belongs to this moment is a matter of rounding.</summary>
+        static bool IsEdge(VideoReader video, double seconds)
+        {
+            if (video == null) return false;
+            double before = video.At(seconds - 0.001).Time;
+            return video.At(seconds + 0.001).Time != before;
         }
 
         /// <summary>The same lines as the Mac version prints.</summary>

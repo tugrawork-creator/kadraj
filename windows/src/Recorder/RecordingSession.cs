@@ -206,7 +206,7 @@ namespace Kadraj.Recorder
             return new RecordingMarker
             {
                 Id = Id, CreatedAt = CreatedAt, Kind = s.IsWindow ? "window" : "display", Title = s.Title, Scale = scale,
-                PixelWidth = screen.Width, PixelHeight = screen.Height, PointWidth = s.Bounds.Width / scale, PointHeight = s.Bounds.Height / scale,
+                PixelWidth = screen.Width, PixelHeight = screen.Height, PointWidth = input.Width, PointHeight = input.Height,
                 SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null
             };
         }
@@ -299,10 +299,16 @@ namespace Kadraj.Recorder
                 {
                     result.Project = RecordingRebuilder.Rebuild(Folder, Id, Marker(), events);
                 }
-                catch (UserException)
+                catch (UserException e)
                 {
-                    result.Reason += Text.Get(" Ekran kaydının oynatılabilir bir bölümü yok.");
                     result.IsKept = RecordingFolder.HoldsFootage(Folder);
+                    if (result.IsKept && File.Exists(Media.Mp4Writer.IndexPath(Path.Combine(Folder, RecordingFolder.ScreenFile))))
+                    {
+                        // It can be repaired, only not now: e says what is in the way.
+                        result.Reason = e.Message;
+                        return result;
+                    }
+                    result.Reason += Text.Get(" Ekran kaydının oynatılabilir bir bölümü yok.");
                     if (result.IsKept) result.Reason += Text.Get(" Dosyalar silinmedi; Videolar klasöründeki Kadraj klasöründe duruyorlar.");
                     return result;
                 }
@@ -320,14 +326,11 @@ namespace Kadraj.Recorder
             result.SoundCut = !result.SoundMissing && devices.Microphone == DeviceState.Lost;
         }
 
+        /// <summary>Throws UserException when that works only later, see RecordingRebuilder.Recover.</summary>
         CameraSource Rescued()
         {
             cameraFile.Dispose();
-            try
-            {
-                Media.Mp4Writer.Recover(Path.Combine(Folder, RecordingFolder.CameraFile));
-            }
-            catch (IOException) { }
+            RecordingRebuilder.Recover(Path.Combine(Folder, RecordingFolder.CameraFile));
             return RecordingRebuilder.CameraSourceOf(gpu, Folder);
         }
 

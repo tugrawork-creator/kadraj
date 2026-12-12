@@ -19,7 +19,7 @@ namespace Kadraj.Interop
         /// <summary>Whether a folder could be brought back after it was deleted.</summary>
         public static bool Takes(string folder)
         {
-            return SizeOf(folder) <= Capacity(folder) && Run(folder, true);
+            return !IsOnStick(folder) && SizeOf(folder) <= Capacity(folder) && Run(folder, true);
         }
 
         /// <summary>Moves a folder there, without asking. False if it is still where it was.</summary>
@@ -31,6 +31,13 @@ namespace Kadraj.Interop
                 return true;
             }
             return Takes(folder) && Run(folder, false);
+        }
+
+        /// <summary>USB sticks and memory cards have no bin.</summary>
+        static bool IsOnStick(string folder)
+        {
+            string root = Path.GetPathRoot(Path.GetFullPath(folder));
+            return root.Length == 3 && new DriveInfo(root).DriveType == DriveType.Removable;
         }
 
         // ------------------------------------------------------------------ Size
@@ -51,21 +58,25 @@ namespace Kadraj.Interop
         static long Capacity(string folder)
         {
             const long megabyte = 1 << 20, gigabyte = 1 << 30;
-            string root = Path.GetPathRoot(Path.GetFullPath(folder));
-            StringBuilder volume = new StringBuilder(64);
-            if (GetVolumeNameForVolumeMountPoint(root, volume, volume.Capacity))
+            string path = SettingsOf(folder);
+            using (RegistryKey key = path != null ? Registry.CurrentUser.OpenSubKey(path) : null)
             {
-                string name = volume.ToString();        // \\?\Volume{...}\
-                name = name.Substring(name.IndexOf('{')).TrimEnd('\\');
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + name))
-                {
-                    object limit = key != null ? key.GetValue("MaxCapacity") : null;
-                    if (limit is int) return (uint)(int)limit * megabyte;
-                }
+                object limit = key != null ? key.GetValue("MaxCapacity") : null, isOff = key != null ? key.GetValue("NukeOnDelete") : null;
+                if (isOff is int && (int)isOff != 0) return -1;
+                if (limit is int) return (uint)(int)limit * megabyte;
             }
             // What Windows begins with: a tenth of the first 40 GB of the drive and a twentieth of the rest.
-            long total = Desktop.DriveSize(root);
+            long total = Desktop.DriveSize(Path.GetPathRoot(Path.GetFullPath(folder)));
             return total < 0 ? long.MaxValue : Math.Min(total, 40 * gigabyte) / 10 + Math.Max(0, total - 40 * gigabyte) / 20;
+        }
+
+        /// <summary>Where Windows keeps what the user has chosen for the bin of this drive; null = there is none.</summary>
+        internal static string SettingsOf(string folder)
+        {
+            StringBuilder volume = new StringBuilder(64);
+            if (!GetVolumeNameForVolumeMountPoint(Path.GetPathRoot(Path.GetFullPath(folder)), volume, volume.Capacity)) return null;
+            string name = volume.ToString();            // \\?\Volume{...}\
+            return @"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + name.Substring(name.IndexOf('{')).TrimEnd('\\');
         }
 
         [DllImport("kernel32.dll", EntryPoint = "GetVolumeNameForVolumeMountPointW", ExactSpelling = true, CharSet = CharSet.Unicode)]

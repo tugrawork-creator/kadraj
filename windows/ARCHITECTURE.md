@@ -57,11 +57,18 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
   the invisible edges of a window, too, and everything would be enlarged a little and blurred.
 - System sound is a WASAPI loopback of the default output, the microphone an ordinary capture; both at 48 kHz.
 - Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.
-  AltGr types letters and is left out. Nothing else of the keyboard is kept.
+  AltGr types letters, Alt with the number pad types characters; both are left out. Nothing else of the keyboard is kept.
+- `CaptureSource.Bounds` is as old as the list it was taken from. Whatever needs the place of a display or window now
+  asks `Locate`: the shortcut starts with the source of last time, and a display may have changed since.
 
 Nothing that was recorded may get lost. `Mp4Writer` keeps a small index file beside the running movie, from which
 `Recover` finishes it up to its last half second. `recording.json` (`RecordingMarker`) holds what is needed to make a
-project of it; the library offers that for every folder with a `screen.mov` but no `project.json`.
+project of it; the library offers that for every folder with a `screen.mov` but no `project.json`. If a file is in use or
+the disk is full, recovering stops with a message and deletes nothing, so that it can be tried again.
+
+Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
+Windows would delete it at once without a word, and the flag `FOF_WANTNUKEWARNING` changes nothing about that when no
+windows are wanted. Kadraj finds out before it asks and says so in the question.
 
 ## Files
 `Videos\Kadraj\<id>.kadraj\` has the layout of the Mac: `project.json`, `events.json`, `screen.mov`, `camera.mov`,
@@ -92,7 +99,8 @@ The same renderer serves the preview, the thumbnails and the export. `Exporter` 
 destination and replaces it in one step. `VideoEncoder` takes the encoder of the graphics card, or that of Windows. The
 first kind must come to an end before it is closed, also if nobody wants the video any more, and it hears that nothing
 more comes only after it has given back all pictures (`Drain`). Otherwise that of NVIDIA waits for itself for five seconds
-now and then, or crashes the whole process.
+now and then, or crashes the whole process. The HEVC encoder of Windows itself crashes the process if a picture has more
+than 3072 rows; such videos become H.264 when the graphics card cannot make them (`VideoEncoder.MostRows`).
 
 ## Editor
 `EditorModel` never changes a project in place: each edit makes a copy, undo goes back to the old one. Drags coalesce into
@@ -127,7 +135,8 @@ offers only releases that contain a file for Windows.
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
-`--session-test <dir>` and `--capture-test <dir>` (record windows of their own), `--ui-idle <dir>`, `--ui-setup <dir>`,
+`--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
+`--capture-test <dir>` (record windows of their own), `--ui-idle <dir>`, `--ui-setup <dir>`,
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-edit <dir>` (edits the recording
 of the library in that folder, exports and deletes it). They never touch the recordings, settings or the installation of
 the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
