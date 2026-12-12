@@ -36,8 +36,16 @@ namespace Kadraj.App
             string language = Environment.GetEnvironmentVariable("KADRAJ_LANGUAGE");
             if (string.IsNullOrEmpty(language)) language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             IsTurkish = language.StartsWith("tr", StringComparison.OrdinalIgnoreCase);
-            Culture = IsTurkish ? CultureInfo.GetCultureInfo("tr-TR") : CultureInfo.CurrentCulture;
-            if (IsTurkish) return;
+            if (IsTurkish)
+            {
+                Culture = CultureInfo.GetCultureInfo("tr-TR");
+                return;
+            }
+            // Numbers and clock as everywhere on this computer, but the names of the months in the language of the rest
+            Culture = (CultureInfo)CultureInfo.CurrentCulture.Clone();
+            DateTimeFormatInfo english = (DateTimeFormatInfo)CultureInfo.GetCultureInfo("en-US").DateTimeFormat.Clone();
+            english.ShortTimePattern = Culture.DateTimeFormat.ShortTimePattern;
+            Culture.DateTimeFormat = english;
             Read(Resources.Text("en.strings"));
             Read(Resources.Text("en.windows.strings"));
             ReadPlurals(Resources.Text("en.stringsdict"));
@@ -85,7 +93,18 @@ namespace Kadraj.App
         static void Read(string strings)
         {
             foreach (Match m in Regex.Matches(strings, "^\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*=\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*;", RegexOptions.Multiline))
-                table[Unescape(m.Groups[1].Value)] = Unescape(m.Groups[2].Value);
+            {
+                string key = Unescape(m.Groups[1].Value);
+                string[] forms = Unescape(m.Groups[2].Value).Split('|');
+                if (forms.Length == 1) table[key] = forms[0];
+                else
+                {
+                    // "one|other", only in the table of Windows
+                    Plural p = plurals[key] = new Plural { Format = "%#@n@" };
+                    p.One["n"] = forms[0];
+                    p.Other["n"] = forms[1];
+                }
+            }
         }
 
         static string Unescape(string s)

@@ -244,9 +244,11 @@ namespace Kadraj.App
             };
             TestWindow window = TestWindow.Open(0);
             Media.SoundOutput tone = System.Threading.Tasks.Task.Run(delegate { return SessionTest.Tone(); }).Result;
+            bool audible = System.Threading.Tasks.Task.Run(delegate { return tone.WaitUntilOpen(2000); }).Result;
+            if (!audible) Console.WriteLine("Bu bilgisayarda ses çıkışı yok; mikrofonsuz kaydediliyor");
             RecorderWindow.WindowList = delegate { return new List<CaptureSource> { CaptureSource.Window(window.Window) }; };
             Settings.Shared.CameraId = "file:" + video;
-            Settings.Shared.MicrophoneId = SoundCapture.LoopbackId;
+            Settings.Shared.MicrophoneId = audible ? SoundCapture.LoopbackId : "";
             Settings.Shared.DidPickDefaults = true;
             ProjectStore store = ProjectStore.Shared;
             int before = store.Projects.Count;

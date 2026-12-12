@@ -31,15 +31,15 @@ namespace Kadraj.App
             Wait(150);
             BackgroundPage page = (BackgroundPage)w.Inspector.Page;
             Func<List<Tile>> tiles = () => All<Tile>(page).Where(t => All<StylePicture>(t).Any()).ToList();
-            Func<string, Tile> tile = name => tiles().FirstOrDefault(t => TextOf(t).Split('·')[0].Trim() == name);
+            Func<string, Tile> tile = name => tiles().FirstOrDefault(t => TextOf(t).Split('·')[0].Trim() == Text.Get(name));
             Func<string> chosen = () => string.Join(", ", tiles().Where(t => t.IsChosen).Select(t => TextOf(t).Split('·')[0].Trim()));
             Press(tile("Varsayılan"));
-            Check(chosen() == "Varsayılan", "görünüm varsayılan: " + chosen());
+            Check(chosen() == Text.Get("Varsayılan"), "görünüm varsayılan: " + chosen());
             Press(tile("Vitrin"));
-            Check(m.Project.Style.Padding == 0.12 && chosen() == "Vitrin", "hazır stil uygulandı: " + chosen());
+            Check(m.Project.Style.Padding == 0.12 && chosen() == Text.Get("Vitrin"), "hazır stil uygulandı: " + chosen());
             m.Undo();
             Wait(30);
-            Check(chosen() == "Varsayılan", "geri alındı");
+            Check(chosen() == Text.Get("Varsayılan"), "geri alındı");
             m.Update("deneme", delegate(Project p)
             {
                 p.Style.Padding = 0.1234567;
@@ -54,11 +54,11 @@ namespace Kadraj.App
             answerWith(0);
             Dialog.RobotText = "Benim Stilim";
             Press(Button(page, "Görünümü Stil Olarak Kaydet…"));
-            Check(all.All.Count == 1 && chosen() == "Benim Stilim", "kaydedildi: " + chosen());
+            Check(all.All.Count == 1 && chosen() == Text.Get("Benim Stilim"), "kaydedildi: " + chosen());
             Press(tile("Yalın"));
-            Check(chosen() == "Yalın" && m.Project.CursorStyle.Size == 1.6, "başka stil");
+            Check(chosen() == Text.Get("Yalın") && m.Project.CursorStyle.Size == 1.6, "başka stil");
             Press(tile("Benim Stilim"));
-            Check(chosen() == "Benim Stilim" && m.Project.Style.Padding == 0.1234567 && m.Project.CursorStyle.Size == 2.3, "kendi stili geri geldi");
+            Check(chosen() == Text.Get("Benim Stilim") && m.Project.Style.Padding == 0.1234567 && m.Project.CursorStyle.Size == 2.3, "kendi stili geri geldi");
             Choose(page.MenuFor(all.All[0]), "Yeni Kayıtlarda Kullan");
             Check(all.Standard != null && TextOf(tile("Benim Stilim")).Contains("·") && !TextOf(tile("Varsayılan")).Contains("·"), "yeni kayıtların stili");
             SavedStyles again = new SavedStyles(Path.Combine(folder, "styles.json"));
@@ -76,7 +76,7 @@ namespace Kadraj.App
             Wait(30);
             Check(tile("Başka Ad") != null && chosen() == "", "adı değişti");
             Choose(page.MenuFor(all.All[0]), "Şimdiki Görünümle Güncelle");
-            Check(all.All.Count == 1 && all.All[0].Name == "Başka Ad" && all.All[0].Style.CornerRadius == 33 && chosen() == "Başka Ad" && all.Standard != null, "güncellendi");
+            Check(all.All.Count == 1 && all.All[0].Name == "Başka Ad" && all.All[0].Style.CornerRadius == 33 && chosen() == Text.Get("Başka Ad") && all.Standard != null, "güncellendi");
             ShootPage(w, "background-styles");
             Choose(page.MenuFor(all.All[0]), "Sil…");
             Check(all.All.Count == 0 && all.Standard == null && tile("Başka Ad") == null && TextOf(tile("Varsayılan")).Contains("·"), "silindi");

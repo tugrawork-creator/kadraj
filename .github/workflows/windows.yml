@@ -7,6 +7,7 @@ on:
     paths:
       - "windows/**"
       - "Resources/en.lproj/**"
+      - "scripts/check_windows_texts.py"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
 
@@ -34,7 +35,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Every text has an English one
+        run: python scripts/check_windows_texts.py
+
       - name: Build
+        if: ${{ !cancelled() }}
         run: |
           cmd //c "windows\\build.cmd"
           ls -l "$BIN"
@@ -66,15 +71,18 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: |
-          "$BIN" --capture-test "$RUNNER_TEMP/capture"
-          "$BIN" --session-test "$RUNNER_TEMP/session"
+          failed=0
+          "$BIN" --session-test "$RUNNER_TEMP/session" || failed=1
+          "$BIN" --capture-test "$RUNNER_TEMP/capture" || failed=1
+          exit $failed
 
-      # From the button "new recording" to the exported file, then the same for everything that can go wrong.
+      # From the button "new recording" to the exported file, then everything that can go wrong. The camera is the video
+      # that the session test made.
       - name: Use the interface
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: |
-          "$BIN" --ui-test check/ui "$RUNNER_TEMP/media/H264-720.mp4"
+          "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4"
 
       - name: Upload the pictures
         if: ${{ !cancelled() }}

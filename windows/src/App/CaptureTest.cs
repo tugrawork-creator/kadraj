@@ -181,11 +181,12 @@ namespace Kadraj.App
                 }
                 delays.Sort();
                 steps.Sort();
-                Check(delays.Count > length * 40, delays.Count + " kare okundu, " + (steps.Count / length).ToString("0.0") + " kare/sn");
+                // Without a graphics card, Windows itself draws fewer pictures, and not at regular times.
+                Check(delays.Count > length * (gpu.IsSoftware ? 15 : 40), delays.Count + " kare okundu, " + (steps.Count / length).ToString("0.0") + " kare/sn");
                 Check(unreadable <= 1, unreadable + " kare yanlış zamanda" + odd);
                 if (delays.Count < 10) return;
                 double median = delays[delays.Count / 2], low = delays[delays.Count / 50], high = delays[delays.Count - 1 - delays.Count / 50];
-                Check(high - low < Second / 25, "çizimden görüntüye " + Ms(low) + " / " + Ms(median) + " / " + Ms(high) + " ms (en az, orta, en çok)");
+                Check(high - low < (gpu.IsSoftware ? Second / 8 : Second / 25), "çizimden görüntüye " + Ms(low) + " / " + Ms(median) + " / " + Ms(high) + " ms (en az, orta, en çok)");
                 Console.WriteLine("  kare aralıkları " + (steps[steps.Count / 50] * 1000).ToString("0.0") + " / " + (steps[steps.Count / 2] * 1000).ToString("0.0") + " / " + (steps[steps.Count - 1] * 1000).ToString("0.0") + " ms");
             }
         }

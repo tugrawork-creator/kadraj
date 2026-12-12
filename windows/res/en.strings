@@ -1,2 +1,153 @@
-/* English texts that only exist in Kadraj for Windows. Everything else comes from Resources/en.lproj. */
+/* English texts that only exist in Kadraj for Windows. Everything else comes from Resources/en.lproj.
+   "one|other" where the words depend on a number. scripts/check_windows_texts.py compares this with the sources. */
 
+/* The program */
+"Beklenmedik bir sorun oluştu" = "Something unexpected happened";
+"Kadraj çalışmaya devam ediyor. Sorun sürerse yeniden başlat.\n\n%@" = "Kadraj keeps running. Restart it if the problem stays.\n\n%@";
+"Kadraj burada bekliyor" = "Kadraj is waiting here";
+"%@ ile istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla." = "Press %@ to start a recording at any time. Click the icon to quit.";
+"Buradan istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla." = "You can start a recording from here at any time. Click the icon to quit.";
+"Ekran kaydı ve düzenleme. Ücretsiz, açık kaynak; kayıtların bilgisayarından çıkmaz." = "Screen recording and editing. Free and open source; your recordings never leave your computer.";
+"Kayıt durdurulur ve Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin. Sen yanıtlayana kadar kayıt sürer." = "The recording stops and moves to the Recycle Bin, where you can get it back. It keeps running until you answer.";
+"duraklatıldı" = "paused";
+"Devam et" = "Resume";
+"Duraklat" = "Pause";
+"Son Ayarlarla Hemen Kaydet" = "Record Now with the Last Settings";
+"Simge durumuna küçült" = "Minimize";
+"Ekranı kapla" = "Maximize";
+"Önceki boyut" = "Restore";
+"Seçili" = "Selected";
+
+/* Library */
+"Yeni bir ekran kaydı başlat (Ctrl+N)" = "Start a new screen recording (Ctrl+N)";
+"Diğer" = "More";
+"“%@” için sonuç yok" = "No results for “%@”";
+"Dosya Gezgini'nde Göster" = "Show in File Explorer";
+"Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin." = "The recording's files move to the Recycle Bin, where you can get them back.";
+"Kayıt Geri Dönüşüm Kutusu'na taşınamadı" = "The recording could not be moved to the Recycle Bin";
+"Dosyaları başka bir program kullanıyor olabilir." = "Another program may be using its files.";
+"Kayıtların Klasörünü Aç" = "Open the Recordings Folder";
+"Kadraj Hakkında" = "About Kadraj";
+"Bu kaydın videosu yarım kalmış ve açılamıyor. İstersen Geri Dönüşüm Kutusu'na taşıyabilirsin." = "The video of this recording is incomplete and can't be opened. You can move it to the Recycle Bin.";
+
+/* Recorder */
+"Klavye kısayollarını kaydet" = "Record keyboard shortcuts";
+"Ctrl+C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez." = "Shortcuts such as Ctrl+C can be shown in the video. The text you type is never recorded.";
+"Kaydı durdurmak için ekrandaki kontrol çubuğunu, görev çubuğundaki Kadraj simgesini ya da %@ kısayolunu kullan." = "To stop the recording, use the control bar on the screen, the Kadraj icon in the taskbar or %@.";
+"Kaydı durdurmak için ekrandaki kontrol çubuğunu ya da görev çubuğundaki Kadraj simgesini kullan." = "To stop the recording, use the control bar on the screen or the Kadraj icon in the taskbar.";
+"Açılamadı" = "Unavailable";
+"Kamera açılamadı" = "The camera could not be opened";
+"Mikrofon açılamadı" = "The microphone could not be opened";
+"Kamera ve mikrofon açılamadı" = "The camera and the microphone could not be opened";
+"Başka bir program kullanıyor olabilir; onu kapatıp yeniden deneyebilirsin." = "Another program may be using it; you can close that one and try again.";
+"Windows bu pencerenin kaydedilmesine izin vermiyor. Onun yerine bütün ekranı kaydedebilirsin." = "Windows does not allow this window to be recorded. You can record the whole screen instead.";
+"Kaydedilecek pencere kapandı." = "The window to be recorded was closed.";
+"Kaydedilecek ekranın bağlantısı kesildi." = "The display to be recorded was disconnected.";
+"Kaydedilen pencere kapandı." = "The recorded window was closed.";
+"Kaydedilen ekranın bağlantısı kesildi." = "The recorded display was disconnected.";
+"Kaydı durdur ve düzenleyicide aç (%@)" = "Stop the recording and open it in the editor (%@)";
+"Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı" = "Cancel the recording and move it to the Recycle Bin";
+"Duraklatıldı" = "Paused";
+"Ekrandan hiç görüntü alınamadı. Tekrar dene." = "No picture came from the screen. Try again.";
+"Seçilen pencere simge durumunda. Görev çubuğundan geri getirip tekrar dene." = "The chosen window is minimized. Bring it back from the taskbar and try again.";
+" Dosyalar silinmedi; Videolar klasöründeki Kadraj klasöründe duruyorlar." = " The files were not deleted; they are in the Kadraj folder in your Videos folder.";
+
+/* Editor */
+"Kütüphaneyi Aç" = "Open the Library";
+"Videoyu MP4 ya da GIF olarak dışa aktar (Ctrl+E)" = "Export the video as MP4 or GIF (Ctrl+E)";
+"Bir sonraki değişiklikte ve pencereyi kapatırken yeniden denenecek." = "Kadraj tries again at the next change and when you close the window.";
+"Dışa aktarma sürüyor" = "The export is still running";
+"Pencereyi kapatırsan dışa aktarma durur ve yarım kalan dosya silinir." = "If you close the window, the export stops and the unfinished file is deleted.";
+"Durdur ve Kapat" = "Stop and Close";
+"Sıfırla" = "Reset";
+"Dışa aktarma çözünürlüğü ve en-boy oranı" = "Export resolution and aspect ratio";
+"Seçili klibi, zoomu ya da maskeyi sil (Delete)" = "Delete the selected clip, zoom or mask (Delete)";
+"Görüntünün bir bölümünü bulanıklaştır (M)" = "Blur a part of the picture (M)";
+"Sabit" = "Fixed";
+"%@ açılamadı: Windows'ta bu video biçimi için kod çözücü yok. Kayıt HEVC ise Microsoft Store'daki “HEVC Video Uzantıları” gerekir." = "%@ could not be opened: Windows has no decoder for this video format. For HEVC recordings, get “HEVC Video Extensions” from the Microsoft Store.";
+"%@ açılamadı: %@" = "%@ could not be opened: %@";
+
+/* Background, cropping */
+"Bu görsel açılamadı. Yerine varsayılan gradyan kullanılır." = "This image could not be opened. The default gradient is used instead.";
+"Görseller" = "Images";
+"Tüm dosyalar" = "All files";
+"Görüntüyü Kırp" = "Crop the Picture";
+"Kırpmayı Düzenle" = "Edit the Crop";
+"Görünen bölüm" = "Visible part";
+"Tamamı" = "All of it";
+"Mango" = "Mango";
+
+/* Styles */
+"Stiller" = "Styles";
+"Görünümü Stil Olarak Kaydet…" = "Save the Look as a Style…";
+"Arka planı, yerleşimi, gölgeyi, kamerayı, imleci ve zoom ayarlarını bir arada saklar" = "Keeps background, layout, shadow, camera, cursor and zoom settings together";
+"Adını değiştirmek, silmek ya da yeni kayıtlarda kullanmak için bir stile sağ tıkla." = "Right-click a style to rename it, delete it or use it for new recordings.";
+"yeni kayıtlar böyle başlar" = "new recordings start like this";
+"Yeni Kayıtlarda Kullan" = "Use for New Recordings";
+"Stili Yeniden Adlandır" = "Rename the Style";
+"Şimdiki Görünümle Güncelle" = "Update with the Current Look";
+"Bu stille hazırlanmış videolar değişmez." = "Videos that were made with this style do not change.";
+"Stilin Adı" = "Name of the Style";
+"Stil %lld" = "Style %lld";
+"Stiller kaydedilemedi" = "The styles could not be saved";
+"Stili Uygula" = "Apply Style";
+"Varsayılan" = "Default";
+"Yalın" = "Plain";
+"Vitrin" = "Showcase";
+"Stüdyo" = "Studio";
+"Dikey" = "Vertical";
+
+/* Keyboard shortcuts */
+"Klavye Kısayolları" = "Keyboard Shortcuts";
+"Bu kayıtta kısayol yok. Kaydetmek için kayıt penceresinde “Klavye kısayollarını kaydet” seçeneğini aç; yazdığın metinler hiçbir zaman kaydedilmez." = "This recording has no shortcuts. To record them, switch on “Record keyboard shortcuts” in the recorder; the text you type is never recorded.";
+"Klavye kısayollarını göster" = "Show Keyboard Shortcuts";
+"Basılan kısayolları göster" = "Show pressed shortcuts";
+"Ctrl+C gibi kısayollar, basıldıkları anda videonun altında belirir" = "Shortcuts such as Ctrl+C appear at the bottom of the video when they are pressed";
+"Kısayol boyutu" = "Shortcut Size";
+
+/* Zooms and masks */
+"Önizlemeye tıklayarak da odak noktasını seçebilirsin." = "You can also choose the focus by clicking in the preview.";
+"%lld zoom kaldırılacak. Bu işlemi Geri Al (Ctrl+Z) ile geri alabilirsin." = "%lld zoom will be removed. You can bring it back with Undo (Ctrl+Z).|%lld zooms will be removed. You can bring them back with Undo (Ctrl+Z).";
+"Maske" = "Mask";
+"Maske · %@" = "Mask · %@";
+"Maskeler" = "Masks";
+"%lld maske" = "%lld mask|%lld masks";
+"Seçili Maske" = "Selected Mask";
+"Maske Ekle" = "Add Mask";
+"Maskeyi Düzenle" = "Edit Mask";
+"Maskeyi Sil" = "Delete Mask";
+"Parola, e-posta ya da bildirim gibi görünmesini istemediğin yerleri maskeyle kapat. Maskeyi önizlemede sürükleyerek yerleştirebilir, zaman çizelgesinde süresini ayarlayabilirsin." = "Cover what nobody should see, such as passwords, e-mails or notifications. Drag the mask into place in the preview and set its duration in the timeline.";
+"Görünüm" = "Look";
+"Bulanık" = "Blur";
+"Mozaik" = "Pixelate";
+"Düz" = "Solid";
+"Yoğunluk" = "Strength";
+"Parola gibi gizli bilgiler için “Düz” en güvenlisidir: altındakinden iz kalmaz." = "For secrets such as passwords, “Solid” is the safest: nothing remains of what is below.";
+"Tüm videoya uygula" = "Apply to the Whole Video";
+"Maske, altındaki görüntüyü dışa aktarılan videodan tamamen çıkarır. Projedeki asıl kayıt değişmez." = "A mask removes the picture below it from the exported video for good. The recording in the project stays as it is.";
+
+/* Clips and idle parts */
+"Sıra" = "Position";
+"Hareketsiz Bölümler" = "Idle Parts";
+"Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler." = "Parts longer than 2 seconds without mouse movement, clicks, sound or changes on the screen.";
+"Bulunan" = "Found";
+"Aranıyor…" = "Looking…";
+"%lld bölüm" = "%lld part|%lld parts";
+"%@ Hızlandır" = "Speed Up %@";
+"Kes" = "Cut Out";
+"Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır" = "Makes clips of the idle parts and speeds them up";
+"Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez" = "Takes the idle parts out of the video; the recording itself stays as it is";
+"Hareketsiz Bölümleri Hızlandır" = "Speed Up Idle Parts";
+"Hareketsiz Bölümleri Kes" = "Cut Out Idle Parts";
+
+/* Export */
+"Bu bilgisayarda HEVC kodlayıcı yok; videolar H.264 ile oluşturulur." = "This computer has no HEVC encoder; videos are made with H.264.";
+"GIF görüntüsü" = "GIF image";
+"MP4 videosu" = "MP4 video";
+"Bu sırada kütüphaneyi kullanabilir, yeni bir kayıt başlatabilirsin." = "Meanwhile you can use the library or start a new recording.";
+"Durduruluyor…" = "Stopping…";
+"Dosyayı panoya kopyalar; bir klasöre ya da sohbete yapıştırabilirsin." = "Copies the file to the clipboard; you can paste it into a folder or a chat.";
+"Oynat" = "Play";
+"Klasörde Göster" = "Show in Folder";
+"Video açılamadı" = "The video could not be opened";
+"Ekran kartının sürücüsü yeniden başladı. Tekrar dene." = "The graphics driver was restarted. Try again.";
