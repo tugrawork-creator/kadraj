@@ -1,0 +1,68 @@
+# Builds Kadraj.app on a macOS 26 machine, so that the app can be worked on without a Mac at hand.
+# The app is in the run's artifacts, signed ad-hoc. Releases are still made with scripts/release.sh.
+name: Build
+
+on:
+  push:
+    paths:
+      - "Sources/**"
+      - "Resources/**"
+      - "scripts/**"
+      - "Package.swift"
+      - "build.sh"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run that is still going.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Build
+        run: ./build.sh release
+
+      # Packed here as in scripts/release.sh: upload-artifact alone would lose the executable bit.
+      - name: Pack
+        run: ditto -c -k --norsrc --noextattr --keepParent build/Kadraj.app Kadraj-dev.zip
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kadraj-dev
+          path: Kadraj-dev.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      # The headless dev commands: they need no screen recording, camera or microphone permission.
+      - name: Render a sample project
+        run: |
+          BIN=build/Kadraj.app/Contents/MacOS/Kadraj
+          mkdir -p check
+          "$BIN" --make-sample "$RUNNER_TEMP/sample"
+          "$BIN" --frame "$RUNNER_TEMP/sample" 2 check/frame.png
+          "$BIN" --gradients check/gradients.png
+          "$BIN" --export "$RUNNER_TEMP/sample" check/export.mp4 mp4 720 30
+
+      - name: Upload the rendered files
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-check
+          path: check/
+          if-no-files-found: ignore
+          retention-days: 14
