@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Kadraj.Capture;
 using Kadraj.Interop;
@@ -50,12 +51,14 @@ namespace Kadraj.App
             {
                 Console.WriteLine("Windows.Graphics.Capture: " + Short(e));
             }
+            gpu = Task.Run(delegate { return new Gpu(); }).Result;
             foreach (CaptureSource s in CaptureSource.Displays()) Try("ekran " + s.Title, delegate { return GraphicsCapture.ForMonitor(s.Handle); });
             foreach (CaptureSource s in CaptureSource.Windows()) Try("pencere " + s.Program + " [" + Desktop.ClassName(s.Handle) + "]", delegate { return GraphicsCapture.ForWindow(s.Handle); });
             Thread thread = new Thread(Kinds);
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
             thread.Join();
+            gpu.Dispose();
             return 0;
         }
 
@@ -177,17 +180,29 @@ namespace Kadraj.App
                                 f.Bounds = new Rectangle(area.Right - 420, area.Bottom - 320, 400, 300);
                                 f.Text = "Kadraj deneme penceresi";
                                 f.Show();
-                                for (int i = 0; i < 10; i++)
-                                {
-                                    Application.DoEvents();
-                                    Thread.Sleep(10);
-                                }
+                                Settle();
                                 IntPtr handle = f.Handle;
-                                Try((border == FormBorderStyle.None ? "çerçevesiz" : "çerçeveli") + (inTaskbar ? "" : ", görev çubuğunda yok") + (onTop ? ", üstte" : "")
-                                    + (extra == (int)Desktop.NoActivate ? ", etkinleşmez" : extra != 0 ? ", araç penceresi" : ""), delegate { return GraphicsCapture.ForWindow(handle); });
+                                string what = (border == FormBorderStyle.None ? "çerçevesiz" : "çerçeveli") + (inTaskbar ? "" : ", görev çubuğunda yok") + (onTop ? ", üstte" : "")
+                                    + (extra == (int)Desktop.NoActivate ? ", etkinleşmez" : extra != 0 ? ", araç penceresi" : "");
+                                Try(what, delegate { return GraphicsCapture.ForWindow(handle); });
+                                if (!inTaskbar || onTop || extra != 0) continue;
+                                f.WindowState = FormWindowState.Maximized;
+                                Settle();
+                                Try(what + ", ekranı kaplıyor", delegate { return GraphicsCapture.ForWindow(handle); });
                             }
                         }
         }
+
+        static void Settle()
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                Application.DoEvents();
+                Thread.Sleep(10);
+            }
+        }
+
+        static Gpu gpu;
 
         static void Try(string what, Func<GraphicsCaptureItem> make)
         {
@@ -195,13 +210,32 @@ namespace Kadraj.App
             try
             {
                 GraphicsCaptureItem item = make();
-                result = item.Size.Width + "x" + item.Size.Height;
+                result = item.Size.Width + "x" + item.Size.Height + Task.Run(delegate { return Compare(item); }).Result;
             }
             catch (Exception e)
             {
-                result = Short(e);
+                result = Short(e.GetBaseException());
             }
             Console.WriteLine("  " + what + ": " + result);
+        }
+
+        /// <summary>The recorder relies on it that the pictures of a window have the size that the window tells.</summary>
+        static string Compare(GraphicsCaptureItem item)
+        {
+            using (Direct3D11CaptureFramePool pool = Direct3D11CaptureFramePool.CreateFreeThreaded(GraphicsCapture.Wrap(gpu.Device), DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, item.Size))
+            using (GraphicsCaptureSession session = pool.CreateCaptureSession(item))
+            {
+                session.StartCapture();
+                for (Stopwatch time = Stopwatch.StartNew(); time.ElapsedMilliseconds < 1000; Thread.Sleep(5))
+                {
+                    Direct3D11CaptureFrame frame = pool.TryGetNextFrame();
+                    if (frame == null) continue;
+                    string size = frame.ContentSize.Width + "x" + frame.ContentSize.Height;
+                    frame.Dispose();
+                    return size == item.Size.Width + "x" + item.Size.Height ? "" : ", GÖRÜNTÜSÜ " + size;
+                }
+            }
+            return ", görüntüsü gelmedi";
         }
 
         static string Short(Exception e)
