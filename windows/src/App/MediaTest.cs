@@ -208,11 +208,13 @@ namespace Kadraj.App
                 Surface picture = pictures[i / 2 % 2];
                 bool isStopped = i / 4 % 2 == 1;
                 int count = random.Next(0, 24), pause = random.Next(3) == 0 ? random.Next(1, 20) : 0, packets = 0;
-                int load = random.Next(2) == 0 ? 1 : random.Next(2, 60);
+                int load = gpu.IsSoftware || random.Next(2) == 0 ? 1 : random.Next(2, 60);
+                bool isHardware;
                 VideoSettings s = new VideoSettings { Codec = i % 2 == 1 && hasHevc ? VideoCodec.Hevc : VideoCodec.H264, Width = picture.Width, Height = picture.Height, BitRate = 2e7 };
                 Stopwatch clock = new Stopwatch();
                 using (VideoEncoder encoder = new VideoEncoder(gpu, s, delegate { packets++; }))
                 {
+                    isHardware = encoder.IsHardware;
                     for (int n = 0; n < count; n++)
                     {
                         EncoderFrame f = encoder.Rent(true);
@@ -230,7 +232,8 @@ namespace Kadraj.App
                 }
                 long time = clock.ElapsedMilliseconds;
                 longest[isStopped ? 1 : 0] = Math.Max(longest[isStopped ? 1 : 0], time);
-                if (time < 1500) continue;
+                // The processor may need a while for the last pictures.
+                if (time < (isHardware ? 1500 : 10000)) continue;
                 slow++;
                 Console.WriteLine("  " + time + " ms: " + (isStopped ? "durdurma" : "bitirme") + ", " + s.Codec + " " + s.Width + "x" + s.Height + ", " + count + " kare, ara " + pause + " ms, yük " + load);
             }

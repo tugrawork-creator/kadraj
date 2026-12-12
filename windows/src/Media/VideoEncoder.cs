@@ -91,6 +91,8 @@ namespace Kadraj.Media
         /// <summary>When the encoder last said something, in milliseconds; -1 = never.</summary>
         long lastEvent = -1;
         readonly Stopwatch clock = Stopwatch.StartNew();
+        /// <summary>The driver has crashed if its encoder says nothing for so many milliseconds although it has work.</summary>
+        const int Patience = 10000;
         Exception failure;
 
         public string Name { get; private set; }
@@ -318,6 +320,7 @@ namespace Kadraj.Media
                 f.Chroma = f.Planes.Chroma;
                 return f;
             }
+            long begin = clock.ElapsedMilliseconds;
             while (true)
             {
                 lock (sync) Rethrow();
@@ -325,6 +328,7 @@ namespace Kadraj.Media
                 if (hr >= 0) break;
                 if (hr != MF.AllocatorEmpty) MF.Check(hr);
                 if (!wait) return null;
+                if (IsSilent(begin, Patience)) Fail(new TimeoutException(Name));
                 Thread.Sleep(1);
             }
             IMFMediaBuffer buffer;
@@ -404,9 +408,20 @@ namespace Kadraj.Media
                 finishing = true;
                 Monitor.PulseAll(sync);
                 if (events != null) MF.Check(Drain());
-                while (!ended && failure == null) Monitor.Wait(sync, 200);
+                long begin = clock.ElapsedMilliseconds;
+                while (!ended && failure == null)
+                {
+                    Monitor.Wait(sync, 200);
+                    if (events != null && !ended && IsSilent(begin, Patience)) Fail(new TimeoutException(Name));
+                }
                 Rethrow();
             }
+        }
+
+        /// <summary>Whether the encoder of a graphics card has said nothing for so long, at least since the given moment.</summary>
+        bool IsSilent(long since, int milliseconds)
+        {
+            return clock.ElapsedMilliseconds - Math.Max(since, lastEvent) > milliseconds;
         }
 
         /// <summary>
@@ -418,7 +433,7 @@ namespace Kadraj.Media
         int Drain()
         {
             long begin = clock.ElapsedMilliseconds;
-            while (!ended && (waiting.Count > 0 || (taken < given || lastEvent < 0) && clock.ElapsedMilliseconds - Math.Max(begin, lastEvent) < 500))
+            while (!ended && (waiting.Count > 0 && !IsSilent(begin, Patience) || (taken < given || lastEvent < 0) && !IsSilent(begin, 500)))
                 Monitor.Wait(sync, 20);
             if (ended || drainSent) return 0;
             drainSent = true;
