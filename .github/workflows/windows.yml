@@ -50,6 +50,7 @@ jobs:
       - name: What this machine has
         run: |
           "$BIN" --devices
+          "$BIN" --capture-check
           powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version; Get-CimInstance Win32_VideoController | Format-List Name"
 
       - name: Encoders, files and readers
@@ -59,6 +60,7 @@ jobs:
           mkdir -p check
           "$BIN" --backgrounds check/backgrounds.png
           "$BIN" --media-test "$RUNNER_TEMP/media"
+          "$BIN" --idle-test "$RUNNER_TEMP/idle"
 
       - name: Record a window
         if: ${{ !cancelled() }}
@@ -81,6 +83,6 @@ jobs:
           name: windows-check
           path: |
             check/**/*.png
-            check/**/*.log
+            check/**/log.txt
           if-no-files-found: ignore
           retention-days: 14

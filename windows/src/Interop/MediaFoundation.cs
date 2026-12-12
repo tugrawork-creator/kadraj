@@ -200,9 +200,15 @@ namespace Kadraj.Interop
             return (ulong)(uint)high << 32 | (uint)low;
         }
 
+        /// <summary>
+        /// Always a COMException. Left to itself, .NET makes an ArgumentException of one code, an UnauthorizedAccessException
+        /// of the next, and nobody who waits for trouble with a device would think of all of them.
+        /// </summary>
         public static void Check(int hr)
         {
-            if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+            if (hr >= 0) return;
+            Exception e = Marshal.GetExceptionForHR(hr);
+            throw e as COMException ?? new COMException(e.Message, hr);
         }
 
         /// <summary>Lets go of a COM object right away (null is fine).</summary>

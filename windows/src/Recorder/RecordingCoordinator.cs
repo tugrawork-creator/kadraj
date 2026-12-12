@@ -129,12 +129,9 @@ namespace Kadraj.Recorder
                     }
                 }
             }
-            catch (UserException e)
+            catch (Exception e)
             {
-                problem = e.Message;
-            }
-            catch (COMException e)
-            {
+                if (!(e is UserException)) CrashLog.Write(e);
                 problem = UserException.Describe(e, Text.Get("Ekran kaydı başlatılamadı."));
             }
             if (running != null) await Task.Run(delegate { running.Dispose(); });
@@ -267,12 +264,9 @@ namespace Kadraj.Recorder
                 result = await finishing;
                 if (result.Reason == null && reason != null) result.Reason = reason;
             }
-            catch (COMException e)
+            catch (Exception e)
             {
-                problem = UserException.Describe(e, Text.Get("Kayıt dosyası kaydedilemedi."));
-            }
-            catch (IOException e)
-            {
+                if (!(e is UserException)) CrashLog.Write(e);
                 problem = UserException.Describe(e, Text.Get("Kayıt dosyası kaydedilemedi."));
             }
             if (result != null && result.Project == null) problem = result.Reason ?? Text.Get("Kayıt dosyası kaydedilemedi.");

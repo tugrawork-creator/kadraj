@@ -53,6 +53,8 @@ namespace Kadraj.Editor
 
         public readonly string Folder;
         public readonly RecordingEvents Events;
+        /// <summary>Where nothing happens in the recording.</summary>
+        public readonly IdleParts Idle;
         readonly List<Step> past = new List<Step>(), future = new List<Step>();
         readonly DispatcherTimer saving = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         string lastName;
@@ -83,6 +85,7 @@ namespace Kadraj.Editor
         {
             Folder = ProjectStore.Shared.FolderOf(project);
             Events = ProjectStore.Shared.EventsOf(project);
+            Idle = new IdleParts(Folder, Events);
             Project = Json.Copy(project);
             Normalize(Project, project);
             Map = Project.TimeMap;
@@ -547,6 +550,29 @@ namespace Kadraj.Editor
                 p.Clips[i].SourceStart = start;
                 p.Clips[i].SourceEnd = end;
             });
+        }
+
+        /// <summary>What can still be done about the idle parts: those that the video has and that are slower than this.</summary>
+        public List<IdlePart> IdleInVideo(double slowerThan = double.PositiveInfinity)
+        {
+            return Idle.Parts == null ? new List<IdlePart>() : IdleRules.Within(Project.Clips, Idle.Parts, slowerThan);
+        }
+
+        public void SpeedUpIdle(double speed)
+        {
+            if (Idle.Parts != null) Update(Text.Get("Hareketsiz Bölümleri Hızlandır"), delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, speed); }, false);
+        }
+
+        public void CutIdle()
+        {
+            if (Idle.Parts == null) return;
+            if (IdleRules.Apply(Project.Clips, Idle.Parts, 0).Count == 0)
+            {
+                // Nothing would be left.
+                Beep();
+                return;
+            }
+            Update(Text.Get("Hareketsiz Bölümleri Kes"), delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, 0); }, false);
         }
 
         // ------------------------------------------------------------------ Zooms

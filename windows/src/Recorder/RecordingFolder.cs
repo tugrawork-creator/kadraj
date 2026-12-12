@@ -279,7 +279,8 @@ namespace Kadraj.Recorder
             }
         }
 
-        static bool IsUnplayable(Exception e)
+        /// <summary>Trouble with the file, not with Kadraj.</summary>
+        public static bool IsUnplayable(Exception e)
         {
             return e is COMException || e is InvalidOperationException || e is IOException || e is UnauthorizedAccessException;
         }

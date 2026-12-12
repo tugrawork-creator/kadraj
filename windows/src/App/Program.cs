@@ -8,18 +8,20 @@ namespace Kadraj.App
         [STAThread]
         static int Main(string[] arguments)
         {
-            if (arguments.Length > 0 && arguments[0].StartsWith("--ui-")) return DevTools.Run(arguments);
-            if (arguments.Length > 0 && arguments[0].StartsWith("--"))
+            if (arguments.Length == 0 || !arguments[0].StartsWith("--")) return KadrajApp.Run();
+            int code = 1;
+            if (arguments[0].StartsWith("--ui-")) code = DevTools.Run(arguments);
+            else
             {
                 // The graphics and media parts live on threads of the multithreaded apartment.
-                int code = 1;
                 Thread worker = new Thread(delegate() { code = DevTools.Run(arguments); });
                 worker.SetApartmentState(ApartmentState.MTA);
                 worker.Start();
                 worker.Join();
-                return code;
             }
-            return KadrajApp.Run();
+            // A test that failed may have left windows and threads behind.
+            Environment.Exit(code);
+            return code;
         }
     }
 }

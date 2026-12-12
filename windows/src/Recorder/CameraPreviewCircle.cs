@@ -177,9 +177,9 @@ namespace Kadraj.Recorder
                     double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
                     await view.Show(opened, (int)(Side * scale * 1.5));
                 }
-                catch (COMException e)
+                catch (Exception e)
                 {
-                    problem = RecordingDevices.ProblemOf(e.ErrorCode);
+                    problem = RecordingDevices.ProblemOf(e.HResult);
                 }
                 camera = opened;
                 SetProblem(problem);

@@ -64,9 +64,9 @@ namespace Kadraj.Media
             {
                 failure = Play();
             }
-            catch (COMException e)
+            catch (Exception e)
             {
-                failure = e.ErrorCode;
+                failure = e.HResult;
             }
             opened.Set();
         }

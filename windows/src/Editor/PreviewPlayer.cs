@@ -287,7 +287,7 @@ namespace Kadraj.Editor
                 {
                     mix = new AudioMix(w.Project, folder);
                 }
-                catch (COMException e)
+                catch (Exception e)
                 {
                     // The picture can be edited without the sound.
                     CrashLog.Write(e);

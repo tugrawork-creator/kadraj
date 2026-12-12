@@ -338,8 +338,10 @@ namespace Kadraj.Recorder
                 using (Media.VideoReader r = new Media.VideoReader(gpu, Path.Combine(Folder, RecordingFolder.ScreenFile)))
                     RecordingRebuilder.WriteThumbnail(gpu, r, Folder);
             }
-            catch (COMException) { }
-            catch (InvalidOperationException) { }
+            catch (Exception e)
+            {
+                if (!RecordingRebuilder.IsUnplayable(e)) CrashLog.Write(e);
+            }
         }
 
         /// <summary>Closes both files at the same time. False if that takes too long.</summary>

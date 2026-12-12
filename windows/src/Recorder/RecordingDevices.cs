@@ -47,11 +47,11 @@ namespace Kadraj.Recorder
                         // Some cameras only say with the first picture that they cannot.
                         if (!d.Camera.WaitForPicture(4000) && d.Camera.Failure != 0) throw new COMException("", d.Camera.Failure);
                     }
-                    catch (COMException e)
+                    catch (Exception e)
                     {
                         if (d.Camera != null) d.Camera.Dispose();
                         d.Camera = null;
-                        d.CameraProblem = ProblemOf(e.ErrorCode);
+                        d.CameraProblem = ProblemOf(e.HResult);
                     }
                 }
                 if (o.MicrophoneId != null)

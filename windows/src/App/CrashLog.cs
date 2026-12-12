@@ -5,7 +5,7 @@ namespace Kadraj.App
 {
     /// <summary>
     /// Notes unexpected errors in %LOCALAPPDATA%\Kadraj\log.txt, so that they can be looked into. Nothing is sent
-    /// anywhere, and nothing about recordings is in it.
+    /// anywhere, and nothing about recordings is in it. Tests have their own, beside their settings.
     /// </summary>
     static class CrashLog
     {
@@ -14,7 +14,12 @@ namespace Kadraj.App
 
         public static string FileName
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kadraj", "log.txt"); }
+            get
+            {
+                string settings = Environment.GetEnvironmentVariable("KADRAJ_SETTINGS");
+                return Path.Combine(!string.IsNullOrEmpty(settings) ? Path.GetDirectoryName(Path.GetFullPath(settings))
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kadraj"), "log.txt");
+            }
         }
 
         /// <summary>False when the same trouble comes again and again: then it is better to give up.</summary>

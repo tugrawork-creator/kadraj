@@ -146,9 +146,9 @@ namespace Kadraj.Capture
                 {
                     result = Listen();
                 }
-                catch (COMException e)
+                catch (Exception e)
                 {
-                    result = e.ErrorCode;
+                    result = e.HResult;
                 }
                 if (stop.WaitOne(0)) return;
                 if (id != null)

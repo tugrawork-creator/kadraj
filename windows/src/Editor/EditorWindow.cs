@@ -332,6 +332,7 @@ namespace Kadraj.Editor
             glow.Stop();
             Thumbnails.Dispose();
             Player.Dispose();
+            Model.Idle.Dispose();
         }
 
         // ------------------------------------------------------------------ The name

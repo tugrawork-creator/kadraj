@@ -594,12 +594,42 @@ namespace Kadraj.Editor
                         Info(Text.Get("Kaynak süresi"), () => TwoDigits(Of(c => c.SourceDuration))),
                         Info(Text.Get("Çıktı süresi"), () => TwoDigits(Of(c => c.OutputDuration)))),
                     Ui.Column(7, split, delete))),
+                Idle(),
                 Card(Text.Get("Genel"), Glyph.Timer,
                     Ui.Column(6,
                         Info(Text.Get("Toplam süre"), () => Format.Timecode(model.Duration)),
                         Info(Text.Get("Klip sayısı"), () => Project.Clips.Count.ToString()),
                         Info(Text.Get("Kaynak kayıt"), () => Format.Timecode(Project.Duration))),
                     ShownWhile(() => !has(), Small(Text.Get("Klipleri bölmek için oynatma kafasını konumlandırıp S tuşuna basabilir veya bir klip seçip bu sekmeden bölebilirsin.")))));
+        }
+
+        Border Idle()
+        {
+            const double speed = EditorModel.FastestSpeed;
+            TextBlock found = Ui.Text("", 12.5);
+            Button faster = Wide(Text.Format("%@ Hızlandır", Format.Factor(speed)), Glyph.Lightning, delegate { Model.SpeedUpIdle(speed); }), cut = Wide(Text.Get("Kes"), Glyph.Cut, Model.CutIdle);
+            Ui.Tip(faster, Text.Get("Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır"));
+            Ui.Tip(cut, Text.Get("Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez"));
+            Action show = delegate
+            {
+                List<IdlePart> parts = Model.IdleInVideo();
+                double seconds = 0;
+                foreach (IdlePart p in parts) seconds += p.Length;
+                found.Text = Model.Idle.Parts == null ? Text.Get("Aranıyor…") : parts.Count == 0 ? Text.Get("Yok") : Text.Format("%lld bölüm", parts.Count) + " · " + OneDigit(seconds);
+                cut.IsEnabled = parts.Count > 0;
+                faster.IsEnabled = Model.IdleInVideo(speed).Count > 0;
+            };
+            OnUpdate(delegate
+            {
+                // Nobody has to wait for it who does not come here.
+                if (IsVisible) Model.Idle.Look(Project);
+                show();
+            });
+            Model.Idle.Changed += show;
+            return Card(Text.Get("Hareketsiz Bölümler"), Glyph.Speed,
+                Small(Text.Get("Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")),
+                Ui.Row(8, Ui.Text(Text.Get("Bulunan"), 12.5, null, Theme.Text2), Ui.Spacer(), found),
+                Ui.Row(7, Ui.Stretch(faster), Ui.Stretch(cut)));
         }
 
         Clip Selected { get { return Model.SelectedClip; } }

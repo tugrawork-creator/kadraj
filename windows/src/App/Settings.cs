@@ -46,7 +46,7 @@ namespace Kadraj.App
             get { return shared ?? (shared = Load()); }
         }
 
-        static string FileName
+        public static string FileName
         {
             get
             {
