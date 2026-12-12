@@ -118,9 +118,6 @@
 "Maskeyi Sil" = "Delete Mask";
 "Parola, e-posta ya da bildirim gibi görünmesini istemediğin yerleri maskeyle kapat. Maskeyi önizlemede sürükleyerek yerleştirebilir, zaman çizelgesinde süresini ayarlayabilirsin." = "Cover what nobody should see, such as passwords, e-mails or notifications. Drag the mask into place in the preview and set its duration in the timeline.";
 "Görünüm" = "Look";
-"Bulanık" = "Blur";
-"Mozaik" = "Pixelate";
-"Düz" = "Solid";
 "Yoğunluk" = "Strength";
 "Parola gibi gizli bilgiler için “Düz” en güvenlisidir: altındakinden iz kalmaz." = "For secrets such as passwords, “Solid” is the safest: nothing remains of what is below.";
 "Tüm videoya uygula" = "Apply to the Whole Video";

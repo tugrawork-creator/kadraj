@@ -151,6 +151,9 @@
 "Yok" = "None";
 "Koyu" = "Dark";
 "Klasik" = "Classic";
+"Bulanık" = "Blur";
+"Mozaik" = "Pixelate";
+"Düz" = "Solid";
 
 /* Inspector: camera */
 "Bu kayıtta kamera görüntüsü yok. Kamera ayarları yalnızca kamerayla yapılmış kayıtlarda kullanılabilir." = "This recording has no camera video. Camera settings are only available for recordings made with a camera.";

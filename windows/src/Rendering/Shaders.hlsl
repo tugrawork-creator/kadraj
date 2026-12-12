@@ -124,6 +124,34 @@ float4 Columns(float4 position : SV_Position) : SV_Target
     return float4(ToLinear(sum.rgb / sum.a) * alpha, alpha);
 }
 
+// The same two passes for masks: the plain average of what a cell covers, in linear light.
+float4 AverageRows(float4 position : SV_Position) : SV_Target
+{
+    float source = At(position).x * A.x + A.y;
+    int first = (int)ceil(source - 2 * A.z - 0.5), row = (int)position.y + (int)B.z;
+    float4 sum = 0;
+    [loop] for (int i = 0; i < (int)A.w; i++)
+    {
+        float weight = saturate(0.5 * A.x + 0.5 - abs(first + i + 0.5 - source));
+        if (weight > 0) sum += float4(ToLinear(VideoTexel(clamp(first + i, (int)B.x, (int)B.y), row)), 1) * weight;
+    }
+    return float4(sum.rgb / sum.a, 1);
+}
+
+float4 AverageColumns(float4 position : SV_Position) : SV_Target
+{
+    float2 p = At(position);
+    float source = p.y * A.x + A.y;
+    int first = (int)ceil(source - 2 * A.z - 0.5), column = (int)floor(p.x - B.z);
+    float4 sum = 0;
+    [loop] for (int i = 0; i < (int)A.w; i++)
+    {
+        float weight = saturate(0.5 * A.x + 0.5 - abs(first + i + 0.5 - source));
+        if (weight > 0) sum += float4(First.Load(int3(column, clamp(first + i, (int)B.x, (int)B.y), 0)).rgb, 1) * weight;
+    }
+    return float4(sum.rgb / sum.a, 1);
+}
+
 /// The few cells of a masked area, enlarged.  A: cell position = p * A.xy + A.zw  B: last column and row, 1 = smooth
 /// C: the area  D: the screen, whose corners stay round  E: their radius
 float4 Cells(float4 position : SV_Position) : SV_Target

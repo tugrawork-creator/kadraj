@@ -43,6 +43,12 @@ namespace Kadraj.Rendering
             double kernel = Math.Max(1, Math.Abs(scale));
             return new Float4(scale, offset, kernel, Math.Ceiling(kernel * 4) + 1);
         }
+
+        /// <summary>The same for a plain average, which needs no more than what the pixel covers.</summary>
+        public static Float4 AverageAxis(double scale, double offset)
+        {
+            return new Float4(scale, offset, scale / 4 + 0.25, Math.Ceiling(scale) + 2);
+        }
     }
 
     /// <summary>
@@ -98,6 +104,24 @@ namespace Kadraj.Rendering
             c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, 0, 0);
             picture.Matrix.Coefficients(out c.D, out c.E);
             gpu.Draw("RowsVideo", ref c, false, picture.Luma, picture.Chroma);
+        }
+
+        /// <summary>Both passes for the cells of a mask: each one is the average of what it covers.</summary>
+        public void Average(Resampling r, VideoPicture picture, int rows, int cells)
+        {
+            Constants c = RowConstants(r, rows);
+            c.A = Resampling.AverageAxis(r.ScaleX, r.OffsetX);
+            c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, 0, 0);
+            picture.Matrix.Coefficients(out c.D, out c.E);
+            gpu.Draw("AverageRows", ref c, false, picture.Luma, picture.Chroma);
+            Surface target = Scratch(cells, r.Width, (int)r.Visible.Height);
+            gpu.Begin(target.Target, target.Width, target.Height);
+            c = new Constants();
+            c.SetCanvas(target.Width, target.Height);
+            c.Quad = r.Visible.ToFloat4();
+            c.A = Resampling.AverageAxis(r.ScaleY, r.OffsetY - r.FirstRow);
+            c.B = new Float4(0, r.RowCount - 1, r.Visible.Left, 0);
+            gpu.Draw("AverageColumns", ref c, false, slots[rows].View);
         }
 
         public void Rows(Resampling r, Surface picture, int slot)

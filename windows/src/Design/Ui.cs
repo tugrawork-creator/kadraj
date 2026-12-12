@@ -239,7 +239,7 @@ namespace Kadraj.Design
         {
             Button b = new Button { Style = Theme.Style(style) };
             SetContent(b, title, glyph);
-            b.Click += delegate { action(); };
+            if (action != null) b.Click += delegate { action(); };
             return b;
         }
 
@@ -264,7 +264,7 @@ namespace Kadraj.Design
         {
             Button b = new Button { Style = Theme.Style(style), Content = new TextBlock { Text = glyph, FontFamily = Theme.Icons, FontSize = size } };
             Tip(b, tip);
-            b.Click += delegate { action(); };
+            if (action != null) b.Click += delegate { action(); };
             return b;
         }
 

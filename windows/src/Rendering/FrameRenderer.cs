@@ -318,13 +318,7 @@ namespace Kadraj.Rendering
                 if (layers == null) layers = new List<MaskLayer>();
                 layer.Slot = FirstMask + layers.Count;
 
-                Resampling r = new Resampling(source, new Area(0, 0, layer.Columns, layer.Rows), false, layer.Columns, layer.Rows);
-                resampler.Rows(r, screen, MaskRows);
-                Surface cells = resampler.Scratch(layer.Slot, layer.Columns, layer.Rows);
-                gpu.Begin(cells.Target, cells.Width, cells.Height);
-                Constants c = new Constants();
-                c.SetCanvas(cells.Width, cells.Height);
-                resampler.Columns(ref c, r, MaskRows, 0);
+                resampler.Average(new Resampling(source, new Area(0, 0, layer.Columns, layer.Rows), false, layer.Columns, layer.Rows), screen, MaskRows, layer.Slot);
                 layers.Add(layer);
             }
             return layers;

@@ -62,6 +62,13 @@ static class DesktopTest
             Tree();
         }
         if (kadraj != null && !kadraj.HasExited) kadraj.Kill();
+        string log = Path.Combine(work, "log.txt");
+        if (File.Exists(log))
+        {
+            problems++;
+            Console.WriteLine("Hata kaydı:");
+            Console.WriteLine(File.ReadAllText(log));
+        }
         Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
         return problems == 0 ? 0 : 1;
     }
@@ -229,7 +236,8 @@ static class DesktopTest
         Focus(window);
         Thread.Sleep(1200);
         Shot("kutuphane");
-        AutomationElement card = Find(window, name, 3);
+        // The middle of the card is a button that opens the recording; a click on the name only selects it.
+        AutomationElement card = Words(window, name, 3);
         Check(card != null, "kaydın kartı");
         if (card != null)
         {
@@ -262,16 +270,37 @@ static class DesktopTest
         kadraj.WaitForExit();
         kadraj = Process.Start(exe);
         window = Window("Kadraj", 20);
-        Check(Until(delegate { return Directory.GetDirectories(library).Count(d => File.Exists(Path.Combine(d, "project.json"))) == 2; }, 15), "yarım kalan kayıt geri geldi");
-        Thread.Sleep(2500);
-        Shot("kurtarilan");
-        Keys(0x0D);             // the notice about it
-        Thread.Sleep(600);
+        AutomationElement recover = Find(window, "Kurtar", 15);
+        Check(recover != null, "yarım kalan kayıt bulundu");
+        Thread.Sleep(800);
+        Shot("yarim-kalan");
+        if (recover != null)
+        {
+            List<string> known = Recordings();
+            Click(recover);
+            Check(Until(delegate { return Recordings().Count == known.Count + 1; }, 20), "yarım kalan kayıt kurtarıldı");
+            string rescued = Recordings().Except(known).FirstOrDefault();
+            if (rescued != null)
+            {
+                project = Read(rescued, "project.json");
+                Check(Number(project, "duration") > 2.3, "kurtarılan " + Number(project, "duration").ToString("0.00") + " sn (3,5 sn sonra öldürüldü)");
+                AutomationElement recovered = Window((string)project["name"], 10);
+                Check(recovered != null, "düzenleyicide açıldı");
+                Thread.Sleep(2500);
+                Shot("kurtarilan");
+                if (recovered != null)
+                {
+                    Focus(recovered);
+                    Keys(Alt, 0x73);
+                    Check(Until(delegate { return Window((string)project["name"], 0) == null; }, 8), "düzenleyici kapandı");
+                }
+            }
+        }
 
         Console.WriteLine("Silme ve çıkış");
         window = Window("Kadraj", 5);
         Focus(window);
-        card = Find(window, "Masaustu denemesi", 3);
+        card = Words(window, "Masaustu denemesi", 3);
         if (card != null)
         {
             Click(card);
@@ -381,6 +410,26 @@ static class DesktopTest
             return found != null;
         }, seconds);
         return found;
+    }
+
+    /// <summary>The words themselves, not the element that has them as its name.</summary>
+    static AutomationElement Words(AutomationElement root, string words, double seconds)
+    {
+        AutomationElement found = null;
+        Until(delegate
+        {
+            foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, words),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))))
+                if (!e.Current.IsOffscreen) found = e;
+            return found != null;
+        }, seconds);
+        return found;
+    }
+
+    /// <summary>The folders of the finished recordings.</summary>
+    static List<string> Recordings()
+    {
+        return Directory.GetDirectories(library).Where(d => File.Exists(Path.Combine(d, "project.json"))).ToList();
     }
 
     static AutomationElement FindAnywhere(string name, double seconds)
