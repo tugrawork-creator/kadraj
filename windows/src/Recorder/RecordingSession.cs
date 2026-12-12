@@ -40,6 +40,7 @@ namespace Kadraj.Recorder
     sealed class RecordingStatus
     {
         public DeviceState Camera, Microphone;
+        public bool IsPaused;
         /// <summary>camera.mov (camera and microphone) cannot be written any more.</summary>
         public bool CameraFileFailed;
         public bool DiskLow;
@@ -171,7 +172,10 @@ namespace Kadraj.Recorder
             remove { screen.Ended -= value; }
         }
 
+        public CameraCapture Camera { get { return camera; } }
         public bool HasCamera { get { return camera != null; } }
+        /// <summary>The recording ended because its file could not be written, not because the source is gone.</summary>
+        public bool HasFailed { get { return screen.Failure != null; } }
 
         /// <summary>Waits until the camera and the microphone deliver, or not.</summary>
         public void WaitForDevices(int milliseconds)

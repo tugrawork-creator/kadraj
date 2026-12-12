@@ -1,0 +1,403 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Kadraj.App;
+using Kadraj.Capture;
+using Kadraj.Design;
+using Microsoft.Win32;
+
+namespace Kadraj.Recorder
+{
+    /// <summary>"New recording": what to record, with which devices, and the big red button.</summary>
+    sealed class RecorderWindow : KadrajWindow
+    {
+        /// <summary>One line of a list that opens.</summary>
+        sealed class Option
+        {
+            public string Id, Name;
+            public CaptureSource Source;
+
+            public override string ToString()
+            {
+                return Name;
+            }
+        }
+
+        static Settings Settings { get { return Settings.Shared; } }
+
+        /// <summary>Where the lists come from. Tests put their own in.</summary>
+        public static Func<List<CaptureSource>> DisplayList = CaptureSource.Displays, WindowList = CaptureSource.Windows;
+        public static Func<List<CaptureDevice>> CameraList = CameraCapture.Devices, MicrophoneList = SoundCapture.Microphones;
+
+        readonly RecordingCoordinator coordinator = RecordingCoordinator.Shared;
+        readonly Segments mode;
+        readonly Stack displayList = Ui.Column(6), windowRow;
+        readonly ComboBox windowPicker = Picker(), cameraPicker = Picker(), microphonePicker = Picker();
+        readonly TextBlock noWindows = Ui.Note(Text.Get("Kaydedilebilecek açık pencere bulunamadı."), 13);
+        readonly CameraPreviewCircle preview;
+        readonly Stack cameraDenied, microphoneDenied;
+        readonly Button start;
+        readonly DispatcherTimer deviceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.7) };
+
+        List<CaptureSource> displays = new List<CaptureSource>(), windows = new List<CaptureSource>();
+        List<CaptureDevice> cameras = new List<CaptureDevice>(), microphones = new List<CaptureDevice>();
+        string selectedDisplay;
+        IntPtr selectedWindow;
+        bool isRefreshing, isFilling, isStarting, devicesListed;
+
+        public RecorderWindow() : base(Text.Get("Yeni Kayıt"), ResizeMode.CanMinimize, 0.5)
+        {
+            Width = 480;
+            SizeToContent = SizeToContent.Height;
+
+            StackPanel header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
+            header.Children.Add(Ui.Glass(Ui.Icon(Glyph.Record, 22, Theme.Record), 23, 11));
+            header.Children.Add(Ui.Margin(Ui.Column(1, Ui.Text(Text.Get("Yeni Kayıt"), 20, FontWeights.Bold),
+                Ui.Text(Text.Get("Ekranını, kameranı ve sesini aynı anda kaydet."), 13, null, Theme.Text2)), 13, 0, 0, 0));
+
+            mode = new Segments(new[] { Text.Get("Tüm Ekran"), Text.Get("Pencere") }, 0);
+            mode.Changed += delegate { ShowMode(); };
+            windowPicker.SelectionChanged += delegate
+            {
+                Option o = windowPicker.SelectedItem as Option;
+                if (!isFilling && o != null) selectedWindow = o.Source.Handle;
+                UpdateButton();
+            };
+            windowRow = Ui.Row(8, Ui.Stretch(windowPicker), Ui.Stretch(noWindows),
+                Ui.IconButton(Glyph.Refresh, Text.Get("Pencere listesini yenile"), delegate { Refresh(); }, "RoundButton"));
+
+            preview = new CameraPreviewCircle(this);
+            preview.ProblemChanged += UpdateDenied;
+            cameraPicker.SelectionChanged += delegate { ChooseCamera(); };
+            microphonePicker.SelectionChanged += delegate { ChooseMicrophone(); };
+            cameraDenied = Denied(Text.Get("Kamera izni yok"), false);
+            microphoneDenied = Denied(Text.Get("Mikrofon izni yok"), true);
+            Stack devices = Ui.Row(16, Ui.Middle(preview), Ui.Stretch(Ui.Middle(Ui.Column(9,
+                DeviceRow(Glyph.Video, cameraPicker, Text.Get("Kamera")), cameraDenied,
+                DeviceRow(Glyph.Microphone, microphonePicker, Text.Get("Mikrofon")), microphoneDenied,
+                Ui.Switch(Text.Get("Sistem sesini kaydet"), Settings.SystemAudio, delegate(bool on) { Settings.SystemAudio = on; }, Glyph.Speaker)))));
+
+            Segments fps = new Segments(new[] { "30 fps", "60 fps" }, Settings.Fps == 30 ? 0 : 1);
+            fps.Width = 150;
+            fps.Changed += delegate(int i) { Settings.Fps = i == 0 ? 30 : 60; };
+            FrameworkElement shortcuts = Ui.Switch(Text.Get("Klavye kısayollarını kaydet"), Settings.Shortcuts, delegate(bool on) { Settings.Shortcuts = on; }, Glyph.Keyboard);
+            shortcuts.ToolTip = Text.Get("Ctrl+C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez.");
+
+            start = Ui.Button("", Start, "RecordButton", Glyph.Record);
+            start.Height = 44;
+            start.FontSize = 15;
+            start.IsDefault = true;
+            Look.SetRadius(start, new CornerRadius(22));
+            SetStartTitle();
+            TextBlock hint = Ui.Note(HotKeys.IsAvailable
+                ? Text.Format("Kaydı durdurmak için ekrandaki kontrol çubuğunu, görev çubuğundaki Kadraj simgesini ya da %@ kısayolunu kullan.", HotKeys.RecordName)
+                : Text.Get("Kaydı durdurmak için ekrandaki kontrol çubuğunu ya da görev çubuğundaki Kadraj simgesini kullan."), 11.5);
+            hint.TextAlignment = TextAlignment.Center;
+
+            Stack all = Ui.Column(12, header,
+                Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow),
+                Ui.Card(Text.Get("Kamera ve Ses"), Glyph.Camera, devices),
+                Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders,
+                    Ui.Row(16, Ui.Stretch(Ui.Switch(Text.Get("3 sn geri sayım"), Settings.Countdown, delegate(bool on) { Settings.Countdown = on; }, Glyph.Timer)), fps), shortcuts),
+                Ui.Margin(Ui.Column(9, start, hint), 4, 4, 4, 0));
+            Root.Children.Add(Ui.Margin(all, 20, 16, 20, 20));
+            // The whole background moves the window.
+            MouseLeftButtonDown += delegate { if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); };
+
+            ShowMode();
+            ShowDevices();
+            Activated += delegate { Refresh(); };
+            coordinator.PhaseChanged += UpdateButton;
+            deviceTimer.Tick += delegate
+            {
+                deviceTimer.Stop();
+                Refresh();
+            };
+            Closed += delegate
+            {
+                coordinator.PhaseChanged -= UpdateButton;
+                deviceTimer.Stop();
+                preview.CameraId = "";
+                Settings.Save();
+            };
+            PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == Key.F5) Refresh();
+                else if (e.Key == Key.Escape) Close();
+                else return;
+                e.Handled = true;
+            };
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            HwndSource.FromHwnd(Handle).AddHook(delegate(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
+            {
+                const int deviceChange = 0x219;
+                if (message == deviceChange)
+                {
+                    // Comes in bursts.
+                    deviceTimer.Stop();
+                    deviceTimer.Start();
+                }
+                return IntPtr.Zero;
+            });
+        }
+
+        // ------------------------------------------------------------------ Parts
+
+        static ComboBox Picker()
+        {
+            return new ComboBox { ItemTemplate = (DataTemplate)Theme.Styles["Trimmed"] };
+        }
+
+        static Stack DeviceRow(string glyph, ComboBox picker, string name)
+        {
+            System.Windows.Automation.AutomationProperties.SetName(picker, name);
+            return Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(glyph, 14, Theme.Text2) }, Ui.Stretch(picker));
+        }
+
+        /// <summary>Below the list of a device that Kadraj may not use: says so, and leads to where that can be changed.</summary>
+        static Stack Denied(string title, bool microphone)
+        {
+            Button open = Ui.Button(Text.Get("Ayarları Aç"), delegate { RecordingDevices.OpenSettings(microphone); });
+            open.Height = 24;
+            open.FontSize = 12;
+            open.Padding = new Thickness(10, 0, 10, 0);
+            Look.SetRadius(open, new CornerRadius(12));
+            Stack row = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Lock, 12, Theme.Orange) }, Ui.Stretch(Ui.Text(title, 12.5, null, Theme.Text2)), open);
+            Ui.Show(row, false);
+            return row;
+        }
+
+        // ------------------------------------------------------------------ What can be recorded
+
+        public async void Refresh()
+        {
+            if (isRefreshing) return;
+            isRefreshing = true;
+            List<CaptureSource> newDisplays = null, newWindows = null;
+            List<CaptureDevice> newCameras = null, newMicrophones = null;
+            await Task.Run(delegate
+            {
+                newDisplays = DisplayList();
+                newWindows = WindowList();
+                newCameras = CameraList();
+                newMicrophones = MicrophoneList();
+            });
+            isRefreshing = false;
+            displays = newDisplays;
+            windows = newWindows;
+            cameras = newCameras;
+            microphones = newMicrophones;
+            devicesListed = true;
+            if (!Settings.DidPickDefaults && microphones.Count > 0)
+            {
+                // Talking along is what most people want; the camera is never chosen for them.
+                Settings.MicrophoneId = microphones[0].Id;
+                Settings.MicrophoneName = microphones[0].Name;
+                Settings.DidPickDefaults = true;
+            }
+            ShowDisplays();
+            ShowWindows();
+            ShowDevices();
+        }
+
+        void ShowMode()
+        {
+            Ui.Show(displayList, mode.Selected == 0);
+            Ui.Show(windowRow, mode.Selected == 1);
+            UpdateButton();
+        }
+
+        CaptureSource ChosenDisplay
+        {
+            get { return displays.Find(delegate(CaptureSource s) { return s.Device == selectedDisplay; }) ?? (displays.Count > 0 ? displays[0] : null); }
+        }
+
+        void ShowDisplays()
+        {
+            displayList.Children.Clear();
+            if (displays.Count == 0) displayList.Children.Add(Ui.Note(Text.Get("Ekran bulunamadı."), 13));
+            CaptureSource chosen = ChosenDisplay;
+            foreach (CaptureSource s in displays)
+            {
+                CaptureSource display = s;
+                RadioButton r = new RadioButton { Style = Theme.Style("Choice"), GroupName = "Display", IsChecked = s == chosen };
+                r.Content = Ui.Row(9, Ui.Icon(Glyph.Display, 14, Theme.Text2), Ui.Stretch(Ui.Text(s.Title)), Ui.Text(s.Bounds.Width + " × " + s.Bounds.Height, 12.5, null, Theme.Text2));
+                r.Checked += delegate { selectedDisplay = display.Device; };
+                displayList.Children.Add(r);
+            }
+            UpdateButton();
+        }
+
+        void ShowWindows()
+        {
+            isFilling = true;
+            windowPicker.Items.Clear();
+            Option chosen = null;
+            foreach (CaptureSource s in windows)
+            {
+                Option o = new Option { Source = s, Name = s.Name };
+                windowPicker.Items.Add(o);
+                if (s.Handle == selectedWindow || selectedWindow == IntPtr.Zero && chosen == null) chosen = o;
+            }
+            // A window that is minimized just now: rather none than one that the user did not choose.
+            windowPicker.SelectedItem = chosen;
+            isFilling = false;
+            Ui.Show(windowPicker, windows.Count > 0);
+            Ui.Show(noWindows, windows.Count == 0);
+            UpdateButton();
+        }
+
+        // ------------------------------------------------------------------ Devices
+
+        void ShowDevices()
+        {
+            isFilling = true;
+            FillDevices(cameraPicker, Text.Get("Kamera kapalı"), Text.Get("Seçtiğin kamera"), cameras, Settings.CameraId, Settings.CameraName);
+            FillDevices(microphonePicker, Text.Get("Mikrofon kapalı"), Text.Get("Seçtiğin mikrofon"), microphones, Settings.MicrophoneId, Settings.MicrophoneName);
+            isFilling = false;
+            bool connected = IsConnected(cameras, Settings.CameraId);
+            preview.IsMissing = devicesListed && Settings.CameraId.Length > 0 && !connected;
+            preview.CameraId = connected ? Settings.CameraId : "";
+            preview.Update();
+            UpdateDenied();
+        }
+
+        static bool IsConnected(List<CaptureDevice> devices, string id)
+        {
+            return devices.Exists(delegate(CaptureDevice d) { return d.Id == id; });
+        }
+
+        /// <summary>A chosen device that is not connected stays in the list: it is only unplugged, not forgotten.</summary>
+        void FillDevices(ComboBox picker, string none, string unnamed, List<CaptureDevice> devices, string id, string name)
+        {
+            picker.Items.Clear();
+            picker.Items.Add(new Option { Id = "", Name = none });
+            picker.SelectedIndex = 0;
+            if (id.Length > 0 && !IsConnected(devices, id))
+            {
+                if (name.Length == 0) name = unnamed;
+                picker.Items.Add(new Option { Id = id, Name = devicesListed ? Text.Format("%@ (bağlı değil)", name) : name });
+                picker.SelectedIndex = 1;
+            }
+            foreach (CaptureDevice d in devices)
+            {
+                picker.Items.Add(new Option { Id = d.Id, Name = d.Name });
+                if (d.Id == id) picker.SelectedIndex = picker.Items.Count - 1;
+            }
+        }
+
+        void ChooseCamera()
+        {
+            Option o = cameraPicker.SelectedItem as Option;
+            if (isFilling || o == null) return;
+            CaptureDevice d = cameras.Find(delegate(CaptureDevice c) { return c.Id == o.Id; });
+            Settings.CameraId = o.Id;
+            if (d != null) Settings.CameraName = d.Name;
+            preview.IsMissing = o.Id.Length > 0 && d == null;
+            preview.CameraId = d != null ? o.Id : "";
+            preview.Update();
+            UpdateDenied();
+        }
+
+        void ChooseMicrophone()
+        {
+            Option o = microphonePicker.SelectedItem as Option;
+            if (isFilling || o == null) return;
+            CaptureDevice d = microphones.Find(delegate(CaptureDevice c) { return c.Id == o.Id; });
+            Settings.MicrophoneId = o.Id;
+            Settings.DidPickDefaults = true;
+            if (d != null) Settings.MicrophoneName = d.Name;
+            UpdateDenied();
+        }
+
+        void UpdateDenied()
+        {
+            Ui.Show(cameraDenied, Settings.CameraId.Length > 0 && (preview.Problem == DeviceProblem.NoPermission || IsDenied("webcam")));
+            Ui.Show(microphoneDenied, Settings.MicrophoneId.Length > 0 && IsDenied("microphone"));
+        }
+
+        /// <summary>What the privacy settings of Windows say, without touching the device: that would turn its light on.</summary>
+        static bool IsDenied(string device)
+        {
+            const string store = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\";
+            try
+            {
+                return Says(Registry.LocalMachine, store + device) || Says(Registry.CurrentUser, store + device) || Says(Registry.CurrentUser, store + device + @"\NonPackaged");
+            }
+            catch (System.Security.SecurityException)
+            {
+                return false;
+            }
+        }
+
+        static bool Says(RegistryKey root, string path)
+        {
+            using (RegistryKey key = root.OpenSubKey(path)) return key != null && "Deny".Equals(key.GetValue("Value") as string, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // ------------------------------------------------------------------ The button
+
+        CaptureSource Chosen
+        {
+            get
+            {
+                if (mode.Selected == 0) return ChosenDisplay;
+                Option o = windowPicker.SelectedItem as Option;
+                return o != null ? o.Source : null;
+            }
+        }
+
+        void UpdateButton()
+        {
+            if (start != null) start.IsEnabled = !isStarting && !coordinator.IsBusy && Chosen != null;
+        }
+
+        void SetStartTitle()
+        {
+            Ui.SetContent(start, isStarting ? Text.Get("Hazırlanıyor…") : Text.Get("Kaydı Başlat"), Glyph.Record);
+        }
+
+        async void Start()
+        {
+            CaptureSource source = Chosen;
+            if (isStarting || coordinator.IsBusy || source == null) return;
+            isStarting = true;
+            SetStartTitle();
+            UpdateButton();
+            Settings.Save();
+            RecordingOptions o = new RecordingOptions
+            {
+                Source = source, SystemAudio = Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = Settings.Shortcuts, Fps = Settings.Fps,
+                CameraId = Settings.CameraId.Length > 0 ? Settings.CameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
+            };
+            CameraCapture running = await preview.Give();
+            await coordinator.Start(o, running);
+            isStarting = false;
+            SetStartTitle();
+            UpdateButton();
+            if (!coordinator.IsBusy) preview.Resume();
+        }
+
+        /// <summary>The camera is free again.</summary>
+        public void ResumePreview()
+        {
+            preview.Resume();
+        }
+
+        /// <summary>Started with the shortcut: the recording needs the camera.</summary>
+        public Task<CameraCapture> GiveCamera()
+        {
+            return preview.Give();
+        }
+    }
+}

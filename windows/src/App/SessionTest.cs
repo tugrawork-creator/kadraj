@@ -89,18 +89,23 @@ namespace Kadraj.App
 
         RecordingResult last;
 
+        /// <summary>Something to hear for the loopback "microphone": very quiet and high, so that nobody is disturbed.</summary>
+        public static SoundOutput Tone()
+        {
+            long played = 0;
+            return new SoundOutput(delegate(float[] samples, int frames)
+            {
+                for (int i = 0; i < frames; i++, played++) samples[i * 2] = samples[i * 2 + 1] = (float)(0.01 * Math.Sin(2 * Math.PI * 16000 * played / 48000));
+            });
+        }
+
         // ------------------------------------------------------------------ A normal recording
 
         void Whole(string cameraFile)
         {
             Console.WriteLine("Ekran, kamera, mikrofon ve sistem sesi, ortada duraklatma");
             TestWindow window = TestWindow.Open(0);
-            long played = 0;
-            SoundOutput output = new SoundOutput(delegate(float[] samples, int frames)
-            {
-                // Very quiet and high, so that nobody is disturbed.
-                for (int i = 0; i < frames; i++, played++) samples[i * 2] = samples[i * 2 + 1] = (float)(0.01 * Math.Sin(2 * Math.PI * 16000 * played / 48000));
-            });
+            SoundOutput output = Tone();
             bool audible = output.WaitUntilOpen(2000);
             RecordingSession s = Open(window, cameraFile, true);
             long paused, resumed;

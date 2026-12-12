@@ -1,0 +1,307 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Kadraj.Design;
+using Kadraj.Editor;
+using Kadraj.Interop;
+using Kadraj.Library;
+using Kadraj.Models;
+using Kadraj.Recorder;
+using Microsoft.Win32;
+
+namespace Kadraj.App
+{
+    /// <summary>
+    /// The program as a whole: its windows, the icon beside the clock, the shortcuts, and what happens between them when
+    /// a recording begins and ends. Goes on running when all windows are closed.
+    /// </summary>
+    static class KadrajApp
+    {
+        static LibraryWindow library;
+        static RecorderWindow recorder;
+        static readonly Dictionary<Guid, EditorWindow> editors = new Dictionary<Guid, EditorWindow>();
+        static TrayIcon tray;
+        static HotKeys hotKeys;
+        /// <summary>Hidden while something is recorded.</summary>
+        static readonly List<Window> hidden = new List<Window>();
+        static bool wasInFront, isQuitting;
+        /// <summary>Counts the recordings, to tell one from the next.</summary>
+        static int session;
+
+        static RecordingCoordinator Coordinator { get { return RecordingCoordinator.Shared; } }
+
+        /// <summary>Runs until the user quits. On the thread of the interface.</summary>
+        public static int Run()
+        {
+            // A second start only brings the first one to the front. Copies with another library (tests) don't count.
+            string name = "Kadraj." + ((uint)ProjectStore.Shared.Root.ToUpperInvariant().GetHashCode()).ToString("x8");
+            bool isFirst;
+            using (Mutex mutex = new Mutex(false, @"Local\" + name, out isFirst))
+            using (EventWaitHandle knock = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name + ".open"))
+            {
+                if (!isFirst)
+                {
+                    knock.Set();
+                    return 0;
+                }
+                Application app = Create(true);
+                RegisteredWaitHandle waiting = ThreadPool.RegisterWaitForSingleObject(knock, delegate { app.Dispatcher.BeginInvoke((Action)OpenLibrary); }, null, -1, false);
+                tray = new TrayIcon();
+                UpdateChecker.Shared.Start();
+                OpenLibrary();
+                int code = app.Run();
+                waiting.Unregister(null);
+                tray.Dispose();
+                hotKeys.Dispose();
+                return code;
+            }
+        }
+
+        /// <summary>The application without any window; also for the developer commands.</summary>
+        public static Application Create(bool withHotKeys)
+        {
+            Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            // So that "await" comes back to this thread, also in windows that are opened before the application runs.
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher));
+            Theme.Install(app);
+            if (withHotKeys)
+            {
+                hotKeys = new HotKeys();
+                hotKeys.RecordPressed += Record;
+                hotKeys.PausePressed += Coordinator.TogglePause;
+            }
+            Coordinator.PhaseChanged += OnPhase;
+            Coordinator.Finished += OnFinished;
+            Coordinator.Failed += OnFailed;
+            Coordinator.RecorderWanted += OpenRecorder;
+            app.SessionEnding += delegate
+            {
+                Coordinator.FinishInAHurry();
+                foreach (EditorWindow e in editors.Values) e.SaveNow();
+            };
+            SystemEvents.PowerModeChanged += delegate(object sender, PowerModeChangedEventArgs e)
+            {
+                // Nothing but a still picture would be recorded while the computer sleeps.
+                if (e.Mode == PowerModes.Suspend) app.Dispatcher.Invoke((Action)delegate { if (!Coordinator.IsPaused) Coordinator.TogglePause(); });
+            };
+            app.DispatcherUnhandledException += delegate(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+            {
+                if (KadrajWindow.IsTest) return;
+                // Better a message than a program that is gone, perhaps in the middle of a recording.
+                e.Handled = CrashLog.Write(e.Exception);
+                if (e.Handled && Coordinator.Phase != RecordingPhase.Recording)
+                    Dialog.Tell(null, Text.Get("Beklenmedik bir sorun oluştu"), Text.Format("Kadraj çalışmaya devam ediyor. Sorun sürerse yeniden başlat.\n\n%@", e.Exception.Message));
+            };
+            return app;
+        }
+
+        // ------------------------------------------------------------------ Windows
+
+        public static void OpenLibrary()
+        {
+            if (hidden.Count > 0) return;       // not into a running recording
+            if (library == null)
+            {
+                library = new LibraryWindow();
+                library.Closed += delegate
+                {
+                    library = null;
+                    TellAboutTray();
+                };
+            }
+            library.Reveal();
+        }
+
+        public static void OpenRecorder()
+        {
+            if (Coordinator.IsBusy) return;
+            if (recorder == null)
+            {
+                recorder = new RecorderWindow();
+                recorder.Closed += delegate { recorder = null; };
+            }
+            recorder.Reveal();
+        }
+
+        public static void OpenEditor(Project p)
+        {
+            if (Coordinator.IsBusy) return;
+            EditorWindow editor;
+            if (!editors.TryGetValue(p.Id, out editor))
+            {
+                Guid id = p.Id;
+                editor = editors[id] = new EditorWindow(p);
+                editor.Closed += delegate
+                {
+                    editors.Remove(id);
+                    TellAboutTray();
+                };
+            }
+            editor.Reveal();
+        }
+
+        /// <summary>The first time the last window is closed: Kadraj is still there.</summary>
+        static void TellAboutTray()
+        {
+            if (tray == null || isQuitting || Settings.Shared.ToldAboutTray || library != null || recorder != null || editors.Count > 0 || Coordinator.IsBusy) return;
+            Settings.Shared.ToldAboutTray = true;
+            Settings.Shared.Save();
+            tray.Tell(Text.Get("Kadraj burada bekliyor"), HotKeys.IsAvailable
+                ? Text.Format("%@ ile istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla.", HotKeys.RecordName)
+                : Text.Get("Buradan istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla."));
+        }
+
+        public static void AddUpdateItems(ContextMenu menu)
+        {
+            MenuItem check = Ui.MenuItem(Text.Get("Güncellemeleri Denetle…"), delegate { UpdateChecker.Shared.CheckNow(ActiveWindow); }, Glyph.Refresh);
+            check.IsEnabled = !UpdateChecker.Shared.IsChecking && !Coordinator.IsBusy;
+            menu.Items.Add(check);
+            MenuItem automatic = Ui.MenuItem(Text.Get("Güncellemeleri Otomatik Denetle"), delegate
+            {
+                Settings.Shared.AutomaticUpdates = !Settings.Shared.AutomaticUpdates;
+                Settings.Shared.Save();
+            });
+            automatic.IsChecked = Settings.Shared.AutomaticUpdates;
+            menu.Items.Add(automatic);
+        }
+
+        static Window ActiveWindow
+        {
+            get
+            {
+                foreach (Window w in Application.Current.Windows) if (w.IsActive && w is KadrajWindow) return w;
+                return null;
+            }
+        }
+
+        public static void ShowAbout(Window owner)
+        {
+            int answer = Dialog.Ask(owner, "Kadraj " + UpdateChecker.CurrentVersion, Text.Get("Ekran kaydı ve düzenleme. Ücretsiz, açık kaynak; kayıtların bilgisayarından çıkmaz."),
+                new[] { Text.Get("Tamam"), "kadraj.space" }, 0);
+            if (answer == 1) UpdateChecker.OpenDownloadPage();
+        }
+
+        /// <summary>Never loses a recording: it is finished and saved before Kadraj quits.</summary>
+        public static async void Quit()
+        {
+            if (isQuitting) return;
+            isQuitting = true;
+            if (Coordinator.Phase == RecordingPhase.Recording) await Coordinator.Stop();
+            else if (Coordinator.Phase != RecordingPhase.Finishing) await Coordinator.Cancel();
+            while (Coordinator.IsBusy) await Task.Delay(100);
+            foreach (EditorWindow e in new List<EditorWindow>(editors.Values))
+            {
+                e.Close();
+                if (!e.IsVisible) continue;
+                isQuitting = false;         // an export is running, and shall go on
+                return;
+            }
+            if (recorder != null) recorder.Close();
+            if (library != null) library.Close();
+            Application.Current.Shutdown();
+        }
+
+        // ------------------------------------------------------------------ Recording
+
+        /// <summary>The shortcut. The camera may be in use for the preview in the recorder window.</summary>
+        static async void Record()
+        {
+            if (Coordinator.Phase == RecordingPhase.Idle && recorder != null)
+            {
+                Capture.CameraCapture camera = await recorder.GiveCamera();
+                if (camera != null) await Task.Run(delegate { camera.Dispose(); });
+            }
+            Coordinator.Toggle();
+            if (Coordinator.Phase == RecordingPhase.Idle && recorder != null) recorder.ResumePreview();
+        }
+
+        static void OnPhase()
+        {
+            bool isBusy = Coordinator.IsBusy;
+            if (isBusy && hidden.Count == 0 && Coordinator.Phase == RecordingPhase.Preparing)
+            {
+                session++;
+                wasInFront = ActiveWindow != null;
+                foreach (Window w in Application.Current.Windows)
+                    if (w is KadrajWindow && !(w is Dialog) && w.IsVisible) hidden.Add(w);
+                foreach (Window w in hidden) w.Hide();
+            }
+            if (hotKeys != null) hotKeys.ListenForPause(Coordinator.Phase == RecordingPhase.Recording);
+            if (tray != null) tray.Update();
+            if (isBusy) return;
+            ShowWindows();
+            if (recorder != null) recorder.ResumePreview();
+        }
+
+        static void ShowWindows()
+        {
+            if (hidden.Count == 0) return;
+            List<Window> windows = new List<Window>(hidden);
+            hidden.Clear();
+            foreach (Window w in windows)
+            {
+                // After a recording that worked out, the window that began it has done its duty.
+                w.ShowActivated = wasInFront;
+                w.Show();
+            }
+        }
+
+        static async void OnFinished(RecordingResult result)
+        {
+            if (recorder != null) recorder.Close();
+            OpenEditor(result.Project);
+            string title, text;
+            if (!RecordingAlerts.Describe(result, out title, out text)) return;
+            int mine = session;
+            await Task.Delay(600);          // the editor is open by then
+            EditorWindow editor;
+            if (session == mine) Dialog.Tell(editors.TryGetValue(result.Project.Id, out editor) ? editor : null, title, text);
+        }
+
+        static void OnFailed(string message)
+        {
+            Dialog.Tell(wasInFront ? ActiveWindow ?? recorder : null, Coordinator.HadBegun ? Text.Get("Kayıt kaydedilemedi") : Text.Get("Kayıt başlatılamadı"), message);
+        }
+
+        /// <summary>From the menu beside the clock: asks first. The recording goes on meanwhile.</summary>
+        public static void AskToDiscard()
+        {
+            int mine = session;
+            int answer = Dialog.Ask(null, Text.Get("Kayıt silinsin mi?"), Text.Get("Kayıt durdurulur ve Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin. Sen yanıtlayana kadar kayıt sürer."),
+                new[] { Text.Get("Sil"), Text.Get("Vazgeç") }, 1, 0);
+            if (answer != 0) return;
+            if (session == mine && Coordinator.Phase == RecordingPhase.Recording)
+            {
+                Task task = Coordinator.Cancel();
+                return;
+            }
+            Dialog.Tell(null, Text.Get("Bu kayıt zaten bitti"), Text.Get("Kütüphanede duruyorsa oradan silebilirsin."));
+        }
+    }
+
+    /// <summary>What the user must know about a recording that is not quite what was wanted.</summary>
+    static class RecordingAlerts
+    {
+        public static bool Describe(RecordingResult r, out string title, out string text)
+        {
+            title = text = null;
+            string rest = Text.Get(" Kaydın geri kalanı tamam.");
+            if (r.Reason != null)
+            {
+                title = Text.Get("Kayıt erken durdu");
+                text = Text.Format("%@ İlk %@ kaydedildi ve kütüphanende.", r.Reason, Format.Words(r.Project.Duration));
+                return true;
+            }
+            if (r.CameraMissing && r.SoundMissing) { title = Text.Get("Kamera ve mikrofon kaydedilmedi"); text = Text.Get("İkisinden de bir şey alınamadı.") + rest; }
+            else if (r.CameraMissing) { title = Text.Get("Kamera görüntün kaydedilmedi"); text = Text.Get("Kameradan hiç görüntü alınamadı.") + rest; }
+            else if (r.SoundMissing) { title = Text.Get("Sesin kaydedilmedi"); text = Text.Get("Mikrofondan hiç ses alınamadı.") + rest; }
+            else if (r.CameraCut && r.SoundCut) { title = Text.Get("Kameran ve sesin sonuna kadar kaydedilmedi"); text = Text.Get("Kamera ve mikrofon kayıt sırasında kesildi.") + rest; }
+            else if (r.CameraCut) { title = Text.Get("Kamera görüntün sonuna kadar kaydedilmedi"); text = Text.Get("Kamera kayıt sırasında kesildi.") + rest; }
+            else if (r.SoundCut) { title = Text.Get("Sesin sonuna kadar kaydedilmedi"); text = Text.Get("Mikrofon kayıt sırasında kesildi.") + rest; }
+            return title != null;
+        }
+    }
+}

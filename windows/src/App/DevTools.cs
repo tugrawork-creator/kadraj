@@ -41,6 +41,8 @@ namespace Kadraj.App
                     case "--session-test": return SessionTest.Run(a[1]);
                     case "--session-crash": return SessionTest.RecordForever(a[1]);
                     case "--devices": return ListDevices();
+                    case "--ui-test": return UiTest.Flow(a[1], Path.GetFullPath(a[2]));
+                    case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));
                     default:
                         Console.WriteLine(Usage);
                         return a[0] == "--help" ? 0 : 2;
@@ -64,6 +66,8 @@ namespace Kadraj.App
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --capture-test <klasör> [ekran] [mouse]         kendi penceresini kaydedip zamanları karşılaştırır
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar
+  Kadraj --ui-test <klasör> <video>                      pencerelerin düğmeleriyle baştan sona kayıtlar yapar
+  Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker
   Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar";
 
         /// <summary>Only counts the windows: their titles are nobody's business.</summary>

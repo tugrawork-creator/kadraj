@@ -1,0 +1,416 @@
+using System;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+
+namespace Kadraj.Design
+{
+    /// <summary>
+    /// Children in a row or a column with a distance between them. Hidden ones take no room. Those marked with
+    /// Fill share what is left.
+    /// </summary>
+    sealed class Stack : Panel
+    {
+        public static readonly DependencyProperty FillProperty = DependencyProperty.RegisterAttached("Fill", typeof(bool), typeof(Stack),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
+
+        readonly bool vertical;
+        double spacing;
+
+        public Stack(bool vertical, double spacing)
+        {
+            this.vertical = vertical;
+            this.spacing = spacing;
+        }
+
+        public double Spacing
+        {
+            get { return spacing; }
+            set
+            {
+                spacing = value;
+                InvalidateMeasure();
+            }
+        }
+
+        static bool Fills(UIElement e)
+        {
+            return (bool)e.GetValue(FillProperty);
+        }
+
+        protected override Size MeasureOverride(Size available)
+        {
+            double along = 0, across = 0, limit = vertical ? available.Height : available.Width;
+            int count = 0, fillers = 0;
+            foreach (UIElement e in InternalChildren)
+            {
+                if (e.Visibility == Visibility.Collapsed) continue;
+                count++;
+                if (Fills(e))
+                {
+                    fillers++;
+                    continue;
+                }
+                // Rows let nothing grow beyond them, columns may (they scroll).
+                double rest = vertical ? double.PositiveInfinity : Math.Max(0, limit - along);
+                e.Measure(vertical ? new Size(available.Width, rest) : new Size(rest, available.Height));
+                along += vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
+                across = Math.Max(across, vertical ? e.DesiredSize.Width : e.DesiredSize.Height);
+            }
+            if (count > 1) along += spacing * (count - 1);
+            double share = fillers > 0 ? Math.Max(0, limit - along) / fillers : 0, filled = 0;
+            foreach (UIElement e in InternalChildren)
+            {
+                if (e.Visibility == Visibility.Collapsed || !Fills(e)) continue;
+                e.Measure(vertical ? new Size(available.Width, share) : new Size(share, available.Height));
+                filled += vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
+                across = Math.Max(across, vertical ? e.DesiredSize.Width : e.DesiredSize.Height);
+            }
+            along += filled;
+            return vertical ? new Size(across, along) : new Size(along, across);
+        }
+
+        protected override Size ArrangeOverride(Size final)
+        {
+            double used = 0;
+            int count = 0, fillers = 0;
+            foreach (UIElement e in InternalChildren)
+            {
+                if (e.Visibility == Visibility.Collapsed) continue;
+                count++;
+                if (Fills(e)) fillers++;
+                else used += vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
+            }
+            if (count > 1) used += spacing * (count - 1);
+            double share = fillers > 0 ? Math.Max(0, (vertical ? final.Height : final.Width) - used) / fillers : 0, at = 0;
+            foreach (UIElement e in InternalChildren)
+            {
+                if (e.Visibility == Visibility.Collapsed) continue;
+                double length = Fills(e) ? share : vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
+                e.Arrange(vertical ? new Rect(0, at, final.Width, length) : new Rect(at, 0, length, final.Height));
+                at += length + spacing;
+            }
+            return final;
+        }
+    }
+
+    /// <summary>As many equal columns as fit, like the grid of recordings.</summary>
+    sealed class AdaptiveGrid : Panel
+    {
+        readonly double narrowest, widest, spacing;
+
+        public AdaptiveGrid(double narrowest, double widest, double spacing)
+        {
+            this.narrowest = narrowest;
+            this.widest = widest;
+            this.spacing = spacing;
+        }
+
+        public int Columns { get; private set; }
+
+        double ColumnWidth(double available)
+        {
+            if (double.IsInfinity(available)) available = narrowest;
+            Columns = Math.Max(1, (int)((available + spacing) / (narrowest + spacing)));
+            return Math.Max(0, Math.Min(widest, (available - spacing * (Columns - 1)) / Columns));
+        }
+
+        protected override Size MeasureOverride(Size available)
+        {
+            double width = ColumnWidth(available.Width), height = 0, row = 0;
+            for (int i = 0; i < InternalChildren.Count; i++)
+            {
+                InternalChildren[i].Measure(new Size(width, double.PositiveInfinity));
+                row = Math.Max(row, InternalChildren[i].DesiredSize.Height);
+                if (i % Columns != Columns - 1 && i != InternalChildren.Count - 1) continue;
+                height += row + (height > 0 ? spacing : 0);
+                row = 0;
+            }
+            return new Size(double.IsInfinity(available.Width) ? width : available.Width, height);
+        }
+
+        protected override Size ArrangeOverride(Size final)
+        {
+            double width = ColumnWidth(final.Width), y = 0;
+            for (int first = 0; first < InternalChildren.Count; first += Columns)
+            {
+                int end = Math.Min(first + Columns, InternalChildren.Count);
+                double row = 0;
+                for (int i = first; i < end; i++) row = Math.Max(row, InternalChildren[i].DesiredSize.Height);
+                for (int i = first; i < end; i++) InternalChildren[i].Arrange(new Rect((i - first) * (width + spacing), y, width, row));
+                y += row + spacing;
+            }
+            return final;
+        }
+    }
+
+    /// <summary>Short words for building an interface in code.</summary>
+    static class Ui
+    {
+        // ------------------------------------------------------------------ Layout
+
+        public static Stack Row(double spacing, params UIElement[] children)
+        {
+            return Fill(new Stack(false, spacing), children);
+        }
+
+        public static Stack Column(double spacing, params UIElement[] children)
+        {
+            return Fill(new Stack(true, spacing), children);
+        }
+
+        static Stack Fill(Stack stack, UIElement[] children)
+        {
+            foreach (UIElement e in children) if (e != null) stack.Children.Add(e);
+            return stack;
+        }
+
+        /// <summary>Takes the room that is left in a row or column.</summary>
+        public static T Stretch<T>(T element) where T : UIElement
+        {
+            element.SetValue(Stack.FillProperty, true);
+            return element;
+        }
+
+        public static UIElement Spacer()
+        {
+            return Stretch(new Border { IsHitTestVisible = false });
+        }
+
+        public static T Centered<T>(T element) where T : FrameworkElement
+        {
+            element.HorizontalAlignment = HorizontalAlignment.Center;
+            element.VerticalAlignment = VerticalAlignment.Center;
+            return element;
+        }
+
+        public static T Middle<T>(T element) where T : FrameworkElement
+        {
+            element.VerticalAlignment = VerticalAlignment.Center;
+            return element;
+        }
+
+        public static T Margin<T>(T element, double left, double top, double right, double bottom) where T : FrameworkElement
+        {
+            element.Margin = new Thickness(left, top, right, bottom);
+            return element;
+        }
+
+        public static void Show(UIElement element, bool visible)
+        {
+            element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // ------------------------------------------------------------------ Text
+
+        public static TextBlock Text(string text, double size = 13, FontWeight? weight = null, Brush color = null)
+        {
+            TextBlock t = new TextBlock { Text = text, FontSize = size, Foreground = color ?? Theme.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (weight.HasValue) t.FontWeight = weight.Value;
+            if (size >= 18) t.FontFamily = Theme.Display;
+            return t;
+        }
+
+        /// <summary>Several lines, quieter.</summary>
+        public static TextBlock Note(string text, double size = 12)
+        {
+            TextBlock t = Text(text, size, null, Theme.Text2);
+            t.TextWrapping = TextWrapping.Wrap;
+            t.LineHeight = Math.Round(size * 1.4);
+            return t;
+        }
+
+        public static TextBlock Icon(string glyph, double size = 15, Brush color = null)
+        {
+            return new TextBlock
+            {
+                Text = glyph, FontFamily = Theme.Icons, FontSize = size, Foreground = color ?? Theme.Text,
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
+            };
+        }
+
+        // ------------------------------------------------------------------ Controls
+
+        public static Button Button(string title, Action action, string style = "Button", string glyph = null)
+        {
+            Button b = new Button { Style = Theme.Style(style) };
+            SetContent(b, title, glyph);
+            b.Click += delegate { action(); };
+            return b;
+        }
+
+        public static void SetContent(Button b, string title, string glyph)
+        {
+            TextBlock t = Text(title, b.FontSize);
+            t.Foreground = null;
+            t.ClearValue(TextBlock.ForegroundProperty);
+            if (glyph == null)
+            {
+                b.Content = t;
+                return;
+            }
+            TextBlock icon = Icon(glyph, 13);
+            icon.ClearValue(TextBlock.ForegroundProperty);
+            b.Content = Row(7, icon, t);
+        }
+
+        /// <summary>A button with nothing but a sign; the tip tells what it does.</summary>
+        public static Button IconButton(string glyph, string tip, Action action, string style = "IconButton", double size = 14)
+        {
+            Button b = new Button { Style = Theme.Style(style), Content = new TextBlock { Text = glyph, FontFamily = Theme.Icons, FontSize = size } };
+            Tip(b, tip);
+            b.Click += delegate { action(); };
+            return b;
+        }
+
+        public static T Tip<T>(T element, string tip) where T : FrameworkElement
+        {
+            element.ToolTip = tip;
+            ToolTipService.SetShowOnDisabled(element, true);
+            AutomationProperties.SetName(element, tip);
+            return element;
+        }
+
+        public static ToggleButton Switch(string title, bool on, Action<bool> changed, string glyph = null)
+        {
+            TextBlock t = Text(title);
+            ToggleButton b = new ToggleButton
+            {
+                Style = Theme.Style("Switch"), IsChecked = on, HorizontalAlignment = HorizontalAlignment.Stretch,
+                Content = glyph == null ? (object)t : Row(8, new Border { Width = 18, Child = Icon(glyph, 14, Theme.Text2) }, t)
+            };
+            AutomationProperties.SetName(b, title);
+            b.Click += delegate { changed(b.IsChecked == true); };
+            return b;
+        }
+
+        public static MenuItem MenuItem(string title, Action action, string glyph = null, string keys = null)
+        {
+            MenuItem m = new MenuItem { Header = title };
+            if (glyph != null) m.Icon = Icon(glyph, 13, Theme.Text2);
+            if (keys != null) m.InputGestureText = keys;
+            m.Click += delegate { action(); };
+            return m;
+        }
+
+        // ------------------------------------------------------------------ Surfaces
+
+        /// <summary>A panel of smoked glass.</summary>
+        public static Border Glass(UIElement content, double radius = Theme.CardRadius, double padding = 16)
+        {
+            return new Border
+            {
+                Background = Theme.Glass, BorderBrush = Theme.Rim, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(radius),
+                Padding = new Thickness(padding), Child = content
+            };
+        }
+
+        /// <summary>A panel with a heading.</summary>
+        public static Border Card(string title, string glyph, params UIElement[] content)
+        {
+            Stack all = Column(12, Row(7, Icon(glyph, 13, Theme.Text2), Text(title, 12.5, FontWeights.SemiBold, Theme.Text2)));
+            foreach (UIElement e in content) if (e != null) all.Children.Add(e);
+            return Glass(all);
+        }
+
+        public static Rectangle VerticalLine(double height)
+        {
+            return new Rectangle { Width = 1, Height = height, Fill = Theme.Line, VerticalAlignment = VerticalAlignment.Center };
+        }
+
+        // ------------------------------------------------------------------ Motion
+
+        public static void Fade(UIElement element, double to, double seconds, Action done = null)
+        {
+            DoubleAnimation a = new DoubleAnimation(to, TimeSpan.FromSeconds(seconds));
+            a.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut };
+            if (done != null) a.Completed += delegate { done(); };
+            element.BeginAnimation(UIElement.OpacityProperty, a);
+        }
+    }
+
+    /// <summary>One of a few values, next to each other.</summary>
+    sealed class Segments : Border
+    {
+        readonly UniformGrid grid = new UniformGrid { Rows = 1 };
+        int selected = -1;
+
+        public event Action<int> Changed;
+
+        /// <param name="names">Texts; or signs with a tip: "glyph|tip"</param>
+        public Segments(string[] names, int selected)
+        {
+            Background = Theme.Brush(0x17FFFFFF);
+            CornerRadius = new CornerRadius(9);
+            Padding = new Thickness(2);
+            Child = grid;
+            string group = Guid.NewGuid().ToString();
+            for (int i = 0; i < names.Length; i++)
+            {
+                int index = i, bar = names[i].IndexOf('|');
+                RadioButton r = new RadioButton { Style = Theme.Style("Segment"), GroupName = group };
+                if (bar < 0) r.Content = new TextBlock { Text = names[i], TextTrimming = TextTrimming.CharacterEllipsis };
+                else
+                {
+                    r.Content = new TextBlock { Text = names[i].Substring(0, bar), FontFamily = Theme.Icons, FontSize = 14 };
+                    Ui.Tip(r, names[i].Substring(bar + 1));
+                }
+                r.Checked += delegate
+                {
+                    if (this.selected == index) return;
+                    this.selected = index;
+                    Action<int> changed = Changed;
+                    if (changed != null) changed(index);
+                };
+                grid.Children.Add(r);
+            }
+            Selected = selected;
+        }
+
+        /// <summary>-1 = none. Setting it does not raise Changed.</summary>
+        public int Selected
+        {
+            get { return selected; }
+            set
+            {
+                selected = value;
+                for (int i = 0; i < grid.Children.Count; i++) ((RadioButton)grid.Children[i]).IsChecked = i == value;
+            }
+        }
+
+        public void Enable(int index, bool enabled)
+        {
+            ((RadioButton)grid.Children[index]).IsEnabled = enabled;
+        }
+    }
+
+    /// <summary>Turns as long as something takes.</summary>
+    sealed class Spinner : Grid
+    {
+        public Spinner(double size)
+        {
+            Width = Height = size;
+            double line = Math.Max(1.5, size / 9);
+            Ellipse ring = new Ellipse { Stroke = Theme.Brush(0x33FFFFFF), StrokeThickness = line };
+            double r = (size - line) / 2, c = size / 2;
+            PathFigure figure = new PathFigure { StartPoint = new Point(c, line / 2) };
+            figure.Segments.Add(new ArcSegment(new Point(size - line / 2, c), new Size(r, r), 0, false, SweepDirection.Clockwise, true));
+            Path arc = new Path
+            {
+                Stroke = Theme.Text, StrokeThickness = line, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Data = new PathGeometry(new[] { figure }), RenderTransform = new RotateTransform(0, c, c)
+            };
+            Children.Add(ring);
+            Children.Add(arc);
+            IsVisibleChanged += delegate
+            {
+                DoubleAnimation turn = IsVisible ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever } : null;
+                arc.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, turn);
+            };
+        }
+    }
+}

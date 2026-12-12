@@ -10,9 +10,11 @@ if not exist build mkdir build
  "/lib:%FW%,%FW%\WPF,%WINDIR%\System32\WinMetadata" ^
  /r:System.dll /r:System.Core.dll /r:System.Xml.dll /r:System.Runtime.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
  /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll ^
+ /r:UIAutomationTypes.dll /r:UIAutomationProvider.dll ^
  /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll ^
  /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd ^
  /res:src\Rendering\Shaders.hlsl,Shaders.hlsl ^
+ /res:src\Design\Styles.xaml,Styles.xaml ^
  /res:..\Resources\en.lproj\Localizable.strings,en.strings ^
  /res:..\Resources\en.lproj\Localizable.stringsdict,en.stringsdict ^
  /res:res\en.strings,en.windows.strings ^

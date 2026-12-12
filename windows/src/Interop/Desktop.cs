@@ -131,6 +131,12 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 
+        /// <summary>The window stays visible on the display, but is in no recording.</summary>
+        public static void HideFromCapture(IntPtr window)
+        {
+            SetWindowDisplayAffinity(window, 0x11);
+        }
+
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
 
@@ -372,9 +378,17 @@ namespace Kadraj.Interop
         [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", ExactSpelling = true, CharSet = CharSet.Unicode)]
         static extern int SHFileOperation(ref FileOperation operation);
 
+        public static bool DeletesForGood;
+
         /// <summary>Moves a file or folder to the recycle bin without asking. False if it is still there.</summary>
         public static bool Recycle(string path)
         {
+            // Only tests, which use a library of their own: their leftovers do not belong in the user's recycle bin.
+            if (DeletesForGood)
+            {
+                System.IO.Directory.Delete(path, true);
+                return true;
+            }
             const uint delete = 3;
             const ushort silent = 4, noConfirmation = 0x10, allowUndo = 0x40, noErrors = 0x400;
             FileOperation o = new FileOperation();

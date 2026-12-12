@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Kadraj.App;
 using Kadraj.Interop;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -229,7 +230,7 @@ namespace Kadraj.Capture
             // Held keys repeat themselves.
             if (released || before != 0 && now - before < RecordingClock.Second) return;
             List<string> names = Shortcut(key, (input.KeyFlags & 2) != 0, IsDown(0x11), IsDown(0xA4), IsDown(0xA5), IsDown(0x10), IsDown(0x5B) || IsDown(0x5C));
-            if (names == null) return;
+            if (names == null || HotKeys.IsOwn(names)) return;
             bool running;
             long position = clock.Position(now, out running);
             if (!running) return;

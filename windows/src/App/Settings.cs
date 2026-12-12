@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Windows;
+using Kadraj.Interop;
+using Kadraj.Models;
+
+namespace Kadraj.App
+{
+    /// <summary>
+    /// What Kadraj remembers about itself, in %APPDATA%\Kadraj\settings.json. Thread of the interface.
+    /// </summary>
+    sealed class Settings : Model
+    {
+        // The recorder
+        public string CameraId = "", CameraName = "", MicrophoneId = "", MicrophoneName = "";
+        public bool SystemAudio = true, Countdown = true, Shortcuts;
+        public int Fps = 60;
+        /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>
+        public bool DidPickDefaults;
+
+        // Updates
+        public bool AutomaticUpdates = true;
+        public Timestamp? LastCheck, DismissedAt;
+        public string LatestVersion = "", DismissedVersion = "";
+
+        /// <summary>The user knows that Kadraj goes on running when its windows are closed.</summary>
+        public bool ToldAboutTray;
+
+        /// <summary>Where a window was: "library", "left top width height" or "... max"</summary>
+        public sealed class WindowPlace : Model
+        {
+            public string Name = "", Place = "";
+        }
+
+        public List<WindowPlace> Places = new List<WindowPlace>();
+
+        static Settings shared;
+
+        public static Settings Shared
+        {
+            get { return shared ?? (shared = Load()); }
+        }
+
+        static string FileName
+        {
+            get
+            {
+                string file = Environment.GetEnvironmentVariable("KADRAJ_SETTINGS");
+                return !string.IsNullOrEmpty(file) ? file
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Kadraj", "settings.json");
+            }
+        }
+
+        static Settings Load()
+        {
+            try
+            {
+                if (File.Exists(FileName)) return Json.To<Settings>(Json.Parse(File.ReadAllText(FileName))) ?? new Settings();
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (FormatException) { }
+            return new Settings();
+        }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(FileName)));
+                Files.WriteSafely(FileName, Json.Write(Json.From(this)));
+            }
+            catch (IOException) { }                     // then it is forgotten, nothing worse
+            catch (UnauthorizedAccessException) { }
+        }
+
+        // ------------------------------------------------------------------ Places of windows
+
+        /// <summary>Puts the window where it was last time, if that place still exists, and remembers where it goes.</summary>
+        public void Place(Window window, string name, double width, double height)
+        {
+            Rect screen = SystemParameters.WorkArea;
+            window.Width = Math.Max(window.MinWidth, Math.Min(width, screen.Width - 40));
+            window.Height = Math.Max(window.MinHeight, Math.Min(height, screen.Height - 40));
+            WindowPlace stored = Places.Find(delegate(WindowPlace p) { return p.Name == name; });
+            if (stored != null)
+            {
+                string[] parts = stored.Place.Split(' ');
+                double l, t, w, h;
+                System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
+                System.Globalization.NumberStyles n = System.Globalization.NumberStyles.Float;
+                if (parts.Length >= 4 && double.TryParse(parts[0], n, c, out l) && double.TryParse(parts[1], n, c, out t)
+                    && double.TryParse(parts[2], n, c, out w) && double.TryParse(parts[3], n, c, out h) && IsOnScreen(l, t, w))
+                {
+                    window.WindowStartupLocation = WindowStartupLocation.Manual;
+                    window.Left = l;
+                    window.Top = t;
+                    window.Width = Math.Max(window.MinWidth, w);
+                    window.Height = Math.Max(window.MinHeight, h);
+                    if (parts.Length > 4) window.Loaded += delegate { window.WindowState = WindowState.Maximized; };
+                }
+            }
+            window.Closing += delegate { Remember(window, name); };
+        }
+
+        public void Remember(Window window, string name)
+        {
+            Rect r = window.RestoreBounds;
+            if (r.IsEmpty || r.Width < 100) return;
+            Places.RemoveAll(delegate(WindowPlace p) { return p.Name == name; });
+            Places.Add(new WindowPlace
+            {
+                Name = name, Place = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0} {1:0} {2:0} {3:0}", r.Left, r.Top, r.Width, r.Height)
+                    + (window.WindowState == WindowState.Maximized ? " max" : "")
+            });
+            Save();
+        }
+
+        /// <summary>One must be able to grab the title bar.</summary>
+        static bool IsOnScreen(double left, double top, double width)
+        {
+            return left + width > SystemParameters.VirtualScreenLeft + 120 && left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 120
+                && top >= SystemParameters.VirtualScreenTop - 4 && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 60;
+        }
+    }
+}

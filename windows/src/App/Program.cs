@@ -8,6 +8,7 @@ namespace Kadraj.App
         [STAThread]
         static int Main(string[] arguments)
         {
+            if (arguments.Length > 0 && arguments[0].StartsWith("--ui-")) return DevTools.Run(arguments);
             if (arguments.Length > 0 && arguments[0].StartsWith("--"))
             {
                 // The graphics and media parts live on threads of the multithreaded apartment.
@@ -18,7 +19,7 @@ namespace Kadraj.App
                 worker.Join();
                 return code;
             }
-            return 0;
+            return KadrajApp.Run();
         }
     }
 }
