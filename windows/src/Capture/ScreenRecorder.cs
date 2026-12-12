@@ -42,9 +42,9 @@ namespace Kadraj.Capture
         readonly ManualResetEvent firstPicture = new ManualResetEvent(false);
         readonly IDirect3DDevice device;
         readonly GraphicsCaptureItem item;
-        readonly Direct3D11CaptureFramePool pool;
-        readonly GraphicsCaptureSession session;
         readonly Thread thread;
+        Direct3D11CaptureFramePool pool;
+        GraphicsCaptureSession session;
 
         /// <summary>The newest picture as it goes into the file, and as it came if it has another size.</summary>
         readonly Surface latest;
@@ -56,10 +56,11 @@ namespace Kadraj.Capture
         SizeInt32 room;
         /// <summary>How many pictures may still come in smaller ones.</summary>
         int late;
-        /// <summary>How large the source is, and what the pictures and the window said last about it.</summary>
-        SizeInt32 size, told, measured;
-        long toldAt, measuredAt;
-        bool isSilent;
+        /// <summary>How large the source is in the pictures, how large the window itself is, and since when.</summary>
+        SizeInt32 size, window;
+        long sizeAt, windowAt;
+        /// <summary>The yellow frame around what is being recorded.</summary>
+        bool hasFrame;
         volatile bool closing;
         bool isGone;
         Area content = Area.Unit;
@@ -82,7 +83,7 @@ namespace Kadraj.Capture
             try
             {
                 item = source.IsWindow ? GraphicsCapture.ForWindow(source.Handle) : GraphicsCapture.ForMonitor(source.Handle);
-                size = told = measured = item.Size;
+                size = window = item.Size;
                 if (size.Width < 2 || size.Height < 2) throw new InvalidOperationException("GraphicsCaptureItem " + size.Width + "x" + size.Height);
                 double k = Math.Min(1, LongestSide / (double)Math.Max(size.Width, size.Height));
                 Width = Math.Max(64, (int)Math.Round(size.Width * k) & ~1);
@@ -101,12 +102,7 @@ namespace Kadraj.Capture
 
                 device = GraphicsCapture.Wrap(gpu.Device);
                 room = size;
-                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, Buffers, room);
-                pool.FrameArrived += OnFrame;
-                session = pool.CreateCaptureSession(item);
-                session.IsCursorCaptureEnabled = false;
-                GraphicsCapture.HideBorder(session);
-                session.StartCapture();
+                OpenSession();
                 if (withSound) sound = SoundCapture.Computer(OnSound);
             }
             catch
@@ -196,14 +192,18 @@ namespace Kadraj.Capture
             while (true)
             {
                 Direct3D11CaptureFrame next = pool.TryGetNextFrame();
-                if (next == null) return;
-                Measure(next);
+                if (next == null) break;
+                SizeInt32 now = next.ContentSize;
+                if (IsNew(now, size))
+                {
+                    size = now;
+                    sizeAt = RecordingClock.Now;
+                }
                 if (size.Width > room.Width || size.Height > room.Height)
                 {
                     // New textures cost some pictures. With these, the window can become as large as its display.
                     next.Dispose();
-                    RectI display = source.Display;
-                    room = Larger(Larger(room, size), new SizeInt32 { Width = display.Width, Height = display.Height });
+                    MakeRoom();
                     pool.Recreate(device, format, Buffers, room);
                     late = Buffers + 1;
                     continue;
@@ -223,32 +223,52 @@ namespace Kadraj.Capture
                 pendingSize = size;
                 pendingTime = next.SystemRelativeTime.Ticks;
             }
+            if (HasLostSize()) Reopen();
         }
 
         /// <summary>
-        /// How large the source is in this picture. Some versions of Windows 10 do not tell it with the pictures, if they
-        /// are to come without the pointer or the frame; then the window itself has to be asked.
+        /// Windows Server 2022 stays with the first size of a window if it is to leave out the yellow frame: it goes on
+        /// telling that size and cuts off what lies beyond it. Perhaps the first Windows 11 does so, too.
         /// </summary>
-        void Measure(Direct3D11CaptureFrame picture)
+        bool HasLostSize()
         {
-            long now = RecordingClock.Now;
-            SizeInt32 s = picture.ContentSize;
-            if (IsNew(s, told))
+            if (hasFrame || !source.IsWindow) return false;
+            SizeInt32 now = item.Size;
+            if (IsNew(now, window))
             {
-                size = told = s;
-                toldAt = now;
-                isSilent = false;
+                window = now;
+                windowAt = RecordingClock.Now;
             }
-            if (!source.IsWindow) return;
-            s = item.Size;
-            if (IsNew(s, measured))
-            {
-                measured = s;
-                measuredAt = now;
-            }
-            if (measuredAt <= toldAt || !IsNew(measured, size) || !isSilent && now - measuredAt < Second / 5) return;
-            isSilent = true;
-            size = measured;
+            return windowAt > sizeAt && IsNew(window, size) && RecordingClock.Now - windowAt > Second * 2 / 5 && !Desktop.IsIconic(source.Handle);
+        }
+
+        /// <summary>Goes on with the frame. It is only on the screen, not in the pictures.</summary>
+        void Reopen()
+        {
+            if (pending != null) pending.Dispose();
+            pending = null;
+            CloseSession();
+            size = window;
+            sizeAt = RecordingClock.Now;
+            MakeRoom();
+            hasFrame = true;
+            OpenSession();
+        }
+
+        void MakeRoom()
+        {
+            RectI display = source.Display;
+            room = Larger(Larger(room, size), new SizeInt32 { Width = display.Width, Height = display.Height });
+        }
+
+        void OpenSession()
+        {
+            pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, Buffers, room);
+            pool.FrameArrived += OnFrame;
+            session = pool.CreateCaptureSession(item);
+            session.IsCursorCaptureEnabled = false;
+            if (!hasFrame) hasFrame = GraphicsCapture.HideBorder(session) == null;
+            session.StartCapture();
         }
 
         static bool IsNew(SizeInt32 now, SizeInt32 before)
@@ -448,11 +468,11 @@ namespace Kadraj.Capture
         void CloseSession()
         {
             if (session != null) session.Dispose();
-            if (pool != null)
-            {
-                pool.FrameArrived -= OnFrame;
-                pool.Dispose();
-            }
+            session = null;
+            if (pool == null) return;
+            pool.FrameArrived -= OnFrame;
+            pool.Dispose();
+            pool = null;
         }
 
         public void Dispose()

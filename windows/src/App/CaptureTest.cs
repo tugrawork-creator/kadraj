@@ -25,6 +25,9 @@ namespace Kadraj.App
         readonly Gpu gpu;
         int problems;
 
+        /// <summary>So long may it take until everything is right again after a change of the size.</summary>
+        const long Settling = Second * 7 / 10;
+
         /// <summary>Where the window is in the picture, from this moment of the recording on.</summary>
         struct Phase
         {
@@ -219,8 +222,9 @@ namespace Kadraj.App
                     Phase phase = phases.FindLast(delegate(Phase x) { return x.Start <= last * 1e7 + Second / 4; });
                     renderer.Draw(scene, picture, null, t, canvas);
                     byte[] pixels = gpu.ReadPixels(canvas);
-                    if (!HasColours(pixels, width, height)) broken += " " + last.ToString("0.000");
-                    if (phase.Start > 0 && last * 1e7 < phase.Start + Second / 4 || last * 1e7 > pullStart && last * 1e7 < pullEnd + Second / 4) continue;     // in between
+                    bool settled = (phase.Start == 0 || last * 1e7 > phase.Start + Settling) && (last * 1e7 < pullStart || last * 1e7 > pullEnd + Settling);
+                    if (!HasColours(pixels, width, height, settled ? phase.Content.Width : 0)) broken += " " + last.ToString("0.000");
+                    if (!settled) continue;
                     int ms = Read(pixels, width, height, phase.Content);
                     long drawn = origin + ms * 10000L;
                     bool running;
@@ -256,12 +260,22 @@ namespace Kadraj.App
             return a.Left.ToString("0.000") + " " + a.Top.ToString("0.000") + " " + a.Right.ToString("0.000") + " " + a.Bottom.ToString("0.000");
         }
 
-        /// <summary>The lower half of the window is orange and blue. A picture that was lost on its way is black.</summary>
-        static bool HasColours(byte[] pixels, int width, int height)
+        /// <summary>
+        /// The lower half of the window is orange on the left and blue on the right. A picture that was lost on its way is
+        /// black, and one may lack a part.
+        /// </summary>
+        /// <param name="share">How much of the picture the window takes up; 0 = unknown</param>
+        static bool HasColours(byte[] pixels, int width, int height, double share)
         {
-            int orange = 0, y = height * 5 / 8;
-            for (int x = 0; x < width; x++) if (Math.Abs(pixels[(y * width + x) * 4 + 1] - Color.Orange.G) < 16) orange++;
-            return orange > width * 0.15;
+            int orange = 0, blue = 0, y = height * 5 / 8;
+            for (int x = 0; x < width; x++)
+            {
+                int green = pixels[(y * width + x) * 4 + 1];
+                if (Math.Abs(green - Color.Orange.G) < 16) orange++;
+                else if (Math.Abs(green - Color.SteelBlue.G) < 16) blue++;
+            }
+            if (share == 0) return orange > width * 0.15;
+            return Math.Abs(orange - width * share / 2) < width * 0.02 && Math.Abs(blue - width * share / 2) < width * 0.02;
         }
 
         static int Read(byte[] pixels, int width, int height, Area content)

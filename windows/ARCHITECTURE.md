@@ -51,7 +51,8 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
   which it was on the screen. The pointer is left out, Kadraj draws its own.
 - Kadraj's floating windows are kept out of the picture with `WDA_EXCLUDEFROMCAPTURE`.
 - Windows draws a yellow frame around what is captured. It is never in the video; Windows 11 leaves it out altogether if
-  the app asks first and the privacy settings allow it (`GraphicsCapture.HideBorder`).
+  the app asks first and the privacy settings allow it (`GraphicsCapture.HideBorder`). Windows Server 2022 then loses
+  sight of the size of a window; the recorder notices that and goes on with the frame (`ScreenRecorder.HasLostSize`).
 - System sound is a WASAPI loopback of the default output, the microphone an ordinary capture; both at 48 kHz.
 - Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.
   AltGr types letters and is left out. Nothing else of the keyboard is kept.
