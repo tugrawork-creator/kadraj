@@ -592,16 +592,16 @@ static class DesktopTest
     static void Tree()
     {
         if (kadraj == null || kadraj.HasExited) return;
-        foreach (AutomationElement w in Windows())
+        try
         {
-            Console.WriteLine("Pencere: " + w.Current.Name + " " + w.Current.BoundingRectangle);
-            foreach (AutomationElement e in w.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().Take(120))
-                try
-                {
+            foreach (AutomationElement w in Windows())
+            {
+                Console.WriteLine("Pencere: " + w.Current.Name + " " + w.Current.BoundingRectangle);
+                foreach (AutomationElement e in w.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().Take(120))
                     if (e.Current.Name.Length > 0 && !e.Current.IsOffscreen) Console.WriteLine("    " + e.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + ": " + e.Current.Name);
-                }
-                catch (ElementNotAvailableException) { }
+            }
         }
+        catch (ElementNotAvailableException) { }        // it is closing
     }
 
     // ------------------------------------------------------------------ Mouse and keyboard
@@ -687,8 +687,11 @@ static class DesktopTest
 
     static void Check(bool fine, string what)
     {
-        if (!fine) problems++;
         Console.WriteLine((fine ? "  tamam  " : "  HATA   ") + what);
+        if (fine) return;
+        problems++;
+        Shot("hata");
+        Tree();
     }
 
     static void Near(double value, double wanted, double tolerance, string what)

@@ -43,6 +43,7 @@ namespace Kadraj.App
                     case "--session-crash": return SessionTest.RecordForever(a[1]);
                     case "--devices": return ListDevices();
                     case "--capture-check": return CaptureCheck.Run();
+                    case "--capture-sizes": return CaptureCheck.Resized();
                     case "--ui-test": return UiTest.Flow(a[1], Path.GetFullPath(a[2]));
                     case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));
                     case "--ui-editor": return UiTest.EditorShots(a[1]);
@@ -72,6 +73,7 @@ namespace Kadraj.App
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --capture-test <klasör> [ekran] [mouse]         kendi penceresini kaydedip zamanları karşılaştırır
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
+  Kadraj --capture-sizes                                 boyutu değişen bir pencereden ne geldiğini yazar
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar
   Kadraj --ui-test <klasör> <video>                      pencerelerin düğmeleriyle baştan sona kayıtlar yapar
   Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker

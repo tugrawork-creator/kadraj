@@ -1,4 +1,5 @@
-# Builds Kadraj.exe with the compiler that Windows brings along and lets it test itself on a real desktop.
+# Builds Kadraj.exe with the compiler that Windows brings along and lets it test itself on a real desktop, once on a
+# relative of Windows 11 (Windows Server 2025) and once on one of Windows 10 (Windows Server 2022).
 # The exe and the pictures are in the run's artifacts.
 name: Windows
 
@@ -26,7 +27,12 @@ defaults:
 
 jobs:
   app:
-    runs-on: windows-latest
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
       BIN: windows/build/Kadraj.exe
@@ -46,6 +52,7 @@ jobs:
           ls -l "$BIN"
 
       - name: Upload the app
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
         uses: actions/upload-artifact@v7
         with:
           name: Kadraj-windows-dev
@@ -73,6 +80,7 @@ jobs:
         run: |
           "$BIN" --devices
           "$BIN" --capture-check
+          "$BIN" --capture-sizes
           powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version; Get-CimInstance Win32_VideoController | Format-List Name"
 
       - name: Encoders, files and readers
@@ -117,7 +125,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: windows-check
+          name: windows-check${{ matrix.os == 'windows-2022' && '-2022' || '' }}
           path: |
             check/**/*.png
             check/**/log.txt
