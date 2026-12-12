@@ -84,6 +84,7 @@ namespace Kadraj.App
         Project Save(RecordingSession s)
         {
             Stopwatch clock = Stopwatch.StartNew();
+            length = s.Clock.Length / (double)RecordingClock.Second;
             RecordingResult r = s.Finish();
             Exception problem = r.Project == null ? null : store.Save(r.Project);
             s.Close(r.Project != null && problem == null);
@@ -94,6 +95,8 @@ namespace Kadraj.App
         }
 
         RecordingResult last;
+        /// <summary>How long the last recording had been running when it was ended; a busy machine takes its time.</summary>
+        double length;
 
         /// <summary>Something to hear for the loopback "microphone": very quiet and high, so that nobody is disturbed.</summary>
         public static SoundOutput Tone()
@@ -135,7 +138,7 @@ namespace Kadraj.App
             output.Dispose();
             window.End();
             if (p == null) return;
-            Check(Math.Abs(p.Duration - 4) < 0.2, "süre " + p.Duration.ToString("0.000"));
+            Check(Math.Abs(p.Duration - length) < 0.2, "süre " + p.Duration.ToString("0.000") + " / " + length.ToString("0.000"));
             Check(p.Name.StartsWith(Text.IsTurkish ? "Kayıt " : "Recording "), "ad: " + p.Name);
             Check(p.HasCameraVideo && p.Camera.PixelWidth == CameraWidth && p.Camera.PixelHeight == CameraHeight && (p.HasMicAudio || !audible), "kamera ve ses projede");
             string[] expected = { "camera.mov", "events.json", "project.json", "screen.mov", "thumbnail.jpg" };
@@ -203,7 +206,7 @@ namespace Kadraj.App
             window.End();
             if (p == null) return;
             Check(p.HasCameraVideo && last.CameraCut && !last.CameraMissing, "o ana kadarki görüntü projede");
-            Check(Math.Abs(p.Duration - 3.5) < 0.2, "süre " + p.Duration.ToString("0.000"));
+            Check(Math.Abs(p.Duration - length) < 0.2, "süre " + p.Duration.ToString("0.000") + " / " + length.ToString("0.000"));
         }
 
         void Closed()
@@ -265,7 +268,7 @@ namespace Kadraj.App
                 Check(found.Count == 1 && !undecided && found[0].Folder == path, found.Count + " yarım kayıt bulundu");
                 if (found.Count != 1) return;
                 string told = null;
-                using (File.Open(Path.Combine(path, "camera.mov"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (File.Open(Path.Combine(path, "camera.mov"), FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     try
                     {
