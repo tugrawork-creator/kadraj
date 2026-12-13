@@ -5,8 +5,9 @@ using Kadraj.Models;
 namespace Kadraj.Rendering
 {
     /// <summary>
-    /// Draws the frames of a scene: background, shadow, screen with round corners, masks, clicks, cursor, camera. Only
-    /// the background is kept between frames. One renderer is used by one thread at a time.
+    /// Draws the frames of a scene: background, shadow, screen with round corners, masks, clicks, cursor, camera. Where
+    /// they lie says the pose of the moment. Only the background is kept between frames. One renderer is used by one
+    /// thread at a time.
     /// </summary>
     sealed class FrameRenderer : IDisposable
     {
@@ -16,8 +17,8 @@ namespace Kadraj.Rendering
         readonly Gpu gpu;
         readonly KeyOverlay keys;
         readonly Resampler resampler;
-        Surface baseLayer, photo;
-        object[] baseKey, photoKey;
+        Surface baseLayer, plain, photo;
+        object[] baseKey, plainKey, photoKey;
 
         public FrameRenderer(Gpu gpu)
         {
@@ -29,10 +30,9 @@ namespace Kadraj.Rendering
         public void Dispose()
         {
             resampler.Dispose();
-            if (baseLayer != null) baseLayer.Dispose();
-            if (photo != null) photo.Dispose();
-            baseLayer = photo = null;
-            baseKey = photoKey = null;
+            foreach (Surface s in new[] { baseLayer, plain, photo }) if (s != null) s.Dispose();
+            baseLayer = plain = photo = null;
+            baseKey = plainKey = photoKey = null;
             keys.Dispose();
         }
 
@@ -43,29 +43,33 @@ namespace Kadraj.Rendering
         {
             lock (gpu.Sync)
             {
-                ZoomTransform zoom = scene.TransformAt(time);
-                Surface background = BaseLayer(scene);
+                Pose pose = scene.PoseAt(time);
+                ZoomTransform zoom = pose.Zoom;
+                Surface background = pose.Still != null ? BaseLayer(scene, pose.Still) : Plain(scene);
 
                 // What needs targets of its own comes first.
-                Resampling picture = new Resampling(), bubble = new Resampling();
-                Area shown = new Area();
+                Resampling picture = new Resampling(), face = new Resampling();
+                Area shown = new Area(), frame = new Area();
                 List<MaskLayer> masks = null;
-                if (screen != null && screen.Time >= 0)
+                if (screen != null && screen.Time >= 0 && pose.HasScreen)
                 {
                     Area crop = scene.Crop;
                     Area source = new Area(crop.Left * screen.VisibleWidth, crop.Top * screen.VisibleHeight,
                         crop.Right * screen.VisibleWidth, crop.Bottom * screen.VisibleHeight);
-                    shown = Fit(source.Width, source.Height, zoom.Apply(scene.Screen));
-                    picture = new Resampling(source, shown, false, scene.Width, scene.Height);
+                    shown = Fit(source.Width, source.Height, pose.Picture);
+                    frame = pose.Frame.Intersect(shown);
+                    picture = new Resampling(source, shown, false, scene.Width, scene.Height, frame);
                     resampler.Rows(picture, screen, ScreenRows);
                     masks = Masks(scene, screen, shown, time);
                 }
-                if (camera != null && camera.Time >= 0 && scene.Camera.HasValue)
+                if (camera != null && camera.Time >= 0 && pose.HasCamera)
                 {
-                    double w = camera.VisibleWidth, h = camera.VisibleHeight, side = Math.Min(w, h);
-                    Area source = new Area((w - side) / 2, (h - side) / 2, (w + side) / 2, (h + side) / 2);
-                    bubble = new Resampling(source, scene.Camera.Value, scene.Project.CameraStyle.Mirror, scene.Width, scene.Height);
-                    resampler.Rows(bubble, camera, CameraRows);
+                    // The middle of the picture, as much of it as its place has room for.
+                    double aspect = pose.Camera.Width / pose.Camera.Height, w = camera.VisibleWidth, h = camera.VisibleHeight;
+                    double usedWidth = Math.Min(w, h * aspect), usedHeight = Math.Min(h, w / aspect);
+                    Area source = new Area((w - usedWidth) / 2, (h - usedHeight) / 2, (w + usedWidth) / 2, (h + usedHeight) / 2);
+                    face = new Resampling(source, pose.Camera, scene.Project.CameraStyle.Mirror, scene.Width, scene.Height, pose.Camera);
+                    resampler.Rows(face, camera, CameraRows);
                 }
 
                 gpu.Begin(target.Target, target.Width, target.Height);
@@ -75,16 +79,19 @@ namespace Kadraj.Rendering
                     -zoom.X / (zoom.Scale * scene.Width), -zoom.Y / (zoom.Scale * scene.Height));
                 c.B = new Float4(1, 0, 0, 0);
                 gpu.Draw("Copy", ref c, false, background.View);
+                // While things move their shadows cannot come from a picture that is kept.
+                if (pose.Still == null && pose.HasScreen) ScreenShadow(scene, pose.Frame, pose.Radius, zoom.Scale, 1);
+                if (pose.Still == null && pose.Framing > 0) ScreenShadow(scene, pose.Camera, pose.CameraRadius, 1, pose.Framing * pose.CameraOpacity);
 
-                double radius = Math.Min(scene.CornerRadius * zoom.Scale, Math.Min(shown.Width, shown.Height) / 2);
+                double radius = Math.Min(pose.Radius, Math.Min(frame.Width, frame.Height) / 2);
                 if (picture.IsVisible)
                 {
                     c = NewConstants(scene);
                     resampler.Columns(ref c, picture, ScreenRows, radius);
                 }
-                if (masks != null) foreach (MaskLayer m in masks) DrawMask(scene, m, shown, radius);
-                Pointer(scene, zoom, time);
-                if (bubble.IsVisible) CameraBubble(scene, bubble);
+                if (masks != null) foreach (MaskLayer m in masks) DrawMask(scene, m, frame, radius);
+                if (pose.HasScreen) Pointer(scene, pose, frame, radius, time);
+                if (pose.HasCamera) CameraPicture(scene, pose, face);
                 keys.Draw(scene, time);
                 gpu.End();
             }
@@ -145,14 +152,50 @@ namespace Kadraj.Rendering
 
         // ------------------------------------------------------------------ Background
 
-        /// <summary>Background and shadow of the screen: they only change with the settings.</summary>
-        Surface BaseLayer(Scene scene)
+        /// <summary>Background and shadows of an arrangement: they only change with the settings and with the layout.</summary>
+        Surface BaseLayer(Scene scene, Arrangement a)
         {
             StyleSettings style = scene.Project.Style;
-            BackgroundStyle background = style.Background;
-            object[] key = { scene.Width, scene.Height, scene.Screen, scene.CornerRadius, style.ShadowOpacity, style.ShadowRadius, Json.Copy(background) };
+            Area? screen = a.Screen, camera = a.Kind == LayoutKind.Split ? a.Camera : null;
+            object[] key = { scene.Width, scene.Height, screen, a.ScreenRadius, camera, style.ShadowOpacity, style.ShadowRadius, Json.Copy(style.Background) };
             if (baseLayer != null && SameKey(key, baseKey)) return baseLayer;
 
+            Surface result;
+            if (HasPlain(scene))
+            {
+                result = gpu.CreateCanvas(scene.Width, scene.Height);
+                gpu.Context.CopyResource(result.Texture, plain.Texture);
+            }
+            else result = Background(scene);
+            gpu.Begin(result.Target, scene.Width, scene.Height);
+            if (screen.HasValue) ScreenShadow(scene, screen.Value, a.ScreenRadius, 1, 1);
+            if (camera.HasValue) ScreenShadow(scene, camera.Value, a.CameraRadius, 1, 1);
+            gpu.End();
+            if (baseLayer != null) baseLayer.Dispose();
+            baseLayer = result;
+            baseKey = key;
+            return result;
+        }
+
+        bool HasPlain(Scene scene)
+        {
+            return plain != null && SameKey(new object[] { scene.Width, scene.Height, scene.Project.Style.Background }, plainKey);
+        }
+
+        /// <summary>The background alone. Only videos whose layout changes need it.</summary>
+        Surface Plain(Scene scene)
+        {
+            if (HasPlain(scene)) return plain;
+            if (plain != null) plain.Dispose();
+            plain = null;
+            plain = Background(scene);
+            plainKey = new object[] { scene.Width, scene.Height, Json.Copy(scene.Project.Style.Background) };
+            return plain;
+        }
+
+        Surface Background(Scene scene)
+        {
+            BackgroundStyle background = scene.Project.Style.Background;
             Surface picture = background.Kind == BackgroundKind.Image ? Photo(background.ImagePath, scene.Width, scene.Height) : null;
             double blur = Maths.Sane(background.ImageBlur, 0, 200, 0) * scene.Unit;
             if (picture != null && blur > 0.25) picture = Blurred(picture, blur);
@@ -188,19 +231,20 @@ namespace Kadraj.Rendering
                 result.Dispose();
                 result = grained;
             }
-
-            double opacity = Maths.Sane(style.ShadowOpacity, 0, 1, 0), reach = Maths.Sane(style.ShadowRadius, 0, 300, 0) * scene.Unit;
-            if (opacity > 0.001 && scene.Screen.Width >= 1 && scene.Screen.Height >= 1)
-            {
-                // A wide, soft shadow slightly below the screen, and a tight one that defines its edge.
-                if (reach > 0.5) DrawShadow(scene, scene.Screen.Offset(0, reach * 0.3), scene.CornerRadius, reach * 0.5, opacity);
-                DrawShadow(scene, scene.Screen.Offset(0, scene.Unit), scene.CornerRadius, Math.Max(1, 2.5 * scene.Unit), opacity * 0.45);
-            }
             gpu.End();
-            if (baseLayer != null) baseLayer.Dispose();
-            baseLayer = result;
-            baseKey = key;
             return result;
+        }
+
+        /// <summary>A wide, soft shadow slightly below the screen, and a tight one that defines its edge.</summary>
+        /// <param name="scale">That of the whole canvas</param>
+        /// <param name="strength">0 ... 1</param>
+        void ScreenShadow(Scene scene, Area frame, double radius, double scale, double strength)
+        {
+            StyleSettings style = scene.Project.Style;
+            double opacity = Maths.Sane(style.ShadowOpacity, 0, 1, 0) * strength, reach = Maths.Sane(style.ShadowRadius, 0, 300, 0) * scene.Unit;
+            if (opacity <= 0.001 || frame.Width < 1 || frame.Height < 1) return;
+            if (reach > 0.5) DrawShadow(scene, frame.Offset(0, reach * 0.3 * scale), radius, reach * 0.5 * scale, opacity);
+            DrawShadow(scene, frame.Offset(0, scene.Unit * scale), radius, Math.Max(1, 2.5 * scene.Unit) * scale, opacity * 0.45);
         }
 
         /// <summary>Fills the rectangle c.Quad, which starts at 0, 0.</summary>
@@ -324,7 +368,7 @@ namespace Kadraj.Rendering
             return layers;
         }
 
-        void DrawMask(Scene scene, MaskLayer layer, Area shown, double radius)
+        void DrawMask(Scene scene, MaskLayer layer, Area frame, double radius)
         {
             Area place = layer.Place;
             Constants c = NewConstants(scene);
@@ -333,7 +377,7 @@ namespace Kadraj.Rendering
                 -place.Left * layer.Columns / place.Width, -place.Top * layer.Rows / place.Height);
             c.B = new Float4(layer.Columns - 1, layer.Rows - 1, layer.Mask.Kind == MaskKind.Blur ? 1 : 0, 0);
             c.C = place.ToFloat4();
-            c.D = shown.ToFloat4();
+            c.D = frame.ToFloat4();
             c.E = new Float4(radius > 0.5 ? radius : 0, 0, 0, 0);
             gpu.Draw("Cells", ref c, true, resampler[layer.Slot].View);
         }
@@ -348,58 +392,79 @@ namespace Kadraj.Rendering
 
         // ------------------------------------------------------------------ Cursor
 
-        void Pointer(Scene scene, ZoomTransform zoom, double time)
+        void Pointer(Scene scene, Pose pose, Area frame, double radius, double time)
         {
             CursorStyle style = scene.Project.CursorStyle;
             if (!style.Visible || !(scene.HasCursor || style.ShowClicks)) return;
             CursorState state = scene.Cursor.StateAt(time);
+            // Beside a camera the cursor does not leave its frame, as on a real screen.
+            double size = scene.CursorScale * pose.Picture.Width;
+            Area limit = pose.Cut > 0 ? frame.Inset(-3 * size * (1 - pose.Cut)) : new Area(-100000, -100000, 100000, 100000);
+            if (pose.Cut <= 0) radius = 0;
             foreach (Ripple r in state.Ripples)
             {
                 // Clicks beside the shown part are no part of the picture.
                 Vec p = r.Position;
-                if (p.X >= 0 && p.X <= 1 && p.Y >= 0 && p.Y <= 1) DrawRipple(scene, zoom.Apply(scene.Screen.Point(p)), r.Progress, zoom.Scale);
+                if (p.X >= 0 && p.X <= 1 && p.Y >= 0 && p.Y <= 1) DrawRipple(scene, pose.Picture.Point(p), r.Progress, Math.Max(6 * pose.Scale, size * 0.95), limit, radius);
             }
             if (!scene.HasCursor || state.Opacity <= 0.004) return;
 
-            Vec tip = zoom.Apply(scene.Screen.Point(state.Position));
-            double height = Math.Max(4, scene.CursorHeight * zoom.Scale * state.PressScale), around = height * 0.3 + 4;
+            Vec tip = pose.Picture.Point(state.Position);
+            double height = Math.Max(4, size * state.PressScale), around = height * 0.3 + 4;
             Constants c = NewConstants(scene);
-            if (!Cover(scene, ref c, new Area(tip.X - around, tip.Y - around, tip.X + height * 0.6 + around, tip.Y + height + around))) return;
+            if (!Cover(scene, ref c, new Area(tip.X - around, tip.Y - around, tip.X + height * 0.6 + around, tip.Y + height + around).Intersect(limit))) return;
             c.A = new Float4(tip.X, tip.Y, height, state.Opacity);
+            c.E = limit.ToFloat4();
+            c.F = new Float4(radius, 0, 0, 0);
             gpu.Draw("Cursor", ref c, true);
         }
 
-        void DrawRipple(Scene scene, Vec center, double progress, double zoom)
+        void DrawRipple(Scene scene, Vec center, double progress, double largest, Area limit, double radius)
         {
             double u = Maths.Clamp(progress, 0, 1), rest = 1 - u;
-            double largest = Math.Max(6, scene.CursorHeight * 0.95) * zoom, r = largest * (0.28 + 0.72 * (1 - rest * rest * rest));
+            double r = largest * (0.28 + 0.72 * (1 - rest * rest * rest));
             Rgba color = scene.Project.CursorStyle.ClickColor;
             double alpha = Maths.Sane(color.A, 0, 1, 0.55);
             Constants c = NewConstants(scene);
-            if (!Cover(scene, ref c, new Area(center.X, center.Y, center.X, center.Y).Inset(-r - 2))) return;
+            if (!Cover(scene, ref c, new Area(center.X, center.Y, center.X, center.Y).Inset(-r - 2).Intersect(limit))) return;
             c.A = new Float4(center.X, center.Y, r, Math.Max(1.5, largest * 0.085));
             c.B = new Float4(alpha * 0.6 * Math.Pow(rest, 1.6), Math.Min(1, alpha * 1.35) * Math.Pow(rest, 1.15), 0, 0);
             c.C = Linear(color);
+            c.E = limit.ToFloat4();
+            c.F = new Float4(radius, 0, 0, 0);
             gpu.Draw("Ripple", ref c, true);
         }
 
         // ------------------------------------------------------------------ Camera
 
-        void CameraBubble(Scene scene, Resampling picture)
+        void CameraPicture(Scene scene, Pose pose, Resampling picture)
         {
+            // Without a picture a bubble is left out, but a place of its own beside the screen must not stay empty.
+            if (!picture.IsVisible && pose.Framing == 0) return;
             CameraStyle style = scene.Project.CameraStyle;
-            Area place = scene.Camera.Value;
-            double radius = scene.CameraRadius;
-            if (style.Shadow) DrawShadow(scene, place.Offset(0, place.Width * 0.022), radius, Math.Max(2, place.Width * 0.045), 0.42);
+            Area place = pose.Camera;
+            double radius = Math.Min(pose.CameraRadius, Math.Min(place.Width, place.Height) / 2), opacity = pose.CameraOpacity;
+            // Over the screen it has a shadow of its own.
+            double own = pose.Framing < 0 ? 0 : (1 - pose.Framing) * opacity;
+            if (style.Shadow && own > 0) DrawShadow(scene, place.Offset(0, place.Width * 0.022), radius, Math.Max(2, place.Width * 0.045), 0.42 * own);
             Constants c = NewConstants(scene);
-            resampler.Columns(ref c, picture, CameraRows, radius);
+            if (picture.IsVisible) resampler.Columns(ref c, picture, CameraRows, radius, opacity);
+            else
+            {
+                Cover(scene, ref c, place);
+                c.A = place.ToFloat4();
+                c.B = new Float4(radius, 0, 0, 0);
+                c.C = new Float4(0.01, 0.01, 0.012, opacity);
+                gpu.Draw("Fill", ref c, true);
+            }
 
-            double border = Maths.Sane(style.BorderWidth, 0, 60, 0) * scene.Unit;
+            double border = Maths.Sane(style.BorderWidth, 0, 60, 0) * scene.Unit * pose.Border;
             if (border < 0.5) return;
             Cover(scene, ref c, place);
             c.A = place.ToFloat4();
-            c.B = new Float4(radius, place.Width - 2 * border > 1 ? border : 0, 0, 0);
+            c.B = new Float4(radius, Math.Min(place.Width, place.Height) - 2 * border > 1 ? border : 0, 0, 0);
             c.C = Linear(style.BorderColor);
+            c.C.W *= (float)opacity;
             gpu.Draw("Fill", ref c, true);
         }
     }

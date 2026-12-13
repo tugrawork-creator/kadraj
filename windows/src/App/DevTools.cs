@@ -174,7 +174,7 @@ namespace Kadraj.App
                 double source = map.SourceTime(t);
                 ZoomState zoom = scene.Zoom.StateAt(source);
                 CursorState cursor = scene.Cursor.StateAt(source);
-                Vec at = scene.TransformAt(source).Apply(scene.Screen.Point(cursor.Position));
+                Vec at = scene.PoseAt(source).Picture.Point(cursor.Position);
                 double x = at.X / width * 2 - 1, y = at.Y / height * 2 - 1;
                 Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,7:F2} {1,8:F2}  x{2:F2}  ({3:F3}, {4:F3})  ({5:F3}, {6:F3})  ({7:+0.00;-0.00;+0.00}, {8:+0.00;-0.00;+0.00}){9}",
                     t, source, zoom.Scale, zoom.Center.X, zoom.Center.Y, cursor.Position.X, cursor.Position.Y, x, y, cursor.Ripples.Count == 0 ? "" : "  tıklama"));

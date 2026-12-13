@@ -1,0 +1,398 @@
+using System;
+using System.Collections.Generic;
+using Kadraj.Models;
+
+namespace Kadraj.Rendering
+{
+    /// <summary>
+    /// Where screen and camera lie on a canvas while nothing is zoomed: from the style, or from a part of the video that
+    /// has a layout of its own. The numbers match Sources/Kadraj/Rendering/Layout.swift.
+    /// </summary>
+    sealed class Arrangement
+    {
+        /// <summary>Between these the camera's part can be chosen.</summary>
+        public const double SmallestShare = 0.2, LargestShare = 0.6;
+
+        public readonly LayoutKind Kind;
+        /// <summary>Null: only the camera is seen, or only the screen.</summary>
+        public readonly Area? Screen, Camera;
+        public readonly double ScreenRadius, CameraRadius;
+
+        public Arrangement(Project project, IPlacement p, double width, double height)
+        {
+            Kind = project.HasCameraVideo ? p.Kind : LayoutKind.Screen;
+            if (Kind == LayoutKind.Split)
+            {
+                Area screen, camera;
+                Split(project, p, width, height, out screen, out camera);
+                Screen = screen;
+                Camera = camera;
+                CameraRadius = FrameRadius(project, camera, width, height);
+            }
+            else if (Kind == LayoutKind.Camera) Camera = new Area(0, 0, width, height);
+            else
+            {
+                Screen = Scene.ScreenArea(project, width, height);
+                if (Kind == LayoutKind.Bubble)
+                {
+                    Camera = Bubble(p, project.CameraStyle.Margin, width, height);
+                    CameraRadius = BubbleRadius(project.CameraStyle, Camera.Value.Width);
+                }
+            }
+            if (Screen.HasValue) ScreenRadius = FrameRadius(project, Screen.Value, width, height);
+        }
+
+        public bool IsSame(Arrangement o)
+        {
+            return Kind == o.Kind && ScreenRadius == o.ScreenRadius && CameraRadius == o.CameraRadius && Screen.Equals(o.Screen) && Camera.Equals(o.Camera);
+        }
+
+        /// <summary>The corners of the recording, and of a camera beside it.</summary>
+        static double FrameRadius(Project project, Area frame, double width, double height)
+        {
+            return Math.Min(Maths.Sane(project.Style.CornerRadius, 0, 1000, 0) * (Math.Min(width, height) / 1080), Math.Min(frame.Width, frame.Height) / 2);
+        }
+
+        // ------------------------------------------------------------------ Bubble
+
+        static double Side(double size, double shortSide)
+        {
+            return Math.Max(2, Maths.Round(Maths.Sane(size, 0.05, 0.9, 0.24) * shortSide));
+        }
+
+        static double Margin(double margin, double shortSide)
+        {
+            return Maths.Round(Maths.Sane(margin, 0, 0.3, 0.04) * shortSide);
+        }
+
+        static Area Bubble(IPlacement p, double margin, double width, double height)
+        {
+            double shortSide = Math.Min(width, height), side = Side(p.Size, shortSide);
+            margin = Margin(margin, shortSide);
+            Vec place = PlaceOf(p);
+            double x = Maths.Round(margin + place.X * (width - 2 * margin - side)), y = Maths.Round(margin + place.Y * (height - 2 * margin - side));
+            return new Area(x, y, x + side, y + side);
+        }
+
+        /// <summary>The place of a bubble in the room that the margin leaves, 0 ... 1 from the left and from the top.</summary>
+        public static Vec PlaceOf(IPlacement p)
+        {
+            if (p.Place != null) return new Vec(Maths.Sane(p.Place.X, 0, 1, 0.5), Maths.Sane(p.Place.Y, 0, 1, 0.5));
+            return new Vec(p.Corner == ScreenCorner.TopRight || p.Corner == ScreenCorner.BottomRight ? 1 : 0,
+                p.Corner == ScreenCorner.BottomLeft || p.Corner == ScreenCorner.BottomRight ? 1 : 0);
+        }
+
+        /// <summary>Puts the bubble there. Corners stay corners, which older versions know, too.</summary>
+        public static void SetPlace(IPlacement p, Vec place)
+        {
+            place = place.Clamp01();
+            p.Corner = place.Y < 0.5 ? (place.X < 0.5 ? ScreenCorner.TopLeft : ScreenCorner.TopRight) : (place.X < 0.5 ? ScreenCorner.BottomLeft : ScreenCorner.BottomRight);
+            p.Place = (place.X == 0 || place.X == 1) && (place.Y == 0 || place.Y == 1) ? null : new BubblePlace { X = place.X, Y = place.Y };
+        }
+
+        /// <summary>The place at which the middle of the bubble would be there, not cut to 0 ... 1.</summary>
+        public static Vec PlaceAt(IPlacement p, double margin, Vec middle, double width, double height)
+        {
+            double shortSide = Math.Min(width, height), side = Side(p.Size, shortSide);
+            margin = Margin(margin, shortSide);
+            double roomX = width - 2 * margin - side, roomY = height - 2 * margin - side;
+            return new Vec(roomX > 0 ? (middle.X - side / 2 - margin) / roomX : 0.5, roomY > 0 ? (middle.Y - side / 2 - margin) / roomY : 0.5);
+        }
+
+        static double BubbleRadius(CameraStyle style, double side)
+        {
+            switch (style.Shape)
+            {
+                case CameraShape.Circle: return side / 2;
+                case CameraShape.RoundedRect: return Maths.Sane(style.Roundness, 0, 0.5, 0.22) * side;
+                default: return 0;
+            }
+        }
+
+        // ------------------------------------------------------------------ Side by side
+
+        /// <summary>
+        /// The camera gets its share of the length, and what the screen cannot use of it. It is as high as the screen
+        /// beside it (or as wide as the one above), unless that made a strip of it.
+        /// </summary>
+        static void Split(Project project, IPlacement p, double width, double height, out Area screen, out Area camera)
+        {
+            bool isBeside = p.Side == CameraSide.Left || p.Side == CameraSide.Right, isFirst = p.Side == CameraSide.Left || p.Side == CameraSide.Top;
+            double padding, rest, most, slope;
+            Measure(project, p.Side, width, height, out padding, out rest, out most, out slope);
+            double cameraLength = Math.Max(Maths.Sane(p.Share, SmallestShare, LargestShare, 0.3) * rest, rest - most);
+            double screenLength = rest - cameraLength, depth = screenLength * slope;
+            double w = isBeside ? cameraLength : depth, h = isBeside ? depth : cameraLength;
+            w = Math.Min(w, h * 16 / 9);
+            h = Math.Min(h, w * 2);
+
+            double cameraWidth = Math.Max(2, Maths.Round(w)), cameraHeight = Math.Max(2, Maths.Round(h));
+            double screenWidth = Math.Max(2, Maths.Round(isBeside ? screenLength : depth)), screenHeight = Math.Max(2, Maths.Round(isBeside ? depth : screenLength));
+            double gap = Maths.Round(padding * Gap);
+            double x = Maths.Round((width - screenWidth) / 2), y = Maths.Round((height - screenHeight) / 2);
+            double cameraX = Maths.Round((width - cameraWidth) / 2), cameraY = Maths.Round((height - cameraHeight) / 2);
+            if (isBeside)
+            {
+                double begin = Maths.Round((width - cameraWidth - gap - screenWidth) / 2);
+                cameraX = isFirst ? begin : begin + screenWidth + gap;
+                x = isFirst ? begin + cameraWidth + gap : begin;
+            }
+            else
+            {
+                double begin = Maths.Round((height - cameraHeight - gap - screenHeight) / 2);
+                cameraY = isFirst ? begin : begin + screenHeight + gap;
+                y = isFirst ? begin + cameraHeight + gap : begin;
+            }
+            screen = new Area(x, y, x + screenWidth, y + screenHeight);
+            camera = new Area(cameraX, cameraY, cameraX + cameraWidth, cameraY + cameraHeight);
+        }
+
+        /// <summary>Between camera and screen, in parts of the padding around them.</summary>
+        const double Gap = 0.6;
+
+        /// <param name="rest">The length that the two share</param>
+        /// <param name="most">The length of a screen that fills the other direction completely</param>
+        /// <param name="slope">The screen's size in the other direction for each pixel of its length</param>
+        static void Measure(Project project, CameraSide side, double width, double height, out double padding, out double rest, out double most, out double slope)
+        {
+            bool isBeside = side == CameraSide.Left || side == CameraSide.Right;
+            padding = Maths.Sane(project.Style.Padding, 0, 0.45, 0.08) * Math.Min(width, height);
+            double aspect = Scene.ShownAspect(project, 16.0 / 10);
+            slope = isBeside ? 1 / aspect : aspect;
+            rest = Math.Max(0, (isBeside ? width : height) - 2 * padding - padding * Gap);
+            most = Math.Max(0, (isBeside ? height : width) - 2 * padding) / slope;
+        }
+
+        /// <summary>The share that the camera gets in any case: below it, choosing one changes nothing.</summary>
+        public static double LeastShare(Project project, CameraSide side, double width, double height)
+        {
+            double padding, rest, most, slope;
+            Measure(project, side, width, height, out padding, out rest, out most, out slope);
+            return rest > 0 ? Maths.Clamp((rest - most) / rest, 0, 1) : 1;
+        }
+    }
+
+    /// <summary>Which arrangement there is at each moment of the recording, and how one becomes the next.</summary>
+    sealed class LayoutTimeline
+    {
+        struct Stretch
+        {
+            public double Start;
+            /// <summary>How long it takes until the picture has become this one, SOURCE seconds.</summary>
+            public double Change;
+            public Arrangement Arrangement;
+        }
+
+        /// <summary>Times that are closer together are the same cut.</summary>
+        const double Tolerance = 0.02;
+
+        readonly List<Stretch> stretches = new List<Stretch>();
+
+        public LayoutTimeline(Project project, double width, double height)
+        {
+            List<LayoutPart> parts = new List<LayoutPart>();
+            if (project.HasCameraVideo)
+                foreach (LayoutPart p in project.Layouts)
+                {
+                    if (!Maths.IsFinite(p.Start + p.End) || p.End <= p.Start) continue;
+                    int at = parts.Count;
+                    while (at > 0 && (parts[at - 1].Start > p.Start || parts[at - 1].Start == p.Start && parts[at - 1].End > p.End)) at--;
+                    parts.Insert(at, p);
+                }
+            List<double> edges = new List<double>();
+            List<Arrangement> own = new List<Arrangement>();
+            foreach (LayoutPart p in parts)
+            {
+                edges.Add(p.Start);
+                edges.Add(p.End);
+                own.Add(new Arrangement(project, p, width, height));
+            }
+            edges.Sort();
+
+            Arrangement main = new Arrangement(project, project.CameraStyle, width, height);
+            stretches.Add(new Stretch { Start = double.NegativeInfinity, Arrangement = main });
+            foreach (double edge in edges)
+            {
+                // Where parts overlap, the one that began last is seen.
+                int i = parts.Count - 1;
+                while (i >= 0 && !(parts[i].Start <= edge && edge < parts[i].End)) i--;
+                Arrangement a = i < 0 ? main : own[i];
+                if (!a.IsSame(stretches[stretches.Count - 1].Arrangement)) stretches.Add(new Stretch { Start = edge, Arrangement = a });
+            }
+
+            double transition = Maths.Sane(project.CameraStyle.Transition, 0, 5, 0.6);
+            for (int i = 1; i < stretches.Count; i++)
+            {
+                Stretch s = stretches[i];
+                s.Change = Seen(project.Clips, s.Start, transition);
+                // Each one is complete before the next begins.
+                if (i + 1 < stretches.Count) s.Change = Math.Min(s.Change, stretches[i + 1].Start - s.Start);
+                stretches[i] = s;
+            }
+        }
+
+        /// <summary>
+        /// How long a change that begins at this moment may take. It goes at the speed of the clip, so that it always
+        /// looks the same. Where something was cut out the picture jumps anyway: there it changes at once, as it does at
+        /// the beginning of the video.
+        /// </summary>
+        static double Seen(List<Clip> clips, double at, double transition)
+        {
+            double start = 0, end = double.NegativeInfinity, speed = 0;
+            foreach (Clip c in clips)
+            {
+                if (!(c.SourceDuration > 0)) continue;
+                bool goesOn = Math.Abs(c.SourceStart - end) <= Tolerance;
+                if (speed > 0 && !goesOn) break;
+                if (!goesOn) start = c.SourceStart;
+                end = c.SourceEnd;
+                if (speed > 0 || at >= end) continue;
+                if (at <= start + Tolerance) return 0;
+                speed = Maths.Sane(c.Speed, 0.05, 100, 1);
+            }
+            return speed > 0 ? Math.Min(transition * speed, end - at) : 0;
+        }
+
+        /// <summary>The arrangement at a moment (SOURCE seconds).</summary>
+        /// <param name="before">The one that is just turning into it; null: it is complete.</param>
+        /// <param name="progress">0 ... 1, eased</param>
+        public Arrangement At(double time, out Arrangement before, out double progress)
+        {
+            int i = IndexAt(time);
+            Stretch s = stretches[i];
+            double x = s.Change > 0 ? Math.Max(0, (time - s.Start) / s.Change) : 1;
+            before = x < 1 ? stretches[i - 1].Arrangement : null;
+            progress = x < 1 ? x * x * x * (x * (x * 6 - 15) + 10) : 1;
+            return s.Arrangement;
+        }
+
+        public Arrangement At(double time)
+        {
+            return stretches[IndexAt(time)].Arrangement;
+        }
+
+        int IndexAt(double time)
+        {
+            int i = stretches.Count - 1;
+            while (i > 0 && !(stretches[i].Start <= time)) i--;
+            return i;
+        }
+
+        /// <summary>True if one of them is like this.</summary>
+        public bool Any(Func<Arrangement, bool> condition)
+        {
+            foreach (Stretch s in stretches) if (condition(s.Arrangement)) return true;
+            return false;
+        }
+
+        /// <summary>Whether the camera is seen at this moment or within the time that follows.</summary>
+        public bool ShowsCamera(double time, double ahead = 0)
+        {
+            int i = IndexAt(time);
+            if (i > 0 && time < stretches[i].Start + stretches[i].Change && stretches[i - 1].Arrangement.Camera.HasValue) return true;
+            for (; i < stretches.Count && (stretches[i].Start <= time + ahead); i++) if (stretches[i].Arrangement.Camera.HasValue) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Where everything is at one moment: an arrangement with its zoom, or something between two of them.</summary>
+    struct Pose
+    {
+        /// <summary>Null while one arrangement turns into another.</summary>
+        public Arrangement Still;
+        /// <summary>What has become of the background.</summary>
+        public ZoomTransform Zoom;
+        public bool HasScreen, HasCamera;
+        /// <summary>
+        /// The recording (its shown part) lies at Picture and is seen inside of Frame. Over the whole canvas both are the
+        /// same; beside a camera the zoom stays in its frame.
+        /// </summary>
+        public Area Frame, Picture;
+        public double Radius;
+        /// <summary>How much the recording is enlarged by the zoom.</summary>
+        public double Scale;
+        /// <summary>1: the cursor ends at the frame. 0: it may hang over its edge.</summary>
+        public double Cut;
+        public Area Camera;
+        public double CameraRadius, CameraOpacity;
+        /// <summary>0: the camera has the shadow of a bubble, 1: that of the screen. Below 0: none, it fills the picture.</summary>
+        public double Framing;
+        /// <summary>How much of the camera's border is there, 0 ... 1.</summary>
+        public double Border;
+
+        /// <param name="zoom">That of the whole canvas</param>
+        /// <param name="inside">The zoom inside of the frame</param>
+        public static Pose Of(Arrangement a, ZoomTransform zoom, ZoomState inside)
+        {
+            Pose p = new Pose { Still = a, Zoom = ZoomTransform.Identity, Scale = 1 };
+            if (a.Screen.HasValue)
+            {
+                p.HasScreen = true;
+                if (a.Kind == LayoutKind.Split)
+                {
+                    p.Frame = p.Picture = a.Screen.Value;
+                    p.Radius = a.ScreenRadius;
+                    p.Cut = 1;
+                    double s = Maths.Clamp(inside.Scale, 1, 20), w = p.Frame.Width, h = p.Frame.Height;
+                    if (s > 1.0001)
+                    {
+                        double left = p.Frame.Left - Maths.Clamp(inside.Center.X * w * s - w / 2, 0, w * s - w);
+                        double top = p.Frame.Top - Maths.Clamp(inside.Center.Y * h * s - h / 2, 0, h * s - h);
+                        p.Picture = new Area(left, top, left + w * s, top + h * s);
+                        p.Scale = s;
+                    }
+                }
+                else
+                {
+                    p.Zoom = zoom;
+                    p.Scale = zoom.Scale;
+                    p.Frame = p.Picture = zoom.Apply(a.Screen.Value);
+                    p.Radius = a.ScreenRadius * zoom.Scale;
+                }
+            }
+            if (a.Camera.HasValue)
+            {
+                p.HasCamera = true;
+                p.Camera = a.Camera.Value;
+                p.CameraRadius = a.CameraRadius;
+                p.CameraOpacity = 1;
+                p.Framing = a.Kind == LayoutKind.Split ? 1 : a.Kind == LayoutKind.Camera ? -1 : 0;
+                p.Border = a.Kind == LayoutKind.Camera ? 0 : 1;
+            }
+            return p;
+        }
+
+        /// <summary>What only one of the two shows stays where it is there: the other covers or uncovers it.</summary>
+        public static Pose Between(Pose a, Pose b, double u)
+        {
+            Pose p = new Pose { Scale = 1, Zoom = ZoomTransform.Identity };
+            if (a.HasScreen || b.HasScreen)
+            {
+                Pose from = a.HasScreen ? a : b, to = b.HasScreen ? b : a;
+                p.HasScreen = true;
+                p.Zoom = new ZoomTransform { Scale = Mix(from.Zoom.Scale, to.Zoom.Scale, u), X = Mix(from.Zoom.X, to.Zoom.X, u), Y = Mix(from.Zoom.Y, to.Zoom.Y, u) };
+                p.Frame = Area.Lerp(from.Frame, to.Frame, u);
+                p.Picture = Area.Lerp(from.Picture, to.Picture, u);
+                p.Radius = Mix(from.Radius, to.Radius, u);
+                p.Scale = Mix(from.Scale, to.Scale, u);
+                p.Cut = Mix(from.Cut, to.Cut, u);
+            }
+            if (a.HasCamera || b.HasCamera)
+            {
+                Pose from = a.HasCamera ? a : b, to = b.HasCamera ? b : a;
+                p.HasCamera = true;
+                p.Camera = Area.Lerp(from.Camera, to.Camera, u);
+                p.CameraRadius = Mix(from.CameraRadius, to.CameraRadius, u);
+                p.CameraOpacity = Mix(a.CameraOpacity, b.CameraOpacity, u);
+                p.Framing = from.Framing < 0 ? to.Framing : to.Framing < 0 ? from.Framing : Mix(from.Framing, to.Framing, u);
+                p.Border = Mix(from.Border, to.Border, u);
+            }
+            return p;
+        }
+
+        static double Mix(double a, double b, double u)
+        {
+            return a + (b - a) * u;
+        }
+    }
+}

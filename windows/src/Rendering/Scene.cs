@@ -17,6 +17,11 @@ namespace Kadraj.Rendering
             Bottom = bottom;
         }
 
+        public static Area Lerp(Area a, Area b, double u)
+        {
+            return new Area(a.Left + (b.Left - a.Left) * u, a.Top + (b.Top - a.Top) * u, a.Right + (b.Right - a.Right) * u, a.Bottom + (b.Bottom - a.Bottom) * u);
+        }
+
         public double Width { get { return Right - Left; } }
         public double Height { get { return Bottom - Top; } }
         public double CenterX { get { return (Left + Right) / 2; } }
@@ -105,14 +110,18 @@ namespace Kadraj.Rendering
         public readonly double Unit;
         /// <summary>The shown part of the recording, in fractions of it.</summary>
         public readonly Area Crop;
-        /// <summary>Where that part lies on the canvas while nothing is zoomed.</summary>
+        /// <summary>Where that part lies on the canvas while nothing is zoomed and no camera beside it.</summary>
         public readonly Area Screen;
-        /// <summary>The camera bubble; null = none</summary>
-        public readonly Area? Camera;
-        public readonly double CornerRadius, CursorHeight;
+        public readonly LayoutTimeline Layouts;
+        /// <summary>The camera is seen at some time.</summary>
+        public readonly bool HasCamera;
+        /// <summary>Height of the cursor for each pixel that the shown part is wide.</summary>
+        public readonly double CursorScale;
         public readonly bool HasCursor;
         public readonly CursorTimeline Cursor;
         public readonly ZoomTimeline Zoom;
+        /// <summary>The same zooms inside of a frame beside the camera; null if there is none.</summary>
+        readonly ZoomTimeline inside;
 
         /// <param name="previous">An earlier scene of the same project: what did not change is taken from it.</param>
         public Scene(Project project, RecordingEvents events, int width, int height, Scene previous = null)
@@ -125,13 +134,13 @@ namespace Kadraj.Rendering
             Unit = shortSide / 1080;
             Crop = CropOf(project);
             Screen = ScreenArea(project, width, height);
-            Camera = CameraArea(project, width, height);
-            CornerRadius = Math.Min(Maths.Sane(project.Style.CornerRadius, 0, 1000, 0) * Unit, Math.Min(Screen.Width, Screen.Height) / 2);
+            Layouts = new LayoutTimeline(project, width, height);
+            HasCamera = Layouts.Any(a => a.Camera.HasValue);
 
             double captureWidth = events.CaptureWidth > 0 && Maths.IsFinite(events.CaptureWidth) ? events.CaptureWidth
                 : project.Screen.PixelWidth / Math.Max(project.Screen.Scale, 1);
             if (!(captureWidth > 0)) captureWidth = Math.Max(Screen.Width, 1);
-            CursorHeight = 22 * Screen.Width / (captureWidth * Crop.Width) * Maths.Sane(project.CursorStyle.Size, 0.25, 8, 1.6);
+            CursorScale = 22 / (captureWidth * Crop.Width) * Maths.Sane(project.CursorStyle.Size, 0.25, 8, 1.6);
             HasCursor = events.Cursor.Count > 0;
 
             bool sameEvents = previous != null && previous.Events == events && previous.Project.Duration == project.Duration && Json.Same(previous.Crop, Crop);
@@ -139,10 +148,12 @@ namespace Kadraj.Rendering
                 : new CursorTimeline(Shown(events, Crop), project.CursorStyle, project.Duration);
 
             double extentX = Screen.Width >= 1 ? width / Screen.Width : 1, extentY = Screen.Height >= 1 ? height / Screen.Height : 1;
-            bool sameZoom = previous != null && previous.Cursor == Cursor && Json.Same(previous.Project.Zooms, project.Zooms)
-                && Json.Same(previous.Project.ZoomSettings, project.ZoomSettings)
-                && previous.Width / previous.Screen.Width == extentX && previous.Height / previous.Screen.Height == extentY;
-            Zoom = sameZoom ? previous.Zoom : new ZoomTimeline(Shown(project.Zooms, Crop), project.ZoomSettings, Cursor, project.Duration, extentX, extentY);
+            bool sameZooms = previous != null && previous.Cursor == Cursor && Json.Same(previous.Project.Zooms, project.Zooms)
+                && Json.Same(previous.Project.ZoomSettings, project.ZoomSettings);
+            Zoom = sameZooms && previous.Width / previous.Screen.Width == extentX && previous.Height / previous.Screen.Height == extentY ? previous.Zoom
+                : new ZoomTimeline(Shown(project.Zooms, Crop), project.ZoomSettings, Cursor, project.Duration, extentX, extentY);
+            if (!Layouts.Any(a => a.Kind == LayoutKind.Split)) return;
+            inside = sameZooms && previous.inside != null ? previous.inside : new ZoomTimeline(Shown(project.Zooms, Crop), project.ZoomSettings, Cursor, project.Duration);
         }
 
         // ------------------------------------------------------------------ Layout
@@ -181,14 +192,14 @@ namespace Kadraj.Rendering
             return a.Width < 0.01 || a.Height < 0.01 ? Area.Unit : a;
         }
 
-        static double ShownAspect(Project project, double fallback)
+        public static double ShownAspect(Project project, double fallback)
         {
             Area crop = CropOf(project);
             double aspect = project.Screen.PixelWidth * crop.Width / (Math.Max(project.Screen.PixelHeight, 1) * crop.Height);
             return Maths.IsFinite(aspect) && aspect > 0 ? aspect : fallback;
         }
 
-        /// <summary>Where the recording lies on a canvas of this size while nothing is zoomed.</summary>
+        /// <summary>Where the recording lies on a canvas of this size while nothing is zoomed and no camera beside it.</summary>
         public static Area ScreenArea(Project project, double width, double height)
         {
             double padding = Maths.Sane(project.Style.Padding, 0, 0.45, 0.08) * Math.Min(width, height);
@@ -206,32 +217,14 @@ namespace Kadraj.Rendering
             return new Area(left, top, left + w, top + h);
         }
 
-        static Area? CameraArea(Project project, double width, double height)
+        /// <summary>The same for a moment of the video (SOURCE seconds), whatever its layout. Nothing is zoomed.</summary>
+        public static Pose PoseAt(Project project, double width, double height, double time)
         {
-            CameraStyle c = project.CameraStyle;
-            if (!project.HasCameraVideo || !c.Visible) return null;
-            double shortSide = Math.Min(width, height);
-            double side = Math.Max(2, Maths.Round(Maths.Sane(c.Size, 0.05, 0.9, 0.24) * shortSide));
-            double margin = Maths.Round(Maths.Sane(c.Margin, 0, 0.3, 0.04) * shortSide);
-            bool right = c.Corner == ScreenCorner.TopRight || c.Corner == ScreenCorner.BottomRight;
-            bool bottom = c.Corner == ScreenCorner.BottomLeft || c.Corner == ScreenCorner.BottomRight;
-            double x = right ? width - margin - side : margin, y = bottom ? height - margin - side : margin;
-            return new Area(x, y, x + side, y + side);
-        }
-
-        public double CameraRadius
-        {
-            get
-            {
-                if (!Camera.HasValue) return 0;
-                double side = Camera.Value.Width;
-                switch (Project.CameraStyle.Shape)
-                {
-                    case CameraShape.Circle: return side / 2;
-                    case CameraShape.RoundedRect: return Maths.Sane(Project.CameraStyle.Roundness, 0, 0.5, 0.22) * side;
-                    default: return 0;
-                }
-            }
+            Arrangement before;
+            double progress;
+            ZoomState none = new ZoomState { Scale = 1 };
+            Pose pose = Pose.Of(new LayoutTimeline(project, width, height).At(time, out before, out progress), ZoomTransform.Identity, none);
+            return before == null ? pose : Pose.Between(Pose.Of(before, ZoomTransform.Identity, none), pose, progress);
         }
 
         // ------------------------------------------------------------------ From the whole recording to its shown part
@@ -272,10 +265,24 @@ namespace Kadraj.Rendering
             return list;
         }
 
-        // ------------------------------------------------------------------ Zoom
+        // ------------------------------------------------------------------ One moment
+
+        /// <summary>Where everything lies at a moment (SOURCE seconds).</summary>
+        public Pose PoseAt(double time)
+        {
+            Arrangement before;
+            double progress;
+            Pose pose = Still(Layouts.At(time, out before, out progress), time);
+            return before == null ? pose : Pose.Between(Still(before, time), pose, progress);
+        }
+
+        Pose Still(Arrangement a, double time)
+        {
+            return a.Kind == LayoutKind.Split ? Pose.Of(a, ZoomTransform.Identity, inside.StateAt(time)) : Pose.Of(a, TransformAt(time), new ZoomState());
+        }
 
         /// <summary>The part of the canvas around the focus fills the whole canvas, without leaving it.</summary>
-        public ZoomTransform TransformAt(double sourceTime)
+        ZoomTransform TransformAt(double sourceTime)
         {
             ZoomState state = Zoom.StateAt(sourceTime);
             double s = Maths.Clamp(state.Scale, 1, 20);

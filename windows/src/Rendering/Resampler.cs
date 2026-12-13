@@ -7,6 +7,8 @@ namespace Kadraj.Rendering
     struct Resampling
     {
         public Area Destination;
+        /// <summary>The part of it that can be seen.</summary>
+        public Area Frame;
         /// <summary>The whole canvas pixels that are needed of it.</summary>
         public Area Visible;
         /// <summary>source position = canvas position * Scale + Offset</summary>
@@ -19,9 +21,13 @@ namespace Kadraj.Rendering
         public int RowCount { get { return LastRow - FirstRow + 1; } }
 
         public Resampling(Area source, Area destination, bool mirrored, double canvasWidth, double canvasHeight)
+            : this(source, destination, mirrored, canvasWidth, canvasHeight, destination) { }
+
+        public Resampling(Area source, Area destination, bool mirrored, double canvasWidth, double canvasHeight, Area frame)
         {
             Destination = destination;
-            Visible = destination.Outward().Intersect(new Area(0, 0, canvasWidth, canvasHeight));
+            Frame = frame;
+            Visible = frame.Outward().Intersect(new Area(0, 0, canvasWidth, canvasHeight));
             if (source.IsEmpty || destination.IsEmpty || Visible.IsEmpty) Visible = new Area();
             ScaleX = source.Width / destination.Width * (mirrored ? -1 : 1);
             OffsetX = (mirrored ? source.Right : source.Left) - destination.Left * ScaleX;
@@ -149,13 +155,13 @@ namespace Kadraj.Rendering
         }
 
         /// <summary>The second pass: to the final height, onto the current target and inside a rounded rectangle.</summary>
-        public void Columns(ref Constants c, Resampling r, int slot, double radius)
+        public void Columns(ref Constants c, Resampling r, int slot, double radius, double opacity = 1)
         {
             c.Quad = r.Visible.ToFloat4();
             c.A = Resampling.Axis(r.ScaleY, r.OffsetY - r.FirstRow);
             c.B = new Float4(0, r.RowCount - 1, r.Visible.Left, 0);
-            c.C = r.Destination.ToFloat4();
-            c.D = new Float4(radius > 0.5 ? radius : 0, 1, 0, 0);
+            c.C = r.Frame.ToFloat4();
+            c.D = new Float4(radius > 0.5 ? radius : 0, opacity, 0, 0);
             gpu.Draw("Columns", ref c, true, slots[slot].View);
         }
 

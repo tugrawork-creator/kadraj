@@ -301,8 +301,8 @@ namespace Kadraj.Export
                     renderer = new FrameRenderer(Gpu);
                     Canvas = Gpu.CreateCanvas(width, height);
                     screen = Open(folder, project.Screen.File);
-                    if (project.HasCameraVideo && project.CameraStyle.Visible) camera = Open(folder, project.Camera.File);
                     scene = new Scene(project, events, width, height);
+                    if (scene.HasCamera) camera = Open(folder, project.Camera.File);
                     map = project.TimeMap;
                 }
                 catch
@@ -327,7 +327,7 @@ namespace Kadraj.Export
             public void Draw(double outputTime)
             {
                 double t = map.SourceTime(outputTime);
-                renderer.Draw(scene, screen.At(t), camera != null ? camera.At(t) : null, t, Canvas);
+                renderer.Draw(scene, screen.At(t), camera != null && scene.Layouts.ShowsCamera(t) ? camera.At(t) : null, t, Canvas);
                 if (Gpu.IsLost) throw new UserException(Text.Get("Ekran kartının sürücüsü yeniden başladı. Tekrar dene."));
             }
 

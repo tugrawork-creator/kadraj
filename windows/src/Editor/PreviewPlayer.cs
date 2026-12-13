@@ -343,7 +343,6 @@ namespace Kadraj.Editor
             IsSlow = gpu.IsSoftware;
             if (renderer == null) renderer = new FrameRenderer(gpu);
             if (screen == null) screen = Open(w.Project.Screen.File);
-            if (camera == null && w.Project.HasCameraVideo && w.Project.CameraStyle.Visible) camera = Open(w.Project.Camera.File);
             if (mix != null) mix.SetVolumes(w.Project.Audio);
 
             int width, height;
@@ -358,6 +357,7 @@ namespace Kadraj.Editor
             }
             if (scene == null || scene.Project != w.Project || scene.Width != width || scene.Height != height)
                 scene = new Scene(w.Project, events, width, height, scene);
+            if (camera == null && scene.HasCamera) camera = Open(w.Project.Camera.File);
         }
 
         VideoReader Open(string file)
@@ -379,7 +379,8 @@ namespace Kadraj.Editor
         {
             // At the end it is still the last picture, and not the first one behind the cut.
             double source = w.Project.TimeMap.SourceTime(Math.Min(at, Math.Max(0, w.Project.OutputDuration - 0.001)));
-            renderer.Draw(scene, screen.At(source), camera != null && scene.Camera.HasValue ? camera.At(source) : null, source, canvas);
+            // Shortly before it appears the camera's film is wound on, so that the picture does not stop for it.
+            renderer.Draw(scene, screen.At(source), camera != null && scene.Layouts.ShowsCamera(source, 1) ? camera.At(source) : null, source, canvas);
             int width = canvas.Width, height = canvas.Height, stride = width * 4;
             lock (gpu.Sync)
             {

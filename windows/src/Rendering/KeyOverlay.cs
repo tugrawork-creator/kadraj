@@ -8,7 +8,7 @@ using Kadraj.Models;
 
 namespace Kadraj.Rendering
 {
-    /// <summary>The pressed keyboard shortcut, as key caps at the bottom of the video.</summary>
+    /// <summary>The pressed keyboard shortcut, as key caps at the bottom of the video or of the screen beside a camera.</summary>
     sealed class KeyOverlay : IDisposable
     {
         /// <summary>Seconds a shortcut stays after it was pressed.</summary>
@@ -66,7 +66,12 @@ namespace Kadraj.Rendering
                 picture = Paint(press.Keys, height);
                 pictureKey = key;
             }
-            double left = Maths.Round((scene.Width - picture.Width) / 2.0), top = Maths.Round(scene.Height - 60 * scene.Unit - picture.Height);
+            // The place is that of the layout in which it was pressed: it does not jump.
+            Arrangement a = scene.Layouts.At(press.T);
+            Area room = a.Kind == LayoutKind.Split ? a.Screen.Value : new Area(0, 0, scene.Width, scene.Height);
+            double left = Maths.Round(room.CenterX - picture.Width / 2.0), top = Maths.Round(room.Bottom - 60 * scene.Unit - picture.Height);
+            // Not over a face: then it is at the top.
+            if (a.Kind == LayoutKind.Bubble && !new Area(left, top, left + picture.Width, top + picture.Height).Intersect(a.Camera.Value).IsEmpty) top = Maths.Round(60 * scene.Unit);
             Constants c = new Constants();
             c.SetCanvas(scene.Width, scene.Height);
             c.Quad = new Float4(left, top, left + picture.Width, top + picture.Height);

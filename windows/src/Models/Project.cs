@@ -140,13 +140,46 @@ namespace Kadraj.Models
 
     enum ScreenCorner { TopLeft, TopRight, BottomLeft, BottomRight }
 
-    sealed class CameraStyle : Model
+    /// <summary>
+    /// How screen and camera share the picture. Bubble: the camera lies over the screen. Split: side by side, or one above
+    /// the other. Camera and Screen: only one of them.
+    /// </summary>
+    enum LayoutKind { Bubble, Split, Camera, Screen }
+
+    /// <summary>Where the camera is when it lies beside the screen.</summary>
+    enum CameraSide { Left, Right, Top, Bottom }
+
+    /// <summary>
+    /// A place for the bubble that is none of the corners, in the room that the margin leaves: 0 = left or top, 1 = right
+    /// or bottom.
+    /// </summary>
+    sealed class BubblePlace : Model
     {
+        public double X = 0.5, Y = 0.5;
+    }
+
+    /// <summary>What the look of the camera and a part of the video with a layout of its own have in common.</summary>
+    interface IPlacement
+    {
+        LayoutKind Kind { get; set; }
+        CameraSide Side { get; set; }
+        double Share { get; set; }
+        double Size { get; set; }
+        ScreenCorner Corner { get; set; }
+        BubblePlace Place { get; set; }
+    }
+
+    sealed class CameraStyle : Model, IPlacement
+    {
+        /// <summary>False: only the screen.</summary>
         public bool Visible = true;
+        public LayoutKind Layout = LayoutKind.Bubble;
         public CameraShape Shape = CameraShape.Circle;
         /// <summary>Size of the (square) bubble, fraction of the canvas short side (0.1 ... 0.6).</summary>
         public double Size = 0.24;
         public ScreenCorner Corner = ScreenCorner.BottomRight;
+        /// <summary>Null: in the corner. Otherwise Corner is the nearest one, for versions that know nothing else.</summary>
+        public BubblePlace Place;
         /// <summary>Distance from the canvas edges, fraction of the canvas short side (0 ... 0.15).</summary>
         public double Margin = 0.04;
         public bool Mirror = true;
@@ -156,6 +189,50 @@ namespace Kadraj.Models
         public bool Shadow = true;
         /// <summary>For RoundedRect: corner radius as a fraction of the size (0 ... 0.5).</summary>
         public double Roundness = 0.22;
+        public CameraSide Side = CameraSide.Right;
+        /// <summary>Beside the screen: the camera's part of the width or height (0.2 ... 0.6).</summary>
+        public double Share = 0.3;
+        /// <summary>How long one layout takes to become the next, seconds (0 ... 2).</summary>
+        public double Transition = 0.6;
+
+        LayoutKind IPlacement.Kind
+        {
+            get { return Visible ? Layout : LayoutKind.Screen; }
+            set
+            {
+                Visible = value != LayoutKind.Screen;
+                if (Visible) Layout = value;
+            }
+        }
+
+        CameraSide IPlacement.Side { get { return Side; } set { Side = value; } }
+        double IPlacement.Share { get { return Share; } set { Share = value; } }
+        double IPlacement.Size { get { return Size; } set { Size = value; } }
+        ScreenCorner IPlacement.Corner { get { return Corner; } set { Corner = value; } }
+        BubblePlace IPlacement.Place { get { return Place; } set { Place = value; } }
+    }
+
+    /// <summary>
+    /// A part of the video in which screen and camera are laid out differently. Times are SOURCE seconds. Shape, border
+    /// and so on are those of the camera's style.
+    /// </summary>
+    sealed class LayoutPart : Model, IPlacement
+    {
+        public Guid Id = Guid.NewGuid();
+        [Required] public double Start, End;
+        public LayoutKind Layout = LayoutKind.Bubble;
+        public CameraSide Side = CameraSide.Right;
+        public double Share = 0.3;
+        public double Size = 0.24;
+        public ScreenCorner Corner = ScreenCorner.BottomRight;
+        public BubblePlace Place;
+
+        LayoutKind IPlacement.Kind { get { return Layout; } set { Layout = value; } }
+        CameraSide IPlacement.Side { get { return Side; } set { Side = value; } }
+        double IPlacement.Share { get { return Share; } set { Share = value; } }
+        double IPlacement.Size { get { return Size; } set { Size = value; } }
+        ScreenCorner IPlacement.Corner { get { return Corner; } set { Corner = value; } }
+        BubblePlace IPlacement.Place { get { return Place; } set { Place = value; } }
     }
 
     sealed class CursorStyle : Model
@@ -267,6 +344,8 @@ namespace Kadraj.Models
         public List<Clip> Clips = new List<Clip>();
         public List<Zoom> Zooms = new List<Zoom>();
         public List<Mask> Masks = new List<Mask>();
+        /// <summary>Everywhere else the layout is that of CameraStyle.</summary>
+        public List<LayoutPart> Layouts = new List<LayoutPart>();
         /// <summary>Null: everything is shown.</summary>
         public Crop Crop;
         public StyleSettings Style = new StyleSettings();

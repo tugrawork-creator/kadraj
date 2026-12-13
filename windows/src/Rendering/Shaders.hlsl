@@ -231,6 +231,7 @@ float4 Shadow(float4 position : SV_Position) : SV_Target
 }
 
 /// Click ripple: a ring over a disc.  A: centre, radius, ring width  B: opacity of the disc and the ring  C: colour
+/// E: the rounded rectangle that it does not leave  F: its radius
 float4 Ripple(float4 position : SV_Position) : SV_Target
 {
     const float Edge = 1.2;
@@ -238,7 +239,7 @@ float4 Ripple(float4 position : SV_Position) : SV_Target
     float disc = 1 - saturate((d - max(0, A.z - Edge)) / Edge);
     float hole = 1 - saturate((d - max(0, inner - Edge)) / max(inner - max(0, inner - Edge), 0.01));
     float ring = disc * B.y * (1 - hole);
-    float alpha = ring + disc * B.x * (1 - ring);
+    float alpha = (ring + disc * B.x * (1 - ring)) * Coverage(RoundedDistance(At(position), E, F.x));
     return float4(C.rgb * alpha, alpha);
 }
 
@@ -265,6 +266,7 @@ float ArrowDistance(float2 p)
 }
 
 /// The cursor: white with a dark outline and a soft shadow.  A: tip, height, opacity
+/// E: the rounded rectangle that it does not leave  F: its radius
 float4 Cursor(float4 position : SV_Position) : SV_Target
 {
     float height = A.z;
@@ -277,7 +279,7 @@ float4 Cursor(float4 position : SV_Position) : SV_Target
     float4 c = float4(0, 0, 0, shadow);
     c = float4(1, 1, 1, 1) * fill + c * (1 - fill);
     c = float4(ToLinear(float3(0.07, 0.07, 0.09)), 1) * stroke + c * (1 - stroke);
-    return c * A.w;
+    return c * A.w * Coverage(RoundedDistance(At(position), E, F.x));
 }
 
 // ---------------------------------------------------------------------------------------------- Backgrounds
