@@ -340,10 +340,10 @@ namespace Kadraj.Editor
             if (held != null)
             {
                 grab = Grab.Bar;
-                playhead = model.Time;
                 // An edge may be meant to go to the playhead: that stays where it is.
                 if (heldEdge == Edge.None) Select(held);
                 else model.Selection = held.Part;
+                playhead = model.Time;
                 if (held.Clip != null) return;
                 heldStart = heldMap.NearestOutputTime(held.Start);
                 heldEnd = heldMap.NearestOutputTime(held.End);
@@ -396,7 +396,8 @@ namespace Kadraj.Editor
             if (heldEdge == Edge.None)
             {
                 start += delta;
-                double atStart = Snap(start) - start, atEnd = Snap(end + delta) - end - delta;
+                end += delta;
+                double atStart = Snap(start) - start, atEnd = Snap(end) - end;
                 start += atStart != 0 && (atEnd == 0 || Math.Abs(atStart) <= Math.Abs(atEnd)) ? atStart : atEnd;
                 start = Maths.Clamp(start, 0, Math.Max(0, total - length));
                 end = start + length;

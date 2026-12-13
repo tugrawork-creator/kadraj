@@ -102,9 +102,11 @@ Layouts (`Rendering/Layout.swift`, the only place that knows where things are; t
 - `Arrangement`: where screen and camera lie on a canvas for one layout (`bubble`, `split` = beside each other, `camera`,
   `screen`). Beside the camera the screen keeps its shape; what it has no use for goes to the camera, which fills its
   frame.
-- `LayoutTimeline`: which arrangement there is at each moment. Where parts overlap, the one that began last is seen. A
-  change takes `cameraStyle.transition` seconds of the video, begins at the edge of the part and is complete before the
-  next one begins. At a cut and at the beginning of the video there is none.
+- `LayoutTimeline`: which arrangement there is at each moment. Where parts overlap, the one that began last is seen, and of
+  those that begin together the one that ends first. An edge less than a picture away from a cut counts as the cut itself,
+  and what would be seen for less than a picture is left out: a gap between two parts that were to follow each other must
+  not flash. A change takes `cameraStyle.transition` seconds of the video, begins at the edge of the part and is complete
+  before the next one begins. At a cut and at the beginning of the video there is none.
 - `Pose`: what is drawn, also halfway between two arrangements: frames, corners, shadows and the zoom are mixed. Beside a
   camera the zoom stays inside of the screen's frame, otherwise it takes the whole scene.
 
@@ -114,7 +116,7 @@ plain average of its pixels in linear light. *Pixelate* shows the cells, *blur* 
 a real pixel buffer: chained Core Image transforms would be merged and read the original pixels again.
 
 Shortcuts (`Rendering/KeyOverlay.swift`): shown for 1.4 s, faded in and out; one that follows directly takes the place of
-the one before without fading.
+the one before without fading. They are at the bottom, or at the top where somebody has put the bubble in their place.
 
 ## Recording flow
 RecorderView (options) -> hides Kadraj's normal windows -> `RecordingCoordinator.start(options)`:
@@ -151,15 +153,19 @@ downloaded. A newer version shows up in the menu bar menu, which opens https://k
   quiet tenth + 12 dB). Pictures are compared every 0.5 s, small ones; a blinking caret does not count. The
   search runs when the user opens the tab; the result can be sped up or cut in one undo step.
 - **Crop** (`cropFrame`, `applyCrop()` in `EditorViewModel`): a mode of the preview, in which the uncropped recording is
-  shown.
+  shown. With the aspect ratio "Auto" it makes the shape of the picture.
 - **Zooms** that were made automatically become manual ones as soon as they are changed, and survive "regenerate".
 - **Layouts**: the camera page (`Editor/InspectorCamera.swift`) and dragging the bubble in the preview change the selected
   part of the video, or without one the look of all the rest (`editedLayout`, `changeLayout`). If the picture gets
-  another shape, cameras at the side go above or below the screen and back (`Arrangement.follow`).
+  another shape, cameras at the side go above or below the screen and back (`Arrangement.follow`), whatever it was that
+  changed it: aspect ratio, crop or style. A place of the bubble that does not belong to its corner is dropped: Kadraj
+  2.0 for Windows knows only corners and leaves the place as it was.
 - **Timeline**: the edges of zooms, layouts and masks stick to the playhead and to cuts, those of layouts to each other,
-  unless ⌥ is held. Taking hold of an edge leaves the playhead where it is.
+  unless ⌥ is held. Taking hold of an edge leaves the playhead where it is. While the mouse holds something, keys do
+  nothing.
 - **Styles**: eight are built in, the user's own are in `~/Library/Application Support/Kadraj/styles.json`. One of them can
-  be the look of new recordings.
+  be the look of new recordings. They note whether their picture was wide (`isWide`), because with the aspect ratio
+  "Auto" the next one may be tall.
 
 ## Design system (App/LiquidGlass.swift)
 - One rule for every window: *content* (video canvas, thumbnails) sits on a dark `AmbientBackdrop`
@@ -180,7 +186,8 @@ adds static film grain. Inspector swatches are drawn by the same renderer (`Back
 
 ## Undo
 Every project change goes through `EditorViewModel.update(_:coalesce:_:)`. Slider / drag edits coalesce into
-one undo step; one-shot actions (split, delete, add zoom, rename) pass `coalesce: false`. Edit ▸ Geri Al / Yinele
+one undo step, also if the mouse rests in between (`beginDrag`, `endDrag`); one-shot actions (split, delete, add zoom,
+rename) pass `coalesce: false`. Edit ▸ Geri Al / Yinele
 (`App/EditorCommands.swift`) drives the focused editor, and falls back to the text field's own undo while typing
 or while a sheet is open.
 

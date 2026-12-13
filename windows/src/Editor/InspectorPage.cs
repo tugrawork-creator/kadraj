@@ -183,7 +183,12 @@ namespace Kadraj.Editor
             AutomationProperties.SetName(slider, title);
             slider.DragBegan += Model.BeginDrag;
             slider.DragEnded += Model.EndDrag;
-            slider.Changed += set;
+            slider.Changed += delegate(double v)
+            {
+                set(v);
+                // What was asked for is not always what there is, and the project may be the same as before.
+                slider.Value = get();
+            };
             slider.Moved += delegate { value.Text = format(slider.Value); };
             OnUpdate(delegate
             {

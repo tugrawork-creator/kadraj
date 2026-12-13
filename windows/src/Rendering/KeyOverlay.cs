@@ -70,8 +70,8 @@ namespace Kadraj.Rendering
             Arrangement a = scene.Layouts.At(press.T);
             Area room = a.Kind == LayoutKind.Split ? a.Screen.Value : new Area(0, 0, scene.Width, scene.Height);
             double left = Maths.Round(room.CenterX - picture.Width / 2.0), top = Maths.Round(room.Bottom - 60 * scene.Unit - picture.Height);
-            // Not over a face: then it is at the top.
-            if (a.Kind == LayoutKind.Bubble && !new Area(left, top, left + picture.Width, top + picture.Height).Intersect(a.Camera.Value).IsEmpty) top = Maths.Round(60 * scene.Unit);
+            // Where somebody has put the camera there, it is at the top. A camera in a corner changes nothing, however large.
+            if (a.IsFree && !new Area(left, top, left + picture.Width, top + picture.Height).Intersect(a.Camera.Value).IsEmpty) top = Maths.Round(60 * scene.Unit);
             Constants c = new Constants();
             c.SetCanvas(scene.Width, scene.Height);
             c.Quad = new Float4(left, top, left + picture.Width, top + picture.Height);

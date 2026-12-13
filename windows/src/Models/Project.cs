@@ -156,6 +156,21 @@ namespace Kadraj.Models
     sealed class BubblePlace : Model
     {
         public double X = 0.5, Y = 0.5;
+
+        /// <summary>For versions that know nothing else.</summary>
+        public ScreenCorner NearestCorner
+        {
+            get { return Y < 0.5 ? (X < 0.5 ? ScreenCorner.TopLeft : ScreenCorner.TopRight) : (X < 0.5 ? ScreenCorner.BottomLeft : ScreenCorner.BottomRight); }
+        }
+
+        /// <summary>
+        /// Kadraj 2.0 changes the corner and leaves the place alone, which it does not know. Then the corner is what was
+        /// chosen last.
+        /// </summary>
+        public static BubblePlace With(ScreenCorner corner, BubblePlace place)
+        {
+            return place != null && place.NearestCorner == corner ? place : null;
+        }
     }
 
     /// <summary>What the look of the camera and a part of the video with a layout of its own have in common.</summary>
@@ -195,6 +210,11 @@ namespace Kadraj.Models
         /// <summary>How long one layout takes to become the next, seconds (0 ... 2).</summary>
         public double Transition = 0.6;
 
+        public override void WasRead()
+        {
+            Place = BubblePlace.With(Corner, Place);
+        }
+
         LayoutKind IPlacement.Kind
         {
             get { return Visible ? Layout : LayoutKind.Screen; }
@@ -226,6 +246,11 @@ namespace Kadraj.Models
         public double Size = 0.24;
         public ScreenCorner Corner = ScreenCorner.BottomRight;
         public BubblePlace Place;
+
+        public override void WasRead()
+        {
+            Place = BubblePlace.With(Corner, Place);
+        }
 
         LayoutKind IPlacement.Kind { get { return Layout; } set { Layout = value; } }
         CameraSide IPlacement.Side { get { return Side; } set { Side = value; } }

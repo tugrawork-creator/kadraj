@@ -81,7 +81,7 @@ namespace Kadraj.Editor
             ClipToBounds = true;
         }
 
-        protected CanvasMap Map { get { return new CanvasMap(Model.Shown, RenderSize, Model.Map.SourceTime(Model.Time)); } }
+        protected CanvasMap Map { get { return new CanvasMap(Model.Shown, RenderSize, Model.ShownSource); } }
 
         protected static Pen MakePen(uint color, double width, double dash = 0)
         {
@@ -283,7 +283,7 @@ namespace Kadraj.Editor
             CanvasMap map = Map;
             if (m == null || ActualWidth < 2 || !map.HasScreen) return;
             Rect r = map.ToView(Of(m));
-            double source = Model.Map.SourceTime(Model.Time);
+            double source = Model.ShownSource;
             bool isThere = source >= m.Start && source < m.End;
             d.DrawRectangle(null, ShadeLine, r);
             d.DrawRectangle(null, isThere ? Frame : Absent, r);

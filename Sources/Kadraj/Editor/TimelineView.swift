@@ -764,7 +764,10 @@ private struct TimelineClipBlock: View {
                     if viewModel.isPlaying { viewModel.pause() }
                 }
                 guard didTrim || abs(value.translation.width) >= TL.dragThreshold else { return }
-                didTrim = true
+                if !didTrim {
+                    didTrim = true
+                    viewModel.beginDrag()
+                }
                 guard let origin = trimOrigin, pps > 0 else { return }
                 // Pixels -> output seconds -> source seconds of this clip.
                 let delta = Double(value.translation.width) / pps * origin.speed
@@ -776,6 +779,7 @@ private struct TimelineClipBlock: View {
                 }
             }
             .onEnded { _ in
+                if didTrim { viewModel.endDrag() }
                 trimOrigin = nil
                 didTrim = false
             }
@@ -1076,11 +1080,11 @@ private struct TimelineBlock<Caption: View>: View {
     private func beginDragIfNeeded(isEdge: Bool) {
         guard origin == nil else { return }
         let map = viewModel.timeMap
+        viewModel.select(item, showing: !isEdge)
         var places = [viewModel.currentTime]
         places += map.entries.map(\.outputEnd)
         places += stops().map { map.nearestOutputTime(atSource: $0) }
         origin = Origin(start: start, end: end, sourceStart: sourceStart, sourceEnd: sourceEnd, map: map, stops: places)
-        viewModel.select(item, showing: !isEdge)
     }
 
     /// True once the mouse has moved far enough to mean it.
@@ -1090,11 +1094,12 @@ private struct TimelineBlock<Caption: View>: View {
         guard abs(value.translation.width) >= TL.dragThreshold else { return false }
         didMove = true
         if viewModel.isPlaying { viewModel.pause() }
+        viewModel.beginDrag()
         return true
     }
 
     private func dragEnded() {
-        if !didMove { viewModel.select(item, showing: true) }
+        if didMove { viewModel.endDrag() } else { viewModel.select(item, showing: true) }
         origin = nil
         didMove = false
     }

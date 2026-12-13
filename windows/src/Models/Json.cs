@@ -27,6 +27,9 @@ namespace Kadraj.Models
     abstract class Model
     {
         [Transient] public Dictionary<string, object> Extra;
+
+        /// <summary>It was just read from a file: the last chance to put right what does not fit together.</summary>
+        public virtual void WasRead() { }
     }
 
     /// <summary>
@@ -399,6 +402,7 @@ namespace Kadraj.Models
                 if (model.Extra == null) model.Extra = new Dictionary<string, object>();
                 model.Extra[p.Key] = p.Value;
             }
+            model.WasRead();
             return true;
         }
 

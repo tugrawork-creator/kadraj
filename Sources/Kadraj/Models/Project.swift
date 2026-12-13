@@ -197,7 +197,7 @@ extension LayoutSegment {
         share = c.value(.share, or: share)
         size = c.value(.size, or: size)
         corner = c.value(.corner, or: corner)
-        place = try? c.decodeIfPresent(BubblePlace.self, forKey: .place)
+        place = (try? c.decodeIfPresent(BubblePlace.self, forKey: .place))?.near(corner)
     }
 }
 
@@ -364,6 +364,15 @@ extension BubblePlace {
         x = c.value(.x, or: x)
         y = c.value(.y, or: y)
     }
+
+    /// For versions that know nothing else.
+    var nearestCorner: ScreenCorner {
+        y < 0.5 ? (x < 0.5 ? .topLeft : .topRight) : (x < 0.5 ? .bottomLeft : .bottomRight)
+    }
+
+    /// Kadraj 2.0 for Windows changes the corner and leaves the place alone, which it does not know. Then the corner is
+    /// what was chosen last.
+    func near(_ corner: ScreenCorner) -> BubblePlace? { nearestCorner == corner ? self : nil }
 }
 
 /// What the look of the camera and a part of the video with a layout of its own have in common.
@@ -420,7 +429,7 @@ extension CameraStyle {
         shape = c.value(.shape, or: shape)
         size = c.value(.size, or: size)
         corner = c.value(.corner, or: corner)
-        place = try? c.decodeIfPresent(BubblePlace.self, forKey: .place)
+        place = (try? c.decodeIfPresent(BubblePlace.self, forKey: .place))?.near(corner)
         margin = c.value(.margin, or: margin)
         mirror = c.value(.mirror, or: mirror)
         borderWidth = c.value(.borderWidth, or: borderWidth)

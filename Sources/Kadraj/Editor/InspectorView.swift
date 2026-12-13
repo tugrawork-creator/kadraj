@@ -35,6 +35,7 @@ struct InspectorView: View {
             }
             .scrollIndicators(.automatic)
             .id(viewModel.inspectorTab)
+            .environment(viewModel)
         }
         .frame(minWidth: 260, idealWidth: 320, maxWidth: 340, maxHeight: .infinity)
         .onChange(of: viewModel.selection) { _, newSelection in
@@ -1357,6 +1358,7 @@ struct InsSliderRow: View {
     @State private var draft: Double?
     @State private var isEditing = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(EditorViewModel.self) private var editor: EditorViewModel?
 
     init(_ title: LocalizedStringResource, value: Binding<Double>, range: ClosedRange<Double>, step: Double = 0,
          commitOnRelease: Bool = false, minLabel: String? = nil, maxLabel: String? = nil,
@@ -1384,10 +1386,15 @@ struct InsSliderRow: View {
 
             Slider(value: sliderBinding, in: range, onEditingChanged: { editing in
                 isEditing = editing
-                if !editing, let pending = draft {
+                if editing {
+                    editor?.beginDrag()
+                    return
+                }
+                if let pending = draft {
                     draft = nil
                     if abs(pending - value) > 1e-9 { value = pending }
                 }
+                editor?.endDrag()
             })
             .controlSize(.small)
             .accessibilityLabel(Text(title))

@@ -63,7 +63,7 @@ private struct InsArrangementSection: View {
             if let part = viewModel.selectedLayout {
                 Divider()
                 times(of: part)
-                InsFootnote("Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için zaman çizelgesinde boş bir yere tıkla.")
+                InsFootnote("Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için Esc tuşuna bas.")
                 Button(role: .destructive) { viewModel.deleteLayout(id: part.id) } label: {
                     Label("Görünümü Sil", systemImage: "trash")
                 }
@@ -81,7 +81,7 @@ private struct InsArrangementSection: View {
         if least < shares.upperBound - 0.01 {
             InsSliderRow("Kameranın payı",
                          value: binding("Kameranın payı", get: { max($0.share, least) }, set: { $0.share = $1 }),
-                         range: shares, step: 0.01, format: InsFormat.percent)
+                         range: max(shares.lowerBound, least)...shares.upperBound, step: 0.01, format: InsFormat.percent)
         }
     }
 

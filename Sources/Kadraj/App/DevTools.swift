@@ -457,6 +457,30 @@ enum DevTools {
                     let place = vm.selectedLayout?.bubblePlace ?? .zero
                     check(place.x == 0.5 && place.y > 0.2 && place.y < 0.5 && vm.project.cameraStyle == everywhere,
                           "sürüklenen balon ortaya yapıştı: \(String(format: "%.2f %.2f", place.x, place.y))")
+
+                    // However long the mouse rests in between: what is moved in one go is one step.
+                    await pause(0.7)
+                    vm.isMouseDown = { true }
+                    step {
+                        vm.beginDrag()
+                        vm.moveBubble(to: CGPoint(x: canvas.width * 0.3, y: canvas.height * 0.3), reach: 10)
+                    }
+                    await pause(0.8)
+                    vm.moveBubble(to: CGPoint(x: canvas.width * 0.7, y: canvas.height * 0.6), reach: 10)
+                    let wasHeld = vm.isHeld
+                    vm.endDrag()
+                    let moved = vm.selectedLayout?.bubblePlace ?? .zero
+                    vm.undo()
+                    check(wasHeld && !vm.isHeld && moved.x > 0.5 && vm.selectedLayout?.bubblePlace == place,
+                          "beklenerek yapılan sürükleme tek adımda geri alınır")
+                    vm.redo()
+                    vm.isMouseDown = { false }
+
+                    step { vm.updateLayout(id: part.id, coalesce: false) { $0.end = original.duration } }
+                    vm.selection = nil
+                    vm.seek(toOutput: vm.outputDuration)
+                    vm.selectLayoutHere()
+                    check(vm.selectedLayout?.id == part.id, "videonun sonunda son karede görünen bölüm seçiliyor")
                     step { vm.deleteSelection() }
                     check(vm.project.layouts.isEmpty, "seçili görünümü sil")
                     step { vm.addLayout(atOutput: 1) }
@@ -538,6 +562,7 @@ enum DevTools {
 
             let scratch = folder.deletingLastPathComponent()
             testCuts(check)
+            try testLayouts(check)
             try testStyles(in: scratch, check)
             try await testIdleParts(in: scratch, check)
             log(failures == 0 ? "Düzenleyici sınaması: TÜMÜ GEÇTİ (çıktı süresi \(String(format: "%.3f", vm.outputDuration)) sn)"

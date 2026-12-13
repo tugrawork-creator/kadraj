@@ -38,7 +38,7 @@ namespace Kadraj.Editor
                             Info(Text.Get("Başlangıç"), () => TwoDigits(OfPart(l => model.Map.NearestOutputTime(l.Start)))),
                             Info(Text.Get("Bitiş"), () => TwoDigits(OfPart(l => model.Map.NearestOutputTime(l.End)))),
                             Info(Text.Get("Süre"), () => TwoDigits(OfPart(l => model.Map.NearestOutputTime(l.End) - model.Map.NearestOutputTime(l.Start))))),
-                        Small(Text.Get("Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için zaman çizelgesinde boş bir yere tıkla.")),
+                        Small(Text.Get("Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için Esc tuşuna bas.")),
                         Wide(Text.Get("Görünümü Sil"), Glyph.Delete, delegate { if (isPart()) model.DeleteLayout(model.SelectedLayout.Id); }, true))))),
                 ShownWhile(has, Card(Text.Get("Görünümler"), Glyph.Film,
                     ShownWhile(() => Project.Layouts.Count > 0, Info(Text.Get("Toplam"), () => Text.Format("%lld görünüm", Project.Layouts.Count))),

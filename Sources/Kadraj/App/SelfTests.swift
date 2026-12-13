@@ -349,6 +349,67 @@ extension DevTools {
         check(isRight, "kesimdeki kare sonraki klibin ilk karesi")
     }
 
+    // MARK: - Layouts
+
+    /// Which layout is seen where parts of the video meet, lie above each other or beside a cut. The same on Windows.
+    @MainActor
+    static func testLayouts(_ check: Check) throws {
+        var project = Project(name: "Görünüm", duration: 12,
+                              screen: ScreenSource(pixelWidth: 1920, pixelHeight: 1080, scale: 1, kind: "display",
+                                                   title: "Görünüm", hasSystemAudio: false),
+                              camera: CameraSource(hasVideo: true, hasAudio: false, pixelWidth: 640, pixelHeight: 480))
+        func part(_ start: Double, _ end: Double, _ layout: LayoutKind) -> LayoutSegment {
+            LayoutSegment(start: start, end: end, layout: layout)
+        }
+        /// Also what it was before, while that is still changing.
+        func seen(_ time: Double) -> String {
+            let state = LayoutTimeline(project: project, canvas: CGSize(width: 1920, height: 1080)).state(at: time)
+            let now = state.arrangement.kind.rawValue
+            guard let before = state.before else { return now }
+            return before.kind.rawValue + ">" + now
+        }
+
+        // What snapping makes of numbers: the first one ends a hair before the second one begins.
+        let hair = 5.0.nextDown
+        project.layouts = [part(2, hair, .split), part(5, 8, .camera)]
+        check(seen(hair) == "split" && seen(5.1) == "split>camera", "bitişik bölümlerde doğrudan ötekine geçiliyor")
+        project.layouts = [part(2, 5, .split), part(5.2, 8, .camera)]
+        check(seen(5.1) == "split>bubble" && LayoutTimeline.part(in: project, at: 5.1) == nil,
+              "gerçek boşlukta videonun kendi görünümü")
+
+        let longer = part(1, 9, .split), shorter = part(1.0.nextUp, 4, .camera)
+        for parts in [[longer, shorter], [shorter, longer]] {
+            project.layouts = parts
+            check(LayoutTimeline.inOrder(parts) == [longer, shorter] && seen(3) == "camera" && seen(5) == "split",
+                  "birlikte başlayanlardan kısa olan üstte")
+        }
+        project.layouts = [part(1, 9, .split), part(3, 5, .camera)]
+        check(seen(2) == "split" && seen(4) == "camera" && seen(6) == "split", "sonra başlayan üstte")
+
+        project.clips = [ClipSegment(sourceStart: 0, sourceEnd: 4), ClipSegment(sourceStart: 6, sourceEnd: 12, speed: 2)]
+        project.layouts = [part(6.03, 9, .split)]
+        check(seen(6) == "split" && LayoutTimeline.part(in: project, at: 6) != nil,
+              "kesimin hemen arkasındaki görünüm kesimle başlıyor")
+        project.clips = [ClipSegment(sourceStart: 0, sourceEnd: 12)]
+
+        // With the aspect ratio "Auto" the crop makes the shape of the picture.
+        project.cameraStyle.side = .left
+        Arrangement.setCrop(&project, CropArea(x: 0.3, y: 0, width: 0.3, height: 1))
+        check(project.cameraStyle.side == .top && project.layouts[0].side == .bottom, "dar kırpınca kamera üste ya da alta geçiyor")
+        Arrangement.setCrop(&project, nil)
+        check(project.cameraStyle.side == .left && project.layouts[0].side == .right, "kırpma kalkınca yeniden yana")
+
+        // Kadraj 2.0 for Windows changes the corner and keeps a place that it does not know.
+        func read<Value: Decodable>(_ type: Value.Type, corner: String) throws -> Value {
+            let text = "{\"start\": 1, \"end\": 2, \"corner\": \"" + corner + "\", \"place\": {\"x\": 0.8, \"y\": 0.3}}"
+            return try JSONDecoder().decode(type, from: Data(text.utf8))
+        }
+        let style = try read(CameraStyle.self, corner: "topLeft")
+        let other = try read(LayoutSegment.self, corner: "bottomRight"), same = try read(LayoutSegment.self, corner: "topRight")
+        check(style.corner == .topLeft && style.place == nil && other.place == nil && same.place == BubblePlace(x: 0.8, y: 0.3),
+              "eski sürümde seçilen köşe geçerli")
+    }
+
     // MARK: - Saved styles
 
     @MainActor
@@ -411,6 +472,17 @@ extension DevTools {
         looks[6].apply(to: &project)
         check(looks[6].matches(project) && project.cameraStyle.kind == .split && project.layouts[0].side == .left,
               "yatay stilde yeniden sola")
+
+        // With the aspect ratio "Auto" a style meets pictures of another shape.
+        project.style.aspect = .auto
+        let beside = SavedStyle(of: project, name: "Yanda")
+        var tall = Project(name: "Dik", duration: 9,
+                           screen: ScreenSource(pixelWidth: 1080, pixelHeight: 1920, scale: 2, kind: "window", title: "Dik",
+                                                hasSystemAudio: false),
+                           camera: project.camera)
+        beside.apply(to: &tall)
+        check(project.cameraStyle.side == .right && tall.cameraStyle.side == .bottom && beside.matches(project)
+              && beside.matches(tall), "dik kayıtta yandaki kamera alta geçti")
         try? FileManager.default.removeItem(at: place)
     }
 }

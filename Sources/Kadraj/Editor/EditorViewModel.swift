@@ -66,7 +66,7 @@ final class EditorViewModel {
     nonisolated static let previewFPS = 30
     /// How long the preview shows a picture.
     nonisolated static let previewFrame = 1 / Double(previewFPS)
-    /// Edits with the same action name closer together than this collapse into one undo step (slider drags).
+    /// Edits with the same action name closer together than this collapse into one undo step, like all those of a drag.
     nonisolated static let undoCoalescingInterval: TimeInterval = 0.6
     nonisolated static let minimumZoomLength = 0.3
     nonisolated static let newZoomLength = 2.0
@@ -90,6 +90,9 @@ final class EditorViewModel {
     @ObservationIgnored private let undoManager = UndoManager()
     @ObservationIgnored private var lastUndoActionName: String?
     @ObservationIgnored private var lastUndoTimestamp: TimeInterval = 0
+    @ObservationIgnored private var isDragging = false
+    /// The self-test has no mouse.
+    @ObservationIgnored var isMouseDown: @MainActor () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
 
     @ObservationIgnored private var built: BuiltComposition?
     /// The project state the player item currently reflects (composition + video composition + audio mix).
@@ -203,11 +206,12 @@ final class EditorViewModel {
     /// The camera's bubble can be moved in the preview, unless something else there takes the mouse.
     var canMoveBubble: Bool { !isPlaying && !isCropping && !isLoading && project.hasCameraVideo && focusEditingZoom == nil }
 
-    /// SOURCE time of the picture that a paused player shows: the last one before the playhead.
+    /// SOURCE time of the picture that a paused player shows: the last one before the playhead, also at the very end.
     var shownSource: Double {
         let fps = Double(Self.previewFPS)
         // Seeking rounds to 1/6000 s.
-        return timeMap.sourceTime(atOutput: (currentTime * fps + fps / 12_000).rounded(.down) / fps)
+        let picture = (currentTime * fps + fps / 12_000).rounded(.down) / fps
+        return timeMap.sourceTime(atOutput: min(picture, max(0, outputDuration - 0.001)))
     }
 
     /// True when the clip under the playhead can be split there (not within 0.1 s of its edges).
@@ -307,6 +311,20 @@ final class EditorViewModel {
         undoManager.redo()
         undoRevision &+= 1
     }
+
+    /// The mouse begins to change something. Until `endDrag()` all of it is one undo step, however long the mouse rests.
+    func beginDrag() {
+        guard isMouseDown() else { return }
+        isDragging = true
+        // A slider may have sent its first change already.
+        if ProcessInfo.processInfo.systemUptime - lastUndoTimestamp >= Self.undoCoalescingInterval { lastUndoActionName = nil }
+    }
+
+    func endDrag() { isDragging = false }
+
+    /// Something is being changed with the mouse right now. SwiftUI does not tell when it gives up a gesture, but then
+    /// the button is not pressed any more.
+    var isHeld: Bool { isDragging && isMouseDown() }
 
     func rename(_ name: String) {
         let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
@@ -597,7 +615,7 @@ final class EditorViewModel {
         let range = newLayoutRange(atOutput: t), map = timeMap
         let start = map.sourceTime(atOutput: range.lowerBound)
         var now: any CameraPlacement = project.cameraStyle
-        if let there = LayoutTimeline.part(of: project.layouts, at: start) { now = there }
+        if let there = LayoutTimeline.part(in: project, at: start) { now = there }
         var part = now.like(now.kind == .split ? .camera : .split, isWide: Arrangement.isWide(project))
         part.start = start
         part.end = max(map.sourceEndTime(atOutput: range.upperBound), start + Self.minimumLayoutLength)
@@ -620,7 +638,7 @@ final class EditorViewModel {
 
     /// What is changed from now on is the layout that can be seen.
     func selectLayoutHere() {
-        if let part = LayoutTimeline.part(of: project.layouts, at: shownSource) {
+        if let part = LayoutTimeline.part(in: project, at: shownSource) {
             selection = .layout(part.id)
         } else if selectedLayout != nil {
             selection = nil
@@ -664,7 +682,7 @@ final class EditorViewModel {
     func applyCrop() {
         guard let frame = cropFrame else { return }
         cropFrame = nil
-        update("Görüntüyü Kırp", coalesce: false) { $0.crop = CropArea(frame) }
+        update("Görüntüyü Kırp", coalesce: false) { Arrangement.setCrop(&$0, CropArea(frame)) }
     }
 
     func cancelCropping() {
@@ -672,7 +690,7 @@ final class EditorViewModel {
     }
 
     func removeCrop() {
-        update("Görüntüyü Kırp", coalesce: false) { $0.crop = nil }
+        update("Görüntüyü Kırp", coalesce: false) { Arrangement.setCrop(&$0, nil) }
     }
 
     // MARK: - Idle parts
@@ -757,7 +775,7 @@ final class EditorViewModel {
     private func registerUndo(restoring old: Project, actionName: String, coalesce: Bool) {
         let now = ProcessInfo.processInfo.systemUptime
         if coalesce, actionName == lastUndoActionName,
-           now - lastUndoTimestamp < Self.undoCoalescingInterval,
+           isHeld || now - lastUndoTimestamp < Self.undoCoalescingInterval,
            undoManager.canUndo {
             // Continuous edit (slider / drag): the existing step already restores the state before it began.
             lastUndoTimestamp = now
@@ -1066,8 +1084,8 @@ final class EditorViewModel {
     }
 
     /// Clips sorted, inside 0...duration, non-overlapping, speeds clamped; zooms, masks and layouts clamped to
-    /// 0...duration with a minimum length, scale / focus / place clamped, sorted; a crop of everything is none. Never
-    /// leaves the project without a clip.
+    /// 0...duration with a minimum length, scale / focus / place clamped, sorted (layouts as they lie above each other);
+    /// a crop of everything is none. Never leaves the project without a clip.
     private nonisolated static func normalized(_ input: Project, fallback: Project) -> Project {
         var p = input
         let duration = max(p.duration.isFinite ? p.duration : 0, 0)
@@ -1123,8 +1141,7 @@ final class EditorViewModel {
             (part.start, part.end) = range(part.start, part.end, shortest: minimumLayoutLength)
             layouts.append(part)
         }
-        layouts.sort { $0.start != $1.start ? $0.start < $1.start : $0.end < $1.end }
-        p.layouts = layouts
+        p.layouts = LayoutTimeline.inOrder(layouts)
 
         if p.crop != nil {
             var area = p.shownArea

@@ -107,6 +107,9 @@ namespace Kadraj.Editor
 
         public double Duration { get { return Map.OutputDuration; } }
 
+        /// <summary>The place in the recording that the preview shows: at the end of the video it is the last picture.</summary>
+        public double ShownSource { get { return Map.SourceTime(Math.Min(Time, Math.Max(0, Duration - 0.001))); } }
+
         public Clip ClipOf(Guid id)
         {
             return Project.Clips.Find(delegate(Clip c) { return c.Id == id; });
@@ -212,6 +215,9 @@ namespace Kadraj.Editor
             lastName = null;
         }
 
+        /// <summary>Something is being changed with the mouse right now.</summary>
+        public bool IsDragging { get { return isDragging; } }
+
         public void Undo()
         {
             Travel(past, future);
@@ -311,7 +317,7 @@ namespace Kadraj.Editor
 
             p.Layouts.RemoveAll(delegate(LayoutPart l) { return !Maths.IsFinite(l.Start + l.End); });
             foreach (LayoutPart l in p.Layouts) Range(ref l.Start, ref l.End, duration, ShortestLayout);
-            Sort(p.Layouts, delegate(LayoutPart a, LayoutPart b) { return a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.End.CompareTo(b.End); });
+            p.Layouts = LayoutTimeline.InOrder(p.Layouts);
 
             if (p.Crop != null)
             {
@@ -783,7 +789,7 @@ namespace Kadraj.Editor
             double start, end;
             NewLayoutRange(time, out start, out end);
             double from = Map.SourceTime(start);
-            IPlacement now = (IPlacement)LayoutTimeline.PartAt(Project.Layouts, from) ?? Project.CameraStyle;
+            IPlacement now = (IPlacement)LayoutTimeline.PartAt(Project, from) ?? Project.CameraStyle;
             LayoutPart part = Arrangement.Like(now, now.Kind == LayoutKind.Split ? LayoutKind.Camera : LayoutKind.Split, Arrangement.IsWide(Project));
             part.Start = from;
             part.End = Math.Max(Map.SourceEndTime(end), from + ShortestLayout);
@@ -805,7 +811,7 @@ namespace Kadraj.Editor
         /// <summary>What is changed from now on is the layout that can be seen.</summary>
         public void SelectLayoutHere()
         {
-            LayoutPart part = LayoutTimeline.PartAt(Project.Layouts, Map.SourceTime(Time));
+            LayoutPart part = LayoutTimeline.PartAt(Project, ShownSource);
             if (part != null) Selection = new Part(PartKind.Layout, part.Id);
             else if (SelectedLayout != null) Selection = null;
         }
@@ -847,12 +853,12 @@ namespace Kadraj.Editor
 
         public void SetCrop(Area area)
         {
-            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { p.Crop = new Crop { X = area.Left, Y = area.Top, Width = area.Width, Height = area.Height }; });
+            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { Arrangement.SetCrop(p, new Crop { X = area.Left, Y = area.Top, Width = area.Width, Height = area.Height }); });
         }
 
         public void RemoveCrop()
         {
-            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { p.Crop = null; }, false);
+            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { Arrangement.SetCrop(p, null); }, false);
         }
 
         // ------------------------------------------------------------------ Selection

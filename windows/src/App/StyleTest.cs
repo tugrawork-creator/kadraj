@@ -49,6 +49,19 @@ namespace Kadraj.App
             m.Update("deneme", p => p.Layouts.Clear(), false);
             Press(tile("Varsayılan"));
             Check(chosen() == Text.Get("Varsayılan") && m.Project.CameraStyle.Layout == LayoutKind.Bubble, "varsayılana dönüldü");
+            // With the aspect ratio "Auto" a style can meet a picture of another shape.
+            Project wide = Json.Copy(m.Project), tall = Json.Copy(m.Project);
+            wide.CameraStyle.Layout = LayoutKind.Split;
+            tall.Crop = new Crop { X = 0.3, Y = 0, Width = 0.3, Height = 1 };
+            SavedStyle beside = SavedStyle.Of(wide, "Yanda");
+            beside.ApplyTo(tall);
+            Check(tall.CameraStyle.Side == CameraSide.Bottom && beside.Matches(tall) && beside.Matches(wide), "kendi stili dar görüntüde kamerayı alta koyuyor");
+            beside = SavedStyle.Of(tall, "Altta");
+            beside.ApplyTo(wide);
+            Check(wide.CameraStyle.Side == CameraSide.Right && beside.Matches(wide) && beside.Matches(tall), "geniş görüntüde yana");
+            beside.IsWide = null;
+            beside.ApplyTo(wide);
+            Check(wide.CameraStyle.Side == CameraSide.Bottom && beside.Matches(wide), "biçimi yazılmamış stil olduğu gibi");
             m.Update("deneme", delegate(Project p)
             {
                 p.Style.Padding = 0.1234567;

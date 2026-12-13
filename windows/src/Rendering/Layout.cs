@@ -17,6 +17,8 @@ namespace Kadraj.Rendering
         /// <summary>Null: only the camera is seen, or only the screen.</summary>
         public readonly Area? Screen, Camera;
         public readonly double ScreenRadius, CameraRadius;
+        /// <summary>The bubble was put somewhere else than into a corner.</summary>
+        public readonly bool IsFree;
 
         public Arrangement(Project project, IPlacement p, double width, double height)
         {
@@ -37,6 +39,7 @@ namespace Kadraj.Rendering
                 {
                     Camera = Bubble(p, project.CameraStyle.Margin, width, height);
                     CameraRadius = BubbleRadius(project.CameraStyle, Camera.Value.Width);
+                    IsFree = p.Place != null;
                 }
             }
             if (Screen.HasValue) ScreenRadius = FrameRadius(project, Screen.Value, width, height);
@@ -44,7 +47,7 @@ namespace Kadraj.Rendering
 
         public bool IsSame(Arrangement o)
         {
-            return Kind == o.Kind && ScreenRadius == o.ScreenRadius && CameraRadius == o.CameraRadius && Screen.Equals(o.Screen) && Camera.Equals(o.Camera);
+            return Kind == o.Kind && IsFree == o.IsFree && ScreenRadius == o.ScreenRadius && CameraRadius == o.CameraRadius && Screen.Equals(o.Screen) && Camera.Equals(o.Camera);
         }
 
         /// <summary>The corners of the recording, and of a camera beside it.</summary>
@@ -86,8 +89,9 @@ namespace Kadraj.Rendering
         public static void SetPlace(IPlacement p, Vec place)
         {
             place = place.Clamp01();
-            p.Corner = place.Y < 0.5 ? (place.X < 0.5 ? ScreenCorner.TopLeft : ScreenCorner.TopRight) : (place.X < 0.5 ? ScreenCorner.BottomLeft : ScreenCorner.BottomRight);
-            p.Place = (place.X == 0 || place.X == 1) && (place.Y == 0 || place.Y == 1) ? null : new BubblePlace { X = place.X, Y = place.Y };
+            BubblePlace there = new BubblePlace { X = place.X, Y = place.Y };
+            p.Corner = there.NearestCorner;
+            p.Place = (there.X == 0 || there.X == 1) && (there.Y == 0 || there.Y == 1) ? null : there;
         }
 
         /// <summary>
@@ -197,7 +201,8 @@ namespace Kadraj.Rendering
             return width > height * 1.2;
         }
 
-        static void Turn(IPlacement p, bool isWide)
+        /// <summary>To the side where there is room for the camera.</summary>
+        public static void Turn(IPlacement p, bool isWide)
         {
             if (isWide && p.Side == CameraSide.Top) p.Side = CameraSide.Left;
             else if (isWide && p.Side == CameraSide.Bottom) p.Side = CameraSide.Right;
@@ -221,6 +226,14 @@ namespace Kadraj.Rendering
             Follow(project, wasWide);
         }
 
+        /// <summary>With the aspect ratio "Auto", what is left of the recording makes the shape of the picture.</summary>
+        public static void SetCrop(Project project, Crop crop)
+        {
+            bool wasWide = IsWide(project);
+            project.Crop = crop;
+            Follow(project, wasWide);
+        }
+
         /// <summary>Another layout. Beside the screen, the camera begins where there is room for it.</summary>
         public static void Become(IPlacement p, LayoutKind kind, bool isWide)
         {
@@ -241,6 +254,14 @@ namespace Kadraj.Rendering
     /// <summary>Which arrangement there is at each moment of the recording, and how one becomes the next.</summary>
     sealed class LayoutTimeline
     {
+        /// <summary>From here until the next one begins.</summary>
+        struct Section
+        {
+            public double Start;
+            /// <summary>Whose layout is seen; null: none's, but the look of all the rest.</summary>
+            public LayoutPart Part;
+        }
+
         struct Stretch
         {
             public double Start;
@@ -249,41 +270,20 @@ namespace Kadraj.Rendering
             public Arrangement Arrangement;
         }
 
-        /// <summary>Times that are closer together are the same cut.</summary>
+        /// <summary>Clips that are closer together go on without a cut.</summary>
         const double Tolerance = 0.02;
+        /// <summary>One step of the playhead and a little more, seconds of the video.</summary>
+        const double Picture = 0.034;
 
         readonly List<Stretch> stretches = new List<Stretch>();
 
         public LayoutTimeline(Project project, double width, double height)
         {
-            List<LayoutPart> parts = new List<LayoutPart>();
-            if (project.HasCameraVideo)
-                foreach (LayoutPart p in project.Layouts)
-                {
-                    if (!Maths.IsFinite(p.Start + p.End) || p.End <= p.Start) continue;
-                    int at = parts.Count;
-                    while (at > 0 && (parts[at - 1].Start > p.Start || parts[at - 1].Start == p.Start && parts[at - 1].End > p.End)) at--;
-                    parts.Insert(at, p);
-                }
-            List<double> edges = new List<double>();
-            List<Arrangement> own = new List<Arrangement>();
-            foreach (LayoutPart p in parts)
+            foreach (Section s in Sections(project))
             {
-                edges.Add(p.Start);
-                edges.Add(p.End);
-                own.Add(new Arrangement(project, p, width, height));
-            }
-            edges.Sort();
-
-            Arrangement main = new Arrangement(project, project.CameraStyle, width, height);
-            stretches.Add(new Stretch { Start = double.NegativeInfinity, Arrangement = main });
-            foreach (double edge in edges)
-            {
-                // Where parts overlap, the one that began last is seen.
-                int i = parts.Count - 1;
-                while (i >= 0 && !(parts[i].Start <= edge && edge < parts[i].End)) i--;
-                Arrangement a = i < 0 ? main : own[i];
-                if (!a.IsSame(stretches[stretches.Count - 1].Arrangement)) stretches.Add(new Stretch { Start = edge, Arrangement = a });
+                Arrangement a = new Arrangement(project, (IPlacement)s.Part ?? project.CameraStyle, width, height);
+                // From one to another that is just the same nothing changes.
+                if (stretches.Count == 0 || !a.IsSame(stretches[stretches.Count - 1].Arrangement)) stretches.Add(new Stretch { Start = s.Start, Arrangement = a });
             }
 
             double transition = Maths.Sane(project.CameraStyle.Transition, 0, 5, 0.6);
@@ -298,13 +298,75 @@ namespace Kadraj.Rendering
         }
 
         /// <summary>
-        /// How long a change that begins at this moment may take. It goes at the speed of the clip, so that it always
-        /// looks the same. Where something was cut out the picture jumps anyway: there it changes at once, as it does at
-        /// the beginning of the video.
+        /// Whose layout is seen from when on: where parts overlap, that of the uppermost. What is shorter than a picture
+        /// was not meant, as between two parts that were to follow each other; it would only flash.
         /// </summary>
-        static double Seen(List<Clip> clips, double at, double transition)
+        static List<Section> Sections(Project project)
         {
-            double start = 0, end = double.NegativeInfinity, speed = 0;
+            List<Section> sections = new List<Section> { new Section { Start = double.NegativeInfinity } };
+            if (!project.HasCameraVideo) return sections;
+            List<LayoutPart> parts = new List<LayoutPart>();
+            List<double> starts = new List<double>(), ends = new List<double>(), edges = new List<double>();
+            foreach (LayoutPart p in InOrder(project.Layouts))
+            {
+                double start = Edge(project.Clips, p.Start), end = Edge(project.Clips, p.End);
+                if (!(start < end)) continue;
+                parts.Add(p);
+                starts.Add(start);
+                ends.Add(end);
+                edges.Add(start);
+                edges.Add(end);
+            }
+            edges.Sort();
+            foreach (double edge in edges)
+            {
+                int i = parts.Count - 1;
+                while (i >= 0 && !(starts[i] <= edge && edge < ends[i])) i--;
+                LayoutPart seen = i < 0 ? null : parts[i];
+                Section last = sections[sections.Count - 1];
+                if (seen != last.Part && sections.Count > 1 && edge - last.Start < PictureAt(project.Clips, last.Start))
+                {
+                    sections.RemoveAt(sections.Count - 1);
+                    last = sections[sections.Count - 1];
+                }
+                if (seen != last.Part) sections.Add(new Section { Start = edge, Part = seen });
+            }
+            return sections;
+        }
+
+        /// <summary>
+        /// The parts as they lie above each other, the uppermost last: the one that begins last, and of those that begin
+        /// together the one that ends first. Otherwise nobody would ever see it.
+        /// </summary>
+        public static List<LayoutPart> InOrder(List<LayoutPart> parts)
+        {
+            List<LayoutPart> order = new List<LayoutPart>();
+            foreach (LayoutPart p in parts)
+            {
+                int at = order.Count;
+                while (at > 0 && IsAbove(order[at - 1], p)) at--;
+                order.Insert(at, p);
+            }
+            return order;
+        }
+
+        static bool IsAbove(LayoutPart a, LayoutPart b)
+        {
+            return Math.Abs(a.Start - b.Start) < Picture ? a.End < b.End : a.Start > b.Start;
+        }
+
+        /// <summary>The part whose layout is seen at a moment (SOURCE seconds), or null.</summary>
+        public static LayoutPart PartAt(Project project, double time)
+        {
+            return Sections(project).FindLast(delegate(Section s) { return s.Start <= time; }).Part;
+        }
+
+        /// <summary>The piece of the recording around a moment in which nothing was cut out. False: the moment itself was.</summary>
+        /// <param name="speed">At this moment</param>
+        static bool PieceAt(List<Clip> clips, double at, out double start, out double end, out double speed)
+        {
+            start = speed = 0;
+            end = double.NegativeInfinity;
             foreach (Clip c in clips)
             {
                 if (!(c.SourceDuration > 0)) continue;
@@ -312,20 +374,36 @@ namespace Kadraj.Rendering
                 if (speed > 0 && !goesOn) break;
                 if (!goesOn) start = c.SourceStart;
                 end = c.SourceEnd;
-                if (speed > 0 || at >= end) continue;
-                if (at <= start + Tolerance) return 0;
-                speed = Maths.Sane(c.Speed, 0.05, 100, 1);
+                if (speed == 0 && at < end) speed = Maths.Sane(c.Speed, 0.05, 100, 1);
             }
-            return speed > 0 ? Math.Min(transition * speed, end - at) : 0;
+            return speed > 0 && at >= start;
         }
 
-        /// <summary>The part that has a layout of its own at a moment (SOURCE seconds), or null. Where several lie above each other, the one that began last is seen.</summary>
-        public static LayoutPart PartAt(List<LayoutPart> parts, double time)
+        /// <summary>An edge that is less than a picture away from a cut, or from an end of the video, was meant to be there.</summary>
+        static double Edge(List<Clip> clips, double at)
         {
-            LayoutPart found = null;
-            foreach (LayoutPart p in parts)
-                if (p.Start <= time && time < p.End && (found == null || p.Start > found.Start || p.Start == found.Start && p.End >= found.End)) found = p;
-            return found;
+            double start, end, speed;
+            if (!PieceAt(clips, at, out start, out end, out speed)) return at;
+            double cut = at - start <= end - at ? start : end;
+            return Math.Abs(at - cut) < Picture * speed ? cut : at;
+        }
+
+        /// <summary>How much of the recording a picture lasts at this moment; 0 where it was cut out.</summary>
+        static double PictureAt(List<Clip> clips, double at)
+        {
+            double start, end, speed;
+            return PieceAt(clips, at, out start, out end, out speed) ? Picture * speed : 0;
+        }
+
+        /// <summary>
+        /// How long a change that begins at this moment may take. It goes at the speed of the clip, so that it always
+        /// looks the same. Where something was cut out the picture jumps anyway: there it changes at once, as it does at
+        /// the beginning of the video.
+        /// </summary>
+        static double Seen(List<Clip> clips, double at, double transition)
+        {
+            double start, end, speed;
+            return PieceAt(clips, at, out start, out end, out speed) && at > start ? Math.Min(transition * speed, end - at) : 0;
         }
 
         /// <summary>The arrangement at a moment (SOURCE seconds).</summary>

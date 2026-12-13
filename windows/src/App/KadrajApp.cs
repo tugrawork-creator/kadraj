@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
@@ -49,7 +50,7 @@ namespace Kadraj.App
             if (!Requirements.AreMet()) return 1;
             if (Setup.IsDue && Setup.Begin()) return 0;
             // A second start only brings the first one to the front. An older Kadraj makes room, unless the user lets it stay.
-            if (IsRunning && IsOlderOneOpen()) Setup.CloseRunning();
+            if (!Setup.IsLeftOpen && IsRunning && IsOlderOneOpen()) Setup.CloseRunning();
             bool isFirst;
             using (Mutex mutex = Mark(out isFirst))
             using (EventWaitHandle knock = Signal(".open"))
@@ -119,11 +120,15 @@ namespace Kadraj.App
                     using (p)
                         try
                         {
-                            if (p.Id != me.Id && p.SessionId == me.SessionId && p.ProcessName.StartsWith("Kadraj", StringComparison.OrdinalIgnoreCase)
-                                && UpdateChecker.IsNewer(UpdateChecker.CurrentVersion, p.MainModule.FileVersionInfo.FileVersion ?? "")) return true;
+                            if (p.Id == me.Id || p.SessionId != me.SessionId || !p.ProcessName.StartsWith("Kadraj", StringComparison.OrdinalIgnoreCase)) continue;
+                            // Also if it was renamed since, or started as administrator.
+                            string file = Desktop.ProgramOf((uint)p.Id);
+                            if (file != null && UpdateChecker.IsNewer(UpdateChecker.CurrentVersion, FileVersionInfo.GetVersionInfo(file).FileVersion ?? "")) return true;
                         }
-                        catch (System.ComponentModel.Win32Exception) { }        // out of reach, or just beginning or ending
+                        catch (System.ComponentModel.Win32Exception) { }        // just beginning or ending
                         catch (InvalidOperationException) { }
+                        catch (IOException) { }                                 // its file is gone
+                        catch (UnauthorizedAccessException) { }
             return false;
         }
 

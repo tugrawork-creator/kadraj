@@ -11,6 +11,8 @@ struct SavedStyle: Codable, Identifiable, Hashable {
     var cursorStyle = CursorStyle()
     var keyStyle = KeyStyle()
     var zoomSettings = ZoomSettings()
+    /// Whether the video that looked like this had a wide picture. nil: nobody has written it down.
+    var isWide: Bool?
 }
 
 extension SavedStyle {
@@ -22,12 +24,13 @@ extension SavedStyle {
         cursorStyle = c.value(.cursorStyle, or: cursorStyle)
         keyStyle = c.value(.keyStyle, or: keyStyle)
         zoomSettings = c.value(.zoomSettings, or: zoomSettings)
+        isWide = try? c.decodeIfPresent(Bool.self, forKey: .isWide)
     }
 
     /// What a project looks like right now.
     init(of project: Project, name: String) {
         self.init(name: name, style: project.style, cameraStyle: project.cameraStyle, cursorStyle: project.cursorStyle,
-                  keyStyle: project.keyStyle, zoomSettings: project.zoomSettings)
+                  keyStyle: project.keyStyle, zoomSettings: project.zoomSettings, isWide: Arrangement.isWide(project))
         // Off because there was no camera (see apply), which must not hide the camera of other recordings.
         if !project.hasCameraVideo { cameraStyle.visible = true }
     }
@@ -37,17 +40,26 @@ extension SavedStyle {
         project.style = style
         // The parts of the video that have layouts of their own keep them.
         Arrangement.follow(&project, wasWide: wasWide)
-        project.cameraStyle = cameraStyle
+        project.cameraStyle = camera(in: project)
         project.cursorStyle = cursorStyle
         project.keyStyle = keyStyle
         project.zoomSettings = zoomSettings
         if !project.hasCameraVideo { project.cameraStyle.visible = false }
     }
 
+    /// For a project that has the rest of this style already. With the aspect ratio "Auto" its picture may have another
+    /// shape than the one that looked like this: then the camera is where there is room for it.
+    private func camera(in project: Project) -> CameraStyle {
+        var camera = cameraStyle
+        let isWideNow = Arrangement.isWide(project)
+        if let isWide, isWide != isWideNow { camera.turn(isWide: isWideNow) }
+        return camera
+    }
+
     func matches(_ project: Project) -> Bool {
         style == project.style && cursorStyle == project.cursorStyle && keyStyle == project.keyStyle
             && zoomSettings == project.zoomSettings
-            && (!project.hasCameraVideo || cameraStyle == project.cameraStyle)
+            && (!project.hasCameraVideo || camera(in: project) == project.cameraStyle)
     }
 
     /// Those that come with Kadraj. They cannot be changed.
@@ -185,7 +197,10 @@ final class SavedStyles {
             var style = SavedStyle(of: project, name: content.styles[i].name)
             style.id = id
             // Nobody has seen a camera there, so its look stays as it was.
-            if !project.hasCameraVideo { style.cameraStyle = content.styles[i].cameraStyle }
+            if !project.hasCameraVideo {
+                style.cameraStyle = content.styles[i].cameraStyle
+                style.isWide = content.styles[i].isWide
+            }
             content.styles[i] = style
         }
     }

@@ -226,6 +226,8 @@ private struct EditorWorkspace: View {
     /// Returns true when the key was handled (the event is then swallowed).
     private func handleKey(_ event: NSEvent, editingText: Bool) -> Bool {
         guard !showExport else { return false }
+        // What the mouse holds must not become something else, or disappear, before it is let go.
+        if viewModel.isHeld { return true }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
 

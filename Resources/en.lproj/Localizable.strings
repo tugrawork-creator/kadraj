@@ -211,7 +211,7 @@
 "Alt" = "Bottom";
 "Orta" = "Middle";
 "Kameranın payı" = "Camera Share";
-"Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için zaman çizelgesinde boş bir yere tıkla." = "These are only for the selected part. To change the rest of the video, click an empty spot in the timeline.";
+"Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için Esc tuşuna bas." = "These are only for the selected part. To change the rest of the video, press Esc.";
 "Görünümler" = "Layouts";
 "%lld görünüm" = "%lld layouts";
 "Videonun istediğin bölümünde kamerayı yana al, tüm görüntüye yay ya da gizle. Bir görünümden ötekine yumuşakça geçilir." = "Put the camera beside the screen, let it fill the picture or hide it in any part of the video. One layout turns smoothly into the next.";

@@ -155,6 +155,8 @@ private struct PreviewRectangleGesture: ViewModifier {
     let reach: CGFloat
     let smallest: CGFloat
     @Binding var isDragging: Bool
+    /// The mouse takes it (true) or lets it go.
+    var hold: (Bool) -> Void = { _ in }
     let change: (CGRect) -> Void
 
     private struct Drag {
@@ -176,6 +178,7 @@ private struct PreviewRectangleGesture: ViewModifier {
                             else { return }
                             drag = Drag(grip: grip, rect: rect, start: mapper.normalized(view: value.startLocation))
                             isDragging = true
+                            hold(true)
                         }
                         guard let drag, value.translation != .zero else { return }
                         let now = mapper.normalized(view: value.location)
@@ -185,6 +188,7 @@ private struct PreviewRectangleGesture: ViewModifier {
                     .onEnded { _ in
                         drag = nil
                         isDragging = false
+                        hold(false)
                     }
             )
             .onContinuousHover { phase in
@@ -203,18 +207,38 @@ private struct PreviewRectangleGesture: ViewModifier {
 /// The bubble of the camera can be taken by the mouse and put anywhere.
 struct PreviewBubbleEditor: View {
     let viewModel: EditorViewModel
+    @State private var grip: PreviewBubbleGrip? = nil
 
     var body: some View {
         if viewModel.canMoveBubble {
             PreviewMappedOverlay(viewModel: viewModel) { mapper, _ in
-                if let still = mapper.pose.still, still.kind == .bubble, let bubble = still.camera {
+                if let shown = arrangement(mapper), shown.kind == .bubble, let bubble = shown.camera {
                     let points = mapper.videoRect.width / mapper.renderSize.width
                     PreviewBubbleFrame(viewModel: viewModel, rect: mapper.viewRect(canvas: bubble),
-                                       radius: still.cameraRadius * points, video: mapper.videoRect, points: points)
+                                       radius: shown.cameraRadius * points, video: mapper.videoRect, points: points,
+                                       grip: $grip)
                 }
             }
         }
     }
+
+    /// While one layout turns into another there is nothing to take hold of. But the bubble that is being moved stays in
+    /// the hand, also if moving it is what makes such a change here.
+    private func arrangement(_ mapper: PreviewCanvasMapper) -> Arrangement? {
+        guard grip?.isMoving == true else { return mapper.pose.still }
+        let layouts = LayoutTimeline(project: viewModel.previewProject, canvas: mapper.renderSize)
+        return layouts.state(at: viewModel.shownSource).arrangement
+    }
+}
+
+/// The bubble in the hand of the user.
+private struct PreviewBubbleGrip: Equatable {
+    /// Where the mouse was pressed. A gesture that SwiftUI gives up without a word leaves its grip behind: this tells
+    /// the next one from it.
+    let start: CGPoint
+    /// Middle of the bubble at that time
+    let middle: CGPoint
+    var isMoving = false
 }
 
 private struct PreviewBubbleFrame: View {
@@ -224,14 +248,14 @@ private struct PreviewBubbleFrame: View {
     let video: CGRect
     /// For each pixel of the canvas
     let points: CGFloat
+    @Binding var grip: PreviewBubbleGrip?
 
-    /// Middle of the bubble when the mouse took it
-    @State private var grabbed: CGPoint?
-    @State private var isMoving = false
     @State private var isHovered = false
 
     /// From this close it jumps to the edge or the middle.
     private static let reach: CGFloat = 9
+
+    private var isMoving: Bool { grip?.isMoving == true }
 
     var body: some View {
         ZStack {
@@ -255,31 +279,39 @@ private struct PreviewBubbleFrame: View {
                 .help("Kamerayı taşımak için sürükle")
                 .accessibilityElement()
                 .accessibilityLabel(Text("Kamera"))
-                .accessibilityAction { viewModel.inspectorTab = .camera }
+                .accessibilityAction { showSettings() }
                 .position(x: rect.midX, y: rect.midY)
         }
+        .onDisappear { grip = nil }
+    }
+
+    /// Those of the layout to which this bubble belongs.
+    private func showSettings() {
+        viewModel.selectLayoutHere()
+        viewModel.inspectorTab = .camera
     }
 
     /// Global coordinates: the bubble moves under the mouse.
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                let from = grabbed ?? CGPoint(x: rect.midX, y: rect.midY)
-                grabbed = from
-                if !isMoving {
-                    guard max(abs(value.translation.width), abs(value.translation.height)) >= 3 else { return }
-                    isMoving = true
+                var now = PreviewBubbleGrip(start: value.startLocation, middle: CGPoint(x: rect.midX, y: rect.midY))
+                if let grip, grip.start == now.start { now = grip }
+                if !now.isMoving, max(abs(value.translation.width), abs(value.translation.height)) >= 3 {
+                    now.isMoving = true
+                    viewModel.beginDrag()
                     viewModel.selectLayoutHere()
                 }
-                viewModel.moveBubble(to: CGPoint(x: (from.x + value.translation.width - video.minX) / points,
-                                                 y: (from.y + value.translation.height - video.minY) / points),
+                if grip != now { grip = now }
+                guard now.isMoving else { return }
+                viewModel.moveBubble(to: CGPoint(x: (now.middle.x + value.translation.width - video.minX) / points,
+                                                 y: (now.middle.y + value.translation.height - video.minY) / points),
                                      reach: Self.reach / points)
             }
             .onEnded { _ in
-                // Clicked and not moved
-                if !isMoving { viewModel.inspectorTab = .camera }
-                grabbed = nil
-                isMoving = false
+                let wasMoved = isMoving
+                grip = nil
+                if wasMoved { viewModel.endDrag() } else { showSettings() }
             }
     }
 
@@ -328,7 +360,7 @@ private struct PreviewMaskFrame: View {
 
     var body: some View {
         let rect = mapper.viewRect(normalized: mask.rect)
-        let source = viewModel.timeMap.sourceTime(atOutput: viewModel.currentTime)
+        let source = viewModel.shownSource
         let isThere = source >= mask.start && source < mask.end
         ZStack {
             Path(rect).stroke(Color.black.opacity(0.4), lineWidth: 3.5)
@@ -349,9 +381,11 @@ private struct PreviewMaskFrame: View {
         // Only the mask and its knobs take the mouse.
         .contentShape(Path(rect.insetBy(dx: -Self.reach, dy: -Self.reach)))
         .modifier(PreviewRectangleGesture(mapper: mapper, rect: mask.rect, reach: Self.reach, smallest: 0.015,
-                                          isDragging: $isDragging) { rect in
-            viewModel.updateMask(id: mask.id) { $0.rect = rect }
-        })
+                                          isDragging: $isDragging,
+                                          hold: { isHeld in
+                                              if isHeld { viewModel.beginDrag() } else { viewModel.endDrag() }
+                                          },
+                                          change: { rect in viewModel.updateMask(id: mask.id) { $0.rect = rect } }))
         .accessibilityElement()
         .accessibilityLabel(Text("Maske · \(mask.kind.title)"))
     }

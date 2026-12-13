@@ -16,6 +16,8 @@ struct Arrangement: Equatable {
     private(set) var camera: CGRect?
     private(set) var screenRadius: CGFloat = 0
     private(set) var cameraRadius: CGFloat = 0
+    /// The bubble was put somewhere else than into a corner.
+    private(set) var isFree = false
 
     init(project: Project, placement: some CameraPlacement, canvas: CGSize) {
         kind = project.hasCameraVideo ? placement.kind : .screen
@@ -34,6 +36,7 @@ struct Arrangement: Equatable {
             let rect = Self.bubble(placement, margin: project.cameraStyle.margin, canvas: canvas)
             camera = rect
             cameraRadius = Self.bubbleRadius(project.cameraStyle, side: rect.width)
+            isFree = placement.place != nil
         }
         if let screen { screenRadius = Self.frameRadius(project, screen, canvas) }
     }
@@ -195,6 +198,13 @@ struct Arrangement: Equatable {
         project.style.aspect = aspect
         follow(&project, wasWide: wasWide)
     }
+
+    /// With the aspect ratio "Auto", what is left of the recording makes the shape of the picture.
+    static func setCrop(_ project: inout Project, _ crop: CropArea?) {
+        let wasWide = isWide(project)
+        project.crop = crop
+        follow(&project, wasWide: wasWide)
+    }
 }
 
 // MARK: - Choosing one
@@ -203,7 +213,7 @@ extension CameraPlacement {
     var title: String { kind.title(side: side) }
 
     /// To the side where there is room for the camera.
-    fileprivate mutating func turn(isWide: Bool) {
+    mutating func turn(isWide: Bool) {
         switch side {
         case .top where isWide: side = .left
         case .bottom where isWide: side = .right
@@ -247,8 +257,9 @@ extension CameraPlacement {
         }
         set {
             let x = Double(min(max(newValue.x, 0), 1)), y = Double(min(max(newValue.y, 0), 1))
-            corner = y < 0.5 ? (x < 0.5 ? .topLeft : .topRight) : (x < 0.5 ? .bottomLeft : .bottomRight)
-            place = (x == 0 || x == 1) && (y == 0 || y == 1) ? nil : BubblePlace(x: x, y: y)
+            let there = BubblePlace(x: x, y: y)
+            corner = there.nearestCorner
+            place = (x == 0 || x == 1) && (y == 0 || y == 1) ? nil : there
         }
     }
 }
@@ -257,6 +268,13 @@ extension CameraPlacement {
 
 /// Which arrangement there is at each moment of the recording, and how one becomes the next.
 struct LayoutTimeline {
+    /// From here until the next one begins.
+    private struct Section {
+        var start: Double
+        /// Whose layout is seen; nil: none's, but the look of all the rest.
+        var part: LayoutSegment?
+    }
+
     private struct Stretch {
         var start: Double
         /// How long it takes until the picture has become this one, SOURCE seconds.
@@ -264,26 +282,25 @@ struct LayoutTimeline {
         var arrangement: Arrangement
     }
 
-    /// Times that are closer together are the same cut.
+    /// Clips that are closer together go on without a cut.
     private static let tolerance = 0.02
+    /// One step of the playhead and a little more, seconds of the video.
+    private static let picture = 0.034
 
     private let stretches: [Stretch]
 
     init(project: Project, canvas: CGSize) {
-        let usable = project.hasCameraVideo ? project.layouts.filter { ($0.start + $0.end).isFinite && $0.end > $0.start } : []
-        let order = usable.indices.sorted { a, b in
-            (usable[a].start, usable[a].end, a) < (usable[b].start, usable[b].end, b)
-        }
-        let parts = order.map { usable[$0] }
-        let own = parts.map { Arrangement(project: project, placement: $0, canvas: canvas) }
-        let main = Arrangement(project: project, placement: project.cameraStyle, canvas: canvas)
-        var stretches = [Stretch(start: -Double.infinity, arrangement: main)]
-        for edge in parts.flatMap({ [$0.start, $0.end] }).sorted() {
-            // Where parts overlap, the one that began last is seen.
-            let seen = parts.lastIndex { $0.start <= edge && edge < $0.end }
-            let arrangement = seen.map { own[$0] } ?? main
-            if arrangement != stretches[stretches.count - 1].arrangement {
-                stretches.append(Stretch(start: edge, arrangement: arrangement))
+        var stretches: [Stretch] = []
+        for section in Self.sections(of: project) {
+            let arrangement: Arrangement
+            if let part = section.part {
+                arrangement = Arrangement(project: project, placement: part, canvas: canvas)
+            } else {
+                arrangement = Arrangement(project: project, placement: project.cameraStyle, canvas: canvas)
+            }
+            // From one to another that is just the same nothing changes.
+            if stretches.last?.arrangement != arrangement {
+                stretches.append(Stretch(start: section.start, arrangement: arrangement))
             }
         }
 
@@ -298,34 +315,87 @@ struct LayoutTimeline {
         self.stretches = stretches
     }
 
+    /// Whose layout is seen from when on: where parts overlap, that of the uppermost. What is shorter than a picture was
+    /// not meant, as between two parts that were to follow each other; it would only flash.
+    private static func sections(of project: Project) -> [Section] {
+        var sections = [Section(start: -Double.infinity, part: nil)]
+        guard project.hasCameraVideo else { return sections }
+        let clips = project.clips
+        var parts: [(segment: LayoutSegment, start: Double, end: Double)] = []
+        for segment in inOrder(project.layouts) {
+            let start = edge(clips, segment.start), end = edge(clips, segment.end)
+            if start < end { parts.append((segment: segment, start: start, end: end)) }
+        }
+        for moment in parts.flatMap({ [$0.start, $0.end] }).sorted() {
+            let uppermost = parts.last(where: { $0.start <= moment && moment < $0.end })
+            let seen: LayoutSegment? = uppermost?.segment
+            var last = sections[sections.count - 1]
+            if seen != last.part, sections.count > 1, moment - last.start < pictureLength(clips, at: last.start) {
+                sections.removeLast()
+                last = sections[sections.count - 1]
+            }
+            if seen != last.part { sections.append(Section(start: moment, part: seen)) }
+        }
+        return sections
+    }
+
+    /// The parts as they lie above each other, the uppermost last: the one that begins last, and of those that begin
+    /// together the one that ends first. Otherwise nobody would ever see it.
+    static func inOrder(_ parts: [LayoutSegment]) -> [LayoutSegment] {
+        var order: [LayoutSegment] = []
+        for part in parts {
+            var place = order.count
+            while place > 0, isAbove(order[place - 1], part) { place -= 1 }
+            order.insert(part, at: place)
+        }
+        return order
+    }
+
+    private static func isAbove(_ a: LayoutSegment, _ b: LayoutSegment) -> Bool {
+        abs(a.start - b.start) < picture ? a.end < b.end : a.start > b.start
+    }
+
+    /// The part whose layout is seen at a moment (SOURCE seconds).
+    static func part(in project: Project, at time: Double) -> LayoutSegment? {
+        guard let section = sections(of: project).last(where: { $0.start <= time }) else { return nil }
+        return section.part
+    }
+
+    /// The piece of the recording around a moment in which nothing was cut out, and the speed at this moment. nil: the
+    /// moment itself was cut out.
+    private static func piece(_ clips: [ClipSegment], at moment: Double) -> (start: Double, end: Double, speed: Double)? {
+        var start = 0.0, end = -Double.infinity
+        var found: Double?
+        for clip in clips where clip.sourceDuration > 0 {
+            let goesOn = abs(clip.sourceStart - end) <= tolerance
+            if found != nil && !goesOn { break }
+            if !goesOn { start = clip.sourceStart }
+            end = clip.sourceEnd
+            if found == nil && moment < end { found = clip.speed.isFinite ? min(max(clip.speed, 0.05), 100) : 1 }
+        }
+        guard let speed = found, moment >= start else { return nil }
+        return (start: start, end: end, speed: speed)
+    }
+
+    /// An edge that is less than a picture away from a cut, or from an end of the video, was meant to be there.
+    private static func edge(_ clips: [ClipSegment], _ moment: Double) -> Double {
+        guard let around = piece(clips, at: moment) else { return moment }
+        let cut = moment - around.start <= around.end - moment ? around.start : around.end
+        return abs(moment - cut) < picture * around.speed ? cut : moment
+    }
+
+    /// How much of the recording a picture lasts at this moment; 0 where it was cut out.
+    private static func pictureLength(_ clips: [ClipSegment], at moment: Double) -> Double {
+        guard let around = piece(clips, at: moment) else { return 0 }
+        return picture * around.speed
+    }
+
     /// How long a change that begins at this moment may take. It goes at the speed of the clip, so that it always looks
     /// the same. Where something was cut out the picture jumps anyway: there it changes at once, as it does at the
     /// beginning of the video.
     private static func seen(_ clips: [ClipSegment], from moment: Double, for transition: Double) -> Double {
-        var start = 0.0, end = -Double.infinity
-        var speed: Double?
-        for clip in clips where clip.sourceDuration > 0 {
-            let goesOn = abs(clip.sourceStart - end) <= tolerance
-            if speed != nil && !goesOn { break }
-            if !goesOn { start = clip.sourceStart }
-            end = clip.sourceEnd
-            if speed != nil || moment >= end { continue }
-            if moment <= start + tolerance { return 0 }
-            speed = clip.speed.isFinite ? min(max(clip.speed, 0.05), 100) : 1
-        }
-        guard let speed else { return 0 }
-        return min(transition * speed, end - moment)
-    }
-
-    /// The part that has a layout of its own at a moment (SOURCE seconds). Where several lie above each other, the one
-    /// that began last is seen.
-    static func part(of parts: [LayoutSegment], at time: Double) -> LayoutSegment? {
-        var found: LayoutSegment?
-        for part in parts where part.start <= time && time < part.end {
-            if let found, (part.start, part.end) < (found.start, found.end) { continue }
-            found = part
-        }
-        return found
+        guard let around = piece(clips, at: moment), moment > around.start else { return 0 }
+        return min(transition * around.speed, around.end - moment)
     }
 
     /// The arrangement at a moment (SOURCE seconds).

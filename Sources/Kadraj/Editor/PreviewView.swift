@@ -104,6 +104,8 @@ private final class PreviewPlayerNSView: NSView {
 /// Crosshair + zoom viewport for the selected manual-focus zoom; click / drag moves the focus point.
 private struct PreviewFocusEditor: View {
     let viewModel: EditorViewModel
+    /// Where the mouse was pressed
+    @State private var start: CGPoint?
 
     var body: some View {
         if let zoom = viewModel.focusEditingZoom, case .manual(let fx, let fy) = zoom.focus {
@@ -121,10 +123,18 @@ private struct PreviewFocusEditor: View {
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
+                            if start != value.startLocation {
+                                start = value.startLocation
+                                viewModel.beginDrag()
+                            }
                             let n = mapper.normalizedInside(view: value.location)
                             guard var current = viewModel.selectedZoom else { return }
                             current.focus = .manual(x: Double(n.x), y: Double(n.y))
                             viewModel.updateZoom(current)
+                        }
+                        .onEnded { _ in
+                            start = nil
+                            viewModel.endDrag()
                         }
                 )
                 .editorCoreCursor(.crosshair)

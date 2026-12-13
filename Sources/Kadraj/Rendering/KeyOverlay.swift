@@ -67,8 +67,9 @@ final class KeyOverlay {
         let left = (room.midX - size.width / 2).rounded()
         // Counted from the top, like in Kadraj for Windows: the same pixels there.
         var top = (canvas.height - room.minY - 60 * unit - size.height).rounded()
-        if arrangement.kind == .bubble, let camera = arrangement.camera {
-            // Not over a face: then it is at the top.
+        if arrangement.isFree, let camera = arrangement.camera {
+            // Where somebody has put the camera there, it is at the top. A camera in a corner changes nothing, however
+            // large.
             let common = CGRect(x: left, y: canvas.height - top - size.height, width: size.width, height: size.height)
                 .intersection(camera)
             if !common.isNull, common.width > 0, common.height > 0 { top = (60 * unit).rounded() }

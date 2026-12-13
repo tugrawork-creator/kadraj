@@ -74,7 +74,12 @@ namespace Kadraj.Editor
             Preview = new PreviewPane(Model, Player);
             Timeline = new Timeline(Model, Thumbnails);
             Inspector = new Inspector(Model, Thumbnails);
-            Preview.Bubble.Clicked += delegate { Inspector.Tab = InspectorTab.Camera; };
+            Preview.Bubble.Clicked += delegate
+            {
+                // The controls are those of the bubble that was clicked.
+                Model.SelectLayoutHere();
+                Inspector.Tab = InspectorTab.Camera;
+            };
             workspace.ColumnDefinitions.Add(new ColumnDefinition());
             workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(320 + Theme.Gap) });
             workspace.RowDefinitions.Add(new RowDefinition());
@@ -226,6 +231,8 @@ namespace Kadraj.Editor
                 Export.Escape();
                 return true;
             }
+            // What the mouse holds must not become something else, or disappear, before it is let go.
+            if (Model.IsDragging && (Mouse.LeftButton == MouseButtonState.Pressed || IsTest)) return modifiers == ModifierKeys.None;
             // Whoever writes has an undo of their own.
             if (Keyboard.FocusedElement is TextBoxBase) return false;
             bool control = modifiers == ModifierKeys.Control;

@@ -229,13 +229,158 @@ namespace Kadraj.App
             Check(m.Project.Layouts.Count == 0 && !m.Selection.HasValue && Near(tracks.FullHeight, height), "silindi, izi de kalktı");
             Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
             Check(m.Project.Layouts.Count == 1, "geri geldi");
+            List<LayoutPart> layouts = m.Project.Layouts;
+            LayoutRules(m, whole);
+            LayoutHandling(w, whole);
             // For the saved project and the exported video
+            m.Selection = null;
             m.Update("Sınama", delegate(Project p)
             {
                 p.Clips = clips;
                 p.Masks = masks;
+                p.CameraStyle = new CameraStyle();
+                p.Style.Aspect = AspectRatio.Auto;
+                p.Layouts = layouts;
                 p.Layouts[0].Layout = LayoutKind.Split;
             }, false);
+        }
+
+        static LayoutPart LayoutFrom(double start, double end, LayoutKind kind, CameraSide side = CameraSide.Right)
+        {
+            return new LayoutPart { Start = start, End = end, Layout = kind, Side = side };
+        }
+
+        static void Put(EditorModel m, params LayoutPart[] parts)
+        {
+            m.Selection = null;
+            m.Update("Sınama", delegate(Project p) { p.Layouts = parts.ToList(); }, false);
+        }
+
+        /// <summary>Which layout is seen where parts meet, lie above each other or beside a cut.</summary>
+        static void LayoutRules(EditorModel m, double whole)
+        {
+            double a = whole * 0.2, b = whole * 0.5, c = whole * 0.8, progress;
+            Arrangement before;
+            Func<double, LayoutKind> kind = at => new LayoutTimeline(m.Project, 1920, 1080).At(at).Kind;
+            // What snapping makes of numbers: the first one ends a hair before the second one begins.
+            Put(m, LayoutFrom(a, b - 1e-9, LayoutKind.Split), LayoutFrom(b, c, LayoutKind.Split, CameraSide.Left));
+            Arrangement now = new LayoutTimeline(m.Project, 1920, 1080).At(b + 0.05, out before, out progress);
+            Check(now.Camera.Value.Left < now.Screen.Value.Left && before != null && before.Kind == LayoutKind.Split && before.Camera.Value.Left > before.Screen.Value.Left,
+                "bitişik bölümlerde doğrudan ötekine geçiliyor");
+            Check(LayoutTimeline.PartAt(m.Project, b - 1e-10) == m.Project.Layouts[0] && LayoutTimeline.PartAt(m.Project, b) == m.Project.Layouts[1], "aradaki boşluk öncekine ait");
+            Put(m, LayoutFrom(a, b, LayoutKind.Split), LayoutFrom(b + 0.2, c, LayoutKind.Camera));
+            Check(kind(b + 0.1) == LayoutKind.Bubble && LayoutTimeline.PartAt(m.Project, b + 0.1) == null, "gerçek boşlukta videonun kendi görünümü");
+
+            for (int i = 0; i < 2; i++)
+            {
+                LayoutPart longer = LayoutFrom(a, c, LayoutKind.Split), shorter = LayoutFrom(a + 1e-9, b, LayoutKind.Camera);
+                if (i == 0) Put(m, longer, shorter);
+                else Put(m, shorter, longer);
+                Check(m.Project.Layouts[1].Layout == LayoutKind.Camera && kind(b - 0.05) == LayoutKind.Camera && kind(b + 0.05) == LayoutKind.Split, "birlikte başlayanlardan kısa olan üstte");
+            }
+            Put(m, LayoutFrom(a, c, LayoutKind.Split), LayoutFrom(a + 0.3, b, LayoutKind.Camera));
+            Check(kind(a + 0.2) == LayoutKind.Split && kind(b - 0.05) == LayoutKind.Camera && kind(b + 0.05) == LayoutKind.Split, "sonra başlayan üstte");
+
+            m.Update("Sınama", delegate(Project p)
+            {
+                p.Clips = new List<Clip> { new Clip { SourceEnd = a }, new Clip { SourceStart = b, SourceEnd = p.Duration, Speed = 2 } };
+                p.Layouts = new List<LayoutPart> { LayoutFrom(b + 0.03, c, LayoutKind.Split) };
+            }, false);
+            now = new LayoutTimeline(m.Project, 1920, 1080).At(b, out before, out progress);
+            Check(now.Kind == LayoutKind.Split && before == null && LayoutTimeline.PartAt(m.Project, b) != null, "kesimin hemen arkasındaki görünüm kesimle başlıyor");
+            m.Update("Sınama", delegate(Project p) { p.Clips = new List<Clip> { new Clip { SourceEnd = p.Duration } }; }, false);
+
+            // Kadraj 2.0 changes the corner and keeps a place that it does not know.
+            string style = "{\"start\":1,\"end\":2,\"corner\":\"topLeft\",\"place\":{\"x\":0.8,\"y\":0.3}}";
+            CameraStyle other = Json.To<CameraStyle>(Json.Parse(style)), same = Json.To<CameraStyle>(Json.Parse(style.Replace("topLeft", "topRight")));
+            LayoutPart part = Json.To<LayoutPart>(Json.Parse(style));
+            Check(other.Place == null && other.Corner == ScreenCorner.TopLeft && part != null && part.Place == null && same.Place != null && same.Place.X == 0.8, "eski sürümde seçilen köşe geçerli");
+        }
+
+        /// <summary>What the mouse and the keys do with the parts.</summary>
+        static void LayoutHandling(EditorWindow w, double whole)
+        {
+            EditorModel m = w.Model;
+            Tracks tracks = w.Timeline.Tracks;
+            BubbleOverlay bubble = w.Preview.Bubble;
+            double a = whole * 0.2, b = whole * 0.5, c = whole * 0.8;
+            Func<Point> middle = delegate
+            {
+                Rect r = bubble.Bubble.Value;
+                return new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+            };
+
+            LayoutPart beside = LayoutFrom(a, c, LayoutKind.Bubble);
+            beside.Place = new BubblePlace { X = 0, Y = 0.5 };
+            Put(m, beside);
+            m.Seek(c - 0.1);
+            Wait(50);
+            w.Inspector.Tab = InspectorTab.Sound;
+            Check(bubble.Bubble.HasValue && middle().X < bubble.ActualWidth / 2, "balon bölümdeki yerinde");
+            if (!bubble.Bubble.HasValue) return;
+            bubble.Press(middle());
+            bubble.Release();
+            Check(w.Inspector.Tab == InspectorTab.Camera && m.SelectedLayout != null, "balona tıklayınca o bölüm seçildi");
+
+            beside = LayoutFrom(b, whole, LayoutKind.Bubble);
+            beside.Place = new BubblePlace { X = 0, Y = 0.5 };
+            Put(m, beside);
+            Key(w, System.Windows.Input.Key.End);
+            Wait(50);
+            Check(m.Time == m.Duration && bubble.Bubble.HasValue && middle().X < bubble.ActualWidth / 2, "videonun sonunda son karenin balonu tutuluyor");
+            m.SelectLayoutHere();
+            Check(m.SelectedLayout != null, "son karede görünen bölüm seçiliyor");
+
+            // While something is held, the keys wait.
+            Put(m, LayoutFrom(a, b, LayoutKind.Split));
+            m.Seek(0);
+            Part part = new Part(PartKind.Layout, m.Project.Layouts[0].Id);
+            Point from = tracks.PointOf(part, Edge.None);
+            tracks.Press(from);
+            double there = m.Time;
+            Check(there > a, "basınca bölüm gösterildi");
+            for (int i = 1; i <= 4; i++) tracks.Drag(new Point(from.X + ((there - a) * tracks.Scale + 3) * i / 4, from.Y));
+            Check(m.IsDragging, "sürükleniyor");
+            w.React(System.Windows.Input.Key.Delete, ModifierKeys.None);
+            w.React(System.Windows.Input.Key.Escape, ModifierKeys.None);
+            w.React(System.Windows.Input.Key.Z, ModifierKeys.Control);
+            Check(m.Project.Layouts.Count == 1 && m.SelectedLayout != null && m.Project.Layouts[0].Start > a, "sürüklerken tuşlar bekliyor");
+            tracks.Release();
+            Check(!m.IsDragging && Near(m.Map.NearestOutputTime(m.Project.Layouts[0].Start), there), "başı, gösterilen yerdeki kafaya yapıştı");
+            Key(w, System.Windows.Input.Key.Delete);
+            Check(m.Project.Layouts.Count == 0, "bırakınca tuşlar yeniden çalışıyor");
+
+            // With the aspect ratio "Auto" the crop makes the shape of the picture.
+            Put(m, LayoutFrom(a, b, LayoutKind.Split, CameraSide.Left));
+            m.Update("Sınama", delegate(Project p)
+            {
+                p.Style.Aspect = AspectRatio.Auto;
+                p.CameraStyle.Layout = LayoutKind.Split;
+                p.CameraStyle.Side = CameraSide.Right;
+            }, false);
+            Func<string> sides = () => m.Project.CameraStyle.Side + " " + m.Project.Layouts[0].Side;
+            m.SetCrop(new Area(0.3, 0, 0.6, 1));
+            Check(sides() == "Bottom Top", "dar kırpınca kameralar alta ve üste geçti: " + sides());
+            Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
+            Check(sides() == "Right Left" && m.Project.Crop == null, "tek adımda geri alındı: " + sides());
+            m.SetCrop(new Area(0.3, 0, 0.6, 1));
+            m.RemoveCrop();
+            Check(sides() == "Right Left" && m.Project.Crop == null, "kırpma kalkınca yeniden yanlarda: " + sides());
+
+            // The camera gets what the screen cannot use: less than that cannot be chosen.
+            m.SetAspect(AspectRatio.Square);
+            m.Selection = null;
+            w.Inspector.Tab = InspectorTab.Camera;
+            Wait(50);
+            ValueSlider share = All<ValueSlider>(w.Inspector).FirstOrDefault(s => s.IsVisible && s.Low == Arrangement.SmallestShare && s.High == Arrangement.LargestShare);
+            double least = Arrangement.LeastShare(m.Project, m.Project.CameraStyle.Side, 1000, 1000);
+            if (share == null) Check(least >= Arrangement.LargestShare - 0.01, "payı seçilemiyor");
+            else
+                for (int i = 0; i < 2; i++)
+                {
+                    share.Choose(Arrangement.SmallestShare);
+                    Check(Near(share.Value, Math.Max(least, Arrangement.SmallestShare), 0.011), "ayar gerçek payı gösteriyor " + share.Value.ToString("0.00"));
+                }
         }
 
         static void Edit(EditorWindow w, Action<int> answerWith, List<string> questions)

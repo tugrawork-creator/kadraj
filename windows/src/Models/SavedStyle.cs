@@ -19,6 +19,8 @@ namespace Kadraj.Models
         public CursorStyle CursorStyle = new CursorStyle();
         public KeyStyle KeyStyle = new KeyStyle();
         public ZoomSettings ZoomSettings = new ZoomSettings();
+        /// <summary>Whether the video that looked like this had a wide picture. Null: nobody has written it down.</summary>
+        public bool? IsWide;
 
         /// <summary>What a project looks like right now.</summary>
         public static SavedStyle Of(Project p, string name)
@@ -26,7 +28,7 @@ namespace Kadraj.Models
             SavedStyle s = new SavedStyle
             {
                 Name = name, Style = Json.Copy(p.Style), CameraStyle = Json.Copy(p.CameraStyle), CursorStyle = Json.Copy(p.CursorStyle), KeyStyle = Json.Copy(p.KeyStyle),
-                ZoomSettings = Json.Copy(p.ZoomSettings)
+                ZoomSettings = Json.Copy(p.ZoomSettings), IsWide = Arrangement.IsWide(p)
             };
             // Off because there was no camera (see ApplyTo), which must not hide the camera of other recordings.
             if (!p.HasCameraVideo) s.CameraStyle.Visible = true;
@@ -39,17 +41,29 @@ namespace Kadraj.Models
             p.Style = Json.Copy(Style);
             // The parts of the video that have layouts of their own keep them.
             Arrangement.Follow(p, wasWide);
-            p.CameraStyle = Json.Copy(CameraStyle);
+            p.CameraStyle = CameraIn(p);
             p.CursorStyle = Json.Copy(CursorStyle);
             p.KeyStyle = Json.Copy(KeyStyle);
             p.ZoomSettings = Json.Copy(ZoomSettings);
             if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
         }
 
+        /// <summary>
+        /// For a project that has the rest of this style already. With the aspect ratio "Auto" its picture may have another
+        /// shape than the one that looked like this: then the camera is where there is room for it.
+        /// </summary>
+        CameraStyle CameraIn(Project p)
+        {
+            CameraStyle camera = Json.Copy(CameraStyle);
+            bool isWide = Arrangement.IsWide(p);
+            if (IsWide.HasValue && IsWide.Value != isWide) Arrangement.Turn(camera, isWide);
+            return camera;
+        }
+
         public bool Matches(Project p)
         {
             return Json.Same(Style, p.Style) && Json.Same(CursorStyle, p.CursorStyle) && Json.Same(KeyStyle, p.KeyStyle) && Json.Same(ZoomSettings, p.ZoomSettings)
-                && (!p.HasCameraVideo || Json.Same(CameraStyle, p.CameraStyle));
+                && (!p.HasCameraVideo || Json.Same(CameraIn(p), p.CameraStyle));
         }
 
         static List<SavedStyle> builtIn;
@@ -215,7 +229,11 @@ namespace Kadraj.Models
                 SavedStyle now = SavedStyle.Of(p, c.Styles[i].Name);
                 now.Id = id;
                 // Nobody has seen a camera there, so its look stays as it was.
-                if (!p.HasCameraVideo) now.CameraStyle = c.Styles[i].CameraStyle;
+                if (!p.HasCameraVideo)
+                {
+                    now.CameraStyle = c.Styles[i].CameraStyle;
+                    now.IsWide = c.Styles[i].IsWide;
+                }
                 c.Styles[i] = now;
             });
         }

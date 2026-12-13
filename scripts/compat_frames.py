@@ -6,12 +6,12 @@
 Both apps read the same project files and have to show the same picture. The Build workflow runs this on a Mac and keeps
 the sample project with the pictures ("reference"), the Windows workflow draws them again and compares.
 """
-import json, os, shutil, subprocess, sys
+import json, math, os, shutil, subprocess, sys
 
 program, sample, output = sys.argv[1:4]
 MOMENTS = {"default": [0.5, 2, 3.3, 5.1, 7.4, 9.9], "tall": [2, 5.1, 9.9], "plain": [3.3, 7.4], "cuts": [1, 4, 6],
            "hidden": [0.5, 2, 4.2, 5.1, 7.4, 9.9], "beside": [0.5, 2.4, 4.2, 7.4], "stacked": [2, 5.1],
-           "changing": [1, 2.2, 2.35, 3.5, 4.3, 5.5, 7.25, 8.5, 9.35, 10.25]}
+           "changing": [1, 2.2, 2.35, 3.5, 4.3, 5.5, 7.25, 8.5, 9.35, 10.25], "joined": [0.6, 1.1, 1.55, 3.3, 5.5, 7.9]}
 
 
 def mask(number, start, end, x, y, width, height, kind, strength):
@@ -35,7 +35,7 @@ def variant(name, p, events):
         style["background"].update(kind="solid", solid={"r": 0.2, "g": 0.5, "b": 0.4, "a": 1})
         camera.update(shape="square", corner="bottomLeft", shadow=False, borderWidth=4, borderColor={"r": 1, "g": 0.8, "b": 0, "a": 1})
         cursor.update(hideWhenIdle=True, idleDelay=0.5)
-    if name == "cuts":
+    if name in ("cuts", "joined"):
         clip = p["clips"][0]
         first, second = dict(clip), dict(clip)
         first.update(id="00000000-0000-4000-8000-000000000001", sourceStart=1.0, sourceEnd=4.0, speed=2.0)
@@ -64,6 +64,16 @@ def variant(name, p, events):
                         part(3, 7, 9, "split", side="left", share=0.5), part(4, 10, 12, "screen"),
                         part(5, 8, 9, "bubble", size=0.4, corner="topRight", place={"x": 0.8, "y": 0.25})]
         events["keys"] = [{"t": 3, "keys": ["Ctrl", "Z"]}]
+    if name == "joined":
+        # A part that ends a hair before the next one, one that ends 10 ms before a cut, one that begins 18 ms after it,
+        # two that begin together, and a place that does not belong to its corner.
+        style.update(aspect="landscape16x9")
+        camera.update(corner="topLeft", place={"x": 0.8, "y": 0.6}, transition=0.4)
+        p["layouts"] = [part(1, 1.5, math.nextafter(3, 0), "split", side="left", share=0.4), part(2, 3, 3.99, "camera"),
+                        part(3, 6.018, 10, "split", side="right", share=0.3),
+                        part(4, 7, 8, "bubble", size=0.3, corner="topLeft"), part(5, 7.001, 9, "camera"),
+                        part(6, 9.6, 9.62, "screen")]
+        events["keys"] = [{"t": 7.5, "keys": ["Ctrl", "S"]}]
 
 
 os.makedirs(output, exist_ok=True)
