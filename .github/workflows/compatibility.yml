@@ -10,6 +10,7 @@ on:
       - "windows/src/Models/**"
       - "windows/src/Rendering/**"
       - "scripts/compat_frames.py"
+      - "scripts/compare_timelines.py"
       - ".github/workflows/compatibility.yml"
   workflow_dispatch:
 
@@ -145,6 +146,8 @@ jobs:
           compare from-windows/frames from-mac/frames
           echo "The sample of the Mac"
           compare from-mac/sample-frames sample-frames
+          echo "Where everything lies"
+          python scripts/compare_timelines.py from-mac/sample-frames sample-frames || FAILED=1
           exit $FAILED
 
       - uses: actions/upload-artifact@v7

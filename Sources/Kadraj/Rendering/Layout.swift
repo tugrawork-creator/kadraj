@@ -1,0 +1,398 @@
+import Foundation
+import CoreGraphics
+
+/// Where screen and camera lie on a canvas while nothing is zoomed: from the style, or from a part of the video that
+/// has a layout of its own. Rectangles are in CI coordinates (origin BOTTOM-LEFT, pixels of the render size). The
+/// numbers match windows/src/Rendering/Layout.cs: the same project must look the same on both systems.
+struct Arrangement: Equatable {
+    /// Between these the camera's part can be chosen.
+    static let shares = 0.2...0.6
+    /// Between camera and screen, in parts of the padding around them.
+    private static let gap: CGFloat = 0.6
+
+    let kind: LayoutKind
+    /// nil: only the camera is seen, or only the screen.
+    private(set) var screen: CGRect?
+    private(set) var camera: CGRect?
+    private(set) var screenRadius: CGFloat = 0
+    private(set) var cameraRadius: CGFloat = 0
+
+    init(project: Project, placement: some CameraPlacement, canvas: CGSize) {
+        kind = project.hasCameraVideo ? placement.kind : .screen
+        switch kind {
+        case .split:
+            let parts = Self.split(project, placement, canvas)
+            screen = parts.screen
+            camera = parts.camera
+            cameraRadius = Self.frameRadius(project, parts.camera, canvas)
+        case .camera:
+            camera = CGRect(origin: .zero, size: canvas)
+        case .screen:
+            screen = Self.screenRect(project, canvas)
+        case .bubble:
+            screen = Self.screenRect(project, canvas)
+            let rect = Self.bubble(placement, margin: project.cameraStyle.margin, canvas: canvas)
+            camera = rect
+            cameraRadius = Self.bubbleRadius(project.cameraStyle, side: rect.width)
+        }
+        if let screen { screenRadius = Self.frameRadius(project, screen, canvas) }
+    }
+
+    /// Where the recording lies while no camera is beside it.
+    static func screenRect(_ project: Project, _ canvas: CGSize) -> CGRect {
+        let padding = Self.padding(project, canvas)
+        let available = CGRect(x: padding, y: padding, width: max(0, canvas.width - padding * 2),
+                               height: max(0, canvas.height - padding * 2))
+        let aspect = project.shownAspect ?? 16.0 / 10.0
+        var screenW = available.width
+        var screenH = screenW / CGFloat(aspect)
+        if screenH > available.height {
+            screenH = available.height
+            screenW = screenH * CGFloat(aspect)
+        }
+        let roundedW = screenW.rounded(), roundedH = screenH.rounded()
+        return CGRect(x: (available.midX - roundedW / 2).rounded(), y: (available.midY - roundedH / 2).rounded(),
+                      width: roundedW, height: roundedH)
+    }
+
+    private static func padding(_ project: Project, _ canvas: CGSize) -> CGFloat {
+        let fraction = project.style.padding.isFinite ? min(max(project.style.padding, 0), 0.45) : 0.08
+        return CGFloat(fraction) * min(canvas.width, canvas.height)
+    }
+
+    /// The corners of the recording, and of a camera beside it.
+    private static func frameRadius(_ project: Project, _ frame: CGRect, _ canvas: CGSize) -> CGFloat {
+        let radius = project.style.cornerRadius.isFinite ? min(max(project.style.cornerRadius, 0), 1000) : 0
+        return min(CGFloat(radius) * (min(canvas.width, canvas.height) / 1080), min(frame.width, frame.height) / 2)
+    }
+
+    // MARK: Bubble
+
+    private static func side(_ size: Double, _ shortSide: CGFloat) -> CGFloat {
+        max(2, (CGFloat(size.isFinite ? min(max(size, 0.05), 0.9) : 0.24) * shortSide).rounded())
+    }
+
+    private static func margin(_ margin: Double, _ shortSide: CGFloat) -> CGFloat {
+        (CGFloat(margin.isFinite ? min(max(margin, 0), 0.3) : 0.04) * shortSide).rounded()
+    }
+
+    private static func bubble(_ placement: some CameraPlacement, margin: Double, canvas: CGSize) -> CGRect {
+        let shortSide = min(canvas.width, canvas.height)
+        let side = Self.side(placement.size, shortSide), margin = Self.margin(margin, shortSide)
+        let place = placement.bubblePlace
+        let x = (margin + place.x * (canvas.width - 2 * margin - side)).rounded()
+        // Counted from the top, like in Kadraj for Windows: the same pixels there.
+        let y = (margin + place.y * (canvas.height - 2 * margin - side)).rounded()
+        return CGRect(x: x, y: canvas.height - y - side, width: side, height: side)
+    }
+
+    /// The place at which the middle of the bubble would be there (canvas, from the TOP left), not cut to 0 ... 1.
+    static func place(_ placement: some CameraPlacement, margin: Double, middle: CGPoint, canvas: CGSize) -> CGPoint {
+        let shortSide = min(canvas.width, canvas.height)
+        let side = Self.side(placement.size, shortSide), margin = Self.margin(margin, shortSide)
+        let roomX = canvas.width - 2 * margin - side, roomY = canvas.height - 2 * margin - side
+        return CGPoint(x: roomX > 0 ? (middle.x - side / 2 - margin) / roomX : 0.5,
+                       y: roomY > 0 ? (middle.y - side / 2 - margin) / roomY : 0.5)
+    }
+
+    private static func bubbleRadius(_ style: CameraStyle, side: CGFloat) -> CGFloat {
+        switch style.shape {
+        case .circle: return side / 2
+        case .roundedRect: return CGFloat(style.roundness.isFinite ? min(max(style.roundness, 0), 0.5) : 0.22) * side
+        case .square: return 0
+        }
+    }
+
+    // MARK: Side by side
+
+    /// The camera gets its share of the length, and what the screen cannot use of it. It is as high as the screen
+    /// beside it (or as wide as the one above), unless that made a strip of it.
+    private static func split(_ project: Project, _ placement: some CameraPlacement, _ canvas: CGSize)
+        -> (screen: CGRect, camera: CGRect) {
+        let side = placement.side
+        let isBeside = side == .left || side == .right, isFirst = side == .left || side == .top
+        let room = measure(project, side, canvas)
+        let share = CGFloat(placement.share.isFinite ? min(max(placement.share, shares.lowerBound), shares.upperBound) : 0.3)
+        let cameraLength = max(share * room.rest, room.rest - room.most)
+        let screenLength = room.rest - cameraLength, depth = screenLength * room.slope
+        var w = isBeside ? cameraLength : depth, h = isBeside ? depth : cameraLength
+        w = min(w, h * 16 / 9)
+        h = min(h, w * 2)
+
+        let cameraSize = CGSize(width: max(2, w.rounded()), height: max(2, h.rounded()))
+        let screenSize = CGSize(width: max(2, (isBeside ? screenLength : depth).rounded()),
+                                height: max(2, (isBeside ? depth : screenLength).rounded()))
+        let gap = (room.padding * Self.gap).rounded()
+        func centered(_ size: CGSize) -> CGPoint {
+            CGPoint(x: ((canvas.width - size.width) / 2).rounded(), y: ((canvas.height - size.height) / 2).rounded())
+        }
+        var screen = centered(screenSize), camera = centered(cameraSize)
+        if isBeside {
+            let begin = ((canvas.width - cameraSize.width - gap - screenSize.width) / 2).rounded()
+            camera.x = isFirst ? begin : begin + screenSize.width + gap
+            screen.x = isFirst ? begin + cameraSize.width + gap : begin
+        } else {
+            let begin = ((canvas.height - cameraSize.height - gap - screenSize.height) / 2).rounded()
+            camera.y = isFirst ? begin : begin + screenSize.height + gap
+            screen.y = isFirst ? begin + cameraSize.height + gap : begin
+        }
+        // Counted from the top until here.
+        func rect(_ origin: CGPoint, _ size: CGSize) -> CGRect {
+            CGRect(x: origin.x, y: canvas.height - origin.y - size.height, width: size.width, height: size.height)
+        }
+        return (rect(screen, screenSize), rect(camera, cameraSize))
+    }
+
+    /// - rest: the length that the two share
+    /// - most: the length of a screen that fills the other direction completely
+    /// - slope: the screen's size in the other direction for each pixel of its length
+    private static func measure(_ project: Project, _ side: CameraSide, _ canvas: CGSize)
+        -> (padding: CGFloat, rest: CGFloat, most: CGFloat, slope: CGFloat) {
+        let isBeside = side == .left || side == .right
+        let padding = Self.padding(project, canvas)
+        let aspect = CGFloat(project.shownAspect ?? 16.0 / 10.0)
+        let slope = isBeside ? 1 / aspect : aspect
+        return (padding: padding,
+                rest: max(0, (isBeside ? canvas.width : canvas.height) - 2 * padding - padding * gap),
+                most: max(0, (isBeside ? canvas.height : canvas.width) - 2 * padding) / slope,
+                slope: slope)
+    }
+
+    /// The share that the camera gets in any case: below it, choosing one changes nothing.
+    static func leastShare(_ project: Project, _ side: CameraSide, canvas: CGSize) -> Double {
+        let room = measure(project, side, canvas)
+        return room.rest > 0 ? Double(min(max((room.rest - room.most) / room.rest, 0), 1)) : 1
+    }
+}
+
+extension CameraPlacement {
+    /// The place of a bubble in the room that the margin leaves, 0 ... 1 from the left and from the top. Corners stay
+    /// corners, which older versions know, too.
+    var bubblePlace: CGPoint {
+        get {
+            if let place {
+                return CGPoint(x: place.x.isFinite ? min(max(place.x, 0), 1) : 0.5,
+                               y: place.y.isFinite ? min(max(place.y, 0), 1) : 0.5)
+            }
+            return CGPoint(x: corner == .topRight || corner == .bottomRight ? 1 : 0,
+                           y: corner == .bottomLeft || corner == .bottomRight ? 1 : 0)
+        }
+        set {
+            let x = Double(min(max(newValue.x, 0), 1)), y = Double(min(max(newValue.y, 0), 1))
+            corner = y < 0.5 ? (x < 0.5 ? .topLeft : .topRight) : (x < 0.5 ? .bottomLeft : .bottomRight)
+            place = (x == 0 || x == 1) && (y == 0 || y == 1) ? nil : BubblePlace(x: x, y: y)
+        }
+    }
+}
+
+// MARK: - In the course of the video
+
+/// Which arrangement there is at each moment of the recording, and how one becomes the next.
+struct LayoutTimeline {
+    private struct Stretch {
+        var start: Double
+        /// How long it takes until the picture has become this one, SOURCE seconds.
+        var change: Double = 0
+        var arrangement: Arrangement
+    }
+
+    /// Times that are closer together are the same cut.
+    private static let tolerance = 0.02
+
+    private let stretches: [Stretch]
+
+    init(project: Project, canvas: CGSize) {
+        let usable = project.hasCameraVideo ? project.layouts.filter { ($0.start + $0.end).isFinite && $0.end > $0.start } : []
+        let order = usable.indices.sorted { a, b in
+            (usable[a].start, usable[a].end, a) < (usable[b].start, usable[b].end, b)
+        }
+        let parts = order.map { usable[$0] }
+        let own = parts.map { Arrangement(project: project, placement: $0, canvas: canvas) }
+        let main = Arrangement(project: project, placement: project.cameraStyle, canvas: canvas)
+        var stretches = [Stretch(start: -Double.infinity, arrangement: main)]
+        for edge in parts.flatMap({ [$0.start, $0.end] }).sorted() {
+            // Where parts overlap, the one that began last is seen.
+            let seen = parts.lastIndex { $0.start <= edge && edge < $0.end }
+            let arrangement = seen.map { own[$0] } ?? main
+            if arrangement != stretches[stretches.count - 1].arrangement {
+                stretches.append(Stretch(start: edge, arrangement: arrangement))
+            }
+        }
+
+        let wanted = project.cameraStyle.transition
+        let transition = wanted.isFinite ? min(max(wanted, 0), 5) : 0.6
+        for i in stretches.indices.dropFirst() {
+            var change = Self.seen(project.clips, from: stretches[i].start, for: transition)
+            // Each one is complete before the next begins.
+            if i + 1 < stretches.count { change = min(change, stretches[i + 1].start - stretches[i].start) }
+            stretches[i].change = change
+        }
+        self.stretches = stretches
+    }
+
+    /// How long a change that begins at this moment may take. It goes at the speed of the clip, so that it always looks
+    /// the same. Where something was cut out the picture jumps anyway: there it changes at once, as it does at the
+    /// beginning of the video.
+    private static func seen(_ clips: [ClipSegment], from moment: Double, for transition: Double) -> Double {
+        var start = 0.0, end = -Double.infinity
+        var speed: Double?
+        for clip in clips where clip.sourceDuration > 0 {
+            let goesOn = abs(clip.sourceStart - end) <= tolerance
+            if speed != nil && !goesOn { break }
+            if !goesOn { start = clip.sourceStart }
+            end = clip.sourceEnd
+            if speed != nil || moment >= end { continue }
+            if moment <= start + tolerance { return 0 }
+            speed = clip.speed.isFinite ? min(max(clip.speed, 0.05), 100) : 1
+        }
+        guard let speed else { return 0 }
+        return min(transition * speed, end - moment)
+    }
+
+    /// The arrangement at a moment (SOURCE seconds).
+    /// - before: the one that is just turning into it; nil: it is complete
+    /// - progress: 0 ... 1, eased
+    func state(at time: Double) -> (arrangement: Arrangement, before: Arrangement?, progress: CGFloat) {
+        let i = stretches.lastIndex { $0.start <= time } ?? 0
+        let stretch = stretches[i]
+        let x = stretch.change > 0 ? max(0, (time - stretch.start) / stretch.change) : 1
+        guard x < 1, i > 0 else { return (stretch.arrangement, nil, 1) }
+        return (stretch.arrangement, stretches[i - 1].arrangement, CGFloat(x * x * x * (x * (x * 6 - 15) + 10)))
+    }
+
+    /// True if one of them is like this.
+    func contains(where condition: (Arrangement) -> Bool) -> Bool {
+        stretches.contains { condition($0.arrangement) }
+    }
+}
+
+// MARK: - One moment
+
+/// Enlarges the whole canvas: place * scale + (x, y).
+struct CanvasZoom {
+    var scale: CGFloat = 1
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+
+    init() {}
+
+    init(scale: CGFloat, x: CGFloat, y: CGFloat) {
+        self.scale = scale
+        self.x = x
+        self.y = y
+    }
+
+    /// The part of the canvas around the focus fills the whole canvas, without leaving it.
+    init(_ state: ZoomState, screen: CGRect, canvas: CGSize) {
+        let s = CGFloat(state.scale.isFinite ? min(max(state.scale, 1), 20) : 1)
+        guard s > 1.0001 else { return }
+        let focusX = screen.minX + (state.center.x.isFinite ? state.center.x : 0.5) * screen.width
+        let focusY = screen.maxY - (state.center.y.isFinite ? state.center.y : 0.5) * screen.height
+        let vw = canvas.width / s, vh = canvas.height / s
+        scale = s
+        x = -min(max(focusX - vw / 2, 0), canvas.width - vw) * s
+        y = -min(max(focusY - vh / 2, 0), canvas.height - vh) * s
+    }
+
+    var transform: CGAffineTransform { CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: x, ty: y) }
+}
+
+/// Where everything is at one moment: an arrangement with its zoom, or something between two of them.
+struct Pose {
+    struct Screen {
+        /// The recording (its shown part) lies at `picture` and is seen inside of `frame`. Over the whole canvas both
+        /// are the same; beside a camera the zoom stays in its frame.
+        var frame: CGRect
+        var picture: CGRect
+        var radius: CGFloat
+        /// How much the recording is enlarged by the zoom.
+        var scale: CGFloat = 1
+        /// 1: the cursor ends at the frame. 0: it may hang over its edge.
+        var cut: CGFloat = 0
+
+        /// Normalized place on the recording (TOP-LEFT origin) -> canvas
+        func point(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: picture.minX + p.x * picture.width, y: picture.maxY - p.y * picture.height)
+        }
+    }
+
+    struct Camera {
+        var rect: CGRect
+        var radius: CGFloat
+        var opacity: CGFloat = 1
+        /// 0: it has the shadow of a bubble, 1: that of the screen. Below 0: none, it fills the picture.
+        var framing: CGFloat
+        /// How much of its border is there, 0 ... 1.
+        var border: CGFloat = 1
+    }
+
+    /// nil while one arrangement turns into another
+    var still: Arrangement?
+    /// What has become of the background
+    var zoom = CanvasZoom()
+    var screen: Screen?
+    var camera: Camera?
+
+    private init() {}
+
+    /// - zoom: that of the whole canvas
+    /// - inside: the zoom inside of the frame
+    init(_ arrangement: Arrangement, zoom: CanvasZoom = CanvasZoom(), inside: ZoomState? = nil) {
+        still = arrangement
+        if let rect = arrangement.screen {
+            if arrangement.kind == .split {
+                var picture = rect
+                var s: CGFloat = 1
+                if let inside, inside.scale.isFinite { s = CGFloat(min(max(inside.scale, 1), 20)) }
+                if let inside, s > 1.0001 {
+                    let w = rect.width * s, h = rect.height * s
+                    let left = rect.minX - min(max(inside.center.x * w - rect.width / 2, 0), w - rect.width)
+                    let top = rect.maxY + min(max(inside.center.y * h - rect.height / 2, 0), h - rect.height)
+                    picture = CGRect(x: left, y: top - h, width: w, height: h)
+                } else {
+                    s = 1
+                }
+                screen = Screen(frame: rect, picture: picture, radius: arrangement.screenRadius, scale: s, cut: 1)
+            } else {
+                self.zoom = zoom
+                let place = rect.applying(zoom.transform)
+                screen = Screen(frame: place, picture: place, radius: arrangement.screenRadius * zoom.scale, scale: zoom.scale)
+            }
+        }
+        if let rect = arrangement.camera {
+            camera = Camera(rect: rect, radius: arrangement.cameraRadius,
+                            framing: arrangement.kind == .split ? 1 : arrangement.kind == .camera ? -1 : 0,
+                            border: arrangement.kind == .camera ? 0 : 1)
+        }
+    }
+
+    /// Without any zoom, for the editor.
+    init(project: Project, canvas: CGSize, at time: Double) {
+        let state = LayoutTimeline(project: project, canvas: canvas).state(at: time)
+        self = Pose(state.arrangement)
+        if let before = state.before { self = Pose.between(Pose(before), self, state.progress) }
+    }
+
+    /// What only one of the two shows stays where it is there: the other covers or uncovers it.
+    static func between(_ a: Pose, _ b: Pose, _ u: CGFloat) -> Pose {
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * u }
+        func mix(_ a: CGRect, _ b: CGRect) -> CGRect {
+            let left = mix(a.minX, b.minX), bottom = mix(a.minY, b.minY)
+            return CGRect(x: left, y: bottom, width: mix(a.maxX, b.maxX) - left, height: mix(a.maxY, b.maxY) - bottom)
+        }
+        var pose = Pose()
+        if let from = a.screen ?? b.screen, let to = b.screen ?? a.screen {
+            let first = a.screen != nil ? a.zoom : b.zoom, second = b.screen != nil ? b.zoom : a.zoom
+            pose.zoom = CanvasZoom(scale: mix(first.scale, second.scale), x: mix(first.x, second.x), y: mix(first.y, second.y))
+            pose.screen = Screen(frame: mix(from.frame, to.frame), picture: mix(from.picture, to.picture),
+                                 radius: mix(from.radius, to.radius), scale: mix(from.scale, to.scale), cut: mix(from.cut, to.cut))
+        }
+        if let from = a.camera ?? b.camera, let to = b.camera ?? a.camera {
+            let framing = from.framing < 0 ? to.framing : to.framing < 0 ? from.framing : mix(from.framing, to.framing)
+            pose.camera = Camera(rect: mix(from.rect, to.rect), radius: mix(from.radius, to.radius),
+                                 opacity: mix(a.camera?.opacity ?? 0, b.camera?.opacity ?? 0), framing: framing,
+                                 border: mix(from.border, to.border))
+        }
+        return pose
+    }
+}

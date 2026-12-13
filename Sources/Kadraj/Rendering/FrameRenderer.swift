@@ -5,16 +5,14 @@ import CoreGraphics
 /// Layout of the canvas (all rects in CI coordinates: origin BOTTOM-LEFT, pixels of the render size).
 struct CanvasLayout {
     var canvas: CGRect
-    /// Where the (unzoomed) screen recording sits inside the canvas
+    /// Where the (unzoomed) screen recording sits inside the canvas while no camera is beside it (see `Arrangement`)
     var screenRect: CGRect
-    /// Camera bubble rect (square), nil when hidden / no camera
-    var cameraRect: CGRect?
     /// ref px -> pixels multiplier (canvas short side / 1080)
     var unit: CGFloat
 }
 
-/// Composes one output frame: background, shadow, rounded screen, masks, zoom, cursor, clicks, camera bubble,
-/// pressed shortcuts.
+/// Composes one output frame: background, shadow, rounded screen, masks, zoom, cursor, clicks, camera, pressed
+/// shortcuts. Where they lie says the pose of the moment.
 /// OWNER: rendering agent.
 final class FrameRenderer {
     let context: RenderContext
@@ -24,10 +22,8 @@ final class FrameRenderer {
     private let cameraStyle: CameraStyle
     private let cursorStyle: CursorStyle
     private let keys: KeyOverlay?
-    /// Cursor height in canvas pixels at zoom 1 (before press animation).
-    private let cursorBaseHeight: CGFloat
-    /// Screen corner radius in canvas pixels at zoom 1.
-    private let cornerRadius: CGFloat
+    /// Height of the cursor (before press animation) for each pixel that the shown part of the recording is wide.
+    private let cursorScale: CGFloat
     private let hasCursorData: Bool
 
     /// Last decoded frames, used when a source frame is momentarily unavailable.
@@ -50,63 +46,21 @@ final class FrameRenderer {
         }
         if !(captureWidth.isFinite && captureWidth > 0) { captureWidth = Double(max(layout.screenRect.width, 1)) }
         let size = project.cursorStyle.size.isFinite ? min(max(project.cursorStyle.size, 0.25), 8) : 1.6
-        self.cursorBaseHeight = 22 * layout.screenRect.width / (CGFloat(captureWidth) * context.shownArea.width)
-            * CGFloat(size)
-
-        let radius = project.style.cornerRadius.isFinite ? max(0, project.style.cornerRadius) : 0
-        self.cornerRadius = min(CGFloat(radius) * layout.unit,
-                                min(layout.screenRect.width, layout.screenRect.height) / 2)
+        self.cursorScale = 22 / (CGFloat(captureWidth) * context.shownArea.width) * CGFloat(size)
         self.hasCursorData = !context.events.cursor.isEmpty
-        self.keys = KeyOverlay(events: context.events.keys, style: project.keyStyle, canvas: layout.canvas,
-                               unit: layout.unit, cache: context.layerCache)
+        self.keys = KeyOverlay(events: context.events.keys, style: project.keyStyle, layouts: context.layouts,
+                               canvas: layout.canvas, unit: layout.unit, cache: context.layerCache)
     }
 
     // MARK: - Layout
 
-    /// Layout for the given project + render size (pure; also used by the editor for hit-testing).
+    /// Layout for the given project + render size (pure).
     static func layout(project: Project, renderSize: CGSize) -> CanvasLayout {
-        let width = renderSize.width.isFinite ? max(0, renderSize.width) : 0
-        let height = renderSize.height.isFinite ? max(0, renderSize.height) : 0
-        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
-        let shortSide = min(width, height)
-        let unit = shortSide > 0 ? shortSide / 1080 : 1
-
-        let paddingFraction = project.style.padding.isFinite ? min(max(project.style.padding, 0), 0.45) : 0.08
-        let padding = CGFloat(paddingFraction) * shortSide
-        let available = CGRect(x: padding, y: padding,
-                               width: max(0, width - padding * 2), height: max(0, height - padding * 2))
-
-        let aspect = project.shownAspect ?? 16.0 / 10.0
-        var screenW = available.width
-        var screenH = screenW / CGFloat(aspect)
-        if screenH > available.height {
-            screenH = available.height
-            screenW = screenH * CGFloat(aspect)
-        }
-        let roundedW = screenW.rounded(), roundedH = screenH.rounded()
-        let screenRect = CGRect(x: (available.midX - roundedW / 2).rounded(),
-                                y: (available.midY - roundedH / 2).rounded(),
-                                width: roundedW, height: roundedH)
-
-        var cameraRect: CGRect?
-        let cam = project.cameraStyle
-        if project.hasCameraVideo && cam.visible && shortSide > 0 {
-            let sizeFraction = cam.size.isFinite ? min(max(cam.size, 0.05), 0.9) : 0.24
-            let marginFraction = cam.margin.isFinite ? min(max(cam.margin, 0), 0.3) : 0.04
-            let side = max(2, (CGFloat(sizeFraction) * shortSide).rounded())
-            let margin = (CGFloat(marginFraction) * shortSide).rounded()
-            let left = margin
-            let right = width - margin - side
-            let bottom = margin
-            let top = height - margin - side
-            switch cam.corner {
-            case .topLeft: cameraRect = CGRect(x: left, y: top, width: side, height: side)
-            case .topRight: cameraRect = CGRect(x: right, y: top, width: side, height: side)
-            case .bottomLeft: cameraRect = CGRect(x: left, y: bottom, width: side, height: side)
-            case .bottomRight: cameraRect = CGRect(x: right, y: bottom, width: side, height: side)
-            }
-        }
-        return CanvasLayout(canvas: canvas, screenRect: screenRect, cameraRect: cameraRect, unit: unit)
+        let size = CGSize(width: renderSize.width.isFinite ? max(0, renderSize.width) : 0,
+                          height: renderSize.height.isFinite ? max(0, renderSize.height) : 0)
+        let shortSide = min(size.width, size.height)
+        return CanvasLayout(canvas: CGRect(origin: .zero, size: size), screenRect: Arrangement.screenRect(project, size),
+                            unit: shortSide > 0 ? shortSide / 1080 : 1)
     }
 
     // MARK: - Rendering
@@ -120,33 +74,40 @@ final class FrameRenderer {
         guard canvas.width >= 1, canvas.height >= 1 else { return CIImage.empty() }
         let t = sourceTime.isFinite ? sourceTime : 0
         let frames = resolveFrames(screen: screen, camera: camera)
+        let pose = context.pose(at: t)
 
-        // Zoom: one transform for the whole scene (applied per layer so that everything stays sharp).
-        let zoomState = context.zoom.state(at: t)
-        let (zoom, s) = zoomTransform(zoomState, layout: layout)
-
-        // 1) Background + shadow (static, cached).
-        var out = baseLayer()
-        if s > 1.0001 { out = out.transformed(by: zoom) }
+        // 1) Background + shadows (static, cached). The zoom is applied per layer, so that everything stays sharp.
+        var out = pose.still.map { baseLayer($0) } ?? backgroundLayer()
+        if pose.zoom.scale > 1.0001 { out = out.transformed(by: pose.zoom.transform) }
+        if pose.still == nil {
+            // While things move their shadows cannot come from a picture that is kept.
+            if let place = pose.screen {
+                out = screenShadow(place.frame, radius: place.radius, scale: pose.zoom.scale, over: out)
+            }
+            if let place = pose.camera, place.framing > 0 {
+                out = screenShadow(place.rect, radius: place.radius, strength: place.framing * place.opacity, over: out)
+            }
+        }
 
         // 2) Screen recording with rounded corners.
-        let screenDest = layout.screenRect.applying(zoom)
-        if let frame = frames.screen, Self.isUsable(frame.extent) {
+        var visible = pose.screen?.frame ?? .zero
+        if let place = pose.screen, let frame = frames.screen, Self.isUsable(frame.extent) {
             let ext = Self.part(context.shownArea, of: frame.extent)
-            let fit = Self.aspectFit(ext.size, in: screenDest)
+            let fit = Self.aspectFit(ext.size, in: place.picture)
+            visible = place.frame == place.picture ? fit : place.frame.intersection(fit)
             let transform = CGAffineTransform(translationX: -ext.minX, y: -ext.minY)
                 .concatenating(CGAffineTransform(scaleX: fit.width / ext.width, y: fit.height / ext.height))
                 .concatenating(CGAffineTransform(translationX: fit.minX, y: fit.minY))
             let shown = ext == frame.extent ? frame : frame.cropped(to: ext.integral.intersection(frame.extent))
             var placed = shown.clampedToExtent()
                 .transformed(by: transform, highQualityDownsample: true)
-                .cropped(to: fit)
+                .cropped(to: visible)
             for mask in context.project.masks where t >= mask.start && t < mask.end {
                 placed = hide(mask, of: frame, screen: fit, in: placed)
             }
-            let radius = min(cornerRadius * s, min(fit.width, fit.height) / 2)
+            let radius = min(place.radius, min(visible.width, visible.height) / 2)
             if radius > 0.5 {
-                let mask = Self.roundedRect(fit, radius: radius, color: CIColor(red: 1, green: 1, blue: 1))
+                let mask = Self.roundedRect(visible, radius: radius, color: CIColor(red: 1, green: 1, blue: 1))
                 out = placed.applyingFilter("CIBlendWithMask", parameters: [
                     kCIInputBackgroundImageKey: out,
                     kCIInputMaskImageKey: mask,
@@ -157,23 +118,36 @@ final class FrameRenderer {
         }
 
         // 3) Click ripples + cursor (positions follow the zoom, sizes scale with it). Hiding the cursor hides both.
-        if cursorStyle.visible && (hasCursorData || cursorStyle.showClicks) {
+        if let place = pose.screen, cursorStyle.visible && (hasCursorData || cursorStyle.showClicks) {
             let cursor = context.cursor.state(at: t)
+            let height = cursorScale * place.picture.width
+            // Beside a camera the cursor does not leave its frame, as on a real screen.
+            let slack = 3 * height * (1 - place.cut)
+            let limit = visible.insetBy(dx: -slack, dy: -slack)
+            let radius = min(place.radius, min(visible.width, visible.height) / 2)
+            let window = place.cut <= 0 ? nil
+                : Self.roundedRect(limit, radius: radius > 0.5 ? radius : 0, color: CIColor(red: 1, green: 1, blue: 1))
+            func inside(_ image: CIImage) -> CIImage {
+                guard let window else { return image }
+                return image.applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: window])
+            }
             let shown: ClosedRange<CGFloat> = 0...1   // clicks beside it are no part of the picture
             for ripple in cursor.ripples where shown.contains(ripple.position.x) && shown.contains(ripple.position.y) {
-                let center = screenPoint(ripple.position, layout: layout).applying(zoom)
-                out = rippleImage(center: center, progress: ripple.progress, zoom: s).composited(over: out)
+                let ring = rippleImage(center: place.point(ripple.position), progress: ripple.progress,
+                                       largest: max(6 * place.scale, height * 0.95))
+                out = inside(ring).composited(over: out)
             }
             if hasCursorData && cursor.opacity > 0.004 {
-                let tip = screenPoint(cursor.position, layout: layout).applying(zoom)
-                out = cursorImage(tip: tip, zoom: s, press: cursor.pressScale, opacity: cursor.opacity)
-                    .composited(over: out)
+                let arrow = cursorImage(tip: place.point(cursor.position), height: height, press: cursor.pressScale,
+                                        opacity: cursor.opacity)
+                out = inside(arrow).composited(over: out)
             }
         }
 
-        // 4) Camera bubble (never zoomed).
-        if let rect = layout.cameraRect, let cam = frames.camera, Self.isUsable(cam.extent) {
-            out = drawCamera(cam, in: rect, over: out)
+        // 4) Camera (never zoomed).
+        if let place = pose.camera {
+            let picture = frames.camera.flatMap { Self.isUsable($0.extent) ? $0 : nil }
+            out = drawCamera(picture, place, isStill: pose.still != nil, over: out)
         }
 
         // 5) The pressed shortcut (never zoomed, above everything).
@@ -200,31 +174,11 @@ final class FrameRenderer {
 
     // MARK: - Geometry
 
-    /// Normalized screen point (TOP-LEFT origin) -> canvas point (CI, BOTTOM-LEFT origin), unzoomed.
-    private func screenPoint(_ p: CGPoint, layout: CanvasLayout) -> CGPoint {
-        let r = layout.screenRect
-        return CGPoint(x: r.minX + p.x * r.width, y: r.maxY - p.y * r.height)
-    }
-
     /// `area` in fractions (TOP-LEFT origin) -> the same part of `rect` (CI, BOTTOM-LEFT origin).
     private static func part(_ area: CGRect, of rect: CGRect) -> CGRect {
         guard area != CropArea.everything else { return rect }
         return CGRect(x: rect.minX + area.minX * rect.width, y: rect.maxY - area.maxY * rect.height,
                       width: area.width * rect.width, height: area.height * rect.height)
-    }
-
-    /// Viewport = canvas / scale centered on the focus point, clamped inside the canvas;
-    /// returns the transform mapping that viewport onto the full canvas.
-    private func zoomTransform(_ state: ZoomState, layout: CanvasLayout) -> (CGAffineTransform, CGFloat) {
-        let s = CGFloat(state.scale.isFinite ? min(max(state.scale, 1), 20) : 1)
-        guard s > 1.0001 else { return (.identity, 1) }
-        let canvas = layout.canvas
-        let focus = screenPoint(CGPoint(x: state.center.x.isFinite ? state.center.x : 0.5,
-                                        y: state.center.y.isFinite ? state.center.y : 0.5), layout: layout)
-        let vw = canvas.width / s, vh = canvas.height / s
-        let vx = min(max(focus.x - vw / 2, canvas.minX), canvas.maxX - vw)
-        let vy = min(max(focus.y - vh / 2, canvas.minY), canvas.maxY - vh)
-        return (CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: -vx * s, ty: -vy * s), s)
     }
 
     private static func aspectFit(_ size: CGSize, in rect: CGRect) -> CGRect {
@@ -248,7 +202,9 @@ final class FrameRenderer {
         guard area.width > 0, area.height > 0 else { return picture }
         let place = Self.part(CGRect(x: (area.minX - shown.minX) / shown.width, y: (area.minY - shown.minY) / shown.height,
                                      width: area.width / shown.width, height: area.height / shown.height), of: screen)
-        guard place.width > 0, place.height > 0, place.intersects(layoutInfo.canvas) else { return picture }
+        guard place.width > 0, place.height > 0, place.intersects(layoutInfo.canvas), place.intersects(picture.extent) else {
+            return picture
+        }
 
         let extent = frame.extent
         let source = Self.part(area, of: extent)
@@ -287,102 +243,123 @@ final class FrameRenderer {
 
     // MARK: - Static layers
 
-    private func baseLayer() -> CIImage {
-        let layout = layoutInfo
-        return context.layerCache.image("base") {
-            let canvas = layout.canvas
+    /// Background and shadows of an arrangement: they only change with the settings and with the layout.
+    private func baseLayer(_ arrangement: Arrangement) -> CIImage {
+        let canvas = layoutInfo.canvas
+        let camera = arrangement.kind == .split ? arrangement.camera : nil
+        let key = "\(String(describing: arrangement.screen)) \(arrangement.screenRadius) \(String(describing: camera))"
+        return context.layerCache.image(key, among: "base") {
             var image = BackgroundLibrary.image(for: style.background, size: canvas.size)
-            let opacity = style.shadowOpacity.isFinite ? min(max(style.shadowOpacity, 0), 1) : 0
-            let blur = CGFloat(style.shadowRadius.isFinite ? min(max(style.shadowRadius, 0), 300) : 0) * layout.unit
-            let rect = layout.screenRect
-            if opacity > 0.001 && rect.width >= 1 && rect.height >= 1 {
-                // Soft, wide drop shadow slightly below the screen ...
-                if blur > 0.5 {
-                    let shape = Self.roundedRect(rect.offsetBy(dx: 0, dy: -blur * 0.3), radius: cornerRadius,
-                                                 color: CIColor(red: 0, green: 0, blue: 0, alpha: CGFloat(opacity)))
-                    let soft = shape.applyingGaussianBlur(sigma: Double(blur) * 0.5).cropped(to: canvas)
-                    image = soft.composited(over: image)
-                }
-                // ... plus a tight contact shadow that defines the edge.
-                let contact = Self.roundedRect(rect.offsetBy(dx: 0, dy: -layout.unit), radius: cornerRadius,
-                                               color: CIColor(red: 0, green: 0, blue: 0, alpha: CGFloat(opacity * 0.45)))
-                    .applyingGaussianBlur(sigma: Double(max(1, 2.5 * layout.unit)))
-                    .cropped(to: canvas)
-                image = contact.composited(over: image)
-            }
+            if let screen = arrangement.screen { image = screenShadow(screen, radius: arrangement.screenRadius, over: image) }
+            if let camera { image = screenShadow(camera, radius: arrangement.cameraRadius, over: image) }
             return RenderContext.rasterize(image.cropped(to: canvas), in: canvas)
         }
     }
 
-    private func cameraRadius(_ rect: CGRect) -> CGFloat {
-        switch cameraStyle.shape {
-        case .circle: return rect.width / 2
-        case .roundedRect:
-            let r = cameraStyle.roundness.isFinite ? min(max(cameraStyle.roundness, 0), 0.5) : 0.22
-            return CGFloat(r) * rect.width
-        case .square: return 0
+    /// The background alone. Only videos whose layout changes need it.
+    private func backgroundLayer() -> CIImage {
+        let canvas = layoutInfo.canvas
+        return context.layerCache.image("background") {
+            let image = BackgroundLibrary.image(for: style.background, size: canvas.size)
+            return RenderContext.rasterize(image.cropped(to: canvas), in: canvas)
         }
     }
 
-    private func drawCamera(_ frame: CIImage, in rect: CGRect, over background: CIImage) -> CIImage {
-        var out = background
-        let ext = frame.extent
-        let side = min(ext.width, ext.height)
-        let k = rect.width / side
-        let transform = CGAffineTransform(translationX: -ext.midX, y: -ext.midY)
-            .concatenating(CGAffineTransform(scaleX: cameraStyle.mirror ? -k : k, y: k))
-            .concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY))
-        let placed = frame.clampedToExtent()
-            .transformed(by: transform, highQualityDownsample: true)
-            .cropped(to: rect)
-        let radius = cameraRadius(rect)
-        let unit = layoutInfo.unit
-        let canvas = layoutInfo.canvas
+    /// A soft, wide drop shadow slightly below the screen, plus a tight contact shadow that defines the edge.
+    /// - scale: that of the whole canvas
+    /// - strength: 0 ... 1
+    private func screenShadow(_ rect: CGRect, radius: CGFloat, scale: CGFloat = 1, strength: CGFloat = 1,
+                              over background: CIImage) -> CIImage {
+        let canvas = layoutInfo.canvas, unit = layoutInfo.unit
+        let opacity = CGFloat(style.shadowOpacity.isFinite ? min(max(style.shadowOpacity, 0), 1) : 0) * strength
+        let blur = CGFloat(style.shadowRadius.isFinite ? min(max(style.shadowRadius, 0), 300) : 0) * unit
+        guard opacity > 0.001, rect.width >= 1, rect.height >= 1 else { return background }
+        var image = background
+        if blur > 0.5 {
+            let shape = Self.roundedRect(rect.offsetBy(dx: 0, dy: -blur * 0.3 * scale), radius: radius,
+                                         color: CIColor(red: 0, green: 0, blue: 0, alpha: opacity))
+            let soft = shape.applyingGaussianBlur(sigma: Double(blur * scale) * 0.5).cropped(to: canvas)
+            image = soft.composited(over: image)
+        }
+        let contact = Self.roundedRect(rect.offsetBy(dx: 0, dy: -unit * scale), radius: radius,
+                                       color: CIColor(red: 0, green: 0, blue: 0, alpha: opacity * 0.45))
+            .applyingGaussianBlur(sigma: Double(max(1, 2.5 * unit) * scale))
+            .cropped(to: canvas)
+        return contact.composited(over: image)
+    }
 
-        if cameraStyle.shadow {
-            let shadow = context.layerCache.image("cameraShadow") {
-                let sigma = Double(max(2, rect.width * 0.045))
+    // MARK: - Camera
+
+    /// - frame: nil if there is no picture of it
+    private func drawCamera(_ frame: CIImage?, _ place: Pose.Camera, isStill: Bool, over background: CIImage) -> CIImage {
+        // Without a picture a bubble is left out, but a place of its own beside the screen must not stay empty.
+        if frame == nil && place.framing == 0 { return background }
+        var out = background
+        let rect = place.rect, radius = min(place.radius, min(rect.width, rect.height) / 2)
+
+        // Over the screen it has a shadow of its own.
+        let shadowOpacity = place.framing < 0 ? 0 : 0.42 * (1 - place.framing) * place.opacity
+        if cameraStyle.shadow && shadowOpacity > 0 {
+            let sigma = max(2, rect.width * 0.045)
+            let bounds = rect.insetBy(dx: -sigma * 3.5, dy: -sigma * 3.5).intersection(layoutInfo.canvas)
+            func shadow() -> CIImage {
                 let shape = Self.roundedRect(rect.offsetBy(dx: 0, dy: -rect.width * 0.022), radius: radius,
-                                             color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.42))
-                let bounds = rect.insetBy(dx: -CGFloat(sigma) * 3.5, dy: -CGFloat(sigma) * 3.5)
-                    .intersection(canvas)
-                let blurred = shape.applyingGaussianBlur(sigma: sigma).cropped(to: bounds)
-                return RenderContext.rasterize(blurred, in: bounds)
+                                             color: CIColor(red: 0, green: 0, blue: 0, alpha: shadowOpacity))
+                return shape.applyingGaussianBlur(sigma: Double(sigma)).cropped(to: bounds)
             }
-            out = shadow.composited(over: out)
+            let drawn = !isStill ? shadow() : context.layerCache.image("\(rect) \(radius)", among: "cameraShadow") {
+                RenderContext.rasterize(shadow(), in: bounds)
+            }
+            out = drawn.composited(over: out)
         }
 
-        if radius > 0.5 {
-            let mask = context.layerCache.image("cameraMask") {
-                Self.roundedRect(rect, radius: radius, color: CIColor(red: 1, green: 1, blue: 1))
-            }
-            out = placed.applyingFilter("CIBlendWithMask", parameters: [
+        let picture: CIImage
+        if let frame {
+            // The middle of the picture, as much of it as its place has room for.
+            let ext = frame.extent
+            let k = max(rect.width / ext.width, rect.height / ext.height)
+            let transform = CGAffineTransform(translationX: -ext.midX, y: -ext.midY)
+                .concatenating(CGAffineTransform(scaleX: cameraStyle.mirror ? -k : k, y: k))
+                .concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY))
+            picture = frame.clampedToExtent()
+                .transformed(by: transform, highQualityDownsample: true)
+                .cropped(to: rect)
+        } else {
+            picture = CIImage(color: CIColor(red: 0.1, green: 0.1, blue: 0.11)).cropped(to: rect)
+        }
+        if place.opacity < 0.999 {
+            let mask = Self.roundedRect(rect, radius: radius > 0.5 ? radius : 0,
+                                        color: CIColor(red: 1, green: 1, blue: 1, alpha: max(0, place.opacity)))
+            out = picture.applyingFilter("CIBlendWithAlphaMask", parameters: [
+                kCIInputBackgroundImageKey: out,
+                kCIInputMaskImageKey: mask,
+            ])
+        } else if radius > 0.5 {
+            let mask = Self.roundedRect(rect, radius: radius, color: CIColor(red: 1, green: 1, blue: 1))
+            out = picture.applyingFilter("CIBlendWithMask", parameters: [
                 kCIInputBackgroundImageKey: out,
                 kCIInputMaskImageKey: mask,
             ])
         } else {
-            out = placed.composited(over: out)
+            out = picture.composited(over: out)
         }
 
-        let borderWidth = CGFloat(cameraStyle.borderWidth.isFinite ? min(max(cameraStyle.borderWidth, 0), 60) : 0) * unit
-        if borderWidth >= 0.5 {
-            let ring = context.layerCache.image("cameraBorder") {
-                let outer = Self.roundedRect(rect, radius: radius, color: cameraStyle.borderColor.ciColor)
-                let innerRect = rect.insetBy(dx: borderWidth, dy: borderWidth)
-                guard innerRect.width > 1, innerRect.height > 1 else { return outer }
-                let inner = Self.roundedRect(innerRect, radius: max(0, radius - borderWidth),
-                                             color: CIColor(red: 1, green: 1, blue: 1))
-                return outer.applyingFilter("CISourceOutCompositing", parameters: [kCIInputBackgroundImageKey: inner])
-            }
-            out = ring.composited(over: out)
+        let widest = cameraStyle.borderWidth.isFinite ? min(max(cameraStyle.borderWidth, 0), 60) : 0
+        let borderWidth = CGFloat(widest) * layoutInfo.unit * place.border
+        guard borderWidth >= 0.5 else { return out }
+        var ring = Self.roundedRect(rect, radius: radius, color: cameraStyle.borderColor.ciColor)
+        if min(rect.width, rect.height) - 2 * borderWidth > 1 {
+            let inner = Self.roundedRect(rect.insetBy(dx: borderWidth, dy: borderWidth), radius: max(0, radius - borderWidth),
+                                         color: CIColor(red: 1, green: 1, blue: 1))
+            ring = ring.applyingFilter("CISourceOutCompositing", parameters: [kCIInputBackgroundImageKey: inner])
         }
-        return out
+        return Self.faded(ring, to: place.opacity).composited(over: out)
     }
 
     // MARK: - Cursor & clicks
 
-    private func cursorImage(tip: CGPoint, zoom s: CGFloat, press: Double, opacity: Double) -> CIImage {
-        let target = max(4, cursorBaseHeight * s * CGFloat(press.isFinite ? min(max(press, 0.5), 1.2) : 1))
+    private func cursorImage(tip: CGPoint, height: CGFloat, press: Double, opacity: Double) -> CIImage {
+        let target = max(4, height * CGFloat(press.isFinite ? min(max(press, 0.5), 1.2) : 1))
         // Rasterize at the next 1/8-octave step and scale down slightly: crisp at every zoom level
         // while keeping the number of distinct cached bitmaps small.
         let quantized = min(1024, pow(2, (log2(target) * 8).rounded(.up) / 8))
@@ -391,19 +368,12 @@ final class FrameRenderer {
         let transform = CGAffineTransform(translationX: -art.hotspot.x, y: -art.hotspot.y)
             .concatenating(CGAffineTransform(scaleX: k, y: k))
             .concatenating(CGAffineTransform(translationX: tip.x, y: tip.y))
-        var image = art.image.transformed(by: transform)
-        if opacity < 0.999 {
-            image = image.applyingFilter("CIColorMatrix", parameters: [
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(max(0, opacity))),
-            ])
-        }
-        return image
+        return Self.faded(art.image.transformed(by: transform), to: CGFloat(opacity))
     }
 
-    private func rippleImage(center: CGPoint, progress: Double, zoom s: CGFloat) -> CIImage {
+    private func rippleImage(center: CGPoint, progress: Double, largest maxRadius: CGFloat) -> CIImage {
         let u = min(max(progress, 0), 1)
         let eased = 1 - pow(1 - u, 3)
-        let maxRadius = max(6, cursorBaseHeight * 0.95) * s
         let r = maxRadius * CGFloat(0.28 + 0.72 * eased)
         let color = cursorStyle.clickColor
         let baseAlpha = color.a.isFinite ? min(max(color.a, 0), 1) : 0.55
@@ -429,6 +399,13 @@ final class FrameRenderer {
     }
 
     // MARK: - CI helpers
+
+    private static func faded(_ image: CIImage, to opacity: CGFloat) -> CIImage {
+        guard opacity < 0.999 else { return image }
+        return image.applyingFilter("CIColorMatrix", parameters: [
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: max(0, opacity)),
+        ])
+    }
 
     private static func roundedRect(_ rect: CGRect, radius: CGFloat, color: CIColor) -> CIImage {
         guard let filter = CIFilter(name: "CIRoundedRectangleGenerator") else {

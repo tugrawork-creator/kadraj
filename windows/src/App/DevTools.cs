@@ -168,18 +168,26 @@ namespace Kadraj.App
             Scene scene = new Scene(p, events, width, height);
             TimeMap map = p.TimeMap;
             Console.WriteLine("Çıktı " + width + "x" + height + ", süre " + Print(map.OutputDuration) + " sn, " + p.Zooms.Count + " zoom, " + events.Clicks.Count + " tıklama");
-            Console.WriteLine("çıktı-sn kaynak-sn  zoom  merkez(x,y)     imleç(x,y)      görünümde(x,y)");
+            Console.WriteLine("çıktı-sn kaynak-sn  zoom  merkez(x,y)     imleç(x,y)      görünümde(x,y)  ekran x,y gxy  kamera x,y gxy");
             for (double t = 0; t <= map.OutputDuration + 1e-9; t += step)
             {
                 double source = map.SourceTime(t);
                 ZoomState zoom = scene.Zoom.StateAt(source);
                 CursorState cursor = scene.Cursor.StateAt(source);
-                Vec at = scene.PoseAt(source).Picture.Point(cursor.Position);
+                Pose pose = scene.PoseAt(source);
+                Vec at = pose.Picture.Point(cursor.Position);
                 double x = at.X / width * 2 - 1, y = at.Y / height * 2 - 1;
-                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,7:F2} {1,8:F2}  x{2:F2}  ({3:F3}, {4:F3})  ({5:F3}, {6:F3})  ({7:+0.00;-0.00;+0.00}, {8:+0.00;-0.00;+0.00}){9}",
-                    t, source, zoom.Scale, zoom.Center.X, zoom.Center.Y, cursor.Position.X, cursor.Position.Y, x, y, cursor.Ripples.Count == 0 ? "" : "  tıklama"));
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,7:F2} {1,8:F2}  x{2:F2}  ({3:F3}, {4:F3})  ({5:F3}, {6:F3})  ({7:+0.00;-0.00;+0.00}, {8:+0.00;-0.00;+0.00})  {9}  {10}{11}",
+                    t, source, zoom.Scale, zoom.Center.X, zoom.Center.Y, cursor.Position.X, cursor.Position.Y, x, y,
+                    pose.HasScreen ? Print(pose.Frame, pose.Radius) : "-", pose.HasCamera ? Print(pose.Camera, pose.CameraRadius) : "-",
+                    cursor.Ripples.Count == 0 ? "" : "  tıklama"));
             }
             return 0;
+        }
+
+        static string Print(Area a, double radius)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{0:F1},{1:F1} {2:F1}x{3:F1} r{4:F1}", a.Left, a.Top, a.Width, a.Height, radius);
         }
 
         static int Export(string[] a)

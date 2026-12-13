@@ -221,35 +221,35 @@ enum DevTools {
         let size = CompositionBuilder.renderSize(for: project, longSide: 1920)
         let context = RenderContext(project: project, events: events, renderSize: size)
         let layout = FrameRenderer.layout(project: project, renderSize: size)
-        let screen = layout.screenRect, canvas = layout.canvas
-        guard screen.width >= 1, screen.height >= 1, canvas.width >= 1, canvas.height >= 1 else {
+        let canvas = layout.canvas
+        guard layout.screenRect.width >= 1, layout.screenRect.height >= 1, canvas.width >= 1, canvas.height >= 1 else {
             printError("Hata: geçersiz tuval boyutu")
             return 1
         }
         let total = context.timeMap.outputDuration
         log("Çıktı \(Int(size.width))x\(Int(size.height)), süre \(format(total)) sn, \(project.zooms.count) zoom, "
             + "\(events.clicks.count) tıklama")
-        log("çıktı-sn kaynak-sn  zoom  merkez(x,y)     imleç(x,y)      görünümde(x,y)")
+        log("çıktı-sn kaynak-sn  zoom  merkez(x,y)     imleç(x,y)      görünümde(x,y)  ekran x,y gxy  kamera x,y gxy")
+        // Counted from the top, like in Kadraj for Windows (scripts/compare_timelines.py).
+        func place(_ rect: CGRect, _ radius: CGFloat) -> String {
+            String(format: "%.1f,%.1f %.1fx%.1f r%.1f", rect.minX, canvas.height - rect.maxY, rect.width, rect.height, radius)
+        }
         var worst = 0.0
         var t = 0.0
         while t <= total + 1e-9 {
             let source = context.timeMap.sourceTime(atOutput: t)
             let zoom = context.zoom.state(at: source)
             let cursor = context.cursor.state(at: source)
-            let s = CGFloat(max(zoom.scale, 1))
-            let focusX = screen.minX + zoom.center.x * screen.width
-            let focusY = screen.maxY - zoom.center.y * screen.height
-            let viewW = canvas.width / s, viewH = canvas.height / s
-            let viewX = min(max(focusX - viewW / 2, canvas.minX), canvas.maxX - viewW)
-            let viewY = min(max(focusY - viewH / 2, canvas.minY), canvas.maxY - viewH)
-            let pointX = screen.minX + cursor.position.x * screen.width
-            let pointY = screen.maxY - cursor.position.y * screen.height
-            let inX = Double((pointX - viewX) / viewW * 2 - 1)
-            let inY = Double(1 - (pointY - viewY) / viewH * 2)   // + = down, like the screen coordinates
+            let pose = context.pose(at: source)
+            let point = pose.screen?.point(cursor.position) ?? CGPoint(x: 0, y: canvas.height)
+            let inX = Double(point.x / canvas.width * 2 - 1)
+            let inY = Double(1 - point.y / canvas.height * 2)   // + = down, like the screen coordinates
             if zoom.scale > 1.5 && cursor.opacity > 0.5 { worst = max(worst, max(abs(inX), abs(inY))) }
-            log(String(format: "%7.2f %8.2f  x%.2f  (%.3f, %.3f)  (%.3f, %.3f)  (%+.2f, %+.2f)%@",
-                       t, source, zoom.scale, zoom.center.x, zoom.center.y, cursor.position.x, cursor.position.y,
-                       inX, inY, cursor.ripples.isEmpty ? "" : "  tıklama"))
+            let screen = pose.screen.map { place($0.frame, $0.radius) } ?? "-"
+            let camera = pose.camera.map { place($0.rect, $0.radius) } ?? "-"
+            log(String(format: "%7.2f %8.2f  x%.2f  (%.3f, %.3f)  (%.3f, %.3f)  (%+.2f, %+.2f)  ",
+                       t, source, zoom.scale, zoom.center.x, zoom.center.y, cursor.position.x, cursor.position.y, inX, inY)
+                + screen + "  " + camera + (cursor.ripples.isEmpty ? "" : "  tıklama"))
             t += step
         }
         log("En uç imleç konumu (zoom > x1.5, görünür imleç): \(format(worst)) (1 = görüntü kenarı)")

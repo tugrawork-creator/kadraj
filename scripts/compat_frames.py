@@ -10,12 +10,17 @@ import json, os, shutil, subprocess, sys
 
 program, sample, output = sys.argv[1:4]
 MOMENTS = {"default": [0.5, 2, 3.3, 5.1, 7.4, 9.9], "tall": [2, 5.1, 9.9], "plain": [3.3, 7.4], "cuts": [1, 4, 6],
-           "hidden": [0.5, 2, 4.2, 5.1, 7.4, 9.9]}
+           "hidden": [0.5, 2, 4.2, 5.1, 7.4, 9.9], "beside": [0.5, 2.4, 4.2, 7.4], "stacked": [2, 5.1],
+           "changing": [1, 2.2, 2.35, 3.5, 4.3, 5.5, 7.25, 8.5, 9.35, 10.25]}
 
 
 def mask(number, start, end, x, y, width, height, kind, strength):
     return {"id": f"00000000-0000-4000-8000-0000000001{number:02}", "start": start, "end": end, "x": x, "y": y,
             "width": width, "height": height, "kind": kind, "strength": strength}
+
+
+def part(number, start, end, layout, **settings):
+    return {"id": f"00000000-0000-4000-8000-0000000002{number:02}", "start": start, "end": end, "layout": layout, **settings}
 
 
 def variant(name, p, events):
@@ -43,6 +48,22 @@ def variant(name, p, events):
         p["keyStyle"] = {"visible": True, "size": 1.5}
         events["keys"] = [{"t": 1.5, "keys": ["Ctrl", "Shift", "K"]}, {"t": 4.05, "keys": ["F5"]},
                           {"t": 4.8, "keys": ["Alt", "Tab"]}, {"t": 8.7, "keys": ["Ctrl", "C"]}]
+    if name == "beside":
+        style.update(aspect="landscape16x9", cornerRadius=36)
+        camera.update(layout="split", side="right", share=0.35, borderWidth=6)
+        p["masks"] = [mask(5, 0, 12, 0, 0.5, 0.5, 0.2, "blur", 0.5), mask(6, 0, 12, 0.6, 0.6, 0.4, 0.4, "pixelate", 0.5)]
+        events["keys"] = [{"t": 2, "keys": ["Ctrl", "S"]}]
+    if name == "stacked":
+        style.update(aspect="portrait9x16", padding=0.05, cornerRadius=28)
+        camera.update(layout="split", side="top", share=0.2, mirror=False)
+        p["crop"] = {"x": 0.08, "y": 0.1, "width": 0.7, "height": 0.75}
+    if name == "changing":
+        style.update(aspect="landscape16x9", shadowOpacity=0.7)
+        camera.update(shape="roundedRect", place={"x": 0.5, "y": 1}, size=0.3, borderWidth=8, transition=0.8)
+        p["layouts"] = [part(1, 0, 2, "camera"), part(2, 4, 7, "split", side="right", share=0.3),
+                        part(3, 7, 9, "split", side="left", share=0.5), part(4, 10, 12, "screen"),
+                        part(5, 8, 9, "bubble", size=0.4, corner="topRight", place={"x": 0.8, "y": 0.25})]
+        events["keys"] = [{"t": 3, "keys": ["Ctrl", "Z"]}]
 
 
 os.makedirs(output, exist_ok=True)

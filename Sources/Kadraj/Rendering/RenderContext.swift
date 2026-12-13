@@ -15,7 +15,12 @@ final class RenderContext {
     let renderSize: CGSize
     let timeMap: TimeMap
     let cursor: CursorTimeline
+    let layouts: LayoutTimeline
     let zoom: ZoomTimeline
+    /// The same zooms inside of a frame beside the camera; nil if there is none.
+    private let zoomInside: ZoomTimeline?
+    /// Where the recording lies while nothing is zoomed and no camera beside it.
+    private let screenRect: CGRect
 
     /// Lock-protected cache for static layers (background + shadow, camera decorations ...).
     /// Filled lazily by the renderer on the first frame; lives as long as this context.
@@ -37,8 +42,27 @@ final class RenderContext {
             extent = CGSize(width: layout.canvas.width / layout.screenRect.width,
                             height: layout.canvas.height / layout.screenRect.height)
         }
-        self.zoom = ZoomTimeline(zooms: project.zooms.map { $0.seen(in: area) }, settings: project.zoomSettings,
+        self.screenRect = layout.screenRect
+        let zooms = project.zooms.map { $0.seen(in: area) }
+        self.zoom = ZoomTimeline(zooms: zooms, settings: project.zoomSettings,
                                  cursor: cursor, duration: project.duration, viewportExtent: extent)
+        let layouts = LayoutTimeline(project: project, canvas: layout.canvas.size)
+        self.layouts = layouts
+        self.zoomInside = !layouts.contains(where: { $0.kind == .split }) ? nil
+            : ZoomTimeline(zooms: zooms, settings: project.zoomSettings, cursor: cursor, duration: project.duration)
+    }
+
+    /// Where everything lies at a moment (SOURCE seconds).
+    func pose(at time: Double) -> Pose {
+        let state = layouts.state(at: time)
+        let pose = still(state.arrangement, at: time)
+        guard let before = state.before else { return pose }
+        return .between(still(before, at: time), pose, state.progress)
+    }
+
+    private func still(_ arrangement: Arrangement, at time: Double) -> Pose {
+        if arrangement.kind == .split { return Pose(arrangement, inside: zoomInside?.state(at: time)) }
+        return Pose(arrangement, zoom: CanvasZoom(zoom.state(at: time), screen: screenRect, canvas: renderSize))
     }
 
     /// One Metal-backed CIContext for the whole app.
@@ -120,6 +144,8 @@ extension ZoomSegment {
 final class RenderHelperLayerCache: @unchecked Sendable {
     private let lock = NSLock()
     private var images: [String: CIImage] = [:]
+    /// Of the layers that change in the course of the video: their names, the one used last at the end.
+    private var recent: [String: [String]] = [:]
 
     /// Returns the cached image for `key`, creating it with `make` on first use.
     /// `make` runs under the lock so concurrent first callers don't render the same layer twice.
@@ -132,9 +158,25 @@ final class RenderHelperLayerCache: @unchecked Sendable {
         return created
     }
 
+    /// The same for layers of which a video can have many, each as big as the canvas: only the last few are kept.
+    func image(_ key: String, among kind: String, make: () -> CIImage) -> CIImage {
+        lock.lock()
+        defer { lock.unlock() }
+        var names = recent[kind] ?? []
+        names.removeAll { $0 == key }
+        names.append(key)
+        let name = kind + "|" + key
+        let image = images[name] ?? make()
+        images[name] = image
+        if names.count > 3 { images[kind + "|" + names.removeFirst()] = nil }
+        recent[kind] = names
+        return image
+    }
+
     func removeAll() {
         lock.lock()
         images.removeAll()
+        recent.removeAll()
         lock.unlock()
     }
 }

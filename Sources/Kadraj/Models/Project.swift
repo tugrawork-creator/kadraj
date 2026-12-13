@@ -168,6 +168,39 @@ extension MaskSegment {
     }
 }
 
+/// A part of the video in which screen and camera are laid out differently. Times are SOURCE seconds. Shape, border
+/// and so on are those of the camera's style.
+struct LayoutSegment: Codable, Identifiable, Hashable, CameraPlacement {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var layout: LayoutKind = .bubble
+    var side: CameraSide = .right
+    var share: Double = 0.3
+    var size: Double = 0.24
+    var corner: ScreenCorner = .bottomRight
+    var place: BubblePlace?
+
+    var kind: LayoutKind {
+        get { layout }
+        set { layout = newValue }
+    }
+}
+
+extension LayoutSegment {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: c.value(.id, or: UUID()),
+                  start: try c.decode(Double.self, forKey: .start), end: try c.decode(Double.self, forKey: .end))
+        layout = c.value(.layout, or: layout)
+        side = c.value(.side, or: side)
+        share = c.value(.share, or: share)
+        size = c.value(.size, or: size)
+        corner = c.value(.corner, or: corner)
+        place = try? c.decodeIfPresent(BubblePlace.self, forKey: .place)
+    }
+}
+
 // MARK: - Style settings
 
 enum AspectRatio: String, Codable, CaseIterable, Identifiable {
@@ -287,12 +320,59 @@ enum ScreenCorner: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct CameraStyle: Codable, Hashable {
+/// How screen and camera share the picture.
+enum LayoutKind: String, Codable, CaseIterable, Identifiable {
+    /// The camera lies over the screen
+    case bubble
+    /// Side by side, or one above the other
+    case split
+    /// Only one of them
+    case camera, screen
+    var id: String { rawValue }
+}
+
+/// Where the camera is when it lies beside the screen.
+enum CameraSide: String, Codable, CaseIterable, Identifiable {
+    case left, right, top, bottom
+    var id: String { rawValue }
+}
+
+/// A place for the bubble that is none of the corners, in the room that the margin leaves: 0 = left or top,
+/// 1 = right or bottom.
+struct BubblePlace: Codable, Hashable {
+    var x: Double = 0.5
+    var y: Double = 0.5
+}
+
+extension BubblePlace {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        x = c.value(.x, or: x)
+        y = c.value(.y, or: y)
+    }
+}
+
+/// What the look of the camera and a part of the video with a layout of its own have in common.
+protocol CameraPlacement {
+    var kind: LayoutKind { get set }
+    var side: CameraSide { get set }
+    var share: Double { get set }
+    var size: Double { get set }
+    var corner: ScreenCorner { get set }
+    var place: BubblePlace? { get set }
+}
+
+struct CameraStyle: Codable, Hashable, CameraPlacement {
+    /// false: only the screen
     var visible: Bool = true
+    var layout: LayoutKind = .bubble
     var shape: CameraShape = .circle
     /// Bubble size, fraction of the canvas short side (0.1 ... 0.6). Bubble is square (shape decides the mask).
     var size: Double = 0.24
     var corner: ScreenCorner = .bottomRight
+    /// nil = in the corner. Otherwise `corner` is the nearest one, for versions that know nothing else.
+    var place: BubblePlace?
     /// Distance from canvas edges, fraction of the canvas short side (0 ... 0.15)
     var margin: Double = 0.04
     /// Mirror horizontally (selfie view)
@@ -303,6 +383,19 @@ struct CameraStyle: Codable, Hashable {
     var shadow: Bool = true
     /// Corner roundness for .roundedRect, fraction of bubble size (0 ... 0.5)
     var roundness: Double = 0.22
+    var side: CameraSide = .right
+    /// Beside the screen: the camera's part of the width or height (0.2 ... 0.6)
+    var share: Double = 0.3
+    /// How long one layout takes to become the next, seconds (0 ... 2)
+    var transition: Double = 0.6
+
+    var kind: LayoutKind {
+        get { visible ? layout : .screen }
+        set {
+            visible = newValue != .screen
+            if visible { layout = newValue }
+        }
+    }
 }
 
 extension CameraStyle {
@@ -310,15 +403,20 @@ extension CameraStyle {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         visible = c.value(.visible, or: visible)
+        layout = c.value(.layout, or: layout)
         shape = c.value(.shape, or: shape)
         size = c.value(.size, or: size)
         corner = c.value(.corner, or: corner)
+        place = try? c.decodeIfPresent(BubblePlace.self, forKey: .place)
         margin = c.value(.margin, or: margin)
         mirror = c.value(.mirror, or: mirror)
         borderWidth = c.value(.borderWidth, or: borderWidth)
         borderColor = c.value(.borderColor, or: borderColor)
         shadow = c.value(.shadow, or: shadow)
         roundness = c.value(.roundness, or: roundness)
+        side = c.value(.side, or: side)
+        share = c.value(.share, or: share)
+        transition = c.value(.transition, or: transition)
     }
 }
 
@@ -522,6 +620,8 @@ struct Project: Codable, Identifiable, Hashable {
     var clips: [ClipSegment]
     var zooms: [ZoomSegment]
     var masks: [MaskSegment] = []
+    /// Everywhere else the layout is that of `cameraStyle`.
+    var layouts: [LayoutSegment] = []
     /// nil = the whole recording
     var crop: CropArea?
     var style = StyleSettings()
@@ -595,6 +695,7 @@ extension Project {
         if saved.contains(where: { $0.sourceDuration > 0 }) { clips = saved }
         zooms = c.elements(.zooms)
         masks = c.elements(.masks)
+        layouts = c.elements(.layouts)
         crop = try? c.decodeIfPresent(CropArea.self, forKey: .crop)
         style = c.value(.style, or: style)
         cameraStyle = c.value(.cameraStyle, or: cameraStyle)
