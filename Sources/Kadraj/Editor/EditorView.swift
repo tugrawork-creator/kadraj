@@ -4,7 +4,7 @@ import AppKit
 /// Editor window root: toolbar (name, undo/redo, aspect ratio, Export), preview, inspector (right), timeline (bottom).
 /// Keyboard: Space play/pause, S split, Delete removes selection, ←/→ step frame, Z add zoom, L add layout, M add mask,
 /// Return/Esc apply/cancel the crop, ⌘Z/⇧⌘Z undo/redo. Words marked in the text: Delete cuts them out or puts them
-/// back, ⌘C copies them, Esc lets them go.
+/// back, ⌘C copies them, Esc lets them go, the arrows go on to the next word or sentence.
 /// OWNER: editor-core agent.
 struct EditorView: View {
     let projectID: UUID
@@ -83,6 +83,12 @@ private struct EditorWorkspace: View {
                 AmbientBackdrop(palette: viewModel.project.style.background.ambientPalette, strength: 0.46)
             }
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .dismissalConfirmationDialog("Konuşma yazıya dökülüyor", shouldPresent: viewModel.speech.isPaidFor) {
+                Button("Durdur ve Kapat", role: .destructive) { viewModel.speech.cancel() }
+                Button("Vazgeç", role: .cancel) {}
+            } message: {
+                Text("Pencereyi kapatırsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir.")
+            }
             // While the export sheet is up the Edit menu must not undo project changes behind it.
             .focusedSceneValue(\.kadrajEditor, showExport ? nil : viewModel)
             .task {
@@ -194,6 +200,7 @@ private struct EditorWorkspace: View {
                 viewModel.cancelCropping()
                 viewModel.pause()
                 viewModel.finishCorrecting()
+                viewModel.speech.reload()       // the video would have no subtitles without it
                 viewModel.saveNow()
                 showExport = true
             } label: {
@@ -259,6 +266,12 @@ private struct EditorWorkspace: View {
         }
         guard !editingText, !viewModel.isLoading, viewModel.loadError == nil else { return false }
 
+        // Whoever chooses words goes on with the keys from there.
+        if flags.isEmpty || flags == .shift, !viewModel.isCropping,
+           let text = event.window?.firstResponder as? SpokenListView,
+           text.go(event.keyCode, extending: !flags.isEmpty) {
+            return true
+        }
         switch event.keyCode {
         case EditorKeyCode.space where flags.isEmpty:
             viewModel.togglePlay()
@@ -284,7 +297,8 @@ private struct EditorWorkspace: View {
         case EditorKeyCode.delete, EditorKeyCode.forwardDelete:
             guard flags.isEmpty, viewModel.selection != nil || viewModel.marked != nil,
                   !viewModel.isCropping else { return false }
-            viewModel.deleteSelection()
+            // Held down, it would cut words out and put them back all the time.
+            if !event.isARepeat { viewModel.deleteSelection() }
             return true
         case EditorKeyCode.escape where flags.isEmpty:
             if viewModel.isCropping {

@@ -48,25 +48,54 @@ struct InsLanguage: Identifiable, Hashable {
 struct InsTranscribePage: View {
     let viewModel: EditorViewModel
     let state: InsTextState
+    @State private var chosen = SpeechSettings.engine
+    /// What was chosen on this page
+    @State private var languages: [SpeechEngine: String] = [:]
+    @State private var terms = SpeechSettings.terms
+    @FocusState private var isNaming: Bool
+
+    private static let longestTerms = 1000
 
     var body: some View {
-        let hasText = viewModel.speech.spoken != nil
-        VStack(alignment: .leading, spacing: 18) {
-            if hasText, !viewModel.speech.isRunning {
-                Button { state.isAgain = false } label: {
-                    Label("Metne Dön", systemImage: "chevron.left")
-                }
-                .buttonStyle(InsActionButtonStyle())
+        VStack(spacing: 0) {
+            InsScrollingPage {
+                VStack(alignment: .leading, spacing: 18) { content }
             }
-            if !viewModel.project.hasMicAudio {
-                InsNote(systemImage: "mic.slash",
-                        text: "Bu kayıtta mikrofon sesi yok, yazıya dökülecek bir konuşma da yok. Kaydederken bir mikrofon seçersen burada metnini görürsün.")
-            } else if viewModel.speech.isRunning {
-                InsTranscribingSection(viewModel: viewModel, state: state)
-            } else {
-                if !hasText { intro }
-                InsTranscribeForm(viewModel: viewModel, state: state)
+            // The price and the button can always be seen, however small the window is.
+            if canBegin, engine == .mac || WiroAccount.shared.isConnected {
+                Divider()
+                order
             }
+        }
+    }
+
+    private var speech: Transcription { viewModel.speech }
+    private var hasText: Bool { speech.spoken != nil }
+    private var canBegin: Bool { viewModel.project.hasMicAudio && !speech.isRunning && !speech.isBusy }
+    private var isCompleting: Bool { state.completes(speech) }
+
+    @ViewBuilder
+    private var content: some View {
+        if hasText {
+            Button { state.leave(speech) } label: {
+                Label("Metne Dön", systemImage: "chevron.left")
+            }
+            .buttonStyle(InsActionButtonStyle())
+        }
+        if !viewModel.project.hasMicAudio {
+            InsNote(systemImage: "mic.slash",
+                    text: "Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün.")
+        } else if speech.isRunning {
+            InsTranscribingSection(speech: speech)
+        } else if speech.isBusy {
+            busy
+        } else {
+            // The trouble with one of them is no reason against the other.
+            if let problem = speech.problem, (speech.engine ?? engine) == engine {
+                InsTrouble(message: problem, cause: speech.cause)
+            }
+            if !hasText { intro }
+            form
         }
     }
 
@@ -81,77 +110,41 @@ struct InsTranscribePage: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4)
     }
-}
 
-// MARK: - While it is written down
-
-private struct InsTranscribingSection: View {
-    let viewModel: EditorViewModel
-    let state: InsTextState
-
-    var body: some View {
-        InsSection("Konuşma", systemImage: "mic") {
-            InsWorkRow(title: title, done: done)
-            InsFootnote("Bu sırada düzenlemeye devam edebilirsin. Uzun kayıtlar birkaç dakika sürer.")
-            Button { viewModel.speech.cancel() } label: {
-                Label("Vazgeç", systemImage: "xmark")
+    /// Another text would take its place.
+    private var busy: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            InsNote(systemImage: "exclamationmark.triangle.fill",
+                    text: "Bu kaydın metni var ama şu an açılamıyor. Yedekleme gibi başka bir program dosyayı kullanıyor olabilir.",
+                    tint: .orange)
+            Button { speech.reload() } label: {
+                Label("Yeniden Dene", systemImage: "arrow.clockwise")
             }
             .buttonStyle(InsActionButtonStyle())
         }
     }
 
-    private var title: LocalizedStringResource {
-        switch viewModel.speech.stage {
-        case .preparing: return "Ses hazırlanıyor…"
-        case .installing: return "Dil dosyaları indiriliyor…"
-        case .sending: return "Wiro'ya gönderiliyor…"
-        case .waiting: return "Wiro'da sıra bekleniyor…"
-        case .recognizing: return "Yazıya dökülüyor…"
-        }
-    }
+    // MARK: - What is wanted
 
-    /// Wiro does not say how far it is.
-    private var done: String {
-        let isKnown: Bool
-        switch viewModel.speech.stage {
-        case .preparing, .installing, .sending: isKnown = true
-        case .waiting: isKnown = false
-        case .recognizing: isKnown = state.engine == .mac
-        }
-        let progress = viewModel.speech.progress
-        guard isKnown, progress.isFinite else { return "" }
-        return AppLanguage.percent(Int((min(max(progress, 0), 1) * 100).rounded(.down)))
-    }
-}
-
-// MARK: - Before that
-
-private struct InsTranscribeForm: View {
-    let viewModel: EditorViewModel
-    let state: InsTextState
-    @State private var chosen = SpeechSettings.engine
-    /// What was chosen on this page
-    @State private var languages: [SpeechEngine: String] = [:]
-    @State private var terms = SpeechSettings.terms
-    @FocusState private var isNaming: Bool
-
-    private static let longestTerms = 1000
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            InsSection("Konuşma", systemImage: "mic") {
+    @ViewBuilder
+    private var form: some View {
+        InsSection("Konuşma", systemImage: "mic") {
+            if !isCompleting {
                 if state.macLanguages?.isEmpty != true { engineRow }
                 languageRow
-                termsRow
             }
-            if engine == .wiro { InsWiroSection() }
-            if engine == .mac || WiroAccount.shared.isConnected { order }
+            termsRow
         }
+        if engine == .wiro { InsWiroSection() }
     }
 
-    /// Without a recognition of its own this Mac leaves nothing to choose.
+    /// For what is missing in a text, whoever has written the rest. Without a recognition of its own this Mac leaves
+    /// nothing to choose.
     private var engine: SpeechEngine {
-        state.macLanguages?.isEmpty == true ? .wiro : chosen
+        if isCompleting, let made = speech.spoken?.transcript.engine, let same = SpeechEngine(rawValue: made) {
+            return same
+        }
+        return state.macLanguages?.isEmpty == true ? .wiro : chosen
     }
 
     private var engineRow: some View {
@@ -201,8 +194,12 @@ private struct InsTranscribeForm: View {
         }
     }
 
+    /// What was chosen here, then the language of the text that is there, whatever was chosen for another recording
+    /// since.
     private var wanted: String {
-        let saved = languages[engine] ?? SpeechSettings.language(for: engine)
+        if let here = languages[engine] { return here }
+        if let made = speech.spoken?.transcript.language, !made.isEmpty { return made }
+        let saved = SpeechSettings.language(for: engine)
         return saved.isEmpty ? InsLanguage.likely : saved
     }
 
@@ -237,52 +234,53 @@ private struct InsTranscribeForm: View {
                 .onExitCommand { isNaming = false }
                 .onChange(of: terms) {
                     if terms.count > Self.longestTerms { terms = String(terms.prefix(Self.longestTerms)) }
-                    SpeechSettings.terms = terms.trimmingCharacters(in: .whitespacesAndNewlines)
+                    SpeechSettings.terms = names
                 }
             InsFootnote("Kişi, ürün ve şirket adlarını virgülle ayırarak yaz; doğru yazılmalarına yardım eder.")
         }
     }
 
-    // MARK: The order
+    private var names: String { terms.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    // MARK: - The order
+
+    private var parts: [Passage] { isCompleting ? speech.missing : Passage.of(viewModel.project.clips) }
 
     /// What it costs, what leaves this Mac, and the button.
     private var order: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // The trouble with one of them is no reason against the other.
-            if let problem = viewModel.speech.problem, (state.engine ?? engine) == engine {
-                InsTrouble(message: problem, cause: viewModel.speech.cause)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: price)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+            if engine == .mac {
+                InsFootnote("Bu dilin dosyaları bu Mac'te yoksa bir kez Apple'dan indirilir.")
+            } else {
+                InsFootnote(verbatim: whatIsSent)
             }
-            conditions
-                .padding(.horizontal, 4)
+            if hasText, !isCompleting {
+                InsFootnote("Yeni metin şimdikinin yerine geçer. Kestiğin yerler kesik kalır. Düzeltmelerin de aynı söz yeniden duyulursa korunur.")
+            }
             Button { begin() } label: {
-                Label("Yazıya Dök", systemImage: "captions.bubble")
+                Label(isCompleting ? "Eksikleri Yazıya Dök" : "Yazıya Dök", systemImage: "captions.bubble")
             }
             .buttonStyle(InsActionButtonStyle(isMain: true))
             .disabled(engine == .mac && state.macLanguages == nil)
-            if viewModel.speech.spoken != nil {
-                InsFootnote("Yeni metin şimdikinin yerine geçer. Kestiklerin kesik kalır; düzeltmelerin de, aynı söz yeniden duyulduysa.")
-                    .padding(.horizontal, 4)
-            }
         }
+        .padding(12)
     }
 
-    private var conditions: some View {
-        let parts = Passage.of(viewModel.project.clips)
+    private var price: String {
         let seconds: Double = parts.reduce(0) { $0 + $1.length }
         let length = SpeechFormat.roughly(seconds)
-        return VStack(alignment: .leading, spacing: 6) {
-            switch engine {
-            case .mac:
-                Text("Videodaki konuşma: \(length).")
-                InsFootnote("Bu dilin dosyaları bu Mac'te yoksa bir kez Apple'dan indirilir.")
-            case .wiro:
-                let cost = SpeechFormat.dollars(TranscriptMaker.cost(of: parts))
-                Text("Videodaki konuşma: \(length). Yaklaşık tutarı: \(cost), kendi Wiro hesabından.")
-                InsFootnote(verbatim: whatIsSent)
-            }
+        // This Mac does it for nothing.
+        guard engine == .wiro else {
+            return isCompleting ? String(localized: "Eksik bölümler: \(length).")
+                : String(localized: "Videodaki konuşma: \(length).")
         }
-        .font(.system(size: 12))
-        .fixedSize(horizontal: false, vertical: true)
+        let cost = SpeechFormat.dollars(TranscriptMaker.cost(of: parts))
+        return isCompleting
+            ? String(localized: "Eksik bölümler: \(length). Yaklaşık tutarı: \(cost), kendi Wiro hesabından.")
+            : String(localized: "Videodaki konuşma: \(length). Yaklaşık tutarı: \(cost), kendi Wiro hesabından.")
     }
 
     private var whatIsSent: String {
@@ -290,11 +288,52 @@ private struct InsTranscribeForm: View {
         let afterwards = WiroAccount.shared.keepsFiles
             ? String(localized: "Anahtarının silme izni olmadığı için ses orada bir ay kalır.")
             : String(localized: "Metin gelince ses oradan silinir.")
-        return sent + " " + afterwards
+        let all = sent + " " + afterwards
+        return names.isEmpty ? all : all + " " + String(localized: "Yazdığın adlar Wiro'daki iş kaydında kalır.")
     }
 
     private func begin() {
         isNaming = false
-        state.begin(viewModel, engine, language: language, terms: terms, parts: Passage.of(viewModel.project.clips))
+        let spoken = isCompleting ? speech.spoken?.transcript.language ?? "" : language
+        state.begin(viewModel, engine, language: spoken, terms: terms, parts: parts)
+    }
+}
+
+// MARK: - While it is written down
+
+private struct InsTranscribingSection: View {
+    let speech: Transcription
+
+    var body: some View {
+        InsSection("Konuşma", systemImage: "mic") {
+            InsWorkRow(title: title, done: done)
+            InsFootnote("Bu sırada düzenlemeye devam edebilirsin. Uzun kayıtlar birkaç dakika sürer.")
+            Button { speech.cancel() } label: {
+                Label("Vazgeç", systemImage: "xmark")
+            }
+            .buttonStyle(InsActionButtonStyle())
+        }
+    }
+
+    private var title: LocalizedStringResource {
+        switch speech.stage {
+        case .preparing: return "Ses hazırlanıyor…"
+        case .installing: return "Dil dosyaları indiriliyor…"
+        case .sending: return "Wiro'ya gönderiliyor…"
+        case .waiting: return "Wiro'da sıra bekleniyor…"
+        case .recognizing: return "Yazıya dökülüyor…"
+        }
+    }
+
+    /// Wiro does not say how far it is.
+    private var done: String {
+        let isKnown: Bool
+        switch speech.stage {
+        case .preparing, .installing, .sending: isKnown = true
+        case .waiting: isKnown = false
+        case .recognizing: isKnown = speech.engine == .mac
+        }
+        guard isKnown, speech.progress.isFinite else { return "" }
+        return AppLanguage.percent(Int((min(max(speech.progress, 0), 1) * 100).rounded(.down)))
     }
 }

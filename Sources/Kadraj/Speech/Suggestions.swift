@@ -73,12 +73,7 @@ enum Suggestions {
         return Double(length) / 3 * inputPrice + Double(longestAnswer) * outputPrice
     }
 
-    /// Asks the model. Cancelled through its Task, like Recognizer.run. Uses WiroAccount.shared.key() itself.
-    static func run(_ lines: [Line], duration: Double, language: String) async throws -> VideoTexts {
-        let key = try await WiroAccount.shared.key()
-        return try await run(lines, duration: duration, language: language, key: key)
-    }
-
+    /// Asks the model. Cancelled through its Task, like Recognizer.run.
     static func run(_ lines: [Line], duration: Double, language: String, key: WiroKey) async throws -> VideoTexts {
         let wiro = WiroClient(key: key)
         let body = try WiroBody.json([

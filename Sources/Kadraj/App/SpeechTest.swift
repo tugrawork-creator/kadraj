@@ -52,6 +52,50 @@ enum SpeechTest {
     }
 }
 
+// MARK: - For the test of the editor, too (TextSelfTest.swift)
+
+extension SpeechTest {
+    /// Where a moment of the recording is in the sound that is sent; as simple as possible, to check Tape.
+    static func onTape(_ parts: [Passage], _ time: Double) -> Double {
+        var at = 0.0
+        for (i, part) in parts.enumerated() {
+            if i > 0 { at += min(0.5, part.start - parts[i - 1].end) }
+            if time <= part.end { return at + time - part.start }
+            at += part.length
+        }
+        return at
+    }
+
+    /// What the Wiro of the tests will answer: sentences end where they do, or after seven words.
+    /// - folder: the one that the server works with
+    static func publish(_ heard: [SpokenWord], _ parts: [Passage], language: String, in folder: URL) throws {
+        var segments: [[String: Any]] = [], first = 0
+        while first < heard.count {
+            let end = heard[first...].firstIndex { $0.text.hasSuffix(".") }
+            var words = Array(heard[first..<(end.map { $0 + 1 } ?? min(first + 7, heard.count))])
+            first += words.count
+            let last = words.count - 1
+            if end == nil { words[last].text += "." }
+            let rows = words.map { (word: SpokenWord) -> [String: Any] in
+                ["text": word.text, "start": onTape(parts, word.start), "end": onTape(parts, word.end)]
+            }
+            let segment: [String: Any] = [
+                "start": onTape(parts, words[0].start), "end": onTape(parts, words[last].end), "speaker": NSNull(),
+                "text": words.map(\.text).joined(separator: " "), "words": rows,
+            ]
+            segments.append(segment)
+        }
+        let answer: [String: Any] = [
+            "version": 1, "media": [String: Any](), "timing": "word", "speakers": [String: Any](),
+            "segments": segments, "language": language,
+        ]
+        let data = try JSONSerialization.data(withJSONObject: answer)
+        try data.write(to: folder.appendingPathComponent("transcript.json"))
+    }
+}
+
+private typealias Recording = SpeechTest.Recording
+
 /// One run of the tests: what they share, and how many of them have failed.
 @MainActor
 private final class SpeechChecks {
@@ -700,39 +744,8 @@ private final class SpeechChecks {
         check(moved.count > 9 && elsewhere.isEmpty, "anahtar başka adrese yönlendirilemiyor")
     }
 
-    /// Where a moment of the recording is in the sound that is sent; as simple as possible, to check Tape.
-    private func onTape(_ parts: [Passage], _ time: Double) -> Double {
-        var at = 0.0
-        for (i, part) in parts.enumerated() {
-            if i > 0 { at += min(0.5, part.start - parts[i - 1].end) }
-            if time <= part.end { return at + time - part.start }
-            at += part.length
-        }
-        return at
-    }
-
-    /// What the Wiro of the tests will answer: a sentence ends after seven words.
     private func publish(_ heard: [SpokenWord], _ parts: [Passage]) throws {
-        var segments: [[String: Any]] = []
-        for first in stride(from: 0, to: heard.count, by: 7) {
-            var words = Array(heard[first..<min(first + 7, heard.count)])
-            let last = words.count - 1
-            words[last].text += "."
-            let rows = words.map { (word: SpokenWord) -> [String: Any] in
-                ["text": word.text, "start": onTape(parts, word.start), "end": onTape(parts, word.end)]
-            }
-            let segment: [String: Any] = [
-                "start": onTape(parts, words[0].start), "end": onTape(parts, words[last].end), "speaker": NSNull(),
-                "text": words.map(\.text).joined(separator: " "), "words": rows,
-            ]
-            segments.append(segment)
-        }
-        let answer: [String: Any] = [
-            "version": 1, "media": [String: Any](), "timing": "word", "speakers": [String: Any](),
-            "segments": segments, "language": language,
-        ]
-        let data = try JSONSerialization.data(withJSONObject: answer)
-        try data.write(to: folder.appendingPathComponent("transcript.json"))
+        try SpeechTest.publish(heard, parts, language: language, in: folder)
     }
 
     private func order(_ recording: Recording, _ parts: [Passage]? = nil) -> SpeechOrder {
@@ -830,7 +843,7 @@ private final class SpeechChecks {
         let end = words[from - 1].to ?? .infinity, begin = words[from].from ?? 0
         check(end <= parts[0].end + 0.001 && begin >= parts[1].start - 0.001, "kesilen bölüm hiçbir kelimenin değil")
         try testReceived(parts, expected[from])
-        let length = onTape(parts, parts[1].end), cost = TranscriptMaker.cost(of: parts)
+        let length = SpeechTest.onTape(parts, parts[1].end), cost = TranscriptMaker.cost(of: parts)
         check(abs(cost - length * 0.00004) < 1e-6, "ücret tahmini")
     }
 
@@ -853,10 +866,10 @@ private final class SpeechChecks {
             let power = part.reduce(0.0) { $0 + Double($1 * $1) } / Double(part.count)
             return 10 * log10(power + 1e-12)
         }
-        let loud = level(onTape(parts, word.start + 0.05)), quiet = level(parts[0].length + 0.2)
+        let loud = level(SpeechTest.onTape(parts, word.start + 0.05)), quiet = level(parts[0].length + 0.2)
         let levels = String(format: "konuşma %.0f dB, kesik yer %.0f dB", loud, quiet)
         check(loud > -30 && quiet < -70, "gönderilen ses: " + levels)
-        let length = Double(file.length) / rate, expected = onTape(parts, parts[1].end) + 0.3
+        let length = Double(file.length) / rate, expected = SpeechTest.onTape(parts, parts[1].end) + 0.3
         check(abs(length - expected) < 0.06, String(format: "gönderilen ses %.2f sn, beklenen %.2f", length, expected))
     }
 
@@ -1127,86 +1140,90 @@ private final class SpeechChecks {
     }
 }
 
-/// Somebody who speaks only in tones, so that everybody knows when: seconds of the recording.
-private struct Recording {
-    static let length = 60.0
-    private static let rate = 48_000
-    /// Said again and again until the time is over
-    private static let text = """
-        bugün size ekran kaydını anlatacağım önce düğmeye basın sonra dikkat edin şey burada ayarlar var kamerayı açın \
-        ve konuşmaya başlayın
-        """
+extension SpeechTest {
+    /// Somebody who speaks only in tones, so that everybody knows when: seconds of the recording.
+    struct Recording {
+        static let length = 60.0
+        private static let rate = 48_000
+        private static let usualText = """
+            bugün size ekran kaydını anlatacağım önce düğmeye basın sonra dikkat edin şey burada ayarlar var \
+            kamerayı açın ve konuşmaya başlayın
+            """
 
-    let file: URL
-    let words: [SpokenWord]
+        let file: URL
+        let words: [SpokenWord]
 
-    static func make(_ file: URL, isSilent: Bool = false) async throws -> Recording {
-        var random = WindowsRandom(11)
-        let words = isSilent ? [] : say(&random)
-        let samples = sound(of: words, &random), rate = Double(Self.rate)
-        try await DevTools.writeMovie(
-            url: file, width: 320, height: 240, fps: 5, duration: length, bitrate: 200_000,
-            label: file.lastPathComponent,
-            audio: { seconds in samples[min(Int((seconds * rate).rounded()), samples.count - 1)] },
-            draw: { context, _, _ in context.clear(CGRect(x: 0, y: 0, width: 320, height: 240)) })
-        return Recording(file: file, words: words)
-    }
+        /// - text: said again and again until the time is over. There is always a little silence behind a full stop.
+        static func make(_ file: URL, saying text: String? = nil, isSilent: Bool = false) async throws -> Recording {
+            var random = WindowsRandom(11)
+            let words = isSilent ? [] : say(text ?? usualText, &random)
+            let samples = sound(of: words, &random), rate = Double(Self.rate)
+            try await DevTools.writeMovie(
+                url: file, width: 320, height: 240, fps: 5, duration: length, bitrate: 200_000,
+                label: file.lastPathComponent,
+                audio: { seconds in samples[min(Int((seconds * rate).rounded()), samples.count - 1)] },
+                draw: { context, _, _ in context.clear(CGRect(x: 0, y: 0, width: 320, height: 240)) })
+            return Recording(file: file, words: words)
+        }
 
-    /// Words of different lengths, many of them without a pause between them
-    private static func say(_ random: inout WindowsRandom) -> [SpokenWord] {
-        let texts = text.parts
-        var words: [SpokenWord] = [], at = 1.5
-        while at < length - 3 {
-            let end = at + 0.15 + random.next() * 0.45, kind = random.next()
-            words.append(SpokenWord(text: texts[words.count % texts.count], start: at, end: end))
-            at = end
-            if kind >= 0.8 {
-                at += 1.2 + random.next() * 1.5
-            } else if kind >= 0.45 {
-                at += 0.13 + random.next() * 0.4
+        /// Words of different lengths, many of them without a pause between them
+        private static func say(_ text: String, _ random: inout WindowsRandom) -> [SpokenWord] {
+            let texts = text.parts
+            var words: [SpokenWord] = [], at = 1.5
+            while at < length - 3 {
+                let end = at + 0.15 + random.next() * 0.45, word = texts[words.count % texts.count]
+                var kind = random.next()
+                if word.hasSuffix(".") { kind = max(0.5, kind) }
+                words.append(SpokenWord(text: word, start: at, end: end))
+                at = end
+                if kind >= 0.8 {
+                    at += 1.2 + random.next() * 1.5
+                } else if kind >= 0.45 {
+                    at += 0.13 + random.next() * 0.4
+                }
             }
+            return words
         }
-        return words
-    }
 
-    private static func sound(of words: [SpokenWord], _ random: inout WindowsRandom) -> [Float] {
-        let rate = Double(Self.rate)
-        var samples = [Float](repeating: 0, count: Int(length * rate)), low = 0.0
-        for i in samples.indices {
-            low = low * 0.9 + (random.next() - 0.5) * 0.002
-            samples[i] = Float(low)
-        }
-        for (n, word) in words.enumerated() {
-            let first = Int(word.start * rate), count = Int((word.end - word.start) * rate)
-            let pitch = 130 + random.next() * 60, time = Double(count) / rate
-            // The silence in the middle of "dikkat"
-            let closed = n % 3 == 0 && time > 0.35 ? 0.45 * time : .infinity
-            var phase = 0.0
-            for i in 0..<count {
-                let t = Double(i) / rate, left = time - t
-                var shape = min(1, t / 0.01, left / 0.03)
-                if t > closed, t < closed + 0.05 { shape = 0 }
-                let wave = 0.1 * sin(t * 9)
-                phase += pitch * (1 + wave) / rate
-                let turn = phase * 2 * Double.pi
-                let second = 0.6 * sin(turn * 2), fifth = 0.4 * sin(turn * 5)
-                samples[first + i] += Float(shape * 0.06 * (sin(turn) + second + fifth))
+        private static func sound(of words: [SpokenWord], _ random: inout WindowsRandom) -> [Float] {
+            let rate = Double(Self.rate)
+            var samples = [Float](repeating: 0, count: Int(length * rate)), low = 0.0
+            for i in samples.indices {
+                low = low * 0.9 + (random.next() - 0.5) * 0.002
+                samples[i] = Float(low)
             }
+            for (n, word) in words.enumerated() {
+                let first = Int(word.start * rate), count = Int((word.end - word.start) * rate)
+                let pitch = 130 + random.next() * 60, time = Double(count) / rate
+                // The silence in the middle of "dikkat"
+                let closed = n % 3 == 0 && time > 0.35 ? 0.45 * time : .infinity
+                var phase = 0.0
+                for i in 0..<count {
+                    let t = Double(i) / rate, left = time - t
+                    var shape = min(1, t / 0.01, left / 0.03)
+                    if t > closed, t < closed + 0.05 { shape = 0 }
+                    let wave = 0.1 * sin(t * 9)
+                    phase += pitch * (1 + wave) / rate
+                    let turn = phase * 2 * Double.pi
+                    let second = 0.6 * sin(turn * 2), fifth = 0.4 * sin(turn * 5)
+                    samples[first + i] += Float(shape * 0.06 * (sin(turn) + second + fifth))
+                }
+            }
+            return samples
         }
-        return samples
-    }
 
-    /// As a recognition hears them: the beginnings a little off and in steps of 0.08 s, the ends only guessed.
-    func heard(_ seed: Int) -> [SpokenWord] {
-        var random = WindowsRandom(seed), last = 0.0
-        var result: [SpokenWord] = []
-        for word in words {
-            let steps = (word.start + (random.next() - 0.5) * 0.12) / 0.08
-            last = max(last, steps.rounded(.toNearestOrEven) * 0.08)
-            result.append(SpokenWord(text: word.text, start: last, end: last + 0.96))
+        /// As a recognition hears them: the beginnings a little off and in steps of 0.08 s, the ends only guessed.
+        func heard(_ seed: Int) -> [SpokenWord] {
+            var random = WindowsRandom(seed), last = 0.0
+            var result: [SpokenWord] = []
+            for word in words {
+                let steps = (word.start + (random.next() - 0.5) * 0.12) / 0.08
+                last = max(last, steps.rounded(.toNearestOrEven) * 0.08)
+                result.append(SpokenWord(text: word.text, start: last, end: last + 0.96))
+            }
+            for i in result.indices.dropLast() { result[i].end = min(result[i].end, result[i + 1].start) }
+            return result
         }
-        for i in result.indices.dropLast() { result[i].end = min(result[i].end, result[i + 1].start) }
-        return result
     }
 }
 

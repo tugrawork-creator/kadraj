@@ -33,9 +33,13 @@ struct InspectorView: View {
                 .environment(textState)
         }
         .frame(minWidth: 260, idealWidth: 320, maxWidth: 340, maxHeight: .infinity)
-        .onChange(of: viewModel.speech.spoken) {
-            textState.isAgain = false
-            viewModel.textSection = .text
+        .onChange(of: InsSpeechNews(text: viewModel.speech.spoken, isRunning: viewModel.speech.isRunning)) { old, new in
+            if new.text != old.text {
+                textState.showText()
+                viewModel.textSection = .text
+            } else if old.isRunning, !new.isRunning, viewModel.speech.problem != nil {
+                textState.showProblem()
+            }
         }
         .onChange(of: viewModel.selection) { _, newSelection in
             switch newSelection {
@@ -60,13 +64,13 @@ struct InspectorView: View {
             else { return }
             while viewModel.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
             if name == "transcribe" {
-                textState.isAgain = true
+                textState.beginAgain(viewModel.speech)
                 viewModel.inspectorTab = .text
             }
             if let section = TextSection(rawValue: String(name)) {
                 viewModel.textSection = section
                 viewModel.inspectorTab = .text
-                if section == .subtitles { viewModel.update("Altyazıyı göster") { $0.subtitles.visible = true } }
+                if section == .subtitles { viewModel.update("Altyazıyı göster") { $0.showSubtitles(true) } }
             }
             if name == "crop" {
                 viewModel.beginCropping()

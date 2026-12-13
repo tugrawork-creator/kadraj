@@ -36,7 +36,7 @@ struct InsWiroSection: View {
             }
         }
         .font(.system(size: 12))
-        Button { WiroAccount.shared.disconnect() } label: {
+        Button { insDisconnect() } label: {
             Label("Bağlantıyı Kaldır", systemImage: "rectangle.portrait.and.arrow.right")
         }
         .buttonStyle(InsActionButtonStyle())
@@ -123,17 +123,32 @@ struct InsWiroSection: View {
 struct InsTrouble: View {
     let message: String
     let cause: SpeechFailure.Cause
+    /// The user has gone to wiro.ai from here.
+    @State private var isPaying = false
 
     var body: some View {
-        VStack(spacing: 8) {
-            InsNote(systemImage: "exclamationmark.triangle.fill", verbatim: message, tint: .orange)
-            if cause == .balance {
-                Button { insBrowse(WiroAccount.deposit) } label: {
-                    Label("Bakiye Ekle", systemImage: "globe")
+        if !isSettled {
+            VStack(spacing: 8) {
+                InsNote(systemImage: "exclamationmark.triangle.fill", verbatim: message, tint: .orange)
+                if cause == .balance {
+                    Button {
+                        isPaying = true
+                        insBrowse(WiroAccount.deposit)
+                    } label: {
+                        Label("Bakiye Ekle", systemImage: "globe")
+                    }
+                    .buttonStyle(InsActionButtonStyle())
                 }
-                .buttonStyle(InsActionButtonStyle())
+            }
+            // Whoever comes back from paying in wants to see it.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                if isPaying { WiroAccount.shared.wasUsed() }
             }
         }
+    }
+
+    private var isSettled: Bool {
+        isPaying && cause == .balance && (WiroAccount.shared.balance ?? 0) >= WiroAccount.least
     }
 }
 
@@ -155,6 +170,24 @@ struct InsWorkRow: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Takes the key away from this Mac. Not without a question: the button comes to lie where "Vazgeç" was a moment ago.
+@MainActor
+func insDisconnect() {
+    let alert = NSAlert()
+    alert.messageText = String(localized: "Wiro Bağlantısını Kaldır")
+    alert.informativeText = String(localized: "Anahtarı bu Mac'ten siler. Wiro hesabın ve projen olduğu gibi kalır.")
+    alert.addButton(withTitle: String(localized: "Bağlantıyı Kaldır")).hasDestructiveAction = true
+    alert.addButton(withTitle: String(localized: "Vazgeç")).keyEquivalent = "\u{1B}"
+    let answer = { (choice: NSApplication.ModalResponse) in
+        if choice == .alertFirstButtonReturn { WiroAccount.shared.disconnect() }
+    }
+    if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+        alert.beginSheetModal(for: window, completionHandler: answer)
+    } else {
+        answer(alert.runModal())
     }
 }
 

@@ -193,6 +193,25 @@ jobs:
           done
           exit "$STATUS"
 
+      # The text in the editor again, this time with a real mouse and real keys: the shell of the runner image may use them.
+      - name: Use the text like a person
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          swiftc -swift-version 5 scripts/desktop_test.swift -o "$RUNNER_TEMP/desktop_test"
+          PROJECT="$HOME/Movies/Kadraj/$(plutil -extract id raw "$RUNNER_TEMP/sample/project.json").kadraj"
+          rm -rf "$PROJECT"                                                 # the screenshots have changed it
+          cp -R "$RUNNER_TEMP/sample" "$PROJECT"
+          mkdir -p check/desktop
+          python3 scripts/fake_wiro.py check/desktop > check/desktop/server.txt 2>&1 &
+          SERVER=$!
+          for _ in $(seq 100); do [ -s check/desktop/address.txt ] && break; sleep 0.1; done
+          STATUS=0
+          "$RUNNER_TEMP/desktop_test" "$PWD/build/Kadraj.app" "$PROJECT" "$PWD/check/desktop" "$PWD/check" || STATUS=$?
+          pkill -x Kadraj || true
+          kill "$SERVER"
+          exit "$STATUS"
+
       - name: Upload the rendered files
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

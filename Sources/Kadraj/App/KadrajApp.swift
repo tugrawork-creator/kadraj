@@ -245,6 +245,8 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let isPaidFor = ProjectStore.shared.editors.allObjects.contains { $0.speech.isPaidFor }
+        if isPaidFor, !Self.askToStopSpeech() { return .terminateCancel }
         guard RecordingCoordinator.shared.isBusy else { return .terminateNow }
         Self.isEndingRecording = true
         let timeLimit = Task { @MainActor in
@@ -260,6 +262,18 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.reply(toApplicationShouldTerminate: mayQuit)
         }
         return .terminateLater
+    }
+
+    /// The editors ask the same when their window is closed.
+    private static func askToStopSpeech() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Konuşma yazıya dökülüyor")
+        alert.informativeText = String(localized: """
+            Kadraj'dan çıkarsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir.
+            """)
+        alert.addButton(withTitle: String(localized: "Durdur ve Çık")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Vazgeç")).keyEquivalent = "\u{1B}"
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// macOS waits for our answer to `applicationShouldTerminate`.

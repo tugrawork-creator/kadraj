@@ -108,6 +108,11 @@ enum SpeechFormat {
         return String(localized: "\(number(max(0, value), digits: 2)) $")
     }
 
+    /// What something at Wiro has cost, as a sentence that follows another one; "" if it was nothing
+    static func spent(_ cost: Double) -> String {
+        cost > 0 ? " " + String(localized: "Wiro hesabından giden: \(dollars(cost)).") : ""
+    }
+
     /// How long something is, about: "birkaç saniye", "35 sn", "2 dk 10 sn", "1 sa 5 dk"
     static func roughly(_ seconds: Double) -> String {
         guard seconds >= 5 else { return String(localized: "birkaç saniye") }

@@ -39,6 +39,7 @@ import hmac
 import json
 import os
 import socket
+import socketserver
 import sys
 import threading
 import time
@@ -307,8 +308,16 @@ class Handler(BaseHTTPRequestHandler):
         self.answer({"result": True, "errors": []})
 
 
-server = ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2]) if len(sys.argv) > 2 else 0), Handler)
-server.daemon_threads = True
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        # Python would ask the network for the name of this address, and macOS its user whether it may.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+server = Server(("127.0.0.1", int(sys.argv[2]) if len(sys.argv) > 2 else 0), Handler)
 address = "http://127.0.0.1:%d/v1/" % server.server_address[1]
 with open(os.path.join(folder, "address.txt"), "w", encoding="utf-8") as f:
     f.write(address)

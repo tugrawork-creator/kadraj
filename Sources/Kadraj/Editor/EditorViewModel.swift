@@ -68,6 +68,8 @@ final class EditorViewModel {
     let idle: IdleFinder
     /// The text of the recording: how it is made, and what of it the video has.
     @ObservationIgnored private(set) lazy var speech: Transcription = Transcription(self)
+    /// Has titles, a description and chapters made from it.
+    let videoTextsWriter = InsVideoTextsWriter()
     /// Horizontal timeline zoom, pixels per OUTPUT second
     var pixelsPerSecond: Double = 80
     /// The page of the settings panel that is open.
@@ -816,6 +818,7 @@ final class EditorViewModel {
         pause()
         finishCorrecting()
         speech.cancel()
+        videoTextsWriter.cancel()
     }
 
     /// This one, unless its window was closed and the recording has been opened again since then.
@@ -828,6 +831,7 @@ final class EditorViewModel {
         isDeleted = true
         saveIssue = nil
         speech.cancel()
+        videoTextsWriter.cancel()
         pause()
     }
 

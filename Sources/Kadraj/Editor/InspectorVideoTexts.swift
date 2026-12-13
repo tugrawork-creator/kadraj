@@ -1,25 +1,35 @@
 import SwiftUI
 import AppKit
 
-/// Has the texts for YouTube written. It is kept by the tab, so that it goes on while another section is open.
+/// Has the texts for YouTube written. It is kept by the editor, so that it goes on while something else is shown.
 @MainActor
 @Observable
 final class InsVideoTextsWriter {
-    /// For the user: why the last attempt has led to nothing
-    private(set) var problem: String?
     private(set) var cause = SpeechFailure.Cause.other
+    private var trouble: String?
+    /// The key that the last attempt was made with
+    private var used: WiroKey?
     private var job: Task<Void, Never>?
 
     var isWriting: Bool { job != nil }
 
+    /// For the user: why the last attempt has led to nothing. Another key may fare better.
+    var problem: String? { used == WiroAccount.shared.known ? trouble : nil }
+
     func write(for viewModel: EditorViewModel) {
         guard job == nil, let spoken = viewModel.speech.spoken else { return }
         let lines = Suggestions.lines(of: viewModel.project, spoken)
+        guard !lines.isEmpty else { return }
         let duration = viewModel.outputDuration, language = spoken.transcript.language
-        problem = nil
+        trouble = nil
+        used = nil
         job = Task {
             do {
-                let made = try await Suggestions.run(lines, duration: duration, language: language)
+                // The one that is connected now: another one may be when the answer is there.
+                let key = try await WiroAccount.shared.key()
+                if Task.isCancelled { return }
+                used = key
+                let made = try await Suggestions.run(lines, duration: duration, language: language, key: key)
                 if Task.isCancelled { return }
                 viewModel.update("YouTube Metinleri", coalesce: false) { $0.videoTexts = made }
                 WiroAccount.shared.wasUsed()
@@ -38,15 +48,14 @@ final class InsVideoTextsWriter {
     }
 
     private func tell(_ error: Error) {
+        WiroAccount.shared.wasUsed()
         guard let failure = error as? SpeechFailure else {
             cause = .other
-            problem = String(localized: "Öneri yazılamadı.") + " " + error.localizedDescription
+            trouble = String(localized: "Öneri yazılamadı.") + " " + error.localizedDescription
             return
         }
         cause = failure.cause
-        problem = failure.message
-        // Without a key nothing was done there, and asking for the balance would ask for the key again.
-        if failure.cause != .key { WiroAccount.shared.wasUsed() }
+        trouble = failure.message + SpeechFormat.spent(failure.cost)
     }
 }
 
@@ -92,13 +101,17 @@ struct InsVideoTextsPage: View {
 
     @ViewBuilder
     private var order: some View {
+        let lines = viewModel.speech.spoken.map { Suggestions.lines(of: viewModel.project, $0) } ?? []
         Button { writer.write(for: viewModel) } label: {
             Label(viewModel.project.videoTexts == nil ? "Öneri Yaz" : "Yeniden Yaz", systemImage: "wand.and.stars")
         }
         .buttonStyle(InsActionButtonStyle(isMain: true))
-        if let spoken = viewModel.speech.spoken {
-            let cost = SpeechFormat.dollars(Suggestions.cost(of: Suggestions.lines(of: viewModel.project, spoken)))
-            InsFootnote("Bunun için videonun metni Wiro'ya gider ve oradaki iş kaydında kalır. En yüksek tutarı: \(cost), kendi Wiro hesabından.")
+        .disabled(lines.isEmpty)
+        if lines.isEmpty {
+            InsFootnote("Videoda söz kalmadı.")
+        } else {
+            let cost = SpeechFormat.dollars(Suggestions.cost(of: lines))
+            InsFootnote("Önerileri Wiro üzerinden bir OpenAI modeli yazar. Bunun için videonun metni Wiro'ya gider ve oradaki iş kaydında kalır. En yüksek tutarı: \(cost), kendi Wiro hesabından.")
         }
     }
 }
@@ -139,7 +152,7 @@ private struct InsVideoTextsSections: View {
         written(description)
         InsCopyButton(text: description, isBrief: false)
         if !texts.chapters(in: map).isEmpty {
-            InsFootnote("Bölüm süreleri kurgunun şimdiki hâline göredir. Bir yeri kesersen kendiliğinden düzelir.")
+            InsFootnote("Bölüm süreleri kurgunun şimdiki hâline göredir. Bir yeri kesersen kendiliğinden güncellenir.")
         }
     }
 

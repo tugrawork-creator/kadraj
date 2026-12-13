@@ -16,7 +16,11 @@ struct SpokenPane: View {
             Divider()
             SpokenFoot(viewModel: viewModel)
         }
-        .onDisappear { viewModel.finishCorrecting() }
+        .onDisappear {
+            viewModel.finishCorrecting()
+            // The Delete key must not mean what nobody sees.
+            viewModel.marked = nil
+        }
     }
 }
 
@@ -109,11 +113,11 @@ private struct SpokenMissing: View {
         let length = SpeechFormat.roughly(seconds)
         // This Mac does it for nothing.
         guard speech.spoken?.transcript.engine == SpeechEngine.wiro.rawValue else {
-            return String(localized: "Videoda yazıya dökülmemiş \(length) var; metin yazılırken kesilmiş bölümler.")
+            return String(localized: "Videonun bir bölümü (\(length)) henüz yazıya dökülmedi.")
         }
         let cost = SpeechFormat.dollars(TranscriptMaker.cost(of: missing))
         return String(localized: """
-            Videoda yazıya dökülmemiş \(length) var; metin yazılırken kesilmiş bölümler. Yaklaşık tutarı: \(cost).
+            Videonun bir bölümü (\(length)) henüz yazıya dökülmedi. Yaklaşık tutarı: \(cost).
             """)
     }
 }
@@ -123,8 +127,7 @@ private struct SpokenCleaner: View {
     let viewModel: EditorViewModel
 
     var body: some View {
-        let speech = viewModel.speech
-        let found = speech.cleaning.findings(in: speech)
+        let found = viewModel.speech.cleaning.findings(in: viewModel)
         if !found.fillers.isEmpty || found.pauses > 0 {
             InsSection("Temizle", systemImage: "wand.and.stars") {
                 SpokenFlow {
@@ -156,20 +159,22 @@ private struct SpokenCleaner: View {
     }
 
     private var button: some View {
-        let speech = viewModel.speech, seconds = speech.cleaning.length(in: speech)
-        let length = SpeechFormat.length(seconds)
+        let cleaning = viewModel.speech.cleaning, after = cleaning.duration(in: viewModel)
+        let seconds = viewModel.outputDuration - after, length = SpeechFormat.length(seconds)
         let title = seconds > 0
             ? String(localized: "Seçilenleri Kes (\(length))") : String(localized: "Seçilenleri Kes")
+        let help: LocalizedStringKey = seconds > 0 && after <= 0
+            ? "Videoda en az bir bölüm kalmalı." : "Seçtiklerini videodan çıkarır. Tek adımda geri alabilirsin."
         return Button {
-            let doomed = speech.cleaning.doomed(in: speech)
+            let doomed = cleaning.doomed(in: viewModel)
             viewModel.marked = nil
             viewModel.cutItems(doomed, name: "Metni Temizle")
         } label: {
             Label(title, systemImage: "scissors")
         }
         .buttonStyle(InsActionButtonStyle())
-        .disabled(seconds <= 0)
-        .help("Seçtiklerini videodan çıkarır. Tek adımda geri alabilirsin.")
+        .disabled(seconds <= 0 || after <= 0)
+        .help(help)
     }
 }
 
@@ -259,46 +264,53 @@ private struct SpokenTools: View {
     let viewModel: EditorViewModel
 
     var body: some View {
+        let after = viewModel.durationWithoutMarked
         HStack(spacing: 6) {
-            Text(verbatim: about)
+            Text(verbatim: about(after))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if viewModel.markedWords != nil { correct }
-            if viewModel.marked != nil { cut }
+            if viewModel.marked != nil { cut(isPossible: after > 0) }
         }
     }
 
-    private var about: String {
-        guard let marked = viewModel.marked, let spoken = viewModel.speech.spoken else {
+    /// - after: how long the video is after the Delete key. What counts is the video, not the recording: clips may be
+    ///   faster, and something may be cut out already.
+    private func about(_ after: Double) -> String {
+        guard viewModel.marked != nil else {
             return String(localized: "Sözleri seç, Delete tuşuna bas: videodan çıkarlar.")
         }
-        let length = SpeechFormat.length(spoken.items[marked.last].to - spoken.items[marked.first].from)
+        let length = SpeechFormat.length(abs(viewModel.outputDuration - after))
         guard let words = viewModel.markedWords else { return String(localized: "Sessizlik · \(length)") }
         return String(localized: "\(words.count) kelime") + " · " + length
     }
 
     private var correct: some View {
-        Button { viewModel.beginCorrecting() } label: {
+        let isPossible = viewModel.canCorrectMarked
+        let help: LocalizedStringKey = isPossible
+            ? "Yanlış duyulan sözleri düzelt. Video değişmez." : "Bir seferde en çok 40 kelime düzeltilebilir."
+        return Button { viewModel.beginCorrecting() } label: {
             Label("Düzelt", systemImage: "pencil")
         }
         .buttonStyle(InsActionButtonStyle())
         .fixedSize()
-        .disabled(!viewModel.canCorrectMarked)
-        .help("Yanlış duyulan sözleri düzelt. Video değişmez.")
+        .disabled(!isPossible)
+        .help(help)
     }
 
-    private var cut: some View {
+    private func cut(isPossible: Bool) -> some View {
         let isCut = viewModel.isMarkedCut
         let title: LocalizedStringKey = isCut ? "Geri Getir" : "Kes"
-        let help: LocalizedStringKey = isCut
-            ? "Seçili sözleri videoya geri koyar (Delete)" : "Seçili sözleri videodan çıkarır (Delete)"
+        let help: LocalizedStringKey = isCut ? "Seçili sözleri videoya geri koyar (Delete)"
+            : isPossible ? "Seçili sözleri videodan çıkarır (Delete)" : "Videoda en az bir bölüm kalmalı."
         return Button { viewModel.cutMarked() } label: {
             Label(title, systemImage: isCut ? "arrow.uturn.backward" : "scissors")
         }
         .buttonStyle(InsActionButtonStyle())
         .fixedSize()
+        .disabled(!isPossible)
         .help(help)
     }
 }
@@ -343,6 +355,7 @@ private struct SpokenField: NSViewRepresentable {
     func makeNSView(context: Context) -> SpokenTextField {
         let field = SpokenTextField(frame: .zero)
         field.stringValue = correction.draft
+        if Letters.isFromRight(correction.text.transcript.language) { field.baseWritingDirection = .rightToLeft }
         field.delegate = context.coordinator
         return field
     }

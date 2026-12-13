@@ -123,6 +123,8 @@ final class SpokenListView: NSView, NSMenuItemValidation {
     private var current: Int?
     /// Where choosing has begun
     private var anchor = 0
+    /// What was chosen there may have been more than one item. Whoever goes back beyond its beginning keeps all of it.
+    private var anchorEnd = 0
 
     /// Where each item begins and ends in the text, UTF-16
     private var starts: [Int] = []
@@ -202,7 +204,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
     private func look() -> Shown {
         let speech = viewModel.speech
         return Shown(spoken: speech.spoken, texts: speech.texts, kept: speech.kept,
-                     doomed: speech.cleaning.doomed(in: speech), clips: viewModel.project.clips,
+                     doomed: speech.cleaning.doomed(in: viewModel), clips: viewModel.project.clips,
                      marked: viewModel.marked, time: viewModel.currentTime)
     }
 
@@ -225,7 +227,10 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         } else if hasOtherInks {
             paint(storage)
         }
-        if let marked = now.marked, !marked.has(anchor) { anchor = marked.first }
+        if let marked = now.marked, !marked.has(anchor) {
+            anchor = marked.first
+            anchorEnd = marked.first
+        }
         let last = current
         current = itemAtPlayhead()
         if isSpelledAnew || isOtherCut || hasOtherInks {
@@ -528,7 +533,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
               let word = spoken.items[first].word else { return }
         let time = SpeechFormat.clock(map.nearestOutputTime(atSource: spoken.words[word].start))
         let font = time.count > 5 ? Self.longTimeFont : Self.timeFont
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Ink.third.color]
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Ink.second.color]
         let place = NSPoint(x: Self.margin, y: headHeight + line.baseline - font.ascender)
         (time as NSString).draw(at: place, withAttributes: attributes)
     }
@@ -596,6 +601,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
     private func choose(_ range: ItemRange) {
         guard let spoken = shown.spoken else { return }
         anchor = range.first
+        anchorEnd = range.last
         touched = Self.now        // it can be seen: the text must not move under the mouse
         viewModel.marked = range
         viewModel.seek(toOutput: map.nearestOutputTime(atSource: spoken.items[range.first].from))
@@ -609,6 +615,39 @@ final class SpokenListView: NSView, NSMenuItemValidation {
             while last + 1 < shown.kept.count, !shown.kept[last + 1] { last += 1 }
         }
         return ItemRange(first, last)
+    }
+
+    /// From what was chosen first up to this item
+    private func range(to item: Int) -> ItemRange { ItemRange(item < anchor ? anchorEnd : anchor, item) }
+
+    /// Like in any text: the arrows go to the next word or sentence, and with Shift everything up to there is marked.
+    /// False if this is another key.
+    func go(_ key: UInt16, extending: Bool) -> Bool {
+        let isBack = key == 123 || key == 126        // left, up
+        guard isBack || key == 124 || key == 125 else { return false }
+        refresh()
+        guard let spoken = shown.spoken, !spoken.items.isEmpty else { return false }
+        var to = max(0, current ?? 0)
+        if let now = viewModel.marked {
+            let from = extending ? (now.first == anchor ? now.last : now.first) : (isBack ? now.first : now.last)
+            let step = isBack ? -1 : 1, last = spoken.items.count - 1
+            if key == 123 || key == 124 {
+                to = from + step
+            } else {
+                let sentence = spoken.sentence(at: from) + step
+                to = sentence < spoken.transcript.sentences.count ? spoken.firstItem(of: sentence) : last
+            }
+            to = min(max(to, 0), last)
+        }
+        if extending, viewModel.marked != nil {
+            anchorEnd = anchor
+            touched = Self.now
+            viewModel.marked = ItemRange(anchor, to)
+        } else {
+            choose(whole(to))
+        }
+        reveal(to)
+        return true
     }
 
     /// The button goes down at a point of this view. True if the mouse chooses words from here on.
@@ -626,7 +665,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         }
         let pressed = item(on: line, at: point.x)
         if extending, viewModel.marked != nil {
-            viewModel.marked = ItemRange(anchor, pressed)
+            viewModel.marked = range(to: pressed)
         } else {
             choose(whole(pressed))
         }
@@ -647,7 +686,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         }
         // A hand that trembles on a hole has not chosen a part of it.
         if marked.first == anchor, marked.last > anchor, marked.has(reached), whole(anchor) == marked { return }
-        viewModel.marked = ItemRange(anchor, reached)
+        viewModel.marked = range(to: reached)
     }
 
     // MARK: - Mouse and keys
@@ -660,7 +699,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         let point = convert(event.locationInWindow, from: nil)
         if event.clickCount == 1 || point.x < Self.timeEdge {
             if press(at: point, extending: event.modifierFlags.contains(.shift)) { startDragging() }
-        } else if event.clickCount == 2 {
+        } else {
             stopDragging()
             viewModel.beginCorrecting()
         }
@@ -782,6 +821,8 @@ final class SpokenListView: NSView, NSMenuItemValidation {
 
     override func selectAll(_ sender: Any?) {
         guard let spoken = viewModel.speech.spoken, !spoken.items.isEmpty else { return }
+        anchor = 0
+        anchorEnd = 0
         viewModel.marked = ItemRange(0, spoken.items.count - 1)
     }
 
@@ -794,8 +835,14 @@ final class SpokenListView: NSView, NSMenuItemValidation {
     fileprivate var visibleText: String {
         let top = visibleRect.minY - headHeight, bottom = visibleRect.maxY - headHeight
         let seen = lines.filter { $0.baseline > top && $0.baseline < bottom }
-        guard let first = seen.first, let last = seen.last else { return "" }
-        return (storage.string as NSString).substring(with: NSUnionRange(first.characters, last.characters))
+        guard let spoken = shown.spoken, let first = seen.first, let last = seen.last else { return "" }
+        let text = (storage.string as NSString).substring(with: NSUnionRange(first.characters, last.characters))
+        let cut = (items(on: first).lowerBound...items(on: last).upperBound)
+            .filter { !shown.kept[$0] && !spoken.items[$0].isPause }
+            .map { reading(of: $0, spoken) }
+        guard !cut.isEmpty else { return text }
+        let words = cut.joined(separator: " ")
+        return text + "\n" + String(localized: "Kesildi: \(words)")
     }
 }
 

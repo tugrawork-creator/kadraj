@@ -64,6 +64,9 @@ final class Transcription {
     /// that.
     var isBusy: Bool { model?.events.isTextBusy == true }
 
+    /// Something is being done that costs money: whoever closes the window or quits has to know that.
+    var isPaidFor: Bool { isRunning && engine == .wiro && model?.isDeleted != true }
+
     /// Whoever had the file may have finished.
     func reload() {
         guard isBusy, let model else { return }
@@ -156,7 +159,7 @@ final class Transcription {
                 }
                 finish(result, of: order, from: number, for: model)
             } catch {
-                fail(error, from: number)
+                fail(error, of: order, from: number)
             }
         }
     }
@@ -197,7 +200,7 @@ final class Transcription {
         guard !result.transcript.words.isEmpty || order.isRest else {
             guard isWanted else { return }
             let nothing = String(localized: "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")
-            trouble = (trouble ?? nothing) + Self.price(result.cost) + Self.leftovers(of: result)
+            trouble = (trouble ?? nothing) + SpeechFormat.spent(result.cost) + Self.leftovers(of: result)
             return
         }
         // Two editors must not write into the same folder: it goes to the one that somebody looks at.
@@ -213,16 +216,16 @@ final class Transcription {
         model?.take(result.transcript)
     }
 
-    private func fail(_ error: Error, from number: Int) {
+    private func fail(_ error: Error, of order: SpeechOrder, from number: Int) {
         let isWanted = end(number)
-        if engine == .wiro { WiroAccount.shared.wasUsed() }
+        if order.engine == .wiro { WiroAccount.shared.wasUsed() }
         guard isWanted, !(error is CancellationError) else { return }
         guard let failure = error as? SpeechFailure else {
             trouble = String(localized: "Konuşma yazıya dökülemedi.") + " " + error.localizedDescription
             return
         }
         cause = failure.cause
-        trouble = failure.message + Self.price(failure.cost)
+        trouble = failure.message + SpeechFormat.spent(failure.cost)
     }
 
     // MARK: What it was like
@@ -240,12 +243,7 @@ final class Transcription {
         } else {
             news = String(localized: "Eksik bölümlerde konuşma duyulmadı.")
         }
-        return news + price(result.cost) + leftovers(of: result)
-    }
-
-    private static func price(_ cost: Double) -> String {
-        guard cost > 0 else { return "" }
-        return " " + String(localized: "Wiro hesabından giden: \(SpeechFormat.dollars(cost)).")
+        return news + SpeechFormat.spent(result.cost) + leftovers(of: result)
     }
 
     private static func leftovers(of result: SpeechResult) -> String {
