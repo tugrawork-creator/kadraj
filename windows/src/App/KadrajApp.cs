@@ -48,7 +48,8 @@ namespace Kadraj.App
             if (startedBy != null) Setup.WaitFor(startedBy);
             if (!Requirements.AreMet()) return 1;
             if (Setup.IsDue && Setup.Begin()) return 0;
-            // A second start only brings the first one to the front.
+            // A second start only brings the first one to the front. An older Kadraj makes room, unless the user lets it stay.
+            if (IsRunning && IsOlderOneOpen()) Setup.CloseRunning();
             bool isFirst;
             using (Mutex mutex = Mark(out isFirst))
             using (EventWaitHandle knock = Signal(".open"))
@@ -108,6 +109,22 @@ namespace Kadraj.App
                 mutex.Dispose();
                 return true;
             }
+        }
+
+        /// <summary>The newer file was opened while an older one waits beside the clock. What runs is told by its file.</summary>
+        static bool IsOlderOneOpen()
+        {
+            using (Process me = Process.GetCurrentProcess())
+                foreach (Process p in Process.GetProcesses())
+                    using (p)
+                        try
+                        {
+                            if (p.Id != me.Id && p.SessionId == me.SessionId && p.ProcessName.StartsWith("Kadraj", StringComparison.OrdinalIgnoreCase)
+                                && UpdateChecker.IsNewer(UpdateChecker.CurrentVersion, p.MainModule.FileVersionInfo.FileVersion ?? "")) return true;
+                        }
+                        catch (System.ComponentModel.Win32Exception) { }        // out of reach, or just beginning or ending
+                        catch (InvalidOperationException) { }
+            return false;
         }
 
         /// <summary>Asks the other Kadraj to quit, and waits until it is gone. False = it is still there.</summary>

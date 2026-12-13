@@ -97,7 +97,7 @@ The app tells you when a new version is out.
   remove Kadraj from System Settings › Privacy & Security › Screen & System Audio Recording with the minus (−) button
   and add it again.
 - **Windows**: open the new `Kadraj.exe`. It offers to replace the installed one. If you use Kadraj without installing
-  it, first quit the old one at its icon beside the clock.
+  it, the new one closes the old one and opens in its place.
 
 ### Removing
 

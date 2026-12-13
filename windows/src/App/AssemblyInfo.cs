@@ -7,9 +7,9 @@ using System.Runtime.Versioning;
 [assembly: AssemblyProduct("Kadraj")]
 [assembly: AssemblyDescription("Kadraj")]
 [assembly: AssemblyCopyright("MIT")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
-[assembly: AssemblyInformationalVersion("2.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyInformationalVersion("2.1.0")]
 [assembly: NeutralResourcesLanguage("tr")]
 [assembly: ComVisible(false)]
 // Never a library that somebody has put beside Kadraj.exe, in the downloads folder for example.

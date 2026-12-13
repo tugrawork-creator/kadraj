@@ -97,8 +97,8 @@ Yeni sürüm çıktığında uygulama haber verir.
   taşı. macOS her yeni sürümün ilk açılışını yeniden engeller: yukarıdaki iki adımı yinele. Ekran kaydı izni açık
   göründüğü hâlde çalışmıyorsa Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Sesi Kaydı listesinden Kadraj'ı
   eksi (−) düğmesiyle silip yeniden ekle.
-- **Windows**: yeni `Kadraj.exe`'yi aç. Kurulu olanın yerine geçmeyi önerir. Kadraj'ı kurmadan kullanıyorsan önce
-  saatin yanındaki simgesinden eskisini kapat.
+- **Windows**: yeni `Kadraj.exe`'yi aç. Kurulu olanın yerine geçmeyi önerir. Kadraj'ı kurmadan kullanıyorsan yenisi
+  açık olan eskisini kapatır ve onun yerine açılır.
 
 ### Kaldırma
 

@@ -16,11 +16,11 @@ using Microsoft.Win32;
 /// <summary>
 /// Uses the finished Kadraj.exe as somebody would who sits in front of it: with the real mouse and the real keyboard,
 /// recording the whole screen. Installs it first, and removes it in the end. Knows nothing about the inside of the
-/// program but the files it leaves behind.
+/// program but the files it leaves behind. An older version shows whether it makes room for the new one.
 ///
 /// It takes over mouse and keyboard, so it only runs on GitHub's machines, where nobody works.
 ///
-///     tests\desktop-test.cmd [folder for pictures]
+///     tests\desktop-test.cmd <folder for pictures> <an older Kadraj.exe>
 /// </summary>
 static class DesktopTest
 {
@@ -31,7 +31,7 @@ static class DesktopTest
     static readonly string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Kadraj\Kadraj.exe");
     static readonly string shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Kadraj.lnk");
 
-    static string exe, pictures, library, settings;
+    static string exe, download, older, pictures, library, settings;
     static int problems, pictureNumber;
     static Process kadraj;
     static readonly Stopwatch clock = Stopwatch.StartNew();
@@ -47,8 +47,9 @@ static class DesktopTest
             return 2;
         }
         Console.OutputEncoding = new UTF8Encoding(false);
-        exe = Path.GetFullPath(a[0]);
+        exe = download = Path.GetFullPath(a[0]);
         pictures = Path.GetFullPath(a[1]);
+        older = Path.GetFullPath(a[2]);
         Directory.CreateDirectory(pictures);
         string work = Path.Combine(Path.GetTempPath(), "kadraj-desktop-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         library = Path.Combine(work, "Kadraj");
@@ -59,9 +60,10 @@ static class DesktopTest
         Environment.SetEnvironmentVariable("KADRAJ_LANGUAGE", "tr");
         try
         {
+            Portable();
             Install();
             Everything(work);
-            Update(work);
+            Update();
             CheckLog(work);
             Remove();
         }
@@ -90,9 +92,32 @@ static class DesktopTest
 
     // ------------------------------------------------------------------ Setup
 
-    static void Install()
+    static string VersionOf(string file)
+    {
+        return FileVersionInfo.GetVersionInfo(file).FileVersion;
+    }
+
+    /// <summary>The older one is used without being installed and waits beside the clock while the new file is opened.</summary>
+    static void Portable()
     {
         Console.WriteLine("Ekran " + Screen.PrimaryScreen.Bounds.Width + "×" + Screen.PrimaryScreen.Bounds.Height);
+        Console.WriteLine("Kurmadan kullanılan " + VersionOf(older) + " açıkken " + VersionOf(exe));
+        Process old = kadraj = Process.Start(older);
+        Answer("Kadraj kurulsun mu?", "Kurmadan Kullan", "kurmadan");
+        AutomationElement window = Window("Kadraj", 20);
+        Check(window != null, "eskisi açık");
+        Focus(window);
+        Keys(Alt, 0x73);        // Alt+F4
+        Check(Until(delegate { return Window("Kadraj", 0) == null; }, 5) && !old.HasExited, "eskisi saatin yanında bekliyor");
+        kadraj = Process.Start(exe);
+        Check(old.WaitForExit(15000) && old.ExitCode == 0, "eskisi kapandı");
+        Check(Window("Kadraj", 20) != null, "sormadan yenisi açıldı");
+        Leave();
+        File.Delete(settings);      // the next one shall ask again
+    }
+
+    static void Install()
+    {
         Console.WriteLine("Kurulum");
         kadraj = Process.Start(exe);
         Answer("Kadraj kurulsun mu?", "Kur", "kurulum");
@@ -107,19 +132,18 @@ static class DesktopTest
         exe = installed;
     }
 
-    /// <summary>A download that differs from the installed one, opened while that one waits beside the clock.</summary>
-    static void Update(string work)
+    /// <summary>The older one is installed and open while the new file is opened.</summary>
+    static void Update()
     {
         Console.WriteLine("Güncelleme");
-        string fresh = Path.Combine(work, "Kadraj-yeni.exe");
-        File.WriteAllBytes(fresh, File.ReadAllBytes(installed).Concat(new byte[] { 0 }).ToArray());
+        File.Copy(older, installed, true);
         Process old = kadraj = Process.Start(installed);
         Check(Window("Kadraj", 20) != null, "eskisi açık");
-        kadraj = Process.Start(fresh);
+        kadraj = Process.Start(download);
         Answer("Kadraj güncellensin mi?", "Güncelle", "guncelleme-sorusu");
         Check(old.WaitForExit(15000) && old.ExitCode == 0, "eskisi kapandı");
         Check(kadraj.WaitForExit(15000) && kadraj.ExitCode == 0, "indirilen dosyanın işi bitti");
-        Check(new FileInfo(installed).Length == new FileInfo(fresh).Length, "yenisi kuruldu");
+        Check(File.ReadAllBytes(installed).SequenceEqual(File.ReadAllBytes(download)), "yenisi kuruldu");
         TakeInstalled();
         Check(Window("Kadraj", 20) != null, "yenisi açıldı");
         Thread.Sleep(800);

@@ -115,12 +115,16 @@ jobs:
           exit $failed
 
       # The program as a user starts it, with the real mouse and keyboard: installs it, records the whole screen, edits,
-      # exports, updates and removes it.
+      # exports, updates and removes it. The older one that has to make room is the first one for Windows as it was published.
       - name: Use the desktop
         if: ${{ !cancelled() }}
         timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop"
+          gh release download v2.0.0 -R "$GITHUB_REPOSITORY" -p Kadraj-windows-x64.zip -D older
+          unzip -q older/Kadraj-windows-x64.zip -d older
+          cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop ..\\older\\Kadraj.exe"
 
       - name: Upload the pictures
         if: ${{ !cancelled() }}

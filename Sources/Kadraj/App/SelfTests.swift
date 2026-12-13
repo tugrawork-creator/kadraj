@@ -65,45 +65,17 @@ extension DevTools {
         return sources
     }
 
-    /// Writes a film of two seconds. Blue is recorded, red is what happens during the pauses; the screen turns green
-    /// before it goes on and does not change any more.
+    /// A film with two pauses. Its pictures carry the times they are meant for, while the writer goes by the clock: where
+    /// the machine comes to a halt for a moment, it takes that for a still screen, and the film says nothing about pauses.
     @MainActor
     static func testPausedMovie(in folder: URL, _ check: Check) async throws {
         let url = folder.appendingPathComponent("duraklatma.mov")
-        let queue = DispatchQueue(label: "Kadraj.SelfTest")
-        let writer = try RecMediaWriter(url: url, video: .init(codec: .h264, width: 320, height: 240, fps: 30, bitrate: 2_000_000),
-                                        audio: .init(channels: 1, bitrate: 96_000), repeatsStaticFrames: true,
-                                        staleFrameLimit: nil, queue: queue)
-        guard let blue = picture(red: 0, green: 0, blue: 230), let red = picture(red: 230, green: 0, blue: 0),
-              let green = picture(red: 0, green: 200, blue: 0),
-              let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1) else {
-            throw failure(70, "Sınama görüntüleri oluşturulamadı.")
+        defer { try? FileManager.default.removeItem(at: url) }
+        for attempt in 1...5 {
+            let delay = try await writePausedMovie(to: url)
+            if delay < 0.06 || attempt == 5 { break }
+            log("  (makine \(String(format: "%.2f", delay)) sn takıldı, film yeniden yazılıyor)")
         }
-
-        let begin = RecClock.now()
-        queue.sync { writer.begin(at: begin) }
-        for n in 0..<105 {
-            let time = begin + CMTime(value: CMTimeValue(n), timescale: 30)
-            try await Task.sleep(for: .seconds(max(0, (time - RecClock.now()).seconds)))
-            let isPaused = (30..<60).contains(n) || n >= 90
-            let sound = try tone(isPaused ? 880 : 440, part: n, format: format)
-            var frame: CVPixelBuffer?
-            if n < 30 { frame = blue }
-            if (30..<50).contains(n) || n >= 90 { frame = red }
-            if n == 50 { frame = green }
-            queue.sync {
-                if n == 30 || n == 90 { writer.pause(at: time) }
-                if n == 60 { writer.resume(at: time) }
-                if let frame { writer.receiveVideoFrame(frame, at: time) }
-                writer.receiveAudio(sound, at: time)
-            }
-        }
-        // Stopped in the middle of the second pause.
-        let stop = begin + CMTime(value: 105, timescale: 30)
-        let result = await withCheckedContinuation { (done: CheckedContinuation<Result<RecMediaWriter.Outcome, Error>, Never>) in
-            queue.async { writer.finish(at: stop, requiresVideo: true) { done.resume(returning: $0) } }
-        }
-        _ = try result.get()
 
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let length = try await asset.load(.duration).seconds
@@ -118,7 +90,49 @@ extension DevTools {
         check(abs(recorded.seconds - 2) < 0.06 && recorded.amplitude > 0.2 && left.amplitude < recorded.amplitude / 50,
               String(format: "ses de atlanıyor: %.2f sn, kaydedilen %.3f, duraklatılmışken çalan %.4f",
                      recorded.seconds, recorded.amplitude, left.amplitude))
-        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Writes a film of two seconds. Blue is recorded, red is what happens during the pauses; the screen turns green
+    /// before it goes on and does not change any more. Returns how late a picture came at worst, in seconds.
+    @MainActor
+    private static func writePausedMovie(to url: URL) async throws -> Double {
+        let queue = DispatchQueue(label: "Kadraj.SelfTest")
+        let writer = try RecMediaWriter(url: url, video: .init(codec: .h264, width: 320, height: 240, fps: 30, bitrate: 2_000_000),
+                                        audio: .init(channels: 1, bitrate: 96_000), repeatsStaticFrames: true,
+                                        staleFrameLimit: nil, queue: queue)
+        guard let blue = picture(red: 0, green: 0, blue: 230), let red = picture(red: 230, green: 0, blue: 0),
+              let green = picture(red: 0, green: 200, blue: 0),
+              let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1) else {
+            throw failure(70, "Sınama görüntüleri oluşturulamadı.")
+        }
+
+        var delay = 0.0
+        let begin = RecClock.now()
+        queue.sync { writer.begin(at: begin) }
+        for n in 0..<105 {
+            let time = begin + CMTime(value: CMTimeValue(n), timescale: 30)
+            try await Task.sleep(for: .seconds(max(0, (time - RecClock.now()).seconds)))
+            let isPaused = (30..<60).contains(n) || n >= 90
+            let sound = try tone(isPaused ? 880 : 440, part: n, format: format)
+            var frame: CVPixelBuffer?
+            if n < 30 { frame = blue }
+            if (30..<50).contains(n) || n >= 90 { frame = red }
+            if n == 50 { frame = green }
+            queue.sync {
+                delay = max(delay, (RecClock.now() - time).seconds)
+                if n == 30 || n == 90 { writer.pause(at: time) }
+                if n == 60 { writer.resume(at: time) }
+                if let frame { writer.receiveVideoFrame(frame, at: time) }
+                writer.receiveAudio(sound, at: time)
+            }
+        }
+        // Stopped in the middle of the second pause.
+        let stop = begin + CMTime(value: 105, timescale: 30)
+        let result = await withCheckedContinuation { (done: CheckedContinuation<Result<RecMediaWriter.Outcome, Error>, Never>) in
+            queue.async { writer.finish(at: stop, requiresVideo: true) { done.resume(returning: $0) } }
+        }
+        _ = try result.get()
+        return delay
     }
 
     /// A thirtieth of a second of a tone.

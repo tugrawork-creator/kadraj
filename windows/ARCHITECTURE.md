@@ -129,8 +129,8 @@ removes all of it and leaves the recordings. No administrator is needed for any 
 Before all of this, `App/Requirements.cs` looks whether this Windows is new enough and has Media Foundation. The "N"
 editions lack it until the user adds the Media Feature Pack.
 
-Only one Kadraj runs at a time; a second start brings the first one forward. `App/UpdateChecker.cs` works as on the Mac and
-offers only releases that contain a file for Windows.
+Only one Kadraj runs at a time; a second start brings the first one forward, or asks it to quit if it is an older version.
+`App/UpdateChecker.cs` works as on the Mac and offers only releases that contain a file for Windows.
 
 ## Dev tools and tests
 `Kadraj.exe --help` lists the commands. Most of them need no window:
@@ -145,7 +145,7 @@ of the library in that folder, exports and deletes it). They never touch the rec
 the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
-exports, updates and removes it. It refuses to run anywhere but on GitHub's machines.
+exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
 
 The workflow "Windows" runs all of them twice: on Windows Server 2025, a relative of Windows 11, and on Windows
 Server 2022, the nearest relative of Windows 10 that GitHub has.

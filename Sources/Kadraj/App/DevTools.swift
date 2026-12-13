@@ -102,7 +102,7 @@ enum DevTools {
         URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
     }
 
-    private static func log(_ message: String) {
+    static func log(_ message: String) {
         print(message)
         fflush(stdout)
     }

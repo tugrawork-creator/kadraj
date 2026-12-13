@@ -102,7 +102,7 @@ namespace Kadraj.App
         }
 
         /// <summary>The one that waits beside the clock. False = it stays open, and so the user wants to leave it at that.</summary>
-        static bool CloseRunning()
+        public static bool CloseRunning()
         {
             while (!KadrajApp.QuitOther(8000))
                 if (Ask(null, Text.Get("Kadraj hâlâ açık"), Text.Get("Süren bir kaydı ya da dışa aktarmayı bitiriyor olabilir. Bitince yeniden dene."),
