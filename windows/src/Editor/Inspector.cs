@@ -79,7 +79,13 @@ namespace Kadraj.Editor
             bool isSame = now.HasValue == followed.HasValue && (!now.HasValue || now.Value.Is(followed.Value.Kind, followed.Value.Id));
             followed = now;
             if (isSame || !now.HasValue) return;
-            Tab = now.Value.Kind == PartKind.Clip ? InspectorTab.Clip : now.Value.Kind == PartKind.Zoom ? InspectorTab.Zoom : InspectorTab.Mask;
+            switch (now.Value.Kind)
+            {
+                case PartKind.Clip: Tab = InspectorTab.Clip; break;
+                case PartKind.Zoom: Tab = InspectorTab.Zoom; break;
+                case PartKind.Mask: Tab = InspectorTab.Mask; break;
+                default: Tab = InspectorTab.Camera; break;
+            }
         }
     }
 }

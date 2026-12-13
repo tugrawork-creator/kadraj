@@ -100,7 +100,20 @@ namespace Kadraj.Editor
 
         protected static Border Card(string title, string glyph, params UIElement[] rows)
         {
-            Stack all = Ui.Column(12, Ui.Row(7, Ui.Icon(glyph, 12.5, Theme.Text2), Ui.Text(title, 12, FontWeights.SemiBold, Theme.Text2)));
+            return Card(Ui.Text(title, 12, FontWeights.SemiBold, Theme.Text2), glyph, rows);
+        }
+
+        /// <summary>A card whose title depends on something.</summary>
+        protected Border Card(Func<string> title, string glyph, params UIElement[] rows)
+        {
+            TextBlock name = Ui.Text("", 12, FontWeights.SemiBold, Theme.Text2);
+            OnUpdate(delegate { name.Text = title(); });
+            return Card(name, glyph, rows);
+        }
+
+        static Border Card(TextBlock title, string glyph, UIElement[] rows)
+        {
+            Stack all = Ui.Column(12, Ui.Row(7, Ui.Icon(glyph, 12.5, Theme.Text2), title));
             foreach (UIElement e in rows) if (e != null) all.Children.Add(e);
             return new Border
             {

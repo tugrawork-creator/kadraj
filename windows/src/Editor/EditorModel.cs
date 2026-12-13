@@ -9,7 +9,7 @@ using Kadraj.Rendering;
 
 namespace Kadraj.Editor
 {
-    enum PartKind { Clip, Zoom, Mask }
+    enum PartKind { Clip, Zoom, Mask, Layout }
 
     /// <summary>Something in the timeline that can be selected.</summary>
     struct Part
@@ -38,9 +38,9 @@ namespace Kadraj.Editor
     {
         /// <summary>The arrow keys move by one of these per second.</summary>
         public const double StepRate = 30;
-        public const double ShortestZoom = 0.3, ShortestClip = 0.1, ShortestMask = 0.1, SmallestPart = 0.01, SmallestCrop = 0.05;
+        public const double ShortestZoom = 0.3, ShortestClip = 0.1, ShortestMask = 0.1, ShortestLayout = 0.3, SmallestPart = 0.01, SmallestCrop = 0.05;
         public const double SlowestSpeed = 0.25, FastestSpeed = 4, SmallestScale = 1.1, LargestScale = 5;
-        public const double NewZoomLength = 2, NewMaskLength = 3;
+        public const double NewZoomLength = 2, NewMaskLength = 3, NewLayoutLength = 4;
         const int UndoLevels = 200;
         /// <summary>Edits of the same name that follow each other faster than this are one step of undo.</summary>
         const double Together = 0.6;
@@ -122,6 +122,11 @@ namespace Kadraj.Editor
             return Project.Masks.Find(delegate(Mask m) { return m.Id == id; });
         }
 
+        public LayoutPart LayoutOf(Guid id)
+        {
+            return Project.Layouts.Find(delegate(LayoutPart l) { return l.Id == id; });
+        }
+
         public Part? Selection
         {
             get { return selection; }
@@ -137,6 +142,7 @@ namespace Kadraj.Editor
         public Clip SelectedClip { get { return selection.HasValue && selection.Value.Kind == PartKind.Clip ? ClipOf(selection.Value.Id) : null; } }
         public Zoom SelectedZoom { get { return selection.HasValue && selection.Value.Kind == PartKind.Zoom ? ZoomOf(selection.Value.Id) : null; } }
         public Mask SelectedMask { get { return selection.HasValue && selection.Value.Kind == PartKind.Mask ? MaskOf(selection.Value.Id) : null; } }
+        public LayoutPart SelectedLayout { get { return selection.HasValue && selection.Value.Kind == PartKind.Layout ? LayoutOf(selection.Value.Id) : null; } }
 
         /// <summary>The zoom whose fixed point is moved in the preview right now.</summary>
         public Zoom EditedFocus
@@ -256,7 +262,13 @@ namespace Kadraj.Editor
 
         bool Exists(Part part)
         {
-            return part.Kind == PartKind.Clip ? ClipOf(part.Id) != null : part.Kind == PartKind.Zoom ? ZoomOf(part.Id) != null : MaskOf(part.Id) != null;
+            switch (part.Kind)
+            {
+                case PartKind.Clip: return ClipOf(part.Id) != null;
+                case PartKind.Zoom: return ZoomOf(part.Id) != null;
+                case PartKind.Mask: return MaskOf(part.Id) != null;
+                default: return LayoutOf(part.Id) != null;
+            }
         }
 
         /// <summary>Puts everything in order: nothing overlaps or lies outside of the recording, no clip is empty, and one is left.</summary>
@@ -296,6 +308,10 @@ namespace Kadraj.Editor
                 m.Strength = Maths.Sane(m.Strength, 0, 1, 0.5);
             }
             Sort(p.Masks, delegate(Mask a, Mask b) { return a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.End.CompareTo(b.End); });
+
+            p.Layouts.RemoveAll(delegate(LayoutPart l) { return !Maths.IsFinite(l.Start + l.End); });
+            foreach (LayoutPart l in p.Layouts) Range(ref l.Start, ref l.End, duration, ShortestLayout);
+            Sort(p.Layouts, delegate(LayoutPart a, LayoutPart b) { return a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.End.CompareTo(b.End); });
 
             if (p.Crop != null)
             {
@@ -431,6 +447,7 @@ namespace Kadraj.Editor
                 Project p = Json.Copy(Project);
                 p.Crop = null;
                 p.Zooms.Clear();
+                p.Layouts.Clear();
                 p.CameraStyle.Visible = false;
                 p.KeyStyle.Visible = false;
                 p.Style = new StyleSettings { Padding = 0, CornerRadius = 0, ShadowOpacity = 0 };
@@ -599,16 +616,23 @@ namespace Kadraj.Editor
         /// <summary>Where a new zoom would lie (seconds of the edited video), also for the hint in the timeline.</summary>
         public void NewZoomRange(double time, out double start, out double end)
         {
-            double length = Math.Min(Math.Max(NewZoomLength, ShortestZoom), Duration);
+            NewRange(time, NewZoomLength, ShortestZoom, Project.Zooms, delegate(Zoom z) { return z.Start; }, delegate(Zoom z) { return z.End; }, out start, out end);
+        }
+
+        /// <summary>Ends where the next one of its kind begins.</summary>
+        void NewRange<T>(double time, double length, double shortest, List<T> others, Func<T, double> startOf, Func<T, double> endOf, out double start, out double end)
+        {
+            length = Math.Min(length, Duration);
             start = Maths.Clamp(time, 0, Math.Max(0, Duration - length));
             end = Math.Min(start + length, Duration);
             double source = Map.SourceTime(start), next = double.PositiveInfinity;
-            foreach (Zoom z in Project.Zooms)
+            foreach (T other in others)
             {
-                if (z.Start <= source + 1e-6 && z.End > source + 1e-6) return;     // begins inside of another one
-                if (z.Start > source + 1e-6) next = Math.Min(next, z.Start);
+                double begin = startOf(other);
+                if (begin <= source + 1e-6 && endOf(other) > source + 1e-6) return;     // begins inside of another one
+                if (begin > source + 1e-6) next = Math.Min(next, begin);
             }
-            if (next < Map.SourceEndTime(end) && next - source >= ShortestZoom) end = Math.Max(start, Map.NearestOutputTime(next));
+            if (next < Map.SourceEndTime(end) && next - source >= shortest) end = Math.Max(start, Map.NearestOutputTime(next));
         }
 
         public void AddZoom(double time)
@@ -720,6 +744,84 @@ namespace Kadraj.Editor
             Update(Text.Get("Maskeyi Sil"), delegate(Project p) { p.Masks.RemoveAll(delegate(Mask m) { return m.Id == id; }); }, false);
         }
 
+        // ------------------------------------------------------------------ Layouts
+
+        /// <summary>What the controls for the layout change: the selected part, or without one the look of all the rest.</summary>
+        public IPlacement EditedLayout { get { return (IPlacement)SelectedLayout ?? Project.CameraStyle; } }
+
+        public void ChangeLayout(string name, Action<IPlacement> change, bool together = true)
+        {
+            LayoutPart selected = SelectedLayout;
+            Update(name, delegate(Project p)
+            {
+                IPlacement at = selected == null ? (IPlacement)p.CameraStyle : p.Layouts.Find(delegate(LayoutPart l) { return l.Id == selected.Id; });
+                if (at != null) change(at);
+            }, together);
+        }
+
+        public void NewLayoutRange(double time, out double start, out double end)
+        {
+            NewRange(time, NewLayoutLength, ShortestLayout, Project.Layouts, delegate(LayoutPart l) { return l.Start; }, delegate(LayoutPart l) { return l.End; }, out start, out end);
+        }
+
+        /// <summary>It begins with something else than what is there now: beside the screen, or only the camera.</summary>
+        public void AddLayout(double time)
+        {
+            if (Duration <= 0) return;
+            if (!Project.HasCameraVideo)
+            {
+                Beep();
+                return;
+            }
+            double start, end;
+            NewLayoutRange(time, out start, out end);
+            double from = Map.SourceTime(start);
+            IPlacement now = (IPlacement)LayoutTimeline.PartAt(Project.Layouts, from) ?? Project.CameraStyle;
+            LayoutPart part = Arrangement.Like(now, now.Kind == LayoutKind.Split ? LayoutKind.Camera : LayoutKind.Split, Arrangement.IsWide(Project));
+            part.Start = from;
+            part.End = Math.Max(Map.SourceEndTime(end), from + ShortestLayout);
+            Update(Text.Get("Görünüm Ekle"), delegate(Project p) { p.Layouts.Add(part); }, false);
+            if (LayoutOf(part.Id) != null) SelectLayout(part.Id);
+        }
+
+        /// <summary>Also brings the playhead to where nothing moves any more.</summary>
+        public void SelectLayout(Guid id)
+        {
+            LayoutPart part = LayoutOf(id);
+            if (part == null) return;
+            double start = Map.NearestOutputTime(part.Start), end = Map.NearestOutputTime(part.End);
+            double complete = Math.Max(start, Math.Min(start + Maths.Sane(Project.CameraStyle.Transition, 0, 5, 0.6) + 0.001, end - 1 / StepRate));
+            if (!isPlaying && (Time < complete || Time >= end)) Seek(complete);
+            Selection = new Part(PartKind.Layout, id);
+        }
+
+        /// <summary>What is changed from now on is the layout that can be seen.</summary>
+        public void SelectLayoutHere()
+        {
+            LayoutPart part = LayoutTimeline.PartAt(Project.Layouts, Map.SourceTime(Time));
+            if (part != null) Selection = new Part(PartKind.Layout, part.Id);
+            else if (SelectedLayout != null) Selection = null;
+        }
+
+        public void UpdateLayout(Guid id, Action<LayoutPart> change)
+        {
+            Update(Text.Get("Görünümü Düzenle"), delegate(Project p)
+            {
+                LayoutPart part = p.Layouts.Find(delegate(LayoutPart l) { return l.Id == id; });
+                if (part != null) change(part);
+            });
+        }
+
+        public void DeleteLayout(Guid id)
+        {
+            Update(Text.Get("Görünümü Sil"), delegate(Project p) { p.Layouts.RemoveAll(delegate(LayoutPart l) { return l.Id == id; }); }, false);
+        }
+
+        public void SetAspect(AspectRatio aspect)
+        {
+            Update(Text.Get("En boy oranı"), delegate(Project p) { Arrangement.SetAspect(p, aspect); }, false);
+        }
+
         // ------------------------------------------------------------------ Crop
 
         /// <summary>The preview shows the whole recording with the frame of what is kept.</summary>
@@ -759,7 +861,31 @@ namespace Kadraj.Editor
             Part part = selection.Value;
             if (part.Kind == PartKind.Clip) DeleteClip(part.Id);
             else if (part.Kind == PartKind.Zoom) DeleteZoom(part.Id);
-            else DeleteMask(part.Id);
+            else if (part.Kind == PartKind.Mask) DeleteMask(part.Id);
+            else DeleteLayout(part.Id);
+        }
+
+        /// <summary>Another beginning and end (SOURCE seconds) for anything but a clip.</summary>
+        public void SetRange(Part part, double start, double end)
+        {
+            if (part.Kind == PartKind.Zoom)
+                UpdateZoom(part.Id, delegate(Zoom z)
+                {
+                    z.Start = start;
+                    z.End = end;
+                });
+            else if (part.Kind == PartKind.Mask)
+                UpdateMask(part.Id, delegate(Mask m)
+                {
+                    m.Start = start;
+                    m.End = end;
+                });
+            else if (part.Kind == PartKind.Layout)
+                UpdateLayout(part.Id, delegate(LayoutPart l)
+                {
+                    l.Start = start;
+                    l.End = end;
+                });
         }
     }
 }

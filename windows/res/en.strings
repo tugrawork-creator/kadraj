@@ -65,7 +65,7 @@
 "Pencereyi kapatırsan dışa aktarma durur ve yarım kalan dosya silinir." = "If you close the window, the export stops and the unfinished file is deleted.";
 "Durdur ve Kapat" = "Stop and Close";
 "Dışa aktarma çözünürlüğü ve en-boy oranı" = "Export resolution and aspect ratio";
-"Seçili klibi, zoomu ya da maskeyi sil (Delete)" = "Delete the selected clip, zoom or mask (Delete)";
+"Seçili klibi, zoomu, görünümü ya da maskeyi sil (Delete)" = "Delete the selected clip, zoom, layout or mask (Delete)";
 "Sabit" = "Fixed";
 "%@ açılamadı: Windows'ta bu video biçimi için kod çözücü yok. Kayıt HEVC ise Microsoft Store'daki “HEVC Video Uzantıları” gerekir." = "%@ could not be opened: Windows has no decoder for this video format. For HEVC recordings, get “HEVC Video Extensions” from the Microsoft Store.";
 "%@ açılamadı: %@" = "%@ could not be opened: %@";

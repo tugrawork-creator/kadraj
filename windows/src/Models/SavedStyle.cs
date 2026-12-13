@@ -35,7 +35,10 @@ namespace Kadraj.Models
 
         public void ApplyTo(Project p)
         {
+            bool wasWide = Arrangement.IsWide(p);
             p.Style = Json.Copy(Style);
+            // The parts of the video that have layouts of their own keep them.
+            Arrangement.Follow(p, wasWide);
             p.CameraStyle = Json.Copy(CameraStyle);
             p.CursorStyle = Json.Copy(CursorStyle);
             p.KeyStyle = Json.Copy(KeyStyle);
@@ -104,6 +107,24 @@ namespace Kadraj.Models
                     s.Style.CornerRadius = 20;
                     s.Style.ShadowOpacity = 0.35;
                     s.CameraStyle.Size = 0.3;
+                });
+                // New ones come last: their place is their number, which the choice for new recordings is saved with.
+                Add(all, "Yan Yana", delegate(SavedStyle s)
+                {
+                    s.Style.Aspect = AspectRatio.Landscape16x9;
+                    s.Style.Background.GradientIndex = 6;
+                    s.Style.Padding = 0.05;
+                    s.Style.CornerRadius = 22;
+                    s.CameraStyle.Layout = LayoutKind.Split;
+                });
+                Add(all, "Alt Alta", delegate(SavedStyle s)
+                {
+                    s.Style.Aspect = AspectRatio.Portrait9x16;
+                    s.Style.Background.GradientIndex = 12;
+                    s.Style.Padding = 0.05;
+                    s.Style.CornerRadius = 26;
+                    s.CameraStyle.Layout = LayoutKind.Split;
+                    s.CameraStyle.Side = CameraSide.Bottom;
                 });
                 return builtIn = all;
             }

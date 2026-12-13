@@ -21,6 +21,7 @@ namespace Kadraj.Editor
         readonly PreviewPlayer player;
         readonly Stage stage;
         readonly ImageBrush picture = new ImageBrush { Stretch = Stretch.Fill };
+        readonly BubbleOverlay bubble;
         readonly FocusOverlay focus;
         readonly MaskOverlay mask;
         readonly CropOverlay crop;
@@ -47,11 +48,12 @@ namespace Kadraj.Editor
             };
             Rectangle screen = new Rectangle { RadiusX = Corner, RadiusY = Corner, Fill = picture };
             RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.Linear);
+            bubble = new BubbleOverlay(model);
             focus = new FocusOverlay(model);
             mask = new MaskOverlay(model);
             crop = new CropOverlay(model);
             stage = new Stage(this);
-            foreach (UIElement e in new UIElement[] { shadow, screen, focus, mask, crop }) stage.Children.Add(e);
+            foreach (UIElement e in new UIElement[] { shadow, screen, bubble, focus, mask, crop }) stage.Children.Add(e);
             Children.Add(stage);
 
             loading = Pill(Ui.Column(12, new Spinner(26), Ui.Text(Text.Get("Önizleme hazırlanıyor…"), 13, null, Theme.Text2)), 14, new Thickness(24, 20, 24, 18));
@@ -153,6 +155,7 @@ namespace Kadraj.Editor
             picture.ImageSource = player.Picture;
             Zoom zoom = model.IsPlaying || player.IsLoading || model.IsCropping ? null : model.SelectedZoom;
             bool canEdit = player.Picture != null;
+            Ui.Show(bubble, canEdit && !model.IsPlaying && !model.IsCropping && model.EditedFocus == null);
             Ui.Show(focus, canEdit && model.EditedFocus != null);
             Ui.Show(mask, canEdit && model.EditedMask != null);
             Ui.Show(crop, canEdit && model.IsCropping);
@@ -178,8 +181,6 @@ namespace Kadraj.Editor
             Scene.CanvasSize(model.Project, Exporter.LongSide(model.Project), out width, out height);
             size.Text = width + "×" + height + " · " + Titles.Of(model.Project.Style.Aspect);
             stage.InvalidateArrange();
-            focus.InvalidateVisual();
-            mask.InvalidateVisual();
             UpdateTime();
         }
 
@@ -187,7 +188,8 @@ namespace Kadraj.Editor
         {
             time.Text = Format.Timecode(model.Time);
             total.Text = Format.Timecode(model.Duration);
-            if (mask.IsVisible) mask.InvalidateVisual();
+            // The layout may be another one there.
+            foreach (PreviewOverlay o in new PreviewOverlay[] { bubble, focus, mask }) if (o.IsVisible) o.InvalidateVisual();
         }
 
         void ToggleFocus()
@@ -211,6 +213,9 @@ namespace Kadraj.Editor
         {
             model.IsCropping = false;
         }
+
+        /// <summary>The bubble of the camera; when it is clicked, somebody wants its settings.</summary>
+        public BubbleOverlay Bubble { get { return bubble; } }
 
         /// <summary>For the automatic tests.</summary>
         public CropOverlay CropFrame { get { return crop; } }

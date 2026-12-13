@@ -68,6 +68,7 @@ namespace Kadraj.App
             {
                 p.Clips = new List<Clip> { new Clip { SourceEnd = p.Duration } };
                 p.Masks.Clear();
+                p.Layouts.Clear();
                 p.Crop = null;
                 p.Style = new StyleSettings();
                 p.CameraStyle = new CameraStyle();
@@ -106,6 +107,125 @@ namespace Kadraj.App
             Check(shown == "Ctrl+Shift+K Win+D Alt+← F5 Ctrl+4", "kısayollar: " + shown);
             string typed = string.Join(" ", names('K', false, ""), names('K', false, "s"), names('Q', false, "cg"), names(0x66, false, "a"), names(0x25, false, "a"), names(0x0C, false, "as"));
             Check(typed == "- - - - - -", "yazılanlar gösterilmiyor: " + typed);
+        }
+
+        /// <summary>Screen and camera in other ways: for a part of the video, for all of it, and by dragging the camera.</summary>
+        static void Layouts(EditorWindow w, double whole)
+        {
+            Console.WriteLine("Görünüm");
+            EditorModel m = w.Model;
+            Tracks tracks = w.Timeline.Tracks;
+            Func<string> state = () => m.Project.CameraStyle.Layout + " " + string.Join(" ", m.Project.Layouts.Select(l => l.Layout + "@" + l.Start.ToString("0.0") + "-" + l.End.ToString("0.0")));
+            List<Clip> clips = m.Project.Clips;
+            List<Mask> masks = m.Project.Masks;
+            m.Update("Sınama", delegate(Project p)
+            {
+                p.Clips = new List<Clip> { new Clip { SourceEnd = p.Duration } };
+                p.Masks.Clear();
+                p.Zooms.Clear();
+            }, false);
+            m.Selection = null;
+            m.Seek(whole * 0.3);
+            double height = tracks.FullHeight;
+            Key(w, System.Windows.Input.Key.L);
+            Check(m.Project.Layouts.Count == 1 && m.SelectedLayout != null && m.SelectedLayout.Layout == LayoutKind.Split && m.SelectedLayout.Side == CameraSide.Right, "eklendi ve seçildi: " + state());
+            if (m.SelectedLayout == null) return;
+            Wait(50);
+            Check(w.Inspector.Tab == InspectorTab.Camera, "ayar paneli kameraya geçti");
+            Check(tracks.FullHeight > height, "zaman çizelgesinde izi var");
+            Check(m.Time > whole * 0.3 && m.Map.SourceTime(m.Time) < m.SelectedLayout.End, "kafa geçişin bittiği yerde " + m.Time.ToString("0.00"));
+            Check(w.Preview.Bubble.Bubble == null, "yan yana görünümde balon yok");
+            Part part = m.Selection.Value;
+            double start = m.SelectedLayout.Start, end = m.SelectedLayout.End;
+
+            Press(Button(w.Inspector, "Yalnızca Kamera"));
+            Check(m.SelectedLayout.Layout == LayoutKind.Camera && m.Project.CameraStyle.Layout == LayoutKind.Bubble, "yalnızca seçili bölüm değişti: " + state());
+            Drag(tracks, part, Edge.End, -0.4);
+            Check(Near(m.SelectedLayout.Start, start, 0.001) && m.SelectedLayout.End < end - 0.2, "sonu çekildi " + (m.SelectedLayout.End - end).ToString("0.00"));
+            end = m.SelectedLayout.End;
+            Drag(tracks, part, Edge.None, 0.3);
+            Check(m.SelectedLayout.Start > start + 0.15 && Near(m.SelectedLayout.End - m.SelectedLayout.Start, end - start, 0.01), "kaydırıldı " + (m.SelectedLayout.Start - start).ToString("0.00"));
+            Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
+            Check(Near(m.LayoutOf(part.Id).Start, start, 0.001), "sürükleme tek adımda geri alındı");
+
+            double free = tracks.X(m.Map.NearestOutputTime(m.LayoutOf(part.Id).End)) + 0.2 * tracks.Scale;
+            if (free < tracks.X(whole) - 0.5 * tracks.Scale)
+            {
+                tracks.Press(new Point(free, tracks.MiddleOf(PartKind.Layout)));
+                tracks.Release();
+                Wait(30);
+                Check(m.Project.Layouts.Count == 2 && m.Project.Layouts[1].Start >= m.Project.Layouts[0].End - 1e-6, "boş yere tıklayınca eklendi, üst üste binmedi: " + state());
+                Key(w, System.Windows.Input.Key.Delete);
+                Check(m.Project.Layouts.Count == 1, "silindi");
+            }
+
+            // The bubble, before the part begins
+            m.Selection = null;
+            m.Seek(0);
+            Wait(50);
+            w.Inspector.Tab = InspectorTab.Sound;
+            BubbleOverlay bubble = w.Preview.Bubble;
+            Check(bubble.IsVisible && bubble.Bubble.HasValue, "balon önizlemede tutulabiliyor");
+            if (!bubble.Bubble.HasValue) return;
+            Rect r = bubble.Bubble.Value;
+            Point middle = new Point(r.X + r.Width / 2, r.Y + r.Height / 2), centre = new Point(bubble.ActualWidth / 2, bubble.ActualHeight / 2);
+            bubble.Press(middle);
+            bubble.Release();
+            Check(w.Inspector.Tab == InspectorTab.Camera, "balona tıklayınca ayarları açıldı");
+            Action<Point> drag = delegate(Point to)
+            {
+                r = bubble.Bubble.Value;
+                Point from = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+                bubble.Press(from);
+                for (int i = 1; i <= 5; i++)
+                {
+                    bubble.Drag(new Point(from.X + (to.X - from.X) * i / 5, from.Y + (to.Y - from.Y) * i / 5));
+                    Wait(10);
+                }
+            };
+            drag(new Point(centre.X * 0.8, centre.Y * 1.1));
+            Wait(150);
+            Shoot(w, "layout-dragging");
+            bubble.Release();
+            Vec place = Arrangement.PlaceOf(m.Project.CameraStyle);
+            r = bubble.Bubble.Value;
+            Check(m.Project.CameraStyle.Place != null && Near(r.X + r.Width / 2, centre.X * 0.8, 1.5) && Near(r.Y + r.Height / 2, centre.Y * 1.1, 1.5), "fareyle aynı yere gitti " + place.X.ToString("0.00") + " " + place.Y.ToString("0.00"));
+            drag(new Point(centre.X + 5, centre.Y - 5));
+            bubble.Release();
+            place = Arrangement.PlaceOf(m.Project.CameraStyle);
+            Check(place.X == 0.5 && place.Y == 0.5, "ortaya yapıştı");
+            drag(new Point(0, 0));
+            bubble.Release();
+            Check(m.Project.CameraStyle.Place == null && m.Project.CameraStyle.Corner == ScreenCorner.TopLeft, "köşe köşe olarak saklandı");
+            for (int i = 0; i < 3; i++) Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
+            Check(m.Project.CameraStyle.Place == null && m.Project.CameraStyle.Corner == ScreenCorner.BottomRight, "üç sürükleme üç adımda geri alındı");
+            Press(Button(w.Inspector, "Üst"));
+            Check(m.Project.CameraStyle.Place != null && m.Project.CameraStyle.Place.X == 0.5 && m.Project.CameraStyle.Place.Y == 0, "düğmeyle üst ortaya");
+
+            // Everything else follows
+            Press(Button(w.Inspector, "Yan Yana"));
+            Check(m.Project.CameraStyle.Layout == LayoutKind.Split, "bütün video yan yana: " + state());
+            m.SetAspect(AspectRatio.Portrait9x16);
+            Check(m.Project.CameraStyle.Side == CameraSide.Bottom, "dikey videoda kamera alta geçti");
+            Wait(400);
+            Shoot(w, "layout-stacked");
+            m.SetAspect(AspectRatio.Auto);
+            Check(m.Project.CameraStyle.Side == CameraSide.Right, "yatay videoda yeniden sağa");
+            Press(Button(w.Inspector, "Yalnızca Ekran"));
+            Check(!m.Project.CameraStyle.Visible, "eski sürümler için kamera gizli");
+            Press(Button(w.Inspector, "Balon"));
+            m.Selection = part;
+            Key(w, System.Windows.Input.Key.Delete);
+            Check(m.Project.Layouts.Count == 0 && !m.Selection.HasValue && Near(tracks.FullHeight, height), "silindi, izi de kalktı");
+            Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
+            Check(m.Project.Layouts.Count == 1, "geri geldi");
+            // For the saved project and the exported video
+            m.Update("Sınama", delegate(Project p)
+            {
+                p.Clips = clips;
+                p.Masks = masks;
+                p.Layouts[0].Layout = LayoutKind.Split;
+            }, false);
         }
 
         static void Edit(EditorWindow w, Action<int> answerWith, List<string> questions)
@@ -250,6 +370,8 @@ namespace Kadraj.App
             Press(Button(w.Inspector, "Tüm videoya uygula"));
             Check(m.SelectedMask.Start == 0 && Near(m.SelectedMask.End, m.Project.Duration, 0.001), "tüm videoya");
 
+            Layouts(w, whole);
+
             Console.WriteLine("Kırpma");
             w.Inspector.Tab = InspectorTab.Background;
             Wait(50);
@@ -357,7 +479,7 @@ namespace Kadraj.App
             Check(Application.Current.Windows.OfType<EditorWindow>().Count() == 1, "aynı kayıt tek pencerede");
             w = Open<EditorWindow>();
             Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "açıldı");
-            Check(w.Model.Project.Clips.Count == 2 && w.Model.Project.Masks.Count == 1 && w.Model.Project.Crop != null && !w.Model.CanUndo, "düzenlemeler yerinde");
+            Check(w.Model.Project.Clips.Count == 2 && w.Model.Project.Masks.Count == 1 && w.Model.Project.Layouts.Count == 1 && w.Model.Project.Crop != null && !w.Model.CanUndo, "düzenlemeler yerinde");
             w.OpenExport();
             Wait(150);
             Press(Button(w.Export, "Dışa Aktar…"));

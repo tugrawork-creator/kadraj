@@ -35,6 +35,18 @@ namespace Kadraj.Editor
             return Text.Get(c == ScreenCorner.TopLeft ? "Sol Üst" : c == ScreenCorner.TopRight ? "Sağ Üst" : c == ScreenCorner.BottomLeft ? "Sol Alt" : "Sağ Alt");
         }
 
+        /// <param name="side">Where the camera lies beside the screen</param>
+        public static string Of(LayoutKind k, CameraSide side)
+        {
+            if (k == LayoutKind.Split) return Text.Get(side == CameraSide.Left || side == CameraSide.Right ? "Yan Yana" : "Alt Alta");
+            return Text.Get(k == LayoutKind.Bubble ? "Balon" : k == LayoutKind.Camera ? "Yalnızca Kamera" : "Yalnızca Ekran");
+        }
+
+        public static string Of(CameraSide s)
+        {
+            return Text.Get(s == CameraSide.Left ? "Sol" : s == CameraSide.Right ? "Sağ" : s == CameraSide.Top ? "Üst" : "Alt");
+        }
+
         public static string Of(MaskKind k)
         {
             return Text.Get(k == MaskKind.Blur ? "Bulanık" : k == MaskKind.Pixelate ? "Mozaik" : "Düz");

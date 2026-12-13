@@ -14,15 +14,32 @@ namespace Kadraj.Editor
     struct CanvasMap
     {
         readonly Area screen, crop;
+        /// <summary>What the canvas would have to be multiplied with</summary>
+        public readonly double Scale;
+        /// <summary>The recording can be seen.</summary>
+        public readonly bool HasScreen;
+        /// <summary>What a zoom fills: the frame beside the camera, or the whole canvas.</summary>
+        public readonly Rect Stage;
+        /// <summary>The camera as a bubble, if there is one and it lies still.</summary>
+        public readonly Rect? Bubble;
+        public readonly double BubbleRadius;
 
-        public CanvasMap(Project shown, Size size)
+        /// <param name="time">SOURCE seconds</param>
+        public CanvasMap(Project shown, Size size, double time)
         {
             // Worked out on a large canvas, because the parts of a frame lie on whole pixels.
             int width, height;
             Scene.CanvasSize(shown, 4000, out width, out height);
-            Area a = Scene.ScreenArea(shown, width, height);
+            Pose pose = Scene.PoseAt(shown, width, height, time);
             double x = size.Width / width, y = size.Height / height;
-            screen = new Area(a.Left * x, a.Top * y, a.Right * x, a.Bottom * y);
+            Func<Area, Area> scaled = a => new Area(a.Left * x, a.Top * y, a.Right * x, a.Bottom * y);
+            Scale = x;
+            HasScreen = pose.HasScreen;
+            screen = scaled(pose.HasScreen ? pose.Frame : Scene.ScreenArea(shown, width, height));
+            Stage = pose.HasScreen && pose.Cut > 0.5 ? ToRect(screen) : new Rect(size);
+            bool isBubble = pose.Still != null && pose.Still.Kind == LayoutKind.Bubble;
+            Bubble = isBubble ? ToRect(scaled(pose.Camera)) : (Rect?)null;
+            BubbleRadius = isBubble ? pose.CameraRadius * x : 0;
             crop = Scene.CropOf(shown);
         }
 
@@ -64,7 +81,7 @@ namespace Kadraj.Editor
             ClipToBounds = true;
         }
 
-        protected CanvasMap Map { get { return new CanvasMap(Model.Shown, RenderSize); } }
+        protected CanvasMap Map { get { return new CanvasMap(Model.Shown, RenderSize, Model.Map.SourceTime(Model.Time)); } }
 
         protected static Pen MakePen(uint color, double width, double dash = 0)
         {
@@ -148,10 +165,12 @@ namespace Kadraj.Editor
             Zoom zoom = Model.EditedFocus;
             if (zoom == null || ActualWidth < 2) return;
             CanvasMap map = Map;
+            if (!map.HasScreen) return;
             Point focus = map.ToView(new Vec(zoom.Focus.X, zoom.Focus.Y));
             // The rule of the renderer: canvas / scale around the point, without leaving the canvas.
-            double s = Math.Max(1, zoom.Scale), w = ActualWidth / s, h = ActualHeight / s;
-            Rect view = new Rect(Maths.Clamp(focus.X - w / 2, 0, ActualWidth - w), Maths.Clamp(focus.Y - h / 2, 0, ActualHeight - h), w, h);
+            Rect all = map.Stage;
+            double s = Math.Max(1, zoom.Scale), w = all.Width / s, h = all.Height / s;
+            Rect view = new Rect(Maths.Clamp(focus.X - w / 2, all.Left, all.Right - w), Maths.Clamp(focus.Y - h / 2, all.Top, all.Bottom - h), w, h);
 
             DrawAround(d, view, 4);
             d.DrawRectangle(null, FaintLine, map.Screen);
@@ -254,14 +273,16 @@ namespace Kadraj.Editor
         protected override HitTestResult HitTestCore(PointHitTestParameters p)
         {
             Mask m = Model.EditedMask;
-            return m != null && !Grip.Find(Map.ToView(Of(m)), p.HitPoint, Reach).IsNone ? new PointHitTestResult(this, p.HitPoint) : null;
+            CanvasMap map = Map;
+            return m != null && map.HasScreen && !Grip.Find(map.ToView(Of(m)), p.HitPoint, Reach).IsNone ? new PointHitTestResult(this, p.HitPoint) : null;
         }
 
         protected override void OnRender(DrawingContext d)
         {
             Mask m = Model.EditedMask;
-            if (m == null || ActualWidth < 2) return;
-            Rect r = Map.ToView(Of(m));
+            CanvasMap map = Map;
+            if (m == null || ActualWidth < 2 || !map.HasScreen) return;
+            Rect r = map.ToView(Of(m));
             double source = Model.Map.SourceTime(Model.Time);
             bool isThere = source >= m.Start && source < m.End;
             d.DrawRectangle(null, ShadeLine, r);
@@ -308,6 +329,114 @@ namespace Kadraj.Editor
             grip = new Grip();
             Model.EndDrag();
         }
+    }
+
+    /// <summary>The bubble of the camera can be put anywhere by dragging it.</summary>
+    sealed class BubbleOverlay : PreviewOverlay
+    {
+        /// <summary>From this close it jumps to the edge or the middle.</summary>
+        const double Reach = 9;
+        static readonly Pen Guide = MakePen(0xFF2F86FF, 1.25, 4), GuideShade = MakePen(0x40000000, 3);
+
+        Vec grip;
+        Point origin;
+        bool isHeld, isMoving;
+
+        /// <summary>It was clicked and not moved.</summary>
+        public event Action Clicked;
+
+        public BubbleOverlay(EditorModel model) : base(model)
+        {
+            Cursor = Cursors.SizeAll;
+            Ui.Tip(this, Text.Get("Kamerayı taşımak için sürükle"));
+            MouseEnter += delegate { InvalidateVisual(); };
+            MouseLeave += delegate { InvalidateVisual(); };
+        }
+
+        /// <summary>Only the bubble takes the mouse.</summary>
+        protected override HitTestResult HitTestCore(PointHitTestParameters p)
+        {
+            CanvasMap map = Map;
+            if (!map.Bubble.HasValue) return null;
+            return new RectangleGeometry(map.Bubble.Value, map.BubbleRadius, map.BubbleRadius).FillContains(p.HitPoint) ? new PointHitTestResult(this, p.HitPoint) : null;
+        }
+
+        protected override void OnRender(DrawingContext d)
+        {
+            CanvasMap map = Map;
+            if (!map.Bubble.HasValue || !isMoving && !IsMouseOver) return;
+            Rect r = map.Bubble.Value;
+            if (isMoving)
+            {
+                Vec place = Arrangement.PlaceOf(Model.EditedLayout);
+                double x = r.Left + r.Width / 2, y = r.Top + r.Height / 2;
+                foreach (Pen pen in new[] { GuideShade, Guide })
+                {
+                    if (place.X == 0.5) d.DrawLine(pen, new Point(x, 0), new Point(x, ActualHeight));
+                    if (place.Y == 0.5) d.DrawLine(pen, new Point(0, y), new Point(ActualWidth, y));
+                }
+            }
+            d.DrawRoundedRectangle(null, ShadeLine, r, map.BubbleRadius, map.BubbleRadius);
+            d.DrawRoundedRectangle(null, WhiteLine, r, map.BubbleRadius, map.BubbleRadius);
+        }
+
+        protected override void DragBegins(Point p)
+        {
+            Press(p);
+        }
+
+        protected override void DragMoves(Point p)
+        {
+            Drag(p);
+        }
+
+        protected override void DragEnds()
+        {
+            Release();
+        }
+
+        /// <summary>These three are what dragging consists of, also for the automatic tests.</summary>
+        public void Press(Point p)
+        {
+            Rect? r = Map.Bubble;
+            isHeld = r.HasValue;
+            if (!isHeld) return;
+            origin = p;
+            grip = new Vec(p.X - r.Value.Left - r.Value.Width / 2, p.Y - r.Value.Top - r.Value.Height / 2);
+        }
+
+        public void Drag(Point p)
+        {
+            if (!isHeld) return;
+            if (!isMoving)
+            {
+                if (Math.Abs(p.X - origin.X) < 3 && Math.Abs(p.Y - origin.Y) < 3) return;
+                isMoving = true;
+                Model.SelectLayoutHere();
+                Model.BeginDrag();
+            }
+            int width, height;
+            Scene.CanvasSize(Model.Shown, 4000, out width, out height);
+            double scale = Map.Scale;
+            Vec middle = new Vec((p.X - grip.X) / scale, (p.Y - grip.Y) / scale);
+            Model.ChangeLayout(Text.Get("Kamera konumu"), delegate(IPlacement at)
+            {
+                Arrangement.SetPlace(at, Arrangement.PlaceAt(at, Model.Project.CameraStyle.Margin, middle, width, height, Reach / scale));
+            });
+            InvalidateVisual();
+        }
+
+        public void Release()
+        {
+            bool wasClicked = isHeld && !isMoving;
+            if (isMoving) Model.EndDrag();
+            isHeld = isMoving = false;
+            InvalidateVisual();
+            if (wasClicked && Clicked != null) Clicked();
+        }
+
+        /// <summary>For the automatic tests.</summary>
+        public Rect? Bubble { get { return Map.Bubble; } }
     }
 
     /// <summary>Chooses the part of the recording that is kept. Nothing is changed before Apply.</summary>

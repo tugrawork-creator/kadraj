@@ -7,6 +7,7 @@ using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Library;
 using Kadraj.Models;
+using Kadraj.Rendering;
 
 namespace Kadraj.App
 {
@@ -41,6 +42,42 @@ namespace Kadraj.App
             if (p == null) throw new InvalidOperationException("Kütüphanede uygun kayıt yok");
             KadrajApp.OpenEditor(p);
             return Open<EditorWindow>();
+        }
+
+        /// <summary>Other layouts, for the whole video and for parts of it.</summary>
+        static void LayoutShots(EditorWindow w)
+        {
+            EditorModel m = w.Model;
+            m.Update("a", p => Arrangement.Become(p.CameraStyle, LayoutKind.Split, true));
+            m.Update("a", p => p.CameraStyle.BorderWidth = 0);
+            ShootPage(w, "camera-split");
+            Wait(400);
+            Shoot(w, "editor-split");
+            m.Update("a", p => p.CameraStyle.Layout = LayoutKind.Screen);
+            ShootPage(w, "camera-hidden");
+            m.Update("a", delegate(Project p)
+            {
+                p.CameraStyle.Layout = LayoutKind.Bubble;
+                p.Masks.Add(new Mask { Start = 1, End = 3, Width = 0.2, Height = 0.1 });
+                foreach (LayoutKind kind in Enum.GetValues(typeof(LayoutKind)))
+                {
+                    LayoutPart part = Arrangement.Like(p.CameraStyle, kind, true);
+                    part.Start = 1 + (int)kind * 1.6;
+                    part.End = part.Start + 1.3;
+                    if (kind == LayoutKind.Bubble) Arrangement.SetPlace(part, new Vec(0.5, 0.2));
+                    p.Layouts.Add(part);
+                }
+            });
+            m.SelectLayout(m.Project.Layouts[0].Id);
+            ShootPage(w, "camera-part");
+            Wait(400);
+            Shoot(w, "editor-layouts");
+            m.Selection = null;
+            m.Update("a", delegate(Project p)
+            {
+                p.Layouts.Clear();
+                p.Masks.Clear();
+            });
         }
 
         /// <summary>"--ui-editor": opens a recording of the library and takes pictures of everything.</summary>
@@ -82,6 +119,8 @@ namespace Kadraj.App
             m.Update("a", p => p.CameraStyle.BorderWidth = 4);
             w.Inspector.Tab = InspectorTab.Camera;
             ShootPage(w, "camera-rounded");
+
+            LayoutShots(w);
 
             m.Selection = new Part(PartKind.Zoom, m.Project.Zooms[1].Id);
             ShootPage(w, "zoom-auto");

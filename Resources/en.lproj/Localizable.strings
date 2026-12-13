@@ -89,7 +89,6 @@
 "Arka plan rengi" = "Background Color";
 "Arka plan görseli" = "Background Image";
 "Arka plan bulanıklığı" = "Background Blur";
-"Kamerayı göster" = "Show Camera";
 "Kamera boyutu" = "Camera Size";
 "Kamera köşe yuvarlaklığı" = "Camera Corner Radius";
 "Kamerayı aynala" = "Mirror Camera";
@@ -98,6 +97,11 @@
 "Kamera çerçeve rengi" = "Camera Border Color";
 "Kamera gölgesi" = "Camera Shadow";
 "Kamera konumu" = "Camera Position";
+"Görünüm Ekle" = "Add Layout";
+"Görünümü Değiştir" = "Change Layout";
+"Görünümü Düzenle" = "Edit Layout";
+"Görünümü Sil" = "Delete Layout";
+"Görünüm geçiş süresi" = "Layout Transition";
 "İmleç boyutu" = "Cursor Size";
 "İmleç yumuşatma" = "Cursor Smoothing";
 "Tıklama efekti rengi" = "Click Effect Color";
@@ -192,8 +196,26 @@
 
 /* Inspector: camera */
 "Bu kayıtta kamera görüntüsü yok. Kamera ayarları yalnızca kamerayla yapılmış kayıtlarda kullanılabilir." = "This recording has no camera video. Camera settings are only available for recordings made with a camera.";
+"Ekran ve Kamera" = "Screen and Camera";
+"Seçili Görünüm" = "Selected Layout";
+"Balon" = "Bubble";
+"Yan Yana" = "Side by Side";
+"Alt Alta" = "Stacked";
+"Yalnızca Kamera" = "Camera Only";
+"Yalnızca Ekran" = "Screen Only";
+"Kamerayı önizlemede sürükleyerek istediğin yere de koyabilirsin." = "You can also drag the camera anywhere in the preview.";
+"Kameranın yeri" = "Camera Side";
+"Sol" = "Left";
+"Sağ" = "Right";
+"Üst" = "Top";
+"Alt" = "Bottom";
+"Orta" = "Middle";
+"Kameranın payı" = "Camera Share";
+"Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için zaman çizelgesinde boş bir yere tıkla." = "These are only for the selected part. To change the rest of the video, click an empty spot in the timeline.";
+"Görünümler" = "Layouts";
+"%lld görünüm" = "%lld layouts";
+"Videonun istediğin bölümünde kamerayı yana al, tüm görüntüye yay ya da gizle. Bir görünümden ötekine yumuşakça geçilir." = "Put the camera beside the screen, let it fill the picture or hide it in any part of the video. One layout turns smoothly into the next.";
 "Kamera Balonu" = "Camera Bubble";
-"Göster" = "Show";
 "Şekil" = "Shape";
 "Kamera şekli" = "Camera Shape";
 "Daire" = "Circle";
@@ -208,7 +230,7 @@
 "Sol Alt" = "Bottom Left";
 "Sağ Alt" = "Bottom Right";
 "Kenar mesafesi" = "Margin";
-"Çerçeve ve Gölge" = "Border and Shadow";
+"Kamera Görüntüsü" = "Camera Picture";
 "Çerçeve kalınlığı" = "Border Width";
 "Çerçeve rengi" = "Border Color";
 
@@ -329,14 +351,16 @@
 "Sonraki kare" = "Next frame";
 "Sona git (End)" = "Go to end (End)";
 "Sona git" = "Go to end";
+"Kamerayı taşımak için sürükle" = "Drag to move the camera";
 "Duraklat (Boşluk)" = "Pause (Space)";
 "Oynat (Boşluk)" = "Play (Space)";
 
 /* Timeline */
 "Sil" = "Delete";
-"Seçili klibi, zoomu ya da maskeyi sil (⌫)" = "Delete the selected clip, zoom or mask (⌫)";
+"Seçili klibi, zoomu, görünümü ya da maskeyi sil (⌫)" = "Delete the selected clip, zoom, layout or mask (⌫)";
 "Oynatma başlığına 2 saniyelik zoom ekle (Z)" = "Add a 2-second zoom at the playhead (Z)";
 "Görüntünün bir bölümünü bulanıklaştır (M)" = "Blur a part of the picture (M)";
+"Bu bölümde ekranı ve kamerayı başka türlü yerleştir (L)" = "Arrange screen and camera differently in this part (L)";
 "Yeniden Oluştur" = "Regenerate";
 "Otomatik Zoom" = "Auto Zoom";
 "Otomatik zoom: tıklamalardan yeniden oluştur veya tüm zoomları kaldır" = "Auto zoom: regenerate from clicks or remove all zooms";
@@ -357,6 +381,7 @@
 "Otomatik zoom · %@" = "Auto zoom · %@";
 "Zoom · %@" = "Zoom · %@";
 "Maske · %@" = "Mask · %@";
+"Görünüm · %@" = "Layout · %@";
 "Sabit Odak" = "Fixed Focus";
 "Oynatma başlığı — sürükleyerek konumu değiştirin" = "Playhead — drag to move it";
 

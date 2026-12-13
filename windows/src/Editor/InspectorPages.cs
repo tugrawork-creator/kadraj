@@ -199,7 +199,7 @@ namespace Kadraj.Editor
                 TextBlock title = Ui.Text(Titles.Of(aspect), 11.5);
                 title.HorizontalAlignment = HorizontalAlignment.Center;
                 Border back = new Border { Background = Theme.Fill, CornerRadius = new CornerRadius(8), Padding = new Thickness(4, 8, 4, 6), Child = Ui.Column(4, box, title) };
-                Tile tile = new Tile(back, aspect == AspectRatio.Auto ? Text.Get("Kaydın kendi en boy oranı") : Titles.Of(aspect), 8, () => Change(Text.Get("En boy oranı"), p => p.Style.Aspect = aspect, false));
+                Tile tile = new Tile(back, aspect == AspectRatio.Auto ? Text.Get("Kaydın kendi en boy oranı") : Titles.Of(aspect), 8, () => Model.SetAspect(aspect));
                 OnUpdate(delegate
                 {
                     tile.IsChosen = Project.Style.Aspect == aspect;
@@ -235,56 +235,6 @@ namespace Kadraj.Editor
                 Ui.Show(remove, isCropped && !Model.IsCropping);
             });
             return Ui.Column(7, Ui.Row(8, Caption(Text.Get("Görünen bölüm")), Ui.Spacer(), size), Ui.Row(7, Ui.Stretch(edit), remove));
-        }
-    }
-
-    // ---------------------------------------------------------------------------------------------- Camera
-
-    sealed class CameraPage : InspectorPage
-    {
-        public CameraPage(EditorModel model) : base(model)
-        {
-            Func<bool> has = () => Project.HasCameraVideo, isVisible = () => Project.HasCameraVideo && Project.CameraStyle.Visible;
-            UIElement shape = Ui.Column(6, Caption(Text.Get("Şekil")), Choice(Text.Get("Kamera şekli"), Titles.Names<CameraShape>(Titles.Of), p => (int)p.CameraStyle.Shape, (p, i) => p.CameraStyle.Shape = (CameraShape)i));
-            Add(
-                ShownWhile(() => !has(), Hint(Text.Get("Bu kayıtta kamera görüntüsü yok. Kamera ayarları yalnızca kamerayla yapılmış kayıtlarda kullanılabilir."), Glyph.Video, true)),
-                UsableWhile(has, Card(Text.Get("Kamera Balonu"), Glyph.Video,
-                    Switch(Text.Get("Göster"), Text.Get("Kamerayı göster"), p => p.CameraStyle.Visible, (p, v) => p.CameraStyle.Visible = v),
-                    ShownWhile(() => Project.CameraStyle.Visible, Ui.Column(12,
-                        shape,
-                        Slider(Text.Get("Boyut"), Text.Get("Kamera boyutu"), 0.1, 0.6, 0.01, Percent, p => p.CameraStyle.Size, (p, v) => p.CameraStyle.Size = v, 0.24),
-                        ShownWhile(() => Project.CameraStyle.Shape == CameraShape.RoundedRect,
-                            Slider(Text.Get("Köşe yuvarlaklığı"), Text.Get("Kamera köşe yuvarlaklığı"), 0, 0.5, 0.01, Percent, p => p.CameraStyle.Roundness, (p, v) => p.CameraStyle.Roundness = v, 0.22)),
-                        Switch(Text.Get("Aynala"), Text.Get("Kamerayı aynala"), p => p.CameraStyle.Mirror, (p, v) => p.CameraStyle.Mirror = v, Text.Get("Görüntüyü yatay olarak çevirir")))))),
-                ShownWhile(isVisible, Card(Text.Get("Konum"), Glyph.Pin,
-                    Corners(),
-                    Slider(Text.Get("Kenar mesafesi"), Text.Get("Kamera kenar mesafesi"), 0, 0.15, 0.005, Percent, p => p.CameraStyle.Margin, (p, v) => p.CameraStyle.Margin = v, 0.04))),
-                ShownWhile(isVisible, Card(Text.Get("Çerçeve ve Gölge"), Glyph.Copy,
-                    Slider(Text.Get("Çerçeve kalınlığı"), Text.Get("Kamera çerçeve kalınlığı"), 0, 20, 0.5, Format.Pixels, p => p.CameraStyle.BorderWidth, (p, v) => p.CameraStyle.BorderWidth = v, 0),
-                    ShownWhile(() => Project.CameraStyle.BorderWidth > 0, Colour(Text.Get("Çerçeve rengi"), Text.Get("Kamera çerçeve rengi"), true, p => p.CameraStyle.BorderColor, (p, c) => p.CameraStyle.BorderColor = c)),
-                    Switch(Text.Get("Gölge"), Text.Get("Kamera gölgesi"), p => p.CameraStyle.Shadow, (p, v) => p.CameraStyle.Shadow = v))));
-        }
-
-        UIElement Corners()
-        {
-            UniformGrid grid = new UniformGrid { Columns = 2, Margin = new Thickness(-3) };
-            foreach (ScreenCorner each in Titles.All<ScreenCorner>())
-            {
-                ScreenCorner corner = each;
-                bool isLeft = corner == ScreenCorner.TopLeft || corner == ScreenCorner.BottomLeft, isTop = corner == ScreenCorner.TopLeft || corner == ScreenCorner.TopRight;
-                Grid sign = new Grid { Width = 24, Height = 16, VerticalAlignment = VerticalAlignment.Center };
-                sign.Children.Add(new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Stroke = Theme.Text, StrokeThickness = 1.25 });
-                sign.Children.Add(new Ellipse
-                {
-                    Width = 6, Height = 6, Fill = Theme.Text, Margin = new Thickness(3),
-                    HorizontalAlignment = isLeft ? HorizontalAlignment.Left : HorizontalAlignment.Right, VerticalAlignment = isTop ? VerticalAlignment.Top : VerticalAlignment.Bottom
-                });
-                Border back = new Border { Background = Theme.Fill, CornerRadius = new CornerRadius(8), Height = 34, Child = Ui.Centered(Ui.Row(8, sign, Ui.Text(Titles.Of(corner), 12))) };
-                Tile tile = new Tile(back, Titles.Of(corner), 8, () => Change(Text.Get("Kamera konumu"), p => p.CameraStyle.Corner = corner, false));
-                OnUpdate(delegate { tile.IsChosen = Project.CameraStyle.Corner == corner; });
-                grid.Children.Add(tile);
-            }
-            return grid;
         }
     }
 

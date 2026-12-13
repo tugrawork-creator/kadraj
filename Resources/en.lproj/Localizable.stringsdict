@@ -50,6 +50,22 @@
 			<string>%lld masks</string>
 		</dict>
 	</dict>
+	<key>%lld görünüm</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld layout</string>
+			<key>other</key>
+			<string>%lld layouts</string>
+		</dict>
+	</dict>
 	<key>%lld bölüm</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

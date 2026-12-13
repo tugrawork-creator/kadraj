@@ -90,13 +90,29 @@ namespace Kadraj.Rendering
             p.Place = (place.X == 0 || place.X == 1) && (place.Y == 0 || place.Y == 1) ? null : new BubblePlace { X = place.X, Y = place.Y };
         }
 
-        /// <summary>The place at which the middle of the bubble would be there, not cut to 0 ... 1.</summary>
-        public static Vec PlaceAt(IPlacement p, double margin, Vec middle, double width, double height)
+        /// <summary>
+        /// The place for a bubble whose middle shall be there (canvas pixels). It sticks to the edges and to the middle of
+        /// its room as soon as it is closer to them than reach.
+        /// </summary>
+        public static Vec PlaceAt(IPlacement p, double margin, Vec middle, double width, double height, double reach)
         {
             double shortSide = Math.Min(width, height), side = Side(p.Size, shortSide);
             margin = Margin(margin, shortSide);
-            double roomX = width - 2 * margin - side, roomY = height - 2 * margin - side;
-            return new Vec(roomX > 0 ? (middle.X - side / 2 - margin) / roomX : 0.5, roomY > 0 ? (middle.Y - side / 2 - margin) / roomY : 0.5);
+            return new Vec(Stuck(middle.X - side / 2 - margin, width - 2 * margin - side, reach), Stuck(middle.Y - side / 2 - margin, height - 2 * margin - side, reach));
+        }
+
+        static double Stuck(double x, double room, double reach)
+        {
+            if (!(room > 0)) return 0.5;
+            double best = Maths.Clamp(x / room, 0, 1), distance = reach;
+            foreach (double place in new[] { 0, 0.5, 1 })
+            {
+                double d = Math.Abs(x - place * room);
+                if (d > distance) continue;
+                distance = d;
+                best = place;
+            }
+            return best;
         }
 
         static double BubbleRadius(CameraStyle style, double side)
@@ -169,6 +185,56 @@ namespace Kadraj.Rendering
             double padding, rest, most, slope;
             Measure(project, side, width, height, out padding, out rest, out most, out slope);
             return rest > 0 ? Maths.Clamp((rest - most) / rest, 0, 1) : 1;
+        }
+
+        // ------------------------------------------------------------------ Choosing one
+
+        /// <summary>The picture has room for a camera beside the screen. Otherwise it belongs above or below it.</summary>
+        public static bool IsWide(Project project)
+        {
+            int width, height;
+            Scene.CanvasSize(project, 1000, out width, out height);
+            return width > height * 1.2;
+        }
+
+        static void Turn(IPlacement p, bool isWide)
+        {
+            if (isWide && p.Side == CameraSide.Top) p.Side = CameraSide.Left;
+            else if (isWide && p.Side == CameraSide.Bottom) p.Side = CameraSide.Right;
+            else if (!isWide && p.Side == CameraSide.Left) p.Side = CameraSide.Top;
+            else if (!isWide && p.Side == CameraSide.Right) p.Side = CameraSide.Bottom;
+        }
+
+        /// <summary>The picture has got another shape: cameras beside the screen go above or below it, or the other way round.</summary>
+        public static void Follow(Project project, bool wasWide)
+        {
+            bool isWide = IsWide(project);
+            if (isWide == wasWide) return;
+            Turn(project.CameraStyle, isWide);
+            foreach (LayoutPart p in project.Layouts) Turn(p, isWide);
+        }
+
+        public static void SetAspect(Project project, AspectRatio aspect)
+        {
+            bool wasWide = IsWide(project);
+            project.Style.Aspect = aspect;
+            Follow(project, wasWide);
+        }
+
+        /// <summary>Another layout. Beside the screen, the camera begins where there is room for it.</summary>
+        public static void Become(IPlacement p, LayoutKind kind, bool isWide)
+        {
+            if (kind == LayoutKind.Split && p.Kind != LayoutKind.Split) Turn(p, isWide);
+            p.Kind = kind;
+        }
+
+        /// <summary>What it would be as this kind.</summary>
+        public static LayoutPart Like(IPlacement p, LayoutKind kind, bool isWide)
+        {
+            LayoutPart like = new LayoutPart { Layout = p.Kind, Side = p.Side, Share = p.Share, Size = p.Size, Corner = p.Corner };
+            if (p.Place != null) like.Place = new BubblePlace { X = p.Place.X, Y = p.Place.Y };
+            Become(like, kind, isWide);
+            return like;
         }
     }
 
@@ -251,6 +317,15 @@ namespace Kadraj.Rendering
                 speed = Maths.Sane(c.Speed, 0.05, 100, 1);
             }
             return speed > 0 ? Math.Min(transition * speed, end - at) : 0;
+        }
+
+        /// <summary>The part that has a layout of its own at a moment (SOURCE seconds), or null. Where several lie above each other, the one that began last is seen.</summary>
+        public static LayoutPart PartAt(List<LayoutPart> parts, double time)
+        {
+            LayoutPart found = null;
+            foreach (LayoutPart p in parts)
+                if (p.Start <= time && time < p.End && (found == null || p.Start > found.Start || p.Start == found.Start && p.End >= found.End)) found = p;
+            return found;
         }
 
         /// <summary>The arrangement at a moment (SOURCE seconds).</summary>

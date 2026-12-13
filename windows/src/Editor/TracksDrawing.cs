@@ -14,10 +14,10 @@ namespace Kadraj.Editor
     {
         static readonly Brush RulerBack = Theme.Brush(0x08FFFFFF), RulerLine = Theme.Brush(0x1AFFFFFF), LongTick = Theme.Brush(0x66FFFFFF), ShortTick = Theme.Brush(0x33FFFFFF), LaneBack = Theme.Brush(0x0DFFFFFF);
         static readonly Brush ClipBack = Paint.Down(0xFF426199, 0xFF2B4270), ClipShade = Paint.Down(0x00000000, 0xA6000000, 0.45), TileLine = Theme.Brush(0x47000000), Badge = Theme.Brush(0xFFFFA94D), BadgeText = Theme.Brush(0xCC000000);
-        static readonly Brush ZoomBack = Paint.Down(0xFFA169FA, 0xFF804DE0), AutoBack = Paint.Down(0xFF7A73F7, 0xFF5C54D9), MaskBack = Paint.Down(0xFF2FA6A0, 0xFF1F7F80), Mark = Theme.Brush(0xE6FFFFFF), Quiet = Theme.Brush(0xB3FFFFFF);
+        static readonly Brush ZoomBack = Paint.Down(0xFFA169FA, 0xFF804DE0), AutoBack = Paint.Down(0xFF7A73F7, 0xFF5C54D9), MaskBack = Paint.Down(0xFF2FA6A0, 0xFF1F7F80), LayoutBack = Paint.Down(0xFFDB5F97, 0xFFB03F78), Mark = Theme.Brush(0xE6FFFFFF), Quiet = Theme.Brush(0xB3FFFFFF);
         static readonly Pen ClipLine = Paint.Line(0x24FFFFFF, 1), ClipOver = Paint.Line(0x61FFFFFF, 1), ClipChosen = Paint.Line(0xFF4F9BFF, 2.5);
         static readonly Pen BarLine = Paint.Line(0x33FFFFFF, 1), BarOver = Paint.Line(0x73FFFFFF, 1), BarChosen = Paint.Line(0xFFFFFFFF, 2);
-        static readonly Pen ZoomGhost = Paint.Line(0xCCB58CFF, 1.25, 3), MaskGhost = Paint.Line(0xCC55CFC8, 1.25, 3);
+        static readonly Pen ZoomGhost = Paint.Line(0xCCB58CFF, 1.25, 3), MaskGhost = Paint.Line(0xCC55CFC8, 1.25, 3), LayoutGhost = Paint.Line(0xCCF08BBB, 1.25, 3);
 
         /// <summary>Seconds between two long ticks, and how many short ones that makes.</summary>
         static readonly double[,] TickSteps =
@@ -39,8 +39,8 @@ namespace Kadraj.Editor
             dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             DrawRuler(d);
             double left = X(0), width = Math.Max(0, model.Duration * scale);
-            d.DrawRoundedRectangle(LaneBack, null, new Rect(left, ZoomTop, width, ZoomHeight), 8, 8);
-            if (HasMasks) d.DrawRoundedRectangle(LaneBack, null, new Rect(left, MaskTop, width, MaskHeight), 8, 8);
+            foreach (PartKind kind in new[] { PartKind.Zoom, PartKind.Layout, PartKind.Mask })
+                if (Has(kind)) d.DrawRoundedRectangle(LaneBack, null, new Rect(left, TopOf(kind), width, HeightOf(kind)), 8, 8);
             foreach (Bar b in Bars())
             {
                 if (b.Rect.Right < -4 || b.Rect.Left > ActualWidth + 4) continue;
@@ -151,14 +151,23 @@ namespace Kadraj.Editor
             double half = isSelected ? 1 : 0.5;
             Rect line = r;
             line.Inflate(-Math.Min(half, r.Width / 2), -half);
-            d.DrawRoundedRectangle(b.Mask != null ? MaskBack : b.Zoom.IsAuto ? AutoBack : ZoomBack, isSelected ? BarChosen : isOver ? BarOver : BarLine, line, 7, 7);
+            d.DrawRoundedRectangle(b.Mask != null ? MaskBack : b.Layout != null ? LayoutBack : b.Zoom.IsAuto ? AutoBack : ZoomBack, isSelected ? BarChosen : isOver ? BarOver : BarLine, line, 7, 7);
             if (r.Width > 34)
             {
                 double x = Math.Max(r.Left, 0) + 11, end = r.Right - 11, middle = r.Top + r.Height / 2;
-                FormattedText sign = Paint.Sign(b.Mask != null ? Glyph.Hide : Glyph.Zoom, 12, Mark, dpi);
-                if (x + sign.Width <= r.Right - 6) d.DrawText(sign, new Point(x, middle - sign.Height / 2));
-                x += sign.Width + 6;
-                x = DrawWord(d, b.Mask != null ? Titles.Of(b.Mask.Kind) : Format.Factor(Math.Round(b.Zoom.Scale, 1)), true, Brushes.White, x, end, middle);
+                if (b.Layout != null)
+                {
+                    if (x + LayoutSign.Width <= r.Right - 6) LayoutSign.Draw(d, b.Layout, new Point(x, middle - LayoutSign.Height / 2), Mark);
+                    x += LayoutSign.Width + 6;
+                }
+                else
+                {
+                    FormattedText sign = Paint.Sign(b.Mask != null ? Glyph.Hide : Glyph.Zoom, 12, Mark, dpi);
+                    if (x + sign.Width <= r.Right - 6) d.DrawText(sign, new Point(x, middle - sign.Height / 2));
+                    x += sign.Width + 6;
+                }
+                string name = b.Mask != null ? Titles.Of(b.Mask.Kind) : b.Layout != null ? Titles.Of(b.Layout.Layout, b.Layout.Side) : Format.Factor(Math.Round(b.Zoom.Scale, 1));
+                x = DrawWord(d, name, true, Brushes.White, x, end, middle);
                 if (b.Zoom != null && b.Zoom.Focus.Manual) DrawWord(d, Text.Get("Sabit"), false, Quiet, x, end, middle);
                 else if (b.Zoom != null && b.Zoom.IsAuto) DrawWord(d, Text.Get("Oto"), false, Quiet, x, end, middle);
             }
@@ -185,10 +194,9 @@ namespace Kadraj.Editor
         /// <summary>What a click here would add.</summary>
         void DrawGhost(DrawingContext d)
         {
-            bool isZoom = ghostKind == PartKind.Zoom;
-            Rect r = isZoom ? Span(ghostStart, ghostEnd, ZoomTop + 2, ZoomHeight - 4) : Span(ghostStart, ghostEnd, MaskTop + 2, MaskHeight - 4);
+            Rect r = Span(ghostKind, ghostStart, ghostEnd);
             r.Inflate(-0.5, -0.5);
-            d.DrawRoundedRectangle(LaneBack, isZoom ? ZoomGhost : MaskGhost, r, 7, 7);
+            d.DrawRoundedRectangle(LaneBack, ghostKind == PartKind.Zoom ? ZoomGhost : ghostKind == PartKind.Layout ? LayoutGhost : MaskGhost, r, 7, 7);
             FormattedText t = Paint.Sign(Glyph.Add, 12, Mark, dpi);
             if (r.Width > 20) d.DrawText(t, new Point(r.Left + (r.Width - t.Width) / 2, r.Top + (r.Height - t.Height) / 2));
         }

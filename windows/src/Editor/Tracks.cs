@@ -16,14 +16,14 @@ namespace Kadraj.Editor
     enum Edge { None, Start, End }
 
     /// <summary>
-    /// The ruler and the tracks for clips, zooms and masks: what can be done with the mouse there. Horizontal positions
+    /// The ruler and the tracks for clips, zooms, layouts and masks: what can be done with the mouse there. Horizontal positions
     /// are output seconds times <see cref="Scale"/>, minus <see cref="Offset"/> (how far it is scrolled). How it looks is
     /// in TracksDrawing.cs.
     /// </summary>
     sealed partial class Tracks : FrameworkElement
     {
         public const double Leading = 16, Trailing = 48;
-        const double Ruler = 26, ClipTop = 32, ClipHeight = 70, ZoomTop = 110, ZoomHeight = 36, MaskTop = 152, MaskHeight = 28;
+        const double Ruler = 26, ClipTop = 32, ClipHeight = 70, ZoomTop = 110, ZoomHeight = 36, ThinHeight = 28, Gap = 6;
         const double Handle = 9, Threshold = 3, Snapping = 7;
 
         readonly EditorModel model;
@@ -39,9 +39,13 @@ namespace Kadraj.Editor
         {
             public Part Part;
             public Rect Rect;
+            /// <summary>Seconds of the recording</summary>
+            public double Start, End;
+            /// <summary>One of these</summary>
             public Clip Clip;
             public Zoom Zoom;
             public Mask Mask;
+            public LayoutPart Layout;
         }
 
         public Tracks(EditorModel model, Thumbnails thumbnails)
@@ -56,15 +60,46 @@ namespace Kadraj.Editor
             ToolTipService.SetInitialShowDelay(this, 700);
         }
 
-        public bool HasMasks { get { return model.Project.Masks.Count > 0; } }
+        /// <summary>Layouts and masks have a track only if there are any.</summary>
+        public bool Has(PartKind kind)
+        {
+            if (kind == PartKind.Layout) return model.Project.HasCameraVideo && model.Project.Layouts.Count > 0;
+            return kind != PartKind.Mask || model.Project.Masks.Count > 0;
+        }
 
-        /// <summary>With room for the masks, if there are any.</summary>
-        public double FullHeight { get { return HasMasks ? MaskTop + MaskHeight : ZoomTop + ZoomHeight; } }
+        double TopOf(PartKind kind)
+        {
+            if (kind == PartKind.Clip) return ClipTop;
+            if (kind == PartKind.Zoom) return ZoomTop;
+            double top = ZoomTop + ZoomHeight + Gap;
+            return kind == PartKind.Mask && Has(PartKind.Layout) ? top + ThinHeight + Gap : top;
+        }
+
+        static double HeightOf(PartKind kind)
+        {
+            return kind == PartKind.Clip ? ClipHeight : kind == PartKind.Zoom ? ZoomHeight : ThinHeight;
+        }
+
+        public double FullHeight
+        {
+            get
+            {
+                PartKind last = Has(PartKind.Mask) ? PartKind.Mask : Has(PartKind.Layout) ? PartKind.Layout : PartKind.Zoom;
+                return TopOf(last) + HeightOf(last);
+            }
+        }
 
         /// <summary>The middle of a track.</summary>
-        public static double MiddleOf(PartKind kind)
+        public double MiddleOf(PartKind kind)
         {
-            return kind == PartKind.Clip ? ClipTop + ClipHeight / 2 : kind == PartKind.Zoom ? ZoomTop + ZoomHeight / 2 : MaskTop + MaskHeight / 2;
+            return TopOf(kind) + HeightOf(kind) / 2;
+        }
+
+        /// <summary>The bars lie in their tracks with a little room around them.</summary>
+        Rect Span(PartKind kind, double from, double to)
+        {
+            double left = X(from) + 1;
+            return new Rect(left, TopOf(kind) + 2, Math.Max(6, X(to) - 1 - left), HeightOf(kind) - 4);
         }
 
         void Refresh()
@@ -116,25 +151,20 @@ namespace Kadraj.Editor
             if (bars != null) return bars;
             bars = new List<Bar>();
             foreach (TimeMap.Entry e in model.Map.Entries)
-                bars.Add(new Bar { Part = new Part(PartKind.Clip, e.Clip.Id), Clip = e.Clip, Rect = Span(e.OutputStart, e.OutputEnd, ClipTop + 2, ClipHeight - 4) });
-            foreach (Zoom z in model.Project.Zooms) AddBar(new Bar { Part = new Part(PartKind.Zoom, z.Id), Zoom = z }, z.Start, z.End, ZoomTop + 2, ZoomHeight - 4);
-            foreach (Mask m in model.Project.Masks) AddBar(new Bar { Part = new Part(PartKind.Mask, m.Id), Mask = m }, m.Start, m.End, MaskTop + 2, MaskHeight - 4);
+                bars.Add(new Bar { Part = new Part(PartKind.Clip, e.Clip.Id), Clip = e.Clip, Rect = Span(PartKind.Clip, e.OutputStart, e.OutputEnd) });
+            foreach (Zoom z in model.Project.Zooms) AddBar(new Bar { Part = new Part(PartKind.Zoom, z.Id), Zoom = z, Start = z.Start, End = z.End });
+            if (Has(PartKind.Layout)) foreach (LayoutPart l in model.Project.Layouts) AddBar(new Bar { Part = new Part(PartKind.Layout, l.Id), Layout = l, Start = l.Start, End = l.End });
+            foreach (Mask m in model.Project.Masks) AddBar(new Bar { Part = new Part(PartKind.Mask, m.Id), Mask = m, Start = m.Start, End = m.End });
             return bars;
         }
 
         /// <summary>What lies completely in a cut is not shown.</summary>
-        void AddBar(Bar b, double start, double end, double top, double height)
+        void AddBar(Bar b)
         {
-            double from = model.Map.NearestOutputTime(start), to = model.Map.NearestOutputTime(end);
+            double from = model.Map.NearestOutputTime(b.Start), to = model.Map.NearestOutputTime(b.End);
             if (to - from <= 0.001) return;
-            b.Rect = Span(from, to, top, height);
+            b.Rect = Span(b.Part.Kind, from, to);
             bars.Add(b);
-        }
-
-        Rect Span(double from, double to, double top, double height)
-        {
-            double left = X(from) + 1;
-            return new Rect(left, top, Math.Max(6, X(to) - 1 - left), height);
         }
 
         bool IsSelected(Bar b)
@@ -239,9 +269,14 @@ namespace Kadraj.Editor
         /// <summary>On a track where a click adds something.</summary>
         bool IsLane(Point p, out PartKind kind)
         {
-            kind = p.Y >= MaskTop ? PartKind.Mask : PartKind.Zoom;
-            bool isInside = p.Y >= ZoomTop && p.Y < ZoomTop + ZoomHeight || HasMasks && p.Y >= MaskTop && p.Y < MaskTop + MaskHeight;
-            return isInside && p.X >= X(0) && p.X <= X(model.Duration);
+            kind = PartKind.Zoom;
+            if (p.X < X(0) || p.X > X(model.Duration)) return false;
+            foreach (PartKind each in new[] { PartKind.Zoom, PartKind.Layout, PartKind.Mask })
+            {
+                kind = each;
+                if (Has(each) && p.Y >= TopOf(each) && p.Y < TopOf(each) + HeightOf(each)) return true;
+            }
+            return false;
         }
 
         void Hover(Point p)
@@ -255,6 +290,7 @@ namespace Kadraj.Editor
             {
                 ghostKind = kind;
                 if (kind == PartKind.Zoom) model.NewZoomRange(TimeAt(p.X), out start, out end);
+                else if (kind == PartKind.Layout) model.NewLayoutRange(TimeAt(p.X), out start, out end);
                 else model.NewMaskRange(TimeAt(p.X), out start, out end);
             }
             bool changes = !Same(b, hovered) || start != ghostStart || end != ghostEnd;
@@ -272,12 +308,14 @@ namespace Kadraj.Editor
             if (b.Clip != null && edge != Edge.None) return Text.Get(edge == Edge.Start ? "Başlangıcı kırpmak için sürükle" : "Sonu kırpmak için sürükle");
             if (b.Clip != null) return Text.Format("Klip · %@", Format.Length(b.Clip.OutputDuration)) + (b.Clip.Speed != 1 ? " · " + Format.Factor(b.Clip.Speed) : "");
             if (b.Zoom != null) return Text.Format(b.Zoom.IsAuto ? "Otomatik zoom · %@" : "Zoom · %@", Format.Factor(Math.Round(b.Zoom.Scale, 1)));
+            if (b.Layout != null) return Text.Format("Görünüm · %@", Titles.Of(b.Layout.Layout, b.Layout.Side));
             return Text.Format("Maske · %@", Titles.Of(b.Mask.Kind));
         }
 
         void Select(Bar b)
         {
             if (b.Part.Kind == PartKind.Mask) model.SelectMask(b.Part.Id);
+            else if (b.Part.Kind == PartKind.Layout) model.SelectLayout(b.Part.Id);
             else model.Selection = b.Part;
         }
 
@@ -304,8 +342,8 @@ namespace Kadraj.Editor
                 grab = Grab.Bar;
                 Select(held);
                 if (held.Clip != null) return;
-                heldStart = heldMap.NearestOutputTime(held.Zoom != null ? held.Zoom.Start : held.Mask.Start);
-                heldEnd = heldMap.NearestOutputTime(held.Zoom != null ? held.Zoom.End : held.Mask.End);
+                heldStart = heldMap.NearestOutputTime(held.Start);
+                heldEnd = heldMap.NearestOutputTime(held.End);
             }
             else if (IsLane(p, out lane)) grab = Grab.Lane;
             else
@@ -351,7 +389,7 @@ namespace Kadraj.Editor
         void Move(double delta)
         {
             double start = heldStart, end = heldEnd, length = end - start, total = heldMap.OutputDuration;
-            double shortest = held.Zoom != null ? EditorModel.ShortestZoom : EditorModel.ShortestMask;
+            double shortest = held.Zoom != null ? EditorModel.ShortestZoom : held.Layout != null ? EditorModel.ShortestLayout : EditorModel.ShortestMask;
             if (heldEdge == Edge.None)
             {
                 start += delta;
@@ -364,29 +402,23 @@ namespace Kadraj.Editor
             else end = Maths.Clamp(Snap(end + delta), Math.Min(total, start + shortest), total);
 
             // An end that is not moved keeps its place, also if that has been cut away.
-            bool movesStart = heldEdge != Edge.End, movesEnd = heldEdge != Edge.Start;
-            double from = heldMap.SourceTime(start), to = heldMap.SourceEndTime(end);
-            if (held.Zoom != null)
-                model.UpdateZoom(held.Part.Id, delegate(Zoom z)
-                {
-                    z.Start = movesStart ? from : held.Zoom.Start;
-                    z.End = movesEnd ? to : held.Zoom.End;
-                });
-            else
-                model.UpdateMask(held.Part.Id, delegate(Mask m)
-                {
-                    m.Start = movesStart ? from : held.Mask.Start;
-                    m.End = movesEnd ? to : held.Mask.End;
-                });
+            model.SetRange(held.Part, heldEdge != Edge.End ? heldMap.SourceTime(start) : held.Start, heldEdge != Edge.Start ? heldMap.SourceEndTime(end) : held.End);
         }
 
-        /// <summary>Edges stick to the playhead and to the cuts; not while the Alt key is held.</summary>
+        /// <summary>Edges stick to the playhead and to the cuts, and those of layouts to each other; not while the Alt key is held.</summary>
         double Snap(double time)
         {
             if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0) return time;
             double best = time, distance = Snapping / scale;
             Consider(model.Time, time, ref best, ref distance);
             foreach (TimeMap.Entry e in heldMap.Entries) Consider(e.OutputEnd, time, ref best, ref distance);
+            if (held.Layout == null) return best;
+            foreach (LayoutPart other in model.Project.Layouts)
+            {
+                if (other.Id == held.Part.Id) continue;
+                Consider(heldMap.NearestOutputTime(other.Start), time, ref best, ref distance);
+                Consider(heldMap.NearestOutputTime(other.End), time, ref best, ref distance);
+            }
             return best;
         }
 
@@ -416,6 +448,7 @@ namespace Kadraj.Editor
             if (was == Grab.Lane && !hasMoved && IsLane(origin, out lane))
             {
                 if (lane == PartKind.Zoom) model.AddZoom(TimeAt(origin.X));
+                else if (lane == PartKind.Layout) model.AddLayout(TimeAt(origin.X));
                 else model.AddMask(TimeAt(origin.X));
             }
             Hover(last);
@@ -443,7 +476,8 @@ namespace Kadraj.Editor
             ContextMenu menu = new ContextMenu();
             if (part.Kind == PartKind.Clip) AddItems(menu, model.ClipOf(part.Id));
             else if (part.Kind == PartKind.Zoom) AddItems(menu, model.ZoomOf(part.Id));
-            else AddItems(menu, model.MaskOf(part.Id));
+            else if (part.Kind == PartKind.Mask) AddItems(menu, model.MaskOf(part.Id));
+            else AddItems(menu, model.LayoutOf(part.Id));
             return menu;
         }
 
@@ -489,6 +523,21 @@ namespace Kadraj.Editor
             }
             menu.Items.Add(new Separator());
             menu.Items.Add(Deletion(Text.Get("Maskeyi Sil"), delegate { model.DeleteMask(mask.Id); }, true));
+        }
+
+        void AddItems(ContextMenu menu, LayoutPart part)
+        {
+            bool isWide = Arrangement.IsWide(model.Project);
+            foreach (LayoutKind each in Titles.All<LayoutKind>())
+            {
+                LayoutKind kind = each;
+                menu.Items.Add(Choice(Titles.Of(kind, Arrangement.Like(part, kind, isWide).Side), part.Layout == kind, delegate
+                {
+                    model.UpdateLayout(part.Id, delegate(LayoutPart l) { Arrangement.Become(l, kind, isWide); });
+                }));
+            }
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Deletion(Text.Get("Görünümü Sil"), delegate { model.DeleteLayout(part.Id); }, true));
         }
 
         static MenuItem Choice(string title, bool isChosen, Action action)

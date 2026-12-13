@@ -112,7 +112,8 @@ namespace Kadraj.Design
             Lock = "\uE72E", Speed = "\uEC4A", Keyboard = "\uE765", Crop = "\uE7A8", Copy = "\uE8C8", Save = "\uE74E", Share = "\uE72D",
             Settings = "\uE713", ChevronDown = "\uE70D", ChevronUp = "\uE70E", ChevronLeft = "\uE76B", ChevronRight = "\uE76C", Minimize = "\uE921",
             Maximize = "\uE922", Restore = "\uE923", CloseWindow = "\uE8BB", Library = "\uE8F1", Wand = "\uF4A5",
-            Lightning = "\uE945", Question = "\uE897", Sliders = "\uE9E9", Back = "\uE72B", Pin = "\uE718", Globe = "\uE774", Exit = "\uE7E8";
+            Lightning = "\uE945", Question = "\uE897", Sliders = "\uE9E9", Back = "\uE72B", Pin = "\uE718", Globe = "\uE774", Exit = "\uE7E8",
+            Layout = "\uE90D";
 
         /// <summary>An eye that is crossed out. Not every Windows 10 has it; there the eye is open.</summary>
         public static readonly string Hide = Exists("\uED1A") ? "\uED1A" : "\uE7B3";

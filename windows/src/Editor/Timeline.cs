@@ -22,8 +22,8 @@ namespace Kadraj.Editor
         readonly Playhead playhead = new Playhead();
         readonly ScrollBar scroll = new ScrollBar { Orientation = Orientation.Horizontal, Margin = new Thickness(HeaderWidth, 2, 8, 0) };
         readonly ValueSlider scale = new ValueSlider(0, 1, 0.001) { Width = 110, VerticalAlignment = VerticalAlignment.Center };
-        readonly Tool split, delete, zoom, auto, mask;
-        readonly TextBlock maskSign;
+        readonly Tool split, delete, zoom, auto, mask, layout;
+        readonly TextBlock layoutSign, maskSign;
         readonly RowDefinition trackRow = new RowDefinition();
         bool isFitted = true, isUpdating;
         int clips;
@@ -62,11 +62,14 @@ namespace Kadraj.Editor
             ColumnDefinitions.Add(new ColumnDefinition());
 
             split = new Tool(Text.Get("Böl"), Glyph.Cut, Text.Get("Klibi oynatma başlığından ikiye böl (S)"), model.Split);
-            delete = new Tool(Text.Get("Sil"), Glyph.Delete, Text.Get("Seçili klibi, zoomu ya da maskeyi sil (Delete)"), model.DeleteSelection);
+            delete = new Tool(Text.Get("Sil"), Glyph.Delete, Text.Get("Seçili klibi, zoomu, görünümü ya da maskeyi sil (Delete)"), model.DeleteSelection);
             zoom = new Tool(Text.Get("Zoom Ekle"), Glyph.ZoomIn, Text.Get("Oynatma başlığına 2 saniyelik zoom ekle (Z)"), delegate { model.AddZoom(model.Time); });
             auto = new Tool(Text.Get("Otomatik Zoom"), Glyph.Wand, Text.Get("Otomatik zoom: tıklamalardan yeniden oluştur veya tüm zoomları kaldır"), OpenAutoMenu, true);
             mask = new Tool(Text.Get("Maske Ekle"), Glyph.Hide, Text.Get("Görüntünün bir bölümünü bulanıklaştır (M)"), delegate { model.AddMask(model.Time); });
-            Stack tools = Ui.Row(2, split, delete, Ui.Margin(Ui.VerticalLine(18), 6, 0, 6, 0), zoom, auto, mask, Ui.Spacer(),
+            layout = new Tool(Text.Get("Görünüm Ekle"), Glyph.Layout, Text.Get("Bu bölümde ekranı ve kamerayı başka türlü yerleştir (L)"), delegate { model.AddLayout(model.Time); });
+            // Without a camera there is nothing to arrange.
+            Ui.Show(layout, model.Project.HasCameraVideo);
+            Stack tools = Ui.Row(2, split, delete, Ui.Margin(Ui.VerticalLine(18), 6, 0, 6, 0), zoom, auto, layout, mask, Ui.Spacer(),
                 Ui.IconButton(Glyph.ZoomOut, Text.Get("Uzaklaştır"), delegate { ZoomBy(1 / 1.5); }, "IconButton", 13), scale,
                 Ui.IconButton(Glyph.ZoomIn, Text.Get("Yakınlaştır"), delegate { ZoomBy(1.5); }, "IconButton", 13));
             tools.Margin = new Thickness(8, 0, 10, 0);
@@ -77,7 +80,9 @@ namespace Kadraj.Editor
             Canvas signs = new Canvas();
             signs.Children.Add(Sign(Glyph.Film, Text.Get("Klipler"), PartKind.Clip));
             signs.Children.Add(Sign(Glyph.Zoom, Text.Get("Zoomlar"), PartKind.Zoom));
+            layoutSign = Sign(Glyph.Layout, Text.Get("Görünümler"), PartKind.Layout);
             maskSign = Sign(Glyph.Hide, Text.Get("Maskeler"), PartKind.Mask);
+            signs.Children.Add(layoutSign);
             signs.Children.Add(maskSign);
             SetRow(signs, 1);
             Children.Add(signs);
@@ -107,8 +112,9 @@ namespace Kadraj.Editor
             };
             SizeChanged += delegate
             {
-                foreach (Tool t in new[] { split, delete, zoom, auto, mask }) t.IsCompact = ActualWidth < 840;
-                scale.Width = ActualWidth < 840 ? 80 : 110;
+                bool isNarrow = ActualWidth < (model.Project.HasCameraVideo ? 970 : 840);
+                foreach (Tool t in new[] { split, delete, zoom, auto, layout, mask }) t.IsCompact = isNarrow;
+                scale.Width = isNarrow ? 80 : 110;
             };
             model.Changed += Update;
             model.StateChanged += Update;
@@ -116,14 +122,14 @@ namespace Kadraj.Editor
             Update();
         }
 
-        static TextBlock Sign(string glyph, string tip, PartKind kind)
+        TextBlock Sign(string glyph, string tip, PartKind kind)
         {
             TextBlock t = Ui.Icon(glyph, 14, Theme.Text3);
             t.Width = HeaderWidth - 4;
             t.TextAlignment = TextAlignment.Center;
             Ui.Tip(t, tip);
             Canvas.SetLeft(t, 4);
-            Canvas.SetTop(t, Tracks.MiddleOf(kind) - 9);
+            Canvas.SetTop(t, tracks.MiddleOf(kind) - 9);
             return t;
         }
 
@@ -136,8 +142,10 @@ namespace Kadraj.Editor
             bool isComplete = !model.IsCropping;
             split.IsEnabled = model.CanSplit && isComplete;
             delete.IsEnabled = isComplete && model.CanDelete;
-            auto.IsEnabled = zoom.IsEnabled = mask.IsEnabled = isComplete;
-            Ui.Show(maskSign, tracks.HasMasks);
+            auto.IsEnabled = zoom.IsEnabled = mask.IsEnabled = layout.IsEnabled = isComplete;
+            Ui.Show(layoutSign, tracks.Has(PartKind.Layout));
+            Ui.Show(maskSign, tracks.Has(PartKind.Mask));
+            Canvas.SetTop(maskSign, tracks.MiddleOf(PartKind.Mask) - 9);
             trackRow.Height = new GridLength(tracks.FullHeight);
             Height = ToolbarHeight + tracks.FullHeight + ScrollHeight;
             if (model.Project.Clips.Count != clips && isFitted) Fit();

@@ -40,6 +40,15 @@ namespace Kadraj.App
             m.Undo();
             Wait(30);
             Check(chosen() == Text.Get("Varsayılan"), "geri alındı");
+            m.Update("deneme", p => p.Layouts.Add(new LayoutPart { Start = 0.5, End = 1.5, Layout = LayoutKind.Split }), false);
+            Press(tile("Alt Alta"));
+            Check(m.Project.CameraStyle.Layout == LayoutKind.Split && m.Project.CameraStyle.Side == CameraSide.Bottom && chosen() == Text.Get("Alt Alta"), "hazır stil: alt alta");
+            Check(m.Project.Layouts.Count == 1 && m.Project.Layouts[0].Side == CameraSide.Bottom, "bölümün görünümü kaldı, kamerası alta geçti");
+            Press(tile("Yan Yana"));
+            Check(m.Project.CameraStyle.Side == CameraSide.Right && m.Project.Layouts[0].Side == CameraSide.Right && chosen() == Text.Get("Yan Yana"), "hazır stil: yan yana");
+            m.Update("deneme", p => p.Layouts.Clear(), false);
+            Press(tile("Varsayılan"));
+            Check(chosen() == Text.Get("Varsayılan") && m.Project.CameraStyle.Layout == LayoutKind.Bubble, "varsayılana dönüldü");
             m.Update("deneme", delegate(Project p)
             {
                 p.Style.Padding = 0.1234567;

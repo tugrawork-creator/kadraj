@@ -74,6 +74,7 @@ namespace Kadraj.Editor
             Preview = new PreviewPane(Model, Player);
             Timeline = new Timeline(Model, Thumbnails);
             Inspector = new Inspector(Model, Thumbnails);
+            Preview.Bubble.Clicked += delegate { Inspector.Tab = InspectorTab.Camera; };
             workspace.ColumnDefinitions.Add(new ColumnDefinition());
             workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(320 + Theme.Gap) });
             workspace.RowDefinitions.Add(new RowDefinition());
@@ -169,7 +170,7 @@ namespace Kadraj.Editor
             foreach (AspectRatio each in Titles.All<AspectRatio>())
             {
                 AspectRatio ratio = each;
-                MenuItem item = Ui.MenuItem(Titles.Of(ratio), () => Model.Update(Text.Get("En boy oranı"), p => p.Style.Aspect = ratio, false));
+                MenuItem item = Ui.MenuItem(Titles.Of(ratio), () => Model.SetAspect(ratio));
                 item.IsChecked = Model.Project.Style.Aspect == ratio;
                 menu.Items.Add(item);
             }
@@ -246,12 +247,14 @@ namespace Kadraj.Editor
                     case Key.S:
                     case Key.Z:
                     case Key.M:
+                    case Key.L:
                     case Key.Delete:
                     case Key.Back:
                         if (Model.IsCropping) return false;        // the crop comes first
                         if (key == Key.S) Model.Split();
                         else if (key == Key.Z) Model.AddZoom(Model.Time);
                         else if (key == Key.M) Model.AddMask(Model.Time);
+                        else if (key == Key.L) Model.AddLayout(Model.Time);
                         else if (Model.CanDelete) Model.DeleteSelection();
                         else return false;
                         break;
