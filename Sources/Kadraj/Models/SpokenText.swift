@@ -26,7 +26,8 @@ struct Correction: Codable, Hashable {
 extension Correction {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(start: try c.number(.start), was: try c.decode(String.self, forKey: .was),
+        // As the words are.
+        self.init(start: try c.number(.start), was: Transcript.clean(try c.decode(String.self, forKey: .was)),
                   text: try c.decode(String.self, forKey: .text))
     }
 }

@@ -338,6 +338,11 @@ namespace Kadraj.Models
         [Required] public string Was = "";
         /// <summary>May be several words. Empty: it is not shown.</summary>
         [Required] public string Text = "";
+
+        public override void WasRead()
+        {
+            Was = Transcript.Clean(Was);        // as the words are
+        }
     }
 
     sealed class ZoomSettings : Model

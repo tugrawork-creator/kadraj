@@ -168,6 +168,7 @@ namespace Kadraj.App
             }
             if (c.Older == null) return;
             Transcript t2 = Json.Copy(c.Transcript);
+            t2.WasRead();
             t2.Complete(c.Older);
             Write(t2);
             s = new SpokenText(t2, p.Duration);
