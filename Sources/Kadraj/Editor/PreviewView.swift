@@ -17,7 +17,7 @@ struct PreviewView: View {
                     RoundedRectangle(cornerRadius: PreviewPlayerNSView.cornerRadius, style: .continuous)
                         .fill(Color.black)
                         .shadow(color: .black.opacity(0.55), radius: 26, y: 14)
-                    PreviewPlayerSurface(player: viewModel.player)
+                    PreviewPlayerSurface(viewModel: viewModel)
                     PreviewBubbleEditor(viewModel: viewModel)
                     PreviewFocusEditor(viewModel: viewModel)
                     PreviewMaskEditor(viewModel: viewModel)
@@ -46,16 +46,23 @@ struct PreviewView: View {
 // MARK: - Player layer
 
 private struct PreviewPlayerSurface: NSViewRepresentable {
-    let player: AVPlayer
+    let viewModel: EditorViewModel
 
     func makeNSView(context: Context) -> PreviewPlayerNSView {
         let view = PreviewPlayerNSView(frame: .zero)
-        view.playerLayer.player = player
+        show(in: view)
         return view
     }
 
     func updateNSView(_ nsView: PreviewPlayerNSView, context: Context) {
-        if nsView.playerLayer.player !== player { nsView.playerLayer.player = player }
+        if nsView.playerLayer.player !== viewModel.player { show(in: nsView) }
+    }
+
+    private func show(in view: PreviewPlayerNSView) {
+        view.playerLayer.player = viewModel.player
+        viewModel.holdPicture = { [weak view] isHeld in
+            if isHeld { view?.hold() } else { view?.letGo() }
+        }
     }
 
     static func dismantleNSView(_ nsView: PreviewPlayerNSView, coordinator: ()) {
@@ -66,6 +73,13 @@ private struct PreviewPlayerSurface: NSViewRepresentable {
 /// Layer-hosting view whose backing layer is the AVPlayerLayer (no native controls).
 private final class PreviewPlayerNSView: NSView {
     let playerLayer = AVPlayerLayer()
+    /// The last picture of the version before. Without it the preview would go dark for a moment with every cut.
+    private let still = CALayer()
+    /// Otherwise the player would draw the next pictures into the same memory.
+    private var held: CVPixelBuffer?
+    private var isWanted = false
+    private var holds = 0
+    private var readiness: NSKeyValueObservation?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -87,6 +101,58 @@ private final class PreviewPlayerNSView: NSView {
         playerLayer.cornerRadius = Self.cornerRadius
         playerLayer.cornerCurve = .continuous
         playerLayer.masksToBounds = true
+        still.isHidden = true
+        still.contentsGravity = .resizeAspect
+        still.zPosition = 1
+        playerLayer.addSublayer(still)
+        readiness = playerLayer.observe(\.isReadyForDisplay) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                if let self, !self.isWanted { self.letGo() }
+            }
+        }
+    }
+
+    func hold() {
+        // While one version follows the other there is none yet that could be seen: then the one before them stays.
+        if let shown = playerLayer.displayedPixelBuffer() { held = shown }
+        guard let held, let surface = CVPixelBufferGetIOSurface(held)?.takeUnretainedValue() else { return }
+        isWanted = true
+        holds += 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        still.contents = surface
+        still.frame = playerLayer.bounds
+        still.isHidden = false
+        CATransaction.commit()
+        let hold = holds
+        Task { @MainActor [weak self] in
+            // Whatever happens to the new version: nobody shall take an old picture for the video.
+            try? await Task.sleep(for: .seconds(10))
+            if let self, self.holds == hold { self.uncover() }
+        }
+    }
+
+    func letGo() {
+        isWanted = false
+        if playerLayer.isReadyForDisplay { uncover() }
+    }
+
+    private func uncover() {
+        isWanted = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        still.isHidden = true
+        still.contents = nil
+        CATransaction.commit()
+        held = nil
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        still.frame = playerLayer.bounds
+        CATransaction.commit()
     }
 
     override func makeBackingLayer() -> CALayer { playerLayer }
@@ -380,6 +446,7 @@ private struct PreviewPlayButton: View {
         }
         .buttonStyle(.plain)
         .help(viewModel.isPlaying ? "Duraklat (Boşluk)" : "Oynat (Boşluk)")
+        .accessibilityLabel(viewModel.isPlaying ? Text("Duraklat") : Text("Oynat"))
     }
 }
 

@@ -127,6 +127,23 @@ func shoot(_ name: String) {
     run("/usr/sbin/screencapture", ["-x", pictures.appendingPathComponent("desktop-\(name).png").path])
 }
 
+/// How bright the middle of the preview is (0 ... 1): it lies above the middle of the buttons that play it.
+func brightness() -> Double {
+    guard let first = find("Başa git", "AXButton")?.frame, let last = find("Sona git", "AXButton")?.frame else { return -1 }
+    let file = pictures.appendingPathComponent("desktop-point.png")
+    let x = Int(first.midX + last.midX) / 2 - 20, y = Int(first.midY) - 210
+    run("/usr/sbin/screencapture", ["-x", "-R", "\(x),\(y),40,40", file.path])
+    guard let data = try? Data(contentsOf: file), let picture = NSBitmapImageRep(data: data) else { return -1 }
+    var sum = 0.0
+    for x in 0..<8 {
+        for y in 0..<8 {
+            let color = picture.colorAt(x: x * picture.pixelsWide / 8, y: y * picture.pixelsHigh / 8)
+            sum += Double(color?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0)
+        }
+    }
+    return sum / 64
+}
+
 func check(_ isRight: Bool, _ what: String) {
     print("  \(isRight ? "✓" : "✗ HATA:") \(what)")
     guard !isRight else { return }
@@ -341,8 +358,12 @@ press(key: kVK_UpArrow)
 text = copied()
 check(text == "Merhaba,", "yukarı ok geri geliyor: \(text)")
 
+let before = brightness()
 press("Kes")
+let after = (0..<6).map { _ in brightness() }
 check(wait { find("Geri Getir", "AXButton") != nil }, "kesildi")
+check(before > 0.2 && after.allSatisfy { $0 > before / 2 },
+      "önizleme kararmıyor: \(([before] + after).map { String(format: "%.2f", $0) }.joined(separator: " "))")
 shoot("cut")
 press("Geri Getir")
 check(wait { find("Kes", "AXButton") != nil }, "geri getirildi")

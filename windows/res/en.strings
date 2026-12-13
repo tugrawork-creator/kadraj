@@ -11,7 +11,6 @@
 "Kayıt durdurulur ve Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin. Sen yanıtlayana kadar kayıt sürer." = "The recording stops and moves to the Recycle Bin, where you can get it back. It keeps running until you answer.";
 "duraklatıldı" = "paused";
 "Devam et" = "Resume";
-"Duraklat" = "Pause";
 "Son Ayarlarla Hemen Kaydet" = "Record Now with the Last Settings";
 "Simge durumuna küçült" = "Minimize";
 "Ekranı kapla" = "Maximize";
@@ -116,7 +115,6 @@
 "Bu sırada kütüphaneyi kullanabilir, yeni bir kayıt başlatabilirsin." = "Meanwhile you can use the library or start a new recording.";
 "Durduruluyor…" = "Stopping…";
 "Dosyayı panoya kopyalar; bir klasöre ya da sohbete yapıştırabilirsin." = "Copies the file to the clipboard; you can paste it into a folder or a chat.";
-"Oynat" = "Play";
 "Klasörde Göster" = "Show in Folder";
 "Video açılamadı" = "The video could not be opened";
 "Ekran kartının sürücüsü yeniden başladı. Tekrar dene." = "The graphics driver was restarted. Try again.";

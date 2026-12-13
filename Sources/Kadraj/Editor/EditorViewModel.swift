@@ -143,6 +143,9 @@ final class EditorViewModel {
     @ObservationIgnored var tellUnsaved: @MainActor (EditorViewModel, Error) -> Void = { UnsavedChanges.ask($0, $1) }
 
     @ObservationIgnored private var seekInFlight = false
+    /// Set by the preview. A new version of the video has nothing to show at first: until it does (false), what can be
+    /// seen now has to stay (true).
+    @ObservationIgnored var holdPicture: ((Bool) -> Void)?
     @ObservationIgnored private var pendingSeek: Double?
     @ObservationIgnored private var seekGeneration = 0
     /// How often the playhead was sent somewhere, or off: the text wants to know whether it was the last one to do that.
@@ -1064,6 +1067,7 @@ final class EditorViewModel {
         // Seeks issued against the old item are cancelled by the replacement.
         seekGeneration &+= 1
         seekInFlight = false
+        holdPicture?(true)
         player.replaceCurrentItem(with: item)
         built = result
         installedProject = snapshot
@@ -1166,6 +1170,7 @@ final class EditorViewModel {
                 guard let self, generation == self.seekGeneration else { return }
                 self.seekInFlight = false
                 self.startPendingSeek()
+                if !self.seekInFlight { self.holdPicture?(false) }
             }
         }
     }
