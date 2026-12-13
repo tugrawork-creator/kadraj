@@ -72,8 +72,8 @@ A feature belongs into both: whoever changes a rule or a constant here changes i
 - `ScreenCaptureGeometry.captureRect`: global CG points, top-left origin (same space as `CGEvent.location` / `CGDisplayBounds`).
 
 ## Files on disk per project
-`project.json`, `events.json`, `screen.mov` (HEVC video + optional system audio AAC), `camera.mov` (optional H.264 webcam video and/or AAC mic audio), `thumbnail.jpg`, and `transcript.json` once the speech has
-been written down.
+`project.json`, `events.json`, `screen.mov` (HEVC video + optional system audio AAC), `camera.mov` (optional H.264 webcam
+video and/or AAC mic audio), `thumbnail.jpg`, and `transcript.json` once the speech has been written down.
 
 Only while recording: `recording.json` (`RecordingMarker`, locked by the app that records) and the hidden names
 `.screen.mov` / `.camera.mov` (hard links, see `RecMediaWriter`).
@@ -123,8 +123,9 @@ plain average of its pixels in linear light. *Pixelate* shows the cells, *blur* 
 a real pixel buffer: chained Core Image transforms would be merged and read the original pixels again.
 
 Shortcuts (`Rendering/KeyOverlay.swift`): shown for 1.4 s, faded in and out; one that follows directly takes the place of
-the one before without fading. They are at the bottom, or at the top where somebody has put the bubble or the subtitles
-in their place.
+the one before without fading. They are at the bottom; where somebody has put the bubble or the subtitles there, at the
+top; where that is taken, too, inside of the screen's frame or beside the subtitles. What counts is how high the longest
+subtitles of the video are: a shortcut does not move because of what is being said.
 
 Sound: where it jumps at a cut, it goes down and up again within 5 ms on either side. Otherwise one would hear a click.
 
@@ -249,6 +250,13 @@ styles / undo / playback / save checks), `--snapshot-export <library project> <o
 `--selftest-recording <dir>` is the exception: it records the display and a window for real, moves the pointer, clicks,
 and checks the result, so it needs the Screen Recording (and, for the click, Accessibility) permission. The GitHub
 build runs it too.
+
+Everything about the text: `--speech-test <dir>` (the rules, and the way to Wiro and back) and `--selftest-text <dir>` (an
+editor without a window), while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address;
+`--recognize <sound> <language>` (what this Mac understands), `--text <cases.json> <out.txt>` (see `scripts/compat_text.py`).
+`scripts/desktop_test.swift` uses the text in the editor like a person, with the real mouse, keys and clipboard: nothing for
+a Mac that somebody is working with, GitHub's does it.
+
 Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
-newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|layout|mask|crop>`, `--open-export`, `--demo-overlays`,
-`--demo-overlays=paused`.
+newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|layout|mask|crop|text|subtitles|youtube|transcribe>`,
+`--open-export`, `--demo-overlays`, `--demo-overlays=paused`.
