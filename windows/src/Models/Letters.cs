@@ -53,6 +53,37 @@ namespace Kadraj.Models
             return c >= 0x410 ? (char)(c + 32) : c >= 0x400 ? (char)(c + 80) : c;
         }
 
+        /// <summary>The capital letter; the character itself if it has none, like ß.</summary>
+        static char Large(char c, bool isTurkish)
+        {
+            if (c < 0xE0) return c == 'i' && isTurkish ? 'İ' : c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+            switch (c)
+            {
+                case 'ı': return 'I';
+                case 'ÿ': return 'Ÿ';
+                case 'ά': return 'Ά';
+                case 'ό': return 'Ό';
+                case 'ύ': return 'Ύ';
+                case 'ώ': return 'Ώ';
+            }
+            if (c < 0x100) return c == 0xF7 ? c : (char)(c - 32);
+            if (c > 0x45F) return c;
+            if (c <= 0x137 || c >= 0x14A && c <= 0x177) return c % 2 == 1 ? (char)(c - 1) : c;
+            if (c >= 0x139 && c <= 0x148 || c >= 0x179 && c <= 0x17E) return c % 2 == 0 ? (char)(c - 1) : c;
+            if (c >= 0x3AD && c <= 0x3AF) return (char)(c - 37);
+            if (c >= 0x3B1 && c <= 0x3CB) return c == 'ς' ? c : (char)(c - 32);
+            return c >= 0x450 ? (char)(c - 80) : c >= 0x430 ? (char)(c - 32) : c;
+        }
+
+        /// <summary>The word as it is written at the beginning of a sentence. Names like "iPhone" stay as they are.</summary>
+        public static string Capitalized(string word, string language)
+        {
+            foreach (char c in word) if (IsCapital(c)) return word;
+            for (int i = 0; i < word.Length; i++)
+                if (IsLetter(word[i])) return word.Substring(0, i) + Large(word[i], language == "tr" || language == "az") + word.Substring(i + 1);
+            return word;
+        }
+
         /// <summary>The text without what stands around it: quotation marks, commas ...</summary>
         public static string Core(string text)
         {
@@ -81,13 +112,13 @@ namespace Kadraj.Models
 
         // ------------------------------------------------------------------ Writing without spaces
 
-        /// <summary>Chinese, Japanese and Korean characters need twice the room of ours.</summary>
         /// <summary>Whether the language is written from the right to the left.</summary>
         public static bool IsFromRight(string language)
         {
             return language == "ar" || language == "he" || language == "ur" || language == "fa";
         }
 
+        /// <summary>Chinese, Japanese and Korean characters need twice the room of ours.</summary>
         static bool IsWide(char c)
         {
             return c >= 0x1100 && c <= 0x115F || c >= 0x2E80 && c <= 0xA4CF || c >= 0xAC00 && c <= 0xD7A3

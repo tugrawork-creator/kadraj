@@ -4,7 +4,7 @@
 Usage: fake_wiro.py <folder> [port]
   <folder>/transcript.json   what the recognition answers (the format of timed_transcript.json of NVIDIA Nemotron 3.5)
   <folder>/writing.txt       what the language model answers
-  <folder>/log.txt           written here: one line of JSON for every request; keys appear only as their first letters
+  <folder>/requests.txt           written here: one line of JSON for every request; keys appear only as their first letters
   <folder>/address.txt       written once the server listens: http://127.0.0.1:<port>/v1/
   <folder>/received.m4a      the sound of the last run
 
@@ -46,7 +46,7 @@ refusals = {}
 
 
 def log(entry):
-    with lock, open(os.path.join(folder, "log.txt"), "a", encoding="utf-8") as f:
+    with lock, open(os.path.join(folder, "requests.txt"), "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
 
 
@@ -138,6 +138,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "Wallet/List":
             return self.answer({"result": True, "errors": [], "wallet": [
                 {"symbol": "USD", "uuid": "user-uuid-1", "amount": "0.3" if kind == "poor" else "12.5", "giftedamount": "0", "storeamount": "0"}]})
+        if path == "SpendLimit/List":
+            if kind == "read":
+                return self.refuse(0, "This project's API key has Read access: it can't call /SpendLimit/List.", 403)
+            return self.answer({"result": True, "errors": [], "list": [], "total": 0,
+                                "caller": {"surface": "api", "projectid": "48211", "keyaccess": "run" if kind == "run" else "full"}})
         if not path.startswith("Task/"):
             return self.refuse(0, "Parsing url error.", 404)
         token = fields.get("tasktoken") or fields.get("socketaccesstoken") or fields.get("taskid")
@@ -175,6 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "silent":
             time.sleep(600)
             return
+        written = ""
         if model == RECOGNITION:
             if "inputAudio" not in entry.get("files", {}):
                 return self.refuse(120, "Request files [inputAudio] required")
@@ -183,14 +189,17 @@ class Handler(BaseHTTPRequestHandler):
             files = {"transcript.txt": "\n".join(s["text"] for s in heard["segments"]).encode("utf-8"),
                      "timed_transcript.json": json.dumps(heard, ensure_ascii=False).encode("utf-8")}
         elif model == WRITING:
-            with open(os.path.join(folder, "writing.txt"), "rb") as f:
-                files = {"output.txt": f.read()}
+            if not entry["fields"].get("prompt"):
+                return self.refuse(120, "Request parameter [prompt] required")
+            files = {}
+            with open(os.path.join(folder, "writing.txt"), encoding="utf-8") as f:
+                written = f.read()
         else:
             return self.refuse(1, "slug-owner-project-not-exist")
         with lock:
             number = str(2221 + len(tasks))
             token = hashlib.sha256((number + "token").encode()).hexdigest()[:30]
-            tasks[token] = {"id": number, "token": token, "kind": kind, "asked": 0, "status": "task_queue", "files": files, "deleted": False, "model": model}
+            tasks[token] = {"id": number, "token": token, "kind": kind, "asked": 0, "status": "task_queue", "files": files, "written": written, "deleted": False, "model": model}
         self.answer({"result": True, "errors": [], "taskid": number, "socketaccesstoken": token})
 
     # ------------------------------------------------------------------ Task
@@ -204,8 +213,12 @@ class Handler(BaseHTTPRequestHandler):
                 outputs.append({"id": hashlib.md5(name.encode()).hexdigest(), "name": name, "size": str(len(data)),
                                 "contenttype": "application/json" if name.endswith(".json") else "text/plain",
                                 "url": "http://%s/files/%s/%s" % (self.headers["Host"], task["token"], name)})
+            if task["written"]:
+                outputs.append({"contenttype": "raw", "content": {
+                    "prompt": "", "raw": task["written"], "thinking": [], "answer": [task["written"]],
+                    "segments": [{"type": "answer", "text": task["written"]}]}})
         return {"id": task["id"], "socketaccesstoken": task["token"], "parameters": {}, "status": task["status"],
-                "pexit": ("1" if failed else "0") if is_over else "", "debugoutput": "",
+                "pexit": ("1" if failed else "0") if is_over else "", "debugoutput": task["written"] if is_over and not failed else "",
                 "debugerror": "The input audio could not be read." if failed and is_over else "",
                 "elapsedseconds": "6.0000" if is_over else "0", "totalcost": "0" if failed or not is_over else "0.002400000000",
                 "outputs": outputs}

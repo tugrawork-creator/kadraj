@@ -62,6 +62,16 @@ namespace Kadraj.App
             beside.IsWide = null;
             beside.ApplyTo(wide);
             Check(wide.CameraStyle.Side == CameraSide.Bottom && beside.Matches(wide), "biçimi yazılmamış stil olduğu gibi");
+            // Only who has subtitles in the video saves them with its look.
+            Project silent = Json.Copy(m.Project), loud = Json.Copy(m.Project);
+            loud.Subtitles.Visible = true;
+            loud.Subtitles.Length = SubtitleLength.FewWords;
+            SavedStyle quiet = SavedStyle.Of(silent, "Altyazısız"), spoken = SavedStyle.Of(loud, "Altyazılı");
+            quiet.ApplyTo(loud);
+            Check(quiet.Subtitles == null && loud.Subtitles.Visible && quiet.Matches(loud), "altyazısız stil altyazıyı kapatmıyor");
+            Check(!spoken.Matches(silent), "altyazılı stil altyazısız videoya benzemiyor");
+            spoken.ApplyTo(silent);
+            Check(silent.Subtitles.Visible && silent.Subtitles.Length == SubtitleLength.FewWords && spoken.Matches(silent), "altyazılı stil altyazıyı da getiriyor");
             m.Update("deneme", delegate(Project p)
             {
                 p.Style.Padding = 0.1234567;

@@ -19,6 +19,8 @@ namespace Kadraj.Models
         public CursorStyle CursorStyle = new CursorStyle();
         public KeyStyle KeyStyle = new KeyStyle();
         public ZoomSettings ZoomSettings = new ZoomSettings();
+        /// <summary>Null: there were none, and the ones of other videos stay as they are.</summary>
+        public SubtitleStyle Subtitles;
         /// <summary>Whether the video that looked like this had a wide picture. Null: nobody has written it down.</summary>
         public bool? IsWide;
 
@@ -28,7 +30,7 @@ namespace Kadraj.Models
             SavedStyle s = new SavedStyle
             {
                 Name = name, Style = Json.Copy(p.Style), CameraStyle = Json.Copy(p.CameraStyle), CursorStyle = Json.Copy(p.CursorStyle), KeyStyle = Json.Copy(p.KeyStyle),
-                ZoomSettings = Json.Copy(p.ZoomSettings), IsWide = Arrangement.IsWide(p)
+                ZoomSettings = Json.Copy(p.ZoomSettings), Subtitles = p.Subtitles.Visible ? Json.Copy(p.Subtitles) : null, IsWide = Arrangement.IsWide(p)
             };
             // Off because there was no camera (see ApplyTo), which must not hide the camera of other recordings.
             if (!p.HasCameraVideo) s.CameraStyle.Visible = true;
@@ -45,6 +47,7 @@ namespace Kadraj.Models
             p.CursorStyle = Json.Copy(CursorStyle);
             p.KeyStyle = Json.Copy(KeyStyle);
             p.ZoomSettings = Json.Copy(ZoomSettings);
+            if (Subtitles != null) p.Subtitles = Json.Copy(Subtitles);
             if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
         }
 
@@ -63,7 +66,7 @@ namespace Kadraj.Models
         public bool Matches(Project p)
         {
             return Json.Same(Style, p.Style) && Json.Same(CursorStyle, p.CursorStyle) && Json.Same(KeyStyle, p.KeyStyle) && Json.Same(ZoomSettings, p.ZoomSettings)
-                && (!p.HasCameraVideo || Json.Same(CameraIn(p), p.CameraStyle));
+                && (Subtitles == null || Json.Same(Subtitles, p.Subtitles)) && (!p.HasCameraVideo || Json.Same(CameraIn(p), p.CameraStyle));
         }
 
         static List<SavedStyle> builtIn;

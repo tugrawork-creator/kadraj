@@ -127,7 +127,8 @@ namespace Kadraj.Models
         /// </summary>
         public void Complete(Transcript old)
         {
-            if (old.Language != Language) return;
+            if (Language.Length == 0) Language = old.Language;
+            if (old.Language != Language && old.Language.Length > 0) return;
             List<SpokenSentence> all = new List<SpokenSentence>(Sentences);
             foreach (SpokenSentence s in old.Sentences)
             {

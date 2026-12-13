@@ -169,7 +169,7 @@ namespace Kadraj.Speech
             WiroClient wiro = new WiroClient(order.Key.Key, order.Key.Secret, cancel);
             progress(Sending, 0);
             // "verbatim": also "uh", so that it can be cut out.
-            WiroRun run = wiro.Run(Model, new string[]
+            WiroRun run = wiro.Run(Model, new object[]
             {
                 "language", order.Language, "wording", "verbatim", "speakerLabels", "false", "contextTerms", Shortened(order.Terms),
             }, "inputAudio", file, delegate(double done) { progress(Sending, done); });

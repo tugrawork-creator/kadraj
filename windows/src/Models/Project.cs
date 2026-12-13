@@ -418,6 +418,8 @@ namespace Kadraj.Models
         public SubtitleStyle Subtitles = new SubtitleStyle();
         /// <summary>What was heard wrongly. The text itself is in transcript.json.</summary>
         public List<Correction> Corrections = new List<Correction>();
+        /// <summary>Title, description and chapters. Null: nobody has asked for any.</summary>
+        public VideoTexts VideoTexts;
         public ZoomSettings ZoomSettings = new ZoomSettings();
         public AudioSettings Audio = new AudioSettings();
         public ExportSettings Export = new ExportSettings();

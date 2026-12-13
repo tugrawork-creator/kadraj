@@ -116,7 +116,12 @@ namespace Kadraj.Editor
 
             PreviewKeyDown += OnKey;
             GotKeyboardFocus += delegate { isFocusFromKeys = InputManager.Current.MostRecentInputDevice is KeyboardDevice; };
-            PreviewMouseDown += delegate { if (name.IsKeyboardFocused && !name.IsMouseOver) Focus(); };
+            PreviewMouseDown += delegate
+            {
+                // Whoever clicks elsewhere has finished writing, also if what was clicked does not take the focus.
+                UIElement field = Keyboard.FocusedElement as UIElement;
+                if (IsWriting && !field.IsMouseOver) Focus();
+            };
             Loaded += delegate { Focus(); };
             // Nobody hears or sees it while something else is recorded.
             IsVisibleChanged += delegate { if (!IsVisible) Model.Pause(); };
@@ -144,6 +149,16 @@ namespace Kadraj.Editor
             // The light behind the panels follows when the choice is made, not every step of the way.
             glow.Stop();
             glow.Start();
+        }
+
+        /// <summary>Letters go into a field.</summary>
+        static bool IsWriting
+        {
+            get
+            {
+                IInputElement e = Keyboard.FocusedElement;
+                return e is TextBoxBase || e is PasswordBox;
+            }
         }
 
         bool CanEdit { get { return !Player.IsLoading && Player.LoadError == null; } }
@@ -233,12 +248,13 @@ namespace Kadraj.Editor
             }
             // What the mouse holds must not become something else, or disappear, before it is let go.
             if (Model.IsDragging && (Mouse.LeftButton == MouseButtonState.Pressed || IsTest)) return modifiers == ModifierKeys.None;
-            // Whoever writes has an undo of their own.
-            if (Keyboard.FocusedElement is TextBoxBase) return false;
+            // Whoever writes has an undo of their own, and in a list letters look for a name.
+            if (IsWriting || Keyboard.FocusedElement is ComboBox || Keyboard.FocusedElement is ComboBoxItem) return false;
             bool control = modifiers == ModifierKeys.Control;
             if (control && key == Key.Z) Model.Undo();
             else if (control && key == Key.Y || modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.Z) Model.Redo();
             else if (control && key == Key.S) Model.SaveNow();          // it is saved all the time, but the hand does not know that
+            else if (control && key == Key.C) return Inspector.TextPage.CopyMarked();
             else if (!CanEdit) return false;
             else if (control && key == Key.E) OpenExport();
             else if (modifiers == ModifierKeys.Shift && (key == Key.Left || key == Key.Right) && !IsForControl(key)) Model.Seek(Model.Time + (key == Key.Left ? -1 : 1));
@@ -272,6 +288,7 @@ namespace Kadraj.Editor
                     case Key.Escape:
                         if (Model.IsCropping) Preview.CancelCrop();
                         else if (Model.Selection.HasValue) Model.Selection = null;
+                        else if (Model.Marked.HasValue) Model.Marked = null;
                         else return false;
                         break;
                     default: return false;
@@ -314,6 +331,7 @@ namespace Kadraj.Editor
         {
             if (p.Id != Model.Project.Id) return;
             Model.WasDeleted();
+            Model.Speech.Dispose();
             if (Export != null) Export.Stop();
             Close();
         }
@@ -332,6 +350,12 @@ namespace Kadraj.Editor
                 }
                 if (Export != null) Export.Stop();
             }
+            if (Model.Speech.IsRunning && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Konuşma yazıya dökülüyor"), Text.Get("Pencereyi kapatırsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir."),
+                new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0 && Model.Speech.IsRunning)
+            {
+                e.Cancel = true;
+                return;
+            }
             isClosing = true;
             name.Commit();
             Exception problem = Model.SaveNow();
@@ -349,6 +373,7 @@ namespace Kadraj.Editor
             Thumbnails.Dispose();
             Player.Dispose();
             Model.Idle.Dispose();
+            Model.Speech.Dispose();
         }
 
         // ------------------------------------------------------------------ The name

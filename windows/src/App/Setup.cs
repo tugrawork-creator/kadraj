@@ -287,11 +287,12 @@ namespace Kadraj.App
             return 1;
         }
 
-        /// <summary>Takes away what Install() made, and the settings. Saved styles stay: somebody made them. Null, or what went wrong.</summary>
+        /// <summary>Takes away what Install() made, the settings and the key for wiro.ai. Saved styles stay: somebody made them. Null, or what went wrong.</summary>
         public static string Clear()
         {
             try
             {
+                Speech.WiroKey.Delete();
                 Environment.CurrentDirectory = Path.GetTempPath();          // a folder that somebody is in cannot be deleted
                 foreach (string file in new[] { ShortcutFile, Settings.FileName, CrashLog.FileName }) Patiently(delegate { if (File.Exists(file)) File.Delete(file); });
                 Patiently(delegate { Remove(InstalledFile); });

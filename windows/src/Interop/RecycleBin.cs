@@ -16,18 +16,19 @@ namespace Kadraj.Interop
         /// <summary>Only for tests, which use a library of their own: their leftovers do not belong in the user's recycle bin.</summary>
         public static bool IsBypassed;
 
-        /// <summary>Whether a folder could be brought back after it was deleted.</summary>
+        /// <summary>Whether a folder or a file could be brought back after it was deleted.</summary>
         public static bool Takes(string folder)
         {
             return !IsOnStick(folder) && SizeOf(folder) <= Capacity(folder) && Run(folder, true);
         }
 
-        /// <summary>Moves a folder there, without asking. False if it is still where it was.</summary>
+        /// <summary>Moves a folder or a file there, without asking. False if it is still where it was.</summary>
         public static bool Move(string folder)
         {
             if (IsBypassed)
             {
-                Directory.Delete(folder, true);
+                if (File.Exists(folder)) File.Delete(folder);
+                else Directory.Delete(folder, true);
                 return true;
             }
             return Takes(folder) && Run(folder, false);
@@ -47,6 +48,7 @@ namespace Kadraj.Interop
             long size = 0;
             try
             {
+                if (File.Exists(folder)) return new FileInfo(folder).Length;
                 foreach (FileInfo f in new DirectoryInfo(folder).GetFiles("*", SearchOption.AllDirectories)) size += f.Length;
             }
             catch (IOException) { }

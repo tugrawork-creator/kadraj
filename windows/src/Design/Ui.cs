@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -286,10 +287,33 @@ namespace Kadraj.Design
             return element;
         }
 
+        /// <summary>For the automatic tests, which leave the clipboard of the user alone: what would be in it</summary>
+        public static string Copied;
+
+        /// <summary>False if another program holds the clipboard.</summary>
+        public static bool Copy(string text)
+        {
+            if (text.Length == 0) return false;
+            if (KadrajWindow.IsTest)
+            {
+                Copied = text;
+                return true;
+            }
+            try
+            {
+                Clipboard.SetDataObject(text, true);
+                return true;
+            }
+            catch (COMException)
+            {
+                return false;
+            }
+        }
+
         public static ToggleButton Switch(string title, bool on, Action<bool> changed, string glyph = null)
         {
             TextBlock t = Text(title);
-            ToggleButton b = new ToggleButton
+            ToggleButton b = new SwitchButton
             {
                 Style = Theme.Style("Switch"), IsChecked = on, HorizontalAlignment = HorizontalAlignment.Stretch,
                 Content = glyph == null ? (object)t : Row(8, new Border { Width = 18, Child = Icon(glyph, 14, Theme.Text2) }, t)

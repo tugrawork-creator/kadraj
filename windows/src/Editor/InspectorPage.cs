@@ -70,7 +70,8 @@ namespace Kadraj.Editor
             IsVisibleChanged += delegate { if (IsVisible) Refresh(); };
         }
 
-        void Expire()
+        /// <summary>Something that this page shows is another one.</summary>
+        protected void Expire()
         {
             isStale = true;
             if (IsVisible) Refresh();
@@ -98,7 +99,7 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ Surfaces and words
 
-        protected static Border Card(string title, string glyph, params UIElement[] rows)
+        internal static Border Card(string title, string glyph, params UIElement[] rows)
         {
             return Card(Ui.Text(title, 12, FontWeights.SemiBold, Theme.Text2), glyph, rows);
         }
@@ -122,13 +123,13 @@ namespace Kadraj.Editor
             };
         }
 
-        protected static TextBlock Small(string text)
+        internal static TextBlock Small(string text)
         {
             return Ui.Note(text, 11.5);
         }
 
         /// <summary>A remark with a sign, on a surface of its own.</summary>
-        protected static Border Hint(string text, string glyph, bool isWarning = false)
+        internal static Border Hint(string text, string glyph, bool isWarning = false)
         {
             TextBlock icon = Ui.Icon(glyph, 14, isWarning ? Theme.Orange : Theme.Text2);
             icon.VerticalAlignment = VerticalAlignment.Top;
@@ -140,12 +141,12 @@ namespace Kadraj.Editor
             };
         }
 
-        protected static TextBlock Caption(string text)
+        internal static TextBlock Caption(string text)
         {
             return Ui.Text(text, 12.5);
         }
 
-        protected static Rectangle Divider()
+        internal static Rectangle Divider()
         {
             return new Rectangle { Height = 1, Fill = Theme.Brush(0x14FFFFFF) };
         }
@@ -158,7 +159,7 @@ namespace Kadraj.Editor
             return Ui.Row(8, Ui.Text(title, 12.5, null, Theme.Text2), Ui.Spacer(), v);
         }
 
-        protected static Button Wide(string title, string glyph, Action action, bool isDangerous = false)
+        internal static Button Wide(string title, string glyph, Action action, bool isDangerous = false)
         {
             Button b = Ui.Button(title, action, "Button", glyph);
             b.FontWeight = FontWeights.Normal;

@@ -21,6 +21,8 @@ TABLES = [re.compile(r'\bAdd\("((?:[^"\\]|\\.)*)", GradientCategory\.'), re.comp
 COMMENT = re.compile(r"^\s*//.*$|(?<=[;{}(,]) *//.*$", re.M)
 TURKISH = re.compile("[çğıöşüÇĞİÖŞÜ]")
 TOOLS = re.compile(r"(Test|Tools|Check|Flow)\.cs$")
+# Words of languages that rules are about, not texts of the program
+WORDS = {"CueMaker.cs", "Fillers.cs", "WordHabits.cs"}
 
 
 def unescape(text):
@@ -67,7 +69,8 @@ def main():
             found += LITERAL.findall(first_argument(code, call.end()))
         for text in found:
             used.setdefault(unescape(text), file.name)
-        loose += [(unescape(text), file.name) for text in LITERAL.findall(COMMENT.sub("", code)) if TURKISH.search(text)]
+        if file.name not in WORDS:
+            loose += [(unescape(text), file.name) for text in LITERAL.findall(COMMENT.sub("", code)) if TURKISH.search(text)]
 
     known = mac.keys() | plurals.keys() | windows.keys()
     problems = [f"no translation ({used[key]}): {key}" for key in used if key not in known]

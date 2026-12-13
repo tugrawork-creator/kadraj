@@ -8,16 +8,16 @@ using Kadraj.Design;
 
 namespace Kadraj.Editor
 {
-    enum InspectorTab { Background, Camera, Cursor, Zoom, Mask, Clip, Sound }
+    enum InspectorTab { Background, Camera, Cursor, Zoom, Mask, Clip, Sound, Text }
 
     /// <summary>The panel on the right: everything that can be set. What is selected in the timeline brings its tab along.</summary>
     sealed class Inspector : Grid
     {
-        static readonly string[] Signs = { Glyph.Picture, Glyph.Video, Glyph.Mouse, Glyph.ZoomIn, Glyph.Hide, Glyph.Film, Glyph.Speaker };
+        static readonly string[] Signs = { Glyph.Picture, Glyph.Video, Glyph.Mouse, Glyph.ZoomIn, Glyph.Hide, Glyph.Film, Glyph.Speaker, Glyph.Letters };
 
         readonly EditorModel model;
         readonly RadioButton[] buttons = new RadioButton[Signs.Length];
-        readonly InspectorPage[] pages;
+        readonly FrameworkElement[] pages;
         Part? followed;
 
         public Inspector(EditorModel model, Thumbnails thumbnails)
@@ -27,7 +27,7 @@ namespace Kadraj.Editor
             RowDefinitions.Add(new RowDefinition());
 
             // The tabs share the width by the length of their names.
-            string[] names = { Text.Get("Arka Plan"), Text.Get("Kamera"), Text.Get("İmleç"), Text.Get("Zoom"), Text.Get("Maske"), Text.Get("Klip"), Text.Get("Ses") };
+            string[] names = { Text.Get("Arka Plan"), Text.Get("Kamera"), Text.Get("İmleç"), Text.Get("Zoom"), Text.Get("Maske"), Text.Get("Klip"), Text.Get("Ses"), Text.Get("Yazı") };
             Grid bar = new Grid { Margin = new Thickness(7, 7, 7, 6) };
             for (int i = 0; i < names.Length; i++)
             {
@@ -46,11 +46,12 @@ namespace Kadraj.Editor
             Border line = new Border { Height = 1, Background = Theme.Brush(0x17FFFFFF), VerticalAlignment = VerticalAlignment.Bottom };
             Children.Add(line);
 
-            pages = new InspectorPage[]
+            TextPage = new TextPage(model);
+            pages = new FrameworkElement[]
             {
-                new BackgroundPage(model), new CameraPage(model), new CursorPage(model), new ZoomPage(model, thumbnails), new MaskPage(model), new ClipPage(model), new SoundPage(model)
+                new BackgroundPage(model), new CameraPage(model), new CursorPage(model), new ZoomPage(model, thumbnails), new MaskPage(model), new ClipPage(model), new SoundPage(model), TextPage
             };
-            foreach (InspectorPage p in pages)
+            foreach (FrameworkElement p in pages)
             {
                 p.Visibility = Visibility.Collapsed;
                 SetRow(p, 1);
@@ -66,7 +67,8 @@ namespace Kadraj.Editor
             set { buttons[(int)value].IsChecked = true; }
         }
 
-        public InspectorPage Page { get { return pages[(int)Tab]; } }
+        public FrameworkElement Page { get { return pages[(int)Tab]; } }
+        public TextPage TextPage { get; private set; }
 
         void Show(InspectorTab tab)
         {

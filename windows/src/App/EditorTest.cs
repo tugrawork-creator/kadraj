@@ -33,7 +33,8 @@ namespace Kadraj.App
         static void ShootPage(EditorWindow w, string name)
         {
             Wait(120);
-            ShootPart((FrameworkElement)w.Inspector.Page.Content, "tab-" + name);
+            InspectorPage page = w.Inspector.Page as InspectorPage;
+            ShootPart(page != null ? (FrameworkElement)page.Content : w.Inspector.Page, "tab-" + name);
         }
 
         static EditorWindow OpenFirst(Predicate<Project> match)

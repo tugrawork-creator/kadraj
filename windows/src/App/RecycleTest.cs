@@ -34,9 +34,14 @@ namespace Kadraj.App
             folder = Path.GetFullPath(output);
             string path = Make("kutuya");
             Check(RecycleBin.Takes(path) && Exists(path), "sıradan bir klasör kutuya gidebilir");
+            string single = Path.Combine(folder, "altyazi-" + Guid.NewGuid().ToString("N") + ".srt");
+            File.WriteAllText(single, "1");
+            Check(RecycleBin.Takes(single) && File.Exists(single), "tek bir dosya da gidebilir");
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
             {
                 long before = Items();
+                Check(RecycleBin.Move(single) && !File.Exists(single) && Items() == before + 1, "dosya kutuda: " + before + " -> " + Items());
+                before = Items();
                 Check(ProjectStore.Remove(path, false) && !Directory.Exists(path), "kutuya taşınan yerinde değil");
                 Check(Items() == before + 1, "Geri Dönüşüm Kutusu'nda " + before + " -> " + Items());
 

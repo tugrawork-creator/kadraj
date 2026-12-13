@@ -34,7 +34,7 @@ namespace Kadraj.Editor
     /// makes a copy, the old one is what undo goes back to, and the preview can go on drawing it meanwhile.
     /// Thread of the interface.
     /// </summary>
-    sealed class EditorModel
+    sealed partial class EditorModel
     {
         /// <summary>The arrow keys move by one of these per second.</summary>
         public const double StepRate = 30;
@@ -55,6 +55,8 @@ namespace Kadraj.Editor
         public readonly RecordingEvents Events;
         /// <summary>Where nothing happens in the recording.</summary>
         public readonly IdleParts Idle;
+        /// <summary>What is said in it.</summary>
+        public readonly Transcription Speech;
         readonly List<Step> past = new List<Step>(), future = new List<Step>();
         readonly DispatcherTimer saving = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         string lastName;
@@ -86,6 +88,7 @@ namespace Kadraj.Editor
             Folder = ProjectStore.Shared.FolderOf(project);
             Events = ProjectStore.Shared.EventsOf(project);
             Idle = new IdleParts(Folder, Events);
+            Speech = new Transcription(this);
             Project = Json.Copy(project);
             Normalize(Project, project);
             Map = Project.TimeMap;
@@ -137,6 +140,7 @@ namespace Kadraj.Editor
             {
                 if (selection.HasValue == value.HasValue && (!value.HasValue || value.Value.Is(selection.Value.Kind, selection.Value.Id))) return;
                 selection = value;
+                if (value.HasValue) marked = null;
                 Sync(false);
                 Raise(StateChanged);
             }
@@ -326,6 +330,7 @@ namespace Kadraj.Editor
                 if (w > 0.9995 && h > 0.9995) p.Crop = null;
                 else p.Crop = new Crop { X = Math.Min(a.Left, 1 - w), Y = Math.Min(a.Top, 1 - h), Width = w, Height = h, Extra = p.Crop.Extra };
             }
+            p.Subtitles.Size = Maths.Sane(p.Subtitles.Size, 0.5, 2, 1);
             if (p.Name.Trim().Length == 0) p.Name = old.Name;
         }
 
@@ -395,7 +400,7 @@ namespace Kadraj.Editor
         {
             saving.Stop();
             if (!isUnsaved || IsDeleted) return null;
-            Exception problem = ProjectStore.Shared.Save(Project, Folder);
+            Exception problem = Speech.Save() ?? ProjectStore.Shared.Save(Project, Folder);
             if (problem == null)
             {
                 isUnsaved = hasToldAboutSaving = false;
@@ -456,6 +461,7 @@ namespace Kadraj.Editor
                 p.Layouts.Clear();
                 p.CameraStyle.Visible = false;
                 p.KeyStyle.Visible = false;
+                p.Subtitles.Visible = false;
                 p.Style = new StyleSettings { Padding = 0, CornerRadius = 0, ShadowOpacity = 0 };
                 p.Style.Background.Kind = BackgroundKind.None;
                 return p;
@@ -865,11 +871,12 @@ namespace Kadraj.Editor
 
         public bool CanDelete
         {
-            get { return selection.HasValue && Exists(selection.Value) && (selection.Value.Kind != PartKind.Clip || Project.Clips.Count > 1); }
+            get { return marked.HasValue || selection.HasValue && Exists(selection.Value) && (selection.Value.Kind != PartKind.Clip || Project.Clips.Count > 1); }
         }
 
         public void DeleteSelection()
         {
+            if (marked.HasValue) CutMarked();
             if (!selection.HasValue) return;
             Part part = selection.Value;
             if (part.Kind == PartKind.Clip) DeleteClip(part.Id);

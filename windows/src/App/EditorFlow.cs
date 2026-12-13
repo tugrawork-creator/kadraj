@@ -541,7 +541,7 @@ namespace Kadraj.App
             Check(!m.IsCropping && m.Project.Crop != null && Near(m.Project.Crop.Width, 0.8, 0.01), "uygulandı");
 
             Console.WriteLine("Ad ve dosya");
-            TextBox name = All<TextBox>(w).First();
+            TextBox name = All<TextBox>(w).First(t => t.Text == m.Project.Name);
             name.Text = "  Düzenlenmiş kayıt  ";
             w.SaveNow();
             Check(m.Project.Name == "Düzenlenmiş kayıt" && w.Title == m.Project.Name, "ad değişti");

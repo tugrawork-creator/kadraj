@@ -101,6 +101,12 @@ namespace Kadraj.App
             return Number(value, "0.#") + " px";
         }
 
+        /// <summary>"0,03 $", "12,50 $"; what is less than a cent is said to be that.</summary>
+        public static string Dollars(double value)
+        {
+            return value > 0 && value < 0.00995 ? Text.Get("1 sentten az") : Text.Format("%@ $", Number(Math.Max(0, value), "0.00"));
+        }
+
         /// <summary>The size of a file, with three digits: "850 KB", "46,6 MB", "1,25 GB"</summary>
         public static string FileSize(double bytes)
         {

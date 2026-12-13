@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
@@ -22,7 +23,6 @@ using Kadraj.Library;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
-using Microsoft.Win32;
 using Path = System.IO.Path;
 
 namespace Kadraj.Export
@@ -43,7 +43,8 @@ namespace Kadraj.Export
         // Settings
         Segments format, quality, fps;
         TextBlock formatNote, qualityNote;
-        UIElement fpsField, empty;
+        UIElement fpsField, empty, subtitleField;
+        ToggleButton subtitles;
         Action updateSummary;
         Button begin;
         /// <summary>The highest picture that this computer can write as HEVC.</summary>
@@ -52,7 +53,7 @@ namespace Kadraj.Export
         // Running
         TextBlock stage, percent, remaining;
         ProgressBar bar;
-        string destination;
+        string destination, subtitleFile, subtitleProblem;
         Task work;
         CancellationTokenSource cancel;
         readonly Stopwatch watch = new Stopwatch();
@@ -185,11 +186,14 @@ namespace Kadraj.Export
             formatNote = Ui.Note("", 11.5);
             qualityNote = Ui.Note("", 11.5);
             fpsField = Field(Text.Get("Kare hızı"), fps, null);
+            subtitles = Ui.Switch(Text.Get("Altyazı dosyası"), false, on => Change(e => e.SubtitleFile = on));
+            subtitles.FontSize = 12.5;
+            subtitleField = Ui.Column(3, subtitles, Ui.Note(Text.Get("Videonun yanına .srt olarak konur; YouTube'a ayrıca yükleyebilirsin."), 11.5));
             empty = Banner(Glyph.Warning, Text.Get("Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."));
             begin = Action(Text.Get("Dışa Aktar…"), Begin, "AccentButton", 112);
             ShowPage(Ui.Column(16,
                 wasCancelled ? Banner(Glyph.Info, Text.Get("Dışa aktarma iptal edildi. Ayarları değiştirip yeniden deneyebilirsin.")) : null,
-                Field(Text.Get("Biçim"), format, formatNote), Field(Text.Get("Kalite"), quality, qualityNote), fpsField, Summary(), empty),
+                Field(Text.Get("Biçim"), format, formatNote), Field(Text.Get("Kalite"), quality, qualityNote), fpsField, subtitleField, Summary(), empty),
                 null, Action(Text.Get("Vazgeç"), Close), begin);
             UpdateSettings();
         }
@@ -258,6 +262,8 @@ namespace Kadraj.Export
             quality.Opacity = isGif ? 0.45 : 1;
             fps.Selected = e.Fps == 30 ? 0 : e.Fps == 60 ? 1 : -1;
             Ui.Show(fpsField, !isGif);
+            subtitles.IsChecked = e.SubtitleFile;
+            Ui.Show(subtitleField, !isGif && model.Speech.Spoken != null);
             double side = Exporter.LongSide(model.Project);
             int width, height;
             Scene.CanvasSize(model.Project, side, out width, out height);
@@ -290,26 +296,8 @@ namespace Kadraj.Export
         string AskForDestination()
         {
             bool isGif = model.Project.Export.Format == ExportFormat.Gif;
-            string extension = isGif ? ".gif" : ".mp4", folder = Settings.Shared.ExportFolder;
-            if (!Directory.Exists(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-            if (!Directory.Exists(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            SaveFileDialog d = new SaveFileDialog
-            {
-                Title = Text.Get("Dışa Aktar"), FileName = FileName(model.Project.Name) + extension, DefaultExt = extension, AddExtension = true, OverwritePrompt = true,
-                Filter = (isGif ? Text.Get("GIF görüntüsü") : Text.Get("MP4 videosu")) + "|*" + extension, InitialDirectory = folder
-            };
-            if (d.ShowDialog(Window.GetWindow(this)) != true) return null;
-            string path = d.FileName;
-            if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-            {
-                // Windows leaves other extensions that it knows. Nobody was asked about replacing the file that this makes.
-                string wanted = path;
-                path = wanted + extension;
-                for (int i = 2; File.Exists(path); i++) path = wanted + " (" + i + ")" + extension;
-            }
-            Settings.Shared.ExportFolder = Path.GetDirectoryName(path);
-            Settings.Shared.Save();
-            return path;
+            string extension = isGif ? ".gif" : ".mp4";
+            return Destination.Ask(Window.GetWindow(this), Text.Get("Dışa Aktar"), FileName(model.Project.Name) + extension, extension, isGif ? Text.Get("GIF görüntüsü") : Text.Get("MP4 videosu"));
         }
 
         /// <summary>The name of the project as the name of a file.</summary>
@@ -345,7 +333,22 @@ namespace Kadraj.Export
             Settings.Shared.LastExport = Json.Copy(project.Export);
             Settings.Shared.Save();
             string written = null;
-            work = Task.Run(delegate { written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token); });
+            subtitleFile = subtitleProblem = null;
+            work = Task.Run(delegate
+            {
+                bool isThere = File.Exists(path);
+                written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token);
+                try
+                {
+                    subtitleFile = SubtitleFile.WriteBeside(written, isThere && written == path, project, events.Spoken);
+                }
+                catch (Exception e)
+                {
+                    // The video is there, and it is what took so long.
+                    if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                    subtitleProblem = e.Message.Trim();
+                }
+            });
             bool wasCancelled = false;
             try
             {
@@ -452,7 +455,10 @@ namespace Kadraj.Export
             TextBlock note = Ui.Note(Text.Get("Aynı adlı eski dosya başka bir programda açık olduğu için video bu adla kaydedildi."), 12);
             note.TextAlignment = TextAlignment.Center;
             Ui.Show(note, isOther);
-            ShowPage(Ui.Margin(Ui.Column(15, sign, Ui.Column(4, Middle(Ui.Text(Text.Get("Dışa aktarma tamamlandı"), 15, FontWeights.SemiBold)), name, about, note), actions), 0, 6, 0, 4),
+            TextBlock beside = Ui.Note(subtitleFile != null ? Text.Format("Altyazı dosyası yanında: %@", Path.GetFileName(subtitleFile)) : Text.Format("Altyazı dosyası kaydedilemedi: %@", subtitleProblem), 12);
+            beside.TextAlignment = TextAlignment.Center;
+            Ui.Show(beside, subtitleFile != null || subtitleProblem != null);
+            ShowPage(Ui.Margin(Ui.Column(15, sign, Ui.Column(4, Middle(Ui.Text(Text.Get("Dışa aktarma tamamlandı"), 15, FontWeights.SemiBold)), name, about, beside, note), actions), 0, 6, 0, 4),
                 Action(Text.Get("Yeniden Dışa Aktar"), delegate { ShowSettings(false); }), Action(Text.Get("Kapat"), Close, "AccentButton"));
         }
 

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Speech;
@@ -42,7 +43,10 @@ namespace Kadraj.App
             TestCutting();
             TestCompletion();
             TestCorrections();
+            TestMending();
+            TestVideoTexts();
             TestFillers();
+            TestStore();
             Recording r = new Recording();
             r.Write(Path.Combine(folder, "konusma.mp4"));
             TestWordTimes(r);
@@ -51,6 +55,7 @@ namespace Kadraj.App
             {
                 TestKeys();
                 TestRecognition(r);
+                TestWriting();
                 TestTrouble(r);
                 TestLog();
             }
@@ -235,6 +240,78 @@ namespace Kadraj.App
             Same("yeniden yazıya dökülünce", string.Join("|", newer.Texts(newer.Adopt(c2))), "Bu|Kadraj|uygulaması gerçekten|çok|iyi.");
         }
 
+        static void TestMending()
+        {
+            Console.WriteLine("Sözü kesilen cümleler");
+            SpokenText text = new SpokenText(Say("tr", "Iıı, şimdi başlıyoruz eee. Önce açıyoruz, sonra iPhone ile çekiyoruz! “Sonra ilk video hazır”"), 20);
+            // The number of every word that is not in the video.
+            Func<int[], List<Correction>, string> show = (cut, corrections) =>
+                string.Join(" ", text.Shown(text.Words.Select((w, i) => !cut.Contains(i)).ToArray(), text.Texts(corrections)).Where(t => t.Length > 0));
+            List<Correction> none = new List<Correction>();
+            Same("hiçbir şey kesilmeyince", show(new int[0], none), "Iıı, şimdi başlıyoruz eee. Önce açıyoruz, sonra iPhone ile çekiyoruz! “Sonra ilk video hazır”");
+            Same("başı ve sonu", show(new[] { 0, 3 }, none), "Şimdi başlıyoruz. Önce açıyoruz, sonra iPhone ile çekiyoruz! “Sonra ilk video hazır”");
+            Same("virgülün yerine", show(new[] { 6, 7, 8, 9 }, none), "Iıı, şimdi başlıyoruz eee. Önce açıyoruz! “Sonra ilk video hazır”");
+            Same("iki cümle bir oldu", show(new[] { 2, 3, 4 }, none), "Iıı, şimdi açıyoruz, sonra iPhone ile çekiyoruz! “Sonra ilk video hazır”");
+            Same("özel ad olduğu gibi", show(new[] { 4, 5, 6 }, none), "Iıı, şimdi başlıyoruz eee. iPhone ile çekiyoruz! “Sonra ilk video hazır”");
+            Same("büyük İ", show(new[] { 10 }, none), "Iıı, şimdi başlıyoruz eee. Önce açıyoruz, sonra iPhone ile çekiyoruz! İlk video hazır”");
+            Same("bir kelime kaldı", show(new[] { 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }, none), "Şimdi.");
+            Same("elle yazılan olduğu gibi", show(new[] { 0, 3 }, text.Correct(none, 1, 2, "hemen başlarız")), "hemen başlarız Önce açıyoruz, sonra iPhone ile çekiyoruz! “Sonra ilk video hazır”");
+            Same("büyük harfler", string.Join(" ", new[] { "ılık", "istanbul", "çay", "“élan", "žlutý", "ŷ", "ÿ", "ёлка", "привет", "έλα", "όχι", "ßa", "3d", "日本", "…" }.Select(w => Letters.Capitalized(w, "tr")))
+                + " " + Letters.Capitalized("istanbul", "en"), "Ilık İstanbul Çay “Élan Žlutý Ŷ Ÿ Ёлка Привет Έλα Όχι ßa 3d 日本 … Istanbul");
+            for (char c = 'A'; c < '\u0500'; c++)
+            {
+                if (c == 0x3A2) continue;       // no character
+                string small = Letters.Plain(c.ToString(), "tr");
+                if (Letters.IsCapital(c) && "ÂÎÛ".IndexOf(c) < 0 && Letters.Capitalized(small, "tr") != c.ToString()) Same("büyük ve küçük " + (int)c, Letters.Capitalized(small, "tr"), c.ToString());
+            }
+        }
+
+        static void TestVideoTexts()
+        {
+            Console.WriteLine("YouTube metinleri");
+            Transcript t = Say("tr", "Merhaba, hoş geldiniz. Iıı, bugün kayıt alacağız. Önce düğmeye basıyoruz. Sonra bekliyoruz.");
+            Project p = Around(t, 1920, 1080);
+            SpokenText text = new SpokenText(t, p.Duration);
+            p.Clips = text.Cut(p.Clips, text.Items.Select(i => !i.IsPause && i.Word == 3).ToArray());
+            List<Suggestions.Line> lines = Suggestions.LinesOf(p, text);
+            Same("cümleler", string.Join("|", lines.Select(l => l.Text)), "Merhaba, hoş geldiniz.|Bugün kayıt alacağız.|Önce düğmeye basıyoruz.|Sonra bekliyoruz.");
+            Check(lines[1].Source == t.Words[4].Start && lines[1].Time < lines[1].Source && lines[0].Time == lines[0].Source, "kayıttaki ve videodaki zamanları");
+            VideoTexts made = Suggestions.Read("Tabii! ```json\n{\"titles\":[\" Bir \",\"Bir\",\"\",\"İki <b>\",\"Üç\",\"Dört\"],\"description\":\"İlk satır \\r\\n\\n\\n\\n • madde\\n• madde 2\\n\","
+                + "\"chapters\":[{\"sentence\":1,\"title\":\"A\"},{\"sentence\":1,\"title\":\"tekrar\"},{\"sentence\":3,\"title\":\" \"},{\"sentence\":3,\"title\":\"B\"},{\"sentence\":2,\"title\":\"geri\"},{\"sentence\":5,\"title\":\"yok\"},{\"title\":\"numarasız\"}]}\n```", lines);
+            Same("başlıklar", string.Join("|", made.Titles), "Bir|İki ‹b›|Üç");
+            Same("açıklama", made.Description.Replace("\n", "¶"), "İlk satır¶¶• madde¶• madde 2");
+            Same("bölümler", string.Join(" ", made.Chapters.Select(c => c.Title + c.Start.ToString(CultureInfo.InvariantCulture))), "A0.5 B" + lines[2].Source.ToString(CultureInfo.InvariantCulture));
+            Check(Suggestions.Read("Bunu yapamam.", lines) == null && Suggestions.Read("{\"titles\":[],\"description\":\" \"}", lines) == null && Suggestions.Read("{{", lines) == null && Suggestions.Read("{\"titles\":7}", lines) == null, "işe yaramayan cevaplar");
+            Check(Suggestions.Read("{\"titles\":[\"" + new string('a', 60) + " " + new string('b', 60) + "\"]}", lines).Titles[0] == new string('a', 60) + "…", "uzun başlık kısaltıldı");
+
+            // Source seconds of a recording of two minutes; the middle 30 seconds are cut out.
+            TimeMap map = new TimeMap(new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 40 }, new Clip { SourceStart = 70, SourceEnd = 120 } });
+            Func<string, string> chapters = list => string.Join(" ", new VideoTexts { Chapters = list.Split(' ').Select((s, i) => new Chapter { Start = double.Parse(s, CultureInfo.InvariantCulture), Title = ((char)('a' + i)).ToString() }).ToList() }
+                .ChaptersIn(map).Select(c => c.Title + c.Start.ToString(CultureInfo.InvariantCulture)));
+            Same("videodaki yerleri", chapters("1.5 20.9 75 100"), "a0 b20 c45 d70");
+            Same("kesilen bölüm", chapters("1 20 45 60 75"), "a0 b20 e45");
+            Same("çok kısa olanlar", chapters("0 5 30 36 75 119"), "b0 c30 e45");
+            Same("kesilenin adı kalmıyor", chapters("0 20 42 69.5 77 84 100"), "a0 b20 d40 f54 g70");
+            Same("üçten az", chapters("0 30 35"), "");
+            Same("tam metin", new VideoTexts { Description = "X", Chapters = new List<Chapter> { new Chapter { Title = "a" }, new Chapter { Start = 20, Title = "b" }, new Chapter { Start = 75, Title = "c" } } }
+                .FullDescription(map).Replace("\n", "¶"), "X¶¶00:00 a¶00:20 b¶00:45 c");
+            Same("dosya adı", Path.GetFileName(Export.SubtitleFile.NameFor(Path.Combine(folder, "Video 1.5"), text)) + " " + Path.GetFileName(Export.SubtitleFile.NameFor("V", new SpokenText(new Transcript(), 1))), "Video 1.5.tr.srt V.srt");
+        }
+
+        static void TestWriting()
+        {
+            Console.WriteLine("Wiro: öneriler");
+            List<Suggestions.Line> lines = new List<Suggestions.Line> { new Suggestions.Line { Source = 3, Time = 1, Text = "Merhaba." } };
+            File.WriteAllText(Path.Combine(folder, "writing.txt"), "{\"titles\":[\"Başlık\"],\"description\":\"Açıklama\",\"chapters\":[]}");
+            VideoTexts made = Suggestions.Run(lines, 60, "tr", new WiroKey("good-12345678", ""), CancellationToken.None);
+            Check(made.Titles.Single() == "Başlık" && made.Description == "Açıklama", "yazıldı");
+            Check(Suggestions.CostOf(lines) > 0.002 && Suggestions.CostOf(lines) < 0.003, "ücreti 1 sentten az: " + Suggestions.CostOf(lines).ToString("0.0000"));
+            Check(Problem(() => Suggestions.Run(lines, 60, "", new WiroKey("fail-12345678", ""), CancellationToken.None), WiroProblem.Other).Length > 9, "iş hatayla bitti");
+            Check(Problem(() => Suggestions.Run(lines, 60, "xx", new WiroKey("poor-12345678", ""), CancellationToken.None), WiroProblem.Balance).Length > 9, "bakiye yetmiyor");
+            Check(Client("good-12345678").Access() == WiroAccess.Full && Client("run-12345678").Access() == WiroAccess.Run && Client("read-12345678").Access() == WiroAccess.Read
+                && Client("unknown-12345678").Access() == WiroAccess.Read, "anahtarların izinleri");
+        }
+
         static void TestFillers()
         {
             Console.WriteLine("Dolgu sesleri");
@@ -252,7 +329,7 @@ namespace Kadraj.App
         // ------------------------------------------------------------------ A recording
 
         /// <summary>Somebody who speaks only in tones, so that everybody knows when: seconds of the recording.</summary>
-        sealed class Recording
+        public sealed class Recording
         {
             public const double Length = 60;
             const int Rate = 48000;
@@ -260,14 +337,19 @@ namespace Kadraj.App
             public string File;
             readonly Random random = new Random(11);
 
-            public Recording()
+            public Recording() : this("bugün size ekran kaydını anlatacağım önce düğmeye basın sonra dikkat edin şey burada ayarlar var kamerayı açın ve konuşmaya başlayın") { }
+
+            /// <param name="text">Said again and again until the time is over. There is always a little silence behind a full stop.</param>
+            public Recording(string text)
             {
-                string[] texts = "bugün size ekran kaydını anlatacağım önce düğmeye basın sonra dikkat edin şey burada ayarlar var kamerayı açın ve konuşmaya başlayın".Split(' ');
+                string[] texts = text.Split(' ');
                 double at = 1.5;
                 for (int i = 0; at < Length - 3; i++)
                 {
+                    string word = texts[i % texts.Length];
                     double end = at + 0.15 + random.NextDouble() * 0.45, kind = random.NextDouble();
-                    Words.Add(new SpokenWord { Text = texts[i % texts.Length], Start = at, End = end });
+                    if (word.EndsWith(".")) kind = Math.Max(0.5, kind);
+                    Words.Add(new SpokenWord { Text = word, Start = at, End = end });
                     at = end + (kind < 0.45 ? 0 : kind < 0.8 ? 0.13 + random.NextDouble() * 0.4 : 1.2 + random.NextDouble() * 1.5);
                 }
             }
@@ -406,18 +488,26 @@ namespace Kadraj.App
             return at;
         }
 
-        /// <summary>What the Wiro of the tests will answer.</summary>
+        /// <summary>What the Wiro of the tests will answer: sentences end where they do, or after seven words.</summary>
         static void Publish(List<SpokenWord> heard, List<Passage> parts, string language)
         {
+            Publish(folder, heard, parts, language);
+        }
+
+        public static void Publish(string folder, List<SpokenWord> heard, List<Passage> parts, string language)
+        {
             List<object> segments = new List<object>();
-            for (int i = 0; i < heard.Count; i += 7)
+            for (int i = 0; i < heard.Count; )
             {
-                List<SpokenWord> words = heard.GetRange(i, Math.Min(7, heard.Count - i));
+                int end = heard.FindIndex(i, w => w.Text.EndsWith(".")) + 1;
+                bool hasEnd = end > i;
+                List<SpokenWord> words = heard.GetRange(i, hasEnd ? end - i : Math.Min(7, heard.Count - i));
+                i += words.Count;
                 segments.Add(new Dictionary<string, object>
                 {
-                    { "start", OnTape(parts, words[0].Start) }, { "end", OnTape(parts, words.Last().End) }, { "speaker", null }, { "text", string.Join(" ", words.Select(w => w.Text)) + "." },
+                    { "start", OnTape(parts, words[0].Start) }, { "end", OnTape(parts, words.Last().End) }, { "speaker", null }, { "text", string.Join(" ", words.Select(w => w.Text)) + (hasEnd ? "" : ".") },
                     { "words", words.Select((w, n) => (object)new Dictionary<string, object>
-                        { { "text", w.Text + (n == words.Count - 1 ? "." : "") }, { "start", OnTape(parts, w.Start) }, { "end", OnTape(parts, w.End) } }).ToList() },
+                        { { "text", w.Text + (n == words.Count - 1 && !hasEnd ? "." : "") }, { "start", OnTape(parts, w.Start) }, { "end", OnTape(parts, w.End) } }).ToList() },
                 });
             }
             File.WriteAllText(Path.Combine(folder, "transcript.json"), Json.Write(new Dictionary<string, object>
@@ -489,6 +579,20 @@ namespace Kadraj.App
                 Check(Math.Abs(sound.Duration - length - 0.3) < 0.06, "gönderilen ses " + sound.Duration.ToString("0.00") + " sn, beklenen " + (length + 0.3).ToString("0.00"));
             }
             Check(Math.Abs(Recognizer.CostOf(parts) - length * 0.00004) < 1e-6, "ücret tahmini");
+        }
+
+        /// <summary>Windows' real store for passwords. Only where nobody has any: on the machines of GitHub.</summary>
+        static void TestStore()
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            Console.WriteLine("Parola kasası");
+            const string target = "Kadraj/Deneme";
+            Check(Credentials.Delete(target) && Credentials.Read(target) == null, "boş");
+            Credentials.Write(target, "wiro.ai", "anahtar-1\ngizli ı ş ğ");
+            Check(Credentials.Read(target) == "anahtar-1\ngizli ı ş ğ", "yazılan aynen okundu");
+            Credentials.Write(target, "wiro.ai", "anahtar-2");
+            Check(Credentials.Read(target) == "anahtar-2", "yenisi eskinin yerine geçti");
+            Check(Credentials.Delete(target) && Credentials.Read(target) == null, "silindi");
         }
 
         static string Fails(Recording r, string key, WiroProblem kind)
@@ -563,7 +667,7 @@ namespace Kadraj.App
         static void TestLog()
         {
             Console.WriteLine("Wiro: gönderilenler");
-            List<Dictionary<string, object>> log = File.ReadAllLines(Path.Combine(folder, "log.txt")).Select(l => (Dictionary<string, object>)Json.Parse(l)).ToList();
+            List<Dictionary<string, object>> log = File.ReadAllLines(Path.Combine(folder, "requests.txt")).Select(l => (Dictionary<string, object>)Json.Parse(l)).ToList();
             Func<Dictionary<string, object>, string, string> get = (d, name) => d.ContainsKey(name) ? d[name] as string ?? "" : "";
             Check(log.Count > 60 && log.All(d => get(d, "agent") == "Kadraj" && !d.ContainsKey("wrong")), log.Count + " istek, hepsi anlaşıldı");
             List<Dictionary<string, object>> files = log.Where(d => d.ContainsKey("get")).ToList();
@@ -572,11 +676,11 @@ namespace Kadraj.App
             Same("istenenler", get(run, "post") + " " + Json.Write(run["fields"], false) + " " + get(sound, "name") + " " + get(sound, "type"),
                 "Run/nvidia/nemotron-3-5-transcribe-30b-a4b {\"contextTerms\":\"Kadraj, Ayşe\",\"language\":\"tr\",\"speakerLabels\":\"false\",\"wording\":\"verbatim\"} kadraj.m4a audio/mp4");
             Func<string, string> posts = key => string.Join(" ", log.Where(d => get(d, "key") == key && d.ContainsKey("post") && get(d, "post") != "Task/Detail").Select(d => get(d, "post").Split('/')[0] == "Run" ? "Run" : get(d, "post").Substring(5)));
-            Same("iyi anahtar", posts("good"), "t/List Run InputOutputDelete Run InputOutputDelete");
+            Same("iyi anahtar", posts("good"), "t/List Run InputOutputDelete Run InputOutputDelete Run InputOutputDelete Limit/List");
             Same("meşgul", posts("busy"), "Run Run Run InputOutputDelete");
             Same("kuyrukta vazgeçilen", posts("slow"), "Run Cancel InputOutputDelete");
             Same("çalışırken vazgeçilen", posts("stuck"), "Run Cancel Kill InputOutputDelete");
-            Same("hatayla biten", posts("fail"), "Run InputOutputDelete");
+            Same("hatayla biten", posts("fail"), "Run InputOutputDelete Run InputOutputDelete");
         }
     }
 }

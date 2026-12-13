@@ -60,6 +60,39 @@ namespace Kadraj.Models
             Items = items.ToArray();
         }
 
+        // ------------------------------------------------------------------ Finding things
+
+        /// <summary>
+        /// The first item of a sentence, or behind the last one for the number of sentences. A pause belongs to the sentence
+        /// before it, the one at the beginning to the first.
+        /// </summary>
+        public int FirstItem(int sentence)
+        {
+            if (sentence <= 0) return 0;
+            int word = Transcript.Firsts[sentence];
+            return word < Places.Length ? Places[word] : Items.Length;
+        }
+
+        /// <summary>The sentence that an item is shown with.</summary>
+        public int SentenceAt(int item)
+        {
+            while (item >= 0 && Items[item].IsPause) item--;
+            return item < 0 ? 0 : Transcript.SentenceOf(Items[item].Word);
+        }
+
+        /// <summary>The item at a moment of the recording (seconds); -1: there is nothing at all.</summary>
+        public int ItemAt(double source)
+        {
+            int low = 0, high = Items.Length - 1;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (Items[middle].To <= source) low = middle + 1;
+                else high = middle;
+            }
+            return high;
+        }
+
         // ------------------------------------------------------------------ What the video has
 
         /// <summary>For each item whether it is in the video: the middle of a word, half of a pause or a second of it.</summary>
@@ -85,6 +118,13 @@ namespace Kadraj.Models
                     if (middle < clips[k].SourceEnd) { kept[i] = true; break; }
             }
             return kept;
+        }
+
+        /// <summary>For each word whether it is in the video.</summary>
+        /// <param name="kept">See Kept</param>
+        public bool[] WordsIn(bool[] kept)
+        {
+            return Array.ConvertAll(Places, delegate(int item) { return kept[item]; });
         }
 
         /// <summary>The parts of the recording that belong to the chosen items.</summary>
@@ -224,6 +264,54 @@ namespace Kadraj.Models
                 if (i >= 0) texts[i] = Transcript.Clean(c.Text);
             }
             return texts;
+        }
+
+        /// <summary>Marks that end a sentence, what may stand behind them, and what does not belong at an end.</summary>
+        const string ends = ".…!?؟。！？।॥", closing = "\"'”’»)]}」』】》）", commas = ",;:،؛、，；：";
+
+        /// <summary>
+        /// What can be read of each word in the video, "" for those that are not in it. A sentence that has lost its beginning
+        /// ("Iıı, bugün …") begins with a capital letter again, and one that has lost its end gets its mark back, except in
+        /// words that somebody has written.
+        /// </summary>
+        /// <param name="isIn">For each word whether it is in the video</param>
+        /// <param name="texts">See Texts</param>
+        public string[] Shown(bool[] isIn, string[] texts)
+        {
+            string[] shown = new string[texts.Length];
+            int before = -1;
+            for (int i = 0; i < shown.Length; i++)
+            {
+                shown[i] = isIn[i] ? texts[i] : "";
+                if (shown[i].Length == 0) continue;
+                Mend(shown, texts, before, i);
+                before = i;
+            }
+            Mend(shown, texts, before, -1);
+            return shown;
+        }
+
+        /// <summary>Where one sentence meets another: the last word of the left one and the first word of the right one, -1 = none.</summary>
+        void Mend(string[] shown, string[] texts, int left, int right)
+        {
+            int a = left < 0 ? -1 : Transcript.SentenceOf(left), b = right < 0 ? -1 : Transcript.SentenceOf(right);
+            if (a == b) return;
+            int end = left < 0 ? -1 : Transcript.Firsts[a + 1] - 1, start = right < 0 ? -1 : Transcript.Firsts[b];
+            // The end of one and the beginning of the next one are gone: what is left has become one sentence.
+            if (left != end && right != start) return;
+            if (right != start && texts[right] == Words[right].Text && Letters.StartsWithCapital(Words[start].Text))
+                shown[right] = Letters.Capitalized(shown[right], Transcript.Language);
+            if (left != end && texts[left] == Words[left].Text) shown[left] = WithEnd(shown[left], Words[end].Text);
+        }
+
+        /// <summary>The word with the mark that another one ends with.</summary>
+        static string WithEnd(string word, string other)
+        {
+            int last = other.Length - 1, length = word.Length;
+            while (last >= 0 && closing.IndexOf(other[last]) >= 0) last--;
+            if (last < 0 || ends.IndexOf(other[last]) < 0) return word;
+            while (length > 1 && commas.IndexOf(word[length - 1]) >= 0) length--;
+            return Letters.IsLetter(word[length - 1]) ? word.Substring(0, length) + other[last] : word;
         }
 
         /// <summary>The nearest word that was read like this and begins at about this time; -1 = none.</summary>

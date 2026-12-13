@@ -69,21 +69,23 @@ namespace Kadraj.Models
         /// <summary>The words of the video and when they are said there.</summary>
         static List<SubtitleWord> Spoken(Project project, SpokenText text, TimeMap map)
         {
-            string[] texts = text.Texts(project.Corrections);
-            List<SubtitleWord> words = new List<SubtitleWord>();
-            int i = 0;
+            int count = text.Words.Length, i = 0;
+            bool[] isIn = new bool[count];
+            int[] starts = new int[count], ends = new int[count];
             foreach (TimeMap.Entry e in map.Entries)
             {
                 Clip c = e.Clip;
-                while (i < text.Words.Length && text.Words[i].Middle < c.SourceStart) i++;
-                for (; i < text.Words.Length && text.Words[i].Middle < c.SourceEnd; i++)
+                while (i < count && text.Words[i].Middle < c.SourceStart) i++;
+                for (; i < count && text.Words[i].Middle < c.SourceEnd; i++)
                 {
-                    if (texts[i].Length == 0 || c.Speed > FastestSpeed) continue;
-                    int start = Milliseconds(e.OutputStart + (Math.Max(text.Words[i].Start, c.SourceStart) - c.SourceStart) / c.Speed);
-                    int end = Milliseconds(e.OutputStart + (Math.Min(text.Words[i].End, c.SourceEnd) - c.SourceStart) / c.Speed);
-                    Add(words, texts[i], start, Math.Max(start, end), text.Transcript.SentenceOf(i));
+                    isIn[i] = c.Speed <= FastestSpeed;
+                    starts[i] = Milliseconds(e.OutputStart + (Math.Max(text.Words[i].Start, c.SourceStart) - c.SourceStart) / c.Speed);
+                    ends[i] = Math.Max(starts[i], Milliseconds(e.OutputStart + (Math.Min(text.Words[i].End, c.SourceEnd) - c.SourceStart) / c.Speed));
                 }
             }
+            string[] shown = text.Shown(isIn, text.Texts(project.Corrections));
+            List<SubtitleWord> words = new List<SubtitleWord>();
+            for (i = 0; i < count; i++) if (shown[i].Length > 0) Add(words, shown[i], starts[i], ends[i], text.Transcript.SentenceOf(i));
             return words;
         }
 

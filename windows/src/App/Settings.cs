@@ -25,6 +25,14 @@ namespace Kadraj.App
         /// <summary>What it was like; new recordings begin with it. Never changed in place: recordings end on other threads.</summary>
         public ExportSettings LastExport = new ExportSettings();
 
+        // Speech. The key for wiro.ai is not here but where Windows keeps passwords.
+        /// <summary>"tr" ..., "auto"; empty: nothing chosen yet</summary>
+        public string SpeechLanguage = "";
+        /// <summary>Names that are hard to guess, separated by commas</summary>
+        public string SpeechTerms = "";
+        /// <summary>The key may not delete what was sent.</summary>
+        public bool WiroKeepsFiles;
+
         // Updates
         public bool AutomaticUpdates = true;
         public Timestamp? LastCheck, DismissedAt;

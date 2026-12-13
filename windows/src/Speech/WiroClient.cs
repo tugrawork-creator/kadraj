@@ -30,6 +30,8 @@ namespace Kadraj.Speech
     sealed class WiroException : Exception
     {
         public readonly WiroProblem Problem;
+        /// <summary>The key is right but not enough: its project wants requests that are signed with a secret.</summary>
+        public bool NeedsSecret;
 
         public WiroException(WiroProblem problem, string message) : base(message)
         {
@@ -41,6 +43,17 @@ namespace Kadraj.Speech
     sealed class WiroRun
     {
         public string Id, Token;
+    }
+
+    /// <summary>What a key may do.</summary>
+    enum WiroAccess
+    {
+        Unknown,
+        /// <summary>Only look: nothing can be run with it.</summary>
+        Read,
+        /// <summary>Run models, but not delete what was sent</summary>
+        Run,
+        Full,
     }
 
     /// <summary>How a task is doing.</summary>
@@ -56,6 +69,8 @@ namespace Kadraj.Speech
         /// <summary>US dollars. Only tasks that succeeded cost something.</summary>
         public double Cost;
         public string Error = "";
+        /// <summary>What a language model has written</summary>
+        public string Answer = "";
         public readonly List<File> Files = new List<File>();
 
         public bool IsWaiting { get { return Status == "task_queue"; } }
@@ -123,11 +138,29 @@ namespace Kadraj.Speech
             return sum;
         }
 
+        /// <summary>What this key may do; asking costs nothing. Wiro tells it along with the spend limits.</summary>
+        public WiroAccess Access()
+        {
+            Dictionary<string, object> answer;
+            try
+            {
+                answer = Patiently("SpendLimit/List", "{}");
+            }
+            catch (WiroException e)
+            {
+                return e.Problem == WiroProblem.Key ? WiroAccess.Read : WiroAccess.Unknown;
+            }
+            object caller;
+            answer.TryGetValue("caller", out caller);
+            string access = caller is Dictionary<string, object> ? String((Dictionary<string, object>)caller, "keyaccess") : "";
+            return access == "full" ? WiroAccess.Full : access == "run" ? WiroAccess.Run : access == "read" ? WiroAccess.Read : WiroAccess.Unknown;
+        }
+
         /// <summary>Starts a model. If other tasks of the account are in the way, it waits for them for a while.</summary>
-        /// <param name="fields">Name, value, name, value ...</param>
+        /// <param name="fields">Name, value, name, value ... A value is a text, or a tree of JSON if there is no file.</param>
         /// <param name="file">Null: nothing to send</param>
         /// <param name="sent">0 ... 1 while the file is on its way</param>
-        public WiroRun Run(string model, string[] fields, string fileField, string file, Action<double> sent)
+        public WiroRun Run(string model, object[] fields, string fileField, string file, Action<double> sent)
         {
             Stopwatch clock = Stopwatch.StartNew();
             double pause = 5;
@@ -146,7 +179,7 @@ namespace Kadraj.Speech
             }
         }
 
-        WiroRun RunOnce(string model, string[] fields, string fileField, string file, Action<double> sent)
+        WiroRun RunOnce(string model, object[] fields, string fileField, string file, Action<double> sent)
         {
             HttpWebRequest r = Request(new Uri(Address, "Run/" + model), "POST", 300);
             Dictionary<string, object> answer;
@@ -155,7 +188,7 @@ namespace Kadraj.Speech
                 if (file == null)
                 {
                     Dictionary<string, object> d = new Dictionary<string, object>();
-                    for (int i = 0; i + 1 < fields.Length; i += 2) d[fields[i]] = fields[i + 1];
+                    for (int i = 0; i + 1 < fields.Length; i += 2) d[(string)fields[i]] = fields[i + 1];
                     byte[] body = Encoding.UTF8.GetBytes(Json.Write(d, false));
                     r.ContentType = "application/json";
                     r.ContentLength = body.Length;
@@ -173,7 +206,7 @@ namespace Kadraj.Speech
             return run;
         }
 
-        Answer SendFile(HttpWebRequest r, string[] fields, string fileField, string file, Action<double> sent)
+        Answer SendFile(HttpWebRequest r, object[] fields, string fileField, string file, Action<double> sent)
         {
             string boundary = "----Kadraj" + Guid.NewGuid().ToString("N");
             StringBuilder b = new StringBuilder();
@@ -246,9 +279,25 @@ namespace Kadraj.Speech
             foreach (object o in List(row, "outputs"))
             {
                 Dictionary<string, object> f = o as Dictionary<string, object>;
-                if (f != null) t.Files.Add(new WiroTask.File { Name = String(f, "name"), Address = String(f, "url") });
+                if (f == null) continue;
+                object content;
+                if (f.TryGetValue("content", out content) && content is Dictionary<string, object>) t.Answer += Written((Dictionary<string, object>)content);
+                else t.Files.Add(new WiroTask.File { Name = String(f, "name"), Address = String(f, "url") });
             }
+            if (t.Answer.Length == 0) t.Answer = String(row, "debugoutput");
             return t;
+        }
+
+        /// <summary>The answer of a language model: a text, or several that follow each other.</summary>
+        static string Written(Dictionary<string, object> content)
+        {
+            string text = String(content, "answer");
+            foreach (object o in List(content, "answer"))
+            {
+                Dictionary<string, object> part = o as Dictionary<string, object>;
+                text += part == null ? o as string : String(part, "text");
+            }
+            return text.Trim().Length > 0 ? text : String(content, "raw");
         }
 
         /// <summary>A file that a task has made.</summary>
@@ -478,8 +527,8 @@ namespace Kadraj.Speech
             if (status == 401 || code == 98 || code == 99)
             {
                 if (Contains(message, "requires signature"))
-                    return new WiroException(WiroProblem.Key, Text.Get("Bu anahtarın projesi imza istiyor. “API Secret” değerini de gir ya da wiro.ai'da türü “API Key Only” olan bir proje aç."));
-                if (Contains(message, "is not valid")) return new WiroException(WiroProblem.Key, Text.Get("“API Secret” bu anahtara uymuyor."));
+                    return new WiroException(WiroProblem.Key, Text.Get("Bu anahtarın projesi imza istiyor. “API Secret” değerini de gir ya da wiro.ai'da türü “API Key Only” olan bir proje aç.")) { NeedsSecret = true };
+                if (Contains(message, "is not valid")) return new WiroException(WiroProblem.Key, Text.Get("“API Secret” bu anahtara uymuyor.")) { NeedsSecret = true };
                 if (Contains(message, "requested ip")) return new WiroException(WiroProblem.Key, Text.Get("Bu anahtar yalnızca belirli internet adreslerinden kullanılabiliyor. Sınırı wiro.ai'daki proje ayarlarından kaldırabilirsin."));
                 return new WiroException(WiroProblem.Key, Text.Get("Wiro bu anahtarı tanımıyor. Eksik kopyalanmış ya da silinmiş olabilir."));
             }

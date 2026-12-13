@@ -308,6 +308,35 @@
     </Setter>
   </Style>
 
+  <!-- Something that can be chosen together with others of its kind -->
+
+  <Style x:Key="Chip" TargetType="ToggleButton">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Foreground" Value="{StaticResource Text2}"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource CapsuleFocus}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="Back" Background="{StaticResource Fill}" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="13" Padding="10,0">
+            <ContentPresenter VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource FillOver}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="#402F86FF"/>
+              <Setter TargetName="Back" Property="BorderBrush" Value="#992F86FF"/>
+              <Setter Property="Foreground" Value="White"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Lists that open -->
 
   <DataTemplate x:Key="Trimmed">
@@ -552,6 +581,38 @@
     </Setter>
   </Style>
 
+  <!-- What is typed here nobody sees. A text field cannot be told apart from it, but the two have no common class. -->
+  <Style TargetType="PasswordBox">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    <Setter Property="CaretBrush" Value="White"/>
+    <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="Background" Value="#1CFFFFFF"/>
+    <Setter Property="k:Look.Radius" Value="8"/>
+    <Setter Property="Padding" Value="9,0"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="PasswordBox">
+          <Border x:Name="Back" Background="{TemplateBinding Background}" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="{TemplateBinding k:Look.Radius}">
+            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Accent}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Back" Property="Opacity" Value="0.4"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Scrolling -->
 
   <Style x:Key="ScrollPage" TargetType="RepeatButton">
@@ -638,6 +699,29 @@
             <ScrollBar x:Name="PART_HorizontalScrollBar" Orientation="Horizontal" VerticalAlignment="Bottom" Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}"
                        Value="{Binding HorizontalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}" Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"/>
           </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Many rows, of which only those exist that can be seen -->
+  <Style x:Key="LongList" TargetType="ItemsControl">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+    <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+    <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+    <Setter Property="ItemsPanel">
+      <Setter.Value>
+        <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ItemsControl">
+          <ScrollViewer x:Name="Scroller" CanContentScroll="True" Background="Transparent">
+            <ItemsPresenter/>
+          </ScrollViewer>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

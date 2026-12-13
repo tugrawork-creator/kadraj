@@ -53,6 +53,7 @@ namespace Kadraj.App
                     case "--ui-editor": return UiTest.EditorShots(a[1]);
                     case "--ui-edit": return UiTest.EditFlow(a[1]);
                     case "--ui-idle": return UiTest.Idle(a[1]);
+                    case "--ui-text": return UiTest.Speak(a[1]);
                     case "--ui-setup": return UiTest.SetUp(a[1]);
                     default:
                         Console.WriteLine(Usage);
@@ -88,7 +89,10 @@ namespace Kadraj.App
   Kadraj --ui-edit <klasör>                              o kaydı baştan sona düzenler, dışa aktarır ve siler
   Kadraj --ui-idle <klasör>                              hareketsiz bölümlerin bulunmasını sınar
   Kadraj --ui-setup <klasör>                             Kadraj'ı o klasöre kurar, günceller ve kaldırır
-  Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar";
+  Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)
+  Kadraj --speech-test <klasör>                          aynı işin kurallarını ve Wiro ile konuşmayı penceresiz sınar (*)
+  Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar
+(*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey gitmez.";
 
         /// <summary>Only counts the windows: their titles are nobody's business.</summary>
         static int ListDevices()
