@@ -7,7 +7,7 @@
 
 Kadraj ekranı, web kamerasını ve mikrofonu aynı anda kaydeder; ardından kaydı aynı uygulamada
 düzenlemeni sağlar: imleci takip eden otomatik zoom'lar, yumuşatılmış imleç, tıklama dalgaları,
-gradyan arka planlar ve kamera balonu. MP4 ya da GIF olarak dışa aktarır.
+gradyan arka planlar, balon olarak ya da ekranın yanında kamera. MP4 ya da GIF olarak dışa aktarır.
 
 Özellikleri ve proje dosyaları aynı olan iki yerel uygulama var. Mac uygulaması Swift ile, SwiftUI,
 ScreenCaptureKit ve AVFoundation üzerine yazıldı ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Windows
@@ -39,10 +39,11 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 **Görünüm**
 
+- **Kamera** görüntünün istediğin yerinde bir balon olur, ekranın yanına, üstüne ya da altına geçer ya da tek başına
+  görünür. Videonun her bölümü başka türlü olabilir; birinden ötekine yumuşakça geçilir
 - 42 gradyan arka plan (mesh, pastel, koyu, klasik), film greni, kenar boşluğu, yuvarlak köşe, gölge, farklı en-boy
   oranları
-- Ekran yakınlaşırken yerinde kalan kamera balonu
-- **Stiller** bütün görünümü bir adla saklar, başka kayıtlara tek tıkla uygular; altısı hazır gelir
+- **Stiller** bütün görünümü bir adla saklar, başka kayıtlara tek tıkla uygular; sekizi hazır gelir
 
 **Dışa aktarma**
 

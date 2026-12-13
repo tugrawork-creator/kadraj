@@ -7,7 +7,7 @@
 
 Kadraj records your screen, webcam and microphone at the same time, then lets you polish the
 recording in the same app: automatic zooms that follow the cursor, a smoothed cursor, click
-ripples, gradient backgrounds and a camera bubble. Export to MP4 or GIF.
+ripples, gradient backgrounds, and the camera as a bubble or beside the screen. Export to MP4 or GIF.
 
 There are two native apps with the same features and the same project files. The Mac app is written in Swift
 with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
@@ -39,10 +39,11 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 **Looks**
 
+- **Camera** as a bubble anywhere in the picture, beside the screen (left, right, above or below) or all alone. Each part
+  of the video can have its own layout, with a smooth transition from one to the next
 - 42 gradient backgrounds (mesh, pastel, dark, classic), film grain, padding, rounded corners, shadow, several
   aspect ratios
-- A camera bubble that stays put while the screen zooms
-- **Styles** keep a complete look under a name and apply it to other recordings with one click; six are built in
+- **Styles** keep a complete look under a name and apply it to other recordings with one click; eight are built in
 
 **Export**
 

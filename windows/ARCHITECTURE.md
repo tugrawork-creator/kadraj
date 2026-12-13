@@ -21,7 +21,8 @@ this file covers what is different here.
 - `Interop/` — Direct3D 11, Media Foundation, WASAPI, the desktop: declared by hand, only what is used.
 - `Capture/` — screen, camera, sound, mouse and shortcuts of a running recording.
 - `Media/` — files: MP4 writer and reader, encoders, GIF, sound mix.
-- `Rendering/` — frames: `Scene` (what is where) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
+- `Rendering/` — frames: `Layout.cs` (screen and camera on the canvas, as in `Layout.swift`), `Scene` (everything else,
+  for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
 - `Design/` — colours, controls (`Styles.xaml`), `KadrajWindow`, and `Ui`: short words for building interfaces in code.
 - `App/` — start, settings, texts, setup, update check, icon beside the clock, dev tools and tests.
@@ -107,8 +108,8 @@ make them (`VideoEncoder.MostRows`).
 ## Editor
 `EditorModel` never changes a project in place: each edit makes a copy, undo goes back to the old one. Drags coalesce into
 one step. `PreviewPlayer` draws and plays on its own thread; the last wish of the interface counts. `Tracks` is the
-timeline, `PreviewOverlays` the handles in the picture (crop, masks, zoom), `InspectorPages` the panel on the right.
-`IdleRules` has the rules of `IdleParts.swift`.
+timeline, `PreviewOverlays` what can be moved in the picture (camera, crop, masks, zoom), `InspectorPages` and
+`CameraPage` the panel on the right. `IdleRules` has the rules of `IdleParts.swift`.
 
 ## Interface
 WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which is read when the program starts. Windows

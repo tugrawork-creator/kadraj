@@ -3,7 +3,8 @@
 Kadraj is a free, native screen recorder + editor for macOS (26+, Liquid Glass) and Windows:
 record a display or window (+ system audio), webcam and microphone at the same time, then edit
 (cut, trim, crop, speed, idle parts, masks, auto/manual zooms that follow the cursor, smoothed cursor, click ripples,
-pressed shortcuts, backgrounds, padding, rounded corners, shadow, camera bubble, aspect ratios) and export MP4/GIF.
+pressed shortcuts, backgrounds, padding, rounded corners, shadow, layouts for screen and camera, aspect ratios) and
+export MP4/GIF.
 UI languages: **English and Turkish**, following the system (see "Languages"). Everything is original — no third-party branding or assets.
 
 The two apps share their project files, their rules and the English texts, but no code. This file describes the Mac app
@@ -57,7 +58,8 @@ A feature belongs into both: whoever changes a rule or a constant here changes i
   All recorders get the same host-clock start time (`CMClockGetTime(CMClockGetHostTimeClock())`, which equals
   `CACurrentMediaTime()` in seconds). Writers call `startSession(atSourceTime: startHostTime)` and drop earlier samples,
   so file time 0 == source time 0. Stop uses one shared stop host time for `endSession(atSourceTime:)`.
-- **Output time**: time in the edited video (after cuts/speed). `TimeMap` converts. Zoom segments and events use SOURCE time.
+- **Output time**: time in the edited video (after cuts/speed). `TimeMap` converts. Zooms, masks, layouts and events use
+  SOURCE time.
   The timeline UI displays OUTPUT time.
 - **Pauses** are not in the files at all: `RecPauses` takes them out of every time before anything is written, so source
   time runs on without them.
@@ -74,7 +76,9 @@ Only while recording: `recording.json` (`RecordingMarker`, locked by the app tha
 A project.json from an older or newer Kadraj always opens: missing or unknown values get their defaults
 (`Models/TolerantDecoding.swift`). So do those from Windows: a project folder can be copied from one to the other. New
 keys are added without raising `formatVersion` as long as an older version can do without them. Since 2.0: `crop`
-(fractions of the recording, missing = all of it), `masks`, `keyStyle`, and `keys` in events.json.
+(fractions of the recording, missing = all of it), `masks`, `keyStyle`, and `keys` in events.json. Since 2.1: `layouts`
+(parts of the video with a layout of their own), and in `cameraStyle` `layout`, `side`, `share`, `place`, `transition`.
+Older versions show a bubble in the nearest corner instead, and no camera where `visible` is false ("only the screen").
 
 ## Rendering pipeline
 `CompositionBuilder.build` -> AVMutableComposition (fixed track IDs: screen 1, camera 2, system audio 3, mic 4;
@@ -90,9 +94,19 @@ show the picture washed out. `AVAssetExportSession` converts back to it, one mor
 
 Frame composition order: background (+ blur) -> screen shadow -> screen (cropped, aspect-fit in padded area, rounded
 corners) with its masks -> cursor + click ripples (drawn in screen space) -> **zoom** (scale whole scene around focus,
-viewport clamped inside canvas) -> camera bubble -> pressed shortcut (both not zoomed). Static layers (background, shadow)
+viewport clamped inside canvas) -> camera -> pressed shortcut (both not zoomed). Static layers (background, shadow)
 are cached per RenderContext. Sizes in settings use "ref px" (pixels at canvas short side 1080) — multiply by `layout.unit`.
 Cursor drawn height = 22 pt * (screenRect.width / width of the shown part in points) * cursorStyle.size.
+
+Layouts (`Rendering/Layout.swift`, the only place that knows where things are; the editor asks it, too):
+- `Arrangement`: where screen and camera lie on a canvas for one layout (`bubble`, `split` = beside each other, `camera`,
+  `screen`). Beside the camera the screen keeps its shape; what it has no use for goes to the camera, which fills its
+  frame.
+- `LayoutTimeline`: which arrangement there is at each moment. Where parts overlap, the one that began last is seen. A
+  change takes `cameraStyle.transition` seconds of the video, begins at the edge of the part and is complete before the
+  next one begins. At a cut and at the beginning of the video there is none.
+- `Pose`: what is drawn, also halfway between two arrangements: frames, corners, shadows and the zoom are mixed. Beside a
+  camera the zoom stays inside of the screen's frame, otherwise it takes the whole scene.
 
 Masks: the area is divided into cells of min(video width, height) × (0.012 + 0.033 × strength); each cell becomes the
 plain average of its pixels in linear light. *Pixelate* shows the cells, *blur* runs a cubic B-spline between them,
@@ -139,7 +153,12 @@ downloaded. A newer version shows up in the menu bar menu, which opens https://k
 - **Crop** (`cropFrame`, `applyCrop()` in `EditorViewModel`): a mode of the preview, in which the uncropped recording is
   shown.
 - **Zooms** that were made automatically become manual ones as soon as they are changed, and survive "regenerate".
-- **Styles**: six are built in, the user's own are in `~/Library/Application Support/Kadraj/styles.json`. One of them can
+- **Layouts**: the camera page (`Editor/InspectorCamera.swift`) and dragging the bubble in the preview change the selected
+  part of the video, or without one the look of all the rest (`editedLayout`, `changeLayout`). If the picture gets
+  another shape, cameras at the side go above or below the screen and back (`Arrangement.follow`).
+- **Timeline**: the edges of zooms, layouts and masks stick to the playhead and to cuts, those of layouts to each other,
+  unless ⌥ is held. Taking hold of an edge leaves the playhead where it is.
+- **Styles**: eight are built in, the user's own are in `~/Library/Application Support/Kadraj/styles.json`. One of them can
   be the look of new recordings.
 
 ## Design system (App/LiquidGlass.swift)
@@ -169,11 +188,11 @@ or while a sheet is open.
 `Kadraj --make-sample <dir>`, `--frame <dir> <t> <out.png>`, `--render <dir> <out.mp4>`,
 `--export <dir> <out> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]` (the app's real exporter),
 `--timeline <dir> [step]`, `--gradients <out.png> [grain]` (contact sheet of every preset),
-`--selftest-editor <copy of a library project>` (split / delete / speed / trim / zoom / crop / masks / idle parts / styles /
-undo / playback / save checks), `--snapshot-export <library project> <out.png>` — see App/DevTools.swift and App/SelfTests.swift.
+`--selftest-editor <copy of a library project>` (split / delete / speed / trim / zoom / crop / masks / layouts / idle parts /
+styles / undo / playback / save checks), `--snapshot-export <library project> <out.png>` — see App/DevTools.swift and App/SelfTests.swift.
 `--selftest-recording <dir>` is the exception: it records the display and a window for real, moves the pointer, clicks,
 and checks the result, so it needs the Screen Recording (and, for the click, Accessibility) permission. The GitHub
 build runs it too.
 Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
-newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|mask|crop>`, `--open-export`, `--demo-overlays`,
+newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|layout|mask|crop>`, `--open-export`, `--demo-overlays`,
 `--demo-overlays=paused`.

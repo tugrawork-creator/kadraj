@@ -126,6 +126,20 @@ h2 em,h2 span,h3 span{display:inline-block}
 .looks b:nth-child(2){--bg:linear-gradient(135deg,#0c8f86,#0b4f8a 45%,#061a3a);transform:translateX(35%) rotate(9deg) scale(.86)}
 .looks b:nth-child(3){--bg:linear-gradient(135deg,#ffb347,#ff5f7e 48%,#8a3dff)}
 .looks b:nth-child(2)::before{background:linear-gradient(rgba(255,255,255,.25) 0 0) 8% 12%/26% 5px no-repeat,#1c2433}
+.views{display:flex;gap:16px;align-items:center}
+.views b{position:relative;overflow:hidden;width:138px;aspect-ratio:1.6;border-radius:12px;font-size:17px;box-shadow:0 14px 30px -10px rgba(0,0,0,.7);
+  background:linear-gradient(135deg,#ffb347,#ff5f7e 48%,#8a3dff)}
+.views b::before{content:"";position:absolute;inset:14% 12%;border-radius:5px;background:linear-gradient(rgba(0,0,0,.16) 0 0) 8% 12%/26% 5px no-repeat,rgba(255,255,255,.93)}
+.views b::after{content:"";position:absolute;right:6%;bottom:9%;height:38%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle .42em at 50% calc(100% - 1.15em),rgba(255,255,255,.8) 96%,transparent),radial-gradient(.84em .72em at 50% 100%,rgba(255,255,255,.8) 96%,transparent),linear-gradient(#6e7bff,#b65cf2)}
+.views .side{background:linear-gradient(135deg,#2ec5ff,#3b5bff 50%,#7a3dff)}
+.views .side::before{inset:24% 38% 24% 6%}
+.views .side::after{right:6%;bottom:24%;width:28%;height:52%;aspect-ratio:auto;border-radius:5px;font-size:22px}
+.views .tall{width:66px;aspect-ratio:.5625;background:linear-gradient(160deg,#5ee6c4,#0c8f86 50%,#0b4f8a)}
+.views .tall::before{inset:8% 9% 61% 9%}
+.views .tall::after{right:9%;bottom:6%;width:82%;height:49%;aspect-ratio:auto;border-radius:5px;font-size:30px}
+.views .full::before{display:none}
+.views .full::after{inset:0;height:auto;aspect-ratio:auto;border-radius:0;font-size:44px}
 .cut{display:flex;gap:6px;width:78%}
 .cut b{height:54px;border-radius:12px;background:linear-gradient(180deg,#3a3a40,#26262b);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .cut b.x{background:repeating-linear-gradient(135deg,rgba(255,69,58,.35) 0 6px,rgba(255,69,58,.12) 6px 12px);box-shadow:inset 0 0 0 1px rgba(255,69,58,.5)}
@@ -169,6 +183,9 @@ footer a:hover{color:var(--ink)}
   .stage .pp{width:34px;height:34px;left:8px;bottom:8px}.stage .pp svg{width:15px;height:15px}
   nav a.link:not(.lang){display:none}.hero{padding-top:116px}section{padding-top:104px}
   .tile{min-height:260px}
+}
+@media (max-width:640px){
+  .views{gap:10px;zoom:.58}
 }
 @media (max-width:560px){
   .hero .cta,.final .cta{flex-direction:column}.btn.ghost{min-height:38px}
