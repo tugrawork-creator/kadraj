@@ -26,6 +26,35 @@ jobs:
           swift --version
           scripts/release.sh "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
 
+      # build.yml tests an app with the developer's tools. This is the one that people get: it has to stay open, and
+      # started like the recording test of build.yml it must not record anything.
+      - name: Start the app of the zip
+        run: |
+          APP="$RUNNER_TEMP/app/Kadraj.app"
+          ditto -x -k dist/Kadraj-macos-arm64.zip "$RUNNER_TEMP/app"
+          mkdir check
+          defaults write app.kadraj.studio ApplePersistenceIgnoreState -bool YES
+          quit() {
+            sleep 12
+            screencapture -x "check/$1.png" || true
+            pkill -x Kadraj || { echo "Kadraj did not stay open"; exit 1; }
+            sleep 1
+          }
+          open -n "$APP"
+          quit library
+          "$APP/Contents/MacOS/Kadraj" --selftest-recording "$RUNNER_TEMP/recordings" &
+          quit tools
+          [ ! -e "$RUNNER_TEMP/recordings" ] || { echo "the app follows a command of the developer's tools"; exit 1; }
+
+      - name: Upload the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-check
+          path: check/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Upload the zips
         uses: actions/upload-artifact@v7
         with:
