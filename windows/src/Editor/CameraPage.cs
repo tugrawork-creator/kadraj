@@ -97,10 +97,14 @@ namespace Kadraj.Editor
         UIElement Kinds()
         {
             UniformGrid grid = new UniformGrid { Columns = 2, Margin = new Thickness(-3) };
+            List<LayoutPicture> pictures = new List<LayoutPicture>();
+            SmallPhoto photo = new SmallPhoto(delegate { pictures.ForEach(p => p.InvalidateVisual()); });
+            OnUpdate(delegate { photo.Open(Project.Style.Background); });
             foreach (LayoutKind each in Titles.All<LayoutKind>())
             {
                 LayoutKind kind = each;
-                LayoutPicture picture = new LayoutPicture();
+                LayoutPicture picture = new LayoutPicture(photo);
+                pictures.Add(picture);
                 TextBlock name = Ui.Text("", 11.5);
                 name.HorizontalAlignment = HorizontalAlignment.Center;
                 Tile tile = new Tile(Ui.Column(4, picture, name), "", 8, delegate

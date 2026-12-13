@@ -4,17 +4,18 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// Right-hand settings panel. Sections/tabs: Arka Plan (styles + background + padding/radius/shadow + aspect + crop),
-/// Kamera (camera bubble), İmleç (cursor + pressed shortcuts), Zoom (selected zoom or zoom defaults), Maske (selected
-/// mask), Klip (selected clip speed + idle parts), Ses (audio volumes). All edits go through viewModel.update(...).
+/// Kamera (selected layout or that of the rest + camera), İmleç (cursor + pressed shortcuts), Zoom (selected zoom or
+/// zoom defaults), Maske (selected mask), Klip (selected clip speed + idle parts), Ses (audio volumes). All edits go
+/// through viewModel.update(...).
 ///
 /// Every control reads `viewModel.project` and writes through `viewModel.update("<Türkçe eylem adı>")`;
 /// a slider keeps the same action name for the whole drag so the editor can coalesce it into one undo step.
-/// Selecting a zoom / mask / clip in the timeline switches to the matching tab.
-/// The styles and the mask tab have files of their own: InspectorStyles.swift, InspectorMasks.swift.
+/// Selecting a zoom / layout / mask / clip in the timeline switches to the matching tab.
+/// The styles, the camera tab and the mask tab have files of their own: InspectorStyles.swift, InspectorCamera.swift,
+/// InspectorMasks.swift.
 /// OWNER: inspector-export agent.
 struct InspectorView: View {
     @Bindable var viewModel: EditorViewModel
-    @State private var tab: InsTab = .background
     @Namespace private var tabNamespace
 
     init(viewModel: EditorViewModel) {
@@ -23,7 +24,7 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InsTabBar(selection: $tab, namespace: tabNamespace)
+            InsTabBar(selection: $viewModel.inspectorTab, namespace: tabNamespace)
             Divider()
             ScrollView(.vertical) {
                 tabContent
@@ -33,24 +34,26 @@ struct InspectorView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .scrollIndicators(.automatic)
-            .id(tab)
+            .id(viewModel.inspectorTab)
         }
         .frame(minWidth: 260, idealWidth: 320, maxWidth: 340, maxHeight: .infinity)
         .onChange(of: viewModel.selection) { _, newSelection in
             switch newSelection {
             case .zoom?:
-                tab = .zoom
+                viewModel.inspectorTab = .zoom
+            case .layout?:
+                viewModel.inspectorTab = .camera
             case .mask?:
-                tab = .mask
+                viewModel.inspectorTab = .mask
             case .clip?:
-                tab = .clip
+                viewModel.inspectorTab = .clip
             case nil:
                 break
             }
         }
         .task {
             // Development aid: start in another tab (`--inspector=camera`), with something selected to show there,
-            // or while cropping (`--inspector=crop`).
+            // with a layout (`--inspector=layout`) or while cropping (`--inspector=crop`).
             guard let name = CommandLine.arguments.first(where: { $0.hasPrefix("--inspector=") })?.dropFirst(12)
             else { return }
             while viewModel.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
@@ -58,8 +61,12 @@ struct InspectorView: View {
                 viewModel.beginCropping()
                 viewModel.cropFrame = CGRect(x: 0.12, y: 0.1, width: 0.7, height: 0.75)
             }
+            if name == "layout" {
+                if viewModel.project.layouts.isEmpty { viewModel.addLayout(atOutput: viewModel.outputDuration / 3) }
+                if let part = viewModel.project.layouts.first { viewModel.selectLayout(id: part.id) }
+            }
             guard let wanted = InsTab(rawValue: String(name)) else { return }
-            tab = wanted
+            viewModel.inspectorTab = wanted
             if wanted == .mask {
                 if viewModel.project.masks.isEmpty { viewModel.addMask(atOutput: viewModel.outputDuration / 3) }
                 if let mask = viewModel.project.masks.first { viewModel.selectMask(id: mask.id) }
@@ -71,7 +78,7 @@ struct InspectorView: View {
 
     @ViewBuilder
     private var tabContent: some View {
-        switch tab {
+        switch viewModel.inspectorTab {
         case .background:
             InsBackgroundTab(viewModel: viewModel)
         case .camera:
@@ -92,7 +99,7 @@ struct InspectorView: View {
 
 // MARK: - Tabs
 
-private enum InsTab: String, CaseIterable, Identifiable {
+enum InsTab: String, CaseIterable, Identifiable {
     case background, camera, cursor, zoom, mask, clip, audio
 
     var id: String { rawValue }
@@ -574,7 +581,7 @@ private struct InsAspectGrid: View {
             ForEach(AspectRatio.allCases) { aspect in
                 Button {
                     guard aspect != current else { return }
-                    viewModel.update("En boy oranı") { $0.style.aspect = aspect }
+                    viewModel.setAspect(aspect)
                 } label: {
                     VStack(spacing: 4) {
                         InsAspectGlyph(ratio: aspect.ratio ?? screenRatio, dashed: aspect == .auto)
@@ -604,128 +611,6 @@ private struct InsAspectGlyph: View {
             .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: dashed ? [2.5, 2] : []))
             .frame(width: width, height: height)
             .frame(width: box, height: box)
-    }
-}
-
-// MARK: - Kamera
-
-private struct InsCameraTab: View {
-    let viewModel: EditorViewModel
-
-    var body: some View {
-        let project = viewModel.project
-        let style = project.cameraStyle
-        let hasCamera = project.hasCameraVideo
-        VStack(alignment: .leading, spacing: 18) {
-            if !hasCamera {
-                InsNote(systemImage: "video.slash",
-                        text: "Bu kayıtta kamera görüntüsü yok. Kamera ayarları yalnızca kamerayla yapılmış kayıtlarda kullanılabilir.",
-                        tint: .orange)
-            }
-
-            Group {
-                InsSection("Kamera Balonu", systemImage: "web.camera") {
-                    InsToggleRow("Göster", isOn: insBinding(viewModel, \.cameraStyle.visible, "Kamerayı göster"))
-                    Group {
-                        VStack(alignment: .leading, spacing: 6) {
-                            InsCaption("Şekil")
-                            InsSegmentedPicker("Kamera şekli",
-                                               selection: insBinding(viewModel, \.cameraStyle.shape, "Kamera şekli"),
-                                               options: CameraShape.allCases.map { (value: $0, label: $0.title) })
-                        }
-                        InsSliderRow("Boyut",
-                                     value: insBinding(viewModel, \.cameraStyle.size, "Kamera boyutu"),
-                                     range: 0.1...0.6, step: 0.01, format: InsFormat.percent)
-                        if style.shape == .roundedRect {
-                            InsSliderRow("Köşe yuvarlaklığı",
-                                         value: insBinding(viewModel, \.cameraStyle.roundness, "Kamera köşe yuvarlaklığı"),
-                                         range: 0...0.5, step: 0.01, format: InsFormat.percent)
-                        }
-                        InsToggleRow("Aynala", subtitle: "Görüntüyü yatay olarak çevirir",
-                                     isOn: insBinding(viewModel, \.cameraStyle.mirror, "Kamerayı aynala"))
-                    }
-                    .disabled(!style.visible)
-                }
-
-                InsSection("Konum", systemImage: "square.grid.2x2") {
-                    InsCornerGrid(viewModel: viewModel)
-                    InsSliderRow("Kenar mesafesi",
-                                 value: insBinding(viewModel, \.cameraStyle.margin, "Kamera kenar mesafesi"),
-                                 range: 0...0.15, step: 0.005, format: InsFormat.percent)
-                }
-                .disabled(!style.visible)
-
-                InsSection("Çerçeve ve Gölge", systemImage: "circle.dashed") {
-                    InsSliderRow("Çerçeve kalınlığı",
-                                 value: insBinding(viewModel, \.cameraStyle.borderWidth, "Kamera çerçeve kalınlığı"),
-                                 range: 0...20, step: 0.5, format: InsFormat.pixels)
-                    InsColorRow("Çerçeve rengi",
-                                color: insColorBinding(viewModel, \.cameraStyle.borderColor, "Kamera çerçeve rengi"),
-                                supportsOpacity: true)
-                        .disabled(style.borderWidth <= 0)
-                    InsToggleRow("Gölge", isOn: insBinding(viewModel, \.cameraStyle.shadow, "Kamera gölgesi"))
-                }
-                .disabled(!style.visible)
-            }
-            .disabled(!hasCamera)
-        }
-    }
-}
-
-private struct InsCornerGrid: View {
-    let viewModel: EditorViewModel
-
-    var body: some View {
-        let current = viewModel.project.cameraStyle.corner
-        Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-            GridRow {
-                tile(.topLeft, current: current)
-                tile(.topRight, current: current)
-            }
-            GridRow {
-                tile(.bottomLeft, current: current)
-                tile(.bottomRight, current: current)
-            }
-        }
-    }
-
-    private func tile(_ corner: ScreenCorner, current: ScreenCorner) -> some View {
-        Button {
-            guard corner != current else { return }
-            viewModel.update("Kamera konumu") { $0.cameraStyle.corner = corner }
-        } label: {
-            HStack(spacing: 7) {
-                InsCornerGlyph(corner: corner)
-                Text(corner.title)
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-            }
-        }
-        .buttonStyle(InsTileButtonStyle(isSelected: corner == current))
-    }
-}
-
-private struct InsCornerGlyph: View {
-    let corner: ScreenCorner
-
-    var body: some View {
-        ZStack(alignment: alignment) {
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .strokeBorder(lineWidth: 1.2)
-            Circle()
-                .frame(width: 6, height: 6)
-                .padding(2.5)
-        }
-        .frame(width: 22, height: 15)
-    }
-
-    private var alignment: Alignment {
-        switch corner {
-        case .topLeft: return .topLeading
-        case .topRight: return .topTrailing
-        case .bottomLeft: return .bottomLeading
-        case .bottomRight: return .bottomTrailing
-        }
     }
 }
 
@@ -1401,7 +1286,7 @@ struct InsInfoRow: View {
     }
 }
 
-private struct InsToggleRow: View {
+struct InsToggleRow: View {
     let title: LocalizedStringResource
     let subtitle: LocalizedStringResource?
     @Binding var isOn: Bool
@@ -1432,7 +1317,7 @@ private struct InsToggleRow: View {
     }
 }
 
-private struct InsColorRow: View {
+struct InsColorRow: View {
     let title: LocalizedStringResource
     @Binding var color: Color
     let supportsOpacity: Bool
@@ -1701,9 +1586,9 @@ final class InsSegmentTarget: NSObject {
 
 /// Binding to a project value; writes go through `viewModel.update(actionName)` and are skipped when unchanged.
 @MainActor
-private func insBinding<Value: Equatable>(_ viewModel: EditorViewModel,
-                                          _ keyPath: WritableKeyPath<Project, Value>,
-                                          _ actionName: LocalizedStringResource) -> Binding<Value> {
+func insBinding<Value: Equatable>(_ viewModel: EditorViewModel,
+                                  _ keyPath: WritableKeyPath<Project, Value>,
+                                  _ actionName: LocalizedStringResource) -> Binding<Value> {
     Binding(
         get: { viewModel.project[keyPath: keyPath] },
         set: { newValue in
@@ -1715,9 +1600,9 @@ private func insBinding<Value: Equatable>(_ viewModel: EditorViewModel,
 
 /// SwiftUI Color binding over an RGBAColor stored in the project.
 @MainActor
-private func insColorBinding(_ viewModel: EditorViewModel,
-                             _ keyPath: WritableKeyPath<Project, RGBAColor>,
-                             _ actionName: LocalizedStringResource) -> Binding<Color> {
+func insColorBinding(_ viewModel: EditorViewModel,
+                     _ keyPath: WritableKeyPath<Project, RGBAColor>,
+                     _ actionName: LocalizedStringResource) -> Binding<Color> {
     Binding(
         get: { viewModel.project[keyPath: keyPath].color },
         set: { newColor in

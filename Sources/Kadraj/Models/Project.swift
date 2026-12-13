@@ -310,14 +310,6 @@ enum CameraShape: String, Codable, CaseIterable, Identifiable {
 enum ScreenCorner: String, Codable, CaseIterable, Identifiable {
     case topLeft, topRight, bottomLeft, bottomRight
     var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .topLeft: return String(localized: "Sol Üst")
-        case .topRight: return String(localized: "Sağ Üst")
-        case .bottomLeft: return String(localized: "Sol Alt")
-        case .bottomRight: return String(localized: "Sağ Alt")
-        }
-    }
 }
 
 /// How screen and camera share the picture.
@@ -329,12 +321,33 @@ enum LayoutKind: String, Codable, CaseIterable, Identifiable {
     /// Only one of them
     case camera, screen
     var id: String { rawValue }
+
+    /// - side: where the camera lies beside the screen
+    func title(side: CameraSide) -> String {
+        switch self {
+        case .bubble: return String(localized: "Balon")
+        case .split: return side.isBeside ? String(localized: "Yan Yana") : String(localized: "Alt Alta")
+        case .camera: return String(localized: "Yalnızca Kamera")
+        case .screen: return String(localized: "Yalnızca Ekran")
+        }
+    }
 }
 
 /// Where the camera is when it lies beside the screen.
 enum CameraSide: String, Codable, CaseIterable, Identifiable {
     case left, right, top, bottom
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .left: return String(localized: "Sol")
+        case .right: return String(localized: "Sağ")
+        case .top: return String(localized: "Üst")
+        case .bottom: return String(localized: "Alt")
+        }
+    }
+
+    /// Not above or below it
+    var isBeside: Bool { self == .left || self == .right }
 }
 
 /// A place for the bubble that is none of the corners, in the room that the margin leaves: 0 = left or top,

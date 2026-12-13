@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 
 /// Editor window root: toolbar (name, undo/redo, aspect ratio, Export), preview, inspector (right), timeline (bottom).
-/// Keyboard: Space play/pause, S split, Delete removes selection, ←/→ step frame, Z add zoom, M add mask, Return/Esc
-/// apply/cancel the crop, ⌘Z/⇧⌘Z undo/redo.
+/// Keyboard: Space play/pause, S split, Delete removes selection, ←/→ step frame, Z add zoom, L add layout, M add mask,
+/// Return/Esc apply/cancel the crop, ⌘Z/⇧⌘Z undo/redo.
 /// OWNER: editor-core agent.
 struct EditorView: View {
     let projectID: UUID
@@ -134,7 +134,7 @@ private struct EditorWorkspace: View {
                     PreviewView(viewModel: viewModel)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     TimelineView(viewModel: viewModel)
-                        .frame(height: TimelineView.height(hasMasks: !viewModel.project.masks.isEmpty))
+                        .frame(height: TimelineView.height(for: viewModel.project))
                         .glassPanel()
                 }
                 .frame(minWidth: 620, maxWidth: .infinity)
@@ -206,7 +206,7 @@ private struct EditorWorkspace: View {
     private var aspectBinding: Binding<AspectRatio> {
         Binding(
             get: { viewModel.project.style.aspect },
-            set: { ratio in viewModel.update("En-Boy Oranı") { $0.style.aspect = ratio } }
+            set: { viewModel.setAspect($0) }
         )
     }
 
@@ -282,6 +282,9 @@ private struct EditorWorkspace: View {
             return true
         case "z":
             viewModel.addZoom(atOutput: viewModel.currentTime)
+            return true
+        case "l":
+            viewModel.addLayout(atOutput: viewModel.currentTime)
             return true
         case "m":
             viewModel.addMask(atOutput: viewModel.currentTime)

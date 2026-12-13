@@ -7,11 +7,28 @@ import AVFoundation
 struct PreviewCanvasMapper {
     let videoRect: CGRect
     let renderSize: CGSize
-    let canvas: CGRect
-    /// Where the shown part of the recording lies.
-    let screenRect: CGRect
-    /// That part, in normalized coordinates.
+    /// Where screen and camera are right now, without any zoom.
+    let pose: Pose
+    /// The shown part of the recording, in normalized coordinates.
     let shown: CGRect
+
+    @MainActor
+    init(_ viewModel: EditorViewModel, in size: CGSize) {
+        let project = viewModel.previewProject
+        renderSize = viewModel.previewRenderSize
+        videoRect = AVMakeRect(aspectRatio: renderSize, insideRect: CGRect(origin: .zero, size: size))
+        pose = Pose(project: project, canvas: renderSize, at: viewModel.shownSource)
+        shown = project.shownArea
+    }
+
+    /// Where that part lies; empty while only the camera is seen.
+    var screenRect: CGRect { pose.screen?.frame ?? .zero }
+
+    /// What a zoom fills: the frame beside the camera, or the whole canvas.
+    var stage: CGRect {
+        if let screen = pose.screen, screen.cut > 0.5 { return screen.frame }
+        return CGRect(origin: .zero, size: renderSize)
+    }
 
     var isValid: Bool {
         videoRect.width > 1 && videoRect.height > 1 && renderSize.width > 1 && renderSize.height > 1
@@ -57,14 +74,14 @@ struct PreviewCanvasMapper {
         return CGRect(x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y)
     }
 
-    /// The part of the canvas that stays visible at `scale` (canvas / scale centred on the focus,
-    /// clamped inside the canvas — the same rule the renderer uses), in view coordinates.
+    /// The part of the stage that stays visible at `scale` (stage / scale centred on the focus,
+    /// clamped inside the stage — the same rule the renderer uses), in view coordinates.
     func zoomViewport(focus n: CGPoint, scale: Double) -> CGRect {
         let s = CGFloat(max(scale, 1))
-        let focus = canvasPoint(normalized: n)
-        let w = canvas.width / s, h = canvas.height / s
-        let x = min(max(focus.x - w / 2, canvas.minX), canvas.maxX - w)
-        let y = min(max(focus.y - h / 2, canvas.minY), canvas.maxY - h)
+        let focus = canvasPoint(normalized: n), stage = self.stage
+        let w = stage.width / s, h = stage.height / s
+        let x = min(max(focus.x - w / 2, stage.minX), stage.maxX - w)
+        let y = min(max(focus.y - h / 2, stage.minY), stage.maxY - h)
         return viewRect(canvas: CGRect(x: x, y: y, width: w, height: h))
     }
 }
@@ -76,12 +93,7 @@ struct PreviewMappedOverlay<Content: View>: View {
 
     var body: some View {
         GeometryReader { geo in
-            let project = viewModel.previewProject
-            let size = viewModel.previewRenderSize
-            let layout = FrameRenderer.layout(project: project, renderSize: size)
-            let mapper = PreviewCanvasMapper(
-                videoRect: AVMakeRect(aspectRatio: size, insideRect: CGRect(origin: .zero, size: geo.size)),
-                renderSize: size, canvas: layout.canvas, screenRect: layout.screenRect, shown: project.shownArea)
+            let mapper = PreviewCanvasMapper(viewModel, in: geo.size)
             if mapper.isValid {
                 content(mapper, geo.size)
             }
@@ -183,6 +195,111 @@ private struct PreviewRectangleGesture: ViewModifier {
                 }
             }
             .pointerStyle((drag?.grip ?? hovered)?.pointer)
+    }
+}
+
+// MARK: - Camera
+
+/// The bubble of the camera can be taken by the mouse and put anywhere.
+struct PreviewBubbleEditor: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        if viewModel.canMoveBubble {
+            PreviewMappedOverlay(viewModel: viewModel) { mapper, _ in
+                if let still = mapper.pose.still, still.kind == .bubble, let bubble = still.camera {
+                    let points = mapper.videoRect.width / mapper.renderSize.width
+                    PreviewBubbleFrame(viewModel: viewModel, rect: mapper.viewRect(canvas: bubble),
+                                       radius: still.cameraRadius * points, video: mapper.videoRect, points: points)
+                }
+            }
+        }
+    }
+}
+
+private struct PreviewBubbleFrame: View {
+    let viewModel: EditorViewModel
+    let rect: CGRect
+    let radius: CGFloat
+    let video: CGRect
+    /// For each pixel of the canvas
+    let points: CGFloat
+
+    /// Middle of the bubble when the mouse took it
+    @State private var grabbed: CGPoint?
+    @State private var isMoving = false
+    @State private var isHovered = false
+
+    /// From this close it jumps to the edge or the middle.
+    private static let reach: CGFloat = 9
+
+    var body: some View {
+        ZStack {
+            if isMoving { guides }
+            if isMoving || isHovered {
+                let ring = Path(roundedRect: rect, cornerRadius: radius, style: .circular)
+                ring.stroke(Color.black.opacity(0.4), lineWidth: 3.5)
+                ring.stroke(Color.white, lineWidth: 1.5)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
+        .overlay {
+            // Only the bubble takes the mouse.
+            Color.clear
+                .frame(width: rect.width, height: rect.height)
+                .contentShape(RoundedRectangle(cornerRadius: radius, style: .circular))
+                .onHover { isHovered = $0 }
+                .pointerStyle(isMoving ? PointerStyle.grabActive : PointerStyle.grabIdle)
+                .gesture(dragGesture)
+                .help("Kamerayı taşımak için sürükle")
+                .accessibilityElement()
+                .accessibilityLabel(Text("Kamera"))
+                .accessibilityAction { viewModel.inspectorTab = .camera }
+                .position(x: rect.midX, y: rect.midY)
+        }
+    }
+
+    /// Global coordinates: the bubble moves under the mouse.
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                let from = grabbed ?? CGPoint(x: rect.midX, y: rect.midY)
+                grabbed = from
+                if !isMoving {
+                    guard max(abs(value.translation.width), abs(value.translation.height)) >= 3 else { return }
+                    isMoving = true
+                    viewModel.selectLayoutHere()
+                }
+                viewModel.moveBubble(to: CGPoint(x: (from.x + value.translation.width - video.minX) / points,
+                                                 y: (from.y + value.translation.height - video.minY) / points),
+                                     reach: Self.reach / points)
+            }
+            .onEnded { _ in
+                // Clicked and not moved
+                if !isMoving { viewModel.inspectorTab = .camera }
+                grabbed = nil
+                isMoving = false
+            }
+    }
+
+    /// Where it sticks to the middle.
+    private var guides: some View {
+        let place = viewModel.editedLayout.bubblePlace
+        let lines = Path { path in
+            if place.x == 0.5 {
+                path.move(to: CGPoint(x: rect.midX, y: video.minY))
+                path.addLine(to: CGPoint(x: rect.midX, y: video.maxY))
+            }
+            if place.y == 0.5 {
+                path.move(to: CGPoint(x: video.minX, y: rect.midY))
+                path.addLine(to: CGPoint(x: video.maxX, y: rect.midY))
+            }
+        }
+        return ZStack {
+            lines.stroke(Color.black.opacity(0.25), lineWidth: 3)
+            lines.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.25, dash: [5, 5]))
+        }
     }
 }
 

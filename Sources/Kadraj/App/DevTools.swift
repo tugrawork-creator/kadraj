@@ -428,10 +428,48 @@ enum DevTools {
                 check(false, "eklenen maske seçili")
             }
 
+            // Layouts: what is changed while one is selected concerns nothing but this part.
+            if original.hasCameraVideo {
+                let everywhere = vm.project.cameraStyle
+                step { vm.addLayout(atOutput: 1) }
+                if let part = vm.selectedLayout {
+                    let shown = Pose(project: vm.project, canvas: vm.previewRenderSize, at: vm.shownSource)
+                    check(part.kind == .split && part.side == .right && near(part.start, vm.timeMap.sourceTime(atOutput: 1), 1e-6),
+                          "eklenen görünüm seçili, oynatma başlığından başlıyor, kamera yanda")
+                    check(shown.still?.kind == .split && vm.shownSource < part.end, "geçişin bittiği kareye gidildi")
+                    step {
+                        for value in 1...5 { vm.changeLayout("Kameranın payı") { $0.share = 0.3 + Double(value) * 0.05 } }
+                    }
+                    check(near(vm.selectedLayout?.share ?? 0, 0.55) && vm.project.cameraStyle == everywhere,
+                          "kameranın payı yalnızca burada değişti")
+                    vm.undo()
+                    check(vm.selectedLayout == part, "pay tek adımda geri alınır")
+                    vm.redo()
+
+                    step { vm.setAspect(.portrait9x16) }
+                    check(vm.selectedLayout?.side == .bottom, "dikey videoda kamera altta")
+                    step { vm.setAspect(.landscape16x9) }
+                    check(vm.selectedLayout?.side == .right, "yatay videoda yeniden sağda")
+
+                    step { vm.updateLayout(id: part.id, coalesce: false) { $0.become(.bubble, isWide: true) } }
+                    let canvas = vm.previewRenderSize
+                    step { vm.moveBubble(to: CGPoint(x: canvas.width / 2 + 5, y: canvas.height * 0.4), reach: 10) }
+                    let place = vm.selectedLayout?.bubblePlace ?? .zero
+                    check(place.x == 0.5 && place.y > 0.2 && place.y < 0.5 && vm.project.cameraStyle == everywhere,
+                          "sürüklenen balon ortaya yapıştı: \(String(format: "%.2f %.2f", place.x, place.y))")
+                    step { vm.deleteSelection() }
+                    check(vm.project.layouts.isEmpty, "seçili görünümü sil")
+                    step { vm.addLayout(atOutput: 1) }
+                } else {
+                    check(false, "eklenen görünüm seçili")
+                }
+            }
+
             // Looks.
+            let parts = vm.project.layouts.count
             step { vm.apply(SavedStyle.builtIn[2]) }
-            check(SavedStyle.builtIn[2].matches(vm.project) && vm.project.crop != nil && vm.project.masks.count == 1,
-                  "hazır stil uygulandı, kırpma ve maske yerinde")
+            check(SavedStyle.builtIn[2].matches(vm.project) && vm.project.crop != nil && vm.project.masks.count == 1
+                  && vm.project.layouts.count == parts, "hazır stil uygulandı; kırpma, maske ve görünüm yerinde")
 
             // Let the preview catch up with the edits, then play and pause.
             await pause(1.5)

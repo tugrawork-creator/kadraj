@@ -8,6 +8,7 @@ enum EditorSelection: Hashable {
     case clip(UUID)
     case zoom(UUID)
     case mask(UUID)
+    case layout(UUID)
 }
 
 /// State + actions of one editor window. Every project mutation goes through `update(_:_:)`,
@@ -20,8 +21,8 @@ enum EditorSelection: Hashable {
 ///   still show an older composition (while a rebuild is in flight); all player times are converted through
 ///   source time (`playerTime(forOutput:)` / `outputTime(forPlayer:)`), so the playhead never jumps.
 /// - Preview refreshes are coalesced: at most one rebuild is in flight and the latest project state wins.
-///   Clip / aspect changes rebuild the composition; style / zoom / mask / cursor / camera changes only swap the
-///   video composition; volume changes only swap the audio mix.
+///   Clip / aspect changes rebuild the composition; style / zoom / mask / layout / cursor / camera changes only swap
+///   the video composition; volume changes only swap the audio mix.
 @MainActor
 @Observable
 final class EditorViewModel {
@@ -49,6 +50,8 @@ final class EditorViewModel {
     let idle: IdleFinder
     /// Horizontal timeline zoom, pixels per OUTPUT second
     var pixelsPerSecond: Double = 80
+    /// The page of the settings panel that is open.
+    var inspectorTab: InsTab = .background
 
     /// Non-fatal preview problem (a rebuild after an edit failed); the last good preview stays visible.
     private(set) var previewIssue: String?
@@ -66,9 +69,12 @@ final class EditorViewModel {
     /// Edits with the same action name closer together than this collapse into one undo step (slider drags).
     nonisolated static let undoCoalescingInterval: TimeInterval = 0.6
     nonisolated static let minimumZoomLength = 0.3
+    nonisolated static let newZoomLength = 2.0
     nonisolated static let minimumClipLength = 0.1
     nonisolated static let minimumMaskLength = 0.1
     nonisolated static let newMaskLength = 3.0
+    nonisolated static let minimumLayoutLength = 0.3
+    nonisolated static let newLayoutLength = 4.0
     /// Fractions of the recording
     nonisolated static let smallestMask = 0.01
     nonisolated static let smallestCrop = 0.05
@@ -150,6 +156,11 @@ final class EditorViewModel {
         return project.masks.first { $0.id == id }
     }
 
+    var selectedLayout: LayoutSegment? {
+        guard case .layout(let id)? = selection else { return nil }
+        return project.layouts.first { $0.id == id }
+    }
+
     var canUndo: Bool {
         _ = undoRevision
         return undoManager.canUndo
@@ -189,6 +200,16 @@ final class EditorViewModel {
 
     var isCropping: Bool { cropFrame != nil }
 
+    /// The camera's bubble can be moved in the preview, unless something else there takes the mouse.
+    var canMoveBubble: Bool { !isPlaying && !isCropping && !isLoading && project.hasCameraVideo && focusEditingZoom == nil }
+
+    /// SOURCE time of the picture that a paused player shows: the last one before the playhead.
+    var shownSource: Double {
+        let fps = Double(Self.previewFPS)
+        // Seeking rounds to 1/6000 s.
+        return timeMap.sourceTime(atOutput: (currentTime * fps + fps / 12_000).rounded(.down) / fps)
+    }
+
     /// True when the clip under the playhead can be split there (not within 0.1 s of its edges).
     var canSplitAtPlayhead: Bool { splitPoint(atOutput: currentTime) != nil }
 
@@ -201,6 +222,8 @@ final class EditorViewModel {
             return project.zooms.contains { $0.id == id }
         case .mask(let id)?:
             return project.masks.contains { $0.id == id }
+        case .layout(let id)?:
+            return project.layouts.contains { $0.id == id }
         case nil:
             return false
         }
@@ -406,26 +429,42 @@ final class EditorViewModel {
 
     // MARK: - Zooms
 
-    /// Adds a zoom of `duration` OUTPUT seconds starting at output time t (default scale from settings), selects it.
-    func addZoom(atOutput t: Double, duration: Double = 2) {
-        let total = outputDuration
-        guard total > 0, t.isFinite, duration.isFinite else { return }
-        let length = min(max(duration, Self.minimumZoomLength), total)
-        var outStart = Self.clamp(t, 0, total)
-        if outStart + length > total { outStart = max(0, total - length) }
-        let outEnd = min(outStart + length, total)
+    /// Where a new zoom would lie, OUTPUT seconds; also for the hint in the timeline.
+    func newZoomRange(atOutput t: Double) -> ClosedRange<Double> {
+        newRange(atOutput: t, length: Self.newZoomLength, kept: Self.newZoomLength, shortest: Self.minimumZoomLength,
+                 beside: project.zooms.map { ($0.start, $0.end) })
+    }
 
-        let map = timeMap
-        let start = map.sourceTime(atOutput: outStart)
-        var end = map.sourceEndTime(atOutput: outEnd)
-        // Don't run into the next zoom when there is room to stop before it.
-        let startsInsideZoom = project.zooms.contains { $0.start <= start + 1e-6 && $0.end > start + 1e-6 }
-        if !startsInsideZoom,
-           let next = project.zooms.filter({ $0.start > start + 1e-6 }).min(by: { $0.start < $1.start }),
-           next.start < end, next.start - start >= Self.minimumZoomLength {
-            end = next.start
+    /// From there on; earlier only if there were less than `kept` until the end of the video. Others of its kind are
+    /// only covered if there is no room beside them.
+    private func newRange(atOutput t: Double, length: Double, kept: Double, shortest: Double,
+                          beside others: [(start: Double, end: Double)]) -> ClosedRange<Double> {
+        let total = outputDuration, map = timeMap
+        let time = Self.clamp(t.isFinite ? t : 0, 0, total)
+        var start = max(0, min(time, total - kept)), end = min(start + length, total)
+        let asked = map.sourceTime(atOutput: time), first = map.sourceTime(atOutput: start)
+        var previous = first, next = Double.infinity
+        for other in others {
+            if other.start > asked + 1e-6 {
+                next = min(next, other.start)
+            } else if other.end > asked + 1e-6 {
+                return start...end      // inside of another one
+            } else {
+                previous = max(previous, other.end)
+            }
         }
+        let last = map.sourceEndTime(atOutput: end)
+        guard min(next, last) - previous >= shortest else { return start...end }
+        if previous > first { start = map.nearestOutputTime(atSource: previous) }
+        if next < last { end = map.nearestOutputTime(atSource: next) }
+        return start...max(start, end)
+    }
 
+    /// Adds a zoom (default scale from settings) and selects it.
+    func addZoom(atOutput t: Double) {
+        guard outputDuration > 0 else { return }
+        let range = newZoomRange(atOutput: t), map = timeMap
+        let start = map.sourceTime(atOutput: range.lowerBound), end = map.sourceEndTime(atOutput: range.upperBound)
         let zoom = ZoomSegment(start: start, end: max(end, start + Self.minimumZoomLength),
                                scale: project.zoomSettings.defaultScale, focus: .followCursor, isAuto: false)
         update("Zoom Ekle", coalesce: false) { $0.zooms.append(zoom) }
@@ -521,6 +560,99 @@ final class EditorViewModel {
         update("Maskeyi Sil", coalesce: false) { $0.masks.removeAll { $0.id == id } }
     }
 
+    // MARK: - Layouts
+
+    /// What the controls for the layout change: the selected part, or without one the look of all the rest.
+    var editedLayout: any CameraPlacement {
+        if let selectedLayout { return selectedLayout }
+        return project.cameraStyle
+    }
+
+    func changeLayout(_ actionName: LocalizedStringResource, coalesce: Bool = true,
+                      _ change: (inout any CameraPlacement) -> Void) {
+        let selected = selectedLayout?.id
+        update(actionName, coalesce: coalesce) { p in
+            if let selected {
+                guard let i = p.layouts.firstIndex(where: { $0.id == selected }) else { return }
+                p.layouts[i].edit(change)
+            } else {
+                p.cameraStyle.edit(change)
+            }
+        }
+    }
+
+    /// Where a new one would lie, OUTPUT seconds; also for the hint in the timeline.
+    func newLayoutRange(atOutput t: Double) -> ClosedRange<Double> {
+        newRange(atOutput: t, length: Self.newLayoutLength, kept: 1, shortest: Self.minimumLayoutLength,
+                 beside: project.layouts.map { ($0.start, $0.end) })
+    }
+
+    /// It begins with something else than what is there now: beside the screen, or only the camera.
+    func addLayout(atOutput t: Double) {
+        guard outputDuration > 0, !isCropping else { return }
+        guard project.hasCameraVideo else {
+            NSSound.beep()
+            return
+        }
+        let range = newLayoutRange(atOutput: t), map = timeMap
+        let start = map.sourceTime(atOutput: range.lowerBound)
+        var now: any CameraPlacement = project.cameraStyle
+        if let there = LayoutTimeline.part(of: project.layouts, at: start) { now = there }
+        var part = now.like(now.kind == .split ? .camera : .split, isWide: Arrangement.isWide(project))
+        part.start = start
+        part.end = max(map.sourceEndTime(atOutput: range.upperBound), start + Self.minimumLayoutLength)
+        update("Görünüm Ekle", coalesce: false) { $0.layouts.append(part) }
+        selectLayout(id: part.id)
+    }
+
+    /// Also brings the playhead to where nothing moves any more.
+    func selectLayout(id: UUID) {
+        guard let part = project.layouts.first(where: { $0.id == id }) else { return }
+        let map = timeMap
+        let start = map.nearestOutputTime(atSource: part.start), end = map.nearestOutputTime(atSource: part.end)
+        let transition = project.cameraStyle.transition
+        let change = transition.isFinite ? Self.clamp(transition, 0, 5) : 0.6
+        // A paused player shows the last picture BEFORE the playhead.
+        let complete = max(start, min(start + change + Self.previewFrame, end - 0.001))
+        if !isPlaying, currentTime < complete || currentTime >= end { seek(toOutput: complete) }
+        selection = .layout(id)
+    }
+
+    /// What is changed from now on is the layout that can be seen.
+    func selectLayoutHere() {
+        if let part = LayoutTimeline.part(of: project.layouts, at: shownSource) {
+            selection = .layout(part.id)
+        } else if selectedLayout != nil {
+            selection = nil
+        }
+    }
+
+    func updateLayout(id: UUID, coalesce: Bool = true, _ change: (inout LayoutSegment) -> Void) {
+        guard project.layouts.contains(where: { $0.id == id }) else { return }
+        update("Görünümü Düzenle", coalesce: coalesce) { p in
+            guard let i = p.layouts.firstIndex(where: { $0.id == id }) else { return }
+            change(&p.layouts[i])
+        }
+    }
+
+    func deleteLayout(id: UUID) {
+        guard project.layouts.contains(where: { $0.id == id }) else { return }
+        update("Görünümü Sil", coalesce: false) { $0.layouts.removeAll { $0.id == id } }
+    }
+
+    /// Puts the middle of the bubble there (pixels of the preview's canvas, from the TOP left), or to the edge or the
+    /// middle if that is closer than `reach`.
+    func moveBubble(to middle: CGPoint, reach: CGFloat) {
+        let margin = project.cameraStyle.margin, canvas = previewRenderSize
+        changeLayout("Kamera konumu") {
+            $0.bubblePlace = Arrangement.place($0, margin: margin, middle: middle, canvas: canvas, reach: reach)
+        }
+    }
+
+    func setAspect(_ aspect: AspectRatio) {
+        update("En boy oranı", coalesce: false) { Arrangement.setAspect(&$0, aspect) }
+    }
+
     // MARK: - Crop
 
     func beginCropping() {
@@ -576,12 +708,22 @@ final class EditorViewModel {
 
     // MARK: - Selection, saving
 
-    /// Deletes the selected clip, zoom or mask.
+    /// - showing: the playhead goes to where it can be seen, if it is not there yet.
+    func select(_ item: EditorSelection, showing: Bool) {
+        switch item {
+        case .mask(let id) where showing: selectMask(id: id)
+        case .layout(let id) where showing: selectLayout(id: id)
+        default: selection = item
+        }
+    }
+
+    /// Deletes the selected clip, zoom, mask or layout.
     func deleteSelection() {
         switch selection {
         case .clip(let id)?: deleteClip(id: id)
         case .zoom(let id)?: deleteZoom(id: id)
         case .mask(let id)?: deleteMask(id: id)
+        case .layout(let id)?: deleteLayout(id: id)
         case nil: break
         }
     }
@@ -664,6 +806,8 @@ final class EditorViewModel {
             selection = nil
         case .mask(let id)? where !project.masks.contains(where: { $0.id == id }):
             selection = nil
+        case .layout(let id)? where !project.layouts.contains(where: { $0.id == id }):
+            selection = nil
         default:
             break
         }
@@ -741,6 +885,7 @@ final class EditorViewModel {
         p.zooms.removeAll()
         guard isCropping else { return p }
         p.crop = nil
+        p.layouts.removeAll()
         p.cameraStyle.visible = false
         p.keyStyle.visible = false
         p.style = StyleSettings(background: BackgroundStyle(kind: .none), padding: 0, cornerRadius: 0, shadowOpacity: 0)
@@ -787,6 +932,7 @@ final class EditorViewModel {
             || installed.zooms != latest.zooms
             || installed.zoomSettings != latest.zoomSettings
             || installed.masks != latest.masks
+            || installed.layouts != latest.layouts
             || installed.crop != latest.crop
         if videoChanged {
             let (videoComposition, _) = CompositionBuilder.makeVideoComposition(
@@ -919,9 +1065,9 @@ final class EditorViewModel {
         return min(max(value, lower), upper)
     }
 
-    /// Clips sorted, inside 0...duration, non-overlapping, speeds clamped; zooms and masks clamped to 0...duration
-    /// with a minimum length, scale / focus / place clamped, sorted; a crop of everything is none. Never leaves the
-    /// project without a clip.
+    /// Clips sorted, inside 0...duration, non-overlapping, speeds clamped; zooms, masks and layouts clamped to
+    /// 0...duration with a minimum length, scale / focus / place clamped, sorted; a crop of everything is none. Never
+    /// leaves the project without a clip.
     private nonisolated static func normalized(_ input: Project, fallback: Project) -> Project {
         var p = input
         let duration = max(p.duration.isFinite ? p.duration : 0, 0)
@@ -970,6 +1116,15 @@ final class EditorViewModel {
         }
         masks.sort { $0.start != $1.start ? $0.start < $1.start : $0.end < $1.end }
         p.masks = masks
+
+        var layouts: [LayoutSegment] = []
+        for var part in p.layouts {
+            guard part.start.isFinite, part.end.isFinite else { continue }
+            (part.start, part.end) = range(part.start, part.end, shortest: minimumLayoutLength)
+            layouts.append(part)
+        }
+        layouts.sort { $0.start != $1.start ? $0.start < $1.start : $0.end < $1.end }
+        p.layouts = layouts
 
         if p.crop != nil {
             var area = p.shownArea

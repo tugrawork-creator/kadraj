@@ -33,7 +33,10 @@ extension SavedStyle {
     }
 
     func apply(to project: inout Project) {
+        let wasWide = Arrangement.isWide(project)
         project.style = style
+        // The parts of the video that have layouts of their own keep them.
+        Arrangement.follow(&project, wasWide: wasWide)
         project.cameraStyle = cameraStyle
         project.cursorStyle = cursorStyle
         project.keyStyle = keyStyle
@@ -99,6 +102,22 @@ extension SavedStyle {
             $0.style.cornerRadius = 20
             $0.style.shadowOpacity = 0.35
             $0.cameraStyle.size = 0.3
+        }
+        // New ones come last: their place is their number, which the choice for new recordings is saved with.
+        add(String(localized: "Yan Yana")) {
+            $0.style.aspect = .landscape16x9
+            $0.style.background.gradientIndex = 6
+            $0.style.padding = 0.05
+            $0.style.cornerRadius = 22
+            $0.cameraStyle.layout = .split
+        }
+        add(String(localized: "Alt Alta")) {
+            $0.style.aspect = .portrait9x16
+            $0.style.background.gradientIndex = 12
+            $0.style.padding = 0.05
+            $0.style.cornerRadius = 26
+            $0.cameraStyle.layout = .split
+            $0.cameraStyle.side = .bottom
         }
         return all
     }()

@@ -211,7 +211,7 @@ namespace Kadraj.Editor
         Bar held;
         Edge heldEdge;
         Point origin, last;
-        double originOffset, heldStart, heldEnd, returnTo;
+        double originOffset, heldStart, heldEnd, playhead, returnTo;
         TimeMap heldMap;
         bool hasMoved, wasPlaying;
 
@@ -340,7 +340,10 @@ namespace Kadraj.Editor
             if (held != null)
             {
                 grab = Grab.Bar;
-                Select(held);
+                playhead = model.Time;
+                // An edge may be meant to go to the playhead: that stays where it is.
+                if (heldEdge == Edge.None) Select(held);
+                else model.Selection = held.Part;
                 if (held.Clip != null) return;
                 heldStart = heldMap.NearestOutputTime(held.Start);
                 heldEnd = heldMap.NearestOutputTime(held.End);
@@ -410,7 +413,7 @@ namespace Kadraj.Editor
         {
             if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0) return time;
             double best = time, distance = Snapping / scale;
-            Consider(model.Time, time, ref best, ref distance);
+            Consider(playhead, time, ref best, ref distance);
             foreach (TimeMap.Entry e in heldMap.Entries) Consider(e.OutputEnd, time, ref best, ref distance);
             if (held.Layout == null) return best;
             foreach (LayoutPart other in model.Project.Layouts)
@@ -442,6 +445,7 @@ namespace Kadraj.Editor
                 model.EndDrag();
                 if (held.Clip != null) model.Seek(model.Map.NearestOutputTime(returnTo));
             }
+            if (was == Grab.Bar && !hasMoved) Select(held);
             held = null;
             PartKind lane;
             if (was == Grab.Playhead && wasPlaying) model.Play();

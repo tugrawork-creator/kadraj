@@ -387,6 +387,16 @@ extension DevTools {
               "kamerasız kayıtla güncellenen stilin kamerası yerinde")
         try styles.delete(own.id)
         check(styles.all.isEmpty && styles.standard == nil, "silinince yeni kayıtlar varsayılan stile döndü")
+
+        // A part with a layout of its own keeps it, but its camera goes where there is room for it.
+        let looks = SavedStyle.builtIn
+        project.layouts = [LayoutSegment(start: 1, end: 3, layout: .split, side: .left)]
+        looks[7].apply(to: &project)
+        check(looks.count == 8 && looks[7].matches(project) && project.cameraStyle.side == .bottom
+              && project.layouts[0].side == .top, "dikey stilde bölümün kamerası da yukarı geçti")
+        looks[6].apply(to: &project)
+        check(looks[6].matches(project) && project.cameraStyle.kind == .split && project.layouts[0].side == .left,
+              "yatay stilde yeniden sola")
         try? FileManager.default.removeItem(at: place)
     }
 }

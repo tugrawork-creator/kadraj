@@ -3,8 +3,8 @@ import AVFoundation
 import AppKit
 
 /// Video preview (AVPlayerLayer) with transport bar (play/pause, time / duration).
-/// When the selected zoom has manual focus, clicking on the preview sets its focus point. The selected mask and
-/// the crop have handles there (PreviewOverlays.swift).
+/// When the selected zoom has manual focus, clicking on the preview sets its focus point. The camera's bubble can be
+/// dragged there; the selected mask and the crop have handles (PreviewOverlays.swift).
 /// OWNER: editor-core agent.
 struct PreviewView: View {
     @Bindable var viewModel: EditorViewModel
@@ -18,6 +18,7 @@ struct PreviewView: View {
                         .fill(Color.black)
                         .shadow(color: .black.opacity(0.55), radius: 26, y: 14)
                     PreviewPlayerSurface(player: viewModel.player)
+                    PreviewBubbleEditor(viewModel: viewModel)
                     PreviewFocusEditor(viewModel: viewModel)
                     PreviewMaskEditor(viewModel: viewModel)
                     PreviewCropEditor(viewModel: viewModel)

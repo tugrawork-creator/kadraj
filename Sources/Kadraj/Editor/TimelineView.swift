@@ -4,8 +4,8 @@ import AppKit
 
 /// Timeline in OUTPUT time: ruler, playhead (drag to scrub), clip track (select, trim edges,
 /// speed badge), zoom track (click empty space to add, drag to move, drag edges to resize, select),
-/// mask track (the same, only there while the project has masks),
-/// toolbar row (split, delete, add zoom, auto-zoom, add mask, timeline zoom slider).
+/// layout track and mask track (the same, only there while there is something on them),
+/// toolbar row (split, delete, add zoom, auto-zoom, add layout, add mask, timeline zoom slider).
 /// OWNER: editor-core agent.
 struct TimelineView: View {
     @Bindable var viewModel: EditorViewModel
@@ -24,11 +24,9 @@ struct TimelineView: View {
         TL.ppsRange(duration: viewModel.outputDuration, viewport: viewport)
     }
 
-    private var hasMasks: Bool { !viewModel.project.masks.isEmpty }
-
     /// The height at which all tracks can be seen.
-    static func height(hasMasks: Bool) -> CGFloat {
-        TL.toolbarHeight + TL.contentHeight(hasMasks: hasMasks) + 32
+    static func height(for project: Project) -> CGFloat {
+        TL.toolbarHeight + TL.contentHeight(for: project) + 32
     }
 
     var body: some View {
@@ -36,7 +34,7 @@ struct TimelineView: View {
             TimelineToolbar(viewModel: viewModel, ppsRange: ppsRange)
             Divider()
             HStack(spacing: 0) {
-                TimelineTrackHeaders(hasMasks: hasMasks)
+                TimelineTrackHeaders(hasLayouts: viewModel.project.hasLayoutTrack, hasMasks: viewModel.project.hasMaskTrack)
                 Divider()
                 trackArea
             }
@@ -51,7 +49,7 @@ struct TimelineView: View {
         GeometryReader { geo in
             let pps = viewModel.pixelsPerSecond
             let contentWidth = max(geo.size.width, TL.leading + CGFloat(viewModel.outputDuration * pps) + TL.trailing)
-            let contentHeight = max(geo.size.height, TL.contentHeight(hasMasks: hasMasks))
+            let contentHeight = max(geo.size.height, TL.contentHeight(for: viewModel.project))
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                     TimelineContent(viewModel: viewModel, width: contentWidth, height: contentHeight, pps: pps,
@@ -115,6 +113,12 @@ struct TimelineView: View {
     }
 }
 
+/// These tracks are only there while there is something on them.
+private extension Project {
+    var hasLayoutTrack: Bool { hasCameraVideo && !layouts.isEmpty }
+    var hasMaskTrack: Bool { !masks.isEmpty }
+}
+
 // MARK: - Layout constants
 
 private enum TL {
@@ -127,12 +131,13 @@ private enum TL {
     static let clipTrackHeight: CGFloat = 70
     static let zoomTrackHeight: CGFloat = 42
     static let zoomBlockHeight: CGFloat = 32
-    static let maskTrackHeight: CGFloat = 32
-    static let maskBlockHeight: CGFloat = 24
+    /// Those of the layouts and of the masks
+    static let thinTrackHeight: CGFloat = 32
+    static let thinBlockHeight: CGFloat = 24
     static let bottomPadding: CGFloat = 10
     static let handleWidth: CGFloat = 9
-    static let minZoomOutput = 0.3
-    static let newZoomDuration = 2.0
+    /// From this close an edge sticks to the playhead or to a cut.
+    static let snapping: CGFloat = 7
     /// Drawn (and clickable) width of clips and zooms that would be narrower.
     static let minBlockWidth: CGFloat = 6
     /// Narrower blocks have no handles at their edges, so that there is something left to click.
@@ -145,8 +150,9 @@ private enum TL {
     static let contentSpace = "kadraj.timeline.content"
     static let playheadAnchor = "kadraj.timeline.playhead"
 
-    static func contentHeight(hasMasks: Bool) -> CGFloat {
-        rulerHeight + gap + clipTrackHeight + gap + zoomTrackHeight + (hasMasks ? gap + maskTrackHeight : 0) + bottomPadding
+    static func contentHeight(for project: Project) -> CGFloat {
+        let thin: CGFloat = (project.hasLayoutTrack ? 1 : 0) + (project.hasMaskTrack ? 1 : 0)
+        return rulerHeight + gap + clipTrackHeight + gap + zoomTrackHeight + thin * (gap + thinTrackHeight) + bottomPadding
     }
 
     /// Pixels per second at which the whole recording is visible.
@@ -204,6 +210,9 @@ private enum TLColor {
     static let zoomBottom = Color(red: 0.50, green: 0.30, blue: 0.88)
     static let autoZoomTop = Color(red: 0.48, green: 0.45, blue: 0.97)
     static let autoZoomBottom = Color(red: 0.36, green: 0.33, blue: 0.85)
+    static let layoutTop = Color(red: 0.86, green: 0.37, blue: 0.59)
+    static let layoutBottom = Color(red: 0.69, green: 0.25, blue: 0.47)
+    static let layoutGhost = Color(red: 0.94, green: 0.55, blue: 0.73)
     static let maskTop = Color(red: 0.18, green: 0.65, blue: 0.63)
     static let maskBottom = Color(red: 0.12, green: 0.50, blue: 0.50)
     static let maskGhost = Color(red: 0.33, green: 0.81, blue: 0.78)
@@ -252,7 +261,7 @@ private struct TimelineToolbarRow: View {
                 Label("Sil", systemImage: "trash")
             }
             .disabled(!viewModel.canDeleteSelection || viewModel.isCropping)
-            .help("Seçili klibi, zoomu ya da maskeyi sil (⌫)")
+            .help("Seçili klibi, zoomu, görünümü ya da maskeyi sil (⌫)")
 
             Divider().frame(height: 18)
 
@@ -277,6 +286,14 @@ private struct TimelineToolbarRow: View {
             .fixedSize()
             .disabled(viewModel.isCropping)
             .help("Otomatik zoom: tıklamalardan yeniden oluştur veya tüm zoomları kaldır")
+
+            if viewModel.project.hasCameraVideo {
+                Button { viewModel.addLayout(atOutput: viewModel.currentTime) } label: {
+                    Label("Görünüm Ekle", systemImage: "rectangle.inset.bottomright.filled")
+                }
+                .disabled(viewModel.outputDuration <= 0 || viewModel.isCropping)
+                .help("Bu bölümde ekranı ve kamerayı başka türlü yerleştir (L)")
+            }
 
             Button { viewModel.addMask(atOutput: viewModel.currentTime) } label: {
                 Label("Maske Ekle", systemImage: "eye.slash")
@@ -364,6 +381,7 @@ private struct TimelineTimeReadout: View {
 // MARK: - Track headers
 
 private struct TimelineTrackHeaders: View {
+    let hasLayouts: Bool
     let hasMasks: Bool
 
     var body: some View {
@@ -374,10 +392,15 @@ private struct TimelineTrackHeaders: View {
             Color.clear.frame(height: TL.gap)
             header("plus.magnifyingglass", help: "Zoomlar")
                 .frame(height: TL.zoomTrackHeight)
+            if hasLayouts {
+                Color.clear.frame(height: TL.gap)
+                header("rectangle.inset.bottomright.filled", help: "Görünümler")
+                    .frame(height: TL.thinTrackHeight)
+            }
             if hasMasks {
                 Color.clear.frame(height: TL.gap)
                 header("eye.slash", help: "Maskeler")
-                    .frame(height: TL.maskTrackHeight)
+                    .frame(height: TL.thinTrackHeight)
             }
             Spacer(minLength: 0)
         }
@@ -418,7 +441,11 @@ private struct TimelineContent: View {
                 TimelineClipTrack(viewModel: viewModel, pps: pps, built: built, thumbnails: thumbnails)
                 Color.clear.frame(height: TL.gap)
                 TimelineZoomTrack(viewModel: viewModel, width: width, pps: pps, built: built)
-                if !viewModel.project.masks.isEmpty {
+                if viewModel.project.hasLayoutTrack {
+                    Color.clear.frame(height: TL.gap)
+                    TimelineLayoutTrack(viewModel: viewModel, width: width, pps: pps, built: built)
+                }
+                if viewModel.project.hasMaskTrack {
                     Color.clear.frame(height: TL.gap)
                     TimelineMaskTrack(viewModel: viewModel, width: width, pps: pps, built: built)
                 }
@@ -870,7 +897,7 @@ private final class TimelineThumbnailStore {
 
 // MARK: - Blocks on a lane
 
-/// Where a zoom or a mask lies in the timeline, OUTPUT seconds.
+/// Where a zoom, a layout or a mask lies in the timeline, OUTPUT seconds.
 private struct TimelinePlacement<Segment: Identifiable>: Identifiable {
     let segment: Segment
     let start: Double
@@ -891,7 +918,7 @@ private struct TimelinePlacement<Segment: Identifiable>: Identifiable {
     func covers(_ t: Double, pps: Double) -> Bool { t >= start && t <= start + Double(width(pps: pps)) / pps }
 }
 
-/// The track of the zooms or of the masks: a click on an empty place of the lane adds one there.
+/// The track of the zooms, of the layouts or of the masks: a click on an empty place of the lane adds one there.
 private struct TimelineLane<Segment: Identifiable, Block: View>: View where Segment.ID == UUID {
     let placements: [TimelinePlacement<Segment>]
     let selectedID: UUID?
@@ -981,10 +1008,11 @@ private struct TimelineLane<Segment: Identifiable, Block: View>: View where Segm
     }
 }
 
-/// A zoom or a mask on its lane: can be moved, and resized at its edges. The mouse down selects it; playback pauses
-/// only once it is really being edited, so a plain click just selects.
+/// A zoom, a layout or a mask on its lane: can be moved, and resized at its edges. The mouse down selects it; playback
+/// pauses only once it is really being edited, so a plain click just selects.
 private struct TimelineBlock<Caption: View>: View {
     let viewModel: EditorViewModel
+    let item: EditorSelection
     /// OUTPUT seconds
     let start: Double
     let end: Double
@@ -996,7 +1024,8 @@ private struct TimelineBlock<Caption: View>: View {
     let colors: [Color]
     /// It cannot be made shorter than this, OUTPUT seconds.
     let shortest: Double
-    let select: () -> Void
+    /// SOURCE seconds that its edges stick to, like to the playhead and to the cuts.
+    var stops: () -> [Double] = { [] }
     /// Gets SOURCE seconds.
     let change: (_ start: Double, _ end: Double) -> Void
     @ViewBuilder let label: (_ width: CGFloat) -> Caption
@@ -1008,6 +1037,8 @@ private struct TimelineBlock<Caption: View>: View {
         let sourceStart: Double
         let sourceEnd: Double
         let map: TimeMap
+        /// OUTPUT seconds that its edges stick to
+        let stops: [Double]
     }
 
     @State private var origin: Origin?
@@ -1041,27 +1072,38 @@ private struct TimelineBlock<Caption: View>: View {
         .onHover { isHovering = $0 }
     }
 
-    private func beginDragIfNeeded(pausing: Bool) {
-        if origin == nil {
-            origin = Origin(start: start, end: end, sourceStart: sourceStart, sourceEnd: sourceEnd, map: viewModel.timeMap)
-            select()
-        }
-        if pausing && viewModel.isPlaying { viewModel.pause() }
+    /// - isEdge: the playhead stays where it is, because the edge may be meant to go there.
+    private func beginDragIfNeeded(isEdge: Bool) {
+        guard origin == nil else { return }
+        let map = viewModel.timeMap
+        var places = [viewModel.currentTime]
+        places += map.entries.map(\.outputEnd)
+        places += stops().map { map.nearestOutputTime(atSource: $0) }
+        origin = Origin(start: start, end: end, sourceStart: sourceStart, sourceEnd: sourceEnd, map: map, stops: places)
+        viewModel.select(item, showing: !isEdge)
     }
 
     /// True once the mouse has moved far enough to mean it.
-    private func isDragging(_ value: DragGesture.Value) -> Bool {
-        beginDragIfNeeded(pausing: false)
+    private func isDragging(_ value: DragGesture.Value, isEdge: Bool = false) -> Bool {
+        beginDragIfNeeded(isEdge: isEdge)
         if didMove { return true }
         guard abs(value.translation.width) >= TL.dragThreshold else { return false }
         didMove = true
-        beginDragIfNeeded(pausing: true)
+        if viewModel.isPlaying { viewModel.pause() }
         return true
     }
 
     private func dragEnded() {
+        if !didMove { viewModel.select(item, showing: true) }
         origin = nil
         didMove = false
+    }
+
+    /// How far this time is from a stop, if it is close enough to stick to it; not while the option key is held.
+    private func pull(_ time: Double, _ origin: Origin) -> Double {
+        guard !NSEvent.modifierFlags.contains(.option) else { return 0 }
+        let distance = origin.stops.map { $0 - time }.min { abs($0) < abs($1) } ?? 0
+        return abs(distance) * pps < Double(TL.snapping) ? distance : 0
     }
 
     private var moveGesture: some Gesture {
@@ -1070,7 +1112,10 @@ private struct TimelineBlock<Caption: View>: View {
                 guard isDragging(value), let origin, pps > 0 else { return }
                 let length = origin.end - origin.start
                 let total = origin.map.outputDuration
-                let start = min(max(origin.start + Double(value.translation.width) / pps, 0), max(total - length, 0))
+                var start = origin.start + Double(value.translation.width) / pps
+                let atStart = pull(start, origin), atEnd = pull(start + length, origin)
+                start += atStart != 0 && (atEnd == 0 || abs(atStart) <= abs(atEnd)) ? atStart : atEnd
+                start = min(max(start, 0), max(total - length, 0))
                 change(origin.map.sourceTime(atOutput: start), origin.map.sourceEndTime(atOutput: start + length))
             }
             .onEnded { _ in dragEnded() }
@@ -1097,14 +1142,15 @@ private struct TimelineBlock<Caption: View>: View {
     private func resizeGesture(_ edge: HorizontalEdge) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                guard isDragging(value), let origin, pps > 0 else { return }
-                let delta = Double(value.translation.width) / pps
+                guard isDragging(value, isEdge: true), let origin, pps > 0 else { return }
+                var time = (edge == .leading ? origin.start : origin.end) + Double(value.translation.width) / pps
+                time += pull(time, origin)
                 switch edge {
                 case .leading:
-                    let start = min(max(origin.start + delta, 0), origin.end - shortest)
+                    let start = min(max(time, 0), origin.end - shortest)
                     change(origin.map.sourceTime(atOutput: start), origin.sourceEnd)
                 case .trailing:
-                    let end = max(min(origin.end + delta, origin.map.outputDuration), origin.start + shortest)
+                    let end = max(min(time, origin.map.outputDuration), origin.start + shortest)
                     change(origin.sourceStart, origin.map.sourceEndTime(atOutput: end))
                 }
             }
@@ -1122,31 +1168,18 @@ private struct TimelineZoomTrack: View {
 
     var body: some View {
         let map = viewModel.timeMap
-        let total = map.outputDuration
         let placements = viewModel.project.zooms.compactMap {
             TimelinePlacement($0, sourceStart: $0.start, sourceEnd: $0.end, in: map)
         }
         let selectedID = viewModel.selectedZoom?.id
         TimelineLane(placements: placements, selectedID: selectedID, width: width,
-                     height: TL.zoomTrackHeight, blockHeight: TL.zoomBlockHeight, pps: pps, total: total, built: built,
-                     tint: .purple, help: "Zoom eklemek için boş alana tıkla", hint: "Zoom eklemek için buraya tıkla",
-                     ghost: { t in newRange(at: t, placements: placements, total: total) },
-                     add: { t in viewModel.addZoom(atOutput: t, duration: TL.newZoomDuration) }) { placement in
+                     height: TL.zoomTrackHeight, blockHeight: TL.zoomBlockHeight, pps: pps, total: map.outputDuration,
+                     built: built, tint: .purple, help: "Zoom eklemek için boş alana tıkla", hint: "Zoom eklemek için buraya tıkla",
+                     ghost: { t in viewModel.newZoomRange(atOutput: t) },
+                     add: { t in viewModel.addZoom(atOutput: t) }) { placement in
             TimelineZoomBlock(viewModel: viewModel, zoom: placement.segment, outStart: placement.start,
                               outEnd: placement.end, pps: pps, isSelected: placement.id == selectedID)
         }
-    }
-
-    /// Preview of the zoom a click would add at the hovered position.
-    private func newRange(at t: Double, placements: [TimelinePlacement<ZoomSegment>], total: Double) -> ClosedRange<Double> {
-        let length = min(TL.newZoomDuration, total)
-        let start = min(t, max(0, total - length))
-        var end = min(start + length, total)
-        if let next = placements.filter({ $0.start > start }).map(\.start).min(), next < end,
-           next - start >= TL.minZoomOutput {
-            end = next
-        }
-        return start...max(start, end)
     }
 }
 
@@ -1159,11 +1192,10 @@ private struct TimelineZoomBlock: View {
     let isSelected: Bool
 
     var body: some View {
-        TimelineBlock(viewModel: viewModel, start: outStart, end: outEnd, sourceStart: zoom.start, sourceEnd: zoom.end,
-                      pps: pps, isSelected: isSelected,
+        TimelineBlock(viewModel: viewModel, item: .zoom(zoom.id), start: outStart, end: outEnd,
+                      sourceStart: zoom.start, sourceEnd: zoom.end, pps: pps, isSelected: isSelected,
                       colors: zoom.isAuto ? [TLColor.autoZoomTop, TLColor.autoZoomBottom] : [TLColor.zoomTop, TLColor.zoomBottom],
-                      shortest: TL.minZoomOutput,
-                      select: { viewModel.selection = .zoom(zoom.id) },
+                      shortest: EditorViewModel.minimumZoomLength,
                       change: { start, end in
                           var z = currentZoom
                           z.start = start
@@ -1247,6 +1279,75 @@ private struct TimelineZoomBlock: View {
     }
 }
 
+// MARK: - Layout track
+
+/// Only there while parts of the video have layouts of their own. Where they overlap, the one that begins last is seen.
+private struct TimelineLayoutTrack: View {
+    let viewModel: EditorViewModel
+    let width: CGFloat
+    let pps: Double
+    let built: ClosedRange<CGFloat>
+
+    var body: some View {
+        let map = viewModel.timeMap
+        let placements = viewModel.project.layouts.compactMap {
+            TimelinePlacement($0, sourceStart: $0.start, sourceEnd: $0.end, in: map)
+        }
+        let selectedID = viewModel.selectedLayout?.id
+        TimelineLane(placements: placements, selectedID: selectedID, width: width,
+                     height: TL.thinTrackHeight, blockHeight: TL.thinBlockHeight, pps: pps, total: map.outputDuration,
+                     built: built, tint: TLColor.layoutGhost, help: "Görünüm eklemek için boş alana tıkla",
+                     ghost: { t in viewModel.newLayoutRange(atOutput: t) },
+                     add: { t in viewModel.addLayout(atOutput: t) }) { placement in
+            block(placement, isSelected: placement.id == selectedID)
+        }
+    }
+
+    private func block(_ placement: TimelinePlacement<LayoutSegment>, isSelected: Bool) -> some View {
+        let part = placement.segment
+        return TimelineBlock(viewModel: viewModel, item: .layout(part.id), start: placement.start, end: placement.end,
+                             sourceStart: part.start, sourceEnd: part.end, pps: pps, isSelected: isSelected,
+                             colors: [TLColor.layoutTop, TLColor.layoutBottom],
+                             shortest: EditorViewModel.minimumLayoutLength,
+                             stops: {
+                                 viewModel.project.layouts.filter { $0.id != part.id }.flatMap { [$0.start, $0.end] }
+                             },
+                             change: { start, end in
+                                 viewModel.updateLayout(id: part.id) {
+                                     $0.start = start
+                                     $0.end = end
+                                 }
+                             }) { width in
+            InsLayoutSign(placement: part)
+            if width > 74 {
+                Text(part.title)
+                    .font(.system(size: 10.5, weight: .semibold))
+            }
+        }
+        .contextMenu { contextMenu(for: part) }
+        .help("Görünüm · \(part.title)")
+    }
+
+    @ViewBuilder
+    private func contextMenu(for part: LayoutSegment) -> some View {
+        let isWide = Arrangement.isWide(viewModel.project)
+        ForEach(LayoutKind.allCases) { kind in
+            let title = part.like(kind, isWide: isWide).title
+            Button { viewModel.updateLayout(id: part.id, coalesce: false) { $0.become(kind, isWide: isWide) } } label: {
+                if part.kind == kind {
+                    Label(title, systemImage: "checkmark")
+                } else {
+                    Text(title)
+                }
+            }
+        }
+        Divider()
+        Button(role: .destructive) { viewModel.deleteLayout(id: part.id) } label: {
+            Label("Görünümü Sil", systemImage: "trash")
+        }
+    }
+}
+
 // MARK: - Mask track
 
 /// Only there while the project has masks. They may overlap.
@@ -1263,7 +1364,7 @@ private struct TimelineMaskTrack: View {
         }
         let selectedID = viewModel.selectedMask?.id
         TimelineLane(placements: placements, selectedID: selectedID, width: width,
-                     height: TL.maskTrackHeight, blockHeight: TL.maskBlockHeight, pps: pps, total: map.outputDuration,
+                     height: TL.thinTrackHeight, blockHeight: TL.thinBlockHeight, pps: pps, total: map.outputDuration,
                      built: built, tint: TLColor.maskGhost, help: "Maske eklemek için boş alana tıkla",
                      ghost: { t in viewModel.newMaskRange(atOutput: t) },
                      add: { t in viewModel.addMask(atOutput: t) }) { placement in
@@ -1273,10 +1374,9 @@ private struct TimelineMaskTrack: View {
 
     private func block(_ placement: TimelinePlacement<MaskSegment>, isSelected: Bool) -> some View {
         let mask = placement.segment
-        return TimelineBlock(viewModel: viewModel, start: placement.start, end: placement.end,
+        return TimelineBlock(viewModel: viewModel, item: .mask(mask.id), start: placement.start, end: placement.end,
                              sourceStart: mask.start, sourceEnd: mask.end, pps: pps, isSelected: isSelected,
                              colors: [TLColor.maskTop, TLColor.maskBottom], shortest: EditorViewModel.minimumMaskLength,
-                             select: { viewModel.selectMask(id: mask.id) },
                              change: { start, end in
                                  viewModel.updateMask(id: mask.id) {
                                      $0.start = start

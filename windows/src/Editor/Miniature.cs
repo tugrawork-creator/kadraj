@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -103,14 +104,44 @@ namespace Kadraj.Editor
         }
     }
 
+    /// <summary>The photo of a background, in small.</summary>
+    sealed class SmallPhoto
+    {
+        readonly Action whenRead;
+        string path;
+
+        /// <summary>null: there is none, or it has not been read yet.</summary>
+        public Brush Brush { get; private set; }
+
+        public SmallPhoto(Action whenRead)
+        {
+            this.whenRead = whenRead;
+        }
+
+        public async void Open(BackgroundStyle background)
+        {
+            string wanted = background.Kind == BackgroundKind.Image ? background.ImagePath : null;
+            if (wanted == path) return;
+            path = wanted;
+            Brush = null;
+            if (wanted == null) return;
+            BitmapSource s = await Task.Run(() => Pictures.Open(wanted, 160));
+            if (s == null || wanted != path) return;
+            Brush = new ImageBrush(s) { Stretch = Stretch.UniformToFill };
+            whenRead();
+        }
+    }
+
     /// <summary>The video that is being edited, in small and with another layout.</summary>
     sealed class LayoutPicture : FrameworkElement
     {
+        readonly SmallPhoto photo;
         Project project;
         IPlacement placement;
 
-        public LayoutPicture()
+        public LayoutPicture(SmallPhoto photo)
         {
+            this.photo = photo;
             Height = 62;
             Swatches.WhenReady(InvalidateVisual);
         }
@@ -132,7 +163,7 @@ namespace Kadraj.Editor
             Scene.CanvasSize(project, 1000, out width, out height);
             Rect video = Miniature.Within(all, width / (double)height);
             d.PushClip(new RectangleGeometry(video, 4, 4));
-            d.DrawRectangle(Miniature.Behind(project.Style.Background, null), null, video);
+            d.DrawRectangle(Miniature.Behind(project.Style.Background, photo.Brush), null, video);
             Miniature.Draw(d, project, placement, video);
             d.Pop();
         }

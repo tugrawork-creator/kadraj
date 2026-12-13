@@ -616,23 +616,30 @@ namespace Kadraj.Editor
         /// <summary>Where a new zoom would lie (seconds of the edited video), also for the hint in the timeline.</summary>
         public void NewZoomRange(double time, out double start, out double end)
         {
-            NewRange(time, NewZoomLength, ShortestZoom, Project.Zooms, delegate(Zoom z) { return z.Start; }, delegate(Zoom z) { return z.End; }, out start, out end);
+            NewRange(time, NewZoomLength, NewZoomLength, ShortestZoom, Project.Zooms, delegate(Zoom z) { return z.Start; }, delegate(Zoom z) { return z.End; }, out start, out end);
         }
 
-        /// <summary>Ends where the next one of its kind begins.</summary>
-        void NewRange<T>(double time, double length, double shortest, List<T> others, Func<T, double> startOf, Func<T, double> endOf, out double start, out double end)
+        /// <summary>
+        /// From there on; earlier only if there were less than <paramref name="kept"/> until the end of the video. Others of
+        /// its kind are only covered if there is no room beside them.
+        /// </summary>
+        void NewRange<T>(double time, double length, double kept, double shortest, List<T> others, Func<T, double> startOf, Func<T, double> endOf, out double start, out double end)
         {
-            length = Math.Min(length, Duration);
-            start = Maths.Clamp(time, 0, Math.Max(0, Duration - length));
-            end = Math.Min(start + length, Duration);
-            double source = Map.SourceTime(start), next = double.PositiveInfinity;
+            double total = Duration;
+            time = Maths.Clamp(time, 0, total);
+            start = Math.Max(0, Math.Min(time, total - kept));
+            end = Math.Min(start + length, total);
+            double asked = Map.SourceTime(time), first = Map.SourceTime(start), last = Map.SourceEndTime(end);
+            double previous = first, next = double.PositiveInfinity;
             foreach (T other in others)
             {
-                double begin = startOf(other);
-                if (begin <= source + 1e-6 && endOf(other) > source + 1e-6) return;     // begins inside of another one
-                if (begin > source + 1e-6) next = Math.Min(next, begin);
+                if (startOf(other) > asked + 1e-6) next = Math.Min(next, startOf(other));
+                else if (endOf(other) > asked + 1e-6) return;       // inside of another one
+                else previous = Math.Max(previous, endOf(other));
             }
-            if (next < Map.SourceEndTime(end) && next - source >= shortest) end = Math.Max(start, Map.NearestOutputTime(next));
+            if (Math.Min(next, last) - previous < shortest) return;
+            if (previous > first) start = Map.NearestOutputTime(previous);
+            if (next < last) end = Math.Max(start, Map.NearestOutputTime(next));
         }
 
         public void AddZoom(double time)
@@ -761,7 +768,7 @@ namespace Kadraj.Editor
 
         public void NewLayoutRange(double time, out double start, out double end)
         {
-            NewRange(time, NewLayoutLength, ShortestLayout, Project.Layouts, delegate(LayoutPart l) { return l.Start; }, delegate(LayoutPart l) { return l.End; }, out start, out end);
+            NewRange(time, NewLayoutLength, 1, ShortestLayout, Project.Layouts, delegate(LayoutPart l) { return l.Start; }, delegate(LayoutPart l) { return l.End; }, out start, out end);
         }
 
         /// <summary>It begins with something else than what is there now: beside the screen, or only the camera.</summary>

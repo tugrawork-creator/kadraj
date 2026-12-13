@@ -140,11 +140,6 @@ private struct InsStylePicture: View {
     let look: SavedStyle
     @State private var photo: NSImage?
 
-    private static let paper = RGBAColor(hex: 0xF1F3F7).color
-    private static let bar = RGBAColor(hex: 0xD9DEE7).color
-    private static let line = RGBAColor(hex: 0xC3CAD6).color
-    private static let room = Gradient(colors: [RGBAColor(hex: 0x6E7BFF).color, RGBAColor(hex: 0xB65CF2).color])
-
     private var photoPath: String? {
         look.style.background.kind == .image ? look.style.background.imagePath : nil
     }
@@ -165,103 +160,55 @@ private struct InsStylePicture: View {
         }
     }
 
-    /// The largest rectangle of this ratio (width / height) in the middle of another.
-    private static func fitted(_ ratio: CGFloat, in r: CGRect) -> CGRect {
-        let width = min(r.width, r.height * ratio), height = min(r.height, r.width / ratio)
-        return CGRect(x: r.midX - width / 2, y: r.midY - height / 2, width: width, height: height)
-    }
-
-    /// The smallest one that covers it.
-    private static func filling(_ ratio: CGFloat, _ r: CGRect) -> CGRect {
-        let width = max(r.width, r.height * ratio), height = max(r.height, r.width / ratio)
-        return CGRect(x: r.midX - width / 2, y: r.midY - height / 2, width: width, height: height)
-    }
-
     private func draw(_ context: GraphicsContext, _ size: CGSize) {
         let all = CGRect(origin: .zero, size: size)
         guard all.width >= 8, all.height >= 8 else { return }
-        let style = look.style
+        let style = look.style, camera = look.cameraStyle
         context.fill(Path(roundedRect: all, cornerRadius: 7), with: .color(.primary.opacity(0.07)))
         let ratio = style.aspect.ratio.map { CGFloat($0) }
-        let video = ratio.map { Self.fitted($0, in: all) } ?? all
+        let video = ratio.map { InsMiniature.fitted($0, in: all) } ?? all
         let unit = min(video.width, video.height)
         var picture = context
         picture.clip(to: Path(roundedRect: video, cornerRadius: ratio == nil ? 7 : 4))
-        drawBackground(picture, video)
+        InsMiniature.drawBackground(picture, style.background, photo: photo, in: video)
 
-        // The numbers are for a picture twenty times as large: corners and shadows would not be seen.
-        let exaggeration: CGFloat = 2.4
+        if camera.kind == .split || camera.kind == .camera {
+            InsMiniature.draw(picture, sample, camera, in: video)
+            return
+        }
         let gap = CGFloat(style.padding) * unit
         let room = video.insetBy(dx: gap, dy: gap)
-        let window = style.padding < 0.005 && ratio == nil ? room : Self.fitted(1.6, in: room)
-        guard window.width > 1, window.height > 1 else { return }
-        let outline = Path(roundedRect: window, cornerRadius: CGFloat(style.cornerRadius) / 1080 * unit * exaggeration)
-        var shaded = picture
-        if style.shadowOpacity > 0.01 {
-            shaded.addFilter(.shadow(color: .black.opacity(min(1, style.shadowOpacity)),
-                                     radius: 1.5 + CGFloat(style.shadowRadius) / 20, y: 1))
-        }
-        shaded.fill(outline, with: .color(Self.paper))
-        var inside = picture
-        inside.clip(to: outline)
-        inside.fill(Path(CGRect(x: window.minX, y: window.minY, width: window.width, height: window.height * 0.17)),
-                    with: .color(Self.bar))
-        let height = max(1, window.height * 0.07)
-        let lengths: [CGFloat] = [0.5, 0.36, 0.43]
-        for (i, length) in lengths.enumerated() {
-            inside.fill(Path(CGRect(x: window.minX + window.width * 0.1,
-                                    y: window.minY + window.height * 0.32 + CGFloat(i) * height * 2.2,
-                                    width: window.width * length, height: height)), with: .color(Self.line))
-        }
-        if look.cameraStyle.visible { drawCamera(picture, video, unit: unit, exaggeration: exaggeration) }
+        let window = style.padding < 0.005 && ratio == nil ? room : InsMiniature.fitted(1.6, in: room)
+        InsMiniature.drawScreen(picture, window, corner: CGFloat(style.cornerRadius) / 1080 * unit * InsMiniature.exaggeration,
+                                style: style)
+        if camera.kind == .bubble { drawBubble(picture, video, unit: unit) }
     }
 
-    private func drawBackground(_ context: GraphicsContext, _ video: CGRect) {
-        let background = look.style.background
-        let area = Path(video)
-        switch background.kind {
-        case .none:
-            context.fill(area, with: .color(.black))
-        case .solid:
-            context.fill(area, with: .color(background.solid.color))
-        case .gradient, .image:
-            if let photo, background.kind == .image, photo.size.height > 0 {
-                context.draw(Image(nsImage: photo), in: Self.filling(photo.size.width / photo.size.height, video))
-            } else if let preset = BackgroundLibrary.gradient(at: background.gradientIndex),
-                      let swatch = BackgroundLibrary.swatch(for: preset) {
-                context.draw(Image(decorative: swatch, scale: 2), in: Self.filling(1, video))
-            }
-        }
+    /// Screen and camera are beside each other: where they lie depends on their shapes.
+    private var sample: Project {
+        var project = Project(name: "", duration: 1,
+                              screen: ScreenSource(pixelWidth: 1600, pixelHeight: 1000, scale: 2, kind: "display", title: "",
+                                                   hasSystemAudio: false),
+                              camera: CameraSource(hasVideo: true, hasAudio: false, pixelWidth: 1280, pixelHeight: 720))
+        project.style = look.style
+        project.cameraStyle = look.cameraStyle
+        return project
     }
 
-    private func drawCamera(_ context: GraphicsContext, _ video: CGRect, unit: CGFloat, exaggeration: CGFloat) {
+    /// A little larger than it is, like everything here.
+    private func drawBubble(_ context: GraphicsContext, _ video: CGRect, unit: CGFloat) {
         let camera = look.cameraStyle
         let side = CGFloat(camera.size) * unit * 1.25, gap = CGFloat(camera.margin) * unit
-        let isLeft = camera.corner == .topLeft || camera.corner == .bottomLeft
-        let isTop = camera.corner == .topLeft || camera.corner == .topRight
-        let r = CGRect(x: isLeft ? video.minX + gap : video.maxX - gap - side,
-                       y: isTop ? video.minY + gap : video.maxY - gap - side, width: side, height: side)
+        let place = camera.bubblePlace
+        let r = CGRect(x: video.minX + gap + place.x * max(0, video.width - 2 * gap - side),
+                       y: video.minY + gap + place.y * max(0, video.height - 2 * gap - side), width: side, height: side)
         let corner: CGFloat
         switch camera.shape {
         case .circle: corner = side / 2
         case .roundedRect: corner = CGFloat(camera.roundness) * side
         case .square: corner = 0
         }
-        if camera.borderWidth > 0.1 {
-            let width = max(0.8, CGFloat(camera.borderWidth) / 1080 * unit * exaggeration)
-            context.fill(Path(roundedRect: r.insetBy(dx: -width, dy: -width), cornerRadius: corner + width),
-                         with: .color(camera.borderColor.color))
-        }
-        var inside = context
-        inside.clip(to: Path(roundedRect: r, cornerRadius: corner))
-        inside.fill(Path(r), with: .linearGradient(Self.room, startPoint: CGPoint(x: r.midX, y: r.minY),
-                                                   endPoint: CGPoint(x: r.midX, y: r.maxY)))
-        /// `y`: middle, from the middle of the bubble; all in parts of its side
-        func ellipse(y: CGFloat, width: CGFloat, height: CGFloat) -> Path {
-            Path(ellipseIn: CGRect(x: r.midX - side * width, y: r.midY + side * (y - height),
-                                   width: side * width * 2, height: side * height * 2))
-        }
-        inside.fill(ellipse(y: -0.08, width: 0.17, height: 0.19), with: .color(.white.opacity(0.7)))
-        inside.fill(ellipse(y: 0.5, width: 0.34, height: 0.32), with: .color(.white.opacity(0.7)))
+        InsMiniature.drawBorder(context, camera, r, corner: corner, unit: unit)
+        InsMiniature.drawCamera(context, r, corner: corner)
     }
 }

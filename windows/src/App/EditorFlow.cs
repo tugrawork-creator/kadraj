@@ -147,6 +147,16 @@ namespace Kadraj.App
             Check(m.SelectedLayout.Start > start + 0.15 && Near(m.SelectedLayout.End - m.SelectedLayout.Start, end - start, 0.01), "kaydırıldı " + (m.SelectedLayout.Start - start).ToString("0.00"));
             Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
             Check(Near(m.LayoutOf(part.Id).Start, start, 0.001), "sürükleme tek adımda geri alındı");
+            double there = m.Map.NearestOutputTime(start) - 0.5, late, until;
+            m.Seek(there);
+            Drag(tracks, part, Edge.Start, -0.5 + 4 / tracks.Scale);
+            Check(Near(m.Time, there) && Near(m.Map.NearestOutputTime(m.SelectedLayout.Start), there), "başı oynatma kafasına yapıştı, kafa yerinde kaldı");
+            Key(w, System.Windows.Input.Key.Z, ModifierKeys.Control);
+            tracks.Press(tracks.PointOf(part, Edge.Start));
+            tracks.Release();
+            Check(m.Time > there + 0.5, "kenarına tıklayınca bölüm gösterildi");
+            m.NewLayoutRange(whole - 0.5, out late, out until);
+            Check(Near(late, whole - 1) && Near(until, whole), "sona yakın yerde 1 saniyelik eklenir");
 
             double free = tracks.X(m.Map.NearestOutputTime(m.LayoutOf(part.Id).End)) + 0.2 * tracks.Scale;
             if (free < tracks.X(whole) - 0.5 * tracks.Scale)

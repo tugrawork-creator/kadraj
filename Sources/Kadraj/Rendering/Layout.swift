@@ -86,13 +86,23 @@ struct Arrangement: Equatable {
         return CGRect(x: x, y: canvas.height - y - side, width: side, height: side)
     }
 
-    /// The place at which the middle of the bubble would be there (canvas, from the TOP left), not cut to 0 ... 1.
-    static func place(_ placement: some CameraPlacement, margin: Double, middle: CGPoint, canvas: CGSize) -> CGPoint {
+    /// The place for a bubble whose middle shall be there (canvas pixels from the TOP left). It sticks to the edges and
+    /// to the middle of its room as soon as it is closer to them than `reach`.
+    static func place(_ placement: some CameraPlacement, margin: Double, middle: CGPoint, canvas: CGSize,
+                      reach: CGFloat) -> CGPoint {
         let shortSide = min(canvas.width, canvas.height)
         let side = Self.side(placement.size, shortSide), margin = Self.margin(margin, shortSide)
-        let roomX = canvas.width - 2 * margin - side, roomY = canvas.height - 2 * margin - side
-        return CGPoint(x: roomX > 0 ? (middle.x - side / 2 - margin) / roomX : 0.5,
-                       y: roomY > 0 ? (middle.y - side / 2 - margin) / roomY : 0.5)
+        func stuck(_ x: CGFloat, _ room: CGFloat) -> CGFloat {
+            guard room > 0 else { return 0.5 }
+            var best = min(max(x / room, 0), 1), distance = reach
+            for place: CGFloat in [0, 0.5, 1] where abs(x - place * room) <= distance {
+                distance = abs(x - place * room)
+                best = place
+            }
+            return best
+        }
+        return CGPoint(x: stuck(middle.x - side / 2 - margin, canvas.width - 2 * margin - side),
+                       y: stuck(middle.y - side / 2 - margin, canvas.height - 2 * margin - side))
     }
 
     private static func bubbleRadius(_ style: CameraStyle, side: CGFloat) -> CGFloat {
@@ -110,7 +120,7 @@ struct Arrangement: Equatable {
     private static func split(_ project: Project, _ placement: some CameraPlacement, _ canvas: CGSize)
         -> (screen: CGRect, camera: CGRect) {
         let side = placement.side
-        let isBeside = side == .left || side == .right, isFirst = side == .left || side == .top
+        let isBeside = side.isBeside, isFirst = side == .left || side == .top
         let room = measure(project, side, canvas)
         let share = CGFloat(placement.share.isFinite ? min(max(placement.share, shares.lowerBound), shares.upperBound) : 0.3)
         let cameraLength = max(share * room.rest, room.rest - room.most)
@@ -148,7 +158,7 @@ struct Arrangement: Equatable {
     /// - slope: the screen's size in the other direction for each pixel of its length
     private static func measure(_ project: Project, _ side: CameraSide, _ canvas: CGSize)
         -> (padding: CGFloat, rest: CGFloat, most: CGFloat, slope: CGFloat) {
-        let isBeside = side == .left || side == .right
+        let isBeside = side.isBeside
         let padding = Self.padding(project, canvas)
         let aspect = CGFloat(project.shownAspect ?? 16.0 / 10.0)
         let slope = isBeside ? 1 / aspect : aspect
@@ -163,9 +173,67 @@ struct Arrangement: Equatable {
         let room = measure(project, side, canvas)
         return room.rest > 0 ? Double(min(max((room.rest - room.most) / room.rest, 0), 1)) : 1
     }
+
+    // MARK: Shape of the picture
+
+    /// The picture has room for a camera beside the screen. Otherwise it belongs above or below it.
+    static func isWide(_ project: Project) -> Bool {
+        let size = CompositionBuilder.renderSize(for: project, longSide: 1000)
+        return size.width > size.height * 1.2
+    }
+
+    /// The picture has got another shape: cameras beside the screen go above or below it, or the other way round.
+    static func follow(_ project: inout Project, wasWide: Bool) {
+        let isWide = Self.isWide(project)
+        guard isWide != wasWide else { return }
+        project.cameraStyle.turn(isWide: isWide)
+        for i in project.layouts.indices { project.layouts[i].turn(isWide: isWide) }
+    }
+
+    static func setAspect(_ project: inout Project, _ aspect: AspectRatio) {
+        let wasWide = isWide(project)
+        project.style.aspect = aspect
+        follow(&project, wasWide: wasWide)
+    }
 }
 
+// MARK: - Choosing one
+
 extension CameraPlacement {
+    var title: String { kind.title(side: side) }
+
+    /// To the side where there is room for the camera.
+    fileprivate mutating func turn(isWide: Bool) {
+        switch side {
+        case .top where isWide: side = .left
+        case .bottom where isWide: side = .right
+        case .left where !isWide: side = .top
+        case .right where !isWide: side = .bottom
+        default: break
+        }
+    }
+
+    /// Another layout. Beside the screen, the camera begins where there is room for it.
+    mutating func become(_ kind: LayoutKind, isWide: Bool) {
+        if kind == .split && self.kind != .split { turn(isWide: isWide) }
+        self.kind = kind
+    }
+
+    /// What it would be as this kind.
+    func like(_ kind: LayoutKind, isWide: Bool) -> LayoutSegment {
+        var like = LayoutSegment(start: 0, end: 0, layout: self.kind, side: side, share: share, size: size,
+                                 corner: corner, place: place)
+        like.become(kind, isWide: isWide)
+        return like
+    }
+
+    /// For changes that the look of the camera and a part of the video can undergo alike.
+    mutating func edit(_ change: (inout any CameraPlacement) -> Void) {
+        var placement: any CameraPlacement = self
+        change(&placement)
+        if let changed = placement as? Self { self = changed }
+    }
+
     /// The place of a bubble in the room that the margin leaves, 0 ... 1 from the left and from the top. Corners stay
     /// corners, which older versions know, too.
     var bubblePlace: CGPoint {
@@ -247,6 +315,17 @@ struct LayoutTimeline {
         }
         guard let speed else { return 0 }
         return min(transition * speed, end - moment)
+    }
+
+    /// The part that has a layout of its own at a moment (SOURCE seconds). Where several lie above each other, the one
+    /// that began last is seen.
+    static func part(of parts: [LayoutSegment], at time: Double) -> LayoutSegment? {
+        var found: LayoutSegment?
+        for part in parts where part.start <= time && time < part.end {
+            if let found, (part.start, part.end) < (found.start, found.end) { continue }
+            found = part
+        }
+        return found
     }
 
     /// The arrangement at a moment (SOURCE seconds).

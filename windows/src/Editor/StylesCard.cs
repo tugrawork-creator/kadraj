@@ -2,12 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Models;
@@ -19,7 +17,7 @@ namespace Kadraj.Editor
     sealed class StylePicture : FrameworkElement
     {
         readonly SavedStyle look;
-        ImageBrush photo;
+        readonly SmallPhoto photo;
 
         public StylePicture(SavedStyle look)
         {
@@ -27,15 +25,8 @@ namespace Kadraj.Editor
             Height = 48;
             BackgroundStyle b = look.Style.Background;
             if (b.Kind == BackgroundKind.Gradient || b.Kind == BackgroundKind.Image) Swatches.WhenReady(InvalidateVisual);
-            if (b.Kind == BackgroundKind.Image) OpenPhoto(b.ImagePath);
-        }
-
-        async void OpenPhoto(string path)
-        {
-            BitmapSource s = await Task.Run(() => Pictures.Open(path, 160));
-            if (s == null) return;
-            photo = new ImageBrush(s) { Stretch = Stretch.UniformToFill };
-            InvalidateVisual();
+            photo = new SmallPhoto(InvalidateVisual);
+            photo.Open(b);
         }
 
         protected override void OnRender(DrawingContext d)
@@ -49,7 +40,7 @@ namespace Kadraj.Editor
             Rect video = ratio.HasValue ? Miniature.Within(all, ratio.Value) : all;
             double unit = Math.Min(video.Width, video.Height), round = ratio.HasValue ? 4 : 7;
             d.PushClip(new RectangleGeometry(video, round, round));
-            d.DrawRectangle(Miniature.Behind(s.Background, photo), null, video);
+            d.DrawRectangle(Miniature.Behind(s.Background, photo.Brush), null, video);
 
             IPlacement placement = look.CameraStyle;
             if (placement.Kind == LayoutKind.Split || placement.Kind == LayoutKind.Camera)

@@ -115,7 +115,7 @@ jobs:
           cp -R "$PROJECT" "$RUNNER_TEMP/$ID.kadraj"
           STATUS=0
           for LANGUAGE in en tr; do
-            cp "$RUNNER_TEMP/sample/project.json" "$PROJECT/project.json"   # the last two tabs below change it
+            cp "$RUNNER_TEMP/sample/project.json" "$PROJECT/project.json"   # the last tabs below change it
             "$BIN" --selftest-editor "$RUNNER_TEMP/$ID.kadraj" -AppleLanguages "($LANGUAGE)" || STATUS=$?
             rm -rf "$RUNNER_TEMP/$ID.kadraj"
             cp -R "$PROJECT" "$RUNNER_TEMP/$ID.kadraj"
@@ -134,7 +134,7 @@ jobs:
             shoot recorder --open-recorder
             shoot overlays --demo-overlays
             shoot overlays-paused --demo-overlays=paused
-            for TAB in background camera cursor zoom clip audio mask crop; do
+            for TAB in background camera cursor zoom clip audio layout mask crop; do
               shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done
           done

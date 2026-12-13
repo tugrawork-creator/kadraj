@@ -376,6 +376,7 @@
 "Sonu kırpmak için sürükle" = "Drag to trim the end";
 "Zoom eklemek için boş alana tıkla" = "Click an empty spot to add a zoom";
 "Zoom eklemek için buraya tıkla" = "Click here to add a zoom";
+"Görünüm eklemek için boş alana tıkla" = "Click an empty spot to add a layout";
 "Maske eklemek için boş alana tıkla" = "Click an empty spot to add a mask";
 "Oto" = "Auto";
 "Otomatik zoom · %@" = "Auto zoom · %@";
