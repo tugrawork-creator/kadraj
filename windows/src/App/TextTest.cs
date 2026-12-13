@@ -265,9 +265,17 @@ namespace Kadraj.App
             Check(Near(m.Duration, whole), "tek adımda geri alındı");
             m.Redo();
 
-            // While it plays, the text goes along.
+            // The text goes along with the playhead, but not while somebody is busy with it.
+            Func<bool> shows = () => All<SentenceRow>(list).Any(r => r.IsVisible && r.Sentence == spoken.SentenceAt(spoken.ItemAt(m.ShownSource)));
+            list.Press(list.PointOf(spoken.FirstItem(0)), false);
+            double place = list.PointOf(spoken.FirstItem(0)).Y;
             m.Seek(m.Duration - 3);
-            Check(WaitFor(() => All<SentenceRow>(list).Any(r => r.IsVisible && r.Sentence == spoken.SentenceAt(spoken.ItemAt(m.ShownSource))), 5000), "metin oynatmayı izliyor");
+            Wait(100);
+            Check(Near(list.PointOf(spoken.FirstItem(0)).Y, place), "metin okuyanın elinden kaymıyor");
+            m.Seek(0);
+            Wait(4200);
+            m.Seek(m.Duration - 3);
+            Check(WaitFor(shows, 3000), "metin oynatmayı izliyor");
             m.Seek(0);
             Wait(60);
         }
@@ -293,7 +301,13 @@ namespace Kadraj.App
             Shoot(w, "editor-subtitles-lively");
             Press(Button(page, "Dışa aktarırken de kaydet"));
             Check(m.Project.Export.SubtitleFile, "dosya istendi");
-            m.Update("a", x => x.Export.Quality = ExportQuality.Hd720, false);
+            // GitHub's machines have no graphics card: a part of it as a small video will do.
+            m.Update("a", delegate(Project x)
+            {
+                x.Export.Quality = ExportQuality.Hd720;
+                x.Export.Fps = 30;
+                x.Clips.RemoveAll(c => c.SourceStart > 34 || c.SourceEnd < 22);
+            }, false);
             string video = Path.Combine(folder, "Yazı.mp4"), file = Path.Combine(folder, "Yazı.tr.srt"), other = Path.Combine(folder, "Yazı (2).tr.srt");
             foreach (string old in new[] { video, file, other }) File.Delete(old);
             File.WriteAllText(file, "benim");
@@ -303,6 +317,7 @@ namespace Kadraj.App
             Check(text.StartsWith("1\r\n00:00:0") && text.Contains("\r\nKayıt bittikten sonra"), "kesilen dolgu sesinden sonra cümle büyük harfle başlıyor");
             ExportTo(w, video, null);
             Check(File.ReadAllText(file) == text, "video yenisiyle değişince altyazısı da değişiyor");
+            m.Undo();
         }
 
         /// <summary>To the middle of a line with several words.</summary>

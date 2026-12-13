@@ -97,7 +97,7 @@ jobs:
       # Nothing of this goes to wiro.ai: a script of ours answers in its place.
       - name: Speech and text
         if: ${{ !cancelled() }}
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: |
           failed=0
           talk() {
