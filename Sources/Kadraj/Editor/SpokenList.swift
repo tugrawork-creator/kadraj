@@ -60,11 +60,17 @@ final class SpokenListView: NSView, NSMenuItemValidation {
     private enum Ink {
         case first, second, third, doomed
 
+        /// `tertiaryLabelColor` cannot be read any more when the words are marked as well.
+        static let faint = NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return NSColor(white: isDark ? 1 : 0, alpha: 0.47)
+        }
+
         var color: NSColor {
             switch self {
             case .first: return .labelColor
             case .second: return .secondaryLabelColor
-            case .third: return .tertiaryLabelColor
+            case .third: return Ink.faint
             case .doomed: return .systemOrange
             }
         }
@@ -509,7 +515,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
     private func strikeHoles(on line: Line) {
         let all = items(on: line)
         let height = headHeight + line.baseline - Self.font.xHeight / 2
-        NSColor.tertiaryLabelColor.setFill()
+        Ink.faint.setFill()
         var item = all.lowerBound
         while item <= all.upperBound {
             let first = item

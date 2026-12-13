@@ -220,7 +220,8 @@ enum Recognizer {
                                       divide: { all, power, times in
             all.split(power, longest: longestPiece, earliest: shortestPiece).filter { times.canHear($0) }
         })
-        try await AppleSpeech.install(locale) { progress(.installing, $0) }
+        // Nobody has to wait for a language of which nothing can be heard.
+        if !sound.tapes.isEmpty { try await AppleSpeech.install(locale) { progress(.installing, $0) } }
         let names = AppleSpeech.names(in: order.terms)
         let length = Double(sound.tapes.reduce(0) { $0 + $1.length })
         var maker = TranscriptMaker(), done = 0.0

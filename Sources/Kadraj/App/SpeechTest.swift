@@ -1228,7 +1228,7 @@ extension SpeechTest {
 }
 
 /// The random numbers of .NET: so the tests of both versions of Kadraj hear the same recording.
-private struct WindowsRandom {
+struct WindowsRandom {
     private static let most = Int(Int32.max)
 
     private var seeds = [Int](repeating: 0, count: 56)

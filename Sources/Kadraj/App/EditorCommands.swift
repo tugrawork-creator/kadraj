@@ -48,8 +48,14 @@ final class KadrajTextEditingMonitor {
 struct KadrajUndoMenuItems: View {
     @FocusedValue(\.kadrajEditor) private var editor
 
+    /// The field for correcting the text of the recording has ⌘Z from its first moment on: a step of the video that is
+    /// taken back behind it is nothing that anybody would notice.
+    private var isTyping: Bool {
+        KadrajTextEditingMonitor.shared.isEditing || editor?.speech.correction != nil
+    }
+
     var body: some View {
-        let typing = KadrajTextEditingMonitor.shared.isEditing
+        let typing = isTyping
         Button(typing ? String(localized: "Geri Al") : (editor?.undoActionTitle ?? String(localized: "Geri Al"))) {
             perform(redo: false)
         }
@@ -68,7 +74,7 @@ struct KadrajUndoMenuItems: View {
         let textView = window?.firstResponder as? NSTextView
         // A sheet, alert or panel is in front: the project must not change underneath it.
         let modal = NSApp.modalWindow != nil || window?.sheetParent != nil || window?.attachedSheet != nil
-        if let editor, !modal, !(KadrajTextEditingMonitor.shared.isEditing && textView != nil) {
+        if let editor, !modal, !(isTyping && textView != nil) {
             if redo { editor.redo() } else { editor.undo() }
             return
         }

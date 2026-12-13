@@ -370,6 +370,9 @@ private struct SpokenField: NSViewRepresentable {
 }
 
 private final class SpokenTextField: NSTextField {
+    /// The one of the window may still know what was written into another field.
+    private let steps = UndoManager()
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         isBezeled = false
@@ -389,6 +392,10 @@ private final class SpokenTextField: NSTextField {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
     }
+
+    /// The text view that does the writing for this field asks here (NSTextViewDelegate).
+    @objc(undoManagerForTextView:)
+    func undoManager(for view: NSTextView) -> UndoManager? { steps }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

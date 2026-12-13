@@ -255,7 +255,8 @@ Everything about the text: `--speech-test <dir>` (the rules, and the way to Wiro
 editor without a window), while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address;
 `--recognize <sound> <language>` (what this Mac understands), `--text <cases.json> <out.txt>` (see `scripts/compat_text.py`).
 `scripts/desktop_test.swift` uses the text in the editor like a person, with the real mouse, keys and clipboard: nothing for
-a Mac that somebody is working with, GitHub's does it.
+a Mac that somebody is working with, GitHub's does it. `--selftest-long <dir>` makes a recording of three hours with 25,000
+words and 600 cuts and measures how long each step takes until its window shows it.
 
 Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
 newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|layout|mask|crop|text|subtitles|youtube|transcribe>`,

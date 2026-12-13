@@ -94,6 +94,7 @@
 "Kadraj tam olarak kaldırılamadı" = "Kadraj could not be removed completely";
 
 /* Background */
+"Mango" = "Mango";
 "Bu görsel açılamadı. Yerine varsayılan gradyan kullanılır." = "This image could not be opened. The default gradient is used instead.";
 "Görseller" = "Images";
 "Tüm dosyalar" = "All files";
@@ -120,6 +121,9 @@
 "Klasörde Göster" = "Show in Folder";
 "Video açılamadı" = "The video could not be opened";
 "Ekran kartının sürücüsü yeniden başladı. Tekrar dene." = "The graphics driver was restarted. Try again.";
+
+/* YouTube */
+"Başlık" = "Title";
 
 /* Wiro */
 "Anahtarı bu bilgisayardan siler. Wiro hesabın ve projen olduğu gibi kalır." = "Deletes the key from this computer. Your Wiro account and your project stay as they are.";

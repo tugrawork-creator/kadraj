@@ -350,7 +350,12 @@ check(wait { field()?.value == "bu" }, "ikinci kelime yazılabiliyor")
 usleep(500_000)
 press(key: kVK_ANSI_Z, .maskCommand)
 usleep(300_000)
-check(field()?.value == "bu", "⌘Z öbür alanda yazılanı geri getirmiyor: \(field()?.value ?? "alan yok")")
+check(field()?.value == "bu" && words().hasPrefix("Selamlar, bu"),
+      "⌘Z ne öbür alanda yazılanı ne de videonun son adımını geri alıyor: \(field()?.value ?? "alan yok")")
+enter("şu")
+check(wait { field()?.value == "şu" }, "yazınca seçili kelimenin yerine geçiyor: \(field()?.value ?? "alan yok")")
+press(key: kVK_ANSI_Z, .maskCommand)
+check(wait { field()?.value == "bu" }, "⌘Z bu alanda yazılanı geri alıyor: \(field()?.value ?? "alan yok")")
 press(key: kVK_Delete, times: 2)
 usleep(300_000)
 check(words().hasPrefix("Selamlar, bu"), "alanda basılan silme tuşu videoyu kesmiyor")
@@ -361,7 +366,9 @@ check(words().hasPrefix("Selamlar, bu"), "ve hiçbir şeyi değiştirmiyor: \(wo
 print("Altyazı:")
 press("Altyazı", "AXRadioButton")
 press("Vurgulu")
-check(wait { find("Altyazıyı göster")?.isOn == true }, "stil seçilince altyazı açılıyor")
+/// The switch, not the words beside it
+func isShown() -> Bool { everything().contains { $0.has("Videoda göster") && $0.role != "AXStaticText" && $0.isOn } }
+check(wait { isShown() }, "stil seçilince altyazı açılıyor")
 usleep(800_000)
 shoot("subtitles")
 

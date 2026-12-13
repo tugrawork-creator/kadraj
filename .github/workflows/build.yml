@@ -212,6 +212,16 @@ jobs:
           kill "$SERVER"
           exit "$STATUS"
 
+      # Three hours with 25,000 words and hundreds of cuts: nothing in the editor may make anybody wait.
+      - name: Use a long recording
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          mkdir -p check/long
+          build/Kadraj.app/Contents/MacOS/Kadraj --selftest-long "$RUNNER_TEMP/long" -AppleLanguages "(tr)" | tee check/long/times.txt
+          cp "$RUNNER_TEMP/long/long.png" check/long/ || true
+          grep -q "TÜMÜ GEÇTİ" check/long/times.txt
+
       - name: Upload the rendered files
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

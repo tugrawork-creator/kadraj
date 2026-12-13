@@ -695,7 +695,6 @@
 "Diğer" = "More";
 "Durdur ve Kapat" = "Stop and Close";
 "Yeniden Dene" = "Try Again";
-"Mango" = "Mango";
 "Yazı" = "Text";
 "Metin" = "Transcript";
 "Konuşma metni" = "Transcript";
@@ -813,7 +812,6 @@
 "Yeniden Yaz" = "Write Again";
 "Yazılıyor…" = "Writing…";
 "Önerileri Wiro üzerinden bir OpenAI modeli yazar. Bunun için videonun metni Wiro'ya gider ve oradaki iş kaydında kalır. En yüksek tutarı: %@, kendi Wiro hesabından." = "An OpenAI model writes the suggestions, through Wiro. For that the text of the video goes to Wiro and stays in the record of the job there. Highest possible cost: %@, from your own Wiro account.";
-"Başlık" = "Title";
 "Başlık Önerileri" = "Suggested Titles";
 "Açıklama" = "Description";
 "Bölüm süreleri kurgunun şimdiki hâline göredir. Bir yeri kesersen kendiliğinden güncellenir." = "The times of the chapters fit the video as it is now. If you cut something, they adjust by themselves.";

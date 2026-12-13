@@ -84,6 +84,10 @@ enum DevTools {
             guard let folder = rest.first else { return usageError() }
             let url = fileURL(folder)
             code = runBlocking { await TextSelfTest.run(in: url) }
+        case "--selftest-long":
+            guard let folder = rest.first else { return usageError() }
+            let url = fileURL(folder)
+            code = runBlocking { await LongRecordingTest.run(in: url) }
         case "--recognize":
             guard rest.count >= 2 else { return usageError() }
             let sound = fileURL(rest[0]), language = rest[1]
@@ -114,6 +118,7 @@ enum DevTools {
       Kadraj --snapshot-export <kütüphane-projesi> <çıktı.png>  dışa aktarma penceresinin görüntüsünü alır
       Kadraj --selftest-editor <kütüphane-projesi-KOPYASI>  düzenleyici işlemlerini penceresiz sınar (projeyi değiştirir)
       Kadraj --selftest-text <klasör>                     düzenleyicide metni, altyazıyı ve önerileri penceresiz sınar (*)
+      Kadraj --selftest-long <klasör>                     üç saatlik bir kayıtta düzenleyicinin hızını ölçer (pencere açar)
       Kadraj --selftest-recording <klasör>                gerçek ekran kaydı yapıp sonucu sınar (imleci oynatır, izin ister)
       Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
                                                           uygulamanın gerçek Exporter sınıfıyla dışa aktarır

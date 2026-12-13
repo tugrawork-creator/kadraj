@@ -267,7 +267,7 @@ final class TextSelfTest {
     /// The text as it is drawn, in a window that nobody sees
     private func testList(_ editor: EditorViewModel, _ spoken: SpokenText) throws {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 460), styleMask: .borderless,
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 300), styleMask: .borderless,
                               backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let scroller = SpokenScrollView(SpokenListView(editor)), list = scroller.list
@@ -286,7 +286,7 @@ final class TextSelfTest {
             check(isRight, isRight ? what : "\(what): \(first)–\(last) yerine \(found)")
         }
         let height = Int(list.frame.height)
-        check(height > 600 && at(first).x > 47 && at(first).y > 0, "metin dizildi: \(height) nokta")
+        check(height > 350 && at(first).x > 47 && at(first).y > 0, "metin dizildi: \(height) nokta")
         list.bringIntoView(first)
         list.press(at: at(first), extending: false)
         expect(first, first, "tıklanan kelime seçildi")
