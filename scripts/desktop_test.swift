@@ -106,7 +106,9 @@ func wait(_ seconds: Double = 15, until condition: () -> Bool) -> Bool {
     let end = Date(timeIntervalSinceNow: seconds)
     while !condition() {
         if Date() > end { return false }
-        usleep(200_000)
+        // macOS tells only whoever listens which programs are running.
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        usleep(150_000)
     }
     return true
 }
@@ -162,22 +164,29 @@ func choose(_ entry: String) {
     press(entry, "AXMenuItem")
 }
 
-/// Answers a question, a window or sheet that has both of these buttons. Others may have the same name elsewhere.
-func answer(_ choice: String, _ other: String, _ what: String) {
-    var button: Element?
-    wait(8) {
-        // A sheet lies in its window: the last one that has both is the question itself.
-        let question = everything().last { element in
-            guard ["AXSheet", "AXWindow"].contains(element.role) else { return false }
-            let names = element.all.filter { $0.role == "AXButton" }.flatMap { $0.names }
-            return names.contains(choice) && names.contains(other)
-        }
-        button = question?.all.first { $0.has(choice, "AXButton") }
-        return button != nil
+/// A button of a question, a window or sheet that has both of these. Others may have the same name elsewhere.
+func button(_ choice: String, beside other: String) -> Element? {
+    // A sheet lies in its window: the last one that has both is the question itself.
+    let question = everything().last { element in
+        guard ["AXSheet", "AXWindow"].contains(element.role) else { return false }
+        let names = element.all.filter { $0.role == "AXButton" }.flatMap { $0.names }
+        return names.contains(choice) && names.contains(other)
     }
-    check(button != nil, what)
+    return question?.all.first { $0.has(choice, "AXButton") }
+}
+
+/// Answers a question with the first of these two buttons.
+/// - return: Return is pressed before. Whoever does that without looking must not have chosen anything.
+func answer(_ choice: String, _ other: String, _ what: String, return isPressed: Bool = false) {
+    check(wait(8) { button(choice, beside: other) != nil }, what)
     shoot("question-\(choice)")
-    button?.press()
+    if isPressed {
+        usleep(500_000)
+        press(key: kVK_Return)
+        usleep(500_000)
+        check(button(choice, beside: other) != nil, "Enter'a basmak hiçbirini seçmiyor")
+    }
+    button(choice, beside: other)?.press()
 }
 
 /// What ⌘C has copied
@@ -259,19 +268,33 @@ func requests(_ kind: String? = nil) -> [String] {
     }
 }
 
-run("/usr/bin/open", ["-n", app, "--env", "KADRAJ_WIRO_URL=\(address)", "--args", "--open-editor", "--inspector=text",
-                      "-AppleLanguages", "(tr)", "-ApplePersistenceIgnoreState", "YES"])
+func isRunning(_ program: NSRunningApplication) -> Bool { kill(program.processIdentifier, 0) == 0 }
 
-func started() -> NSRunningApplication? {
-    NSRunningApplication.runningApplications(withBundleIdentifier: "app.kadraj.studio").first
+/// Opens Kadraj with its newest recording in the editor.
+func open() -> NSRunningApplication {
+    run("/usr/bin/open", ["-n", app, "--env", "KADRAJ_WIRO_URL=\(address)", "--args", "--open-editor",
+                          "--inspector=text", "-AppleLanguages", "(tr)", "-ApplePersistenceIgnoreState", "YES"])
+    var found: NSRunningApplication?
+    wait(30) {
+        found = NSRunningApplication.runningApplications(withBundleIdentifier: "app.kadraj.studio").first(where: isRunning)
+        return found != nil
+    }
+    guard let found else {
+        print("Kadraj açılmadı")
+        exit(1)
+    }
+    running = Element(reference: AXUIElementCreateApplication(found.processIdentifier))
+    return found
 }
 
-wait(30) { started() != nil }
-guard let kadraj = started() else {
-    print("Kadraj açılmadı")
-    exit(1)
+/// Ends it without a question.
+func end(_ program: NSRunningApplication) {
+    program.terminate()
+    if !wait(10, until: { !isRunning(program) }) { program.forceTerminate() }
+    wait(10) { !isRunning(program) }
 }
-running = Element(reference: AXUIElementCreateApplication(kadraj.processIdentifier))
+
+let kadraj = open()
 
 /// The text of the recording as it can be read now
 func words() -> String { find("Konuşma metni", "AXTextArea")?.value ?? "" }
@@ -379,11 +402,26 @@ shoot("subtitles")
 print("Wiro'yla yeniden:")
 press("Metin", "AXRadioButton")
 choose("Yeniden Yazıya Dök…")
+
+func language() -> String { find("Dil", "AXPopUpButton")?.value ?? "" }
+
+func choose(language: String) {
+    guard let place = find("Dil", "AXPopUpButton")?.frame else { return check(false, "dil seçimi bulunamadı") }
+    click(CGPoint(x: place.midX, y: place.midY))
+    press(language, "AXMenuItem")
+    check(wait { find("Dil", "AXPopUpButton")?.value == language }, "\(language) seçildi")
+}
+
+press("Bu Mac", "AXRadioButton")
+check(wait { language() == "Türkçe" }, "metnin dili öneriliyor: \(language())")
+choose(language: "İngilizce")
 press("Wiro", "AXRadioButton")
 check(wait { find("Bağla", "AXButton") != nil }, "bağlanma adımları görünüyor")
 check(requests().isEmpty, "bağlanmadan önce bir şey gönderilmedi")
 shoot("steps")
 connect("good-12345678")
+check(wait { language() == "İngilizce" }, "seçilen dil Wiro'ya geçince de duruyor: \(language())")
+choose(language: "Türkçe")
 shoot("order")
 press("Yazıya Dök")
 check(wait(60) { words().hasPrefix("Yeni bu") }, "yeni metin geldi: \(words().prefix(40))")
@@ -400,7 +438,7 @@ shoot("youtube")
 print("Kapatırken:")
 press("Metin", "AXRadioButton")
 choose("Wiro Bağlantısını Kaldır")
-answer("Bağlantıyı Kaldır", "Vazgeç", "bağlantı sorularak kaldırılıyor")
+answer("Bağlantıyı Kaldır", "Vazgeç", "bağlantı sorularak kaldırılıyor", return: true)
 choose("Yeniden Yazıya Dök…")
 connect("slow-12345678")
 press("Yazıya Dök")
@@ -411,13 +449,60 @@ answer("Vazgeç", "Durdur ve Kapat", "pencere kapanırken soruluyor")
 usleep(800_000)
 check(isWaiting(), "vazgeçince pencere de iş de duruyor")
 press(key: kVK_ANSI_Q, .maskCommand)
-answer("Vazgeç", "Durdur ve Çık", "çıkarken soruluyor")
+answer("Vazgeç", "Durdur ve Çık", "çıkarken soruluyor", return: true)
 usleep(800_000)
-check(!kadraj.isTerminated && isWaiting(), "vazgeçince Kadraj açık kalıyor")
+check(isRunning(kadraj) && isWaiting(), "vazgeçince Kadraj açık kalıyor")
+
+// Nothing can be written into the folder of the recording any more, as on a disk that was pulled out.
+let file = project.appendingPathComponent("project.json")
+func lock(_ isLocked: Bool) {
+    try? FileManager.default.setAttributes([.posixPermissions: isLocked ? 0o500 : 0o755], ofItemAtPath: project.path)
+}
+func style() -> String { (json(file)["subtitles"] as? [String: Any])?["look"] as? String ?? "" }
+let oldStyle = style()
+lock(true)
+press("Altyazı", "AXRadioButton")
+press("Sade")
+press("Tamam")
 press(key: kVK_ANSI_W, .maskCommand)
 answer("Durdur ve Kapat", "Vazgeç", "yine soruluyor")
+answer("Yeniden Dene", "Kaydetmeden Kapat", "kaydedilemeyen değişiklik soruluyor")
+usleep(800_000)
+check(button("Yeniden Dene", beside: "Kaydetmeden Kapat") != nil && style() == oldStyle, "kaydedilemedikçe soruluyor")
+lock(false)
+answer("Yeniden Dene", "Kaydetmeden Kapat", "yeniden deneniyor")
+check(wait { style() != oldStyle }, "değişiklik kaydedildi: \(oldStyle) yerine \(style())")
 check(wait { !isWaiting() }, "pencere kapandı")
 check(wait(20) { requests("slow").contains("Task/InputOutputDelete") }, "Wiro'daki iş durduruldu, sesi silindi")
+end(kadraj)
+
+print("Çıkarken:")
+let again = open()
+check(wait(30) { words().hasPrefix("Yeni bu") }, "kayıt yeniden açıldı")
+choose("Yeniden Yazıya Dök…")
+press("Wiro", "AXRadioButton")
+connect("slow-87654321")
+press("Yazıya Dök")
+check(wait(30) { isWaiting() }, "yine sırada")
+
+/// The name of the recording above the picture
+func title() -> Element? {
+    everything().first { element in
+        let names = element.names + [element.text("AXPlaceholderValue"), element.text("AXHelp")]
+        return element.role == "AXTextField" && names.contains("Proje adı")
+    }
+}
+check(title() != nil, "ad alanı bulundu")
+if let place = title()?.frame { click(CGPoint(x: place.midX, y: place.midY)) }
+usleep(300_000)
+press(key: kVK_ANSI_A, .maskCommand)
+enter("Denenmiş ad")
+usleep(300_000)
+press(key: kVK_ANSI_Q, .maskCommand)
+answer("Durdur ve Çık", "Vazgeç", "çıkarken yine soruluyor")
+check(wait(40) { !isRunning(again) }, "Kadraj kapandı")
+check(requests("slow").filter { $0 == "Task/InputOutputDelete" }.count == 2, "önce Wiro'daki iş durduruldu, sesi silindi")
+check(json(file)["name"] as? String == "Denenmiş ad", "onaylanmamış ad da kaydedildi: \(json(file)["name"] ?? "yok")")
 
 if failures > 0 {
     // Everything that can be read now, to see what the test should have looked for
@@ -425,7 +510,6 @@ if failures > 0 {
         print("      \(element.role): \(element.names.joined(separator: " | ").prefix(120))")
     }
 }
-kadraj.terminate()
-if !wait(10, until: { kadraj.isTerminated }) { kadraj.forceTerminate() }
+for program in [kadraj, again] where isRunning(program) { end(program) }
 print(failures == 0 ? "Masaüstü sınaması: TÜMÜ GEÇTİ" : "Masaüstü sınaması: \(failures) HATA")
 exit(failures == 0 ? 0 : 1)

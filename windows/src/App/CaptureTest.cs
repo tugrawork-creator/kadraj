@@ -321,7 +321,7 @@ namespace Kadraj.App
                 Check(unreadable <= 1, unreadable + " kare yanlış zamanda" + odd);
                 Check(paused == "", "duraklatılmışken görünenler filmde yok" + paused);
                 Check(broken == "", "boyut değişirken de bozuk kare yok" + broken);
-                Check(still > 0 && still < 0.12, "kenarından çekilirken görüntü akıyor, en uzun duraklama " + Ms(still * 1e7) + " ms");
+                Check(still > 0 && still < (gpu.IsSoftware ? 0.25 : 0.12), "kenarından çekilirken görüntü akıyor, en uzun duraklama " + Ms(still * 1e7) + " ms");
                 if (delays.Count < 10) return;
                 double median = delays[delays.Count / 2], low = delays[delays.Count / 50], high = delays[delays.Count - 1 - delays.Count / 50];
                 Check(high - low < (gpu.IsSoftware ? Second / 8 : Second / 25), "çizimden görüntüye " + Ms(low) + " / " + Ms(median) + " / " + Ms(high) + " ms (en az, orta, en çok)");

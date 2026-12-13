@@ -205,7 +205,9 @@ namespace Kadraj.App
             }
             Press(Button(page, "Yeniden Dene"));
             Check(m.Speech.Spoken != null && All<SpokenList>(page).Single().IsVisible, "açıldı");
-            page.BeginAgain();
+            p = Late(p, voice, place, cut);
+            w = Open<EditorWindow>();
+            w.Inspector.TextPage.BeginAgain();
             Wait(50);
             Press(Button(w.Inspector.TextPage, "Yazıya Dök"));
             ProjectStore.Shared.Delete(p);
@@ -213,6 +215,48 @@ namespace Kadraj.App
             Check(Open<EditorWindow>() == null && !Directory.Exists(place), "yazıya dökülürken silindi, dosyalar bırakıldı");
             Job.WaitForAll(5000);
             return Finish();
+        }
+
+        /// <summary>Whoever gives up gets what is paid for, but keeps the text that is there.</summary>
+        static Project Late(Project p, SpeechTest.Recording voice, string place, double cut)
+        {
+            Console.WriteLine("Vazgeçilmişken gelen metin");
+            double longest = Recognizer.Longest;
+            Recognizer.Longest = 36;
+            List<Passage> whole = new List<Passage> { new Passage { Start = 0, End = SpeechTest.Recording.Length } };
+            SpeechTest.Publish(folder, Heard(voice, whole).Where(x => x.Start < 15).ToList(), whole, "tr");
+            string cost = WiroAccount.Spent(0.0024).Trim();
+            EditorWindow w = Open<EditorWindow>();
+            SpokenText before = w.Model.Speech.Spoken;
+            Check(GivesUpHalfway(w, "halt-12345678"), "ilk bölümden sonra vazgeçildi");
+            Check(WaitFor(() => WiroAccount.Notice != null, 10000) && WiroAccount.Notice.Contains(cost), "ücreti söyleniyor: " + WiroAccount.Notice);
+            Check(before != null && w.Model.Speech.Spoken == before, "duran metin değişmedi");
+            w.Close();
+            Wait(50);
+
+            File.Delete(Path.Combine(place, Project.TranscriptFileName));
+            KadrajApp.OpenEditor(p);
+            w = Open<EditorWindow>();
+            w.Inspector.Tab = InspectorTab.Text;
+            Wait(500);
+            Check(w.Model.Speech.Spoken == null, "metin yok");
+            Check(GivesUpHalfway(w, "halt-87654321"), "ilk bölümden sonra yine vazgeçildi");
+            Check(WaitFor(() => w.Model.Speech.Spoken != null, 10000) && w.Model.Speech.Missing.Count == 1, "ilk bölüm geldi, gerisi eksik");
+            Check(w.Model.Speech.News.Contains(cost) && WiroAccount.Notice == null, "haberi: " + w.Model.Speech.News);
+            Recognizer.Longest = longest;
+            return w.Model.Project;
+        }
+
+        static bool GivesUpHalfway(EditorWindow w, string key)
+        {
+            TextPage page = w.Inspector.TextPage;
+            WiroAccount.Connect(new WiroKey(key, ""), 1, false);
+            if (w.Model.Speech.Spoken != null) page.BeginAgain();
+            Wait(50);
+            Press(Button(page, "Yazıya Dök"));
+            bool isHalfway = WaitFor(() => w.Model.Speech.Stage == Recognizer.Waiting && w.Model.Speech.Progress > 0.1, 30000);
+            Press(Button(page, "Vazgeç"));
+            return isHalfway && !w.Model.Speech.IsRunning;
         }
 
         static int Requests()

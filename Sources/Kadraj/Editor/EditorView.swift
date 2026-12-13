@@ -4,7 +4,8 @@ import AppKit
 /// Editor window root: toolbar (name, undo/redo, aspect ratio, Export), preview, inspector (right), timeline (bottom).
 /// Keyboard: Space play/pause, S split, Delete removes selection, ←/→ step frame, Z add zoom, L add layout, M add mask,
 /// Return/Esc apply/cancel the crop, ⌘Z/⇧⌘Z undo/redo. Words marked in the text: Delete cuts them out or puts them
-/// back, ⌘C copies them, Esc lets them go, the arrows go on to the next word or sentence.
+/// back, ⌘C copies them, Esc lets them go, the arrows go on to the next word or sentence as long as the playhead stands
+/// at them.
 /// OWNER: editor-core agent.
 struct EditorView: View {
     let projectID: UUID
