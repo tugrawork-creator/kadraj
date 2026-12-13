@@ -137,10 +137,16 @@ final class EditorViewModel {
     @ObservationIgnored private var lastSaveFailed = false
     /// See `willClose`.
     @ObservationIgnored private var isClosed = false
+    /// What was typed into the field with the name and has not been confirmed yet
+    @ObservationIgnored var typedName: String?
+    /// The window is gone, but its changes could not be saved. The self-test has nobody to ask.
+    @ObservationIgnored var tellUnsaved: @MainActor (EditorViewModel, Error) -> Void = { UnsavedChanges.ask($0, $1) }
 
     @ObservationIgnored private var seekInFlight = false
     @ObservationIgnored private var pendingSeek: Double?
     @ObservationIgnored private var seekGeneration = 0
+    /// How often the playhead was sent somewhere, or off: the text wants to know whether it was the last one to do that.
+    @ObservationIgnored private(set) var seeks = 0
 
     private let observers = EditorPlayerObservers()
 
@@ -162,10 +168,7 @@ final class EditorViewModel {
         observers.quitToken = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.finishCorrecting()
-                _ = self?.saveNow()
-            }
+            MainActor.assumeIsolated { _ = self?.saveEverything() }
         }
         store.editors.add(self)
     }
@@ -272,6 +275,7 @@ final class EditorViewModel {
 
     /// Builds the composition and attaches it to the player. Call once from the view's .task.
     func load() async {
+        isClosed = false        // a window that was closed may be shown again
         startObservingTime()
         guard built == nil, !loadInFlight else { return }
         loadInFlight = true
@@ -333,7 +337,9 @@ final class EditorViewModel {
         }
     }
 
+    /// Whoever goes back or forth has finished writing. Otherwise the field would bring back later what goes away now.
     func undo() {
+        finishCorrecting()
         guard undoManager.canUndo else { return }
         lastUndoActionName = nil
         undoManager.undo()
@@ -341,6 +347,7 @@ final class EditorViewModel {
     }
 
     func redo() {
+        finishCorrecting()
         guard undoManager.canRedo else { return }
         lastUndoActionName = nil
         undoManager.redo()
@@ -367,6 +374,13 @@ final class EditorViewModel {
         update("Yeniden Adlandır", coalesce: false) { $0.name = trimmed }
     }
 
+    /// Takes the name that was typed, confirmed or not.
+    func finishNaming() {
+        guard let name = typedName else { return }
+        typedName = nil
+        rename(name)
+    }
+
     // MARK: - Playback
 
     func togglePlay() {
@@ -383,6 +397,7 @@ final class EditorViewModel {
             if now.isNumeric, end.isNumeric, now.seconds >= end.seconds - halfFrame { atEnd = true }
         }
         if atEnd { seek(toOutput: 0) }
+        seeks &+= 1
         player.play()
         isPlaying = true
     }
@@ -400,6 +415,7 @@ final class EditorViewModel {
     /// OUTPUT seconds, clamped. Frame-accurate.
     func seek(toOutput t: Double) {
         let target = clampOutput(t)
+        seeks &+= 1
         currentTime = target
         guard player.currentItem != nil else { return }
         enqueueSeek(toPlayerTime: playerTime(forOutput: target))
@@ -785,16 +801,18 @@ final class EditorViewModel {
         }
     }
 
-    /// Saves immediately (called on window close and on quitting too). After a failure the project stays unsaved,
-    /// so the next change and closing the window try again.
+    /// Saves immediately (called on window close and on quitting too). After a failure the project stays unsaved: the
+    /// next change, the next few seconds and closing the window try again.
     @discardableResult
     func saveNow() -> Error? {
         saveTask?.cancel()
         saveTask = nil
         guard hasUnsavedChanges, !isDeleted else { return nil }
         if let error = saveAll() {
-            if !lastSaveFailed { saveIssue = error.localizedDescription }
+            if !lastSaveFailed, !isClosed { saveIssue = error.localizedDescription }
             lastSaveFailed = true
+            // The disk may have room again by then, or be there again.
+            scheduleSave(after: 5)
             return error
         }
         hasUnsavedChanges = false
@@ -816,9 +834,25 @@ final class EditorViewModel {
     func willClose() {
         isClosed = true
         pause()
-        finishCorrecting()
         speech.cancel()
         videoTextsWriter.cancel()
+        if let error = saveEverything() { tellUnsaved(self, error) }
+    }
+
+    /// Also what somebody is writing right now. Why that is not possible, or nil.
+    func saveEverything() -> Error? {
+        finishCorrecting()
+        finishNaming()
+        return saveNow()
+    }
+
+    /// Nobody wants to wait until the changes can be saved. They must not turn up in the library, either, or take the
+    /// place of newer ones some time.
+    func forgetChanges() {
+        saveTask?.cancel()
+        saveTask = nil
+        hasUnsavedChanges = false
+        store.reload()
     }
 
     /// This one, unless its window was closed and the recording has been opened again since then.
@@ -846,10 +880,13 @@ final class EditorViewModel {
     /// The recording was written down, perhaps once more. This is not a step that undo could take back.
     func take(_ made: Transcript) {
         guard !isDeleted else { return }
+        // It still belongs to the old text, and goes over to the new one like all the others.
+        finishCorrecting()
+        // Somebody may have opened the recording again since this window was closed, changed it and closed it, too.
+        if isClosed, let newest = store.project(id: project.id) { project = newest }
         var transcript = made
         if let old = events.spoken?.transcript { transcript.complete(with: old) }
         let text = SpokenText(transcript, duration: project.duration)
-        speech.correction = nil
         marked = nil
         events.spoken = text
         textRevision &+= 1
@@ -857,7 +894,7 @@ final class EditorViewModel {
         var next = project
         next.corrections = text.adopt(next.corrections)
         commit(next, previous: project)
-        saveNow()
+        if let error = saveNow(), isClosed { tellUnsaved(self, error) }
     }
 
     // MARK: - Undo internals
@@ -928,11 +965,12 @@ final class EditorViewModel {
         }
     }
 
-    private func scheduleSave() {
+    /// - delay: seconds
+    private func scheduleSave(after delay: Double = 0.5) {
         hasUnsavedChanges = true
         saveTask?.cancel()
         saveTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
             self?.saveNow()
         }

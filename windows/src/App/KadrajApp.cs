@@ -32,6 +32,8 @@ namespace Kadraj.App
         /// <summary>Hidden while something is recorded.</summary>
         static readonly List<Window> hidden = new List<Window>();
         static bool wasInFront, isQuitting;
+        /// <summary>The windows are closed for that, and nothing goes on behind them.</summary>
+        public static bool IsQuitting { get { return isQuitting; } }
         /// <summary>Counts the recordings, to tell one from the next.</summary>
         static int session;
         /// <summary>Counts the unexpected errors. When they come again and again it is better to give up.</summary>
@@ -52,6 +54,7 @@ namespace Kadraj.App
             // A second start only brings the first one to the front. An older Kadraj makes room, unless the user lets it stay.
             if (!Setup.IsLeftOpen && IsRunning && IsOlderOneOpen()) Setup.CloseRunning();
             bool isFirst;
+            int code;
             using (Mutex mutex = Mark(out isFirst))
             using (EventWaitHandle knock = Signal(".open"))
             using (EventWaitHandle leave = Signal(".quit"))
@@ -74,13 +77,16 @@ namespace Kadraj.App
                 tray = new TrayIcon();
                 UpdateChecker.Shared.Start();
                 OpenLibrary();
-                int code = app.Run();
+                code = app.Run();
                 knocking.Unregister(null);
                 leaving.Unregister(null);
                 tray.Dispose();
                 hotKeys.Dispose();
-                return code;
             }
+            // What was cancelled may still have something to put away. Wiro has to hear it, too: nobody could tell it
+            // afterwards. Another Kadraj may begin meanwhile.
+            Job.WaitForAll(20000);
+            return code;
         }
 
         // One that was started as administrator would otherwise be out of reach for those that were not.
@@ -296,7 +302,6 @@ namespace Kadraj.App
             }
             if (recorder != null) recorder.Close();
             if (library != null) library.Close();
-            Job.WaitForAll(3000);
             if (last != null) last();
             Application.Current.Shutdown();
         }

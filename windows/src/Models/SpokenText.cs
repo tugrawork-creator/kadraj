@@ -146,10 +146,9 @@ namespace Kadraj.Models
         /// <summary>Whether this part of the recording has something to say: a word of the video, or a pause that counts as being in it.</summary>
         bool HasSomething(double start, double end, bool[] kept)
         {
-            for (int i = 0; i < Items.Length; i++)
+            for (int i = First(Items.Length, n => Items[n].To > start); i < Items.Length; i++)
             {
                 SpokenItem item = Items[i];
-                if (item.To <= start) continue;
                 if (item.From >= end) break;
                 if (!kept[i]) continue;
                 if (item.IsPause) return true;
@@ -159,10 +158,26 @@ namespace Kadraj.Models
             return false;
         }
 
+        /// <summary>The first of these for which it is true, or their number. For all behind it, it has to be true, too.</summary>
+        static int First(int count, Func<int, bool> isTrue)
+        {
+            int low = 0, high = count;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (isTrue(middle)) high = middle;
+                else low = middle + 1;
+            }
+            return high;
+        }
+
+        /// <param name="parts">In order, not overlapping</param>
         static bool Touches(List<Passage> parts, double start, double end)
         {
-            foreach (Passage p in parts) if (Math.Abs(p.End - start) < Tiny || Math.Abs(p.Start - end) < Tiny) return true;
-            return false;
+            int left = First(parts.Count, n => parts[n].End - start > -Tiny);
+            if (left < parts.Count && parts[left].End - start < Tiny) return true;
+            int right = First(parts.Count, n => parts[n].Start - end > -Tiny);
+            return right < parts.Count && parts[right].Start - end < Tiny;
         }
 
         /// <summary>The clips without the chosen items; empty if nothing is left.</summary>
@@ -170,15 +185,17 @@ namespace Kadraj.Models
         {
             List<Passage> parts = Parts(chosen);
             List<Clip> result = new List<Clip>();
+            int next = 0;
             foreach (Clip c in clips)
             {
                 double at = c.SourceStart;
                 bool isFirst = true;
-                foreach (Passage p in parts)
+                while (next < parts.Count && parts[next].End <= at) next++;
+                for (int i = next; i < parts.Count && parts[i].Start < c.SourceEnd; i++)
                 {
-                    if (p.End <= at || p.Start >= c.SourceEnd) continue;
-                    if (p.Start - at > Tiny) Add(result, c, at, p.Start, ref isFirst);
-                    at = p.End;
+                    if (parts[i].End <= at) continue;
+                    if (parts[i].Start - at > Tiny) Add(result, c, at, parts[i].Start, ref isFirst);
+                    at = parts[i].End;
                 }
                 if (c.SourceEnd - at > Tiny) Add(result, c, at, c.SourceEnd, ref isFirst);
             }
@@ -220,13 +237,7 @@ namespace Kadraj.Models
         /// <summary>Whether something in this gap between two clips is missing in the video.</summary>
         bool HasCut(double start, double end, bool[] kept)
         {
-            for (int i = 0; i < Items.Length; i++)
-            {
-                SpokenItem item = Items[i];
-                if (item.To <= start) continue;
-                if (item.From >= end) break;
-                if (!kept[i]) return true;
-            }
+            for (int i = First(Items.Length, n => Items[n].To > start); i < Items.Length && Items[i].From < end; i++) if (!kept[i]) return true;
             return false;
         }
 

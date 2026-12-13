@@ -19,6 +19,8 @@ final class WiroAccount {
     private(set) var balance: Double?
     /// The key may not delete what was sent, so it stays at Wiro for a month.
     private(set) var keepsFiles: Bool
+    /// For the user: what has become of something that was given up; nil: there is nothing to say about it.
+    var notice: String?
 
     private let keychain: WiroKeychain
     /// The key that is connected, from the first time that it was needed
@@ -68,6 +70,7 @@ final class WiroAccount {
         reading = nil
         isConnected = false
         balance = nil
+        notice = nil
         keep(false)
     }
 
@@ -105,6 +108,19 @@ final class WiroAccount {
     func hasSent(_ sender: WiroKey, mayDelete: Bool?) {
         if sender == known, let mayDelete { keep(!mayDelete) }
         wasUsed()
+    }
+
+    /// Somebody has changed their mind, or nothing was heard of a run any more. Now it is over.
+    /// - cost: what it has cost nevertheless, US dollars
+    /// - mayDelete: whether the key may delete what was sent; nil = nobody knows
+    func hasGivenUp(cost: Double, hasLeftSound: Bool, mayDelete: Bool?) {
+        var news = ""
+        if cost > 0 {
+            news = String(localized: "Vazgeçilen bir iş durdurulamadan Wiro'da bitti.") + SpeechFormat.spent(cost)
+            wasUsed()
+        }
+        news += SpeechFormat.leftovers(hasLeftSound, mayDelete: mayDelete)
+        if !news.isEmpty { notice = news.trimmingCharacters(in: .whitespaces) }
     }
 
     /// Something was done there: asks in the background how much is left.

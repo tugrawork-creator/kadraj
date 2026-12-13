@@ -123,8 +123,9 @@ struct InsWiroSection: View {
 struct InsTrouble: View {
     let message: String
     let cause: SpeechFailure.Cause
-    /// The user has gone to wiro.ai from here.
-    @State private var isPaying = false
+    /// The user has gone to wiro.ai from here. It is kept together with the problem: this view goes whenever something
+    /// else is shown.
+    @Binding var isPaying: Bool
 
     var body: some View {
         if !isSettled {
@@ -149,6 +150,15 @@ struct InsTrouble: View {
 
     private var isSettled: Bool {
         isPaying && cause == .balance && (WiroAccount.shared.balance ?? 0) >= WiroAccount.least
+    }
+}
+
+/// What has become of something that was given up, if it has cost money or left a voice at Wiro.
+struct InsWiroNotice: View {
+    var body: some View {
+        if let notice = WiroAccount.shared.notice {
+            InsNote(systemImage: "exclamationmark.triangle.fill", verbatim: notice, tint: .orange)
+        }
     }
 }
 
@@ -179,7 +189,9 @@ func insDisconnect() {
     let alert = NSAlert()
     alert.messageText = String(localized: "Wiro Bağlantısını Kaldır")
     alert.informativeText = String(localized: "Anahtarı bu Mac'ten siler. Wiro hesabın ve projen olduğu gibi kalır.")
-    alert.addButton(withTitle: String(localized: "Bağlantıyı Kaldır")).hasDestructiveAction = true
+    let remove = alert.addButton(withTitle: String(localized: "Bağlantıyı Kaldır"))
+    remove.hasDestructiveAction = true
+    remove.keyEquivalent = ""                   // not with the Return key
     alert.addButton(withTitle: String(localized: "Vazgeç")).keyEquivalent = "\u{1B}"
     let answer = { (choice: NSApplication.ModalResponse) in
         if choice == .alertFirstButtonReturn { WiroAccount.shared.disconnect() }

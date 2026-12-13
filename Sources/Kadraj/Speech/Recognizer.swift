@@ -14,6 +14,11 @@ enum Recognizer {
     /// Something is at Wiro right now.
     private static let isTaken = OSAllocatedUnfairLock(initialState: false)
 
+    #if KADRAJ_TOOLS
+    /// The tests have a recognition on this Mac that fails whenever they want it to.
+    nonisolated(unsafe) static var testRecognition: (@Sendable (URL) async throws -> [HeardSentence])?
+    #endif
+
     /// The languages that Wiro's model knows, as their two letters. Thai is missing: no times for its words.
     static let languages = [
         "ar", "bg", "bn", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "he", "hi", "hr", "hu", "id", "it",
@@ -122,22 +127,23 @@ enum Recognizer {
         var result = SpeechResult(transcript: Transcript()), maker = TranscriptMaker(), covered = order.parts
         var language = order.language == "auto" ? "" : order.language
         for (i, tape) in sound.tapes.enumerated() {
-            try await takeTurn { progress(.waiting, 0) }
-            defer { isTaken.withLock { $0 = false } }
             do {
+                try await takeTurn { progress(.waiting, 0) }
+                defer { isTaken.withLock { $0 = false } }
                 let heard = try await transcribe(sound.files[i], order, wiro, &result) { stage, done in
                     progress(stage, (Double(i) + done) / count)
                 }
                 if language.isEmpty, heard.language.utf16.count >= 2 { language = heard.language.prefix(2).lowercased() }
                 maker.add(heard.segments, from: tape)
-            } catch let told as SpeechFailure {
+            } catch {
                 guard i > 0 else {
-                    var failure = told
+                    guard var failure = error as? SpeechFailure else { throw error }
                     failure.cost = result.cost
                     throw failure
                 }
-                // What was written down before has been paid for. The rest stays missing and can be asked for alone.
-                result.trouble = told
+                // What was written down before has been paid for, also if somebody stops the rest. That stays missing
+                // and can be asked for alone.
+                result.trouble = reason(error)
                 let done = sound.tapes[..<i].flatMap { $0.parts }
                 covered = Passage.without(order.parts, Passage.without(order.parts, done))
                 break
@@ -146,6 +152,12 @@ enum Recognizer {
         result.transcript = maker.transcript(language: language, engine: SpeechEngine.wiro.rawValue, times: sound.times,
                                              parts: covered)
         return result
+    }
+
+    /// Why a part is missing
+    private static func reason(_ error: Error) -> SpeechFailure {
+        if let failure = error as? SpeechFailure { return failure }
+        return SpeechFailure(message: error is CancellationError ? "" : error.localizedDescription)
     }
 
     /// Small accounts may have one run at a time. Whoever waits here does not send the whole sound only to be refused.
@@ -179,25 +191,39 @@ enum Recognizer {
         progress(.waiting, 0)
         let task = try await wiro.finish(started) { progress($0.isWaiting ? .waiting : .recognizing, 0) }
         result.cost += task.cost
-        var answer: Data?
+        let heard: HeardText?
         do {
-            for made in task.files where task.hasSucceeded && made.name.lowercased().hasSuffix(".json") {
-                answer = try await wiro.fetch(made.address)
-            }
+            heard = try await task.hasSucceeded ? fetch(task, wiro) : nil
         } catch {
-            // What is ready but cannot be fetched stays there: it is paid for, and at wiro.ai it can still be read.
-            if !(error is SpeechFailure) { await wiro.giveUp(started) }
-            throw error
+            // What cannot be fetched or read stays there: it is paid for, and at wiro.ai it can still be read. But not if
+            // nobody wants it any more.
+            guard Task.isCancelled else { throw error }
+            await wiro.giveUp(started)
+            throw CancellationError()
         }
-        let files = await wiro.delete(started, attempts: 3)
+        let files = await wiro.delete(started, attempts: 5)
         if files != .deleted { result.leftFiles = true }
         if files != .left { result.mayDelete = files == .deleted }
-        guard task.hasSucceeded else {
+        guard let heard else {
             let sentence = String(localized: "Wiro sesi yazıya dökemedi. Bunun için ücret alınmaz.")
             throw SpeechFailure(message: wiro.withReason(sentence, task.error))
         }
-        guard let heard = answer.flatMap({ HeardText(json: $0) }) else { throw WiroClient.misunderstood }
         return heard
+    }
+
+    /// The text that a run has made. It is paid for: whoever does not want to wait any more gets it nevertheless.
+    private static func fetch(_ task: WiroTask, _ wiro: WiroClient) async throws -> HeardText {
+        let work = SpeechWork.shared.finish { () async -> Result<HeardText, Error> in
+            do {
+                for made in task.files where made.name.lowercased().hasSuffix(".json") {
+                    if let heard = HeardText(json: try await wiro.fetch(made.address)) { return .success(heard) }
+                }
+                return .failure(WiroClient.unreadable)
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try await work.value.get()
     }
 
     /// Wiro takes a thousand characters.
@@ -225,26 +251,51 @@ enum Recognizer {
         let names = AppleSpeech.names(in: order.terms)
         let length = Double(sound.tapes.reduce(0) { $0 + $1.length })
         var maker = TranscriptMaker(), done = 0.0
+        // What macOS could not cope with, and why. It stays missing and can be asked for alone.
+        var failed: [Passage] = [], trouble: Error?, inARow = 0
         for (tape, file) in zip(sound.tapes, sound.files) {
             progress(.recognizing, done / length)
-            let heard = try await recognize(file, locale, names)
-            // Whoever is cancelled may have got only a part of what was said.
-            try Task.checkCancellation()
+            do {
+                // After three in a row there is no hope for the others.
+                if let trouble, inARow == 3 { throw trouble }
+                let heard = try await recognize(file, locale, names)
+                // Whoever is cancelled may have got only a part of what was said.
+                try Task.checkCancellation()
+                maker.add(heard, from: tape)
+                inARow = 0
+            } catch {
+                try Task.checkCancellation()
+                failed += tape.parts
+                trouble = error
+                inARow = min(inARow + 1, 3)
+            }
             try? FileManager.default.removeItem(at: file)
-            maker.add(heard, from: tape)
             done += Double(tape.length)
         }
-        return SpeechResult(transcript: maker.transcript(language: order.language, engine: SpeechEngine.mac.rawValue,
-                                                         times: sound.times, parts: order.parts))
+        if let trouble, maker.isEmpty { throw trouble }
+        let transcript = maker.transcript(language: order.language, engine: SpeechEngine.mac.rawValue,
+                                          times: sound.times, parts: Passage.without(order.parts, failed))
+        return SpeechResult(transcript: transcript, trouble: trouble.map { reason($0) })
     }
 
-    /// What fails once without a reason mostly works the next time.
+    /// What fails without a reason mostly works a little later.
     private static func recognize(_ file: URL, _ locale: Locale, _ names: [String]) async throws -> [HeardSentence] {
-        do {
-            return try await AppleSpeech.recognize(file, locale, names: names)
-        } catch {
-            try Task.checkCancellation()
-            return try await AppleSpeech.recognize(file, locale, names: names)
+        for pause in [0.5, 2, 8] {
+            do {
+                return try await recognizeOnce(file, locale, names)
+            } catch {
+                try Task.checkCancellation()
+                try await Task.sleep(for: .seconds(pause * WiroClient.pace))
+            }
         }
+        return try await recognizeOnce(file, locale, names)
+    }
+
+    private static func recognizeOnce(_ file: URL, _ locale: Locale, _ names: [String]) async throws
+        -> [HeardSentence] {
+        #if KADRAJ_TOOLS
+        if let testRecognition { return try await testRecognition(file) }
+        #endif
+        return try await AppleSpeech.recognize(file, locale, names: names)
     }
 }

@@ -367,7 +367,9 @@ print("Altyazı:")
 press("Altyazı", "AXRadioButton")
 press("Vurgulu")
 /// The switch, not the words beside it
-func isShown() -> Bool { everything().contains { $0.has("Videoda göster") && $0.role != "AXStaticText" && $0.isOn } }
+func isShown() -> Bool {
+    everything().contains { $0.names.contains("Videoda göster") && $0.role != "AXStaticText" && $0.isOn }
+}
 check(wait { isShown() }, "stil seçilince altyazı açılıyor")
 usleep(800_000)
 shoot("subtitles")

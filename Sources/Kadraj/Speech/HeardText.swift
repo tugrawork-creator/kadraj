@@ -29,8 +29,10 @@ extension HeardText {
         self = heard
     }
 
+    /// If nobody has said anything, the list is empty. If there is none, this is something else.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        _ = try c.nestedUnkeyedContainer(forKey: .segments)
         self.init(language: c.value(.language, or: ""), segments: c.elements(.segments))
     }
 }
@@ -94,6 +96,9 @@ struct TranscriptMaker {
     private static let longestSentence = 40
 
     private var heard: [SpokenWord] = []
+
+    /// Nothing has been heard so far.
+    var isEmpty: Bool { heard.isEmpty }
 
     /// About what it will cost at wiro.ai (US dollars).
     static func cost(of parts: [Passage]) -> Double {

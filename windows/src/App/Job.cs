@@ -126,13 +126,16 @@ namespace Kadraj.App
     {
         readonly Func<CancellationToken, Action<int, double>, T> work;
         readonly Action<T, Exception> done;
+        readonly Action<T> late;
 
         /// <param name="work">On an MTA thread; tells the stage and how much of it is done</param>
         /// <param name="done">The result, or what went wrong. Not called after Cancel.</param>
-        public Job(string name, Func<CancellationToken, Action<int, double>, T> work, Action<T, Exception> done) : base(name)
+        /// <param name="late">The result, if there is one although the job was cancelled; null = nobody wants it</param>
+        public Job(string name, Func<CancellationToken, Action<int, double>, T> work, Action<T, Exception> done, Action<T> late = null) : base(name)
         {
             this.work = work;
             this.done = done;
+            this.late = late;
             Begin();
         }
 
@@ -150,7 +153,11 @@ namespace Kadraj.App
             }
             return delegate
             {
-                if (IsOver) return;
+                if (IsOver)
+                {
+                    if (late != null && result != null) late(result);
+                    return;
+                }
                 IsOver = true;
                 done(result, problem);
             };

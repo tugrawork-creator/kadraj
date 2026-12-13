@@ -122,6 +122,7 @@ namespace Kadraj.Speech
                 throw new WiroException(told.Problem, told.Message + " " + Text.Get("İş Wiro'da başlamıştı, ücreti alınmış olabilir."));
             }
             last.Delete(run, 1);
+            if (cancel.IsCancellationRequested) WiroAccount.HasGivenUp(task.Cost, false, null);
             if (!task.HasSucceeded) throw new WiroException(WiroProblem.Other, WiroClient.WithReason(Text.Get("Wiro öneri yazamadı. Bunun için ücret alınmaz."), task.Error));
             VideoTexts made = Read(task.Answer, lines);
             if (made == null) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı.")) { Cost = task.Cost };

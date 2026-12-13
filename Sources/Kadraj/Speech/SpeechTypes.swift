@@ -35,7 +35,8 @@ struct SpeechResult: Sendable {
     var leftFiles = false
     /// Whether the key may delete it; nil = that was not seen this time.
     var mayDelete: Bool?
-    /// Why the end of a long recording is missing; nil = it is not.
+    /// Why a part of a long recording is missing; nil = none is. Its message is empty if there is no reason to tell, or
+    /// if it was stopped.
     var trouble: SpeechFailure?
 }
 
@@ -111,6 +112,18 @@ enum SpeechFormat {
     /// What something at Wiro has cost, as a sentence that follows another one; "" if it was nothing
     static func spent(_ cost: Double) -> String {
         cost > 0 ? " " + String(localized: "Wiro hesabından giden: \(dollars(cost)).") : ""
+    }
+
+    /// What stays at Wiro, as a sentence that follows another one; "" if the sound was deleted there
+    /// - mayDelete: whether the key may do that; nil = nobody knows
+    static func leftovers(_ hasLeftFiles: Bool, mayDelete: Bool?) -> String {
+        if mayDelete == false {
+            return " " + String(localized: """
+                Bu anahtarın silme izni olmadığı için gönderilen ses Wiro'da bir ay kalacak.
+                """)
+        }
+        guard hasLeftFiles else { return "" }
+        return " " + String(localized: "Gönderilen ses Wiro'dan silinemedi, bir ay orada kalacak.")
     }
 
     /// How long something is, about: "birkaç saniye", "35 sn", "2 dk 10 sn", "1 sa 5 dk"

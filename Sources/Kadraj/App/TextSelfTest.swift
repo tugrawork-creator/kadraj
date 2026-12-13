@@ -182,8 +182,11 @@ final class TextSelfTest {
         await attempt("Altyazı") { try await testSubtitles(editor) }
         await attempt("YouTube") { try await testVideoTexts(editor) }
         await attempt("Eksik bölüm") { try await testMissing(editor) }
+        await attempt("Yazarken gelen metin") { try await testArriving(editor) }
         await attempt("Vazgeçme ve kapatma") { try await testClosing(editor) }
         await attempt("Yeniden açma") { try await testOpening() }
+        await attempt("Kaydedilemeyen değişiklik") { try await testUnsaved() }
+        await attempt("Vazgeçilmişken gelen metin") { try await testLate() }
         await attempt("Silme") { try await testDeleting() }
     }
 
@@ -317,6 +320,13 @@ final class TextSelfTest {
         expect(next, next, "aşağı ok sonraki cümleye gidiyor")
         let isTaken = list.go(49, extending: false)
         check(!isTaken, "başka tuşlara karışmıyor")
+        list.press(at: at(first), extending: false)
+        editor.seek(toOutput: 3)
+        let isBack = list.go(124, extending: false)
+        check(!isBack && near(editor.currentTime, 3, 0.05), "video başka yere götürülünce sağ ok onun")
+        let isLarger = list.go(124, extending: true)
+        check(isLarger, "Shift ile metnin")
+        expect(first, first + 1, "seçim yine büyüyor")
 
         if let picture = list.bitmapImageRepForCachingDisplay(in: list.visibleRect) {
             list.cacheDisplay(in: list.visibleRect, to: picture)
@@ -351,6 +361,15 @@ final class TextSelfTest {
         check(speech.texts[word] == "Kadraş" && speech.texts[word + 1] == "ile", "iki adımda geri alındı")
         editor.redo()
         check(speech.texts[word] == "Kadraj", "yinelendi")
+        // The arrows in the toolbar, while somebody writes
+        editor.marked = ItemRange(first, first)
+        editor.beginCorrecting()
+        speech.correction?.draft = "Kadro"
+        editor.undo()
+        check(speech.correction == nil && speech.texts[word] == "Kadraj", "yazarken geri alınca yazılan gidiyor")
+        editor.redo()
+        check(speech.texts[word] == "Kadro", "yineleyince geliyor")
+        editor.undo()
         editor.marked = nil
     }
 
@@ -479,7 +498,80 @@ final class TextSelfTest {
         check(!state.completes(speech), "tamamlanacak bir şey kalmadı")
     }
 
+    /// Somebody corrects a word while the recording is written down anew.
+    private func testArriving(_ editor: EditorViewModel) async throws {
+        guard let spoken = editor.speech.spoken else { return }
+        let speech = editor.speech, word = try misheard(spoken)
+        try publish(whole)
+        listen(editor, to: whole)
+        editor.marked = ItemRange(spoken.places[word], spoken.places[word])
+        editor.beginCorrecting()
+        speech.correction?.draft = "Kadraj'ı"
+        let isOver = await wait(30) { !speech.isRunning }
+        guard let now = speech.spoken else { return check(false, "metin yok") }
+        check(isOver && now !== spoken && speech.correction == nil, "yeni metin geldi, yazma bitti")
+        check(speech.texts[try misheard(now)] == "Kadraj'ı", "yazılmakta olan kaybolmadı")
+        editor.undo()
+        check(speech.texts[try misheard(now)] == "Kadraj", "geri alındı")
+        editor.marked = nil
+    }
+
     // MARK: Its end
+
+    /// The first part of a long recording is there and paid for, the second one waits at Wiro.
+    private func halfway(_ editor: EditorViewModel, _ key: String) async throws -> Bool {
+        Recognizer.longestTape = 7200
+        try await account.connect(key: key, secret: "")
+        listen(editor, to: whole)
+        return await wait(30) { editor.speech.stage == .waiting && editor.speech.progress > 0.1 }
+    }
+
+    /// Whoever gives up gets what is paid for, but keeps the text that is there.
+    private func testLate() async throws {
+        let longest = Recognizer.longestTape, cost = SpeechFormat.dollars(0.0024)
+        defer { Recognizer.longestTape = longest }
+        let editor = try open(), speech = editor.speech, before = speech.spoken
+        var isHalfway = try await halfway(editor, "halt-12345678")
+        speech.cancel()
+        let isTold = await wait(10) { account.notice != nil }
+        check(isHalfway && isTold && account.notice?.contains(cost) == true, account.notice ?? "haber yok")
+        check(before != nil && speech.spoken === before, "duran metin değişmedi")
+        editor.willClose()
+
+        try FileManager.default.removeItem(at: transcript)
+        let other = try open()
+        check(other.speech.spoken == nil, "metin yok")
+        isHalfway = try await halfway(other, "halt-87654321")
+        other.speech.cancel()
+        let isThere = await wait(10) { other.speech.spoken != nil }
+        check(isHalfway && isThere && other.speech.missing.count == 1, "ilk bölüm geldi, gerisi eksik")
+        check(other.speech.news?.contains(cost) == true && account.notice == nil, other.speech.news ?? "haber yok")
+        other.willClose()
+    }
+
+    /// What was typed for the name, and a disk that cannot be written to
+    private func testUnsaved() async throws {
+        var told: [String] = []
+        let editor = try open()
+        editor.tellUnsaved = { _, error in told.append(error.localizedDescription) }
+        editor.typedName = "Yeni ad"
+        editor.willClose()
+        var name = try open().project.name
+        check(told.isEmpty && name == "Yeni ad", "yazılıp onaylanmayan ad kapatırken kaydedildi")
+
+        let other = try open(), fm = FileManager.default, file = place.path
+        other.tellUnsaved = { _, error in told.append(error.localizedDescription) }
+        other.typedName = "Yazı denemesi"
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: file)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file) }
+        other.willClose()
+        name = try open().project.name
+        check(told.count == 1 && name == "Yeni ad", "kaydedilemeyen değişiklik söyleniyor: \(told.first ?? "")")
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file)
+        let problem = other.saveNow()
+        name = try open().project.name
+        check(problem == nil && name == "Yazı denemesi", "yeniden deneyince kaydedildi")
+    }
 
     private func testClosing(_ editor: EditorViewModel) async throws {
         let speech = editor.speech, before = speech.spoken

@@ -35,7 +35,7 @@ namespace Kadraj.Speech
         public bool LeftFiles;
         /// <summary>Whether the key may delete it; null = that was not seen this time.</summary>
         public bool? MayDelete;
-        /// <summary>Why the end of a long recording is missing; null = it is not.</summary>
+        /// <summary>Why the end of a long recording is missing; null = it is not. Its message is empty if somebody has stopped it.</summary>
         public WiroException Trouble;
     }
 
@@ -110,24 +110,29 @@ namespace Kadraj.Speech
                 for (int i = 0; i < tapes.Count; i++)
                 {
                     int n = i;
-                    if (!Turn.Wait(0))
-                    {
-                        progress(Waiting, 0);
-                        Turn.Wait(cancel);
-                    }
+                    bool isMine = false;
                     try
                     {
+                        if (!Turn.Wait(0))
+                        {
+                            progress(Waiting, 0);
+                            Turn.Wait(cancel);
+                        }
+                        isMine = true;
                         Collect(Send(order, files[i], result, cancel, delegate(int stage, double done) { progress(stage, (n + done) / tapes.Count); }), tapes[i], heard);
                     }
-                    catch (WiroException e)
+                    catch (Exception e)
                     {
-                        // What was written down before has been paid for. The rest stays missing and can be asked for alone.
+                        WiroException told = e as WiroException;
                         if (i == 0)
                         {
-                            e.Cost = result.Cost;
+                            if (told != null) told.Cost = result.Cost;
                             throw;
                         }
-                        result.Trouble = e;
+                        // What was written down before has been paid for, also if somebody stops the rest. That stays missing and can be asked for alone.
+                        bool isStopped = e is OperationCanceledException;
+                        if (told == null && !isStopped) CrashLog.Write(e);
+                        result.Trouble = told ?? new WiroException(WiroProblem.Other, isStopped ? "" : UserException.Describe(e, Text.Get("Konuşma yazıya dökülemedi.")));
                         List<Passage> done = new List<Passage>();
                         foreach (Tape t in tapes.GetRange(0, i)) done.AddRange(t.Parts);
                         covered = Passage.Without(order.Parts, Passage.Without(order.Parts, done));
@@ -135,7 +140,7 @@ namespace Kadraj.Speech
                     }
                     finally
                     {
-                        Turn.Release();
+                        if (isMine) Turn.Release();
                     }
                 }
             }
@@ -165,7 +170,8 @@ namespace Kadraj.Speech
         sealed class Answer : Model
         {
             public string Language = "";
-            public List<Sentence> Segments = new List<Sentence>();
+            /// <summary>Empty if nobody has said anything. Without it this is something else.</summary>
+            [Required] public List<Sentence> Segments = new List<Sentence>();
         }
 
         sealed class HeardWord : Model
@@ -234,35 +240,36 @@ namespace Kadraj.Speech
             }, "inputAudio", file, delegate(double done) { progress(Sending, done); });
             Delete(file);
             WiroTask task = null;
-            byte[] answer = null;
+            Answer answer = null;
             try
             {
                 progress(Waiting, 0);
                 task = wiro.Wait(run, delegate(WiroTask t) { progress(t.IsWaiting ? Waiting : Recognizing, 0); });
                 if (task.HasSucceeded)
                 {
-                    foreach (WiroTask.File f in task.Files) if (f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) answer = wiro.Fetch(f.Address);
+                    // It is paid for: whoever does not want to wait any more gets it nevertheless.
+                    foreach (WiroTask.File f in task.Files) if (answer == null && f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) answer = Read(Encoding.UTF8.GetString(last.Fetch(f.Address)));
+                    if (answer == null) throw WiroClient.Unreadable();
                 }
             }
             catch (Exception e)
             {
                 WiroException told = e as WiroException;
-                // What is ready but cannot be fetched stays there: it is paid for, and at wiro.ai it can still be read.
-                if (told == null || task == null) Job.Finish(delegate { last.Abandon(run); }, 4000);
+                // What is ready but cannot be fetched or read stays there: it is paid for, and at wiro.ai it can still be read. But not if nobody wants it any more.
+                if (told == null || task == null || cancel.IsCancellationRequested) Job.Finish(delegate { last.Abandon(run); }, 4000);
+                cancel.ThrowIfCancellationRequested();
                 if (told == null) throw;
                 if (task == null) throw new WiroException(told.Problem, told.Message + " " + Text.Get("İş Wiro'da başlamıştı, ücreti alınmış olabilir."));
                 result.Cost += task.Cost;
                 throw;
             }
             result.Cost += task.Cost;
-            WiroProblem? left = last.Delete(run, 3);
+            WiroProblem? left = last.Delete(run, 5);
             result.LeftFiles |= left.HasValue;
             if (!left.HasValue || left == WiroProblem.Key) result.MayDelete = !left.HasValue;
-            if (!task.HasSucceeded) throw new WiroException(WiroProblem.Other, WiroClient.WithReason(Text.Get("Wiro sesi yazıya dökemedi. Bunun için ücret alınmaz."), task.Error));
-            Answer a = answer != null ? Read(Encoding.UTF8.GetString(answer)) : null;
-            if (a == null) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı."));
-            if (result.Transcript.Language.Length == 0 && a.Language.Length >= 2) result.Transcript.Language = a.Language.Substring(0, 2).ToLowerInvariant();
-            return a.Segments;
+            if (answer == null) throw new WiroException(WiroProblem.Other, WiroClient.WithReason(Text.Get("Wiro sesi yazıya dökemedi. Bunun için ücret alınmaz."), task.Error));
+            if (result.Transcript.Language.Length == 0 && answer.Language.Length >= 2) result.Transcript.Language = answer.Language.Substring(0, 2).ToLowerInvariant();
+            return answer.Segments;
         }
 
         static string Shortened(string terms)

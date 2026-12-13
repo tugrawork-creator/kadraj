@@ -87,6 +87,11 @@ enum Suggestions {
             let started = try await wiro.run(model, body)
             let task = try await wiro.finish(started)
             _ = await wiro.delete(started, attempts: 1)
+            if Task.isCancelled, task.cost > 0 {
+                Task { @MainActor in
+                    WiroAccount.shared.hasGivenUp(cost: task.cost, hasLeftSound: false, mayDelete: nil)
+                }
+            }
             guard task.hasSucceeded else {
                 let sentence = String(localized: "Wiro öneri yazamadı. Bunun için ücret alınmaz.")
                 throw SpeechFailure(message: wiro.withReason(sentence, task.error))

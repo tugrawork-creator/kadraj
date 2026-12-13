@@ -133,7 +133,8 @@ namespace Kadraj.Editor
             SpeechOrder order = new SpeechOrder { File = Path.Combine(model.Folder, p.Camera.File), Duration = p.Duration, Parts = parts, Language = language, Terms = terms, Key = key, IsRest = isRest };
             problem = null;
             used = key;
-            job = new Job<SpeechResult>("Speech", (cancel, progress) => Recognizer.Run(order, cancel, progress), Finish);
+            WiroAccount.Begins();
+            job = new Job<SpeechResult>("Speech", (cancel, progress) => Recognizer.Run(order, cancel, progress), Finish, result => TakeLate(result, order));
             job.Changed += Tell;
             Tell();
         }
@@ -145,7 +146,6 @@ namespace Kadraj.Editor
             WiroException refusal = e as WiroException;
             Cause = refusal == null ? WiroProblem.Other : refusal.Problem;
             Cost = result != null ? result.Cost : refusal != null ? refusal.Cost : 0;
-            string about = Cost > 0 ? " " + Text.Format("Wiro hesabından giden: %@.", Format.Dollars(Cost)) : "";
             if (e != null)
             {
                 if (refusal == null && !(e is UserException)) CrashLog.Write(e);
@@ -153,23 +153,46 @@ namespace Kadraj.Editor
             }
             if (result == null)
             {
-                problem += about;
+                problem += WiroAccount.Spent(Cost);
                 WiroAccount.WasUsed();
             }
             else
             {
                 WiroAccount.HasSent(used, result.MayDelete);
-                bool hasWords = result.Transcript.Words.Length > 0;
-                about += result.MayDelete == false ? " " + Text.Get("Bu anahtarın silme izni olmadığı için gönderilen ses Wiro'da bir ay kalacak.") : result.LeftFiles ? " " + Text.Get("Gönderilen ses Wiro'dan silinemedi, bir ay orada kalacak.") : "";
-                News = (e != null ? Text.Get("Kaydın sonu yazıya dökülemedi.") + " " + problem : hasWords ? Text.Get("Konuşma yazıya döküldü.") : Text.Get("Eksik bölümlerde konuşma duyulmadı.")) + about;
-                if (hasWords || isRest) Take(result.Transcript);
-                else problem = (e != null ? problem : Text.Get("Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")) + about;
+                if (result.Transcript.Words.Length > 0 || isRest) Keep(result);
+                else problem = (problem ?? Text.Get("Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")) + WiroAccount.Spent(Cost) + WiroAccount.Leftovers(result.LeftFiles, result.MayDelete);
             }
             Tell();
         }
 
+        /// <summary>
+        /// It was too late to cancel it: nobody shall pay twice for the same text. But it does not take the place of one that is
+        /// there. Whoever has changed their mind keeps that, and no undo could bring it back.
+        /// </summary>
+        void TakeLate(SpeechResult result, SpeechOrder order)
+        {
+            WiroAccount.HasSent(order.Key, result.MayDelete);
+            if (isDisposed || model.IsDeleted || !order.IsRest && (Spoken != null || result.Transcript.Words.Length == 0))
+            {
+                WiroAccount.HasGivenUp(result.Cost, result.LeftFiles, result.MayDelete);
+                return;
+            }
+            Keep(result);
+            Tell();
+        }
+
+        void Keep(SpeechResult result)
+        {
+            News = (result.Trouble != null ? (Text.Get("Kaydın sonu yazıya dökülemedi.") + " " + result.Trouble.Message).Trim()
+                : result.Transcript.Words.Length > 0 ? Text.Get("Konuşma yazıya döküldü.") : Text.Get("Eksik bölümlerde konuşma duyulmadı."))
+                + WiroAccount.Spent(result.Cost) + WiroAccount.Leftovers(result.LeftFiles, result.MayDelete);
+            Take(result.Transcript);
+        }
+
         void Take(Transcript made)
         {
+            // A correction that is being written still belongs to the old text, and goes over to the new one like the others.
+            model.WillReplaceText();
             if (Spoken != null) made.Complete(Spoken.Transcript);
             model.Events.Spoken = new SpokenText(made, model.Project.Duration);
             isUnsaved = true;

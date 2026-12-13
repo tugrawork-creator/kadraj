@@ -40,11 +40,11 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 **Text**
 
-- What you say is written down. **Delete a sentence, and it is cut from the video**; “um”, “uh” and long pauses go with
-  one click
+- What you say is written down. **Delete a sentence, and it is cut from the video**. Long pauses and filler words, with
+  Wiro also “um” and “uh”, are found for you: choose what has to go and cut it all at once
 - **Subtitles** in four styles, with the word that is being said highlighted if you like, and as an `.srt` file beside
   the video
-- Suggestions for **title, description and chapters** on YouTube, made from what you say
+- Suggestions for **title, description and chapters** on YouTube, made from what you say (always with Wiro)
 - On the Mac, macOS can transcribe by itself, free and offline. On both systems wiro.ai can do it, with
   [an account of your own](#transcribing-with-wiro)
 
@@ -106,13 +106,15 @@ The app tells you when a new version is out.
 - **macOS**: quit Kadraj (menu bar icon › **Quit Kadraj**), then move the new one over the old one. macOS blocks the
   first launch of every new version: repeat the two steps above. If screen recording is switched on but does not work,
   remove Kadraj from System Settings › Privacy & Security › Screen & System Audio Recording with the minus (−) button
-  and add it again.
+  and add it again. If you transcribe with Wiro, macOS asks once after every update whether Kadraj may use its key in the
+  keychain; allow it with your Mac password.
 - **Windows**: open the new `Kadraj.exe`. It offers to replace the installed one. If you use Kadraj without installing
   it, the new one closes the old one and opens in its place.
 
 ### Removing
 
-- **macOS**: move `Kadraj.app` to the Trash.
+- **macOS**: move `Kadraj.app` to the Trash. If you have connected Wiro, disconnect it in Kadraj first; otherwise the key
+  stays in your keychain.
 - **Windows**: Settings › Apps › Installed apps › Kadraj › **Uninstall**.
 
 Your recordings stay on your computer either way.
@@ -126,7 +128,7 @@ company.
 1. [Create a project](https://wiro.ai/panel/project/new) with **API Key Only (Simple)** and **Full Access**.
 2. [Add credit](https://wiro.ai/panel/wallet/deposit/credit-card). At the moment Wiro takes at least $20 at a time; an
    hour of speech costs about $0.15.
-3. Open **Text** in the editor and paste the project's API key.
+3. Open **Text** in the editor, on a Mac choose **Wiro** there, and paste the project's API key.
 
 Kadraj shows the estimated cost first and sends nothing until you press the button. The key is kept in the keychain of
 your Mac or in the credential store of Windows.

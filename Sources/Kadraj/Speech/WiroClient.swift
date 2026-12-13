@@ -6,6 +6,8 @@ import Foundation
 struct WiroRun: Sendable {
     var id: String
     var token: String
+    /// Somebody's voice was sent along.
+    var hasSound = false
 }
 
 /// What a key may do.
@@ -27,7 +29,7 @@ struct WiroTask: Sendable {
 
     var status = ""
     var hasSucceeded = false
-    /// US dollars. Only runs that succeeded cost something.
+    /// US dollars. Only runs that have succeeded cost something.
     var cost = 0.0
     var error = ""
     /// What a language model has written
@@ -52,6 +54,7 @@ enum WiroFiles: Sendable {
 struct WiroBody: Sendable {
     var type: String
     var data: Data
+    var hasSound = false
 
     /// - fields: everything that JSON knows
     static func json(_ fields: [String: Any]) throws -> WiroBody {
@@ -71,7 +74,7 @@ struct WiroBody: Sendable {
         data.append(Data(sound.utf8))
         data.append(try Data(contentsOf: file))
         data.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        return WiroBody(type: "multipart/form-data; boundary=\(boundary)", data: data)
+        return WiroBody(type: "multipart/form-data; boundary=\(boundary)", data: data, hasSound: true)
     }
 }
 
@@ -190,7 +193,8 @@ struct WiroClient: Sendable {
     private func begin(_ model: String, _ body: WiroBody, _ watcher: WiroWatcher) async -> Result<WiroRun, Error> {
         do {
             let answer = try await send("Run/" + model, body, idle: 300, longest: 3600, watcher)
-            let run = WiroRun(id: answer.text("taskid"), token: answer.text("socketaccesstoken"))
+            let run = WiroRun(id: answer.text("taskid"), token: answer.text("socketaccesstoken"),
+                              hasSound: body.hasSound)
             return run.token.isEmpty ? .failure(Self.misunderstood) : .success(run)
         } catch let problem as NoAnswer {
             return .failure(problem.mayHaveArrived ? Self.unanswered : Self.unreachable)
@@ -254,8 +258,12 @@ struct WiroClient: Sendable {
             throw Self.unreachable
         }
         guard let row = answer.objects("tasklist").first else { throw Self.unreachable }
-        var task = WiroTask(status: row.text("status"), cost: row.number("totalcost"), error: row.text("debugerror"))
+        var task = WiroTask(status: row.text("status"), error: row.text("debugerror"))
         task.hasSucceeded = task.status == "task_postprocess_end" && row.text("pexit") == "0"
+        // Until Wiro has written down what it has charged there is only the price, also for what is never charged.
+        if task.hasSucceeded {
+            task.cost = row.number(row.text("chargedcost").isEmpty ? "totalcost" : "chargedcost")
+        }
         if task.error.isEmpty { task.error = row.text("debugoutput") }
         for output in row.objects("outputs") {
             if let content = output.object("content") {
@@ -289,6 +297,14 @@ struct WiroClient: Sendable {
             """))
     }
 
+    /// The text is there, but not in the form or at the place where it has always been.
+    static var unreadable: SpeechFailure {
+        SpeechFailure(message: String(localized: """
+            Metin hazır ama Kadraj onu okuyamadı. Gönderilen sesle birlikte wiro.ai'daki işlerinde duruyor. Yeniden \
+            denersen ücreti yeniden alınır.
+            """))
+    }
+
     /// nil: nothing came back that makes sense.
     private func fetchOnce(_ address: String) async throws -> Data? {
         var next = URL(string: address)
@@ -300,7 +316,7 @@ struct WiroClient: Sendable {
             case .nothing: return nil
             }
         }
-        throw Self.misunderstood
+        throw Self.unreadable
     }
 
     private enum Download {
@@ -338,16 +354,47 @@ struct WiroClient: Sendable {
         return await RecWait.limited(to: 30) { await end.value } ?? .left
     }
 
-    /// For a task that is not cancelled itself.
+    /// For a task that is not cancelled itself. As long as the run goes on it costs money, and Wiro deletes nothing
+    /// before it is over: so Wiro is asked again and again until it has heard it.
     private func abandon(_ run: WiroRun) async {
-        // Only runs that wait can be cancelled, the others have to be killed. If that fails, too, it is over or just
-        // ending: for some seconds Wiro refuses to delete, too.
+        var cost: Double?, files = WiroFiles.left
+        // About three quarters of an hour: by then every run has come to its end.
+        for attempt in 1...90 {
+            if cost == nil { cost = await stop(run) }
+            if cost != nil { files = await remove(run, 1) }
+            if files != .left { break }
+            try? await pause(attempt <= 12 ? min(Double(attempt), 5) : 30)
+        }
+        tellWhatIsLeft(of: run, cost ?? 0, files)
+    }
+
+    /// What a run has cost nevertheless (US dollars), once it is over; nil: it goes on, or nobody knows.
+    private func stop(_ run: WiroRun) async -> Double? {
+        // Only runs that wait can be cancelled, the others have to be killed. Shortly before its end a run can be
+        // neither.
         if await !succeeds("Task/Cancel", ["taskid": run.id]) {
             _ = await succeeds("Task/Kill", ["socketaccesstoken": run.token])
         }
-        _ = await remove(run, 12)
+        do {
+            let task = try await look(at: run)
+            return task.isOver ? task.cost : nil
+        } catch let failure as SpeechFailure where failure.cause == .key {
+            return 0                // With this key nobody can do anything any more.
+        } catch {
+            return nil
+        }
     }
 
+    /// Nobody waits for that: the main thread may stand still because Kadraj is quitting.
+    private func tellWhatIsLeft(of run: WiroRun, _ cost: Double, _ files: WiroFiles) {
+        let hasLeftSound = run.hasSound && files != .deleted
+        let mayDelete: Bool? = run.hasSound && files == .forbidden ? false : nil
+        Task { @MainActor in
+            WiroAccount.shared.hasGivenUp(cost: cost, hasLeftSound: hasLeftSound, mayDelete: mayDelete)
+        }
+    }
+
+    /// For some seconds after its end Wiro may refuse to delete the files of a run.
     private func remove(_ run: WiroRun, _ attempts: Int) async -> WiroFiles {
         for attempt in 1...attempts {
             do {
@@ -356,7 +403,7 @@ struct WiroClient: Sendable {
             } catch let failure as SpeechFailure where failure.cause == .key {
                 return .forbidden
             } catch {
-                if attempt < attempts { try? await pause(5) }
+                if attempt < attempts { try? await pause(min(Double(attempt), 5)) }
             }
         }
         return .left
@@ -689,7 +736,7 @@ private final class WiroHandover: @unchecked Sendable {
 }
 
 /// What must not simply be forgotten: sound that was sent somewhere, files that lie about. Quitting cancels it and
-/// gives it a few seconds to clear up, because nobody could do that afterwards.
+/// gives it some time to clear up, because nobody could do that afterwards.
 final class SpeechWork: @unchecked Sendable {
     static let shared = SpeechWork()
 
@@ -697,8 +744,30 @@ final class SpeechWork: @unchecked Sendable {
     private var running: [UUID: @Sendable () -> Void] = [:]
     private var isQuitting = false
     private let everything = DispatchGroup()
+    /// How much is going on in `everything`
+    private var count = 0
 
     private init() {}
+
+    var isBusy: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return count > 0
+    }
+
+    private func enter() {
+        lock.lock()
+        defer { lock.unlock() }
+        count += 1
+        everything.enter()
+    }
+
+    private func leave() {
+        lock.lock()
+        defer { lock.unlock() }
+        count -= 1
+        everything.leave()
+    }
 
     /// Work that is cancelled together with the one who waits for it. Then it throws a CancellationError, whatever the
     /// request that was interrupted says.
@@ -717,10 +786,9 @@ final class SpeechWork: @unchecked Sendable {
 
     /// Work that has to be done also if nobody waits for it any more.
     func finish<T: Sendable>(_ work: @escaping @Sendable () async -> T) -> Task<T, Never> {
-        let everything = self.everything
-        everything.enter()
+        enter()
         return Task.detached(priority: .userInitiated) { () async -> T in
-            defer { everything.leave() }
+            defer { self.leave() }
             return await work()
         }
     }
@@ -730,10 +798,10 @@ final class SpeechWork: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if isQuitting { return nil }
-        let everything = self.everything
+        count += 1
         everything.enter()
         let task = Task.detached(priority: .userInitiated) { () async throws -> T in
-            defer { everything.leave() }
+            defer { self.leave() }
             do {
                 return try await work()
             } catch {
@@ -751,13 +819,23 @@ final class SpeechWork: @unchecked Sendable {
         running[id] = nil
     }
 
-    private func end() {
+    private func cancelAll() {
         lock.lock()
         isQuitting = true
         let cancels = Array(running.values)
         lock.unlock()
         for cancel in cancels { cancel() }
-        _ = everything.wait(timeout: .now() + 3)
+    }
+
+    /// Cancels everything and waits until it has cleared up, but not longer than so many seconds. Nothing new begins.
+    func end(within seconds: Double) async {
+        cancelAll()
+        let everything = self.everything
+        _ = await RecWait.limited(to: seconds) { () async -> Void in
+            await withCheckedContinuation { (next: CheckedContinuation<Void, Never>) in
+                everything.notify(queue: .global()) { next.resume() }
+            }
+        }
     }
 
     @MainActor private static var observer: NSObjectProtocol?
@@ -767,7 +845,9 @@ final class SpeechWork: @unchecked Sendable {
         observer = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
         ) { _ in
-            SpeechWork.shared.end()
+            // Mostly `end` has done that already. The main thread stands still here.
+            SpeechWork.shared.cancelAll()
+            _ = SpeechWork.shared.everything.wait(timeout: .now() + 3)
         }
     }
 }

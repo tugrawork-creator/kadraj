@@ -8,6 +8,9 @@ final class InsTextState {
     private(set) var isAgain = false
     /// What is missing in the text is wanted, and not another text.
     private var isCompleting = false
+    /// What was chosen for the text that is wanted now, also if somebody looks at something else meanwhile or asks
+    /// another one to write it down; nil: nothing yet
+    var language: String?
     /// What the recognition of this Mac knows. Empty: there is none; nil: not known yet
     private(set) var macLanguages: [InsLanguage]?
 
@@ -36,7 +39,9 @@ final class InsTextState {
     /// The page for the beginning, where another text can be had
     func beginAgain(_ speech: Transcription) {
         isAgain = true
-        if !speech.isRunning { isCompleting = false }
+        guard !speech.isRunning else { return }
+        isCompleting = false
+        language = nil
     }
 
     /// Back to the text. What is being written down goes on.
@@ -52,6 +57,7 @@ final class InsTextState {
     func showText() {
         isAgain = false
         isCompleting = false
+        language = nil
     }
 
     // MARK: Writing it down

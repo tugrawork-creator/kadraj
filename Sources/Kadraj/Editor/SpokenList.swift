@@ -131,6 +131,10 @@ final class SpokenListView: NSView, NSMenuItemValidation {
     private var anchor = 0
     /// What was chosen there may have been more than one item. Whoever goes back beyond its beginning keeps all of it.
     private var anchorEnd = 0
+    /// What `EditorViewModel.seeks` was when something was chosen here: nobody has moved the playhead elsewhere since.
+    private var ownSeek = -1
+    /// Where the mouse button went down, in the window
+    private var pressedAt = NSPoint.zero
 
     /// Where each item begins and ends in the text, UTF-16
     private var starts: [Int] = []
@@ -253,6 +257,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         }
         // Whoever cuts something stays where they are.
         if let current, current != last, !isSpelledAnew, !isOtherCut { follow(current) }
+        if now.kept != before.kept, !isOther, let marked = now.marked, marked == before.marked { announce(marked) }
     }
 
     /// A word that has just been chosen is the one at the playhead, however the sums were rounded on the way there.
@@ -611,6 +616,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         touched = Self.now        // it can be seen: the text must not move under the mouse
         viewModel.marked = range
         viewModel.seek(toOutput: map.nearestOutputTime(atSource: spoken.items[range.first].from))
+        ownSeek = viewModel.seeks
     }
 
     /// An item, or everything around it that went with it: one click, and it can be put back as a whole.
@@ -627,17 +633,21 @@ final class SpokenListView: NSView, NSMenuItemValidation {
     private func range(to item: Int) -> ItemRange { ItemRange(item < anchor ? anchorEnd : anchor, item) }
 
     /// Like in any text: the arrows go to the next word or sentence, and with Shift everything up to there is marked.
-    /// False if this is another key.
+    /// False if this is another key, or one for the video.
     func go(_ key: UInt16, extending: Bool) -> Bool {
-        let isBack = key == 123 || key == 126        // left, up
+        let isBack = key == 123 || key == 126, isUpright = key == 125 || key == 126     // left, up; down, up
         guard isBack || key == 124 || key == 125 else { return false }
         refresh()
         guard let spoken = shown.spoken, !spoken.items.isEmpty else { return false }
+        // Left and right also go through the video, picture by picture. They do that while it plays and once the playhead
+        // was sent somewhere else: the word that was chosen before would bring it back.
+        let isElsewhere = viewModel.isPlaying || viewModel.seeks != ownSeek
+        if !isUpright, viewModel.marked == nil || !extending && isElsewhere { return false }
         var to = max(0, current ?? 0)
         if let now = viewModel.marked {
             let from = extending ? (now.first == anchor ? now.last : now.first) : (isBack ? now.first : now.last)
             let step = isBack ? -1 : 1, last = spoken.items.count - 1
-            if key == 123 || key == 124 {
+            if !isUpright {
                 to = from + step
             } else {
                 let sentence = spoken.sentence(at: from) + step
@@ -649,8 +659,10 @@ final class SpokenListView: NSView, NSMenuItemValidation {
             anchorEnd = anchor
             touched = Self.now
             viewModel.marked = ItemRange(anchor, to)
+            announce(ItemRange(to, to))
         } else {
             choose(whole(to))
+            announce(whole(to))
         }
         reveal(to)
         return true
@@ -672,6 +684,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         let pressed = item(on: line, at: point.x)
         if extending, viewModel.marked != nil {
             viewModel.marked = range(to: pressed)
+            ownSeek = viewModel.seeks
         } else {
             choose(whole(pressed))
         }
@@ -703,6 +716,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
             return
         }
         let point = convert(event.locationInWindow, from: nil)
+        pressedAt = event.locationInWindow
         if event.clickCount == 1 || point.x < Self.timeEdge {
             if press(at: point, extending: event.modifierFlags.contains(.shift)) { startDragging() }
         } else {
@@ -715,6 +729,10 @@ final class SpokenListView: NSView, NSMenuItemValidation {
 
     override func mouseDragged(with event: NSEvent) {
         guard isDragging else { return }
+        // A hand that trembles has not chosen more. The words may have moved under it: the click has ended the correction
+        // of others.
+        let way = hypot(event.locationInWindow.x - pressedAt.x, event.locationInWindow.y - pressedAt.y)
+        guard dragged != nil || way >= 3 else { return }
         dragged = event
         pull()
     }
@@ -830,6 +848,7 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         anchor = 0
         anchorEnd = 0
         viewModel.marked = ItemRange(0, spoken.items.count - 1)
+        ownSeek = viewModel.seeks
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -850,6 +869,26 @@ final class SpokenListView: NSView, NSMenuItemValidation {
         let words = cut.joined(separator: " ")
         return text + "\n" + String(localized: "Kesildi: \(words)")
     }
+
+    fileprivate var markedText: String {
+        guard let marked = shown.marked else { return "" }
+        return said(marked)
+    }
+
+    private func said(_ range: ItemRange) -> String {
+        guard let spoken = shown.spoken else { return "" }
+        let words = (range.first...range.last).map { reading(of: $0, spoken) }.joined(separator: " ")
+        let isCut = !shown.kept[range.first...range.last].contains(true)
+        return isCut ? String(localized: "Kesildi: \(words)") : words
+    }
+
+    /// VoiceOver does not see what the keys have chosen, or that it was cut out.
+    private func announce(_ range: ItemRange) {
+        guard NSWorkspace.shared.isVoiceOverEnabled, let window, window.firstResponder === self else { return }
+        let importance = NSAccessibilityPriorityLevel.high.rawValue
+        NSAccessibility.post(element: window, notification: .announcementRequested,
+                             userInfo: [.announcement: said(range), .priority: importance])
+    }
 }
 
 /// The words are only drawn. This says them to VoiceOver.
@@ -862,5 +901,17 @@ private final class SpokenTextElement: NSView {
 
     override func accessibilityLabel() -> String? { String(localized: "Konuşma metni") }
 
-    override func accessibilityValue() -> Any? { (superview as? SpokenListView)?.visibleText }
+    override func accessibilityValue() -> Any? { list?.visibleText }
+
+    override func accessibilitySelectedText() -> String? { list?.markedText }
+
+    override func isAccessibilityFocused() -> Bool { window?.firstResponder === superview }
+
+    /// Whoever goes to the text with VoiceOver has the keys of the text.
+    override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
+        guard accessibilityFocused, let list, list.acceptsFirstResponder else { return }
+        window?.makeFirstResponder(list)
+    }
+
+    private var list: SpokenListView? { superview as? SpokenListView }
 }

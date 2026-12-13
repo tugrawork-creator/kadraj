@@ -52,7 +52,7 @@ namespace Kadraj.Editor
                     Wide(Text.Get("Yeniden Dene"), Glyph.Refresh, model.Speech.Reload))),
                 ShownWhile(() => Project.HasMicAudio && Model.Speech.IsRunning, Running()),
                 ShownWhile(() => Project.HasMicAudio && !Model.Speech.IsRunning && !Model.Speech.IsBusy, Ui.Column(10,
-                    Trouble(() => Model.Speech.Problem, () => Model.Speech.Cause), ShownWhile(() => !HasText, Intro()), Account(), ShownWhile(() => IsConnected, speech))));
+                    Trouble(() => Model.Speech.Problem, () => Model.Speech.Cause), Notice(), ShownWhile(() => !HasText, Intro()), Account(), ShownWhile(() => IsConnected, speech))));
             Below = new Border { Child = ShownWhile(() => Project.HasMicAudio && IsConnected && !Model.Speech.IsRunning && !Model.Speech.IsBusy, Order()) };
             model.Speech.Changed += Expire;
             OfferLanguage();

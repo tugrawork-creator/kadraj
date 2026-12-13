@@ -34,7 +34,6 @@ struct EditorView: View {
         .onAppear(perform: openProjectIfNeeded)
         .onChange(of: projectID) { _, _ in
             viewModel?.willClose()
-            viewModel?.saveNow()
             viewModel = nil
             projectMissing = false
             openProjectIfNeeded()
@@ -83,11 +82,12 @@ private struct EditorWorkspace: View {
                 AmbientBackdrop(palette: viewModel.project.style.background.ambientPalette, strength: 0.46)
             }
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-            .dismissalConfirmationDialog("Konuşma yazıya dökülüyor", shouldPresent: viewModel.speech.isPaidFor) {
+            .dismissalConfirmationDialog("Konuşma yazıya dökülüyor",
+                                         shouldPresent: viewModel.speech.isRunning && !viewModel.isDeleted) {
                 Button("Durdur ve Kapat", role: .destructive) { viewModel.speech.cancel() }
                 Button("Vazgeç", role: .cancel) {}
             } message: {
-                Text("Pencereyi kapatırsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir.")
+                Text(verbatim: closingWarning)
             }
             // While the export sheet is up the Edit menu must not undo project changes behind it.
             .focusedSceneValue(\.kadrajEditor, showExport ? nil : viewModel)
@@ -105,28 +105,17 @@ private struct EditorWorkspace: View {
             } message: { issue in
                 Text("\(issue)\n\nBir sonraki değişiklikte ve pencereyi kapatırken yeniden denenecek.")
             }
-            .onDisappear {
-                viewModel.willClose()
-                if let error = viewModel.saveNow() { Self.reportUnsavedChanges(error) }
-            }
+            // Not more than that: the window may only be hidden, and what ends with it has done so in `willClose`.
+            .onDisappear { viewModel.saveNow() }
+    }
+
+    private var closingWarning: String {
+        let warning = String(localized: "Pencereyi kapatırsan durur ve metin gelmez.")
+        return viewModel.speech.isPaidFor ? warning + " " + Transcription.risk : warning
     }
 
     private var saveIssueBinding: Binding<Bool> {
         Binding(get: { viewModel.saveIssue != nil }, set: { if !$0 { viewModel.saveIssue = nil } })
-    }
-
-    /// The window is closing: the changes are lost now, and it cannot show an alert of its own any more.
-    private static func reportUnsavedChanges(_ error: Error) {
-        let reason = error.localizedDescription
-        RunLoop.main.perform {
-            MainActor.assumeIsolated {
-                let alert = NSAlert()
-                alert.alertStyle = .warning
-                alert.messageText = String(localized: "Son değişiklikler kaydedilemedi")
-                alert.informativeText = reason
-                alert.runModal()
-            }
-        }
     }
 
     @ViewBuilder
@@ -353,21 +342,54 @@ private enum EditorKeyCode {
     static let end: UInt16 = 119
 }
 
+/// The window is gone, but its changes could not be saved, and they are lost together with its editor. Whoever makes
+/// room on the disk, or connects it again, can still save them.
+@MainActor
+enum UnsavedChanges {
+    static func ask(_ editor: EditorViewModel, _ error: Error) {
+        // Not while the window is closing
+        RunLoop.main.perform {
+            MainActor.assumeIsolated {
+                var problem: Error? = error
+                while let reason = problem {
+                    if isWorthAnotherTry(reason) {
+                        problem = editor.saveNow()
+                    } else {
+                        editor.forgetChanges()
+                        problem = nil
+                    }
+                }
+            }
+        }
+    }
+
+    private static func isWorthAnotherTry(_ reason: Error) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Son değişiklikler kaydedilemedi")
+        let advice = String(localized: "Sorunu giderip yeniden dene. Kaydetmeden kapatırsan kaybolurlar.")
+        alert.informativeText = reason.localizedDescription + "\n\n" + advice
+        alert.addButton(withTitle: String(localized: "Yeniden Dene"))
+        alert.addButton(withTitle: String(localized: "Kaydetmeden Kapat")).hasDestructiveAction = true
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+}
+
 // MARK: - Title field
 
-/// Editable project name in the toolbar (commits on Return / focus loss, Esc reverts).
+/// Editable project name in the toolbar (commits on Return / focus loss, Esc reverts). The model knows what has been
+/// typed but not confirmed: closing the window and quitting take it, too.
 private struct EditorTitleField: View {
     let viewModel: EditorViewModel
 
     @State private var draft = ""
-    /// The name the field was last filled with: only what has been typed since then is a new one. (A closed window
-    /// lives on until the next one opens. It doesn't hear of a name given in the library any more, but still
-    /// disappears later, or sees Kadraj quit.)
+    /// The name the field was last filled with: only what has been typed since then is a new one.
     @State private var shown = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Proje adı", text: $draft)
+        TextField("Proje adı", text: typed)
             .textFieldStyle(.roundedBorder)
             .font(.system(size: 13, weight: .semibold))
             .frame(width: 240)
@@ -389,26 +411,27 @@ private struct EditorTitleField: View {
                 if !focused || draft == oldName { show(name) }
             }
             .onAppear { show(viewModel.project.name) }
-            // A name that was typed but not confirmed before quitting or closing the window.
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                commit()
-                viewModel.saveNow()
-            }
-            .onDisappear {
-                commit()
-                viewModel.saveNow()
-            }
             .help("Proje adı")
+    }
+
+    private var typed: Binding<String> {
+        Binding(
+            get: { draft },
+            set: { newValue in
+                draft = newValue
+                viewModel.typedName = newValue == shown ? nil : newValue
+            }
+        )
     }
 
     private func show(_ name: String) {
         draft = name
         shown = name
+        viewModel.typedName = nil
     }
 
     private func commit() {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if draft != shown, !trimmed.isEmpty { viewModel.rename(trimmed) }
+        viewModel.finishNaming()
         show(viewModel.project.name)
     }
 }

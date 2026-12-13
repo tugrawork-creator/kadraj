@@ -3,7 +3,7 @@ import AVFoundation
 import AppKit
 import SwiftUI
 
-/// `--selftest-long`: a recording of three hours in which 25,000 words are said and which has been cut 600 times, in an
+/// `--selftest-long`: a recording of three hours in which 18,000 words are said and which has been cut 600 times, in an
 /// editor with a window. Nothing that is done there may make anybody wait.
 @MainActor
 final class LongRecordingTest {
@@ -115,9 +115,10 @@ final class LongRecordingTest {
         tape.close()
     }
 
+    /// Words touch each other as those of WordTimes do, unless nobody says anything for a second.
     private static func speak(_ random: inout WindowsRandom) -> [SpokenSentence] {
-        var sentences: [SpokenSentence] = [], at = 1.0
-        while at < length - 8 {
+        var sentences: [SpokenSentence] = [], at = 1.5, before = 0.1
+        while at < length - 30 {
             let count = 3 + Int(random.next() * 12)
             var words: [SpokenWord] = []
             for i in 0..<count {
@@ -125,12 +126,15 @@ final class LongRecordingTest {
                 var text = from[Int(random.next() * Double(from.count))]
                 if i == 0 { text = text.prefix(1).uppercased(with: Locale(identifier: "tr")) + text.dropFirst() }
                 if i == count - 1 { text += random.next() < 0.8 ? "." : "?" }
-                let end = at + 0.06 + 0.03 * Double(text.count)
-                words.append(SpokenWord(text: text, start: at, end: end, from: at - 0.04, to: end + 0.04))
-                at = end + pauses[Int(random.next() * Double(pauses.count))]
+                let end = at + 0.06 + 0.03 * Double(text.count), isLast = i == count - 1
+                let isLong = random.next() < (isLast ? 0.6 : 0.03)
+                let gap = isLong ? 1 + random.next() * 1.5 : pauses[Int(random.next() * Double(pauses.count))]
+                let side = isLong ? 0.1 : gap / 2
+                words.append(SpokenWord(text: text, start: at, end: end, from: at - before, to: end + side))
+                before = side
+                at = end + gap
             }
             sentences.append(SpokenSentence(words: words))
-            at += 0.1 + random.next() * 0.5
         }
         return sentences
     }

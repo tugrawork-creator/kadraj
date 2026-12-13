@@ -44,11 +44,63 @@ enum SpeechTest {
             }
             let count = result.transcript.words.count
             DevTools.log("\(count) kelime, \(String(format: "%.1f", seconds)) sn sürdü")
-            return count > 0 ? 0 : 1
+            let isPatient = try await losesPieces(language)
+            return count > 0 && isPatient ? 0 : 1
         } catch {
             DevTools.log("Hata: \(error.localizedDescription)")
             return 1
         }
+    }
+}
+
+// MARK: - Pieces that macOS cannot cope with
+
+extension SpeechTest {
+    /// Whether the rest is kept if the recognition gives up on a piece. The files for the language have to be there.
+    private static func losesPieces(_ language: String) async throws -> Bool {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Deneme-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = try await Recording.make(file)
+        let whole = [Passage(start: 0, end: Recording.length)]
+        let order = SpeechOrder(file: file, duration: Recording.length, parts: whole, engine: .mac, language: language,
+                                terms: "")
+        let pace = WiroClient.pace, asked = OSAllocatedUnfairLock(initialState: [String]())
+        WiroClient.pace = 0.01
+        defer {
+            WiroClient.pace = pace
+            Recognizer.testRecognition = nil
+        }
+        /// Hears one word in every piece, except in the broken ones.
+        func hear(without broken: Set<String>) async throws -> SpeechResult {
+            asked.withLock { $0 = [] }
+            Recognizer.testRecognition = { (sound: URL) async throws -> [HeardSentence] in
+                let name = sound.deletingPathExtension().lastPathComponent
+                asked.withLock { $0.append(name) }
+                if broken.contains(name) { throw DevTools.failure(73, "Denemelik hata") }
+                return [HeardSentence(text: "Bir", start: 1, end: 2, words: [HeardWord(text: "Bir", start: 1, end: 2)])]
+            }
+            return try await Recognizer.run(order) { _, _ in }
+        }
+        func say(_ ok: Bool, _ what: String) -> Bool {
+            DevTools.log("  \(ok ? "✓" : "✗ HATA:") \(what)")
+            return ok
+        }
+
+        let all = try await hear(without: []), pieces = asked.withLock { $0 }
+        let hasAll = all.trouble == nil && all.transcript.words.count == pieces.count
+        let isWhole = say(hasAll && pieces.count > 1, "\(pieces.count) parça, hepsi duyuldu")
+        let some = try await hear(without: ["0"]), names = asked.withLock { $0 }
+        let tries = names.filter { $0 == "0" }.count, missing = Passage.without(whole, some.transcript.covered)
+        let isTold = some.trouble?.message == "Denemelik hata", hasRest = some.transcript.words.count == pieces.count - 1
+        let isFirst = missing.count == 1 && missing.first?.start == 0
+        let isKept = say(tries == 4 && isTold && hasRest && isFirst, "ilk parça \(tries) kez denendi, gerisi duruyor")
+        var isRefused = false
+        do {
+            _ = try await hear(without: Set(pieces))
+        } catch {
+            isRefused = error.localizedDescription == "Denemelik hata"
+        }
+        return say(isRefused, "hiçbiri olmayınca nedeni söyleniyor") && isWhole && isKept
     }
 }
 
@@ -919,6 +971,15 @@ private final class SpeechChecks {
         return begin.duration(to: .now) / Duration.seconds(1)
     }
 
+    /// What Kadraj has to say about a run that was given up: that takes a moment.
+    private func notice(within seconds: Double) async -> String {
+        let end = ContinuousClock.now + .seconds(seconds)
+        while WiroAccount.shared.notice == nil, ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return WiroAccount.shared.notice ?? ""
+    }
+
     private func testTrouble(_ recording: Recording) async throws {
         DevTools.log("Wiro: aksilikler")
         try publish(recording.heard(1), whole)
@@ -944,12 +1005,18 @@ private final class SpeechChecks {
         let moments: [(key: String, stage: SpeechStage, what: String)] = [
             ("slow-12345678", .waiting, "kuyruktayken"), ("stuck-12345678", .recognizing, "çalışırken"),
             ("silent-12345678", .sending, "cevap beklerken"), ("late-12345678", .sending, "cevap gelirken"),
-            ("ending-12345678", .recognizing, "tam biterken"),
+            ("deaf-12345678", .recognizing, "bağlantı kesikken"), ("ending-12345678", .recognizing, "tam biterken"),
         ]
+        WiroAccount.shared.notice = nil
         for moment in moments {
+            if moment.key.hasPrefix("ending") {
+                same("durdurulan işlerden söylenecek bir şey kalmadı", await notice(within: 0.5), "")
+            }
             let time = await cancelled(recording, moment.key, at: moment.stage) ?? .infinity
             check(time < 5, "\(moment.what) vazgeçildi, \(String(format: "%.0f", time * 1000)) ms")
         }
+        let told = String(localized: "Vazgeçilen bir iş durdurulamadan Wiro'da bitti.") + SpeechFormat.spent(0.0024)
+        same("durdurulamayan işin ücreti söyleniyor", await notice(within: 10), told)
         await testNoInternet { await fails("good-12345678") }
         let quiet = try await Recording.make(folder.appendingPathComponent("sessiz.mov"), isSilent: true)
         let silence = await problem(.other) {
@@ -1005,6 +1072,15 @@ private final class SpeechChecks {
             check(failure.cost == 0.0024 && failure.message.contains("wiro.ai"),
                   "indirilemeyen metin: ücreti ve nerede olduğu söyleniyor")
         }
+        do {
+            _ = try await recognize(recording, "riddle-12345678")
+            check(false, "okunamayan metin")
+        } catch let failure as SpeechFailure {
+            check(failure.cost == 0.0024 && failure.message == WiroClient.unreadable.message,
+                  "okunamayan metin: ücreti ve nerede olduğu söyleniyor")
+        }
+        let cheap = try await recognize(recording, "cheap-12345678")
+        check(cheap.cost == 0.0018, "fiyat değil, alınan ücret söyleniyor")
         let other = Task {
             await self.problem(.other) { _ = try await self.recognize(recording, "single-12345678") }
         }
@@ -1028,6 +1104,10 @@ private final class SpeechChecks {
         guard missing.count == 1 else { return check(false, "gerisi eksik: \(missing.count) bölüm") }
         let from = missing[0].start
         check(from > 15 && from < 37 && missing[0].end == Recording.length, "gerisi eksik: \(number(from)) sn'den sonra")
+        let half = try await stopped(recording), gone = Passage.without(whole, half.transcript.covered)
+        let isStopped = half.trouble?.message == "", hasFirst = half.transcript.words.count == count
+        check(isStopped && hasFirst && half.cost == 0.0024 && gone == missing,
+              "kalanından vazgeçilince ilk bölüm duruyor")
 
         Recognizer.longestTape = longest
         // Nobody says anything in the rest: that is an answer, too.
@@ -1041,6 +1121,24 @@ private final class SpeechChecks {
               "geri kalan ayrıca istendi, eksik kalmadı")
         let after = try temporaryFolders()
         check(after.isSubset(of: before), "geçici sesler silindi")
+    }
+
+    /// Somebody does not want to wait for the rest of a long recording.
+    private func stopped(_ recording: Recording) async throws -> SpeechResult {
+        let isThere = OSAllocatedUnfairLock(initialState: false)
+        let what = order(recording), key = WiroKey(key: "halt-12345678", secret: "")
+        let work = Task.detached { () async throws -> SpeechResult in
+            try await Recognizer.run(what, key: key) { stage, done in
+                if stage == .waiting, done > 0.1 { isThere.withLock { $0 = true } }
+            }
+        }
+        var waited = 0
+        while waited < 300, !isThere.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(50))
+            waited += 1
+        }
+        work.cancel()
+        return try await work.value
     }
 
     /// What the server has seen of us
@@ -1088,13 +1186,16 @@ private final class SpeechChecks {
         same("silemeyen", posts("run"), "SpendLimit/List Run InputOutputDelete Run InputOutputDelete")
         same("cevabı geç gelen", posts("late"), "Run Cancel InputOutputDelete")
         same("tam biterken vazgeçilen", posts("ending"), """
-            Run Cancel Kill InputOutputDelete InputOutputDelete InputOutputDelete
+            Run Cancel Kill Cancel Kill Cancel Kill InputOutputDelete
             """)
+        same("bağlantı kesikken vazgeçilen", posts("deaf"), "Run Cancel Kill InputOutputDelete")
         same("internet kesilince yinelenmedi", posts("offline"), "Run InputOutputDelete")
         same("Wiro'nun hatasında yinelenmedi", posts("hiccup"), "Run InputOutputDelete")
         same("indirilemeyen metin silinmedi", posts("nofile"), "Run")
+        same("okunamayan metin silinmedi", posts("riddle"), "Run")
         same("sırayla", posts("single"), "Run InputOutputDelete Run InputOutputDelete")
         same("uzun kayıt", posts("second"), "Run InputOutputDelete Run Run InputOutputDelete")
+        same("kalanından vazgeçilen uzun kayıt", posts("halt"), "Run InputOutputDelete Run Cancel InputOutputDelete")
     }
 
     /// The account, with a store for the key that ends with the program.

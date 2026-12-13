@@ -245,10 +245,10 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let isPaidFor = ProjectStore.shared.editors.allObjects.contains { $0.speech.isPaidFor }
-        if isPaidFor, !Self.askToStopSpeech() { return .terminateCancel }
-        guard RecordingCoordinator.shared.isBusy else { return .terminateNow }
-        Self.isEndingRecording = true
+        let editors = ProjectStore.shared.editors.allObjects
+        guard Self.mayLeave(editors) else { return .terminateCancel }
+        guard RecordingCoordinator.shared.isBusy || SpeechWork.shared.isBusy else { return .terminateNow }
+        Self.isEnding = true
         let timeLimit = Task { @MainActor in
             // A recording that cannot be ended must not keep Kadraj from quitting. What has been written of it so
             // far stays on the disk and is offered for recovery at the next start.
@@ -257,32 +257,77 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
         }
         Task { @MainActor in
             let mayQuit = await Self.endRecording()
+            if mayQuit { await Self.endSpeech(editors) } else { RecUIAppWiring.comesBack = false }
             timeLimit.cancel()
-            Self.isEndingRecording = false
+            Self.isEnding = false
             NSApp.reply(toApplicationShouldTerminate: mayQuit)
         }
         return .terminateLater
     }
 
-    /// The editors ask the same when their window is closed.
-    private static func askToStopSpeech() -> Bool {
+    func applicationWillTerminate(_ notification: Notification) {
+        RecUIAppWiring.startAgainIfWanted()
+    }
+
+    /// The editors ask the same when their window is closed. False: Kadraj stays.
+    private static func mayLeave(_ editors: [EditorViewModel]) -> Bool {
+        let busy = editors.filter { $0.speech.isRunning && !$0.isDeleted }
+        if !busy.isEmpty {
+            var warning = String(localized: "Kadraj'dan çıkarsan durur ve metin gelmez.")
+            if busy.contains(where: { $0.speech.isPaidFor }) {
+                warning += " " + Transcription.risk + " "
+                    + String(localized: "Hemen durdurulamazsa gönderilen ses orada bir ay kalabilir.")
+            }
+            let title = String(localized: "Konuşma yazıya dökülüyor"), stop = String(localized: "Durdur ve Çık")
+            guard wantsToQuit(title, warning, stop) else { return false }
+        }
+        // Later nobody could change their mind any more.
+        let errors = editors.compactMap { editor -> Error? in
+            let error = editor.saveEverything()
+            editor.saveIssue = nil          // it is asked about here
+            return error
+        }
+        guard let error = errors.first else { return true }
+        let warning = error.localizedDescription + "\n\n" + String(localized: "Kadraj'dan şimdi çıkarsan kaybolurlar.")
+        return wantsToQuit(String(localized: "Son değişiklikler kaydedilemedi"), warning,
+                           String(localized: "Kaydetmeden Çık"))
+    }
+
+    private static func wantsToQuit(_ title: String, _ warning: String, _ leaving: String) -> Bool {
+        let wasInFront = NSApp.isActive
         let alert = NSAlert()
-        alert.messageText = String(localized: "Konuşma yazıya dökülüyor")
-        alert.informativeText = String(localized: """
-            Kadraj'dan çıkarsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir.
-            """)
-        alert.addButton(withTitle: String(localized: "Durdur ve Çık")).hasDestructiveAction = true
+        alert.messageText = title
+        alert.informativeText = warning
+        let leave = alert.addButton(withTitle: leaving)
+        leave.hasDestructiveAction = true
+        leave.keyEquivalent = ""                    // not with the Return key
         alert.addButton(withTitle: String(localized: "Vazgeç")).keyEquivalent = "\u{1B}"
-        return alert.runModal() == .alertFirstButtonReturn
+        // The menu bar item and the Dock do not bring Kadraj to the front.
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { return true }
+        if !wasInFront { RecUIFocus.shared.giveBack() }
+        return false
+    }
+
+    /// What is at Wiro has to be stopped and deleted there, which nobody could do afterwards. The windows do not react
+    /// any more meanwhile.
+    private static func endSpeech(_ editors: [EditorViewModel]) async {
+        // First: what is ready from now on comes too late, and must not take the place of a text that is there.
+        for editor in editors { editor.speech.cancel() }
+        guard SpeechWork.shared.isBusy else { return }
+        for window in NSApp.windows where RecUIWindowStash.isAppWindow(window) { window.orderOut(nil) }
+        await SpeechWork.shared.end(within: 20)
+        // A text that was ready and paid for by then comes all the same.
+        for editor in editors { await editor.speech.settle() }
     }
 
     /// macOS waits for our answer to `applicationShouldTerminate`.
-    private static var isEndingRecording = false
+    private(set) static var isEnding = false
 
     /// For our own menu items: another NSApp.terminate(_:) while macOS waits for the answer to the first one would
     /// quit at once, in the middle of saving.
     static func quit() {
-        guard !isEndingRecording else { return }
+        guard !isEnding else { return }
         NSApp.terminate(nil)
     }
 
@@ -412,18 +457,29 @@ enum RecUIAppWiring {
         }
     }
 
+    /// Kadraj starts again as soon as it has quit.
+    static var comesBack = false
+
     /// Quits and starts Kadraj again (needed after granting the Screen Recording permission).
     static func relaunch() {
-        let path = Bundle.main.bundlePath
-        guard path.hasSuffix(".app") else {
-            NSApp.terminate(nil)
-            return
-        }
+        comesBack = Bundle.main.bundlePath.hasSuffix(".app")
+        KadrajAppDelegate.quit()
+        // Somebody has changed their mind.
+        if !KadrajAppDelegate.isEnding { comesBack = false }
+    }
+
+    /// Only at the very end it is known whether and when Kadraj quits: there may be questions, and work to finish.
+    static func startAgainIfWanted() {
+        guard comesBack else { return }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 0.7; /usr/bin/open \"$0\"", path]
+        // `open` would only bring the old one to the front as long as it is there. Nobody waits for ever, either.
+        task.arguments = ["-c", """
+            n=0
+            while kill -0 "$1" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done
+            /usr/bin/open "$0"
+            """, Bundle.main.bundlePath, String(getpid())]
         try? task.run()
-        NSApp.terminate(nil)
     }
 }
 

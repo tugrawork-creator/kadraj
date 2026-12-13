@@ -721,8 +721,12 @@ namespace Kadraj.App
             Check(t >= 0 && t < 5000, "cevap beklerken vazgeçildi, " + t + " ms");
             t = Cancelled(r, "late-12345678", Recognizer.Sending);
             Check(t >= 0 && t < 5000, "geç gelen cevap beklenip iş durduruldu, " + t + " ms");
+            t = Cancelled(r, "deaf-12345678", Recognizer.Recognizing);
+            Check(t >= 0 && t < 5000, "bağlantı kesikken vazgeçildi, " + t + " ms");
+            Check(WiroAccount.Notice == null, "durdurulan işlerden söylenecek bir şey kalmadı " + WiroAccount.Notice);
             t = Cancelled(r, "ending-12345678", Recognizer.Recognizing);
             Check(t >= 0 && t < 5000, "tam biterken vazgeçildi, " + t + " ms");
+            Same("durdurulamayan işin ücreti söyleniyor", WiroAccount.Notice ?? "", Text.Get("Vazgeçilen bir iş durdurulamadan Wiro'da bitti.") + " " + Text.Format("Wiro hesabından giden: %@.", Format.Dollars(0.0024)));
             string url = Environment.GetEnvironmentVariable("KADRAJ_WIRO_URL");
             Environment.SetEnvironmentVariable("KADRAJ_WIRO_URL", "http://127.0.0.1:9/v1/");
             Check(Fails(r, "good-12345678", WiroProblem.Other) == Text.Get("Wiro'ya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene."), "internet yok");
@@ -762,6 +766,16 @@ namespace Kadraj.App
             {
                 Check(e.Cost == 0.0024 && e.Message.Contains("wiro.ai"), "indirilemeyen metin: ücreti ve nerede olduğu söyleniyor");
             }
+            try
+            {
+                Recognizer.Run(Order(r, "riddle-12345678"), CancellationToken.None, delegate { });
+                Check(false, "okunamayan metin");
+            }
+            catch (WiroException e)
+            {
+                Check(e.Cost == 0.0024 && e.Message == WiroClient.Unreadable().Message, "okunamayan metin: ücreti ve nerede olduğu söyleniyor");
+            }
+            Check(Recognizer.Run(Order(r, "cheap-12345678"), CancellationToken.None, delegate { }).Cost == 0.0018, "fiyat değil, alınan ücret söyleniyor");
             string[] both = new string[2];
             Task.WaitAll(Enumerable.Range(0, 2).Select(i => Task.Run(delegate { both[i] = Fails(r, "single-12345678", WiroProblem.Other); })).ToArray());
             Check(both.All(b => b == ""), "iki kayıt birbirini bekledi " + string.Join(" ", both));
@@ -780,6 +794,10 @@ namespace Kadraj.App
             List<Passage> missing = Passage.Without(all, first.Transcript.Covered);
             Check(first.Trouble != null && first.Trouble.Problem == WiroProblem.Balance && first.Cost == 0.0024 && first.Transcript.Words.Length == heard.Count(w => w.Start < 15), "ilk bölüm duruyor: " + first.Transcript.Words.Length + " kelime");
             Check(missing.Count == 1 && missing[0].Start > 15 && missing[0].Start < 37 && missing[0].End == Recording.Length, "gerisi eksik: " + missing[0].Start.ToString("0.0") + " sn'den sonra");
+            CancellationTokenSource stop = new CancellationTokenSource();
+            SpeechResult stopped = Recognizer.Run(Order(r, "halt-12345678"), stop.Token, delegate(int stage, double done) { if (stage == Recognizer.Waiting && done > 0.1) stop.Cancel(); });
+            Check(stop.IsCancellationRequested && stopped.Trouble != null && stopped.Trouble.Message == "" && stopped.Cost == 0.0024
+                && stopped.Transcript.Words.Length == first.Transcript.Words.Length && Passage.Without(all, stopped.Transcript.Covered).Count == 1, "kalanından vazgeçilince ilk bölüm duruyor");
             Recognizer.Longest = longest;
             // Nobody says anything in the rest: that is an answer, too.
             Publish(new List<SpokenWord>(), missing, "tr");
@@ -811,12 +829,15 @@ namespace Kadraj.App
             Same("çalışırken vazgeçilen", posts("stuck"), "Run Cancel Kill InputOutputDelete");
             Same("hatayla biten", posts("fail"), "Run InputOutputDelete Run InputOutputDelete");
             Same("cevabı geç gelen", posts("late"), "Run Cancel InputOutputDelete");
-            Same("tam biterken vazgeçilen", posts("ending"), "Run Cancel Kill InputOutputDelete InputOutputDelete InputOutputDelete");
+            Same("tam biterken vazgeçilen", posts("ending"), "Run Cancel Kill Cancel Kill Cancel Kill InputOutputDelete");
+            Same("bağlantı kesikken vazgeçilen", posts("deaf"), "Run Cancel Kill InputOutputDelete");
             Same("internet kesilince yinelenmedi", posts("offline"), "Run InputOutputDelete");
             Same("Wiro'nun hatasında yinelenmedi", posts("hiccup"), "Run InputOutputDelete");
             Same("indirilemeyen metin silinmedi", posts("nofile"), "Run");
+            Same("okunamayan metin silinmedi", posts("riddle"), "Run");
             Same("sırayla", posts("single"), "Run InputOutputDelete Run InputOutputDelete");
             Same("uzun kayıt", posts("second"), "Run InputOutputDelete Run Run InputOutputDelete");
+            Same("kalanından vazgeçilen uzun kayıt", posts("halt"), "Run InputOutputDelete Run Cancel InputOutputDelete");
         }
     }
 }

@@ -63,16 +63,19 @@ enum AppleSpeech {
             }
         } catch {
             try Task.checkCancellation()
-            if !isThere { throw notInstalled }
+            if !isThere { throw notInstalled(error) }
         }
         // The first attempt has failed, macOS will try it again some time.
-        if !isThere, await AssetInventory.status(forModules: modules) == .downloading { throw notInstalled }
+        if !isThere, await AssetInventory.status(forModules: modules) == .downloading { throw notInstalled() }
     }
 
-    private static var notInstalled: SpeechFailure {
-        SpeechFailure(message: String(localized: """
+    /// - reason: macOS may know better: perhaps the disk is full.
+    private static func notInstalled(_ reason: Error? = nil) -> SpeechFailure {
+        let sentence = String(localized: """
             Dil dosyaları indirilemedi. İnternet bağlantını kontrol edip yeniden dene.
-            """))
+            """)
+        guard let reason else { return SpeechFailure(message: sentence) }
+        return SpeechFailure(message: sentence + " " + reason.localizedDescription)
     }
 
     /// A program may reserve only a few languages; asking for one more fails.

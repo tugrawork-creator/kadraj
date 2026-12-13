@@ -6,6 +6,8 @@ import AppKit
 @Observable
 final class InsVideoTextsWriter {
     private(set) var cause = SpeechFailure.Cause.other
+    /// The user has gone to wiro.ai to pay in because of it.
+    var isPaying = false
     private var trouble: String?
     /// The key that the last attempt was made with
     private var used: WiroKey?
@@ -23,6 +25,8 @@ final class InsVideoTextsWriter {
         let duration = viewModel.outputDuration, language = spoken.transcript.language
         trouble = nil
         used = nil
+        isPaying = false
+        WiroAccount.shared.notice = nil
         job = Task {
             do {
                 // The one that is connected now: another one may be when the answer is there.
@@ -76,8 +80,9 @@ struct InsVideoTextsPage: View {
                     writing
                 } else {
                     if let problem = writer.problem {
-                        InsTrouble(message: problem, cause: writer.cause)
+                        InsTrouble(message: problem, cause: writer.cause, isPaying: Bindable(writer).isPaying)
                     }
+                    InsWiroNotice()
                     if isConnected { order }
                 }
             }

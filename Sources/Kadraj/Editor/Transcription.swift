@@ -25,6 +25,8 @@ final class Transcription {
     private(set) var engine: SpeechEngine?
     /// What the user can do about the problem
     private(set) var cause = SpeechFailure.Cause.other
+    /// They have gone to wiro.ai to pay in because of it.
+    var isPaying = false
     /// For the user: what the last text is like, and what it has cost. nil: none has been made yet, or this was put away.
     var news: String?
     /// The words that are written anew right now; nil: none
@@ -39,6 +41,8 @@ final class Transcription {
 
     @ObservationIgnored private weak var model: EditorViewModel?
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// The newest one, also after it was cancelled
+    @ObservationIgnored private var last: Task<Void, Never>?
     /// How many have been started: news of an older one must not be taken for news of the newest.
     @ObservationIgnored private var orders = 0
     /// The text is not in the folder of the recording yet.
@@ -66,6 +70,9 @@ final class Transcription {
 
     /// Something is being done that costs money: whoever closes the window or quits has to know that.
     var isPaidFor: Bool { isRunning && engine == .wiro && model?.isDeleted != true }
+
+    /// For whoever stops it nevertheless
+    static var risk: String { String(localized: "Wiro başlamış bir iş için yine de ücret alabilir.") }
 
     /// Whoever had the file may have finished.
     func reload() {
@@ -138,6 +145,8 @@ final class Transcription {
         used = nil
         trouble = nil
         cause = .other
+        isPaying = false
+        if engine == .wiro { WiroAccount.shared.notice = nil }
         let tell = { @Sendable (stage: SpeechStage, done: Double) in
             // The main queue keeps the order in which they come.
             DispatchQueue.main.async {
@@ -162,6 +171,13 @@ final class Transcription {
                 fail(error, of: order, from: number)
             }
         }
+        last = task
+    }
+
+    /// Waits a moment for what comes of the newest attempt, also if it was cancelled.
+    func settle() async {
+        guard let last else { return }
+        _ = await RecWait.limited(to: 2) { await last.value }
     }
 
     /// Wiro is told to stop too, as soon as it can be reached.
@@ -190,22 +206,35 @@ final class Transcription {
     }
 
     private func finish(_ result: SpeechResult, of order: SpeechOrder, from number: Int, for model: EditorViewModel) {
-        let isWanted = end(number)
-        // It was too late to cancel it: nobody shall pay twice for the same text.
-        guard isWanted || result.cost > 0 else { return }
-        if isWanted, let failure = result.trouble {
-            cause = failure.cause
-            trouble = failure.message
-        }
-        guard !result.transcript.words.isEmpty || order.isRest else {
-            guard isWanted else { return }
-            let nothing = String(localized: "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")
-            trouble = (trouble ?? nothing) + SpeechFormat.spent(result.cost) + Self.leftovers(of: result)
+        guard end(number) else {
+            takeLate(result, of: order, for: model)
             return
         }
+        if let failure = result.trouble {
+            cause = failure.cause
+            trouble = failure.message.isEmpty ? nil : failure.message
+        }
+        guard !result.transcript.words.isEmpty || order.isRest else {
+            let nothing = String(localized: "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")
+            trouble = (trouble ?? nothing) + SpeechFormat.spent(result.cost)
+                + SpeechFormat.leftovers(result.leftFiles, mayDelete: result.mayDelete)
+            return
+        }
+        keep(result, by: order.engine)
+    }
+
+    /// It was too late to cancel it: nobody shall pay twice for the same text. But it does not take the place of one
+    /// that is there. Whoever has changed their mind keeps that, and no undo could bring it back.
+    private func takeLate(_ result: SpeechResult, of order: SpeechOrder, for model: EditorViewModel) {
+        guard order.engine == .wiro else { return }
         // Two editors must not write into the same folder: it goes to the one that somebody looks at.
-        let editor = isWanted ? model : model.openEditor
-        editor.speech.keep(result, by: order.engine)
+        let editor = model.openEditor
+        if order.isRest || editor.speech.spoken == nil && !result.transcript.words.isEmpty {
+            editor.speech.keep(result, by: .wiro)
+        } else {
+            WiroAccount.shared.hasGivenUp(cost: result.cost, hasLeftSound: result.leftFiles,
+                                          mayDelete: result.mayDelete)
+        }
     }
 
     private func keep(_ result: SpeechResult, by engine: SpeechEngine) {
@@ -232,28 +261,21 @@ final class Transcription {
 
     private static func sentence(about result: SpeechResult, by engine: SpeechEngine) -> String {
         let hasWords = !result.transcript.words.isEmpty
-        if engine == .mac, hasWords {
-            return String(localized: "Konuşma yazıya döküldü. Yanlış duyulan bir söze çift tıklayıp düzeltebilirsin.")
-        }
         let news: String
         if let failure = result.trouble {
-            news = String(localized: "Kaydın sonu yazıya dökülemedi.") + " " + failure.message
+            // At Wiro everything behind the trouble is missing, this Mac goes on.
+            let what = engine == .mac ? String(localized: "Kaydın bir bölümü yazıya dökülemedi.")
+                : String(localized: "Kaydın sonu yazıya dökülemedi.")
+            news = failure.message.isEmpty ? what : what + " " + failure.message
+        } else if engine == .mac, hasWords {
+            news = String(localized: "Konuşma yazıya döküldü. Yanlış duyulan bir söze çift tıklayıp düzeltebilirsin.")
         } else if hasWords {
             news = String(localized: "Konuşma yazıya döküldü.")
         } else {
             news = String(localized: "Eksik bölümlerde konuşma duyulmadı.")
         }
-        return news + SpeechFormat.spent(result.cost) + leftovers(of: result)
-    }
-
-    private static func leftovers(of result: SpeechResult) -> String {
-        if result.mayDelete == false {
-            return " " + String(localized: """
-                Bu anahtarın silme izni olmadığı için gönderilen ses Wiro'da bir ay kalacak.
-                """)
-        }
-        guard result.leftFiles else { return "" }
-        return " " + String(localized: "Gönderilen ses Wiro'dan silinemedi, bir ay orada kalacak.")
+        return news + SpeechFormat.spent(result.cost)
+            + SpeechFormat.leftovers(result.leftFiles, mayDelete: result.mayDelete)
     }
 
     // MARK: - Its file

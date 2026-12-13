@@ -45,6 +45,8 @@ namespace Kadraj.Speech
     sealed class WiroRun
     {
         public string Id, Token;
+        /// <summary>Somebody's voice was sent along.</summary>
+        public bool HasSound;
     }
 
     /// <summary>What a key may do.</summary>
@@ -68,7 +70,7 @@ namespace Kadraj.Speech
 
         public string Status = "";
         public bool IsOver, HasSucceeded;
-        /// <summary>US dollars. Only tasks that succeeded cost something.</summary>
+        /// <summary>US dollars. Only tasks that have succeeded cost something.</summary>
         public double Cost;
         public string Error = "";
         /// <summary>What a language model has written</summary>
@@ -209,7 +211,7 @@ namespace Kadraj.Speech
                 if (!e.MayHaveArrived) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'ya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene."));
                 throw new WiroException(WiroProblem.Other, Text.Get("İstek gönderildi ama Wiro'dan cevap gelmedi. İş yine de başlamış olabilir; yeniden denemeden önce wiro.ai'daki işlerine bakabilirsin."));
             }
-            WiroRun run = new WiroRun { Id = String(answer, "taskid"), Token = String(answer, "socketaccesstoken") };
+            WiroRun run = new WiroRun { Id = String(answer, "taskid"), Token = String(answer, "socketaccesstoken"), HasSound = file != null };
             if (run.Token.Length == 0) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı."));
             return run;
         }
@@ -285,10 +287,12 @@ namespace Kadraj.Speech
             List<object> rows = List(Ask("Task/Detail", Object("tasktoken", run.Token)), "tasklist");
             Dictionary<string, object> row = rows.Count > 0 ? rows[0] as Dictionary<string, object> : null;
             if (row == null) throw new NoAnswerException(true);
-            WiroTask t = new WiroTask { Status = String(row, "status"), Error = String(row, "debugerror"), Cost = Number(row, "totalcost") };
+            WiroTask t = new WiroTask { Status = String(row, "status"), Error = String(row, "debugerror") };
             // A state Wiro may add some day is not the end either.
             t.IsOver = t.Status == "task_postprocess_end" || t.Status == "task_cancel";
             t.HasSucceeded = t.Status == "task_postprocess_end" && String(row, "pexit") == "0";
+            // Until Wiro has written down what it has charged there is only the price, also for what is never charged.
+            if (t.HasSucceeded) t.Cost = Number(row, String(row, "chargedcost").Length == 0 ? "totalcost" : "chargedcost");
             if (t.Error.Length == 0) t.Error = String(row, "debugoutput");
             foreach (object o in List(row, "outputs"))
             {
@@ -342,16 +346,23 @@ namespace Kadraj.Speech
                 if (a.Status < 300 || a.Status >= 400 || string.IsNullOrEmpty(a.Location)) throw new NoAnswerException(true);
                 address = new Uri(u, a.Location).AbsoluteUri;
             }
-            throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı."));
+            throw Unreadable();
+        }
+
+        /// <summary>The text is there, but not in the form or at the place where it has always been.</summary>
+        public static WiroException Unreadable()
+        {
+            return new WiroException(WiroProblem.Other, Text.Get("Metin hazır ama Kadraj onu okuyamadı. Gönderilen sesle birlikte wiro.ai'daki işlerinde duruyor. Yeniden denersen ücreti yeniden alınır."));
         }
 
         /// <summary>
-        /// Deletes the sent file and the results of a task that is over. Null: they are gone. Otherwise Wiro keeps them for a
-        /// month; WiroProblem.Key: because keys without "Full Access" may not do that. For a client that is not cancelled itself.
+        /// Deletes the sent file and the results of a task that is over. For some seconds after its end Wiro may refuse that.
+        /// Null: they are gone. Otherwise Wiro keeps them for a month; WiroProblem.Key: because keys without "Full Access" may
+        /// not do that. For a client that is not cancelled itself.
         /// </summary>
         public WiroProblem? Delete(WiroRun run, int attempts)
         {
-            while (true)
+            for (int attempt = 1; ; attempt++)
             {
                 try
                 {
@@ -360,14 +371,34 @@ namespace Kadraj.Speech
                 }
                 catch (WiroException e)
                 {
-                    if (e.Problem == WiroProblem.Key || --attempts <= 0) return e.Problem;
+                    if (e.Problem == WiroProblem.Key || attempt >= attempts) return e.Problem;
                 }
-                Pause(5);
+                Pause(Math.Min(attempt, 5));
             }
         }
 
-        /// <summary>Ends a task that nobody needs any more and deletes its files. For a client that is not cancelled itself.</summary>
+        /// <summary>
+        /// Ends a task that nobody needs any more and deletes its files. As long as it goes on it costs money, and Wiro deletes
+        /// nothing before it is over: so Wiro is asked again and again until it has heard it. For a client that is not cancelled
+        /// itself.
+        /// </summary>
         public void Abandon(WiroRun run)
+        {
+            double? cost = null;
+            WiroProblem? left = WiroProblem.Other;
+            // About three quarters of an hour: by then every task has come to its end.
+            for (int attempt = 1; attempt <= 90; attempt++)
+            {
+                if (!cost.HasValue) cost = Stop(run);
+                if (cost.HasValue) left = Delete(run, 1);
+                if (!left.HasValue || left == WiroProblem.Key) break;
+                Pause(attempt <= 12 ? Math.Min(attempt, 5) : 30);
+            }
+            WiroAccount.HasGivenUp(cost ?? 0, run.HasSound && left.HasValue, run.HasSound && left == WiroProblem.Key ? false : (bool?)null);
+        }
+
+        /// <summary>What a task has cost nevertheless (US dollars), once it is over; null: it goes on, or nobody knows.</summary>
+        double? Stop(WiroRun run)
         {
             try
             {
@@ -381,8 +412,18 @@ namespace Kadraj.Speech
                     Patiently("Task/Kill", Object("socketaccesstoken", run.Token));
                 }
             }
-            catch (WiroException) { }       // it is over, or just ending: for some seconds Wiro refuses to delete, too
-            Delete(run, 12);
+            catch (WiroException) { }           // shortly before its end a task can be neither
+            try
+            {
+                WiroTask task = Look(run);
+                if (task.IsOver) return task.Cost;
+            }
+            catch (NoAnswerException) { }
+            catch (WiroException e)
+            {
+                if (e.Problem == WiroProblem.Key) return 0;     // with this key nobody can do anything any more
+            }
+            return null;
         }
 
         // ------------------------------------------------------------------ Questions and answers

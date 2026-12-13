@@ -363,7 +363,9 @@ namespace Kadraj.Editor
                 }
                 if (Export != null) Export.Stop();
             }
-            if (Model.Speech.IsRunning && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Konuşma yazıya dökülüyor"), Text.Get("Pencereyi kapatırsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir."),
+            if (Model.Speech.IsRunning && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Konuşma yazıya dökülüyor"),
+                Text.Get("Pencereyi kapatırsan durur ve metin gelmez.") + " " + Text.Get("Wiro başlamış bir iş için yine de ücret alabilir.")
+                    + (KadrajApp.IsQuitting ? " " + Text.Get("Hemen durdurulamazsa gönderilen ses orada bir ay kalabilir.") : ""),
                 new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
             {
                 e.Cancel = true;

@@ -166,9 +166,10 @@ private struct SpokenCleaner: View {
         let help: LocalizedStringKey = seconds > 0 && after <= 0
             ? "Videoda en az bir bölüm kalmalı." : "Seçtiklerini videodan çıkarır. Tek adımda geri alabilirsin."
         return Button {
-            let doomed = cleaning.doomed(in: viewModel)
+            // First what is being corrected: it may be a filler that was none.
+            viewModel.finishCorrecting()
             viewModel.marked = nil
-            viewModel.cutItems(doomed, name: "Metni Temizle")
+            viewModel.cutItems(cleaning.doomed(in: viewModel), name: "Metni Temizle")
         } label: {
             Label(title, systemImage: "scissors")
         }
@@ -460,6 +461,7 @@ private final class SpokenFieldTarget: NSObject, NSTextFieldDelegate {
 enum SpokenCopy {
     /// Everything that is said in the video
     static func copyAll(_ viewModel: EditorViewModel) {
+        viewModel.finishCorrecting()
         guard let spoken = viewModel.speech.spoken, !spoken.words.isEmpty else { return }
         copy(plain(viewModel.speech, 0...(spoken.words.count - 1), onlyKept: true))
     }

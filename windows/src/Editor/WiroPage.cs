@@ -159,6 +159,12 @@ namespace Kadraj.Editor
                 }))));
         }
 
+        /// <summary>What has become of something that was given up, if it has cost money or left a voice at Wiro.</summary>
+        protected UIElement Notice()
+        {
+            return Trouble(() => WiroAccount.Notice, () => WiroProblem.Other);
+        }
+
         // ------------------------------------------------------------------ Connecting
 
         /// <summary>Asks Wiro whether the key is good, which costs nothing.</summary>

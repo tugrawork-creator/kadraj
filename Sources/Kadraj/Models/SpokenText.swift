@@ -141,9 +141,19 @@ final class SpokenText: Sendable {
         return parts
     }
 
+    /// The first of these for which it is true, or their number. For all behind it, it has to be true, too.
+    private static func first(of count: Int, _ isTrue: (Int) -> Bool) -> Int {
+        var low = 0, high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if isTrue(middle) { high = middle } else { low = middle + 1 }
+        }
+        return high
+    }
+
     /// The items that are at least partly between these times (SOURCE seconds).
     private func items(from start: Double, to end: Double) -> Range<Int> {
-        let first = items.firstIndex { $0.to > start } ?? items.count
+        let first = Self.first(of: items.count) { items[$0].to > start }
         let behind = items[first...].firstIndex { $0.from >= end } ?? items.count
         return first..<behind
     }
@@ -157,15 +167,20 @@ final class SpokenText: Sendable {
         }
     }
 
+    /// - parts: in order, not overlapping
     private static func touches(_ parts: [Passage], _ start: Double, _ end: Double) -> Bool {
-        parts.contains { abs($0.end - start) < tiny || abs($0.start - end) < tiny }
+        let left = first(of: parts.count) { parts[$0].end - start > -tiny }
+        if left < parts.count, parts[left].end - start < tiny { return true }
+        let right = first(of: parts.count) { parts[$0].start - end > -tiny }
+        return right < parts.count && parts[right].start - end < tiny
     }
 
     /// The clips without the chosen items; empty if nothing is left.
     func cut(_ clips: [ClipSegment], _ chosen: [Bool]) -> [ClipSegment] {
         let parts = self.parts(chosen)
-        var result: [ClipSegment] = []
+        var result: [ClipSegment] = [], next = 0
         for clip in clips {
+            while next < parts.count, parts[next].end <= clip.sourceStart { next += 1 }
             var at = clip.sourceStart, isFirst = true
             func keep(to end: Double) {
                 guard end - at > Self.tiny else { return }
@@ -176,7 +191,9 @@ final class SpokenText: Sendable {
                 part.sourceEnd = end
                 result.append(part)
             }
-            for part in parts where part.end > at && part.start < clip.sourceEnd {
+            for part in parts[next...] {
+                if part.start >= clip.sourceEnd { break }
+                guard part.end > at else { continue }
                 keep(to: part.start)
                 at = part.end
             }

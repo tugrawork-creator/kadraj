@@ -27,8 +27,13 @@ The key decides what happens:
   offline-…    the first thirty questions about tasks are lost, then the network is there again
   hiccup-…     one question about a task is refused because of an error of Wiro's own (code 0)
   nofile-…     the run works, but its files cannot be fetched
-  ending-…     the task is just ending: for a moment it cannot be cancelled, killed or deleted
+  ending-…     the task is just ending: it can be neither cancelled nor killed any more, and a moment later it is over
+  deaf-…       the task runs until it is killed, but the first eight requests to stop it are lost, and then four to delete its
+               files
+  halt-…       the first task works, all others stay in the queue until they are cancelled
   keeps-…      deleting does not work because of an error of Wiro's own
+  riddle-…     the recognition answers in a form that nobody knows
+  cheap-…      less is charged than the price
   single-…     one task at a time, or code 96
   second-…     every second run is refused: not enough balance (code 97)
   moved-…      every answer sends the caller to another address, where the key must not go
@@ -49,7 +54,8 @@ SECRET = "right-secret"
 RECOGNITION = "nvidia/nemotron-3-5-transcribe-30b-a4b"
 WRITING = "openai/gpt-6-luna"
 KINDS = ("good", "run", "read", "signature", "poor", "limit", "busy", "fail", "slow", "stuck", "broken", "silent", "drop",
-         "empty", "late", "offline", "hiccup", "nofile", "ending", "keeps", "single", "second", "moved")
+         "empty", "late", "offline", "hiccup", "nofile", "ending", "deaf", "halt", "keeps", "riddle", "cheap", "single", "second",
+         "moved")
 NOTHING_HEARD = {"version": 1, "media": {"from": "input", "param": "inputAudio", "index": 0}, "timing": "word", "speakers": {}, "segments": []}
 
 folder = sys.argv[1]
@@ -158,9 +164,14 @@ class Handler(BaseHTTPRequestHandler):
             refusals["offline"] = refusals.get("offline", 0) + 1
             if refusals["offline"] <= 30:
                 return self.hang_up()
+        if kind == "deaf" and path in ("Task/Cancel", "Task/Kill", "Task/InputOutputDelete"):
+            what, most = ("deaf-delete", 4) if path == "Task/InputOutputDelete" else ("deaf-stop", 8)
+            refusals[what] = refusals.get(what, 0) + 1
+            if refusals[what] <= most:
+                return self.hang_up()
         try:
             if path.startswith("Run/"):
-                return self.run(path[4:], kind, body, entry)
+                return self.run(path[4:], kind, key, body, entry)
             fields = json.loads(body or b"{}")
             entry["fields"] = {k: v for k, v in fields.items() if k not in ("tasktoken", "socketaccesstoken")}
             log(entry)
@@ -189,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------------ Run
 
-    def run(self, model, kind, body, entry):
+    def run(self, model, kind, key, body, entry):
         content_type = self.headers.get("Content-Type", "")
         if content_type.startswith("multipart/form-data"):
             parts = parts_of(body, content_type)
@@ -231,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(folder, "transcript.json"), encoding="utf-8") as f:
                 heard = NOTHING_HEARD if kind == "empty" else json.load(f)
             files = {"transcript.txt": "\n".join(s["text"] for s in heard["segments"]).encode("utf-8"),
-                     "timed_transcript.json": json.dumps(heard, ensure_ascii=False).encode("utf-8")}
+                     "timed_transcript.json": json.dumps({"version": 9, "lines": []} if kind == "riddle" else heard, ensure_ascii=False).encode("utf-8")}
         elif model == WRITING:
             if not entry["fields"].get("prompt"):
                 return self.refuse(120, "Request parameter [prompt] required")
@@ -243,7 +254,9 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             number = str(2221 + len(tasks))
             token = hashlib.sha256((number + "token").encode()).hexdigest()[:30]
-            tasks[token] = {"id": number, "token": token, "kind": kind, "asked": 0, "status": "task_queue", "files": files, "written": written, "deleted": False, "model": model}
+            is_first = all(t["key"] != key for t in tasks.values())
+            tasks[token] = {"id": number, "token": token, "key": key, "kind": kind, "asked": 0, "status": "task_queue", "files": files, "written": written, "deleted": False, "model": model,
+                            "isFirst": is_first, "killed": 0}
         if kind == "late":
             time.sleep(0.8)
         self.answer({"result": True, "errors": [], "taskid": number, "socketaccesstoken": token})
@@ -267,6 +280,7 @@ class Handler(BaseHTTPRequestHandler):
                 "pexit": ("1" if failed else "0") if is_over else "", "debugoutput": task["written"] if is_over and not failed else "",
                 "debugerror": "The input audio could not be read." if failed and is_over else "",
                 "elapsedseconds": "6.0000" if is_over else "0", "totalcost": "0" if failed or not is_over else "0.002400000000",
+                "chargedcost": "0" if task["status"] == "task_cancel" else "0.001800000000" if task["kind"] == "cheap" and is_over else None,
                 "outputs": outputs}
 
     def detail(self, task, kind):
@@ -278,7 +292,9 @@ class Handler(BaseHTTPRequestHandler):
         if task["status"] not in ("task_postprocess_end", "task_cancel"):
             steps = ["task_queue", "task_start", "task_end", "task_postprocess_end"]
             step = min(task["asked"] - 1, len(steps) - 1)
-            task["status"] = {"slow": "task_queue", "stuck": "task_start", "ending": "task_end"}.get(kind, steps[step])
+            task["status"] = {"slow": "task_queue", "stuck": "task_start", "deaf": "task_start", "ending": "task_end"}.get(kind, steps[step])
+            if kind == "halt" and not task["isFirst"]:
+                task["status"] = "task_queue"
         self.answer({"total": "1", "errors": [], "tasklist": [self.row(task)], "result": True})
 
     def cancel(self, task, kind):
@@ -289,6 +305,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def kill(self, task, kind):
         if kind == "ending":
+            task["killed"] += 1
+            if task["killed"] == 3:
+                task["status"] = "task_postprocess_end"
             return self.refuse(1, "Task could not be killed: Process ended")
         task["status"] = "task_cancel"
         self.answer({"errors": [], "tasklist": [self.row(task)], "result": True})
@@ -298,10 +317,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(0, "This project's API key has Run access: it can't call /Task/InputOutputDelete.", 403)
         if kind == "keeps":
             return self.answer(b"<html>503 Service Unavailable</html>", 503, "text/html")
-        if kind == "ending":
-            task["tries"] = task.get("tries", 0) + 1
-            if task["tries"] == 3:
-                task["status"] = "task_postprocess_end"
         if task["status"] not in ("task_postprocess_end", "task_cancel"):
             return self.refuse(0, "Task must be completed or cancelled before deleting files")
         task["deleted"] = True

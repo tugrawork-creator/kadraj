@@ -104,6 +104,14 @@ namespace Kadraj.Editor
             if (Speech.Spoken != null) Update(Text.Get("Metni Düzelt"), delegate(Project p) { p.Corrections = Speech.Spoken.Correct(p.Corrections, first, last, text); }, false);
         }
 
+        /// <summary>Another text takes the place of this one in a moment: whoever is writing has to come to an end.</summary>
+        public event Action Replacing;
+
+        internal void WillReplaceText()
+        {
+            Raise(Replacing);
+        }
+
         /// <summary>There is a text now, the one that belongs to this project.</summary>
         internal void ShowText()
         {

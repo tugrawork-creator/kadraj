@@ -49,8 +49,6 @@ struct InsTranscribePage: View {
     let viewModel: EditorViewModel
     let state: InsTextState
     @State private var chosen = SpeechSettings.engine
-    /// What was chosen on this page
-    @State private var languages: [SpeechEngine: String] = [:]
     @State private var terms = SpeechSettings.terms
     @FocusState private var isNaming: Bool
 
@@ -92,8 +90,9 @@ struct InsTranscribePage: View {
         } else {
             // The trouble with one of them is no reason against the other.
             if let problem = speech.problem, (speech.engine ?? engine) == engine {
-                InsTrouble(message: problem, cause: speech.cause)
+                InsTrouble(message: problem, cause: speech.cause, isPaying: Bindable(speech).isPaying)
             }
+            InsWiroNotice()
             if !hasText { intro }
             form
         }
@@ -194,10 +193,10 @@ struct InsTranscribePage: View {
         }
     }
 
-    /// What was chosen here, then the language of the text that is there, whatever was chosen for another recording
-    /// since.
+    /// What was chosen for this text, whoever writes it down; then the language of the text that is there, whatever was
+    /// chosen for another recording since. Only Wiro finds out by itself which one it hears.
     private var wanted: String {
-        if let here = languages[engine] { return here }
+        if let here = state.language, here != "auto" || engine == .wiro { return here }
         if let made = speech.spoken?.transcript.language, !made.isEmpty { return made }
         let saved = SpeechSettings.language(for: engine)
         return saved.isEmpty ? InsLanguage.likely : saved
@@ -215,7 +214,7 @@ struct InsTranscribePage: View {
         Binding(
             get: { language },
             set: { newValue in
-                languages[engine] = newValue
+                state.language = newValue
                 SpeechSettings.setLanguage(newValue, for: engine)
             }
         )
@@ -295,6 +294,8 @@ struct InsTranscribePage: View {
     private func begin() {
         isNaming = false
         let spoken = isCompleting ? speech.spoken?.transcript.language ?? "" : language
+        // It may have been chosen while the other one was to do it.
+        if !isCompleting, state.language != nil { SpeechSettings.setLanguage(language, for: engine) }
         state.begin(viewModel, engine, language: spoken, terms: terms, parts: parts)
     }
 }

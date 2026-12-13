@@ -100,6 +100,7 @@ namespace Kadraj.Editor
             model.Changed += Expire;
             model.StateChanged += Expire;
             model.Speech.Changed += Expire;
+            model.Replacing += Commit;
             IsVisibleChanged += delegate
             {
                 if (!IsVisible)

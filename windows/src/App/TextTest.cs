@@ -99,6 +99,14 @@ namespace Kadraj.App
             Console.WriteLine("Yazıya dökme");
             List<Passage> parts = new List<Passage> { new Passage { Start = 0, End = cut } };
             SpeechTest.Publish(folder, Heard(voice, parts), parts, "tr");
+            WiroAccount.Connect(new WiroKey("ending-12345678", ""), 1, false);
+            Press(Button(page, "Yazıya Dök"));
+            Check(WaitFor(() => m.Speech.Stage == Recognizer.Recognizing, 20000), "yazıya dökülüyor");
+            Press(Button(page, "Vazgeç"));
+            string told = Text.Get("Vazgeçilen bir iş durdurulamadan Wiro'da bitti.");
+            Check(WaitFor(() => All<TextBlock>(page).Any(t => t.IsVisible && t.Text.StartsWith(told)), 10000) && m.Speech.Problem == null && m.Speech.Spoken == null, "durdurulamayan işin ücreti söyleniyor");
+            ShootText(w, "notice");
+            WiroAccount.Connect(new WiroKey("good-12345678", ""), 12.5, false);
             Press(Button(page, "Yazıya Dök"));
             Check(m.Speech.IsRunning, "başladı");
             ShootText(w, "running");

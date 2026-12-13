@@ -701,7 +701,11 @@
 "Yeniden Yazıya Dök…" = "Transcribe Again…";
 "Wiro Bağlantısını Kaldır" = "Disconnect Wiro";
 "Konuşma yazıya dökülüyor" = "The speech is being transcribed";
-"Pencereyi kapatırsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir." = "If you close the window, it stops and you get no text. Wiro may still charge for a job that has started.";
+"Pencereyi kapatırsan durur ve metin gelmez." = "If you close the window, it stops and you get no text.";
+"Wiro başlamış bir iş için yine de ücret alabilir." = "Wiro may still charge for a job that has started.";
+"Hemen durdurulamazsa gönderilen ses orada bir ay kalabilir." = "If it can't be stopped right away, the sound you sent may stay there for a month.";
+"Vazgeçilen bir iş durdurulamadan Wiro'da bitti." = "A job you gave up on finished at Wiro before it could be stopped.";
+"Kaydetmeden Kapat" = "Close Without Saving";
 "Konuşman metne dönüşsün" = "Turn your speech into text";
 "Metinden bir cümleyi sildiğinde video da kesilir. Altyazı, .srt dosyası ve YouTube için başlık da bu metinden çıkar." = "Delete a sentence from the text and it is cut from the video. Subtitles, the .srt file and titles for YouTube come from the same text.";
 "Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün." = "This recording has no microphone audio. Kadraj only transcribes what is said into the microphone. If you choose a microphone when you record, the text appears here.";
@@ -838,7 +842,8 @@
 "Wiro'ya bağlanılamadı." = "Could not connect to Wiro.";
 "Wiro'ya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene." = "Wiro could not be reached. Check your internet connection and try again.";
 "Metin hazır ama Wiro'dan indirilemedi. Gönderilen sesle birlikte wiro.ai'daki işlerinde duruyor. Yeniden denersen ücreti yeniden alınır." = "The text is ready but could not be downloaded from Wiro. It is among your tasks at wiro.ai, together with the sound that was sent. If you try again, you will be charged again.";
-"İstek gönderildi ama Wiro'dan cevap gelmedi. İş yine de başlamış olabilir; yeniden denemeden önce wiro.ai'daki işlerine bakabilirsin." = "The request was sent, but Wiro did not answer. The job may have started all the same; before you try again, you can look at your jobs at wiro.ai.";
+"Metin hazır ama Kadraj onu okuyamadı. Gönderilen sesle birlikte wiro.ai'daki işlerinde duruyor. Yeniden denersen ücreti yeniden alınır." = "The text is ready, but Kadraj could not read it. It is among your tasks at wiro.ai, together with the sound that was sent. If you try again, you will be charged again.";
+"İstek gönderildi ama Wiro'dan cevap gelmedi. İş yine de başlamış olabilir; yeniden denemeden önce wiro.ai'daki işlerine bakabilirsin." = "The request was sent, but Wiro did not answer. The job may have started all the same; before you try again, you can look at your tasks at wiro.ai.";
 "Wiro işi çok uzun süredir bitiremedi. Biraz sonra yeniden dene." = "Wiro is taking too long to finish the job. Try again a little later.";
 "Wiro sesi yazıya dökemedi. Bunun için ücret alınmaz." = "Wiro could not transcribe the sound. You are not charged for this.";
 "Wiro'nun cevabı anlaşılamadı." = "Wiro's answer could not be understood.";
@@ -869,4 +874,8 @@
 "Anahtar, Anahtar Zinciri'ne yazılamadı." = "The key could not be saved in the keychain.";
 "Anahtar, Anahtar Zinciri'nden okunamadı. Wiro bağlantısını kaldırıp anahtarını yeniden yapıştır." = "The key could not be read from the keychain. Disconnect Wiro and paste your key again.";
 "Durdur ve Çık" = "Stop and Quit";
-"Kadraj'dan çıkarsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir." = "If you quit Kadraj, it stops and you get no text. Wiro may still charge for a job that has started.";
+"Kadraj'dan çıkarsan durur ve metin gelmez." = "If you quit Kadraj, it stops and you get no text.";
+"Kadraj'dan şimdi çıkarsan kaybolurlar." = "If you quit Kadraj now, they are lost.";
+"Kaydetmeden Çık" = "Quit Without Saving";
+"Sorunu giderip yeniden dene. Kaydetmeden kapatırsan kaybolurlar." = "Fix the problem and try again. If you close without saving, they are lost.";
+"Kaydın bir bölümü yazıya dökülemedi." = "Part of the recording could not be transcribed.";

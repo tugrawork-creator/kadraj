@@ -72,9 +72,13 @@ struct KadrajUndoMenuItems: View {
     private func perform(redo: Bool) {
         let window = NSApp.keyWindow
         let textView = window?.firstResponder as? NSTextView
+        let isWriting = KadrajTextEditingMonitor.shared.isEditing && textView != nil
         // A sheet, alert or panel is in front: the project must not change underneath it.
         let modal = NSApp.modalWindow != nil || window?.sheetParent != nil || window?.attachedSheet != nil
-        if let editor, !modal, !(isTyping && textView != nil) {
+        if let editor, !modal, !isWriting {
+            // AppKit says that editing has begun only with the first letter. Before that there is nothing to take back in
+            // the field of a correction, and the text behind it must stay as it is.
+            if editor.speech.correction != nil, textView?.isEditable == true { return }
             if redo { editor.redo() } else { editor.undo() }
             return
         }

@@ -40,10 +40,10 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 **Metin**
 
-- Söylediklerin yazıya dökülür. **Bir cümleyi sil, videodan da çıksın**; “ııı”, “şey” ve uzun duraklamalar tek tıkla
-  gider
+- Söylediklerin yazıya dökülür. **Bir cümleyi sil, videodan da çıksın**. Uzun duraklamaları, “şey” gibi sözleri ve
+  yazıya Wiro dökerse “ııı”ları Kadraj senin için bulur: istediklerini seç, hepsini birden kes
 - Dört stilde **altyazı**; istersen o an söylenen söz vurgulanır. Videonun yanında `.srt` dosyası olarak da çıkar
-- YouTube için söylediklerinden **başlık, açıklama ve bölüm** önerileri
+- YouTube için söylediklerinden **başlık, açıklama ve bölüm** önerileri (her zaman Wiro ile)
 - Mac'te yazıya dökmeyi macOS kendisi yapabilir, ücretsiz ve internetsiz. İki sistemde de
   [kendi hesabınla](#wiro-ile-yazıya-dökme) wiro.ai yapabilir
 
@@ -106,13 +106,15 @@ Yeni sürüm çıktığında uygulama haber verir.
 - **macOS**: önce Kadraj'dan çık (menü çubuğundaki simge › **Kadraj'dan Çık**), sonra yeni Kadraj'ı eskisinin üzerine
   taşı. macOS her yeni sürümün ilk açılışını yeniden engeller: yukarıdaki iki adımı yinele. Ekran kaydı izni açık
   göründüğü hâlde çalışmıyorsa Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Sesi Kaydı listesinden Kadraj'ı
-  eksi (−) düğmesiyle silip yeniden ekle.
+  eksi (−) düğmesiyle silip yeniden ekle. Wiro kullanıyorsan macOS her güncellemeden sonra bir kez, Kadraj'ın Anahtar
+  Zinciri'ndeki anahtarını kullanmasına izin verip vermediğini sorar; Mac parolanla izin ver.
 - **Windows**: yeni `Kadraj.exe`'yi aç. Kurulu olanın yerine geçmeyi önerir. Kadraj'ı kurmadan kullanıyorsan yenisi
   açık olan eskisini kapatır ve onun yerine açılır.
 
 ### Kaldırma
 
-- **macOS**: `Kadraj.app`'i Çöp Sepeti'ne taşı.
+- **macOS**: `Kadraj.app`'i Çöp Sepeti'ne taşı. Wiro'yu bağladıysan önce Kadraj'da bağlantısını kaldır; yoksa anahtar
+  Anahtar Zinciri'nde kalır.
 - **Windows**: Ayarlar › Uygulamalar › Yüklü uygulamalar › Kadraj › **Kaldır**.
 
 Kayıtların iki durumda da bilgisayarında kalır.
@@ -125,7 +127,7 @@ hesabında yapılır ve ücretini Wiro'ya sen ödersin. Kadraj ücretsizdir, bun
 1. **API Key Only (Simple)** ve **Full Access** seçenekleriyle [bir proje aç](https://wiro.ai/panel/project/new).
 2. [Bakiye ekle](https://wiro.ai/panel/wallet/deposit/credit-card). Wiro'ya şu an en az 20 $ yüklenebiliyor; bir saatlik
    konuşma yaklaşık 0,15 $ tutar.
-3. Düzenleyicide **Yazı**'yı aç ve projenin API anahtarını yapıştır.
+3. Düzenleyicide **Yazı**'yı aç, Mac'teysen orada **Wiro**'yu seç ve projenin API anahtarını yapıştır.
 
 Kadraj önce yaklaşık tutarı gösterir ve sen düğmeye basmadan hiçbir şey göndermez. Anahtar Mac'inin Anahtar Zinciri'nde
 ya da Windows'un parola kasasında durur.

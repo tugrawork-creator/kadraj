@@ -74,7 +74,7 @@ finds out before it asks and says so in the question.
 
 ## Files
 `Videos\Kadraj\<id>.kadraj\` has the layout of the Mac: `project.json`, `events.json`, `screen.mov`, `camera.mov`,
-`thumbnail.jpg`. Folders can be copied between the two.
+`thumbnail.jpg`, and `transcript.json` once the speech has been written down. Folders can be copied between the two.
 - Positions and the capture size are in points (pixels divided by the scale of the display), as on the Mac.
 - `Json.cs` maps objects field by field and is tolerant: an unknown value costs only itself. Unknown keys survive saving.
 - Windows ignores the "edit lists" of Mac movies (how much of a track is skipped at its beginning) and reports a wrong
