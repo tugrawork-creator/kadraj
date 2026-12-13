@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Kadraj.Rendering;
 
@@ -152,9 +153,7 @@ namespace Kadraj.Models
                     rest.Words.Add(w);
                 }
             }
-            // List.Sort may exchange sentences that begin together; that would only swap two words of no length.
-            all.Sort(delegate(SpokenSentence a, SpokenSentence b) { return a.Words[0].Start.CompareTo(b.Words[0].Start); });
-            Sentences = all;
+            Sentences = all.OrderBy(s => s.Words[0].Start).ToList();
             Covered.AddRange(old.Covered);
             Covered = Passage.Joined(Covered);
             WasRead();

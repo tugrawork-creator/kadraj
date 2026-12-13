@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Kadraj.Models
@@ -95,20 +96,7 @@ namespace Kadraj.Models
                     if (fits) Add(found, name, name, false, parts.Length, i);
                 }
             }
-            // List.Sort may exchange equal ones.
-            for (int i = 1; i < found.Count; i++)
-                for (int k = i; k > 0 && Comes(found[k], found[k - 1]); k--)
-                {
-                    Filler f = found[k];
-                    found[k] = found[k - 1];
-                    found[k - 1] = f;
-                }
-            return found;
-        }
-
-        static bool Comes(Filler a, Filler b)
-        {
-            return a.IsSound != b.IsSound ? a.IsSound : a.Places.Count > b.Places.Count;
+            return found.OrderBy(f => f.IsSound ? 0 : 1).ThenByDescending(f => f.Places.Count).ToList();
         }
 
         static void Add(List<Filler> found, string kind, string name, bool isSound, int length, int place)

@@ -24,7 +24,7 @@ enum CompositionBuilder {
     /// Canvas size for a project when the canvas long side is `longSide` pixels (even integers).
     static func renderSize(for project: Project, longSide: Double) -> CGSize {
         let long = longSide.isFinite && longSide >= 2 ? longSide : 1920
-        let aspect = project.style.aspect.ratio ?? project.shownAspect ?? 16.0 / 9.0
+        let aspect = project.canvasAspect
         let width = aspect >= 1 ? long : long * aspect
         let height = aspect >= 1 ? long / aspect : long
         return CGSize(width: even(width), height: even(height))

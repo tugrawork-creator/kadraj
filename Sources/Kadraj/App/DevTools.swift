@@ -17,6 +17,7 @@ import UniformTypeIdentifiers
 ///   Kadraj --frame <projectFolder> <outputSeconds> <out.png>   render one composed frame at 1920 long side
 ///   Kadraj --render <projectFolder> <out.mp4>         export the whole project (1080p, 30 fps) with AVAssetExportSession
 ///   Kadraj --timeline <projectFolder> [step]          print zoom / cursor state and how the cursor is framed
+///   Kadraj --text <cases.json> <out.txt>              what a text makes of a video, see TextTools
 /// OWNER: rendering agent.
 enum DevTools {
     /// Returns true if a dev command was handled (app should exit).
@@ -69,6 +70,9 @@ enum DevTools {
                 step = value
             }
             code = printTimeline(folder: fileURL(folder), step: step)
+        case "--text":
+            guard rest.count >= 2 else { return usageError() }
+            code = TextTools.run(cases: fileURL(rest[0]), output: fileURL(rest[1]))
         case "--help", "--yardim":
             print(usage)
             return true
@@ -89,6 +93,7 @@ enum DevTools {
       Kadraj --render <proje-klasörü> <çıktı.mp4>          projeyi 1080p / 30 fps MP4 olarak dışa aktarır
       Kadraj --timeline <proje-klasörü> [adım-sn]          zoom / imleç zaman çizelgesini ve kadrajlamayı yazdırır
       Kadraj --gradients <çıktı.png> [gren 0-1]           tüm gradyan ön ayarlarını tek görselde çizer
+      Kadraj --text <örnekler.json> <çıktı.txt>           metinden kesme ve altyazı kurallarını yazdırır (scripts/compat_text.py)
       Kadraj --snapshot-export <kütüphane-projesi> <çıktı.png>  dışa aktarma penceresinin görüntüsünü alır
       Kadraj --selftest-editor <kütüphane-projesi-KOPYASI>  düzenleyici işlemlerini penceresiz sınar (projeyi değiştirir)
       Kadraj --selftest-recording <klasör>                gerçek ekran kaydı yapıp sonucu sınar (imleci oynatır, izin ister)

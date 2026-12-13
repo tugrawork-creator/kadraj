@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Kadraj.Rendering;
 
 namespace Kadraj.Models
@@ -361,8 +362,7 @@ namespace Kadraj.Models
             }
             for (int i = first; i <= last; i++)
                 if (texts[i - first] != Words[i].Text) result.Add(new Correction { Start = Words[i].Start, Was = Words[i].Text, Text = texts[i - first] });
-            result.Sort(delegate(Correction a, Correction b) { return a.Start.CompareTo(b.Start); });
-            return result;
+            return result.OrderBy(c => c.Start).ToList();
         }
 
         SpokenWord[] Range(int first, int last)

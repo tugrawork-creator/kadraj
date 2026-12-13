@@ -46,6 +46,15 @@ extension KeyedDecodingContainer {
         return time < 1e-9 ? 0 : time   // the renderer divides by it
     }
 
+    /// A number without which the rest means nothing. Throws when there is none that could be meant.
+    func number(_ key: Key) throws -> Double {
+        let number = try decode(Double.self, forKey: key)
+        guard (-1_000_000...1_000_000).contains(number) else {
+            throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "\(number)")
+        }
+        return number
+    }
+
     /// The name of a file in the project folder. Throws when it is a path, which could lead anywhere else.
     func fileName(_ key: Key, or fallback: String) throws -> String {
         let name = value(key, or: fallback)

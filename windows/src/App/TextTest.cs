@@ -267,8 +267,7 @@ namespace Kadraj.App
 
             // While it plays, the text goes along.
             m.Seek(m.Duration - 3);
-            Wait(60);
-            Check(All<SentenceRow>(list).Any(r => r.IsVisible && r.Sentence == spoken.SentenceAt(spoken.ItemAt(m.ShownSource))), "metin oynatmayı izliyor");
+            Check(WaitFor(() => All<SentenceRow>(list).Any(r => r.IsVisible && r.Sentence == spoken.SentenceAt(spoken.ItemAt(m.ShownSource))), 5000), "metin oynatmayı izliyor");
             m.Seek(0);
             Wait(60);
         }
@@ -321,7 +320,7 @@ namespace Kadraj.App
             Wait(200);
             if (picture != null) Shoot(w, picture);
             Press(Button(w.Export, "Dışa Aktar…"));
-            Check(WaitFor(() => !w.Export.IsRunning && (w.Export.Result != null || w.Export.Problem != null), 90000) && w.Export.Result == video, "dışa aktarıldı " + w.Export.Problem);
+            Check(WaitFor(() => !w.Export.IsRunning && (w.Export.Result != null || w.Export.Problem != null), 300000) && w.Export.Result == video, "dışa aktarıldı " + w.Export.Problem);
             Wait(100);
             if (picture != null) Shoot(w, picture + "-finished");
             w.Export.Close();

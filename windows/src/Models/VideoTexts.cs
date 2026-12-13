@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Kadraj.Models
@@ -31,14 +32,7 @@ namespace Kadraj.Models
         {
             List<Chapter> all = new List<Chapter>();
             foreach (Chapter c in Chapters) all.Add(new Chapter { Start = Math.Floor(map.NearestOutputTime(c.Start)), Title = c.Title });
-            // Equal ones have to stay in their order, which List.Sort does not promise.
-            for (int i = 1; i < all.Count; i++)
-                for (int k = i; k > 0 && all[k - 1].Start > all[k].Start; k--)
-                {
-                    Chapter c = all[k];
-                    all[k] = all[k - 1];
-                    all[k - 1] = c;
-                }
+            all = all.OrderBy(c => c.Start).ToList();
             double end = Math.Floor(map.OutputDuration);
             // What was cut out of the video altogether
             for (int i = all.Count - 1; i >= 0; i--) if (Length(all, i, end) <= 0) all.RemoveAt(i);
