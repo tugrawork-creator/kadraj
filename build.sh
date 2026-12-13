@@ -3,6 +3,8 @@
 # Usage: ./build.sh [release|debug]
 #   KADRAJ_SIGN_IDENTITY  a "Developer ID Application: ..." certificate to sign with (default: ad-hoc)
 #   KADRAJ_STRIP=1        remove the symbols before signing, as scripts/release.sh does
+#   KADRAJ_TOOLS=1        with the developer's tools and launch flags (Sources/Kadraj/App/DevTools.swift). The app that
+#                         is published has none of them
 #   KADRAJ_SWIFT_FLAGS    more arguments for "swift build"
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -11,8 +13,13 @@ CONFIG="${1:-release}"
 APP="build/Kadraj.app"
 ICNS="build/AppIcon.icns"
 
+FLAGS="${KADRAJ_SWIFT_FLAGS:-}"
+if [ "${KADRAJ_TOOLS:-0}" = 1 ]; then
+  FLAGS="$FLAGS -Xswiftc -DKADRAJ_TOOLS"
+fi
+
 echo "==> swift build -c $CONFIG"
-swift build -c "$CONFIG" ${KADRAJ_SWIFT_FLAGS:-}
+swift build -c "$CONFIG" $FLAGS
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/Kadraj"
 
 mkdir -p build

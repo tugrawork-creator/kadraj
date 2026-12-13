@@ -7,6 +7,8 @@ The compiler writes down every text that can be translated:
     KADRAJ_SWIFT_FLAGS="-Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc $STRINGS" ./build.sh
     scripts/check_translations.py "$STRINGS"
 
+It does not matter whether the developer's tools are built, too (KADRAJ_TOOLS=1): they have no texts of their own.
+
 Fails if a text has no translation, if a translation is not used any more, or if its placeholders differ.
 """
 import json

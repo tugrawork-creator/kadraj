@@ -1,3 +1,4 @@
+#if KADRAJ_TOOLS
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
@@ -486,3 +487,4 @@ extension DevTools {
         try? FileManager.default.removeItem(at: place)
     }
 }
+#endif

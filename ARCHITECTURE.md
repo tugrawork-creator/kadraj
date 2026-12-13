@@ -192,6 +192,10 @@ rename) pass `coalesce: false`. Edit ▸ Geri Al / Yinele
 or while a sheet is open.
 
 ## Dev tools (headless testing without permissions)
+Only in an app that was built with `KADRAJ_TOOLS=1 ./build.sh`. The app that is published has none of these commands and
+launch flags: whoever starts Kadraj with them would be using the permissions that the user gave to Kadraj.
+`scripts/release.sh` checks that.
+
 `Kadraj --make-sample <dir>`, `--frame <dir> <t> <out.png>`, `--render <dir> <out.mp4>`,
 `--export <dir> <out> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]` (the app's real exporter),
 `--timeline <dir> [step]`, `--gradients <out.png> [grain]` (contact sheet of every preset),

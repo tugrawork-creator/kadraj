@@ -153,9 +153,10 @@ windows\build\Kadraj.exe
 
 The code map, rendering pipeline and design-system rules are in [ARCHITECTURE.md](ARCHITECTURE.md), those of the
 Windows app in [windows/ARCHITECTURE.md](windows/ARCHITECTURE.md). Both apps also have dev commands that need no
-window and no permission, for example:
+window and no permission. On the Mac they are only in a build that asks for them:
 
 ```bash
+KADRAJ_TOOLS=1 ./build.sh
 BIN=build/Kadraj.app/Contents/MacOS/Kadraj
 $BIN --make-sample /tmp/sample            # synthetic project
 $BIN --frame /tmp/sample 2 frame.png      # render one frame

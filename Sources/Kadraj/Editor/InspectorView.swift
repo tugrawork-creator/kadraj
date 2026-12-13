@@ -52,6 +52,7 @@ struct InspectorView: View {
                 break
             }
         }
+        #if KADRAJ_TOOLS
         .task {
             // Development aid: start in another tab (`--inspector=camera`), with something selected to show there,
             // with a layout (`--inspector=layout`) or while cropping (`--inspector=crop`).
@@ -75,6 +76,7 @@ struct InspectorView: View {
             if wanted == .zoom, let zoom = viewModel.project.zooms.first { viewModel.selection = .zoom(zoom.id) }
             if wanted == .clip, let clip = viewModel.project.clips.first { viewModel.selection = .clip(clip.id) }
         }
+        #endif
     }
 
     @ViewBuilder

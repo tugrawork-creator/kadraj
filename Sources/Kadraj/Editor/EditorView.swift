@@ -86,10 +86,12 @@ private struct EditorWorkspace: View {
             .focusedSceneValue(\.kadrajEditor, showExport ? nil : viewModel)
             .task {
                 await viewModel.load()
+                #if KADRAJ_TOOLS
                 // Development aid: open the export sheet right away (`--open-export`).
                 if CommandLine.arguments.contains("--open-export"), viewModel.loadError == nil {
                     showExport = true
                 }
+                #endif
             }
             .alert("Değişiklikler kaydedilemedi", isPresented: saveIssueBinding, presenting: viewModel.saveIssue) { _ in
                 Button("Tamam", role: .cancel) {}

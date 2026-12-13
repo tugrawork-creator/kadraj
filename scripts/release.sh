@@ -51,7 +51,7 @@ rm -rf "$WORK"
 rm -f "dist/Kadraj-macos-arm64.zip" "dist/Kadraj-$VERSION-macos-arm64.zip"
 mkdir -p "$WORK"
 
-KADRAJ_STRIP=1 ./build.sh release
+KADRAJ_STRIP=1 KADRAJ_TOOLS=0 ./build.sh release
 
 echo "==> checking $APP"
 [ "$(lipo -archs "$BINARY")" = "arm64" ] || fail "the app is not an arm64 build"
@@ -59,11 +59,14 @@ strings - "$BINARY" > "$WORK/strings.txt"       # "-": all bytes; "-a" would lea
 if grep -F -e "/Users/" -e "$(pwd -P)" "$WORK/strings.txt"; then
   fail "the binary contains the paths above"
 fi
+if grep -F -e "--selftest" -e "--make-sample" "$WORK/strings.txt"; then
+  fail "the app contains the developer's tools"
+fi
 codesign --verify --deep --strict "$APP"
 SIGNATURE="$(codesign --display --verbose=2 "$APP" 2>&1)"
 HARDENED='flags=0x[0-9a-f]+\([a-z,]*runtime'
 [[ "$SIGNATURE" =~ $HARDENED ]] || fail "the hardened runtime is off"
-"$BINARY" --help > /dev/null || fail "the app does not start"
+[ "$("$BINARY" --version)" = "$VERSION" ] || fail "the app does not start"
 
 if [ -n "${KADRAJ_NOTARY_PROFILE:-}" ]; then
   echo "==> notarising (this takes some minutes)"

@@ -1,3 +1,4 @@
+#if KADRAJ_TOOLS
 import Foundation
 import AppKit
 import SwiftUI
@@ -9,6 +10,8 @@ import CoreText
 import ImageIO
 import UniformTypeIdentifiers
 
+/// Only in an app that is built with KADRAJ_TOOLS=1 (see build.sh), never in the one that is published.
+///
 /// Headless command-line helpers for testing without UI / permissions:
 ///   Kadraj --make-sample <outFolder>                 synthetic recording project (screen.mov, camera.mov, events.json, project.json)
 ///   Kadraj --frame <projectFolder> <outputSeconds> <out.png>   render one composed frame at 1920 long side
@@ -1723,3 +1726,4 @@ private enum SampleScene {
         ctx.restoreGState()
     }
 }
+#endif

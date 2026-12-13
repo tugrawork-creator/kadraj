@@ -79,7 +79,7 @@ jobs:
           persist-credentials: false
 
       - name: Build
-        run: ./build.sh release
+        run: KADRAJ_TOOLS=1 ./build.sh release
 
       - uses: actions/download-artifact@v8
         with:

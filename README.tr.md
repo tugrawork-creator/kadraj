@@ -154,9 +154,10 @@ windows\build\Kadraj.exe
 
 Kod haritası, render hattı ve tasarım sistemi kuralları [ARCHITECTURE.md](ARCHITECTURE.md) dosyasında, Windows
 uygulamasınınkiler [windows/ARCHITECTURE.md](windows/ARCHITECTURE.md) dosyasında. İki uygulamanın da pencere ve izin
-gerektirmeyen komut satırı geliştirme komutları var:
+gerektirmeyen komut satırı geliştirme komutları var. Mac'te bunlar yalnızca onlarla derlenen uygulamada bulunur:
 
 ```bash
+KADRAJ_TOOLS=1 ./build.sh
 BIN=build/Kadraj.app/Contents/MacOS/Kadraj
 $BIN --make-sample /tmp/sample            # sentetik proje
 $BIN --frame /tmp/sample 2 frame.png      # tek kare üret

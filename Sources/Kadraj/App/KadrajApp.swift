@@ -14,7 +14,14 @@ struct KadrajApp: App {
     @NSApplicationDelegateAdaptor(KadrajAppDelegate.self) private var appDelegate
 
     init() {
+        // scripts/release.sh asks for it, to see that the app starts.
+        if CommandLine.arguments.dropFirst().first == "--version" {
+            print(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
+            exit(0)
+        }
+        #if KADRAJ_TOOLS
         if DevTools.handleCommandLine() { exit(0) }
+        #endif
     }
 
     var body: some Scene {
@@ -186,10 +193,18 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
         KadrajTextEditingMonitor.shared.start()
         NSWindow.allowsAutomaticWindowTabbing = false
         RecUIAppWiring.install()
-        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {     // not with the development aids below
-            UpdateChecker.shared.start()
+        #if KADRAJ_TOOLS
+        if CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {
+            followLaunchFlags()
+            return
         }
-        // Development aids, for checking windows that otherwise need a click to appear.
+        #endif
+        UpdateChecker.shared.start()
+    }
+
+    #if KADRAJ_TOOLS
+    /// Development aids, for checking windows that otherwise need a click to appear.
+    private func followLaunchFlags() {
         if let demo = CommandLine.arguments.first(where: { $0.hasPrefix("--demo-overlays") }) {
             RecordingCoordinator.shared.isPaused = demo.hasSuffix("=paused")
             RecordingOverlays.shared.runDemo()
@@ -212,6 +227,7 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
+    #endif
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false       // the menu bar item keeps the app (and the ⌥⌘R hotkey) available
