@@ -4,14 +4,17 @@
     python3 scripts/compat_frames.py <Kadraj program> <sample project> <output folder>
 
 Both apps read the same project files and have to show the same picture. The Build workflow runs this on a Mac and keeps
-the sample project with the pictures ("reference"), the Windows workflow draws them again and compares.
+the sample project with the pictures ("reference"), the Windows workflow draws them again and compares. Pictures whose
+names begin with "look-" have a lot of text in them, and each system has a font of its own: those are for the eye.
 """
 import json, math, os, shutil, subprocess, sys
 
 program, sample, output = sys.argv[1:4]
 MOMENTS = {"default": [0.5, 2, 3.3, 5.1, 7.4, 9.9], "tall": [2, 5.1, 9.9], "plain": [3.3, 7.4], "cuts": [1, 4, 6],
            "hidden": [0.5, 2, 4.2, 5.1, 7.4, 9.9], "beside": [0.5, 2.4, 4.2, 7.4], "stacked": [2, 5.1],
-           "changing": [1, 2.2, 2.35, 3.5, 4.3, 5.5, 7.25, 8.5, 9.35, 10.25], "joined": [0.6, 1.1, 1.55, 3.3, 5.5, 7.9]}
+           "changing": [1, 2.2, 2.35, 3.5, 4.3, 5.5, 7.25, 8.5, 9.35, 10.25], "joined": [0.6, 1.1, 1.55, 3.3, 5.5, 7.9],
+           "look-box": [0.6, 1.8, 4.2], "look-outline": [1, 3, 5.4], "look-words": [0.6, 2.4, 7.5]}
+SPOKEN = "Merhaba, bugün size yeni sürümü göstereceğim. Iıı, önce ekranı kaydediyoruz, sonra da metinden kesiyoruz. Çok kolay, değil mi?"
 
 
 def mask(number, start, end, x, y, width, height, kind, strength):
@@ -21,6 +24,16 @@ def mask(number, start, end, x, y, width, height, kind, strength):
 
 def part(number, start, end, layout, **settings):
     return {"id": f"00000000-0000-4000-8000-0000000002{number:02}", "start": start, "end": end, "layout": layout, **settings}
+
+
+def transcript():
+    """Something that is said in the twelve seconds of the sample."""
+    sentences, t = [[]], 0.4
+    for text in SPOKEN.split(" "):
+        sentences[-1].append({"text": text, "start": round(t, 3), "end": round(t + 0.35 + 0.03 * len(text), 3)})
+        t += 0.45 + 0.04 * len(text)
+        if text[-1] in ".?": sentences.append([])
+    return {"formatVersion": 1, "language": "tr", "engine": "wiro", "covered": [{"start": 0, "end": 12}], "sentences": [{"words": s} for s in sentences if s]}
 
 
 def variant(name, p, events):
@@ -64,6 +77,17 @@ def variant(name, p, events):
                         part(3, 7, 9, "split", side="left", share=0.5), part(4, 10, 12, "screen"),
                         part(5, 8, 9, "bubble", size=0.4, corner="topRight", place={"x": 0.8, "y": 0.25})]
         events["keys"] = [{"t": 3, "keys": ["Ctrl", "Z"]}]
+    if name.startswith("look-"):
+        clip = p["clips"][0]
+        p["clips"] = [dict(clip, id="00000000-0000-4000-8000-000000000001", sourceStart=0.3, sourceEnd=4.1),
+                      dict(clip, id="00000000-0000-4000-8000-000000000002", sourceStart=4.8, sourceEnd=8, speed=1.5),
+                      dict(clip, id="00000000-0000-4000-8000-000000000003", sourceStart=8, sourceEnd=12)]
+        p["corrections"] = [{"start": 1.17, "was": "bugün", "text": "bu videoda"}]
+        p["subtitles"] = {"visible": True}
+    if name == "look-outline":
+        style.update(aspect="portrait9x16")
+        p["subtitles"].update(look="outline", length="oneLine", position="top", highlightColor={"r": 0.2, "g": 0.9, "b": 0.5, "a": 1})
+    if name == "look-words": p["subtitles"].update(look="outline", length="fewWords", position="middle", size=1.2)
     if name == "joined":
         # A part that ends a hair before the next one, one that ends 10 ms before a cut, one that begins 18 ms after it,
         # two that begin together, and a place that does not belong to its corner.
@@ -86,6 +110,9 @@ for name, moments in MOMENTS.items():
     for path, content in zip(files, contents):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(content, f, indent=2, ensure_ascii=False)
+    if name.startswith("look-"):
+        with open(os.path.join(folder, "transcript.json"), "w", encoding="utf-8") as f:
+            json.dump(transcript(), f, ensure_ascii=False)
     for t in moments:
         subprocess.run([program, "--frame", folder, str(t), os.path.join(output, f"{name}-{t}.png")], check=True)
     with open(os.path.join(output, name + ".txt"), "w", encoding="utf-8") as f:

@@ -48,6 +48,7 @@ namespace Kadraj.App
                     case "--capture-check": return CaptureCheck.Run();
                     case "--capture-sizes": return CaptureCheck.Resized();
                     case "--speech-test": return SpeechTest.Run(a[1]);
+                    case "--text": return TextTools.Run(a[1], a[2]);
                     case "--ui-test": return UiTest.Flow(a[1], Path.GetFullPath(a[2]));
                     case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));
                     case "--ui-editor": return UiTest.EditorShots(a[1]);
@@ -74,6 +75,7 @@ namespace Kadraj.App
   Kadraj --cancel-test <proje-klasörü> [sayı]            dışa aktarmayı başlatıp her seferinde başka bir anda durdurur
   Kadraj --compare <a.png> <b.png>                       iki görüntünün farkını ölçer
   Kadraj --json <proje.json> <çıktı.json>                projeyi okuyup yeniden yazar
+  Kadraj --text <örnekler.json> <çıktı.txt>              metinden kesme ve altyazı kurallarının sonuçlarını yazar
   Kadraj --backgrounds <çıktı.png>                       tüm arka planları tek görselde çizer
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
@@ -182,10 +184,14 @@ namespace Kadraj.App
                 Pose pose = scene.PoseAt(source);
                 Vec at = pose.Picture.Point(cursor.Position);
                 double x = at.X / width * 2 - 1, y = at.Y / height * 2 - 1;
-                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,7:F2} {1,8:F2}  x{2:F2}  ({3:F3}, {4:F3})  ({5:F3}, {6:F3})  ({7:+0.00;-0.00;+0.00}, {8:+0.00;-0.00;+0.00})  {9}  {10}{11}",
+                Subtitles s = scene.Subtitles;
+                Cue cue = s == null ? null : s.At(s.VideoTime(source));
+                int[] places;
+                string said = cue == null ? "" : "  altyazı " + cue.Start + " " + cue.End + " " + s.Line(cue, 0, out places) + " / " + s.Line(cue, 1, out places) + " / " + s.SpokenAt(cue, s.VideoTime(source));
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,7:F2} {1,8:F2}  x{2:F2}  ({3:F3}, {4:F3})  ({5:F3}, {6:F3})  ({7:+0.00;-0.00;+0.00}, {8:+0.00;-0.00;+0.00})  {9}  {10}{11}{12}",
                     t, source, zoom.Scale, zoom.Center.X, zoom.Center.Y, cursor.Position.X, cursor.Position.Y, x, y,
                     pose.HasScreen ? Print(pose.Frame, pose.Radius) : "-", pose.HasCamera ? Print(pose.Camera, pose.CameraRadius) : "-",
-                    cursor.Ripples.Count == 0 ? "" : "  tıklama"));
+                    cursor.Ripples.Count == 0 ? "" : "  tıklama", said));
             }
             return 0;
         }

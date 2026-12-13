@@ -67,7 +67,7 @@ namespace Kadraj.Speech
             return lines;
         }
 
-        static string Prompt(List<Line> lines, double duration)
+        public static string Prompt(List<Line> lines, double duration)
         {
             StringBuilder b = new StringBuilder("The video is " + Clock(duration) + " long. Its transcript, one sentence per line, with number and time:\n\n");
             for (int i = 0; i < lines.Count; i++) b.Append(i + 1).Append(" [").Append(Clock(lines[i].Time)).Append("] ").Append(lines[i].Text).Append('\n');

@@ -89,20 +89,10 @@ namespace Kadraj.Speech
                         sound.Write(files[files.Count - 1], t, gain, cancel, delegate(double done) { progress(Preparing, 0.5 + (before + done) / tapes.Count / 2); });
                     }
                 }
-                int sentence = 0;
                 for (int i = 0; i < tapes.Count; i++)
                 {
                     int n = i;
-                    foreach (Sentence s in Send(order, files[i], result, cancel, delegate(int stage, double done) { progress(stage, (n + done) / tapes.Count); }))
-                    {
-                        foreach (SpokenWord w in s.ToWords())
-                        {
-                            tapes[i].ToSource(w);
-                            w.Sentence = sentence;
-                            heard.Add(w);
-                        }
-                        sentence++;
-                    }
+                    Collect(Send(order, files[i], result, cancel, delegate(int stage, double done) { progress(stage, (n + done) / tapes.Count); }), tapes[i], heard);
                     Delete(files[i]);
                 }
             }
@@ -110,9 +100,21 @@ namespace Kadraj.Speech
             {
                 foreach (string f in files) Delete(f);
             }
-            foreach (Passage p in order.Parts) result.Transcript.Covered.Add(new Passage { Start = Math.Round(p.Start, 3), End = Math.Round(p.End, 3) });
             Fill(result.Transcript, times.Arrange(heard), order.Parts);
             return result;
+        }
+
+        /// <summary>The same with a sound and answers that somebody made up. For comparing both versions of Kadraj.</summary>
+        /// <param name="longest">Of a tape, in steps</param>
+        public static Transcript Rehearse(float[] power, double duration, List<Passage> parts, int longest, List<string> answers)
+        {
+            Transcript transcript = new Transcript();
+            WordTimes times = new WordTimes(power, duration);
+            List<SpokenWord> heard = new List<SpokenWord>();
+            List<Tape> tapes = new Tape(parts, power.Length).Split(power, longest);
+            for (int i = 0; i < tapes.Count && i < answers.Count; i++) Collect(Read(answers[i]).Segments, tapes[i], heard);
+            Fill(transcript, times.Arrange(heard), parts);
+            return transcript;
         }
 
         // ------------------------------------------------------------------ The service
@@ -164,6 +166,19 @@ namespace Kadraj.Speech
             }
         }
 
+        /// <summary>Null: not what was expected</summary>
+        static Answer Read(string json)
+        {
+            try
+            {
+                return Json.To<Answer>(Json.Parse(json));
+            }
+            catch (FormatException)
+            {
+                return null;
+            }
+        }
+
         static List<Sentence> Send(SpeechOrder order, string file, SpeechResult result, CancellationToken cancel, Action<int, double> progress)
         {
             WiroClient wiro = new WiroClient(order.Key.Key, order.Key.Secret, cancel);
@@ -192,12 +207,7 @@ namespace Kadraj.Speech
             result.Cost += task.Cost;
             if (!wiro.Delete(run)) result.LeftFiles = true;
             if (!task.HasSucceeded) throw new WiroException(WiroProblem.Other, WiroClient.WithReason(Text.Get("Wiro sesi yazıya dökemedi. Bunun için ücret alınmaz."), task.Error));
-            Answer a = null;
-            try
-            {
-                if (answer != null) a = Json.To<Answer>(Json.Parse(Encoding.UTF8.GetString(answer)));
-            }
-            catch (FormatException) { }
+            Answer a = answer != null ? Read(Encoding.UTF8.GetString(answer)) : null;
             if (a == null) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı."));
             if (result.Transcript.Language.Length == 0 && a.Language.Length >= 2) result.Transcript.Language = a.Language.Substring(0, 2).ToLowerInvariant();
             return a.Segments;
@@ -223,8 +233,27 @@ namespace Kadraj.Speech
 
         // ------------------------------------------------------------------ The transcript
 
+        /// <summary>The words of one tape, at their places in the recording.</summary>
+        static void Collect(List<Sentence> sentences, Tape tape, List<SpokenWord> heard)
+        {
+            foreach (Sentence s in sentences)
+            {
+                int number = heard.Count > 0 ? heard[heard.Count - 1].Sentence + 1 : 0;
+                foreach (SpokenWord w in s.ToWords())
+                {
+                    tape.ToSource(w);
+                    // Nobody says a word before the one that comes ahead of it.
+                    if (heard.Count > 0) w.Start = Math.Max(w.Start, heard[heard.Count - 1].Start);
+                    w.End = Math.Max(w.End, w.Start);
+                    w.Sentence = number;
+                    heard.Add(w);
+                }
+            }
+        }
+
         static void Fill(Transcript transcript, List<SpokenWord> words, List<Passage> parts)
         {
+            foreach (Passage p in parts) transcript.Covered.Add(new Passage { Start = Math.Round(p.Start, 3), End = Math.Round(p.End, 3) });
             int part = 0;
             foreach (SpokenWord w in words)
             {

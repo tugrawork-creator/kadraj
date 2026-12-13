@@ -10,6 +10,7 @@ on:
       - "!windows/**.md"
       - "Resources/en.lproj/**"
       - "scripts/check_windows_texts.py"
+      - "scripts/fake_wiro.py"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
 
@@ -93,6 +94,27 @@ jobs:
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
 
+      # Nothing of this goes to wiro.ai: a script of ours answers in its place.
+      - name: Speech and text
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: |
+          failed=0
+          talk() {
+            mkdir -p "$1"
+            echo "{}" > "$1/transcript.json"
+            echo "-" > "$1/writing.txt"
+            python scripts/fake_wiro.py "$1" > "$1/server.txt" 2>&1 &
+            server=$!
+            for _ in $(seq 100); do [ -s "$1/address.txt" ] && break; sleep 0.1; done
+            KADRAJ_WIRO_URL="$(cat "$1/address.txt")" KADRAJ_LANGUAGE=$3 "$BIN" $2 "$1" || failed=1
+            kill $server
+          }
+          KADRAJ_LIBRARY="$RUNNER_TEMP/speech/library" KADRAJ_SETTINGS="$RUNNER_TEMP/speech/settings.json" talk check/speech --speech-test tr
+          talk check/text --ui-text tr
+          talk check/text-en --ui-text en
+          exit $failed
+
       - name: Record a window
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -134,5 +156,7 @@ jobs:
           path: |
             check/**/*.png
             check/**/log.txt
+            check/**/requests.txt
+            check/**/server.txt
           if-no-files-found: ignore
           retention-days: 14

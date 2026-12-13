@@ -4,7 +4,7 @@
 Usage: fake_wiro.py <folder> [port]
   <folder>/transcript.json   what the recognition answers (the format of timed_transcript.json of NVIDIA Nemotron 3.5)
   <folder>/writing.txt       what the language model answers
-  <folder>/requests.txt           written here: one line of JSON for every request; keys appear only as their first letters
+  <folder>/requests.txt      written here: one line of JSON for every request; keys appear only as their first letters
   <folder>/address.txt       written once the server listens: http://127.0.0.1:<port>/v1/
   <folder>/received.m4a      the sound of the last run
 
