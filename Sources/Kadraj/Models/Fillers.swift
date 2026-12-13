@@ -57,7 +57,8 @@ enum Fillers {
     /// Somebody who says "bir şey" or "o şey" means something.
     private static let beforeThing = Set(["bir", "her", "hiçbir", "birçok", "çok", "bu", "şu", "o", "aynı", "başka", "tek",
                                           "öyle", "böyle", "şöyle", "ne", "hangi", "bazı", "iki"].map(\.units))
-    private static let thing = "şey", huh = "huh".units, mm = "mm".units, hmm = "hmm".units
+    private static let thing = "şey", huh = "huh".units, mm = "mm".units, hmm = "hmm".units,
+                       millimetres = "мм".units
 
     /// The sounds first, each kind by how often it was said.
     /// - words: as they are shown
@@ -76,7 +77,14 @@ enum Fillers {
             found[i].places.append(place)
         }
 
-        for i in words.indices where counts[i] && rules.isSound(plain[i]) {
+        /// "I agree", "World War II" and "5 mm" mean something, whatever it sounds like.
+        func isWord(_ i: Int) -> Bool {
+            if Letters.core(texts[i]).allSatisfy(Letters.isCapital) { return true }
+            guard plain[i] == mm || plain[i] == Self.millimetres, i > 0, let last = plain[i - 1].last else { return false }
+            return Letters.isDigit(last)
+        }
+
+        for i in words.indices where counts[i] && rules.isSound(plain[i]) && !isWord(i) {
             // "uh huh" and "mm hmm" are answers.
             let next = i + 1 < words.count ? plain[i + 1] : [], before = i > 0 ? plain[i - 1] : []
             if next == huh || plain[i] == mm && next == hmm || before == mm && plain[i] == hmm { continue }

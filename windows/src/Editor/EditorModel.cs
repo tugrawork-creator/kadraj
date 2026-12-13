@@ -400,7 +400,7 @@ namespace Kadraj.Editor
         {
             saving.Stop();
             if (!isUnsaved || IsDeleted) return null;
-            Exception problem = Speech.Save() ?? ProjectStore.Shared.Save(Project, Folder);
+            Exception text = Speech.Save(), project = ProjectStore.Shared.Save(Project, Folder), problem = text ?? project;
             if (problem == null)
             {
                 isUnsaved = hasToldAboutSaving = false;

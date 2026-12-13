@@ -82,7 +82,7 @@ namespace Kadraj.Models
                 if (!counts[i]) continue;
                 // "uh huh" and "mm hmm" are answers.
                 bool isAnswer = i + 1 < words.Length && (plain[i + 1] == "huh" || plain[i] == "mm" && plain[i + 1] == "hmm") || i > 0 && plain[i - 1] == "mm" && plain[i] == "hmm";
-                if (rules.Sounds.IsMatch(plain[i]) && !isAnswer) Add(found, KindOf(plain[i]), plain[i], true, 1, i);
+                if (rules.Sounds.IsMatch(plain[i]) && !isAnswer && !IsWord(words, plain, i)) Add(found, KindOf(plain[i]), plain[i], true, 1, i);
             }
             foreach (string name in rules.Words)
             {
@@ -97,6 +97,15 @@ namespace Kadraj.Models
                 }
             }
             return found.OrderBy(f => f.IsSound ? 0 : 1).ThenByDescending(f => f.Places.Count).ToList();
+        }
+
+        /// <summary>"I agree", "World War II" and "5 mm" mean something, whatever it sounds like.</summary>
+        static bool IsWord(string[] words, string[] plain, int i)
+        {
+            bool isLarge = true;
+            foreach (char c in Letters.Core(words[i])) isLarge &= Letters.IsCapital(c);
+            char before = i > 0 && plain[i - 1].Length > 0 ? plain[i - 1][plain[i - 1].Length - 1] : ' ';
+            return isLarge || (plain[i] == "mm" || plain[i] == "мм") && before >= '0' && before <= '9';
         }
 
         static void Add(List<Filler> found, string kind, string name, bool isSound, int length, int place)

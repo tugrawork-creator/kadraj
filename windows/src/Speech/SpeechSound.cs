@@ -29,6 +29,9 @@ namespace Kadraj.Speech
         public readonly List<Piece> Pieces = new List<Piece>();
         public int Length { get; private set; }
 
+        /// <summary>What it has of the recording.</summary>
+        public List<Passage> Parts { get { return Pieces.ConvertAll(p => new Passage { Start = p.Start * SpeechSound.Step, End = (p.Start + p.Count) * SpeechSound.Step }); } }
+
         Tape() { }
 
         /// <param name="parts">In order, not overlapping</param>

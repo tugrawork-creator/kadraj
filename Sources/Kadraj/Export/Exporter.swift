@@ -16,6 +16,7 @@ import os
 ///
 /// Every export is written to a temporary folder; a file that already exists at the destination is replaced
 /// only once the new one is complete. `cancel()` stops the running export and sets `.cancelled`.
+/// A project can ask for its subtitles beside the video: see SubtitleFile.
 /// OWNER: inspector-export agent.
 @MainActor
 @Observable
@@ -29,6 +30,10 @@ final class Exporter {
     }
 
     var state: State = .idle
+    /// The subtitles that lie beside the finished video; nil: there are none.
+    private(set) var subtitleFile: URL?
+    /// Why only they could not be written.
+    private(set) var subtitleProblem: String?
 
     /// GIFs are always rendered at this frame rate.
     nonisolated static let gifFPS = 15
@@ -104,6 +109,8 @@ final class Exporter {
         activeRun = run
         runsInFlight += 1
         state = .exporting(progress: 0)
+        subtitleFile = nil
+        subtitleProblem = nil
         // A long export must not be stopped by the Mac falling asleep (or by App Nap behind other windows).
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
                                                              reason: "Video dışa aktarılıyor")
@@ -157,10 +164,18 @@ final class Exporter {
         if let problem = Self.problem(withDestination: destination, project: project, folder: folder) {
             return .failed(problem)
         }
+        let hasReplaced = FileManager.default.fileExists(atPath: destination.path(percentEncoded: false))
         do {
             try Self.move(file, to: destination)
         } catch {
             return .failed(String(localized: "Dosya seçilen yere kaydedilemedi: \(error.localizedDescription)"))
+        }
+        do {
+            subtitleFile = try SubtitleFile.writeBeside(run.url, hasReplaced: hasReplaced, project: project,
+                                                        text: events.spoken)
+        } catch {
+            // The video is there, and it is what took so long.
+            subtitleProblem = error.localizedDescription
         }
         return .finished
     }
@@ -355,7 +370,8 @@ final class Exporter {
     /// What speaks against putting the exported file at `destination` (nil = nothing).
     nonisolated private static func problem(withDestination destination: URL, project: Project, folder: URL) -> String? {
         let fm = FileManager.default
-        let projectFiles = [Project.fileName, Project.eventsFileName, project.screen.file, project.camera?.file]
+        let projectFiles: [String?] = [Project.fileName, Project.eventsFileName, Project.transcriptFileName,
+                                       project.screen.file, project.camera?.file]
         if projectFiles.contains(where: { $0 != nil && isSameFile(destination, folder.appendingPathComponent($0 ?? "")) }) {
             return String(localized: "Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç.")
         }

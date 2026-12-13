@@ -19,7 +19,9 @@ namespace Kadraj.Editor
         readonly EditorModel model;
         readonly string path;
         Job<SpeechResult> job;
-        bool isUnsaved, isDisposed;
+        bool isUnsaved, isDisposed, isRest;
+        WiroKey used;
+        string problem;
 
         Project seen;
         SpokenText seenText;
@@ -40,6 +42,22 @@ namespace Kadraj.Editor
 
         /// <summary>Null: nobody had it written down yet.</summary>
         public SpokenText Spoken { get { return model.Events.Spoken; } }
+
+        /// <summary>It was written down, but its file could not be opened. Another text would take its place: nobody shall pay for that.</summary>
+        public bool IsBusy { get { return model.Events.IsTextBusy; } }
+
+        /// <summary>Whoever had the file may have finished.</summary>
+        public void Reload()
+        {
+            if (!IsBusy) return;
+            model.Events.LoadText(model.Project, model.Folder);
+            if (Spoken != null)
+            {
+                News = "";
+                model.ShowText();
+            }
+            Tell();
+        }
 
         /// <summary>For each item of the text whether it is in the video. Another array whenever it is something else.</summary>
         public bool[] Kept
@@ -94,12 +112,14 @@ namespace Kadraj.Editor
         public int Stage { get { return job == null ? 0 : job.Stage; } }
         public double Progress { get { return job == null ? 0 : job.Progress; } }
 
-        /// <summary>For the user: why the last attempt has led to nothing; null if there is nothing to say.</summary>
-        public string Problem { get; private set; }
+        /// <summary>For the user: why the last attempt has led to nothing; null if there is nothing to say. Another key may fare better.</summary>
+        public string Problem { get { return used == WiroAccount.Key ? problem : null; } }
         /// <summary>What they can do about it</summary>
         public WiroProblem Cause { get; private set; }
-        /// <summary>What the last text has cost, US dollars; 0 = none was made since the editor was opened.</summary>
+        /// <summary>What the last attempt has cost, US dollars; 0 = there was none since the editor was opened.</summary>
         public double Cost { get; private set; }
+        /// <summary>What the last text was like, for the user.</summary>
+        public string News { get; private set; }
 
         /// <summary>Begins, with the key that is connected.</summary>
         /// <param name="language">"tr" ..., or "auto"</param>
@@ -108,30 +128,42 @@ namespace Kadraj.Editor
         {
             Project p = model.Project;
             WiroKey key = WiroAccount.Key;
-            if (IsRunning || isDisposed || model.IsDeleted || key == null || !p.HasMicAudio) return;
-            SpeechOrder order = new SpeechOrder { File = Path.Combine(model.Folder, p.Camera.File), Duration = p.Duration, Parts = parts, Language = language, Terms = terms, Key = key };
-            Problem = null;
+            if (IsRunning || isDisposed || model.IsDeleted || key == null || !p.HasMicAudio || IsBusy) return;
+            isRest = Spoken != null && parts == Missing;
+            SpeechOrder order = new SpeechOrder { File = Path.Combine(model.Folder, p.Camera.File), Duration = p.Duration, Parts = parts, Language = language, Terms = terms, Key = key, IsRest = isRest };
+            problem = null;
+            used = key;
             job = new Job<SpeechResult>("Speech", (cancel, progress) => Recognizer.Run(order, cancel, progress), Finish);
             job.Changed += Tell;
             Tell();
         }
 
-        void Finish(SpeechResult result, Exception problem)
+        void Finish(SpeechResult result, Exception e)
         {
             job = null;
-            WiroException refusal = problem as WiroException;
+            if (result != null) e = result.Trouble;
+            WiroException refusal = e as WiroException;
             Cause = refusal == null ? WiroProblem.Other : refusal.Problem;
-            if (problem != null)
+            Cost = result != null ? result.Cost : refusal != null ? refusal.Cost : 0;
+            string about = Cost > 0 ? " " + Text.Format("Wiro hesabından giden: %@.", Format.Dollars(Cost)) : "";
+            if (e != null)
             {
-                if (refusal == null && !(problem is UserException)) CrashLog.Write(problem);
-                Problem = refusal != null ? refusal.Message : UserException.Describe(problem, Text.Get("Konuşma yazıya dökülemedi."));
+                if (refusal == null && !(e is UserException)) CrashLog.Write(e);
+                problem = refusal != null ? refusal.Message : UserException.Describe(e, Text.Get("Konuşma yazıya dökülemedi."));
+            }
+            if (result == null)
+            {
+                problem += about;
+                WiroAccount.WasUsed();
             }
             else
             {
-                Cost = result.Cost;
-                WiroAccount.HasSent(result.LeftFiles);
-                if (result.Transcript.Words.Length > 0) Take(result.Transcript);
-                else Problem = Text.Get("Bu kayıtta konuşma duyulmadı. Kayıttaki mikrofonun doğru mikrofon olduğundan emin ol.");
+                WiroAccount.HasSent(used, result.MayDelete);
+                bool hasWords = result.Transcript.Words.Length > 0;
+                about += result.MayDelete == false ? " " + Text.Get("Bu anahtarın silme izni olmadığı için gönderilen ses Wiro'da bir ay kalacak.") : result.LeftFiles ? " " + Text.Get("Gönderilen ses Wiro'dan silinemedi, bir ay orada kalacak.") : "";
+                News = (e != null ? Text.Get("Kaydın sonu yazıya dökülemedi.") + " " + problem : hasWords ? Text.Get("Konuşma yazıya döküldü.") : Text.Get("Eksik bölümlerde konuşma duyulmadı.")) + about;
+                if (hasWords || isRest) Take(result.Transcript);
+                else problem = (e != null ? problem : Text.Get("Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")) + about;
             }
             Tell();
         }

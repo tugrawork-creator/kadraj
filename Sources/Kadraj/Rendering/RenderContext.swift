@@ -17,6 +17,8 @@ final class RenderContext {
     let cursor: CursorTimeline
     let layouts: LayoutTimeline
     let zoom: ZoomTimeline
+    /// nil if none are shown in the video.
+    let subtitles: Subtitles?
     /// The same zooms inside of a frame beside the camera; nil if there is none.
     private let zoomInside: ZoomTimeline?
     /// Where the recording lies while nothing is zoomed and no camera beside it.
@@ -50,6 +52,29 @@ final class RenderContext {
         self.layouts = layouts
         self.zoomInside = !layouts.contains(where: { $0.kind == .split }) ? nil
             : ZoomTimeline(zooms: zooms, settings: project.zoomSettings, cursor: cursor, duration: project.duration)
+        self.subtitles = Self.subtitles(of: project, text: events.spoken)
+    }
+
+    /// What was divided into subtitles last. Every step of a slider makes a new context, and dividing an hour of speech
+    /// anew each time would take too long.
+    private struct Divided {
+        let project: Project
+        let text: SpokenText
+        let subtitles: Subtitles
+    }
+    private static let dividedLock = NSLock()
+    private static var lastDivided: Divided?
+
+    private static func subtitles(of project: Project, text: SpokenText?) -> Subtitles? {
+        guard project.subtitles.visible, let text else { return nil }
+        dividedLock.lock()
+        defer { dividedLock.unlock() }
+        if let last = lastDivided, last.text === text, Subtitles.areSame(last.project, project) {
+            return last.subtitles
+        }
+        let made = Subtitles(project: project, text: text)
+        lastDivided = Divided(project: project, text: text, subtitles: made)
+        return made
     }
 
     /// Where everything lies at a moment (SOURCE seconds).

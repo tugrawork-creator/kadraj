@@ -7,7 +7,8 @@
 
 Kadraj records your screen, webcam and microphone at the same time, then lets you polish the
 recording in the same app: automatic zooms that follow the cursor, a smoothed cursor, click
-ripples, gradient backgrounds, and the camera as a bubble or beside the screen. Export to MP4 or GIF.
+ripples, gradient backgrounds, the camera as a bubble or beside the screen, subtitles, and a text of what you
+say: delete a sentence from it and the video is cut. Export to MP4 or GIF.
 
 There are two native apps with the same features and the same project files. The Mac app is written in Swift
 with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
@@ -36,6 +37,16 @@ Neither has third-party dependencies. The interface is in English and Turkish.
   if you switch it on before recording
 - **Cursor** smoothing, resizing and click ripples
 - Split, cut, trim, change speed, full undo/redo
+
+**Text**
+
+- What you say is written down. **Delete a sentence, and it is cut from the video**; “um”, “uh” and long pauses go with
+  one click
+- **Subtitles** in four styles, with the word that is being said highlighted if you like, and as an `.srt` file beside
+  the video
+- Suggestions for **title, description and chapters** on YouTube, made from what you say
+- On the Mac, macOS can transcribe by itself, free and offline. On both systems wiro.ai can do it, with
+  [an account of your own](#transcribing-with-wiro)
 
 **Looks**
 
@@ -106,11 +117,32 @@ The app tells you when a new version is out.
 
 Your recordings stay on your computer either way.
 
+### Transcribing with Wiro
+
+On Windows, and on the Mac if you want fewer mistakes, speech is transcribed by [wiro.ai](https://wiro.ai). It happens in
+your own account there, and you pay Wiro for it. Kadraj itself is free, takes no share and has nothing to do with the
+company.
+
+1. [Create a project](https://wiro.ai/panel/project/new) with **API Key Only (Simple)** and **Full Access**.
+2. [Add credit](https://wiro.ai/panel/wallet/deposit/credit-card). At the moment Wiro takes at least $20 at a time; an
+   hour of speech costs about $0.15.
+3. Open **Text** in the editor and paste the project's API key.
+
+Kadraj shows the estimated cost first and sends nothing until you press the button. The key is kept in the keychain of
+your Mac or in the credential store of Windows.
+
 ### Privacy
 
-Recordings stay on your computer, in `~/Movies/Kadraj` or `Videos\Kadraj`; Kadraj collects nothing. Its only network
-request asks GitHub, at most once a day, whether there is a new version. You can switch that off with **Check for Updates
-Automatically**: in the Kadraj menu on the Mac, in the ••• menu of the library on Windows.
+Recordings stay on your computer, in `~/Movies/Kadraj` or `Videos\Kadraj`; Kadraj collects nothing. It goes online only
+for this:
+
+- At most once a day it asks GitHub whether there is a new version. You can switch that off with **Check for Updates
+  Automatically**: in the Kadraj menu on the Mac, in the ••• menu of the library on Windows.
+- If you transcribe with your Wiro account, the microphone sound of the parts that are in the video goes to wiro.ai,
+  together with the names you typed in for it. The picture never does. Once the text has arrived, the sound is deleted
+  there; if your key may not do that, it stays for a month. For suggestions for YouTube, the text goes there. What you
+  typed and the text stay in the list of jobs of your Wiro account.
+- If the Mac transcribes by itself, nothing leaves it. macOS gets the files for a language from Apple once.
 
 ## Build from source
 

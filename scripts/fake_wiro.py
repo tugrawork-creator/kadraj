@@ -21,13 +21,24 @@ The key decides what happens:
   stuck-…      the task runs until it is killed
   broken-…     the first questions about a task get no sensible answer, then it works
   silent-…     the answer to a run never comes
+  drop-…       a run arrives, then the connection breaks: nobody can know whether it has begun
   empty-…      there is nothing to hear in the sound
+  late-…       a run is answered only after a while
+  offline-…    the first thirty questions about tasks are lost, then the network is there again
+  hiccup-…     one question about a task is refused because of an error of Wiro's own (code 0)
+  nofile-…     the run works, but its files cannot be fetched
+  ending-…     the task is just ending: for a moment it cannot be cancelled, killed or deleted
+  keeps-…      deleting does not work because of an error of Wiro's own
+  single-…     one task at a time, or code 96
+  second-…     every second run is refused: not enough balance (code 97)
+  moved-…      every answer sends the caller to another address, where the key must not go
 Anything else is an unknown key. Answers are shaped like those described in github.com/wiroai/Wiro-Docs.
 """
 import hashlib
 import hmac
 import json
 import os
+import socket
 import sys
 import threading
 import time
@@ -36,7 +47,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SECRET = "right-secret"
 RECOGNITION = "nvidia/nemotron-3-5-transcribe-30b-a4b"
 WRITING = "openai/gpt-6-luna"
-KINDS = ("good", "run", "read", "signature", "poor", "limit", "busy", "fail", "slow", "stuck", "broken", "silent", "empty")
+KINDS = ("good", "run", "read", "signature", "poor", "limit", "busy", "fail", "slow", "stuck", "broken", "silent", "drop",
+         "empty", "late", "offline", "hiccup", "nofile", "ending", "keeps", "single", "second", "moved")
 NOTHING_HEARD = {"version": 1, "media": {"from": "input", "param": "inputAudio", "index": 0}, "timing": "word", "speakers": {}, "segments": []}
 
 folder = sys.argv[1]
@@ -91,6 +103,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def hang_up(self):
+        self.close_connection = True
+        self.connection.shutdown(socket.SHUT_RDWR)
+
+    def send_away(self, status):
+        self.send_response(status)
+        self.send_header("Location", "http://127.0.0.1:%d/v1/Elsewhere" % self.server.server_port)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def refuse(self, code, message, status=200):
         self.answer({"result": False, "errors": [{"time": int(time.time()), "code": code, "message": message}]}, status)
 
@@ -102,6 +124,8 @@ class Handler(BaseHTTPRequestHandler):
         log({"get": name, "hasKey": "x-api-key" in self.headers, "agent": self.headers.get("User-Agent", "")})
         if task is None or task["deleted"] or name not in task["files"]:
             return self.answer(b"not found", 404, "text/plain")
+        if task["kind"] == "nofile":
+            return self.answer(b"<html>503 Service Unavailable</html>", 503, "text/html")
         self.answer(task["files"][name], 200, "application/json" if name.endswith(".json") else "text/plain; charset=utf-8")
 
     def do_POST(self):
@@ -125,12 +149,23 @@ class Handler(BaseHTTPRequestHandler):
             if not hmac.compare_digest(signature, hmac.new(key.encode(), (SECRET + nonce).encode(), hashlib.sha256).hexdigest()):
                 log(entry)
                 return self.refuse(0, "Project authorization is not valid.", 401)
+        if kind == "moved":
+            log(entry)
+            refusals["moved"] = refusals.get("moved", 0) + 1
+            return self.send_away(302 if refusals["moved"] % 2 else 307)
+        if kind == "offline" and path.startswith("Task/"):
+            refusals["offline"] = refusals.get("offline", 0) + 1
+            if refusals["offline"] <= 30:
+                return self.hang_up()
         try:
             if path.startswith("Run/"):
                 return self.run(path[4:], kind, body, entry)
             fields = json.loads(body or b"{}")
             entry["fields"] = {k: v for k, v in fields.items() if k not in ("tasktoken", "socketaccesstoken")}
             log(entry)
+        except OSError:         # whoever has asked is not there any more
+            self.close_connection = True
+            return
         except Exception as e:  # noqa: BLE001 - the test shall see what was wrong with the request
             entry["wrong"] = str(e)
             log(entry)
@@ -177,9 +212,17 @@ class Handler(BaseHTTPRequestHandler):
             refusals["busy"] = refusals.get("busy", 0) + 1
             if refusals["busy"] % 3:
                 return self.refuse(96, "Too many concurrent tasks.")
+        if kind == "single" and any(t["kind"] == kind and t["status"] not in ("task_postprocess_end", "task_cancel") for t in list(tasks.values())):
+            return self.refuse(96, "Too many concurrent tasks.")
+        if kind == "second":
+            refusals["second"] = refusals.get("second", 0) + 1
+            if refusals["second"] % 2 == 0:
+                return self.refuse(97, "Insufficient balance")
         if kind == "silent":
             time.sleep(600)
             return
+        if kind == "drop":
+            return self.hang_up()
         written = ""
         if model == RECOGNITION:
             if "inputAudio" not in entry.get("files", {}):
@@ -200,6 +243,8 @@ class Handler(BaseHTTPRequestHandler):
             number = str(2221 + len(tasks))
             token = hashlib.sha256((number + "token").encode()).hexdigest()[:30]
             tasks[token] = {"id": number, "token": token, "kind": kind, "asked": 0, "status": "task_queue", "files": files, "written": written, "deleted": False, "model": model}
+        if kind == "late":
+            time.sleep(0.8)
         self.answer({"result": True, "errors": [], "taskid": number, "socketaccesstoken": token})
 
     # ------------------------------------------------------------------ Task
@@ -227,10 +272,12 @@ class Handler(BaseHTTPRequestHandler):
         task["asked"] += 1
         if kind == "broken" and task["asked"] <= 3:
             return self.answer(b"<html>502 Bad Gateway</html>", 502, "text/html")
+        if kind == "hiccup" and task["asked"] == 2:
+            return self.refuse(0, "Internal error, please try again later.")
         if task["status"] not in ("task_postprocess_end", "task_cancel"):
             steps = ["task_queue", "task_start", "task_end", "task_postprocess_end"]
             step = min(task["asked"] - 1, len(steps) - 1)
-            task["status"] = "task_queue" if kind == "slow" else "task_start" if kind == "stuck" else steps[step]
+            task["status"] = {"slow": "task_queue", "stuck": "task_start", "ending": "task_end"}.get(kind, steps[step])
         self.answer({"total": "1", "errors": [], "tasklist": [self.row(task)], "result": True})
 
     def cancel(self, task, kind):
@@ -240,12 +287,20 @@ class Handler(BaseHTTPRequestHandler):
         self.answer({"errors": [], "tasklist": [self.row(task)], "result": True})
 
     def kill(self, task, kind):
+        if kind == "ending":
+            return self.refuse(1, "Task could not be killed: Process ended")
         task["status"] = "task_cancel"
         self.answer({"errors": [], "tasklist": [self.row(task)], "result": True})
 
     def inputoutputdelete(self, task, kind):
         if kind == "run":
             return self.refuse(0, "This project's API key has Run access: it can't call /Task/InputOutputDelete.", 403)
+        if kind == "keeps":
+            return self.answer(b"<html>503 Service Unavailable</html>", 503, "text/html")
+        if kind == "ending":
+            task["tries"] = task.get("tries", 0) + 1
+            if task["tries"] == 3:
+                task["status"] = "task_postprocess_end"
         if task["status"] not in ("task_postprocess_end", "task_cancel"):
             return self.refuse(0, "Task must be completed or cancelled before deleting files")
         task["deleted"] = True

@@ -281,7 +281,7 @@ namespace Kadraj.Design
         /// <summary>More about an element that has a title.</summary>
         public static T Explain<T>(T element, string text) where T : FrameworkElement
         {
-            AutomationProperties.SetHelpText(element, text);
+            AutomationProperties.SetHelpText(element, text ?? "");
             element.ToolTip = text;
             ToolTipService.SetShowOnDisabled(element, true);
             return element;

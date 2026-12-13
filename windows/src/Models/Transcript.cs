@@ -84,7 +84,7 @@ namespace Kadraj.Models
         public int FormatVersion = 1;
         /// <summary>"tr", "en" ...; empty: nobody knows</summary>
         public string Language = "";
-        /// <summary>Who wrote it down: "wiro", "apple"</summary>
+        /// <summary>Who wrote it down: "wiro", "mac"</summary>
         public string Engine = "";
         /// <summary>What was listened to. Parts that had been cut out of the video may be missing.</summary>
         public List<Passage> Covered = new List<Passage>();
@@ -149,6 +149,8 @@ namespace Kadraj.Models
                         rest = null;
                         continue;
                     }
+                    // A sentence that was heard across a cut ends where the new text begins.
+                    if (rest != null && Sentences.Exists(delegate(SpokenSentence n) { return n.Words[0].Start > rest.Words[rest.Words.Count - 1].Start && n.Words[0].Start <= w.Start; })) rest = null;
                     if (rest == null) all.Add(rest = new SpokenSentence());
                     rest.Words.Add(w);
                 }
@@ -197,16 +199,24 @@ namespace Kadraj.Models
             return i >= 0 ? i : ~i - 1;
         }
 
-        /// <summary>Null: the recording has not been written down yet, or the file cannot be read.</summary>
-        public static Transcript Load(string path)
+        /// <summary>Null: the recording has not been written down yet, or the file is damaged.</summary>
+        /// <param name="isBusy">There is one, but it cannot be opened right now: another program has it.</param>
+        public static Transcript Load(string path, out bool isBusy)
         {
+            isBusy = false;
             try
             {
                 if (File.Exists(path)) return Json.To<Transcript>(Json.Parse(File.ReadAllText(path)));
             }
             catch (FormatException) { }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (IOException)
+            {
+                isBusy = File.Exists(path);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                isBusy = File.Exists(path);
+            }
             return null;
         }
 

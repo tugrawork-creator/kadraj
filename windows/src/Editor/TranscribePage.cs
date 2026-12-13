@@ -29,8 +29,12 @@ namespace Kadraj.Editor
         readonly ComboBox language = new ComboBox();
         readonly TextBox terms = new TextBox { MaxLength = 1000 };
 
+        bool isCompleting, isOffering;
+
         /// <summary>The user would rather go on with the text that is there.</summary>
         public event Action Left;
+        /// <summary>The price and the button: they can always be seen, however small the window is.</summary>
+        public readonly Border Below;
 
         public TranscribePage(EditorModel model) : base(model)
         {
@@ -39,17 +43,35 @@ namespace Kadraj.Editor
             Look.SetPlaceholder(terms, Text.Get("Örneğin: Kadraj, Ayşe, GitHub"));
             terms.Text = Settings.Shared.SpeechTerms;
             terms.LostKeyboardFocus += delegate { Remember(); };
-            UIElement speech = Card(Text.Get("Konuşma"), Glyph.Microphone, Ui.Column(6, Caption(Text.Get("Dil")), language),
+            UIElement speech = Card(Text.Get("Konuşma"), Glyph.Microphone, ShownWhile(() => !IsCompleting, Ui.Column(6, Caption(Text.Get("Dil")), language)),
                 Ui.Column(6, Caption(Text.Get("Özel adlar")), terms, Small(Text.Get("Kişi, ürün ve şirket adlarını virgülle ayırarak yaz; doğru yazılmalarına yardım eder."))));
-            Add(ShownWhile(() => HasText && !Model.Speech.IsRunning, Wide(Text.Get("Metne Dön"), Glyph.Back, delegate { if (Left != null) Left(); })),
-                ShownWhile(() => !Project.HasMicAudio, Hint(Text.Get("Bu kayıtta mikrofon sesi yok, yazıya dökülecek bir konuşma da yok. Kaydederken bir mikrofon seçersen burada metnini görürsün."), Glyph.MicrophoneOff)),
+            terms.TextChanged += delegate { Expire(); };
+            Add(ShownWhile(() => HasText, Wide(Text.Get("Metne Dön"), Glyph.Back, delegate { if (Left != null) Left(); })),
+                ShownWhile(() => !Project.HasMicAudio, Hint(Text.Get("Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün."), Glyph.MicrophoneOff)),
+                ShownWhile(() => Model.Speech.IsBusy, Ui.Column(8, Hint(Text.Get("Bu kaydın metni var ama şu an açılamıyor. Yedekleme gibi başka bir program dosyayı kullanıyor olabilir."), Glyph.Warning, true),
+                    Wide(Text.Get("Yeniden Dene"), Glyph.Refresh, model.Speech.Reload))),
                 ShownWhile(() => Project.HasMicAudio && Model.Speech.IsRunning, Running()),
-                ShownWhile(() => Project.HasMicAudio && !Model.Speech.IsRunning, Ui.Column(10,
-                    ShownWhile(() => !HasText, Intro()), Account(), ShownWhile(() => IsConnected, speech), ShownWhile(() => IsConnected, Order()))));
+                ShownWhile(() => Project.HasMicAudio && !Model.Speech.IsRunning && !Model.Speech.IsBusy, Ui.Column(10,
+                    Trouble(() => Model.Speech.Problem, () => Model.Speech.Cause), ShownWhile(() => !HasText, Intro()), Account(), ShownWhile(() => IsConnected, speech))));
+            Below = new Border { Child = ShownWhile(() => Project.HasMicAudio && IsConnected && !Model.Speech.IsRunning && !Model.Speech.IsBusy, Order()) };
             model.Speech.Changed += Expire;
+            OfferLanguage();
         }
 
         bool HasText { get { return Model.Speech.Spoken != null; } }
+
+        /// <summary>Only what is missing in the text is wanted, in its language: two languages would not become one text.</summary>
+        public bool IsCompleting
+        {
+            get { return isCompleting && HasText && Model.Speech.Missing.Count > 0; }
+            set
+            {
+                isCompleting = value;
+                Expire();
+            }
+        }
+
+        List<Passage> Wanted { get { return IsCompleting ? Model.Speech.Missing : Passage.Of(Project.Clips); } }
 
         static UIElement Intro()
         {
@@ -63,17 +85,23 @@ namespace Kadraj.Editor
         {
             TextBlock price = Ui.Note("", 12), privacy = Small("");
             price.Foreground = Theme.Text;
+            Button start = Ui.Button("", Begin, "AccentButton");
+            start.Height = 34;
             OnUpdate(delegate
             {
-                List<Passage> parts = Passage.Of(Project.Clips);
-                price.Text = Text.Format("Videodaki konuşma: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından.", Format.Roughly(LengthOf(parts)), Format.Dollars(Recognizer.CostOf(parts)));
+                string length = Format.Roughly(LengthOf(Wanted)), cost = Format.Dollars(Recognizer.CostOf(Wanted));
+                price.Text = IsCompleting ? Text.Format("Eksik bölümler: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından.", length, cost) : Text.Format("Videodaki konuşma: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından.", length, cost);
                 privacy.Text = Text.Get("Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi ve yukarıdaki özel adlar gider; görüntü gitmez.") + " "
-                    + (WiroAccount.KeepsFiles ? Text.Get("Anahtarının silme izni olmadığı için ses orada bir ay kalır.") : Text.Get("Metin gelince ses oradan silinir."));
+                    + (WiroAccount.KeepsFiles ? Text.Get("Anahtarının silme izni olmadığı için ses orada bir ay kalır.") : Text.Get("Metin gelince ses oradan silinir."))
+                    + (terms.Text.Trim().Length > 0 ? " " + Text.Get("Yazdığın adlar Wiro'daki iş kaydında kalır.") : "");
+                Ui.SetContent(start, IsCompleting ? Text.Get("Eksikleri Yazıya Dök") : Text.Get("Yazıya Dök"), Glyph.Edit);
             });
-            Button start = Ui.Button(Text.Get("Yazıya Dök"), delegate { Begin(Passage.Of(Project.Clips)); }, "AccentButton", Glyph.Edit);
-            start.Height = 34;
-            return Ui.Column(10, Trouble(() => Model.Speech.Problem, () => Model.Speech.Cause), Ui.Margin(Ui.Column(6, price, privacy), 4, 0, 4, 0), start,
-                ShownWhile(() => HasText, Ui.Margin(Small(Text.Get("Yeni metin şimdikinin yerine geçer. Kestiklerin kesik kalır; düzeltmelerin de, aynı söz yeniden duyulduysa.")), 4, 0, 4, 0)));
+            return new Border
+            {
+                BorderBrush = Theme.Brush(0x17FFFFFF), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(12, 10, 12, 12),
+                Child = Ui.Column(8, price, privacy, ShownWhile(() => HasText && !IsCompleting,
+                    Small(Text.Get("Yeni metin şimdikinin yerine geçer. Kestiğin yerler kesik kalır. Düzeltmelerin de aynı söz yeniden duyulursa korunur."))), start)
+            };
         }
 
         public static double LengthOf(List<Passage> parts)
@@ -121,13 +149,33 @@ namespace Kadraj.Editor
             }
             all.Insert(0, new SpokenLanguage { Code = "auto", Name = Text.Get("Otomatik algıla") });
             foreach (SpokenLanguage l in all) language.Items.Add(l);
-            language.SelectedIndex = Math.Max(0, all.FindIndex(delegate(SpokenLanguage l) { return l.Code == now; }));
+            Choose(now);
             AutomationProperties.SetName(language, Text.Get("Dil"));
             language.SelectionChanged += delegate
             {
+                if (isOffering) return;
                 Settings.Shared.SpeechLanguage = ((SpokenLanguage)language.SelectedItem).Code;
                 Settings.Shared.Save();
             };
+        }
+
+        void Choose(string code)
+        {
+            for (int i = language.Items.Count - 1; i >= 0; i--)
+            {
+                if (i > 0 && ((SpokenLanguage)language.Items[i]).Code != code) continue;
+                language.SelectedIndex = i;
+                return;
+            }
+        }
+
+        /// <summary>The language of the text that is there, whatever was chosen for another recording since. That choice stays.</summary>
+        public void OfferLanguage()
+        {
+            if (!HasText || Model.Speech.Spoken.Transcript.Language.Length == 0) return;
+            isOffering = true;
+            Choose(Model.Speech.Spoken.Transcript.Language);
+            isOffering = false;
         }
 
         static string NameOf(string code)
@@ -151,13 +199,12 @@ namespace Kadraj.Editor
             Settings.Shared.Save();
         }
 
-        /// <summary>Has these parts of the recording written down.</summary>
-        /// <param name="spoken">Null: in the language that is chosen here; empty: nobody knows</param>
-        public void Begin(List<Passage> parts, string spoken = null)
+        /// <summary>Has written down what is wanted.</summary>
+        public void Begin()
         {
             Remember();
-            if (spoken == null) spoken = ((SpokenLanguage)language.SelectedItem).Code;
-            Model.Speech.Start(spoken.Length > 0 ? spoken : "auto", terms.Text, parts);
+            string spoken = IsCompleting ? Model.Speech.Spoken.Transcript.Language : ((SpokenLanguage)language.SelectedItem).Code;
+            Model.Speech.Start(spoken.Length > 0 ? spoken : "auto", terms.Text, Wanted);
         }
     }
 }

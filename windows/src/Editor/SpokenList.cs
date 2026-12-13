@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -19,7 +21,7 @@ namespace Kadraj.Editor
         static readonly Brush marked = Theme.Brush(0x732F86FF), current = Theme.Brush(0x30FFFFFF), pause = Theme.Brush(0x12FFFFFF);
 
         readonly SpokenList list;
-        readonly TextBlock time = new TextBlock { FontSize = 10.5, Foreground = Theme.Text3, Margin = new Thickness(0, 3, 0, 0), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left };
+        readonly TextBlock time = new TextBlock { FontSize = 10.5, Foreground = Theme.Text2, Margin = new Thickness(0, 3, 0, 0), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left };
         readonly TextBlock text = new TextBlock { FontSize = 13, LineHeight = 21, TextWrapping = TextWrapping.Wrap, Cursor = Cursors.IBeam, VerticalAlignment = VerticalAlignment.Top };
         /// <summary>Two for each item: it, and the gap behind it.</summary>
         readonly List<Run> runs = new List<Run>();
@@ -113,6 +115,9 @@ namespace Kadraj.Editor
                 gap.TextDecorations = (both & SpokenList.Cut) != 0 ? TextDecorations.Strikethrough : null;
             }
             time.Text = list.TimeOf(First, Last);
+            List<string> cut = new List<string>();
+            for (int i = First; i <= Last; i++) if ((list.LookOf(i) & (SpokenList.Cut | SpokenList.Pause)) == SpokenList.Cut) cut.Add(list.TextOf(i));
+            AutomationProperties.SetItemStatus(text, cut.Count == 0 ? "" : Text.Format("Kesildi: %@", string.Join(" ", cut)));
         }
 
         /// <summary>The item nearest to a point of this row.</summary>
@@ -159,7 +164,7 @@ namespace Kadraj.Editor
         bool[] kept, doomed;
         string[] texts;
         ScrollViewer scroller;
-        int current = -1, anchor;
+        int current = -1, anchor, anchorEnd;
         bool isStale = true;
         DateTime scrolled;
 
@@ -172,7 +177,9 @@ namespace Kadraj.Editor
             this.model = model;
             this.head = head;
             Style = Theme.Style("LongList");
-            System.Windows.Automation.AutomationProperties.SetName(this, Text.Get("Konuşma metni"));
+            Focusable = true;
+            FocusVisualStyle = Theme.Style("RoundedFocus");
+            AutomationProperties.SetName(this, Text.Get("Konuşma metni"));
             model.Changed += Expire;
             model.StateChanged += Expire;
             model.Moved += Follow;
@@ -364,10 +371,46 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ Choosing words
 
+        protected override AutomationPeer OnCreateAutomationPeer()
+        {
+            return new FrameworkElementAutomationPeer(this);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (!e.Handled && IsKeyboardFocused && (Keyboard.Modifiers & ~ModifierKeys.Shift) == 0) e.Handled = Go(e.Key, Keyboard.Modifiers != 0);
+        }
+
+        /// <summary>Like in any text: the arrows go to the next word or sentence, and with Shift everything up to there is marked.</summary>
+        public bool Go(Key key, bool extends)
+        {
+            bool isBack = key == Key.Left || key == Key.Up;
+            if (!isBack && key != Key.Right && key != Key.Down || spoken == null || spoken.Items.Length == 0) return false;
+            int to = Math.Max(0, current), step = isBack ? -1 : 1, last = spoken.Items.Length - 1;
+            if (model.Marked.HasValue)
+            {
+                ItemRange now = model.Marked.Value;
+                int from = extends ? now.First == anchor ? now.Last : now.First : isBack ? now.First : now.Last;
+                int sentence = spoken.SentenceAt(from) + step;
+                to = key == Key.Left || key == Key.Right ? from + step : sentence < 0 ? 0 : sentence < spoken.Transcript.Sentences.Count ? spoken.FirstItem(sentence) : last;
+                to = Math.Max(0, Math.Min(last, to));
+            }
+            if (extends && model.Marked.HasValue)
+            {
+                anchorEnd = anchor;
+                model.Marked = new ItemRange(anchor, to);
+            }
+            else Choose(kept[to] ? new ItemRange(to, to) : Hole(to));
+            BringIntoView(to);
+            return true;
+        }
+
         /// <summary>Marks something and shows it in the video.</summary>
         public void Choose(ItemRange range)
         {
             anchor = range.First;
+            anchorEnd = range.Last;
             scrolled = DateTime.UtcNow;         // it can be seen: the text must not move under the mouse
             model.Marked = range;
             model.Seek(model.Map.NearestOutputTime(spoken.Items[range.First].From));
@@ -397,7 +440,7 @@ namespace Kadraj.Editor
             base.OnMouseLeftButtonDown(e);
             if (e.Handled || spoken == null) return;
             e.Handled = true;
-            if (e.ClickCount == 2)
+            if (e.ClickCount >= 2)
             {
                 if (model.Marked.HasValue && Asked != null) Asked();
             }
@@ -410,7 +453,7 @@ namespace Kadraj.Editor
         {
             int item = ItemAt(p);
             if (item < 0) model.Marked = null;
-            else if (extends && model.Marked.HasValue) model.Marked = new ItemRange(anchor, item);
+            else if (extends && model.Marked.HasValue) model.Marked = From(item);
             else Choose(kept[item] ? new ItemRange(item, item) : Hole(item));
             return item >= 0;
         }
@@ -445,7 +488,13 @@ namespace Kadraj.Editor
             ItemRange now = model.Marked.Value;
             // A hand that trembles on a hole has not chosen a part of it.
             if (now.Has(item) && now.First == anchor && !kept[item] && now.Last > now.First && Hole(anchor).Last == now.Last) return;
-            model.Marked = new ItemRange(anchor, item);
+            model.Marked = From(item);
+        }
+
+        /// <summary>From what was chosen first up to this item.</summary>
+        ItemRange From(int item)
+        {
+            return new ItemRange(item < anchor ? anchorEnd : anchor, item);
         }
 
         /// <summary>The mouse is held above or below the list: the text comes to it.</summary>

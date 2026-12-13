@@ -18,12 +18,13 @@ namespace Kadraj.Editor
         Job<VideoTexts> job;
         string problem;
         WiroProblem cause;
+        WiroKey used;
 
         public VideoTextsPage(EditorModel model) : base(model)
         {
             Add(Card(Text.Get("YouTube Metinleri"), Glyph.Wand,
                     Ui.Note(Text.Get("Videoda anlattıklarından başlık, açıklama ve bölüm önerileri çıkarır."), 12),
-                    ShownWhile(() => job == null, Ui.Column(10, Trouble(() => problem, () => cause), ShownWhile(() => IsConnected, Order()))),
+                    ShownWhile(() => job == null, Ui.Column(10, Trouble(() => used == WiroAccount.Key ? problem : null, () => cause), ShownWhile(() => IsConnected, Order()))),
                     ShownWhile(() => job != null, Ui.Column(10, Ui.Row(10, Ui.Middle(new Spinner(18)), Ui.Text(Text.Get("Yazılıyor…"), 13, FontWeights.SemiBold)), Wide(Text.Get("Vazgeç"), Glyph.Close, Cancel)))),
                 ShownWhile(() => !IsConnected && job == null, Account()),
                 ShownWhile(() => Texts != null && Texts.Titles.Count > 0, Titles()),
@@ -43,8 +44,10 @@ namespace Kadraj.Editor
             {
                 Ui.SetContent(ask, Texts == null ? Text.Get("Öneri Yaz") : Text.Get("Yeniden Yaz"), Glyph.Wand);
                 if (Model.Speech.Spoken == null) return;
-                note.Text = Text.Format("Bunun için videonun metni Wiro'ya gider ve oradaki iş kaydında kalır. En yüksek tutarı: %@, kendi Wiro hesabından.",
-                    Format.Dollars(Suggestions.CostOf(Suggestions.LinesOf(Project, Model.Speech.Spoken))));
+                List<Suggestions.Line> lines = Suggestions.LinesOf(Project, Model.Speech.Spoken);
+                ask.IsEnabled = lines.Count > 0;
+                note.Text = lines.Count == 0 ? Text.Get("Videoda söz kalmadı.") : Text.Format("Önerileri Wiro üzerinden bir OpenAI modeli yazar. Bunun için videonun metni Wiro'ya gider ve oradaki iş kaydında kalır. En yüksek tutarı: %@, kendi Wiro hesabından.",
+                    Format.Dollars(Suggestions.CostOf(lines)));
             });
             return Ui.Column(9, ask, note);
         }
@@ -106,7 +109,7 @@ namespace Kadraj.Editor
                 Copy(copy, FullText, delegate(bool done) { Ui.SetContent(copy, done ? Text.Get("Kopyalandı") : Text.Get("Kopyala"), done ? Glyph.Check : Glyph.Copy); });
             });
             return Card(Text.Get("Açıklama"), Glyph.Edit, text, copy, ShownWhile(() => Texts != null && Texts.ChaptersIn(Model.Map).Count > 0,
-                Small(Text.Get("Bölüm süreleri kurgunun şimdiki hâline göredir. Bir yeri kesersen kendiliğinden düzelir."))));
+                Small(Text.Get("Bölüm süreleri kurgunun şimdiki hâline göredir. Bir yeri kesersen kendiliğinden güncellenir."))));
         }
 
         async void Copy(Button button, string text, Action<bool> show)
@@ -128,6 +131,7 @@ namespace Kadraj.Editor
             double duration = Model.Duration;
             string language = text.Transcript.Language;
             problem = null;
+            used = key;
             job = new Job<VideoTexts>("Suggestions", (cancel, progress) => Suggestions.Run(lines, duration, language, key, cancel), Finish);
             Expire();
         }
@@ -141,13 +145,14 @@ namespace Kadraj.Editor
                 WiroException refusal = e as WiroException;
                 if (refusal == null) CrashLog.Write(e);
                 cause = refusal == null ? WiroProblem.Other : refusal.Problem;
-                problem = refusal != null ? refusal.Message : UserException.Describe(e, Text.Get("Öneri yazılamadı."));
+                problem = refusal != null ? refusal.Message + (refusal.Cost > 0 ? " " + Text.Format("Wiro hesabından giden: %@.", Format.Dollars(refusal.Cost)) : "") : UserException.Describe(e, Text.Get("Öneri yazılamadı."));
             }
             else Change(Text.Get("YouTube Metinleri"), p => p.VideoTexts = made, false);
             Expire();
         }
 
-        void Cancel()
+        /// <summary>Wiro is told to stop, too.</summary>
+        public void Cancel()
         {
             if (job == null) return;
             job.Cancel();

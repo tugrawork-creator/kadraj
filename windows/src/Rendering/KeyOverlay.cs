@@ -69,15 +69,42 @@ namespace Kadraj.Rendering
             // The place is that of the layout in which it was pressed: it does not jump.
             Arrangement a = scene.Layouts.At(press.T);
             Area room = a.Kind == LayoutKind.Split ? a.Screen.Value : new Area(0, 0, scene.Width, scene.Height);
-            double left = Maths.Round(room.CenterX - picture.Width / 2.0), top = Maths.Round(room.Bottom - 60 * scene.Unit - picture.Height);
-            // Where somebody has put the camera or the subtitles there, it is at the top. A camera in a corner changes nothing, however large.
-            if (scene.Subtitles != null && scene.Subtitles.Cues.Length > 0 && scene.Project.Subtitles.Position == SubtitlePosition.Bottom || a.IsFree && !new Area(left, top, left + picture.Width, top + picture.Height).Intersect(a.Camera.Value).IsEmpty) top = Maths.Round(60 * scene.Unit);
+            double left = Maths.Round(room.CenterX - picture.Width / 2.0), top = TopOf(scene, a, room, left, picture.Width, picture.Height);
             Constants c = new Constants();
             c.SetCanvas(scene.Width, scene.Height);
             c.Quad = new Float4(left, top, left + picture.Width, top + picture.Height);
             c.A = new Float4(1.0 / picture.Width, 1.0 / picture.Height, -left / picture.Width, -top / picture.Height);
             c.B = new Float4(opacity, 0, 0, 0);
             gpu.Draw("Copy", ref c, true, picture.View);
+        }
+
+        /// <summary>
+        /// At the bottom; where somebody has put the camera or the subtitles there, at the top; where one of them is there, too,
+        /// inside of the screen's frame or beside the subtitles. A camera in a corner changes nothing, however large.
+        /// </summary>
+        static double TopOf(Scene scene, Arrangement a, Area room, double left, double width, double height)
+        {
+            double unit = scene.Unit;
+            SubtitleStyle style = scene.Project.Subtitles;
+            bool hasSubtitles = scene.Subtitles != null && scene.Subtitles.Cues.Length > 0;
+            Area camera = a.IsFree || hasSubtitles && a.Kind == LayoutKind.Split ? a.Camera.Value : new Area(), said = new Area();
+            List<double> places = new List<double> { room.Bottom - 60 * unit - height, 60 * unit, room.Top + 60 * unit };
+            if (hasSubtitles)
+            {
+                // As high as the longest ones: the shortcut does not depend on what is being said.
+                double strip = (style.Length == SubtitleLength.TwoLines ? 2.9 : 1.65) * Subtitles.FontSize(style) * unit;
+                double y = Subtitles.Top(style.Position, (double)scene.Width / scene.Height, scene.Height, strip);
+                said = new Area(0, y, scene.Width, y + strip);
+                if (said.Top - 48 * unit - height >= 0) places.Add(said.Top - 24 * unit - height);
+                places.Add(said.Bottom + 24 * unit);
+            }
+            for (int i = hasSubtitles && style.Position == SubtitlePosition.Bottom ? 1 : 0; i < places.Count; i++)
+            {
+                double top = Maths.Round(places[i]);
+                Area place = new Area(left, top, left + width, top + height);
+                if (place.Bottom <= scene.Height && place.Intersect(camera).IsEmpty && place.Intersect(said).IsEmpty) return top;
+            }
+            return Maths.Round(places[1]);
         }
 
         Surface Paint(List<string> keys, double height)
@@ -122,23 +149,32 @@ namespace Kadraj.Rendering
             return Math.Max(height - 2 * around, text.Width + height * 0.36);
         }
 
+        /// <summary>For each alpha and each stored value: what Premultiply makes of it.</summary>
+        static readonly Lazy<byte[]> products = new Lazy<byte[]>(delegate
+        {
+            byte[] all = new byte[256 * 256];
+            for (int i = 256; i < 255 * 256; i++)
+            {
+                double a = (i >> 8) / 255.0, c = Math.Min(1, (i & 255) / 255.0 / a);
+                c = (c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4)) * a;
+                c = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.Pow(c, 1 / 2.4) - 0.055;
+                all[i] = (byte)(c * 255 + 0.5);
+            }
+            return all;
+        });
+
         /// <summary>
         /// WPF multiplies the stored sRGB values with alpha. The shaders blend in linear light and need the product made
         /// there.
         /// </summary>
         static void Premultiply(byte[] p)
         {
+            byte[] all = products.Value;
             for (int i = 0; i < p.Length; i += 4)
             {
-                double a = p[i + 3] / 255.0;
-                if (a <= 0 || a >= 1) continue;
-                for (int k = 0; k < 3; k++)
-                {
-                    double c = Math.Min(1, p[i + k] / 255.0 / a);
-                    c = (c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4)) * a;
-                    c = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.Pow(c, 1 / 2.4) - 0.055;
-                    p[i + k] = (byte)(c * 255 + 0.5);
-                }
+                int a = p[i + 3] << 8;
+                if (a == 0 || a == 255 << 8) continue;
+                for (int k = 0; k < 3; k++) p[i + k] = all[a + p[i + k]];
             }
         }
     }

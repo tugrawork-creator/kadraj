@@ -36,12 +36,20 @@ struct Tape: Hashable {
         }
     }
 
+    /// What it has of the recording
+    var parts: [Passage] {
+        pieces.map { (piece: Piece) -> Passage in
+            Passage(start: Double(piece.start) * WordTimes.step, end: Double(piece.start + piece.count) * WordTimes.step)
+        }
+    }
+
     /// Several tapes, none of them longer than this; they end where it is quiet.
     /// - power: of every step of the recording
-    func split(_ power: [Float], longest: Int) -> [Tape] {
+    /// - earliest: a tape may end anywhere from this length on; nil = only near the longest one
+    func split(_ power: [Float], longest: Int, earliest: Int? = nil) -> [Tape] {
         var tapes: [Tape] = [], from = 0
         while length - from > longest {
-            let to = calmest(power, from + longest / 6 * 5, from + longest)
+            let to = calmest(power, from + (earliest ?? longest / 6 * 5), from + longest)
             tapes.append(part(from, to))
             from = to
         }

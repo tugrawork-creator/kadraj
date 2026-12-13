@@ -44,6 +44,12 @@ struct RecordingEvents: Codable, Hashable {
     var clicks: [ClickEvent] = []
     /// Sorted by t. Empty unless the user wanted shortcuts to be shown.
     var keys: [ShortcutEvent] = []
+    /// What is said. It is written down later and has a file of its own; nil: nobody has done it yet.
+    var spoken: SpokenText? = nil
+    /// There is a text, but its file could not be opened.
+    var isTextBusy = false
+
+    private enum CodingKeys: String, CodingKey { case captureWidth, captureHeight, cursor, clicks, keys }
 
     static let empty = RecordingEvents(captureWidth: 1, captureHeight: 1)
 
@@ -51,6 +57,20 @@ struct RecordingEvents: Codable, Hashable {
         guard let data = try? Data(contentsOf: url),
               let ev = try? JSONDecoder().decode(RecordingEvents.self, from: data) else { return .empty }
         return ev
+    }
+
+    /// Everything that the folder of a project has besides the media files, the text included.
+    static func load(for project: Project, in folder: URL) -> RecordingEvents {
+        var events = load(from: folder.appendingPathComponent(Project.eventsFileName))
+        events.loadText(for: project, in: folder)
+        return events
+    }
+
+    mutating func loadText(for project: Project, in folder: URL) {
+        let file = folder.appendingPathComponent(Project.transcriptFileName)
+        if let transcript = Transcript.load(from: file, isBusy: &isTextBusy) {
+            spoken = SpokenText(transcript, duration: project.duration)
+        }
     }
 
     func save(to url: URL) throws {
@@ -66,4 +86,11 @@ extension RecordingEvents {
         self.init(captureWidth: c.value(.captureWidth, or: 0), captureHeight: c.value(.captureHeight, or: 0),
                   cursor: c.elements(.cursor), clicks: c.elements(.clicks), keys: c.elements(.keys))
     }
+}
+
+/// Two texts are the same if they are one object: an hour has thousands of words, and nobody changes them.
+extension SpokenText: Hashable {
+    static func == (a: SpokenText, b: SpokenText) -> Bool { a === b }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 }

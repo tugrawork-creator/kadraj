@@ -27,7 +27,8 @@ enum EditorSelection: Hashable {
 @Observable
 final class EditorViewModel {
     private(set) var project: Project
-    let events: RecordingEvents
+    /// What was recorded, and what is said in it: that can come in while the editor is open.
+    private(set) var events: RecordingEvents
     let folder: URL
     let player = AVPlayer()
 
@@ -37,7 +38,24 @@ final class EditorViewModel {
         didSet { if isPlaying != oldValue { previewModeMayHaveChanged() } }
     }
     var selection: EditorSelection? {
-        didSet { if selection != oldValue { previewModeMayHaveChanged() } }
+        didSet {
+            guard selection != oldValue else { return }
+            if selection != nil { marked = nil }
+            previewModeMayHaveChanged()
+        }
+    }
+    /// What is chosen in the text. It and `selection` exclude each other: the Delete key has to mean one of them.
+    var marked: ItemRange? {
+        get { markedRange }
+        set {
+            let count = speech.spoken?.items.count ?? 0
+            let range: ItemRange? = newValue.flatMap { $0.first >= 0 && $0.last < count ? $0 : nil }
+            guard range != markedRange else { return }
+            markedRange = range
+            if range != nil, selection != nil { selection = nil }
+            // Whoever goes on to other words has finished with these.
+            if let correction = speech.correction, correction.words != markedWords { finishCorrecting() }
+        }
     }
     /// The frame that is drawn while the recording is being cropped, in fractions of it; nil = not cropping.
     /// Nothing is changed before `applyCrop()`. The preview shows the whole recording meanwhile.
@@ -48,10 +66,14 @@ final class EditorViewModel {
     var loadError: String?
     /// Parts of the recording in which nothing happens.
     let idle: IdleFinder
+    /// The text of the recording: how it is made, and what of it the video has.
+    @ObservationIgnored private(set) lazy var speech: Transcription = Transcription(self)
     /// Horizontal timeline zoom, pixels per OUTPUT second
     var pixelsPerSecond: Double = 80
     /// The page of the settings panel that is open.
     var inspectorTab: InsTab = .background
+    /// The page of its tab "Yazı" that is open once there is a text.
+    var textSection: TextSection = .text
 
     /// Non-fatal preview problem (a rebuild after an edit failed); the last good preview stays visible.
     private(set) var previewIssue: String?
@@ -85,6 +107,10 @@ final class EditorViewModel {
 
     /// Bumped on every undo-stack change so `canUndo` / `canRedo` / titles stay observable.
     private var undoRevision = 0
+    /// See `marked`.
+    private var markedRange: ItemRange?
+    /// Counts the texts that have come in: a correction only means something in the text that it was made for.
+    @ObservationIgnored private var textRevision = 0
 
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private let undoManager = UndoManager()
@@ -97,6 +123,8 @@ final class EditorViewModel {
     @ObservationIgnored private var built: BuiltComposition?
     /// The project state the player item currently reflects (composition + video composition + audio mix).
     @ObservationIgnored private var installedProject: Project?
+    /// The `textRevision` of the subtitles in it
+    @ObservationIgnored private var installedText = 0
     @ObservationIgnored private var installedRenderSize: CGSize = .zero
     @ObservationIgnored private var loadInFlight = false
     @ObservationIgnored private var syncTask: Task<Void, Never>?
@@ -105,6 +133,8 @@ final class EditorViewModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var hasUnsavedChanges = false
     @ObservationIgnored private var lastSaveFailed = false
+    /// See `willClose`.
+    @ObservationIgnored private var isClosed = false
 
     @ObservationIgnored private var seekInFlight = false
     @ObservationIgnored private var pendingSeek: Double?
@@ -131,6 +161,7 @@ final class EditorViewModel {
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.finishCorrecting()
                 _ = self?.saveNow()
             }
         }
@@ -217,8 +248,10 @@ final class EditorViewModel {
     /// True when the clip under the playhead can be split there (not within 0.1 s of its edges).
     var canSplitAtPlayhead: Bool { splitPoint(atOutput: currentTime) != nil }
 
-    /// True when `deleteSelection()` would remove something.
+    /// True when `deleteSelection()` would remove something, or put words back.
     var canDeleteSelection: Bool {
+        // Whoever writes other words for them does not want to lose them.
+        if marked != nil { return speech.correction == nil }
         switch selection {
         case .clip(let id)?:
             return project.clips.count > 1 && project.clips.contains { $0.id == id }
@@ -256,12 +289,12 @@ final class EditorViewModel {
             return
         }
 
-        let snapshot = previewProject
+        let snapshot = previewProject, text = textRevision
         let size = Self.renderSize(for: snapshot)
         do {
             let result = try await CompositionBuilder.build(project: snapshot, events: events, folder: folder,
                                                             renderSize: size, fps: Self.previewFPS)
-            install(result, snapshot: snapshot, renderSize: size)
+            install(result, snapshot: snapshot, text: text, renderSize: size)
             isLoading = false
             // Edits made while loading (timeline / inspector are usable meanwhile).
             requestPreviewSync()
@@ -735,8 +768,12 @@ final class EditorViewModel {
         }
     }
 
-    /// Deletes the selected clip, zoom, mask or layout.
+    /// Deletes the selected clip, zoom, mask or layout. Words that are marked go out of the video, or come back.
     func deleteSelection() {
+        if marked != nil {
+            if canDeleteSelection { cutMarked() }
+            return
+        }
         switch selection {
         case .clip(let id)?: deleteClip(id: id)
         case .zoom(let id)?: deleteZoom(id: id)
@@ -753,7 +790,7 @@ final class EditorViewModel {
         saveTask?.cancel()
         saveTask = nil
         guard hasUnsavedChanges, !isDeleted else { return nil }
-        if let error = store.save(project, in: folder) {
+        if let error = saveAll() {
             if !lastSaveFailed { saveIssue = error.localizedDescription }
             lastSaveFailed = true
             return error
@@ -764,10 +801,59 @@ final class EditorViewModel {
         return nil
     }
 
+    /// The text first: it may have cost money, and the project only says what was heard wrongly in it. If one of them
+    /// cannot be written, the other one shall not be lost too.
+    private func saveAll() -> Error? {
+        var failure: Error?
+        do { try speech.save() } catch { failure = error }
+        let other = store.save(project, in: folder)
+        return failure ?? other
+    }
+
+    /// Nobody looks at the editor any more: what is being written still counts, but no text is waited for.
+    func willClose() {
+        isClosed = true
+        pause()
+        finishCorrecting()
+        speech.cancel()
+    }
+
+    /// This one, unless its window was closed and the recording has been opened again since then.
+    var openEditor: EditorViewModel {
+        guard isClosed else { return self }
+        return store.editors.allObjects.first(where: { !$0.isClosed && $0.project.id == project.id }) ?? self
+    }
+
     func recordingWasDeleted() {
         isDeleted = true
         saveIssue = nil
+        speech.cancel()
         pause()
+    }
+
+    /// The file of the text could not be opened before; perhaps it can now.
+    func loadText() {
+        events.loadText(for: project, in: folder)
+        guard events.spoken != nil else { return }
+        textRevision &+= 1
+        requestPreviewSync()
+    }
+
+    /// The recording was written down, perhaps once more. This is not a step that undo could take back.
+    func take(_ made: Transcript) {
+        guard !isDeleted else { return }
+        var transcript = made
+        if let old = events.spoken?.transcript { transcript.complete(with: old) }
+        let text = SpokenText(transcript, duration: project.duration)
+        speech.correction = nil
+        marked = nil
+        events.spoken = text
+        textRevision &+= 1
+        lastUndoActionName = nil
+        var next = project
+        next.corrections = text.adopt(next.corrections)
+        commit(next, previous: project)
+        saveNow()
     }
 
     // MARK: - Undo internals
@@ -781,9 +867,10 @@ final class EditorViewModel {
             lastUndoTimestamp = now
             return
         }
+        let text = textRevision
         undoManager.beginUndoGrouping()
         undoManager.registerUndo(withTarget: self) { target in
-            target.restoreSnapshot(old, actionName: actionName)
+            target.restoreSnapshot(old, text: text, actionName: actionName)
         }
         undoManager.setActionName(actionName)
         undoManager.endUndoGrouping()
@@ -793,13 +880,19 @@ final class EditorViewModel {
     }
 
     /// Runs inside UndoManager.undo()/redo(): registers the symmetric step, then applies the snapshot.
-    private func restoreSnapshot(_ snapshot: Project, actionName: String) {
-        let current = project
+    /// - text: the `textRevision` that the snapshot was made under
+    private func restoreSnapshot(_ snapshot: Project, text: Int, actionName: String) {
+        let current = project, currentText = textRevision
         undoManager.registerUndo(withTarget: self) { target in
-            target.restoreSnapshot(current, actionName: actionName)
+            target.restoreSnapshot(current, text: currentText, actionName: actionName)
         }
         undoManager.setActionName(actionName)
-        commit(snapshot, previous: current)
+        var restored = snapshot
+        // Whoever goes back does not go back to the words of an old text.
+        if text != textRevision, let spoken = events.spoken {
+            restored.corrections = spoken.adopt(restored.corrections)
+        }
+        commit(restored, previous: current)
     }
 
     private func commit(_ newProject: Project, previous old: Project) {
@@ -862,7 +955,7 @@ final class EditorViewModel {
                 // Let bursts of structural edits (trim drags) settle instead of building every intermediate state.
                 try? await Task.sleep(nanoseconds: 40_000_000)
                 if Task.isCancelled { break }
-                let target = previewProject
+                let target = previewProject, text = textRevision
                 guard Self.needsFullRebuild(from: installed, to: target) else {
                     syncRequested = true
                     continue
@@ -876,15 +969,16 @@ final class EditorViewModel {
                         syncRequested = true   // already outdated: build the newest state instead
                         continue
                     }
-                    install(result, snapshot: target, renderSize: size)
+                    install(result, snapshot: target, text: text, renderSize: size)
                     previewIssue = nil
-                    if target != previewProject { syncRequested = true }   // style-only edits made meanwhile
+                    // Style-only edits made meanwhile, or another text.
+                    if target != previewProject || text != textRevision { syncRequested = true }
                 } catch {
                     if Task.isCancelled || error is CancellationError { break }
                     previewIssue = String(localized: "Önizleme güncellenemedi: \(error.localizedDescription)")
                     break   // the next edit retries
                 }
-            } else if installed != latest {
+            } else if installed != latest || installedText != textRevision {
                 applyLightweightRefresh(from: installed, to: latest)
                 // Throttle video-composition swaps during continuous edits (~30 per second).
                 try? await Task.sleep(nanoseconds: 33_000_000)
@@ -906,6 +1000,7 @@ final class EditorViewModel {
         p.layouts.removeAll()
         p.cameraStyle.visible = false
         p.keyStyle.visible = false
+        p.subtitles.visible = false
         p.style = StyleSettings(background: BackgroundStyle(kind: .none), padding: 0, cornerRadius: 0, shadowOpacity: 0)
         return p
     }
@@ -917,7 +1012,7 @@ final class EditorViewModel {
         if installedProject != previewProject { requestPreviewSync() }
     }
 
-    private func install(_ result: BuiltComposition, snapshot: Project, renderSize: CGSize) {
+    private func install(_ result: BuiltComposition, snapshot: Project, text: Int, renderSize: CGSize) {
         let resume = isPlaying
         let item = AVPlayerItem(asset: result.composition)
         item.videoComposition = result.videoComposition
@@ -930,6 +1025,7 @@ final class EditorViewModel {
         player.replaceCurrentItem(with: item)
         built = result
         installedProject = snapshot
+        installedText = text
         installedRenderSize = renderSize
 
         let t = clampOutput(currentTime)
@@ -939,11 +1035,16 @@ final class EditorViewModel {
     }
 
     private func applyLightweightRefresh(from installed: Project, to latest: Project) {
+        // The video composition has the text in it: a new one must be drawn although the project may be the same.
+        let textChanged = installedText != textRevision
+            || installed.subtitles != latest.subtitles
+            || installed.corrections != latest.corrections
+        installedText = textRevision
         guard let built, let item = player.currentItem else {
             installedProject = latest
             return
         }
-        let videoChanged = installed.style != latest.style
+        let styleChanged = installed.style != latest.style
             || installed.cameraStyle != latest.cameraStyle
             || installed.cursorStyle != latest.cursorStyle
             || installed.keyStyle != latest.keyStyle
@@ -952,6 +1053,7 @@ final class EditorViewModel {
             || installed.masks != latest.masks
             || installed.layouts != latest.layouts
             || installed.crop != latest.crop
+        let videoChanged = styleChanged || textChanged
         if videoChanged {
             let (videoComposition, _) = CompositionBuilder.makeVideoComposition(
                 for: built.composition, project: latest, events: events,
@@ -1151,6 +1253,8 @@ final class EditorViewModel {
             area.origin.y = min(area.minY, 1 - area.height)
             p.crop = area.width > 0.9995 && area.height > 0.9995 ? nil : CropArea(area)
         }
+
+        p.subtitles.size = clamp(p.subtitles.size.isFinite ? p.subtitles.size : 1, 0.5, 2)
 
         if p.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { p.name = fallback.name }
         return p

@@ -2,7 +2,8 @@ import Foundation
 import AppKit
 import Observation
 
-/// Owns the on-disk library: ~/Movies/Kadraj/<uuid>.kadraj/{project.json, events.json, screen.mov, camera.mov, thumbnail.jpg}
+/// Owns the on-disk library: ~/Movies/Kadraj/<uuid>.kadraj/{project.json, events.json, transcript.json, screen.mov,
+/// camera.mov, thumbnail.jpg}
 @MainActor
 @Observable
 final class ProjectStore {
@@ -116,7 +117,7 @@ final class ProjectStore {
     }
 
     func events(for project: Project) -> RecordingEvents {
-        RecordingEvents.load(from: fileURL(Project.eventsFileName, in: project))
+        RecordingEvents.load(for: project, in: folder(for: project))
     }
 
     /// Renames the recording in an open editor too: its next save would otherwise bring the old name back.

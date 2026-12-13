@@ -120,7 +120,9 @@ namespace Kadraj.Editor
             {
                 // Whoever clicks elsewhere has finished writing, also if what was clicked does not take the focus.
                 UIElement field = Keyboard.FocusedElement as UIElement;
-                if (IsWriting && !field.IsMouseOver) Focus();
+                if (!IsWriting || field.IsMouseOver) return;
+                Inspector.TextPage.Commit();
+                StopWriting();
             };
             Loaded += delegate { Focus(); };
             // Nobody hears or sees it while something else is recorded.
@@ -149,6 +151,13 @@ namespace Kadraj.Editor
             // The light behind the panels follows when the choice is made, not every step of the way.
             glow.Stop();
             glow.Start();
+        }
+
+        /// <summary>The window hands the focus back to the field that had it last, unless that is forgotten first.</summary>
+        void StopWriting()
+        {
+            FocusManager.SetFocusedElement(this, null);
+            Focus();
         }
 
         /// <summary>Letters go into a field.</summary>
@@ -205,6 +214,8 @@ namespace Kadraj.Editor
             Model.Pause();
             Preview.CancelCrop();
             name.Commit();
+            Inspector.TextPage.Commit();
+            Model.Speech.Reload();
             Model.SaveNow();
             Export = new ExportPanel(Model);
             Export.Closed += delegate
@@ -234,7 +245,9 @@ namespace Kadraj.Editor
 
         void OnKey(object sender, KeyEventArgs e)
         {
-            e.Handled = React(e.Key, Keyboard.Modifiers);
+            // A key that is held deletes only once: the next time it would put the words back.
+            if (e.IsRepeat && (e.Key == Key.Delete || e.Key == Key.Back) && !IsWriting) e.Handled = true;
+            else e.Handled = React(e.Key, Keyboard.Modifiers);
         }
 
         /// <summary>True if the key means something here.</summary>
@@ -309,6 +322,7 @@ namespace Kadraj.Editor
         public void SaveNow()
         {
             name.Commit();
+            Inspector.TextPage.Commit();
             Model.SaveNow();
         }
 
@@ -342,8 +356,7 @@ namespace Kadraj.Editor
             if (e.Cancel) return;
             if (Export != null && Export.IsRunning)
             {
-                int answer = Dialog.Ask(this, Text.Get("Dışa aktarma sürüyor"), Text.Get("Pencereyi kapatırsan dışa aktarma durur ve yarım kalan dosya silinir."), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0);
-                if (answer != 0 && Export != null && Export.IsRunning)
+                if (Dialog.Ask(this, Text.Get("Dışa aktarma sürüyor"), Text.Get("Pencereyi kapatırsan dışa aktarma durur ve yarım kalan dosya silinir."), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
                 {
                     e.Cancel = true;
                     return;
@@ -351,18 +364,26 @@ namespace Kadraj.Editor
                 if (Export != null) Export.Stop();
             }
             if (Model.Speech.IsRunning && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Konuşma yazıya dökülüyor"), Text.Get("Pencereyi kapatırsan durur ve metin gelmez. Wiro başlamış bir iş için yine de ücret alabilir."),
-                new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0 && Model.Speech.IsRunning)
+                new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
             {
                 e.Cancel = true;
                 return;
             }
             isClosing = true;
             name.Commit();
+            Inspector.TextPage.Commit();
             Exception problem = Model.SaveNow();
             if (problem == null || Dialog.Ask(this, Text.Get("Son değişiklikler kaydedilemedi"), problem.Message + "\n\n" + Text.Get("Pencereyi şimdi kapatırsan kaybolurlar."),
                 new[] { Text.Get("Kaydetmeden Kapat"), Text.Get("Vazgeç") }, 1, 0) == 0) return;
             isClosing = false;
             e.Cancel = true;
+        }
+
+        /// <summary>Nobody waits any more for what Wiro is doing for this window.</summary>
+        public void StopAtWiro()
+        {
+            Model.Speech.Cancel();
+            Inspector.TextPage.Stop();
         }
 
         void OnClosed(object sender, EventArgs e)
@@ -374,6 +395,7 @@ namespace Kadraj.Editor
             Player.Dispose();
             Model.Idle.Dispose();
             Model.Speech.Dispose();
+            Inspector.TextPage.Stop();
         }
 
         // ------------------------------------------------------------------ The name
@@ -400,7 +422,7 @@ namespace Kadraj.Editor
                     if (e.Key != Key.Enter && e.Key != Key.Escape) return;
                     e.Handled = true;
                     if (e.Key == Key.Escape) Fill();
-                    window.Focus();
+                    window.StopWriting();
                 };
             }
 

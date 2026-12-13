@@ -12,7 +12,7 @@ namespace Kadraj.App
     /// </summary>
     abstract class Job
     {
-        static readonly List<Job> running = new List<Job>();
+        static readonly List<Thread> running = new List<Thread>();
 
         protected readonly CancellationTokenSource cancel = new CancellationTokenSource();
         readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
@@ -34,7 +34,7 @@ namespace Kadraj.App
             thread = new Thread((ThreadStart)delegate
             {
                 Action report = Work();
-                lock (running) running.Remove(this);
+                lock (running) running.Remove(thread);
                 dispatcher.BeginInvoke(DispatcherPriority.Normal, report);
             });
             thread.Name = name;
@@ -48,8 +48,34 @@ namespace Kadraj.App
 
         protected void Begin()
         {
-            lock (running) running.Add(this);
+            lock (running) running.Add(thread);
             thread.Start();
+        }
+
+        /// <summary>
+        /// From the thread of a job: something that has to be done although nobody waits for its result. If it takes longer
+        /// than this it goes on by itself.
+        /// </summary>
+        public static void Finish(Action work, int milliseconds)
+        {
+            Thread helper = null;
+            helper = new Thread((ThreadStart)delegate
+            {
+                try
+                {
+                    work();
+                }
+                catch (Exception e)
+                {
+                    CrashLog.Write(e);
+                }
+                lock (running) running.Remove(helper);
+            });
+            helper.Name = "Finish";
+            helper.IsBackground = true;
+            lock (running) running.Add(helper);
+            helper.Start();
+            helper.Join(milliseconds);
         }
 
         /// <summary>From the thread of the work: not more often than anybody could see.</summary>
@@ -84,10 +110,15 @@ namespace Kadraj.App
         /// <summary>Before the program ends: what was cancelled may still have something to put away.</summary>
         public static void WaitForAll(int milliseconds)
         {
-            Job[] jobs;
-            lock (running) jobs = running.ToArray();
             Stopwatch clock = Stopwatch.StartNew();
-            foreach (Job j in jobs) j.Wait((int)Math.Max(0, milliseconds - clock.ElapsedMilliseconds));
+            while (true)
+            {
+                // One after the other: a job may leave something to a thread of its own.
+                Thread next;
+                lock (running) next = running.Count > 0 ? running[0] : null;
+                if (next == null || !next.Join((int)Math.Max(0, milliseconds - clock.ElapsedMilliseconds))) return;
+                lock (running) running.Remove(next);
+            }
         }
     }
 

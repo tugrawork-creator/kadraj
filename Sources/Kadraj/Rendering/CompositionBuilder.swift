@@ -97,17 +97,14 @@ enum CompositionBuilder {
         try await add(micAudio, type: .audio, id: micAudioTrackID, required: false)
 
         // Clips in order: same source range for every track, then speed.
-        var cursor = CMTime.zero
+        let pieces = Self.pieces(of: project.clips)
         var tracksWithMedia = Set<CMPersistentTrackID>()
-        for clip in project.clips where clip.sourceDuration > 0 && clip.sourceStart.isFinite && clip.sourceEnd.isFinite {
-            let start = CMTime(seconds: max(0, clip.sourceStart), preferredTimescale: timescale)
-            let end = CMTime(seconds: max(0, clip.sourceEnd), preferredTimescale: timescale)
-            guard end > start else { continue }
-            let clipRange = CMTimeRange(start: start, end: end)
-            let length = clipRange.duration
+        for piece in pieces {
+            let start = piece.source.start, end = piece.source.end, length = piece.source.duration
+            let cursor = piece.place.start
 
             for source in sources {
-                let part = clipRange.intersection(source.available)
+                let part = piece.source.intersection(source.available)
                 if !part.isValid || part.isEmpty || part.duration.seconds <= 0 {
                     source.compositionTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: length))
                     continue
@@ -132,13 +129,9 @@ enum CompositionBuilder {
                 }
             }
 
-            let speed = clip.speed.isFinite ? min(max(clip.speed, 0.01), 100) : 1
-            if abs(speed - 1) > 1e-6 {
-                let scaled = CMTime(seconds: length.seconds / speed, preferredTimescale: timescale)
-                composition.scaleTimeRange(CMTimeRange(start: cursor, duration: length), toDuration: scaled)
-                cursor = cursor + scaled
-            } else {
-                cursor = cursor + length
+            if piece.place.duration != length {
+                composition.scaleTimeRange(CMTimeRange(start: cursor, duration: length),
+                                           toDuration: piece.place.duration)
             }
         }
 
@@ -146,7 +139,7 @@ enum CompositionBuilder {
         withExtendedLifetime(screenAsset) {}
         withExtendedLifetime(cameraAsset) {}
 
-        guard cursor > .zero, tracksWithMedia.contains(screenTrackID) else {
+        guard let last = pieces.last, last.place.end > .zero, tracksWithMedia.contains(screenTrackID) else {
             throw buildError(8, String(localized: "Projede oynatılacak klip kalmadı."))
         }
         // Optional tracks that ended up without any media (e.g. camera shorter than every kept clip) are dropped.
@@ -191,9 +184,11 @@ enum CompositionBuilder {
         return (videoComposition, context)
     }
 
-    /// Volume / mute settings. nil when the composition has no audio tracks.
+    /// Volume / mute settings, and a moment of silence wherever the sound does not go on: without it one hears a click.
+    /// nil when the composition has no audio tracks.
     static func makeAudioMix(for composition: AVComposition, project: Project) -> AVMutableAudioMix? {
         let audio = project.audio
+        let jumps = Self.jumps(between: pieces(of: project.clips))
         var parameters: [AVMutableAudioMixInputParameters] = []
         for track in composition.tracks where track.mediaType == .audio {
             let volume: Double
@@ -202,9 +197,14 @@ enum CompositionBuilder {
             case micAudioTrackID: volume = audio.micMuted ? 0 : audio.micVolume
             default: volume = 1
             }
+            let level = Float(volume.isFinite ? min(max(volume, 0), 2) : 1)
             let p = AVMutableAudioMixInputParameters(track: track)
             p.trackID = track.trackID
-            p.setVolume(Float(volume.isFinite ? min(max(volume, 0), 2) : 1), at: .zero)
+            p.setVolume(level, at: .zero)
+            for jump in jumps where level > 0 {
+                p.setVolumeRamp(fromStartVolume: level, toEndVolume: 0, timeRange: jump.before)
+                p.setVolumeRamp(fromStartVolume: 0, toEndVolume: level, timeRange: jump.after)
+            }
             parameters.append(p)
         }
         guard !parameters.isEmpty else { return nil }
@@ -223,6 +223,53 @@ enum CompositionBuilder {
         [project.screen.file, project.camera?.file].compactMap { $0 }.allSatisfy {
             !$0.isEmpty && !$0.contains("/") && $0 != "." && $0 != ".."
         }
+    }
+
+    /// A clip that is in the composition.
+    private struct Piece {
+        let clip: ClipSegment
+        /// Of the recording.
+        let source: CMTimeRange
+        /// Of the composition, where the clip plays at its speed.
+        let place: CMTimeRange
+    }
+
+    private static func pieces(of clips: [ClipSegment]) -> [Piece] {
+        var pieces: [Piece] = []
+        var cursor = CMTime.zero
+        for clip in clips where clip.sourceDuration > 0 && clip.sourceStart.isFinite && clip.sourceEnd.isFinite {
+            let start = CMTime(seconds: max(0, clip.sourceStart), preferredTimescale: timescale)
+            let end = CMTime(seconds: max(0, clip.sourceEnd), preferredTimescale: timescale)
+            guard end > start else { continue }
+            let source = CMTimeRange(start: start, end: end)
+            let speed = clip.speed.isFinite ? min(max(clip.speed, 0.01), 100) : 1
+            var length = source.duration
+            if abs(speed - 1) > 1e-6 {
+                length = CMTime(seconds: source.duration.seconds / speed, preferredTimescale: timescale)
+            }
+            pieces.append(Piece(clip: clip, source: source, place: CMTimeRange(start: cursor, duration: length)))
+            cursor = cursor + length
+        }
+        return pieces
+    }
+
+    /// How long the sound fades before a jump and again after it: 5 ms.
+    private static let fade: CMTimeValue = 300
+
+    /// The moments before and after every place where the sound does not simply go on.
+    private static func jumps(between pieces: [Piece]) -> [(before: CMTimeRange, after: CMTimeRange)] {
+        var jumps: [(before: CMTimeRange, after: CMTimeRange)] = []
+        for (last, next) in zip(pieces, pieces.dropFirst()) {
+            let goesOn = abs(last.clip.sourceEnd - next.clip.sourceStart) < 0.0005 && last.clip.speed == next.clip.speed
+            if goesOn { continue }
+            // At most half of a clip, for there may be another jump at its other end.
+            let ticks = min(fade, last.place.duration.value / 2, next.place.duration.value / 2)
+            guard ticks > 0 else { continue }
+            let length = CMTime(value: ticks, timescale: timescale), cut = next.place.start
+            jumps.append((before: CMTimeRange(start: cut - length, duration: length),
+                          after: CMTimeRange(start: cut, duration: length)))
+        }
+        return jumps
     }
 
     private struct RangeSource {

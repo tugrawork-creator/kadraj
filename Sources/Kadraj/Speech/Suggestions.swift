@@ -73,6 +73,46 @@ enum Suggestions {
         return Double(length) / 3 * inputPrice + Double(longestAnswer) * outputPrice
     }
 
+    /// Asks the model. Cancelled through its Task, like Recognizer.run. Uses WiroAccount.shared.key() itself.
+    static func run(_ lines: [Line], duration: Double, language: String) async throws -> VideoTexts {
+        let key = try await WiroAccount.shared.key()
+        return try await run(lines, duration: duration, language: language, key: key)
+    }
+
+    static func run(_ lines: [Line], duration: Double, language: String, key: WiroKey) async throws -> VideoTexts {
+        let wiro = WiroClient(key: key)
+        let body = try WiroBody.json([
+            "prompt": prompt(lines, duration: duration),
+            "systemInstructions": instructions.replacingOccurrences(of: "%L", with: name(of: language)),
+            "reasoning": "low",
+            "max_output_tokens": longestAnswer,
+            "response_format": JSONSerialization.jsonObject(with: Data(schema.utf8)),
+        ])
+        return try await SpeechWork.shared.run { () async throws -> VideoTexts in
+            let started = try await wiro.run(model, body)
+            let task = try await wiro.finish(started)
+            _ = await wiro.delete(started, attempts: 1)
+            guard task.hasSucceeded else {
+                let sentence = String(localized: "Wiro öneri yazamadı. Bunun için ücret alınmaz.")
+                throw SpeechFailure(message: wiro.withReason(sentence, task.error))
+            }
+            guard let made = read(task.answer, lines: lines) else {
+                var failure = WiroClient.misunderstood
+                failure.cost = task.cost
+                throw failure
+            }
+            return made
+        }
+    }
+
+    /// The language as the model knows it
+    private static func name(of language: String) -> String {
+        let code = language == "tl" ? "fil" : language
+        guard !code.isEmpty, let name = Locale(identifier: "en").localizedString(forLanguageCode: code), name != code
+        else { return "the language of the transcript" }
+        return name
+    }
+
     private struct Answer: Decodable {
         var titles: [String]
         var description: String

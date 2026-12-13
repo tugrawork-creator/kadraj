@@ -11,6 +11,9 @@ namespace Kadraj.Speech
     {
         public const string NewProject = "https://wiro.ai/panel/project/new", Projects = "https://wiro.ai/panel/project", Deposit = "https://wiro.ai/panel/wallet/deposit/credit-card";
 
+        /// <summary>US dollars. With less in the account no task begins.</summary>
+        public const double Least = 0.5;
+
         static WiroKey key;
         static bool isLoaded;
 
@@ -55,10 +58,12 @@ namespace Kadraj.Speech
             Tell();
         }
 
-        /// <summary>Sound was sent there: are its files gone?</summary>
-        public static void HasSent(bool keepsFiles)
+        /// <summary>Sound was sent there.</summary>
+        /// <param name="sender">Another key may be connected by now.</param>
+        /// <param name="mayDelete">Whether this one was allowed to delete it; null = nobody knows.</param>
+        public static void HasSent(WiroKey sender, bool? mayDelete)
         {
-            Keeps(keepsFiles);
+            if (sender == Key && mayDelete.HasValue) Keeps(!mayDelete.Value);
             Tell();
             WasUsed();
         }

@@ -661,14 +661,21 @@ namespace Kadraj.Models
         public List<KeyPress> Keys = new List<KeyPress>();
         /// <summary>What is said; null if nobody had it written down. It has a file of its own and may come later.</summary>
         [Transient] public volatile SpokenText Spoken;
+        /// <summary>There is a text, but its file could not be opened.</summary>
+        [Transient] public bool IsTextBusy;
 
         /// <summary>Everything that the folder of a recording has besides the project.</summary>
         public static RecordingEvents Of(Project p, string folder)
         {
             RecordingEvents e = Load(Path.Combine(folder, Project.EventsFileName));
-            Transcript t = Transcript.Load(Path.Combine(folder, Project.TranscriptFileName));
-            if (t != null) e.Spoken = new SpokenText(t, p.Duration);
+            e.LoadText(p, folder);
             return e;
+        }
+
+        public void LoadText(Project p, string folder)
+        {
+            Transcript t = Transcript.Load(Path.Combine(folder, Project.TranscriptFileName), out IsTextBusy);
+            if (t != null) Spoken = new SpokenText(t, p.Duration);
         }
 
         public static RecordingEvents Load(string path)

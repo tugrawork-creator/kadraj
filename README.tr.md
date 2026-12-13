@@ -7,7 +7,8 @@
 
 Kadraj ekranı, web kamerasını ve mikrofonu aynı anda kaydeder; ardından kaydı aynı uygulamada
 düzenlemeni sağlar: imleci takip eden otomatik zoom'lar, yumuşatılmış imleç, tıklama dalgaları,
-gradyan arka planlar, balon olarak ya da ekranın yanında kamera. MP4 ya da GIF olarak dışa aktarır.
+gradyan arka planlar, balon olarak ya da ekranın yanında kamera, altyazılar ve söylediklerinin metni: metinden bir
+cümleyi sildiğinde video da kesilir. MP4 ya da GIF olarak dışa aktarır.
 
 Özellikleri ve proje dosyaları aynı olan iki yerel uygulama var. Mac uygulaması Swift ile, SwiftUI,
 ScreenCaptureKit ve AVFoundation üzerine yazıldı ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Windows
@@ -36,6 +37,15 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
   önce açarsan
 - **İmleç**: yumuşatma, boyutlandırma ve tıklama dalgaları
 - Böl, kes, uçlarını kısalt, hızını değiştir; tam geri al / yinele
+
+**Metin**
+
+- Söylediklerin yazıya dökülür. **Bir cümleyi sil, videodan da çıksın**; “ııı”, “şey” ve uzun duraklamalar tek tıkla
+  gider
+- Dört stilde **altyazı**; istersen o an söylenen söz vurgulanır. Videonun yanında `.srt` dosyası olarak da çıkar
+- YouTube için söylediklerinden **başlık, açıklama ve bölüm** önerileri
+- Mac'te yazıya dökmeyi macOS kendisi yapabilir, ücretsiz ve internetsiz. İki sistemde de
+  [kendi hesabınla](#wiro-ile-yazıya-dökme) wiro.ai yapabilir
 
 **Görünüm**
 
@@ -107,11 +117,30 @@ Yeni sürüm çıktığında uygulama haber verir.
 
 Kayıtların iki durumda da bilgisayarında kalır.
 
+### Wiro ile yazıya dökme
+
+Windows'ta, Mac'te de daha az hata istersen konuşmayı [wiro.ai](https://wiro.ai) yazıya döker. Bu iş oradaki kendi
+hesabında yapılır ve ücretini Wiro'ya sen ödersin. Kadraj ücretsizdir, bundan pay almaz ve şirketle bir bağı yoktur.
+
+1. **API Key Only (Simple)** ve **Full Access** seçenekleriyle [bir proje aç](https://wiro.ai/panel/project/new).
+2. [Bakiye ekle](https://wiro.ai/panel/wallet/deposit/credit-card). Wiro'ya şu an en az 20 $ yüklenebiliyor; bir saatlik
+   konuşma yaklaşık 0,15 $ tutar.
+3. Düzenleyicide **Yazı**'yı aç ve projenin API anahtarını yapıştır.
+
+Kadraj önce yaklaşık tutarı gösterir ve sen düğmeye basmadan hiçbir şey göndermez. Anahtar Mac'inin Anahtar Zinciri'nde
+ya da Windows'un parola kasasında durur.
+
 ### Gizlilik
 
 Kayıtların yalnızca kendi bilgisayarında, `~/Movies/Kadraj` ya da `Videolar\Kadraj` klasöründe durur; Kadraj hiçbir
-veri toplamaz. Tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır. Bunu **Güncellemeleri
-Otomatik Denetle** ile kapatabilirsin: Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.
+veri toplamaz. İnternete yalnızca şunlar için çıkar:
+
+- Günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sorar. Bunu **Güncellemeleri Otomatik Denetle** ile
+  kapatabilirsin: Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.
+- Wiro hesabınla yazıya dökersen videoda kalan bölümlerin mikrofon sesi ve bunun için yazdığın özel adlar wiro.ai'ya
+  gider; görüntü asla gitmez. Metin gelince ses oradan silinir; anahtarının buna izni yoksa bir ay kalır. YouTube
+  önerileri için metin gider. Yazdığın adlar ve metin, Wiro hesabındaki iş listesinde kalır.
+- Mac yazıya dökmeyi kendisi yaparsa hiçbir şey dışarı çıkmaz. macOS bir dilin dosyalarını Apple'dan bir kez alır.
 
 ## Kaynaktan derleme
 

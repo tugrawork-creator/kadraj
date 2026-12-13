@@ -58,7 +58,8 @@ namespace Kadraj.Editor
         readonly Button connect;
         readonly TextBlock refusal = Small("");
         Job<Connection> connecting;
-        bool needsSecret;
+        bool needsSecret, isPaying;
+        Window window;
 
         protected WiroPage(EditorModel model) : base(model)
         {
@@ -73,17 +74,27 @@ namespace Kadraj.Editor
             {
                 WiroAccount.Changed -= Expire;
                 WiroAccount.Changed += Expire;
+                if (window != null) window.Activated -= Return;
+                window = Window.GetWindow(this);
+                window.Activated += Return;
                 Expire();
             };
             Unloaded += delegate
             {
                 WiroAccount.Changed -= Expire;
+                if (window != null) window.Activated -= Return;
                 if (connecting != null) connecting.Cancel();
                 connecting = null;
             };
         }
 
         protected static bool IsConnected { get { return WiroAccount.Key != null; } }
+
+        /// <summary>Whoever comes back from paying in wants to see it.</summary>
+        void Return(object sender, EventArgs e)
+        {
+            if (isPaying && IsVisible) WiroAccount.WasUsed();
+        }
 
         protected static void Browse(string address)
         {
@@ -119,9 +130,16 @@ namespace Kadraj.Editor
         {
             TextBlock sign = Ui.Icon(Glyph.Check, 13, Theme.Brush(0xFF4CD28A)), balance = Ui.Text("", 12.5, null, Theme.Text2);
             OnUpdate(delegate { balance.Text = WiroAccount.Balance.HasValue ? Text.Format("Bakiye: %@", Format.Dollars(WiroAccount.Balance.Value)) : ""; });
-            Button disconnect = Wide(Text.Get("Bağlantıyı Kaldır"), Glyph.Exit, WiroAccount.Disconnect);
+            Button disconnect = Wide(Text.Get("Bağlantıyı Kaldır"), Glyph.Exit, delegate { Disconnect(this); });
             Ui.Explain(disconnect, Text.Get("Anahtarı bu bilgisayardan siler. Wiro hesabın ve projen olduğu gibi kalır."));
             return Ui.Column(11, Ui.Row(8, sign, Ui.Text(Text.Get("Bağlı"), 12.5), Ui.Spacer(), balance), disconnect);
+        }
+
+        /// <summary>Not without a question: the button comes to lie where "Vazgeç" was a moment ago.</summary>
+        public static void Disconnect(DependencyObject place)
+        {
+            if (Dialog.Ask(Window.GetWindow(place), Text.Get("Wiro Bağlantısını Kaldır"), Text.Get("Anahtarı bu bilgisayardan siler. Wiro hesabın ve projen olduğu gibi kalır."),
+                new[] { Text.Get("Bağlantıyı Kaldır"), Text.Get("Vazgeç") }, 1, 0) == 0) WiroAccount.Disconnect();
         }
 
         /// <summary>Why the last attempt has failed, and what can be done if it was about money.</summary>
@@ -133,8 +151,12 @@ namespace Kadraj.Editor
             inside.Children.RemoveAt(1);
             inside.Children.Add(Ui.Stretch(text));
             OnUpdate(delegate { text.Text = problem() ?? ""; });
-            return ShownWhile(() => problem() != null, Ui.Column(8, hint,
-                ShownWhile(() => cause() == WiroProblem.Balance, Wide(Text.Get("Bakiye Ekle"), Glyph.Globe, delegate { Browse(WiroAccount.Deposit); }))));
+            return ShownWhile(() => problem() != null && !(isPaying && cause() == WiroProblem.Balance && WiroAccount.Balance >= WiroAccount.Least), Ui.Column(8, hint,
+                ShownWhile(() => cause() == WiroProblem.Balance, Wide(Text.Get("Bakiye Ekle"), Glyph.Globe, delegate
+                {
+                    isPaying = true;
+                    Browse(WiroAccount.Deposit);
+                }))));
         }
 
         // ------------------------------------------------------------------ Connecting

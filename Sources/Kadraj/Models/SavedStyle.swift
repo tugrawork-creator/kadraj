@@ -11,6 +11,8 @@ struct SavedStyle: Codable, Identifiable, Hashable {
     var cursorStyle = CursorStyle()
     var keyStyle = KeyStyle()
     var zoomSettings = ZoomSettings()
+    /// nil: there were none, and the ones of other videos stay as they are.
+    var subtitles: SubtitleStyle?
     /// Whether the video that looked like this had a wide picture. nil: nobody has written it down.
     var isWide: Bool?
 }
@@ -24,13 +26,15 @@ extension SavedStyle {
         cursorStyle = c.value(.cursorStyle, or: cursorStyle)
         keyStyle = c.value(.keyStyle, or: keyStyle)
         zoomSettings = c.value(.zoomSettings, or: zoomSettings)
+        subtitles = try? c.decodeIfPresent(SubtitleStyle.self, forKey: .subtitles)
         isWide = try? c.decodeIfPresent(Bool.self, forKey: .isWide)
     }
 
     /// What a project looks like right now.
     init(of project: Project, name: String) {
         self.init(name: name, style: project.style, cameraStyle: project.cameraStyle, cursorStyle: project.cursorStyle,
-                  keyStyle: project.keyStyle, zoomSettings: project.zoomSettings, isWide: Arrangement.isWide(project))
+                  keyStyle: project.keyStyle, zoomSettings: project.zoomSettings,
+                  subtitles: project.subtitles.visible ? project.subtitles : nil, isWide: Arrangement.isWide(project))
         // Off because there was no camera (see apply), which must not hide the camera of other recordings.
         if !project.hasCameraVideo { cameraStyle.visible = true }
     }
@@ -44,6 +48,7 @@ extension SavedStyle {
         project.cursorStyle = cursorStyle
         project.keyStyle = keyStyle
         project.zoomSettings = zoomSettings
+        if let subtitles { project.subtitles = subtitles }
         if !project.hasCameraVideo { project.cameraStyle.visible = false }
     }
 
@@ -57,8 +62,9 @@ extension SavedStyle {
     }
 
     func matches(_ project: Project) -> Bool {
-        style == project.style && cursorStyle == project.cursorStyle && keyStyle == project.keyStyle
-            && zoomSettings == project.zoomSettings
+        let hasSameSubtitles = subtitles == nil || subtitles == project.subtitles
+        return style == project.style && cursorStyle == project.cursorStyle && keyStyle == project.keyStyle
+            && zoomSettings == project.zoomSettings && hasSameSubtitles
             && (!project.hasCameraVideo || camera(in: project) == project.cameraStyle)
     }
 

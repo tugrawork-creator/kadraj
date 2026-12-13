@@ -59,7 +59,7 @@ strings - "$BINARY" > "$WORK/strings.txt"       # "-": all bytes; "-a" would lea
 if grep -F -e "/Users/" -e "$(pwd -P)" "$WORK/strings.txt"; then
   fail "the binary contains the paths above"
 fi
-if grep -F -e "--selftest" -e "--make-sample" "$WORK/strings.txt"; then
+if grep -F -e "--selftest" -e "--make-sample" -e "KADRAJ_WIRO_URL" "$WORK/strings.txt"; then
   fail "the app contains the developer's tools"
 fi
 codesign --verify --deep --strict "$APP"

@@ -16,17 +16,20 @@ final class KeyOverlay {
     private let unit: CGFloat
     /// Height of the panel in pixels of the canvas.
     private let height: CGFloat
+    /// How the video's subtitles look; nil = it has none.
+    private let subtitles: SubtitleStyle?
     private let cache: RenderHelperLayerCache
 
     /// nil when there is nothing to show at any time.
     init?(events: [ShortcutEvent], style: KeyStyle, layouts: LayoutTimeline, canvas: CGRect, unit: CGFloat,
-          cache: RenderHelperLayerCache) {
+          subtitles: SubtitleStyle?, cache: RenderHelperLayerCache) {
         guard style.visible, !events.isEmpty, canvas.width >= 1, canvas.height >= 1 else { return nil }
         self.events = events.filter { $0.t.isFinite }.sorted { $0.t < $1.t }
         self.layouts = layouts
         self.canvas = canvas
         self.unit = unit
         self.height = 64 * unit * CGFloat(style.size.isFinite ? min(max(style.size, 0.5), 3) : 1)
+        self.subtitles = subtitles
         self.cache = cache
     }
 
@@ -65,16 +68,41 @@ final class KeyOverlay {
         let arrangement = layouts.state(at: time).arrangement
         let room = arrangement.kind == .split ? arrangement.screen ?? canvas : canvas
         let left = (room.midX - size.width / 2).rounded()
-        // Counted from the top, like in Kadraj for Windows: the same pixels there.
-        var top = (canvas.height - room.minY - 60 * unit - size.height).rounded()
-        if arrangement.isFree, let camera = arrangement.camera {
-            // Where somebody has put the camera there, it is at the top. A camera in a corner changes nothing, however
-            // large.
-            let common = CGRect(x: left, y: canvas.height - top - size.height, width: size.width, height: size.height)
-                .intersection(camera)
-            if !common.isNull, common.width > 0, common.height > 0 { top = (60 * unit).rounded() }
-        }
+        let top = self.top(of: size, left: left, room: room, arrangement: arrangement)
         return CGPoint(x: left, y: canvas.height - top - size.height)
+    }
+
+    /// At the bottom; where somebody has put the camera or the subtitles there, at the top; where one of them is there,
+    /// too, inside of the screen's frame or beside the subtitles. A camera in a corner changes nothing, however large.
+    /// Counted from the top, like in Kadraj for Windows: the same pixels there.
+    private func top(of size: CGSize, left: CGFloat, room: CGRect, arrangement: Arrangement) -> CGFloat {
+        let edge = 60 * unit
+        var taken: [CGRect] = []
+        if arrangement.isFree || subtitles != nil && arrangement.kind == .split, let camera = arrangement.camera {
+            taken.append(CGRect(x: camera.minX, y: canvas.height - camera.maxY, width: camera.width, height: camera.height))
+        }
+        var places: [CGFloat] = [canvas.height - room.minY - edge - size.height, edge, canvas.height - room.maxY + edge]
+        if let subtitles {
+            // As high as the longest ones: the shortcut does not depend on what is being said.
+            let lines: CGFloat = subtitles.length == .twoLines ? 2.9 : 1.65
+            let strip = lines * CGFloat(Subtitles.fontSize(subtitles)) * unit
+            let aspect = Double(canvas.width / canvas.height)
+            let y = CGFloat(Subtitles.top(subtitles.position, aspect: aspect, canvas: Double(canvas.height),
+                                          height: Double(strip)))
+            taken.append(CGRect(x: 0, y: y, width: canvas.width, height: strip))
+            if y - 48 * unit - size.height >= 0 { places.append(y - 24 * unit - size.height) }
+            places.append(y + strip + 24 * unit)
+            if subtitles.position == .bottom { places.removeFirst() }
+        }
+        for place in places {
+            let panel = CGRect(x: left, y: place.rounded(), width: size.width, height: size.height)
+            let isFree = taken.allSatisfy { other in
+                let common = panel.intersection(other)
+                return common.isNull || common.width <= 0 || common.height <= 0
+            }
+            if panel.maxY <= canvas.height, isFree { return panel.minY }
+        }
+        return edge.rounded()
     }
 
     private static func paint(_ keys: [String], height: CGFloat) -> CIImage {

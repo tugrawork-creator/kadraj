@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// Sheet: format, quality, fps, estimated size, Save-as panel, progress bar, Cancel,
+/// Sheet: format, quality, fps, subtitle file, estimated size, Save-as panel, progress bar, Cancel,
 /// "Show in Finder" / "Copy to clipboard" on completion.
 /// OWNER: inspector-export agent.
 struct ExportSheet: View {
@@ -187,6 +187,11 @@ struct ExportSheet: View {
                                        selection: settingBinding(\.fps),
                                        options: [(value: 30, label: "30 fps"), (value: 60, label: "60 fps")])
                 }
+                if viewModel.events.spoken != nil {
+                    InsToggleRow("Altyazı dosyası",
+                                 subtitle: "Videonun yanına .srt olarak konur; YouTube'a ayrıca yükleyebilirsin.",
+                                 isOn: settingBinding(\.subtitleFile))
+                }
             }
 
             summaryCard(project: project)
@@ -273,6 +278,13 @@ struct ExportSheet: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if let subtitleNote {
+                    Text(subtitleNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             HStack(spacing: 10) {
                 Button {
@@ -410,6 +422,15 @@ struct ExportSheet: View {
         }
         parts.append(url.deletingLastPathComponent().lastPathComponent)
         return parts.joined(separator: " · ")
+    }
+
+    /// Where the subtitles are, or why there are none although the video is finished.
+    private var subtitleNote: String? {
+        if let file = exporter.subtitleFile {
+            return String(localized: "Altyazı dosyası yanında: \(file.lastPathComponent)")
+        }
+        guard let problem = exporter.subtitleProblem else { return nil }
+        return String(localized: "Altyazı dosyası kaydedilemedi: \(problem)")
     }
 }
 
@@ -557,11 +578,12 @@ private struct ExpBanner: View {
 
 // MARK: - Save panel
 
+/// Asks where a file shall go. It starts with the folder of the last one.
 @MainActor
-private enum ExpSavePanel {
-    static let lastDirectoryKey = "Kadraj.export.lastDirectory"
+enum ExpSavePanel {
+    private static let lastDirectoryKey = "Kadraj.export.lastDirectory"
 
-    /// Shows a save panel (as a sheet when possible). Returns nil when cancelled.
+    /// For the video. Returns nil when cancelled.
     static func chooseDestination(for project: Project) async -> URL? {
         let format = project.export.format
         let panel = NSSavePanel()
@@ -570,9 +592,23 @@ private enum ExpSavePanel {
         panel.message = format == .gif
             ? String(localized: "GIF dosyasının kaydedileceği yeri seçin.")
             : String(localized: "Videonun kaydedileceği yeri seçin.")
-        panel.nameFieldLabel = String(localized: "Dosya adı:")
         panel.nameFieldStringValue = "\(fileBaseName(for: project.name)).\(format.fileExtension)"
         panel.allowedContentTypes = [format == .gif ? UTType.gif : UTType.mpeg4Movie]
+        return await ask(panel)
+    }
+
+    /// For the subtitles as a file of their own. Returns nil when cancelled.
+    static func chooseSubtitleDestination(for project: Project, text: SpokenText) async -> URL? {
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Altyazıyı Kaydet")
+        panel.nameFieldStringValue = SubtitleFile.name(for: fileBaseName(for: project.name), text: text)
+        panel.allowedContentTypes = [UTType(filenameExtension: SubtitleFile.fileExtension)].compactMap { $0 }
+        return await ask(panel)
+    }
+
+    /// Shows the panel, as a sheet when possible.
+    private static func ask(_ panel: NSSavePanel) async -> URL? {
+        panel.nameFieldLabel = String(localized: "Dosya adı:")
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         panel.directoryURL = defaultDirectory()
@@ -593,7 +629,7 @@ private enum ExpSavePanel {
     }
 
     /// Last export folder if it still exists, else ~/Movies, else the Desktop.
-    static func defaultDirectory() -> URL {
+    private static func defaultDirectory() -> URL {
         let fm = FileManager.default
         if let saved = UserDefaults.standard.string(forKey: lastDirectoryKey) {
             var isDirectory: ObjCBool = false

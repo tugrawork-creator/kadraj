@@ -35,7 +35,6 @@ namespace Kadraj.Editor
         List<Filler> fillers = new List<Filler>();
         bool[] doomed, lastKept;
         string[] lastTexts;
-        double newsCost;
 
         // Below it
         readonly TextBlock about = Ui.Note("", 12);
@@ -56,7 +55,7 @@ namespace Kadraj.Editor
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             // Above
-            Button dismiss = Ui.IconButton(Glyph.Close, Text.Get("Kapat"), delegate { newsCost = 0; Refresh(); }, "IconButton", 10);
+            Button dismiss = Ui.IconButton(Glyph.Close, Text.Get("Kapat"), delegate { newsText.Text = ""; Refresh(); }, "IconButton", 10);
             dismiss.Width = dismiss.Height = 22;
             dismiss.VerticalAlignment = VerticalAlignment.Top;
             news = Surface(Ui.Row(8, Sign(Glyph.Check, Theme.Brush(0xFF4CD28A)), Ui.Stretch(newsText), dismiss));
@@ -101,7 +100,15 @@ namespace Kadraj.Editor
             model.Changed += Expire;
             model.StateChanged += Expire;
             model.Speech.Changed += Expire;
-            IsVisibleChanged += delegate { if (IsVisible && isStale) Refresh(); };
+            IsVisibleChanged += delegate
+            {
+                if (!IsVisible)
+                {
+                    Commit();
+                    model.Marked = null;
+                }
+                else if (isStale) Refresh();
+            };
         }
 
         static Border Surface(UIElement content)
@@ -145,8 +152,8 @@ namespace Kadraj.Editor
             if (spoken == null) return;
             if (lastKept != speech.Kept || lastTexts != speech.Texts) Search();
 
-            Ui.Show(news, newsCost > 0);
-            missingText.Text = Text.Format("Videoda yazıya dökülmemiş %@ var; metin yazılırken kesilmiş bölümler. Yaklaşık tutarı: %@.",
+            Ui.Show(news, newsText.Text.Length > 0);
+            missingText.Text = Text.Format("Videonun bir bölümü (%@) henüz yazıya dökülmedi. Yaklaşık tutarı: %@.",
                 Format.Roughly(TranscribePage.LengthOf(speech.Missing)), Format.Dollars(Recognizer.CostOf(speech.Missing)));
             Ui.Show(missing, speech.Missing.Count > 0);
             Ui.Show(cleaning, chips.Children.Count > 0);
@@ -158,11 +165,9 @@ namespace Kadraj.Editor
         }
 
         /// <summary>A text has just been made.</summary>
-        public void Announce(double cost)
+        public void Announce(string about)
         {
-            newsCost = cost;
-            newsText.Text = Text.Format("Konuşma yazıya döküldü. Wiro hesabından giden: %@", Format.Dollars(cost))
-                + (WiroAccount.KeepsFiles ? " " + Text.Get("Bu anahtarın silme izni olmadığı için gönderilen ses Wiro'da bir ay kalacak.") : "");
+            newsText.Text = about;
             wanted.Clear();
             unwanted.Clear();
             wantsSilence = false;
@@ -181,13 +186,16 @@ namespace Kadraj.Editor
                 about.Text = Text.Get("Sözleri seç, Delete tuşuna bas: videodan çıkarlar.");
                 return;
             }
-            SpokenItem from = model.Speech.Spoken.Items[marked.Value.First], to = model.Speech.Spoken.Items[marked.Value.Last];
-            string length = Format.Length(to.To - from.From);
+            // In the video, not in the recording: clips may be faster, and something may be cut out already.
+            double after = model.DurationWithoutMarked;
+            string length = Format.Length(Math.Abs(model.Duration - after));
             about.Text = last < first ? Text.Format("Sessizlik · %@", length) : Text.Format("%lld kelime", last - first + 1) + " · " + length;
             correct.IsEnabled = last - first < MostCorrected;
+            Ui.Explain(correct, correct.IsEnabled ? Text.Get("Yanlış duyulan sözleri düzelt. Video değişmez.") : Text.Get("Bir seferde en çok 40 kelime düzeltilebilir."));
             bool isCut = model.IsMarkedCut;
+            cut.IsEnabled = after > 0;
             Ui.SetContent(cut, isCut ? Text.Get("Geri Getir") : Text.Get("Kes"), isCut ? Glyph.Undo : Glyph.Cut);
-            Ui.Explain(cut, isCut ? Text.Get("Seçili sözleri videoya geri koyar (Delete)") : Text.Get("Seçili sözleri videodan çıkarır (Delete)"));
+            Ui.Explain(cut, isCut ? Text.Get("Seçili sözleri videoya geri koyar (Delete)") : cut.IsEnabled ? Text.Get("Seçili sözleri videodan çıkarır (Delete)") : Text.Get("Videoda en az bir bölüm kalmalı."));
         }
 
         /// <summary>The first and the last word of what is marked; false if it is only a pause.</summary>
@@ -228,17 +236,19 @@ namespace Kadraj.Editor
                 });
             }
             int pauses = 0;
-            double length = 0;
-            for (int i = 0; i < spoken.Items.Length; i++)
-            {
-                if (!spoken.Items[i].IsPause || !lastKept[i]) continue;
-                pauses++;
-                length += spoken.Items[i].Length;
-            }
+            bool[] silent = new bool[spoken.Items.Length];
+            for (int i = 0; i < silent.Length; i++) if (silent[i] = IsSilence(spoken, i)) pauses++;
             if (pauses > 0)
                 Ui.Explain(Add(Text.Format("Sessizlik · %lld", pauses), wantsSilence, delegate(bool on) { wantsSilence = on; }),
-                    Text.Format("Bir saniyeden uzun duraklamalar, toplam %@. O sırada ekranda bir şey oluyorsa o da gider.", Format.Length(length)));
+                    Text.Format("Bir saniyeden uzun duraklamalar, toplam %@. O sırada ekranda bir şey oluyorsa o da gider.", Format.Length(model.Duration - model.DurationWithout(silent))));
             Doom();
+        }
+
+        /// <summary>A pause that somebody has listened to. Where nobody has, anything may be said.</summary>
+        bool IsSilence(SpokenText spoken, int i)
+        {
+            SpokenItem p = spoken.Items[i];
+            return p.IsPause && lastKept[i] && TranscribePage.LengthOf(Passage.Without(new List<Passage> { new Passage { Start = p.From, End = p.To } }, spoken.Transcript.Covered)) < 0.1;
         }
 
         bool IsChosen(Filler f)
@@ -270,11 +280,11 @@ namespace Kadraj.Editor
                 foreach (int word in f.Places)
                     for (int i = spoken.Places[word]; i <= spoken.Places[word + f.Length - 1]; i++) doomed[i] = true;
             }
-            if (wantsSilence) for (int i = 0; i < doomed.Length; i++) doomed[i] |= spoken.Items[i].IsPause && lastKept[i];
-            double length = 0;
-            for (int i = 0; i < doomed.Length; i++) if (doomed[i]) length += spoken.Items[i].Length;
-            clean.IsEnabled = length > 0;
+            if (wantsSilence) for (int i = 0; i < doomed.Length; i++) doomed[i] |= IsSilence(spoken, i);
+            double after = model.DurationWithout(doomed), length = model.Duration - after;
+            clean.IsEnabled = length > 0 && after > 0;
             Ui.SetContent(clean, length > 0 ? Text.Format("Seçilenleri Kes (%@)", Format.Length(length)) : Text.Get("Seçilenleri Kes"), Glyph.Cut);
+            Ui.Explain(clean, length > 0 && after == 0 ? Text.Get("Videoda en az bir bölüm kalmalı.") : null);
             list.DoomedItems = doomed;
         }
 
@@ -299,11 +309,20 @@ namespace Kadraj.Editor
             model.Pause();
             corrected = model.Speech.Spoken;
             field.Text = Plain(firstWord, lastWord, false);
+            field.IsUndoEnabled = false;        // the field had other words before
+            field.IsUndoEnabled = true;
+            field.FlowDirection = Letters.IsFromRight(corrected.Transcript.Language) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             Ui.Show(tools, false);
             Ui.Show(writing, true);
             field.UpdateLayout();
             field.Focus();
             field.SelectAll();
+        }
+
+        /// <summary>Whoever goes on to something else has finished writing.</summary>
+        public void Commit()
+        {
+            if (corrected != null) Take();
         }
 
         void Take()

@@ -12,7 +12,7 @@ struct CanvasLayout {
 }
 
 /// Composes one output frame: background, shadow, rounded screen, masks, zoom, cursor, clicks, camera, pressed
-/// shortcuts. Where they lie says the pose of the moment.
+/// shortcuts, subtitles. Where they lie says the pose of the moment.
 /// OWNER: rendering agent.
 final class FrameRenderer {
     let context: RenderContext
@@ -22,6 +22,7 @@ final class FrameRenderer {
     private let cameraStyle: CameraStyle
     private let cursorStyle: CursorStyle
     private let keys: KeyOverlay?
+    private let subtitles: SubtitleOverlay?
     /// Height of the cursor (before press animation) for each pixel that the shown part of the recording is wide.
     private let cursorScale: CGFloat
     private let hasCursorData: Bool
@@ -48,8 +49,13 @@ final class FrameRenderer {
         let size = project.cursorStyle.size.isFinite ? min(max(project.cursorStyle.size, 0.25), 8) : 1.6
         self.cursorScale = 22 / (CGFloat(captureWidth) * context.shownArea.width) * CGFloat(size)
         self.hasCursorData = !context.events.cursor.isEmpty
+        let hasSubtitles = context.subtitles?.cues.isEmpty == false
         self.keys = KeyOverlay(events: context.events.keys, style: project.keyStyle, layouts: context.layouts,
-                               canvas: layout.canvas, unit: layout.unit, cache: context.layerCache)
+                               canvas: layout.canvas, unit: layout.unit,
+                               subtitles: hasSubtitles ? project.subtitles : nil,
+                               cache: context.layerCache)
+        self.subtitles = SubtitleOverlay(context.subtitles, style: project.subtitles, canvas: layout.canvas,
+                                         unit: layout.unit, cache: context.layerCache)
     }
 
     // MARK: - Layout
@@ -150,8 +156,9 @@ final class FrameRenderer {
             out = drawCamera(picture, place, isStill: pose.still != nil, over: out)
         }
 
-        // 5) The pressed shortcut (never zoomed, above everything).
+        // 5) The pressed shortcut, and above everything what is being said (neither is ever zoomed).
         if let shortcut = keys?.image(at: t) { out = shortcut.composited(over: out) }
+        if let said = subtitles?.image(at: t) { out = said.composited(over: out) }
 
         return out.cropped(to: canvas)
     }

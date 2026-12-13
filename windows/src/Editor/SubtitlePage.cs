@@ -10,6 +10,7 @@ using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Export;
 using Kadraj.Models;
+using Kadraj.Rendering;
 using Text = Kadraj.App.Text;
 
 namespace Kadraj.Editor
@@ -74,7 +75,7 @@ namespace Kadraj.Editor
             string highlight = Text.Get("Söylenen sözü vurgula");
             Add(
                 Card(Text.Get("Altyazı"), Glyph.Edit,
-                    Switch(Text.Get("Videoda göster"), Text.Get("Altyazıyı göster"), p => p.Subtitles.Visible, (p, v) => p.Subtitles.Visible = v, Text.Get("Altyazı videonun üstüne yazılır; izleyen kapatamaz.")),
+                    Switch(Text.Get("Videoda göster"), Text.Get("Altyazıyı göster"), p => p.Subtitles.Visible, SetVisible, Text.Get("Altyazı videonun üstüne yazılır; izleyen kapatamaz.")),
                     Looks()),
                 ShownWhile(isShown, Card(Text.Get("Görünüm"), Glyph.Sliders,
                     Choice(Text.Get("Altyazı görünümü"), new[] { Text.Get("Zeminli"), Text.Get("Konturlu") }, p => (int)p.Subtitles.Look, (p, i) => p.Subtitles.Look = (SubtitleLook)i),
@@ -89,6 +90,18 @@ namespace Kadraj.Editor
                     Small(Text.Get("YouTube'a videoyla birlikte yükleyebileceğin .srt dosyası. Orada izleyen altyazıyı açıp kapatabilir.")),
                     Wide(Text.Get("Altyazıyı Kaydet…"), Glyph.Save, Save),
                     Switch(Text.Get("Dışa aktarırken de kaydet"), Text.Get("Altyazı dosyası"), p => p.Export.SubtitleFile, (p, v) => p.Export.SubtitleFile = v, Text.Get("Videonun yanına aynı adla konur"))));
+        }
+
+        /// <summary>
+        /// In a square picture a bubble in a lower corner leaves no room beside it, and they would cover the face: there they
+        /// begin at the top. An upright one has room above the bubble, where they are anyway.
+        /// </summary>
+        public static void SetVisible(Project p, bool isVisible)
+        {
+            IPlacement camera = p.CameraStyle;
+            if (isVisible && !p.Subtitles.Visible && p.Subtitles.Position == SubtitlePosition.Bottom && p.HasCameraVideo && camera.Kind == LayoutKind.Bubble
+                && Arrangement.PlaceOf(camera).Y > 0.5 && !Arrangement.IsWide(p) && !Subtitles.IsUpright(Scene.Aspect(p))) p.Subtitles.Position = SubtitlePosition.Top;
+            p.Subtitles.Visible = isVisible;
         }
 
         /// <summary>Choosing one also shows the subtitles: nobody chooses a look for something that is not there.</summary>
@@ -110,7 +123,7 @@ namespace Kadraj.Editor
                 look.Tile = new Tile(Ui.Column(4, new SubtitleSample(look.Style), name), look.Name, 8, () => Change(Text.Get("Altyazı stili"), delegate(Project p)
                 {
                     look.ApplyTo(p.Subtitles);
-                    p.Subtitles.Visible = true;
+                    SetVisible(p, true);
                 }, false));
                 grid.Children.Add(look.Tile);
             }
@@ -122,6 +135,11 @@ namespace Kadraj.Editor
         {
             SpokenText text = Model.Speech.Spoken;
             if (text == null) return;
+            if (!SubtitleFile.HasLines(Project, text))
+            {
+                Dialog.Tell(Window.GetWindow(this), Text.Get("Kaydedilecek altyazı yok"), Text.Get("Videodaki sözlerin hepsi kesilmiş ya da iki kattan hızlı oynatılıyor."));
+                return;
+            }
             Model.Pause();
             string path = Destination.Ask(Window.GetWindow(this), Text.Get("Altyazıyı Kaydet"), SubtitleFile.NameFor(ExportPanel.FileName(Project.Name), text), SubtitleFile.Extension, Text.Get("Altyazı dosyası"));
             if (path == null) return;

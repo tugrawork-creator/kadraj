@@ -329,6 +329,8 @@ namespace Kadraj.Export
 
             Project project = model.Project;
             RecordingEvents events = model.Events;
+            // A new text may arrive while the video is written; the corrections of this project belong to this one.
+            SpokenText spoken = events.Spoken;
             string folder = model.Folder;
             Settings.Shared.LastExport = Json.Copy(project.Export);
             Settings.Shared.Save();
@@ -340,7 +342,7 @@ namespace Kadraj.Export
                 written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token);
                 try
                 {
-                    subtitleFile = SubtitleFile.WriteBeside(written, isThere && written == path, project, events.Spoken);
+                    subtitleFile = SubtitleFile.WriteBeside(written, isThere && written == path, project, spoken);
                 }
                 catch (Exception e)
                 {

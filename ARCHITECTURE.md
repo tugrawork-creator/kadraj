@@ -3,8 +3,8 @@
 Kadraj is a free, native screen recorder + editor for macOS (26+, Liquid Glass) and Windows:
 record a display or window (+ system audio), webcam and microphone at the same time, then edit
 (cut, trim, crop, speed, idle parts, masks, auto/manual zooms that follow the cursor, smoothed cursor, click ripples,
-pressed shortcuts, backgrounds, padding, rounded corners, shadow, layouts for screen and camera, aspect ratios) and
-export MP4/GIF.
+pressed shortcuts, backgrounds, padding, rounded corners, shadow, layouts for screen and camera, aspect ratios, cutting
+by the text of what is said, subtitles) and export MP4/GIF.
 UI languages: **English and Turkish**, following the system (see "Languages"). Everything is original — no third-party branding or assets.
 
 The two apps share their project files, their rules and the English texts, but no code. This file describes the Mac app
@@ -15,7 +15,7 @@ A feature belongs into both: whoever changes a rule or a constant here changes i
 - Xcode is not required. Command Line Tools are enough: `swift build` (Swift 6.3 toolchain, **Swift 5 language mode** via tools-version 5.10).
 - Target macOS 26 (the UI is built on the Liquid Glass APIs: `glassEffect`, `.glassProminent`, `MeshGradient`).
   Developed on macOS 26, Apple Silicon.
-- Single executable target `Sources/Kadraj`. Frameworks: SwiftUI, AppKit, AVFoundation, ScreenCaptureKit, CoreImage, Metal, Carbon.
+- Single executable target `Sources/Kadraj`. Frameworks: SwiftUI, AppKit, AVFoundation, ScreenCaptureKit, CoreImage, Metal, Carbon, Speech.
 - `build.sh` wraps the binary into `build/Kadraj.app` (Info.plist with camera/mic usage strings) and signs it with the
   hardened runtime, so that other programs cannot load code into Kadraj and use its permissions. The only exceptions
   are the camera and the microphone (`Resources/Kadraj.entitlements`).
@@ -27,7 +27,8 @@ A feature belongs into both: whoever changes a rule or a constant here changes i
 ## GitHub workflows
 - **Build** (Mac) and **Windows** build the apps and let them test themselves: real recordings, the editor, the export,
   the interface. Their artifacts hold the apps and pictures of every window.
-- **Compatibility** lets each app open what the other has made and compares the pictures.
+- **Compatibility** lets each app open what the other has made and compares the pictures, and what both make of 400
+  made-up texts.
 - **Release**, started by hand, makes the zips of both apps. Both have the same version (`Resources/Info.plist`,
   `windows/src/App/AssemblyInfo.cs`). Tagging and publishing are done by hand.
 - Every release that GitHub calls the latest needs `Kadraj-macos-arm64.zip` and `Kadraj-windows-x64.zip`: the website
@@ -48,6 +49,9 @@ A feature belongs into both: whoever changes a rule or a constant here changes i
 ## Shared models
 - `Models/Project.swift` — Project and all settings, `TimeMap` (output <-> source time).
 - `Models/RecordingEvents.swift` — cursor samples, clicks, pressed shortcuts.
+- `Models/Transcript.swift` — what is said, word by word; `SpokenText.swift` — the same as a text to edit by;
+  `Subtitles.swift`, `CueMaker.swift` — what is shown of it, and when; `Fillers.swift`, `WordHabits.swift`,
+  `Letters.swift` — what one has to know about languages.
 - `Models/SavedStyle.swift` — saved looks: everything of a project that does not depend on the recording.
 - `Models/ProjectStore.swift` — library on disk (`~/Movies/Kadraj/<uuid>.kadraj/`).
 - Every other module (Recording, Rendering, Editor, Export, Library, App) depends on these; treat their
@@ -68,7 +72,8 @@ A feature belongs into both: whoever changes a rule or a constant here changes i
 - `ScreenCaptureGeometry.captureRect`: global CG points, top-left origin (same space as `CGEvent.location` / `CGDisplayBounds`).
 
 ## Files on disk per project
-`project.json`, `events.json`, `screen.mov` (HEVC video + optional system audio AAC), `camera.mov` (optional H.264 webcam video and/or AAC mic audio), `thumbnail.jpg`.
+`project.json`, `events.json`, `screen.mov` (HEVC video + optional system audio AAC), `camera.mov` (optional H.264 webcam video and/or AAC mic audio), `thumbnail.jpg`, and `transcript.json` once the speech has
+been written down.
 
 Only while recording: `recording.json` (`RecordingMarker`, locked by the app that records) and the hidden names
 `.screen.mov` / `.camera.mov` (hard links, see `RecMediaWriter`).
@@ -79,6 +84,8 @@ keys are added without raising `formatVersion` as long as an older version can d
 (fractions of the recording, missing = all of it), `masks`, `keyStyle`, and `keys` in events.json. Since 2.1: `layouts`
 (parts of the video with a layout of their own), and in `cameraStyle` `layout`, `side`, `share`, `place`, `transition`.
 Older versions show a bubble in the nearest corner instead, and no camera where `visible` is false ("only the screen").
+Since 2.2: `transcript.json`, `subtitles`, `corrections`, `videoTexts` and `subtitleFile` in `export`. Older versions show no
+subtitles; cuts that were made in the text are ordinary clips.
 
 ## Rendering pipeline
 `CompositionBuilder.build` -> AVMutableComposition (fixed track IDs: screen 1, camera 2, system audio 3, mic 4;
@@ -94,7 +101,7 @@ show the picture washed out. `AVAssetExportSession` converts back to it, one mor
 
 Frame composition order: background (+ blur) -> screen shadow -> screen (cropped, aspect-fit in padded area, rounded
 corners) with its masks -> cursor + click ripples (drawn in screen space) -> **zoom** (scale whole scene around focus,
-viewport clamped inside canvas) -> camera -> pressed shortcut (both not zoomed). Static layers (background, shadow)
+viewport clamped inside canvas) -> camera -> pressed shortcut -> subtitle (all three not zoomed). Static layers (background, shadow)
 are cached per RenderContext. Sizes in settings use "ref px" (pixels at canvas short side 1080) — multiply by `layout.unit`.
 Cursor drawn height = 22 pt * (screenRect.width / width of the shown part in points) * cursorStyle.size.
 
@@ -116,7 +123,10 @@ plain average of its pixels in linear light. *Pixelate* shows the cells, *blur* 
 a real pixel buffer: chained Core Image transforms would be merged and read the original pixels again.
 
 Shortcuts (`Rendering/KeyOverlay.swift`): shown for 1.4 s, faded in and out; one that follows directly takes the place of
-the one before without fading. They are at the bottom, or at the top where somebody has put the bubble in their place.
+the one before without fading. They are at the bottom, or at the top where somebody has put the bubble or the subtitles
+in their place.
+
+Sound: where it jumps at a cut, it goes down and up again within 5 ms on either side. Otherwise one would hear a click.
 
 ## Recording flow
 RecorderView (options) -> hides Kadraj's normal windows -> `RecordingCoordinator.start(options)`:
@@ -143,9 +153,44 @@ a task or main-queue block would stop the clock and the Stop button.
 `RecUIFocus` gives the focus back to the app that was in front before Kadraj.
 The camera preview of the "Yeni Kayıt" window runs only while that window can be seen and Kadraj is in front.
 
+## What is said
+Only if the user asks for it, the speech of a recording is written down word by word, into `transcript.json`. That file is
+never changed by editing: which words the video has follows from its clips, and what was heard wrongly is in
+`Project.corrections`, which finds its words again by time and text, also in a newer transcript. Taking a new transcript is
+no undo step.
+
+From the sound to the words (`Speech/`, the same rules on both systems):
+- Only what is in the video is listened to (`Transcript.covered`). `Tape` puts these parts one after the other, with at
+  most half a second of silence between two, and knows the way back.
+- `Recognizer` lets one of two engines listen. **This Mac** (`AppleSpeech.swift`): the `DictationTranscriber` of macOS,
+  free and offline once the language is installed. It gets pieces of 6 to 20 seconds that end in pauses, because it makes
+  fewer mistakes in short ones. It leaves out sounds like "um" and puts no punctuation into Turkish. **Wiro**
+  (`WiroClient.swift`): NVIDIA's Nemotron at wiro.ai, with the user's own key; fewer mistakes, every "um", punctuation.
+- `WordTimes` looks in the sound for where the words really begin and end. Between two words there is one place for a
+  cut, the quietest moment of the pause, and the transcript keeps it (`from`, `to`). A pause of more than a second stands
+  for itself.
+- `SpokenText` cuts, restores and corrects; `Fillers` finds sounds and words that only fill a pause.
+
+Subtitles: `CueMaker` divides the words of the video into cues, the same ones for the picture and, in lines of 42
+characters, for the `.srt` file. How many characters fit into a line follows from the size of the letters, not from their
+real width: the fonts of the two systems differ, the cues must not. `scripts/compat_text.py` has both apps make everything
+out of the same made-up texts, and GitHub compares the result letter by letter.
+
+Wiro costs the user's money and gets to hear the user's voice, hence these rules:
+- Nothing is sent because a page is opened. The estimated cost is shown first, then somebody presses a button.
+- A request that starts a job is never repeated once it may have arrived, not even by the system's own networking: each
+  one has a session of its own.
+- Whatever fails or is cancelled after a job has begun, the job is stopped. The files of every job are deleted at Wiro as
+  soon as they are not needed any more. If the key may not do that, the interface says so.
+- The key is in the keychain and goes to Wiro's API, not with a redirect and not with a download. It is in no log, no
+  message and no file. An app that is signed ad-hoc is another program for the keychain after every update, so macOS asks
+  once when the new version reads the key. Therefore it is read only when something is started; whether there is one can
+  be seen without reading it.
+- In the tests `scripts/fake_wiro.py` plays Wiro (`KADRAJ_WIRO_URL`; only with the developer's tools, only on this computer).
+
 ## Update check (App/UpdateChecker.swift)
 Once a day, the tag of the latest GitHub release is compared with the app's own version; nothing else is sent or
-downloaded. A newer version shows up in the menu bar menu, which opens https://kadraj.space.
+downloaded for it. A newer version shows up in the menu bar menu, which opens https://kadraj.space.
 
 ## Editing
 - **Idle parts** (`Editor/IdleParts.swift`): the mouse rests, nothing is clicked or pressed, nothing can be heard and the

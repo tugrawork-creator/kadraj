@@ -22,6 +22,8 @@ namespace Kadraj.Speech
         /// <summary>Names and words that are hard to guess, separated by commas</summary>
         public string Terms;
         public WiroKey Key;
+        /// <summary>Only what a text does not have yet is asked for: that nobody speaks there is an answer too.</summary>
+        public bool IsRest;
     }
 
     sealed class SpeechResult
@@ -29,8 +31,12 @@ namespace Kadraj.Speech
         public Transcript Transcript;
         /// <summary>US dollars</summary>
         public double Cost;
-        /// <summary>The key may not delete files, so the sound stays at Wiro for a month.</summary>
+        /// <summary>The sound could not be deleted, so it stays at Wiro for a month.</summary>
         public bool LeftFiles;
+        /// <summary>Whether the key may delete it; null = that was not seen this time.</summary>
+        public bool? MayDelete;
+        /// <summary>Why the end of a long recording is missing; null = it is not.</summary>
+        public WiroException Trouble;
     }
 
     /// <summary>
@@ -45,11 +51,16 @@ namespace Kadraj.Speech
         /// <summary>US dollars for a second of sound</summary>
         public const double Price = 0.00004;
         /// <summary>Seconds. Wiro cuts off what is behind an hour.</summary>
-        const double Longest = 3500;
+        public static double Longest = 3500;        // the tests have no recording like that
         /// <summary>How loud speech should be, and how much louder it is made at most (dB).</summary>
         const double Loudness = -20, MostGain = 24;
         /// <summary>Longer sentences (words) are divided: nobody finds anything in them.</summary>
         const int LongestSentence = 40;
+
+        /// <summary>
+        /// Small accounts may have one task at a time. Whoever waits here does not send the whole sound only to be refused.
+        /// </summary>
+        static readonly SemaphoreSlim Turn = new SemaphoreSlim(1);
 
         /// <summary>The languages that it knows, as their two letters. Thai is missing: no times for its words.</summary>
         public static readonly string[] Languages =
@@ -72,6 +83,8 @@ namespace Kadraj.Speech
             List<Tape> tapes;
             List<string> files = new List<string>();
             List<SpokenWord> heard = new List<SpokenWord>();
+            List<Passage> covered = order.Parts;
+            CleanUp();
             try
             {
                 // The recording is needed only here: its folder may be moved while Wiro is at work.
@@ -79,7 +92,12 @@ namespace Kadraj.Speech
                 {
                     float[] power = sound.Listen(cancel, delegate(double done) { progress(Preparing, done / 2); });
                     times = new WordTimes(power, order.Duration);
-                    if (times.IsSilent) throw new UserException(Text.Get("Mikrofon kaydında ses yok."));
+                    if (times.IsSilent)
+                    {
+                        if (!order.IsRest) throw new UserException(Text.Get("Mikrofon kaydında ses yok."));
+                        Fill(result.Transcript, heard, covered);
+                        return result;
+                    }
                     double gain = Math.Pow(10, Maths.Clamp(Loudness - times.Speech, 0, MostGain) / 20);
                     tapes = new Tape(order.Parts, sound.Steps).Split(power, (int)(Longest / SpeechSound.Step));
                     foreach (Tape t in tapes)
@@ -92,15 +110,40 @@ namespace Kadraj.Speech
                 for (int i = 0; i < tapes.Count; i++)
                 {
                     int n = i;
-                    Collect(Send(order, files[i], result, cancel, delegate(int stage, double done) { progress(stage, (n + done) / tapes.Count); }), tapes[i], heard);
-                    Delete(files[i]);
+                    if (!Turn.Wait(0))
+                    {
+                        progress(Waiting, 0);
+                        Turn.Wait(cancel);
+                    }
+                    try
+                    {
+                        Collect(Send(order, files[i], result, cancel, delegate(int stage, double done) { progress(stage, (n + done) / tapes.Count); }), tapes[i], heard);
+                    }
+                    catch (WiroException e)
+                    {
+                        // What was written down before has been paid for. The rest stays missing and can be asked for alone.
+                        if (i == 0)
+                        {
+                            e.Cost = result.Cost;
+                            throw;
+                        }
+                        result.Trouble = e;
+                        List<Passage> done = new List<Passage>();
+                        foreach (Tape t in tapes.GetRange(0, i)) done.AddRange(t.Parts);
+                        covered = Passage.Without(order.Parts, Passage.Without(order.Parts, done));
+                        break;
+                    }
+                    finally
+                    {
+                        Turn.Release();
+                    }
                 }
             }
             finally
             {
                 foreach (string f in files) Delete(f);
             }
-            Fill(result.Transcript, times.Arrange(heard), order.Parts);
+            Fill(result.Transcript, times.Arrange(heard), covered);
             return result;
         }
 
@@ -181,14 +224,16 @@ namespace Kadraj.Speech
 
         static List<Sentence> Send(SpeechOrder order, string file, SpeechResult result, CancellationToken cancel, Action<int, double> progress)
         {
-            WiroClient wiro = new WiroClient(order.Key.Key, order.Key.Secret, cancel);
+            // The second one is not cancelled together with this: whoever begins something has to end it.
+            WiroClient wiro = new WiroClient(order.Key.Key, order.Key.Secret, cancel), last = new WiroClient(order.Key.Key, order.Key.Secret, CancellationToken.None);
             progress(Sending, 0);
             // "verbatim": also "uh", so that it can be cut out.
             WiroRun run = wiro.Run(Model, new object[]
             {
                 "language", order.Language, "wording", "verbatim", "speakerLabels", "false", "contextTerms", Shortened(order.Terms),
             }, "inputAudio", file, delegate(double done) { progress(Sending, done); });
-            WiroTask task;
+            Delete(file);
+            WiroTask task = null;
             byte[] answer = null;
             try
             {
@@ -199,13 +244,20 @@ namespace Kadraj.Speech
                     foreach (WiroTask.File f in task.Files) if (f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) answer = wiro.Fetch(f.Address);
                 }
             }
-            catch (Exception)
+            catch (Exception e)
             {
-                new WiroClient(order.Key.Key, order.Key.Secret, CancellationToken.None).Abandon(run);
+                WiroException told = e as WiroException;
+                // What is ready but cannot be fetched stays there: it is paid for, and at wiro.ai it can still be read.
+                if (told == null || task == null) Job.Finish(delegate { last.Abandon(run); }, 4000);
+                if (told == null) throw;
+                if (task == null) throw new WiroException(told.Problem, told.Message + " " + Text.Get("İş Wiro'da başlamıştı, ücreti alınmış olabilir."));
+                result.Cost += task.Cost;
                 throw;
             }
             result.Cost += task.Cost;
-            if (!wiro.Delete(run)) result.LeftFiles = true;
+            WiroProblem? left = last.Delete(run, 3);
+            result.LeftFiles |= left.HasValue;
+            if (!left.HasValue || left == WiroProblem.Key) result.MayDelete = !left.HasValue;
             if (!task.HasSucceeded) throw new WiroException(WiroProblem.Other, WiroClient.WithReason(Text.Get("Wiro sesi yazıya dökemedi. Bunun için ücret alınmaz."), task.Error));
             Answer a = answer != null ? Read(Encoding.UTF8.GetString(answer)) : null;
             if (a == null) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı."));
@@ -219,6 +271,18 @@ namespace Kadraj.Speech
             if (terms.Length <= 1000) return terms;
             int end = terms.LastIndexOf(',', 999);
             return terms.Substring(0, end > 0 ? end : 1000);
+        }
+
+        /// <summary>What an earlier Kadraj has left behind because the power failed. Others may be at work right now.</summary>
+        static void CleanUp()
+        {
+            try
+            {
+                foreach (string f in Directory.GetFiles(Path.GetTempPath(), "Kadraj-" + new string('?', 32) + ".m4a"))
+                    if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)) Delete(f);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         static void Delete(string file)

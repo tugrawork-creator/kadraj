@@ -32,6 +32,8 @@ namespace Kadraj.Speech
         public readonly WiroProblem Problem;
         /// <summary>The key is right but not enough: its project wants requests that are signed with a secret.</summary>
         public bool NeedsSecret;
+        /// <summary>US dollars that were charged although nothing has come of it</summary>
+        public double Cost;
 
         public WiroException(WiroProblem problem, string message) : base(message)
         {
@@ -82,7 +84,7 @@ namespace Kadraj.Speech
     ///
     /// The key goes to api.wiro.ai and to nobody else. Files that a model has made are public for everyone who knows their
     /// address, so they are fetched without it. A run is never repeated unless Wiro has said that it did not begin:
-    /// the user would pay twice.
+    /// the user would pay twice. And whoever is cancelled leaves nothing behind that costs money or keeps the user's sound.
     /// </summary>
     sealed class WiroClient
     {
@@ -90,7 +92,8 @@ namespace Kadraj.Speech
         const int MaximumBytes = 50000000;
         /// <summary>Seconds. An hour of sound takes a few minutes, a full queue a few more.</summary>
         const double LongestWait = 2400, LongestQueue = 240;
-        const int MostFailures = 12;
+        /// <summary>Looks in a row that have shown nothing: about ten minutes without a network.</summary>
+        const int MostFailures = 60;
 
         /// <summary>The tests are in a hurry: 1 = the pauses as they should be.</summary>
         public static double Pace = 1;
@@ -181,7 +184,12 @@ namespace Kadraj.Speech
 
         WiroRun RunOnce(string model, object[] fields, string fileField, string file, Action<double> sent)
         {
-            HttpWebRequest r = Request(new Uri(Address, "Run/" + model), "POST", 300);
+            // The time for sending counts, too: 25 kB in a second have to be enough. A line that stands still is noticed before.
+            HttpWebRequest r = Request(new Uri(Address, "Run/" + model), "POST", 300 + (file == null ? 0 : (int)(new FileInfo(file).Length / 25000)));
+            // With a connection of its own: one that was used before may be closing just now, and then nobody could say whether
+            // this has arrived.
+            r.ConnectionGroupName = Guid.NewGuid().ToString("N");
+            r.KeepAlive = false;
             Dictionary<string, object> answer;
             try
             {
@@ -192,7 +200,7 @@ namespace Kadraj.Speech
                     byte[] body = Encoding.UTF8.GetBytes(Json.Write(d, false));
                     r.ContentType = "application/json";
                     r.ContentLength = body.Length;
-                    answer = Understand(Send(r, delegate(Stream s) { s.Write(body, 0, body.Length); }));
+                    answer = Understand(Send(r, null, body, true));
                 }
                 else answer = Understand(SendFile(r, fields, fileField, file, sent));
             }
@@ -234,8 +242,7 @@ namespace Kadraj.Speech
                         done += n;
                         if (sent != null) sent((double)done / length);
                     }
-                    s.Write(tail, 0, tail.Length);
-                });
+                }, tail, true);
             }
         }
 
@@ -247,7 +254,6 @@ namespace Kadraj.Speech
             while (true)
             {
                 double passed = clock.Elapsed.TotalSeconds / Pace;
-                if (passed > LongestWait) throw new WiroException(WiroProblem.Other, Text.Get("Wiro işi çok uzun süredir bitiremedi. Biraz sonra yeniden dene."));
                 Pause(passed < 15 ? 2 : passed < 60 ? 5 : 10);
                 WiroTask task;
                 try
@@ -261,8 +267,16 @@ namespace Kadraj.Speech
                     if (++failures >= MostFailures) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'ya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene."));
                     continue;
                 }
+                catch (WiroException e)
+                {
+                    // "Internal error": that says nothing about the task.
+                    if (e.Problem == WiroProblem.Key || ++failures >= MostFailures) throw;
+                    continue;
+                }
                 if (seen != null) seen(task);
                 if (task.IsOver) return task;
+                // Only now: while the computer slept the task may have come to its end.
+                if (passed > LongestWait) throw new WiroException(WiroProblem.Other, Text.Get("Wiro işi çok uzun süredir bitiremedi. Biraz sonra yeniden dene."));
             }
         }
 
@@ -300,7 +314,7 @@ namespace Kadraj.Speech
             return text.Trim().Length > 0 ? text : String(content, "raw");
         }
 
-        /// <summary>A file that a task has made.</summary>
+        /// <summary>A file that a task has made. It is paid for, so this is tried for two minutes.</summary>
         public byte[] Fetch(string address)
         {
             for (int attempt = 1; ; attempt++)
@@ -311,9 +325,9 @@ namespace Kadraj.Speech
                 }
                 catch (NoAnswerException)
                 {
-                    if (attempt >= 4) throw new WiroException(WiroProblem.Other, Text.Get("Sonuç Wiro'dan alınamadı. İnternet bağlantını kontrol edip yeniden dene."));
+                    if (attempt >= 12) throw new WiroException(WiroProblem.Other, Text.Get("Metin hazır ama Wiro'dan indirilemedi. Gönderilen sesle birlikte wiro.ai'daki işlerinde duruyor. Yeniden denersen ücreti yeniden alınır."));
                 }
-                Pause(attempt * 2);
+                Pause(Math.Min(attempt * 2, 20));
             }
         }
 
@@ -323,7 +337,7 @@ namespace Kadraj.Speech
             {
                 Uri u;
                 if (!Uri.TryCreate(address, UriKind.Absolute, out u) || !MayFetch(u)) break;
-                Answer a = Send(Request(u, "GET", 60, false), null);
+                Answer a = Send(Request(u, "GET", 60, false), null, null);
                 if (a.Status == 200) return a.Data;
                 if (a.Status < 300 || a.Status >= 400 || string.IsNullOrEmpty(a.Location)) throw new NoAnswerException(true);
                 address = new Uri(u, a.Location).AbsoluteUri;
@@ -332,23 +346,27 @@ namespace Kadraj.Speech
         }
 
         /// <summary>
-        /// Deletes the sent file and the results of a task that is over. False if that is not possible: keys without
-        /// "Full Access" may not, and then Wiro keeps the files for a month.
+        /// Deletes the sent file and the results of a task that is over. Null: they are gone. Otherwise Wiro keeps them for a
+        /// month; WiroProblem.Key: because keys without "Full Access" may not do that. For a client that is not cancelled itself.
         /// </summary>
-        public bool Delete(WiroRun run)
+        public WiroProblem? Delete(WiroRun run, int attempts)
         {
-            try
+            while (true)
             {
-                Patiently("Task/InputOutputDelete", Object("tasktoken", run.Token));
-                return true;
-            }
-            catch (WiroException)
-            {
-                return false;
+                try
+                {
+                    Patiently("Task/InputOutputDelete", Object("tasktoken", run.Token));
+                    return null;
+                }
+                catch (WiroException e)
+                {
+                    if (e.Problem == WiroProblem.Key || --attempts <= 0) return e.Problem;
+                }
+                Pause(5);
             }
         }
 
-        /// <summary>Ends a task that nobody needs any more and deletes its files. For a client that was not cancelled itself.</summary>
+        /// <summary>Ends a task that nobody needs any more and deletes its files. For a client that is not cancelled itself.</summary>
         public void Abandon(WiroRun run)
         {
             try
@@ -363,8 +381,8 @@ namespace Kadraj.Speech
                     Patiently("Task/Kill", Object("socketaccesstoken", run.Token));
                 }
             }
-            catch (WiroException) { }       // it was over already
-            Delete(run);
+            catch (WiroException) { }       // it is over, or just ending: for some seconds Wiro refuses to delete, too
+            Delete(run, 12);
         }
 
         // ------------------------------------------------------------------ Questions and answers
@@ -411,7 +429,7 @@ namespace Kadraj.Speech
             HttpWebRequest r = Request(new Uri(Address, path), "POST", 30);
             r.ContentType = "application/json";
             r.ContentLength = data.Length;
-            return Understand(Send(r, delegate(Stream s) { s.Write(data, 0, data.Length); }));
+            return Understand(Send(r, null, data));
         }
 
         HttpWebRequest Request(Uri address, string method, int timeout, bool withKey = true)
@@ -446,17 +464,28 @@ namespace Kadraj.Speech
             }
         }
 
-        Answer Send(HttpWebRequest r, Action<Stream> write)
+        /// <param name="write">Sends everything but the last bytes; null = nothing before them</param>
+        /// <param name="last">With them the request is complete; null = there is nothing to send</param>
+        /// <param name="isRun">It may begin something that costs money, and only its answer tells how to stop that.</param>
+        Answer Send(HttpWebRequest r, Action<Stream> write, byte[] last, bool isRun = false)
         {
-            bool hasGone = write == null;
-            using (cancel.Register(r.Abort))
+            bool hasGone = last == null;
+            using (cancel.Register(delegate
+            {
+                if (!isRun || !hasGone) r.Abort();
+                else System.Threading.Tasks.Task.Delay((int)(60000 * Pace)).ContinueWith(delegate { r.Abort(); });
+            }))
             {
                 try
                 {
-                    if (write != null)
+                    if (last != null)
                     {
-                        using (Stream s = r.GetRequestStream()) write(s);
-                        hasGone = true;
+                        using (Stream s = r.GetRequestStream())
+                        {
+                            if (write != null) write(s);
+                            hasGone = true;
+                            s.Write(last, 0, last.Length);
+                        }
                     }
                     using (HttpWebResponse response = (HttpWebResponse)r.GetResponse()) return Receive(response);
                 }
@@ -532,10 +561,10 @@ namespace Kadraj.Speech
                 if (Contains(message, "requested ip")) return new WiroException(WiroProblem.Key, Text.Get("Bu anahtar yalnızca belirli internet adreslerinden kullanılabiliyor. Sınırı wiro.ai'daki proje ayarlarından kaldırabilirsin."));
                 return new WiroException(WiroProblem.Key, Text.Get("Wiro bu anahtarı tanımıyor. Eksik kopyalanmış ya da silinmiş olabilir."));
             }
-            if (status == 403) return new WiroException(WiroProblem.Key, Text.Get("Bu anahtarın iznine bu iş girmiyor. wiro.ai'daki projede “Key Access” ayarını “Full Access” yap."));
+            if (status == 403) return new WiroException(WiroProblem.Key, Text.Get("Bu anahtarın bu işe izni yok. wiro.ai'daki projede “Key Access” ayarını “Full Access” yap."));
             switch (code)
             {
-                case 92: return new WiroException(WiroProblem.Other, Text.Get("Wiro hesabındaki model izinleri bu işe kapalı. İzinleri wiro.ai'dan değiştirebilirsin."));
+                case 92: return new WiroException(WiroProblem.Other, Text.Get("Wiro hesabının model izinleri bu işe izin vermiyor. İzinleri wiro.ai'dan değiştirebilirsin."));
                 case 93: return new WiroException(WiroProblem.Other, WithReason(Text.Get("wiro.ai'da koyduğun harcama sınırı doldu."), message));
                 case 96: return new WiroException(WiroProblem.Busy, Text.Get("Wiro hesabında şu anda başka işler çalışıyor. Onlar bitince yeniden dene."));
                 case 97: return new WiroException(WiroProblem.Balance, Text.Get("Wiro bakiyen yetmiyor. Bir işin başlaması için hesapta en az 0,50 $ olmalı."));

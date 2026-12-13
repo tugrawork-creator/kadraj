@@ -237,6 +237,7 @@ namespace Kadraj.Models
             for (int i = 0; i <= clips.Count; i++)
             {
                 Clip left = i > 0 ? clips[i - 1] : null, right = i < clips.Count ? clips[i] : null;
+                double speed = left == null && right == null || left != null && right != null && left.Speed != right.Speed ? 1 : (left ?? right).Speed;
                 double from = left == null ? start : Math.Max(start, left.SourceEnd), to = right == null ? end : Math.Min(end, right.SourceStart);
                 if (to - from <= Tiny) continue;
                 if (left != null && from - left.SourceEnd >= Tiny) left = null;
@@ -248,7 +249,7 @@ namespace Kadraj.Models
                 }
                 else if (left != null) left.SourceEnd = to;
                 else if (right != null) right.SourceStart = from;
-                else clips.Insert(i, new Clip { SourceStart = from, SourceEnd = to });
+                else clips.Insert(i, new Clip { SourceStart = from, SourceEnd = to, Speed = speed });      // as fast as what is around it
             }
         }
 
@@ -316,8 +317,10 @@ namespace Kadraj.Models
         }
 
         /// <summary>The nearest word that was read like this and begins at about this time; -1 = none.</summary>
-        int WordAt(double start, string text, double tolerance)
+        /// <param name="isPlain">Other marks around it and other capitals do not matter.</param>
+        int WordAt(double start, string text, double tolerance, bool isPlain = false)
         {
+            if (isPlain) text = Letters.Plain(text, Transcript.Language);
             int low = 0, high = Words.Length, best = -1;
             while (low < high)
             {
@@ -326,23 +329,44 @@ namespace Kadraj.Models
                 else high = middle;
             }
             for (int i = low; i < Words.Length && Words[i].Start <= start + tolerance; i++)
-                if (Words[i].Text == text && (best < 0 || Math.Abs(Words[i].Start - start) < Math.Abs(Words[best].Start - start))) best = i;
+                if ((isPlain ? Letters.Plain(Words[i].Text, Transcript.Language) : Words[i].Text) == text && (best < 0 || Math.Abs(Words[i].Start - start) < Math.Abs(Words[best].Start - start))) best = i;
             return best;
         }
 
-        /// <summary>Corrections of an older transcript of this recording, as far as they still mean something.</summary>
+        /// <summary>
+        /// Corrections of an older transcript of this recording, as far as they still mean something. The same word may have
+        /// another mark behind it now, or a capital: not everyone who listens writes them.
+        /// </summary>
         public List<Correction> Adopt(List<Correction> corrections)
         {
             List<Correction> result = new List<Correction>();
             foreach (Correction c in corrections)
             {
-                int i = WordAt(c.Start, c.Was, 0.5);
+                int i = WordAt(c.Start, c.Was, 0.2);
+                if (i < 0) i = WordAt(c.Start, c.Was, 0.2, true);
                 if (i < 0 || result.Exists(delegate(Correction r) { return r.Start == Words[i].Start; })) continue;
                 Correction adopted = Json.Copy(c);
                 adopted.Start = Words[i].Start;
-                result.Add(adopted);
+                adopted.Was = Words[i].Text;
+                adopted.Text = As(adopted.Was, c.Was, c.Text);
+                if (adopted.Text != adopted.Was) result.Add(adopted);
             }
             return result;
+        }
+
+        /// <summary>What somebody has written for a word, now that the word has other marks around it or a capital.</summary>
+        string As(string now, string was, string text)
+        {
+            string a = Letters.Core(now), b = Letters.Core(was), core = Letters.Core(text);
+            if (now == was || a.Length == 0 || b.Length == 0 || core.Length == 0) return text;
+            string before = was.Substring(0, was.IndexOf(b, StringComparison.Ordinal)), behind = was.Substring(before.Length + b.Length);
+            // Whoever has written marks of their own has meant them.
+            if (text == before + core + behind)
+            {
+                int start = now.IndexOf(a, StringComparison.Ordinal);
+                text = now.Substring(0, start) + core + now.Substring(start + a.Length);
+            }
+            return Letters.StartsWithCapital(now) && !Letters.StartsWithCapital(was) ? Letters.Capitalized(text, Transcript.Language) : text;
         }
 
         /// <summary>
@@ -413,13 +437,25 @@ namespace Kadraj.Models
                 y0 = ++y;
             }
             for (int i = 0; i < result.Length; i++) result[i] = "";
-            for (int k = 0; k < m; k++) result[owner[k]] += (result[owner[k]].Length > 0 ? " " : "") + now[k];
+            for (int k = 0; k < m; k++) result[owner[k]] += (result[owner[k]].Length > 0 && Letters.HasSpaceBetween(result[owner[k]], now[k]) ? " " : "") + now[k];
             return result;
         }
 
         static string[] Tokens(string text)
         {
-            return text.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            List<string> tokens = new List<string>();
+            foreach (string word in text.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int start = 0;
+                for (int i = 1; i <= word.Length; i++)
+                {
+                    // Where no spaces are written every character stands for itself.
+                    if (i < word.Length && Letters.HasSpaceBetween(word.Substring(i - 1, 1), word.Substring(i, 1))) continue;
+                    tokens.Add(word.Substring(start, i - start));
+                    start = i;
+                }
+            }
+            return tokens.ToArray();
         }
     }
 }

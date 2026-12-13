@@ -214,6 +214,8 @@ final class SpokenText: Sendable {
             let left = i > 0 ? clips[i - 1] : nil, right = i < clips.count ? clips[i] : nil
             let from = max(start, left?.sourceEnd ?? start), to = min(end, right?.sourceStart ?? end)
             if to - from > tiny {
+                // As fast as what is around it.
+                let around = Set([left, right].compactMap { $0?.speed })
                 let touchesLeft = left.map { from - $0.sourceEnd < tiny } ?? false
                 let touchesRight = right.map { $0.sourceStart - to < tiny } ?? false
                 if touchesLeft, touchesRight, let left, let right, left.speed == right.speed {
@@ -225,7 +227,8 @@ final class SpokenText: Sendable {
                 } else if touchesRight {
                     clips[i].sourceStart = from
                 } else {
-                    clips.insert(ClipSegment(sourceStart: from, sourceEnd: to), at: i)
+                    let speed = around.count == 1 ? around.first ?? 1 : 1
+                    clips.insert(ClipSegment(sourceStart: from, sourceEnd: to, speed: speed), at: i)
                 }
             }
             i += 1
@@ -288,31 +291,49 @@ final class SpokenText: Sendable {
     }
 
     /// The nearest word that was read like this and begins at about this time.
-    private func word(near start: Double, _ text: String, tolerance: Double) -> Int? {
+    /// - isPlain: other marks around it and other capitals do not matter
+    private func word(near start: Double, _ text: String, tolerance: Double, isPlain: Bool = false) -> Int? {
+        let plain: Units = isPlain ? Letters.plain(text.units, transcript.language) : []
         var low = 0, high = words.count, best: Int?
         while low < high {
             let middle = (low + high) / 2
             if words[middle].start < start - tolerance { low = middle + 1 } else { high = middle }
         }
         while low < words.count, words[low].start <= start + tolerance {
-            if words[low].text == text, best.map({ abs(words[low].start - start) < abs(words[$0].start - start) }) ?? true {
-                best = low
-            }
+            let heard = words[low].text
+            let isSame = isPlain ? Letters.plain(heard.units, transcript.language) == plain : heard == text
+            if isSame, best.map({ abs(words[low].start - start) < abs(words[$0].start - start) }) ?? true { best = low }
             low += 1
         }
         return best
     }
 
-    /// Corrections of an older transcript of this recording, as far as they still mean something.
+    /// Corrections of an older transcript of this recording, as far as they still mean something. The same word may have
+    /// another mark behind it now, or a capital: not everyone who listens writes them.
     func adopt(_ corrections: [Correction]) -> [Correction] {
         var result: [Correction] = []
-        for var c in corrections {
-            guard let i = word(near: c.start, c.was, tolerance: 0.5),
-                  !result.contains(where: { $0.start == words[i].start }) else { continue }
-            c.start = words[i].start
-            result.append(c)
+        for c in corrections {
+            let found = word(near: c.start, c.was, tolerance: 0.2) ?? word(near: c.start, c.was, tolerance: 0.2, isPlain: true)
+            guard let i = found, !result.contains(where: { $0.start == words[i].start }) else { continue }
+            let now = words[i].text, text = written(c.text, for: c.was, as: now)
+            if text != now { result.append(Correction(start: words[i].start, was: now, text: text)) }
         }
         return result
+    }
+
+    /// What somebody has written for a word, now that the word has other marks around it or a capital.
+    private func written(_ text: String, for was: String, as now: String) -> String {
+        let old = was.units, new = now.units, mine = text.units
+        let a = Letters.core(new), b = Letters.core(old), core = Letters.core(mine)
+        guard now != was, !core.isEmpty, let start = new.firstIndex(where: Letters.isLetter),
+              let before = old.firstIndex(where: Letters.isLetter) else { return text }
+        var result = mine
+        // Whoever has written marks of their own has meant them.
+        if mine == Array(old[..<before]) + core + Array(old[(before + b.count)...]) {
+            result = Array(new[..<start]) + core + Array(new[(start + a.count)...])
+        }
+        let isAtStart = Letters.startsWithCapital(new) && !Letters.startsWithCapital(old)
+        return isAtStart ? Letters.capitalized(String(units: result), transcript.language) : String(units: result)
     }
 
     /// Another text for some words in a row. Every new word gets the place of the old one it stands for, so that
@@ -333,12 +354,12 @@ final class SpokenText: Sendable {
     private func aligned(_ shown: [String], with text: String) -> [String] {
         var old: [Units] = [], owners: [Int] = []
         for (i, each) in shown.enumerated() {
-            for part in each.parts {
+            for part in Self.tokens(each) {
                 old.append(Letters.plain(part.units, transcript.language))
                 owners.append(i)
             }
         }
-        let parts = text.parts, new = parts.map { Letters.plain($0.units, transcript.language) }
+        let parts = Self.tokens(text), new = parts.map { Letters.plain($0.units, transcript.language) }
         let n = old.count, m = new.count
         // The longest row of words that both have.
         var common = [[Int]](repeating: [Int](repeating: 0, count: m + 1), count: n + 1)
@@ -366,7 +387,27 @@ final class SpokenText: Sendable {
             (x0, y0) = (x, y)
         }
         var result = [String](repeating: "", count: shown.count)
-        for (part, i) in zip(parts, owner) { result[i] += (result[i].isEmpty ? "" : " ") + part }
+        for (part, i) in zip(parts, owner) {
+            let isApart = !result[i].isEmpty && Letters.hasSpace(between: result[i], and: part)
+            result[i] += (isApart ? " " : "") + part
+        }
         return result
+    }
+
+    /// Words; where no spaces are written every character stands for itself.
+    private static func tokens(_ text: String) -> [String] {
+        var tokens: [String] = []
+        for word in text.parts {
+            let units = word.units
+            var start = 0
+            for i in 1...units.count {
+                if i < units.count, Letters.hasSpace(between: String(units: [units[i - 1]]), and: String(units: [units[i]])) {
+                    continue
+                }
+                tokens.append(String(units: units[start..<i]))
+                start = i
+            }
+        }
+        return tokens
     }
 }

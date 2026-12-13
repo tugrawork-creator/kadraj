@@ -102,7 +102,8 @@ namespace Kadraj.Speech
         /// <summary>For a thread of its own. Throws WiroException with a message for the user.</summary>
         public static VideoTexts Run(List<Line> lines, double duration, string language, WiroKey key, CancellationToken cancel)
         {
-            WiroClient wiro = new WiroClient(key.Key, key.Secret, cancel);
+            // The second one is not cancelled together with this: whoever begins something has to end it.
+            WiroClient wiro = new WiroClient(key.Key, key.Secret, cancel), last = new WiroClient(key.Key, key.Secret, CancellationToken.None);
             WiroRun run = wiro.Run(Model, new object[]
             {
                 "prompt", Prompt(lines, duration), "systemInstructions", Instructions.Replace("%L", NameOf(language)), "reasoning", "low",
@@ -113,15 +114,17 @@ namespace Kadraj.Speech
             {
                 task = wiro.Wait(run, null);
             }
-            catch (Exception)
+            catch (Exception e)
             {
-                new WiroClient(key.Key, key.Secret, CancellationToken.None).Abandon(run);
-                throw;
+                Job.Finish(delegate { last.Abandon(run); }, 4000);
+                WiroException told = e as WiroException;
+                if (told == null) throw;
+                throw new WiroException(told.Problem, told.Message + " " + Text.Get("İş Wiro'da başlamıştı, ücreti alınmış olabilir."));
             }
-            wiro.Delete(run);
+            last.Delete(run, 1);
             if (!task.HasSucceeded) throw new WiroException(WiroProblem.Other, WiroClient.WithReason(Text.Get("Wiro öneri yazamadı. Bunun için ücret alınmaz."), task.Error));
             VideoTexts made = Read(task.Answer, lines);
-            if (made == null) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı."));
+            if (made == null) throw new WiroException(WiroProblem.Other, Text.Get("Wiro'nun cevabı anlaşılamadı.")) { Cost = task.Cost };
             return made;
         }
 

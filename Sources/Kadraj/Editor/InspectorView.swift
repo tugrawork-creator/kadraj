@@ -5,18 +5,20 @@ import UniformTypeIdentifiers
 
 /// Right-hand settings panel. Sections/tabs: Arka Plan (styles + background + padding/radius/shadow + aspect + crop),
 /// Kamera (selected layout or that of the rest + camera), İmleç (cursor + pressed shortcuts), Zoom (selected zoom or
-/// zoom defaults), Maske (selected mask), Klip (selected clip speed + idle parts), Ses (audio volumes). All edits go
-/// through viewModel.update(...).
+/// zoom defaults), Maske (selected mask), Klip (selected clip speed + idle parts), Ses (audio volumes), Yazı (what is
+/// said: cutting by the text, subtitles, texts for YouTube). All edits go through viewModel.update(...).
 ///
 /// Every control reads `viewModel.project` and writes through `viewModel.update("<Türkçe eylem adı>")`;
 /// a slider keeps the same action name for the whole drag so the editor can coalesce it into one undo step.
 /// Selecting a zoom / layout / mask / clip in the timeline switches to the matching tab.
-/// The styles, the camera tab and the mask tab have files of their own: InspectorStyles.swift, InspectorCamera.swift,
-/// InspectorMasks.swift.
+/// The styles, the camera tab, the mask tab and the text tab have files of their own: InspectorStyles.swift,
+/// InspectorCamera.swift, InspectorMasks.swift, InspectorText.swift.
 /// OWNER: inspector-export agent.
 struct InspectorView: View {
     @Bindable var viewModel: EditorViewModel
     @Namespace private var tabNamespace
+    /// Here and not in the tab itself: a text can arrive while another tab is open.
+    @State private var textState = InsTextState()
 
     init(viewModel: EditorViewModel) {
         _viewModel = Bindable(wrappedValue: viewModel)
@@ -26,18 +28,15 @@ struct InspectorView: View {
         VStack(spacing: 0) {
             InsTabBar(selection: $viewModel.inspectorTab, namespace: tabNamespace)
             Divider()
-            ScrollView(.vertical) {
-                tabContent
-                    .padding(.horizontal, 12)
-                    .padding(.top, 14)
-                    .padding(.bottom, 24)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .scrollIndicators(.automatic)
-            .id(viewModel.inspectorTab)
-            .environment(viewModel)
+            page
+                .environment(viewModel)
+                .environment(textState)
         }
         .frame(minWidth: 260, idealWidth: 320, maxWidth: 340, maxHeight: .infinity)
+        .onChange(of: viewModel.speech.spoken) {
+            textState.isAgain = false
+            viewModel.textSection = .text
+        }
         .onChange(of: viewModel.selection) { _, newSelection in
             switch newSelection {
             case .zoom?:
@@ -55,10 +54,20 @@ struct InspectorView: View {
         #if KADRAJ_TOOLS
         .task {
             // Development aid: start in another tab (`--inspector=camera`), with something selected to show there,
-            // with a layout (`--inspector=layout`) or while cropping (`--inspector=crop`).
+            // with a layout (`--inspector=layout`) or while cropping (`--inspector=crop`). The text has a page for each
+            // of its sections (`--inspector=text`, `subtitles`, `youtube`) and for the beginning (`transcribe`).
             guard let name = CommandLine.arguments.first(where: { $0.hasPrefix("--inspector=") })?.dropFirst(12)
             else { return }
             while viewModel.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            if name == "transcribe" {
+                textState.isAgain = true
+                viewModel.inspectorTab = .text
+            }
+            if let section = TextSection(rawValue: String(name)) {
+                viewModel.textSection = section
+                viewModel.inspectorTab = .text
+                if section == .subtitles { viewModel.update("Altyazıyı göster") { $0.subtitles.visible = true } }
+            }
             if name == "crop" {
                 viewModel.beginCropping()
                 viewModel.cropFrame = CGRect(x: 0.12, y: 0.1, width: 0.7, height: 0.75)
@@ -80,6 +89,16 @@ struct InspectorView: View {
     }
 
     @ViewBuilder
+    private var page: some View {
+        if viewModel.inspectorTab == .text {
+            InsTextPage(viewModel: viewModel)       // its text scrolls by itself
+        } else {
+            InsScrollingPage { tabContent }
+                .id(viewModel.inspectorTab)
+        }
+    }
+
+    @ViewBuilder
     private var tabContent: some View {
         switch viewModel.inspectorTab {
         case .background:
@@ -96,6 +115,8 @@ struct InspectorView: View {
             InsClipTab(viewModel: viewModel)
         case .audio:
             InsAudioTab(viewModel: viewModel)
+        case .text:
+            EmptyView()
         }
     }
 }
@@ -103,7 +124,7 @@ struct InspectorView: View {
 // MARK: - Tabs
 
 enum InsTab: String, CaseIterable, Identifiable {
-    case background, camera, cursor, zoom, mask, clip, audio
+    case background, camera, cursor, zoom, mask, clip, audio, text
 
     var id: String { rawValue }
 
@@ -116,6 +137,7 @@ enum InsTab: String, CaseIterable, Identifiable {
         case .mask: return String(localized: "Maske")
         case .clip: return String(localized: "Klip")
         case .audio: return String(localized: "Ses")
+        case .text: return String(localized: "Yazı")
         }
     }
 
@@ -128,6 +150,7 @@ enum InsTab: String, CaseIterable, Identifiable {
         case .mask: return "eye.slash"
         case .clip: return "film"
         case .audio: return "speaker.wave.2"
+        case .text: return "captions.bubble"
         }
     }
 }
@@ -137,14 +160,15 @@ private struct InsTabBar: View {
     let namespace: Namespace.ID
 
     var body: some View {
-        HStack(spacing: 2) {
+        // As tight as that because the eight titles need nearly all of the width in English.
+        HStack(spacing: 1) {
             ForEach(InsTab.allCases) { tab in
                 InsTabButton(tab: tab, isSelected: tab == selection, namespace: namespace) {
                     withAnimation(.snappy(duration: 0.22)) { selection = tab }
                 }
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .padding(.vertical, 7)
     }
 }
@@ -1158,6 +1182,26 @@ private struct InsAudioTab: View {
 
 // MARK: - Reusable rows
 
+/// A page that is longer than the panel, with the margins that all of them have.
+struct InsScrollingPage<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView(.vertical) {
+            content
+                .padding(.horizontal, 12)
+                .padding(.top, 14)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .scrollIndicators(.automatic)
+    }
+}
+
 struct InsSection<Content: View>: View {
     let title: LocalizedStringResource
     let systemImage: String?
@@ -1215,14 +1259,18 @@ struct InsCaption: View {
 
 /// A few words that explain what is above.
 struct InsFootnote: View {
-    let text: LocalizedStringResource
+    let text: Text
 
     init(_ text: LocalizedStringResource) {
-        self.text = text
+        self.text = Text(text)
+    }
+
+    init(verbatim: String) {
+        text = Text(verbatim: verbatim)
     }
 
     var body: some View {
-        Text(text)
+        text
             .font(.system(size: 10.5))
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -1231,15 +1279,27 @@ struct InsFootnote: View {
 
 struct InsNote: View {
     let systemImage: String
-    let text: LocalizedStringResource
-    var tint: Color = .secondary
+    let text: Text
+    let tint: Color
+
+    init(systemImage: String, text: LocalizedStringResource, tint: Color = .secondary) {
+        self.systemImage = systemImage
+        self.text = Text(text)
+        self.tint = tint
+    }
+
+    init(systemImage: String, verbatim: String, tint: Color = .secondary) {
+        self.systemImage = systemImage
+        text = Text(verbatim: verbatim)
+        self.tint = tint
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(tint)
-            Text(text)
+            text
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1484,27 +1544,32 @@ private struct InsTileBody: View {
 }
 
 struct InsActionButtonStyle: ButtonStyle {
+    /// What the page is there for; at most one button of a page
+    var isMain = false
+
     func makeBody(configuration: Configuration) -> some View {
-        InsActionBody(configuration: configuration)
+        InsActionBody(configuration: configuration, isMain: isMain)
     }
 }
 
 private struct InsActionBody: View {
     let configuration: ButtonStyleConfiguration
+    let isMain: Bool
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovering = false
 
     var body: some View {
         let destructive = configuration.role == .destructive
+        let letters: Color = isMain ? .white : destructive ? .red : .primary
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         configuration.label
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: 12, weight: isMain ? .semibold : .medium))
             .lineLimit(1)
             .minimumScaleFactor(0.85)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.vertical, isMain ? 8 : 6)
             .padding(.horizontal, 10)
-            .foregroundStyle(destructive ? Color.red : Color.primary)
+            .foregroundStyle(letters)
             .background(shape.fill(fill(destructive: destructive)))
             .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
             .contentShape(shape)
@@ -1513,6 +1578,10 @@ private struct InsActionBody: View {
     }
 
     private func fill(destructive: Bool) -> Color {
+        if isMain {
+            if configuration.isPressed { return Color.accentColor.opacity(0.75) }
+            return Color.accentColor.opacity(isHovering && isEnabled ? 0.9 : 1)
+        }
         let base = destructive ? Color.red : Color.primary
         if configuration.isPressed { return base.opacity(destructive ? 0.2 : 0.14) }
         if isHovering && isEnabled { return base.opacity(destructive ? 0.13 : 0.09) }
@@ -1672,6 +1741,23 @@ private func insLinearGradient(for preset: GradientPreset) -> LinearGradient {
     return LinearGradient(colors: colors,
                           startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 + dy),
                           endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 - dy))
+}
+
+// MARK: - Alerts
+
+/// Tells what went wrong, in the window in front. Not in a save panel that is just closing: the alert would go with it.
+@MainActor
+func insTell(_ title: String, _ reason: String) {
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = title
+    alert.informativeText = reason
+    let front = NSApp.keyWindow ?? NSApp.mainWindow
+    if let window = front?.sheetParent ?? front {
+        alert.beginSheetModal(for: window, completionHandler: nil)
+    } else {
+        alert.runModal()
+    }
 }
 
 // MARK: - Formatting

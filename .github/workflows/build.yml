@@ -24,7 +24,7 @@ concurrency:
 jobs:
   app:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -80,6 +80,52 @@ jobs:
             N=$((N + 1))
             "$BIN" --frame "$PROJECT" 2.6 "check/recording-$N.png" || true
           done
+          exit "$STATUS"
+
+      # What is said becomes text. First with a server that plays wiro.ai: no test needs an account or costs anything.
+      - name: Speech and text
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          BIN="$PWD/build/Kadraj.app/Contents/MacOS/Kadraj"
+          STATUS=0
+          talk() {
+            mkdir -p "$1"
+            echo "{}" > "$1/transcript.json"
+            echo "-" > "$1/writing.txt"
+            python3 scripts/fake_wiro.py "$1" > "$1/server.txt" 2>&1 &
+            SERVER=$!
+            for _ in $(seq 100); do [ -s "$1/address.txt" ] && break; sleep 0.1; done
+            KADRAJ_WIRO_URL="$(cat "$1/address.txt")" "$BIN" "$2" "$PWD/$1" -AppleLanguages "($3)" || STATUS=1
+            kill "$SERVER"
+          }
+          talk check/speech --speech-test tr
+          talk check/text --selftest-text tr
+          talk check/text-en --selftest-text en
+          exit "$STATUS"
+
+      # Then with the recognition of macOS itself, which installs its language files first, and a voice of macOS.
+      - name: Write down what a Mac says
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          BIN="$PWD/build/Kadraj.app/Contents/MacOS/Kadraj"
+          mkdir -p spoken
+          cat > spoken/tr.txt <<'T'
+          Merhaba arkadaşlar, bugün size ekran kaydı almayı göstereceğim. [[slnc 900]] Önce ekranı kaydediyoruz, sonra da videoyu düzenliyoruz. [[slnc 1500]] Burada sağ üstteki düğmeye tıklayın. [[slnc 700]] Ardından yeni bir kayıt başlatın ve mikrofonu seçin.
+          T
+          cat > spoken/en.txt <<'T'
+          Hello everybody, today I will show you how to record your screen. [[slnc 900]] First we record the screen, and then we edit the video. [[slnc 1500]] Click the button at the top right.
+          T
+          STATUS=0
+          write() {   # <language> <voice> <a word that has to be heard>
+            say -v "$2" -f "spoken/$1.txt" -o "spoken/$1.aiff"
+            afconvert -f m4af -d aac@48000 -b 96000 -c 1 "spoken/$1.aiff" "spoken/$1.m4a"
+            "$BIN" --recognize "$PWD/spoken/$1.m4a" "$1" | tee "spoken/$1.out"
+            grep -q "$3" "spoken/$1.out" || { echo "not heard: $3"; STATUS=1; }
+          }
+          write tr "$(say -v '?' | grep tr_TR | head -1 | sed -E 's/ +tr_TR.*//')" mikrofonu
+          write en Samantha button
           exit "$STATUS"
 
       # The headless dev commands: they need no screen recording, camera or microphone permission.
@@ -141,7 +187,7 @@ jobs:
             shoot recorder --open-recorder
             shoot overlays --demo-overlays
             shoot overlays-paused --demo-overlays=paused
-            for TAB in background camera cursor zoom clip audio layout mask crop; do
+            for TAB in background camera cursor zoom clip audio layout mask crop text subtitles youtube transcribe; do
               shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done
           done

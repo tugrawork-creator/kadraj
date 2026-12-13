@@ -13,8 +13,11 @@ namespace Kadraj.Interop
     /// </summary>
     static class RecycleBin
     {
-        /// <summary>Only for tests, which use a library of their own: their leftovers do not belong in the user's recycle bin.</summary>
-        public static bool IsBypassed;
+        /// <summary>
+        /// Only for tests, which use a library of their own: their leftovers do not belong in the user's recycle bin; and as if
+        /// there was none.
+        /// </summary>
+        public static bool IsBypassed, IsMissing;
 
         /// <summary>Whether a folder or a file could be brought back after it was deleted.</summary>
         public static bool Takes(string folder)
@@ -25,6 +28,7 @@ namespace Kadraj.Interop
         /// <summary>Moves a folder or a file there, without asking. False if it is still where it was.</summary>
         public static bool Move(string folder)
         {
+            if (IsMissing) return false;
             if (IsBypassed)
             {
                 if (File.Exists(folder)) File.Delete(folder);

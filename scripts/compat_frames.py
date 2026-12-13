@@ -84,8 +84,11 @@ def variant(name, p, events):
                       dict(clip, id="00000000-0000-4000-8000-000000000003", sourceStart=8, sourceEnd=12)]
         p["corrections"] = [{"start": 1.17, "was": "bugün", "text": "bu videoda"}]
         p["subtitles"] = {"visible": True}
+        # Shortcuts are where neither the subtitles nor a camera in the middle of the edge is.
+        events["keys"] = [{"t": t, "keys": ["Ctrl", "Shift", "S"]} for t in (0.7, 2.9)]
     if name == "look-outline":
         style.update(aspect="portrait9x16")
+        camera.update(place={"x": 0.5, "y": 1}, size=0.3)
         p["subtitles"].update(look="outline", length="oneLine", position="top", highlightColor={"r": 0.2, "g": 0.9, "b": 0.5, "a": 1})
     if name == "look-words": p["subtitles"].update(look="outline", length="fewWords", position="middle", size=1.2)
     if name == "joined":

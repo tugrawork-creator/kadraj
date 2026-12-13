@@ -157,8 +157,11 @@ namespace Kadraj.App
             Coordinator.RecorderWanted += OpenRecorder;
             app.SessionEnding += delegate
             {
+                // This first: it needs the network, and goes on while the rest is done.
+                foreach (EditorWindow e in editors.Values) e.StopAtWiro();
                 Coordinator.FinishInAHurry();
                 foreach (EditorWindow e in editors.Values) e.SaveNow();
+                Job.WaitForAll(3000);
             };
             SystemEvents.PowerModeChanged += delegate(object sender, PowerModeChangedEventArgs e)
             {
@@ -265,7 +268,7 @@ namespace Kadraj.App
 
         public static void ShowAbout(Window owner)
         {
-            int answer = Dialog.Ask(owner, "Kadraj " + UpdateChecker.CurrentVersion, Text.Get("Ekran kaydı ve düzenleme. Ücretsiz, açık kaynak; kayıtların bilgisayarından çıkmaz."),
+            int answer = Dialog.Ask(owner, "Kadraj " + UpdateChecker.CurrentVersion, Text.Get("Ekran kaydı ve düzenleme. Ücretsiz, açık kaynak; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz."),
                 new[] { Text.Get("Tamam"), "kadraj.space" }, 0);
             if (answer == 1) UpdateChecker.OpenDownloadPage();
         }

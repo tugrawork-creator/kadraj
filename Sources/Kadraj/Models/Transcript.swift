@@ -86,7 +86,7 @@ extension Passage {
 struct Transcript: Hashable {
     /// "tr", "en" ...; empty: nobody knows
     var language = ""
-    /// Who wrote it down: "wiro", "apple"
+    /// Who wrote it down: "wiro", "mac" (see SpeechEngine)
     var engine = ""
     /// What was listened to. Parts that had been cut out of the video may be missing.
     var covered: [Passage] = []
@@ -146,6 +146,11 @@ struct Transcript: Hashable {
                     own[around].words.insert(word, at: place)
                     isNew = true
                 } else {
+                    // A sentence that was heard across a cut ends where the new text begins.
+                    if !isNew, let last = added.last?.words.last?.start,
+                       own.contains(where: { $0.words[0].start > last && $0.words[0].start <= word.start }) {
+                        isNew = true
+                    }
                     if isNew { added.append(SpokenSentence()) }
                     isNew = false
                     added[added.count - 1].words.append(word)
@@ -199,9 +204,14 @@ extension Transcript: Codable {
         try c.encode(sentences, forKey: .sentences)
     }
 
-    /// nil: the recording has not been written down yet, or the file cannot be read.
-    static func load(from file: URL) -> Transcript? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
+    /// nil: the recording has not been written down yet, or the file is damaged.
+    /// - isBusy: there is one, but it cannot be opened right now
+    static func load(from file: URL, isBusy: inout Bool) -> Transcript? {
+        guard let data = try? Data(contentsOf: file) else {
+            isBusy = FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+            return nil
+        }
+        isBusy = false
         return try? JSONDecoder().decode(Transcript.self, from: data)
     }
 

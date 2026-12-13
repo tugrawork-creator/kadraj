@@ -13,11 +13,14 @@ import UniformTypeIdentifiers
 /// Only in an app that is built with KADRAJ_TOOLS=1 (see build.sh), never in the one that is published.
 ///
 /// Headless command-line helpers for testing without UI / permissions:
-///   Kadraj --make-sample <outFolder>                 synthetic recording project (screen.mov, camera.mov, events.json, project.json)
+///   Kadraj --make-sample <outFolder>                 synthetic recording project (screen.mov, camera.mov, events.json,
+///                                                    transcript.json, project.json)
 ///   Kadraj --frame <projectFolder> <outputSeconds> <out.png>   render one composed frame at 1920 long side
 ///   Kadraj --render <projectFolder> <out.mp4>         export the whole project (1080p, 30 fps) with AVAssetExportSession
 ///   Kadraj --timeline <projectFolder> [step]          print zoom / cursor state and how the cursor is framed
 ///   Kadraj --text <cases.json> <out.txt>              what a text makes of a video, see TextTools
+///   Kadraj --speech-test <folder>                     from the sound to the text, with a server that plays wiro.ai
+///   Kadraj --recognize <sound> <language>             writes down a sound file with the recognition of this Mac
 /// OWNER: rendering agent.
 enum DevTools {
     /// Returns true if a dev command was handled (app should exit).
@@ -73,6 +76,14 @@ enum DevTools {
         case "--text":
             guard rest.count >= 2 else { return usageError() }
             code = TextTools.run(cases: fileURL(rest[0]), output: fileURL(rest[1]))
+        case "--speech-test":
+            guard let folder = rest.first else { return usageError() }
+            let url = fileURL(folder)
+            code = runBlocking { await SpeechTest.run(folder: url) }
+        case "--recognize":
+            guard rest.count >= 2 else { return usageError() }
+            let sound = fileURL(rest[0]), language = rest[1]
+            code = runBlocking { await SpeechTest.recognize(sound, language: language) }
         case "--help", "--yardim":
             print(usage)
             return true
@@ -94,11 +105,15 @@ enum DevTools {
       Kadraj --timeline <proje-klasörü> [adım-sn]          zoom / imleç zaman çizelgesini ve kadrajlamayı yazdırır
       Kadraj --gradients <çıktı.png> [gren 0-1]           tüm gradyan ön ayarlarını tek görselde çizer
       Kadraj --text <örnekler.json> <çıktı.txt>           metinden kesme ve altyazı kurallarını yazdırır (scripts/compat_text.py)
+      Kadraj --speech-test <klasör>                       yazıya dökmenin kurallarını ve Wiro ile konuşmayı sınar (*)
+      Kadraj --recognize <ses-dosyası> <dil>              bir ses dosyasını bu Mac'in tanımasıyla yazıya döker
       Kadraj --snapshot-export <kütüphane-projesi> <çıktı.png>  dışa aktarma penceresinin görüntüsünü alır
       Kadraj --selftest-editor <kütüphane-projesi-KOPYASI>  düzenleyici işlemlerini penceresiz sınar (projeyi değiştirir)
       Kadraj --selftest-recording <klasör>                gerçek ekran kaydı yapıp sonucu sınar (imleci oynatır, izin ister)
       Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
                                                           uygulamanın gerçek Exporter sınıfıyla dışa aktarır
+    (*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey
+        gitmez.
     """
 
     private static func usageError() -> Bool {
@@ -155,8 +170,7 @@ enum DevTools {
         } catch {
             throw failure(11, "project.json çözümlenemedi: \(error.localizedDescription)")
         }
-        let events = RecordingEvents.load(from: folder.appendingPathComponent(Project.eventsFileName))
-        return (project, events)
+        return (project, RecordingEvents.load(for: project, in: folder))
     }
 
     /// Refuses an output path where something would be lost: a command replaces whatever is there.
@@ -171,7 +185,7 @@ enum DevTools {
             try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
         }
         let outputIdentity = identity(output)
-        for name in [Project.fileName, Project.eventsFileName, Project.thumbnailFileName,
+        for name in [Project.fileName, Project.eventsFileName, Project.transcriptFileName, Project.thumbnailFileName,
                      project.screen.file, project.camera?.file].compactMap({ $0 }) {
             if let own = identity(folder.appendingPathComponent(name)), own.isEqual(outputIdentity) {
                 throw failure(23, "Çıktı yolu projenin kendi dosyası; üzerine yazılmaz: \(output.path)")
@@ -255,13 +269,24 @@ enum DevTools {
             if zoom.scale > 1.5 && cursor.opacity > 0.5 { worst = max(worst, max(abs(inX), abs(inY))) }
             let screen = pose.screen.map { place($0.frame, $0.radius) } ?? "-"
             let camera = pose.camera.map { place($0.rect, $0.radius) } ?? "-"
-            log(String(format: "%7.2f %8.2f  x%.2f  (%.3f, %.3f)  (%.3f, %.3f)  (%+.2f, %+.2f)  ",
-                       t, source, zoom.scale, zoom.center.x, zoom.center.y, cursor.position.x, cursor.position.y, inX, inY)
-                + screen + "  " + camera + (cursor.ripples.isEmpty ? "" : "  tıklama"))
+            let numbers = String(format: "%7.2f %8.2f  x%.2f  (%.3f, %.3f)  (%.3f, %.3f)  (%+.2f, %+.2f)  ",
+                                 t, source, zoom.scale, zoom.center.x, zoom.center.y,
+                                 cursor.position.x, cursor.position.y, inX, inY)
+            let clicked = cursor.ripples.isEmpty ? "" : "  tıklama"
+            log("\(numbers)\(screen)  \(camera)\(clicked)\(said(context.subtitles, at: source))")
             t += step
         }
         log("En uç imleç konumu (zoom > x1.5, görünür imleç): \(format(worst)) (1 = görüntü kenarı)")
         return 0
+    }
+
+    /// The subtitle at a moment of the recording, in the form in which Kadraj for Windows prints it.
+    private static func said(_ subtitles: Subtitles?, at source: Double) -> String {
+        guard let subtitles else { return "" }
+        let time = subtitles.videoTime(atSource: source)
+        guard let cue = subtitles.cue(at: time) else { return "" }
+        let upper = subtitles.line(of: cue, isLower: false).text, lower = subtitles.line(of: cue, isLower: true).text
+        return "  altyazı \(cue.start) \(cue.end) \(upper) / \(lower) / \(subtitles.spokenWord(of: cue, at: time))"
     }
 
     private static func composedFrame(_ built: BuiltComposition, atOutput t: Double, maximumSize: CGSize? = nil) async throws -> CGImage {
@@ -896,6 +921,10 @@ enum DevTools {
                 let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
                 let megabytes = String(format: "%.1f", Double(bytes) / 1_048_576)
                 log("Bitti (\(String(format: "%.1f", Date().timeIntervalSince(started))) sn): \(url.path) — \(megabytes) MB")
+                if let problem = await exporter.subtitleProblem {
+                    throw failure(45, "Altyazı dosyası kaydedilemedi: \(problem)")
+                }
+                if let file = await exporter.subtitleFile { log("Altyazı dosyası: \(file.path)") }
                 if project.export.format != .gif {
                     let asset = AVURLAsset(url: url)
                     let duration = try await asset.load(.duration).seconds
@@ -1051,6 +1080,7 @@ enum DevTools {
 
             log("3/4 Olaylar ve proje dosyası...")
             try events.save(to: folder.appendingPathComponent(Project.eventsFileName))
+            try SampleScene.transcript().save(to: folder.appendingPathComponent(Project.transcriptFileName))
             var project = Project(name: "Kadraj Örnek Kayıt", duration: duration,
                                   screen: ScreenSource(pixelWidth: 2880, pixelHeight: 1800, scale: 2, kind: "display",
                                                        title: SampleScene.title, hasSystemAudio: true),
@@ -1368,6 +1398,36 @@ private enum SampleScene {
     static func lastClick(on stop: Int, before t: Double) -> Double? {
         clickPlan.filter { $0.stop == stop && $0.t <= t }.map(\.t).max()
     }
+
+    // MARK: Text
+
+    /// What somebody would say here: the voice of the sample only hums. The sentences are where it is heard, and each
+    /// word has as much of their time as it has letters.
+    static func transcript() -> Transcript {
+        let said: [(start: Double, end: Double, text: String)] = [
+            (0.1, 2.45, "Merhaba, bu kayıtta haftalık raporu hazırlıyoruz."),
+            (3.25, 5.65, "Iıı, önce kaydediyor, sonra dışa aktarıyoruz."),
+            (6.45, 8.25, "Şimdi şey, renk paletine geçelim."),
+            (9.65, 10.6, "Bu rengi seçtik."),
+            (10.9, 11.8, "Görüşmek üzere!"),
+        ]
+        var sentences: [SpokenSentence] = []
+        for line in said {
+            let letter = (line.end - line.start) / Double(line.text.count)
+            var words: [SpokenWord] = [], at = 0
+            for word in line.text.split(separator: " ") {
+                let start = line.start + letter * Double(at)
+                let end = start + letter * Double(word.count)
+                words.append(SpokenWord(text: String(word), start: milliseconds(start), end: milliseconds(end)))
+                at += word.count + 1
+            }
+            sentences.append(SpokenSentence(words: words))
+        }
+        return Transcript(language: "tr", engine: "wiro", covered: [Passage(start: 0, end: duration)],
+                          sentences: sentences)
+    }
+
+    private static func milliseconds(_ seconds: Double) -> Double { (seconds * 1000).rounded() / 1000 }
 
     // MARK: Audio
 

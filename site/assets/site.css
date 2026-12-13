@@ -140,6 +140,12 @@ h2 em,h2 span,h3 span{display:inline-block}
 .views .tall::after{right:9%;bottom:6%;width:82%;height:49%;aspect-ratio:auto;border-radius:5px;font-size:30px}
 .views .full::before{display:none}
 .views .full::after{inset:0;height:auto;aspect-ratio:auto;border-radius:0;font-size:44px}
+.said{width:86%;font-size:20px;line-height:1.45;letter-spacing:-.012em;font-weight:500}
+.said p{max-width:none;margin:0 0 8px;color:var(--ink);font-size:inherit;line-height:inherit}
+.said s{color:var(--dim);text-decoration-color:var(--rec);text-decoration-thickness:2px}
+.spoken{padding:9px 16px;border-radius:12px;background:rgba(14,14,18,.92);font-size:22px;font-weight:600;letter-spacing:-.01em;
+  box-shadow:0 0 0 1px rgba(255,255,255,.1),0 24px 60px -18px rgba(255,214,10,.4),0 0 90px -10px rgba(255,138,179,.35)}
+.spoken b{color:#ffd60a;font-weight:inherit}
 .cut{display:flex;gap:6px;width:78%}
 .cut b{height:54px;border-radius:12px;background:linear-gradient(180deg,#3a3a40,#26262b);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .cut b.x{background:repeating-linear-gradient(135deg,rgba(255,69,58,.35) 0 6px,rgba(255,69,58,.12) 6px 12px);box-shadow:inset 0 0 0 1px rgba(255,69,58,.5)}
@@ -182,7 +188,7 @@ footer a:hover{color:var(--ink)}
   .t3,.t2,.t4{grid-column:span 6}.steps,.oss{grid-template-columns:1fr}
   .stage .pp{width:34px;height:34px;left:8px;bottom:8px}.stage .pp svg{width:15px;height:15px}
   nav a.link:not(.lang){display:none}.hero{padding-top:116px}section{padding-top:104px}
-  .tile{min-height:260px}
+  .tile{min-height:260px}.tile.roomy{min-height:310px}.said{font-size:18px}
 }
 @media (max-width:640px){
   .views{gap:10px;zoom:.58}
@@ -192,7 +198,7 @@ footer a:hover{color:var(--ink)}
   .meta span{display:block}.meta span i{display:none}
 }
 @media (max-width:430px){
-  .tile{min-height:300px}.trio{gap:8px}.trio b{width:56px;height:56px;border-radius:18px}
+  .tile{min-height:300px}.tile.roomy{min-height:360px}.said{font-size:17px}.trio{gap:8px}.trio b{width:56px;height:56px;border-radius:18px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}.js .reveal{opacity:1;transform:none;transition:none}

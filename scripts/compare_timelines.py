@@ -24,6 +24,7 @@ def differences(a, b):
             if abs(float(x.group()) - float(y.group())) > 1.01 * 10 ** -len(x.group(1) or "")]
 
 
+sys.stdout.reconfigure(encoding="utf-8")  # the lines have subtitles in them
 failed = False
 names = sorted(name for name in os.listdir(sys.argv[1]) if name.endswith(".txt"))
 for name in names:

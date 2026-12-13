@@ -24,7 +24,7 @@ namespace Kadraj.Editor
         readonly SubtitlePage subtitles;
         readonly VideoTextsPage videoTexts;
         /// <summary>The page for the beginning, although there is a text.</summary>
-        bool isAgain;
+        bool isAgain, wasRunning;
         SpokenText seen;
 
         public TextPage(EditorModel model)
@@ -33,6 +33,7 @@ namespace Kadraj.Editor
             seen = model.Speech.Spoken;
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             RowDefinitions.Add(new RowDefinition());
+            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             sections = new Segments(new[] { Text.Get("Metin"), Text.Get("Altyazı"), "YouTube" }, 0);
             AutomationProperties.SetName(sections, Text.Get("Yazı"));
             sections.Changed += delegate { Show(); };
@@ -50,9 +51,12 @@ namespace Kadraj.Editor
                 SetRow(page, 1);
                 Children.Add(page);
             }
+            SetRow(start.Below, 2);
+            Children.Add(start.Below);
             start.Left += delegate
             {
                 isAgain = false;
+                if (!model.Speech.IsRunning) start.IsCompleting = false;
                 Show();
             };
             text.Completing += Complete;
@@ -78,6 +82,7 @@ namespace Kadraj.Editor
             bool isBeginning = IsBeginning;
             Ui.Show(head, !isBeginning);
             Ui.Show(start, isBeginning);
+            Ui.Show(start.Below, isBeginning);
             Ui.Show(text, !isBeginning && sections.Selected == 0);
             Ui.Show(subtitles, !isBeginning && sections.Selected == 1);
             Ui.Show(videoTexts, !isBeginning && sections.Selected == 2);
@@ -88,18 +93,21 @@ namespace Kadraj.Editor
             if (model.Speech.Spoken != seen)
             {
                 seen = model.Speech.Spoken;
-                isAgain = false;
+                isAgain = start.IsCompleting = false;
                 sections.Selected = 0;
-                text.Announce(model.Speech.Cost);
+                text.Announce(model.Speech.News);
             }
+            // Whoever went back to the text meanwhile shall hear why nothing has come.
+            else if (wasRunning && !model.Speech.IsRunning && model.Speech.Problem != null) isAgain = true;
+            wasRunning = model.Speech.IsRunning;
             Show();
         }
 
         /// <summary>In the language of the text that is there: two languages would not become one text.</summary>
         void Complete()
         {
-            isAgain = true;
-            if (WiroAccount.Key != null) start.Begin(model.Speech.Missing, model.Speech.Spoken.Transcript.Language);
+            isAgain = start.IsCompleting = true;
+            if (WiroAccount.Key != null) start.Begin();
             Show();
         }
 
@@ -107,6 +115,8 @@ namespace Kadraj.Editor
         public void BeginAgain()
         {
             isAgain = true;
+            if (!model.Speech.IsRunning) start.IsCompleting = false;
+            start.OfferLanguage();
             Show();
         }
 
@@ -116,8 +126,19 @@ namespace Kadraj.Editor
             menu.Items.Add(Ui.MenuItem(Text.Get("Tüm Metni Kopyala"), text.CopyAll, Glyph.Copy));
             menu.Items.Add(new Separator());
             menu.Items.Add(Ui.MenuItem(Text.Get("Yeniden Yazıya Dök…"), BeginAgain, Glyph.Microphone));
-            if (WiroAccount.Key != null) menu.Items.Add(Ui.MenuItem(Text.Get("Wiro Bağlantısını Kaldır"), WiroAccount.Disconnect, Glyph.Exit));
+            if (WiroAccount.Key != null) menu.Items.Add(Ui.MenuItem(Text.Get("Wiro Bağlantısını Kaldır"), delegate { WiroPage.Disconnect(this); }, Glyph.Exit));
             menu.IsOpen = true;
+        }
+
+        public void Commit()
+        {
+            text.Commit();
+        }
+
+        /// <summary>The window closes: "Unloaded" would come too late if Kadraj quits together with it.</summary>
+        public void Stop()
+        {
+            videoTexts.Cancel();
         }
 
         /// <summary>Ctrl+C: true if words are marked.</summary>

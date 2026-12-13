@@ -64,6 +64,18 @@ namespace Kadraj.Editor
             get { return marked.HasValue && Array.IndexOf(Speech.Kept, true, marked.Value.First, marked.Value.Last - marked.Value.First + 1) < 0; }
         }
 
+        /// <summary>How long the video is without the chosen items of the text, seconds; 0 = nothing would be left.</summary>
+        public double DurationWithout(bool[] chosen)
+        {
+            return new TimeMap(Speech.Spoken.Cut(Project.Clips, chosen)).OutputDuration;
+        }
+
+        /// <summary>How long it is after the Delete key.</summary>
+        public double DurationWithoutMarked
+        {
+            get { return IsMarkedCut ? new TimeMap(Speech.Spoken.Restore(Project.Clips, MarkedItems)).OutputDuration : DurationWithout(MarkedItems); }
+        }
+
         /// <summary>The Delete key: what is marked goes out of the video, or comes back if it is out already. It stays marked.</summary>
         public void CutMarked()
         {
@@ -92,13 +104,22 @@ namespace Kadraj.Editor
             if (Speech.Spoken != null) Update(Text.Get("Metni Düzelt"), delegate(Project p) { p.Corrections = Speech.Spoken.Correct(p.Corrections, first, last, text); }, false);
         }
 
+        /// <summary>There is a text now, the one that belongs to this project.</summary>
+        internal void ShowText()
+        {
+            // A copy: the preview only looks for the text when the project is another one.
+            Project = Json.Copy(Project);
+            Sync(false);
+            Raise(Changed);
+        }
+
         /// <summary>The recording was written down, perhaps once more. This is not a step that undo could take back.</summary>
         internal void TakeText()
         {
             if (IsDeleted) return;
             marked = null;
             lastName = null;
-            // A copy even if nothing is corrected: the preview only looks for the text when the project is another one.
+            // A copy even if nothing is corrected, see ShowText.
             Project next = Json.Copy(Project);
             next.Corrections = Speech.Spoken.Adopt(next.Corrections);
             Commit(next);

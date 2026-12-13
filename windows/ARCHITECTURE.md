@@ -21,6 +21,7 @@ this file covers what is different here.
 - `Interop/` — Direct3D 11, Media Foundation, WASAPI, the desktop: declared by hand, only what is used.
 - `Capture/` — screen, camera, sound, mouse and shortcuts of a running recording.
 - `Media/` — files: MP4 writer and reader, encoders, GIF, sound mix.
+- `Speech/` — what is said: the way of the sound to wiro.ai and of the words back, and where the words really are in it.
 - `Rendering/` — frames: `Layout.cs` (screen and camera on the canvas, as in `Layout.swift`), `Scene` (everything else,
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
@@ -120,6 +121,14 @@ Things that cost time once: in a `Window`, `Resources` and `Text` are members of
 `App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from
 `MeasureOverride`; `ShowDialog` disables every window of the thread.
 
+## What is said
+As on the Mac (see there for the rules), with one engine: Windows itself brings nothing that understands Turkish, so it is
+always Wiro. The key is in the credential store of Windows ("Kadraj/Wiro"). With `KADRAJ_SETTINGS` it is only kept in memory,
+so that no test comes near the user's own.
+
+`Transcription` belongs to the editor and runs in a `Job`; closing the window asks first, because the text would be lost and
+Wiro may charge for it all the same. `SpokenList` shows the text: one row for each sentence, made only when it can be seen.
+
 ## Setup (App/Setup.cs)
 There is no installer. `Kadraj.exe` started from anywhere but its own folder offers to copy itself to
 `%LOCALAPPDATA%\Programs\Kadraj`, with an entry in the Start menu and in the list of apps. A newer one offers to replace
@@ -141,7 +150,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--ui-idle <dir>`, `--ui-setup <dir>`,
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-edit <dir>` (edits the recording
-of the library in that folder, exports and deletes it). They never touch the recordings, settings or the installation of
+of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
+while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, settings or the installation of
 the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,

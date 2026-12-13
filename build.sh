@@ -45,6 +45,10 @@ cp -R Resources/en.lproj Resources/tr.lproj "$APP/Contents/Resources/"
 LC_ALL=C sed -E 's/^("([^"\]|\\.)*") = .*;$/\1 = \1;/' Resources/en.lproj/Localizable.strings \
   > "$APP/Contents/Resources/tr.lproj/Localizable.strings"
 plutil -lint -s "$APP"/Contents/Resources/*.lproj/*.strings*
+if [ "${KADRAJ_TOOLS:-0}" = 1 ]; then
+  # The tests talk to a server on this Mac that plays wiro.ai (scripts/fake_wiro.py), without https.
+  plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking": true}' "$APP/Contents/Info.plist"
+fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 if [ "${KADRAJ_STRIP:-0}" = 1 ]; then

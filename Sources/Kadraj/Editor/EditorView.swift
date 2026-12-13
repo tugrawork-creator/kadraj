@@ -3,7 +3,8 @@ import AppKit
 
 /// Editor window root: toolbar (name, undo/redo, aspect ratio, Export), preview, inspector (right), timeline (bottom).
 /// Keyboard: Space play/pause, S split, Delete removes selection, ←/→ step frame, Z add zoom, L add layout, M add mask,
-/// Return/Esc apply/cancel the crop, ⌘Z/⇧⌘Z undo/redo.
+/// Return/Esc apply/cancel the crop, ⌘Z/⇧⌘Z undo/redo. Words marked in the text: Delete cuts them out or puts them
+/// back, ⌘C copies them, Esc lets them go.
 /// OWNER: editor-core agent.
 struct EditorView: View {
     let projectID: UUID
@@ -32,7 +33,7 @@ struct EditorView: View {
         }
         .onAppear(perform: openProjectIfNeeded)
         .onChange(of: projectID) { _, _ in
-            viewModel?.pause()
+            viewModel?.willClose()
             viewModel?.saveNow()
             viewModel = nil
             projectMissing = false
@@ -73,9 +74,9 @@ private struct EditorWorkspace: View {
                 ExportSheet(viewModel: viewModel)
             }
             .background {
-                EditorWindowBridge { event, editingText in
-                    handleKey(event, editingText: editingText)
-                }
+                EditorWindowBridge(
+                    willClose: { viewModel.willClose() },
+                    handler: { event, editingText in handleKey(event, editingText: editingText) })
             }
             .background {
                 // The stage echoes the video's own background colours, like ambient light around a screen.
@@ -99,7 +100,7 @@ private struct EditorWorkspace: View {
                 Text("\(issue)\n\nBir sonraki değişiklikte ve pencereyi kapatırken yeniden denenecek.")
             }
             .onDisappear {
-                viewModel.pause()
+                viewModel.willClose()
                 if let error = viewModel.saveNow() { Self.reportUnsavedChanges(error) }
             }
     }
@@ -192,6 +193,7 @@ private struct EditorWorkspace: View {
             Button {
                 viewModel.cancelCropping()
                 viewModel.pause()
+                viewModel.finishCorrecting()
                 viewModel.saveNow()
                 showExport = true
             } label: {
@@ -233,11 +235,27 @@ private struct EditorWorkspace: View {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
 
+        // Other words are being written, but their field does not have the keys (yet): they mean nothing to the video.
+        if viewModel.speech.correction != nil, !editingText {
+            guard event.keyCode == EditorKeyCode.escape, flags.isEmpty else { return false }
+            viewModel.speech.correction = nil
+            return true
+        }
+
         // Undo / redo: leave them to the text field while the user is typing (its own undo).
         if key == "z" && (flags == .command || flags == [.command, .shift]) {
             guard !editingText else { return false }
             if flags == .command { viewModel.undo() } else { viewModel.redo() }
             return true
+        }
+        if flags == .command, !editingText {
+            if key == "c", viewModel.inspectorTab == .text, viewModel.textSection == .text {
+                return SpokenCopy.copyMarked(viewModel)
+            }
+            if key == "a", let text = event.window?.firstResponder as? SpokenListView {
+                text.selectAll(nil)
+                return true
+            }
         }
         guard !editingText, !viewModel.isLoading, viewModel.loadError == nil else { return false }
 
@@ -264,12 +282,20 @@ private struct EditorWorkspace: View {
             viewModel.seek(toOutput: viewModel.outputDuration)
             return true
         case EditorKeyCode.delete, EditorKeyCode.forwardDelete:
-            guard flags.isEmpty, viewModel.selection != nil, !viewModel.isCropping else { return false }
+            guard flags.isEmpty, viewModel.selection != nil || viewModel.marked != nil,
+                  !viewModel.isCropping else { return false }
             viewModel.deleteSelection()
             return true
         case EditorKeyCode.escape where flags.isEmpty:
-            guard viewModel.isCropping || viewModel.selection != nil else { return false }
-            if viewModel.isCropping { viewModel.cancelCropping() } else { viewModel.selection = nil }
+            if viewModel.isCropping {
+                viewModel.cancelCropping()
+            } else if viewModel.selection != nil {
+                viewModel.selection = nil
+            } else if viewModel.marked != nil {
+                viewModel.marked = nil
+            } else {
+                return false
+            }
             return true
         case EditorKeyCode.returnKey where flags.isEmpty, EditorKeyCode.enter where flags.isEmpty:
             guard viewModel.isCropping else { return false }
@@ -413,15 +439,19 @@ private struct EditorHiddenToolbarTitle: ViewModifier {
 /// Window-scoped key handling. A local NSEvent monitor (instead of `.keyboardShortcut` on plain keys)
 /// lets us skip events while a text field is being edited, so typing is never stolen.
 private struct EditorWindowBridge: NSViewRepresentable {
+    /// A closed window lives on until the next one opens: `onDisappear` comes too late for what has to end with it.
+    let willClose: () -> Void
     let handler: (NSEvent, Bool) -> Bool
 
     func makeNSView(context: Context) -> EditorWindowBridgeView {
         let view = EditorWindowBridgeView(frame: .zero)
+        view.willClose = willClose
         view.handler = handler
         return view
     }
 
     func updateNSView(_ nsView: EditorWindowBridgeView, context: Context) {
+        nsView.willClose = willClose
         nsView.handler = handler
         nsView.hideTitleIfNeeded()
     }
@@ -432,9 +462,11 @@ private struct EditorWindowBridge: NSViewRepresentable {
 }
 
 private final class EditorWindowBridgeView: NSView {
+    var willClose: (() -> Void)?
     var handler: ((NSEvent, Bool) -> Bool)?
     private var monitor: Any?
     private var keyObserver: NSObjectProtocol?
+    private var closeObserver: NSObjectProtocol?
     private var clearedInitialFocus = false
 
     func hideTitleIfNeeded() {
@@ -455,6 +487,11 @@ private final class EditorWindowBridgeView: NSView {
                 MainActor.assumeIsolated { self?.clearInitialTextFocus() }
             }
         }
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.willClose?() }
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, let window = self.window, event.window === window,
@@ -470,6 +507,8 @@ private final class EditorWindowBridgeView: NSView {
         monitor = nil
         if let keyObserver { NotificationCenter.default.removeObserver(keyObserver) }
         keyObserver = nil
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = nil
     }
 
     /// AppKit hands a new window's first text field (the project name in the toolbar) keyboard focus, which

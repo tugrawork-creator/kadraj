@@ -84,10 +84,14 @@ namespace Kadraj.App
             Connect(w, "signature-12345678", "");
             Check(WiroAccount.Key != null && WiroAccount.Key.Secret == "right-secret" && WiroAccount.Balance == 12.5, "bağlandı, bakiye " + WiroAccount.Balance);
             Press(Button(page, "Bağlantıyı Kaldır"));
+            Check(WiroAccount.Key != null && questions.Count == 1, "bağlantı sorulmadan kaldırılmıyor");
+            answer = 0;
+            Press(Button(page, "Bağlantıyı Kaldır"));
             Check(WiroAccount.Key == null && All<SecretField>(page).All(f => f.Value == ""), "bağlantı kaldırıldı");
             Connect(w, "run-12345678", "");
             Check(WiroAccount.KeepsFiles, "silme izni olmayan anahtar biliniyor");
             Press(Button(page, "Bağlantıyı Kaldır"));
+            answer = 1;
             Connect(w, "good-12345678", "");
             Check(!WiroAccount.KeepsFiles, "tam yetkili anahtar");
             ShootText(w, "start");
@@ -129,6 +133,12 @@ namespace Kadraj.App
             WiroAccount.Connect(new WiroKey("slow-12345678", ""), 1, false);
             page.BeginAgain();
             Wait(50);
+            ComboBox language = All<ComboBox>(page).Single(b => b.IsVisible);
+            language.SelectedItem = language.Items.Cast<object>().First(x => x.ToString() == "English");
+            Press(Button(page, "Metne Dön"));
+            page.BeginAgain();
+            Wait(50);
+            Check(language.SelectedItem.ToString() == "Türkçe" && Settings.Shared.SpeechLanguage == "en", "metnin dili öneriliyor: " + language.SelectedItem);
             ShootText(w, "again");
             Press(Button(page, "Yazıya Dök"));
             Check(WaitFor(() => m.Speech.Stage == Recognizer.Waiting, 20000), "sırada bekliyor");
@@ -156,7 +166,38 @@ namespace Kadraj.App
             Wait(500);
             Check(m.Speech.Spoken != null && m.Speech.Spoken.Words.Length == voice.Words.Count && m.Project.VideoTexts != null, "metin ve öneriler duruyor");
             WiroAccount.Connect(new WiroKey("stuck-12345678", ""), 1, false);
-            w.Inspector.TextPage.BeginAgain();
+            page = w.Inspector.TextPage;
+            page.Section = 2;
+            Wait(50);
+            Press(Button(page, "Yeniden Yaz"));
+            Wait(700);
+            w.Close();
+            Job.WaitForAll(5000);
+            string asked = string.Join(" ", File.ReadAllLines(Path.Combine(folder, "requests.txt")).Where(l => l.Contains("\"key\": \"stuck\"")).Select(l => new[] { "Run/", "Cancel", "Kill", "InputOutputDelete", "" }.First(l.Contains)).Where(l => l.Length > 0));
+            Check(asked == "Run/ Cancel Kill InputOutputDelete", "pencere kapanınca öneri de durduruldu: " + asked);
+            KadrajApp.OpenEditor(p);
+            w = Open<EditorWindow>();
+            w.Inspector.Tab = InspectorTab.Text;
+            Wait(500);
+            w.Close();
+            Wait(50);
+            // Somebody else has the file of the text while the editor opens.
+            using (File.Open(Path.Combine(place, Project.TranscriptFileName), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                KadrajApp.OpenEditor(p);
+                w = Open<EditorWindow>();
+                m = w.Model;
+                page = w.Inspector.TextPage;
+                w.Inspector.Tab = InspectorTab.Text;
+                Wait(500);
+                ShootText(w, "busy");
+                Check(m.Speech.Spoken == null && !All<Button>(page).Any(b => b.IsVisible && TextOf(b) == Text.Get("Yazıya Dök")), "açılamayan metnin üstüne yazdırılamıyor");
+                Press(Button(page, "Yeniden Dene"));
+                Check(m.Speech.IsBusy, "hâlâ açılamıyor");
+            }
+            Press(Button(page, "Yeniden Dene"));
+            Check(m.Speech.Spoken != null && All<SpokenList>(page).Single().IsVisible, "açıldı");
+            page.BeginAgain();
             Wait(50);
             Press(Button(w.Inspector.TextPage, "Yazıya Dök"));
             ProjectStore.Shared.Delete(p);
@@ -256,14 +297,25 @@ namespace Kadraj.App
             string[] fillers = All<ToggleButton>(page).Where(b => b.IsVisible && b.Content is TextBlock && b.Style == Theme.Style("Chip")).Select(b => TextOf(b) + (b.IsChecked == true ? "*" : "")).ToArray();
             Check(fillers.Length >= 4 && fillers[0].EndsWith("*") && fillers.Any(f => f.StartsWith("şey") && !f.EndsWith("*")) && !fillers.Last().EndsWith("*"), string.Join(", ", fillers));
             int steps = m.Project.Clips.Count;
-            Press(All<Button>(page).Single(b => b.IsVisible && TextOf(b).StartsWith(Text.Format("Seçilenleri Kes (%@)", "").TrimEnd(')'))));
+            Func<Button> clean = () => All<Button>(page).Single(b => b.IsVisible && TextOf(b).StartsWith(Text.Format("Seçilenleri Kes (%@)", "").TrimEnd(')')));
+            string promised = TextOf(clean());
+            Press(clean());
+            Check(promised == Text.Format("Seçilenleri Kes (%@)", Format.Length(whole - m.Duration)), "düğmedeki süre: " + promised);
             Check(m.Project.Clips.Count > steps + 1 && spoken.Words.Where((x, i) => x.Text == "ııı" || x.Text == "Eee" || x.Text == "Hmm").Count() > 2
                 && spoken.Words.Select((x, i) => x.Text != "ııı" && x.Text != "Eee" && x.Text != "Hmm" || !m.Speech.Kept[spoken.Places[i]]).All(x => x), "dolgu sesleri kesildi, kalan " + m.Duration.ToString("0.0") + " sn");
             ShootText(w, "cleaned");
             Shoot(w, "editor-cleaned");
             m.Undo();
             Check(Near(m.Duration, whole), "tek adımda geri alındı");
-            m.Redo();
+            m.Update("a", x => x.Clips[0].Speed = 2, false);
+            Wait(30);
+            promised = TextOf(clean());
+            double twice = m.Duration;
+            Press(clean());
+            Check(Near(twice, whole / 2) && promised == Text.Format("Seçilenleri Kes (%@)", Format.Length(twice - m.Duration)), "iki kat hızda: " + promised);
+            m.Undo();
+            m.Undo();
+            Press(clean());
 
             // The text goes along with the playhead, but not while somebody is busy with it.
             Func<bool> shows = () => All<SentenceRow>(list).Any(r => r.IsVisible && r.Sentence == spoken.SentenceAt(spoken.ItemAt(m.ShownSource)));
@@ -371,7 +423,7 @@ namespace Kadraj.App
             m.Redo();
             File.WriteAllText(Path.Combine(folder, "writing.txt"), "Üzgünüm, bunu yapamam.");
             Press(Button(page, "Yeniden Yaz"));
-            Check(WaitFor(() => All<TextBlock>(page).Any(x => x.IsVisible && x.Text == Text.Get("Wiro'nun cevabı anlaşılamadı.")), 20000) && Json.Same(m.Project.VideoTexts, t), "anlamsız cevap öneriyi bozmadı");
+            Check(WaitFor(() => All<TextBlock>(page).Any(x => x.IsVisible && x.Text.StartsWith(Text.Get("Wiro'nun cevabı anlaşılamadı."))), 20000) && Json.Same(m.Project.VideoTexts, t), "anlamsız cevap öneriyi bozmadı");
         }
     }
 }
