@@ -16,6 +16,7 @@ namespace Kadraj.Rendering
 
         readonly Gpu gpu;
         readonly KeyOverlay keys;
+        readonly SubtitleOverlay subtitles;
         readonly Resampler resampler;
         Surface baseLayer, plain, photo;
         object[] baseKey, plainKey, photoKey;
@@ -24,6 +25,7 @@ namespace Kadraj.Rendering
         {
             this.gpu = gpu;
             keys = new KeyOverlay(gpu);
+            subtitles = new SubtitleOverlay(gpu);
             resampler = new Resampler(gpu);
         }
 
@@ -34,6 +36,7 @@ namespace Kadraj.Rendering
             baseLayer = plain = photo = null;
             baseKey = plainKey = photoKey = null;
             keys.Dispose();
+            subtitles.Dispose();
         }
 
         /// <param name="screen">The decoded picture for this moment; null = none. The same goes for camera.</param>
@@ -93,6 +96,7 @@ namespace Kadraj.Rendering
                 if (pose.HasScreen) Pointer(scene, pose, frame, radius, time);
                 if (pose.HasCamera) CameraPicture(scene, pose, face);
                 keys.Draw(scene, time);
+                subtitles.Draw(scene, time);
                 gpu.End();
             }
         }

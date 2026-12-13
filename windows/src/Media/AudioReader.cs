@@ -26,6 +26,8 @@ namespace Kadraj.Media
 
         /// <summary>1 = mono: both sides carry the same.</summary>
         public int SourceChannels { get; private set; }
+        /// <summary>What the file says (seconds), 0 if it does not.</summary>
+        public double Duration { get { return (double)length / Rate; } }
 
         /// <summary>Null if the file has no sound or it cannot be decoded.</summary>
         public static AudioReader Open(string path)

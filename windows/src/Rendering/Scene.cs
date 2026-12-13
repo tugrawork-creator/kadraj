@@ -120,6 +120,9 @@ namespace Kadraj.Rendering
         public readonly bool HasCursor;
         public readonly CursorTimeline Cursor;
         public readonly ZoomTimeline Zoom;
+        /// <summary>Null if none are shown in the video.</summary>
+        public readonly Subtitles Subtitles;
+        readonly SpokenText spoken;
         /// <summary>The same zooms inside of a frame beside the camera; null if there is none.</summary>
         readonly ZoomTimeline inside;
 
@@ -136,6 +139,10 @@ namespace Kadraj.Rendering
             Screen = ScreenArea(project, width, height);
             Layouts = new LayoutTimeline(project, width, height);
             HasCamera = Layouts.Any(a => a.Camera.HasValue);
+            spoken = events.Spoken;
+            if (project.Subtitles.Visible && spoken != null)
+                Subtitles = previous != null && previous.Subtitles != null && previous.spoken == spoken && Subtitles.AreSame(previous.Project, project) ? previous.Subtitles
+                    : new Subtitles(project, spoken);
 
             double captureWidth = events.CaptureWidth > 0 && Maths.IsFinite(events.CaptureWidth) ? events.CaptureWidth
                 : project.Screen.PixelWidth / Math.Max(project.Screen.Scale, 1);
@@ -174,9 +181,15 @@ namespace Kadraj.Rendering
         /// <summary>Canvas size whose long side has the given length (even numbers, as video needs them).</summary>
         public static void CanvasSize(Project project, double longSide, out int width, out int height)
         {
-            double aspect = Ratio(project.Style.Aspect) ?? (project.Screen.PixelWidth > 0 ? ShownAspect(project, 16.0 / 9) : 16.0 / 9);
+            double aspect = Aspect(project);
             width = Even(aspect >= 1 ? longSide : longSide * aspect);
             height = Even(aspect >= 1 ? longSide / aspect : longSide);
+        }
+
+        /// <summary>Width / height of the canvas, before it is made of whole pixels</summary>
+        public static double Aspect(Project project)
+        {
+            return Ratio(project.Style.Aspect) ?? (project.Screen.PixelWidth > 0 ? ShownAspect(project, 16.0 / 9) : 16.0 / 9);
         }
 
         static int Even(double value)

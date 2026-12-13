@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Kadraj.App;
+using Kadraj.Media;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Speech
+{
+    /// <summary>
+    /// The audible parts of a recording one after the other, as the recognition gets them. Where something was cut out of
+    /// the video there is only a short silence: nobody needs to hear the rest, or to pay for it.
+    /// Counts in steps of SpeechSound.Step.
+    /// </summary>
+    sealed class Tape
+    {
+        /// <summary>The longest silence between two parts (steps)</summary>
+        const int Silence = 100;
+        /// <summary>Words may be heard this much later than they were said (steps).</summary>
+        const int Late = 20;
+
+        /// <summary>Count steps of the recording from Start on, which are at the place At of the tape.</summary>
+        public struct Piece
+        {
+            public int At, Start, Count;
+        }
+
+        public readonly List<Piece> Pieces = new List<Piece>();
+        public int Length { get; private set; }
+
+        Tape() { }
+
+        /// <param name="parts">In order, not overlapping</param>
+        /// <param name="steps">How many the recording has</param>
+        public Tape(List<Passage> parts, int steps)
+        {
+            int last = 0;
+            foreach (Passage p in parts)
+            {
+                int start = Math.Max(last, (int)Math.Floor(p.Start / SpeechSound.Step + 1e-6)), end = Math.Min(steps, (int)Math.Ceiling(p.End / SpeechSound.Step - 1e-6));
+                if (end <= start) continue;
+                if (Pieces.Count > 0) Length += Math.Min(Silence, start - last);
+                Pieces.Add(new Piece { At = Length, Start = start, Count = end - start });
+                Length += end - start;
+                last = end;
+            }
+        }
+
+        /// <summary>Several tapes, none of them longer than this; they end where it is quiet.</summary>
+        /// <param name="power">Of every step of the recording</param>
+        public List<Tape> Split(float[] power, int longest)
+        {
+            List<Tape> tapes = new List<Tape>();
+            int from = 0;
+            while (Length - from > longest)
+            {
+                int to = Calmest(power, from + longest / 6 * 5, from + longest);
+                tapes.Add(Part(from, to));
+                from = to;
+            }
+            tapes.Add(from == 0 ? this : Part(from, Length));
+            return tapes;
+        }
+
+        Tape Part(int from, int to)
+        {
+            Tape t = new Tape { Length = to - from };
+            foreach (Piece p in Pieces)
+            {
+                int start = Math.Max(p.At, from), end = Math.Min(p.At + p.Count, to);
+                if (end > start) t.Pieces.Add(new Piece { At = start - from, Start = p.Start + start - p.At, Count = end - start });
+            }
+            return t;
+        }
+
+        /// <summary>The middle of the quietest half second in this part of the tape.</summary>
+        int Calmest(float[] power, int from, int to)
+        {
+            const int window = 100;
+            double[] sums = new double[to - from + 1];      // silence is 0
+            int piece = 0;
+            for (int i = from; i < to; i++)
+            {
+                while (piece < Pieces.Count && Pieces[piece].At + Pieces[piece].Count <= i) piece++;
+                bool isSound = piece < Pieces.Count && Pieces[piece].At <= i;
+                sums[i - from + 1] = sums[i - from] + (isSound ? power[Pieces[piece].Start + i - Pieces[piece].At] : 0);
+            }
+            int best = from;
+            double lowest = double.PositiveInfinity;
+            for (int i = from; i + window <= to; i += window / 4)
+            {
+                double sum = sums[i + window - from] - sums[i - from];
+                if (sum >= lowest) continue;
+                lowest = sum;
+                best = i;
+            }
+            return best + window / 2;
+        }
+
+        /// <summary>Moves a word from its place on the tape to the one in the recording.</summary>
+        public void ToSource(SpokenWord word)
+        {
+            int n = 0;
+            for (; n + 1 < Pieces.Count; n++)
+            {
+                int end = Pieces[n].At + Pieces[n].Count, gap = Pieces[n + 1].At - end;
+                // Right behind a part it is still the last word of it, heard a little late; after that the next one, heard early.
+                if (word.Start < (end + Math.Min(Late, gap / 2)) * SpeechSound.Step) break;
+            }
+            Piece p = Pieces[n];
+            double first = p.Start * SpeechSound.Step, last = (p.Start + p.Count) * SpeechSound.Step, shift = (p.Start - p.At) * SpeechSound.Step;
+            word.Start = Maths.Clamp(word.Start + shift, first, last);
+            word.End = Maths.Clamp(word.End + shift, word.Start, last);
+        }
+    }
+
+    /// <summary>
+    /// The sound of the microphone, but only those parts of the recording that are meant to be heard; everything else is
+    /// silent. For one MTA thread.
+    /// </summary>
+    sealed class SpeechSound : IDisposable
+    {
+        /// <summary>Seconds. The loudness is measured in steps of this length.</summary>
+        public const double Step = 0.005;
+        const int Frames = AudioReader.Rate / 200;
+        /// <summary>A word that ends together with the file would get lost (steps).</summary>
+        const int Tail = 60;
+
+        readonly AudioReader reader;
+        readonly List<Passage> parts;
+        readonly float[] stereo = new float[Frames * 2], mono = new float[Frames];
+        /// <summary>How many the recording has</summary>
+        public readonly int Steps;
+
+        /// <param name="parts">In order, not overlapping</param>
+        public SpeechSound(string path, double duration, List<Passage> parts)
+        {
+            this.parts = parts;
+            Steps = (int)Math.Max(1, Math.Ceiling(duration / Step - 1e-6));
+            reader = AudioReader.Open(path);
+            if (reader == null) throw new UserException(Text.Get("Mikrofon sesi okunamadı."));
+        }
+
+        public void Dispose()
+        {
+            reader.Dispose();
+        }
+
+        /// <param name="part">Where to look for the part that this step belongs to; moves on by itself</param>
+        void Read(int step, ref int part)
+        {
+            const double ramp = 1.0 / Frames;       // sound that begins suddenly clicks
+            long position = (long)step * Frames;
+            while (part < parts.Count && parts[part].End * AudioReader.Rate <= position) part++;
+            Array.Clear(mono, 0, Frames);
+            if (part >= parts.Count || parts[part].Start * AudioReader.Rate >= position + Frames) return;
+            reader.Read(position, stereo, 0, Frames);
+            for (int p = part; p < parts.Count; p++)
+            {
+                double start = parts[p].Start * AudioReader.Rate - position, end = parts[p].End * AudioReader.Rate - position;
+                if (start >= Frames) break;
+                for (int i = (int)Math.Max(0, Math.Ceiling(start)); i < Frames && i < end; i++)
+                {
+                    double gain = Math.Min(1, Math.Min(i - start, end - i) * ramp);
+                    mono[i] = (float)((stereo[2 * i] + stereo[2 * i + 1]) / 2 * gain);
+                }
+            }
+        }
+
+        /// <summary>The mean square of every step.</summary>
+        public float[] Listen(CancellationToken cancel, Action<double> progress)
+        {
+            float[] power = new float[Steps];
+            int part = 0;
+            for (int i = 0; i < Steps; i++)
+            {
+                Read(i, ref part);
+                double sum = 0;
+                foreach (float s in mono) sum += s * s;
+                power[i] = (float)(sum / Frames);
+                if (i % 2000 != 0) continue;
+                cancel.ThrowIfCancellationRequested();
+                progress((double)i / Steps);
+            }
+            return power;
+        }
+
+        /// <summary>Writes what is on a tape into a sound file (.m4a).</summary>
+        /// <param name="gain">Quiet recordings are understood badly.</param>
+        public void Write(string file, Tape tape, double gain, CancellationToken cancel, Action<double> progress)
+        {
+            int steps = tape.Length + Tail;
+            double length = steps * Step;
+            using (Mp4Writer movie = Mp4Writer.Export(file, length, 60, 60, true))
+            {
+                Mp4Writer.Track track = null;
+                using (AudioEncoder encoder = new AudioEncoder(1, 96000, delegate(byte[] data, long sample) { movie.WriteAudio(track, data, sample); }))
+                {
+                    track = movie.AddAudio(AudioEncoder.Rate, 1, encoder.Configuration, AudioEncoder.Priming);
+                    int part = 0, piece = 0;
+                    for (int i = 0; i < steps; i++)
+                    {
+                        while (piece < tape.Pieces.Count && tape.Pieces[piece].At + tape.Pieces[piece].Count <= i) piece++;
+                        if (piece < tape.Pieces.Count && tape.Pieces[piece].At <= i)
+                        {
+                            Read(tape.Pieces[piece].Start + i - tape.Pieces[piece].At, ref part);
+                            for (int k = 0; k < Frames; k++) mono[k] = (float)Maths.Clamp(mono[k] * gain, -1, 1);
+                        }
+                        else Array.Clear(mono, 0, Frames);
+                        encoder.Write(mono, Frames);
+                        if (i % 2000 != 0) continue;
+                        cancel.ThrowIfCancellationRequested();
+                        progress((double)i / steps);
+                    }
+                    encoder.Finish();
+                }
+                movie.Finish(length);
+            }
+        }
+    }
+}

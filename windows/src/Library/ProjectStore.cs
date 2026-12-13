@@ -154,7 +154,7 @@ namespace Kadraj.Library
 
         public RecordingEvents EventsOf(Project p)
         {
-            return RecordingEvents.Load(Path.Combine(FolderOf(p), Project.EventsFileName));
+            return RecordingEvents.Of(p, FolderOf(p));
         }
 
         /// <summary>Writes project.json and updates the list. Null, or why it could not be written.</summary>

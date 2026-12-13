@@ -1,0 +1,582 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Kadraj.Media;
+using Kadraj.Models;
+using Kadraj.Speech;
+
+namespace Kadraj.App
+{
+    /// <summary>
+    /// "--speech-test folder": the rules for texts and subtitles, and the way of a recording to wiro.ai and back. Wiro is
+    /// played by scripts/fake_wiro.py on this computer (KADRAJ_WIRO_URL); without it only the rules are tested.
+    /// </summary>
+    static class SpeechTest
+    {
+        static int failures;
+        static string folder;
+
+        static void Check(bool ok, string what)
+        {
+            Console.WriteLine((ok ? "  ok    " : "  HATA  ") + what);
+            if (!ok) failures++;
+        }
+
+        static void Same(string what, string got, string expected)
+        {
+            Check(got == expected, what + (got == expected ? "" : ": " + got + " yerine " + expected));
+        }
+
+        public static int Run(string output)
+        {
+            folder = Path.GetFullPath(output);
+            Directory.CreateDirectory(folder);
+            WiroClient.Pace = 0.02;
+            TestLetters();
+            TestSubtitles();
+            TestCutting();
+            TestCompletion();
+            TestCorrections();
+            TestFillers();
+            Recording r = new Recording();
+            r.Write(Path.Combine(folder, "konusma.mp4"));
+            TestWordTimes(r);
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_WIRO_URL"))) Console.WriteLine("Wiro yok: bağlantı denenmedi");
+            else
+            {
+                TestKeys();
+                TestRecognition(r);
+                TestTrouble(r);
+                TestLog();
+            }
+            Console.WriteLine(failures == 0 ? "Hepsi tamam" : failures + " hata");
+            return failures == 0 ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ Rules
+
+        static void TestLetters()
+        {
+            Console.WriteLine("Harfler");
+            Same("Türkçe küçük harf", Letters.Plain("“IŞIKLARI”,", "tr") + " " + Letters.Plain("İzmir’de", "tr"), "ışıkları izmir'de");
+            Same("İngilizce küçük harf", Letters.Plain("I'm.", "en") + " " + Letters.Plain("INDIA", "en"), "i'm india");
+            Same("öteki alfabeler", Letters.Plain("Ёлка!", "ru") + " " + Letters.Plain("Έλα;", "el") + " " + Letters.Plain("Žluťoučký", "cs"), "ёлка έλα žluťoučký");
+            Check(Letters.StartsWithCapital("“Łódź") && !Letters.StartsWithCapital("ılık") && !Letters.StartsWithCapital("5. Kapitel".Substring(0, 2)), "büyük harf");
+            Check(Letters.Width("日本語") == 6 && !Letters.HasSpaceBetween("日本", "語") && Letters.HasSpaceBetween("日本", "PC"), "Japonca");
+            Same("temizleme", Transcript.Clean("  iki \r\n kelime\t") + "|" + Transcript.Clean("cafe\u0301") + "|" + Transcript.Clean("\ud800"), "iki kelime|café|");
+        }
+
+        /// <summary>A transcript that is said evenly: 60 ms for each letter, 40 ms between words, and half a second behind a full stop.</summary>
+        static Transcript Say(string language, string text)
+        {
+            Transcript t = new Transcript { Language = language };
+            SpokenSentence s = new SpokenSentence();
+            double at = 0.5;
+            foreach (string w in text.Split(' '))
+            {
+                if (w == "/")           // a long pause
+                {
+                    at += 2;
+                    continue;
+                }
+                double end = at + 0.1 + 0.06 * w.Length;
+                s.Words.Add(new SpokenWord { Text = w, Start = Math.Round(at, 3), End = Math.Round(end, 3) });
+                bool isEnd = ".?!".IndexOf(w[w.Length - 1]) >= 0;
+                at = end + (isEnd ? 0.5 : 0.04);
+                if (!isEnd) continue;
+                t.Sentences.Add(s);
+                s = new SpokenSentence();
+            }
+            t.Sentences.Add(s);
+            t.WasRead();
+            return t;
+        }
+
+        static Project Around(Transcript t, double width, double height)
+        {
+            return Project.New("Deneme", Math.Ceiling(t.Words.Last().End + 1), new ScreenSource { PixelWidth = (int)width, PixelHeight = (int)height }, null);
+        }
+
+        static string Show(Subtitles s)
+        {
+            List<string> cues = new List<string>();
+            foreach (Cue c in s.Cues)
+            {
+                int[] places;
+                string text = s.Line(c, 0, out places);
+                if (c.Upper < c.Count) text += "|" + s.Line(c, 1, out places);
+                cues.Add(text);
+            }
+            return string.Join(" / ", cues);
+        }
+
+        static void TestSubtitles()
+        {
+            Console.WriteLine("Altyazı");
+            Transcript t = Say("tr", "Önce uygulamayı açıyoruz ve sağ üstteki kırmızı düğmeye basıyoruz. Kayıt bittikten sonra düzenleyici kendiliğinden açılıyor. Evet, bu kadar kolay!");
+            Project p = Around(t, 1920, 1080);
+            SpokenText text = new SpokenText(t, p.Duration);
+            Same("iki satır", Show(new Subtitles(p, text)), "Önce uygulamayı açıyoruz|ve sağ üstteki kırmızı düğmeye basıyoruz."
+                + " / Kayıt bittikten sonra|düzenleyici kendiliğinden açılıyor. / Evet, bu kadar kolay!");
+            p.Subtitles.Length = SubtitleLength.OneLine;
+            Same("tek satır", Show(new Subtitles(p, text)), "Önce uygulamayı açıyoruz / ve sağ üstteki kırmızı düğmeye basıyoruz."
+                + " / Kayıt bittikten sonra / düzenleyici kendiliğinden açılıyor. / Evet, bu kadar kolay!");
+            p.Subtitles.Length = SubtitleLength.FewWords;
+            Same("birkaç kelime", Show(new Subtitles(p, text)), "Önce uygulamayı / açıyoruz / ve sağ / üstteki kırmızı / düğmeye basıyoruz / Kayıt bittikten / sonra düzenleyici"
+                + " / kendiliğinden / açılıyor / Evet / bu kadar kolay!");
+            Subtitles s = Subtitles.ForFile(p, text);
+            string srt = s.ToSrt();
+            Check(srt.StartsWith("1\r\n00:00:00,500 --> 00:00:05,620\r\nÖnce uygulamayı açıyoruz\r\nve sağ üstteki kırmızı düğmeye basıyoruz.\r\n\r\n2\r\n"), "dosya görünüme bağlı değil: " + srt.Substring(0, 120).Replace("\r\n", "¶"));
+            Cue first = s.Cues[0];
+            Check(s.At(0.4) == null && s.At(0.5) == first && s.At(first.End / 1000.0) != first && s.SpokenAt(first, 0.5) == 0 && s.SpokenAt(first, 1.0) == 1, "zamanlar");
+            // Cut: "ve sağ üstteki kırmızı"; faster; said wrongly.
+            p.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = t.Words[3].Start }, new Clip { SourceStart = t.Words[7].Start, SourceEnd = t.Words[8].End + 0.2, Speed = 2 },
+                new Clip { SourceStart = t.Words[8].End + 0.2, SourceEnd = t.Words[14].End + 0.2, Speed = 4 }, new Clip { SourceStart = t.Words[14].End + 0.2, SourceEnd = p.Duration } };
+            p.Corrections = text.Correct(p.Corrections, 16, 16, "gerçekten bu");
+            p.Subtitles.Length = SubtitleLength.TwoLines;
+            s = new Subtitles(p, text);
+            Same("kesilmiş, hızlandırılmış, düzeltilmiş", Show(s), "Önce uygulamayı açıyoruz|düğmeye basıyoruz. / Evet, gerçekten bu kadar kolay!");
+            int duration = (int)Math.Round(p.TimeMap.OutputDuration * 1000);
+            Check(s.Cues.Last().End <= duration && s.Cues.All(c => c.End > c.Start), "videonun sonunda bitiyor");
+            p.Screen.PixelWidth = 1080;
+            p.Screen.PixelHeight = 1920;
+            Check(new Subtitles(p, text).LineLength == 28 && new Subtitles(Around(t, 1920, 1080), text).LineLength == 42, "dikey videoda satırlar kısa");
+            Check(new Subtitles(p, new SpokenText(new Transcript(), p.Duration)).Cues.Length == 0 && Subtitles.None.At(1) == null, "boş metin");
+        }
+
+        static string Show(List<Clip> clips)
+        {
+            return string.Join(" ", clips.Select(c => c.SourceStart.ToString("0.###", CultureInfo.InvariantCulture) + "-" + c.SourceEnd.ToString("0.###", CultureInfo.InvariantCulture)
+                + (c.Speed == 1 ? "" : "x" + c.Speed.ToString(CultureInfo.InvariantCulture))));
+        }
+
+        static void TestCutting()
+        {
+            Console.WriteLine("Metinden kesme");
+            // Words of half a second with a tenth between them, then a pause of three seconds.
+            Transcript t = new Transcript { Language = "tr" };
+            SpokenSentence s = new SpokenSentence();
+            for (int i = 0; i < 8; i++)
+            {
+                double start = 1 + i * 0.6 + (i >= 4 ? 3 : 0);
+                s.Words.Add(new SpokenWord { Text = "k" + i, Start = start, End = start + 0.5, From = start - 0.05, To = start + 0.55 });
+            }
+            t.Sentences.Add(s);
+            t.WasRead();
+            SpokenText text = new SpokenText(t, 12);
+            Check(text.Items.Length == 11 && text.Items[0].IsPause && text.Items[5].IsPause && text.Items[10].IsPause, "sekiz kelime, üç sessizlik");
+            List<Clip> all = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 12 } };
+            Func<int[], bool[]> choose = delegate(int[] places) { return text.Items.Select((x, i) => places.Contains(i)).ToArray(); };
+            List<Clip> one = text.Cut(all, choose(new int[] { 2, 3 }));
+            Same("iki kelime kesildi", Show(one), "0-1.55 2.75-12");
+            Check(one[0].Id == all[0].Id && one[1].Id != one[0].Id, "ilk parça aynı klip");
+            Check(text.Kept(one).Select((k, i) => k ? -1 : i).Where(i => i >= 0).SequenceEqual(new int[] { 2, 3 }), "metinde de kesik görünüyor");
+            Same("geri getirildi", Show(text.Restore(one, choose(new int[] { 2, 3 }))), "0-12");
+            Same("yalnız biri geri getirildi", Show(text.Restore(one, choose(new int[] { 3 }))), "0-1.55 2.15-12");
+            List<Clip> two = text.Cut(one, choose(new int[] { 4 }));
+            Same("yanındaki kesildi", Show(two), "0-1.55 3.35-12");
+            Same("sessizlik kesildi", Show(text.Cut(all, choose(new int[] { 5 }))), "0-3.35 6.35-12");
+            Check(text.Cut(all, text.Items.Select(x => true).ToArray()).Count == 0, "geriye hiçbir şey kalmıyor");
+            // A scrap between two cuts that has nothing to say goes as well.
+            List<Clip> cut = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 2 }, new Clip { SourceStart = 3.2, SourceEnd = 12 } };
+            Same("kırıntı kalmıyor", Show(text.Cut(cut, choose(new int[] { 6, 7, 8, 9, 10, 5 }))), "0-2");
+            // Different speeds cannot become one clip.
+            List<Clip> fast = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 1.55, Speed = 2 }, new Clip { SourceStart = 2.15, SourceEnd = 12 } };
+            Same("hızlar kalıyor", Show(text.Restore(fast, choose(new int[] { 2 }))), "0-2.15x2 2.15-12");
+        }
+
+        static void TestCompletion()
+        {
+            Console.WriteLine("Yeniden yazıya dökme");
+            Func<List<Passage>, string> parts = list => string.Join(" ", list.Select(p => p.Start.ToString("0.###", CultureInfo.InvariantCulture) + "-" + p.End.ToString("0.###", CultureInfo.InvariantCulture)));
+            List<Clip> clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 2 }, new Clip { SourceStart = 2, SourceEnd = 3, Speed = 2 }, new Clip { SourceStart = 5, SourceEnd = 9 } };
+            Same("videodaki bölümler", parts(Passage.Of(clips)), "0-3 5-9");
+            Same("eksik bölümler", parts(Passage.Without(Passage.Of(clips), new List<Passage> { new Passage { Start = 1, End = 2.5 }, new Passage { Start = 4, End = 5 }, new Passage { Start = 8, End = 20 } })), "0-1 2.5-3 5-8");
+            Same("bitişik bölümler", parts(Passage.Joined(new List<Passage> { new Passage { Start = 4, End = 6 }, new Passage { Start = 0, End = 2 }, new Passage { Start = 2, End = 3 }, new Passage { Start = 5, End = 5.5 } })), "0-3 4-6");
+
+            // "ııı" and the second sentence had been cut out when it was written down again.
+            Transcript old = Say("tr", "bugün ııı size anlatacağım. Bunu sonra kestim. Şimdi başlıyoruz."), again = Say("tr", "Bugün xxx size anlatacağım. x x x Şimdi başlayalım.");
+            old.Covered.Add(new Passage { Start = 0, End = 20 });
+            again.Sentences[0].Words.RemoveAt(1);
+            again.Sentences.RemoveAt(1);
+            SpokenSentence last = new SpokenSentence();
+            foreach (SpokenWord w in old.Sentences[2].Words) last.Words.Add(new SpokenWord { Text = w.Text == "başlıyoruz." ? "başlayalım." : w.Text, Start = w.Start + 0.02, End = w.End });
+            again.Sentences.Add(last);
+            again.WasRead();
+            again.Covered = Passage.Without(old.Covered, new List<Passage> { new Passage { Start = old.Words[1].Start, End = old.Words[1].End }, new Passage { Start = old.Words[4].Start - 0.1, End = old.Words[6].End + 0.1 } });
+            again.Complete(old);
+            Same("kesilmiş kelimeler duruyor", string.Join(" / ", again.Sentences.Select(s => string.Join(" ", s.Words.Select(w => w.Text)))), "Bugün ııı size anlatacağım. / Bunu sonra kestim. / Şimdi başlayalım.");
+            Check(again.Covered.Count == 1 && again.Covered[0].End == 20 && again.Words.Length == 9 && again.Firsts.SequenceEqual(new int[] { 0, 4, 7, 9 }), "bütün kayıt dinlenmiş sayılıyor");
+            Transcript english = Say("en", "Today.");
+            english.Complete(old);
+            Check(english.Words.Length == 1, "başka dil karışmıyor");
+        }
+
+        static void TestCorrections()
+        {
+            Console.WriteLine("Düzeltme");
+            SpokenText text = new SpokenText(Say("tr", "bu kadraş uygulaması çok iyi"), 5);
+            Func<List<Correction>, string> show = c => string.Join("|", text.Texts(c));
+            List<Correction> none = new List<Correction>(), c1 = text.Correct(none, 1, 1, " Kadraj ");
+            Same("bir kelime", show(c1), "bu|Kadraj|uygulaması|çok|iyi");
+            List<Correction> c2 = text.Correct(c1, 0, 4, "Bu Kadraj'ın uygulaması gerçekten çok iyi.");
+            Same("bütün cümle", show(c2), "Bu|Kadraj'ın|uygulaması gerçekten|çok|iyi.");
+            Same("silinen kelime", show(text.Correct(c2, 1, 1, "")), "Bu||uygulaması gerçekten|çok|iyi.");
+            Check(text.Correct(c2, 0, 4, "bu kadraş uygulaması çok iyi").Count == 0, "eski hâline dönünce düzeltme kalmıyor");
+            // Written down anew: the same words a little later, another one is recognized rightly now.
+            Transcript again = Say("tr", "bu Kadraj uygulaması çok iyi");
+            foreach (SpokenWord w in again.Words) w.Start += 0.08;
+            SpokenText newer = new SpokenText(again, 5);
+            Same("yeniden yazıya dökülünce", string.Join("|", newer.Texts(newer.Adopt(c2))), "Bu|Kadraj|uygulaması gerçekten|çok|iyi.");
+        }
+
+        static void TestFillers()
+        {
+            Console.WriteLine("Dolgu sesleri");
+            Func<string, string, string> find = delegate(string language, string words)
+            {
+                string[] w = words.Split(' ');
+                return string.Join(" ", Fillers.Find(w, language, w.Select(x => true).ToArray()).Select(f => f.Name + (f.IsSound ? "*" : "") + string.Join(",", f.Places)));
+            };
+            Same("Türkçe", find("tr", "Iıı, şimdi şey yani bir şey söyleyeceğim. Eee… hani ıı bu iş işte hmm"), "ıı*0,9 eee*7 hmm*13 şey2 yani3 işte12 hani8");
+            Same("İngilizce", find("en", "Um, so, I like it. It was, like, uh huh, you know, umm good"), "um*0,12 like7 you know10 so1");
+            Same("Almanca", find("de", "äh er hat ähm er halt"), "äh*0 ähm*3 halt5");
+            Same("bilinmeyen dil", find("xx", "er um hmm"), "hmm*2");
+        }
+
+        // ------------------------------------------------------------------ A recording
+
+        /// <summary>Somebody who speaks only in tones, so that everybody knows when: seconds of the recording.</summary>
+        sealed class Recording
+        {
+            public const double Length = 60;
+            const int Rate = 48000;
+            public readonly List<SpokenWord> Words = new List<SpokenWord>();
+            public string File;
+            readonly Random random = new Random(11);
+
+            public Recording()
+            {
+                string[] texts = "bugün size ekran kaydını anlatacağım önce düğmeye basın sonra dikkat edin şey burada ayarlar var kamerayı açın ve konuşmaya başlayın".Split(' ');
+                double at = 1.5;
+                for (int i = 0; at < Length - 3; i++)
+                {
+                    double end = at + 0.15 + random.NextDouble() * 0.45, kind = random.NextDouble();
+                    Words.Add(new SpokenWord { Text = texts[i % texts.Length], Start = at, End = end });
+                    at = end + (kind < 0.45 ? 0 : kind < 0.8 ? 0.13 + random.NextDouble() * 0.4 : 1.2 + random.NextDouble() * 1.5);
+                }
+            }
+
+            public void Write(string path)
+            {
+                File = path;
+                float[] samples = new float[(int)(Length * Rate)];
+                double low = 0;
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    low = low * 0.9 + (random.NextDouble() - 0.5) * 0.002;
+                    samples[i] = (float)low;
+                }
+                int n = 0;
+                foreach (SpokenWord w in Words)
+                {
+                    int first = (int)(w.Start * Rate), count = (int)((w.End - w.Start) * Rate);
+                    double pitch = 130 + random.NextDouble() * 60, phase = 0, closed = n++ % 3 == 0 && count > 0.35 * Rate ? 0.45 : 2;
+                    for (int i = 0; i < count; i++)
+                    {
+                        double t = (double)i / Rate, left = (double)(count - i) / Rate, shape = Math.Min(1, t / 0.01) * Math.Min(1, left / 0.03), part = (double)i / count;
+                        if (part > closed && t < closed * count / Rate + 0.05) shape = 0;      // the silence in the middle of "dikkat"
+                        phase += pitch * (1 + 0.1 * Math.Sin(t * 9)) / Rate;
+                        samples[first + i] += (float)(shape * 0.06 * (Math.Sin(phase * 2 * Math.PI) + 0.6 * Math.Sin(phase * 4 * Math.PI) + 0.4 * Math.Sin(phase * 10 * Math.PI)));
+                    }
+                }
+                using (Mp4Writer file = Mp4Writer.Export(path, Length, 60, 60, true))
+                {
+                    Mp4Writer.Track track = null;
+                    using (AudioEncoder encoder = new AudioEncoder(1, 128000, delegate(byte[] data, long sample) { file.WriteAudio(track, data, sample); }))
+                    {
+                        track = file.AddAudio(AudioEncoder.Rate, 1, encoder.Configuration, AudioEncoder.Priming);
+                        encoder.Write(samples, samples.Length);
+                        encoder.Finish();
+                    }
+                    file.Finish(Length);
+                }
+            }
+
+            /// <summary>As Wiro hears them: the beginnings a little off and in steps of 0.08 s, the ends only guessed.</summary>
+            public static List<SpokenWord> Heard(List<SpokenWord> words, int seed)
+            {
+                Random r = new Random(seed);
+                List<SpokenWord> heard = new List<SpokenWord>();
+                double last = 0;
+                foreach (SpokenWord w in words)
+                {
+                    last = Math.Max(last, Math.Round((w.Start + (r.NextDouble() - 0.5) * 0.12) / 0.08) * 0.08);
+                    heard.Add(new SpokenWord { Text = w.Text, Start = last, End = last + 0.96 });
+                }
+                for (int i = 0; i + 1 < heard.Count; i++) heard[i].End = Math.Min(heard[i].End, heard[i + 1].Start);
+                return heard;
+            }
+        }
+
+        static void TestWordTimes(Recording r)
+        {
+            Console.WriteLine("Kelimelerin yeri");
+            List<Passage> whole = new List<Passage> { new Passage { Start = 0, End = Recording.Length } };
+            float[] power;
+            using (SpeechSound sound = new SpeechSound(r.File, Recording.Length, whole)) power = sound.Listen(CancellationToken.None, delegate { });
+            WordTimes times = new WordTimes(power, Recording.Length);
+            Check(!times.IsSilent && times.Speech > -30 && times.Speech < -15, "konuşma " + times.Speech.ToString("0.0") + " dB");
+            int lost = 0, inside = 0, pauses = 0, late = 0, rests = 0;
+            for (int seed = 0; seed < 20; seed++)
+            {
+                List<SpokenWord> words = times.Arrange(Recording.Heard(r.Words, seed));
+                if (words.Count != r.Words.Count) lost++;
+                else
+                    for (int i = 0; i + 1 < words.Count; i++)
+                    {
+                        double end = r.Words[i].End, start = r.Words[i + 1].Start;
+                        if (start - end < 0.12) continue;
+                        pauses++;
+                        if (words[i].To < end - 0.02 || words[i].To > start + 0.01 || words[i + 1].From < end - 0.02 || words[i + 1].From > start + 0.01) inside++;
+                        if (Math.Abs(words[i + 1].Start - start) > 0.03) late++;
+                        if (start - end > 1.1 && words[i + 1].From - words[i].To < start - end - 0.9) rests++;
+                    }
+            }
+            Check(lost == 0, "hiçbir kelime kaybolmadı");
+            Check(inside == 0, pauses + " aranın hiçbirinde kelimenin içinden kesilmiyor (" + inside + ")");
+            Check(late <= pauses / 100, "kelimeler sesin başladığı yerde başlıyor (" + late + ")");
+            Check(rests == 0, "uzun sessizlikler kendi başına duruyor");
+            List<SpokenWord> invented = Recording.Heard(r.Words, 0);
+            invented.Insert(0, new SpokenWord { Text = "Evet", Start = 0.4, End = 0.72 });
+            Check(times.Arrange(invented).Count == r.Words.Count, "sessizlikte duyulan kelime atıldı");
+            Check(new WordTimes(new float[2000], 10).IsSilent, "sessiz kayıt");
+        }
+
+        // ------------------------------------------------------------------ Wiro
+
+        static WiroClient Client(string key, string secret = "")
+        {
+            return new WiroClient(key, secret, CancellationToken.None);
+        }
+
+        /// <summary>What went wrong, or "" if nothing did.</summary>
+        static string Problem(Action a, WiroProblem kind)
+        {
+            try
+            {
+                a();
+                return "";
+            }
+            catch (WiroException e)
+            {
+                return e.Problem == kind ? e.Message : e.Problem + "!";
+            }
+        }
+
+        static void TestKeys()
+        {
+            Console.WriteLine("Wiro: anahtar");
+            const string k = "test-api-key-0123456789abcdef", s = "test-api-secret-0123456789abcdef";
+            Check(WiroClient.Signature(k, s, "1800000004444") == "0b5d41a051ac89471fb31960870440d4403b26497e7958af163c0edbf59703ae"
+                && WiroClient.Signature(k, s, "1800000006666") == "74115f550f693f85b138219b9d3670ffc8a26248e8da21b9c438e11bd5f8a946", "imza");
+            Same("yapıştırılan anahtar", WiroKey.Clean("  “good-12345678”\r\n") + "|" + WiroKey.Clean("kısa") + "|" + WiroKey.Clean("iki ayrı kelime burada"), "good-12345678||");
+            Check(Client("good-12345678").Balance() == 12.5, "bakiye okundu");
+            Check(Problem(() => Client("unknown-123").Balance(), WiroProblem.Key) == Text.Get("Wiro bu anahtarı tanımıyor. Eksik kopyalanmış ya da silinmiş olabilir."), "tanınmayan anahtar");
+            Check(Problem(() => Client("signature-12345").Balance(), WiroProblem.Key).Contains("API Secret"), "imza isteyen anahtar");
+            Check(Problem(() => Client("signature-12345", "wrong-secret").Balance(), WiroProblem.Key) == Text.Get("“API Secret” bu anahtara uymuyor."), "yanlış secret");
+            Check(Client("signature-12345", "right-secret").Balance() == 12.5, "doğru secret");
+        }
+
+        /// <summary>Where a moment of the recording is in the sound that is sent; as simple as possible, to check Tape.</summary>
+        static double OnTape(List<Passage> parts, double time)
+        {
+            double at = 0;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (i > 0) at += Math.Min(0.5, parts[i].Start - parts[i - 1].End);
+                if (time <= parts[i].End) return at + time - parts[i].Start;
+                at += parts[i].Length;
+            }
+            return at;
+        }
+
+        /// <summary>What the Wiro of the tests will answer.</summary>
+        static void Publish(List<SpokenWord> heard, List<Passage> parts, string language)
+        {
+            List<object> segments = new List<object>();
+            for (int i = 0; i < heard.Count; i += 7)
+            {
+                List<SpokenWord> words = heard.GetRange(i, Math.Min(7, heard.Count - i));
+                segments.Add(new Dictionary<string, object>
+                {
+                    { "start", OnTape(parts, words[0].Start) }, { "end", OnTape(parts, words.Last().End) }, { "speaker", null }, { "text", string.Join(" ", words.Select(w => w.Text)) + "." },
+                    { "words", words.Select((w, n) => (object)new Dictionary<string, object>
+                        { { "text", w.Text + (n == words.Count - 1 ? "." : "") }, { "start", OnTape(parts, w.Start) }, { "end", OnTape(parts, w.End) } }).ToList() },
+                });
+            }
+            File.WriteAllText(Path.Combine(folder, "transcript.json"), Json.Write(new Dictionary<string, object>
+            {
+                { "version", 1.0 }, { "media", new Dictionary<string, object>() }, { "timing", "word" }, { "speakers", new Dictionary<string, object>() }, { "segments", segments }, { "language", language },
+            }));
+        }
+
+        static SpeechOrder Order(Recording r, string key, List<Passage> parts = null)
+        {
+            return new SpeechOrder
+            {
+                File = r.File, Duration = Recording.Length, Parts = parts ?? new List<Passage> { new Passage { Start = 0, End = Recording.Length } },
+                Language = "tr", Terms = " Kadraj,  Ayşe ", Key = new WiroKey(key, ""),
+            };
+        }
+
+        static void TestRecognition(Recording r)
+        {
+            Console.WriteLine("Wiro: yazıya dökme");
+            List<Passage> parts = new List<Passage> { new Passage { Start = 0, End = Recording.Length } };
+            List<SpokenWord> heard = Recording.Heard(r.Words, 1);
+            Publish(heard, parts, "tr");
+            HashSet<int> stages = new HashSet<int>();
+            double last = 0;
+            SpeechResult all = Recognizer.Run(Order(r, "good-12345678"), CancellationToken.None, delegate(int stage, double done)
+            {
+                lock (stages) stages.Add(stage);
+                last = done;
+            });
+            Transcript t = all.Transcript;
+            Check(t.Words.Select(w => w.Text.TrimEnd('.')).SequenceEqual(r.Words.Select(w => w.Text)), t.Words.Length + " kelime");
+            Check(t.Sentences.Count == (r.Words.Count + 6) / 7 && t.Language == "tr" && t.Engine == "wiro" && t.Covered.Count == 1, "cümleler ve dil");
+            Check(all.Cost == 0.0024 && !all.LeftFiles && stages.Count >= 3, "ücret, silme ve aşamalar: " + string.Join(" ", stages));
+            Check(!Directory.EnumerateFiles(Path.GetTempPath(), "Kadraj-*.m4a").Any(), "geçici ses silindi");
+            string file = Path.Combine(folder, "transcript-saved.json");
+            t.Save(file);
+            Transcript loaded = Transcript.Load(file);
+            Check(Json.Same(t, loaded) && loaded.Words.Length == t.Words.Length && loaded.Firsts.SequenceEqual(t.Firsts), "kaydedildi ve okundu, " + new FileInfo(file).Length / 1024 + " KB");
+            File.WriteAllText(file, "{\"sentences\":[{\"words\":[{\"text\":\"iki\",\"start\":2,\"end\":1},{\"text\":7},{\"text\":\" \",\"start\":3,\"end\":4},{\"text\":\"bir\",\"start\":1,\"end\":1.5}]},{\"words\":[]}]}");
+            loaded = Transcript.Load(file);
+            Check(loaded.Words.Length == 2 && loaded.Words[0].End == 2 && loaded.Words[1].Start == 2 && loaded.Sentences.Count == 1, "bozuk dosya toparlandı");
+            File.WriteAllText(file, "{");
+            Check(Transcript.Load(file) == null && Transcript.Load(file + "x") == null, "okunamayan dosya");
+
+            // Only what is in the video: without the words 10-12, and without a piece at the beginning.
+            int from = Enumerable.Range(8, r.Words.Count).First(i => r.Words[i].Start - r.Words[i - 1].End > 0.3), to = Enumerable.Range(from + 3, r.Words.Count).First(i => r.Words[i].Start - r.Words[i - 1].End > 0.3);
+            parts = new List<Passage> { new Passage { Start = 0.5, End = r.Words[from - 1].End + 0.1 }, new Passage { Start = r.Words[to].Start - 0.1, End = Recording.Length - 1 } };
+            List<SpokenWord> left = r.Words.Where((w, i) => i < from || i >= to).ToList();
+            heard = Recording.Heard(r.Words, 2).Where((w, i) => i < from || i >= to).ToList();
+            Publish(heard, parts, "tr");
+            t = Recognizer.Run(Order(r, "good-12345678", parts), CancellationToken.None, delegate { }).Transcript;
+            Check(t.Words.Select(w => w.Text.TrimEnd('.')).SequenceEqual(left.Select(w => w.Text)), "yalnız videodaki bölümler: " + t.Words.Length + " kelime");
+            int wrong = 0;
+            for (int i = 0; i < Math.Min(left.Count, t.Words.Length); i++) if (Math.Abs(t.Words[i].Start - left[i].Start) > 0.15) wrong++;
+            Check(wrong == 0, "kelimeler kayıttaki yerine döndü (" + wrong + ")");
+            Check(t.Words[from - 1].To <= parts[0].End + 0.001 && t.Words[from].From >= parts[1].Start - 0.001, "kesilen bölüm hiçbir kelimenin değil");
+            double length = OnTape(parts, parts[1].End);
+            using (AudioReader sound = AudioReader.Open(Path.Combine(folder, "received.m4a")))
+            {
+                Func<double, double> level = delegate(double time)
+                {
+                    float[] f = new float[960 * 2];
+                    sound.Read((long)(time * AudioReader.Rate), f, 0, 960);
+                    return 10 * Math.Log10(f.Sum(x => (double)x * x) / f.Length + 1e-12);
+                };
+                double loud = level(OnTape(parts, left[from].Start + 0.05)), quiet = level(parts[0].Length + 0.2);
+                Check(loud > -30 && quiet < -70, "gönderilen ses: konuşma " + loud.ToString("0") + " dB, kesik yer " + quiet.ToString("0") + " dB");
+                Check(Math.Abs(sound.Duration - length - 0.3) < 0.06, "gönderilen ses " + sound.Duration.ToString("0.00") + " sn, beklenen " + (length + 0.3).ToString("0.00"));
+            }
+            Check(Math.Abs(Recognizer.CostOf(parts) - length * 0.00004) < 1e-6, "ücret tahmini");
+        }
+
+        static string Fails(Recording r, string key, WiroProblem kind)
+        {
+            return Problem(() => Recognizer.Run(Order(r, key), CancellationToken.None, delegate { }), kind);
+        }
+
+        /// <summary>Cancels in the middle; how long that took (ms), or -1 if it went on.</summary>
+        static long Cancelled(Recording r, string key, int stage)
+        {
+            CancellationTokenSource cancel = new CancellationTokenSource();
+            ManualResetEventSlim there = new ManualResetEventSlim();
+            Task work = Task.Run(delegate
+            {
+                Recognizer.Run(Order(r, key), cancel.Token, delegate(int s, double done) { if (s == stage) there.Set(); });
+            });
+            there.Wait(20000);
+            Thread.Sleep(200);
+            Stopwatch clock = Stopwatch.StartNew();
+            cancel.Cancel();
+            try
+            {
+                work.Wait(20000);
+            }
+            catch (AggregateException e)
+            {
+                return e.InnerException is OperationCanceledException ? clock.ElapsedMilliseconds : -1;
+            }
+            return -1;
+        }
+
+        static void TestTrouble(Recording r)
+        {
+            Console.WriteLine("Wiro: aksilikler");
+            Publish(Recording.Heard(r.Words, 1), Order(r, "").Parts, "tr");
+            Check(Fails(r, "poor-12345678", WiroProblem.Balance).Contains("0,50 $"), "bakiye yetmiyor");
+            Check(Fails(r, "limit-12345678", WiroProblem.Other).Contains("2027-01-01"), "harcama sınırı");
+            Check(Fails(r, "read-12345678", WiroProblem.Key).Contains("Full Access"), "izin yetmiyor");
+            Check(Fails(r, "unknown-12345678", WiroProblem.Key).Length > 9, "bilinmeyen anahtar");
+            Check(Fails(r, "fail-12345678", WiroProblem.Other).Contains("The input audio could not be read."), "iş hatayla bitti");
+            Check(Fails(r, "busy-12345678", WiroProblem.Other) == "", "başka işler bitene kadar beklendi");
+            Check(Fails(r, "broken-12345678", WiroProblem.Other) == "", "anlamsız cevaplara dayandı");
+            Check(Recognizer.Run(Order(r, "run-12345678"), CancellationToken.None, delegate { }).LeftFiles, "silemeyen anahtar bunu söylüyor");
+            Check(Recognizer.Run(Order(r, "empty-12345678"), CancellationToken.None, delegate { }).Transcript.Words.Length == 0, "konuşma yok");
+            long t = Cancelled(r, "slow-12345678", Recognizer.Waiting);
+            Check(t >= 0 && t < 3000, "kuyruktayken vazgeçildi, " + t + " ms");
+            t = Cancelled(r, "stuck-12345678", Recognizer.Recognizing);
+            Check(t >= 0 && t < 3000, "çalışırken vazgeçildi, " + t + " ms");
+            t = Cancelled(r, "silent-12345678", Recognizer.Sending);
+            Check(t >= 0 && t < 3000, "cevap beklerken vazgeçildi, " + t + " ms");
+            string url = Environment.GetEnvironmentVariable("KADRAJ_WIRO_URL");
+            Environment.SetEnvironmentVariable("KADRAJ_WIRO_URL", "http://127.0.0.1:9/v1/");
+            Check(Fails(r, "good-12345678", WiroProblem.Other) == Text.Get("Wiro'ya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene."), "internet yok");
+            Environment.SetEnvironmentVariable("KADRAJ_WIRO_URL", url);
+            string silence = Path.Combine(folder, "sessiz.mp4");
+            Recording quiet = new Recording();
+            quiet.Words.Clear();
+            quiet.Write(silence);
+            try
+            {
+                SpeechOrder o = Order(quiet, "good-12345678", new List<Passage> { new Passage { Start = 0, End = 0.004 } });
+                Recognizer.Run(o, CancellationToken.None, delegate { });
+                Check(false, "sessiz kayıt gönderilmedi");
+            }
+            catch (UserException)
+            {
+                Check(true, "sessiz kayıt gönderilmedi");
+            }
+        }
+
+        /// <summary>What the server has seen of us.</summary>
+        static void TestLog()
+        {
+            Console.WriteLine("Wiro: gönderilenler");
+            List<Dictionary<string, object>> log = File.ReadAllLines(Path.Combine(folder, "log.txt")).Select(l => (Dictionary<string, object>)Json.Parse(l)).ToList();
+            Func<Dictionary<string, object>, string, string> get = (d, name) => d.ContainsKey(name) ? d[name] as string ?? "" : "";
+            Check(log.Count > 60 && log.All(d => get(d, "agent") == "Kadraj" && !d.ContainsKey("wrong")), log.Count + " istek, hepsi anlaşıldı");
+            List<Dictionary<string, object>> files = log.Where(d => d.ContainsKey("get")).ToList();
+            Check(files.Count > 0 && files.All(d => false.Equals(d["hasKey"])), "dosyalar anahtarsız alındı");
+            Dictionary<string, object> run = log.First(d => get(d, "post").StartsWith("Run/")), sound = (Dictionary<string, object>)((Dictionary<string, object>)run["files"])["inputAudio"];
+            Same("istenenler", get(run, "post") + " " + Json.Write(run["fields"], false) + " " + get(sound, "name") + " " + get(sound, "type"),
+                "Run/nvidia/nemotron-3-5-transcribe-30b-a4b {\"contextTerms\":\"Kadraj, Ayşe\",\"language\":\"tr\",\"speakerLabels\":\"false\",\"wording\":\"verbatim\"} kadraj.m4a audio/mp4");
+            Func<string, string> posts = key => string.Join(" ", log.Where(d => get(d, "key") == key && d.ContainsKey("post") && get(d, "post") != "Task/Detail").Select(d => get(d, "post").Split('/')[0] == "Run" ? "Run" : get(d, "post").Substring(5)));
+            Same("iyi anahtar", posts("good"), "t/List Run InputOutputDelete Run InputOutputDelete");
+            Same("meşgul", posts("busy"), "Run Run Run InputOutputDelete");
+            Same("kuyrukta vazgeçilen", posts("slow"), "Run Cancel InputOutputDelete");
+            Same("çalışırken vazgeçilen", posts("stuck"), "Run Cancel Kill InputOutputDelete");
+            Same("hatayla biten", posts("fail"), "Run InputOutputDelete");
+        }
+    }
+}

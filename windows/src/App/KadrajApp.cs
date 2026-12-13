@@ -293,6 +293,7 @@ namespace Kadraj.App
             }
             if (recorder != null) recorder.Close();
             if (library != null) library.Close();
+            Job.WaitForAll(3000);
             if (last != null) last();
             Application.Current.Shutdown();
         }

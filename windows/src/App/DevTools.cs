@@ -47,6 +47,7 @@ namespace Kadraj.App
                     case "--devices": return ListDevices();
                     case "--capture-check": return CaptureCheck.Run();
                     case "--capture-sizes": return CaptureCheck.Resized();
+                    case "--speech-test": return SpeechTest.Run(a[1]);
                     case "--ui-test": return UiTest.Flow(a[1], Path.GetFullPath(a[2]));
                     case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));
                     case "--ui-editor": return UiTest.EditorShots(a[1]);
@@ -117,7 +118,7 @@ namespace Kadraj.App
         {
             Project p = Project.FromText(File.ReadAllText(Path.Combine(folder, Project.FileName)));
             if (p == null) throw new InvalidDataException("project.json çözümlenemedi: " + folder);
-            events = RecordingEvents.Load(Path.Combine(folder, Project.EventsFileName));
+            events = RecordingEvents.Of(p, folder);
             return p;
         }
 

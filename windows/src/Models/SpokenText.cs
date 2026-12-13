@@ -1,0 +1,337 @@
+using System;
+using System.Collections.Generic;
+using Kadraj.Rendering;
+
+namespace Kadraj.Models
+{
+    /// <summary>A word, or a pause that is long enough to be shown. They follow each other without a gap from the beginning of the recording to its end.</summary>
+    struct SpokenItem
+    {
+        /// <summary>-1: a pause</summary>
+        public int Word;
+        /// <summary>SOURCE seconds. What goes when this is cut out.</summary>
+        public double From, To;
+
+        public bool IsPause { get { return Word < 0; } }
+        public double Length { get { return To - From; } }
+    }
+
+    /// <summary>
+    /// A transcript as the text that the video is edited by. Which words the video has is nowhere written down: it follows
+    /// from the clips, so that cuts in the timeline, undo and everything else show in the text by themselves.
+    /// The same rules as on the Mac (SpokenText.swift).
+    /// </summary>
+    sealed class SpokenText
+    {
+        /// <summary>
+        /// Seconds. What is left beside a cut and shorter than this disappears too if it has nothing to say, and when
+        /// something is put back, such a gap beside it is closed. Nobody could see either of them in the text.
+        /// </summary>
+        public const double Scrap = 1;
+        const double Tiny = 1e-6;
+
+        public readonly Transcript Transcript;
+        public readonly SpokenWord[] Words;
+        public readonly SpokenItem[] Items;
+        /// <summary>Where each word is in Items.</summary>
+        public readonly int[] Places;
+
+        public SpokenText(Transcript transcript, double duration)
+        {
+            Transcript = transcript;
+            Words = transcript.Words;
+            Places = new int[Words.Length];
+            List<SpokenItem> items = new List<SpokenItem>();
+            double at = 0;
+            for (int i = 0; i < Words.Length; i++)
+            {
+                SpokenWord w = Words[i];
+                // Files of other programs may not say what goes with a word: then half of the gap.
+                double from = w.From ?? (i == 0 ? 0 : (Words[i - 1].End + w.Start) / 2);
+                double to = w.To ?? (i == Words.Length - 1 ? duration : (w.End + Words[i + 1].Start) / 2);
+                from = Math.Max(at, Math.Min(from, w.Middle));
+                if (from - at > Tiny) items.Add(new SpokenItem { Word = -1, From = at, To = from });
+                to = Math.Max(from, Math.Min(Math.Max(to, w.Middle), i == Words.Length - 1 ? duration : Words[i + 1].Middle));
+                Places[i] = items.Count;
+                items.Add(new SpokenItem { Word = i, From = from, To = to });
+                at = to;
+            }
+            if (duration - at > Tiny) items.Add(new SpokenItem { Word = -1, From = at, To = duration });
+            Items = items.ToArray();
+        }
+
+        // ------------------------------------------------------------------ What the video has
+
+        /// <summary>For each item whether it is in the video: the middle of a word, half of a pause or a second of it.</summary>
+        /// <param name="clips">In order, not overlapping</param>
+        public bool[] Kept(List<Clip> clips)
+        {
+            bool[] kept = new bool[Items.Length];
+            int c = 0;
+            for (int i = 0; i < Items.Length; i++)
+            {
+                SpokenItem item = Items[i];
+                while (c < clips.Count && clips[c].SourceEnd <= item.From) c++;
+                if (item.IsPause)
+                {
+                    double played = 0;
+                    for (int k = c; k < clips.Count && clips[k].SourceStart < item.To; k++)
+                        played += Math.Max(0, Math.Min(clips[k].SourceEnd, item.To) - Math.Max(clips[k].SourceStart, item.From));
+                    kept[i] = played >= Math.Min(item.Length / 2, 1) - Tiny;
+                    continue;
+                }
+                double middle = Words[item.Word].Middle;
+                for (int k = c; k < clips.Count && clips[k].SourceStart <= middle; k++)
+                    if (middle < clips[k].SourceEnd) { kept[i] = true; break; }
+            }
+            return kept;
+        }
+
+        /// <summary>The parts of the recording that belong to the chosen items.</summary>
+        public List<Passage> Parts(bool[] chosen)
+        {
+            List<Passage> parts = new List<Passage>();
+            for (int i = 0; i < Items.Length; i++)
+            {
+                if (!chosen[i]) continue;
+                int last = i;
+                while (last + 1 < Items.Length && chosen[last + 1]) last++;
+                if (Items[last].To > Items[i].From) parts.Add(new Passage { Start = Items[i].From, End = Items[last].To });
+                i = last;
+            }
+            return parts;
+        }
+
+        /// <summary>Whether this part of the recording has something to say: a word of the video, or a pause that counts as being in it.</summary>
+        bool HasSomething(double start, double end, bool[] kept)
+        {
+            for (int i = 0; i < Items.Length; i++)
+            {
+                SpokenItem item = Items[i];
+                if (item.To <= start) continue;
+                if (item.From >= end) break;
+                if (!kept[i]) continue;
+                if (item.IsPause) return true;
+                double middle = Words[item.Word].Middle;
+                if (middle >= start && middle < end) return true;
+            }
+            return false;
+        }
+
+        static bool Touches(List<Passage> parts, double start, double end)
+        {
+            foreach (Passage p in parts) if (Math.Abs(p.End - start) < Tiny || Math.Abs(p.Start - end) < Tiny) return true;
+            return false;
+        }
+
+        /// <summary>The clips without the chosen items; empty if nothing is left.</summary>
+        public List<Clip> Cut(List<Clip> clips, bool[] chosen)
+        {
+            List<Passage> parts = Parts(chosen);
+            List<Clip> result = new List<Clip>();
+            foreach (Clip c in clips)
+            {
+                double at = c.SourceStart;
+                bool isFirst = true;
+                foreach (Passage p in parts)
+                {
+                    if (p.End <= at || p.Start >= c.SourceEnd) continue;
+                    if (p.Start - at > Tiny) Add(result, c, at, p.Start, ref isFirst);
+                    at = p.End;
+                }
+                if (c.SourceEnd - at > Tiny) Add(result, c, at, c.SourceEnd, ref isFirst);
+            }
+            bool[] kept = Kept(result);
+            result.RemoveAll(delegate(Clip c)
+            {
+                return c.SourceDuration < Scrap && Touches(parts, c.SourceStart, c.SourceEnd) && !HasSomething(c.SourceStart, c.SourceEnd, kept);
+            });
+            return result;
+        }
+
+        static void Add(List<Clip> clips, Clip from, double start, double end, ref bool isFirst)
+        {
+            Clip c = Json.Copy(from);
+            if (!isFirst) c.Id = Guid.NewGuid();
+            isFirst = false;
+            c.SourceStart = start;
+            c.SourceEnd = end;
+            clips.Add(c);
+        }
+
+        /// <summary>The clips with the chosen items in them again.</summary>
+        public List<Clip> Restore(List<Clip> clips, bool[] chosen)
+        {
+            List<Passage> parts = Parts(chosen);
+            List<Clip> result = new List<Clip>();
+            foreach (Clip c in clips) result.Add(Json.Copy(c));
+            foreach (Passage p in parts) Fill(result, p.Start, p.End);
+            bool[] kept = Kept(result);
+            for (int i = result.Count - 1; i > 0; i--)
+            {
+                double start = result[i - 1].SourceEnd, end = result[i].SourceStart;
+                if (end - start <= Tiny || end - start >= Scrap || !Touches(parts, start, end)) continue;
+                if (!HasCut(start, end, kept)) Fill(result, start, end);
+            }
+            return result;
+        }
+
+        /// <summary>Whether something in this gap between two clips is missing in the video.</summary>
+        bool HasCut(double start, double end, bool[] kept)
+        {
+            for (int i = 0; i < Items.Length; i++)
+            {
+                SpokenItem item = Items[i];
+                if (item.To <= start) continue;
+                if (item.From >= end) break;
+                if (!kept[i]) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Puts this part of the recording into the clips, as far as it is not there.</summary>
+        static void Fill(List<Clip> clips, double start, double end)
+        {
+            // One gap after the other, also the ones before the first clip and behind the last.
+            for (int i = 0; i <= clips.Count; i++)
+            {
+                Clip left = i > 0 ? clips[i - 1] : null, right = i < clips.Count ? clips[i] : null;
+                double from = left == null ? start : Math.Max(start, left.SourceEnd), to = right == null ? end : Math.Min(end, right.SourceStart);
+                if (to - from <= Tiny) continue;
+                if (left != null && from - left.SourceEnd >= Tiny) left = null;
+                if (right != null && right.SourceStart - to >= Tiny) right = null;
+                if (left != null && right != null && left.Speed == right.Speed)
+                {
+                    left.SourceEnd = right.SourceEnd;
+                    clips.RemoveAt(i--);
+                }
+                else if (left != null) left.SourceEnd = to;
+                else if (right != null) right.SourceStart = from;
+                else clips.Insert(i, new Clip { SourceStart = from, SourceEnd = to });
+            }
+        }
+
+        // ------------------------------------------------------------------ What was heard wrongly
+
+        /// <summary>What is shown for each word: the recognized text, or another one. "" = not shown.</summary>
+        public string[] Texts(List<Correction> corrections)
+        {
+            string[] texts = new string[Words.Length];
+            for (int i = 0; i < texts.Length; i++) texts[i] = Words[i].Text;
+            foreach (Correction c in corrections)
+            {
+                int i = WordAt(c.Start, c.Was, 0.0015);
+                if (i >= 0) texts[i] = Transcript.Clean(c.Text);
+            }
+            return texts;
+        }
+
+        /// <summary>The nearest word that was read like this and begins at about this time; -1 = none.</summary>
+        int WordAt(double start, string text, double tolerance)
+        {
+            int low = 0, high = Words.Length, best = -1;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (Words[middle].Start < start - tolerance) low = middle + 1;
+                else high = middle;
+            }
+            for (int i = low; i < Words.Length && Words[i].Start <= start + tolerance; i++)
+                if (Words[i].Text == text && (best < 0 || Math.Abs(Words[i].Start - start) < Math.Abs(Words[best].Start - start))) best = i;
+            return best;
+        }
+
+        /// <summary>Corrections of an older transcript of this recording, as far as they still mean something.</summary>
+        public List<Correction> Adopt(List<Correction> corrections)
+        {
+            List<Correction> result = new List<Correction>();
+            foreach (Correction c in corrections)
+            {
+                int i = WordAt(c.Start, c.Was, 0.5);
+                if (i < 0 || result.Exists(delegate(Correction r) { return r.Start == Words[i].Start; })) continue;
+                Correction adopted = Json.Copy(c);
+                adopted.Start = Words[i].Start;
+                result.Add(adopted);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Another text for some words in a row. Every new word gets the place of the old one it stands for, so that
+        /// subtitles still light up at the right time; nothing about the clips changes.
+        /// </summary>
+        public List<Correction> Correct(List<Correction> corrections, int first, int last, string text)
+        {
+            text = Transcript.Clean(text);
+            string[] texts = Array.ConvertAll(Range(first, last), delegate(SpokenWord w) { return w.Text; });
+            if (text != string.Join(" ", texts)) texts = Align(Texts(corrections), first, last, text);
+            List<Correction> result = new List<Correction>();
+            foreach (Correction c in corrections)
+            {
+                int i = WordAt(c.Start, c.Was, 0.0015);
+                if (i < first || i > last) result.Add(Json.Copy(c));
+            }
+            for (int i = first; i <= last; i++)
+                if (texts[i - first] != Words[i].Text) result.Add(new Correction { Start = Words[i].Start, Was = Words[i].Text, Text = texts[i - first] });
+            result.Sort(delegate(Correction a, Correction b) { return a.Start.CompareTo(b.Start); });
+            return result;
+        }
+
+        SpokenWord[] Range(int first, int last)
+        {
+            SpokenWord[] range = new SpokenWord[last - first + 1];
+            Array.Copy(Words, first, range, 0, range.Length);
+            return range;
+        }
+
+        string[] Align(string[] shown, int first, int last, string text)
+        {
+            List<string> old = new List<string>();
+            List<int> owners = new List<int>();
+            for (int i = first; i <= last; i++)
+                foreach (string t in Tokens(shown[i]))
+                {
+                    old.Add(t);
+                    owners.Add(i - first);
+                }
+            string[] now = Tokens(text), result = new string[last - first + 1];
+            int n = old.Count, m = now.Length;
+            string[] a = old.ConvertAll(delegate(string t) { return Letters.Plain(t, Transcript.Language); }).ToArray();
+            string[] b = Array.ConvertAll(now, delegate(string t) { return Letters.Plain(t, Transcript.Language); });
+            // The longest row of words that both have.
+            int[,] common = new int[n + 1, m + 1];
+            for (int i = n - 1; i >= 0; i--)
+                for (int k = m - 1; k >= 0; k--)
+                    common[i, k] = a[i] == b[k] ? common[i + 1, k + 1] + 1 : Math.Max(common[i + 1, k], common[i, k + 1]);
+            int[] owner = new int[m];
+            int x = 0, y = 0, x0 = 0, y0 = 0;
+            while (true)
+            {
+                while (x < n && y < m && a[x] != b[y])
+                {
+                    if (common[x + 1, y] >= common[x, y + 1]) x++;
+                    else y++;
+                }
+                bool found = x < n && y < m;
+                if (!found) { x = n; y = m; }
+                // Between two words that both have: x0 ... x were replaced by y0 ... y.
+                List<int> replaced = new List<int>();
+                for (int i = x0; i < x; i++) if (replaced.Count == 0 || replaced[replaced.Count - 1] != owners[i]) replaced.Add(owners[i]);
+                if (replaced.Count == 0) replaced.Add(x0 > 0 ? owners[x0 - 1] : found ? owners[x] : 0);
+                for (int k = y0; k < y; k++) owner[k] = replaced[(int)((long)(k - y0) * replaced.Count / (y - y0))];
+                if (!found) break;
+                owner[y] = owners[x];
+                x0 = ++x;
+                y0 = ++y;
+            }
+            for (int i = 0; i < result.Length; i++) result[i] = "";
+            for (int k = 0; k < m; k++) result[owner[k]] += (result[owner[k]].Length > 0 ? " " : "") + now[k];
+            return result;
+        }
+
+        static string[] Tokens(string text)
+        {
+            return text.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+    }
+}

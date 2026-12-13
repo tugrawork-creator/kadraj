@@ -70,8 +70,8 @@ namespace Kadraj.Rendering
             Arrangement a = scene.Layouts.At(press.T);
             Area room = a.Kind == LayoutKind.Split ? a.Screen.Value : new Area(0, 0, scene.Width, scene.Height);
             double left = Maths.Round(room.CenterX - picture.Width / 2.0), top = Maths.Round(room.Bottom - 60 * scene.Unit - picture.Height);
-            // Where somebody has put the camera there, it is at the top. A camera in a corner changes nothing, however large.
-            if (a.IsFree && !new Area(left, top, left + picture.Width, top + picture.Height).Intersect(a.Camera.Value).IsEmpty) top = Maths.Round(60 * scene.Unit);
+            // Where somebody has put the camera or the subtitles there, it is at the top. A camera in a corner changes nothing, however large.
+            if (scene.Subtitles != null && scene.Subtitles.Cues.Length > 0 && scene.Project.Subtitles.Position == SubtitlePosition.Bottom || a.IsFree && !new Area(left, top, left + picture.Width, top + picture.Height).Intersect(a.Camera.Value).IsEmpty) top = Maths.Round(60 * scene.Unit);
             Constants c = new Constants();
             c.SetCanvas(scene.Width, scene.Height);
             c.Quad = new Float4(left, top, left + picture.Width, top + picture.Height);
@@ -103,6 +103,11 @@ namespace Kadraj.Rendering
                     x += cap + gap;
                 }
             }
+            return ToSurface(gpu, visual, width, height);
+        }
+
+        public static Surface ToSurface(Gpu gpu, Visual visual, double width, double height)
+        {
             int w = Math.Max(1, (int)Math.Ceiling(width)), h = Math.Max(1, (int)Math.Ceiling(height));
             RenderTargetBitmap bitmap = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(visual);

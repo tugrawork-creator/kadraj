@@ -304,6 +304,42 @@ namespace Kadraj.Models
         public double Size = 1;
     }
 
+    /// <summary>Box: white on a dark plate. Outline: letters with a dark edge, directly on the picture.</summary>
+    enum SubtitleLook { Box, Outline }
+
+    /// <summary>How much is shown at once.</summary>
+    enum SubtitleLength { TwoLines, OneLine, FewWords }
+
+    enum SubtitlePosition { Bottom, Middle, Top }
+
+    /// <summary>What is said, written over the video. There is nothing to see without a transcript.</summary>
+    sealed class SubtitleStyle : Model
+    {
+        public bool Visible;
+        public SubtitleLook Look = SubtitleLook.Box;
+        public SubtitleLength Length = SubtitleLength.TwoLines;
+        public SubtitlePosition Position = SubtitlePosition.Bottom;
+        /// <summary>0.5 ... 2</summary>
+        public double Size = 1;
+        public Rgba TextColor = Rgba.White;
+        /// <summary>The word that is being said has a colour of its own.</summary>
+        public bool HighlightsWord = true;
+        public Rgba HighlightColor = Rgba.Hex(0xFFD60A);
+    }
+
+    /// <summary>
+    /// Another text for one recognized word: the one that begins at this time and was read like this. If the recording is
+    /// transcribed anew and the word is another one, the correction means nothing any more.
+    /// </summary>
+    sealed class Correction : Model
+    {
+        /// <summary>SOURCE seconds</summary>
+        [Required] public double Start;
+        [Required] public string Was = "";
+        /// <summary>May be several words. Empty: it is not shown.</summary>
+        [Required] public string Text = "";
+    }
+
     sealed class ZoomSettings : Model
     {
         /// <summary>Length of the zoom-in and zoom-out animation, seconds (0.2 ... 2).</summary>
@@ -329,6 +365,8 @@ namespace Kadraj.Models
         public ExportQuality Quality = ExportQuality.Fhd1080;
         /// <summary>30 or 60 (GIF always uses 15).</summary>
         public int Fps = 60;
+        /// <summary>The subtitles also as a file of their own (.srt) beside the video.</summary>
+        public bool SubtitleFile;
     }
 
     sealed class ScreenSource : Model
@@ -353,7 +391,7 @@ namespace Kadraj.Models
 
     sealed class Project : Model
     {
-        public const string FileName = "project.json", EventsFileName = "events.json", ThumbnailFileName = "thumbnail.jpg";
+        public const string FileName = "project.json", EventsFileName = "events.json", TranscriptFileName = "transcript.json", ThumbnailFileName = "thumbnail.jpg";
         /// <summary>Seconds. Nobody records for longer than a week: anything beyond is a damaged file.</summary>
         public const double LongestDuration = 7 * 86400;
 
@@ -377,6 +415,9 @@ namespace Kadraj.Models
         public CameraStyle CameraStyle = new CameraStyle();
         public CursorStyle CursorStyle = new CursorStyle();
         public KeyStyle KeyStyle = new KeyStyle();
+        public SubtitleStyle Subtitles = new SubtitleStyle();
+        /// <summary>What was heard wrongly. The text itself is in transcript.json.</summary>
+        public List<Correction> Corrections = new List<Correction>();
         public ZoomSettings ZoomSettings = new ZoomSettings();
         public AudioSettings Audio = new AudioSettings();
         public ExportSettings Export = new ExportSettings();
@@ -611,6 +652,17 @@ namespace Kadraj.Models
         public List<CursorSample> Cursor = new List<CursorSample>();
         public List<ClickEvent> Clicks = new List<ClickEvent>();
         public List<KeyPress> Keys = new List<KeyPress>();
+        /// <summary>What is said; null if nobody had it written down. It has a file of its own and may come later.</summary>
+        [Transient] public volatile SpokenText Spoken;
+
+        /// <summary>Everything that the folder of a recording has besides the project.</summary>
+        public static RecordingEvents Of(Project p, string folder)
+        {
+            RecordingEvents e = Load(Path.Combine(folder, Project.EventsFileName));
+            Transcript t = Transcript.Load(Path.Combine(folder, Project.TranscriptFileName));
+            if (t != null) e.Spoken = new SpokenText(t, p.Duration);
+            return e;
+        }
 
         public static RecordingEvents Load(string path)
         {
