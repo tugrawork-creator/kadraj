@@ -22,6 +22,7 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 **Recording**
 
 - A display or a single window, with system audio, webcam and microphone together
+- Or the camera alone, without the screen: while it records you see yourself large
 - Pause and resume; the breaks are not in the video
 - One shortcut stops a recording from anywhere and starts the next one with the same settings:
   ⌥⌘R, on Windows Ctrl+Alt+R
@@ -31,6 +32,7 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 - **Auto zoom** generated from your clicks, plus manual zoom segments on the timeline
 - **Idle parts** in which nothing moves and nobody speaks are found for you: speed them up or cut them all at once
+- In a camera recording the **silent parts** are found by your voice alone. You choose how long a pause has to be
 - **Masks** blur, pixelate or cover what nobody should see, for as long as you like
 - **Crop** the recording to the part that matters
 - **Keyboard shortcuts** you press can appear in the video as key caps. Only shortcuts, never what you type, and only

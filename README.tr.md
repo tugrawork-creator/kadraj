@@ -22,6 +22,7 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 **Kayıt**
 
 - Bir ekran ya da tek pencere; sistem sesi, web kamerası ve mikrofon birlikte
+- Ya da ekran olmadan yalnızca kamera: kayıt sırasında kendini büyük görürsün
 - Duraklat, sürdür; aralar videoda yer almaz
 - Tek kısayol kaydı her yerden durdurur, yenisini aynı ayarlarla başlatır: ⌥⌘R, Windows'ta Ctrl+Alt+R
 - Hiçbir şey kaybolmaz: çökme ya da elektrik kesintisiyle yarım kalan kayıt kurtarılır
@@ -31,6 +32,7 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 - **Otomatik zoom** tıklamalarından üretilir; zaman çizelgesine elle zoom da eklenir
 - **Boş anları**, yani hiçbir şeyin kımıldamadığı ve kimsenin konuşmadığı yerleri senin için bulur: hepsini birden
   hızlandır ya da kes
+- Kamera kaydında **sustuğun yerleri** yalnızca sesinden bulur. Bir susmanın en az ne kadar süreceğini sen seçersin
 - **Maskeler** kimsenin görmemesi gerekeni istediğin süre boyunca bulanıklaştırır, piksellere böler ya da örter
 - **Kırpma** kaydın yalnızca önemli yerini gösterir
 - Bastığın **klavye kısayolları** videoda tuş olarak görünebilir. Yalnızca kısayollar; yazdıkların asla, o da kayıttan
