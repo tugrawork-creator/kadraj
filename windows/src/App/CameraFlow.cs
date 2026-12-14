@@ -97,6 +97,8 @@ namespace Kadraj.App
             Check(status.Camera == DeviceState.On && status.Microphone == DeviceState.Off && status.Warning == null, "kamera kaydediliyor, uyarı yok " + status.Warning);
             Press(Button(bar, "Duraklat"));
             Check(Coordinator.IsPaused, "duraklatıldı");
+            // What the bar shows is some tenths of a second old; the next look at the clock is the one that stays.
+            Wait(500);
             double paused = Coordinator.Status.Elapsed;
             Wait(800);
             Check(Math.Abs(Coordinator.Status.Elapsed - paused) < 0.02, "süre duruyor");
