@@ -37,8 +37,8 @@ namespace Kadraj.Claude
         const double LongSpeech = 8, ShortPause = 0.3, PauseDistance = 2;
         /// <summary>Two sounds that get loud within this time get loud together (seconds).</summary>
         const double Together = 2;
-        /// <summary>Sound below this is quiet, and below that hardly to be heard (dB).</summary>
-        const double Quiet = -38, HardlyAudible = -50;
+        /// <summary>Below this a voice is quiet, other sound is quiet, and nobody hears it any more (dB).</summary>
+        const double QuietVoice = -26, Quiet = -38, HardlyAudible = -50;
         /// <summary>Answers that are longer than this come in parts (characters).</summary>
         const int Longest = 24000;
 
@@ -107,7 +107,7 @@ namespace Kadraj.Claude
             AddClicks(lines, hints, events, from, to);
             AddKeys(lines, hints, events, from, to);
             if (p.Screen.HasPointer && events.Clicks.Count <= MostEvents) AddRests(lines, events, from, to);
-            List<Peak> loud = AddLoudness(hints, "The microphone", microphone, from, to), others = AddLoudness(hints, "The sound of the computer", computer, from, to);
+            List<Peak> loud = AddLoudness(hints, "The microphone", QuietVoice, microphone, from, to), others = AddLoudness(hints, "The sound of the computer", Quiet, computer, from, to);
             List<Peak> both = loud.FindAll(delegate(Peak a) { return others.Exists(delegate(Peak o) { return Math.Abs(o.Time - a.Time) < Together; }); });
             if (both.Count > 0) hints.Add("Both get louder together at: " + string.Join(", ", both.Select(b1 => Say(b1.Time, 1))) + ". Mostly something happens there.");
             if (events.Spoken == null) hints.Add((p.HasMicAudio ? "T" + NoText.Substring(1) + " " : "") + "Use look to see what happens.");
@@ -261,7 +261,7 @@ namespace Kadraj.Claude
         }
 
         /// <returns>The loudest moments</returns>
-        static List<Peak> AddLoudness(List<string> hints, string what, Listening sound, double from, double to)
+        static List<Peak> AddLoudness(List<string> hints, string what, double quiet, Listening sound, double from, double to)
         {
             if (sound == null) return new List<Peak>();
             Loudness loudness = sound.IsDone && sound.Power != null ? Hearing.Measure(sound.Power, from, to) : null;
@@ -270,7 +270,7 @@ namespace Kadraj.Claude
                 hints.Add(what + (sound.IsDone ? sound.Power == null ? " cannot be read." : " is silent." : " is still being listened to (" + Say(sound.Progress * 100, 0) + " %). Call this again a little later to learn when it is loud and when somebody speaks."));
                 return new List<Peak>();
             }
-            string how = loudness.Usual < HardlyAudible ? ", which can hardly be heard" : loudness.Usual < Quiet ? ", which is quiet" : "";
+            string how = loudness.Usual < HardlyAudible ? ", which can hardly be heard" : loudness.Usual < quiet ? ", which is quiet" : "";
             hints.Add(what + " is usually at " + Say(loudness.Usual, 0) + " dB" + how + "."
                 + (loudness.Peaks.Count == 0 ? "" : " Clearly louder at: " + string.Join(", ", loudness.Peaks.Select(p => Say(p.Time, 1) + " (+" + Say(p.Above, 0) + " dB)"))));
             return loudness.Peaks;

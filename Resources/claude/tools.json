@@ -216,7 +216,7 @@
         },
         "sound": {
           "type": "object",
-          "description": "1 = as recorded, 0 = off, 2 = twice as loud.",
+          "description": "1 = as recorded, 0 = off, 2 = twice as loud (6 dB more).",
           "properties": {
             "microphone": { "type": "number", "minimum": 0, "maximum": 2 },
             "computer": { "type": "number", "minimum": 0, "maximum": 2 }
