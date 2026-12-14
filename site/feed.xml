@@ -15,6 +15,14 @@
     <summary>YouTube için ekranını 1080p kaydet, MP4 olarak yükle: 30 karede 8, 60 karede 12 Mb/sn öneriliyor. Ses, okunaklı yazı, kamera ve Shorts için dikey video.</summary>
   </entry>
   <entry>
+    <title>Oyun oynarken ekran kaydı nasıl alınır?</title>
+    <link href="https://kadraj.space/oyun-oynarken-ekran-kaydi"/>
+    <id>https://kadraj.space/oyun-oynarken-ekran-kaydi</id>
+    <published>2026-12-15T09:00:00+03:00</published>
+    <updated>2026-12-15T09:00:00+03:00</updated>
+    <summary>Oyunun içindeyken Win + Alt + R&#x27;ye bas, Windows kaydı başlatır. Ekran modu, kare hızı, ses, FPS düşüşünü ölçme ve kaydın kaç GB tutacağı bu rehberde.</summary>
+  </entry>
+  <entry>
     <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
     <link href="https://kadraj.space/ekran-kaydi-alma"/>
     <id>https://kadraj.space/ekran-kaydi-alma</id>
@@ -23,19 +31,11 @@
     <summary>Ekran kaydı için program kurman gerekmez: Windows 11&#x27;de Win + Shift + R, Windows 10&#x27;da Win + Alt + R, Mac&#x27;te Shift + Command + 5. Ses ayarları da burada.</summary>
   </entry>
   <entry>
-    <title>Mac&#x27;te bilgisayarın sesiyle ekran kaydı nasıl alınır?</title>
-    <link href="https://kadraj.space/mac-sesli-ekran-kaydi"/>
-    <id>https://kadraj.space/mac-sesli-ekran-kaydi</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
-    <summary>macOS 27&#x27;de Sistem Sesini Dahil Et seçeneği bilgisayarın sesini de kaydeder. macOS 26 ve öncesinde ek bir program gerekir. Adımlar, mikrofon ve izinler.</summary>
-  </entry>
-  <entry>
     <title>Xbox Game Bar kayıt almıyorsa ne yapmalı?</title>
     <link href="https://kadraj.space/blog/xbox-game-bar-kayit-almiyor"/>
     <id>https://kadraj.space/blog/xbox-game-bar-kayit-almiyor</id>
     <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
+    <updated>2026-12-15T09:00:00+03:00</updated>
     <summary>Xbox Game Bar kaydetmiyorsa oyun çoğu zaman tam ekrandadır ya da Game Bar onu oyun olarak tanımamıştır. Microsoft&#x27;un çözümleri, belirtiye göre sıralı.</summary>
   </entry>
   <entry>
@@ -43,8 +43,24 @@
     <link href="https://kadraj.space/blog/son-30-saniyeyi-kaydetme"/>
     <id>https://kadraj.space/blog/son-30-saniyeyi-kaydetme</id>
     <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
+    <updated>2026-12-15T09:00:00+03:00</updated>
     <summary>Windows, oyunda az önce olanı Win + Alt + G ile klip olarak kaydeder. Önce Game Bar&#x27;da arka plan kaydını açman gerekir. Adımlar, süre ayarı ve klibin yeri.</summary>
+  </entry>
+  <entry>
+    <title>Ekran kaydı kaç GB yer tutar?</title>
+    <link href="https://kadraj.space/blog/ekran-kaydi-boyutu"/>
+    <id>https://kadraj.space/blog/ekran-kaydi-boyutu</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-15T09:00:00+03:00</updated>
+    <summary>1 saatlik ekran kaydı 8 Mbit/s&#x27;de 3,6 GB, 12 Mbit/s&#x27;de 5,4 GB yer tutar. Video boyutu hesaplama formülü, hazır tablo ve dosyayı küçültmenin yolları.</summary>
+  </entry>
+  <entry>
+    <title>Mac&#x27;te bilgisayarın sesiyle ekran kaydı nasıl alınır?</title>
+    <link href="https://kadraj.space/mac-sesli-ekran-kaydi"/>
+    <id>https://kadraj.space/mac-sesli-ekran-kaydi</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-14T09:00:00+03:00</updated>
+    <summary>macOS 27&#x27;de Sistem Sesini Dahil Et seçeneği bilgisayarın sesini de kaydeder. macOS 26 ve öncesinde ek bir program gerekir. Adımlar, mikrofon ve izinler.</summary>
   </entry>
   <entry>
     <title>İndirdiğin dosyayı SHA-256 ile nasıl doğrularsın?</title>
@@ -61,13 +77,5 @@
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-14T09:00:00+03:00</updated>
     <summary>Kadraj&#x27;da otomatik zoom ilk tıklamadan 0,6 saniye önce başlar, sonuncudan 1,8 saniye sonra biter. Bütün kurallar, keskinlik hesabı ve elle zoom adımları.</summary>
-  </entry>
-  <entry>
-    <title>Ekran kaydı kaç GB yer tutar?</title>
-    <link href="https://kadraj.space/blog/ekran-kaydi-boyutu"/>
-    <id>https://kadraj.space/blog/ekran-kaydi-boyutu</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
-    <summary>1 saatlik ekran kaydı 8 Mbit/s&#x27;de 3,6 GB, 12 Mbit/s&#x27;de 5,4 GB yer tutar. Video boyutu hesaplama formülü, hazır tablo ve dosyayı küçültmenin yolları.</summary>
   </entry>
 </feed>

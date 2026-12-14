@@ -1,0 +1,89 @@
+<!--
+{
+ "kind": "guide",
+ "order": 4,
+ "twin": "/en/record-gameplay-on-pc",
+ "title": "Oyun oynarken ekran kaydı alma: ayarlar ve kısayollar",
+ "description": "Oyunun içindeyken Win + Alt + R'ye bas, Windows kaydı başlatır. Ekran modu, kare hızı, ses, FPS düşüşünü ölçme ve kaydın kaç GB tutacağı bu rehberde.",
+ "h1": "Oyun oynarken ekran kaydı nasıl alınır?",
+ "crumb": "Oyun oynarken ekran kaydı",
+ "og_title": "Oyun oynarken ekran kaydı alma",
+ "og_alt": "Renkli bir gradyan üzerinde “Oyun oynarken ekran kaydı alma” başlığı ve Tuğra Avcı adı",
+ "date": "2026-12-15",
+ "card": "Windows'ta oyunu kaydetmek: ayarlar, kısayollar, FPS'e etkisi ve diskte tuttuğu yer.",
+ "related": [
+  "/blog/xbox-game-bar-kayit-almiyor",
+  "/blog/son-30-saniyeyi-kaydetme"
+ ]
+}
+-->
+<p class="answer">Windows'ta oyun oynarken ekran kaydı almak için oyunun içindeyken Win + Alt + R'ye bas: Xbox Game Bar kaydı başlatır, aynı tuşlar bitirir. Başlamadan önce oyunu kenarlıksız pencereye al, kare hızını 60 yap ve saat başına en az 10 GB boş yer ayır. Kameran da görünecekse ya da uzun kayıttan yalnızca iyi anları tutacaksan bunları yapan bir kayıt programı gerekir.</p>
+
+<h2 id="ayarlar">Oyunu kaydetmeden önce hangi ayarlara bakmalısın?</h2>
+<p>Oyun kaydından önce dört şeye bak: oyunun ekran modu, kare hızı, kaydedilecek ses ve diskteki boş yer. Tablodakiler ilk kayıt için iyi bir başlangıçtır.</p>
+<div class="scroll"><table>
+<caption>Oyun kaydı için başlangıç ayarları</caption>
+<thead><tr><th scope="col">Ayar</th><th scope="col">Seç</th><th scope="col">Neden</th></tr></thead>
+<tbody>
+<tr><th scope="row">Oyunun ekran modu</th><td>Kenarlıksız pencere</td><td>Game Bar'ın penceresi bazı tam ekran oyunlarda görünmez</td></tr>
+<tr><th scope="row">Kare hızı</th><td>60, bilgisayarın zorlanırsa 30</td><td>Hızlı hareket 60 karede akıcı görünür, 30 kare oyuna daha az yük bindirir</td></tr>
+<tr><th scope="row">Ses</th><td>Oyun ve mikrofon, kulaklıkla</td><td>Hoparlörden çıkan oyun sesi mikrofona bir kez daha girer</td></tr>
+<tr><th scope="row">Boş yer</th><td>Saat başına en az 10 GB</td><td>1440p ve 60 karede bir saat 24 Mbit/s ile 10,8 GB eder</td></tr>
+</tbody>
+</table></div>
+<p>Kenarlıksız pencere, oyunun görüntü ayarlarında “borderless” diye de geçer. Microsoft, kısayollar oyunda çalışmadığında <a href="https://support.xbox.com/tr-TR/help/games-apps/game-setup-and-play/troubleshoot-game-bar-windows">bu modu denemeni öneriyor</a>. Uzun bir oyundan önce bir dakikalık bir deneme çek, hem görüntüye hem sese bak.</p>
+
+<h2 id="game-bar">Oyun Xbox Game Bar ile nasıl kaydedilir?</h2>
+<p>Xbox Game Bar, Windows 10 ve Windows 11'in içinde gelir ve oyunu ek program kurmadan kaydeder. Kare hızını bir kez ayarlarsın, sonrası iki kısayoldur.</p>
+<ol>
+  <li><b>Ayarlar › Oyun › Yakalamalar</b>'ı aç. <b>Video kare hızı</b>'nı 60 fps yap, <b>Maksimum kayıt uzunluğu</b>'nu oyununa göre seç.</li>
+  <li>Oyunu aç ve içindeyken <kbd>Win</kbd> + <kbd>G</kbd>'ye bas. Tam ekran oyunun üstünde bir şey çıkmıyorsa ekranın iki kez yanıp sönmesi, Game Bar'ın oyunu tanıdığını gösterir.</li>
+  <li><kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> ile kaydı başlat. Konuşacaksan <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> ile mikrofonu aç.</li>
+  <li>Bitirmek için yeniden <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>'ye bas.</li>
+  <li>Videoyu <code>Videolar\Yakalamalar</code> klasöründe bul. Adında oyunun adı ile tarih ve saat yazar.</li>
+</ol>
+<p>Windows aynı sayfada 30 fps'i önerir ve daha yüksek kare hızının oyununu etkileyebileceğini yazar. 60 fps'te oyun takılıyorsa 30'a dön.</p>
+<p>Game Bar'ın video kaydedebilmesi için ekran kartın <a href="https://support.xbox.com/tr-TR/help/friends-social-activity/share-socialize/pc-hardware-requirements-for-capturing">Intel Quick Sync H.264, NVIDIA NVENC ya da AMD VCE</a> kodlayıcılarından birini desteklemeli. Bilgisayarında iki ekran kartı varsa ve yalnızca biri destekliyorsa oyunu o karta bağlı monitörde oyna.</p>
+<p>Kayıt başlamıyorsa belirtiye göre çözümler <a href="/blog/xbox-game-bar-kayit-almiyor">Xbox Game Bar kayıt almıyor</a> yazısında. Olmuş bir anı sonradan kaydetmek ayrı bir ayar ister, o da <a href="/blog/son-30-saniyeyi-kaydetme">son 30 saniyeyi kaydetme</a> yazısında.</p>
+
+<h2 id="fps">Ekran kaydı oyunda FPS'i düşürür mü?</h2>
+<p>Ekran kaydı oyunu biraz yavaşlatabilir, ama en ağır iş olan sıkıştırmayı çoğu bilgisayarda ekran kartının ayrı bir bölümü yapar. NVIDIA, kendi kodlayıcısı NVENC'in <a href="https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-application-note/index.html">grafik çekirdeklerinden bağımsız çalıştığını</a> ve oyun kaydederken grafik motorunun oyuna kaldığını yazıyor. Karelerin kopyalanması ve diske yazılması yine de iş çıkarır. Ne kadar olduğunu kendi bilgisayarında ölç:</p>
+<ol>
+  <li>Oyunda <kbd>Win</kbd> + <kbd>G</kbd>'ye bas, <b>Pencere öğesi menüsü › Performans</b>'ı aç ve <b>FPS</b> sekmesini seç.</li>
+  <li>Sayı görünmüyorsa <b>Erişim iste</b>'ye bas ve bilgisayarı yeniden başlat. Bu bir kez gerekir.</li>
+  <li>Oyunun hep aynı yerinde kayıtsız bir dakika oyna ve sayıyı not et. Sekme <a href="https://support.xbox.com/tr-TR/help/friends-social-activity/share-socialize/xbox-game-bar-performance">son 60 saniyeyi</a> de gösterir.</li>
+  <li>Kaydı başlat, aynı yerde bir dakika daha oyna ve iki sayıyı karşılaştır.</li>
+</ol>
+<p>Fark seni rahatsız ediyorsa kaydı 30 kareye indir, oyunun görüntü ayarlarını biraz düşür ve arkada açık duran programları kapat.</p>
+
+<h2 id="boyut">Oyun kaydı kaç GB yer tutar?</h2>
+<p>Bir saatlik oyun kaydı 60 karede, YouTube'un önerdiği bit hızlarıyla 1080p'de 5,4 GB, 1440p'de 10,8 GB tutar. Sabit kaliteyle kaydeden programlarda oyun bunun iki katına çıkabilir, çünkü görüntünün büyük bölümü her karede değişir.</p>
+<p>Ölçülmüş bir örnek: Kadraj'la 2560 × 1440 ekranda alınan 5 dakika 17 saniyelik bir oyun kaydında oyunun görüntüsü 1,86 GB, 1080p kamera görüntüsü 0,70 GB tuttu. Aynı hızla bir saat, oyun için yaklaşık 21 GB, kamera için 8 GB eder. Kendi kaydını <a href="/blog/ekran-kaydi-boyutu">ekran kaydı boyutu hesaplayıcısıyla</a> bulabilirsin.</p>
+
+<h2 id="kadraj">Oyun Kadraj ile nasıl kaydedilir?</h2>
+<p><a href="/windows">Kadraj ekran kaydı programı</a> oyunu, kameranı, mikrofonunu ve bilgisayarın sesini birlikte kaydeder. 2.3 sürümündeki <b>Oyun kaydı</b> anahtarı açıkken ekranda yalnızca kırmızı bir nokta ve süre durur; geri sayım ve kontrol çubuğu çıkmaz.</p>
+<ol>
+  <li><b>Yeni Kayıt</b>'ta <b>Tüm Ekran</b>'ı ya da oyunun penceresini seç, <b>Oyun kaydı</b>'nı aç, <b>Kaydı Başlat</b>'a bas.</li>
+  <li>Saklamak istediğin bir şey olunca <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd>'ye bas. O an işaretlenir, oyundan çıkmazsın.</li>
+  <li><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> ile bitir. Kayıt kütüphanede seni bekler.</li>
+  <li>Kaydı aç, <b>Klip</b> sekmesinde <b>Yalnızca Çevrelerini Tut</b>'a bas. Her işaretin 20 saniye öncesi ve 10 saniye sonrası kalır, gerisi videodan çıkar.</li>
+</ol>
+<p>Kameran ayrı kaydedilir, yerini ve boyutunu oyundan sonra seçersin. Kadraj canlı yayın yapmaz ve 2.3'te son 30 saniyeyi geriye dönük kaydetmez. Tam ekran özel kipte, HDR açıkken ve hile korumalı oyunlarda denenmedi; bu oyunlarda önce kısa bir deneme yap.</p>
+
+<h2 id="sorunlar">Oyun kaydı siyah, sessiz ya da yarım çıkıyorsa ne yapmalısın?</h2>
+<ul>
+  <li><b>Görüntü siyah ya da klip boş:</b> Bazı oyunlar kaydı <a href="https://support.xbox.com/tr-TR/help/games-apps/game-setup-and-play/troubleshoot-game-bar-windows">kendisi kapatır</a>, o oyunların klibi alınamaz. Öbürlerinde oyunu kenarlıksız pencereye al ve yeniden dene.</li>
+  <li><b>Kısayol çalışmıyor:</b> Oyun o tuşları kendine ayırmış olabilir. Game Bar'da <b>Ayarlar › Diğer ayarlar › Kısayollar</b>'dan başka bir tuş seç.</li>
+  <li><b>Ses yok:</b> <kbd>Win</kbd> + <kbd>G</kbd> ile Game Bar'ı aç, ayarlarda <b>Yakalama</b> bölümünde kaydedilecek ses için <b>Tümü</b>'nü seç.</li>
+  <li><b>Kayıt kendiliğinden bitti:</b> Game Bar seçtiğin en uzun sürede durur; değiştirmediysen bu 2 saattir.</li>
+</ul>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+  <li><a href="https://support.xbox.com/tr-TR/help/games-apps/game-setup-and-play/troubleshoot-game-bar-windows">Xbox Destek: Windows'da Game Bar sorunlarını giderme</a>, 15 Aralık 2026'da okundu</li>
+  <li><a href="https://support.xbox.com/tr-TR/help/friends-social-activity/share-socialize/pc-hardware-requirements-for-capturing">Xbox Destek: Windows'da yakalama için donanım gereksinimleri</a>, 15 Aralık 2026'da okundu</li>
+  <li><a href="https://support.xbox.com/tr-TR/help/friends-social-activity/share-socialize/xbox-game-bar-performance">Xbox Destek: Bilgisayarınızın performansını Game Bar ile izleyin</a>, 15 Aralık 2026'da okundu</li>
+  <li><a href="https://support.microsoft.com/tr-tr/accessibility/windows/use-a-screen-reader-to-record-your-screen-with-xbox-game-bar">Microsoft: Xbox Game Bar ile ekranınızı kaydetmek için ekran okuyucu kullanma</a>, 14 Aralık 2026'da okundu</li>
+  <li><a href="https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-application-note/index.html">NVIDIA: NVENC Application Note</a> (İngilizce), 15 Aralık 2026'da okundu</li>
+  <li><a href="https://support.google.com/youtube/answer/1722171?hl=tr">YouTube Yardım: önerilen yükleme kodlama ayarları</a>, 13 Aralık 2026'da okundu</li>
+</ul>
