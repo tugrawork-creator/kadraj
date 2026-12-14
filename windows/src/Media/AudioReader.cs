@@ -14,6 +14,7 @@ namespace Kadraj.Media
         const int Behind = 8192, Capacity = 1 << 16;
 
         IMFSourceReader reader;
+        FilmStream file;
         uint stream;
         long length, skip;
         int rate, channels;
@@ -57,9 +58,9 @@ namespace Kadraj.Media
         {
             tracks = 0;
             MF.Start();
-            if (MF.MFCreateSourceReaderFromURL(path, null, out reader) < 0) return false;
-            reader.SetStreamSelection(MF.AllStreams, 0);
             Mp4Info info = Mp4Info.Read(path);
+            if (FilmStream.Open(path, info, null, out reader, out file) < 0) return false;
+            reader.SetStreamSelection(MF.AllStreams, 0);
             List<uint> streams = Streams();
             tracks = streams.Count;
             if (tracks == 0) return false;
@@ -160,6 +161,8 @@ namespace Kadraj.Media
         {
             MF.Free(reader);
             reader = null;
+            if (file != null) file.Dispose();
+            file = null;
         }
 
         /// <summary>Fills frames (left, right) from this position on; silence before, after and wherever there is nothing.</summary>
@@ -196,7 +199,7 @@ namespace Kadraj.Media
             blockFrames = 0;
             ended = start >= over;
             if (ended) return;
-            // Files refuse positions behind their end, and they do not count what is to be skipped. Extend goes on from there.
+            // Files refuse positions behind their end. Extend goes on from there.
             long place = length > 0 ? Math.Min(start, length - 1) : start;
             PropVariant v = PropVariant.FromLong((long)(place * MF.Second / Rate));
             MF.Check(reader.SetCurrentPosition(Guid.Empty, ref v));

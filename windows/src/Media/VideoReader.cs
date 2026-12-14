@@ -11,12 +11,17 @@ namespace Kadraj.Media
     {
         /// <summary>Further ahead than this it is quicker to jump than to decode everything in between.</summary>
         const double SkipAhead = 0.75;
+        /// <summary>No time of a picture. Those that began before the film does have negative ones.</summary>
+        const long None = long.MinValue;
 
         readonly Gpu gpu;
         IMFSourceReader reader;
+        FilmStream stream;
         VideoPicture picture;
         IMFSample next;
-        long nextTime, shownTime = -1, skip;
+        long nextTime, shownTime = None, skip;
+        /// <summary>Of what Windows sees, 0 = unknown</summary>
+        long length;
         bool ended, shownIsFirst, seeked;
         int fileWidth, fileHeight;
         Looks looks = new Looks();
@@ -43,13 +48,13 @@ namespace Kadraj.Media
                 a.SetUnknown(MF.D3DManager, gpu.Manager);
                 a.SetUINT32(MF.HardwareTransforms, 1);
             }
-            MF.Check(MF.MFCreateSourceReaderFromURL(path, a, out reader));
+            Mp4Info info = Mp4Info.Read(path);
+            MF.Check(FilmStream.Open(path, info, a, out reader, out stream));
             MF.Free(a);
             try
             {
                 reader.SetStreamSelection(MF.AllStreams, 0);
                 MF.Check(reader.SetStreamSelection(MF.FirstVideoStream, 1));
-                Mp4Info info = Mp4Info.Read(path);
                 skip = (long)(info.VideoSkip * MF.Second);
                 fileWidth = info.Width;
                 fileHeight = info.Height;
@@ -63,7 +68,8 @@ namespace Kadraj.Media
                 if (!looks.IsHdr || Ask(MF.P010) < 0) MF.Check(Ask(MF.Nv12));
                 ReadFormat();
                 PropVariant duration;
-                if (reader.GetPresentationAttribute(MF.MediaSource, MF.Duration, out duration) >= 0) Duration = duration.Long / MF.Second;
+                if (reader.GetPresentationAttribute(MF.MediaSource, MF.Duration, out duration) >= 0) length = duration.Long;
+                Duration = stream == null ? length / MF.Second : info.Duration > 0 ? info.Duration : (length - skip) / MF.Second;
             }
             catch
             {
@@ -86,6 +92,8 @@ namespace Kadraj.Media
             next = null;
             MF.Free(reader);
             reader = null;
+            if (stream != null) stream.Dispose();
+            stream = null;
             if (picture != null) picture.Dispose();
             picture = null;
         }
@@ -120,9 +128,9 @@ namespace Kadraj.Media
         {
             // A tenth of a millisecond, because times are rounded in many places.
             long t = (long)(Math.Max(0, seconds) * MF.Second) + 1000;
-            long far = (long)(SkipAhead * MF.Second);
-            if (shownTime >= 0 && t < shownTime && !shownIsFirst) Seek(t);
-            else if (next != null ? t > nextTime + far : !ended && t > Math.Max(shownTime, 0) + far) Seek(t);
+            long far = (long)(SkipAhead * MF.Second), here = next != null ? nextTime : shownTime != None ? shownTime : -skip;
+            if (shownTime != None && t < shownTime && !shownIsFirst) Seek(t);
+            else if ((next != null || !ended) && t > here + far) Seek(t);
 
             IMFSample best = null;
             long bestTime = 0;
@@ -130,7 +138,7 @@ namespace Kadraj.Media
             {
                 if (next == null && !ended) ReadNext();
                 if (next == null) break;
-                bool nothingYet = best == null && shownTime < 0;
+                bool nothingYet = best == null && shownTime == None;
                 if (nextTime > t && !nothingYet) break;
                 MF.Free(best);
                 best = next;
@@ -153,20 +161,20 @@ namespace Kadraj.Media
                 shownTime = bestTime;
                 picture.Time = bestTime / MF.Second;
             }
-            return shownTime >= 0 ? picture : null;
+            return shownTime != None ? picture : null;
         }
 
         void Seek(long t)
         {
-            // Files refuse positions behind their end, and they do not count what is to be skipped. At() goes on from there.
+            // Files refuse positions behind their end. At() goes on from there.
             long place = t + skip;
-            if (Duration > 0) place = Math.Min(place, (long)(Duration * MF.Second) - 1);
+            if (length > 0) place = Math.Min(place, length - 1);
             PropVariant position = PropVariant.FromLong(Math.Max(0, place));
             MF.Check(reader.SetCurrentPosition(Guid.Empty, ref position));
             MF.Free(next);
             next = null;
             ended = false;
-            shownTime = -1;
+            shownTime = None;
             seeked = true;
         }
 

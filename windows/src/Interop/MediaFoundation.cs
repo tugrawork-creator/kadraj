@@ -73,6 +73,7 @@ namespace Kadraj.Interop
         public static readonly Guid AllocatorBindFlags = new Guid("eacf97ad-065c-4408-bee3-fdcbfd128be2");
         public static readonly Guid AllocatorUsage = new Guid("e85fe442-2ca3-486e-a9c7-109dda609880");
         public static readonly Guid CleanPoint = new Guid("9cdf01d8-a0f0-43ba-b077-eaa06cbd728c");
+        public static readonly Guid ContentType = new Guid("fc358289-3cb6-460c-a424-b6681260375a");
         public static readonly Guid DeviceTimestamp = new Guid("8f3e35e7-2dcd-4887-8622-2a58baa652b0");
 
         // Encoder settings (ICodecAPI), given to the sink writer as attributes
@@ -148,6 +149,14 @@ namespace Kadraj.Interop
         [DllImport("mfreadwrite.dll", ExactSpelling = true)]
         public static extern int MFCreateSourceReaderFromURL([MarshalAs(UnmanagedType.LPWStr)] string url,
             IMFAttributes attributes, [MarshalAs(UnmanagedType.Interface)] out IMFSourceReader reader);
+
+        [DllImport("mfreadwrite.dll", ExactSpelling = true)]
+        public static extern int MFCreateSourceReaderFromByteStream([MarshalAs(UnmanagedType.Interface)] IMFByteStream bytes,
+            IMFAttributes attributes, [MarshalAs(UnmanagedType.Interface)] out IMFSourceReader reader);
+
+        [DllImport("mfplat.dll", ExactSpelling = true)]
+        public static extern int MFCreateMFByteStreamOnStream([MarshalAs(UnmanagedType.Interface)] IByteSource stream,
+            [MarshalAs(UnmanagedType.IUnknown)] out object bytes);
 
         [DllImport("mfreadwrite.dll", ExactSpelling = true)]
         public static extern int MFCreateSourceReaderFromMediaSource([MarshalAs(UnmanagedType.Interface)] IMFMediaSource source,
@@ -268,6 +277,27 @@ namespace Kadraj.Interop
         {
             PropVariantClear(ref this);
         }
+    }
+
+    /// <summary>Only handed on</summary>
+    [ComImport, Guid("ad4c1b00-4bf7-422f-9175-756693d9130d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMFByteStream { }
+
+    /// <summary>IStream, as it is seen by whoever implements it. That of .NET takes an array for everything that is read.</summary>
+    [ComImport, Guid("0000000c-0000-0000-c000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IByteSource
+    {
+        [PreserveSig] int Read(IntPtr to, int count, IntPtr read);
+        [PreserveSig] int Write(IntPtr from, int count, IntPtr written);
+        [PreserveSig] int Seek(long move, int origin, IntPtr to);
+        [PreserveSig] int SetSize(long size);
+        [PreserveSig] int CopyTo(IntPtr stream, long count, IntPtr read, IntPtr written);
+        [PreserveSig] int Commit(int flags);
+        [PreserveSig] int Revert();
+        [PreserveSig] int LockRegion(long at, long count, int kind);
+        [PreserveSig] int UnlockRegion(long at, long count, int kind);
+        [PreserveSig] int Stat(out System.Runtime.InteropServices.ComTypes.STATSTG about, int flags);
+        [PreserveSig] int Clone(out IntPtr stream);
     }
 
     [ComImport, Guid("2cd2d921-c447-44a7-a13c-4adabfc247e3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

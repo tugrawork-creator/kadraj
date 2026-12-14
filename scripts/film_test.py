@@ -101,10 +101,14 @@ def turned(a, b, c, d, x, y):
 
 
 def stretched(across, down):
-    """Pictures that are not made of squares. What Kadraj writes says that they are."""
+    """Pictures that are not made of squares. What Kadraj writes on Windows says that they are, on a Mac it says nothing."""
     def change(moov):
         part = find(track(moov, b"vide"), b"mdia", b"minf", b"stbl", b"stsd")
-        put_into(part, part[1].index(b"pasp") + 4, struct.pack(">II", across, down))
+        if b"pasp" in part[1]:
+            put_into(part, part[1].index(b"pasp") + 4, struct.pack(">II", across, down))
+        else:
+            part[1] += box(b"pasp", struct.pack(">II", across, down))
+            put_into(part, 8, struct.pack(">I", number(part, 8) + 16))
     return change
 
 
@@ -119,7 +123,25 @@ def without_beginning(seconds):
             trak = track(moov, handler)
             put_into(find(trak, b"tkhd"), 20, struct.pack(">I", length))
             begin = int(seconds * number(find(trak, b"mdia", b"mdhd"), 12))
+            for part in [p for p in trak if p[0] == b"edts"]:
+                begin += number(find(part[1], b"elst"), 12)
+                trak.remove(part)
             trak.insert(1, [b"edts", [[b"elst", struct.pack(">IIIIHH", 0, 1, length, begin, 1, 0)]]])
+    return change
+
+
+def with_late_picture(seconds):
+    """The sound begins at once, the picture only after an empty stretch."""
+    def change(moov):
+        header, trak = find(moov, b"mvhd"), track(moov, b"vide")
+        length, wait = number(header, 16), int(seconds * number(header, 12))
+        for part in (header, find(trak, b"tkhd")):
+            put_into(part, 16 if part is header else 20, struct.pack(">I", length + wait))
+        begin = 0
+        for part in [p for p in trak if p[0] == b"edts"]:
+            begin = number(find(part[1], b"elst"), 12)
+            trak.remove(part)
+        trak.insert(1, [b"edts", [[b"elst", struct.pack(">IIIiIIII", 0, 2, wait, -1, 1 << 16, length, begin, 1 << 16)]]])
     return change
 
 
@@ -141,7 +163,7 @@ def samples(trak):
         return [values[i:i + each] for i in range(0, len(values), each)]
     sizes = [v[0] for v in numbers(b"stsz", 12, 1)]
     lengths = [length for count, length in numbers(b"stts", 8, 2) for _ in range(count)]
-    behind = [v for count, v in numbers(b"ctts", 8, 2) for _ in range(count)] or [0] * len(sizes)
+    behind = [v - (v >> 31 << 32) for count, v in numbers(b"ctts", 8, 2) for _ in range(count)] or [0] * len(sizes)
     alone = {v[0] for v in numbers(b"stss", 8, 1)}
     chunks, runs = [v[0] for v in numbers(b"stco", 8, 1)], numbers(b"stsc", 8, 3)
     result = []
@@ -184,8 +206,8 @@ def in_pieces(film, each=1.0):
             return box(b"moof", [[b"mfhd", struct.pack(">II", 0, piece)]] + [[b"traf", [
                 [b"tfhd", struct.pack(">II", 0x20000, track_id)],
                 [b"tfdt", struct.pack(">IQ", 1 << 24, time)],
-                [b"trun", struct.pack(">IIi", 0xF01, len(run), before + 8 + start)
-                 + b"".join(struct.pack(">IIII", s[2], s[1], 0x2000000 if s[4] else 0x1010000, s[3]) for s in run)]]] for track_id, time, run, start in runs if run])
+                [b"trun", struct.pack(">IIi", 0x1000F01, len(run), before + 8 + start)
+                 + b"".join(struct.pack(">IIIi", s[2], s[1], 0x2000000 if s[4] else 0x1010000, s[3]) for s in run)]]] for track_id, time, run, start in runs if run])
         result += head(len(head(0))) + box(b"mdat", media)
     return result
 
@@ -229,6 +251,12 @@ def difference(one, other):
         return 999.0
     total = sum(abs(a - b) for p, q in zip(one, other) for s, t in zip(p, q) for a, b in zip(s, t))
     return total / (len(one) * len(one[0]) * 3)
+
+
+def shade(one, other):
+    """How much lighter or darker, or of another colour, one is as a whole. What the encoder does to the details does not count."""
+    means = [[sum(p[c] for row in rows for p in row) / (len(rows) * len(rows[0])) for c in range(3)] for rows in (one, other)]
+    return max(abs(a - b) for a, b in zip(*means))
 
 
 def clockwise(rows):
@@ -294,6 +322,8 @@ def test_films(plain):
     check("the look is plain and nothing is enlarged", first["style"]["padding"] == 0 and not first["zooms"], first["style"])
     at_one, at_three, at_five = shot(first, 1), shot(first, 3), shot(first, 5)
     check("the pictures can be told apart", min(difference(at_one, at_three), difference(at_three, at_five)) > 3 * SAME)
+    off = shade(shot({"name": "sample", "place": sample}, 3), at_three)
+    check("nothing has become lighter or darker on the way (%.2f)" % off, off < 1)
 
     print("Turned and stretched")
     width, height = SIZE
@@ -316,6 +346,14 @@ def test_films(plain):
     if is_film("cut.mp4", project, said, length=LENGTH - 2):
         off = difference(shot(project, 1), at_three)
         check("cut.mp4: begins where it was cut (%.2f)" % off, off < SAME)
+    project, said = film("between.mp4", changed(plain, without_beginning(2.01)))
+    if is_film("between.mp4", project, said, length=LENGTH - 2.01):
+        off = max(difference(shot(project, 0), shot(first, 2)), difference(shot(project, 1), at_three))
+        check("between.mp4: begins with the picture that was cut in two (%.2f)" % off, off < SAME)
+    project, said = film("late.mp4", changed(plain, with_late_picture(0.5)))
+    if is_film("late.mp4", project, said, length=LENGTH + 0.5):
+        off = max(difference(shot(project, 0.2), shot(first, 0)), difference(shot(project, 3.5), at_three))
+        check("late.mp4: waits with its first picture (%.2f)" % off, off < SAME)
     pieces = in_pieces(plain)
     project, said = film("pieces.mp4", pieces)
     if is_film("pieces.mp4", project, said):
@@ -349,15 +387,19 @@ def test_files(plain):
     is_film(name, project, said)
     (folder / "films" / "locked.mp4").write_bytes(plain)
     os.chmod(folder / "films" / "locked.mp4", stat.S_IREAD)
+    if IS_MAC:
+        os.chflags(folder / "films" / "locked.mp4", stat.UF_IMMUTABLE)   # "Locked" in the Finder
     project, said = film("locked.mp4")
     if is_film("locked.mp4", project, said):
-        check("our own copy can be deleted", os.access(project["place"] / project["screen"]["file"], os.W_OK))
+        own = project["place"] / project["screen"]["file"]
+        check("our own copy can be deleted", os.access(own, os.W_OK) and not (IS_MAC and own.stat().st_flags & stat.UF_IMMUTABLE))
+    if IS_MAC:
+        os.chflags(folder / "films" / "locked.mp4", 0)
     os.chmod(folder / "films" / "locked.mp4", stat.S_IREAD | stat.S_IWRITE)
 
     with open(folder / "films" / "large.mp4", "wb") as f:
         f.write(plain + struct.pack(">I4s", LARGE, b"free"))
         f.truncate(len(plain) + LARGE)
-    before = claude_test.free_blocks(folder) if IS_MAC else None
     project, said = film("large.mp4")
     if is_film("large.mp4", project, said):
         original, own = folder / "films" / "large.mp4", project["place"] / project["screen"]["file"]
@@ -374,6 +416,7 @@ def test_files(plain):
             ("letter.mp4", "Bu bir video değil, yalnızca bir yazı.".encode("utf-8"), "bu dosya onlardan biri değil"),
             ("no index.mp4", plain[:at + 4] + b"free" + plain[at + 8:], "Video dosyası eksik"),
             ("cut off.mp4", plain[:len(plain) // 2], "Video dosyası eksik"),
+            ("photo.heic", box(b"ftyp", b"heic" + bytes(4) + b"mif1heic") + box(b"meta", bytes(400)) + box(b"mdat", bytes(4000)), "bu dosya onlardan biri değil"),
             ("sound only.mp4", changed(plain, lambda moov: moov.remove(next(p for p in moov if p[1] is track(moov, b"vide")))), "Bu dosyada görüntü yok")]:
         project, said = film(name, content)
         check("%s: %s" % (name, said.strip()[:120]), project is None and words in said, said)

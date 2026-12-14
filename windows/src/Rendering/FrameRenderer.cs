@@ -54,7 +54,7 @@ namespace Kadraj.Rendering
                 Resampling picture = new Resampling(), face = new Resampling();
                 Area shown = new Area(), frame = new Area();
                 List<MaskLayer> masks = null;
-                if (screen != null && screen.Time >= 0 && pose.HasScreen)
+                if (screen != null && !screen.IsEmpty && pose.HasScreen)
                 {
                     Area crop = scene.Crop;
                     Area source = new Area(crop.Left * screen.VisibleWidth, crop.Top * screen.VisibleHeight,
@@ -65,7 +65,7 @@ namespace Kadraj.Rendering
                     resampler.Rows(picture, screen, ScreenRows);
                     masks = Masks(scene, screen, shown, time);
                 }
-                if (camera != null && camera.Time >= 0 && pose.HasCamera)
+                if (camera != null && !camera.IsEmpty && pose.HasCamera)
                 {
                     // The middle of the picture, as much of it as its place has room for.
                     double aspect = pose.Camera.Width / pose.Camera.Height, w = camera.VisibleWidth, h = camera.VisibleHeight;

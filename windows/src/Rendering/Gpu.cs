@@ -40,8 +40,9 @@ namespace Kadraj.Rendering
     {
         public readonly int Width, Height;
         public IntPtr Texture, Luma, Chroma;
-        /// <summary>Source seconds of this picture; -1 = empty.</summary>
-        public double Time = -1;
+        /// <summary>Source seconds of this picture. In a film that was cut the first one may have begun before 0.</summary>
+        public double Time = double.NaN;
+        public bool IsEmpty { get { return double.IsNaN(Time); } }
         /// <summary>Visible size, upright: decoders round the stored size up to whole blocks.</summary>
         public int VisibleWidth, VisibleHeight;
         public Looks Looks = new Looks();

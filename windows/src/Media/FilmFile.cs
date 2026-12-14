@@ -35,6 +35,7 @@ namespace Kadraj.Media
             bool isMp4 = film.Extension != Matroska;
             Mp4Info info = isMp4 ? Mp4Info.Read(path) : new Mp4Info();
             film.IsInPieces = info.IsFragmented;
+            if (info.IsPhoto) throw new UserException(AnotherKind);
             // A film in pieces can be used as far as it goes.
             if (isMp4 && (!info.HasIndex || info.IsCut && !film.IsInPieces)) throw new UserException(Text.Get("Video dosyası eksik. Kopyalanması ya da indirilmesi yarım kalmış olabilir."));
             if (isMp4 && info.Codec == "") throw new UserException(Text.Get("Bu dosyada görüntü yok."));
@@ -89,6 +90,8 @@ namespace Kadraj.Media
 
         const string Mp4 = ".mp4", QuickTime = ".mov", Matroska = ".mkv";
 
+        static string AnotherKind { get { return Text.Get("Kadraj MP4, MOV ve MKV dosyalarını açabiliyor; bu dosya onlardan biri değil."); } }
+
         public static string Broken { get { return Text.Get("Videonun görüntüsü okunamıyor. Dosya bozuk olabilir."); } }
 
         /// <summary>By the first bytes: files are often renamed.</summary>
@@ -106,7 +109,7 @@ namespace Kadraj.Media
                 // Old cameras begin without a word about the kind.
                 if (box == "moov" || box == "mdat" || box == "wide" || box == "free" || box == "skip") return QuickTime;
             }
-            throw new UserException(Text.Get("Kadraj MP4, MOV ve MKV dosyalarını açabiliyor; bu dosya onlardan biri değil."));
+            throw new UserException(AnotherKind);
         }
 
         static string Letters(byte[] bytes, int at)

@@ -13,6 +13,8 @@ namespace Kadraj.Media
     {
         /// <summary>It is an MP4 or MOV file with an index.</summary>
         public bool HasIndex;
+        /// <summary>Phones pack their photos like films, but what is in there is not listed the same way.</summary>
+        public bool IsPhoto { get { return hasNotes && !HasIndex; } }
         /// <summary>The file ends before what it announces.</summary>
         public bool IsCut;
         /// <summary>The index is spread over the whole file, as programs write it that fear a crash.</summary>
@@ -33,10 +35,20 @@ namespace Kadraj.Media
         /// </summary>
         public double VideoSkip, AudioSkip;
         public int SoundTracks;
+        /// <summary>How long the film says that it is (seconds); 0 = it does not.</summary>
+        public double Duration;
+        /// <summary>Places in the file and what Windows has to see there instead, see FilmStream. Empty: nothing.</summary>
+        public readonly List<KeyValuePair<long, byte[]>> Changes = new List<KeyValuePair<long, byte[]>>();
 
         byte[] d;
         int fragments;
         double movieScale = 1;
+        /// <summary>Where the index lies in the file, and where in it the film says how long it is</summary>
+        long index, length;
+        bool isLengthWide, hasSkips, hasNotes;
+        /// <summary>Where the edit lists begin, and how long the longest track is without them (seconds)</summary>
+        readonly List<long> edits = new List<long>();
+        double longest;
 
         /// <summary>Never throws: a file that cannot be understood gives zeros.</summary>
         public static Mp4Info Read(string path)
@@ -74,6 +86,7 @@ namespace Kadraj.Media
                 // What cameras hang on behind the film does not count.
                 if (at + size > s.Length && (type == "mdat" || type == "moov" || type == "moof")) IsCut = true;
                 if (type == "moof") fragments++;
+                if (type == "meta") hasNotes = true;
                 if (type == "moov" && !HasIndex && size < 256 << 20 && at + size <= s.Length)
                 {
                     byte[] moov = new byte[size - header];
@@ -82,7 +95,9 @@ namespace Kadraj.Media
                     while (filled < moov.Length && (count = s.Read(moov, filled, moov.Length - filled)) > 0) filled += count;
                     HasIndex = true;
                     d = moov;
+                    index = at + header;
                     Walk(0, moov.Length, new Track());
+                    if (hasSkips) HideEdits();
                 }
                 at += size;
             }
@@ -92,23 +107,40 @@ namespace Kadraj.Media
         {
             public string Kind = "", Codec = "";
             public long Skip = -1, Late, Samples;
-            public double Scale = 1;
+            public double Scale = 1, Length;
             public int Width, Height, Turn;
             public bool IsMirrored;
         }
 
-        /// <summary>
-        /// Behind an empty stretch Windows begins to count at 0 by itself, but without the stretch. Without one it counts what
-        /// is to be skipped.
-        /// </summary>
         double SkipOf(Track t)
         {
-            return t.Late > 0 ? -t.Late / movieScale : Math.Max(0, t.Skip) / t.Scale;
+            return Math.Max(0, t.Skip) / t.Scale - t.Late / movieScale;
+        }
+
+        /// <summary>
+        /// Without its edit lists the film is as long as its longest track. It has to say so, or Windows refuses the places
+        /// near the end.
+        /// </summary>
+        void HideEdits()
+        {
+            foreach (long edit in edits) Changes.Add(new KeyValuePair<long, byte[]>(edit, Encoding.ASCII.GetBytes("free")));
+            if (length == 0 || longest <= Duration) return;
+            long units = (long)Math.Min(Math.Ceiling(longest * movieScale), uint.MaxValue - 1);
+            byte[] bytes = new byte[isLengthWide ? 8 : 4];
+            for (int i = bytes.Length - 1; i >= 0; i--, units >>= 8) bytes[i] = (byte)units;
+            Changes.Add(new KeyValuePair<long, byte[]>(length, bytes));
         }
 
         long UInt(int at)
         {
             return (long)d[at] << 24 | (long)d[at + 1] << 16 | (long)d[at + 2] << 8 | d[at + 3];
+        }
+
+        /// <summary>A length that is spread over four or eight bytes; 0 = unknown.</summary>
+        long Length(int at, bool wide)
+        {
+            long value = wide ? UInt(at) << 32 | UInt(at + 4) : UInt(at);
+            return value < 0 || !wide && value == uint.MaxValue ? 0 : value;
         }
 
         void Walk(int at, int end, Track track)
@@ -135,11 +167,17 @@ namespace Kadraj.Media
                         break;
                     case "mvhd":
                         movieScale = Math.Max(1, UInt(body + (wide ? 20 : 12)));
+                        Duration = Length(body + (wide ? 24 : 16), wide) / movieScale;
+                        length = index + body + (wide ? 24 : 16);
+                        isLengthWide = wide;
+                        break;
+                    case "edts":
+                        edits.Add(index + at + 4);
+                        Walk(body, bodyEnd, track);
                         break;
                     case "mdia":
                     case "minf":
                     case "stbl":
-                    case "edts":
                         Walk(body, bodyEnd, track);
                         break;
                     case "tkhd":
@@ -147,6 +185,7 @@ namespace Kadraj.Media
                         break;
                     case "mdhd":
                         track.Scale = Math.Max(1, UInt(body + (wide ? 20 : 12)));
+                        track.Length = Length(body + (wide ? 24 : 16), wide) / track.Scale;
                         break;
                     case "hdlr":
                         if (track.Kind == "") track.Kind = Encoding.ASCII.GetString(d, body + 8, 4);
@@ -179,7 +218,10 @@ namespace Kadraj.Media
 
         void Take(Track t)
         {
-            if (t.Kind == "soun" && SoundTracks++ == 0) AudioSkip = SkipOf(t);
+            longest = Math.Max(longest, t.Length);
+            if (t.Skip > 0 || t.Late > 0) hasSkips = true;
+            // New iPhones add the same sound once more, for headphones with room sound.
+            if (t.Kind == "soun" && t.Codec != "apac" && SoundTracks++ == 0) AudioSkip = SkipOf(t);
             if (t.Kind != "vide" || Codec != "") return;
             Codec = t.Codec;
             Samples = t.Samples;
