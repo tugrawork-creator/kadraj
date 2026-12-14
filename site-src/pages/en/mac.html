@@ -1,0 +1,73 @@
+<!--
+{
+ "kind": "product",
+ "system": "mac",
+ "twin": "/mac",
+ "title": "Free screen recorder for Mac with system audio: Kadraj",
+ "description": "Kadraj records the screen, camera, microphone and system audio of Macs with Apple silicon, without an extra audio driver, and has an editor built in. Free.",
+ "h1": "Free screen recorder for Mac, with system audio",
+ "crumb": "Kadraj for Mac",
+ "og_title": "Free screen recorder for Mac, with system audio",
+ "og_alt": "The words “Free screen recorder for Mac, with system audio” on a colorful gradient, with the Kadraj icon and the name Tuğra Avcı",
+ "date": "2026-12-14"
+}
+-->
+<p class="answer">Kadraj is a free, open-source screen recorder for Macs with Apple silicon. It records the screen or a single window, the camera, the microphone and the Mac’s own sound together, and needs no extra audio driver for that. You edit the recording in the same app and export it as MP4 or GIF. It needs macOS 26 or later.</p>
+
+{download}
+
+<figure><img src="/assets/editor-mac-sound-en.webp" alt="The Kadraj editor on a Mac: a sample recording with a camera bubble and a timeline with zooms on the left, the Audio tab with separate volumes for system audio and microphone on the right"><figcaption>The editor on the Mac, Audio tab: the computer’s sound and the microphone have volumes of their own.</figcaption></figure>
+
+<h2 id="which-mac">Which Macs does Kadraj run on?</h2>
+<p>Kadraj runs on Macs with Apple silicon and macOS 26 or later. Open the Apple menu › <b>About This Mac</b>: the Chip line should start with “Apple”, for example Apple M1 or Apple A18 Pro. It doesn’t run on Macs with an Intel processor.</p>
+<p>The interface is why Kadraj needs macOS 26: windows and buttons are made with Liquid Glass, the design that came with that version. If your Mac is older, the other ways in <a href="/en/mac-screen-recording-with-audio">the guide to recording a Mac with sound</a> will help.</p>
+
+<h2 id="install">How do you install Kadraj and get past the warning?</h2>
+<p>Kadraj isn’t notarized by Apple, so macOS blocks it the first time. After that it opens like any other app.</p>
+<ol>
+  <li>Open the zip and move <code>Kadraj.app</code> to Applications.</li>
+  <li>Open Kadraj once and click <b>Done</b> in the warning.</li>
+  <li>Open System Settings › Privacy & Security, scroll to the bottom and click <b>Open Anyway</b>. Choose the same in the second warning and enter your Mac’s password.</li>
+  <li>Before the first recording, allow <b>Screen & System Audio Recording</b>, then restart Kadraj.</li>
+</ol>
+<p>Before you click past the warning, one command in Terminal shows whether your download is the file published on GitHub: <a href="/en/blog/verify-download-sha-256">how to verify it with SHA-256</a>.</p>
+
+<h2 id="sound">How does Kadraj record the Mac’s own sound?</h2>
+<p>Kadraj captures the Mac’s sound along with the picture, through Apple’s ScreenCaptureKit. <b>Record system audio</b> is on by default, and you don’t have to set up a virtual audio device. The microphone is recorded separately, so you can turn one down and the other up while editing. The exported video has both in one audio track.</p>
+
+<h2 id="games">How do you record a game on a Mac?</h2>
+<p>The <b>Game recording</b> switch in the recording window is new in 2.3. With it there is no countdown, no control bar and no camera bubble; only a red dot and the time stand in the top right corner of the screen. Press <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd> when something happens that you want to keep, and Kadraj marks that moment. Stop with <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>R</kbd>: the editor doesn’t open on top of the game, and the recording waits in the library.</p>
+<p>On the <b>Clip</b> tab of the editor, <b>Keep Only What Is Around Them</b> leaves the 20 seconds before and the 10 seconds after each mark and takes the rest out of the video; you can change both times. For a vertical short, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab. The video comes out at 1080 × 1920.</p>
+<p>Normally, <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd> minimizes windows. It belongs to Kadraj while a recording runs and goes back to its old job afterwards. A game recording doesn’t follow the mouse or the keys, so there are no automatic zooms. Make a short test before a long session.</p>
+
+<h2 id="text">How does Kadraj transcribe speech and add subtitles?</h2>
+<p>The <b>Text</b> tab is new in version 2.2. <b>Transcribe</b> turns what you said into the microphone into text. A word or a sentence you delete from the text is cut from the video as well, and <b>Restore</b> puts it back. <b>Clean Up</b> lists filler words such as “you know” and pauses of more than a second, and <b>Cut Selected</b> takes out the ones you picked in one go.</p>
+<p>On a Mac, macOS can do the transcribing itself. With <b>This Mac</b> selected it is free, and the sound never leaves your Mac. It has no version requirement of its own: macOS 26 or later, which Kadraj needs anyway, is enough. Kadraj gets the list of languages from macOS, so the <b>Language</b> menu shows only the ones your Mac knows; if macOS reports none, only Wiro is left. If the files for your language are missing, they are downloaded from Apple once, and after that it works offline. This way skips sounds like “um” and adds no punctuation in Turkish.</p>
+<p>If you choose <b>Wiro</b>, your own account at wiro.ai does the work and you pay Wiro for it; Kadraj has no tie to that company and takes no share. Kadraj shows what it will cost before anything is sent. What goes there is the microphone sound of the parts you kept in the video and the names you typed in, never the picture. Wiro also writes down “um” and “uh” and knows 39 languages. The <a href="/en/privacy#wiro">privacy page</a> has the costs and everything that is sent.</p>
+<p>For subtitles there are four ready-made styles: <b>Classic</b>, <b>Plain</b>, <b>Highlighted</b> and <b>Lively</b>. <b>Show in the video</b> puts the subtitles into the picture and can highlight the word being spoken. For YouTube, <b>Save Subtitles…</b> writes an <code>.srt</code> file, and with <b>Save it with every export</b> on, each MP4 gets one beside it. The title, description and chapter suggestions under <b>YouTube</b> need a Wiro account on a Mac, too, because the text goes to Wiro to write them.</p>
+
+<h2 id="shortcuts">Which shortcuts does Kadraj have on the Mac?</h2>
+<p>The shortcuts for recording and pausing work in every app, the single letters only in the editor.</p>
+<div class="scroll"><table>
+  <caption>Shortcuts of Kadraj on the Mac</caption>
+  <thead><tr><th scope="col">Keys</th><th scope="col">What happens</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>R</kbd></th><td>Starts and stops the recording</td></tr>
+    <tr><th scope="row"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>P</kbd></th><td>Pauses and resumes the recording</td></tr>
+    <tr><th scope="row"><kbd>⌘</kbd> <kbd>N</kbd></th><td>Opens the window for a new recording</td></tr>
+    <tr><th scope="row"><kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>L</kbd></th><td>Opens the library with your recordings</td></tr>
+    <tr><th scope="row"><kbd>S</kbd></th><td>Splits the video at the playhead</td></tr>
+    <tr><th scope="row"><kbd>Z</kbd> <kbd>M</kbd> <kbd>L</kbd></th><td>Adds a zoom, a mask, a layout</td></tr>
+    <tr><th scope="row"><kbd>⌘</kbd> <kbd>Z</kbd></th><td>Undoes; <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>Z</kbd> redoes</td></tr>
+    <tr><th scope="row"><kbd>⌘</kbd> <kbd>E</kbd></th><td>Opens the export window</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="update">How do you update and remove Kadraj?</h2>
+<p>Kadraj tells you when there is a new version and downloads nothing by itself. Choose <b>Quit Kadraj</b> from the icon in the menu bar, then move the new <code>Kadraj.app</code> over the old one. macOS blocks the first launch of every new version again. If you connected Wiro, macOS asks once after every update whether Kadraj may use its key in the keychain; allow it with your Mac’s password.</p>
+<p>To remove it, move <code>Kadraj.app</code> to the Trash. If you connected Wiro, click <b>Disconnect</b> in the <b>Text</b> tab first; otherwise the key stays in your keychain. Your recordings stay in <code>~/Movies/Kadraj</code>. Copy the folder of a recording into <code>Videos\Kadraj</code> on a Windows PC, and you can go on editing it there; if Windows can’t show the picture, it needs the paid “HEVC Video Extensions” from the Microsoft Store.</p>
+
+<h2 id="limits">What does Kadraj not do?</h2>
+<p>Kadraj doesn’t stream, doesn’t open videos made with other programs, and records one screen or one window at a time. To film only yourself, choose <b>Camera</b> as the source; that needs no permission for screen recording. Only what is said into the microphone is transcribed; speech in the computer’s sound does not get into the text. Before a session of several hours, do a short test run on your own Mac.</p>
+
+{maker}

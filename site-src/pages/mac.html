@@ -1,0 +1,74 @@
+<!--
+{
+ "kind": "product",
+ "system": "mac",
+ "twin": "/en/mac",
+ "title": "Mac için ücretsiz ekran kaydı programı: Kadraj",
+ "description": "Kadraj, Apple çipli Mac'lerde ekranı, kamerayı, mikrofonu ve bilgisayarın sesini ek ses sürücüsü olmadan kaydeder, düzenler. Ücretsiz, açık kaynak.",
+ "h1": "Mac için ücretsiz ekran kaydı programı",
+ "crumb": "Mac için Kadraj",
+ "og_title": "Mac için ücretsiz ekran kaydı programı",
+ "og_alt": "Renkli bir gradyan üzerinde “Mac için ücretsiz ekran kaydı programı” yazısı, Kadraj ikonu ve Tuğra Avcı adı",
+ "date": "2026-12-14"
+}
+-->
+<p class="answer">Kadraj, Apple çipli Mac'ler için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır. Ekranı ya da tek bir pencereyi, kamerayı, mikrofonu ve Mac'in kendi sesini birlikte kaydeder, bunun için ek ses sürücüsü istemez. Kaydı aynı uygulamada düzenleyip MP4 ya da GIF olarak dışa aktarırsın. macOS 26 ya da üstü gerekir.</p>
+
+{download}
+
+<figure><img src="/assets/editor-mac-sound.webp" alt="Mac'te Kadraj düzenleyicisi: solda kamera balonuyla bir örnek kayıt ve zoom parçalarının durduğu zaman çizelgesi, sağda Ses sekmesinde sistem sesi ve mikrofon için ayrı ses düzeyi ayarları"><figcaption>Mac'teki düzenleyici, Ses sekmesi: bilgisayarın sesi ve mikrofon ayrı ayrı ayarlanır.</figcaption></figure>
+
+<h2 id="hangi-mac">Kadraj hangi Mac'lerde çalışır?</h2>
+<p>Kadraj, macOS 26 ya da üstü yüklü, Apple çipli Mac'lerde çalışır. Elma menüsü › <b>Bu Mac Hakkında</b>'yı aç: Çip satırı “Apple” ile başlamalı, örneğin Apple M1 ya da Apple A18 Pro. Intel işlemcili Mac'lerde çalışmaz.</p>
+<p>macOS 26 arayüz yüzünden gerekiyor: pencereler ve düğmeler o sürümle gelen Liquid Glass tasarımıyla yapıldı. Daha eski bir Mac'in varsa <a href="/mac-sesli-ekran-kaydi">Mac'te sesli ekran kaydı rehberindeki</a> diğer yollar işini görür.</p>
+
+<h2 id="kurulum">Mac'e nasıl kurulur, uyarı nasıl geçilir?</h2>
+<p>Kadraj Apple tarafından onaylanmış (notarized) değil, bu yüzden macOS ilk açılışı bir kez engeller. Sonrasında uygulama her zamanki gibi açılır.</p>
+<ol>
+  <li>Zip'i aç, <code>Kadraj.app</code>'i Uygulamalar klasörüne taşı.</li>
+  <li>Kadraj'ı bir kez aç, çıkan uyarıda <b>Bitti</b>'ye bas.</li>
+  <li>Sistem Ayarları › Gizlilik ve Güvenlik'i aç, en alta in, <b>Yine de Aç</b>'a tıkla. İkinci uyarıda da aynısını seç ve Mac parolanı gir.</li>
+  <li>İlk kayıttan önce istenen <b>Ekran ve Sistem Sesi Kaydı</b> iznini ver, sonra Kadraj'ı yeniden başlat.</li>
+</ol>
+<p>Uyarıyı geçmeden önce dosyanın GitHub'da yayımlanan dosya olup olmadığını Terminal'de tek komutla görebilirsin: <a href="/blog/sha-256-dogrulama">SHA-256 doğrulaması</a>.</p>
+
+<h2 id="ses">Mac'in kendi sesi nasıl kaydedilir?</h2>
+<p>Kadraj, Mac'in sesini Apple'ın ScreenCaptureKit altyapısıyla görüntüyle birlikte alır. Kayıt penceresinde <b>Sistem sesini kaydet</b> açık gelir, sanal ses aygıtı kurman gerekmez. Mikrofon sistem sesinden ayrı kaydedilir; düzenlerken birini kısıp öbürünü açabilirsin. Dışa aktarılan videoda ikisi tek ses izinde birleşir.</p>
+
+<h2 id="oyun">Mac'te oyun nasıl kaydedilir?</h2>
+<p>Kayıt penceresindeki <b>Oyun kaydı</b> anahtarı 2.3 ile geldi. Açıkken geri sayım, kontrol çubuğu ve kamera balonu çıkmaz; ekranın sağ üstünde yalnızca kırmızı bir nokta ve süre durur. Saklamak istediğin anda <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd> tuşlarına bas, Kadraj o anı işaretler. <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>R</kbd> ile bitirince düzenleyici oyunun üstüne açılmaz, kayıt kütüphanede bekler.</p>
+<p>Düzenleyicinin <b>Klip</b> sekmesindeki <b>Yalnızca Çevrelerini Tut</b>, her işaretin 20 saniye öncesini ve 10 saniye sonrasını bırakır, gerisini videodan çıkarır; iki süreyi de değiştirebilirsin. Dikey kısa video için en boy oranını <b>9:16</b> yapıp <b>Arka Plan</b> sekmesinde <b>Tuvale Göre Kırp</b>'a bas, video 1080 × 1920 çıkar.</p>
+<p><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd> normalde pencereleri küçültür. Kayıt sürerken Kadraj'ındır, kayıt bitince eski işine döner. Oyun kaydında fare ve tuşlar izlenmez, bu yüzden otomatik zoom olmaz. Uzun bir oyundan önce kısa bir deneme yap.</p>
+
+<h2 id="yazi">Konuşma nasıl yazıya dökülür, altyazı nasıl eklenir?</h2>
+<p>Düzenleyicideki <b>Yazı</b> sekmesi 2.2 ile geldi. <b>Yazıya Dök</b> mikrofona söylediklerini metne çevirir. Metinden sildiğin söz ya da cümle videodan da kesilir; <b>Geri Getir</b> onu yerine koyar. <b>Temizle</b>, “şey” gibi dolgu sözlerini ve bir saniyeyi geçen duraklamaları listeler; <b>Seçilenleri Kes</b> işaretlediklerini tek seferde atar.</p>
+<p>Mac'te yazıya dökmeyi macOS'in kendi tanıması yapabilir. <b>Bu Mac</b> seçiliyken iş ücretsizdir ve ses Mac'inden çıkmaz. Ayrı bir sürüm şartı yok: Kadraj'ın çalıştığı macOS 26 ve üstü yeter. Dil listesini Kadraj macOS'ten alır, <b>Dil</b> menüsünde yalnızca Mac'inin bildiği diller çıkar; macOS hiç dil bildirmezse geriye yalnızca Wiro kalır. Seçtiğin dilin dosyaları Mac'inde yoksa bir kez Apple'dan indirilir, sonrası internet istemez. Bu yol “ııı” gibi sesleri yazmaz, Türkçede noktalama da koymaz.</p>
+<p><b>Wiro</b>'yu seçersen işi wiro.ai'daki kendi hesabın yapar ve parasını Wiro'ya sen ödersin; Kadraj'ın o şirketle bağı yoktur, pay da almaz. Ne kadar tutacağını Kadraj göndermeden önce gösterir. Giden şey, videoda bıraktığın bölümlerin mikrofon sesi ile yazdığın özel adlardır; görüntü gitmez. Wiro “ııı”ları da yazar ve 39 dil tanır. Ücretin ve gidenlerin ayrıntısı <a href="/gizlilik#wiro">gizlilik sayfasında</a>.</p>
+<p>Altyazı için dört hazır stil var: <b>Klasik</b>, <b>Sade</b>, <b>Vurgulu</b>, <b>Canlı</b>. <b>Videoda göster</b> altyazıyı görüntüye gömer, o an söylenen sözü de vurgulayabilir. YouTube'a ayrı yüklemek için <b>Altyazıyı Kaydet…</b> bir <code>.srt</code> dosyası çıkarır; <b>Dışa aktarırken de kaydet</b> açıkken her MP4'ün yanına bir tane konur. <b>YouTube</b> bölümündeki başlık, açıklama ve bölüm önerileri Mac'te de Wiro hesabı ister, çünkü onları yazmak için metin Wiro'ya gider.</p>
+
+<h2 id="kisayollar">Kadraj'ın Mac'te hangi kısayolları var?</h2>
+<p>Kayıt, duraklatma ve işaret kısayolları her uygulamada çalışır, tek harfli olanlar yalnızca düzenleyicide.</p>
+<div class="scroll"><table>
+  <caption>Kadraj'ın Mac kısayolları</caption>
+  <thead><tr><th scope="col">Tuş</th><th scope="col">Ne yapar</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>R</kbd></th><td>Kaydı başlatır, durdurur</td></tr>
+    <tr><th scope="row"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>P</kbd></th><td>Kaydı duraklatır, sürdürür</td></tr>
+    <tr><th scope="row"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd></th><td>Kayıt sürerken o anı işaretler</td></tr>
+    <tr><th scope="row"><kbd>⌘</kbd> <kbd>N</kbd></th><td>Yeni kayıt penceresini açar</td></tr>
+    <tr><th scope="row"><kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>L</kbd></th><td>Kayıtlarının durduğu kütüphaneyi açar</td></tr>
+    <tr><th scope="row"><kbd>S</kbd></th><td>Videoyu oynatma başlığından ikiye böler</td></tr>
+    <tr><th scope="row"><kbd>Z</kbd> <kbd>M</kbd> <kbd>L</kbd></th><td>Zoom, maske, görünüm ekler</td></tr>
+    <tr><th scope="row"><kbd>⌘</kbd> <kbd>Z</kbd></th><td>Geri alır; <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>Z</kbd> yineler</td></tr>
+    <tr><th scope="row"><kbd>⌘</kbd> <kbd>E</kbd></th><td>Dışa aktarma penceresini açar</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="guncelleme">Kadraj nasıl güncellenir ve kaldırılır?</h2>
+<p>Yeni sürüm çıkınca Kadraj haber verir, kendiliğinden bir şey indirmez. Menü çubuğundaki simgeden <b>Kadraj'dan Çık</b>'ı seç, yeni <code>Kadraj.app</code>'i eskisinin üzerine taşı. macOS her yeni sürümün ilk açılışını yeniden engeller. Wiro'yu bağladıysan macOS her güncellemeden sonra bir kez, Kadraj'ın Anahtar Zinciri'ndeki anahtarı kullanıp kullanamayacağını sorar; Mac parolanla izin ver.</p>
+<p>Kaldırmak için <code>Kadraj.app</code>'i Çöp Sepeti'ne taşı. Wiro'yu bağladıysan önce <b>Yazı</b> sekmesinde <b>Bağlantıyı Kaldır</b>'a bas, yoksa anahtar Anahtar Zinciri'nde kalır. Kayıtların Filmler'in içindeki Kadraj klasöründe kalır (<code>~/Movies/Kadraj</code>). Bir kaydın klasörünü Windows'lu bir bilgisayarda <code>Videolar\Kadraj</code> klasörüne kopyalarsan orada da düzenlersin; Windows görüntüyü açamazsa Microsoft Store'daki ücretli “HEVC Video Uzantıları” gerekir.</p>
+
+<h2 id="sinirlar">Kadraj neleri yapmaz?</h2>
+<p>Kadraj canlı yayın yapmaz, başka programla çekilmiş videoyu açmaz ve aynı anda tek ekran ya da tek pencere kaydeder. Ekranı göstermeden yalnızca kendini çekmek için kaynak olarak <b>Kamera</b>'yı seç; bu seçenek ekran kaydı izni istemez. Yalnızca mikrofona söylenenler yazıya dökülür; bilgisayarın sesindeki konuşma metne girmez. Saatler süren bir kayıttan önce kendi Mac'inde kısa bir deneme yap.</p>
+
+{maker}

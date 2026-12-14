@@ -267,6 +267,30 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         static extern bool GetCursorInfo(ref PointerInfo info);
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct MouseKeys
+        {
+            public int Size, Flags, MaxSpeed, TimeToMaxSpeed, CtrlSpeed, Reserved1, Reserved2;
+        }
+
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", ExactSpelling = true)]
+        static extern bool MouseKeysInfo(int action, int size, ref MouseKeys value, int change);
+
+        /// <summary>
+        /// A desktop without a mouse draws no pointer, unless the number pad may move it ("mouse keys"). Only a test
+        /// wants that. Returns whether it was on before, so that it can be put back.
+        /// </summary>
+        public static bool MovePointerByKeys(bool on)
+        {
+            MouseKeys keys = new MouseKeys();
+            keys.Size = Marshal.SizeOf(typeof(MouseKeys));
+            if (!MouseKeysInfo(0x36, keys.Size, ref keys, 0)) return on;
+            bool was = (keys.Flags & 1) != 0;
+            keys.Flags = on ? keys.Flags | 3 : keys.Flags & ~1;
+            MouseKeysInfo(0x37, keys.Size, ref keys, 0);
+            return was;
+        }
+
         /// <summary>Whether Windows draws a pointer at the moment. A desktop without a mouse has none.</summary>
         public static bool IsPointerShown()
         {

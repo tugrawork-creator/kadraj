@@ -1,0 +1,94 @@
+<!--
+{
+ "kind": "page",
+ "twin": "/en/privacy",
+ "title": "Gizlilik: Kadraj ve kadraj.space hangi verileri işler?",
+ "description": "Kadraj kayıtlarını kendiliğinden hiçbir yere göndermez. İnternete ne için çıktığı, Wiro'ya ne gittiği, sitenin çerezsiz ziyaret sayımı ve hakların burada.",
+ "h1": "Gizlilik ve aydınlatma metni",
+ "crumb": "Gizlilik",
+ "og_alt": "Solda Kadraj'ın ikonu ve adı, “Mac ve Windows için ücretsiz ekran kaydı programı” yazısı ve geliştiricisi Tuğra Avcı'nın fotoğrafı. Sağda Kadraj'ın düzenleme ekranı: örnek bir masaüstü kaydı, zaman çizelgesi.",
+ "date": "2026-12-14", "changed": "2026-12-15"
+}
+-->
+<p class="answer">Kadraj ile aldığın kayıtlar bilgisayarında kalır; uygulama onları kendiliğinden hiçbir yere göndermez, kullanım verisi de toplamaz. Tek istisnayı sen başlatırsın: konuşmayı kendi Wiro hesabınla yazıya döktürürsen mikrofon sesi, YouTube önerisi istersen videonun metni wiro.ai'ya gider. Görüntü hiçbir zaman gitmez. Bu site hesap açtırmaz, form doldurtmaz, çerez kullanmaz; ziyaretleri de çerezsiz sayar. Uygulamanın ve sitenin internette tam olarak ne yaptığı aşağıda yazıyor.</p>
+
+<h2 id="kim">Veri sorumlusu kim?</h2>
+<p>Kadraj'ı ve kadraj.space'i Tuğra Avcı tek başına yürütüyor; veri sorumlusu da Tuğra Avcı. Wiro'ya gönderdiklerin Tuğra Avcı'ya ulaşmaz; onlar <a href="#wiro-sorumlu">senin Wiro hesabında işlenir</a>. Ulaşmak için <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn'den</a> yazabilirsin.</p>
+
+<h2 id="uygulama">Kadraj uygulaması ne gönderir?</h2>
+<p>Kadraj 2.3.0'ın bağlanabildiği yerlerin hepsi şunlar: yeni sürümü sormak için <code>api.github.com</code>, senin isteğinle konuşmayı yazıya dökmek ya da YouTube önerisi yazdırmak için <code>api.wiro.ai</code>, hazır metni indirmek için de <code>wiro.ai</code> altındaki bir dosya adresi. Mac'te sürüm sorusu, GitHub başka bir adrese yönlendirirse oraya da gider; Windows'ta gitmez. Mac'te macOS, konuşma tanımanın dil dosyalarını Apple'dan indirebilir; bunu Kadraj değil sistem yapar. Uygulamada hesap, kullanım sayımı ya da hata raporu yoktur.</p>
+<p>Kadraj'ın kendi başına yaptığı tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır. İstek kendini yalnızca “Kadraj” adıyla tanıtır; kullandığın sürüm ya da sistemin adı gitmez. 2.3'ten önceki Mac sürümleri isteğe dil tercihlerini de ekler. Her internet isteğinde olduğu gibi GitHub, IP adresini görür.</p>
+<p>Bunu kapatabilirsin: <b>Güncellemeleri Otomatik Denetle</b>, Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.</p>
+<p>Windows'ta beklenmedik bir hata olursa ayrıntısı bilgisayarındaki <code>%LOCALAPPDATA%\Kadraj\log.txt</code> dosyasına yazılır. Bu dosya da hiçbir yere gönderilmez.</p>
+
+<h3 id="wiro">Wiro'ya ne zaman, ne gider?</h3>
+<p>Konuşmayı Windows'ta yalnızca wiro.ai yazıya dökebilir; Mac'te <b>Wiro</b>'yu seçersen yine o döker. YouTube için başlık, açıklama ve bölüm önerilerini de o yazar. Bunun için kendi Wiro hesabın ve onun API anahtarı gerekir, ücretini Wiro'ya sen ödersin. Kadraj'ın orada hesabı yoktur, aradan pay almaz. Ses başka bir sunucuya uğramaz: bilgisayarından doğrudan Wiro'ya gider.</p>
+<p>Sen bir düğmeye basmadan Wiro'ya hiçbir istek gitmez. Kadraj'ı ya da <b>Yazı</b> sekmesini açmak da istek göndermez. Sonuç dosyasının indirilmesi dışında bütün istekler <code>https://api.wiro.ai/v1/</code> adresine gider:</p>
+<div class="scroll"><table>
+  <caption>Kadraj 2.3.0'ın Wiro'ya gönderdikleri</caption>
+  <thead><tr><th scope="col">Ne zaman</th><th scope="col">Ne gider</th><th scope="col">Ne gelir</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><b>Bağla</b></th><td>İki soru: <code>Wallet/List</code> ve <code>SpendLimit/List</code></td><td>Bakiyen ve anahtarının izin düzeyi</td></tr>
+    <tr><th scope="row"><b>Yazıya Dök</b>, <b>Eksikleri Yazıya Dök</b></th><td><code>Run/nvidia/nemotron-3-5-transcribe-30b-a4b</code>: ses dosyası, seçtiğin dil (ya da “auto”), <b>Özel adlar</b> alanına yazdıkların ve iki sabit ayar (<code>wording=verbatim</code>, <code>speakerLabels=false</code>)</td><td>İşin numarası ve o işe özel bir kod</td></tr>
+    <tr><th scope="row">İş sürerken</th><td>2 ile 10 saniyede bir <code>Task/Detail</code>, işin koduyla</td><td>İşin durumu, ücreti, varsa hata metni ve sonuç dosyasının adresi</td></tr>
+    <tr><th scope="row">Yazıya dökme bitince</th><td>Sonuç dosyasını indirme isteği; API anahtarın buna eklenmez</td><td>Dil, cümleler, kelimeler ve her kelimenin zamanı</td></tr>
+    <tr><th scope="row">Sonuç alınınca, iki tür işte de</th><td><code>Task/InputOutputDelete</code>, işin koduyla</td><td>Dosyaların silinip silinmediği</td></tr>
+    <tr><th scope="row"><b>Öneri Yaz</b>, <b>Yeniden Yaz</b></th><td><code>Run/openai/gpt-6-luna</code>: videoda kalan sözlerin metni (düzeltmelerinle), her cümlenin numarası ve videodaki zamanı, videonun süresi, metnin dili, Kadraj'ın sabit yönergesi ve üç sabit ayar (<code>reasoning=low</code>, <code>max_output_tokens=4000</code>, cevabın biçimi)</td><td>En çok üç başlık, bir açıklama ve bölüm başlıkları</td></tr>
+    <tr><th scope="row"><b>Vazgeç</b>, pencereyi kapatmak, çıkmak; bir de iş 40 dakikada bitmezse ya da Wiro'ya uzun süre ulaşılamazsa</th><td><code>Task/Cancel</code> ya da <code>Task/Kill</code>, sonra <code>Task/InputOutputDelete</code></td><td>İşin durduğu ve o ana kadarki ücreti</td></tr>
+    <tr><th scope="row">Her işten sonra, bir de bakiye uyarısındaki <b>Bakiye Ekle</b>'ye basıp Kadraj'a dönünce</th><td><code>Wallet/List</code></td><td>Bakiyen</td></tr>
+  </tbody>
+</table></div>
+<p>API anahtarın her istekte <code>x-api-key</code> başlığında, yalnızca <code>api.wiro.ai</code> adresine gider; bir yönlendirme onu başka adrese taşıyamaz. Projen imza istiyorsa Kadraj “API Secret” değerini de sorar. O değer gönderilmez, yalnızca ondan üretilen imza gider (<code>x-nonce</code> ve <code>x-signature</code> başlıkları). İstekler kendini yalnızca “Kadraj” adıyla tanıtır: sürümün, sistemin, bilgisayarının ya da kaydının adı gitmez, çerez tutulmaz. Mac'te isteklerin dil başlığı sabittir (“en”); kendi dil tercihlerin eklenmez. Her internet isteğinde olduğu gibi Wiro, IP adresini görür. Windows sürümünde sınamalar için bir ayar vardır: <code>KADRAJ_WIRO_URL</code> ortam değişkeni istekleri aynı bilgisayardaki <code>127.0.0.1</code> adresine çevirebilir; başka hiçbir adresi kabul etmez.</p>
+<p>Sonuç dosyasının adresini Wiro verir. Kadraj onu yalnızca HTTPS ile ve yalnızca <code>wiro.ai</code> ya da onun altındaki bir adresten indirir. Gelen metin kaydın klasörüne <code>transcript.json</code> adıyla yazılır ve bilgisayarında kalır. <b>1. Proje Aç</b> ve <b>2. Bakiye Ekle</b> gibi düğmeler wiro.ai'daki sayfaları tarayıcında açar; oraya Kadraj değil tarayıcın bağlanır.</p>
+<p>Bu istekleri gönderen kod açık: Mac'te <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.2.0/Sources/Kadraj/Speech/WiroClient.swift#L442">WiroClient.swift</a>, Windows'ta <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.2.0/windows/src/Speech/WiroClient.cs#L476">WiroClient.cs</a>.</p>
+
+<h3 id="wiro-ses">Hangi ses gider?</h3>
+<p>Yalnızca mikrofon kaydı gider. Bilgisayarın sesi, ekran görüntüsü ve kamera görüntüsü gitmez. Mikrofon sesinin de yalnızca videoda kalan bölümleri gider: kesip attığın yerlerin yerine en çok yarım saniyelik sessizlik konur. <b>Eksikleri Yazıya Dök</b> yalnızca henüz yazıya dökülmemiş bölümleri gönderir.</p>
+<p>Dosya tek kanallı bir AAC kaydıdır (48 kHz, 96 kbit/sn) ve adı hep <code>kadraj.m4a</code> olur. Kısık ses daha iyi anlaşılsın diye yükseltilir. Yaklaşık 58 dakikadan uzun konuşma birkaç dosyaya bölünür, dosyalar art arda gider. Kadraj dosyayı geçici klasöre yazar; gönderilince, en geç iş bitince siler.</p>
+<p><b>Özel adlar</b> alanı son yazdıklarını hatırlar. Boşaltmazsan sonraki yazıya dökmede yine giderler.</p>
+
+<h3 id="wiro-silme">Wiro'da ne silinir, ne kalır?</h3>
+<p>Metin bilgisayarına gelince Kadraj, Wiro'dan o işin dosyalarını silmesini ister: gönderdiğin sesi ve sonuç dosyasını. Wiro sesi yazıya dökemediyse de aynısını ister. İlk istek sonuç vermezse birkaç kez yeniden dener, olmadıysa sana söyler.</p>
+<p>Şu durumlarda ses Wiro'da kalır. <a href="https://wiro.ai/docs/files">Wiro'nun belgesine göre</a> dosyalar orada 1 ay tutulur, sonra silinir.</p>
+<ul>
+  <li>Anahtarının izni “Full Access” değil “Run Access” ise Wiro silme isteğini reddeder. Kadraj bunu sesi göndermeden önce de yazar.</li>
+  <li>Silme isteği Wiro'ya ulaşmazsa ya da Wiro onu başka bir sebeple reddederse.</li>
+  <li>Metin Wiro'da hazır olduğu hâlde indirilemez ya da okunamazsa. Ücretini ödediğin metne Wiro hesabından ulaşabilesin diye Kadraj o işin dosyalarını silmez.</li>
+  <li>Ses gitti ama Wiro'nun cevabı gelmedi ve iş yine de başladıysa. İşin numarası o cevapla geldiği için Kadraj işi durduramaz, dosyalarını da sildiremez. Cevap gelmediğini yazar; işi wiro.ai'daki hesabında görebilirsin.</li>
+  <li>Vazgeçtiğin bir iş zamanında durdurulamadıysa (<a href="#wiro-vazgec">aşağıda</a>).</li>
+</ul>
+<p>İşin kaydı her durumda Wiro hesabında kalır. <a href="https://wiro.ai/docs/tasks">Wiro'nun belgesine göre</a> silinen yalnızca dosyalardır; işin kaydı ve parametreleri durur. Yazıya dökmede bu parametreler seçtiğin dil ve yazdığın özel adlardır. YouTube önerilerinde videonun metni de bir parametredir, dosya değildir; o yüzden iş kaydında kalır ve Kadraj onu silemez. Bu kayıtları Wiro hesabından sen yönetirsin. <a href="https://wiro.ai/agreement/data-deletion">Wiro'nun açıklamasına göre</a> hesabını silersen işlerin ve dosyaların 30 gün sonra, etkin bir abonelik gibi bir engel varsa daha geç, kalıcı olarak silinir.</p>
+
+<h3 id="wiro-anahtar">API anahtarın nerede durur, nasıl silinir?</h3>
+<p>Mac'te Anahtar Zinciri'nde “Kadraj (wiro.ai)” adıyla, Windows'ta Windows'un parola kasasında (Kimlik Bilgileri Yöneticisi) <code>Kadraj/Wiro</code> adıyla durur. “API Secret” girdiysen o da aynı kayıtta durur. Ayar dosyasına, projeye ya da kaydın klasörüne yazılmaz. <b>Bağla</b>'ya bastığında Kadraj anahtarı önce Wiro'ya sorar; Wiro tanımazsa anahtar hiçbir yere kaydedilmez.</p>
+<p>Silmek için <b>Yazı</b> sekmesinde <b>Bağlantıyı Kaldır</b>'a ya da sekmenin menüsündeki <b>Wiro Bağlantısını Kaldır</b>'a bas. Bu yalnızca bilgisayarındaki anahtarı siler; Wiro hesabın ve projen olduğu gibi kalır. Windows'ta Kadraj'ı kaldırmak anahtarı da siler; Kadraj'ı kurmadan kullandıysan dosyasını silmek anahtarı silmez. Mac'te uygulamayı Çöp Sepeti'ne atmak da silmez. Bu iki durumda önce bağlantıyı kaldır ya da kaydı Mac'te Anahtar Zinciri Erişimi'nden, Windows'ta Kimlik Bilgileri Yöneticisi'nden sil.</p>
+
+<h3 id="wiro-tutar">Gösterilen tutar neye dayanır?</h3>
+<p>Kadraj tutarı bilgisayarında hesaplar, bunun için Wiro'ya bir şey sormaz. Yazıya dökmede gönderilecek sesin süresini koduna yazılı saniye fiyatıyla çarpar; 14 Aralık 2026'da bir saatlik konuşma yaklaşık 0,15 $ tutuyor. YouTube önerilerinde olabilecek en yüksek tutarı gösterir: gönderilecek metnin uzunluğundan ve cevabın izin verilen en uzun hâlinden hesaplar. Wiro fiyatını değiştirirse tahmin tutmayabilir. Yazıya dökme bitince Kadraj, Wiro'nun bildirdiği tutarı gösterir.</p>
+
+<h3 id="wiro-vazgec">Süren bir işten vazgeçersen ne olur?</h3>
+<p><b>Vazgeç</b>'e basarsan, pencereyi kapatırsan ya da Kadraj'dan çıkarsan ve sesin gönderilmesi sürüyorsa gönderme kesilir. Gönderme bitmiş ya da bitmek üzereyse Kadraj Wiro'nun cevabını bekler, çünkü işi durdurmak için gereken numara o cevapla gelir; Windows'ta en çok bir dakika bekler. Cevap gelmezse işi durduramaz. Cevap gelince Wiro'dan işi durdurmasını ve dosyalarını silmesini ister. Wiro'ya ulaşamazsa Kadraj açık kaldıkça bunu arka planda, yaklaşık 45 dakika boyunca yeniden dener.</p>
+<p>Çıkarken Kadraj bunun için en çok 20 saniye bekler; Windows oturumu kapanıyorsa 3 saniye. Yetişmezse iş Wiro'da sürebilir ve gönderilen ses orada bir ay kalabilir. Çıkmadan önce gelen soru bunu söyler. Wiro başlamış bir iş için yine de ücret alabilir. Durdurulamadan biten bir işin tutarını ve geride ses kalıp kalmadığını Kadraj sonradan yazar.</p>
+
+<h3 id="wiro-sorumlu">Wiro'daki veriden kim sorumlu?</h3>
+<p>Wiro'ya gidenler senin Wiro hesabında, Wiro ile senin aranızdaki koşullarla işlenir; Tuğra Avcı bu veriyi görmez ve saklamaz. Wiro, <a href="https://wiro.ai/agreement/privacy-policy">gizlilik politikasında</a> kendini bu verinin sorumlusu olarak tanımlar. Ne göndereceğine senin karar verdiğini, kayıtta başkalarının kişisel verisi varsa gereken iznin de sende olması gerektiğini söyler. Aynı metne göre başka bir şirketin modelini kullandığında gönderdiğin şey o şirkete de iletilebilir. YouTube önerilerini bir OpenAI modeli yazar; yazıya dökme modeli de adında NVIDIA'yı taşır. Wiro'nun sayfaları 14 Aralık 2026'da okundu.</p>
+
+<h3 id="mac-tanima">Mac kendisi yazıya dökerse ne gider?</h3>
+<p>Mac'te <b>Bu Mac</b>'i seçersen yazıya dökmeyi macOS'in kendi konuşma tanıması yapar. Ücretsizdir, hesap istemez; ses Mac'inden çıkmaz ve Wiro'ya hiçbir şey gitmez. Kadraj bunun için macOS'in <code>DictationTranscriber</code> arayüzünü kullanır. <a href="https://developer.apple.com/documentation/speech/dictationtranscriber">Apple'ın belgesine göre</a> bu arayüz, sistemin dikte özelliğinin ve cihazda çalışacak biçimde ayarlanmış konuşma tanımanın kullandığı modelleri kullanır; tanınması için ağ gereken dilleri desteklemez.</p>
+<p>Seçtiğin dilin dosyaları Mac'inde yoksa macOS onları, sen <b>Yazıya Dök</b>'e bastıktan sonra Apple'ın sunucularından indirir. Dosyalar Mac'inde olsa da Kadraj her yazıya dökmede macOS'e bu dilin dosyalarını sorar; macOS o sırada Apple'a bağlanabilir. İndirmeyi Kadraj değil sistem yapar. <a href="https://developer.apple.com/documentation/speech/assetinventory">Apple'ın belgesine göre</a> bu dosyaları sistem saklar, kendisi günceller ve öbür uygulamalarla paylaşır. Her indirmede olduğu gibi Apple bu sırada IP adresini görür.</p>
+
+<h2 id="site">kadraj.space ziyaretinde ne kaydedilir?</h2>
+<p>Ziyaretler Vercel Web Analytics ile sayılır: açılan sayfa, zaman, seni buraya getiren sayfanın adresi, bulunduğun ülke ve şehir, cihaz türü, sürümleriyle birlikte işletim sistemi ve tarayıcı. <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel'in açıklamasına göre</a> ziyaretçiler, tarayıcının gönderdiği istekten üretilen ve 24 saat sonra silinen bir kodla (hash) birbirinden ayırt edilir; kayıtlar IP adresine bağlanmaz. Vercel bu kayıtları en az 1 ay saklar, <a href="https://vercel.com/docs/analytics/limits-and-pricing">daha uzun da tutabilir</a>.</p>
+<p>Siteyi Vercel barındırıyor. Sayfayı sana gönderebilmek için IP adresini otomatik olarak işler, verileri ABD'de ve başka ülkelerde işleyebilir (<a href="https://vercel.com/legal/privacy-notice">Vercel'in gizlilik bildirimi</a>).</p>
+<p>İndirme düğmeleri ve sorun bildirme bağlantısı GitHub'a gider. Orada <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub'ın gizlilik bildirimi</a> geçerlidir.</p>
+
+<h2 id="neden">Bu veriler neden ve hangi hukuki sebeple işlenir?</h2>
+<p>Siteyi sunmak, güvenliğini sağlamak ve hangi sayfaların işe yaradığını görmek için. Hukuki sebep meşru menfaattir (6698 sayılı Kişisel Verilerin Korunması Kanunu, madde 5/2-f).</p>
+
+<h2 id="haklar">Hangi hakların var?</h2>
+<p>Kanunun 11. maddesine göre hakkında veri işlenip işlenmediğini öğrenebilir, işlenen veriler hakkında bilgi isteyebilirsin. Hangi amaçla işlendiklerini, bu amaca uygun kullanılıp kullanılmadıklarını ve yurt içinde ya da yurt dışında kimlere aktarıldıklarını da sorabilirsin. Eksik ya da yanlış verinin düzeltilmesini, verinin silinmesini ya da yok edilmesini ve bunun veriyi alanlara bildirilmesini isteyebilirsin. Yalnızca otomatik analizden aleyhine bir sonuç çıkarsa ona itiraz edebilir, kanuna aykırı işleme yüzünden zarara uğrarsan zararının giderilmesini isteyebilirsin.</p>
+<p>Bunun için <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn'den</a> yazman yeter. Cevap ücretsizdir ve en geç 30 gün içinde gelir. Gelmezse ya da yetersiz bulursan Kişisel Verileri Koruma Kuruluna şikâyette bulunabilirsin.</p>
+<p>Avrupa Birliği'nde yaşıyorsan GDPR da geçerli olabilir. Hukuki sebep orada madde 6(1)(f)'dir. Verilerine erişmeyi, verilerin düzeltilmesini, silinmesini ya da işlemenin kısıtlanmasını isteyebilir, ülkendeki veri koruma kurumuna şikâyette bulunabilirsin. Vercel, <a href="https://vercel.com/legal/privacy-notice">kendi bildirimine göre</a> AB-ABD Veri Gizliliği Çerçevesi'ne (Data Privacy Framework) bağlıdır.</p>
+<p><b>Kendi durumunla ilgili sebeplerle bu işlemeye her zaman itiraz edebilirsin</b> (GDPR madde 21).</p>
+
+<p class="fine">Son güncelleme: {date}</p>

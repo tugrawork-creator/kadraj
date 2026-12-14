@@ -1,0 +1,94 @@
+<!--
+{
+ "kind": "page",
+ "twin": "/gizlilik",
+ "title": "Privacy: what data Kadraj and kadraj.space process",
+ "description": "Kadraj never sends your recordings anywhere by itself. This page lists when the app goes online, what goes to Wiro, cookie-free visit counts and your rights.",
+ "h1": "Privacy",
+ "crumb": "Privacy",
+ "og_alt": "On the left the Kadraj icon and name, the words “Free screen recorder for Mac and Windows” and a photo of its developer, Tuğra Avcı. On the right the Kadraj editor: a recording of a sample desktop and the timeline.",
+ "date": "2026-12-14", "changed": "2026-12-15"
+}
+-->
+<p class="answer">The recordings you make with Kadraj stay on your computer. The app never sends them anywhere by itself and collects no usage data. The one exception is something you start: if you have speech transcribed with your own Wiro account, the microphone sound goes to wiro.ai, and if you ask for YouTube suggestions, the text of the video does. The picture never goes anywhere. This website has no accounts and no forms, sets no cookies, and counts visits without them. Below is exactly what the app and the website do on the internet.</p>
+
+<h2 id="who">Who is responsible?</h2>
+<p>Tuğra Avcı runs Kadraj and kadraj.space alone and is the data controller. What you send to Wiro never reaches Tuğra Avcı; it is <a href="#wiro-responsible">processed in your own Wiro account</a>. The way to get in touch is <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>.</p>
+
+<h2 id="app">What does the Kadraj app send?</h2>
+<p>These are all the places Kadraj 2.3.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, and a file address below <code>wiro.ai</code> to download the finished text. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
+<p>The only network request Kadraj makes by itself is to ask GitHub, at most once a day, whether there is a new version. The request carries the name “Kadraj” and neither your version nor your system. Mac versions before 2.3 add your preferred languages to it, too. As with every request on the internet, GitHub sees your IP address.</p>
+<p>You can turn it off: <b>Check for Updates Automatically</b>, in the Kadraj menu on the Mac and in the ••• menu of the library on Windows.</p>
+<p>If something unexpected goes wrong on Windows, the details are written to <code>%LOCALAPPDATA%\Kadraj\log.txt</code> on your computer. That file isn’t sent anywhere either.</p>
+
+<h3 id="wiro">What goes to Wiro, and when?</h3>
+<p>On Windows only wiro.ai can transcribe speech; on a Mac it does so if you choose <b>Wiro</b>. It also writes the suggestions for a YouTube title, description and chapters. For that you need a Wiro account of your own and its API key, and you pay Wiro. Kadraj has no account there and takes no share. The sound passes through no other server: it goes straight from your computer to Wiro.</p>
+<p>No request goes to Wiro until you press a button. Opening Kadraj or the <b>Text</b> tab sends nothing either. Except for the download of the result file, every request goes to <code>https://api.wiro.ai/v1/</code>:</p>
+<div class="scroll"><table>
+  <caption>What Kadraj 2.3.0 sends to Wiro</caption>
+  <thead><tr><th scope="col">When</th><th scope="col">What goes</th><th scope="col">What comes back</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><b>Connect</b></th><td>Two questions: <code>Wallet/List</code> and <code>SpendLimit/List</code></td><td>Your balance and what your key is allowed to do</td></tr>
+    <tr><th scope="row"><b>Transcribe</b>, <b>Transcribe What Is Missing</b></th><td><code>Run/nvidia/nemotron-3-5-transcribe-30b-a4b</code>: the sound file, the language you chose (or “auto”), what you typed into <b>Names</b>, and two fixed settings (<code>wording=verbatim</code>, <code>speakerLabels=false</code>)</td><td>The number of the job and a token for that job</td></tr>
+    <tr><th scope="row">While a job runs</th><td><code>Task/Detail</code> every 2 to 10 seconds, with the job’s token</td><td>The state of the job, its cost, an error text if there is one, and the address of the result file</td></tr>
+    <tr><th scope="row">When a transcription is done</th><td>A request to download the result file; your API key is not attached to it</td><td>The language, the sentences, the words and the time of each word</td></tr>
+    <tr><th scope="row">Once the result is in, for both kinds of job</th><td><code>Task/InputOutputDelete</code>, with the job’s token</td><td>Whether the files were deleted</td></tr>
+    <tr><th scope="row"><b>Write Suggestions</b>, <b>Write Again</b></th><td><code>Run/openai/gpt-6-luna</code>: the text of what is still said in the video (with your corrections), the number of each sentence and its time in the video, the length of the video, the language of the text, Kadraj’s fixed instructions and three fixed settings (<code>reasoning=low</code>, <code>max_output_tokens=4000</code>, the format of the answer)</td><td>Up to three titles, a description and chapter titles</td></tr>
+    <tr><th scope="row"><b>Cancel</b>, closing the window, quitting; also if a job isn’t done after 40 minutes or Wiro can’t be reached for a long time</th><td><code>Task/Cancel</code> or <code>Task/Kill</code>, then <code>Task/InputOutputDelete</code></td><td>That the job has stopped, and what it cost until then</td></tr>
+    <tr><th scope="row">After every job, and when you come back to Kadraj after pressing <b>Add Credit</b> in a warning about your balance</th><td><code>Wallet/List</code></td><td>Your balance</td></tr>
+  </tbody>
+</table></div>
+<p>Your API key travels in the <code>x-api-key</code> header of every request, and only to <code>api.wiro.ai</code>; a redirect cannot carry it anywhere else. If your project wants signed requests, Kadraj also asks for the “API Secret”. That value is never sent, only a signature made from it (the <code>x-nonce</code> and <code>x-signature</code> headers). Requests identify themselves only as “Kadraj”: no version, no system, no name of your computer or your recording, and no cookies are kept. On a Mac the language header of these requests is fixed (“en”); your preferred languages are not added. As with every request on the internet, Wiro sees your IP address. The Windows version has a setting for tests: the environment variable <code>KADRAJ_WIRO_URL</code> can point the requests at <code>127.0.0.1</code> on the same computer; it accepts no other address.</p>
+<p>Wiro supplies the address of the result file. Kadraj downloads it only over HTTPS and only from <code>wiro.ai</code> or an address below it. The text that arrives is written into the folder of the recording as <code>transcript.json</code> and stays on your computer. Buttons such as <b>1. Create a Project</b> and <b>2. Add Credit</b> open pages of wiro.ai in your browser; the browser connects there, not Kadraj.</p>
+<p>The code that sends these requests is public: <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.2.0/Sources/Kadraj/Speech/WiroClient.swift#L442">WiroClient.swift</a> on the Mac, <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.2.0/windows/src/Speech/WiroClient.cs#L476">WiroClient.cs</a> on Windows.</p>
+
+<h3 id="wiro-sound">Which sound is sent?</h3>
+<p>Only the microphone recording. The computer’s sound, the picture of the screen and the picture of the camera are not sent. And of the microphone sound only the parts that are still in the video: where you cut something out, at most half a second of silence takes its place. <b>Transcribe What Is Missing</b> sends only the parts that have no text yet.</p>
+<p>The file is a mono AAC recording (48 kHz, 96 kbit/s) and is always named <code>kadraj.m4a</code>. Quiet speech is made louder so that it is understood better. Speech longer than about 58 minutes is split into several files that are sent one after the other. Kadraj writes the file to the temporary folder and deletes it once it has been sent, or at the latest when the job ends.</p>
+<p>The <b>Names</b> field remembers what you typed last. Unless you clear it, the names go along with the next transcription, too.</p>
+
+<h3 id="wiro-deleted">What is deleted at Wiro, and what stays?</h3>
+<p>Once the text is on your computer, Kadraj asks Wiro to delete the files of that job: the sound you sent and the result file. It asks for the same if Wiro could not transcribe the sound. If the first request gets no result, Kadraj tries a few more times and tells you if it didn’t work.</p>
+<p>In these cases the sound stays at Wiro. <a href="https://wiro.ai/docs/files">According to Wiro’s documentation</a>, files are kept there for 1 month and then deleted.</p>
+<ul>
+  <li>If your key has “Run Access” instead of “Full Access”, Wiro refuses the request to delete. Kadraj says so before it sends the sound, too.</li>
+  <li>If the request to delete doesn’t reach Wiro, or Wiro refuses it for another reason.</li>
+  <li>If the text is ready at Wiro but can’t be downloaded or read. Kadraj then leaves the files of that job alone, so that you can still get the text you paid for from your Wiro account.</li>
+  <li>If the sound was sent, no answer came back from Wiro, and the job started all the same. The number of the job comes with that answer, so Kadraj can neither stop the job nor have its files deleted. Kadraj tells you that no answer came; you can see the job in your account at wiro.ai.</li>
+  <li>If a job you gave up could not be stopped in time (<a href="#wiro-cancel">below</a>).</li>
+</ul>
+<p>The record of the job stays in your Wiro account in every case. <a href="https://wiro.ai/docs/tasks">According to Wiro’s documentation</a>, only the files are deleted; the record of the job and its parameters remain. For a transcription those parameters are the language you chose and the names you typed. For YouTube suggestions the text of the video is a parameter, too, not a file, so it stays in the record and Kadraj cannot delete it. You manage these records in your Wiro account. <a href="https://wiro.ai/agreement/data-deletion">Wiro states</a> that if you delete your account, your jobs and files are permanently deleted 30 days later, or later if something such as an active subscription still needs them.</p>
+
+<h3 id="wiro-key">Where is your API key kept, and how do you remove it?</h3>
+<p>On a Mac it is in the keychain under the name “Kadraj (wiro.ai)”, on Windows in Windows Credential Manager under the name <code>Kadraj/Wiro</code>. If you entered an “API Secret”, it is kept in the same entry. It is not written to the settings file, to a project or into the folder of a recording. When you press <b>Connect</b>, Kadraj first asks Wiro about the key; if Wiro doesn’t know it, the key is not saved anywhere.</p>
+<p>To remove it, press <b>Disconnect</b> in the <b>Text</b> tab, or <b>Disconnect Wiro</b> in the menu of that tab. This deletes only the key on your computer; your Wiro account and your project stay as they are. On Windows, uninstalling Kadraj deletes the key as well; if you used Kadraj without installing it, deleting its file does not. On a Mac, moving the app to the Trash does not delete the key either. In those two cases disconnect first, or delete the entry in Keychain Access on a Mac or in Credential Manager on Windows.</p>
+
+<h3 id="wiro-cost">What is the cost shown based on?</h3>
+<p>Kadraj works out the cost on your computer and asks Wiro nothing for it. For a transcription it multiplies the length of the sound to be sent by a price per second that is written into its code; as of December 14, 2026, an hour of speech costs about $0.15. For YouTube suggestions it shows the highest possible cost, worked out from the length of the text to be sent and the longest answer that is allowed. If Wiro changes its prices, the estimate can be off. When a transcription is done, Kadraj shows the amount that Wiro reports.</p>
+
+<h3 id="wiro-cancel">What happens if you give up a job that is running?</h3>
+<p>If you press <b>Cancel</b>, close the window or quit Kadraj while the sound is still being sent, the upload is cut off. If the upload is done or nearly done, Kadraj waits for Wiro’s answer, because the number needed to stop the job comes with that answer; on Windows it waits at most one minute. If no answer comes, Kadraj cannot stop the job. Once the answer is there, it asks Wiro to stop the job and delete its files. If Wiro can’t be reached, Kadraj keeps trying in the background for about 45 minutes, as long as it stays open.</p>
+<p>When you quit, Kadraj waits at most 20 seconds for this, and 3 seconds when the Windows session is ending. If that isn’t enough, the job may go on at Wiro and the sound you sent may stay there for a month. The question that appears before you quit says so. Wiro may still charge for a job that has started. If a job finishes before it could be stopped, Kadraj tells you afterwards what it cost and whether sound was left behind.</p>
+
+<h3 id="wiro-responsible">Who is responsible for the data at Wiro?</h3>
+<p>What goes to Wiro is processed in your own Wiro account, under the terms between you and Wiro; Tuğra Avcı neither sees nor stores it. In its <a href="https://wiro.ai/agreement/privacy-policy">privacy policy</a>, Wiro describes itself as the controller of that data. It says that you decide what to submit, and that you need the required permission if a recording contains personal data of other people. According to the same policy, when you use a model of another company, what you submit may be passed on to that company. The YouTube suggestions are written by an OpenAI model, and the transcription model has NVIDIA in its name. Wiro’s pages were read on December 14, 2026.</p>
+
+<h3 id="mac-recognition">What is sent when the Mac transcribes by itself?</h3>
+<p>If you choose <b>This Mac</b>, the speech recognition of macOS does the transcription. It is free and needs no account; the sound never leaves your Mac and nothing goes to Wiro. Kadraj uses the <code>DictationTranscriber</code> API of macOS for it. <a href="https://developer.apple.com/documentation/speech/dictationtranscriber">According to Apple’s documentation</a>, it uses the same models as the system’s dictation, or as speech recognition that is set to work on the device, and does not support languages that can only be recognized over the network.</p>
+<p>If your Mac doesn’t have the files for the language you chose, macOS downloads them from Apple’s servers after you press <b>Transcribe</b>. Even if the files are there, Kadraj asks macOS for them at every transcription, and macOS may connect to Apple at that moment. The system does the download, not Kadraj. <a href="https://developer.apple.com/documentation/speech/assetinventory">According to Apple’s documentation</a>, the system keeps these files, updates them by itself and shares them with other apps. As with every download, Apple sees your IP address while this happens.</p>
+
+<h2 id="site">What is recorded when you visit kadraj.space?</h2>
+<p>Visits are counted with Vercel Web Analytics: the page, the time, the address of the page that brought you here, your country and city, the type of device, and the operating system and browser with their versions. <a href="https://vercel.com/docs/analytics/privacy-policy">According to Vercel</a>, visitors are told apart by a hash made from the request, which is discarded after 24 hours, and the records are not tied to an IP address. Vercel keeps these records for at least one month and <a href="https://vercel.com/docs/analytics/limits-and-pricing">may keep them longer</a>.</p>
+<p>Vercel also hosts the site. It processes your IP address automatically in order to send you the page, and may process data in the USA and other countries (<a href="https://vercel.com/legal/privacy-notice">Vercel’s privacy notice</a>).</p>
+<p>The download buttons and the link for reporting issues lead to GitHub, where <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a> applies.</p>
+
+<h2 id="why">Why is this data processed, and on what legal basis?</h2>
+<p>To deliver the site, to keep it secure and to see which pages are useful. The legal basis is legitimate interest (Article 5/2-f of the Turkish personal data protection law, KVKK).</p>
+
+<h2 id="rights">What rights do you have?</h2>
+<p>Under Article 11 of that law you can ask whether data about you is processed and get information about it. You can also ask why it is processed, whether it is used for that purpose, and who receives it, in Türkiye or abroad. You can have incomplete or wrong data corrected, ask for data to be deleted or destroyed, and ask that whoever received it is told. You can object to a result against you that comes from automated analysis alone, and ask for compensation if unlawful processing causes you damage.</p>
+<p>A message on <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> is enough. The answer is free and comes within 30 days. If it doesn’t come or doesn’t satisfy you, you can complain to the Turkish data protection board (Kişisel Verileri Koruma Kurulu).</p>
+<p>If the GDPR applies to you, the legal basis is Article 6(1)(f). You can ask for access, correction, deletion or restriction, and you can complain to the data protection authority of your country. Vercel <a href="https://vercel.com/legal/privacy-notice">states</a> that it is certified under the EU-U.S. Data Privacy Framework.</p>
+<p><b>You can object to this processing at any time</b>, for reasons that have to do with your own situation (Article 21 GDPR).</p>
+
+<p class="fine">Last updated: {date}</p>
