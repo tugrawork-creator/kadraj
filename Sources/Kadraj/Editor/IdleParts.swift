@@ -37,7 +37,7 @@ enum IdleRules {
 
     /// See `worth`, for this recording.
     static func leastWorth(in project: Project) -> Double {
-        project.screen.isCamera ? pauseWorth : worth
+        project.screen.isAlone ? pauseWorth : worth
     }
 
     static func fields(_ duration: Double) -> Int {
@@ -170,13 +170,13 @@ final class IdleFinder {
     }
 
     /// Begins to look, unless it is known already. Sound that is switched off does not count.
-    /// - shortestPause: for a recording of a camera alone: how long nobody has to speak (seconds)
+    /// - shortestPause: without a screen: how long nobody has to speak (seconds)
     func look(in project: Project, shortestPause: Double = IdleRules.standardPause) {
         let audio = project.audio
         var sounds: [String] = []
         if project.screen.hasSystemAudio, !audio.systemMuted, audio.systemVolume > 0 { sounds.append(project.screen.file) }
         if project.hasMicAudio, let camera = project.camera, !audio.micMuted, audio.micVolume > 0 { sounds.append(camera.file) }
-        let isVoiceOnly = project.screen.isCamera
+        let isVoiceOnly = project.screen.isAlone
         guard sounds != wanted || (isVoiceOnly && shortestPause != pause) else { return }
         wanted = sounds
         pause = shortestPause
@@ -196,7 +196,7 @@ final class IdleFinder {
     private func begin(_ sounds: [String], _ project: Project) {
         let folder = self.folder, search = self.search, duration = project.duration
         let screen = folder.appendingPathComponent(project.screen.file)
-        if project.screen.isCamera, let file = project.camera?.file {
+        if project.screen.isAlone, let file = project.camera?.file {
             let url = folder.appendingPathComponent(file)
             task = Task.detached(priority: .utility) { [weak self] in
                 // Without an answer nobody can be heard.

@@ -532,6 +532,7 @@
 
 /* Library: videos that Kadraj has not recorded */
 "Video Aç…" = "Open Video…";
+"Hazır bir videoyu buraya sürükleyip de bırakabilirsin (⌘O)" = "You can also drag a finished video here (⌘O)";
 "Videoyu buraya bırak" = "Drop the video here";
 "Sonradan açılan video" = "Opened from a file";
 "“%@” ekleniyor" = "Adding “%@”";
@@ -546,6 +547,14 @@
 "Bu dosyada görüntü yok." = "There is no picture in this file.";
 "Videonun görüntüsü okunamıyor. Dosya bozuk olabilir." = "The picture of the video can't be read. The file may be damaged.";
 "Videoda %lld ses kanalı var; Kadraj ilkini kullanıyor." = "The video has %lld audio tracks; Kadraj uses the first one.";
+"Bu dosyayı şu anda başka bir program kullanıyor. Onun işi bitince yeniden dene." = "Another program is using this file at the moment. Try again when it is done.";
+"Kadraj Mac'te MP4 ve MOV dosyalarını açabiliyor; bu dosya onlardan biri değil." = "On a Mac, Kadraj opens MP4 and MOV files; this file is neither.";
+"Kadraj Mac'te MKV ve WebM dosyalarını açamıyor. Videoyu başka bir programda MP4'e çevirip yeniden dene." = "On a Mac, Kadraj can't open MKV and WebM files. Convert the video to MP4 with another program and try again.";
+"macOS bu videonun biçimini açamıyor. Videoyu başka bir programda H.264'e çevirip yeniden dene." = "macOS can't open the format of this video. Convert the video to H.264 with another program and try again.";
+"Bu Mac %@ videolarını açamıyor. Videoyu başka bir programda H.264'e çevirip yeniden dene." = "This Mac can't open %@ videos. Convert the video to H.264 with another program and try again.";
+"Bu video kopyalanmaya karşı korunuyor; Kadraj onu açamıyor." = "This video is protected against copying; Kadraj can't open it.";
+"Bu Mac videonun sesini açamıyor; görüntüsü sessiz olarak eklendi." = "This Mac can't open the sound of the video; the picture was added without sound.";
+"Bu kayıttaki video bir MKV dosyası. Onu yalnızca Windows için Kadraj açabiliyor." = "The video of this recording is an MKV file. Only Kadraj for Windows can open it.";
 "Video kütüphaneye alınamadı." = "The video could not be added to the library.";
 "Diskte yer yok: video %@, boş yer %@." = "Not enough space on the disk: the video needs %@, and %@ are free.";
 

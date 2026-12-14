@@ -101,7 +101,7 @@ enum Recognizer {
         let times = WordTimes(power: power, duration: order.duration)
         if times.isSilent {
             if order.isRest { return Sound(times: times, tapes: [], files: []) }
-            throw SpeechFailure(message: String(localized: "Mikrofon kaydında ses yok."))
+            throw SpeechFailure(message: String(localized: "Bu kayıtta hiç ses duyulmuyor."))
         }
         let gain = pow(10, min(max(loudness - times.speech, 0), mostGain) / 20)
         let tapes = divide(Tape(order.parts, steps: recording.steps), power, times)

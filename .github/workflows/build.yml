@@ -152,6 +152,22 @@ jobs:
           cp -R "$RUNNER_TEMP/claude/pictures" check/claude
           exit "$STATUS"
 
+      # Videos that Kadraj has not recorded: turned, cut, in pieces, broken. Then the queue of the library, with a video on
+      # another disk, from where it really has to be copied.
+      - name: Videos from elsewhere
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          BIN="$PWD/build/Kadraj.app/Contents/MacOS/Kadraj"
+          STATUS=0
+          python3 scripts/film_test.py "$BIN" "$RUNNER_TEMP/claude-sample" "$RUNNER_TEMP/films" || STATUS=$?
+          hdiutil create -quiet -size 1500m -fs HFS+ -volname Film "$RUNNER_TEMP/film.dmg"
+          hdiutil attach -quiet -nobrowse "$RUNNER_TEMP/film.dmg"
+          KADRAJ_LIBRARY="$RUNNER_TEMP/film-library" "$BIN" --selftest-films /Volumes/Film/videos \
+            "$RUNNER_TEMP/films/plain.mp4" "$RUNNER_TEMP/films/films/right.mp4" -AppleLanguages "(tr)" || STATUS=$?
+          hdiutil detach -quiet /Volumes/Film
+          exit "$STATUS"
+
       # The Windows workflow opens this project and has to draw the same pictures.
       - name: Draw the reference for Windows
         if: ${{ !cancelled() }}

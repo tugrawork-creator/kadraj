@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
 /// Headless command-line helpers for testing without UI / permissions:
 ///   Kadraj --make-sample <outFolder>                 synthetic recording project (screen.mov, camera.mov, events.json,
 ///                                                    transcript.json, project.json)
-///   Kadraj --frame <projectFolder> <outputSeconds> <out.png>   render one composed frame at 1920 long side
+///   Kadraj --frame <projectFolder> <outputSeconds> <out.png> [longSide]   render one composed frame (1920)
 ///   Kadraj --render <projectFolder> <out.mp4>         export the whole project (1080p, 30 fps) with AVAssetExportSession
 ///   Kadraj --timeline <projectFolder> [step]          print zoom / cursor state and how the cursor is framed
 ///   Kadraj --text <cases.json> <out.txt>              what a text makes of a video, see TextTools
@@ -23,6 +23,8 @@ import UniformTypeIdentifiers
 ///   Kadraj --recognize <sound> <language>             writes down a sound file with the recognition of this Mac
 ///   Kadraj --make-claude-sample <outFolder>           the recording for scripts/claude_test.py, see ClaudeSample
 ///   Kadraj --claude-extension <out.mcpb>              writes the extension for the Claude app, prints the command for Claude Code
+///   Kadraj --film <video> <library>                   puts a video into that library that was not recorded with Kadraj
+///   Kadraj --selftest-films <folder> <video>...       the same with the queue of the library window, see FilmTest
 enum DevTools {
     /// Returns true if a dev command was handled (app should exit).
     static func handleCommandLine() -> Bool {
@@ -40,7 +42,8 @@ enum DevTools {
                 return usageError()
             }
             let folder = fileURL(rest[0]), output = fileURL(rest[2])
-            code = runBlocking { await renderFrame(folder: folder, outputSeconds: seconds, output: output) }
+            let longSide = rest.count > 3 ? Int(rest[3]) ?? 1920 : 1920
+            code = runBlocking { await renderFrame(folder: folder, outputSeconds: seconds, longSide: longSide, output: output) }
         case "--render":
             guard rest.count >= 2 else { return usageError() }
             let folder = fileURL(rest[0]), output = fileURL(rest[1])
@@ -48,7 +51,7 @@ enum DevTools {
         case "--export":
             guard rest.count >= 2 else { return usageError() }
             let folder = fileURL(rest[0]), output = fileURL(rest[1])
-            let options = Array(rest.dropFirst(2))
+            let options = Array(rest.dropFirst(2).prefix { !$0.hasPrefix("-") })   // what follows is for macOS
             code = runBlocking { await exportWithExporter(folder: folder, output: output, options: options) }
         case "--selftest-editor":
             guard let folder = rest.first else { return usageError() }
@@ -100,6 +103,15 @@ enum DevTools {
         case "--claude-extension":
             guard let file = rest.first else { return usageError() }
             code = writeClaudeExtension(to: fileURL(file))
+        case "--film":
+            guard rest.count >= 2 else { return usageError() }
+            let film = fileURL(rest[0]), library = fileURL(rest[1])
+            code = runBlocking { await openFilm(film, library: library) }
+        case "--selftest-films":
+            guard let folder = rest.first else { return usageError() }
+            let url = fileURL(folder)
+            let films = rest.dropFirst().prefix { !$0.hasPrefix("-") }.map { fileURL($0) }   // what follows is for macOS
+            code = runBlocking { await FilmTest.run(in: url, films: films) }
         case "--help", "--yardim":
             print(usage)
             return true
@@ -116,7 +128,7 @@ enum DevTools {
     private static let usage = """
     Kadraj geliştirici araçları
       Kadraj --make-sample <klasör>                       12 sn'lik sentetik örnek proje üretir
-      Kadraj --frame <proje-klasörü> <saniye> <çıktı.png>  tek kare çizer (uzun kenar 1920 px, çıktı zamanı)
+      Kadraj --frame <proje-klasörü> <saniye> <çıktı.png> [uzun-kenar]  tek kare çizer (çıktı zamanı; yoksa 1920 px)
       Kadraj --render <proje-klasörü> <çıktı.mp4>          projeyi 1080p / 30 fps MP4 olarak dışa aktarır
       Kadraj --timeline <proje-klasörü> [adım-sn]          zoom / imleç zaman çizelgesini ve kadrajlamayı yazdırır
       Kadraj --gradients <çıktı.png> [gren 0-1]           tüm gradyan ön ayarlarını tek görselde çizer
@@ -132,6 +144,8 @@ enum DevTools {
                                                           uygulamanın gerçek Exporter sınıfıyla dışa aktarır
       Kadraj --make-claude-sample <klasör>                scripts/claude_test.py için 12 sn'lik örnek kaydı üretir
       Kadraj --claude-extension <çıktı.mcpb>              Claude uygulamasının uzantısını yazar, Claude Code komutunu yazdırır
+      Kadraj --film <video> <kütüphane>                   Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
+      Kadraj --selftest-films <klasör> <video>...         aynısını kütüphanenin sırasıyla sınar (KADRAJ_LIBRARY gerekli)
     (*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey
         gitmez.
     """
@@ -231,13 +245,36 @@ enum DevTools {
         }
     }
 
+    // MARK: - --film
+
+    /// The same lines as the Windows version prints, for scripts/film_test.py. 3: the video cannot be opened.
+    private static func openFilm(_ file: URL, library: URL) async -> Int32 {
+        let started = Date(), copied = BlockingResult()
+        do {
+            try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+            let film = try await FilmImport.run(file, into: library) { _ in copied.set(1) }
+            let project = film.project, screen = project.screen
+            log("Proje: \(project.id.uuidString)")
+            log("Görüntü: \(screen.pixelWidth)x\(screen.pixelHeight), \(format(project.duration, 3)) sn, "
+                + "dışa aktarma \(project.export.fps) fps")
+            log("Ses: " + (project.hasMicAudio ? "var" : "yok"))
+            log("Dosya: \(screen.file), " + (copied.value == nil ? "paylaşıldı" : "kopyalandı"))
+            if let note = film.note { log("Not: " + note) }
+            log("Geçen süre: \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+            return 0
+        } catch {
+            log("Açılamadı: " + error.localizedDescription)
+            return error is FilmProblem ? 3 : 1
+        }
+    }
+
     // MARK: - --frame
 
-    private static func renderFrame(folder: URL, outputSeconds: Double, output: URL) async -> Int32 {
+    private static func renderFrame(folder: URL, outputSeconds: Double, longSide: Int, output: URL) async -> Int32 {
         do {
             let (project, events) = try loadProject(folder)
             try checkOutput(output, folder: folder, project: project)
-            let size = CompositionBuilder.renderSize(for: project, longSide: 1920)
+            let size = CompositionBuilder.renderSize(for: project, longSide: Double(longSide))
             let built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
                                                            renderSize: size, fps: 30)
             let total = built.composition.duration.seconds

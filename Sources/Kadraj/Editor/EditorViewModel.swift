@@ -789,8 +789,8 @@ final class EditorViewModel {
     func speedUpIdle(_ speed: Double) {
         guard let parts = idle.parts else { return }
         let worth = IdleRules.leastWorth(in: project)
-        // In what a camera has seen the pauses of the voice are the idle parts.
-        update(project.screen.isCamera ? "Sessiz Bölümleri Hızlandır" : "Hareketsiz Bölümleri Hızlandır", coalesce: false) {
+        // In what a camera has seen and in films the pauses of the voice are the idle parts.
+        update(project.screen.isAlone ? "Sessiz Bölümleri Hızlandır" : "Hareketsiz Bölümleri Hızlandır", coalesce: false) {
             $0.clips = IdleRules.apply(to: $0.clips, parts, speed: speed, worth: worth)
         }
     }
@@ -802,7 +802,7 @@ final class EditorViewModel {
             NSSound.beep()   // nothing would be left
             return
         }
-        update(project.screen.isCamera ? "Sessiz Bölümleri Kes" : "Hareketsiz Bölümleri Kes", coalesce: false) {
+        update(project.screen.isAlone ? "Sessiz Bölümleri Kes" : "Hareketsiz Bölümleri Kes", coalesce: false) {
             $0.clips = IdleRules.apply(to: $0.clips, parts, speed: 0, worth: worth)
         }
     }
@@ -1204,7 +1204,7 @@ final class EditorViewModel {
         let videoChanged = styleChanged || textChanged
         if videoChanged {
             let (videoComposition, _) = CompositionBuilder.makeVideoComposition(
-                for: built.composition, project: latest, events: events,
+                for: built.composition, film: built.film, project: latest, events: events,
                 renderSize: installedRenderSize, fps: Self.previewFPS)
             item.videoComposition = videoComposition
         }

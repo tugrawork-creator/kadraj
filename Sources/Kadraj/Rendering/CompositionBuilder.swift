@@ -7,6 +7,8 @@ struct BuiltComposition {
     let videoComposition: AVMutableVideoComposition
     let audioMix: AVMutableAudioMix?
     let renderContext: RenderContext
+    /// For a video from elsewhere: how its pictures are meant to be shown.
+    let film: FilmView?
 }
 
 /// Builds the AVComposition (cuts + speed for every track) and the video composition / audio mix.
@@ -38,6 +40,10 @@ enum CompositionBuilder {
         guard fm.fileExists(atPath: screenURL.path) else {
             throw buildError(1, String(localized: "Ekran kaydı dosyası bulunamadı: \(project.screen.file)"))
         }
+        // Kadraj for Windows opens these, too.
+        if project.screen.isFilm, screenURL.pathExtension.lowercased() == "mkv" {
+            throw buildError(10, String(localized: "Bu kayıttaki video bir MKV dosyası. Onu yalnızca Windows için Kadraj açabiliyor."))
+        }
         let screenAsset = AVURLAsset(url: screenURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let screenVideoTracks: [AVAssetTrack]
         do {
@@ -48,7 +54,9 @@ enum CompositionBuilder {
         guard let screenVideo = screenVideoTracks.first else {
             throw buildError(3, String(localized: "Ekran kaydında görüntü bulunamadı."))
         }
-        let systemAudio = (try? await screenAsset.loadTracks(withMediaType: .audio))?.first
+        // A video from elsewhere has its one sound in the same file, and that comes as the one of the microphone.
+        var systemAudio: AVAssetTrack?
+        if !project.screen.isFilm { systemAudio = (try? await screenAsset.loadTracks(withMediaType: .audio))?.first }
 
         // Camera file is optional: missing / unreadable / audio-only are all fine.
         // NOTE: AVAssetTrack only weakly references its asset, so the asset must stay alive until inserted.
@@ -94,10 +102,35 @@ enum CompositionBuilder {
         try await add(cameraVideo, type: .video, id: cameraTrackID, required: false)
         try await add(systemAudio, type: .audio, id: systemAudioTrackID, required: false)
         try await add(micAudio, type: .audio, id: micAudioTrackID, required: false)
+        var film: FilmView?
+        if project.screen.isFilm {
+            film = FilmView(size: project.screen.pixelSize, transform: (try? await screenVideo.load(.preferredTransform)) ?? .identity)
+        }
 
         // Clips in order: same source range for every track, then speed.
         let pieces = Self.pieces(of: project.clips)
         var tracksWithMedia = Set<CMPersistentTrackID>()
+
+        /// Where a file has nothing there is nothing, but the picture of a film stands still before its first and after
+        /// its last one: often the sound is a little longer.
+        func fill(_ place: CMTimeRange, of source: RangeSource, isBefore: Bool) {
+            let track = source.compositionTrack
+            guard project.screen.isFilm, track.trackID == screenTrackID else {
+                track.insertEmptyTimeRange(place)
+                return
+            }
+            // That is the shortest part of it, played as slowly as it takes.
+            let length = CMTimeMinimum(glimpse, source.available.duration)
+            let start = isBefore ? source.available.start : source.available.end - length
+            do {
+                try track.insertTimeRange(CMTimeRange(start: start, duration: length), of: source.sourceTrack, at: place.start)
+                track.scaleTimeRange(CMTimeRange(start: place.start, duration: length), toDuration: place.duration)
+                tracksWithMedia.insert(track.trackID)
+            } catch {
+                track.insertEmptyTimeRange(place)
+            }
+        }
+
         for piece in pieces {
             let start = piece.source.start, end = piece.source.end, length = piece.source.duration
             let cursor = piece.place.start
@@ -105,12 +138,12 @@ enum CompositionBuilder {
             for source in sources {
                 let part = piece.source.intersection(source.available)
                 if !part.isValid || part.isEmpty || part.duration.seconds <= 0 {
-                    source.compositionTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: length))
+                    fill(CMTimeRange(start: cursor, duration: length), of: source, isBefore: end <= source.available.start)
                     continue
                 }
                 let lead = part.start - start
                 if lead > .zero {
-                    source.compositionTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: lead))
+                    fill(CMTimeRange(start: cursor, duration: lead), of: source, isBefore: true)
                 }
                 do {
                     try source.compositionTrack.insertTimeRange(part, of: source.sourceTrack, at: cursor + lead)
@@ -123,8 +156,7 @@ enum CompositionBuilder {
                 }
                 let tail = end - part.end
                 if tail > .zero {
-                    source.compositionTrack.insertEmptyTimeRange(
-                        CMTimeRange(start: cursor + lead + part.duration, duration: tail))
+                    fill(CMTimeRange(start: cursor + lead + part.duration, duration: tail), of: source, isBefore: false)
                 }
             }
 
@@ -146,16 +178,17 @@ enum CompositionBuilder {
             composition.removeTrack(source.compositionTrack)
         }
 
-        let (videoComposition, context) = makeVideoComposition(for: composition, project: project, events: events,
-                                                               renderSize: renderSize, fps: fps)
+        let (videoComposition, context) = makeVideoComposition(for: composition, film: film, project: project,
+                                                               events: events, renderSize: renderSize, fps: fps)
         let audioMix = makeAudioMix(for: composition, project: project)
         return BuiltComposition(composition: composition, videoComposition: videoComposition,
-                                audioMix: audioMix, renderContext: context)
+                                audioMix: audioMix, renderContext: context, film: film)
     }
 
     /// Cheap rebuild of only the video composition (style / zoom / cursor / camera-style changes).
-    static func makeVideoComposition(for composition: AVComposition, project: Project, events: RecordingEvents,
-                                     renderSize: CGSize, fps: Int) -> (AVMutableVideoComposition, RenderContext) {
+    static func makeVideoComposition(for composition: AVComposition, film: FilmView?, project: Project,
+                                     events: RecordingEvents, renderSize: CGSize, fps: Int)
+        -> (AVMutableVideoComposition, RenderContext) {
         let size = CGSize(width: even(renderSize.width.isFinite ? renderSize.width : 1920),
                           height: even(renderSize.height.isFinite ? renderSize.height : 1080))
         let context = RenderContext(project: project, events: events, renderSize: size)
@@ -178,7 +211,8 @@ enum CompositionBuilder {
         let instruction = KadrajInstruction(timeRange: CMTimeRange(start: .zero, duration: composition.duration),
                                             renderer: renderer,
                                             screenTrackID: screenTrackID,
-                                            cameraTrackID: hasCamera ? cameraTrackID : nil)
+                                            cameraTrackID: hasCamera ? cameraTrackID : nil,
+                                            film: film)
         videoComposition.instructions = [instruction]
         return (videoComposition, context)
     }
@@ -251,6 +285,9 @@ enum CompositionBuilder {
         }
         return pieces
     }
+
+    /// Shorter than any picture of a film: 8 ms.
+    private static let glimpse = CMTime(value: 480, timescale: timescale)
 
     /// How long the sound fades before a jump and again after it: 5 ms.
     private static let fade: CMTimeValue = 300

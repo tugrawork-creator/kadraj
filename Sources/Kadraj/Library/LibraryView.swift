@@ -1,10 +1,12 @@
 import SwiftUI
 import AppKit
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Main window. The recordings are the content: a grid of cards on the ambient stage. Everything you act
 /// with (search, "Yeni Kayıt") lives in the toolbar and floats above as Liquid Glass.
 /// Double-click opens the editor; context menu: Aç / Yeniden Adlandır / Finder'da Göster / Sil.
+/// Videos from elsewhere can be dropped anywhere on it.
 struct LibraryView: View {
     @Environment(\.openWindow) private var openWindow
 
@@ -16,9 +18,11 @@ struct LibraryView: View {
     @State private var discardTarget: RecordingRecovery.Item?
     @State private var isRecovering = false
     @State private var problem: LibraryProblem?
+    @State private var isDropping = false
 
     private var store: ProjectStore { ProjectStore.shared }
     private var recovery: RecordingRecovery { RecordingRecovery.shared }
+    private var films: FilmQueue { FilmQueue.shared }
 
     private var visibleProjects: [Project] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -47,6 +51,12 @@ struct LibraryView: View {
         .searchable(text: $searchText, placement: .toolbar, prompt: "Kayıtlarda ara")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                Button(action: FilmPanel.choose) {
+                    Label("Video Aç…", systemImage: "film")
+                }
+                .help("Hazır bir videoyu buraya sürükleyip de bırakabilirsin (⌘O)")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button(action: newRecording) {
                     Label("Yeni Kayıt", systemImage: "record.circle.fill")
                         .labelStyle(.titleAndIcon)
@@ -58,6 +68,15 @@ struct LibraryView: View {
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .onDrop(of: [.fileURL], isTargeted: $isDropping, perform: take)
+        .overlay {
+            if isDropping || Self.showsDropping { LibraryDropPlace() }
+        }
+        .onChange(of: films.ready) { _, id in
+            // Not over what is being recorded.
+            guard let id, !RecordingCoordinator.shared.isBusy, let project = store.project(id: id) else { return }
+            open(project)
+        }
         .onAppear {
             RecUIAppWiring.capture(openWindow)
             store.reload()
@@ -82,7 +101,7 @@ struct LibraryView: View {
             }
             Button("Vazgeç", role: .cancel) { deleteTarget = nil }
         } message: {
-            Text("Kayıt dosyaları Çöp Sepeti'ne taşınır; oradan geri alabilirsin.")
+            Text(deleteMessage)
         }
         .confirmationDialog("Yarım kalan kayıt silinsin mi?", isPresented: discardBinding, titleVisibility: .visible,
                             presenting: discardTarget) { item in
@@ -103,6 +122,7 @@ struct LibraryView: View {
                     Button("Tamam") { self.problem = nil }
                 }
             }
+            filmNotice
             if let version = UpdateChecker.shared.availableVersion {
                 LibraryNotice(symbol: "arrow.down.circle.fill", title: String(localized: "Kadraj \(version) çıktı"),
                               detail: String(localized: "Yeni sürümü indirme sayfasından alabilirsin.")) {
@@ -123,6 +143,38 @@ struct LibraryView: View {
                 }
             }
         }
+    }
+
+    /// Videos that are being added, and then what there is to tell about them.
+    @ViewBuilder
+    private var filmNotice: some View {
+        if let name = films.current {
+            LibraryNotice(symbol: "film.fill", title: String(localized: "“\(name)” ekleniyor"), detail: filmProgress) {
+                if let copied = films.copied {
+                    ProgressView(value: copied)
+                        .frame(width: 120)
+                } else {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Button("Vazgeç") { films.cancel() }
+            }
+        } else if let news = films.news {
+            LibraryNotice(symbol: news.isBad ? "exclamationmark.triangle.fill" : "film.fill", title: news.title,
+                          detail: news.detail) {
+                Button("Tamam") { films.forget() }
+            }
+        }
+    }
+
+    /// "2 / 6 · Kopyalanıyor: %40"
+    private var filmProgress: String {
+        var text = String(localized: "Dosyaya bakılıyor…")
+        if let copied = films.copied {
+            let percent = AppLanguage.percent(Int(copied * 100))
+            text = String(localized: "Kopyalanıyor: \(percent)")
+        }
+        return films.count > 1 ? "\(films.number) / \(films.count) · \(text)" : text
     }
 
     /// One unfinished recording at a time, the newest first.
@@ -171,14 +223,22 @@ struct LibraryView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button(action: newRecording) {
-                Label("İlk Kaydını Başlat", systemImage: "record.circle.fill")
-                    .fontWeight(.semibold)
-                    .padding(.horizontal, 8)
+            HStack(spacing: 10) {
+                Button(action: newRecording) {
+                    Label("İlk Kaydını Başlat", systemImage: "record.circle.fill")
+                        .fontWeight(.semibold)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(KDS.record)
+                Button(action: FilmPanel.choose) {
+                    Label("Video Aç…", systemImage: "film")
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.bordered)
+                .help("Hazır bir videoyu buraya sürükleyip de bırakabilirsin (⌘O)")
             }
-            .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
-            .tint(KDS.record)
             .controlSize(.extraLarge)
             HStack(spacing: 5) {
                 LibraryKeycap(symbol: "⌥")
@@ -235,6 +295,26 @@ struct LibraryView: View {
     private func newRecording() {
         RecUIAppWiring.capture(openWindow)
         RecUIAppWiring.open("recorder")
+    }
+
+    private func take(_ providers: [NSItemProvider]) -> Bool {
+        Task {
+            var files: [URL] = []
+            for provider in providers {
+                if let file = await FilmPanel.file(of: provider) { files.append(file) }
+            }
+            films.add(files)
+        }
+        return !providers.isEmpty
+    }
+
+    /// For a picture of it: nothing can be dragged without a hand.
+    private static var showsDropping: Bool {
+        #if KADRAJ_TOOLS
+        return CommandLine.arguments.contains("--show-drop")
+        #else
+        return false
+        #endif
     }
 
     private func open(_ project: Project) {
@@ -296,6 +376,12 @@ struct LibraryView: View {
         Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } })
     }
 
+    private var deleteMessage: String {
+        let usual = String(localized: "Kayıt dosyaları Çöp Sepeti'ne taşınır; oradan geri alabilirsin.")
+        guard deleteTarget?.screen.isFilm == true else { return usual }
+        return String(localized: "Yalnızca Kadraj'daki kopyası silinir; açtığın dosyaya dokunulmaz.") + "\n\n" + usual
+    }
+
     private var deleteTitle: String {
         String(localized: "“\(deleteTarget?.name ?? "")” silinsin mi?")
     }
@@ -308,6 +394,49 @@ struct LibraryView: View {
 private struct LibraryProblem {
     let title: String
     let detail: String
+}
+
+/// How videos that Kadraj has not recorded are chosen.
+@MainActor
+enum FilmPanel {
+    static func choose() {
+        let panel = NSOpenPanel()
+        panel.prompt = String(localized: "Aç")
+        // Not all of these can be opened. But then it is told why, instead of a file that cannot be clicked.
+        panel.allowedContentTypes = [.movie] + ["mkv", "webm"].compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.directoryURL = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK else { return }
+        FilmQueue.shared.add(panel.urls)
+    }
+
+    /// nil: it is a folder, or no file at all.
+    static func file(of provider: NSItemProvider) async -> URL? {
+        let file: URL? = await withCheckedContinuation { continuation in
+            _ = provider.loadObject(ofClass: URL.self) { file, _ in continuation.resume(returning: file) }
+        }
+        guard let file, file.isFileURL,
+              (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true else { return nil }
+        return file
+    }
+}
+
+/// Over everything as long as something is held above the window.
+private struct LibraryDropPlace: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        Label("Videoyu buraya bırak", systemImage: "film.fill")
+            .font(.title2.weight(.semibold))
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+            .glassCapsule()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.opacity(0.4), in: shape)
+            .overlay(shape.strokeBorder(Color.accentColor, lineWidth: 2))
+            .padding(10)
+            .allowsHitTesting(false)
+    }
 }
 
 /// A quiet glass line above the recordings, with what can be done about it.
@@ -386,7 +515,9 @@ private struct LibraryCard: View {
                     if project.hasCameraVideo || project.screen.isCamera {
                         Image(systemName: "web.camera.fill").help("Kamera kaydı var")
                     }
-                    if project.hasMicAudio {
+                    if project.screen.isFilm {
+                        Image(systemName: "film").help("Sonradan açılan video")
+                    } else if project.hasMicAudio {
                         Image(systemName: "mic.fill").help("Mikrofon kaydı var")
                     }
                     if project.screen.hasSystemAudio {

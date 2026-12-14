@@ -1022,7 +1022,7 @@ private final class SpeechChecks {
         let silence = await problem(.other) {
             _ = try await recognize(quiet, "good-12345678", [Passage(start: 0, end: 0.004)])
         }
-        same("sessiz kayıt gönderilmedi", silence, String(localized: "Mikrofon kaydında ses yok."))
+        same("sessiz kayıt gönderilmedi", silence, String(localized: "Bu kayıtta hiç ses duyulmuyor."))
     }
 
     /// Nobody can know whether the run has begun, so it must not be started once more.

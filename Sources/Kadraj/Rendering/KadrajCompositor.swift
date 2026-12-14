@@ -15,16 +15,58 @@ final class KadrajInstruction: NSObject, AVVideoCompositionInstructionProtocol, 
     let renderer: FrameRenderer
     let screenTrackID: CMPersistentTrackID
     let cameraTrackID: CMPersistentTrackID?
+    /// nil: Kadraj has recorded the screen track, and it needs no treatment.
+    let film: FilmView?
 
-    init(timeRange: CMTimeRange, renderer: FrameRenderer, screenTrackID: CMPersistentTrackID, cameraTrackID: CMPersistentTrackID?) {
+    init(timeRange: CMTimeRange, renderer: FrameRenderer, screenTrackID: CMPersistentTrackID, cameraTrackID: CMPersistentTrackID?,
+         film: FilmView?) {
         self.timeRange = timeRange
         self.renderer = renderer
         self.screenTrackID = screenTrackID
         self.cameraTrackID = cameraTrackID
+        self.film = film
         var ids: [NSValue] = [NSNumber(value: screenTrackID)]
         if let c = cameraTrackID { ids.append(NSNumber(value: c)) }
         self.requiredSourceTrackIDs = ids
         super.init()
+    }
+}
+
+/// How the picture of a video from elsewhere is meant to be shown. Phones write it lying on its side, other devices write
+/// it squeezed, and a compositor gets it as it is in the file.
+struct FilmView {
+    /// Upright and with square pixels; zero: unknown
+    private let size: CGSize
+    /// Quarter turns and mirrors, nothing else occurs in films. Here y grows upwards, as it does for Core Image.
+    private let turn: CGAffineTransform
+    private var isLying: Bool { turn.a == 0 }
+
+    /// - transform: of the track, where y grows downwards
+    init(size: CGSize, transform: CGAffineTransform) {
+        func sign(_ value: CGFloat) -> CGFloat { value < 0 ? -1 : 1 }
+        self.size = size
+        turn = abs(transform.b) > abs(transform.a)
+            ? CGAffineTransform(a: 0, b: -sign(transform.b), c: -sign(transform.c), d: 0, tx: 0, ty: 0)
+            : CGAffineTransform(a: sign(transform.a), b: 0, c: 0, d: sign(transform.d), tx: 0, ty: 0)
+    }
+
+    func picture(in buffer: CVPixelBuffer) -> CIImage {
+        // The numbers in the file go into the video as they are. Files name all kinds of tone curves that nearly every
+        // program passes over, and by the book a video would come out paler than it went in.
+        let whole = CIImage(cvPixelBuffer: buffer, options: [.colorSpace: RenderContext.sRGB])
+        // There may be more in it than is meant to be seen, for example 8 more lines below the 1080 of a camera.
+        let clean = CVImageBufferGetCleanRect(buffer).intersection(whole.extent)
+        let part = clean.isNull || clean.width < 1 || clean.height < 1 ? whole.extent : clean
+        var lying = isLying ? CGSize(width: size.height, height: size.width) : size
+        if lying.width < 1 || lying.height < 1 { lying = part.size }
+        let turned = CGRect(origin: .zero, size: lying).applying(turn)
+        let way = CGAffineTransform(translationX: -part.minX, y: -part.minY)
+            .concatenating(CGAffineTransform(scaleX: lying.width / part.width, y: lying.height / part.height))
+            .concatenating(turn)
+            .concatenating(CGAffineTransform(translationX: -turned.minX, y: -turned.minY))
+        // Clamped: otherwise the edges of what is stretched would become transparent.
+        return whole.cropped(to: part).clampedToExtent().transformed(by: way)
+            .cropped(to: CGRect(origin: .zero, size: turned.size))
     }
 }
 
@@ -112,7 +154,7 @@ final class KadrajCompositor: NSObject, AVVideoCompositing {
         }
 
         let screen = request.sourceFrame(byTrackID: instruction.screenTrackID).map {
-            CIImage(cvPixelBuffer: $0)
+            instruction.film?.picture(in: $0) ?? CIImage(cvPixelBuffer: $0)
         }
         let camera = instruction.cameraTrackID.flatMap { request.sourceFrame(byTrackID: $0) }.map {
             CIImage(cvPixelBuffer: $0)

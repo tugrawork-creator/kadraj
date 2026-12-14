@@ -173,7 +173,7 @@ final class Toolbox: @unchecked Sendable {
         try await Hearing.wait(for: [microphone], progress)
         guard microphone.isDone else {
             let percent = Arguments.say(microphone.progress * 100, 0)
-            throw ToolProblem("Still listening to the microphone (\(percent) %), so nothing was changed yet. Call this again with the same arguments.")
+            throw ToolProblem("Still listening to the sound (\(percent) %), so nothing was changed yet. Call this again with the same arguments.")
         }
         return Digest.voice(of: microphone, in: r.project)
     }

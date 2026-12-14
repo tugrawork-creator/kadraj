@@ -642,6 +642,12 @@ extension DevTools {
         listener.look(in: talk)
         for _ in 0..<600 where listener.parts == nil { try? await Task.sleep(for: .milliseconds(50)) }
         check(listener.parts?.isEmpty == true, "mikrofon kapalıyken hiçbir yer susma sayılmıyor")
+        // A video from elsewhere has only one sound as well.
+        talk.audio.micMuted = false
+        talk.screen.kind = ScreenSource.filmKind
+        listener.look(in: talk)
+        for _ in 0..<600 where listener.parts == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        check(areAt(listener.parts, [2.2, 3.4, 8.2, 10]), "hazır videoda da sesten: \(list(listener.parts))")
 
         for name in ["bos-ekran.mov", "bos-ses.mov", "konusma.mov"] {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))

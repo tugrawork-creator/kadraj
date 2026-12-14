@@ -304,6 +304,9 @@ final class EditPlan {
         if let computer = sound.number("computer", 0, 2) {
             audio.systemMuted = computer <= 0
             if computer > 0 { audio.systemVolume = computer }
+            if project.screen.isFilm {
+                notes.append("This is a ready video with one sound, which microphone sets. computer changes nothing.")
+            }
         }
         project.audio = audio
     }

@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// The sound of the microphone, but only those parts of the recording that are meant to be heard; everything else is
+/// The sound of the microphone or of a film, but only those parts of the recording that are meant to be heard; everything else is
 /// silent. It is read from the film while it is needed: an hour of it would fill 700 MB. For one thread at a time.
 final class SpeechSound {
     /// Samples in a second
@@ -13,7 +13,7 @@ final class SpeechSound {
     /// So many steps are done at once, then somebody may say that nobody needs them any more.
     private static let block = 2000
 
-    static var unreadable: SpeechFailure { SpeechFailure(message: String(localized: "Mikrofon sesi okunamadı.")) }
+    static var unreadable: SpeechFailure { SpeechFailure(message: String(localized: "Kaydın sesi okunamadı.")) }
 
     /// How many the recording has
     let steps: Int

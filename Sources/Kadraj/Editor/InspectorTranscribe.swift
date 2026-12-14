@@ -81,8 +81,9 @@ struct InsTranscribePage: View {
             .buttonStyle(InsActionButtonStyle())
         }
         if !viewModel.project.hasMicAudio {
-            InsNote(systemImage: "mic.slash",
-                    text: "Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün.")
+            InsNote(systemImage: "mic.slash", text: viewModel.project.screen.isFilm
+                ? "Bu videoda Kadraj'ın açabildiği bir ses yok; yazıya dökülecek konuşma da yok."
+                : "Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün.")
         } else if speech.isRunning {
             InsTranscribingSection(speech: speech)
         } else if speech.isBusy {
@@ -283,7 +284,9 @@ struct InsTranscribePage: View {
     }
 
     private var whatIsSent: String {
-        let sent = String(localized: "Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi ve yukarıdaki özel adlar gider; görüntü gitmez.")
+        let sent = viewModel.project.screen.isFilm
+            ? String(localized: "Wiro'ya yalnızca videoda kalan bölümlerin sesi ve yukarıdaki özel adlar gider; görüntü gitmez.")
+            : String(localized: "Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi ve yukarıdaki özel adlar gider; görüntü gitmez.")
         let afterwards = WiroAccount.shared.keepsFiles
             ? String(localized: "Anahtarının silme izni olmadığı için ses orada bir ay kalır.")
             : String(localized: "Metin gelince ses oradan silinir.")

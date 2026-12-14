@@ -72,8 +72,6 @@ enum Versions {
     private static let copied = [Project.eventsFileName, Project.transcriptFileName, Project.thumbnailFileName]
     /// So much stays free on the disk if the films have to be copied (bytes).
     private static let reserve: Int64 = 2 << 30
-    /// The library does not see folders that end like this.
-    private static let unfinished = "part"
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Kadraj", category: "Claude")
 
     /// Tells whether anything in a project was changed since, except its name.
@@ -129,11 +127,12 @@ enum Versions {
     static func make(in library: URL, from folder: URL, _ edited: Project, _ note: VersionNote) throws -> URL {
         let fm = FileManager.default
         let place = library.appendingPathComponent(ProjectStore.folderName(for: edited.id), isDirectory: true)
-        let making = library.appendingPathComponent("\(edited.id.uuidString).\(unfinished)", isDirectory: true)
-        removeUnfinished(in: library)
+        let making = library.appendingPathComponent(ProjectStore.unfinishedName(for: edited.id), isDirectory: true)
+        ProjectStore.removeUnfinished(in: library)
         do {
             try fm.createDirectory(at: making, withIntermediateDirectories: false)
             try share(edited.screen.file, from: folder, to: making)
+            // Picture and sound of a video from elsewhere are in one file.
             if let camera = edited.camera, camera.file != edited.screen.file {
                 try share(camera.file, from: folder, to: making)
             }
@@ -148,20 +147,6 @@ enum Versions {
             try? fm.removeItem(at: making)
             if error is ToolProblem { throw error }
             throw ToolProblem("The new version could not be written into the library: " + error.localizedDescription)
-        }
-    }
-
-    /// What is left of versions whose program was ended before they were finished.
-    private static func removeUnfinished(in library: URL) {
-        let fm = FileManager.default
-        let yesterday = Date(timeIntervalSinceNow: -86_400)
-        for name in (try? fm.contentsOfDirectory(atPath: library.path)) ?? [] {
-            let folder = library.appendingPathComponent(name, isDirectory: true)
-            guard folder.pathExtension == unfinished,
-                  UUID(uuidString: folder.deletingPathExtension().lastPathComponent) != nil,
-                  let changed = (try? fm.attributesOfItem(atPath: folder.path))?[.modificationDate] as? Date,
-                  changed < yesterday else { continue }
-            try? fm.removeItem(at: folder)
         }
     }
 
@@ -224,7 +209,7 @@ enum Versions {
     }
 
     /// Only within one volume. Anywhere else copyItem would really copy, without asking how much room there is.
-    private static func canClone(_ film: URL, into folder: URL) -> Bool {
+    static func canClone(_ film: URL, into folder: URL) -> Bool {
         let key = URLResourceKey.volumeIdentifierKey
         guard let here = try? film.resourceValues(forKeys: [key, .volumeSupportsFileCloningKey]),
               let there = try? folder.resourceValues(forKeys: [key]),

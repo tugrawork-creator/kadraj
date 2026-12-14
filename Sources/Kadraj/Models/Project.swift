@@ -637,20 +637,24 @@ struct ScreenSource: Codable, Hashable {
     var pixelHeight: Int
     /// Backing scale factor of the captured display (2 on Retina)
     var scale: Double
-    /// "display", "window" or, for a recording of the camera alone, "camera"
+    /// "display", "window", "camera" for a recording of the camera alone, or "film" for a video from elsewhere
     var kind: String
     var title: String
     var hasSystemAudio: Bool
     /// It was recorded as a game: the pointer and the keys were left alone, so there is nothing of them to show.
     var game: Bool = false
 
-    static let cameraKind = "camera"
+    static let cameraKind = "camera", filmKind = "film"
 
     var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
     /// The video is what a camera has seen: there is no pointer in it, no click and no key.
     var isCamera: Bool { kind == Self.cameraKind }
+    /// A video that was not recorded with Kadraj. Nothing is known but picture and sound, which lie in one file.
+    var isFilm: Bool { kind == Self.filmKind }
+    /// A picture without a second one beside it, and with one sound.
+    var isAlone: Bool { isCamera || isFilm }
     /// The recording knows where the mouse was.
-    var hasPointer: Bool { !isCamera && !game }
+    var hasPointer: Bool { !isAlone && !game }
 }
 
 extension ScreenSource {

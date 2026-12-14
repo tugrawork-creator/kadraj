@@ -215,7 +215,8 @@ final class Transcription {
             trouble = failure.message.isEmpty ? nil : failure.message
         }
         guard !result.transcript.words.isEmpty || order.isRest else {
-            let nothing = String(localized: "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")
+            let nothing = model.project.screen.isFilm ? String(localized: "Bu videoda konuşma duyulmadı.")
+                : String(localized: "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")
             trouble = (trouble ?? nothing) + SpeechFormat.spent(result.cost)
                 + SpeechFormat.leftovers(result.leftFiles, mayDelete: result.mayDelete)
             return

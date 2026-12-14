@@ -159,11 +159,11 @@ enum InsTab: String, CaseIterable, Identifiable {
 }
 
 extension InsTab {
-    /// What a camera has seen has no second picture, and neither that nor a game has a pointer: those pages would have
-    /// nothing to set.
+    /// What a camera has seen and a film have no second picture, and neither those nor a game have a pointer: the pages
+    /// would have nothing to set.
     static func all(for project: Project) -> [InsTab] {
         allCases.filter { tab in
-            if tab == .camera { return !project.screen.isCamera }
+            if tab == .camera { return !project.screen.isAlone }
             if tab == .cursor { return project.screen.hasPointer }
             return true
         }
@@ -1086,14 +1086,19 @@ private struct InsIdleSection: View {
 
     var body: some View {
         let parts = viewModel.idleInVideo()
-        // In what a camera has seen the pauses of the voice are looked for, see IdleRules.
-        let isVoice = viewModel.project.screen.isCamera
+        // In what a camera has seen and in films the pauses of the voice are looked for, see IdleRules.
+        let isVoice = viewModel.project.screen.isAlone, isFilm = viewModel.project.screen.isFilm
         InsSection(isVoice ? "Sessiz Bölümler" : "Hareketsiz Bölümler", systemImage: "hare") {
-            InsFootnote(isVoice
-                ? "Sustuğun yerler, yalnızca mikrofonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
-                : "Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")
+            if isFilm {
+                InsFootnote("Kimsenin konuşmadığı yerler, yalnızca videonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır.")
+            } else {
+                InsFootnote(isVoice
+                    ? "Sustuğun yerler, yalnızca mikrofonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
+                    : "Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")
+            }
             if isVoice, !viewModel.project.hasMicAudio {
-                InsFootnote("Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir.")
+                InsFootnote(isFilm ? "Bu videoda ses yok; sessiz yerler ancak sesten bulunabilir."
+                                   : "Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir.")
             } else if isVoice {
                 InsSliderRow("En kısa susma", value: pause, range: IdleRules.tightestPause...IdleRules.calmestPause,
                              step: 0.1, format: InsFormat.seconds)
@@ -1241,40 +1246,50 @@ private struct InsAudioTab: View {
         let hasSystemAudio = project.screen.hasSystemAudio
         let hasMic = project.hasMicAudio
         VStack(alignment: .leading, spacing: 18) {
-            InsSection("Sistem Sesi", systemImage: "speaker.wave.2") {
-                if !hasSystemAudio {
-                    InsNote(systemImage: "speaker.slash", text: "Bu kayıtta sistem sesi yok.")
+            if project.screen.isFilm {
+                // One sound, which counts as that of the microphone.
+                InsSection("Videonun Sesi", systemImage: "speaker.wave.2") {
+                    if !hasMic {
+                        InsNote(systemImage: "speaker.slash", text: "Bu videoda Kadraj'ın açabildiği bir ses yok.")
+                    }
+                    level(\.audio.micVolume, "Ses düzeyi", \.audio.micMuted, "Sesi kapat", isMuted: audio.micMuted)
+                        .disabled(!hasMic)
                 }
-                Group {
-                    InsSliderRow("Ses düzeyi",
-                                 value: insBinding(viewModel, \.audio.systemVolume, "Sistem sesi düzeyi"),
-                                 range: 0...2, step: 0.01, commitOnRelease: true,
-                                 minLabel: InsFormat.percent(0), maxLabel: InsFormat.percent(2), format: InsFormat.percent)
-                        .disabled(audio.systemMuted)
-                    InsToggleRow("Sessize al", isOn: insBinding(viewModel, \.audio.systemMuted, "Sistem sesini kapat"))
+            } else {
+                InsSection("Sistem Sesi", systemImage: "speaker.wave.2") {
+                    if !hasSystemAudio {
+                        InsNote(systemImage: "speaker.slash", text: "Bu kayıtta sistem sesi yok.")
+                    }
+                    level(\.audio.systemVolume, "Sistem sesi düzeyi", \.audio.systemMuted, "Sistem sesini kapat",
+                          isMuted: audio.systemMuted)
+                        .disabled(!hasSystemAudio)
                 }
-                .disabled(!hasSystemAudio)
-            }
 
-            InsSection("Mikrofon", systemImage: "mic") {
-                if !hasMic {
-                    InsNote(systemImage: "mic.slash", text: "Bu kayıtta mikrofon sesi yok.")
+                InsSection("Mikrofon", systemImage: "mic") {
+                    if !hasMic {
+                        InsNote(systemImage: "mic.slash", text: "Bu kayıtta mikrofon sesi yok.")
+                    }
+                    level(\.audio.micVolume, "Mikrofon düzeyi", \.audio.micMuted, "Mikrofonu kapat", isMuted: audio.micMuted)
+                        .disabled(!hasMic)
                 }
-                Group {
-                    InsSliderRow("Ses düzeyi",
-                                 value: insBinding(viewModel, \.audio.micVolume, "Mikrofon düzeyi"),
-                                 range: 0...2, step: 0.01, commitOnRelease: true,
-                                 minLabel: InsFormat.percent(0), maxLabel: InsFormat.percent(2), format: InsFormat.percent)
-                        .disabled(audio.micMuted)
-                    InsToggleRow("Sessize al", isOn: insBinding(viewModel, \.audio.micMuted, "Mikrofonu kapat"))
-                }
-                .disabled(!hasMic)
             }
 
             if hasSystemAudio || hasMic {
                 InsFootnote("\(InsFormat.percent(1))'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir.")
                     .padding(.horizontal, 4)
             }
+        }
+    }
+
+    /// The names are those of the changes, for the Edit menu.
+    private func level(_ volume: WritableKeyPath<Project, Double>, _ setsVolume: LocalizedStringResource,
+                       _ mute: WritableKeyPath<Project, Bool>, _ mutes: LocalizedStringResource, isMuted: Bool) -> some View {
+        Group {
+            InsSliderRow("Ses düzeyi", value: insBinding(viewModel, volume, setsVolume),
+                         range: 0...2, step: 0.01, commitOnRelease: true,
+                         minLabel: InsFormat.percent(0), maxLabel: InsFormat.percent(2), format: InsFormat.percent)
+                .disabled(isMuted)
+            InsToggleRow("Sessize al", isOn: insBinding(viewModel, mute, mutes))
         }
     }
 }

@@ -3,7 +3,7 @@ import AppKit
 import Observation
 
 /// Owns the on-disk library: ~/Movies/Kadraj/<uuid>.kadraj/{project.json, events.json, transcript.json, screen.mov,
-/// camera.mov, thumbnail.jpg}
+/// camera.mov, thumbnail.jpg}, or film.mp4 / film.mov in place of the two for a video from elsewhere
 @MainActor
 @Observable
 final class ProjectStore {
@@ -43,6 +43,10 @@ final class ProjectStore {
     }
 
     nonisolated static func folderName(for id: UUID) -> String { "\(id.uuidString).kadraj" }
+
+    /// For a folder that is still being filled. The library does not see those that end like this.
+    nonisolated static func unfinishedName(for id: UUID) -> String { "\(id.uuidString).\(unfinished)" }
+    private nonisolated static let unfinished = "part"
 
     func folder(for id: UUID) -> URL {
         folders[id] ?? rootURL.appendingPathComponent(Self.folderName(for: id), isDirectory: true)
@@ -86,6 +90,20 @@ final class ProjectStore {
         self.folders = folders
         self.unreadable = unreadable
         projects = list.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// What is left of folders whose program was ended before it had filled them.
+    nonisolated static func removeUnfinished(in library: URL) {
+        let fm = FileManager.default
+        let yesterday = Date(timeIntervalSinceNow: -86_400)
+        for name in (try? fm.contentsOfDirectory(atPath: library.path)) ?? [] {
+            let folder = library.appendingPathComponent(name, isDirectory: true)
+            guard folder.pathExtension == unfinished,
+                  UUID(uuidString: folder.deletingPathExtension().lastPathComponent) != nil,
+                  let changed = (try? fm.attributesOfItem(atPath: folder.path))?[.modificationDate] as? Date,
+                  changed < yesterday else { continue }
+            try? fm.removeItem(at: folder)
+        }
     }
 
     func project(id: UUID) -> Project? {

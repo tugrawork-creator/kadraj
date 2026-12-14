@@ -39,7 +39,6 @@
 "Videolar" = "Videos";
 "Hazır bir videoyu buraya sürükleyip de bırakabilirsin (Ctrl+O)" = "You can also drag a finished video here (Ctrl+O)";
 "Kadraj MP4, MOV ve MKV dosyalarını açabiliyor; bu dosya onlardan biri değil." = "Kadraj opens MP4, MOV and MKV files; this file is none of these.";
-"Bu dosyayı şu anda başka bir program kullanıyor. Onun işi bitince yeniden dene." = "Another program is using this file at the moment. Try again when it is done.";
 "Windows bu videonun sesini açamıyor; görüntüsü sessiz olarak eklendi." = "Windows cannot open the sound of this video; the picture was added without it.";
 "Bu videonun ne kadar sürdüğü dosyasında yazmıyor. Videoyu başka bir programda MP4'e çevirip yeniden dene." = "The file does not say how long this video is. Convert the video to MP4 with another program and try again.";
 "Windows bu H.264 videosunu açamıyor: 10 bit ya da 4:4:4 kaydedilmiş olabilir. Videoyu başka bir programda olağan H.264'e çevirip yeniden dene." = "Windows cannot open this H.264 video: it may have been recorded with 10 bit or 4:4:4. Convert the video to ordinary H.264 with another program and try again.";

@@ -84,6 +84,8 @@ private struct KadrajCommands: Commands {
             }
             .keyboardShortcut("n", modifiers: .command)
 
+            KadrajOpenMenuItem()
+
             Button("Kütüphane") {
                 RecUIAppWiring.open("library")
             }
@@ -115,6 +117,18 @@ private struct KadrajClaudeMenuItem: View {
         Button("Claude'a Bağla…") {
             RecUIAppWiring.performOnRunLoop { Introduction.begin() }
         }
+        .disabled(RecordingCoordinator.shared.isBusy)
+    }
+}
+
+/// A view, so that the item follows the recording's state. The library tells how far it is.
+private struct KadrajOpenMenuItem: View {
+    var body: some View {
+        Button("Video Aç…") {
+            RecUIAppWiring.open("library")
+            RecUIAppWiring.performOnRunLoop { FilmPanel.choose() }
+        }
+        .keyboardShortcut("o", modifiers: .command)
         .disabled(RecordingCoordinator.shared.isBusy)
     }
 }
@@ -224,6 +238,12 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--open-recorder") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.open("recorder") }
         }
+        if let first = CommandLine.arguments.firstIndex(of: "--add-films") {
+            let paths = CommandLine.arguments[(first + 1)...].prefix { !$0.hasPrefix("-") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                FilmQueue.shared.add(paths.map { URL(fileURLWithPath: $0) })
+            }
+        }
         if CommandLine.arguments.contains("--open-editor"), let project = ProjectStore.shared.projects.first {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.openEditor(for: project.id) }
         }
@@ -278,6 +298,7 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        FilmQueue.shared.leave()
         RecUIAppWiring.startAgainIfWanted()
     }
 

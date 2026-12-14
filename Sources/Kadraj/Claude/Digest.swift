@@ -73,9 +73,10 @@ enum Digest {
         var kind = p.screen.kind == "window" ? "window" : "screen"
         if p.screen.game { kind = "game" }
         if p.screen.isCamera { kind = "camera alone" }
+        if p.screen.isFilm { kind = "ready video" }
         var parts = ["\(kind) \(p.screen.pixelWidth)x\(p.screen.pixelHeight)"]
         if p.hasCameraVideo { parts.append("camera") }
-        if p.hasMicAudio { parts.append("microphone") }
+        if p.hasMicAudio { parts.append(p.screen.isFilm ? "sound" : "microphone") }
         if p.screen.hasSystemAudio { parts.append("sound of the computer") }
         parts.append(hasText ? "text of what is said" : "no text")
         return parts
@@ -94,13 +95,14 @@ enum Digest {
         if let spoken = events.spoken {
             addSentences(&lines, p, spoken, from, to, isExact: isPart && to - from <= everyWord)
         } else if let microphone, let voice = Self.voice(of: microphone, in: p) {
-            addVoice(&hints, voice, p.duration, from, to)
+            addVoice(&hints, voice, isFilm: p.screen.isFilm, p.duration, from, to)
         }
         addMarks(&lines, events, from, to)
         addClicks(&lines, &hints, events, from, to)
         addKeys(&lines, &hints, events, from, to)
         if p.screen.hasPointer, events.clicks.count <= mostEvents { addRests(&lines, events, from, to) }
-        let loud = addLoudness(&hints, "The microphone", quietVoice, microphone, from, to)
+        let voiced = p.screen.isFilm ? "The sound of the video" : "The microphone"
+        let loud = addLoudness(&hints, voiced, quietVoice, microphone, from, to)
         let others = addLoudness(&hints, "The sound of the computer", quiet, computer, from, to)
         let both = loud.filter { a in others.contains { abs($0.time - a.time) < together } }
         if !both.isEmpty {
@@ -258,7 +260,9 @@ enum Digest {
         return voice.isSilent ? nil : voice
     }
 
-    private static func addVoice(_ hints: inout [String], _ voice: WordTimes, _ duration: Double, _ from: Double, _ to: Double) {
+    /// - isFilm: its sound can be anything, not only a voice.
+    private static func addVoice(_ hints: inout [String], _ voice: WordTimes, isFilm: Bool, _ duration: Double,
+                                 _ from: Double, _ to: Double) {
         let whole = [Passage(start: 0, end: duration)]
         var parts: [Passage] = []
         var shortest = voicePause
@@ -268,7 +272,8 @@ enum Digest {
             shortest *= 2
         }
         let times = parts.map { "\(say($0.start, 1))-\(say($0.end, 1))" }.joined(separator: ", ")
-        hints.append("Somebody speaks at: " + (parts.isEmpty ? "no time" : times))
+        let what = isFilm ? "Somebody speaks, or something else sounds, at: " : "Somebody speaks at: "
+        hints.append(what + (parts.isEmpty ? "no time" : times))
 
         // The longest pauses are the best places for a cut.
         var cuts: [Double] = []
@@ -401,7 +406,10 @@ enum Digest {
             b += "hidden: \(say(mask.start))-\(say(mask.end)) \(name(mask.kind.rawValue)) from \(start) to \(end)\n"
         }
         var sound: [String] = []
-        if p.hasMicAudio { sound.append("microphone " + (p.audio.micMuted ? "off" : say(p.audio.micVolume))) }
+        if p.hasMicAudio {
+            let level = p.audio.micMuted ? "off" : say(p.audio.micVolume)
+            sound.append("microphone \(level)" + (p.screen.isFilm ? " (the whole sound of this video)" : ""))
+        }
         if p.screen.hasSystemAudio { sound.append("computer " + (p.audio.systemMuted ? "off" : say(p.audio.systemVolume))) }
         b += "sound: " + (sound.isEmpty ? "none" : sound.joined(separator: ", ")) + "\n"
         return b

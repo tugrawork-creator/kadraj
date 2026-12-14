@@ -95,6 +95,7 @@ final class RecordingRecovery {
     private nonisolated static func unfinished(in root: URL) -> (items: [Item], hasUndecided: Bool) {
         var items: [Item] = []
         var hasUndecided = false
+        ProjectStore.removeUnfinished(in: root)
         for folder in RecordingFolder.contents(of: root) where folder.pathExtension == "kadraj" {
             let files = RecordingFolder.contents(of: folder)
             guard !files.contains(where: { $0.lastPathComponent == Project.fileName }),

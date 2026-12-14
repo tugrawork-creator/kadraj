@@ -273,9 +273,9 @@ enum RecordingRebuilder {
         var project = Project(id: id, name: name(for: createdAt), createdAt: createdAt, duration: duration,
                               screen: screen, camera: camera)
         // What a camera has seen fills the picture, unless the user wants every new recording to look their way. A game
-        // always does: nobody wants a margin around it.
+        // and a video from elsewhere always do: nobody wants a margin around those.
         let plain = SavedStyle.builtIn[SavedStyle.plain]
-        let look = screen.game ? plain : style ?? (screen.isCamera ? plain : nil)
+        let look = screen.game || screen.isFilm ? plain : style ?? (screen.isCamera ? plain : nil)
         look?.apply(to: &project)
         project.export = .last
         // Cameras are recorded with 30 pictures a second as a rule: more in the video would be the same ones twice.
@@ -300,7 +300,12 @@ enum RecordingRebuilder {
     /// Returns whether a picture could be read from the video.
     @discardableResult
     static func writeThumbnail(from videoURL: URL, duration: Double, to url: URL) async -> Bool {
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: videoURL))
+        await writeThumbnail(from: AVURLAsset(url: videoURL), at: [min(1, max(0, duration / 2)), 0], to: url)
+    }
+
+    /// `moments`: where to look for a picture, the best one first (seconds)
+    static func writeThumbnail(from video: AVAsset, at moments: [Double], to url: URL) async -> Bool {
+        let generator = AVAssetImageGenerator(asset: video)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 640, height: 640)
         let tolerance = CMTime(seconds: 0.25, preferredTimescale: 600)
@@ -308,7 +313,7 @@ enum RecordingRebuilder {
         generator.requestedTimeToleranceAfter = tolerance
 
         var image: CGImage?
-        for seconds in [min(1, max(0, duration / 2)), 0] {
+        for seconds in moments {
             if let result = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)) {
                 image = result.image
                 break
