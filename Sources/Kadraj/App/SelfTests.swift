@@ -334,20 +334,20 @@ extension DevTools {
         let editor = EditorViewModel(project: project, store: store)
         editor.seek(toOutput: 0)
         editor.seekToMark(1)
-        let first = editor.currentTime
+        let firstMark = editor.currentTime
         editor.seekToMark(1)
-        let second = editor.currentTime
+        let secondMark = editor.currentTime
         editor.seekToMark(-1)
-        check(marked.count == 2 && abs(first - marked[0]) < 0.001 && abs(second - marked[1]) < 0.001
-              && abs(editor.currentTime - first) < 0.001, "işaretler arasında gezilebiliyor")
+        check(marked.count == 2 && abs(firstMark - marked[0]) < 0.001 && abs(secondMark - marked[1]) < 0.001
+              && abs(editor.currentTime - firstMark) < 0.001, "işaretler arasında gezilebiliyor")
         editor.beforeMark = 0.3
         editor.afterMark = 0.3
         let around = editor.durationAroundMarks
         check(editor.canKeepAroundMarks && abs(around - 1.2) < 0.05, String(format: "çevreleri: %.2f sn kalacak", around))
         editor.keepAroundMarks()
-        let kept = editor.marks
-        check(editor.project.clips.count == 2 && abs(editor.outputDuration - 1.2) < 0.05 && kept.count == 2
-              && abs((kept.first ?? 0) - 0.3) < 0.05, "kesildi: iki klip, işaretler içlerinde")
+        let stillMarked = editor.marks
+        check(editor.project.clips.count == 2 && abs(editor.outputDuration - 1.2) < 0.05 && stillMarked.count == 2
+              && abs((stillMarked.first ?? 0) - 0.3) < 0.05, "kesildi: iki klip, işaretler içlerinde")
         editor.undo()
         check(editor.project.clips.count == 1, "tek adımda geri alındı")
         editor.willClose()
