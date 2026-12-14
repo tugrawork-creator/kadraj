@@ -186,7 +186,7 @@ enum BackgroundLibrary {
     static var gradients: [GradientPreset] { presets }
 
     /// Background image exactly covering CGRect(origin: .zero, size: size).
-    /// `.none` -> black. `.image` -> aspect-fill the image file (falls back to gradient 0 when missing), with blur.
+    /// `.none` -> black, and `.video` too: the renderer draws the recording itself. `.image` -> aspect-fill the image file (falls back to gradient 0 when missing), with blur.
     static func image(for style: BackgroundStyle, size: CGSize) -> CIImage {
         let w = size.width.isFinite ? max(1, size.width.rounded()) : 1
         let h = size.height.isFinite ? max(1, size.height.rounded()) : 1
@@ -212,7 +212,7 @@ enum BackgroundLibrary {
             } else {
                 result = gradientImage(presets[0], rect: rect)
             }
-        case .none:
+        case .video, .none:
             result = CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(to: rect)
         }
         // Always opaque and exactly the requested rect.
@@ -262,7 +262,7 @@ enum BackgroundLibrary {
 
     /// Static film grain (a fixed noise texture, so every frame gets the same grain): breaks up banding
     /// and gives flat colour fields some tooth. `amount` 0...1.
-    private static func grained(_ image: CIImage, amount: Double, rect: CGRect) -> CIImage {
+    static func grained(_ image: CIImage, amount: Double, rect: CGRect) -> CIImage {
         guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage else { return image }
         // Grain size follows the output resolution (about 1.3 px on a 1080p canvas).
         let unit = max(1, min(rect.width, rect.height) / 1080 * 1.3)

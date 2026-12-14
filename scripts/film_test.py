@@ -13,6 +13,7 @@ two pictures are only alike if they are the same one. Ends with 1 if something i
 """
 import hashlib
 import json
+import math
 import os
 import pathlib
 import stat
@@ -259,6 +260,41 @@ def shade(one, other):
     return max(abs(a - b) for a, b in zip(*means))
 
 
+def light(stored):
+    return stored / 3294.6 if stored <= 10.31 else ((stored / 255 + 0.055) / 1.055) ** 2.4
+
+
+def stored(light):
+    return 255 * (light * 12.92 if light <= 0.0031308 else 1.055 * light ** (1 / 2.4) - 0.055)
+
+
+def own_background(rows, width, height, sigma):
+    """What a picture is behind itself: as large as the canvas, blurred, and with 0.6 of its light."""
+    tall, wide = len(rows), len(rows[0])
+    scale = max(width / wide, height / tall)
+
+    def places(size, full):
+        for i in range(size):
+            at = min(max((i + 0.5 - size / 2) / scale + full / 2 - 0.5, 0), full - 1)
+            yield int(at), min(int(at) + 1, full - 1), at - int(at)
+    across = list(places(width, wide))
+    large = []
+    for a, b, v in places(height, tall):
+        line = [[p * (1 - v) + q * v for p, q in zip(s, t)] for s, t in zip(rows[a], rows[b])]
+        large.append([tuple(light(p * (1 - u) + q * u) for p, q in zip(line[c], line[d])) for c, d, u in across])
+    reach = int(3 * sigma) + 1
+    weights = [math.exp(-0.5 * (i / sigma) ** 2) for i in range(-reach, reach + 1)]
+    weights = [w / sum(weights) for w in weights]
+
+    def blurred(lines):
+        result = []
+        for line in lines:
+            long = [line[0]] * reach + line + [line[-1]] * reach
+            result.append([tuple(sum(w * p[c] for w, p in zip(weights, long[i:])) for c in range(3)) for i in range(len(line))])
+        return [list(column) for column in zip(*result)]
+    return [[tuple(stored(0.6 * v) for v in p) for p in row] for row in blurred(blurred(large))]
+
+
 def clockwise(rows):
     return [list(row) for row in zip(*rows[::-1])]
 
@@ -340,6 +376,28 @@ def test_films(plain):
     if is_film("wide.mp4", project, said, (round(width * 4 / 3), height)):
         rows = shot(project, 3)
         check("wide.mp4: as wide as it is meant to be (%d x %d)" % (len(rows[0]), len(rows)), abs(len(rows) - 160 * height * 3 / (width * 4)) <= 1)
+
+    print("Its own background")
+    project, said = film("behind.mp4", plain)
+    if is_film("behind.mp4", project, said):
+        file = project["place"] / "project.json"
+        content = json.loads(file.read_text("utf-8"))
+        content["style"].update(aspect="portrait9x16", padding=0, cornerRadius=0, shadowOpacity=0, background={"kind": "video"})
+        file.write_text(json.dumps(content), "utf-8")
+        rows, middle = shot(project, 3), range(55, 105)
+        wanted = own_background(at_three, 90, 160, 40 / 12)
+        off = difference([r for y, r in enumerate(rows) if y not in middle], [r for y, r in enumerate(wanted) if y not in middle])
+        check("%d x %d, filled with the picture itself (%.2f)" % (len(rows[0]), len(rows), off), (len(rows[0]), len(rows)) == (90, 160) and off < 2)
+        # The upper left quarter of what can be seen of it, in one colour.
+        content["masks"] = [{"id": "00000000-0000-4000-8000-000000000001", "start": 0, "end": LENGTH, "x": 0, "y": 0, "width": 0.5, "height": 0.5,
+                             "kind": "cover", "strength": 0.5}]
+        file.write_text(json.dumps(content), "utf-8")
+        hidden = [p for row in at_three[:45] for p in row[:80]]
+        plainly = tuple(stored(sum(light(p[c]) for p in hidden) / len(hidden)) for c in range(3))
+        rows = shot(project, 3)
+        wanted = own_background([[plainly if y < 45 and x < 80 else p for x, p in enumerate(row)] for y, row in enumerate(at_three)], 90, 160, 40 / 12)
+        off = difference([r for y, r in enumerate(rows) if y not in middle], [r for y, r in enumerate(wanted) if y not in middle])
+        check("what is hidden in the picture is hidden behind it too (%.2f)" % off, off < 2)
 
     print("Cut, and in pieces")
     project, said = film("cut.mp4", changed(plain, without_beginning(2)))

@@ -44,7 +44,7 @@ namespace Kadraj.Media
                 // The file may open and still be broken: being able to decode a picture is the real test.
                 using (VideoReader reader = new VideoReader(gpu, path))
                 {
-                    if (reader.At(film.IsInPieces ? 0 : Math.Min(1, reader.Duration / 2)) == null) throw new UserException(Broken);
+                    if (reader.At(film.IsInPieces ? 0 : Math.Min(1, reader.Duration / 2)) == null) throw new UserException(Unreadable(info));
                     // What browsers record does not say how long it is.
                     if (!(reader.Duration > 0) && !film.IsInPieces) throw new UserException(Text.Get("Bu videonun ne kadar sürdüğü dosyasında yazmıyor. Videoyu başka bir programda MP4'e çevirip yeniden dene."));
                     film.Duration = reader.Duration;
@@ -55,11 +55,11 @@ namespace Kadraj.Media
             }
             catch (COMException e)
             {
-                throw new UserException(Explain(e, info.Codec));
+                throw new UserException(Explain(e, info));
             }
             catch (InvalidOperationException)
             {
-                throw new UserException(Broken);
+                throw new UserException(Unreadable(info));
             }
             if (film.Duration > Project.LongestDuration) throw new UserException(Broken);
             // Of sound that it does not know Windows says nothing at all, but then the file does.
@@ -117,11 +117,21 @@ namespace Kadraj.Media
             return System.Text.Encoding.ASCII.GetString(bytes, at, 4);
         }
 
-        /// <param name="codec">The four letters of the file; empty = unknown</param>
-        static string Explain(COMException e, string codec)
+        static string UnusualH264 { get { return Text.Get("Windows bu H.264 videosunu açamıyor: 10 bit ya da 4:4:4 kaydedilmiş olabilir. Videoyu başka bir programda olağan H.264'e çevirip yeniden dene."); } }
+
+        /// <summary>
+        /// Why no picture comes out of a film that Windows has opened. With H.264 that it does not know (above the High
+        /// profile, also what is recorded without loss) it notices that only now.
+        /// </summary>
+        static string Unreadable(Mp4Info info)
+        {
+            return info.Codec.StartsWith("avc", StringComparison.Ordinal) && info.Profile > 100 ? UnusualH264 : Broken;
+        }
+
+        static string Explain(COMException e, Mp4Info info)
         {
             if (e.ErrorCode == MF.InvalidStreamNumber) return Text.Get("Bu dosyada görüntü yok.");
-            switch (codec)
+            switch (info.Codec)
             {
                 case "hvc1":
                 case "hev1":
@@ -131,7 +141,7 @@ namespace Kadraj.Media
                 case "vp08":
                 case "vp09": return NeedsStore("VP9", "VP9 Video Extensions");
                 case "avc1":
-                case "avc3": return Text.Get("Windows bu H.264 videosunu açamıyor: 10 bit ya da 4:4:4 kaydedilmiş olabilir. Videoyu başka bir programda olağan H.264'e çevirip yeniden dene.");
+                case "avc3": return UnusualH264;
             }
             if (e.ErrorCode != MF.TopologyCodecNotFound && e.ErrorCode != MF.InvalidMediaType) return Broken;
             return Text.Get("Windows bu videonun biçimini açamıyor. Videoyu başka bir programda H.264'e çevirip yeniden dene.");

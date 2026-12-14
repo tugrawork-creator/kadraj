@@ -389,7 +389,8 @@ enum Digest {
             b += "crop: left \(left), top \(top), right \(right), bottom \(bottom)\n"
         }
         let margin = say(p.style.padding, 3), radius = say(p.style.cornerRadius, 0)
-        b += "frame: margin \(margin), corner_radius \(radius), background \(name(p.style.background.kind.rawValue))\n"
+        let background = p.style.background.kind == .video ? "blur" : name(p.style.background.kind.rawValue)
+        b += "frame: margin \(margin), corner_radius \(radius), background \(background)\n"
         let screen = Arrangement.screenRect(p, canvas)
         let filled = Double(screen.width * screen.height) / Double(canvas.width * canvas.height)
         if filled < 0.6 { b += "  The recording fills only \(say(filled * 100, 0)) % of the picture.\n" }

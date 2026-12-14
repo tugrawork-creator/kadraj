@@ -13,6 +13,7 @@ program, sample, output = sys.argv[1:4]
 MOMENTS = {"default": [0.5, 2, 3.3, 5.1, 7.4, 9.9], "tall": [2, 5.1, 9.9], "plain": [3.3, 7.4], "cuts": [1, 4, 6],
            "hidden": [0.5, 2, 4.2, 5.1, 7.4, 9.9], "beside": [0.5, 2.4, 4.2, 7.4], "stacked": [2, 5.1],
            "changing": [1, 2.2, 2.35, 3.5, 4.3, 5.5, 7.25, 8.5, 9.35, 10.25], "joined": [0.6, 1.1, 1.55, 3.3, 5.5, 7.9],
+           "filled": [0.5, 2, 4.2, 5.1, 6.2, 7.4, 9.9],
            "look-box": [0.6, 1.8, 4.2], "look-outline": [1, 3, 5.4], "look-words": [0.6, 2.4, 7.5]}
 SPOKEN = "Merhaba, bugün size yeni sürümü göstereceğim. Iıı, önce ekranı kaydediyoruz, sonra da metinden kesiyoruz. Çok kolay, değil mi?"
 
@@ -77,6 +78,14 @@ def variant(name, p, events):
                         part(3, 7, 9, "split", side="left", share=0.5), part(4, 10, 12, "screen"),
                         part(5, 8, 9, "bubble", size=0.4, corner="topRight", place={"x": 0.8, "y": 0.25})]
         events["keys"] = [{"t": 3, "keys": ["Ctrl", "Z"]}]
+    if name == "filled":
+        # The recording is its own background: cropped, with hidden places, zoomed, and beside a camera that changes.
+        style.update(aspect="portrait9x16", padding=0.06, cornerRadius=30, shadowOpacity=0.7)
+        style["background"].update(kind="video", videoBlur=24)
+        camera.update(place={"x": 0.5, "y": 1}, size=0.35, transition=0.8)
+        p["crop"] = {"x": 0.08, "y": 0.1, "width": 0.7, "height": 0.75}
+        p["masks"] = [mask(7, 0, 5, 0.2, 0.2, 0.3, 0.3, "cover", 0.5), mask(8, 2, 12, 0.5, 0.5, 0.3, 0.25, "pixelate", 1)]
+        p["layouts"] = [part(1, 6, 9, "split", side="top", share=0.3)]
     if name.startswith("look-"):
         clip = p["clips"][0]
         p["clips"] = [dict(clip, id="00000000-0000-4000-8000-000000000001", sourceStart=0.3, sourceEnd=4.1),

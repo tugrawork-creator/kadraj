@@ -230,13 +230,15 @@ enum AspectRatio: String, Codable, CaseIterable, Identifiable {
 }
 
 enum BackgroundKind: String, Codable, CaseIterable, Identifiable {
-    case gradient, solid, image, none
+    /// video: the recording itself, enlarged and blurred. Earlier versions show a gradient instead.
+    case gradient, solid, image, video, none
     var id: String { rawValue }
     var title: String {
         switch self {
         case .gradient: return String(localized: "Gradyan")
-        case .solid: return String(localized: "Düz Renk")
+        case .solid: return String(localized: "Renk")
         case .image: return String(localized: "Görsel")
+        case .video: return String(localized: "Bulanık")
         case .none: return String(localized: "Yok")
         }
     }
@@ -251,6 +253,9 @@ struct BackgroundStyle: Codable, Hashable {
     var imagePath: String? = nil
     /// Blur radius applied to the background image, in reference pixels (0...60)
     var imageBlur: Double = 0
+    /// Blur of the recording as a background (kind == .video), in reference pixels (10...60, nil = usual)
+    var videoBlur: Double? = nil
+    static let usualVideoBlur: Double = 40
     /// Film grain over the background, 0...1 (nil = none)
     var grain: Double? = nil
 }
@@ -264,6 +269,7 @@ extension BackgroundStyle {
         solid = c.value(.solid, or: solid)
         imagePath = c.value(.imagePath, or: imagePath)
         imageBlur = c.value(.imageBlur, or: imageBlur)
+        if c.contains(.videoBlur) { videoBlur = c.value(.videoBlur, or: Self.usualVideoBlur) }
         if c.contains(.grain) { grain = c.value(.grain, or: 0) }
     }
 }

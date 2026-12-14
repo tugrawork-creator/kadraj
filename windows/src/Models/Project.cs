@@ -103,7 +103,8 @@ namespace Kadraj.Models
 
     enum AspectRatio { Auto, Landscape16x9, Portrait9x16, Square, Standard4x3, Portrait4x5 }
 
-    enum BackgroundKind { Gradient, Solid, Image, None }
+    /// <summary>Video: the recording itself, enlarged and blurred. Earlier versions show a gradient instead.</summary>
+    enum BackgroundKind { Gradient, Solid, Image, Video, None }
 
     sealed class BackgroundStyle : Model
     {
@@ -115,6 +116,9 @@ namespace Kadraj.Models
         public string ImagePath;
         /// <summary>Blur of that picture, reference pixels (0 ... 60).</summary>
         public double ImageBlur;
+        /// <summary>Blur of the recording as a background (Kind == Video), reference pixels (10 ... 60, null = usual).</summary>
+        public double? VideoBlur;
+        public const double UsualVideoBlur = 40;
         /// <summary>Film grain over the background, 0 ... 1 (null = none).</summary>
         public double? Grain;
     }

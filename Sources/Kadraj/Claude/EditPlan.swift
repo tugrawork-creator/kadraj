@@ -84,12 +84,14 @@ final class EditPlan {
             let digits = background.dropFirst()
             if background.lowercased() == "none" {
                 style.background.kind = .none
+            } else if background.lowercased() == "blur" {
+                style.background.kind = .video
             } else if background.hasPrefix("#"), digits.count == 6, digits.allSatisfy({ $0.isHexDigit }),
                       let colour = UInt32(digits, radix: 16) {
                 style.background.kind = .solid
                 style.background.solid = RGBAColor(hex: colour)
             } else {
-                frame.complain("background", "has to be a colour like \"#1E1E2E\", or \"none\"")
+                frame.complain("background", "has to be a colour like \"#1E1E2E\", \"none\" or \"blur\"")
             }
         }
         project.style = style

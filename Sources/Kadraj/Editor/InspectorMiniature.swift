@@ -32,6 +32,10 @@ enum InsMiniature {
             context.fill(area, with: .color(.black))
         case .solid:
             context.fill(area, with: .color(background.solid.color))
+        case .video:
+            let grays = Gradient(colors: [RGBAColor(hex: 0x8B909A).color, RGBAColor(hex: 0x62676F).color])
+            context.fill(area, with: .linearGradient(grays, startPoint: video.origin,
+                                                     endPoint: CGPoint(x: video.maxX, y: video.maxY)))
         case .gradient, .image:
             if let photo, background.kind == .image, photo.size.height > 0 {
                 context.draw(Image(nsImage: photo), in: filling(photo.size.width / photo.size.height, video))

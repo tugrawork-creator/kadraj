@@ -24,6 +24,8 @@ namespace Kadraj.Media
         public int Width, Height;
         /// <summary>Four letters, such as avc1; empty = the file has no picture.</summary>
         public string Codec = "";
+        /// <summary>Of an H.264 picture, as its makers count them; 0 = unknown</summary>
+        public int Profile;
         /// <summary>Pictures in the index</summary>
         public long Samples;
         /// <summary>See Looks</summary>
@@ -106,6 +108,7 @@ namespace Kadraj.Media
         sealed class Track
         {
             public string Kind = "", Codec = "";
+            public int Profile;
             public long Skip = -1, Late, Samples;
             public double Scale = 1, Length;
             public int Width, Height, Turn;
@@ -196,6 +199,10 @@ namespace Kadraj.Media
                         if (track.Kind != "vide" || bodyEnd - body < 44) break;
                         track.Width = d[body + 40] << 8 | d[body + 41];
                         track.Height = d[body + 42] << 8 | d[body + 43];
+                        Walk(body + 94, bodyEnd, track);
+                        break;
+                    case "avcC":
+                        if (bodyEnd - body > 1) track.Profile = d[body + 1];
                         break;
                     case "stsz":
                     case "stz2":
@@ -224,6 +231,7 @@ namespace Kadraj.Media
             if (t.Kind == "soun" && t.Codec != "apac" && SoundTracks++ == 0) AudioSkip = SkipOf(t);
             if (t.Kind != "vide" || Codec != "") return;
             Codec = t.Codec;
+            Profile = t.Profile;
             Samples = t.Samples;
             Width = t.Width;
             Height = t.Height;

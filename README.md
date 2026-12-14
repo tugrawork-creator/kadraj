@@ -36,6 +36,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 - **Claude edits it for you**, if you like: write “cut my last recording down to one minute” to
   [your own Claude](#editing-with-claude). Its edit is a new recording in the library, and yours stays as it is
+- **Videos from elsewhere** can be edited too: open an MP4 or MOV file, on Windows also MKV, or drop it on the library.
+  The file itself stays as it is
 - **Auto zoom** generated from your clicks, plus manual zoom segments on the timeline
 - **Idle parts** in which nothing moves and nobody speaks are found for you: speed them up or cut them all at once
 - In a camera recording the **silent parts** are found by your voice alone. You choose how long a pause has to be
@@ -60,8 +62,9 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 - **Camera** as a bubble anywhere in the picture, beside the screen (left, right, above or below) or all alone. Each part
   of the video can have its own layout, with a smooth transition from one to the next
-- 42 gradient backgrounds (mesh, pastel, dark, classic), film grain, padding, rounded corners, shadow, several
-  aspect ratios
+- 42 gradient backgrounds (mesh, pastel, dark, classic), a color, a picture or **the recording itself, enlarged and
+  blurred**, which fills what a wide recording leaves empty in an upright video. Film grain, padding, rounded corners,
+  shadow, several aspect ratios
 - **Styles** keep a complete look under a name and apply it to other recordings with one click; eight are built in
 
 **Export**

@@ -168,7 +168,7 @@
             "margin": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "0: the recording fills the video, right for games. 0.08 is usual for programs." },
             "corner_radius": { "type": "number", "minimum": 0, "maximum": 60 },
             "shadow": { "type": "number", "minimum": 0, "maximum": 1 },
-            "background": { "type": "string", "description": "A colour like \"#1E1E2E\", or \"none\" for black." }
+            "background": { "type": "string", "description": "A colour like \"#1E1E2E\", \"none\" for black, or \"blur\": the recording itself, enlarged, blurred and a little darker." }
           },
           "additionalProperties": false
         },

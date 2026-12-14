@@ -366,7 +366,7 @@ float Random(float2 cell)
 /// Film grain laid over the picture First.  A: size of a grain, strength
 float4 Grain(float4 position : SV_Position) : SV_Target
 {
-    float3 c = First.Load(int3(position.xy, 0)).rgb;
+    float3 c = First.SampleLevel(Linear, position.xy * Canvas.xy, 0).rgb;
     float2 g = position.xy / A.x - 0.5, cell = floor(g), f = g - cell;
     float noise = lerp(lerp(Random(cell), Random(cell + float2(1, 0)), f.x),
                        lerp(Random(cell + float2(0, 1)), Random(cell + float2(1, 1)), f.x), f.y);

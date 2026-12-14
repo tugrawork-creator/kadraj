@@ -96,9 +96,13 @@ namespace Kadraj.Rendering
             return slots[slot] = gpu.CreateFloatSurface((width + 63) & ~63, (height + 63) & ~63);
         }
 
+        /// <summary>One of exactly this size.</summary>
         public Surface Exactly(int slot, int width, int height)
         {
-            Scratch(slot, 1, 1).Dispose();
+            while (slots.Count <= slot) slots.Add(null);
+            Surface s = slots[slot];
+            if (s != null && s.Width == width && s.Height == height) return s;
+            if (s != null) s.Dispose();
             slots[slot] = null;
             return slots[slot] = gpu.CreateFloatSurface(width, height);
         }

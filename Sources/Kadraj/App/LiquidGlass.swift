@@ -116,7 +116,7 @@ extension BackgroundStyle {
             let lighter = KDS.mix(solid, .white, 0.25)
             let darker = KDS.mix(solid, .black, 0.35)
             return [solid, lighter, solid, darker]
-        case .image, .none:
+        case .image, .video, .none:
             return KDS.brandPalette
         }
     }

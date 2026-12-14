@@ -335,6 +335,12 @@ def test_editing():
     check("corrects it", text.startswith("Changed the version") and again == first and not p["zooms"] and len(p["clips"]) == 2, text)
     text, second, _ = edit(first, new_version=True, shape="9:16", name="Dikey")
     check("makes one more from it", second != first and project_of("versions", second)["name"] == "Dikey" and len(project_of("versions", second)["clips"]) == 2, text)
+    text, again, _ = edit(second, frame={"margin": 0, "background": "blur"})
+    look = project_of("versions", second)["style"]
+    check("fills it with the recording itself", again == second and look["background"]["kind"] == "video" and look["cornerRadius"] == 0 and "background blur" in text, text)
+    _, pictures, _ = k.use("look", recording=second, view="video", count=3)
+    for picture in pictures:
+        (folder / "pictures" / "filled.jpg").write_bytes(picture)
 
     change(first, lambda p: p.update(name="Benim adım"))
     text, again, _ = edit(first, shortcuts=False)
@@ -370,7 +376,8 @@ def test_editing():
 
     there = {p.name for p in (folder / "versions").iterdir()}
     for what, wanted, words in [
-            ("several at once", {"keep": [], "camera": {"corner": "middle", "sise": 2}, "shape": "2:1", "sound": {"microphone": 5}}, ["keep", "corner", "sise", "shape", "microphone"]),
+            ("several at once", {"keep": [], "camera": {"corner": "middle", "sise": 2}, "shape": "2:1", "sound": {"microphone": 5}, "frame": {"background": "red"}},
+             ["keep", "corner", "sise", "shape", "microphone", "background"]),
             ("a part that is too short", {"keep": [{"from": 1, "to": 1.01}]}, ["keep[0].to"]),
             ("only a piece of a word", {"keep": [{"from": 8.25, "to": 8.4}]}, ["keep: ", "pieces of words"]),
             ("a zoom without its other half", {"zooms": [{"from": 2, "to": 4, "scale": 2, "x": 0.5}]}, ["x and y belong together"]),

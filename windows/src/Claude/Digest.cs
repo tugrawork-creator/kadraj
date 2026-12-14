@@ -342,7 +342,7 @@ namespace Kadraj.Claude
                 b.Append("  " + Say(z.Start) + "-" + Say(z.End) + " scale " + Say(z.Scale) + (z.Focus.Manual ? " at " + Place(z.Focus.X, z.Focus.Y) : " follows the mouse") + (z.IsAuto ? " (made automatically)" : "") + "\n");
             Area crop = Scene.CropOf(p);
             if (p.Crop != null) b.Append("crop: left " + Say(crop.Left, 3) + ", top " + Say(crop.Top, 3) + ", right " + Say(crop.Right, 3) + ", bottom " + Say(crop.Bottom, 3) + "\n");
-            b.Append("frame: margin " + Say(p.Style.Padding, 3) + ", corner_radius " + Say(p.Style.CornerRadius, 0) + ", background " + NameOf(p.Style.Background.Kind) + "\n");
+            b.Append("frame: margin " + Say(p.Style.Padding, 3) + ", corner_radius " + Say(p.Style.CornerRadius, 0) + ", background " + (p.Style.Background.Kind == BackgroundKind.Video ? "blur" : NameOf(p.Style.Background.Kind)) + "\n");
             Area screen = Scene.ScreenArea(p, width, height);
             if (screen.Width * screen.Height < 0.6 * width * height)
                 b.Append("  The recording fills only " + Say(screen.Width * screen.Height / (width * (double)height) * 100, 0) + " % of the picture.\n");

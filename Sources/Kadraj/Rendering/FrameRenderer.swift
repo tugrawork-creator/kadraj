@@ -80,9 +80,17 @@ final class FrameRenderer {
         let t = sourceTime.isFinite ? sourceTime : 0
         let frames = resolveFrames(screen: screen, camera: camera)
         let pose = context.pose(at: t)
+        let hidden = hiddenAreas(of: frames.screen, at: t)
 
-        // 1) Background + shadows (static, cached). The zoom is applied per layer, so that everything stays sharp.
-        var out = pose.still.map { baseLayer($0) } ?? backgroundLayer()
+        // 1) Background + shadows (static, cached, unless the recording itself is the background). The zoom is applied
+        //    per layer, so that everything stays sharp.
+        var out: CIImage
+        if style.background.kind == .video {
+            out = pose.screen == nil ? backgroundLayer() : filling(frames.screen, hiding: hidden)
+            if let still = pose.still { out = shadowLayer(still).composited(over: out) }
+        } else {
+            out = pose.still.map { baseLayer($0) } ?? backgroundLayer()
+        }
         if pose.zoom.scale > 1.0001 { out = out.transformed(by: pose.zoom.transform) }
         if pose.still == nil {
             // While things move their shadows cannot come from a picture that is kept.
@@ -107,9 +115,7 @@ final class FrameRenderer {
             var placed = shown.clampedToExtent()
                 .transformed(by: transform, highQualityDownsample: true)
                 .cropped(to: visible)
-            for mask in context.project.masks where t >= mask.start && t < mask.end {
-                placed = hide(mask, of: frame, screen: fit, in: placed)
-            }
+            for area in hidden { placed = hide(area, screen: fit, in: placed) }
             let radius = min(place.radius, min(visible.width, visible.height) / 2)
             if radius > 0.5 {
                 let mask = Self.roundedRect(visible, radius: radius, color: CIColor(red: 1, green: 1, blue: 1))
@@ -198,37 +204,64 @@ final class FrameRenderer {
 
     // MARK: - Masks
 
-    /// Covers the masked area of `picture`, the recording as it lies at `screen` on the canvas. The area is first
-    /// reduced to a few cells, each the average of what it covers, in memory of their own: whatever is drawn from
-    /// them, the original cannot be read.
-    private func hide(_ mask: MaskSegment, of frame: CIImage, screen: CGRect, in picture: CIImage) -> CIImage {
-        guard (mask.x + mask.y + mask.width + mask.height).isFinite, mask.width > 0, mask.height > 0 else { return picture }
-        let shown = context.shownArea
-        let area = mask.rect.intersection(shown)
-        guard area.width > 0, area.height > 0 else { return picture }
-        let place = Self.part(CGRect(x: (area.minX - shown.minX) / shown.width, y: (area.minY - shown.minY) / shown.height,
-                                     width: area.width / shown.width, height: area.height / shown.height), of: screen)
+    /// A masked area of one frame, reduced to a few cells, each the average of what it covers.
+    private final class HiddenArea {
+        let kind: MaskKind
+        /// In fractions of the shown part of the recording (TOP-LEFT origin)
+        let area: CGRect
+        let columns: CGFloat
+        let rows: CGFloat
+        private let reduced: CIImage
+        /// In memory of their own: whatever is drawn from them, the original cannot be read. Made when they are first
+        /// needed, as a zoom can leave the area outside. Nil: there is no memory.
+        private(set) lazy var cells: CIImage? = RenderContext.pixels(
+            of: reduced, in: CGRect(x: 0, y: 0, width: columns, height: rows))
+
+        /// Nil if nothing of it is shown.
+        init?(_ mask: MaskSegment, of frame: CIImage, shown: CGRect) {
+            guard (mask.x + mask.y + mask.width + mask.height).isFinite, mask.width > 0, mask.height > 0 else { return nil }
+            let part = mask.rect.intersection(shown)
+            guard part.width > 0, part.height > 0 else { return nil }
+            let extent = frame.extent
+            let source = FrameRenderer.part(part, of: extent)
+            let strength = mask.strength.isFinite ? min(max(mask.strength, 0), 1) : 0.5
+            let cell = min(extent.width, extent.height) * CGFloat(0.012 + 0.033 * strength)
+            // One cell is the average of everything: a plain color that fits the surroundings.
+            let most: CGFloat = mask.kind == .cover ? 1 : 200
+            let columns = min(max((source.width / cell).rounded(), 1), most)
+            let rows = min(max((source.height / cell).rounded(), 1), most)
+            self.kind = mask.kind
+            self.area = CGRect(x: (part.minX - shown.minX) / shown.width, y: (part.minY - shown.minY) / shown.height,
+                               width: part.width / shown.width, height: part.height / shown.height)
+            self.columns = columns
+            self.rows = rows
+            self.reduced = frame.cropped(to: source.integral.intersection(extent)).clampedToExtent()
+                .transformed(by: CGAffineTransform(translationX: -source.minX, y: -source.minY)
+                    .concatenating(CGAffineTransform(scaleX: columns / source.width, y: rows / source.height)),
+                             highQualityDownsample: true)
+        }
+    }
+
+    private func hiddenAreas(of frame: CIImage?, at time: Double) -> [HiddenArea] {
+        guard let frame, Self.isUsable(frame.extent) else { return [] }
+        return context.project.masks.compactMap { mask in
+            guard time >= mask.start, time < mask.end else { return nil }
+            return HiddenArea(mask, of: frame, shown: context.shownArea)
+        }
+    }
+
+    /// Covers a masked area of `picture`, the recording as it lies at `screen`.
+    /// - margin: how much farther than its edge, in pixels
+    private func hide(_ hidden: HiddenArea, screen: CGRect, margin: CGFloat = 0, in picture: CIImage) -> CIImage {
+        let place = Self.part(hidden.area, of: screen).insetBy(dx: -margin, dy: -margin)
         guard place.width > 0, place.height > 0, place.intersects(layoutInfo.canvas), place.intersects(picture.extent) else {
             return picture
         }
-
-        let extent = frame.extent
-        let source = Self.part(area, of: extent)
-        let strength = mask.strength.isFinite ? min(max(mask.strength, 0), 1) : 0.5
-        let cell = min(extent.width, extent.height) * CGFloat(0.012 + 0.033 * strength)
-        // One cell is the average of everything: a plain color that fits the surroundings.
-        let most: CGFloat = mask.kind == .cover ? 1 : 200
-        let columns = min(max((source.width / cell).rounded(), 1), most)
-        let rows = min(max((source.height / cell).rounded(), 1), most)
-        let reduced = frame.cropped(to: source.integral.intersection(extent)).clampedToExtent()
-            .transformed(by: CGAffineTransform(translationX: -source.minX, y: -source.minY)
-                .concatenating(CGAffineTransform(scaleX: columns / source.width, y: rows / source.height)),
-                         highQualityDownsample: true)
         let cover: CIImage
-        if let cells = RenderContext.pixels(of: reduced, in: CGRect(x: 0, y: 0, width: columns, height: rows)) {
-            let scaleX = place.width / columns, scaleY = place.height / rows
+        if let cells = hidden.cells {
+            let scaleX = place.width / hidden.columns, scaleY = place.height / hidden.rows
             let enlarged: CIImage
-            if mask.kind == .blur {
+            if hidden.kind == .blur {
                 // B = 1, C = 0: the cubic B-spline, soft and without a grid.
                 enlarged = cells.clampedToExtent().applyingFilter("CIBicubicScaleTransform", parameters: [
                     kCIInputScaleKey: scaleY, kCIInputAspectRatioKey: scaleX / scaleY, "inputB": 1, "inputC": 0,
@@ -251,24 +284,74 @@ final class FrameRenderer {
 
     /// Background and shadows of an arrangement: they only change with the settings and with the layout.
     private func baseLayer(_ arrangement: Arrangement) -> CIImage {
+        layer(arrangement, among: "base") { BackgroundLibrary.image(for: style.background, size: layoutInfo.canvas.size) }
+    }
+
+    /// The shadows alone, for a background that changes with every picture.
+    private func shadowLayer(_ arrangement: Arrangement) -> CIImage {
+        layer(arrangement, among: "shadows") {
+            CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)).cropped(to: layoutInfo.canvas)
+        }
+    }
+
+    private func layer(_ arrangement: Arrangement, among kind: String, over background: () -> CIImage) -> CIImage {
         let canvas = layoutInfo.canvas
         let camera = arrangement.kind == .split ? arrangement.camera : nil
         let key = "\(String(describing: arrangement.screen)) \(arrangement.screenRadius) \(String(describing: camera))"
-        return context.layerCache.image(key, among: "base") {
-            var image = BackgroundLibrary.image(for: style.background, size: canvas.size)
+        return context.layerCache.image(key, among: kind) {
+            var image = background()
             if let screen = arrangement.screen { image = screenShadow(screen, radius: arrangement.screenRadius, over: image) }
             if let camera { image = screenShadow(camera, radius: arrangement.cameraRadius, over: image) }
             return RenderContext.rasterize(image.cropped(to: canvas), in: canvas)
         }
     }
 
-    /// The background alone. Only videos whose layout changes need it.
+    /// The background alone. Only videos whose layout changes need it; black if it is the recording itself.
     private func backgroundLayer() -> CIImage {
         let canvas = layoutInfo.canvas
         return context.layerCache.image("background") {
             let image = BackgroundLibrary.image(for: style.background, size: canvas.size)
             return RenderContext.rasterize(image.cropped(to: canvas), in: canvas)
         }
+    }
+
+    /// How much of its light the recording keeps as a background: it has to stand out against itself.
+    private static let dimmed: CGFloat = 0.6
+
+    /// The recording itself, filling the canvas, blurred and a little darker. What is masked is so here too, and before
+    /// the blur.
+    private func filling(_ frame: CIImage?, hiding areas: [HiddenArea]) -> CIImage {
+        guard let frame, Self.isUsable(frame.extent) else { return backgroundLayer() }
+        let canvas = layoutInfo.canvas, background = style.background
+        let wanted = background.videoBlur ?? BackgroundStyle.usualVideoBlur
+        let sigma = CGFloat(wanted.isFinite ? min(max(wanted, 10), 60) : BackgroundStyle.usualVideoBlur) * layoutInfo.unit
+        // Drawn small and enlarged: after the blur that makes no difference.
+        let shrink = max(1, sigma / 5)
+        let small = CGRect(x: 0, y: 0, width: max(1, (canvas.width / shrink).rounded()),
+                           height: max(1, (canvas.height / shrink).rounded()))
+        let source = Self.part(context.shownArea, of: frame.extent)
+        let k = max(small.width / source.width, small.height / source.height)
+        let all = CGRect(x: small.midX - source.width * k / 2, y: small.midY - source.height * k / 2,
+                         width: source.width * k, height: source.height * k)
+        let toSmall = CGAffineTransform(translationX: -source.midX, y: -source.midY)
+            .concatenating(CGAffineTransform(scaleX: k, y: k))
+            .concatenating(CGAffineTransform(translationX: small.midX, y: small.midY))
+        let shown = source == frame.extent ? frame : frame.cropped(to: source.integral.intersection(frame.extent))
+        var picture = shown.clampedToExtent().transformed(by: toSmall, highQualityDownsample: true).cropped(to: small)
+        // Two pixels more on each side: those are mixed from both.
+        for area in areas { picture = hide(area, screen: all, margin: 2, in: picture) }
+        let light = Self.dimmed
+        let filled = picture.clampedToExtent()
+            .applyingGaussianBlur(sigma: Double(sigma * small.width / canvas.width))
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: light, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: light, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: light, w: 0),
+            ])
+            .transformed(by: CGAffineTransform(scaleX: canvas.width / small.width, y: canvas.height / small.height))
+            .cropped(to: canvas)
+        guard let grain = background.grain, grain.isFinite, grain > 0.004 else { return filled }
+        return BackgroundLibrary.grained(filled, amount: min(grain, 1), rect: canvas)
     }
 
     /// A soft, wide drop shadow slightly below the screen, plus a tight contact shadow that defines the edge.

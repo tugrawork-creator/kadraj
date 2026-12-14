@@ -78,7 +78,7 @@ video and/or AAC mic audio), `thumbnail.jpg`, and `transcript.json` once the spe
 Only while recording: `recording.json` (`RecordingMarker`, locked by the app that records) and the hidden names
 `.screen.mov` / `.camera.mov` (hard links, see `RecMediaWriter`).
 
-A recording of the camera alone (since 2.5) has the same files: the film of the camera is `screen.mov` (`screen.kind`
+A recording of the camera alone (since 2.3) has the same files: the film of the camera is `screen.mov` (`screen.kind`
 "camera", H.264, scale 1, no system audio) and the microphone alone is `camera.mov` (`hasVideo` false). So everything that
 works on a recording works on it, and older versions open it. Its events.json holds only the size of the pictures. What
 needs a pointer or a second picture is left out of the editor (`ScreenSource.isAlone`).
@@ -96,7 +96,8 @@ keys are added without raising `formatVersion` as long as an older version can d
 (parts of the video with a layout of their own), and in `cameraStyle` `layout`, `side`, `share`, `place`, `transition`.
 Older versions show a bubble in the nearest corner instead, and no camera where `visible` is false ("only the screen").
 Since 2.2: `transcript.json`, `subtitles`, `corrections`, `videoTexts` and `subtitleFile` in `export`. Older versions show no
-subtitles; cuts that were made in the text are ordinary clips.
+subtitles; cuts that were made in the text are ordinary clips. Since 2.4: the background `kind` "video", with `videoBlur`.
+Older versions show a gradient instead.
 
 ## Rendering pipeline
 `CompositionBuilder.build` -> AVMutableComposition (fixed track IDs: screen 1, camera 2, system audio 3, mic 4;
@@ -113,7 +114,7 @@ show the picture washed out. `AVAssetExportSession` converts back to it, one mor
 Frame composition order: background (+ blur) -> screen shadow -> screen (cropped, aspect-fit in padded area, rounded
 corners) with its masks -> cursor + click ripples (drawn in screen space) -> **zoom** (scale whole scene around focus,
 viewport clamped inside canvas) -> camera -> pressed shortcut -> subtitle (all three not zoomed). Static layers (background, shadow)
-are cached per RenderContext. Sizes in settings use "ref px" (pixels at canvas short side 1080) — multiply by `layout.unit`.
+are cached per RenderContext; of a background that is the recording itself, only the shadow. Sizes in settings use "ref px" (pixels at canvas short side 1080) — multiply by `layout.unit`.
 Cursor drawn height = 22 pt * (screenRect.width / width of the shown part in points) * cursorStyle.size.
 
 Layouts (`Rendering/Layout.swift`, the only place that knows where things are; the editor asks it, too):
@@ -283,6 +284,10 @@ downloaded for it. A newer version shows up in the menu bar menu, which opens ht
 soft Gaussian colour blobs in normalized coordinates, so they keep their composition in every aspect ratio.
 Preset ids are stored in projects (`BackgroundStyle.gradientIndex`) — only ever append. `BackgroundStyle.grain`
 adds static film grain. Inspector swatches are drawn by the same renderer (`BackgroundLibrary.swatch`).
+
+The kind `video` is the recording itself (`FrameRenderer.filling`): what is shown of it fills the canvas, is blurred by
+`videoBlur` ref px (10 ... 60) and keeps 0.6 of its light. That is done on a copy so small that the blur is five of its
+pixels wide. What a mask hides is covered in this copy before it is blurred, and two pixels beyond its edge.
 
 ## Undo
 Every project change goes through `EditorViewModel.update(_:coalesce:_:)`. Slider / drag edits coalesce into

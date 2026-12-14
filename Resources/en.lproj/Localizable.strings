@@ -173,6 +173,7 @@
 /* Inspector: background */
 "Arka plan türü" = "Background Type";
 "Arka plan kapalı. Ekranın çevresindeki boşluklar siyah olarak işlenir." = "The background is off. The space around the screen is rendered black.";
+"Boşlukları görüntünün kendisi doldurur: büyütülmüş, bulanık ve biraz koyu." = "The recording itself fills the empty space: enlarged, blurred and a little darker.";
 "Gren" = "Grain";
 "Yerleşim" = "Layout";
 "En boy oranı" = "Aspect Ratio";
@@ -203,7 +204,6 @@
 "Görsel seçilmedi" = "No image selected";
 "Otomatik" = "Auto";
 "Gradyan" = "Gradient";
-"Düz Renk" = "Solid";
 "Görsel" = "Image";
 "Yok" = "None";
 "Koyu" = "Dark";

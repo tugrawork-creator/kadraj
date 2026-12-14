@@ -97,12 +97,13 @@ namespace Kadraj.Claude
             uint colour;
             if (background == null) return;
             if (background.Equals("none", StringComparison.OrdinalIgnoreCase)) style.Background.Kind = BackgroundKind.None;
+            else if (background.Equals("blur", StringComparison.OrdinalIgnoreCase)) style.Background.Kind = BackgroundKind.Video;
             else if (background.Length == 7 && background[0] == '#' && uint.TryParse(background.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out colour))
             {
                 style.Background.Kind = BackgroundKind.Solid;
                 style.Background.Solid = Rgba.Hex(colour);
             }
-            else frame.Complain("background", "has to be a colour like \"#1E1E2E\", or \"none\"");
+            else frame.Complain("background", "has to be a colour like \"#1E1E2E\", \"none\" or \"blur\"");
         }
 
         // ------------------------------------------------------------------ The camera

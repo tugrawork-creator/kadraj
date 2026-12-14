@@ -22,7 +22,7 @@ namespace Kadraj.Editor
 
         public static string Of(BackgroundKind k)
         {
-            return Text.Get(k == BackgroundKind.Gradient ? "Gradyan" : k == BackgroundKind.Solid ? "Düz Renk" : k == BackgroundKind.Image ? "Görsel" : "Yok");
+            return Text.Get(k == BackgroundKind.Gradient ? "Gradyan" : k == BackgroundKind.Solid ? "Renk" : k == BackgroundKind.Image ? "Görsel" : k == BackgroundKind.Video ? "Bulanık" : "Yok");
         }
 
         public static string Of(CameraShape s)

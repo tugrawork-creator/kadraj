@@ -85,8 +85,10 @@ finds out before it asks and says so in the question.
 `thumbnail.jpg`, and `transcript.json` once the speech has been written down. Folders can be copied between the two.
 - Positions and the capture size are in points (pixels divided by the scale of the display), as on the Mac.
 - `Json.cs` maps objects field by field and is tolerant: an unknown value costs only itself. Unknown keys survive saving.
-- Windows ignores the "edit lists" of Mac movies (how much of a track is skipped at its beginning) and reports a wrong
-  height for some HEVC files. `Mp4Info` reads both from the file.
+- "Edit lists" say how much of a track is skipped at its beginning, or how much later it begins. Movies of the Mac have
+  them, and films that were cut without being encoded again. Every version of Windows makes something else of them, so it
+  does not get to see them (`FilmStream`): `Mp4Info` reads what they say, `VideoReader` and `AudioReader` follow it.
+  `Mp4Info` also knows the height of HEVC files, which Windows reports wrongly for some.
 - Videos that Kadraj has not recorded: `FilmQueue` (one after the other, the library shows how far it is) ->
   `FilmImport` -> `FilmFile.Look` (what kind of file it is, and whether a picture and some sound of it can really be
   decoded). Everything is made in a folder `<id>.part`, which gets its name at the end. A file of a gigabyte or more gets
@@ -107,7 +109,8 @@ rules and constants are those of `FrameRenderer.swift`, and both have to show th
 something particular (linear light for blending, the film grain, how masks average), the shaders do it, too.
 
 - Blending happens in linear light, through sRGB views. Pictures are resized in two passes with Catmull-Rom (`Resampler`).
-- The background is drawn once and kept; everything else is drawn for every frame.
+- The background is drawn once and kept, unless it is the recording itself (`FrameRenderer.Filling`); everything else is
+  drawn for every frame.
 - Video pictures are NV12; `Shaders.hlsl` converts them with the matrix of the file. Encoders work in blocks of 16 rows
   and fill up the last one with anything: what is read stays inside the visible size (`SetColors`), otherwise the last row
   of a recording gets a green tint.

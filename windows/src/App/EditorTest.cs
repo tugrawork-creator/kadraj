@@ -115,6 +115,10 @@ namespace Kadraj.App
             m.Update("a", p => p.Style.Background.ImageBlur = 24);
             Wait(400);
             Shoot(w, "editor-image");
+            m.Update("a", p => p.Style.Background = new BackgroundStyle { Kind = BackgroundKind.Video });
+            Wait(400);
+            ShootPage(w, "background-filled");
+            Shoot(w, "editor-filled");
             m.Update("a", p => p.Style.Background = new BackgroundStyle { GradientIndex = 16, Grain = 0.5 });
             m.Update("a", p => p.CameraStyle.Shape = CameraShape.RoundedRect);
             m.Update("a", p => p.CameraStyle.BorderWidth = 4);

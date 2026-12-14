@@ -31,6 +31,8 @@ namespace Kadraj.Editor
                     ShownWhile(isKind(BackgroundKind.Gradient), Gradients()),
                     ShownWhile(isKind(BackgroundKind.Solid), Colors()),
                     ShownWhile(isKind(BackgroundKind.Image), Photo()),
+                    ShownWhile(isKind(BackgroundKind.Video), Ui.Column(9, Small(Text.Get("Boşlukları görüntünün kendisi doldurur: büyütülmüş, bulanık ve biraz koyu.")),
+                        Slider(Text.Get("Bulanıklık"), Text.Get("Arka plan bulanıklığı"), 10, 60, 1, Whole, p => p.Style.Background.VideoBlur ?? BackgroundStyle.UsualVideoBlur, (p, v) => p.Style.Background.VideoBlur = v == BackgroundStyle.UsualVideoBlur ? (double?)null : v, BackgroundStyle.UsualVideoBlur))),
                     ShownWhile(isKind(BackgroundKind.None), Small(Text.Get("Arka plan kapalı. Ekranın çevresindeki boşluklar siyah olarak işlenir."))),
                     ShownWhile(() => Chosen.Kind != BackgroundKind.None, Slider(Text.Get("Gren"), Text.Get("Arka plan greni"), 0, 1, 0.01, Percent,
                         p => p.Style.Background.Grain ?? 0, (p, v) => p.Style.Background.Grain = v > 0.004 ? v : (double?)null, 0))),

@@ -252,6 +252,8 @@ private struct InsBackgroundTab: View {
                     InsSolidColorEditor(viewModel: viewModel)
                 case .image:
                     InsImageBackgroundEditor(viewModel: viewModel)
+                case .video:
+                    InsVideoBackgroundEditor(viewModel: viewModel)
                 case .none:
                     InsNote(systemImage: "info.circle",
                             text: "Arka plan kapalı. Ekranın çevresindeki boşluklar siyah olarak işlenir.")
@@ -295,6 +297,26 @@ private struct InsBackgroundTab: View {
                              range: 0...100, step: 1, format: InsFormat.integer)
             }
         }
+    }
+}
+
+/// The recording itself as its own background.
+private struct InsVideoBackgroundEditor: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let usual = BackgroundStyle.usualVideoBlur
+        let blur = Binding<Double>(
+            get: { viewModel.project.style.background.videoBlur ?? usual },
+            set: { newValue in
+                guard (viewModel.project.style.background.videoBlur ?? usual) != newValue else { return }
+                viewModel.update("Arka plan bulanıklığı") {
+                    $0.style.background.videoBlur = newValue == usual ? nil : newValue
+                }
+            })
+        InsNote(systemImage: "info.circle",
+                text: "Boşlukları görüntünün kendisi doldurur: büyütülmüş, bulanık ve biraz koyu.")
+        InsSliderRow("Bulanıklık", value: blur, range: 10...60, step: 1, format: InsFormat.integer)
     }
 }
 

@@ -13,7 +13,7 @@ namespace Kadraj.Editor
     static class Miniature
     {
         static readonly Brush Paper = Theme.Brush(0xFFF1F3F7), Bar = Theme.Brush(0xFFD9DEE7), Line = Theme.Brush(0xFFC3CAD6), Person = Theme.Brush(0xB3FFFFFF),
-            Room = Theme.Gradient(0xFF6E7BFF, 0xFFB65CF2);
+            Room = Theme.Gradient(0xFF6E7BFF, 0xFFB65CF2), Blurred = Theme.Gradient(0xFF8B909A, 0xFF62676F);
 
         /// <summary>The numbers of a look are for a picture twenty times as large: corners and shadows would not be seen.</summary>
         public const double Exaggeration = 2.4;
@@ -23,6 +23,7 @@ namespace Kadraj.Editor
         {
             if (b.Kind == BackgroundKind.None) return Brushes.Black;
             if (b.Kind == BackgroundKind.Solid) return Theme.Brush(ColorWell.ToColor(b.Solid));
+            if (b.Kind == BackgroundKind.Video) return Blurred;
             if (photo != null) return photo;
             BitmapSource s = Swatches.At(Backgrounds.At(b.GradientIndex).Index);
             return s == null ? (Brush)Theme.Fill : new ImageBrush(s) { Stretch = Stretch.UniformToFill };

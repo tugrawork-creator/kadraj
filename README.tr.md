@@ -35,6 +35,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 - İstersen **Claude senin yerine kurgular**: [kendi Claude'una](#claude-ile-kurgu) “son kaydımı bir dakikaya indir” yaz.
   Kurgusu kütüphanene yeni bir kayıt olarak gelir, seninki olduğu gibi kalır
+- **Başka yerden gelen videolar** da düzenlenir: MP4 ya da MOV, Windows'ta MKV dosyasını da aç ya da kütüphanenin
+  üstüne bırak. Dosyanın kendisi olduğu gibi kalır
 - **Otomatik zoom** tıklamalarından üretilir; zaman çizelgesine elle zoom da eklenir
 - **Boş anları**, yani hiçbir şeyin kımıldamadığı ve kimsenin konuşmadığı yerleri senin için bulur: hepsini birden
   hızlandır ya da kes
@@ -59,8 +61,9 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 - **Kamera** görüntünün istediğin yerinde bir balon olur, ekranın yanına, üstüne ya da altına geçer ya da tek başına
   görünür. Videonun her bölümü başka türlü olabilir; birinden ötekine yumuşakça geçilir
-- 42 gradyan arka plan (mesh, pastel, koyu, klasik), film greni, kenar boşluğu, yuvarlak köşe, gölge, farklı en-boy
-  oranları
+- 42 gradyan arka plan (mesh, pastel, koyu, klasik), düz renk, görsel ya da **kaydın kendisi, büyütülmüş ve bulanık**:
+  yatay bir kaydın dikey videoda boş bıraktığı yerleri doldurur. Film greni, kenar boşluğu, yuvarlak köşe, gölge, farklı
+  en-boy oranları
 - **Stiller** bütün görünümü bir adla saklar, başka kayıtlara tek tıkla uygular; sekizi hazır gelir
 
 **Dışa aktarma**
