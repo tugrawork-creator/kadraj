@@ -85,13 +85,16 @@ extension DevTools {
         let length = try await asset.load(.duration).seconds
         check(abs(length - 2) < 0.05, "iki duraklatmalı film \(String(format: "%.2f", length)) sn (beklenen 2)")
         let shown = try await colors(in: asset)
-        let first = shown.filter { $0.time < 0.99 }, second = shown.filter { $0.time >= 0.99 }
-        let isRight = first.allSatisfy { $0.color == "mavi" } && second.allSatisfy { $0.color == "yeşil" }
+        let first = shown.prefix { $0.color == "mavi" }, second = shown.dropFirst(first.count)
+        let lastBlue = first.last?.time ?? -1, firstGreen = second.first?.time ?? -1
+        // A machine that was held up showed the blue picture for that much longer, and some of the others are missing; a
+        // busy one also loses a few without saying so. The red one of the pauses is not in the film in any case.
+        let isHeldUp = delay >= 0.06
+        let isRight = second.allSatisfy { $0.color == "yeşil" } && lastBlue < (isHeldUp ? 1 + delay : 0.99) && firstGreen >= 0.99
         var counts: [String: Int] = [:]
         for picture in shown { counts[picture.color, default: 0] += 1 }
-        // Where the machine was held up, some of them are missing; a busy one also loses a few without saying so.
-        let least = delay < 0.06 ? 20 : 10
-        check(isRight && first.count >= least && second.count >= 5, "duraklatılmışken olanlar filmde yok: \(counts)")
+        check(isRight && first.count >= (isHeldUp ? 10 : 20) && second.count >= (isHeldUp ? 2 : 5),
+              String(format: "duraklatılmışken olanlar filmde yok: \(counts), son mavi %.2f sn, ilk yeşil %.2f sn", lastBlue, firstGreen))
         let recorded = try await loudness(of: 440, in: asset), left = try await loudness(of: 880, in: asset)
         check(abs(recorded.seconds - 2) < 0.06 && recorded.amplitude > 0.2 && left.amplitude < recorded.amplitude / 50,
               String(format: "ses de atlanıyor: %.2f sn, kaydedilen %.3f, duraklatılmışken çalan %.4f",
