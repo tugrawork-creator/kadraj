@@ -65,8 +65,60 @@ namespace Kadraj.App
                 clips = IdleRules.Apply(new List<Clip> { new Clip { SourceStart = 3.35, SourceEnd = 5 } }, parts.Parts, 0);
                 Check(clips.Count == 0, "yalnızca boşluktan geriye bir şey kalmıyor");
             }
+            Talk(screen);
             InEditor(p, events, screen, camera);
             return Finish();
+        }
+
+        /// <summary>A recording of the camera alone: there the pauses of the voice are looked for, and the pictures not at all.</summary>
+        static void Talk(string screen)
+        {
+            Console.WriteLine("Yalnızca sesten");
+            const double length = 10;
+            string voice = Path.Combine(folder, "konusma.mp4");
+            Task.Run(delegate { WriteTalk(voice, length); }).Wait();
+            Project p = Project.New("Konuşma", length, new ScreenSource { File = Path.GetFileName(screen), PixelWidth = 1280, PixelHeight = 720, Scale = 1, Kind = ScreenSource.CameraKind, HasSystemAudio = false },
+                new CameraSource { File = Path.GetFileName(voice), HasVideo = false, HasAudio = true });
+            using (IdleParts parts = new IdleParts(folder, new RecordingEvents { CaptureWidth = 1280, CaptureHeight = 720 }))
+            {
+                parts.Look(p);
+                Check(WaitFor(() => parts.Parts != null, 20000), "bulundu");
+                List<IdlePart> pauses = parts.Parts ?? new List<IdlePart>();
+                double[] edges = { 2.15, 3.35, 8.15, 10 };
+                bool isRight = pauses.Count == 2;
+                for (int i = 0; i < pauses.Count && isRight; i++) isRight = Near(pauses[i].Start, edges[i * 2], 0.11) && Near(pauses[i].End, edges[i * 2 + 1], 0.11);
+                Check(isRight, "uzun susmalar bulundu, kısası değil: " + string.Join(", ", pauses.Select(x => x.Start.ToString("0.00") + "–" + x.End.ToString("0.00"))));
+                List<Clip> clips = IdleRules.Apply(p.Clips, pauses, 0, IdleRules.WorthIn(p));
+                Check(clips.Count == 2 && Near(clips.Sum(c => c.OutputDuration), length - pauses.Sum(x => x.Length), 0.001), "kesince " + clips.Sum(c => c.OutputDuration).ToString("0.00") + " sn kalıyor");
+                p.Audio.MicMuted = true;
+                parts.Look(p);
+                Check(WaitFor(() => parts.Parts != null, 20000) && parts.Parts.Count == 0, "mikrofon kapalıyken hiçbir yer susma sayılmıyor");
+            }
+        }
+
+        /// <summary>Somebody speaks three times. The pauses between are 1.5 s and 0.6 s long, and the last two seconds are silent.</summary>
+        static void WriteTalk(string path, double length)
+        {
+            int frames = (int)(length * 48000);
+            float[] samples = new float[frames];
+            Random random = new Random(5);
+            for (int i = 0; i < frames; i++)
+            {
+                double t = i / 48000.0;
+                bool isSpoken = t < 2 || t >= 3.5 && t < 6 || t >= 6.6 && t < 8;
+                samples[i] = (float)((random.NextDouble() - 0.5) * 0.004 + (isSpoken ? Math.Sin(i * 0.03) * 0.15 : 0));
+            }
+            using (Mp4Writer file = Mp4Writer.Export(path, length, 60, 60, true))
+            {
+                Mp4Writer.Track track = null;
+                using (AudioEncoder encoder = new AudioEncoder(1, 128000, delegate(byte[] data, long first) { file.WriteAudio(track, data, first); }))
+                {
+                    track = file.AddAudio(AudioEncoder.Rate, 1, encoder.Configuration, AudioEncoder.Priming);
+                    encoder.Write(samples, frames);
+                    encoder.Finish();
+                }
+                file.Finish(length);
+            }
         }
 
         /// <summary>The same with the buttons of the editor.</summary>

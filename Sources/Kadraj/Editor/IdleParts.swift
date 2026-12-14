@@ -26,7 +26,15 @@ enum IdleRules {
     /// A click or a key has an effect for a moment.
     private static let effect = 0.3
     /// Less than this of an idle part in a clip is not worth a cut.
-    private static let worth = 0.5
+    static let worth = 0.5
+    // Whoever speaks into a camera pauses more briefly than a screen rests, and only the voice tells where: the picture
+    // of a camera never stands still. So there the pauses of the voice are the idle parts.
+    static let shortestPause = 0.8, pauseMargin = 0.15, pauseWorth = 0.3
+
+    /// See `worth`, for this recording.
+    static func leastWorth(in project: Project) -> Double {
+        project.screen.isCamera ? pauseWorth : worth
+    }
 
     static func fields(_ duration: Double) -> Int {
         max(1, Int((duration / step - 1e-9).rounded(.up)))
@@ -69,7 +77,8 @@ enum IdleRules {
         for i in 0..<min(busy.count, levels.count) where levels[i] > limit { busy[i] = true }
     }
 
-    static func rests(_ busy: [Bool], duration: Double, margin: Double) -> [IdlePart] {
+    static func rests(_ busy: [Bool], duration: Double, margin: Double,
+                      shortest: Double = IdleRules.shortest) -> [IdlePart] {
         var rests: [IdlePart] = []
         var i = 0
         while i < busy.count {
@@ -91,7 +100,8 @@ enum IdleRules {
     }
 
     /// What of the idle parts is in these clips, if they are slower than this.
-    static func within(_ clips: [ClipSegment], _ idle: [IdlePart], slowerThan speed: Double) -> [IdlePart] {
+    static func within(_ clips: [ClipSegment], _ idle: [IdlePart], slowerThan speed: Double,
+                       worth: Double = IdleRules.worth) -> [IdlePart] {
         clips.flatMap { clip in
             idle.compactMap { part in
                 let found = IdlePart(start: max(part.start, clip.sourceStart), end: min(part.end, clip.sourceEnd))
@@ -101,7 +111,8 @@ enum IdleRules {
     }
 
     /// `speed`: for the idle parts; 0 = they are taken out.
-    static func apply(to clips: [ClipSegment], _ idle: [IdlePart], speed: Double) -> [ClipSegment] {
+    static func apply(to clips: [ClipSegment], _ idle: [IdlePart], speed: Double,
+                      worth: Double = IdleRules.worth) -> [ClipSegment] {
         var result: [ClipSegment] = []
         for clip in clips {
             var at = clip.sourceStart
@@ -164,11 +175,12 @@ final class IdleFinder {
 
     private func begin(_ sounds: [String], _ project: Project) {
         let folder = self.folder, search = self.search, duration = project.duration
-        let screen = folder.appendingPathComponent(project.screen.file)
+        let screen = folder.appendingPathComponent(project.screen.file), isVoiceOnly = project.screen.isCamera
         task = Task.detached(priority: .utility) { [weak self] in
             // Without an answer there simply are none.
             let parts = (try? await search.find(screen: screen, duration: duration,
-                                                sounds: sounds.map { folder.appendingPathComponent($0) })) ?? []
+                                                sounds: sounds.map { folder.appendingPathComponent($0) },
+                                                isVoiceOnly: isVoiceOnly)) ?? []
             guard !Task.isCancelled else { return }
             await self?.finish(sounds, parts, project)
         }
@@ -198,12 +210,23 @@ private actor IdleSearch {
         self.events = events
     }
 
-    func find(screen: URL, duration: Double, sounds: [URL]) async throws -> [IdlePart] {
+    /// - isVoiceOnly: the pauses of the voice are looked for, and the pictures not at all
+    func find(screen: URL, duration: Double, sounds: [URL], isVoiceOnly: Bool) async throws -> [IdlePart] {
         guard duration > 0 else { return [] }
         var busy = IdleRules.busy(events, duration: duration)
+        var isHeard = false
         for url in sounds {
             if power[url] == nil { power[url] = try await listen(to: url, duration: duration) }
-            if let power = power[url] { IdleRules.addSound(power, to: &busy) }
+            if let power = power[url] {
+                IdleRules.addSound(power, to: &busy)
+                if !power.isEmpty { isHeard = true }
+            }
+        }
+        if isVoiceOnly {
+            // Without a voice nothing is known: all of it would be a pause.
+            guard isHeard else { return [] }
+            return IdleRules.rests(busy, duration: duration, margin: IdleRules.pauseMargin,
+                                   shortest: IdleRules.shortestPause)
         }
         let rests = IdleRules.rests(busy, duration: duration, margin: 0)
         guard !rests.isEmpty else { return [] }

@@ -596,24 +596,29 @@ namespace Kadraj.Editor
         /// <summary>What can still be done about the idle parts: those that the video has and that are slower than this.</summary>
         public List<IdlePart> IdleInVideo(double slowerThan = double.PositiveInfinity)
         {
-            return Idle.Parts == null ? new List<IdlePart>() : IdleRules.Within(Project.Clips, Idle.Parts, slowerThan);
+            return Idle.Parts == null ? new List<IdlePart>() : IdleRules.Within(Project.Clips, Idle.Parts, slowerThan, IdleRules.WorthIn(Project));
         }
 
         public void SpeedUpIdle(double speed)
         {
-            if (Idle.Parts != null) Update(Text.Get("Hareketsiz Bölümleri Hızlandır"), delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, speed); }, false);
+            if (Idle.Parts == null) return;
+            double worth = IdleRules.WorthIn(Project);
+            Update(Text.Get(Project.Screen.IsCamera ? "Sessiz Bölümleri Hızlandır" : "Hareketsiz Bölümleri Hızlandır"),
+                delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, speed, worth); }, false);
         }
 
         public void CutIdle()
         {
             if (Idle.Parts == null) return;
-            if (IdleRules.Apply(Project.Clips, Idle.Parts, 0).Count == 0)
+            double worth = IdleRules.WorthIn(Project);
+            if (IdleRules.Apply(Project.Clips, Idle.Parts, 0, worth).Count == 0)
             {
                 // Nothing would be left.
                 Beep();
                 return;
             }
-            Update(Text.Get("Hareketsiz Bölümleri Kes"), delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, 0); }, false);
+            Update(Text.Get(Project.Screen.IsCamera ? "Sessiz Bölümleri Kes" : "Hareketsiz Bölümleri Kes"),
+                delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, 0, worth); }, false);
         }
 
         // ------------------------------------------------------------------ The look

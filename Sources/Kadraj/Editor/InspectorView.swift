@@ -1029,20 +1029,29 @@ private struct InsIdleSection: View {
 
     var body: some View {
         let parts = viewModel.idleInVideo()
-        InsSection("Hareketsiz Bölümler", systemImage: "hare") {
-            InsFootnote("Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")
+        // In what a camera has seen the pauses of the voice are looked for, see IdleRules.
+        let isVoice = viewModel.project.screen.isCamera
+        InsSection(isVoice ? "Sessiz Bölümler" : "Hareketsiz Bölümler", systemImage: "hare") {
+            InsFootnote(isVoice
+                ? "Sustuğun, 0,8 saniyeden uzun yerler. Baş ve sonlarında kısa bir pay kalır."
+                : "Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")
+            if isVoice, !viewModel.project.hasMicAudio {
+                InsFootnote("Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir.")
+            }
             InsInfoRow("Bulunan", summary(of: parts))
             HStack(spacing: 6) {
                 Button { viewModel.speedUpIdle(Self.speed) } label: {
                     Label("\(InsFormat.speed(Self.speed)) Hızlandır", systemImage: "hare")
                 }
                 .disabled(viewModel.idleInVideo(slowerThan: Self.speed).isEmpty)
-                .help("Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır")
+                .help(isVoice ? "Sessiz bölümleri ayrı kliplere ayırıp hızlandırır"
+                              : "Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır")
                 Button { viewModel.cutIdle() } label: {
                     Label("Kes", systemImage: "scissors")
                 }
                 .disabled(parts.isEmpty)
-                .help("Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez")
+                .help(isVoice ? "Sessiz bölümleri videodan çıkarır; kaydın kendisi değişmez"
+                              : "Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez")
             }
             .buttonStyle(InsActionButtonStyle())
         }

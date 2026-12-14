@@ -753,24 +753,27 @@ final class EditorViewModel {
 
     /// What can still be done about the idle parts: those that the video has and that are slower than this.
     func idleInVideo(slowerThan speed: Double = .infinity) -> [IdlePart] {
-        IdleRules.within(project.clips, idle.parts ?? [], slowerThan: speed)
+        IdleRules.within(project.clips, idle.parts ?? [], slowerThan: speed, worth: IdleRules.leastWorth(in: project))
     }
 
     func speedUpIdle(_ speed: Double) {
         guard let parts = idle.parts else { return }
-        update("Hareketsiz Bölümleri Hızlandır", coalesce: false) {
-            $0.clips = IdleRules.apply(to: $0.clips, parts, speed: speed)
+        let worth = IdleRules.leastWorth(in: project)
+        // In what a camera has seen the pauses of the voice are the idle parts.
+        update(project.screen.isCamera ? "Sessiz Bölümleri Hızlandır" : "Hareketsiz Bölümleri Hızlandır", coalesce: false) {
+            $0.clips = IdleRules.apply(to: $0.clips, parts, speed: speed, worth: worth)
         }
     }
 
     func cutIdle() {
         guard let parts = idle.parts else { return }
-        guard !IdleRules.apply(to: project.clips, parts, speed: 0).isEmpty else {
+        let worth = IdleRules.leastWorth(in: project)
+        guard !IdleRules.apply(to: project.clips, parts, speed: 0, worth: worth).isEmpty else {
             NSSound.beep()   // nothing would be left
             return
         }
-        update("Hareketsiz Bölümleri Kes", coalesce: false) {
-            $0.clips = IdleRules.apply(to: $0.clips, parts, speed: 0)
+        update(project.screen.isCamera ? "Sessiz Bölümleri Kes" : "Hareketsiz Bölümleri Kes", coalesce: false) {
+            $0.clips = IdleRules.apply(to: $0.clips, parts, speed: 0, worth: worth)
         }
     }
 

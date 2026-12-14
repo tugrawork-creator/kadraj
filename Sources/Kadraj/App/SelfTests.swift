@@ -472,7 +472,30 @@ extension DevTools {
         let cut = IdleRules.apply(to: whole, idle, speed: 0)
         let left = cut.reduce(0.0) { $0 + $1.sourceEnd - $1.sourceStart }, rest = idle.reduce(0.0) { $0 + $1.length }
         check(cut.count == 3 && abs(left - (length - rest)) < 0.001, String(format: "kesince %.2f sn kalıyor", left))
-        for name in ["bos-ekran.mov", "bos-ses.mov"] {
+        // A recording of the camera alone: there the pauses of the voice are looked for, and the pictures not at all.
+        try await writeTalk(to: folder.appendingPathComponent("konusma.mov"), length: 10)
+        var talk = Project(name: "Konuşma", duration: 10,
+                           screen: ScreenSource(file: "bos-ekran.mov", pixelWidth: 1280, pixelHeight: 720, scale: 1,
+                                                kind: ScreenSource.cameraKind, title: "Kamera", hasSystemAudio: false),
+                           camera: CameraSource(file: "konusma.mov", hasVideo: false, hasAudio: true,
+                                                pixelWidth: 0, pixelHeight: 0))
+        let listener = IdleFinder(folder: folder, events: RecordingEvents(captureWidth: 1280, captureHeight: 720))
+        listener.look(in: talk)
+        for _ in 0..<600 where listener.parts == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        let pauses = listener.parts ?? []
+        let heard = pauses.flatMap { [$0.start, $0.end] }, expected = [2.15, 3.35, 8.15, 10]
+        let pauseList = pauses.map { String(format: "%.2f–%.2f", $0.start, $0.end) }.joined(separator: ", ")
+        check(heard.count == expected.count && zip(heard, expected).allSatisfy { abs($0 - $1) < 0.11 },
+              "yalnızca sesten, uzun susmalar bulundu, kısası değil: \(pauseList)")
+        let spoken = IdleRules.apply(to: talk.clips, pauses, speed: 0, worth: IdleRules.leastWorth(in: talk))
+        let kept = spoken.reduce(0.0) { $0 + $1.sourceEnd - $1.sourceStart }, silent = pauses.reduce(0.0) { $0 + $1.length }
+        check(spoken.count == 2 && abs(kept - (10 - silent)) < 0.001, String(format: "kesince %.2f sn kalıyor", kept))
+        talk.audio.micMuted = true
+        listener.look(in: talk)
+        for _ in 0..<600 where listener.parts == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        check(listener.parts?.isEmpty == true, "mikrofon kapalıyken hiçbir yer susma sayılmıyor")
+
+        for name in ["bos-ekran.mov", "bos-ses.mov", "konusma.mov"] {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }
     }
@@ -490,6 +513,19 @@ extension DevTools {
             for n in 0...min(frame, 59) { block(100 + n * 8, 100, 200, 150, 60 + n) }
             for n in stride(from: 144, through: min(frame, 189), by: 12) { block(300 + (n - 140) * 3 / 4, 500, 7, 15, 30) }
             if frame >= 190 { block(420, 498, 2, 20, frame / 10 % 2 == 0 ? 20 : 245) }
+        }
+    }
+
+    /// Somebody speaks three times. The pauses between are 1.5 s and 0.6 s long, and the last two seconds are silent.
+    private static func writeTalk(to url: URL, length: Double) async throws {
+        func sound(at t: Double) -> Float {
+            let noise = (sin(t * 91_000.7) * 43_758.5453).truncatingRemainder(dividingBy: 1) / 2
+            let isSpoken = t < 2 || (t >= 3.5 && t < 6) || (t >= 6.6 && t < 8)
+            return Float(noise * 0.004 + (isSpoken ? sin(t * 1440) * 0.15 : 0))
+        }
+        try await writeMovie(url: url, width: 320, height: 240, fps: 5, duration: length, bitrate: 200_000,
+                             label: "konuşma", audio: { sound(at: $0) }) { ctx, _, _ in
+            ctx.clear(CGRect(x: 0, y: 0, width: 320, height: 240))
         }
     }
 

@@ -25,12 +25,19 @@ namespace Kadraj.App
         {
             Start(output);
             string film = Path.Combine(folder, "kamera.mp4"), shortFilm = Path.Combine(folder, "kisa-kamera.mp4");
+            int width = 1280, height = 720;
             System.Threading.Tasks.Task.Run(delegate
             {
                 using (Gpu gpu = new Gpu())
                 {
-                    MediaTest.WriteNumbered(gpu, film, 1280, 720, 30, 45 * 30);
-                    MediaTest.WriteNumbered(gpu, shortFilm, 1280, 720, 30, 9 * 30);
+                    // Without a graphics card the "camera" could not keep up with pictures of that size.
+                    if (gpu.IsSoftware)
+                    {
+                        width = 640;
+                        height = 360;
+                    }
+                    MediaTest.WriteNumbered(gpu, film, width, height, 30, 45 * 30);
+                    MediaTest.WriteNumbered(gpu, shortFilm, width, height, 30, 9 * 30);
                 }
             }).Wait();
             Pretend(film);
@@ -104,7 +111,7 @@ namespace Kadraj.App
             Check(editor != null && questions.Count == 0, "düzenleyici açıldı, soru sorulmadı " + string.Join(", ", questions));
             if (store.Projects.Count == before || editor == null) return Finish();
             Project p = store.Projects[0];
-            Check(p.Screen.IsCamera && p.Screen.Title == "Web kamerası" && p.Screen.PixelWidth == 1280 && p.Screen.PixelHeight == 720 && !p.HasCameraVideo && !p.HasMicAudio && !p.Screen.HasSystemAudio,
+            Check(p.Screen.IsCamera && p.Screen.Title == "Web kamerası" && p.Screen.PixelWidth == width && p.Screen.PixelHeight == height && !p.HasCameraVideo && !p.HasMicAudio && !p.Screen.HasSystemAudio,
                 "video kameranın filmi: " + p.Screen.Kind + ", " + p.Screen.Title);
             Check(p.Duration > 3.4 && p.Duration < 7, "süre " + p.Duration.ToString("0.00"));
 
@@ -144,8 +151,8 @@ namespace Kadraj.App
             questions.Clear();
             Press(Button(recorder, "Kaydı Başlat"));
             if (!Reaches(RecordingPhase.Recording)) return 1;
-            // The film of this "camera" is nine seconds long; then it is gone.
-            Reaches(RecordingPhase.Idle, 20000);
+            // The film of this "camera" is nine seconds long; then it is gone. A slow machine takes longer to play it.
+            Reaches(RecordingPhase.Idle, 60000);
             WaitFor(delegate { return questions.Count > 0; }, 3000);
             Check(questions.Count == 1 && questions[0] == Text.Get("Kayıt erken durdu"), "bildirim: " + string.Join(", ", questions));
             Check(store.Projects.Count == before + 2 && store.Projects[0].Screen.IsCamera && store.Projects[0].Screen.Title == "Kısa kamera", "o ana kadarki kayıt kütüphanede");

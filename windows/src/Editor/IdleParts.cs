@@ -36,7 +36,16 @@ namespace Kadraj.Editor
         /// <summary>A click or a key has an effect for a moment.</summary>
         const double Effect = 0.3;
         /// <summary>Less than this of an idle part in a clip is not worth a cut.</summary>
-        const double Worth = 0.5;
+        public const double Worth = 0.5;
+        // Whoever speaks into a camera pauses more briefly than a screen rests, and only the voice tells where: the
+        // picture of a camera never stands still. So there the pauses of the voice are the idle parts.
+        public const double ShortestPause = 0.8, PauseMargin = 0.15, PauseWorth = 0.3;
+
+        /// <summary>See Worth, for this recording.</summary>
+        public static double WorthIn(Project p)
+        {
+            return p.Screen.IsCamera ? PauseWorth : Worth;
+        }
 
         public static int Fields(double duration)
         {
@@ -82,7 +91,7 @@ namespace Kadraj.Editor
             for (int i = 0; i < Math.Min(busy.Length, level.Length); i++) if (level[i] > limit) busy[i] = true;
         }
 
-        public static List<IdlePart> Rests(bool[] busy, double duration, double margin)
+        public static List<IdlePart> Rests(bool[] busy, double duration, double margin, double shortest = Shortest)
         {
             List<IdlePart> rests = new List<IdlePart>();
             for (int i = 0; i < busy.Length; i++)
@@ -91,7 +100,7 @@ namespace Kadraj.Editor
                 int end = i;
                 while (end < busy.Length && !busy[end]) end++;
                 IdlePart p = new IdlePart { Start = i * Step, End = end == busy.Length ? duration : end * Step };
-                if (p.Length >= Shortest - 1e-9)
+                if (p.Length >= shortest - 1e-9)
                 {
                     if (i > 0) p.Start += margin;
                     if (end < busy.Length) p.End -= margin;
@@ -103,20 +112,20 @@ namespace Kadraj.Editor
         }
 
         /// <summary>What of the idle parts is in these clips.</summary>
-        public static List<IdlePart> Within(List<Clip> clips, List<IdlePart> idle, double slowerThan)
+        public static List<IdlePart> Within(List<Clip> clips, List<IdlePart> idle, double slowerThan, double worth = Worth)
         {
             List<IdlePart> found = new List<IdlePart>();
             foreach (Clip c in clips)
                 foreach (IdlePart p in idle)
                 {
                     IdlePart part = new IdlePart { Start = Math.Max(p.Start, c.SourceStart), End = Math.Min(p.End, c.SourceEnd) };
-                    if (part.Length >= Worth && c.Speed < slowerThan - 1e-6) found.Add(part);
+                    if (part.Length >= worth && c.Speed < slowerThan - 1e-6) found.Add(part);
                 }
             return found;
         }
 
         /// <param name="speed">For the idle parts; 0 = they are taken out</param>
-        public static List<Clip> Apply(List<Clip> clips, List<IdlePart> idle, double speed)
+        public static List<Clip> Apply(List<Clip> clips, List<IdlePart> idle, double speed, double worth = Worth)
         {
             List<Clip> result = new List<Clip>();
             foreach (Clip c in clips)
@@ -126,7 +135,7 @@ namespace Kadraj.Editor
                 foreach (IdlePart p in idle)
                 {
                     double from = Math.Max(p.Start, at), to = Math.Min(p.End, c.SourceEnd);
-                    if (to - from < Worth || speed > 0 && c.Speed >= speed) continue;
+                    if (to - from < worth || speed > 0 && c.Speed >= speed) continue;
                     // No crumbs that nobody could take hold of in the timeline.
                     if (from - at < EditorModel.ShortestClip) from = at;
                     if (c.SourceEnd - to < EditorModel.ShortestClip) to = c.SourceEnd;
@@ -203,12 +212,13 @@ namespace Kadraj.Editor
             int which = wanted;
             string screen = Path.Combine(folder, p.Screen.File), camera = p.Camera == null ? null : Path.Combine(folder, p.Camera.File);
             double duration = p.Duration;
+            bool isVoiceOnly = p.Screen.IsCamera;
             thread = new Thread((ThreadStart)delegate
             {
                 List<IdlePart> parts = new List<IdlePart>();
                 try
                 {
-                    parts = Find(screen, camera, duration, which);
+                    parts = Find(screen, camera, duration, which, isVoiceOnly);
                 }
                 catch (Exception e)
                 {
@@ -239,9 +249,18 @@ namespace Kadraj.Editor
             if (thread != null) thread.Join(5000);
         }
 
-        List<IdlePart> Find(string screen, string camera, double duration, int which)
+        List<IdlePart> Find(string screen, string camera, double duration, int which, bool isVoiceOnly)
         {
             bool[] busy = IdleRules.Busy(events, duration);
+            if (isVoiceOnly)
+            {
+                // Without a voice nothing is known: all of it would be a pause.
+                if ((which & 2) == 0) return new List<IdlePart>();
+                if (power[1] == null) power[1] = Listen(camera, duration);
+                if (power[1] == null) return new List<IdlePart>();
+                IdleRules.AddSound(busy, power[1]);
+                return IdleRules.Rests(busy, duration, IdleRules.PauseMargin, IdleRules.ShortestPause);
+            }
             for (int i = 0; i < 2; i++)
             {
                 if ((which & 1 << i) == 0) continue;

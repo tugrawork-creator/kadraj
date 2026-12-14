@@ -559,10 +559,12 @@ namespace Kadraj.Editor
         Border Idle()
         {
             const double speed = EditorModel.FastestSpeed;
+            // In what a camera has seen the pauses of the voice are looked for, see IdleRules.
+            bool isVoice = Project.Screen.IsCamera;
             TextBlock found = Ui.Text("", 12.5);
             Button faster = Wide(Text.Format("%@ Hızlandır", Format.Factor(speed)), Glyph.Lightning, delegate { Model.SpeedUpIdle(speed); }), cut = Wide(Text.Get("Kes"), Glyph.Cut, Model.CutIdle);
-            Ui.Explain(faster, Text.Get("Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır"));
-            Ui.Explain(cut, Text.Get("Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez"));
+            Ui.Explain(faster, Text.Get(isVoice ? "Sessiz bölümleri ayrı kliplere ayırıp hızlandırır" : "Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır"));
+            Ui.Explain(cut, Text.Get(isVoice ? "Sessiz bölümleri videodan çıkarır; kaydın kendisi değişmez" : "Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez"));
             Action show = delegate
             {
                 List<IdlePart> parts = Model.IdleInVideo();
@@ -579,8 +581,10 @@ namespace Kadraj.Editor
                 show();
             });
             Model.Idle.Changed += show;
-            return Card(Text.Get("Hareketsiz Bölümler"), Glyph.Speed,
-                Small(Text.Get("Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")),
+            return Card(Text.Get(isVoice ? "Sessiz Bölümler" : "Hareketsiz Bölümler"), Glyph.Speed,
+                Small(Text.Get(isVoice ? "Sustuğun, 0,8 saniyeden uzun yerler. Baş ve sonlarında kısa bir pay kalır."
+                    : "Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")),
+                ShownWhile(() => isVoice && !Project.HasMicAudio, Small(Text.Get("Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir."))),
                 Ui.Row(8, Ui.Text(Text.Get("Bulunan"), 12.5, null, Theme.Text2), Ui.Spacer(), found),
                 Ui.Row(7, Ui.Stretch(faster), Ui.Stretch(cut)));
         }

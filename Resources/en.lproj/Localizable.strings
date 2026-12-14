@@ -326,6 +326,13 @@
 "Kes" = "Cut Out";
 "Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır" = "Makes clips of the idle parts and speeds them up";
 "Hareketsiz bölümleri videodan çıkarır; kaydın kendisi değişmez" = "Takes the idle parts out of the video; the recording itself stays as it is";
+"Sessiz Bölümler" = "Silent Parts";
+"Sustuğun, 0,8 saniyeden uzun yerler. Baş ve sonlarında kısa bir pay kalır." = "Where you say nothing for more than 0.8 seconds. A short margin stays at both ends.";
+"Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir." = "This recording has no microphone sound; silent parts can only be found by the sound.";
+"Sessiz bölümleri ayrı kliplere ayırıp hızlandırır" = "Makes clips of the silent parts and speeds them up";
+"Sessiz bölümleri videodan çıkarır; kaydın kendisi değişmez" = "Takes the silent parts out of the video; the recording itself stays as it is";
+"Sessiz Bölümleri Hızlandır" = "Speed Up Silent Parts";
+"Sessiz Bölümleri Kes" = "Cut Out Silent Parts";
 
 /* Inspector: audio */
 "Sistem Sesi" = "System Audio";
