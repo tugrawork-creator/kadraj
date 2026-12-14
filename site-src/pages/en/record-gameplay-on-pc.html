@@ -1,0 +1,89 @@
+<!--
+{
+ "kind": "guide",
+ "order": 4,
+ "twin": "/oyun-oynarken-ekran-kaydi",
+ "title": "How to record gameplay on PC: settings and shortcuts",
+ "description": "Press Win + Alt + R inside the game and Windows starts recording. Display mode, frame rate, sound, how to measure the FPS you lose, and how many GB it takes.",
+ "h1": "How to record gameplay on a Windows PC",
+ "crumb": "Record gameplay on PC",
+ "og_title": "How to record gameplay on PC",
+ "og_alt": "The title “How to record gameplay on PC” on a colorful gradient, with the name Tuğra Avcı",
+ "date": "2026-12-15",
+ "card": "Record a game on Windows: settings, shortcuts, the effect on FPS, and disk space.",
+ "related": [
+  "/en/blog/screen-recording-file-size",
+  "/en/screen-recording-for-youtube"
+ ]
+}
+-->
+<p class="answer">To record gameplay on a Windows PC, press Win + Alt + R inside the game: Xbox Game Bar starts recording, and the same keys stop it. Before that, switch the game to a borderless window, set the frame rate to 60 and keep 10 GB free per hour. To add your camera or keep only the good moments, use a recorder that does that.</p>
+
+<h2 id="settings">Which settings should you check before you record a game?</h2>
+<p>Check four things before you record a game: its display mode, the frame rate, which sound gets recorded, and the free space on your drive. The values in the table are a good start for a first recording.</p>
+<div class="scroll"><table>
+<caption>Starting settings for recording a game</caption>
+<thead><tr><th scope="col">Setting</th><th scope="col">Choose</th><th scope="col">Why</th></tr></thead>
+<tbody>
+<tr><th scope="row">Display mode of the game</th><td>Borderless window</td><td>Game Bar’s window doesn’t show up over some full-screen games</td></tr>
+<tr><th scope="row">Frame rate</th><td>60, or 30 if your PC struggles</td><td>Fast motion looks smooth at 60; 30 puts less load on the game</td></tr>
+<tr><th scope="row">Sound</th><td>Game and microphone, with a headset</td><td>Game sound from speakers ends up in the microphone a second time</td></tr>
+<tr><th scope="row">Free space</th><td>At least 10 GB per hour</td><td>An hour of 1440p at 60 fps and 24 Mbps is 10.8 GB</td></tr>
+</tbody>
+</table></div>
+<p>Many games have this option in their video settings. Microsoft <a href="https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/troubleshoot-game-bar-windows">suggests trying it</a> when the recording shortcuts don’t work in a game. Before a long session, record one minute as a test and check both the picture and the sound.</p>
+
+<h2 id="game-bar">How do you record a game with Xbox Game Bar?</h2>
+<p>Xbox Game Bar is part of Windows 10 and Windows 11 and records games without any extra software. You set the frame rate once; after that it’s two shortcuts.</p>
+<ol>
+  <li>Open <b>Settings › Gaming › Captures</b>. Set <b>Video frame rate</b> to 60 fps and pick a <b>Max recording length</b> that fits your session.</li>
+  <li>Start the game and press <kbd>Win</kbd> + <kbd>G</kbd>. If Game Bar stays hidden over a full-screen game, two flashes of the screen mean that it has recognized the game.</li>
+  <li>Press <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> to start recording. To talk over the game, switch the microphone on with <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd>.</li>
+  <li>Press <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> again to stop.</li>
+  <li>Find the video in the <code>Videos\Captures</code> folder. Its name holds the name of the game, the date and the time.</li>
+</ol>
+<p>On the same settings page, Windows recommends 30 fps and warns that a higher frame rate may affect your game. If the game stutters at 60, go back to 30.</p>
+<p>To record video with Game Bar, your graphics card has to support <a href="https://support.xbox.com/en-US/help/friends-social-activity/share-socialize/pc-hardware-requirements-for-capturing">Intel Quick Sync H.264, NVIDIA NVENC or AMD VCE</a>. If your PC has two graphics cards and only one of them can record, play on the monitor that is connected to that card.</p>
+<p>To save something that has just happened, turn on <b>Record in the background while I’m playing a game</b> in Game Bar’s capture settings first. From then on, <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>G</kbd> <a href="https://support.xbox.com/en-US/help/friends-social-activity/share-socialize/record-game-clips-game-bar-windows-10">turns the last moments into a clip</a>.</p>
+
+<h2 id="fps">Does recording a game lower your FPS?</h2>
+<p>Recording a game can cost some FPS, but on most PCs the heaviest part, compressing the video, runs on a separate part of the graphics card. NVIDIA says that its encoder, NVENC, <a href="https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-application-note/index.html">works independently of the graphics cores</a> and leaves the graphics engine to the game. Copying the frames and writing them to the drive still takes some work. Measure how much it is on your own PC:</p>
+<ol>
+  <li>In the game, press <kbd>Win</kbd> + <kbd>G</kbd>, open <b>Widget menu › Performance</b> and choose the <b>FPS</b> tab.</li>
+  <li>If there’s no number, press <b>Request access</b> and restart the PC. You only do this once.</li>
+  <li>Play one minute in the same place of the game without recording and write the number down. The tab also shows <a href="https://support.xbox.com/en-US/help/friends-social-activity/share-socialize/xbox-game-bar-performance">the past 60 seconds</a>.</li>
+  <li>Start recording, play another minute in the same place, and compare the two numbers.</li>
+</ol>
+<p>If the difference bothers you, record at 30 fps, lower the game’s video settings a little, and close programs that run in the background.</p>
+
+<h2 id="size">How many GB does a gameplay recording take?</h2>
+<p>One hour of gameplay at 60 fps takes 5.4 GB at 1080p and 10.8 GB at 1440p with the bitrates YouTube recommends for uploads. Recorders that keep the quality constant can need twice that for a game, because most of the picture changes in every frame.</p>
+<p>A measured example: in a gameplay recording of 5 minutes and 17 seconds made with Kadraj on a 2560 × 1440 screen, the game took 1.86 GB and the 1080p camera 0.70 GB. At that rate, an hour is about 21 GB for the game and 8 GB for the camera. The <a href="/en/blog/screen-recording-file-size">file size calculator</a> gives you the number for your own settings.</p>
+
+<h2 id="kadraj">How do you record a game with Kadraj?</h2>
+<p><a href="/en/windows">The Kadraj screen recorder</a> records the game, your camera, your microphone and the PC’s sound together. With the <b>Game recording</b> switch of version 2.3 on, only a red dot and the time stay on the screen; there’s no countdown and no control bar.</p>
+<ol>
+  <li>In <b>New Recording</b>, choose <b>Entire Screen</b> or the game’s window, turn on <b>Game recording</b>, and press <b>Start Recording</b>.</li>
+  <li>When something happens that you want to keep, press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd>. Kadraj marks the moment and you stay in the game.</li>
+  <li>Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> to stop. The recording waits for you in the library.</li>
+  <li>Open it and press <b>Keep Only What Is Around Them</b> on the <b>Clip</b> tab. Each mark keeps the 20 seconds before it and the 10 seconds after it; the rest leaves the video.</li>
+</ol>
+<p>The camera is recorded separately, so you choose its place and size after the game. Kadraj doesn’t stream, and version 2.3 can’t save the last 30 seconds after the fact. It hasn’t been tested in exclusive full-screen mode, with HDR on, or in games with anti-cheat software; make a short test first in those games.</p>
+
+<h2 id="problems">What if the recording is black, silent or cut short?</h2>
+<ul>
+  <li><b>Black or blank clip:</b> Some games <a href="https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/troubleshoot-game-bar-windows">turn recording off themselves</a>, and you can’t make clips of them. In other games, switch to a borderless window and try again.</li>
+  <li><b>The shortcut does nothing:</b> The game may have taken those keys. Pick other ones in Game Bar under <b>Settings › More settings › Shortcuts</b>.</li>
+  <li><b>No sound:</b> Open Game Bar with <kbd>Win</kbd> + <kbd>G</kbd>, go to <b>Settings › Capturing</b> and choose <b>All</b> as the sound to record.</li>
+  <li><b>The recording stopped by itself:</b> Game Bar stops at the maximum length; unless you changed it, that’s 2 hours.</li>
+</ul>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+  <li><a href="https://support.xbox.com/en-US/help/friends-social-activity/share-socialize/record-game-clips-game-bar-windows-10">Xbox Support: Using Game Bar Widgets</a>, read on December 15, 2026</li>
+  <li><a href="https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/troubleshoot-game-bar-windows">Xbox Support: Troubleshoot Game Bar on Windows</a>, read on December 15, 2026</li>
+  <li><a href="https://support.xbox.com/en-US/help/friends-social-activity/share-socialize/pc-hardware-requirements-for-capturing">Xbox Support: Hardware requirements for capturing on Windows</a>, read on December 15, 2026</li>
+  <li><a href="https://support.xbox.com/en-US/help/friends-social-activity/share-socialize/xbox-game-bar-performance">Xbox Support: Track your PC’s performance with Game Bar</a>, read on December 15, 2026</li>
+  <li><a href="https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-application-note/index.html">NVIDIA: NVENC Application Note</a>, read on December 15, 2026</li>
+  <li><a href="https://support.google.com/youtube/answer/1722171?hl=en">YouTube Help: Recommended upload encoding settings</a>, read on December 13, 2026</li>
+</ul>
