@@ -372,4 +372,4 @@ copied.
 Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
 newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|layout|mask|crop|text|subtitles|youtube|transcribe>`,
 `--open-export`, `--demo-overlays`, `--demo-overlays=paused`, and with `--open-library` also `--show-drop` (as if a video
-was held over it) and `--add-films <video>...`.
+was held over it) and `--add-films=<video>,<video>...`.

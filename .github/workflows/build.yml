@@ -231,7 +231,7 @@ jobs:
               shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done
             shoot library-drop --open-library --show-drop
-            shoot library-films --open-library --add-films "$RUNNER_TEMP/films/plain.mp4" "$RUNNER_TEMP/sample/project.json"
+            shoot library-films --open-library "--add-films=$RUNNER_TEMP/films/plain.mp4,$RUNNER_TEMP/sample/project.json"
             find "$HOME/Movies/Kadraj" -mindepth 1 -maxdepth 1 ! -name "$ID.kadraj" -exec rm -rf {} +
           done
           exit "$STATUS"

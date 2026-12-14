@@ -1750,7 +1750,8 @@ struct InsSegmentedPicker<Value: Hashable>: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSegmentedControl {
         let control = NSSegmentedControl()
         control.trackingMode = .selectOne
-        control.segmentDistribution = .fillEqually
+        // Five as wide as the longest word of them are wider than the column.
+        control.segmentDistribution = labels.count > 4 ? .fillProportionally : .fillEqually
         control.target = context.coordinator
         control.action = #selector(InsSegmentTarget.segmentChanged(_:))
         control.setContentHuggingPriority(.defaultLow, for: .horizontal)

@@ -238,10 +238,12 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--open-recorder") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.open("recorder") }
         }
-        if let first = CommandLine.arguments.firstIndex(of: "--add-films") {
-            let paths = CommandLine.arguments[(first + 1)...].prefix { !$0.hasPrefix("-") }
+        // All in one argument: one that does not begin with "-" is a file to open for macOS, and then there is no library.
+        let addFilms = "--add-films="
+        if let films = CommandLine.arguments.first(where: { $0.hasPrefix(addFilms) }) {
+            let paths = films.dropFirst(addFilms.count).split(separator: ",")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                FilmQueue.shared.add(paths.map { URL(fileURLWithPath: $0) })
+                FilmQueue.shared.add(paths.map { URL(fileURLWithPath: String($0)) })
             }
         }
         if CommandLine.arguments.contains("--open-editor"), let project = ProjectStore.shared.projects.first {
