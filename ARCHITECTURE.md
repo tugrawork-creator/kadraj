@@ -97,7 +97,7 @@ A video that Kadraj has not recorded (since 2.4) becomes a recording, too. The f
 `film.mp4`, `film.mov` or `film.mkv` (`screen.kind` "film", scale 1, no system audio), and the file that was opened is
 only read. If it has sound, `camera.file` names the same film again (`hasVideo` false): so its sound counts as that of a
 microphone, can be written down and cut by its pauses. `pixelWidth` and `pixelHeight` are those of the upright picture with
-square pixels. Turning, stretching and HDR are the business of whoever reads the film.
+square pixels. How such a film is read is told under "Videos from elsewhere".
 
 A project.json from an older or newer Kadraj always opens: missing or unknown values get their defaults
 (`Models/TolerantDecoding.swift`). So do those from Windows: a project folder can be copied from one to the other. New
@@ -120,6 +120,10 @@ GIF: AVAssetImageGenerator).
 Colors: every frame is rendered in sRGB, and both the video composition and the movie files are labelled that way
 (BT.709 primaries and matrix, sRGB transfer function). The plain BT.709 label has another tone curve: players would
 show the picture washed out. `AVAssetExportSession` converts back to it, one more reason not to use it.
+What is read is never converted: the numbers of a screen recording are sRGB, although macOS labels them BT.709. Left alone,
+macOS converts them, but not everywhere: up to 2.3 an exported video was paler than its preview, except for its first
+picture. So all video tracks of a composition get the labels of what comes out (`CompositionBuilder.relabel`), and nobody
+has anything left to convert.
 
 Frame composition order: background (+ blur) -> screen shadow -> screen (cropped, aspect-fit in padded area, rounded
 corners) with its masks -> cursor + click ripples (drawn in screen space) -> **zoom** (scale whole scene around focus,
@@ -150,6 +154,35 @@ top; where that is taken, too, inside of the screen's frame or beside the subtit
 subtitles of the video are: a shortcut does not move because of what is being said.
 
 Sound: where it jumps at a cut, it goes down and up again within 5 ms on either side. Otherwise one would hear a click.
+
+## Videos from elsewhere
+`FilmQueue` takes them one after the other, and `FilmImport` makes a recording of each, all at once or not at all. Being
+able to decode a picture is the real test of a file, not its name. The file itself is only read. Kadraj has a film of its
+own, so that nothing changes in the library when the file does: a clone that takes no room, or a copy.
+
+Both apps have to show the same of such a film, however it was made. This is the order of things:
+- **Parts.** Phones and other programs cut without encoding again: a list says which parts of the file are the film, in
+  which order, and where there is nothing for a while. Every track is followed part by part (`AVAssetTrack.parts`, on
+  Windows `Mp4Info.PartsOf`). Where the picture has nothing, the last one stands still, before the first part the first
+  one; the sound is silent.
+- **Colors.** The numbers in the file are shown as they are, whatever tone curve its labels name. Most programs do that,
+  and by the book a video would come out paler than it went in. What has to be known is how colors were made into numbers,
+  the matrix and the range. What the file says counts more than what its pictures say. If nobody says anything, up to 576
+  lines are BT.601 and more are BT.709.
+- **HDR**, HLG as phones record it and PQ, becomes an ordinary picture. White paper (203 nits) stays nearly white, and what
+  is brighter is squeezed in above it. The formula is there twice and has to stay the same: `FilmLight`, and `FromHdr` in
+  `Shaders.hlsl`. A color table would be simpler, but one with 64 steps is off by up to 10 of 255. Here such films are
+  read with 10 bits (`KadrajDeepCompositor`).
+- **Shape.** Turned and mirrored pictures, pixels that are not square, and lines that are not meant to be seen: `FilmView`,
+  on Windows the shaders.
+
+A Mac opens MP4 and MOV, Windows also MKV and WebM. What the system cannot decode is said by name, and a film whose sound
+it cannot decode comes without sound, with a note that says so.
+
+`scripts/film_test.py <Kadraj> <sample> <folder>` makes such films on both systems: it exports a sample, changes the boxes
+of the MP4 as phones, recorders and cutting programs write them, and as somebody would who wants to do harm, opens the film
+and compares pictures. Every picture of the sample carries its own number, so it finds out if one is shown too early or
+too late.
 
 ## Recording flow
 RecorderView (options) -> hides Kadraj's normal windows -> `RecordingCoordinator.start(options)`:
@@ -224,11 +257,13 @@ same names, the same numbers and, letter by letter, the same answers.
   the program that asks, and from Claude to the user's own account with Anthropic. Films and sound stay on the computer. What is
   said is only there as a text if the user had it written down before; no tool starts that, because it may cost money.
 - The user's recordings are never written to. An edit becomes a **version**: a recording of its own in the library, with the
-  same films, which take no room twice, and with `claude.json` beside `project.json` (what it was made from, a print of the
-  project as Claude left it, and which masks are Claude's). As soon as the user changes a version or has it open, it is
-  theirs, and the next correction goes into a new one.
-- Masks of the user always stay, also in the pictures that Claude gets. No tool deletes or records anything, and an export never
-  replaces a file. So whatever somebody writes into a recording to mislead Claude, nothing can get lost.
+  same films, which take no room twice, and with `claude.json` beside `project.json` (`original`: what it was made from,
+  `print`: of the project as Claude left it, `areas`: the masks that are Claude's, as Claude left them). As soon as the user
+  changes a version or has it open, it is theirs, and the next correction goes into a new one. If they change something
+  while Claude listens to the recording, the edit begins anew with that.
+- Masks of the user always stay, also in the pictures that Claude gets, and so does one of Claude's that the user has changed.
+  No tool deletes or records anything, and an export never replaces a file, not even one that appears while it runs. So
+  whatever somebody writes into a recording to mislead Claude, nothing can get lost.
 - Times are seconds of the recording, also for a version, because they stay the same when something is cut. Places are
   fractions of the recording.
 - An edit is carried out completely or not at all. The answer names everything that is not right at once, so that one
@@ -330,6 +365,11 @@ words and 600 cuts and measures how long each step takes until its window shows 
 `--make-claude-sample <dir>` (the recording) and `--claude-extension <out.mcpb>` (the extension, and the command for Claude
 Code) are for `scripts/claude_test.py`. It gives Kadraj a library of its own: `KADRAJ_LIBRARY` names the folder.
 
+`--film <video> <library>` opens a video as the library does and says what has become of it; `scripts/film_test.py` uses
+it. `--selftest-films <dir> <video>...` tries the queue, with a folder on another disk: there films really have to be
+copied.
+
 Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
 newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|layout|mask|crop|text|subtitles|youtube|transcribe>`,
-`--open-export`, `--demo-overlays`, `--demo-overlays=paused`.
+`--open-export`, `--demo-overlays`, `--demo-overlays=paused`, and with `--open-library` also `--show-drop` (as if a video
+was held over it) and `--add-films <video>...`.

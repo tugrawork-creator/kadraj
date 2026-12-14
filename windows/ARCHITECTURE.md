@@ -85,19 +85,24 @@ finds out before it asks and says so in the question.
 `thumbnail.jpg`, and `transcript.json` once the speech has been written down. Folders can be copied between the two.
 - Positions and the capture size are in points (pixels divided by the scale of the display), as on the Mac.
 - `Json.cs` maps objects field by field and is tolerant: an unknown value costs only itself. Unknown keys survive saving.
-- "Edit lists" say how much of a track is skipped at its beginning, or how much later it begins. Movies of the Mac have
-  them, and films that were cut without being encoded again. Every version of Windows makes something else of them, so it
-  does not get to see them (`FilmStream`): `Mp4Info` reads what they say, `VideoReader` and `AudioReader` follow it.
+- "Edit lists" say which parts of a track are the film, and where it has nothing. Movies of the Mac have them, and films
+  that were cut without being encoded again. Every version of Windows makes something else of them, so it does not get to
+  see them (`FilmStream`): `Mp4Info` reads what they say (`FilmPart`), `VideoReader` and `AudioReader` follow it.
   `Mp4Info` also knows the height of HEVC files, which Windows reports wrongly for some.
-- Videos that Kadraj has not recorded: `FilmQueue` (one after the other, the library shows how far it is) ->
+- Videos that Kadraj has not recorded (what they have to look like is told in the document of the Mac):
+  `FilmQueue` (one after the other, the library shows how far it is) ->
   `FilmImport` -> `FilmFile.Look` (what kind of file it is, and whether a picture and some sound of it can really be
   decoded). Everything is made in a folder `<id>.part`, which gets its name at the end. A file of a gigabyte or more gets
   a second name instead of being copied (a hard link), if it is on the same disk. A smaller one is copied: a video that is
   exported again under the same name would change in the library, too.
 - Of such films Windows does only half. It reports that a picture has to be turned, that its pixels are not square and
-  that it is HDR, but does nothing about it; the shaders do (`Shaders.hlsl`). Sound with more than two channels is
-  mixed here (`AudioReader`), because Windows makes nothing of it or too little. Films that are written in pieces have no
-  length: `Mp4Fragments.Complete` gives our copy an index.
+  that it is HDR, but does nothing about it; the shaders do (`Shaders.hlsl`). What it says about colors comes from two
+  places: the type of the stream has what the file says, the type that the decoder gives has what the pictures say
+  (`SampleFormat`). Sound with more than two channels is mixed here (`AudioReader`), because Windows makes nothing of it or
+  too little. Films that are written in pieces have no length: `Mp4Fragments.Complete` gives our copy an index.
+- `Mp4Info` and `Mp4Fragments` read files of strangers: sizes are compared before anything is added to them, boxes in boxes
+  are followed 16 deep, and what an index promises is only believed as far as the file goes.
+- Not done: an MKV film that is marked as turned is shown lying, because Windows does not say so for MKV.
 - Windows plays HEVC, AV1 and VP9 only with extensions from its store. Which one is missing is said by name.
 - Settings, saved styles: `%APPDATA%\Kadraj`. Log of unexpected errors, of all threads: `%LOCALAPPDATA%\Kadraj\log.txt`.
   The tests of the interface fail if there is anything in it.
@@ -177,8 +182,9 @@ of the library in that folder, exports and deletes it), `--speech-test <dir>` an
 while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, settings or the installation of
 the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
 `scripts/claude_test.py <exe> <sample> <folder>` tries `Kadraj mcp` from outside, with a recording of `--make-sample`.
-`scripts/film_test.py <exe> <sample> <folder>` makes films like those of phones and other recorders, opens them (`--film
-<video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of the library.
+`scripts/film_test.py <exe> <sample> <folder>` makes films like those of phones and other recorders, and broken ones, opens
+them (`--film <video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of
+the library.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
 exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
