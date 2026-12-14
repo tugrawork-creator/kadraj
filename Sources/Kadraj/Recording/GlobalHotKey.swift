@@ -3,7 +3,6 @@ import Carbon
 import AppKit
 
 /// System-wide hotkeys via Carbon RegisterEventHotKey (no Accessibility permission needed).
-/// OWNER: recording-ui agent.
 final class GlobalHotKey {
     static let shared = GlobalHotKey()
 

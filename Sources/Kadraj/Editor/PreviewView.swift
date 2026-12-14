@@ -5,7 +5,6 @@ import AppKit
 /// Video preview (AVPlayerLayer) with transport bar (play/pause, time / duration).
 /// When the selected zoom has manual focus, clicking on the preview sets its focus point. The camera's bubble can be
 /// dragged there; the selected mask and the crop have handles (PreviewOverlays.swift).
-/// OWNER: editor-core agent.
 struct PreviewView: View {
     @Bindable var viewModel: EditorViewModel
 

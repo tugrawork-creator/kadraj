@@ -14,7 +14,6 @@ enum EditorSelection: Hashable {
 /// State + actions of one editor window. Every project mutation goes through `update(_:_:)`,
 /// which registers undo, saves project.json (debounced) and refreshes the preview
 /// (full composition rebuild only when clips, audio or the canvas size changed; otherwise only the video composition).
-/// OWNER: editor-core agent.
 ///
 /// Implementation notes
 /// - `currentTime` is always expressed in the OUTPUT time of the *current* `project`. The player may briefly

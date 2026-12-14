@@ -78,7 +78,6 @@ struct RecordingEnvironment {
 }
 
 /// Orchestrates a recording: prepare recorders -> countdown -> begin -> stop -> build Project.
-/// OWNER: recording-backend agent.
 @MainActor
 @Observable
 final class RecordingCoordinator {

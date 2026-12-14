@@ -14,7 +14,6 @@ struct CursorState {
 }
 
 /// Precomputes a smoothed cursor path (spring-damped, ~120 Hz table) from raw samples.
-/// OWNER: rendering agent.
 final class CursorTimeline {
     // MARK: Tunables
 

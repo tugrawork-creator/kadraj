@@ -7,7 +7,6 @@ import os
 
 /// Records webcam video and/or microphone audio into camera.mov (H.264 + AAC) using AVCaptureSession.
 /// For a recording of the camera alone its film is the video itself (screen.mov), and the voice has a file of its own.
-/// OWNER: recording-backend agent.
 final class CameraRecorder: NSObject {
     let outputURL: URL
     /// Where the microphone goes when the pictures have their own file; nil = into `outputURL` with them.

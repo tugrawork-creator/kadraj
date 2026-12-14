@@ -8,7 +8,6 @@ import Observation
 ///  - WindowGroup(id: "editor", for: UUID.self) -> EditorView(projectID:)
 ///  - MenuBarExtra                               -> recording status / start / stop
 /// Wires RecordingCoordinator.shared.onProjectCreated to open the editor window and registers the global hotkey.
-/// OWNER: recording-ui agent.
 @main
 struct KadrajApp: App {
     @NSApplicationDelegateAdaptor(KadrajAppDelegate.self) private var appDelegate

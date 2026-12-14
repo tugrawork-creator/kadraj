@@ -13,7 +13,6 @@ struct CanvasLayout {
 
 /// Composes one output frame: background, shadow, rounded screen, masks, zoom, cursor, clicks, camera, pressed
 /// shortcuts, subtitles. Where they lie says the pose of the moment.
-/// OWNER: rendering agent.
 final class FrameRenderer {
     let context: RenderContext
 

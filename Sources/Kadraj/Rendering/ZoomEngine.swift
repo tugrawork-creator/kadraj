@@ -9,7 +9,6 @@ struct ZoomState: Equatable {
 }
 
 /// Precomputes the camera (zoom) path from zoom segments with eased transitions.
-/// OWNER: rendering agent.
 final class ZoomTimeline {
     private static let tableRate: Double = 60
     private static let maxTableSamples = 600_000
@@ -192,7 +191,6 @@ final class ZoomTimeline {
 }
 
 /// Generates zoom segments from click activity.
-/// OWNER: rendering agent.
 enum AutoZoom {
     /// Clicks closer together than this belong to the same cluster.
     private static let clusterGap: Double = 2.5

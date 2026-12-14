@@ -11,7 +11,6 @@ struct BuiltComposition {
 
 /// Builds the AVComposition (cuts + speed for every track) and the video composition / audio mix.
 /// Track IDs in the composition are fixed: see the constants below.
-/// OWNER: rendering agent.
 enum CompositionBuilder {
     static let screenTrackID: CMPersistentTrackID = 1
     static let cameraTrackID: CMPersistentTrackID = 2

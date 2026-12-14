@@ -17,7 +17,6 @@ import os
 /// Every export is written to a temporary folder; a file that already exists at the destination is replaced
 /// only once the new one is complete. `cancel()` stops the running export and sets `.cancelled`.
 /// A project can ask for its subtitles beside the video: see SubtitleFile.
-/// OWNER: inspector-export agent.
 @MainActor
 @Observable
 final class Exporter {

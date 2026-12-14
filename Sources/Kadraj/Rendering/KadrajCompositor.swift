@@ -5,7 +5,6 @@ import CoreVideo
 
 /// Instruction carried by the AVVideoComposition; the compositor uses it to render every frame.
 /// Immutable after init (the renderer is internally synchronized), hence @unchecked Sendable.
-/// OWNER: rendering agent.
 final class KadrajInstruction: NSObject, AVVideoCompositionInstructionProtocol, @unchecked Sendable {
     let timeRange: CMTimeRange
     let enablePostProcessing = false
@@ -31,7 +30,6 @@ final class KadrajInstruction: NSObject, AVVideoCompositionInstructionProtocol, 
 
 /// Custom AVVideoCompositing: maps composition time -> source time (via renderer.context.timeMap)
 /// and renders with FrameRenderer into the destination pixel buffer (Metal CIContext).
-/// OWNER: rendering agent.
 final class KadrajCompositor: NSObject, AVVideoCompositing {
     private static let errorDomain = "Kadraj.Compositor"
 

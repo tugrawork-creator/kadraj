@@ -6,7 +6,6 @@ import AppKit
 /// speed badge), zoom track (click empty space to add, drag to move, drag edges to resize, select),
 /// layout track and mask track (the same, only there while there is something on them),
 /// toolbar row (split, delete, add zoom, auto-zoom, add layout, add mask, timeline zoom slider).
-/// OWNER: editor-core agent.
 struct TimelineView: View {
     @Bindable var viewModel: EditorViewModel
 

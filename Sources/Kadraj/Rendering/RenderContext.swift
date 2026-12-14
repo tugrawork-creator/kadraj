@@ -5,7 +5,6 @@ import CoreVideo
 import Metal
 
 /// Shared, immutable per-composition rendering state. Thread-safe for reading.
-/// OWNER: rendering agent.
 final class RenderContext {
     let project: Project
     /// As recorded: places are fractions of the WHOLE recording. `cursor` and `zoom` go by its shown part.

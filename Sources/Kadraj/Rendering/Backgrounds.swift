@@ -62,7 +62,6 @@ struct GradientPreset: Identifiable, Hashable {
 /// Built-in backgrounds: original, Kadraj-made palettes. Besides the classic linear gradients there are
 /// mesh-style ones (a wash plus soft colour blobs) in three moods: vivid, pastel and dark glow.
 /// Preset ids are stored in projects (`BackgroundStyle.gradientIndex`): only ever append.
-/// OWNER: rendering agent.
 enum BackgroundLibrary {
     private typealias BlobSpec = (Double, Double, Double, UInt32, Double)   // x, y, radius, hex, alpha
 

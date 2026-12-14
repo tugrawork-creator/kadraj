@@ -211,8 +211,10 @@ final class UpdateChecker {
         configuration.urlCredentialStorage = nil
         configuration.timeoutIntervalForRequest = 10
         configuration.timeoutIntervalForResource = 10
-        // GitHub wants a user agent. The usual one would also tell the versions of Kadraj and macOS.
-        configuration.httpAdditionalHeaders = ["Accept": "application/vnd.github+json", "User-Agent": "Kadraj"]
+        // GitHub wants a user agent. The usual one would also tell the versions of Kadraj and macOS, and without a
+        // language of its own the request would carry the languages that the user has chosen for this Mac.
+        configuration.httpAdditionalHeaders = ["Accept": "application/vnd.github+json", "User-Agent": "Kadraj",
+                                               "Accept-Language": "en"]
         return configuration
     }
 

@@ -6,7 +6,6 @@ import os
 
 /// "New Recording" panel: choose display/window, camera, microphone, system audio, countdown,
 /// live camera preview, big Record button. Handles permission prompts/explanations.
-/// OWNER: recording-ui agent.
 struct RecorderView: View {
     private enum SourceMode: String, CaseIterable, Identifiable {
         /// `camera`: no screen at all. The film of the camera is the video then.

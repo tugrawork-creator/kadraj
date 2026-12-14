@@ -6,7 +6,6 @@ import QuartzCore
 
 /// Samples the cursor at 60 Hz and records mouse clicks (global + local NSEvent monitors,
 /// no Accessibility permission needed for mouse events) and, only if that is wanted, keyboard shortcuts.
-/// OWNER: recording-backend agent.
 final class InputTracker {
     /// Where the positions come from (tests put their own here).
     struct Sources {

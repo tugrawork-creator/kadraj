@@ -21,7 +21,6 @@ import UniformTypeIdentifiers
 ///   Kadraj --text <cases.json> <out.txt>              what a text makes of a video, see TextTools
 ///   Kadraj --speech-test <folder>                     from the sound to the text, with a server that plays wiro.ai
 ///   Kadraj --recognize <sound> <language>             writes down a sound file with the recognition of this Mac
-/// OWNER: rendering agent.
 enum DevTools {
     /// Returns true if a dev command was handled (app should exit).
     static func handleCommandLine() -> Bool {

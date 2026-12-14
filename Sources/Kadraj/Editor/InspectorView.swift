@@ -13,7 +13,6 @@ import UniformTypeIdentifiers
 /// Selecting a zoom / layout / mask / clip in the timeline switches to the matching tab.
 /// The styles, the camera tab, the mask tab and the text tab have files of their own: InspectorStyles.swift,
 /// InspectorCamera.swift, InspectorMasks.swift, InspectorText.swift.
-/// OWNER: inspector-export agent.
 struct InspectorView: View {
     @Bindable var viewModel: EditorViewModel
     @Namespace private var tabNamespace

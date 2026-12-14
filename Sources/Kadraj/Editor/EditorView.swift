@@ -6,7 +6,6 @@ import AppKit
 /// Return/Esc apply/cancel the crop, ⌘Z/⇧⌘Z undo/redo. Words marked in the text: Delete cuts them out or puts them
 /// back, ⌘C copies them, Esc lets them go, the arrows go on to the next word or sentence as long as the playhead stands
 /// at them.
-/// OWNER: editor-core agent.
 struct EditorView: View {
     let projectID: UUID
 

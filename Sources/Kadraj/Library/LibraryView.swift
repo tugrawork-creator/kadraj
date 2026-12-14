@@ -5,7 +5,6 @@ import ImageIO
 /// Main window. The recordings are the content: a grid of cards on the ambient stage. Everything you act
 /// with (search, "Yeni Kayıt") lives in the toolbar and floats above as Liquid Glass.
 /// Double-click opens the editor; context menu: Aç / Yeniden Adlandır / Finder'da Göster / Sil.
-/// OWNER: recording-ui agent.
 struct LibraryView: View {
     @Environment(\.openWindow) private var openWindow
 

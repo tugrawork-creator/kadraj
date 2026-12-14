@@ -72,7 +72,6 @@ struct DeviceChoice {
 }
 
 /// Lists displays / windows / cameras / microphones and handles permissions.
-/// OWNER: recording-backend agent.
 @MainActor
 @Observable
 final class CaptureSources {

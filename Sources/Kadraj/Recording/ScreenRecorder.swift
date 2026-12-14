@@ -24,7 +24,6 @@ struct ScreenCaptureGeometry {
 /// Records the screen (and optionally system audio) with ScreenCaptureKit into a .mov file (HEVC + AAC).
 /// The system cursor is NOT captured (Kadraj draws its own smoothed cursor).
 /// Kadraj's own windows are excluded from capture.
-/// OWNER: recording-backend agent.
 final class ScreenRecorder: NSObject {
     let outputURL: URL
 

@@ -6,7 +6,6 @@ import Observation
 
 /// Floating windows shown during recording. All of them belong to Kadraj, so they are excluded
 /// from the screen capture automatically.
-/// OWNER: recording-ui agent.
 @MainActor
 final class RecordingOverlays {
     static let shared = RecordingOverlays()
