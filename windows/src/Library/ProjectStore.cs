@@ -168,6 +168,12 @@ namespace Kadraj.Library
             }
         }
 
+        /// <summary>As it is on the disk now. Claude may have changed its version since the list was made.</summary>
+        public Project Latest(Project p)
+        {
+            return Read(Path.Combine(FolderOf(p), Project.FileName)) ?? p;
+        }
+
         public RecordingEvents EventsOf(Project p)
         {
             return RecordingEvents.Of(p, FolderOf(p));
@@ -216,7 +222,7 @@ namespace Kadraj.Library
 
         public Exception Rename(Project p, string name)
         {
-            Project renamed = Json.Copy(p);
+            Project renamed = Json.Copy(Latest(p));
             renamed.Name = name;
             Exception problem = Save(renamed);
             if (problem != null)

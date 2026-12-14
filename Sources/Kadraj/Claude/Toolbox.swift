@@ -74,6 +74,9 @@ final class Toolbox: @unchecked Sendable {
     /// A recording with everything that belongs to it.
     private struct Recording {
         var project: Project
+        /// What is in its project.json. It is something else as soon as somebody changes the recording. A part without an
+        /// id gets another one each time it is read, so two projects could not be compared.
+        var text: Data?
         var folder: URL
         var events: RecordingEvents
         /// nil: it is one of the user's.
@@ -99,16 +102,18 @@ final class Toolbox: @unchecked Sendable {
         if found.isEmpty {
             found = library.projects.filter { $0.name.localizedCaseInsensitiveCompare(id) == .orderedSame }
         }
-        guard found.count == 1, let project = found.first else {
+        guard found.count == 1, let listed = found.first else {
             let start = found.isEmpty ? "There is no recording" : "There is more than one recording"
             throw ToolProblem("\(start) \"\(id)\". list_recordings tells the ids.")
         }
-        let folder = library.folder(of: project)
+        let folder = library.folder(of: listed)
+        let text = try? Data(contentsOf: folder.appendingPathComponent(Project.fileName))
+        let project = text.flatMap { try? JSONDecoder().decode(Project.self, from: $0) } ?? listed
         for film in [project.screen.file, project.camera?.file].compactMap({ $0 }) where !exists(film, in: folder) {
             throw ToolProblem("The film \(film) of this recording is missing, so nothing can be done with it.")
         }
-        return Recording(project: project, folder: folder, events: RecordingEvents.load(for: project, in: folder),
-                         note: VersionNote.load(from: folder))
+        return Recording(project: project, text: text, folder: folder,
+                         events: RecordingEvents.load(for: project, in: folder), note: VersionNote.load(from: folder))
     }
 
     /// Capital letters don't matter, and neither do the dots and hooks of Turkish.
@@ -256,23 +261,29 @@ final class Toolbox: @unchecked Sendable {
         try Task.checkCancellation()
         let library = await Library.open()
         let r = try Self.find(a, in: library)
-        let file = r.folder.appendingPathComponent(Project.fileName), before = try? Data(contentsOf: file)
         let plan = EditPlan(r.project, r.events, a)
         var isNew = (a.flag("new_version") ?? false) || r.note == nil
-        let masks = try await plan.apply(own: r.note?.masks ?? []) { try await self.voice(of: r, progress) }
+        let own = r.note?.areas(in: r.project) ?? []
+        let masks = try await plan.apply(own: own) { try await self.voice(of: r, progress) }
         // Listening takes a while. If the user has changed or renamed the recording meanwhile, this begins anew with what
-        // they have made of it; what was heard is remembered. It is the files that are compared: a part without an id
-        // gets another one each time it is read.
-        if (try? Data(contentsOf: file)) != before { return try await change(a, progress) }
+        // they have made of it; what was heard is remembered.
+        let now = try? Data(contentsOf: r.folder.appendingPathComponent(Project.fileName))
+        if now != r.text { return try await change(a, progress) }
         var edited = plan.project
-        let saved = ProjectStore.read(file) ?? r.project
-        if !isNew, let note = r.note, Versions.print(of: saved) != note.print {
+        let changed = (r.note?.areas ?? []).filter { area in
+            !own.contains(area.id) && r.project.masks.contains { $0.id == area.id }
+        }
+        if a.has("hide"), !changed.isEmpty {
+            plan.notes.append("The user has changed an area that you had hidden. It stays hidden as they left it; hide does not replace it any more.")
+        }
+        if !isNew, let note = r.note, Versions.print(of: r.project) != note.print {
             isNew = true
             plan.notes.append("The user has changed this version since. It stays as they left it, and your changes went into a new one that begins with theirs.")
         }
         try Task.checkCancellation()
 
-        let note = VersionNote(original: r.note?.original ?? r.project.id, masks: masks)
+        let note = VersionNote(original: r.note?.original ?? r.project.id,
+                               areas: edited.masks.filter { masks.contains($0.id) })
         var folder = r.folder
         if !isNew, try !Versions.change(folder, to: edited, note) {
             isNew = true

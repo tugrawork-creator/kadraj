@@ -31,17 +31,6 @@ namespace Kadraj.Claude
         }
 
         readonly Dictionary<string, Job> jobs = new Dictionary<string, Job>();
-        /// <summary>The files that were promised to an export, in capital letters.</summary>
-        readonly HashSet<string> taken = new HashSet<string>();
-
-        /// <summary>A file that does not exist yet, and that none of the other exports is going to write.</summary>
-        string FreeFile(string name, string extension)
-        {
-            string folder = Destination.Folder, path = Path.Combine(folder, name + extension);
-            for (int i = 2; File.Exists(path) || taken.Contains(path.ToUpperInvariant()); i++) path = Path.Combine(folder, name + " (" + i + ")" + extension);
-            taken.Add(path.ToUpperInvariant());
-            return path;
-        }
 
         /// <summary>Waits for the file, or tells how far it is. The same project and name mean the same export.</summary>
         /// <param name="project">With the wanted size, pictures per second and format in its export settings</param>
@@ -56,8 +45,9 @@ namespace Kadraj.Claude
                 if (job == null)
                 {
                     jobs[key] = job = new Job();
-                    string destination = FreeFile(ExportPanel.FileName(name), project.Export.Format == ExportFormat.Gif ? ".gif" : ".mp4");
-                    Begin(job, project, events, folder, destination);
+                    // The user may have chosen another folder in Kadraj since this program was started.
+                    string place = Destination.FolderIn(Settings.Load()), extension = project.Export.Format == ExportFormat.Gif ? ".gif" : ".mp4";
+                    Begin(job, project, events, folder, Path.Combine(place, ExportPanel.FileName(name) + extension));
                 }
                 job.Waiting++;
             }
@@ -85,7 +75,7 @@ namespace Kadraj.Claude
             {
                 try
                 {
-                    job.Path = Exporter.Run(project, events, folder, destination, delegate(double p) { job.Progress = p; }, job.Cancel.Token);
+                    job.Path = Exporter.Run(project, events, folder, destination, delegate(double p) { job.Progress = p; }, job.Cancel.Token, false);
                 }
                 catch (OperationCanceledException)
                 {

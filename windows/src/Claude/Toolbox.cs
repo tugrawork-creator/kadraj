@@ -75,6 +75,8 @@ namespace Kadraj.Claude
         sealed class Recording
         {
             public Project Project;
+            /// <summary>What is in its project.json. It is another text as soon as somebody changes the recording.</summary>
+            public string Text;
             public string Folder;
             public RecordingEvents Events;
             /// <summary>Null: it is one of the user's.</summary>
@@ -91,12 +93,26 @@ namespace Kadraj.Claude
             List<Project> found = plain.Length < 4 ? new List<Project>() : store.Projects.FindAll(delegate(Project p) { return p.Id.ToString("N").ToUpperInvariant().StartsWith(plain, StringComparison.Ordinal); });
             if (found.Count == 0) found = store.Projects.FindAll(delegate(Project p) { return string.Equals(p.Name, id, StringComparison.CurrentCultureIgnoreCase); });
             if (found.Count != 1) throw new UserException((found.Count == 0 ? "There is no recording \"" : "There is more than one recording \"") + id + "\". list_recordings tells the ids.");
-            Recording r = new Recording { Project = found[0], Folder = store.FolderOf(found[0]) };
+            Recording r = new Recording { Folder = store.FolderOf(found[0]) };
+            r.Text = TextIn(r.Folder);
+            r.Project = (r.Text == null ? null : Project.FromText(r.Text)) ?? found[0];
             foreach (string film in new[] { r.Project.Screen.File, r.Project.Camera == null ? null : r.Project.Camera.File })
                 if (film != null && !File.Exists(Path.Combine(r.Folder, film))) throw new UserException("The film " + film + " of this recording is missing, so nothing can be done with it.");
             r.Events = store.EventsOf(r.Project);
             r.Note = VersionNote.Load(r.Folder);
             return r;
+        }
+
+        /// <summary>Null: it is gone, or cannot be read.</summary>
+        static string TextIn(string folder)
+        {
+            try
+            {
+                return File.ReadAllText(Path.Combine(folder, Project.FileName));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
         }
 
         /// <summary>Capital letters don't matter, and neither do the dots and hooks of Turkish.</summary>
@@ -219,12 +235,29 @@ namespace Kadraj.Claude
         {
             lock (writing)
             {
-                ProjectStore store = Open();
-                Recording r = Find(store, a);
-                Project edited = Json.Copy(r.Project);
-                EditPlan plan = new EditPlan(edited, r.Events, a);
-                bool isNew = (a.Flag("new_version") ?? false) || r.Note == null;
-                List<Guid> masks = plan.Apply(r.Note == null ? new List<Guid>() : r.Note.Masks, () => Voice(r, progress, cancel));
+                ProjectStore store;
+                Recording r;
+                Project edited;
+                EditPlan plan;
+                List<Guid> masks, own;
+                // Asked for here already: what nobody has asked for when the plan is made counts as a mistake.
+                bool wantsNew = a.Flag("new_version") ?? false;
+                do
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    store = Open();
+                    r = Find(store, a);
+                    edited = Json.Copy(r.Project);
+                    plan = new EditPlan(edited, r.Events, a);
+                    own = r.Note == null ? new List<Guid>() : r.Note.AreasIn(r.Project);
+                    masks = plan.Apply(own, () => Voice(r, progress, cancel));
+                    // Listening takes a while. If the user has changed or renamed the recording meanwhile, this begins anew with
+                    // what they have made of it; what was heard is remembered.
+                }
+                while (TextIn(r.Folder) != r.Text);
+                bool isNew = wantsNew || r.Note == null;
+                if (a.Has("hide") && r.Note != null && r.Note.Areas.Exists(x => !own.Contains(x.Id) && r.Project.Masks.Exists(m => m.Id == x.Id)))
+                    plan.Notes.Add("The user has changed an area that you had hidden. It stays hidden as they left it; hide does not replace it any more.");
                 if (!isNew && Versions.PrintOf(r.Project) != r.Note.Print)
                 {
                     isNew = true;
@@ -237,7 +270,7 @@ namespace Kadraj.Claude
                 }
                 cancel.ThrowIfCancellationRequested();
 
-                VersionNote note = new VersionNote { Original = r.Original ?? r.Project.Id, Masks = masks };
+                VersionNote note = new VersionNote { Original = r.Original ?? r.Project.Id, Areas = edited.Masks.FindAll(m => masks.Contains(m.Id)) };
                 string folder = r.Folder;
                 if (isNew)
                 {

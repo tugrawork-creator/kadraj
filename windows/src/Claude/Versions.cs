@@ -27,8 +27,14 @@ namespace Kadraj.Claude
         [Required] public Guid Original;
         /// <summary>The project as Claude has written it last, see Versions.PrintOf</summary>
         public string Print = "";
-        /// <summary>The areas that Claude has covered</summary>
-        public List<Guid> Masks = new List<Guid>();
+        /// <summary>The areas that Claude has covered, as Claude has left them</summary>
+        public List<Mask> Areas = new List<Mask>();
+
+        /// <summary>The areas in a project that are still like that. One that the user has changed is theirs.</summary>
+        public List<Guid> AreasIn(Project p)
+        {
+            return p.Masks.FindAll(delegate(Mask m) { return Areas.Exists(delegate(Mask a) { return Json.Same(a, m); }); }).ConvertAll(delegate(Mask m) { return m.Id; });
+        }
 
         /// <summary>Null: this recording was not made by Claude.</summary>
         public static VersionNote Load(string folder)
@@ -75,7 +81,8 @@ namespace Kadraj.Claude
             bool isOpen = false;
             Desktop.EnumWindows(delegate(IntPtr window, IntPtr data)
             {
-                if (!Desktop.IsWindowVisible(window) || Desktop.WindowText(window) != p.Name) return true;
+                // While something is recorded, the editors are hidden.
+                if (Desktop.WindowText(window) != p.Name) return true;
                 try
                 {
                     using (Process owner = Process.GetProcessById((int)Desktop.ProcessOf(window)))
@@ -153,8 +160,10 @@ namespace Kadraj.Claude
         static void Write(string folder, Project edited, VersionNote note)
         {
             // As it will be read again: numbers may lose their last digit on the way.
+            List<Guid> own = note.Areas.ConvertAll(delegate(Mask m) { return m.Id; });
             edited = Project.FromText(edited.ToText());
             note.Print = PrintOf(edited);
+            note.Areas = edited.Masks.FindAll(delegate(Mask m) { return own.Contains(m.Id); });
             note.Save(folder);
             Exception problem = ProjectStore.Write(edited, folder);
             if (problem != null) throw problem;

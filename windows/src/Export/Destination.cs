@@ -10,15 +10,12 @@ namespace Kadraj.Export
     static class Destination
     {
         /// <summary>The folder of the last file, or where videos belong.</summary>
-        public static string Folder
+        public static string FolderIn(Settings settings)
         {
-            get
-            {
-                string folder = Settings.Shared.ExportFolder;
-                if (!Directory.Exists(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-                if (!Directory.Exists(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                return folder;
-            }
+            string folder = settings.ExportFolder;
+            if (!Directory.Exists(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+            if (!Directory.Exists(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            return folder;
         }
 
         /// <param name="name">With its extension</param>
@@ -26,7 +23,7 @@ namespace Kadraj.Export
         /// <returns>Null: the user would rather not</returns>
         public static string Ask(Window owner, string title, string name, string extension, string kind)
         {
-            SaveFileDialog d = new SaveFileDialog { Title = title, FileName = name, DefaultExt = extension, AddExtension = true, OverwritePrompt = true, Filter = kind + "|*" + extension, InitialDirectory = Folder };
+            SaveFileDialog d = new SaveFileDialog { Title = title, FileName = name, DefaultExt = extension, AddExtension = true, OverwritePrompt = true, Filter = kind + "|*" + extension, InitialDirectory = FolderIn(Settings.Shared) };
             if (d.ShowDialog(owner) != true) return null;
             string path = d.FileName;
             if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))

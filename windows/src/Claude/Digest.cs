@@ -126,7 +126,8 @@ namespace Kadraj.Claude
                 b.Append(line.Text).Append('\n');
             }
             if (lines.Count == 0) b.Append("Nothing that could be told in words.\n");
-            if (rest.HasValue) b.Append("... The rest: read_recording with from ").Append(Say(rest.Value)).Append('\n');
+            // Rounded up, the first of the rest would never be told.
+            if (rest.HasValue) b.Append("... The rest: read_recording with from ").Append(Say(Math.Floor(rest.Value * 100) / 100)).Append('\n');
             foreach (string hint in hints) b.Append("\n").Append(hint).Append('\n');
             b.Append("\nHOW IT IS EDITED NOW\n").Append(Edit(p, events));
             return b.ToString();

@@ -12,15 +12,20 @@ struct VersionNote: Codable {
     var original: UUID
     /// The project as Claude has written it last, see Versions.print
     var print: String = ""
-    /// The areas that Claude has covered
-    var masks: [UUID] = []
+    /// The areas that Claude has covered, as Claude has left them
+    var areas: [MaskSegment] = []
+
+    /// The areas in a project that are still like that. One that the user has changed is theirs.
+    func areas(in project: Project) -> [UUID] {
+        project.masks.filter { areas.contains($0) }.map(\.id)
+    }
 }
 
 extension VersionNote {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(original: try c.decode(UUID.self, forKey: .original), print: c.value(.print, or: ""),
-                  masks: c.elements(.masks))
+                  areas: c.elements(.areas))
     }
 
     /// nil: this recording was not made by Claude.
@@ -167,6 +172,7 @@ enum Versions {
         let project = try JSONDecoder().decode(Project.self, from: ProjectStore.text(of: edited))
         var note = note
         note.print = print(of: project)
+        note.areas = project.masks.filter { mask in note.areas.contains { $0.id == mask.id } }
         try note.save(to: folder)
         try ProjectStore.write(project, to: folder)
     }

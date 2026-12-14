@@ -98,10 +98,11 @@ namespace Kadraj.Export
         /// Writes the file and returns where it is; call on an MTA thread. Throws UserException, or OperationCanceledException
         /// after a cancel.
         /// </summary>
-        public static string Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel)
+        /// <param name="mayReplace">Otherwise the file gets another name if there is one like it when it is finished.</param>
+        public static string Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel, bool mayReplace = true)
         {
             Validate(project, folder, destination);
-            if (IsHeld(destination)) throw new UserException(Text.Get("Aynı adlı dosya başka bir programda açık, belki bir oynatıcıda. Orada kapat ya da başka bir ad seç."));
+            if (mayReplace && IsHeld(destination)) throw new UserException(Text.Get("Aynı adlı dosya başka bir programda açık, belki bir oynatıcıda. Orada kapat ya da başka bir ad seç."));
             string temporary = Path.Combine(Path.GetDirectoryName(destination), "~" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".kadraj-tmp");
             Desktop.KeepAwake(true, false);
             try
@@ -121,7 +122,7 @@ namespace Kadraj.Export
                     throw new UserException(Text.Format("Video kodlanırken bir hata oluştu: %@", e.Message.Trim()));
                 }
                 cancel.ThrowIfCancellationRequested();
-                return Place(temporary, destination);
+                return Place(temporary, destination, mayReplace);
             }
             finally
             {
@@ -162,27 +163,33 @@ namespace Kadraj.Export
         }
 
         /// <summary>Gives the finished file its name, or one like it if somebody has opened the old file in the meantime.</summary>
-        static string Place(string temporary, string destination)
+        static string Place(string temporary, string destination, bool mayReplace)
         {
-            try
+            string start = Path.Combine(Path.GetDirectoryName(destination), Path.GetFileNameWithoutExtension(destination)), path = destination;
+            for (int i = 2; ; i++)
             {
-                Files.Move(temporary, destination, Patience);
-                return destination;
+                bool isOld = mayReplace && path == destination;
+                try
+                {
+                    if (isOld || !Exists(path))
+                    {
+                        Files.Move(temporary, path, Patience, isOld);
+                        return path;
+                    }
+                }
+                catch (Exception e)
+                {
+                    if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                    // Another program may have taken the name just now.
+                    if (!isOld && !Exists(path)) throw new UserException(Text.Format("Dosya seçilen yere kaydedilemedi: %@", e.Message.Trim()));
+                }
+                path = start + " (" + i + ")" + Path.GetExtension(destination);
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            string start = Path.Combine(Path.GetDirectoryName(destination), Path.GetFileNameWithoutExtension(destination)), other = null;
-            for (int i = 2; other == null || File.Exists(other) || Directory.Exists(other); i++) other = start + " (" + i + ")" + Path.GetExtension(destination);
-            try
-            {
-                Files.Move(temporary, other);
-                return other;
-            }
-            catch (Exception e)
-            {
-                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                throw new UserException(Text.Format("Dosya seçilen yere kaydedilemedi: %@", e.Message.Trim()));
-            }
+        }
+
+        static bool Exists(string path)
+        {
+            return File.Exists(path) || Directory.Exists(path);
         }
 
         static void WriteMovie(Project project, RecordingEvents events, string folder, string path, Action<double> progress, CancellationToken cancel)

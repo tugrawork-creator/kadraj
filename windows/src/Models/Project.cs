@@ -733,14 +733,15 @@ namespace Kadraj.Models
 
         /// <summary>Puts a file in its final place, where it may replace an older one, in a single step.</summary>
         /// <param name="patience">Milliseconds. A virus scanner or a backup may be looking at the old file, but not for long.</param>
-        public static void Move(string from, string to, int patience = 300)
+        /// <param name="mayReplace">Otherwise an IOException says that there is such a file.</param>
+        public static void Move(string from, string to, int patience = 300, bool mayReplace = true)
         {
             const uint replace = 1, copyAllowed = 2, writeThrough = 8;
             const int denied = 5, inUse = 32, pause = 30;
             int error;
             while (true)
             {
-                if (MoveFileEx(from, to, replace | copyAllowed | writeThrough)) return;
+                if (MoveFileEx(from, to, (mayReplace ? replace : 0) | copyAllowed | writeThrough)) return;
                 error = Marshal.GetLastWin32Error();
                 if (patience <= 0 || error != denied && error != inUse) break;
                 System.Threading.Thread.Sleep(pause);

@@ -72,7 +72,8 @@ namespace Kadraj.App
             }
         }
 
-        static Settings Load()
+        /// <summary>As they are on the disk now.</summary>
+        public static Settings Load()
         {
             try
             {

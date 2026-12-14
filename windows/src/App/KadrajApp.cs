@@ -227,7 +227,7 @@ namespace Kadraj.App
             if (!editors.TryGetValue(p.Id, out editor))
             {
                 Guid id = p.Id;
-                editor = editors[id] = new EditorWindow(p);
+                editor = editors[id] = new EditorWindow(ProjectStore.Shared.Latest(p));
                 editor.Closed += delegate
                 {
                     editors.Remove(id);

@@ -127,7 +127,8 @@ enum Digest {
             b += line.text + "\n"
         }
         if lines.isEmpty { b += "Nothing that could be told in words.\n" }
-        if let rest { b += "... The rest: read_recording with from \(say(rest))\n" }
+        // Rounded up, the first of the rest would never be told.
+        if let rest { b += "... The rest: read_recording with from \(say((rest * 100).rounded(.down) / 100))\n" }
         for hint in hints { b += "\n\(hint)\n" }
         b += "\nHOW IT IS EDITED NOW\n" + edit(p, events)
         return b

@@ -315,7 +315,15 @@ def test_editing():
         path = place_of("versions", recording) / "project.json"
         project = json.loads(path.read_text("utf-8"))
         how(project)
-        path.write_text(json.dumps(project, ensure_ascii=False), "utf-8")
+        # All at once, as the editor does it.
+        whole = path.with_suffix(".new")
+        whole.write_text(json.dumps(project, ensure_ascii=False), "utf-8")
+        for patience in range(100):
+            try:
+                return whole.replace(path)
+            except PermissionError:   # Windows, while somebody reads it
+                time.sleep(0.01)
+        raise PermissionError(path)
 
     text, first, _ = edit(number, keep=[{"from": 0, "to": 5}, {"from": 9.6, "to": 12, "speed": 2}], camera={"view": "corner", "corner": "top right", "size": 0.2},
                           camera_parts=[{"from": 0, "to": 2, "view": "full"}], zooms=[{"from": 2, "to": 4.5, "scale": 1.5, "x": 0.4, "y": 0.6}], subtitles={"length": "one line"})
@@ -369,10 +377,33 @@ def test_editing():
     check("covers one more place", len(project_of("versions", hidden)["masks"]) == 2, text)
     text, _, _ = edit(hidden, hide=[])
     check("never uncovers what the user has covered", [m["id"] for m in project_of("versions", hidden)["masks"]] == [mask["id"]], text)
+    edit(hidden, hide=[dict(place, **{"from": 0, "to": 3})])
+    change(hidden, lambda p: next(m for m in p["masks"] if m["id"] != mask["id"]).update(width=0.4, height=0.35))
+    theirs = {m["id"] for m in project_of("versions", hidden)["masks"]}
+    text, larger, _ = edit(hidden, hide=[dict(place, left=0.2, **{"from": 6, "to": 9})])
+    masks = {m["id"]: (m["width"], m["height"]) for m in project_of("versions", larger)["masks"]}
+    check("an area that the user has made larger is theirs", larger != hidden and len(masks) == 3 and theirs < set(masks) and (0.4, 0.35) in masks.values()
+          and "changed an area that you had hidden" in text, text)
+    text, _, _ = edit(larger, hide=[])
+    check("and stays when all others go", {m["id"] for m in project_of("versions", larger)["masks"]} == theirs, text)
 
     mute, _ = put("versions", "Yazısız", ["transcript.json"])
     text, short, _ = edit(mute, cut_pauses=0.8)
     check("cuts the pauses, which it hears", len(project_of("versions", short)["clips"]) == 3 and "Pauses: " in text, text)
+
+    # Hearing takes a moment. The user does something in the meantime: before it, during it or just after it.
+    lost = []
+    for i in range(8):
+        _, theirs, _ = edit(mute, shape="1:1")
+        padding = 0.2 + i / 100
+        listening = k.send("tools/call", {"name": "edit_recording", "arguments": {"recording": theirs, "cut_pauses": 0.5 + i / 100}})
+        time.sleep(0.02 * i)
+        change(theirs, lambda p: p["style"].update(padding=padding))
+        k.wait(listening)
+        if abs(project_of("versions", theirs)["style"]["padding"] - padding) > 1e-9:
+            lost.append("after %d ms" % (20 * i))
+        shutil.rmtree(place_of("versions", theirs))
+    check("nothing is lost of what the user does at the same time", not lost, lost)
 
     there = {p.name for p in (folder / "versions").iterdir()}
     for what, wanted, words in [
@@ -404,6 +435,13 @@ def test_exporting(number):
     print("Exporting")
     videos = folder / "videos"
     k = Kadraj()
+
+    def export(**wanted):
+        """Goes on asking until the file is there."""
+        text = "Not finished yet"
+        while "Not finished yet" in text:
+            text, _, _ = k.use("export_video", recording=number, **wanted)
+        return text
     text, _, is_error = k.use("export_video", recording=number, name="Deneme", height=720, fps=30)
     file = videos / "Deneme.mp4"
     check("writes the file", not is_error and str(file) in text and file.exists() and file.stat().st_size > 50000, text)
@@ -417,6 +455,24 @@ def test_exporting(number):
     time.sleep(0.3)
     k.tell("notifications/cancelled", {"requestId": a})
     check("cancelled: no answer", k.wait(a, 3) is None)
+    text = export(name="Yarım", height=720)
+    check("its name is free again", str(videos / "Yarım.mp4") in text and (videos / "Yarım.mp4").exists(), text)
+    a = k.send("tools/call", {"name": "export_video", "arguments": {"recording": number, "name": "Dolu", "height": 1080, "fps": 60}})
+    time.sleep(0.3)
+    with open(videos / "Dolu.mp4", "xb") as somebody:
+        somebody.write(b"somebody else's")
+    k.wait(a)
+    text = export(name="Dolu", height=1080, fps=60)
+    check("a file that appears meanwhile is not replaced", "Dolu (2).mp4" in text and (videos / "Dolu (2).mp4").exists()
+          and (videos / "Dolu.mp4").read_bytes() == b"somebody else's", text)
+    if not IS_MAC:
+        # On a Mac the folder is a launch argument here, and those cannot be changed any more.
+        (folder / "other videos").mkdir()
+        (folder / "settings.json").write_text(json.dumps({"exportFolder": str(folder / "other videos")}), "utf-8")
+        text = export(name="Başka yer", height=720)
+        check("goes where the user wants it now", str(folder / "other videos" / "Başka yer.mp4") in text, text)
+        (folder / "settings.json").write_text(json.dumps({"exportFolder": str(videos)}), "utf-8")
+    there = {f.name for f in videos.iterdir()}
     k.send("tools/call", {"name": "export_video", "arguments": {"recording": number, "name": "Yarım kalan", "height": 2160}})
     time.sleep(0.3)
     check("ends in the middle of one", k.end() == 0)
