@@ -41,6 +41,10 @@ final class Exporter {
     /// Exports are never upscaled beyond the source recording's long side — except that tiny sources
     /// may still be exported up to this long side (the smallest quality preset).
     nonisolated static let minimumCapLongSide: Double = 1280
+    /// An upright video is watched on a phone, and the places that show it expect 1080 pixels across: up to there even
+    /// a narrow part of the recording grows, but never beyond 1920 in height.
+    nonisolated static let uprightWidth: Double = 1080
+    nonisolated static let uprightCapLongSide: Double = 1920
 
     /// The export that currently owns `state` (nil when idle / finished / after cancel()).
     @ObservationIgnored private var activeRun: ExporterRun?
@@ -67,7 +71,20 @@ final class Exporter {
         let sourceLong = Double(max(source.width, source.height))
         guard sourceLong.isFinite, sourceLong > 0 else { return requested }
         let evenSource = max(2, (sourceLong / 2).rounded(.down) * 2)
-        return min(requested, max(minimumCapLongSide, evenSource))
+        let aspect = project.canvasAspect
+        let cap = aspect < 1 ? min(uprightCapLongSide, uprightWidth / aspect) : minimumCapLongSide
+        return min(requested, max(cap, evenSource))
+    }
+
+    /// How wide the shown part of the recording is in its own pixels, and how wide in the exported video; nil unless
+    /// the second is larger. Then pixels are made up: the video gets larger, not sharper.
+    nonisolated static func enlargement(for project: Project) -> (from: Double, to: Double)? {
+        let from = Double(project.shownPixelSize.width).rounded()
+        guard from > 0, project.export.format != .gif else { return nil }
+        let arrangement = Arrangement(project: project, placement: project.cameraStyle, canvas: renderSize(for: project))
+        guard let screen = arrangement.screen else { return nil }
+        let to = Double(screen.width).rounded()
+        return to > from * 1.05 ? (from: from, to: to) : nil
     }
 
     /// Canvas size the export renders at (same aspect as the preview).

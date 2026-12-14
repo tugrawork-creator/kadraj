@@ -970,6 +970,18 @@ namespace Kadraj.Editor
             Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { Arrangement.SetCrop(p, new Crop { X = area.Left, Y = area.Top, Width = area.Width, Height = area.Height }); });
         }
 
+        /// <summary>What is shown has another shape than the canvas, so there is room beside it.</summary>
+        public bool CanCropToCanvas { get { return Arrangement.CropToCanvas(Project) != null; } }
+
+        /// <summary>Cuts what is shown to the shape of the canvas, around its middle.</summary>
+        public void CropToCanvas()
+        {
+            Crop crop = Arrangement.CropToCanvas(Project);
+            if (crop == null) return;
+            IsCropping = false;
+            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { Arrangement.SetCrop(p, crop); }, false);
+        }
+
         public void RemoveCrop()
         {
             Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { Arrangement.SetCrop(p, null); }, false);

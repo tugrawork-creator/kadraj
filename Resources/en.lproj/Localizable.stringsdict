@@ -216,5 +216,48 @@
 			<string>%lld words</string>
 		</dict>
 	</dict>
+	<key>%lld işaret</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld mark</string>
+			<key>other</key>
+			<string>%lld marks</string>
+		</dict>
+	</dict>
+	<key>%lld işaret, %lld tanesi videoda</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@a@, %2$#@b@</string>
+		<key>a</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld mark</string>
+			<key>other</key>
+			<string>%lld marks</string>
+		</dict>
+		<key>b</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld of them in the video</string>
+			<key>other</key>
+			<string>%lld of them in the video</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -270,7 +270,9 @@ namespace Kadraj.Export
             Say(formatNote, isGif ? Text.Get("GIF'ler 15 fps ile ve sonsuz döngüde oluşturulur; ses içermez.")
                 : hevcRows == 0 ? Text.Get("Bu bilgisayarda HEVC kodlayıcı yok; videolar H.264 ile oluşturulur.")
                 : e.Format == ExportFormat.Mp4HEVC && height > hevcRows ? Text.Get("Bu bilgisayar bu boyutta HEVC oluşturamıyor; video H.264 ile oluşturulur.") : null);
+            double shown, drawn;
             Say(qualityNote, isGif ? Text.Get("GIF en fazla 960px")
+                : Exporter.IsEnlarged(model.Project, out shown, out drawn) ? Text.Format("Kaydın gösterilen bölümü %@ px genişliğinde; videoda %@ px'e büyütülür, bu onu keskinleştirmez.", shown, drawn)
                 : side + 0.5 < Exporter.LongSideOf(e.Quality) ? Text.Format("Kayıt çözünürlüğü daha düşük olduğu için çıktı %@ px ile sınırlanır.", side) : null);
             bool hasContent = model.Duration > 0.01;
             Ui.Show(empty, !hasContent);

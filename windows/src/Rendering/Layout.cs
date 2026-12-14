@@ -226,6 +226,23 @@ namespace Kadraj.Rendering
             Follow(project, wasWide);
         }
 
+        /// <summary>
+        /// The largest part of what is shown now that has the shape of the canvas, around its middle. Null: the canvas takes
+        /// its shape from the recording, or what is shown has that shape already.
+        /// </summary>
+        public static Crop CropToCanvas(Project project)
+        {
+            double? wanted = Scene.Ratio(project.Style.Aspect);
+            Area shown = Scene.CropOf(project);
+            double width = project.Screen.PixelWidth * shown.Width, height = project.Screen.PixelHeight * shown.Height;
+            if (wanted == null || !(width > 0) || !(height > 0)) return null;
+            double ratio = wanted.Value, own = width / height;
+            if (Math.Abs(own - ratio) < ratio * 0.01) return null;
+            // Narrower than now, or lower.
+            double w = own > ratio ? shown.Width * ratio / own : shown.Width, h = own > ratio ? shown.Height : shown.Height * own / ratio;
+            return new Crop { X = shown.Left + (shown.Width - w) / 2, Y = shown.Top + (shown.Height - h) / 2, Width = w, Height = h };
+        }
+
         /// <summary>With the aspect ratio "Auto", what is left of the recording makes the shape of the picture.</summary>
         public static void SetCrop(Project project, Crop crop)
         {

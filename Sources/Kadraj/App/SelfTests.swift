@@ -330,8 +330,11 @@ extension DevTools {
         try? await Task.sleep(for: .milliseconds(500))
         coordinator.togglePause()
         coordinator.mark()          // not while it waits
+        // A picture that is on its way in this moment may still get into the film: the pause reaches the writer on
+        // its own queue. What the camera shows a little later must not.
+        try? await Task.sleep(for: .milliseconds(150))
         script.color = "kırmızı"
-        try? await Task.sleep(for: .milliseconds(500))
+        try? await Task.sleep(for: .milliseconds(350))
         let pausedAt = coordinator.elapsed
         // What is in front of the camera when the recording goes on belongs to it again.
         script.color = "yeşil"
@@ -493,6 +496,66 @@ extension DevTools {
     }
 
     // MARK: - Idle parts
+
+    /// An upright video may be larger than the part of the recording that it shows; nothing else may. The same
+    /// answers as in the test of the Windows app (CameraFlow.cs).
+    @MainActor
+    static func testExportSizes(_ check: Check) {
+        var p = Project(name: "Deneme", duration: 10,
+                        screen: ScreenSource(pixelWidth: 1920, pixelHeight: 1080, scale: 1, kind: "display", title: "Deneme",
+                                             hasSystemAudio: false),
+                        camera: nil)
+        p.style.padding = 0
+        p.export.format = .mp4H264
+        p.export.quality = .fhd1080
+        func size() -> String {
+            let canvas = Exporter.renderSize(for: p)
+            return "\(Int(canvas.width))x\(Int(canvas.height))"
+        }
+        func grows() -> String {
+            guard let enlarged = Exporter.enlargement(for: p) else { return "büyütülmüyor" }
+            return "\(Int(enlarged.from)) px \(Int(enlarged.to)) px'e büyüyor"
+        }
+        check(size() == "1920x1080" && grows() == "büyütülmüyor", "dışa aktarma, yatay kayıt olduğu gibi: \(size())")
+        p.style.aspect = .portrait9x16
+        check(size() == "1080x1920" && grows() == "büyütülmüyor", "dikey tuvalde bütün ekran: \(size()), \(grows())")
+        p.crop = CropArea(x: 656.0 / 1920, y: 0, width: 608.0 / 1920, height: 1)
+        check(size() == "1080x1920" && grows() == "608 px 1080 px'e büyüyor", "9:16 kırpılınca: \(size()), \(grows())")
+        p.export.quality = .hd720
+        check(size() == "720x1280", "720p seçilince: \(size())")
+        p.export.quality = .uhd2160
+        check(size() == "1080x1920", "4K seçilse de daha büyük olmuyor: \(size())")
+        p.export.format = .gif
+        check(size() == "540x960" && grows() == "büyütülmüyor", "GIF: \(size())")
+        p.export.format = .mp4H264
+        p.export.quality = .fhd1080
+        p.style.aspect = .portrait4x5
+        p.crop = CropArea(x: 528.0 / 1920, y: 0, width: 864.0 / 1920, height: 1)
+        check(size() == "1080x1350", "4:5 kırpılınca: \(size())")
+        p.style.aspect = .auto
+        p.crop = CropArea(x: 0, y: 0, width: 0.5, height: 0.5)
+        check(size() == "1280x720" && grows() == "960 px 1280 px'e büyüyor", "yatayda kural aynı: \(size()), \(grows())")
+        // The crop that one click makes
+        p.crop = nil
+        check(Arrangement.cropToCanvas(p) == nil, "tuval kendi biçimindeyken kırpılacak bir şey yok")
+        p.style.aspect = .portrait9x16
+        let made = Arrangement.cropToCanvas(p)
+        check(made.map { abs($0.x - 0.341796875) < 1e-9 && $0.y == 0 && abs($0.width - 0.31640625) < 1e-9 && $0.height == 1 } == true,
+              "16:9 kayıt 9:16 tuvale ortasından kırpılıyor")
+        p.crop = made
+        check(Arrangement.cropToCanvas(p) == nil && size() == "1080x1920", "sonra kırpılacak bir şey kalmıyor: \(size())")
+        // What is shown already is cut further, not the whole recording again.
+        p.style.aspect = .square
+        p.crop = CropArea(x: 0.5, y: 0, width: 0.5, height: 1)
+        let inner = Arrangement.cropToCanvas(p)
+        check(inner.map { abs($0.x - 0.5) < 1e-9 && abs($0.width - 0.5) < 1e-9 && abs($0.y - 0.0555555555) < 1e-6
+                          && abs($0.height - 0.8888888888) < 1e-6 } == true, "kırpılmış bölüm kare tuvale kendi içinden kırpılıyor")
+        p.style.aspect = .auto
+        p.crop = nil
+        p.screen.pixelWidth = 3840
+        p.screen.pixelHeight = 2160
+        check(size() == "1920x1080" && grows() == "büyütülmüyor", "büyük kayıt küçülüyor: \(size())")
+    }
 
     /// The same made-up recording as in the test of the Windows app (IdleTest.cs), and the same answers.
     @MainActor

@@ -747,6 +747,16 @@ final class EditorViewModel {
         if isCropping { cropFrame = nil }
     }
 
+    /// What is shown has another shape than the canvas, so there is room beside it.
+    var canCropToCanvas: Bool { Arrangement.cropToCanvas(project) != nil }
+
+    /// Cuts what is shown to the shape of the canvas, around its middle.
+    func cropToCanvas() {
+        guard let crop = Arrangement.cropToCanvas(project) else { return }
+        cancelCropping()
+        update("Görüntüyü Kırp", coalesce: false) { Arrangement.setCrop(&$0, crop) }
+    }
+
     func removeCrop() {
         update("Görüntüyü Kırp", coalesce: false) { Arrangement.setCrop(&$0, nil) }
     }

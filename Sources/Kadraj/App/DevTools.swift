@@ -607,6 +607,7 @@ enum DevTools {
             try testLayouts(check)
             try testStyles(in: scratch, check)
             try await testIdleParts(in: scratch, check)
+            testExportSizes(check)
             log(failures == 0 ? "Düzenleyici sınaması: TÜMÜ GEÇTİ (çıktı süresi \(String(format: "%.3f", vm.outputDuration)) sn)"
                               : "Düzenleyici sınaması: \(failures) HATA")
             return failures == 0 ? 0 : 1
@@ -828,13 +829,14 @@ enum DevTools {
                 check(isPlain && project.zooms.isEmpty && project.duration > 1.2, String(format: "yalın görünüm, zoom yok, %.2f sn", project.duration))
                 let marker = RecordingMarker.load(from: store.folder(for: project))
                 check(marker == nil, "recording.json kaldırıldı")
-                // Only told: whether this desktop draws a pointer at all is not known.
+                // The pointer is in the film where it was: it moves, so both places change between the two pictures.
                 let film = AVURLAsset(url: store.folder(for: project).appendingPathComponent(project.screen.file))
                 let places = [early, late].map {
                     CGPoint(x: ($0.x - whole.minX) / whole.width, y: ($0.y - whole.minY) / whole.height)
                 }
                 let changed = await changes(in: film, between: 0.2, and: project.duration - 0.2, around: places)
-                log("  (filmdeki imleç: ilk yerinde \(changed.first ?? -1), ikinci yerinde \(changed.last ?? -1) piksel değişti)")
+                check((changed.first ?? 0) >= 20 && (changed.last ?? 0) >= 20,
+                      "imleç oyunun filminde: ilk yerinde \(changed.first ?? -1), ikinci yerinde \(changed.last ?? -1) piksel değişti")
             } else {
                 check(false, "kayıt kaydedildi (\(game.phase))")
             }

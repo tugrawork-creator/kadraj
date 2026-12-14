@@ -225,6 +225,8 @@ namespace Kadraj.Editor
         {
             TextBlock size = Ui.Text("", 12.5, null, Theme.Text2);
             Button edit = Wide("", Glyph.Crop, delegate { Model.IsCropping = true; }), remove = Wide(Text.Get("Kaldır"), Glyph.Close, Model.RemoveCrop);
+            Button fit = Wide(Text.Get("Tuvale Göre Kırp"), Glyph.FullScreen, Model.CropToCanvas);
+            fit.ToolTip = Text.Get("Görünen bölümü tuvalin biçimine, ortasından kırpar; yanında boşluk kalmaz");
             OnUpdate(delegate
             {
                 bool isCropped = Project.Crop != null;
@@ -233,8 +235,9 @@ namespace Kadraj.Editor
                 Ui.SetContent(edit, isCropped ? Text.Get("Kırpmayı Düzenle") : Text.Get("Görüntüyü Kırp"), Glyph.Crop);
                 edit.IsEnabled = !Model.IsCropping;
                 Ui.Show(remove, isCropped && !Model.IsCropping);
+                Ui.Show(fit, !Model.IsCropping && Model.CanCropToCanvas);
             });
-            return Ui.Column(7, Ui.Row(8, Caption(Text.Get("Görünen bölüm")), Ui.Spacer(), size), Ui.Row(7, Ui.Stretch(edit), remove));
+            return Ui.Column(7, Ui.Row(8, Caption(Text.Get("Görünen bölüm")), Ui.Spacer(), size), Ui.Row(7, Ui.Stretch(edit), remove), fit);
         }
     }
 

@@ -166,6 +166,8 @@
 "Görünen bölüm" = "Visible part";
 "Tamamı" = "All of it";
 "Kırpmayı Düzenle" = "Edit the Crop";
+"Tuvale Göre Kırp" = "Crop to the Canvas";
+"Görünen bölümü tuvalin biçimine, ortasından kırpar; yanında boşluk kalmaz" = "Cuts what is shown to the shape of the canvas, around its middle; no room is left beside it";
 "Sıfırla" = "Reset";
 "Gölge" = "Shadow";
 "Gölge opaklığı" = "Shadow Opacity";
@@ -423,6 +425,7 @@
 "Kalite" = "Quality";
 "GIF en fazla 960px" = "GIFs are at most 960 px";
 "Kayıt çözünürlüğü daha düşük olduğu için çıktı %@ px ile sınırlanır." = "The recording has a lower resolution, so the output is limited to %@ px.";
+"Kaydın gösterilen bölümü %@ px genişliğinde; videoda %@ px'e büyütülür, bu onu keskinleştirmez." = "The shown part of the recording is %@ px wide; in the video it is enlarged to %@ px, which does not make it sharper.";
 "Kare hızı" = "Frame Rate";
 "Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı." = "There is nothing to export. The timeline needs at least one clip.";
 "Çözünürlük" = "Resolution";

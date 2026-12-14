@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Export;
 using Kadraj.Library;
 using Kadraj.Models;
 using Kadraj.Recorder;
@@ -17,6 +18,64 @@ namespace Kadraj.App
 {
     static partial class UiTest
     {
+        /// <summary>An upright video may be larger than the part of the recording that it shows; nothing else may.</summary>
+        static void ExportSizes()
+        {
+            Console.WriteLine("Dikey video");
+            Project p = Project.New("Deneme", 10, new ScreenSource { PixelWidth = 1920, PixelHeight = 1080 }, null);
+            p.Style.Padding = 0;
+            p.Export.Format = ExportFormat.Mp4H264;
+            p.Export.Quality = ExportQuality.Fhd1080;
+            Func<string> size = delegate
+            {
+                int width, height;
+                Scene.CanvasSize(p, Exporter.LongSide(p), out width, out height);
+                return width + "x" + height;
+            };
+            double from, to;
+            Check(size() == "1920x1080" && !Exporter.IsEnlarged(p, out from, out to), "yatay kayıt olduğu gibi: " + size());
+            p.Style.Aspect = AspectRatio.Portrait9x16;
+            Check(size() == "1080x1920" && !Exporter.IsEnlarged(p, out from, out to), "dikey tuvalde bütün ekran: " + size() + ", büyütülmüyor");
+            p.Crop = new Crop { X = 656.0 / 1920, Y = 0, Width = 608.0 / 1920, Height = 1 };
+            bool isEnlarged = Exporter.IsEnlarged(p, out from, out to);
+            Check(size() == "1080x1920" && isEnlarged && from == 608 && to == 1080, "9:16 kırpılınca: " + size() + ", " + from + " px " + to + " px'e büyüyor");
+            p.Export.Quality = ExportQuality.Hd720;
+            Check(size() == "720x1280", "720p seçilince: " + size());
+            p.Export.Quality = ExportQuality.Uhd2160;
+            Check(size() == "1080x1920", "4K seçilse de daha büyük olmuyor: " + size());
+            p.Export.Format = ExportFormat.Gif;
+            Check(size() == "540x960" && !Exporter.IsEnlarged(p, out from, out to), "GIF: " + size());
+            p.Export.Format = ExportFormat.Mp4H264;
+            p.Export.Quality = ExportQuality.Fhd1080;
+            p.Style.Aspect = AspectRatio.Portrait4x5;
+            p.Crop = new Crop { X = 528.0 / 1920, Y = 0, Width = 864.0 / 1920, Height = 1 };
+            Check(size() == "1080x1350", "4:5 kırpılınca: " + size());
+            p.Style.Aspect = AspectRatio.Auto;
+            p.Crop = new Crop { X = 0, Y = 0, Width = 0.5, Height = 0.5 };
+            isEnlarged = Exporter.IsEnlarged(p, out from, out to);
+            Check(size() == "1280x720" && isEnlarged && from == 960 && to == 1280, "yatayda kural aynı: " + size() + ", " + from + " px " + to + " px'e büyüyor");
+            // The crop that one click makes
+            p.Screen = new ScreenSource { PixelWidth = 1920, PixelHeight = 1080 };
+            p.Crop = null;
+            Check(Arrangement.CropToCanvas(p) == null, "tuval kendi biçimindeyken kırpılacak bir şey yok");
+            p.Style.Aspect = AspectRatio.Portrait9x16;
+            Crop made = Arrangement.CropToCanvas(p);
+            Check(made != null && Near(made.X, 0.341796875, 1e-9) && made.Y == 0 && Near(made.Width, 0.31640625, 1e-9) && made.Height == 1,
+                "16:9 kayıt 9:16 tuvale ortasından kırpılıyor" + (made == null ? "" : ": " + made.X.ToString("0.0000") + " " + made.Width.ToString("0.0000")));
+            p.Crop = made;
+            Check(Arrangement.CropToCanvas(p) == null && size() == "1080x1920", "sonra kırpılacak bir şey kalmıyor: " + size());
+            // What is shown already is cut further, not the whole recording again.
+            p.Style.Aspect = AspectRatio.Square;
+            p.Crop = new Crop { X = 0.5, Y = 0, Width = 0.5, Height = 1 };
+            made = Arrangement.CropToCanvas(p);
+            Check(made != null && Near(made.X, 0.5, 1e-9) && Near(made.Width, 0.5, 1e-9) && Near(made.Y, 0.0555555555, 1e-6) && Near(made.Height, 0.8888888888, 1e-6),
+                "kırpılmış bölüm kare tuvale kendi içinden kırpılıyor");
+            p.Style.Aspect = AspectRatio.Auto;
+            p.Crop = null;
+            p.Screen = new ScreenSource { PixelWidth = 3840, PixelHeight = 2160 };
+            Check(size() == "1920x1080" && !Exporter.IsEnlarged(p, out from, out to), "büyük kayıt küçülüyor: " + size());
+        }
+
         /// <summary>
         /// "--ui-camera": recordings of the camera alone through the buttons that a user would press. The "camera" is a film
         /// that is made here, there is no microphone and no window on the desktop: nothing of it can be seen or heard.
@@ -185,6 +244,40 @@ namespace Kadraj.App
                 m.Undo();
                 Check(m.Project.Clips.Count == 1 && m.Marks.Count == 2, "tek adımda geri alındı");
             }
+            ExportSizes();
+            // The same in the window: a face cut to 9:16 leaves as 1080 x 1920, and the page says what that means.
+            m.Update("deneme", delegate(Project x)
+            {
+                x.Style.Aspect = AspectRatio.Portrait9x16;
+                x.Export.Format = ExportFormat.Mp4H264;
+                x.Export.Quality = ExportQuality.Fhd1080;
+            });
+            editor.Inspector.Tab = InspectorTab.Background;
+            Wait(150);
+            Check(m.CanCropToCanvas && has(editor.Inspector, "Tuvale Göre Kırp"), "dikey tuvalde yatay film: düğme görünüyor");
+            Shoot(editor, "camera-upright-bars");
+            if (has(editor.Inspector, "Tuvale Göre Kırp")) Press(Button(editor.Inspector, "Tuvale Göre Kırp"));
+            Wait(150);
+            Check(m.Project.Crop != null && Near(m.Project.Crop.Width, 0.31640625, 1e-6) && !m.CanCropToCanvas && !has(editor.Inspector, "Tuvale Göre Kırp"),
+                "tek tıkla ortasından kırpıldı, düğme gitti");
+            Wait(600);
+            Shoot(editor, "camera-upright");
+            editor.OpenExport();
+            Wait(300);
+            Check(editor.Export != null, "dışa aktarma sayfası açıldı");
+            if (editor.Export != null)
+            {
+                List<string> said = All<TextBlock>(editor.Export).Where(t => t.IsVisible).Select(t => t.Text).ToList();
+                Check(said.Contains("1080 × 1920 px") && said.Any(t => t.Contains("1080 px'e büyütülür")), "sayfa 1080 × 1920 diyor ve görüntünün büyütüldüğünü söylüyor");
+                Shoot(editor, "camera-upright-export");
+                Press(Button(editor.Export, "Vazgeç"));
+                Check(editor.Export == null, "sayfa kapandı");
+            }
+            m.Undo();
+            Check(m.Project.Crop == null && m.Project.Style.Aspect == AspectRatio.Portrait9x16, "kırpma tek adımda geri alındı");
+            m.Undo();
+            Check(m.Project.Style.Aspect != AspectRatio.Portrait9x16, "tuval de eski hâlinde");
+            editor.Inspector.Tab = InspectorTab.Clip;
             string place = store.FolderOf(p);
             editor.Close();
             Wait(300);

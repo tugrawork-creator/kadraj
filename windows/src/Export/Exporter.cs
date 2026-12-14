@@ -21,6 +21,11 @@ namespace Kadraj.Export
         const double GifLongSide = 960;
         /// <summary>Exports are never larger than the recording, except that tiny ones may still grow to this.</summary>
         const double SmallestLimit = 1280;
+        /// <summary>
+        /// An upright video is watched on a phone, and the places that show it expect 1080 pixels across: up to there even
+        /// a narrow part of the recording grows, but never beyond 1920 in height.
+        /// </summary>
+        const double UprightWidth = 1080, UprightLimit = 1920;
 
         // ------------------------------------------------------------------ Sizes (also for the export window)
 
@@ -36,7 +41,25 @@ namespace Kadraj.Export
             Area crop = Scene.CropOf(p);
             double source = Math.Max(p.Screen.PixelWidth * crop.Width, p.Screen.PixelHeight * crop.Height);
             if (!(source > 0)) return wanted;
-            return Math.Min(wanted, Math.Max(SmallestLimit, Math.Max(2, Math.Floor(source / 2) * 2)));
+            double aspect = Scene.Aspect(p), limit = aspect < 1 ? Math.Min(UprightLimit, UprightWidth / aspect) : SmallestLimit;
+            return Math.Min(wanted, Math.Max(limit, Math.Max(2, Math.Floor(source / 2) * 2)));
+        }
+
+        /// <summary>
+        /// How wide the shown part of the recording is in its own pixels, and how wide in the exported video. Where the
+        /// second is larger, pixels are made up: the video gets larger, not sharper.
+        /// </summary>
+        public static bool IsEnlarged(Project p, out double from, out double to)
+        {
+            from = Math.Round(p.Screen.PixelWidth * Scene.CropOf(p).Width);
+            to = 0;
+            if (!(from > 0) || p.Export.Format == ExportFormat.Gif) return false;
+            int width, height;
+            Scene.CanvasSize(p, LongSide(p), out width, out height);
+            Arrangement a = new Arrangement(p, p.CameraStyle, width, height);
+            if (!a.Screen.HasValue) return false;
+            to = Math.Round(a.Screen.Value.Width);
+            return to > from * 1.05;
         }
 
         public static int Fps(Project p)

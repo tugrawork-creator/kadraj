@@ -328,6 +328,13 @@ private struct InsCropControls: View {
                 }
             }
             .buttonStyle(InsActionButtonStyle())
+            if !viewModel.isCropping && viewModel.canCropToCanvas {
+                Button { viewModel.cropToCanvas() } label: {
+                    Label("Tuvale Göre Kırp", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+                .buttonStyle(InsActionButtonStyle())
+                .help("Görünen bölümü tuvalin biçimine, ortasından kırpar; yanında boşluk kalmaz")
+            }
         }
     }
 }

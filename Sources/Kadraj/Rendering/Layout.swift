@@ -199,6 +199,18 @@ struct Arrangement: Equatable {
         follow(&project, wasWide: wasWide)
     }
 
+    /// The largest part of what is shown now that has the shape of the canvas, around its middle. nil: the canvas takes
+    /// its shape from the recording, or what is shown has that shape already.
+    static func cropToCanvas(_ project: Project) -> CropArea? {
+        guard let ratio = project.style.aspect.ratio, let own = project.shownAspect,
+              abs(own - ratio) >= ratio * 0.01 else { return nil }
+        let shown = project.shownArea
+        let x = Double(shown.minX), y = Double(shown.minY), width = Double(shown.width), height = Double(shown.height)
+        // Narrower than now, or lower.
+        let w = own > ratio ? width * ratio / own : width, h = own > ratio ? height : height * own / ratio
+        return CropArea(x: x + (width - w) / 2, y: y + (height - h) / 2, width: w, height: h)
+    }
+
     /// With the aspect ratio "Auto", what is left of the recording makes the shape of the picture.
     static func setCrop(_ project: inout Project, _ crop: CropArea?) {
         let wasWide = isWide(project)
