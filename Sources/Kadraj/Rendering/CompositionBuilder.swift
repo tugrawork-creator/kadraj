@@ -56,7 +56,15 @@ enum CompositionBuilder {
         }
         // A video from elsewhere has its one sound in the same file, and that comes as the one of the microphone.
         var systemAudio: AVAssetTrack?
-        if !project.screen.isFilm { systemAudio = (try? await screenAsset.loadTracks(withMediaType: .audio))?.first }
+        var film: FilmView?
+        if project.screen.isFilm {
+            guard let (turn, formats, isDecodable) = try? await screenVideo.load(.preferredTransform, .formatDescriptions, .isDecodable),
+                  let format = formats.first else { throw FilmProblem.broken }
+            guard isDecodable else { throw FilmImport.unknownFormat(CMFormatDescriptionGetMediaSubType(format)) }
+            film = FilmView(size: project.screen.pixelSize, transform: turn, light: FilmLight(of: format))
+        } else {
+            systemAudio = (try? await screenAsset.loadTracks(withMediaType: .audio))?.first
+        }
 
         // Camera file is optional: missing / unreadable / audio-only are all fine.
         // NOTE: AVAssetTrack only weakly references its asset, so the asset must stay alive until inserted.
@@ -80,14 +88,14 @@ enum CompositionBuilder {
 
         func add(_ track: AVAssetTrack?, type: AVMediaType, id: CMPersistentTrackID, required: Bool) async throws {
             guard let track else { return }
-            let range: CMTimeRange
+            let parts: [CMTimeRange]
             do {
-                range = try await track.load(.timeRange)
+                parts = try await track.parts()
             } catch {
                 if required { throw buildError(4, String(localized: "Kayıt süresi okunamadı: \(error.localizedDescription)")) }
                 return
             }
-            guard range.isValid, !range.isEmpty, range.duration.seconds > 0 else {
+            guard !parts.isEmpty else {
                 if required { throw buildError(5, String(localized: "Ekran kaydı boş görünüyor.")) }
                 return
             }
@@ -95,33 +103,32 @@ enum CompositionBuilder {
                 if required { throw buildError(6, String(localized: "Kompozisyon izi oluşturulamadı.")) }
                 return
             }
-            sources.append(RangeSource(compositionTrack: compTrack, sourceTrack: track, available: range))
+            sources.append(RangeSource(compositionTrack: compTrack, sourceTrack: track, parts: parts))
         }
 
         try await add(screenVideo, type: .video, id: screenTrackID, required: true)
         try await add(cameraVideo, type: .video, id: cameraTrackID, required: false)
         try await add(systemAudio, type: .audio, id: systemAudioTrackID, required: false)
         try await add(micAudio, type: .audio, id: micAudioTrackID, required: false)
-        var film: FilmView?
-        if project.screen.isFilm {
-            film = FilmView(size: project.screen.pixelSize, transform: (try? await screenVideo.load(.preferredTransform)) ?? .identity)
-        }
 
         // Clips in order: same source range for every track, then speed.
         let pieces = Self.pieces(of: project.clips)
         var tracksWithMedia = Set<CMPersistentTrackID>()
 
-        /// Where a file has nothing there is nothing, but the picture of a film stands still before its first and after
-        /// its last one: often the sound is a little longer.
-        func fill(_ place: CMTimeRange, of source: RangeSource, isBefore: Bool) {
+        /// Where a file has nothing there is nothing, but the picture of a film stands still until it goes on: often the
+        /// sound begins a little earlier, or is a little longer.
+        /// - moment: of the recording
+        func fill(_ place: CMTimeRange, from moment: CMTime, of source: RangeSource) {
             let track = source.compositionTrack
             guard project.screen.isFilm, track.trackID == screenTrackID else {
                 track.insertEmptyTimeRange(place)
                 return
             }
-            // That is the shortest part of it, played as slowly as it takes.
-            let length = CMTimeMinimum(glimpse, source.available.duration)
-            let start = isBefore ? source.available.start : source.available.end - length
+            // That is the shortest part of it, played as slowly as it takes: the end of what came before, or the very
+            // beginning if nothing did.
+            let last = source.parts.last { $0.end <= moment }
+            let length = CMTimeMinimum(glimpse, (last ?? source.parts[0]).duration)
+            let start = last.map { $0.end - length } ?? source.parts[0].start
             do {
                 try track.insertTimeRange(CMTimeRange(start: start, duration: length), of: source.sourceTrack, at: place.start)
                 track.scaleTimeRange(CMTimeRange(start: place.start, duration: length), toDuration: place.duration)
@@ -136,27 +143,28 @@ enum CompositionBuilder {
             let cursor = piece.place.start
 
             for source in sources {
-                let part = piece.source.intersection(source.available)
-                if !part.isValid || part.isEmpty || part.duration.seconds <= 0 {
-                    fill(CMTimeRange(start: cursor, duration: length), of: source, isBefore: end <= source.available.start)
-                    continue
-                }
-                let lead = part.start - start
-                if lead > .zero {
-                    fill(CMTimeRange(start: cursor, duration: lead), of: source, isBefore: true)
-                }
-                do {
-                    try source.compositionTrack.insertTimeRange(part, of: source.sourceTrack, at: cursor + lead)
-                    tracksWithMedia.insert(source.compositionTrack.trackID)
-                } catch {
-                    if source.compositionTrack.trackID == screenTrackID {
-                        throw buildError(7, String(localized: "Klip eklenemedi: \(error.localizedDescription)"))
+                /// So far the track is ready (of the recording).
+                var ready = start
+                for available in source.parts {
+                    let part = piece.source.intersection(available)
+                    if !part.isValid || part.isEmpty || part.duration.seconds <= 0 { continue }
+                    let place = CMTimeRange(start: cursor + (part.start - start), duration: part.duration)
+                    if part.start > ready {
+                        fill(CMTimeRange(start: cursor + (ready - start), end: place.start), from: ready, of: source)
                     }
-                    source.compositionTrack.insertEmptyTimeRange(CMTimeRange(start: cursor + lead, duration: part.duration))
+                    do {
+                        try source.compositionTrack.insertTimeRange(part, of: source.sourceTrack, at: place.start)
+                        tracksWithMedia.insert(source.compositionTrack.trackID)
+                    } catch {
+                        if source.compositionTrack.trackID == screenTrackID {
+                            throw buildError(7, String(localized: "Klip eklenemedi: \(error.localizedDescription)"))
+                        }
+                        source.compositionTrack.insertEmptyTimeRange(place)
+                    }
+                    ready = part.end
                 }
-                let tail = end - part.end
-                if tail > .zero {
-                    fill(CMTimeRange(start: cursor + lead + part.duration, duration: tail), of: source, isBefore: false)
+                if end > ready {
+                    fill(CMTimeRange(start: cursor + (ready - start), duration: end - ready), from: ready, of: source)
                 }
             }
 
@@ -174,8 +182,12 @@ enum CompositionBuilder {
             throw buildError(8, String(localized: "Projede oynatılacak klip kalmadı."))
         }
         // Optional tracks that ended up without any media (e.g. camera shorter than every kept clip) are dropped.
-        for source in sources where !tracksWithMedia.contains(source.compositionTrack.trackID) {
-            composition.removeTrack(source.compositionTrack)
+        for source in sources {
+            if !tracksWithMedia.contains(source.compositionTrack.trackID) {
+                composition.removeTrack(source.compositionTrack)
+            } else if source.compositionTrack.mediaType == .video {
+                await relabel(source.compositionTrack)
+            }
         }
 
         let (videoComposition, context) = makeVideoComposition(for: composition, film: film, project: project,
@@ -195,7 +207,7 @@ enum CompositionBuilder {
         let renderer = FrameRenderer(context: context)
 
         let videoComposition = AVMutableVideoComposition()
-        videoComposition.customVideoCompositorClass = KadrajCompositor.self
+        videoComposition.customVideoCompositorClass = film?.light == nil ? KadrajCompositor.self : KadrajDeepCompositor.self
         videoComposition.renderSize = size
         let rate = min(max(fps, 1), 240)
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(rate))
@@ -311,8 +323,42 @@ enum CompositionBuilder {
     private struct RangeSource {
         let compositionTrack: AVMutableCompositionTrack
         let sourceTrack: AVAssetTrack
-        /// Source track's own time range (source seconds; file time 0 == source time 0).
-        let available: CMTimeRange
+        /// Where the source track has something, at least one (source seconds; file time 0 == source time 0).
+        let parts: [CMTimeRange]
+    }
+
+    /// The numbers in a file are shown as they are, whatever tone curve its labels speak of: those of a screen recording
+    /// are sRGB, although macOS calls them BT.709, and most of all other videos are watched like that, too. macOS would
+    /// convert them, but not everywhere: an exported video became paler than its preview, except for its first picture.
+    /// Once all tracks have the labels of what comes out, nobody has anything to convert.
+    private static func relabel(_ track: AVMutableCompositionTrack) async {
+        for format in (try? await track.load(.formatDescriptions)) ?? [] {
+            let size = CMVideoFormatDescriptionGetDimensions(format), isHDR = FilmLight(of: format) != nil
+            var labels = CMFormatDescriptionGetExtensions(format) as? [String: Any] ?? [:]
+            labels[kCMFormatDescriptionExtension_ColorPrimaries as String] = kCMFormatDescriptionColorPrimaries_ITU_R_709_2
+            labels[kCMFormatDescriptionExtension_TransferFunction as String] = kCMFormatDescriptionTransferFunction_sRGB
+            // This one is needed to make colors of the numbers. Where it is missing, Windows goes by the size as well.
+            let matrix = kCMFormatDescriptionExtension_YCbCrMatrix as String
+            if labels[matrix] == nil {
+                labels[matrix] = isHDR ? kCMFormatDescriptionYCbCrMatrix_ITU_R_2020
+                    : size.height <= 576 ? kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 : kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2
+            }
+            // The same once more, as it is in the file.
+            labels[kCMFormatDescriptionExtension_VerbatimSampleDescription as String] = nil
+            labels[kCMFormatDescriptionExtension_VerbatimISOSampleEntry as String] = nil
+            if isHDR {
+                labels[kCMFormatDescriptionExtension_MasteringDisplayColorVolume as String] = nil
+                labels[kCMFormatDescriptionExtension_ContentLightLevelInfo as String] = nil
+                // Phones add what Dolby Vision needs.
+                let atoms = kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms as String
+                if let all = labels[atoms] as? [String: Any] { labels[atoms] = all.filter { !$0.key.hasPrefix("dv") } }
+            }
+            var changed: CMVideoFormatDescription?
+            CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: CMFormatDescriptionGetMediaSubType(format),
+                                           width: size.width, height: size.height, extensions: labels as CFDictionary,
+                                           formatDescriptionOut: &changed)
+            if let changed { track.replaceFormatDescription(format, with: changed) }
+        }
     }
 
     private static func even(_ value: Double) -> Double {
@@ -326,5 +372,25 @@ enum CompositionBuilder {
 
     private static func buildError(_ code: Int, _ message: String) -> NSError {
         NSError(domain: "Kadraj.Composition", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+}
+
+extension AVAssetTrack {
+    /// Where it really has something, in order. A film can begin late, or stop for a while.
+    func parts() async throws -> [CMTimeRange] {
+        let (range, segments) = try await load(.timeRange, .segments)
+        var parts: [CMTimeRange] = []
+        for segment in segments where !segment.isEmpty {
+            let part = segment.timeMapping.target
+            guard part.isValid, part.duration.seconds > 0 else { continue }
+            // What was cut out of a film leaves two parts that touch each other. They may be a hair apart.
+            if let last = parts.last, (part.start - last.end).seconds < 0.001 {
+                parts[parts.count - 1] = last.union(part)
+            } else {
+                parts.append(part)
+            }
+        }
+        if parts.isEmpty, range.isValid, range.duration.seconds > 0 { return [range] }
+        return parts
     }
 }

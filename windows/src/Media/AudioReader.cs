@@ -15,8 +15,9 @@ namespace Kadraj.Media
 
         IMFSourceReader reader;
         FilmStream file;
+        List<FilmPart> parts;
         uint stream;
-        long length, skip;
+        long length;
         int rate, channels;
         /// <summary>How much of each channel goes to the left and to the right</summary>
         float[] toLeft, toRight;
@@ -69,7 +70,7 @@ namespace Kadraj.Media
             if (reader.SetStreamSelection(stream, 1) < 0) return false;
             IMFMediaType native;
             if (reader.GetNativeMediaType(stream, 0, out native) < 0) return false;
-            skip = (long)Math.Round(info.AudioSkip * Rate);
+            parts = info.AudioParts;
             uint value;
             SourceChannels = native.GetUINT32(MF.Channels, out value) >= 0 ? (int)value : 2;
             Guid subtype;
@@ -169,17 +170,23 @@ namespace Kadraj.Media
         public void Read(long position, float[] buffer, int offset, int frames)
         {
             Array.Clear(buffer, offset * 2, frames * 2);
-            position += skip;
+            foreach (FilmPart part in parts)
+            {
+                long begin = Math.Max(position, Frames(part.Begin)), end = Math.Min(position + frames, Frames(part.End));
+                if (begin < end) ReadFile(begin + Frames(part.Skip), buffer, offset + (int)(begin - position), (int)(end - begin));
+            }
+        }
+
+        static long Frames(double seconds)
+        {
+            return (long)Math.Round(seconds * Rate);
+        }
+
+        /// <param name="position">In the track as the file holds it</param>
+        void ReadFile(long position, float[] buffer, int offset, int frames)
+        {
             while (frames > 0)
             {
-                if (position < 0)
-                {
-                    int silent = (int)Math.Min(frames, -position);
-                    position += silent;
-                    offset += silent;
-                    frames -= silent;
-                    continue;
-                }
                 if (position < start || position > end + Rate / 2) Seek(position);
                 int wanted = Math.Min(frames, Capacity / 2);
                 while (end < position + wanted && Extend(position, position + wanted)) { }

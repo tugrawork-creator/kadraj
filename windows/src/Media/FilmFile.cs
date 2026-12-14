@@ -49,8 +49,9 @@ namespace Kadraj.Media
                     if (!(reader.Duration > 0) && !film.IsInPieces) throw new UserException(Text.Get("Bu videonun ne kadar sürdüğü dosyasında yazmıyor. Videoyu başka bir programda MP4'e çevirip yeniden dene."));
                     film.Duration = reader.Duration;
                     film.Rate = reader.Rate;
-                    film.Width = Math.Max(2, (int)Math.Round(reader.Width * reader.PixelAspect));
-                    film.Height = reader.Height;
+                    // It is the side along the rows of the file that gets longer or shorter.
+                    film.Width = reader.IsLying ? reader.Width : Math.Max(2, (int)Math.Round(reader.Width * reader.PixelAspect));
+                    film.Height = reader.IsLying ? Math.Max(2, (int)Math.Round(reader.Height / reader.PixelAspect)) : reader.Height;
                 }
             }
             catch (COMException e)

@@ -131,7 +131,7 @@ namespace Kadraj.Library
         {
             long size = new FileInfo(path).Length, free = Desktop.FreeSpace(Path.GetDirectoryName(second));
             if (free >= 0 && free < size + Reserve)
-                throw new UserException(Text.Format("Diskte yer yok: video %@, boş yer %@.", Format.Bytes(size), Format.Bytes(free)));
+                throw new UserException(Text.Format("Diskte yeterli yer yok: %@ boş yer gerekiyor, şu anda %@ var.", Format.Bytes(size + Reserve), Format.Bytes(free)));
             copied(0);
             Files.Copy(path, second, cancel, copied);
             // Otherwise the recording could not be deleted later.

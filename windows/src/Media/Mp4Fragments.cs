@@ -9,7 +9,8 @@ namespace Kadraj.Media
 {
     /// <summary>
     /// Programs that fear a crash write the index of an MP4 file in pieces between picture and sound. Windows plays such a
-    /// file, but does not know how long it is and cannot jump in it. This writes one index for all of it behind the film.
+    /// file, but does not know how long it is and cannot jump in it, or ends after the first piece. This writes one index for
+    /// all of it behind the film.
     /// </summary>
     sealed class Mp4Fragments
     {
@@ -34,6 +35,28 @@ namespace Kadraj.Media
             public readonly List<uint> Counts = new List<uint>(), Kinds = new List<uint>();
             /// <summary>What the file itself says about its beginning: an empty stretch (units of the movie), and what is to be skipped</summary>
             public long Late, Skip;
+        }
+
+        /// <summary>Goes through a table that says how many samples in a row have the same value.</summary>
+        sealed class Runs
+        {
+            readonly uint[] rows;
+            int row;
+            uint used;
+
+            public Runs(uint[] rows)
+            {
+                this.rows = rows;
+            }
+
+            /// <summary>Of the next sample; 0 where the table has ended.</summary>
+            public uint Next()
+            {
+                for (; row < rows.Length && used >= rows[row]; row += 2) used = 0;
+                if (row >= rows.Length) return 0;
+                used++;
+                return rows[row + 1];
+            }
         }
 
         /// <summary>Sample is no key picture</summary>
@@ -82,7 +105,7 @@ namespace Kadraj.Media
                 string type = Name(head, 4);
                 if (size == 1) size = Long(head, 8);
                 if (size == 0) size = length - at;
-                bool isWhole = size >= 8 && at + size <= length;
+                bool isWhole = size >= 8 && size <= length - at;
                 if ((type == "moov" || type == "moof") && size > LargestIndex) throw new InvalidDataException("Size of the index");
                 if (type == "moov" && moov == null && isWhole)
                 {
@@ -145,7 +168,7 @@ namespace Kadraj.Media
                     size = Long(d, at + 8);
                     body += 8;
                 }
-                if (size < 8 || at + size > end) return;
+                if (size < 8 || size > end - at) return;
                 visit(Name(d, at + 4), at, body, at + (int)size);
                 at += (int)size;
             }
@@ -165,18 +188,20 @@ namespace Kadraj.Media
                 {
                     Track t = new Track();
                     tracks.Add(t);
-                    ReadTrack(t, body, end);
+                    ReadTrack(t, body, end, 0);
                 }
             });
             foreach (Track t in tracks) usuals.TryGetValue(t.Id, out t.Usual);
         }
 
-        void ReadTrack(Track t, int at, int to)
+        void ReadTrack(Track t, int at, int to, int depth)
         {
+            if (depth > Mp4Info.Deepest) throw new InvalidDataException("Depth of the index");
             Visit(moov, at, to, delegate(string type, int start, int body, int end)
             {
                 bool isWide = moov[body] == 1;
-                if (type == "edts" || type == "mdia") ReadTrack(t, body, end);
+                if (type == "edts" || type == "mdia") ReadTrack(t, body, end, depth + 1);
+                else if (type == "minf") Visit(moov, body, end, delegate(string inner, int s, int b, int e) { if (inner == "stbl") ReadSamples(t, b, e); });
                 else if (type == "tkhd") t.Id = UInt(moov, body + (isWide ? 20 : 12));
                 else if (type == "mdhd") t.Scale = Math.Max(1, UInt(moov, body + (isWide ? 20 : 12)));
                 else if (type == "hdlr") t.IsVideo = Name(moov, body + 8) == "vide";
@@ -193,6 +218,74 @@ namespace Kadraj.Media
                     }
                 }
             });
+        }
+
+        /// <summary>The numbers of a table of the index.</summary>
+        uint[] Numbers(int body, int end, int perRow)
+        {
+            long count = (long)UInt(moov, body + 4) * perRow;
+            if (count > (end - body - 8) / 4) throw new InvalidDataException("Length of a table");
+            uint[] numbers = new uint[count];
+            for (int i = 0; i < numbers.Length; i++) numbers[i] = UInt(moov, body + 8 + i * 4);
+            return numbers;
+        }
+
+        /// <summary>The samples of the first index itself. Most programs leave it empty, for others it is the first piece.</summary>
+        void ReadSamples(Track t, int at, int to)
+        {
+            uint[] sizes = null, lengths = null, delays = new uint[0], keys = null, groups = null, places = null;
+            uint same = 0, count = 0;
+            int perPlace = 1;
+            Visit(moov, at, to, delegate(string type, int start, int body, int end)
+            {
+                if (type == "stsz")
+                {
+                    same = UInt(moov, body + 4);
+                    count = UInt(moov, body + 8);
+                    if (same == 0) sizes = Numbers(body + 4, end, 1);
+                }
+                else if (type == "stts") lengths = Numbers(body, end, 2);
+                else if (type == "ctts") delays = Numbers(body, end, 2);
+                else if (type == "stss") keys = Numbers(body, end, 1);
+                else if (type == "stsc") groups = Numbers(body, end, 3);
+                else if (type == "stco" || type == "co64") places = Numbers(body, end, perPlace = type == "co64" ? 2 : 1);
+            });
+            if (count == 0) return;
+            if (lengths == null || groups == null || places == null || count > length) throw new InvalidDataException("Tables of the index");
+            Runs lasts = new Runs(lengths), later = new Runs(delays);
+            t.First = 0;
+            for (int i = 0, group = 0; i * perPlace < places.Length && !t.IsOver; i++)
+            {
+                while (group + 3 < groups.Length && groups[group + 3] <= i + 1) group += 3;
+                long place = perPlace == 2 ? (long)places[i * 2] << 32 | places[i * 2 + 1] : places[i], next = place;
+                uint taken = 0;
+                for (; taken < groups[group + 1] && t.Sizes.Count < count; taken++)
+                {
+                    uint size = same > 0 ? same : sizes[t.Sizes.Count];
+                    next += size;
+                    if (place < 0 || next > length)
+                    {
+                        // The end of the file is missing.
+                        t.IsOver = true;
+                        break;
+                    }
+                    t.Sizes.Add(size);
+                    t.Lengths.Add(lasts.Next());
+                    t.Delays.Add((int)later.Next());
+                    t.Next += t.Lengths[t.Lengths.Count - 1];
+                }
+                AddRun(t, place, taken, groups[group + 2]);
+            }
+            for (uint i = 1; keys == null && i <= t.Sizes.Count; i++) t.Keys.Add(i);
+            if (keys != null) t.Keys.AddRange(Array.FindAll(keys, delegate(uint key) { return key <= t.Sizes.Count; }));
+        }
+
+        static void AddRun(Track t, long place, uint count, uint kind)
+        {
+            if (count == 0) return;
+            t.Places.Add(place);
+            t.Counts.Add(count);
+            t.Kinds.Add(Math.Max(1, kind));
         }
 
         void ReadFragment(long place, byte[] d)
@@ -247,6 +340,8 @@ namespace Kadraj.Media
             if ((flags & 1) != 0) { place = from + (int)UInt(d, at); at += 4; }
             if ((flags & 4) != 0) { firstFlags = UInt(d, at); at += 4; }
             long sample = place;
+            // No file has more samples than bytes.
+            if (place < 0 || count > length - t.Sizes.Count) throw new InvalidDataException("Samples of a piece");
             if (t.First < 0) t.First = 0;
             for (uint i = 0; i < count; i++)
             {
@@ -267,12 +362,7 @@ namespace Kadraj.Media
                 t.Next += lasts;
                 taken++;
             }
-            if (taken > 0)
-            {
-                t.Places.Add(place);
-                t.Counts.Add(taken);
-                t.Kinds.Add(Math.Max(1, usual.Kind));
-            }
+            AddRun(t, place, taken, usual.Kind);
             return sample;
         }
 
@@ -302,7 +392,7 @@ namespace Kadraj.Media
                 else if (type == "trak")
                 {
                     Track t = tracks[track++];
-                    if (t.Sizes.Count > 0) WriteTrack(b, t, start, body, end);
+                    if (t.Sizes.Count > 0) WriteTrack(b, t, start, body, end, 0);
                 }
                 else if (type != "mvex") Copy(b, start, end);
             });
@@ -330,8 +420,9 @@ namespace Kadraj.Media
             Copy(b, start, end);
         }
 
-        void WriteTrack(Box b, Track t, int from, int at, int to)
+        void WriteTrack(Box b, Track t, int from, int at, int to, int depth)
         {
+            if (depth > Mp4Info.Deepest) throw new InvalidDataException("Depth of the index");
             b.Start(Name(moov, from + 4));
             Visit(moov, at, to, delegate(string type, int start, int body, int end)
             {
@@ -342,7 +433,7 @@ namespace Kadraj.Media
                     if (t.Late > 0 || t.Skip > 0) WriteBeginning(b, t);
                 }
                 else if (type == "mdhd") Copy(b, start, end, body + (isWide ? 24 : 16), isWide, t.Next - Math.Max(0, t.First));
-                else if (type == "mdia" || type == "minf") WriteTrack(b, t, start, body, end);
+                else if (type == "mdia" || type == "minf") WriteTrack(b, t, start, body, end, depth + 1);
                 else if (type == "stbl") WriteSamples(b, t, body, end);
                 else if (type != "edts") Copy(b, start, end);
             });

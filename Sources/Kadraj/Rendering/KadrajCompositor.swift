@@ -32,47 +32,9 @@ final class KadrajInstruction: NSObject, AVVideoCompositionInstructionProtocol, 
     }
 }
 
-/// How the picture of a video from elsewhere is meant to be shown. Phones write it lying on its side, other devices write
-/// it squeezed, and a compositor gets it as it is in the file.
-struct FilmView {
-    /// Upright and with square pixels; zero: unknown
-    private let size: CGSize
-    /// Quarter turns and mirrors, nothing else occurs in films. Here y grows upwards, as it does for Core Image.
-    private let turn: CGAffineTransform
-    private var isLying: Bool { turn.a == 0 }
-
-    /// - transform: of the track, where y grows downwards
-    init(size: CGSize, transform: CGAffineTransform) {
-        func sign(_ value: CGFloat) -> CGFloat { value < 0 ? -1 : 1 }
-        self.size = size
-        turn = abs(transform.b) > abs(transform.a)
-            ? CGAffineTransform(a: 0, b: -sign(transform.b), c: -sign(transform.c), d: 0, tx: 0, ty: 0)
-            : CGAffineTransform(a: sign(transform.a), b: 0, c: 0, d: sign(transform.d), tx: 0, ty: 0)
-    }
-
-    func picture(in buffer: CVPixelBuffer) -> CIImage {
-        // The numbers in the file go into the video as they are. Files name all kinds of tone curves that nearly every
-        // program passes over, and by the book a video would come out paler than it went in.
-        let whole = CIImage(cvPixelBuffer: buffer, options: [.colorSpace: RenderContext.sRGB])
-        // There may be more in it than is meant to be seen, for example 8 more lines below the 1080 of a camera.
-        let clean = CVImageBufferGetCleanRect(buffer).intersection(whole.extent)
-        let part = clean.isNull || clean.width < 1 || clean.height < 1 ? whole.extent : clean
-        var lying = isLying ? CGSize(width: size.height, height: size.width) : size
-        if lying.width < 1 || lying.height < 1 { lying = part.size }
-        let turned = CGRect(origin: .zero, size: lying).applying(turn)
-        let way = CGAffineTransform(translationX: -part.minX, y: -part.minY)
-            .concatenating(CGAffineTransform(scaleX: lying.width / part.width, y: lying.height / part.height))
-            .concatenating(turn)
-            .concatenating(CGAffineTransform(translationX: -turned.minX, y: -turned.minY))
-        // Clamped: otherwise the edges of what is stretched would become transparent.
-        return whole.cropped(to: part).clampedToExtent().transformed(by: way)
-            .cropped(to: CGRect(origin: .zero, size: turned.size))
-    }
-}
-
 /// Custom AVVideoCompositing: maps composition time -> source time (via renderer.context.timeMap)
 /// and renders with FrameRenderer into the destination pixel buffer (Metal CIContext).
-final class KadrajCompositor: NSObject, AVVideoCompositing {
+class KadrajCompositor: NSObject, AVVideoCompositing {
     private static let errorDomain = "Kadraj.Compositor"
 
     private static let pixelBufferAttributes: [String: any Sendable] = [
@@ -94,6 +56,11 @@ final class KadrajCompositor: NSObject, AVVideoCompositing {
     var requiredPixelBufferAttributesForRenderContext: [String : any Sendable] {
         Self.pixelBufferAttributes
     }
+
+    // Nothing is to be converted on the way here either, see CompositionBuilder.relabel.
+    var supportsWideColorSourceFrames: Bool { true }
+    var supportsHDRSourceFrames: Bool { true }
+    var canConformColorOfSourceFrames: Bool { true }
 
     func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {
         stateLock.lock()
@@ -154,10 +121,10 @@ final class KadrajCompositor: NSObject, AVVideoCompositing {
         }
 
         let screen = request.sourceFrame(byTrackID: instruction.screenTrackID).map {
-            instruction.film?.picture(in: $0) ?? CIImage(cvPixelBuffer: $0)
+            instruction.film?.picture(in: $0) ?? CIImage(cvPixelBuffer: $0, options: [.colorSpace: RenderContext.sRGB])
         }
         let camera = instruction.cameraTrackID.flatMap { request.sourceFrame(byTrackID: $0) }.map {
-            CIImage(cvPixelBuffer: $0)
+            CIImage(cvPixelBuffer: $0, options: [.colorSpace: RenderContext.sRGB])
         }
 
         let renderer = instruction.renderer
@@ -182,5 +149,14 @@ final class KadrajCompositor: NSObject, AVVideoCompositing {
 
     private static func error(_ code: Int, _ message: String) -> NSError {
         NSError(domain: errorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+}
+
+/// For films in HDR. With 8 bits their dark parts would get steps.
+final class KadrajDeepCompositor: KadrajCompositor {
+    override var sourcePixelBufferAttributes: [String : any Sendable]? {
+        [kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange),
+         kCVPixelBufferIOSurfacePropertiesKey as String: [String: Int](),
+         kCVPixelBufferMetalCompatibilityKey as String: true]
     }
 }

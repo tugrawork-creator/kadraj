@@ -20,6 +20,7 @@ import stat
 import struct
 import subprocess
 import sys
+import time
 import traceback
 import zlib
 
@@ -80,11 +81,23 @@ def track(moov, handler):
     return next(p[1] for p in moov if p[0] == b"trak" and find(p[1], b"mdia", b"hdlr")[1][8:12] == handler)
 
 
-def changed(film, change):
+def with_index(film, content):
     """The film with another index behind it. The old one becomes empty room, so everything else keeps its place."""
-    at, moov = index_of(film)
+    at, _ = index_of(film)
+    return film[:at + 4] + b"free" + film[at + 8:] + box(b"moov", content)
+
+
+def changed(film, change):
+    _, moov = index_of(film)
     change(moov)
-    return film[:at + 4] + b"free" + film[at + 8:] + box(b"moov", moov)
+    return with_index(film, moov)
+
+
+def all_of(*changes):
+    def change(moov):
+        for one in changes:
+            one(moov)
+    return change
 
 
 def put_into(part, offset, value):
@@ -101,33 +114,45 @@ def turned(a, b, c, d, x, y):
     return lambda moov: put_into(find(track(moov, b"vide"), b"tkhd"), 40, matrix)
 
 
-def stretched(across, down):
-    """Pictures that are not made of squares. What Kadraj writes on Windows says that they are, on a Mac it says nothing."""
+def said_of_pictures(kind, content):
+    """Puts a box to those that say how the pictures are stored, in place of the one that is there. None: nothing is said."""
     def change(moov):
         part = find(track(moov, b"vide"), b"mdia", b"minf", b"stbl", b"stsd")
-        if b"pasp" in part[1]:
-            put_into(part, part[1].index(b"pasp") + 4, struct.pack(">II", across, down))
-        else:
-            part[1] += box(b"pasp", struct.pack(">II", across, down))
-            put_into(part, 8, struct.pack(">I", number(part, 8) + 16))
+        # They come behind 86 bytes that are the same for every way of storing.
+        begin, end = 8, 8 + number(part, 8)
+        all_said = [p for p in parts(part[1], begin + 86, end) if p[0] != kind] + ([] if content is None else [[kind, content]])
+        packed = b"".join(box(*p) for p in all_said)
+        part[1] = part[1][:begin] + struct.pack(">I", 86 + len(packed)) + part[1][begin + 4:begin + 86] + packed + part[1][end:]
     return change
 
 
-def without_beginning(seconds):
-    """Cut without encoding again: everything is still in the file, and it says where the film begins."""
+def stretched(across, down):
+    """Pictures that are not made of squares."""
+    return said_of_pictures(b"pasp", struct.pack(">II", across, down))
+
+
+def labelled(primaries, curve, matrix, is_full=False):
+    """What the numbers of the pictures stand for, or at least what is said of them."""
+    return said_of_pictures(b"colr", b"nclx" + struct.pack(">HHHB", primaries, curve, matrix, is_full << 7))
+
+
+def cut(*kept):
+    """Cut without encoding again: everything is still in the file, and it says which parts are to be shown (from, to).
+    From None on there is nothing for a while."""
     def change(moov):
         header = find(moov, b"mvhd")
         scale = number(header, 12)
-        length = number(header, 16) - int(seconds * scale)
-        put_into(header, 16, struct.pack(">I", length))
+        lengths = [(number(header, 16) if to is None else int(to * scale)) - int((begin or 0) * scale) for begin, to in kept]
+        put_into(header, 16, struct.pack(">I", sum(lengths)))
         for handler in (b"vide", b"soun"):
             trak = track(moov, handler)
-            put_into(find(trak, b"tkhd"), 20, struct.pack(">I", length))
-            begin = int(seconds * number(find(trak, b"mdia", b"mdhd"), 12))
+            put_into(find(trak, b"tkhd"), 20, struct.pack(">I", sum(lengths)))
+            each, first = number(find(trak, b"mdia", b"mdhd"), 12), 0
             for part in [p for p in trak if p[0] == b"edts"]:
-                begin += number(find(part[1], b"elst"), 12)
+                first = number(find(part[1], b"elst"), 12)
                 trak.remove(part)
-            trak.insert(1, [b"edts", [[b"elst", struct.pack(">IIIIHH", 0, 1, length, begin, 1, 0)]]])
+            entries = [struct.pack(">IiHH", length, -1 if begin is None else first + int(begin * each), 1, 0) for (begin, _), length in zip(kept, lengths)]
+            trak.insert(1, [b"edts", [[b"elst", struct.pack(">II", 0, len(entries)) + b"".join(entries)]]])
     return change
 
 
@@ -176,21 +201,43 @@ def samples(trak):
     return result
 
 
-def in_pieces(film, each=1.0):
-    """As recorders write it, so that nothing is lost if they are ended: an empty index, then piece after piece."""
+def in_pieces(film, each=1.0, begins_whole=False):
+    """As recorders write it, so that nothing is lost if they are ended: an index, then piece after piece. The index is empty,
+    or it is that of the first piece as if there was nothing else."""
     at, moov = index_of(film)
-    tracks, beginning = [], []
+    header = find(moov, b"mvhd")
+    scale = number(header, 12)
+    result, media, tracks, piece = box(b"ftyp", b"iso5\0\0\2\0iso5iso6mp41"), b"", [], int(begins_whole)
     for handler in (b"vide", b"soun"):
         trak = track(moov, handler)
-        tracks.append([number(find(trak, b"tkhd"), 12), number(find(trak, b"mdia", b"mdhd"), 12), samples(trak), 0, 0])
-        for kind, empty in ((b"tkhd", 20), (b"mdhd", 16)):
-            put_into(find(trak, kind) if kind == b"tkhd" else find(trak, b"mdia", kind), empty, bytes(4))
-        table = find(trak, b"mdia", b"minf", b"stbl")
-        table[1] = [p for p in table[1] if p[0] == b"stsd"] + [[b"stts", bytes(8)], [b"stsc", bytes(8)], [b"stsz", bytes(12)], [b"stco", bytes(8)]]
-    put_into(find(moov, b"mvhd"), 16, bytes(4))
+        t = [number(find(trak, b"tkhd"), 12), number(find(trak, b"mdia", b"mdhd"), 12), samples(trak), 0, 0]
+        tracks.append(t)
+        while begins_whole and t[4] < each * t[1]:
+            t[4] += t[2][t[3]][2]
+            t[3] += 1
+        run, place = t[2][:t[3]], len(result) + 8 + len(media)
+        media += b"".join(film[s[0]:s[0] + s[1]] for s in run)
+        put_into(find(trak, b"tkhd"), 20, struct.pack(">I", t[4] * scale // t[1]))
+        put_into(find(trak, b"mdia", b"mdhd"), 16, struct.pack(">I", t[4]))
+        for part in trak:
+            if part[0] == b"edts":
+                put_into(find(part[1], b"elst"), 8, struct.pack(">I", t[4] * scale // t[1]))
+
+        def table(kind, rows, *first, version=0):
+            return [kind, struct.pack(">I%dI" % (len(first) + 1), version << 24, *first, len(rows)) + b"".join(struct.pack(">%dI" % len(row), *row) for row in rows)]
+        index = find(trak, b"mdia", b"minf", b"stbl")
+        index[1] = [p for p in index[1] if p[0] == b"stsd"] + [
+            table(b"stts", [(1, s[2]) for s in run]), table(b"stsc", [(1, len(run), 1)] if run else []), table(b"stsz", [(s[1],) for s in run], 0),
+            table(b"stco", [(place,)] if run else [])]
+        if any(s[3] for s in run):
+            index[1].append(table(b"ctts", [(1, s[3] & 0xFFFFFFFF) for s in run], version=1))
+        if not all(s[4] for s in run):
+            index[1].append(table(b"stss", [(i + 1,) for i, s in enumerate(run) if s[4]]))
+    put_into(header, 16, struct.pack(">I", max(t[4] * scale // t[1] for t in tracks)))
     moov.append([b"mvex", [[b"trex", struct.pack(">IIIIII", 0, t[0], 1, 0, 0, 0)] for t in tracks]])
-    result = box(b"ftyp", b"iso5\0\0\2\0iso5iso6mp41") + box(b"moov", moov)
-    piece = 0
+    if begins_whole:
+        result += box(b"mdat", media)
+    result += box(b"moov", moov)
     while any(t[3] < len(t[2]) for t in tracks):
         piece += 1
         runs, media = [], b""
@@ -295,6 +342,39 @@ def own_background(rows, width, height, sigma):
     return [[tuple(stored(0.6 * v) for v in p) for p in row] for row in blurred(blurred(large))]
 
 
+def as_hdr(number, curve):
+    """What a screen without HDR shows of a colour that is stored as HLG (18) or PQ (16), see FromHdr in Shaders.hlsl."""
+    c = [min(max(v / 255, 0), 1) for v in number]
+    if curve == 18:
+        bright = [v * v / 3 if v <= 0.5 else (math.exp((v - 0.55991073) / 0.17883277) + 0.28466892) / 12 for v in c]
+        more = max(0.2627 * bright[0] + 0.6780 * bright[1] + 0.0593 * bright[2], 1e-6) ** 0.2 * 1000 / 203
+    else:
+        power = [v ** (1 / 78.84375) for v in c]
+        bright, more = [(max(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p)) ** (1 / 0.1593017578125) for p in power], 10000 / 203
+    r, g, b = (v * more for v in bright)
+    c = [max(0, v) for v in (1.6605 * r - 0.5876 * g - 0.0728 * b, -0.1246 * r + 1.1329 * g - 0.0083 * b, -0.0182 * r - 0.1006 * g + 1.1187 * b)]
+    peak = max(c)
+    less = (1 - 0.3 * math.exp((0.7 - peak) / 0.3)) / peak if peak > 0.7 else 1
+    return tuple(stored(v * less) for v in c)
+
+
+def read_as(rows, matrix, curve=1, is_full=False):
+    """What becomes of pictures that were stored as BT.709 if something else is said of them."""
+    share = {1: (0.2126, 0.0722), 5: (0.299, 0.114), 6: (0.299, 0.114), 9: (0.2627, 0.0593)}
+    (red, blue), (red_now, blue_now) = share[1], share[matrix]
+
+    def colour(p):
+        grey = red * p[0] + (1 - red - blue) * p[1] + blue * p[2]
+        r = grey + (p[0] - grey) * (1 - red_now) / (1 - red)
+        b = grey + (p[2] - grey) * (1 - blue_now) / (1 - blue)
+        seen = (r, (grey - red_now * r - blue_now * b) / (1 - red_now - blue_now), b)
+        if is_full:
+            # Stored were 16 ... 235 for the light and 16 ... 240 for the colour.
+            seen = [16 + grey * 219 / 255 + (v - grey) * 224 / 255 for v in seen]
+        return as_hdr(seen, curve) if curve in (16, 18) else tuple(min(max(v, 0), 255) for v in seen)
+    return [[colour(p) for p in row] for row in rows]
+
+
 def clockwise(rows):
     return [list(row) for row in zip(*rows[::-1])]
 
@@ -358,8 +438,9 @@ def test_films(plain):
     check("the look is plain and nothing is enlarged", first["style"]["padding"] == 0 and not first["zooms"], first["style"])
     at_one, at_three, at_five = shot(first, 1), shot(first, 3), shot(first, 5)
     check("the pictures can be told apart", min(difference(at_one, at_three), difference(at_three, at_five)) > 3 * SAME)
-    off = shade(shot({"name": "sample", "place": sample}, 3), at_three)
-    check("nothing has become lighter or darker on the way (%.2f)" % off, off < 1)
+    for seconds, picture_then in ((0, shot(first, 0)), (3, at_three)):
+        off = shade(shot({"name": "sample", "place": sample}, seconds), picture_then)
+        check("nothing has become lighter or darker on the way, at %d s (%.2f)" % (seconds, off), off < 1)
 
     print("Turned and stretched")
     width, height = SIZE
@@ -376,6 +457,8 @@ def test_films(plain):
     if is_film("wide.mp4", project, said, (round(width * 4 / 3), height)):
         rows = shot(project, 3)
         check("wide.mp4: as wide as it is meant to be (%d x %d)" % (len(rows[0]), len(rows)), abs(len(rows) - 160 * height * 3 / (width * 4)) <= 1)
+    project, said = film("tall.mp4", changed(plain, all_of(stretched(4, 3), turned(0, 1, -1, 0, height, 0))))
+    is_film("tall.mp4", project, said, (height, round(width * 4 / 3)))
 
     print("Its own background")
     project, said = film("behind.mp4", plain)
@@ -400,11 +483,11 @@ def test_films(plain):
         check("what is hidden in the picture is hidden behind it too (%.2f)" % off, off < 2)
 
     print("Cut, and in pieces")
-    project, said = film("cut.mp4", changed(plain, without_beginning(2)))
+    project, said = film("cut.mp4", changed(plain, cut((2, None))))
     if is_film("cut.mp4", project, said, length=LENGTH - 2):
         off = difference(shot(project, 1), at_three)
         check("cut.mp4: begins where it was cut (%.2f)" % off, off < SAME)
-    project, said = film("between.mp4", changed(plain, without_beginning(2.01)))
+    project, said = film("between.mp4", changed(plain, cut((2.01, None))))
     if is_film("between.mp4", project, said, length=LENGTH - 2.01):
         off = max(difference(shot(project, 0), shot(first, 2)), difference(shot(project, 1), at_three))
         check("between.mp4: begins with the picture that was cut in two (%.2f)" % off, off < SAME)
@@ -412,11 +495,18 @@ def test_films(plain):
     if is_film("late.mp4", project, said, length=LENGTH + 0.5):
         off = max(difference(shot(project, 0.2), shot(first, 0)), difference(shot(project, 3.5), at_three))
         check("late.mp4: waits with its first picture (%.2f)" % off, off < SAME)
+    project, said = film("parts.mp4", changed(plain, cut((4, 6), (None, 1), (2, 4))))
+    if is_film("parts.mp4", project, said, length=5):
+        off = max(difference(shot(project, 1), at_five), difference(shot(project, 4), at_three))
+        check("parts.mp4: one part after the other (%.2f)" % off, off < SAME)
+        off = difference(shot(project, 2.5), shot(project, 1.99))
+        check("parts.mp4: stands still where there is nothing (%.2f)" % off, off < SAME)
     pieces = in_pieces(plain)
-    project, said = film("pieces.mp4", pieces)
-    if is_film("pieces.mp4", project, said):
-        off = max(difference(shot(project, 3), at_three), difference(shot(project, 5), at_five))
-        check("pieces.mp4: the same pictures (%.2f)" % off, off < SAME)
+    for name, content in (("pieces.mp4", pieces), ("more pieces.mp4", in_pieces(plain, begins_whole=True))):
+        project, said = film(name, content)
+        if is_film(name, project, said):
+            off = max(difference(shot(project, 0.5), shot(first, 0.5)), difference(shot(project, 3), at_three), difference(shot(project, 5), at_five))
+            check("%s: the same pictures (%.2f)" % (name, off), off < SAME)
     half = pieces[:len(pieces) * 6 // 10]
     project, said = film("half.mp4", half)
     if project is None:
@@ -433,6 +523,66 @@ def test_films(plain):
     project, said = film("silent.mp4", changed(plain, lambda moov: moov.remove(next(p for p in moov if p[1] is track(moov, b"soun")))))
     if is_film("silent.mp4", project, said, has_sound=False):
         check("silent.mp4: nothing to say about it", project["note"] is None, project["note"])
+
+
+def test_labels(plain):
+    """What a film says about its colours does not always change what it looks like. But what comes out is always what was seen."""
+    print("Labels of colours")
+    first, said = film("labels.mp4", plain)
+    if first is None:
+        check("labels.mp4 opens", False, said)
+        return
+    moments = (0, 3)
+    plainly = [shot(first, s) for s in moments]
+    for name, label, limit in [
+            ("says BT.709", (1, 1, 1), SAME),
+            ("says sRGB", (1, 13, 1), SAME),
+            ("says nothing", None, SAME),
+            ("says BT.601", (6, 6, 6), SAME),
+            ("says BT.2020", (9, 14, 9), SAME),
+            ("says full range", (1, 1, 1, True), SAME),
+            ("says HLG", (9, 18, 9), 2 * SAME),
+            ("says PQ", (9, 16, 9), 2 * SAME)]:
+        change = said_of_pictures(b"colr", None) if label is None else labelled(*label)
+        project, said = film(name + ".mp4", changed(plain, change))
+        if not is_film(name + ".mp4", project, said):
+            continue
+        seen = [shot(project, s) for s in moments]
+        _, curve, matrix, *is_full = label or (1, 1, 1)
+        off = max(difference(a, read_as(b, matrix, curve, any(is_full))) for a, b in zip(seen, plainly))
+        check("%s: the right colours (%.2f)" % (name, off), off < limit)
+        # Only its beginning, that is enough and takes less time.
+        file = project["place"] / "project.json"
+        content = json.loads(file.read_text("utf-8"))
+        content["clips"][0]["sourceEnd"] = 4
+        file.write_text(json.dumps(content), "utf-8")
+        code, said = run("--export", project["place"], folder / (name + " again.mp4"), "mp4", 720, 30)
+        again, said = film("../%s again.mp4" % name) if code == 0 else (None, said)
+        if again is None:
+            check(name + ": can be exported", False, said)
+            continue
+        off = [shade(a, shot(again, s)) for s, a in zip(moments, seen)]
+        check("%s: exported as it was seen (%s)" % (name, ", ".join("%.2f" % v for v in off)), max(off) < 1)
+
+
+def test_harm(plain):
+    """Nobody writes such films by accident. Whatever Kadraj makes of them, it must not get lost in them."""
+    print("Made to do harm")
+    _, moov = index_of(plain)
+    pieces, deep = in_pieces(plain), 20000
+    run = pieces.index(b"trun") + 4
+    for name, content in [
+            ("boxes in boxes.mp4", with_index(plain, b"".join(struct.pack(">I4s", 8 * (deep - i), b"trak") for i in range(deep)))),
+            # Its end lies before its beginning.
+            ("going back.mp4", with_index(plain, struct.pack(">I4sQ", 1, b"trak", (1 << 64) - 8) + b"".join(box(*part) for part in moov))),
+            ("countless.mp4", pieces[:run] + struct.pack(">II", 0x1000001, 0x7FFFFFFF) + pieces[run + 8:])]:
+        began = time.monotonic()
+        try:
+            said = film(name, content)[1]
+        except subprocess.TimeoutExpired:
+            said = "no answer"
+        took = time.monotonic() - began
+        check("%s: %.1f s, %s" % (name, took, said.strip()[:100].replace("\n", " ")), took < 20, said)
 
 
 def test_files(plain):
@@ -527,7 +677,7 @@ def main():
     if code:
         sys.exit("The sample cannot be exported:\n" + said)
     plain = (folder / "plain.mp4").read_bytes()
-    for test in (test_films, test_files, test_use):
+    for test in (test_films, test_labels, test_files, test_harm, test_use):
         try:
             test(plain)
         except Exception:

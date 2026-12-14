@@ -68,7 +68,8 @@ namespace Kadraj.App
         public static int Inspect(string path)
         {
             Mp4Info info = Mp4Info.Read(path);
-            Console.WriteLine("Dosya: " + info.Width + "x" + info.Height + ", atlanacak görüntü " + info.VideoSkip.ToString("0.0000") + " sn, ses " + info.AudioSkip.ToString("0.0000") + " sn");
+            Func<System.Collections.Generic.List<FilmPart>, string> parts = list => string.Join(", ", list.ConvertAll(p => p.Begin.ToString("0.0000") + " (dosyada " + (p.Begin + p.Skip).ToString("0.0000") + ")"));
+            Console.WriteLine("Dosya: " + info.Width + "x" + info.Height + ", görüntünün bölümleri: " + parts(info.VideoParts) + "; sesin: " + parts(info.AudioParts));
             using (Gpu gpu = new Gpu())
             {
                 try

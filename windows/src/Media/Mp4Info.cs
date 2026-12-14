@@ -6,8 +6,24 @@ using System.Text;
 namespace Kadraj.Media
 {
     /// <summary>
-    /// What Windows does not tell about MP4 and MOV files: the exact size of the picture, how it has to be turned, how much
-    /// of each track is to be skipped at its beginning ("edit lists", which Macs write), and whether the file is whole.
+    /// A film can be cut without writing it again: each track then is a list of parts of what the file holds. Between them
+    /// it may be empty. Times are seconds of the film.
+    /// </summary>
+    struct FilmPart
+    {
+        public double Begin, End;
+        /// <summary>So much further on it lies in the file. Negative: the track begins later than the film.</summary>
+        public double Skip;
+
+        /// <summary>Everything that the file holds</summary>
+        public static readonly FilmPart All = new FilmPart { End = Forever };
+        /// <summary>For the end of a part that goes on for as long as there is something</summary>
+        public const double Forever = 1e9;
+    }
+
+    /// <summary>
+    /// What Windows does not tell about MP4 and MOV files: the exact size of the picture, how it has to be turned, which
+    /// parts of each track belong to the film ("edit lists", which Macs write), and whether the file is whole.
     /// </summary>
     sealed class Mp4Info
     {
@@ -18,7 +34,7 @@ namespace Kadraj.Media
         /// <summary>The file ends before what it announces.</summary>
         public bool IsCut;
         /// <summary>The index is spread over the whole file, as programs write it that fear a crash.</summary>
-        public bool IsFragmented { get { return fragments > 0 && Samples == 0; } }
+        public bool IsFragmented;
 
         /// <summary>Size of the picture as it is stored; 0 = unknown.</summary>
         public int Width, Height;
@@ -26,28 +42,25 @@ namespace Kadraj.Media
         public string Codec = "";
         /// <summary>Of an H.264 picture, as its makers count them; 0 = unknown</summary>
         public int Profile;
-        /// <summary>Pictures in the index</summary>
-        public long Samples;
         /// <summary>See Looks</summary>
         public int Turn;
         public bool IsMirrored;
-        /// <summary>
-        /// Seconds at the beginning of the first track of this kind that are not part of the film. Negative: the track begins
-        /// that much later.
-        /// </summary>
-        public double VideoSkip, AudioSkip;
+        /// <summary>Of the first track of this kind, in the order of the film; at least one</summary>
+        public List<FilmPart> VideoParts = new List<FilmPart> { FilmPart.All }, AudioParts = new List<FilmPart> { FilmPart.All };
         public int SoundTracks;
         /// <summary>How long the film says that it is (seconds); 0 = it does not.</summary>
         public double Duration;
         /// <summary>Places in the file and what Windows has to see there instead, see FilmStream. Empty: nothing.</summary>
         public readonly List<KeyValuePair<long, byte[]>> Changes = new List<KeyValuePair<long, byte[]>>();
 
+        /// <summary>The parts of an index lie in each other, but never as deep as this.</summary>
+        public const int Deepest = 16;
+
         byte[] d;
-        int fragments;
         double movieScale = 1;
         /// <summary>Where the index lies in the file, and where in it the film says how long it is</summary>
         long index, length;
-        bool isLengthWide, hasSkips, hasNotes;
+        bool isLengthWide, hasEdits, hasNotes, goesOn;
         /// <summary>Where the edit lists begin, and how long the longest track is without them (seconds)</summary>
         readonly List<long> edits = new List<long>();
         double longest;
@@ -86,10 +99,12 @@ namespace Kadraj.Media
                 if (size == 0) size = s.Length - at;
                 if (size < header) return;
                 // What cameras hang on behind the film does not count.
-                if (at + size > s.Length && (type == "mdat" || type == "moov" || type == "moof")) IsCut = true;
-                if (type == "moof") fragments++;
+                bool isWhole = size <= s.Length - at;
+                if (!isWhole && (type == "mdat" || type == "moov" || type == "moof")) IsCut = true;
+                if (type == "moof") IsFragmented = true;
                 if (type == "meta") hasNotes = true;
-                if (type == "moov" && !HasIndex && size < 256 << 20 && at + size <= s.Length)
+                if (!isWhole) return;
+                if (type == "moov" && !HasIndex && size < 256 << 20)
                 {
                     byte[] moov = new byte[size - header];
                     s.Position = at + header;
@@ -98,8 +113,10 @@ namespace Kadraj.Media
                     HasIndex = true;
                     d = moov;
                     index = at + header;
-                    Walk(0, moov.Length, new Track());
-                    if (hasSkips) HideEdits();
+                    Walk(0, moov.Length, new Track(), 0);
+                    if (picture != null) VideoParts = PartsOf(picture);
+                    if (sound != null) AudioParts = PartsOf(sound);
+                    if (hasEdits) HideEdits();
                 }
                 at += size;
             }
@@ -109,15 +126,44 @@ namespace Kadraj.Media
         {
             public string Kind = "", Codec = "";
             public int Profile;
-            public long Skip = -1, Late, Samples;
             public double Scale = 1, Length;
             public int Width, Height, Turn;
             public bool IsMirrored;
+            /// <summary>How long each entry of the edit list lasts (units of the movie), and where it begins in the track; -1 = it is empty</summary>
+            public readonly List<KeyValuePair<long, long>> Edits = new List<KeyValuePair<long, long>>();
         }
 
-        double SkipOf(Track t)
+        /// <summary>The first track of each kind</summary>
+        Track picture, sound;
+
+        List<FilmPart> PartsOf(Track t)
         {
-            return Math.Max(0, t.Skip) / t.Scale - t.Late / movieScale;
+            // Where nothing is missing a part simply goes on.
+            const double seam = 0.002, longest = 1e7;
+            List<FilmPart> parts = new List<FilmPart>();
+            double begin = 0;
+            foreach (KeyValuePair<long, long> edit in t.Edits)
+            {
+                double end = begin + edit.Key / movieScale, skip = edit.Value / t.Scale - begin;
+                if (!(end < longest && skip < longest)) break;
+                if (edit.Value >= 0)
+                {
+                    FilmPart last = parts.Count == 0 ? new FilmPart { End = -1 } : parts[parts.Count - 1];
+                    if (begin == last.End && Math.Abs(skip - last.Skip) <= seam)
+                    {
+                        last.End = end;
+                        parts[parts.Count - 1] = last;
+                    }
+                    else parts.Add(new FilmPart { Begin = begin, End = end, Skip = skip });
+                }
+                begin = end;
+            }
+            if (parts.Count == 0) parts.Add(new FilmPart { Begin = begin, End = begin, Skip = -begin });
+            // Of a film in pieces the edit list often speaks of the first piece only, and some programs write no length at all.
+            FilmPart final = parts[parts.Count - 1];
+            if (goesOn || final.End <= final.Begin) final.End = FilmPart.Forever;
+            parts[parts.Count - 1] = final;
+            return parts;
         }
 
         /// <summary>
@@ -146,9 +192,9 @@ namespace Kadraj.Media
             return value < 0 || !wide && value == uint.MaxValue ? 0 : value;
         }
 
-        void Walk(int at, int end, Track track)
+        void Walk(int at, int end, Track track, int depth)
         {
-            while (at + 8 <= end)
+            while (at + 8 <= end && depth < Deepest)
             {
                 long size = UInt(at);
                 string type = Encoding.ASCII.GetString(d, at + 4, 4);
@@ -158,14 +204,14 @@ namespace Kadraj.Media
                     size = UInt(at + 8) << 32 | UInt(at + 12);
                     body += 8;
                 }
-                if (size < 8 || at + size > end) return;
+                if (size < 8 || size > end - at) return;
                 int bodyEnd = (int)(at + size);
                 bool wide = body < bodyEnd && d[body] == 1;
                 switch (type)
                 {
                     case "trak":
                         Track t = new Track();
-                        Walk(body, bodyEnd, t);
+                        Walk(body, bodyEnd, t, depth + 1);
                         Take(t);
                         break;
                     case "mvhd":
@@ -176,12 +222,15 @@ namespace Kadraj.Media
                         break;
                     case "edts":
                         edits.Add(index + at + 4);
-                        Walk(body, bodyEnd, track);
+                        Walk(body, bodyEnd, track, depth + 1);
+                        break;
+                    case "mvex":
+                        goesOn = true;
                         break;
                     case "mdia":
                     case "minf":
                     case "stbl":
-                        Walk(body, bodyEnd, track);
+                        Walk(body, bodyEnd, track, depth + 1);
                         break;
                     case "tkhd":
                         SetTurn(track, body + (wide ? 52 : 40));
@@ -199,24 +248,17 @@ namespace Kadraj.Media
                         if (track.Kind != "vide" || bodyEnd - body < 44) break;
                         track.Width = d[body + 40] << 8 | d[body + 41];
                         track.Height = d[body + 42] << 8 | d[body + 43];
-                        Walk(body + 94, bodyEnd, track);
+                        Walk(body + 94, bodyEnd, track, depth + 1);
                         break;
                     case "avcC":
                         if (bodyEnd - body > 1) track.Profile = d[body + 1];
                         break;
-                    case "stsz":
-                    case "stz2":
-                        track.Samples = UInt(body + 8);
-                        break;
                     case "elst":
-                        int entries = (int)Math.Min(UInt(body + 4), 16), entry = body + 8;
-                        for (int i = 0; i < entries && track.Skip < 0; i++, entry += wide ? 20 : 12)
-                        {
-                            // -1 stands for an empty stretch before the track begins.
-                            long time = wide ? UInt(entry + 8) << 32 | UInt(entry + 12) : (int)UInt(entry + 4);
-                            if (time >= 0) track.Skip = time;
-                            else track.Late += wide ? UInt(entry) << 32 | UInt(entry + 4) : UInt(entry);
-                        }
+                        int entry = body + 8, width = wide ? 20 : 12;
+                        for (long i = Math.Min(UInt(body + 4), (bodyEnd - entry) / width); i > 0; i--, entry += width)
+                            track.Edits.Add(new KeyValuePair<long, long>(
+                                Math.Max(0, wide ? UInt(entry) << 32 | UInt(entry + 4) : UInt(entry)),
+                                Math.Max(-1, wide ? UInt(entry + 8) << 32 | UInt(entry + 12) : (int)UInt(entry + 4))));
                         break;
                 }
                 at = bodyEnd;
@@ -226,18 +268,17 @@ namespace Kadraj.Media
         void Take(Track t)
         {
             longest = Math.Max(longest, t.Length);
-            if (t.Skip > 0 || t.Late > 0) hasSkips = true;
+            if (t.Edits.Count > 1 || t.Edits.Count == 1 && t.Edits[0].Value != 0) hasEdits = true;
             // New iPhones add the same sound once more, for headphones with room sound.
-            if (t.Kind == "soun" && t.Codec != "apac" && SoundTracks++ == 0) AudioSkip = SkipOf(t);
+            if (t.Kind == "soun" && t.Codec != "apac" && SoundTracks++ == 0) sound = t;
             if (t.Kind != "vide" || Codec != "") return;
+            picture = t;
             Codec = t.Codec;
             Profile = t.Profile;
-            Samples = t.Samples;
             Width = t.Width;
             Height = t.Height;
             Turn = t.Turn;
             IsMirrored = t.IsMirrored;
-            VideoSkip = SkipOf(t);
         }
 
         /// <summary>The matrix takes x to a * x + c * y and y to b * x + d * y. Only quarter turns and mirrors occur in films.</summary>

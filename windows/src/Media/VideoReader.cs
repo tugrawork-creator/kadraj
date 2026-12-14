@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Kadraj.App;
 using Kadraj.Interop;
@@ -17,6 +18,8 @@ namespace Kadraj.Media
         readonly Gpu gpu;
         IMFSourceReader reader;
         FilmStream stream;
+        readonly List<FilmPart> parts;
+        FilmPart part;
         VideoPicture picture;
         IMFSample next;
         long nextTime, shownTime = None, skip;
@@ -30,6 +33,8 @@ namespace Kadraj.Media
         /// <summary>The picture as it is to be shown: upright, pixels of the file.</summary>
         public int Width { get { return looks.IsLying ? format.Height : format.Width; } }
         public int Height { get { return looks.IsLying ? format.Width : format.Height; } }
+        /// <summary>The file has it turned to one side.</summary>
+        public bool IsLying { get { return looks.IsLying; } }
         /// <summary>How wide a pixel is compared to its height. Only films of old camcorders and discs do not have 1.</summary>
         public double PixelAspect { get { return looks.PixelAspect; } }
         /// <summary>Seconds</summary>
@@ -49,13 +54,14 @@ namespace Kadraj.Media
                 a.SetUINT32(MF.HardwareTransforms, 1);
             }
             Mp4Info info = Mp4Info.Read(path);
+            parts = info.VideoParts;
+            GoInto(parts[0]);
             MF.Check(FilmStream.Open(path, info, a, out reader, out stream));
             MF.Free(a);
             try
             {
                 reader.SetStreamSelection(MF.AllStreams, 0);
                 MF.Check(reader.SetStreamSelection(MF.FirstVideoStream, 1));
-                skip = (long)(info.VideoSkip * MF.Second);
                 fileWidth = info.Width;
                 fileHeight = info.Height;
                 IMFMediaType native;
@@ -120,6 +126,12 @@ namespace Kadraj.Media
             }
         }
 
+        void GoInto(FilmPart next)
+        {
+            part = next;
+            skip = (long)(part.Skip * MF.Second);
+        }
+
         /// <summary>
         /// The picture at this time (seconds): the last one that began before it. It belongs to the reader and changes
         /// with the next call. Null only if the file has no picture at all.
@@ -127,7 +139,16 @@ namespace Kadraj.Media
         public VideoPicture At(double seconds)
         {
             // A tenth of a millisecond, because times are rounded in many places.
-            long t = (long)(Math.Max(0, seconds) * MF.Second) + 1000;
+            const double rounding = 0.0001;
+            FilmPart now = parts[Math.Max(0, parts.FindLastIndex(delegate(FilmPart p) { return p.Begin <= seconds + rounding; }))];
+            // Before the film has something its first picture stands still, and where a part is over its last one.
+            seconds = Math.Max(now.Begin, Math.Min(seconds, now.End - 2 * rounding));
+            long t = (long)((seconds + rounding) * MF.Second);
+            if (now.Begin != part.Begin)
+            {
+                GoInto(now);
+                Seek(t);
+            }
             long far = (long)(SkipAhead * MF.Second), here = next != null ? nextTime : shownTime != None ? shownTime : -skip;
             if (shownTime != None && t < shownTime && !shownIsFirst) Seek(t);
             else if ((next != null || !ended) && t > here + far) Seek(t);

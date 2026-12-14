@@ -556,7 +556,7 @@
 "Bu Mac videonun sesini açamıyor; görüntüsü sessiz olarak eklendi." = "This Mac can't open the sound of the video; the picture was added without sound.";
 "Bu kayıttaki video bir MKV dosyası. Onu yalnızca Windows için Kadraj açabiliyor." = "The video of this recording is an MKV file. Only Kadraj for Windows can open it.";
 "Video kütüphaneye alınamadı." = "The video could not be added to the library.";
-"Diskte yer yok: video %@, boş yer %@." = "Not enough space on the disk: the video needs %@, and %@ are free.";
+"Diskte yeterli yer yok: %@ boş yer gerekiyor, şu anda %@ var." = "Not enough space on the disk: %@ of free space are needed, and there are %@ right now.";
 
 /* New recording */
 "Tüm Ekran" = "Entire Screen";

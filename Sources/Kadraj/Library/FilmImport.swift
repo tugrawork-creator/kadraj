@@ -115,8 +115,8 @@ enum FilmImport {
         }
         let size = RecordingFolder.size(of: file)
         if let free = RecDiskSpace.free(at: folder), free < size + reserve {
-            let needed = bytes(size), there = bytes(free)
-            throw FilmProblem(String(localized: "Diskte yer yok: video \(needed), boş yer \(there)."))
+            let needed = bytes(size + reserve), there = bytes(free)
+            throw FilmProblem(String(localized: "Diskte yeterli yer yok: \(needed) boş yer gerekiyor, şu anda \(there) var."))
         }
         copied(0)
         guard fm.createFile(atPath: own.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
@@ -182,25 +182,30 @@ enum FilmImport {
         if (try? await asset.load(.hasProtectedContent)) == true {
             throw FilmProblem(String(localized: "Bu video kopyalanmaya karşı korunuyor; Kadraj onu açamıyor."))
         }
-        guard let (range, turn, rate) = try? await video.load(.timeRange, .preferredTransform, .nominalFrameRate),
+        guard let (turn, rate) = try? await video.load(.preferredTransform, .nominalFrameRate),
               let (formats, isDecodable) = try? await video.load(.formatDescriptions, .isDecodable),
-              let format = formats.first else { throw FilmProblem.broken }
-        guard isDecodable else { throw unknownFormat(CMFormatDescriptionGetMediaSubType(format)) }
+              let format = formats.first, let parts = try? await video.parts(),
+              let first = parts.first, let last = parts.last else { throw FilmProblem.broken }
+        let code = CMFormatDescriptionGetMediaSubType(format)
+        guard isDecodable else { throw unknownFormat(code) }
 
         let sounds = tracks.filter { $0.mediaType == .audio }
-        var duration = range.end.seconds, hasSound = false, soundTracks = 0
+        var duration = last.end.seconds, hasSound = false, soundTracks = 0
         for sound in sounds {
             if await !isSpatialTwin(sound) { soundTracks += 1 }
         }
+        // macOS keeps quiet about a sound that it does not know in a video, for example MP3.
+        if sounds.isEmpty, boxes.speaksOfSound { soundTracks = 1 }
         if let sound = sounds.first, let heard = try? await sound.load(.timeRange), canHear(sound, in: heard, of: asset) {
             hasSound = true
             duration = max(duration, heard.end.seconds)
         }
         guard duration > 0, duration <= Project.longestDuration else { throw FilmProblem.broken }
 
-        let first = range.start.seconds, middle = first + min(1, range.duration.seconds / 2)
-        guard await RecordingRebuilder.writeThumbnail(from: asset, at: [middle, first], to: thumbnail) else {
-            throw FilmProblem.broken
+        let begin = first.start.seconds, middle = begin + min(1, first.duration.seconds / 2)
+        guard await RecordingRebuilder.writeThumbnail(from: asset, at: [middle, begin], to: thumbnail) else {
+            // Every Mac says that it can decode AV1, but only the newer ones do.
+            throw names[letters(code)] == nil ? FilmProblem.broken : unknownFormat(code)
         }
         let shown = CMVideoFormatDescriptionGetPresentationDimensions(format, usePixelAspectRatio: true, useCleanAperture: true)
         let isLying = abs(turn.b) > abs(turn.a)
@@ -230,8 +235,10 @@ enum FilmImport {
         return output.copyNextSampleBuffer() != nil
     }
 
-    private static func unknownFormat(_ code: FourCharCode) -> FilmProblem {
-        let names = ["av01": "AV1", "vp08": "VP8", "vp09": "VP9"]
+    /// What not every Mac can decode.
+    private static let names = ["av01": "AV1", "vp08": "VP8", "vp09": "VP9"]
+
+    static func unknownFormat(_ code: FourCharCode) -> FilmProblem {
         guard let name = names[letters(code)] else {
             return FilmProblem(String(localized: "macOS bu videonun biçimini açamıyor. Videoyu başka bir programda H.264'e çevirip yeniden dene."))
         }
@@ -248,13 +255,15 @@ enum FilmImport {
 private struct FilmBoxes {
     /// "mp4" or "mov"
     let fileExtension: String
+    /// There is a track for sound in it.
+    let speaksOfSound: Bool
 
     /// Throws a FilmProblem if it is another kind of file, or only a part of one.
     init(of file: URL) throws {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         let size = try handle.seekToEnd()
-        var at: UInt64 = 0, seen = Set<String>(), brand = "", isCutOff = false
+        var at: UInt64 = 0, seen = Set<String>(), brand = "", isCutOff = false, hasSound = false
 
         while at + 8 <= size {
             try handle.seek(toOffset: at)
@@ -282,6 +291,10 @@ private struct FilmBoxes {
             }
             // A film in pieces can be used as far as it goes.
             if kind == "moof" { break }
+            if kind == "moov", length < 1 << 28 {
+                try handle.seek(toOffset: at)
+                hasSound = Self.speaksOfSound(try handle.read(upToCount: Int(length)) ?? Data())
+            }
             at += length
         }
         if seen.isEmpty || seen.contains("meta") && !seen.contains("moov") { throw Self.anotherKind }
@@ -289,6 +302,19 @@ private struct FilmBoxes {
             throw FilmProblem(String(localized: "Video dosyası eksik. Kopyalanması ya da indirilmesi yarım kalmış olabilir."))
         }
         fileExtension = brand == "qt  " ? "mov" : "mp4"
+        speaksOfSound = hasSound
+    }
+
+    /// Every track has a box that says who is to handle it.
+    private static func speaksOfSound(_ index: Data) -> Bool {
+        var rest = index.startIndex..<index.endIndex
+        while let box = index.range(of: Data("hdlr".utf8), in: rest) {
+            // Behind the name and eight other bytes.
+            let kind = index[box.upperBound...].dropFirst(8).prefix(4)
+            if kind.elementsEqual("soun".utf8) { return true }
+            rest = box.upperBound..<index.endIndex
+        }
+        return false
     }
 
     /// Photos are made of the same parts, but have no film in them.

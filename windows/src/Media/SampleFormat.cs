@@ -16,6 +16,10 @@ namespace Kadraj.Media
         public readonly int Light;
         /// <summary>Of the upright picture</summary>
         public readonly double PixelAspect = 1;
+        /// <summary>How colors were made into numbers, as Windows counts the ways; 0 = the file does not say</summary>
+        public readonly uint Matrix;
+        /// <summary>The numbers go from 0 to 255, not only from 16 to 235.</summary>
+        public readonly bool IsFullRange;
 
         public bool IsLying { get { return Turn % 2 == 1; } }
         public bool IsHdr { get { return Light > 0; } }
@@ -33,6 +37,8 @@ namespace Kadraj.Media
             }
             else if (native.GetUINT32(MF.Rotation, out value) >= 0) Turn = (int)(value / 90 % 4);
             if (native.GetUINT32(MF.Transfer, out value) >= 0) Light = value == MF.TransferHlg ? 1 : value == MF.TransferPq ? 2 : 0;
+            if (native.GetUINT32(MF.YuvMatrix, out value) >= 0) Matrix = value;
+            IsFullRange = native.GetUINT32(MF.NominalRange, out value) >= 0 && value == 1;
             ulong ratio;
             if (native.GetUINT64(MF.PixelAspect, out ratio) < 0) return;
             double aspect = (ratio >> 32) / (double)(ratio & 0xFFFFFFFF);
@@ -82,10 +88,13 @@ namespace Kadraj.Media
                 Width = width;
                 Height = height;
             }
-            // Both kinds of HDR are BT.2020, whatever the decoder says.
-            matrix.Bt2020 = looks.IsHdr;
-            matrix.Bt601 = !looks.IsHdr && (type.GetUINT32(MF.YuvMatrix, out value) >= 0 && value != 0 ? value == 2 : codedHeight <= 576);
-            matrix.FullRange = type.GetUINT32(MF.NominalRange, out value) >= 0 && value == 1;
+            // What the file says counts more than what the pictures themselves say, and both kinds of HDR are BT.2020.
+            uint way = looks.Matrix;
+            if (way == 0 && type.GetUINT32(MF.YuvMatrix, out value) >= 0) way = value;
+            matrix.Bt2020 = looks.IsHdr || way == 4 || way == 5;
+            matrix.Bt601 = !matrix.Bt2020 && (way == 0 ? codedHeight <= 576 : way == 2);
+            // That it is not so is also written by programs that do not know.
+            matrix.FullRange = looks.IsFullRange || type.GetUINT32(MF.NominalRange, out value) >= 0 && value == 1;
         }
 
         static uint FormatOf(IntPtr texture)
