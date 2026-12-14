@@ -33,7 +33,8 @@ namespace Kadraj.Media
 
         public AudioMix(Project project, string folder)
         {
-            AddSource(Path.Combine(folder, project.Screen.File), false);
+            // A video from elsewhere has its one sound in the same file, and that comes as the second.
+            if (!project.Screen.IsFilm) AddSource(Path.Combine(folder, project.Screen.File), false);
             if (project.HasMicAudio) AddSource(Path.Combine(folder, project.Camera.File), true);
             SetVolumes(project.Audio);
             SetClips(project.TimeMap);

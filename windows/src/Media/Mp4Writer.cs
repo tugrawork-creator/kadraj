@@ -459,7 +459,7 @@ namespace Kadraj.Media
         // ------------------------------------------------------------------ Boxes
 
         /// <summary>Big endian numbers and nested boxes.</summary>
-        sealed class Box
+        internal sealed class Box
         {
             readonly MemoryStream s = new MemoryStream();
             readonly Stack<long> open = new Stack<long>();

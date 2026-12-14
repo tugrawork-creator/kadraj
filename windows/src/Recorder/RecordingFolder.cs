@@ -339,9 +339,9 @@ namespace Kadraj.Recorder
             p.Id = id;
             p.CreatedAt = createdAt;
             SavedStyle standard = SavedStyles.Shared.Standard;
-            // What a camera has seen fills the picture, unless the user wants every new recording to look their way. A game
-            // always does: nobody wants a margin around it.
-            if (screen.Game || standard == null && screen.IsCamera) standard = SavedStyle.BuiltIn[SavedStyle.Plain];
+            // What a camera has seen fills the picture, unless the user wants every new recording to look their way. A game and
+            // a video from elsewhere always do: nobody wants a margin around them.
+            if (screen.Game || screen.IsFilm || standard == null && screen.IsCamera) standard = SavedStyle.BuiltIn[SavedStyle.Plain];
             if (standard != null) standard.ApplyTo(p);
             if (Settings.Shared.LastExport != null) p.Export = Json.Copy(Settings.Shared.LastExport);
             // Cameras are recorded with 30 pictures a second at most: more in the video would only be the same ones twice.
@@ -365,8 +365,8 @@ namespace Kadraj.Recorder
         {
             VideoPicture picture = reader.At(Math.Min(1, reader.Duration / 2));
             if (picture == null) return false;
-            double k = Math.Min(1, 640.0 / Math.Max(picture.VisibleWidth, picture.VisibleHeight));
-            int width = Math.Max(2, (int)Math.Round(picture.VisibleWidth * k)), height = Math.Max(2, (int)Math.Round(picture.VisibleHeight * k));
+            double shown = picture.VisibleWidth * reader.PixelAspect, k = Math.Min(1, 640 / Math.Max(shown, picture.VisibleHeight));
+            int width = Math.Max(2, (int)Math.Round(shown * k)), height = Math.Max(2, (int)Math.Round(picture.VisibleHeight * k));
             using (Surface canvas = gpu.CreateCanvas(width, height))
             using (Resampler resampler = new Resampler(gpu))
             {

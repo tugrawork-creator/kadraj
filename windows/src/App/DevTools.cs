@@ -31,7 +31,7 @@ namespace Kadraj.App
                 switch (a[0])
                 {
                     case "--make-sample": return SampleTools.Make(a[1]);
-                    case "--frame": return DrawFrame(a[1], Number(a[2]), a[3]);
+                    case "--frame": return DrawFrame(a[1], Number(a[2]), a[3], a.Length > 4 ? (int)Number(a[4]) : 1920);
                     case "--timeline": return PrintTimeline(a[1], a.Length > 2 ? Number(a[2]) : 0.1);
                     case "--export": return Export(a);
                     case "--cancel-test": return CancelExports(a[1], a.Length > 2 ? (int)Number(a[2]) : 40);
@@ -45,6 +45,7 @@ namespace Kadraj.App
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
+                    case "--film": return OpenFilm(a[1], a[2]);
                     case "--capture-test":
                         return CaptureTest.Run(a[1], Array.IndexOf(a, "mouse") > 0, a.Length > 2 && a[2] != "mouse" && a[2] != "pointer" ? (int)Number(a[2]) - 1 : 0,
                             Array.IndexOf(a, "pointer") > 0);
@@ -81,7 +82,7 @@ namespace Kadraj.App
 
         const string Usage = @"Kadraj geliştirici araçları
   Kadraj --make-sample <klasör>                          12 sn'lik yapma bir kayıt üretir
-  Kadraj --frame <proje-klasörü> <saniye> <çıktı.png>    tek kare çizer (uzun kenar 1920 px, çıktı zamanı)
+  Kadraj --frame <proje-klasörü> <saniye> <çıktı.png> [uzun-kenar]  tek kare çizer (çıktı zamanı; yoksa 1920 px)
   Kadraj --timeline <proje-klasörü> [adım-sn]            zoom / imleç zaman çizelgesini yazdırır
   Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
   Kadraj --cancel-test <proje-klasörü> [sayı]            dışa aktarmayı başlatıp her seferinde başka bir anda durdurur
@@ -93,6 +94,7 @@ namespace Kadraj.App
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
+  Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
   Kadraj --capture-test <klasör> [ekran] [mouse] [pointer]  kendi penceresini kaydedip zamanları karşılaştırır
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
   Kadraj --capture-sizes                                 boyutu değişen bir pencereden ne geldiğini yazar
@@ -145,12 +147,36 @@ namespace Kadraj.App
             return p;
         }
 
-        static int DrawFrame(string folder, double seconds, string path)
+        static int OpenFilm(string video, string library)
+        {
+            Directory.CreateDirectory(library);
+            Stopwatch watch = Stopwatch.StartNew();
+            bool isCopied = false;
+            try
+            {
+                Library.ImportedFilm film = Library.FilmImport.Run(Path.GetFullPath(video), Path.GetFullPath(library), CancellationToken.None, delegate { isCopied = true; });
+                Project p = film.Project;
+                Console.WriteLine("Proje: " + p.Id.ToString().ToUpperInvariant());
+                Console.WriteLine("Görüntü: " + p.Screen.PixelWidth + "x" + p.Screen.PixelHeight + ", " + Print(p.Duration, 3) + " sn, dışa aktarma " + p.Export.Fps + " fps");
+                Console.WriteLine("Ses: " + (p.HasMicAudio ? "var" : "yok"));
+                Console.WriteLine("Dosya: " + p.Screen.File + (isCopied ? ", kopyalandı" : ", paylaşıldı"));
+                if (film.Note != null) Console.WriteLine("Not: " + film.Note);
+                Console.WriteLine("Geçen süre: " + watch.ElapsedMilliseconds + " ms");
+                return 0;
+            }
+            catch (UserException e)
+            {
+                Console.WriteLine("Açılamadı: " + e.Message);
+                return 3;
+            }
+        }
+
+        static int DrawFrame(string folder, double seconds, string path, int longSide)
         {
             RecordingEvents events;
             Project p = Load(folder, out events);
             int width, height;
-            Scene.CanvasSize(p, 1920, out width, out height);
+            Scene.CanvasSize(p, longSide, out width, out height);
             using (Gpu gpu = new Gpu())
             using (FrameRenderer renderer = new FrameRenderer(gpu))
             using (Surface canvas = gpu.CreateCanvas(width, height))

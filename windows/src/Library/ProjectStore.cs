@@ -15,6 +15,8 @@ namespace Kadraj.Library
     sealed class ProjectStore
     {
         public const string Extension = ".kadraj";
+        /// <summary>What is still being put together ends like this: the library does not see such folders.</summary>
+        public const string Unfinished = ".part";
 
         static ProjectStore shared;
 
@@ -123,6 +125,20 @@ namespace Kadraj.Library
             catch (UnauthorizedAccessException) { }
             result.Sort(StringComparer.OrdinalIgnoreCase);
             return result;
+        }
+
+        /// <summary>Removes what is left of recordings whose program was ended while it put them together.</summary>
+        public static void RemoveUnfinished(string root)
+        {
+            try
+            {
+                Guid id;
+                foreach (string folder in Directory.GetDirectories(root, "*" + Unfinished))
+                    if (Guid.TryParse(Path.GetFileNameWithoutExtension(folder), out id) && DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) > TimeSpan.FromDays(1))
+                        Recorder.RecordingFolder.RemoveFolder(folder);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         void Sort()

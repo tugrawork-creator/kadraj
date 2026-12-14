@@ -60,8 +60,6 @@ namespace Kadraj.Claude
         static readonly string[] Copied = { Project.EventsFileName, Project.TranscriptFileName, Project.ThumbnailFileName };
         /// <summary>So much stays free on the disk if the films have to be copied (bytes).</summary>
         const long Reserve = 2L << 30;
-        /// <summary>The library does not see folders that end like this.</summary>
-        const string Unfinished = ".part";
 
         /// <summary>Tells whether anything in a project was changed since, except its name.</summary>
         public static string PrintOf(Project p)
@@ -110,13 +108,14 @@ namespace Kadraj.Claude
         /// <param name="edited">With a new id</param>
         public static string Make(ProjectStore store, string folder, Project edited, VersionNote note)
         {
-            string place = store.FolderOf(edited.Id), unfinished = Path.ChangeExtension(place, Unfinished);
-            RemoveUnfinished(store.Root);
+            string place = store.FolderOf(edited.Id), unfinished = Path.ChangeExtension(place, ProjectStore.Unfinished);
+            ProjectStore.RemoveUnfinished(store.Root);
             try
             {
                 Directory.CreateDirectory(unfinished);
                 Share(folder, unfinished, edited.Screen.File);
-                if (edited.Camera != null) Share(folder, unfinished, edited.Camera.File);
+                // Picture and sound of a video from elsewhere are in one file.
+                if (edited.Camera != null && edited.Camera.File != edited.Screen.File) Share(folder, unfinished, edited.Camera.File);
                 foreach (string name in Copied)
                 {
                     string file = Path.Combine(folder, name);
@@ -132,19 +131,6 @@ namespace Kadraj.Claude
                 if (e is IOException || e is UnauthorizedAccessException) throw new UserException("The new version could not be written into the library: " + e.Message);
                 throw;
             }
-        }
-
-        /// <summary>What is left of versions whose program was ended before they were finished.</summary>
-        static void RemoveUnfinished(string root)
-        {
-            try
-            {
-                Guid id;
-                foreach (string folder in Directory.GetDirectories(root, "*" + Unfinished))
-                    if (Guid.TryParse(Path.GetFileNameWithoutExtension(folder), out id) && DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) > TimeSpan.FromDays(1)) RecordingFolder.RemoveFolder(folder);
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
         }
 
         /// <summary>Writes a version again that Claude has made before.</summary>
@@ -194,15 +180,11 @@ namespace Kadraj.Claude
         static void Share(string from, string to, string name)
         {
             string file = Path.Combine(from, name), second = Path.Combine(to, name);
-            if (CreateHardLink(second, file, IntPtr.Zero)) return;
+            if (Files.Link(file, second)) return;
             string reason = new Win32Exception(Marshal.GetLastWin32Error()).Message;
             long size = new FileInfo(file).Length, free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(to))).AvailableFreeSpace;
             if (free < size + Reserve) throw new UserException("There is not enough room on the disk to copy the film of this recording, and it cannot be shared here (" + reason + ").");
             File.Copy(file, second);
         }
-
-        [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        static extern bool CreateHardLink(string name, string existing, IntPtr security);
     }
 }

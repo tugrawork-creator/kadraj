@@ -402,6 +402,29 @@ namespace Kadraj.Interop
             return GetDiskFreeSpaceEx(folder, out available, out total, out free) ? (long)Math.Min(available, long.MaxValue) : -1;
         }
 
+        /// <summary>OneDrive or another cloud keeps this file or folder in step.</summary>
+        public static bool IsInCloud(string path)
+        {
+            const int basic = 0;
+            try
+            {
+                long id;
+                uint length;
+                return CfGetSyncRootInfoByPath(path, basic, out id, sizeof(long), out length) >= 0;
+            }
+            catch (DllNotFoundException)
+            {
+                return false;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return false;
+            }
+        }
+
+        [DllImport("cldapi.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern int CfGetSyncRootInfoByPath(string path, int what, out long info, uint size, out uint length);
+
         /// <summary>All bytes of a drive, used or not; -1 = unknown.</summary>
         public static long DriveSize(string folder)
         {

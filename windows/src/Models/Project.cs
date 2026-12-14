@@ -380,7 +380,7 @@ namespace Kadraj.Models
         public int PixelWidth, PixelHeight;
         /// <summary>Pixels per point of the recorded display (2 = 200 %).</summary>
         public double Scale = 2;
-        /// <summary>"display", "window" or, for a recording of the camera alone, "camera"</summary>
+        /// <summary>"display", "window", "camera" for a recording of the camera alone, or "film" for a video from elsewhere</summary>
         public string Kind = "display";
         public string Title = "";
         public bool HasSystemAudio = true;
@@ -388,11 +388,15 @@ namespace Kadraj.Models
         /// <summary>It was recorded as a game: the pointer and the keys were left alone, so there is nothing of them to show.</summary>
         public bool Game;
 
-        public const string CameraKind = "camera";
+        public const string CameraKind = "camera", FilmKind = "film";
         /// <summary>The video is what a camera has seen: there is no pointer in it, no click and no key.</summary>
         public bool IsCamera { get { return Kind == CameraKind; } }
+        /// <summary>A video that was not recorded with Kadraj. Nothing is known but picture and sound, which lie in one file.</summary>
+        public bool IsFilm { get { return Kind == FilmKind; } }
+        /// <summary>A picture without a second one beside it, and with one sound.</summary>
+        public bool IsAlone { get { return IsCamera || IsFilm; } }
         /// <summary>The recording knows where the mouse was.</summary>
-        public bool HasPointer { get { return !IsCamera && !Game; } }
+        public bool HasPointer { get { return !IsAlone && !Game; } }
     }
 
     /// <summary>Camera picture and / or microphone: both live in this one file.</summary>
@@ -743,7 +747,43 @@ namespace Kadraj.Models
             throw new IOException(message);
         }
 
+        /// <summary>Gives a file a second name. False if the disk cannot do that; GetLastWin32Error tells why.</summary>
+        public static bool Link(string file, string second)
+        {
+            return CreateHardLink(second, file, IntPtr.Zero);
+        }
+
+        /// <summary>Copies a large file. Nothing is left of the copy if it is cancelled or fails.</summary>
+        /// <param name="done">0 ... 1</param>
+        public static void Copy(string from, string to, System.Threading.CancellationToken cancel, Action<double> done)
+        {
+            const uint failIfExists = 1, goOn = 0, stop = 1;
+            CopyProgress progress = delegate(long size, long copied, long streamSize, long streamCopied, uint stream, uint reason, IntPtr source, IntPtr target, IntPtr data)
+            {
+                if (cancel.IsCancellationRequested) return stop;
+                if (size > 0) done(copied / (double)size);
+                return goOn;
+            };
+            int cancelled = 0;
+            bool worked = CopyFileEx(from, to, progress, IntPtr.Zero, ref cancelled, failIfExists);
+            int error = Marshal.GetLastWin32Error();
+            GC.KeepAlive(progress);
+            if (worked) return;
+            cancel.ThrowIfCancellationRequested();
+            throw new IOException(new System.ComponentModel.Win32Exception(error).Message, unchecked((int)0x80070000) | error);
+        }
+
+        delegate uint CopyProgress(long size, long copied, long streamSize, long streamCopied, uint stream, uint reason, IntPtr source, IntPtr target, IntPtr data);
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = false)]
         static extern bool MoveFileEx(string from, string to, uint flags);
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool CreateHardLink(string name, string existing, IntPtr security);
+
+        [DllImport("kernel32.dll", EntryPoint = "CopyFileExW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool CopyFileEx(string from, string to, CopyProgress progress, IntPtr data, ref int cancel, uint flags);
     }
 }
