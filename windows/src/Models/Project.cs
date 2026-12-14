@@ -668,6 +668,8 @@ namespace Kadraj.Models
         public List<CursorSample> Cursor = new List<CursorSample>();
         public List<ClickEvent> Clicks = new List<ClickEvent>();
         public List<KeyPress> Keys = new List<KeyPress>();
+        /// <summary>The moments that the user marked while recording, to find them again when editing.</summary>
+        public List<double> Marks = new List<double>();
         /// <summary>What is said; null if nobody had it written down. It has a file of its own and may come later.</summary>
         [Transient] public volatile SpokenText Spoken;
         /// <summary>There is a text, but its file could not be opened.</summary>

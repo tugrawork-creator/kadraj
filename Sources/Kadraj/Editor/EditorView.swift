@@ -283,6 +283,13 @@ private struct EditorWorkspace: View {
         case EditorKeyCode.end where flags.isEmpty:
             viewModel.seek(toOutput: viewModel.outputDuration)
             return true
+        // From one marked moment to the next. Without any the keys mean nothing here.
+        case EditorKeyCode.pageUp where flags.isEmpty && !viewModel.events.marks.isEmpty:
+            viewModel.seekToMark(-1)
+            return true
+        case EditorKeyCode.pageDown where flags.isEmpty && !viewModel.events.marks.isEmpty:
+            viewModel.seekToMark(1)
+            return true
         case EditorKeyCode.delete, EditorKeyCode.forwardDelete:
             guard flags.isEmpty, viewModel.selection != nil || viewModel.marked != nil,
                   !viewModel.isCropping else { return false }
@@ -340,6 +347,8 @@ private enum EditorKeyCode {
     static let rightArrow: UInt16 = 124
     static let home: UInt16 = 115
     static let end: UInt16 = 119
+    static let pageUp: UInt16 = 116
+    static let pageDown: UInt16 = 121
 }
 
 /// The window is gone, but its changes could not be saved, and they are lost together with its editor. Whoever makes

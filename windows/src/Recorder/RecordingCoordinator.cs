@@ -241,6 +241,14 @@ namespace Kadraj.Recorder
             }
         }
 
+        /// <summary>The shortcut for a moment worth finding again: notes where the recording is now.</summary>
+        public void Mark()
+        {
+            if (Phase != RecordingPhase.Recording || session == null || !session.Mark()) return;
+            Status.Marks = session.MarkCount;
+            SetStatus(Status);
+        }
+
         public void TogglePause()
         {
             if (Phase != RecordingPhase.Recording || session == null) return;

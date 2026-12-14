@@ -516,6 +516,16 @@ private struct TimelineRuler: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
         }
+        // The moments that were marked while recording: small flags.
+        .overlay(alignment: .bottomLeading) {
+            ForEach(viewModel.marks, id: \.self) { time in
+                Image(systemName: "flag.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.orange)
+                    .offset(x: TL.x(forOutput: time, pps: pps), y: -2)
+                    .allowsHitTesting(false)
+            }
+        }
         .contentShape(Rectangle())
         .gesture(scrubGesture)
         .help("Oynatma konumunu değiştirmek için tıkla veya sürükle")

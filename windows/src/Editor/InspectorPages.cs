@@ -548,12 +548,48 @@ namespace Kadraj.Editor
                         Info(Text.Get("Çıktı süresi"), () => TwoDigits(Of(c => c.OutputDuration)))),
                     Ui.Column(7, split, delete))),
                 Idle(),
+                Marked(),
                 Card(Text.Get("Genel"), Glyph.Timer,
                     Ui.Column(6,
                         Info(Text.Get("Toplam süre"), () => Format.Timecode(model.Duration)),
                         Info(Text.Get("Klip sayısı"), () => Project.Clips.Count.ToString()),
                         Info(Text.Get("Kaynak kayıt"), () => Format.Timecode(Project.Duration))),
                     ShownWhile(() => !has(), Small(Text.Get("Klipleri bölmek için oynatma kafasını konumlandırıp S tuşuna basabilir veya bir klip seçip bu sekmeden bölebilirsin.")))));
+        }
+
+        /// <summary>The moments that were marked while recording: going from one to the next, and keeping only what is around them.</summary>
+        Border Marked()
+        {
+            TextBlock found = Ui.Text("", 12.5), left = Ui.Text("", 12.5);
+            Button previous = Wide(Text.Get("Önceki"), Glyph.Previous, delegate { Model.SeekToMark(-1); }), next = Wide(Text.Get("Sonraki"), Glyph.Next, delegate { Model.SeekToMark(1); });
+            Button keep = Wide(Text.Get("Yalnızca Çevrelerini Tut"), Glyph.Cut, Model.KeepAroundMarks);
+            Ui.Explain(keep, Text.Get("Her işaretin öncesini ve sonrasını tutar, gerisini videodan çıkarır; kaydın kendisi değişmez"));
+            Action show = delegate
+            {
+                int all = Model.Events.Marks.Count, inVideo = Model.Marks.Count;
+                found.Text = inVideo == all ? Text.Format("%lld işaret", all) : Text.Format("%lld işaret, %lld tanesi videoda", all, inVideo);
+                left.Text = Format.Clock(Model.DurationAroundMarks);
+                previous.IsEnabled = next.IsEnabled = inVideo > 0;
+                keep.IsEnabled = Model.CanKeepAroundMarks;
+            };
+            OnUpdate(show);
+            return ShownWhile(() => Model.Events.Marks.Count > 0, Card(Text.Get("İşaretler"), Glyph.Flag,
+                Small(Text.Format("Kaydederken %@ ile işaretlediğin anlar. Zaman çizelgesinde bayrakla dururlar; Page Up ve Page Down tuşlarıyla aralarında gezersin.", HotKeys.MarkName)),
+                Ui.Row(8, Ui.Text(Text.Get("Kayıtta"), 12.5, null, Theme.Text2), Ui.Spacer(), found),
+                Ui.Row(7, Ui.Stretch(previous), Ui.Stretch(next)),
+                Divider(),
+                Slider(Text.Get("İşaretten öncesi"), 0, 60, 1, OneDigit, () => Model.BeforeMark, delegate(double seconds)
+                {
+                    Model.BeforeMark = seconds;
+                    show();
+                }, 20),
+                Slider(Text.Get("İşaretten sonrası"), 0, 60, 1, OneDigit, () => Model.AfterMark, delegate(double seconds)
+                {
+                    Model.AfterMark = seconds;
+                    show();
+                }, 10),
+                Ui.Row(8, Ui.Text(Text.Get("Kalacak süre"), 12.5, null, Theme.Text2), Ui.Spacer(), left),
+                keep));
         }
 
         Border Idle()

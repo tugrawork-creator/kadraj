@@ -334,6 +334,20 @@
 "Sessiz bölümleri videodan çıkarır; kaydın kendisi değişmez" = "Takes the silent parts out of the video; the recording itself stays as it is";
 "Sessiz Bölümleri Hızlandır" = "Speed Up Silent Parts";
 "Sessiz Bölümleri Kes" = "Cut Out Silent Parts";
+"İşaretler" = "Marks";
+"Kaydederken %@ ile işaretlediğin anlar. Zaman çizelgesinde bayrakla dururlar; Page Up ve Page Down tuşlarıyla aralarında gezersin." = "The moments you marked with %@ while recording. They stand in the timeline as flags; Page Up and Page Down take you from one to the next.";
+"İşaretlediğin anlar. Yenisi için: %@" = "The moments you marked. For another one: %@";
+"Kayıtta" = "In the recording";
+"%lld işaret" = "%lld marks";
+"%lld işaret, %lld tanesi videoda" = "%lld marks, %lld of them in the video";
+"Önceki" = "Previous";
+"Sonraki" = "Next";
+"İşaretten öncesi" = "Before a mark";
+"İşaretten sonrası" = "After a mark";
+"Kalacak süre" = "Length that stays";
+"Yalnızca Çevrelerini Tut" = "Keep Only What Is Around Them";
+"Her işaretin öncesini ve sonrasını tutar, gerisini videodan çıkarır; kaydın kendisi değişmez" = "Keeps what is before and after every mark and takes the rest out of the video; the recording itself stays as it is";
+"İşaretlerin Çevresini Tut" = "Keep What Is Around the Marks";
 
 /* Inspector: audio */
 "Sistem Sesi" = "System Audio";

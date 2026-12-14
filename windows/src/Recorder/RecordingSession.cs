@@ -54,6 +54,8 @@ namespace Kadraj.Recorder
         /// <summary>camera.mov (camera and microphone) cannot be written any more.</summary>
         public bool CameraFileFailed;
         public bool DiskLow;
+        /// <summary>How many moments the user has marked.</summary>
+        public int Marks;
         /// <summary>Seconds</summary>
         public double Elapsed;
         /// <summary>The loudest sample of the microphone since the last status, 0 ... 1.</summary>
@@ -128,6 +130,8 @@ namespace Kadraj.Recorder
         InputTracker input;
         RecordingJournal journal;
         RecordingStatus status = new RecordingStatus();
+        /// <summary>The moments that the user has marked, seconds of the recording.</summary>
+        readonly List<double> marks = new List<double>();
         long lastSpaceCheck;
         bool spaceIsCritical, ended, cameraIsGone;
         Action filmEnded;
@@ -244,10 +248,24 @@ namespace Kadraj.Recorder
         /// <summary>The mouse and the keys so far. A camera has neither, and in a game they are left alone: then only the size.</summary>
         RecordingEvents Events()
         {
-            if (input != null) return input.Snapshot();
-            if (film != null) return new RecordingEvents { CaptureWidth = film.Width, CaptureHeight = film.Height };
-            return new RecordingEvents { CaptureWidth = pointWidth, CaptureHeight = pointHeight };
+            RecordingEvents e = input != null ? input.Snapshot()
+                : film != null ? new RecordingEvents { CaptureWidth = film.Width, CaptureHeight = film.Height }
+                : new RecordingEvents { CaptureWidth = pointWidth, CaptureHeight = pointHeight };
+            lock (marks) e.Marks = new List<double>(marks);
+            return e;
         }
+
+        /// <summary>Notes this moment, so that it can be found again when editing. False while the recording waits. Any thread.</summary>
+        public bool Mark()
+        {
+            bool isRunning;
+            long position = Clock.Position(RecordingClock.Now, out isRunning);
+            if (!isRunning || position < 0) return false;
+            lock (marks) marks.Add(position / (double)Second);
+            return true;
+        }
+
+        public int MarkCount { get { lock (marks) return marks.Count; } }
 
         RecordingMarker Marker()
         {
@@ -278,7 +296,7 @@ namespace Kadraj.Recorder
             {
                 if (ended) return status;
                 if (screen != null) screen.Tend();
-                RecordingStatus s = new RecordingStatus { Elapsed = Clock.Length / (double)Second, DiskLow = status.DiskLow };
+                RecordingStatus s = new RecordingStatus { Elapsed = Clock.Length / (double)Second, DiskLow = status.DiskLow, Marks = MarkCount };
                 if (film != null)
                 {
                     bool isLost = film.Failure != null || camera.Failure != 0 || camera.Quiet > LostAfter;

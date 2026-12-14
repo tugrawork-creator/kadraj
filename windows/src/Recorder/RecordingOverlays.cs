@@ -315,7 +315,8 @@ namespace Kadraj.Recorder
         readonly TextBlock warningSign = Ui.Icon(Glyph.Warning, 12, Theme.Warning);
         readonly TextBlock microphone = Ui.Icon(Glyph.Microphone, 15), camera = Ui.Icon(Glyph.Video, 15);
         readonly LevelMeter meter = new LevelMeter();
-        readonly Stack warningRow, normal, question;
+        readonly TextBlock markCount = Ui.Text("", 13, FontWeights.SemiBold);
+        readonly Stack warningRow, normal, question, marks;
         readonly Button pause;
 
         public ControlBarWindow(RecordingCoordinator coordinator, CaptureSource source) : base(620, 130, source)
@@ -330,8 +331,10 @@ namespace Kadraj.Recorder
             Ui.Show(warningRow, false);
 
             pause = Round(Glyph.Pause, Text.Get("Duraklat"), coordinator.TogglePause);
+            marks = Ui.Row(4, Ui.Icon(Glyph.Flag, 13, Theme.Orange), markCount);
+            marks.ToolTip = Text.Format("İşaretlediğin anlar. Yenisi için: %@", HotKeys.MarkName);
             normal = Ui.Row(12,
-                Ui.Row(6, microphone, meter), camera, Ui.VerticalLine(22),
+                Ui.Row(6, microphone, meter), camera, marks, Ui.VerticalLine(22),
                 pause,
                 Ui.Explain(Pill(Text.Get("Durdur"), Glyph.Stop, Theme.Record, delegate { Task t = coordinator.Stop(); }), Text.Format("Kaydı durdur ve düzenleyicide aç (%@)", HotKeys.RecordName)),
                 Round(Glyph.Delete, Text.Get("Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı"), delegate { Ask(true); }));
@@ -394,6 +397,8 @@ namespace Kadraj.Recorder
             if (!s.IsPaused) meter.Feed(s.Peak);
             Ui.Show(camera, s.Camera != DeviceState.Off);
             camera.Foreground = Tint(s.Camera);
+            Ui.Show(marks, s.Marks > 0);
+            if (markCount.Text != s.Marks.ToString()) markCount.Text = s.Marks.ToString();
             camera.ToolTip = s.Camera == DeviceState.On ? Text.Get("Kamera kaydediliyor") : Text.Get("Kamera kaydedilmiyor");
 
             string problem = s.Warning ?? (s.IsPaused ? Text.Get("Duraklatıldı") : null);
@@ -417,10 +422,12 @@ namespace Kadraj.Recorder
     {
         readonly RecordingCoordinator coordinator;
         readonly Ellipse dot = new Ellipse { Width = 8, Height = 8, Fill = Theme.Record, VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock clock = Ui.Text("00:00", 12.5, FontWeights.SemiBold);
+        readonly TextBlock clock = Ui.Text("00:00", 12.5, FontWeights.SemiBold), markCount = Ui.Text("", 12.5, FontWeights.SemiBold);
+        readonly Stack marks;
 
-        public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(96, 40, source)
+        public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(150, 40, source)
         {
+            marks = Ui.Row(3, Ui.Icon(Glyph.Flag, 11, Theme.Orange), markCount);
             this.coordinator = coordinator;
             IsHitTestVisible = false;
             clock.FontFamily = Theme.Display;
@@ -428,7 +435,7 @@ namespace Kadraj.Recorder
             Content = new Border
             {
                 Background = Theme.Brush(0xB3101016), CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 0, 10, 0), Height = 22,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Row(6, dot, clock)
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Row(6, dot, clock, marks)
             };
             coordinator.StatusChanged += Update;
             Closed += delegate { coordinator.StatusChanged -= Update; };
@@ -455,6 +462,9 @@ namespace Kadraj.Recorder
             if (clock.Text != text) clock.Text = text;
             // It waits, or something is wrong: the colour says so without a word.
             dot.Fill = s.IsPaused || s.Warning != null ? Theme.Warning : Theme.Record;
+            // The only answer to the shortcut that marks a moment.
+            Ui.Show(marks, s.Marks > 0);
+            if (markCount.Text != s.Marks.ToString()) markCount.Text = s.Marks.ToString();
         }
     }
 

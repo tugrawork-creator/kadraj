@@ -357,6 +357,7 @@ namespace Kadraj.Recorder
             e.Cursor.RemoveAll(delegate(CursorSample s) { return s.T > duration; });
             e.Clicks.RemoveAll(delegate(ClickEvent c) { return c.T > duration; });
             e.Keys.RemoveAll(delegate(KeyPress k) { return k.T > duration; });
+            e.Marks.RemoveAll(delegate(double t) { return t > duration; });
         }
 
         /// <summary>thumbnail.jpg: the picture after a second, at most 640 pixels. False if the video has no picture.</summary>

@@ -634,8 +634,12 @@ final class RecUIPhaseObserver {
             GlobalHotKey.shared.register(.pause) {
                 MainActor.assumeIsolated { RecordingCoordinator.shared.togglePause() }
             }
+            GlobalHotKey.shared.register(.mark) {
+                MainActor.assumeIsolated { RecordingCoordinator.shared.mark() }
+            }
         } else {
             GlobalHotKey.shared.unregister(.pause)
+            GlobalHotKey.shared.unregister(.mark)
         }
         if !isActive {
             // Cancelled or failed (after a successful recording the windows were already restored

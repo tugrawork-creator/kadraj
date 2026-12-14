@@ -280,6 +280,12 @@ namespace Kadraj.Editor
                     case Key.Right: Model.StepBy(1); break;
                     case Key.Home: Model.Seek(0); break;
                     case Key.End: Model.Seek(Model.Duration); break;
+                    case Key.PageUp:
+                    case Key.PageDown:
+                        // From one marked moment to the next. Without any the keys mean nothing here.
+                        if (Model.Events.Marks.Count == 0) return false;
+                        Model.SeekToMark(key == Key.PageUp ? -1 : 1);
+                        break;
                     case Key.S:
                     case Key.Z:
                     case Key.M:

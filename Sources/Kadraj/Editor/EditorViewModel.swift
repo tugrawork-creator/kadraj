@@ -779,6 +779,68 @@ final class EditorViewModel {
         }
     }
 
+    // MARK: - Marked moments
+
+    /// How much around a marked moment stays when the rest is cut (seconds of the recording). No part of the project.
+    var beforeMark = 20.0
+    var afterMark = 10.0
+
+    /// The moments that were marked while recording and are still in the video, as seconds of the video, in order.
+    var marks: [Double] {
+        let map = timeMap
+        return events.marks.compactMap { map.outputTime(atSource: $0) }.sorted()
+    }
+
+    /// To the next marked moment (1) or to the one before (-1).
+    func seekToMark(_ direction: Int) {
+        let all = marks
+        let found = direction > 0 ? all.first { $0 > currentTime + 0.01 } : all.last { $0 < currentTime - 0.01 }
+        guard let found else {
+            NSSound.beep()
+            return
+        }
+        seek(toOutput: found)
+    }
+
+    /// What of the recording is not near a marked moment; nil if nothing is marked.
+    private func restBesideMarks() -> [IdlePart]? {
+        let all = events.marks.sorted()
+        guard !all.isEmpty else { return nil }
+        var rest: [IdlePart] = []
+        var kept = 0.0      // up to here everything is decided
+        for t in all {
+            let from = max(0, t - beforeMark), to = min(project.duration, t + afterMark)
+            if from > kept { rest.append(IdlePart(start: kept, end: from)) }
+            kept = max(kept, to)
+        }
+        if kept < project.duration { rest.append(IdlePart(start: kept, end: project.duration)) }
+        return rest
+    }
+
+    /// How long the video would be if only the surroundings of the marked moments stayed (seconds).
+    var durationAroundMarks: Double {
+        guard let rest = restBesideMarks() else { return outputDuration }
+        let clips = IdleRules.apply(to: project.clips, rest, speed: 0, worth: 1e-6)
+        return clips.reduce(0.0) { $0 + ($1.sourceEnd - $1.sourceStart) / max($1.speed, 0.01) }
+    }
+
+    /// Something would be cut, and something would be left.
+    var canKeepAroundMarks: Bool {
+        let left = durationAroundMarks
+        return left > 0 && left < outputDuration - 0.01
+    }
+
+    /// Keeps what is around the marked moments and cuts the rest out of the video, in one step.
+    func keepAroundMarks() {
+        guard canKeepAroundMarks, let rest = restBesideMarks() else {
+            NSSound.beep()
+            return
+        }
+        update("İşaretlerin Çevresini Tut", coalesce: false) {
+            $0.clips = IdleRules.apply(to: $0.clips, rest, speed: 0, worth: 1e-6)
+        }
+    }
+
     // MARK: - Look
 
     func apply(_ style: SavedStyle) {

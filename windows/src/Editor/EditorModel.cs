@@ -623,6 +623,105 @@ namespace Kadraj.Editor
                 delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, 0, worth); }, false);
         }
 
+        // ------------------------------------------------------------------ Marked moments
+
+        /// <summary>How much around a marked moment stays when the rest is cut (seconds of the recording). No part of the project.</summary>
+        public double BeforeMark = 20, AfterMark = 10;
+
+        /// <summary>The moments that were marked while recording and are still in the video, as seconds of the video, in order.</summary>
+        public List<double> Marks
+        {
+            get
+            {
+                List<double> found = new List<double>();
+                TimeMap map = Map;
+                foreach (double t in Events.Marks)
+                {
+                    double? at = map.OutputTime(t);
+                    if (at.HasValue) found.Add(at.Value);
+                }
+                found.Sort();
+                return found;
+            }
+        }
+
+        /// <summary>To the next marked moment (1) or to the one before (-1).</summary>
+        public void SeekToMark(int direction)
+        {
+            double best = double.NaN;
+            foreach (double t in Marks)
+            {
+                if (direction > 0 && t > Time + 0.01)
+                {
+                    best = t;
+                    break;
+                }
+                if (direction < 0 && t < Time - 0.01) best = t;
+            }
+            if (Maths.IsFinite(best)) Seek(best);
+            else Beep();
+        }
+
+        /// <summary>What of the recording is not near a marked moment; null if nothing is marked.</summary>
+        List<IdlePart> RestBesideMarks()
+        {
+            List<double> marks = new List<double>(Events.Marks);
+            if (marks.Count == 0) return null;
+            marks.Sort();
+            List<IdlePart> rest = new List<IdlePart>();
+            double kept = 0;        // up to here everything is decided
+            foreach (double t in marks)
+            {
+                double from = Math.Max(0, t - BeforeMark), to = Math.Min(Project.Duration, t + AfterMark);
+                if (from > kept) rest.Add(new IdlePart { Start = kept, End = from });
+                kept = Math.Max(kept, to);
+            }
+            if (kept < Project.Duration) rest.Add(new IdlePart { Start = kept, End = Project.Duration });
+            return rest;
+        }
+
+        /// <summary>The clips that are left when only the surroundings of the marked moments stay; null if nothing is marked.</summary>
+        List<Clip> ClipsAroundMarks()
+        {
+            List<IdlePart> rest = RestBesideMarks();
+            return rest == null ? null : IdleRules.Apply(Project.Clips, rest, 0, 1e-6);
+        }
+
+        /// <summary>How long the video would be then (seconds); the same as now if there is nothing to cut.</summary>
+        public double DurationAroundMarks
+        {
+            get
+            {
+                List<Clip> clips = ClipsAroundMarks();
+                if (clips == null) return Duration;
+                double sum = 0;
+                foreach (Clip c in clips) sum += c.OutputDuration;
+                return sum;
+            }
+        }
+
+        /// <summary>Something would be cut, and something would be left.</summary>
+        public bool CanKeepAroundMarks
+        {
+            get
+            {
+                double left = DurationAroundMarks;
+                return left > 0 && left < Duration - 0.01;
+            }
+        }
+
+        /// <summary>Keeps what is around the marked moments and cuts the rest out of the video, in one step.</summary>
+        public void KeepAroundMarks()
+        {
+            if (!CanKeepAroundMarks)
+            {
+                Beep();
+                return;
+            }
+            List<IdlePart> rest = RestBesideMarks();
+            Update(Text.Get("İşaretlerin Çevresini Tut"), delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, rest, 0, 1e-6); }, false);
+        }
+
         // ------------------------------------------------------------------ The look
 
         public void Apply(SavedStyle look)

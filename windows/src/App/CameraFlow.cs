@@ -108,6 +108,10 @@ namespace Kadraj.App
             Shoot(bar, "camera-bar", 2);
             RecordingStatus status = Coordinator.Status;
             Check(status.Camera == DeviceState.On && status.Microphone == DeviceState.Off && status.Warning == null, "kamera kaydediliyor, uyarı yok " + status.Warning);
+            Coordinator.Mark();         // the shortcut
+            Check(Coordinator.Status.Marks == 1, "an işaretlendi");
+            Wait(200);
+            Shoot(bar, "camera-bar-mark", 2);
             Press(Button(bar, "Duraklat"));
             Check(Coordinator.IsPaused, "duraklatıldı");
             // What the bar shows is some tenths of a second old; the next look at the clock is the one that stays.
@@ -115,8 +119,13 @@ namespace Kadraj.App
             double paused = Coordinator.Status.Elapsed;
             Wait(800);
             Check(Math.Abs(Coordinator.Status.Elapsed - paused) < 0.02, "süre duruyor");
+            Coordinator.Mark();
+            Check(Coordinator.Status.Marks == 1, "duraklatılmışken işaret konmuyor");
             Press(Button(bar, "Devam et"));
-            Wait(2400);
+            Wait(2600);
+            Coordinator.Mark();
+            Check(Coordinator.Status.Marks == 2, "ikinci an işaretlendi");
+            Wait(1400);
             Press(Button(bar, "Durdur"));
             Reaches(RecordingPhase.Idle);
             Wait(1200);
@@ -128,7 +137,10 @@ namespace Kadraj.App
             Project p = store.Projects[0];
             Check(p.Screen.IsCamera && p.Screen.Title == "Web kamerası" && p.Screen.PixelWidth == width && p.Screen.PixelHeight == height && !p.HasCameraVideo && !p.HasMicAudio && !p.Screen.HasSystemAudio,
                 "video kameranın filmi: " + p.Screen.Kind + ", " + p.Screen.Title);
-            Check(p.Duration > 3.4 && p.Duration < 7, "süre " + p.Duration.ToString("0.00"));
+            Check(p.Duration > 5 && p.Duration < 14, "süre " + p.Duration.ToString("0.00"));
+            RecordingEvents recorded = store.EventsOf(p);
+            Check(recorded.Marks.Count == 2 && recorded.Marks[0] > 0.5 && recorded.Marks[1] > recorded.Marks[0] + 2.2 && recorded.Marks[1] < p.Duration - 1,
+                "iki işaret events.json'da: " + string.Join(" ", recorded.Marks.Select(t => t.ToString("0.00"))));
 
             Console.WriteLine("Düzenleyici");
             Wait(1500);
@@ -142,6 +154,37 @@ namespace Kadraj.App
             Shoot(editor, "camera-zoom");
             m.Undo();
             Check(m.Project.Zooms.Count == 0, "geri alındı");
+            Console.WriteLine("İşaretler");
+            editor.Inspector.Tab = InspectorTab.Clip;
+            Wait(100);
+            Check(All<TextBlock>(editor.Inspector.Page).Any(t => t.IsVisible && t.Text == Text.Format("%lld işaret", 2)), "Klip sekmesinde iki işaret yazıyor");
+            ShootPage(editor, "camera-marks");
+            m.Seek(0);
+            editor.React(System.Windows.Input.Key.PageDown, System.Windows.Input.ModifierKeys.None);
+            double first = m.Time;
+            editor.React(System.Windows.Input.Key.PageDown, System.Windows.Input.ModifierKeys.None);
+            double second = m.Time;
+            editor.React(System.Windows.Input.Key.PageUp, System.Windows.Input.ModifierKeys.None);
+            Check(Near(first, recorded.Marks[0], 0.001) && Near(second, recorded.Marks[1], 0.001) && Near(m.Time, first, 0.001),
+                "Page Down ve Page Up işaretler arasında gezdiriyor: " + first.ToString("0.00") + " " + second.ToString("0.00"));
+            List<ValueSlider> around = All<ValueSlider>(editor.Inspector).Where(s => s.IsVisible && s.Low == 0 && s.High == 60).ToList();
+            Check(around.Count == 2 && Near(around[0].Value, 20) && Near(around[1].Value, 10) && !Button(editor.Inspector, "Yalnızca Çevrelerini Tut").IsEnabled,
+                "başlangıçta 20 ve 10 sn: bu kısa kayıtta kesilecek bir şey yok");
+            if (around.Count == 2)
+            {
+                around[0].Choose(1);
+                around[1].Choose(1);
+                Wait(50);
+                Check(Button(editor.Inspector, "Yalnızca Çevrelerini Tut").IsEnabled && Near(m.DurationAroundMarks, 4, 0.05), "birer saniye: kalacak süre " + m.DurationAroundMarks.ToString("0.00"));
+                Press(Button(editor.Inspector, "Yalnızca Çevrelerini Tut"));
+                List<double> kept = m.Marks;
+                Check(m.Project.Clips.Count == 2 && Near(m.Duration, 4, 0.05) && kept.Count == 2 && Near(kept[0], 1, 0.05) && Near(kept[1], 3, 0.05),
+                    "kesildi: iki klip, " + m.Duration.ToString("0.00") + " sn, işaretler her birinin ortasında");
+                Wait(400);
+                Shoot(editor, "camera-marks-kept");
+                m.Undo();
+                Check(m.Project.Clips.Count == 1 && m.Marks.Count == 2, "tek adımda geri alındı");
+            }
             string place = store.FolderOf(p);
             editor.Close();
             Wait(300);

@@ -12,8 +12,16 @@ final class GlobalHotKey {
         case record = 1
         /// ⌥⌘P: only while something is recorded; at other times it belongs to the other apps.
         case pause = 2
+        /// ⌥⌘M marks a moment; also only while something is recorded.
+        case mark = 3
 
-        var keyCode: Int { self == .record ? kVK_ANSI_R : kVK_ANSI_P }
+        var keyCode: Int {
+            switch self {
+            case .record: return kVK_ANSI_R
+            case .pause: return kVK_ANSI_P
+            case .mark: return kVK_ANSI_M
+            }
+        }
     }
 
     private var registered: [Key: EventHotKeyRef] = [:]

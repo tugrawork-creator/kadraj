@@ -127,7 +127,7 @@ final class RecordingOverlays {
     /// All that Kadraj shows while a game is recorded: a small sign in the upper right corner. Clicks go through it.
     func showSign(coordinator: RecordingCoordinator, over rect: CGRect) {
         closeSign()
-        let size = CGSize(width: 96, height: 30)
+        let size = CGSize(width: 150, height: 30)
         let panel = RecUIPanelFactory.make(size: size)
         panel.ignoresMouseEvents = true
         panel.isMovableByWindowBackground = false
@@ -463,6 +463,15 @@ private struct RecUISignView: View {
             Text(verbatim: RecUIFormat.clock(coordinator.elapsed))
                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white)
+            // The only answer to the shortcut that marks a moment.
+            if coordinator.marks > 0 {
+                Image(systemName: "flag.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.orange)
+                Text(verbatim: "\(coordinator.marks)")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+            }
         }
         .padding(.horizontal, 9)
         .frame(height: 22)
@@ -551,6 +560,9 @@ private struct RecUIControlBarView: View {
                 if coordinator.status.camera != .off {
                     camera
                 }
+                if coordinator.marks > 0 {
+                    marks
+                }
 
                 divider
 
@@ -567,6 +579,22 @@ private struct RecUIControlBarView: View {
                 }
             }
         }
+    }
+
+    private static let markKeys = "⌥⌘M"
+
+    /// How many moments were marked: the answer to the shortcut.
+    private var marks: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "flag.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(.orange)
+            Text(verbatim: "\(coordinator.marks)")
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+        }
+        .help("İşaretlediğin anlar. Yenisi için: \(Self.markKeys)")
     }
 
     private func roundButton(_ symbol: String, help: LocalizedStringResource,

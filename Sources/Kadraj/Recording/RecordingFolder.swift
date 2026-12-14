@@ -335,6 +335,7 @@ extension RecordingEvents {
         cursor.removeAll { $0.t > duration }
         clicks.removeAll { $0.t > duration }
         keys.removeAll { $0.t > duration }
+        marks.removeAll { $0 > duration }
     }
 }
 

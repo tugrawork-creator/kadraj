@@ -68,6 +68,7 @@ namespace Kadraj.App
                 hotKeys = new HotKeys();
                 hotKeys.RecordPressed += Record;
                 hotKeys.PausePressed += Coordinator.TogglePause;
+                hotKeys.MarkPressed += Coordinator.Mark;
                 RegisteredWaitHandle knocking = ThreadPool.RegisterWaitForSingleObject(knock, delegate { app.Dispatcher.BeginInvoke((Action)OpenLibrary); }, null, -1, false);
                 RegisteredWaitHandle leaving = ThreadPool.RegisterWaitForSingleObject(leave, delegate
                 {
@@ -331,7 +332,7 @@ namespace Kadraj.App
                     if (w is KadrajWindow && !(w is Dialog) && w.IsVisible) hidden.Add(w);
                 foreach (Window w in hidden) w.Hide();
             }
-            if (hotKeys != null) hotKeys.ListenForPause(Coordinator.Phase == RecordingPhase.Recording);
+            if (hotKeys != null) hotKeys.ListenWhileRecording(Coordinator.Phase == RecordingPhase.Recording);
             if (tray != null) tray.Update();
             if (isBusy) return;
             ShowWindows();

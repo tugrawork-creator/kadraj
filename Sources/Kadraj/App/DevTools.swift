@@ -697,6 +697,11 @@ enum DevTools {
             let coordinator = RecordingCoordinator(environment: environment)
             let called = CACurrentMediaTime()
             await coordinator.start(RecordingOptions(target: target, countdown: isDisplay, keys: true))
+            // ⌥⌘M marks a moment and is no shortcut of the recording.
+            GlobalHotKey.shared.register(.mark) {
+                MainActor.assumeIsolated { coordinator.mark() }
+            }
+            defer { GlobalHotKey.shared.unregister(.mark) }
             guard coordinator.phase == .recording else {
                 check(false, "kayıt başladı (\(coordinator.phase))")
                 continue
@@ -737,6 +742,7 @@ enum DevTools {
                     click(at: point)
                     press(kVK_ANSI_K)
                     press(kVK_ANSI_K, [])
+                    press(kVK_ANSI_M, [.maskCommand, .maskAlternate])
                 }
                 try? await Task.sleep(for: .milliseconds(16))
             }
@@ -772,6 +778,8 @@ enum DevTools {
             check(project.screen.hasSystemAudio && audio.count == 1, "sistem sesi izi var")
 
             let events = store.events(for: project)
+            // Only told: whether a key that this test presses reaches the shortcut depends on the machine.
+            log("  (⌥⌘M ile işaretlenen an: \(events.marks.count))")
             check(events.cursor.count > Int(project.duration * 30), "\(events.cursor.count) imleç konumu")
             let last = events.cursor.last ?? CursorSample(t: 0, x: -1, y: -1)
             check(near(last.x, end.x, 0.02) && near(last.y, end.y, 0.02),

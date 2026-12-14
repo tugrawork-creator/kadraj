@@ -287,8 +287,11 @@ extension DevTools {
         let coordinator = RecordingCoordinator(environment: environment)
         await coordinator.start(options)
         guard coordinator.phase == .recording else { return check(false, "kayıt başladı (\(coordinator.phase))") }
-        try? await Task.sleep(for: .milliseconds(1200))
+        try? await Task.sleep(for: .milliseconds(700))
+        coordinator.mark()
+        try? await Task.sleep(for: .milliseconds(500))
         coordinator.togglePause()
+        coordinator.mark()          // not while it waits
         script.color = "kırmızı"
         try? await Task.sleep(for: .milliseconds(500))
         let pausedAt = coordinator.elapsed
@@ -298,7 +301,10 @@ extension DevTools {
         check(coordinator.isPaused && coordinator.elapsed == pausedAt && coordinator.status.camera == .on,
               String(format: "duraklatıldı, süre %.2f sn'de duruyor", pausedAt))
         coordinator.togglePause()
-        try? await Task.sleep(for: .milliseconds(1300))
+        try? await Task.sleep(for: .milliseconds(700))
+        coordinator.mark()
+        check(coordinator.marks == 2, "iki an işaretlendi, duraklatılmışken basılan sayılmadı: \(coordinator.marks)")
+        try? await Task.sleep(for: .milliseconds(600))
         guard let project = await coordinator.stop() else {
             return check(false, "kayıt kaydedildi (\(coordinator.phase)) \(told.titles)")
         }
@@ -320,6 +326,31 @@ extension DevTools {
         let events = store.events(for: project)
         check(events.cursor.isEmpty && events.clicks.isEmpty && events.captureWidth == 320 && events.captureHeight == 240,
               "events.json yalnızca boyutu taşıyor")
+        let marked = events.marks
+        let areMarksRight = marked.count == 2 && marked[0] > 0.4 && marked[0] < pausedAt && marked[1] > pausedAt + 0.4
+            && marked[1] < project.duration
+        check(areMarksRight, "işaretler events.json'da: " + marked.map { String(format: "%.2f", $0) }.joined(separator: " "))
+        // The editor: from one to the next, and only what is around them.
+        let editor = EditorViewModel(project: project, store: store)
+        editor.seek(toOutput: 0)
+        editor.seekToMark(1)
+        let first = editor.currentTime
+        editor.seekToMark(1)
+        let second = editor.currentTime
+        editor.seekToMark(-1)
+        check(marked.count == 2 && abs(first - marked[0]) < 0.001 && abs(second - marked[1]) < 0.001
+              && abs(editor.currentTime - first) < 0.001, "işaretler arasında gezilebiliyor")
+        editor.beforeMark = 0.3
+        editor.afterMark = 0.3
+        let around = editor.durationAroundMarks
+        check(editor.canKeepAroundMarks && abs(around - 1.2) < 0.05, String(format: "çevreleri: %.2f sn kalacak", around))
+        editor.keepAroundMarks()
+        let kept = editor.marks
+        check(editor.project.clips.count == 2 && abs(editor.outputDuration - 1.2) < 0.05 && kept.count == 2
+              && abs((kept.first ?? 0) - 0.3) < 0.05, "kesildi: iki klip, işaretler içlerinde")
+        editor.undo()
+        check(editor.project.clips.count == 1, "tek adımda geri alındı")
+        editor.willClose()
 
         let precise = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
         let film = AVURLAsset(url: recording.appendingPathComponent(screen.file), options: precise)

@@ -3,6 +3,7 @@ import AVFoundation
 import Observation
 import AppKit
 import QuartzCore
+import os
 
 struct RecordingOptions: Hashable {
     var target: CaptureTarget
@@ -109,6 +110,8 @@ final class RecordingCoordinator {
     private(set) var status = RecordingStatus()
     /// How loud the microphone is right now: lit bars of the meter (0...4).
     private(set) var microphoneLevel = 0
+    /// How many moments the user has marked in the running recording.
+    private(set) var marks = 0
 
     /// The recording attempt in progress (nil when idle / failed).
     @ObservationIgnored private var active: RecordingAttempt?
@@ -146,6 +149,7 @@ final class RecordingCoordinator {
         isPaused = false
         status = RecordingStatus()
         microphoneLevel = 0
+        marks = 0
         cameraSession = nil
 
         // 1. Room for the recording.
@@ -310,16 +314,26 @@ final class RecordingCoordinator {
         screen?.begin(at: startTime)
         attempt.camera?.begin(at: startTime)
         let journal = RecordingJournal(folder: folder)
+        // What is marked on the way belongs to what has been recorded so far.
+        let marked = attempt.marks
         if options.cameraOnly || options.game {
             // A camera has no pointer and no keys, and a game keeps its own to itself: only how large the pictures are.
             let events = attempt.emptyEvents
-            journal.begin(attempt.marker(for: geometry)) { events }
+            journal.begin(attempt.marker(for: geometry)) {
+                var all = events
+                all.marks = marked.all
+                return all
+            }
         } else {
             let tracker = environment.makeTracker(geometry.captureRect, attempt.windowID, options.keys)
             attempt.contentRects.forEach { tracker.setContentRect($0) }
             tracker.begin(atHostSeconds: CMTimeGetSeconds(startTime))
             attempt.tracker = tracker
-            journal.begin(attempt.marker(for: geometry)) { tracker.snapshot() }
+            journal.begin(attempt.marker(for: geometry)) {
+                var all = tracker.snapshot()
+                all.marks = marked.all
+                return all
+            }
         }
         attempt.journal = journal
         beginActivity()
@@ -334,6 +348,14 @@ final class RecordingCoordinator {
             environment.overlays?.showControlBar(coordinator: self, over: geometry.captureRect)
         }
         startUpdates(for: attempt, from: startTime)
+    }
+
+    /// The shortcut for a moment worth finding again: notes where the recording is now. Not while it waits.
+    func mark() {
+        guard phase == .recording, !isPaused, let attempt = active, let startTime = attempt.startTime else { return }
+        let seconds = (attempt.pauses.position(of: RecClock.now()) - startTime).seconds
+        guard seconds.isFinite, seconds >= 0 else { return }
+        marks = attempt.marks.add(seconds)
     }
 
     /// Pauses the recording, or goes on with it. Everything keeps running meanwhile; what comes is left out.
@@ -376,6 +398,7 @@ final class RecordingCoordinator {
         phase = .finishing
         let devices = status        // as they were at the end of the recording
         var events = endSession(of: attempt) ?? attempt.emptyEvents
+        events.marks = attempt.marks.all
         let duration = max(0, (attempt.pauses.position(of: stopTime) - startTime).seconds)
         elapsed = duration
 
@@ -793,6 +816,7 @@ private final class RecordingAttempt {
     var cameraSize: CGSize?
     /// Set once the recording has really begun.
     var startTime: CMTime?
+    let marks = RecMarks()
     private(set) var pauses = RecPauses()
 
     /// Longest wait for the files to be closed, seconds: a disk that hangs must not block Kadraj forever.
@@ -889,4 +913,20 @@ private final class RecordingAttempt {
             try? FileManager.default.removeItem(at: folder)
         }
     }
+}
+
+/// The moments that the user marks while a recording runs, seconds of the recording. The journal reads them from a
+/// queue of its own.
+final class RecMarks: Sendable {
+    private let times = OSAllocatedUnfairLock(initialState: [Double]())
+
+    /// Returns how many there are now.
+    func add(_ seconds: Double) -> Int {
+        times.withLock { all in
+            all.append(seconds)
+            return all.count
+        }
+    }
+
+    var all: [Double] { times.withLock { $0 } }
 }

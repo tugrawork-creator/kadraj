@@ -44,12 +44,14 @@ struct RecordingEvents: Codable, Hashable {
     var clicks: [ClickEvent] = []
     /// Sorted by t. Empty unless the user wanted shortcuts to be shown.
     var keys: [ShortcutEvent] = []
+    /// The moments that the user marked while recording, to find them again when editing.
+    var marks: [Double] = []
     /// What is said. It is written down later and has a file of its own; nil: nobody has done it yet.
     var spoken: SpokenText? = nil
     /// There is a text, but its file could not be opened.
     var isTextBusy = false
 
-    private enum CodingKeys: String, CodingKey { case captureWidth, captureHeight, cursor, clicks, keys }
+    private enum CodingKeys: String, CodingKey { case captureWidth, captureHeight, cursor, clicks, keys, marks }
 
     static let empty = RecordingEvents(captureWidth: 1, captureHeight: 1)
 
@@ -84,7 +86,8 @@ extension RecordingEvents {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // 0 = unknown: the renderer then goes by the size of the video.
         self.init(captureWidth: c.value(.captureWidth, or: 0), captureHeight: c.value(.captureHeight, or: 0),
-                  cursor: c.elements(.cursor), clicks: c.elements(.clicks), keys: c.elements(.keys))
+                  cursor: c.elements(.cursor), clicks: c.elements(.clicks), keys: c.elements(.keys),
+                  marks: c.elements(.marks))
     }
 }
 

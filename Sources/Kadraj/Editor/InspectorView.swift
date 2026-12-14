@@ -1010,6 +1010,7 @@ private struct InsClipTab: View {
             }
 
             InsIdleSection(viewModel: viewModel)
+            InsMarksSection(viewModel: viewModel)
 
             InsSection("Genel", systemImage: "clock") {
                 VStack(spacing: 6) {
@@ -1022,6 +1023,51 @@ private struct InsClipTab: View {
                 }
             }
         }
+    }
+}
+
+/// The moments that were marked while recording: going from one to the next, and keeping only what is around them.
+private struct InsMarksSection: View {
+    let viewModel: EditorViewModel
+
+    private static let markKeys = "⌥⌘M"
+
+    var body: some View {
+        let all = viewModel.events.marks.count, inVideo = viewModel.marks.count
+        if all > 0 {
+            InsSection("İşaretler", systemImage: "flag") {
+                InsFootnote("Kaydederken \(Self.markKeys) ile işaretlediğin anlar. Zaman çizelgesinde bayrakla dururlar; Page Up ve Page Down tuşlarıyla aralarında gezersin.")
+                InsInfoRow("Kayıtta", inVideo == all ? String(localized: "\(all) işaret")
+                                                    : String(localized: "\(all) işaret, \(inVideo) tanesi videoda"))
+                HStack(spacing: 6) {
+                    Button { viewModel.seekToMark(-1) } label: {
+                        Label("Önceki", systemImage: "backward.end")
+                    }
+                    Button { viewModel.seekToMark(1) } label: {
+                        Label("Sonraki", systemImage: "forward.end")
+                    }
+                }
+                .buttonStyle(InsActionButtonStyle())
+                .disabled(inVideo == 0)
+                InsSliderRow("İşaretten öncesi", value: before, range: 0...60, step: 1, format: InsFormat.seconds)
+                InsSliderRow("İşaretten sonrası", value: after, range: 0...60, step: 1, format: InsFormat.seconds)
+                InsInfoRow("Kalacak süre", InsFormat.timecode(viewModel.durationAroundMarks))
+                Button { viewModel.keepAroundMarks() } label: {
+                    Label("Yalnızca Çevrelerini Tut", systemImage: "scissors")
+                }
+                .buttonStyle(InsActionButtonStyle())
+                .disabled(!viewModel.canKeepAroundMarks)
+                .help("Her işaretin öncesini ve sonrasını tutar, gerisini videodan çıkarır; kaydın kendisi değişmez")
+            }
+        }
+    }
+
+    private var before: Binding<Double> {
+        Binding(get: { viewModel.beforeMark }, set: { viewModel.beforeMark = $0 })
+    }
+
+    private var after: Binding<Double> {
+        Binding(get: { viewModel.afterMark }, set: { viewModel.afterMark = $0 })
     }
 }
 

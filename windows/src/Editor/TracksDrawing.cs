@@ -78,6 +78,21 @@ namespace Kadraj.Editor
                 string label = major < 1 ? Format.Timecode(i * step) : Format.Clock(i * step + 1e-6);
                 d.DrawText(Paint.Label(label, 10, false, Theme.Text2, dpi), new Point(x + 4, 4));
             }
+            // The moments that were marked while recording: small flags.
+            foreach (double t in model.Marks)
+            {
+                double x = Aligned(X(t));
+                if (x < -8 || x > ActualWidth + 8) continue;
+                d.DrawRectangle(Theme.Orange, null, new Rect(x, Ruler - 13, 1.5, 12));
+                StreamGeometry flag = new StreamGeometry();
+                using (StreamGeometryContext c = flag.Open())
+                {
+                    c.BeginFigure(new Point(x, Ruler - 13), true, true);
+                    c.LineTo(new Point(x + 7, Ruler - 10), false, false);
+                    c.LineTo(new Point(x, Ruler - 7), false, false);
+                }
+                d.DrawGeometry(Theme.Orange, null, flag);
+            }
         }
 
         bool IsOver(Bar b)
