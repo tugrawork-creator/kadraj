@@ -119,9 +119,21 @@ namespace Kadraj.Recorder
         public enum Answer { RecordWithout, OpenSettings, Cancel }
 
         /// <param name="ask">Title, text, buttons -> index</param>
-        public Answer Ask(Func<string, string, string[], int> ask)
+        /// <param name="needsCamera">The camera is all that would be recorded: without it there is nothing to go on with.</param>
+        public Answer Ask(Func<string, string, string[], int> ask, bool needsCamera = false)
         {
             bool camera = CameraProblem != DeviceProblem.None, microphone = MicrophoneProblem != DeviceProblem.None;
+            if (needsCamera && camera)
+            {
+                string why = Text.Get("Bu kayıt yalnızca kameradan olacaktı; kamera olmadan yapılamaz.");
+                if (CameraProblem == DeviceProblem.Busy) why = Text.Get("Başka bir program kullanıyor olabilir; onu kapatıp yeniden deneyebilirsin.") + " " + why;
+                bool isDenied = CameraProblem == DeviceProblem.NoPermission;
+                string title = isDenied ? Text.Get("Kamera izni yok") : CameraProblem == DeviceProblem.NotConnected ? Text.Get("Kamera bağlı değil") : Text.Get("Kamera açılamadı");
+                int pressed = ask(title, why, isDenied ? new[] { Text.Get("Ayarları Aç"), Text.Get("Vazgeç") } : new[] { Text.Get("Tamam") });
+                // Only the camera's page of the settings helps here.
+                MicrophoneProblem = DeviceProblem.None;
+                return isDenied && pressed == 0 ? Answer.OpenSettings : Answer.Cancel;
+            }
             string lost = camera && microphone ? Text.Get("kamera görüntün ve sesin") : camera ? Text.Get("kamera görüntün") : Text.Get("sesin");
             string goOn = camera && microphone ? Text.Get("Yalnızca Ekranı Kaydet") : camera ? Text.Get("Kamerasız Kaydet") : Text.Get("Mikrofonsuz Kaydet");
             string text = Text.Format("Böyle devam edersen %@ kaydedilmez.", lost);

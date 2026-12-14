@@ -222,6 +222,45 @@ namespace Kadraj.Recorder
         }
     }
 
+    /// <summary>
+    /// The large live picture of a recording of the camera alone: whoever speaks into a camera wants to see what it sees.
+    /// It is near the upper edge, where most cameras are, so that the eyes stay with the lens.
+    /// </summary>
+    sealed class CameraStageWindow : OverlayWindow
+    {
+        const double Room = 20, Corner = 14;
+
+        /// <param name="proportions">Width of the camera's pictures by their height</param>
+        public CameraStageWindow(CameraView view, double proportions, CaptureSource source) : base(100, 100, source)
+        {
+            // Two fifths of the display, but not so high that the bar below would not fit.
+            double width = Math.Min(Math.Min(760, Area.Width / Scale * 0.4), (Area.Height / Scale - 170) * proportions), height = width / proportions;
+            Width = width + 2 * Room;
+            Height = height + 2 * Room;
+            PictureHeight = (int)Math.Min(720, Math.Ceiling(height * Scale));
+            view.Corner = Corner;
+            Grid all = new Grid { Width = width, Height = height };
+            all.Children.Add(new Border
+            {
+                Background = Brushes.Black, CornerRadius = new CornerRadius(Corner),
+                Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = 0.45, Color = Colors.Black }
+            });
+            all.Children.Add(view);
+            all.Children.Add(new Border { BorderBrush = Theme.Brush(0xEBFFFFFF), BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(Corner) });
+            all.Cursor = Cursors.SizeAll;
+            all.MouseLeftButtonDown += delegate { DragMove(); };
+            Content = all;
+        }
+
+        /// <summary>How many rows the pictures need to be sharp here.</summary>
+        public readonly int PictureHeight;
+
+        protected override Desktop.PointI Position(int width, int height)
+        {
+            return new Desktop.PointI(Area.Left + (Area.Width - width) / 2, Area.Top + (int)((28 - Room) * Scale));
+        }
+    }
+
     /// <summary>Four small bars that show how loud the microphone is. They fall one at a time.</summary>
     sealed class LevelMeter : FrameworkElement
     {
@@ -360,9 +399,11 @@ namespace Kadraj.Recorder
         }
     }
 
-    /// <summary>The live picture of a camera, mirrored and cut to a circle.</summary>
+    /// <summary>The live picture of a camera, mirrored, and cut to a circle or to a rectangle with round corners.</summary>
     sealed class CameraView : FrameworkElement, IDisposable
     {
+        /// <summary>Of the rectangle; negative: a circle.</summary>
+        public double Corner = -1;
         CameraPreview preview;
         WriteableBitmap bitmap;
         byte[] next;
@@ -415,8 +456,11 @@ namespace Kadraj.Recorder
         {
             if (bitmap == null) return;
             double side = Math.Min(ActualWidth, ActualHeight), scale = side / Math.Min(bitmap.PixelWidth, bitmap.PixelHeight);
+            // A rectangle is filled, too: what does not fit is cut off at both sides.
+            if (Corner >= 0) scale = Math.Max(ActualWidth / bitmap.PixelWidth, ActualHeight / bitmap.PixelHeight);
             double w = bitmap.PixelWidth * scale, h = bitmap.PixelHeight * scale, cx = ActualWidth / 2, cy = ActualHeight / 2;
-            d.PushClip(new EllipseGeometry(new Point(cx, cy), side / 2, side / 2));
+            if (Corner >= 0) d.PushClip(new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight), Corner, Corner));
+            else d.PushClip(new EllipseGeometry(new Point(cx, cy), side / 2, side / 2));
             d.PushTransform(new ScaleTransform(-1, 1, cx, cy));
             d.DrawImage(bitmap, new Rect(cx - w / 2, cy - h / 2, w, h));
             d.Pop();
@@ -436,6 +480,7 @@ namespace Kadraj.Recorder
     {
         CountdownWindow countdown;
         CameraBubbleWindow bubble;
+        CameraStageWindow stage;
         CameraView view;
         ControlBarWindow bar;
 
@@ -461,6 +506,15 @@ namespace Kadraj.Recorder
             bubble.Show();
         }
 
+        /// <summary>For a recording of the camera alone.</summary>
+        public async Task ShowStage(CameraCapture camera, CaptureSource source)
+        {
+            view = new CameraView();
+            stage = new CameraStageWindow(view, camera.Width / (double)Math.Max(1, camera.Height), source);
+            await view.Show(camera, stage.PictureHeight);
+            stage.Show();
+        }
+
         public void ShowBar(RecordingCoordinator coordinator, CaptureSource source)
         {
             bar = new ControlBarWindow(coordinator, source);
@@ -472,8 +526,10 @@ namespace Kadraj.Recorder
             CancelCountdown();
             if (bar != null) bar.Close();
             if (bubble != null) bubble.Close();
+            if (stage != null) stage.Close();
             bar = null;
             bubble = null;
+            stage = null;
             CameraView old = view;
             view = null;
             return old == null ? Task.FromResult(0) : Task.Run(delegate { old.Dispose(); });

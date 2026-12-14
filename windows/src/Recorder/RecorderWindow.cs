@@ -40,6 +40,9 @@ namespace Kadraj.Recorder
         readonly Stack displayList = Ui.Column(6), windowRow;
         readonly ComboBox windowPicker = Picker(), cameraPicker = Picker(), microphonePicker = Picker();
         readonly TextBlock noWindows = Ui.Note(Text.Get("Kaydedilebilecek açık pencere bulunamadı."), 13);
+        readonly TextBlock cameraNote = Ui.Note("", 13);
+        /// <summary>What a recording of the camera alone has no use for.</summary>
+        readonly List<FrameworkElement> forScreens = new List<FrameworkElement>();
         readonly CameraPreviewCircle preview;
         readonly Stack cameraDenied, microphoneDenied;
         readonly Button start;
@@ -61,8 +64,12 @@ namespace Kadraj.Recorder
             header.Children.Add(Ui.Margin(Ui.Column(1, Ui.Text(Text.Get("Yeni Kayıt"), 20, FontWeights.Bold),
                 Ui.Text(Text.Get("Ekranını, kameranı ve sesini aynı anda kaydet."), 13, null, Theme.Text2)), 13, 0, 0, 0));
 
-            mode = new Segments(new[] { Text.Get("Tüm Ekran"), Text.Get("Pencere") }, 0);
-            mode.Changed += delegate { ShowMode(); };
+            mode = new Segments(new[] { Text.Get("Tüm Ekran"), Text.Get("Pencere"), Text.Get("Kamera") }, Settings.CameraOnly ? CameraMode : 0);
+            mode.Changed += delegate
+            {
+                Settings.CameraOnly = IsCameraOnly;
+                ShowMode();
+            };
             windowPicker.SelectionChanged += delegate
             {
                 Option o = windowPicker.SelectedItem as Option;
@@ -81,12 +88,13 @@ namespace Kadraj.Recorder
             Stack devices = Ui.Row(16, Ui.Middle(preview), Ui.Stretch(Ui.Middle(Ui.Column(9,
                 DeviceRow(Glyph.Video, cameraPicker, Text.Get("Kamera")), cameraDenied,
                 DeviceRow(Glyph.Microphone, microphonePicker, Text.Get("Mikrofon")), microphoneDenied,
-                Ui.Switch(Text.Get("Sistem sesini kaydet"), Settings.SystemAudio, delegate(bool on) { Settings.SystemAudio = on; }, Glyph.Speaker)))));
+                ForScreens(Ui.Switch(Text.Get("Sistem sesini kaydet"), Settings.SystemAudio, delegate(bool on) { Settings.SystemAudio = on; }, Glyph.Speaker))))));
 
             Segments fps = new Segments(new[] { "30 fps", "60 fps" }, Settings.Fps == 30 ? 0 : 1);
             fps.Width = 150;
             fps.Changed += delegate(int i) { Settings.Fps = i == 0 ? 30 : 60; };
-            FrameworkElement shortcuts = Ui.Switch(Text.Get("Klavye kısayollarını kaydet"), Settings.Shortcuts, delegate(bool on) { Settings.Shortcuts = on; }, Glyph.Keyboard);
+            ForScreens(fps);
+            FrameworkElement shortcuts = ForScreens(Ui.Switch(Text.Get("Klavye kısayollarını kaydet"), Settings.Shortcuts, delegate(bool on) { Settings.Shortcuts = on; }, Glyph.Keyboard));
             shortcuts.ToolTip = Text.Get("Ctrl+C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez.");
 
             start = Ui.Button("", Start, "RecordButton", Glyph.Record);
@@ -101,7 +109,7 @@ namespace Kadraj.Recorder
             hint.TextAlignment = TextAlignment.Center;
 
             Stack all = Ui.Column(12, header,
-                Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow),
+                Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow, cameraNote),
                 Ui.Card(Text.Get("Kamera ve Ses"), Glyph.Camera, devices),
                 Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders,
                     Ui.Row(16, Ui.Stretch(Ui.Switch(Text.Get("3 sn geri sayım"), Settings.Countdown, delegate(bool on) { Settings.Countdown = on; }, Glyph.Timer)), fps), shortcuts),
@@ -152,6 +160,19 @@ namespace Kadraj.Recorder
         }
 
         // ------------------------------------------------------------------ Parts
+
+        const int CameraMode = 2;
+
+        /// <summary>Not the screen: the camera alone, whose film is the video then.</summary>
+        bool IsCameraOnly { get { return mode.Selected == CameraMode; } }
+
+        bool HasCamera { get { return Settings.CameraId.Length > 0 && IsConnected(cameras, Settings.CameraId); } }
+
+        FrameworkElement ForScreens(FrameworkElement element)
+        {
+            forScreens.Add(element);
+            return element;
+        }
 
         static ComboBox Picker()
         {
@@ -214,6 +235,8 @@ namespace Kadraj.Recorder
         {
             Ui.Show(displayList, mode.Selected == 0);
             Ui.Show(windowRow, mode.Selected == 1);
+            Ui.Show(cameraNote, IsCameraOnly);
+            foreach (FrameworkElement e in forScreens) Ui.Show(e, !IsCameraOnly);
             UpdateButton();
         }
 
@@ -270,6 +293,7 @@ namespace Kadraj.Recorder
             preview.CameraId = connected ? Settings.CameraId : "";
             preview.Update();
             UpdateDenied();
+            UpdateButton();
         }
 
         static bool IsConnected(List<CaptureDevice> devices, string id)
@@ -307,6 +331,7 @@ namespace Kadraj.Recorder
             preview.CameraId = d != null ? o.Id : "";
             preview.Update();
             UpdateDenied();
+            UpdateButton();
         }
 
         void ChooseMicrophone()
@@ -351,7 +376,8 @@ namespace Kadraj.Recorder
         {
             get
             {
-                if (mode.Selected == 0) return ChosenDisplay;
+                // For the camera alone: only where the countdown and the bar appear.
+                if (mode.Selected != 1) return ChosenDisplay;
                 Option o = windowPicker.SelectedItem as Option;
                 return o != null ? o.Source : null;
             }
@@ -359,7 +385,9 @@ namespace Kadraj.Recorder
 
         void UpdateButton()
         {
-            if (start != null) start.IsEnabled = !isStarting && !coordinator.IsBusy && Chosen != null;
+            if (start == null) return;
+            start.IsEnabled = !isStarting && !coordinator.IsBusy && Chosen != null && (!IsCameraOnly || HasCamera);
+            cameraNote.Text = HasCamera || !devicesListed ? Text.Get("Ekran kaydedilmez. Video, kameranın gördüğü olur.") : Text.Get("Önce aşağıdan bir kamera seç. Ekran kaydedilmez.");
         }
 
         void SetStartTitle()
@@ -370,14 +398,16 @@ namespace Kadraj.Recorder
         async void Start()
         {
             CaptureSource source = Chosen;
-            if (isStarting || coordinator.IsBusy || source == null) return;
+            bool cameraOnly = IsCameraOnly;
+            if (isStarting || coordinator.IsBusy || source == null || cameraOnly && !HasCamera) return;
             isStarting = true;
             SetStartTitle();
             UpdateButton();
             Settings.Save();
             RecordingOptions o = new RecordingOptions
             {
-                Source = source, SystemAudio = Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = Settings.Shortcuts, Fps = Settings.Fps,
+                Source = source, CameraOnly = cameraOnly, CameraName = Settings.CameraName.Length > 0 ? Settings.CameraName : Text.Get("Kamera"),
+                SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && Settings.Shortcuts, Fps = Settings.Fps,
                 CameraId = Settings.CameraId.Length > 0 ? Settings.CameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
             };
             CameraCapture running = await preview.Give();

@@ -58,6 +58,9 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
 - The first picture decides how large the video is, not what Windows says about the window: Windows Server 2022 counts
   the invisible edges of a window, too, and everything would be enlarged a little and blurred.
 - System sound is a WASAPI loopback of the default output, the microphone an ordinary capture; both at 48 kHz.
+- A recording of the camera alone has no `ScreenRecorder`: the camera's film is written as `screen.mov` (`kind`
+  "camera") and the microphone, if there is one, alone as `camera.mov`. So everything that works on a recording works on
+  it, and older versions can open it. The recording ends by itself when its camera is gone.
 - Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.
   AltGr types letters, Alt with the number pad types characters; both are left out. Nothing else of the keyboard is kept.
 - `CaptureSource.Bounds` is as old as the list it was taken from. Whatever needs the place of a display or window now
@@ -148,7 +151,8 @@ Only one Kadraj runs at a time; a second start brings the first one forward, or 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
-`--capture-test <dir>` (record windows of their own), `--ui-idle <dir>`, `--ui-setup <dir>`,
+`--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
+which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`,
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-edit <dir>` (edits the recording
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
 while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, settings or the installation of

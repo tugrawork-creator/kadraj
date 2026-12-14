@@ -51,6 +51,11 @@
 "Kaydı durdur ve düzenleyicide aç (%@)" = "Stop the recording and open it in the editor (%@)";
 "Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı" = "Cancel the recording and move it to the Recycle Bin";
 "Ekrandan hiç görüntü alınamadı. Tekrar dene." = "No picture came from the screen. Try again.";
+"Kameranın bağlantısı kesildi." = "The camera was disconnected.";
+"Kameradan hiç görüntü alınamadı. Tekrar dene." = "No picture came from the camera. Try again.";
+"Bu kayıt yalnızca kameradan olacaktı; kamera olmadan yapılamaz." = "This recording was to be of the camera alone; it cannot be made without it.";
+"Ekran kaydedilmez. Video, kameranın gördüğü olur." = "The screen is not recorded. The video is what the camera sees.";
+"Önce aşağıdan bir kamera seç. Ekran kaydedilmez." = "Choose a camera below first. The screen is not recorded.";
 "Seçilen pencere simge durumunda. Görev çubuğundan geri getirip tekrar dene." = "The chosen window is minimized. Bring it back from the taskbar and try again.";
 " Dosyalar silinmedi; Videolar klasöründeki Kadraj klasöründe duruyorlar." = " The files were not deleted; they are in the Kadraj folder in your Videos folder.";
 

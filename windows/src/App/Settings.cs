@@ -16,6 +16,8 @@ namespace Kadraj.App
         public string CameraId = "", CameraName = "", MicrophoneId = "", MicrophoneName = "";
         public bool SystemAudio = true, Countdown = true, Shortcuts;
         public int Fps = 60;
+        /// <summary>The last recording was one of the camera alone.</summary>
+        public bool CameraOnly;
         /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>
         public bool DidPickDefaults;
 

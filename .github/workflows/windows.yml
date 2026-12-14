@@ -132,6 +132,7 @@ jobs:
         run: |
           failed=0
           "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4" || failed=1
+          "$BIN" --ui-camera check/camera || failed=1
           "$BIN" --ui-setup check/setup || failed=1
           KADRAJ_LIBRARY="$RUNNER_TEMP/session/Kadraj" "$BIN" --ui-shots check/shots "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           exit $failed

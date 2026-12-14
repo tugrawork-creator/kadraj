@@ -57,6 +57,15 @@ namespace Kadraj.Editor
                 SetRow(p, 1);
                 Children.Add(p);
             }
+            // What a camera has seen has no pointer and no second picture: those pages would have nothing to set.
+            if (model.Project.Screen.IsCamera)
+            {
+                foreach (InspectorTab none in new[] { InspectorTab.Camera, InspectorTab.Cursor })
+                {
+                    Ui.Show(buttons[(int)none], false);
+                    bar.ColumnDefinitions[(int)none].Width = new GridLength(0);
+                }
+            }
             Tab = InspectorTab.Background;
             model.StateChanged += Follow;
         }

@@ -276,6 +276,8 @@ namespace Kadraj.Editor
         public ZoomPage(EditorModel model, Thumbnails thumbnails) : base(model)
         {
             Func<bool> isManual = () => Selected != null && Selected.Focus.Manual;
+            // What a camera has seen has no pointer that a zoom could follow, and no clicks to make zooms of.
+            Func<bool> hasPointer = () => !Project.Screen.IsCamera;
             FocusPad pad = new FocusPad(model, thumbnails);
             OnUpdate(pad.Update);
             TextBlock kind = Ui.Text("", 11.5, FontWeights.SemiBold);
@@ -289,7 +291,7 @@ namespace Kadraj.Editor
                 ShownWhile(() => Selected != null, Card(Text.Get("Seçili Zoom"), Glyph.ZoomIn,
                     new Border { Background = Theme.Brush(0x478C5CF2), CornerRadius = new CornerRadius(9), Padding = new Thickness(9, 2, 9, 3), HorizontalAlignment = HorizontalAlignment.Left, Child = kind },
                     Slider(Text.Get("Ölçek"), EditorModel.SmallestScale, EditorModel.LargestScale, 0.05, Format.Factor, () => Of(z => z.Scale), v => ChangeZoom(Text.Get("Zoom ölçeği"), z => z.Scale = v), Project.ZoomSettings.DefaultScale),
-                    Ui.Column(6, Caption(Text.Get("Odak")), modes),
+                    ShownWhile(hasPointer, Ui.Column(6, Caption(Text.Get("Odak")), modes)),
                     ShownWhile(isManual, Ui.Column(12,
                         pad,
                         Slider(Text.Get("Yatay konum (X)"), 0, 1, 0.005, Percent, () => Of(z => z.Focus.X), v => ChangeZoom(Text.Get("Zoom odağı"), z => z.Focus = ZoomFocus.At(v, z.Focus.Y)), 0.5),
@@ -312,9 +314,9 @@ namespace Kadraj.Editor
                         Info(Text.Get("Manuel"), () => Project.Zooms.FindAll(z => !z.IsAuto).Count.ToString())),
                     Ui.Column(7,
                         Wide(Text.Get("Oynatma kafasına zoom ekle"), Glyph.ZoomIn, () => model.AddZoom(model.Time)),
-                        Wide(Text.Get("Otomatik zoom'ları yeniden oluştur"), Glyph.Wand, model.RenewAutoZooms),
+                        ShownWhile(hasPointer, Wide(Text.Get("Otomatik zoom'ları yeniden oluştur"), Glyph.Wand, model.RenewAutoZooms)),
                         UsableWhile(() => Project.Zooms.Count > 0, Wide(Text.Get("Tüm zoom'ları kaldır"), Glyph.Delete, AskToRemoveAll, true))),
-                    Small(Text.Get(model.Events.Clicks.Count == 0 ? "Bu kayıtta tıklama olmadığı için otomatik zoom oluşturulamayabilir." : "Otomatik zoom'lar tıklamalara göre oluşturulur; manuel zoom'lar korunur."))));
+                    ShownWhile(hasPointer, Small(Text.Get(model.Events.Clicks.Count == 0 ? "Bu kayıtta tıklama olmadığı için otomatik zoom oluşturulamayabilir." : "Otomatik zoom'lar tıklamalara göre oluşturulur; manuel zoom'lar korunur.")))));
         }
 
         Zoom Selected { get { return Model.SelectedZoom; } }

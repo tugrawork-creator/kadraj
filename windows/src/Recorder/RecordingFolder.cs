@@ -23,7 +23,7 @@ namespace Kadraj.Recorder
         public int Version = 1;
         public Guid Id;
         public Timestamp CreatedAt;
-        /// <summary>"display" or "window"</summary>
+        /// <summary>"display", "window" or "camera", see ScreenSource</summary>
         public string Kind = "display";
         public string Title = "";
         public double Scale = 1;
@@ -336,8 +336,12 @@ namespace Kadraj.Recorder
             p.Id = id;
             p.CreatedAt = createdAt;
             SavedStyle standard = SavedStyles.Shared.Standard;
+            // What a camera has seen fills the picture, unless the user wants every new recording to look their way.
+            if (standard == null && screen.IsCamera) standard = SavedStyle.BuiltIn[SavedStyle.Plain];
             if (standard != null) standard.ApplyTo(p);
             if (Settings.Shared.LastExport != null) p.Export = Json.Copy(Settings.Shared.LastExport);
+            // Cameras are recorded with 30 pictures a second at most: more in the video would only be the same ones twice.
+            if (screen.IsCamera) p.Export.Fps = Math.Min(p.Export.Fps, 30);
             p.Zooms = AutoZoom.Generate(events, duration, p.ZoomSettings.DefaultScale);
             if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
             return p;

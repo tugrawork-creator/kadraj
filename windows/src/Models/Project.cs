@@ -380,10 +380,14 @@ namespace Kadraj.Models
         public int PixelWidth, PixelHeight;
         /// <summary>Pixels per point of the recorded display (2 = 200 %).</summary>
         public double Scale = 2;
-        /// <summary>"display" or "window"</summary>
+        /// <summary>"display", "window" or, for a recording of the camera alone, "camera"</summary>
         public string Kind = "display";
         public string Title = "";
         public bool HasSystemAudio = true;
+
+        public const string CameraKind = "camera";
+        /// <summary>The video is what a camera has seen: there is no pointer in it, no click and no key.</summary>
+        public bool IsCamera { get { return Kind == CameraKind; } }
     }
 
     /// <summary>Camera picture and / or microphone: both live in this one file.</summary>

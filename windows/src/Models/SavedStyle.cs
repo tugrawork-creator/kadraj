@@ -70,6 +70,8 @@ namespace Kadraj.Models
         }
 
         static List<SavedStyle> builtIn;
+        /// <summary>Where "Yalın" is among them: nothing but the recording itself.</summary>
+        public const int Plain = 1;
 
         /// <summary>Those that come with Kadraj. They cannot be changed.</summary>
         public static List<SavedStyle> BuiltIn

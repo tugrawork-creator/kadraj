@@ -107,7 +107,7 @@ namespace Kadraj.Recorder
                 running = devices.Camera;
                 if (devices.HasProblem && !wantsToCancel)
                 {
-                    RecordingDevices.Answer answer = devices.Ask(delegate(string title, string text, string[] buttons) { return Dialog.Ask(null, title, text, buttons); });
+                    RecordingDevices.Answer answer = devices.Ask(delegate(string title, string text, string[] buttons) { return Dialog.Ask(null, title, text, buttons); }, o.CameraOnly);
                     if (answer == RecordingDevices.Answer.OpenSettings) devices.OpenSettings();
                     if (answer != RecordingDevices.Answer.RecordWithout) wantsToCancel = true;
                     if (devices.CameraProblem != DeviceProblem.None) o.CameraId = null;
@@ -148,8 +148,9 @@ namespace Kadraj.Recorder
 
             RecordingSession own = session;
             session.Ended += delegate { OnEnded(own); };
-            if (o.Source.IsWindow) Desktop.SetForegroundWindow(o.Source.Handle);
-            if (session.HasCamera) await overlays.ShowBubble(session.Camera, o.Source);
+            if (!o.CameraOnly && o.Source.IsWindow) Desktop.SetForegroundWindow(o.Source.Handle);
+            if (o.CameraOnly) await overlays.ShowStage(session.Camera, o.Source);
+            else if (session.HasCamera) await overlays.ShowBubble(session.Camera, o.Source);
             if (!wantsToCancel && o.Countdown)
             {
                 SetPhase(RecordingPhase.Countdown);
@@ -166,7 +167,8 @@ namespace Kadraj.Recorder
                 session = null;
                 await overlays.Hide();
                 await Task.Run(delegate { s.Discard(); });
-                if (sourceIsGone && !wantsToCancel) Fail(o.Source.IsWindow ? Text.Get("Kaydedilecek pencere kapandı.") : Text.Get("Kaydedilecek ekranın bağlantısı kesildi."), false);
+                if (sourceIsGone && !wantsToCancel)
+                    Fail(o.CameraOnly ? Text.Get("Kameranın bağlantısı kesildi.") : o.Source.IsWindow ? Text.Get("Kaydedilecek pencere kapandı.") : Text.Get("Kaydedilecek ekranın bağlantısı kesildi."), false);
                 else SetPhase(RecordingPhase.Idle);
                 return;
             }
@@ -212,7 +214,7 @@ namespace Kadraj.Recorder
                 sourceIsGone = true;
                 if (Phase == RecordingPhase.Countdown) overlays.CancelCountdown();
                 if (Phase != RecordingPhase.Recording) return;
-                string reason = s.HasFailed ? null
+                string reason = s.HasFailed ? null : LastOptions.CameraOnly ? Text.Get("Kameranın bağlantısı kesildi.")
                     : LastOptions.Source.IsWindow ? Text.Get("Kaydedilen pencere kapandı.") : Text.Get("Kaydedilen ekranın bağlantısı kesildi.");
                 Task stopping = Stop(reason);
             });

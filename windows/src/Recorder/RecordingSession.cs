@@ -14,9 +14,14 @@ namespace Kadraj.Recorder
 {
     sealed class RecordingOptions
     {
+        /// <summary>What is recorded. With CameraOnly only the display on which the countdown and the bar appear.</summary>
         public CaptureSource Source;
+        /// <summary>No screen: the film of the camera is the video.</summary>
+        public bool CameraOnly;
         /// <summary>null = without</summary>
         public string CameraId, MicrophoneId;
+        /// <summary>What the camera is called, for a recording of it alone.</summary>
+        public string CameraName = "";
         public bool SystemAudio = true, Countdown = true;
         /// <summary>Notes keyboard shortcuts, to show them in the video.</summary>
         public bool Shortcuts;
@@ -105,7 +110,11 @@ namespace Kadraj.Recorder
         readonly RecordingOptions options;
         readonly Gpu gpu;
         readonly CameraCapture camera;
+        /// <summary>null: a recording of the camera alone</summary>
         readonly ScreenRecorder screen;
+        /// <summary>Then the pictures of the camera are the video, and this is its file.</summary>
+        readonly CameraRecorder film;
+        /// <summary>camera.mov: the camera and the microphone beside a screen, or the microphone beside the film.</summary>
         readonly CameraRecorder cameraFile;
         readonly double scale;
         readonly object sync = new object();
@@ -113,7 +122,8 @@ namespace Kadraj.Recorder
         RecordingJournal journal;
         RecordingStatus status = new RecordingStatus();
         long lastSpaceCheck;
-        bool spaceIsCritical, ended;
+        bool spaceIsCritical, ended, cameraIsGone;
+        Action filmEnded;
 
         /// <summary>Opens everything; the recording does not begin yet. Throws UserException.</summary>
         /// <param name="folder">Exists and is empty</param>
@@ -126,6 +136,24 @@ namespace Kadraj.Recorder
             this.camera = camera;
             try
             {
+                if (options.CameraOnly)
+                {
+                    if (camera == null) throw new ArgumentNullException("camera");
+                    scale = 1;
+                    try
+                    {
+                        gpu = new Gpu();
+                        film = new CameraRecorder(camera, null, Path.Combine(folder, RecordingFolder.ScreenFile), Clock);
+                        // The voice has its own file as in every recording: that is where the text and the silences are looked for.
+                        if (options.MicrophoneId != null) cameraFile = new CameraRecorder(null, options.MicrophoneId, Path.Combine(folder, RecordingFolder.CameraFile), Clock);
+                    }
+                    catch (Exception e)
+                    {
+                        throw new UserException(UserException.Describe(e, Text.Get("Kamera veya mikrofon başlatılamadı.")));
+                    }
+                    if (!camera.WaitForPicture(5000)) throw new UserException(Text.Get("Kameradan hiç görüntü alınamadı. Tekrar dene."));
+                    return;
+                }
                 CheckSource(options.Source);
                 scale = options.Source.Scale;
                 try
@@ -168,14 +196,14 @@ namespace Kadraj.Recorder
         /// <summary>The source is gone or nothing more can be recorded. Any thread.</summary>
         public event Action Ended
         {
-            add { screen.Ended += value; }
-            remove { screen.Ended -= value; }
+            add { if (screen != null) screen.Ended += value; else filmEnded += value; }
+            remove { if (screen != null) screen.Ended -= value; else filmEnded -= value; }
         }
 
         public CameraCapture Camera { get { return camera; } }
         public bool HasCamera { get { return camera != null; } }
         /// <summary>The recording ended because its file could not be written, not because the source is gone.</summary>
-        public bool HasFailed { get { return screen.Failure != null; } }
+        public bool HasFailed { get { return screen != null ? screen.Failure != null : film.Failure != null; } }
 
         /// <summary>Waits until the camera and the microphone deliver, or not.</summary>
         public void WaitForDevices(int milliseconds)
@@ -189,19 +217,34 @@ namespace Kadraj.Recorder
         public void Begin()
         {
             Clock.Start(RecordingClock.Now);
+            if (film != null) film.Begin();
             if (cameraFile != null) cameraFile.Begin();
-            input = new InputTracker(options.Source, delegate { return screen.Content; }, options.Shortcuts, Clock);
+            if (screen != null) input = new InputTracker(options.Source, delegate { return screen.Content; }, options.Shortcuts, Clock);
             journal = new RecordingJournal(Folder);
             try
             {
-                journal.Begin(Marker(), input.Snapshot);
+                journal.Begin(Marker(), Events);
             }
             catch (IOException) { }                     // a recording without a net is still a recording
             catch (UnauthorizedAccessException) { }
         }
 
+        /// <summary>The mouse and the keys so far. A camera has neither: only how large its pictures are.</summary>
+        RecordingEvents Events()
+        {
+            return input != null ? input.Snapshot() : new RecordingEvents { CaptureWidth = film.Width, CaptureHeight = film.Height };
+        }
+
         RecordingMarker Marker()
         {
+            if (film != null)
+            {
+                return new RecordingMarker
+                {
+                    Id = Id, CreatedAt = CreatedAt, Kind = ScreenSource.CameraKind, Title = options.CameraName, Scale = 1,
+                    PixelWidth = film.Width, PixelHeight = film.Height, PointWidth = film.Width, PointHeight = film.Height, Microphone = options.MicrophoneId != null
+                };
+            }
             CaptureSource s = options.Source;
             return new RecordingMarker
             {
@@ -219,13 +262,25 @@ namespace Kadraj.Recorder
             lock (sync)
             {
                 if (ended) return status;
-                screen.Tend();
+                if (screen != null) screen.Tend();
                 RecordingStatus s = new RecordingStatus { Elapsed = Clock.Length / (double)Second, DiskLow = status.DiskLow };
+                if (film != null)
+                {
+                    bool isLost = film.Failure != null || camera.Failure != 0 || camera.Quiet > LostAfter;
+                    s.Camera = isLost ? DeviceState.Lost : DeviceState.On;
+                    if (isLost && !cameraIsGone)
+                    {
+                        // Without its camera this recording has nothing more to show: it ends, and what there is of it is kept.
+                        cameraIsGone = true;
+                        Action gone = filmEnded;
+                        if (gone != null) gone();
+                    }
+                }
                 if (cameraFile != null)
                 {
                     cameraFile.Tend();
                     s.CameraFileFailed = cameraFile.Failure != null;
-                    if (camera != null) s.Camera = s.CameraFileFailed || camera.Failure != 0 || camera.Quiet > LostAfter ? DeviceState.Lost : DeviceState.On;
+                    if (camera != null && film == null) s.Camera = s.CameraFileFailed || camera.Failure != 0 || camera.Quiet > LostAfter ? DeviceState.Lost : DeviceState.On;
                     SoundCapture m = cameraFile.Microphone;
                     if (m != null)
                     {
@@ -259,8 +314,8 @@ namespace Kadraj.Recorder
                 ended = true;
                 devices = status;
             }
-            RecordingEvents events = input.Snapshot();
-            input.Dispose();
+            RecordingEvents events = Events();
+            if (input != null) input.Dispose();
             double duration = Clock.Position(long.MaxValue) / (double)Second;
             RecordingResult result = new RecordingResult();
             if (spaceIsCritical) result.Reason = Text.Get("Diskte yer azaldı.");
@@ -273,16 +328,19 @@ namespace Kadraj.Recorder
                 result.Reason = Text.Get("Kayıt dosyası zamanında kapatılamadı. Dosyalar silinmedi; Kadraj'ı yeniden açınca kaydı kütüphaneden kurtarabilirsin.");
                 return result;
             }
-            screenProblem = screenProblem ?? screen.Failure;
+            screenProblem = screenProblem ?? (screen != null ? screen.Failure : film.Failure);
+            if (screenProblem == null && film != null && !film.HasPictures) screenProblem = new UserException(Text.Get("Kameradan hiç görüntü alınamadı."));
             if (screenProblem == null)
             {
                 RecordingRebuilder.Trim(events, duration);
                 journal.Finish(events);
-                ScreenSource source = new ScreenSource
-                {
-                    PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? "window" : "display",
-                    Title = options.Source.Title, HasSystemAudio = options.SystemAudio
-                };
+                ScreenSource source = film != null
+                    ? new ScreenSource { PixelWidth = film.Width, PixelHeight = film.Height, Scale = 1, Kind = ScreenSource.CameraKind, Title = options.CameraName, HasSystemAudio = false }
+                    : new ScreenSource
+                    {
+                        PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? "window" : "display",
+                        Title = options.Source.Title, HasSystemAudio = options.SystemAudio
+                    };
                 CameraSource recorded = null;
                 if (cameraProblem != null || cameraFile != null && cameraFile.Failure != null) recorded = Rescued();
                 else if (cameraFile != null && (cameraFile.HasPictures || cameraFile.HasSound))
@@ -320,9 +378,10 @@ namespace Kadraj.Recorder
         /// <summary>Tells what is missing compared to what was chosen.</summary>
         void Judge(RecordingResult result, RecordingStatus devices)
         {
-            result.CameraMissing = camera != null && !result.Project.HasCameraVideo;
+            // A recording of the camera alone ends with its camera, and that is said where it ends.
+            result.CameraMissing = film == null && camera != null && !result.Project.HasCameraVideo;
             result.SoundMissing = options.MicrophoneId != null && (!result.Project.HasMicAudio || cameraFile.Loudest < 0.0001f);
-            result.CameraCut = !result.CameraMissing && devices.Camera == DeviceState.Lost;
+            result.CameraCut = film == null && !result.CameraMissing && devices.Camera == DeviceState.Lost;
             result.SoundCut = !result.SoundMissing && devices.Microphone == DeviceState.Lost;
         }
 
@@ -350,7 +409,8 @@ namespace Kadraj.Recorder
         /// <summary>Closes both files at the same time. False if that takes too long.</summary>
         bool CloseFiles(out Exception screenProblem, out Exception cameraProblem)
         {
-            Task<Exception> first = Attempt(screen.Finish), second = cameraFile != null ? Attempt(cameraFile.Finish) : Task.FromResult<Exception>(null);
+            Task<Exception> first = Attempt(screen != null ? (Action)screen.Finish : film.Finish);
+            Task<Exception> second = cameraFile != null ? Attempt(cameraFile.Finish) : Task.FromResult<Exception>(null);
             bool inTime = Task.WaitAll(new Task[] { first, second }, ClosingLimit);
             screenProblem = inTime ? first.Result : null;
             cameraProblem = inTime ? second.Result : null;
@@ -376,7 +436,8 @@ namespace Kadraj.Recorder
         void ReleaseFiles()
         {
             if (cameraFile != null) cameraFile.Dispose();
-            screen.Dispose();
+            if (film != null) film.Dispose();
+            if (screen != null) screen.Dispose();
         }
 
         /// <summary>The project has been saved (or not): lets go of the folder.</summary>
@@ -401,8 +462,8 @@ namespace Kadraj.Recorder
             }
             Clock.Stop(RecordingClock.Now);
             lock (sync) ended = true;
-            RecordingEvents events = input.Snapshot();
-            input.Dispose();
+            RecordingEvents events = Events();
+            if (input != null) input.Dispose();
             Exception a, b;
             CloseFiles(out a, out b);
             journal.Finish(events);
@@ -416,6 +477,7 @@ namespace Kadraj.Recorder
             lock (sync) ended = true;
             if (input != null) input.Dispose();
             if (cameraFile != null) cameraFile.Dispose();
+            if (film != null) film.Dispose();
             if (camera != null) camera.Dispose();
             if (screen != null) screen.Dispose();
             if (gpu != null) gpu.Dispose();

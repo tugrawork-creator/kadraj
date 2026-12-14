@@ -43,7 +43,8 @@ namespace Kadraj.App
                     case "--capture-test": return CaptureTest.Run(a[1], Array.IndexOf(a, "mouse") > 0, a.Length > 2 && a[2] != "mouse" ? (int)Number(a[2]) - 1 : 0);
                     case "--session-test": return SessionTest.Run(a[1]);
                     case "--recycle-test": return RecycleTest.Run(a[1]);
-                    case "--session-crash": return SessionTest.RecordForever(a[1]);
+                    case "--session-crash": return SessionTest.RecordForever(a[1], a.Length > 2 ? a[2] : "");
+                    case "--camera-test": return SessionTest.RunAlone(a[1]);
                     case "--devices": return ListDevices();
                     case "--capture-check": return CaptureCheck.Run();
                     case "--capture-sizes": return CaptureCheck.Resized();
@@ -56,6 +57,7 @@ namespace Kadraj.App
                     case "--ui-idle": return UiTest.Idle(a[1]);
                     case "--ui-text": return UiTest.Speak(a[1]);
                     case "--ui-setup": return UiTest.SetUp(a[1]);
+                    case "--ui-camera": return UiTest.CameraFlow(a[1]);
                     default:
                         Console.WriteLine(Usage);
                         return a[0] == "--help" ? 0 : 2;
@@ -84,6 +86,7 @@ namespace Kadraj.App
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
   Kadraj --capture-sizes                                 boyutu değişen bir pencereden ne geldiğini yazar
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar
+  Kadraj --camera-test <klasör>                          yalnızca kamerayla kayıtlar yapar (kamera bir video dosyası; görünmez, sessiz)
   Kadraj --recycle-test <klasör>                         silinenlerin nereye gittiğini sınar
   Kadraj --ui-test <klasör> <video>                      pencerelerin düğmeleriyle baştan sona kayıtlar yapar
   Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker
@@ -91,6 +94,7 @@ namespace Kadraj.App
   Kadraj --ui-edit <klasör>                              o kaydı baştan sona düzenler, dışa aktarır ve siler
   Kadraj --ui-idle <klasör>                              hareketsiz bölümlerin bulunmasını sınar
   Kadraj --ui-setup <klasör>                             Kadraj'ı o klasöre kurar, günceller ve kaldırır
+  Kadraj --ui-camera <klasör>                            yalnızca kamerayla kaydı arayüzden dener (görünmez, sessiz)
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)
   Kadraj --speech-test <klasör>                          aynı işin kurallarını ve Wiro ile konuşmayı penceresiz sınar (*)
   Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar

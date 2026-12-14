@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using Kadraj.Capture;
+using Kadraj.Design;
+using Kadraj.Editor;
+using Kadraj.Library;
+using Kadraj.Models;
+using Kadraj.Recorder;
+using Kadraj.Rendering;
+
+namespace Kadraj.App
+{
+    static partial class UiTest
+    {
+        /// <summary>
+        /// "--ui-camera": recordings of the camera alone through the buttons that a user would press. The "camera" is a film
+        /// that is made here, there is no microphone and no window on the desktop: nothing of it can be seen or heard.
+        /// </summary>
+        public static int CameraFlow(string output)
+        {
+            Start(output);
+            string film = Path.Combine(folder, "kamera.mp4"), shortFilm = Path.Combine(folder, "kisa-kamera.mp4");
+            System.Threading.Tasks.Task.Run(delegate
+            {
+                using (Gpu gpu = new Gpu())
+                {
+                    MediaTest.WriteNumbered(gpu, film, 1280, 720, 30, 45 * 30);
+                    MediaTest.WriteNumbered(gpu, shortFilm, 1280, 720, 30, 9 * 30);
+                }
+            }).Wait();
+            Pretend(film);
+            // The live picture is as large as the display allows: that needs a real one.
+            RecorderWindow.DisplayList = CaptureSource.Displays;
+            List<string> questions = new List<string>();
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                questions.Add(title);
+                return 0;
+            };
+            Settings.Shared.CameraId = Settings.Shared.MicrophoneId = "";
+            Settings.Shared.DidPickDefaults = true;
+            ProjectStore store = ProjectStore.Shared;
+            int before = store.Projects.Count;
+
+            // Button() insists on finding one; this only asks.
+            Func<DependencyObject, string, bool> has = delegate(DependencyObject root, string name) { return All<ButtonBase>(root).Any(b => b.IsVisible && TextOf(b) == Text.Get(name)); };
+
+            Console.WriteLine("Kayıt penceresi");
+            KadrajApp.OpenRecorder();
+            RecorderWindow recorder = Open<RecorderWindow>();
+            recorder.Refresh();
+            Wait(900);
+            Check(has(recorder, "Sistem sesini kaydet") && has(recorder, "Klavye kısayollarını kaydet"), "ekran kaydının seçenekleri görünüyor");
+            Press(Button(recorder, "Kamera"));
+            Wait(200);
+            Func<string, bool> says = delegate(string turkish) { return All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text == Text.Get(turkish)); };
+            Check(!Button(recorder, "Kaydı Başlat").IsEnabled && says("Önce aşağıdan bir kamera seç. Ekran kaydedilmez."), "kamera seçilmeden başlatılamıyor, nedeni yazıyor");
+            Check(!has(recorder, "Sistem sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps"), "ekrana ait seçenekler gizlendi");
+            Shoot(recorder, "camera-none");
+            ComboBox cameras = All<ComboBox>(recorder).First(b => b.IsVisible && TextOf(b) == Text.Get("Kamera"));
+            cameras.SelectedIndex = 1;
+            Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000) && says("Ekran kaydedilmez. Video, kameranın gördüğü olur."), "kamera seçilince başlatılabiliyor");
+            Check(Settings.Shared.CameraOnly, "seçim hatırlanıyor");
+            Wait(2200);
+            Shoot(recorder, "camera-chosen");
+
+            Console.WriteLine("Baştan sona bir kayıt");
+            Press(Button(recorder, "Kaydı Başlat"));
+            if (!Reaches(RecordingPhase.Countdown)) return 1;
+            Check(!recorder.IsVisible, "kayıt penceresi gizlendi");
+            Wait(700);
+            CameraStageWindow stage = Open<CameraStageWindow>();
+            Check(stage != null && Open<CameraBubbleWindow>() == null, "büyük canlı görüntü açıldı");
+            Shoot(Open<CountdownWindow>(), "camera-countdown", 2);
+            Reaches(RecordingPhase.Recording);
+            Wait(1500);
+            if (stage != null)
+            {
+                Check(stage.Width > 300 && stage.Height > 180, "boyutu " + stage.Width.ToString("0") + " x " + stage.Height.ToString("0"));
+                Shoot(stage, "camera-stage");
+            }
+            ControlBarWindow bar = Open<ControlBarWindow>();
+            Shoot(bar, "camera-bar", 2);
+            RecordingStatus status = Coordinator.Status;
+            Check(status.Camera == DeviceState.On && status.Microphone == DeviceState.Off && status.Warning == null, "kamera kaydediliyor, uyarı yok " + status.Warning);
+            Press(Button(bar, "Duraklat"));
+            Check(Coordinator.IsPaused, "duraklatıldı");
+            double paused = Coordinator.Status.Elapsed;
+            Wait(800);
+            Check(Math.Abs(Coordinator.Status.Elapsed - paused) < 0.02, "süre duruyor");
+            Press(Button(bar, "Devam et"));
+            Wait(2400);
+            Press(Button(bar, "Durdur"));
+            Reaches(RecordingPhase.Idle);
+            Wait(1200);
+            Check(store.Projects.Count == before + 1, "kayıt kütüphanede");
+            Check(Open<ControlBarWindow>() == null && Open<CameraStageWindow>() == null && Open<CountdownWindow>() == null && Open<RecorderWindow>() == null, "kayıt pencereleri kapandı");
+            EditorWindow editor = Open<EditorWindow>();
+            Check(editor != null && questions.Count == 0, "düzenleyici açıldı, soru sorulmadı " + string.Join(", ", questions));
+            if (store.Projects.Count == before || editor == null) return Finish();
+            Project p = store.Projects[0];
+            Check(p.Screen.IsCamera && p.Screen.Title == "Web kamerası" && p.Screen.PixelWidth == 1280 && p.Screen.PixelHeight == 720 && !p.HasCameraVideo && !p.HasMicAudio && !p.Screen.HasSystemAudio,
+                "video kameranın filmi: " + p.Screen.Kind + ", " + p.Screen.Title);
+            Check(p.Duration > 3.4 && p.Duration < 7, "süre " + p.Duration.ToString("0.00"));
+
+            Console.WriteLine("Düzenleyici");
+            Wait(1500);
+            Check(!has(editor, "Kamera") && !has(editor, "İmleç") && has(editor, "Arka Plan") && has(editor, "Zoom") && has(editor, "Yazı"),
+                "Kamera ve İmleç sekmeleri yok, ötekiler duruyor");
+            Shoot(editor, "camera-editor");
+            EditorModel m = editor.Model;
+            m.AddZoom(1);
+            Check(m.Project.Zooms.Count == 1 && m.Project.Zooms[0].Focus.Manual && m.Project.Zooms[0].Focus.Y < 0.5, "yeni zoom yüzün olduğu yere bakıyor");
+            Wait(900);
+            Shoot(editor, "camera-zoom");
+            m.Undo();
+            Check(m.Project.Zooms.Count == 0, "geri alındı");
+            string place = store.FolderOf(p);
+            editor.Close();
+            Wait(300);
+
+            Console.WriteLine("Kütüphane");
+            KadrajApp.OpenLibrary();
+            LibraryWindow library = Open<LibraryWindow>();
+            Wait(900);
+            Shoot(library, "camera-library");
+
+            Console.WriteLine("Kamera kayıt sırasında kopuyor");
+            RecorderWindow.CameraList = delegate { return new List<CaptureDevice> { new CaptureDevice { Id = "file:" + shortFilm, Name = "Kısa kamera" } }; };
+            Settings.Shared.Countdown = false;
+            KadrajApp.OpenRecorder();
+            recorder = Open<RecorderWindow>();
+            recorder.Refresh();
+            Wait(600);
+            Check(!has(recorder, "Sistem sesini kaydet") && !Button(recorder, "Kaydı Başlat").IsEnabled, "pencere yine Kamera ile açıldı; eski kamera bağlı değil, başlatılamıyor");
+            cameras = All<ComboBox>(recorder).First(b => b.IsVisible && TextOf(b) == Text.Get("Kamera"));
+            cameras.SelectedIndex = cameras.Items.Count - 1;
+            Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "yeni kamera seçildi");
+            questions.Clear();
+            Press(Button(recorder, "Kaydı Başlat"));
+            if (!Reaches(RecordingPhase.Recording)) return 1;
+            // The film of this "camera" is nine seconds long; then it is gone.
+            Reaches(RecordingPhase.Idle, 20000);
+            WaitFor(delegate { return questions.Count > 0; }, 3000);
+            Check(questions.Count == 1 && questions[0] == Text.Get("Kayıt erken durdu"), "bildirim: " + string.Join(", ", questions));
+            Check(store.Projects.Count == before + 2 && store.Projects[0].Screen.IsCamera && store.Projects[0].Screen.Title == "Kısa kamera", "o ana kadarki kayıt kütüphanede");
+            editor = Open<EditorWindow>();
+            if (editor != null) editor.Close();
+
+            Console.WriteLine("Kamera açılamıyor");
+            RecordingOptions o = Coordinator.LastOptions.Copy();
+            o.CameraId = "file:" + Path.Combine(folder, "yok.mp4");
+            questions.Clear();
+            System.Threading.Tasks.Task starting = Coordinator.Start(o, null);
+            Reaches(RecordingPhase.Idle);
+            Check(questions.Count == 1 && questions[0] == Text.Get("Kamera bağlı değil") && store.Projects.Count == before + 2, "kamerasız devam edilemiyor: " + string.Join(", ", questions));
+            recorder = Open<RecorderWindow>();
+            if (recorder != null) recorder.Close();
+            library.Close();
+            Wait(300);
+            Console.WriteLine("Kayıt klasörü: " + place);
+            return Finish();
+        }
+    }
+}

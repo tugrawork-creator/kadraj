@@ -471,7 +471,7 @@ namespace Kadraj.Library
             name.ToolTip = p.Name;
             date.Text = Format.Date(p.CreatedAt);
             length.Text = Format.Clock(p.OutputDuration);
-            Ui.Show(camera, p.HasCameraVideo);
+            Ui.Show(camera, p.HasCameraVideo || p.Screen.IsCamera);
             Ui.Show(microphone, p.HasMicAudio);
             Ui.Show(speaker, p.Screen.HasSystemAudio);
             string file = Path.Combine(folder, Project.ThumbnailFileName);

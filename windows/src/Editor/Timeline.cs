@@ -69,6 +69,8 @@ namespace Kadraj.Editor
             layout = new Tool(Text.Get("Görünüm Ekle"), Glyph.Layout, Text.Get("Bu bölümde ekranı ve kamerayı başka türlü yerleştir (L)"), delegate { model.AddLayout(model.Time); });
             // Without a camera there is nothing to arrange.
             Ui.Show(layout, model.Project.HasCameraVideo);
+            // And where a camera is all there is, nobody has clicked anywhere.
+            Ui.Show(auto, !model.Project.Screen.IsCamera);
             Stack tools = Ui.Row(2, split, delete, Ui.Margin(Ui.VerticalLine(18), 6, 0, 6, 0), zoom, auto, layout, mask, Ui.Spacer(),
                 Ui.IconButton(Glyph.ZoomOut, Text.Get("Uzaklaştır"), delegate { ZoomBy(1 / 1.5); }, "IconButton", 13), scale,
                 Ui.IconButton(Glyph.ZoomIn, Text.Get("Yakınlaştır"), delegate { ZoomBy(1.5); }, "IconButton", 13));

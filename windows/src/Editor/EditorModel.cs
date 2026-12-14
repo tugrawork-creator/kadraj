@@ -660,6 +660,8 @@ namespace Kadraj.Editor
             double start, end;
             NewZoomRange(time, out start, out end);
             Zoom zoom = new Zoom { Start = Map.SourceTime(start), End = Map.SourceEndTime(end), Scale = Project.ZoomSettings.DefaultScale };
+            // There is no pointer to follow in what a camera has seen: a little above the middle is where faces are.
+            if (Project.Screen.IsCamera) zoom.Focus = ZoomFocus.At(0.5, 0.42);
             zoom.End = Math.Max(zoom.End, zoom.Start + ShortestZoom);
             Update(Text.Get("Zoom Ekle"), delegate(Project p) { p.Zooms.Add(zoom); }, false);
             if (ZoomOf(zoom.Id) != null) Selection = new Part(PartKind.Zoom, zoom.Id);
