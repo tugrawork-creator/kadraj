@@ -1,0 +1,123 @@
+<!--
+{
+ "kind": "post",
+ "twin": "/en/blog/automatic-zoom-screen-recording",
+ "title": "Ekran kaydında otomatik zoom nasıl çalışır, nasıl yapılır?",
+ "description": "Kadraj'da otomatik zoom ilk tıklamadan 0,6 saniye önce başlar, sonuncudan 1,8 saniye sonra biter. Bütün kurallar, keskinlik hesabı ve elle zoom adımları.",
+ "h1": "Ekran kaydında otomatik zoom nasıl çalışır?",
+ "crumb": "Ekran kaydında otomatik zoom",
+ "card": "Zoom hangi tıklamada başlar, ne zaman biter, görüntü ne zaman bulanıklaşır: kurallar sayılarıyla.",
+ "og_title": "Ekran kaydında otomatik zoom nasıl çalışır?",
+ "og_alt": "Renkli bir gradyan üzerinde yazının başlığı, Ekran kaydında otomatik zoom nasıl çalışır, ve Tuğra Avcı adı",
+ "date": "2026-12-14",
+ "script": "zoom.js",
+ "note": "Kadraj ücretsiz ve açık kaynaklıdır.",
+ "related": [
+  "/youtube-ekran-kaydi",
+  "/ekran-kaydi-alma"
+ ]
+}
+-->
+<p class="answer">Otomatik zoom genellikle tıklamalarına göre çalışır: ekran kaydı programı tıkladığın anları ve imlecin yolunu not eder, kayıt bitince bu anlarda görüntüyü kendiliğinden yakınlaştırır. Kadraj ekran kaydı programında zoom ilk tıklamadan 0,6 saniye önce başlar, son tıklamadan 1,8 saniye sonra biter. Böyle bir programın yoksa benzer bir zoom'u video düzenleyicide dört anahtar kareyle elle yaparsın.</p>
+
+<h2 id="nasil-anlar">Ekran kaydı programı nereye yakınlaşacağını nasıl anlar?</h2>
+<p>Ekran kaydı programı nereye yakınlaşacağını, kayıt sırasında tuttuğu notlardan anlar. Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/InputTracker.cs#L13-L19">farenin nerede olduğuna saniyede 60 kez bakar</a>, tıklamalarının anını ve yerini de not eder. Klavyede yazdıkların bu notlara girmez.</p>
+<p>Notlar kaydın klasöründeki <code>events.json</code> dosyasında durur, görüntü ise yakınlaştırılmadan, bütün olarak saklanır. Zoom'lar <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Recorder/RecordingFolder.cs#L341">kayıt bitince bu notlardan hesaplanır</a>. Bu yüzden her birini sonradan taşıyabilir, değiştirebilir ya da silebilirsin.</p>
+<p>Elinde yalnızca bir video dosyası varsa (örneğin <a href="/ekran-kaydi-alma">Windows'un ya da Mac'in kendi aracıyla</a> aldığın bir kayıt) <a href="#elle">zoom'u elle eklersin</a>. Kadraj 2.2 yalnızca kendi kayıtlarını açar.</p>
+
+<h2 id="kurallar">Otomatik zoom ne zaman başlar, ne zaman biter?</h2>
+<p>Kadraj'da otomatik zoom ilk tıklamadan 0,6 saniye önce başlar, son tıklamadan 1,8 saniye sonra biter. Görüntünün iki tıklama arasında uzaklaşması için aralarında en az 3,4 saniye olmalı. Kadraj açık kaynaklı, yani bütün kuralları kodunda okuyabilirsin:</p>
+<div class="scroll"><table><caption>Kadraj 2.1.0 ve 2.2.0'ın otomatik zoom kuralları</caption>
+<thead><tr><th scope="col">Kural</th><th scope="col">Değer</th><th scope="col">Kaynak kodda</th></tr></thead>
+<tbody>
+<tr><th scope="row">Sayılan tıklama</th><td>Sol tuş, kaydedilen alanın içinde</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L179">satır 179</a></td></tr>
+<tr><th scope="row">Kaydın ilk anı</th><td>İlk 0,3 saniyedeki tıklamalar sayılmaz</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L163">satır 163</a></td></tr>
+<tr><th scope="row">Zoom'un başı</th><td>İlk tıklamadan 0,6 saniye önce</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L163">satır 163</a></td></tr>
+<tr><th scope="row">Zoom'un sonu</th><td>Son tıklamadan 1,8 saniye sonra</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L163">satır 163</a></td></tr>
+<tr><th scope="row">Aynı zoom'a giren tıklamalar</th><td>Aralarında 2,5 saniyeden az var (alttaki kuralla birlikte 3,4)</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L162">satır 162</a></td></tr>
+<tr><th scope="row">Birleşen zoom'lar</th><td>Aralarında 1 saniyeden az kalıyor</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L163">satır 163</a></td></tr>
+<tr><th scope="row">En kısa otomatik zoom</th><td>2 saniye (kayıt tıklamadan sonraki 1,4 saniye içinde biterse zoom daha erken başlar)</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L163">satır 163</a></td></tr>
+<tr><th scope="row">Ölçek</th><td>2 kat (1,1 ile 5 arasında ayarlanır)</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L174">satır 174</a></td></tr>
+<tr><th scope="row">Yakınlaşma ve uzaklaşma</th><td>Her biri 0,8 saniye (0,2 ile 2 arasında ayarlanır)</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Models/Project.cs#L309-L310">Project.cs, satır 310</a></td></tr>
+<tr><th scope="row">Görüntünün durduğu alan</th><td>Görünen bölümün ortası (eninin ve boyunun yarısı)</td><td><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L28-L29">satır 29</a></td></tr>
+</tbody></table></div>
+<p>Tablodaki bağlantılar Windows sürümünün 2.1.0'daki kodunu açar. 2.2.0'da kurallar ve satırlar aynıdır, yalnızca Project.cs'teki satır 351'e kaymıştır. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Rendering/ZoomEngine.swift#L194-L203">Mac sürümünde sayılar aynıdır</a>. 3,4 saniyenin hesabı: 1,8 (önceki zoom'un bitmesi) + 1 (boşluk) + 0,6 (sonrakinin erken başlaması). Başka programların sayıları farklı olabilir.</p>
+<p>Hiç tıklamazsan otomatik zoom da olmaz. Sağ tıklamak, yazı yazmak, sayfayı kaydırmak, klavye kısayolları ve Kadraj'ın kendi pencerelerine tıklamak sayılmaz.</p>
+
+<h3 id="ornek">Örnek: üç tıklama, iki zoom</h3>
+<p>Kayıt başladıktan 3 saniye, 4,5 saniye ve 9 saniye sonra birer kez tıkladığını düşün. Kadraj iki zoom oluşturur:</p>
+<figure class="zooms" id="zooms" data-length="12" data-zoom="{a}–{b} sn" data-none="Bu tıklamalardan zoom çıkmaz.">
+<b>Tıklamalar</b>
+<div class="rail clicks" aria-hidden="true"><i style="left:25%"></i><i style="left:37.5%"></i><i style="left:75%"></i></div>
+<b>Zoom'lar</b>
+<div class="rail zoom" aria-hidden="true"><i style="left:20%;width:32.5%">2,4–6,3</i><i style="left:70%;width:20%">8,4–10,8</i></div>
+<div class="axis" aria-hidden="true"><span style="left:0%">0</span><span style="left:25%">3</span><span style="left:50%">6</span><span style="left:75%">9</span><span style="left:100%">12 sn</span></div>
+<figcaption>Üstte tıklamalar, altta onlardan çıkan zoom'lar. Başta örnekteki üç tıklama var.</figcaption>
+<label>Kendi tıklamalarını dene: üstteki şeride dokun ya da 0 ile 12 arasındaki saniyeleri aralarına boşluk koyarak yaz.<input type="text" value="3 4,5 9" autocomplete="off" spellcheck="false"></label>
+<p class="result">Zoom'lar: <output></output></p>
+</figure>
+<ol>
+<li>İlk iki tıklamanın arası 1,5 saniye, yani 2,5'ten az: aynı zoom'a girerler. Bu zoom 3 − 0,6 = 2,4'te başlar, 4,5 + 1,8 = 6,3'te biter. İki uçtaki 0,8 saniyelik geçişler çıkınca görüntü 3,2 ile 5,5 arasında tam yakınlaşmış kalır.</li>
+<li>Üçüncü tıklama 4,5 saniye sonra gelir ve kendi zoom'unu alır: 9 − 0,6 = 8,4'ten 9 + 1,8 = 10,8'e kadar. Görüntü 9,2 ile 10 arasında tam yakınlaşmış kalır.</li>
+</ol>
+<p>İki zoom arasında 2,1 saniye kalır, yani 1 saniyeden fazla. Bu yüzden birleşmezler, 6,3 ile 8,4 arasında bütün ekran görünür. Son tıklama kayıt başladıktan 7,5 saniye sonra gelseydi arada 0,6 saniye kalır, üç tıklama 2,4'ten 9,3'e kadar süren tek zoom'da toplanırdı.</p>
+
+<h2 id="imleci-izleme">Zoom açıkken görüntü imleci nasıl izler?</h2>
+<p>Zoom açıkken görüntü imlecin her kıpırtısını izlemez: imleç ortadaki alandayken <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L107-L118">görüntü yerinde durur</a>. Bu alanın eni ve boyu, görünen bölümün yarısı kadardır. İmleç alandan çıkacaksa görüntü <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L120-L127">biraz önceden harekete geçer</a> ve yalnızca gerektiği kadar kayar.</p>
+<p>Yakınlaşma <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs#L145-L150">yavaş başlar, hızlanır, yavaşlayarak durur</a>. İlk tıklama anında yolun yaklaşık yüzde 90'ı bitmiştir, 0,2 saniye sonra yakınlaşma tamamlanır. Uzaklaşma bunun tersidir.</p>
+<p>Zoom tıkladığın noktaya değil, imlecin yoluna yönelir. Tıkladıktan sonraki yarım saniyede uzaklaşırsan zoom da o yana kayar. İmlecin yolu <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/CursorTimeline.cs#L145-L153">önce ileri, sonra geri doğru yumuşatılır</a>: kayıt bittiği için program imlecin nereye gideceğini bilir, görüntü geriden gelmez.</p>
+<p>Görüntü <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/Scene.cs#L284-L297">videonun kenarından taşmaz</a>. Köşede tıkladığın bir düğme bu yüzden ortaya gelmez, köşeye yakın kalır.</p>
+
+<h2 id="keskinlik">Zoom yapınca görüntü bulanıklaşır mı?</h2>
+<p>Zoom yapınca görüntü, ancak kaydın pikselleri yetmezse bulanıklaşır. 2 katlık zoom kaydın yarı genişliğini gösterir. Kayıt 3840 piksel genişliğindeyse bu 1920 pikseldir, 1920 piksellik bir videoya tam yeter. Kayıt 1920 piksel genişliğindeyse yalnızca 960 piksel kalır, her biri iki katına gerilir.</p>
+<p>Kendi sınırını bulmak için kaydın genişliğini videonun genişliğine böl:</p>
+<div class="scroll"><table><caption>Görüntünün keskin kaldığı en büyük zoom</caption>
+<thead><tr><th scope="col">Kaydın genişliği</th><th scope="col">1920 piksellik videoda</th><th scope="col">1280 piksellik videoda</th></tr></thead>
+<tbody>
+<tr><th scope="row">1920 piksel</th><td>1 kat (zoom yok)</td><td>1,5 kat</td></tr>
+<tr><th scope="row">2560 piksel</th><td>1,33 kat</td><td>2 kat</td></tr>
+<tr><th scope="row">3840 piksel</th><td>2 kat</td><td>3 kat</td></tr>
+</tbody></table></div>
+<p>Kaydın çevresinde arka plan varsa sınır yükselir: Kadraj'ın varsayılan arka planıyla kayıt videonun genişliğinin yüzde 84'ünü kaplar, 3840 piksellik kaydın 1920 piksellik videodaki sınırı 2 yerine yaklaşık 2,4 kat olur. Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs#L56-L62">kaydın tam boyundaki karelerini büyütür</a>, önceden küçültülmüş bir görüntüyü değil. Ekranın 1920 piksel genişliğindeyse kayıttan önce tarayıcıdaki yazıları büyüt, sonra daha az yakınlaş. 1280 piksellik video yalnızca küçük gösterildiği yerde, örneğin bir web sayfasının içinde işe yarar: tam ekranda oynatıcı onu yeniden büyütür. Öbür ayarlar <a href="/youtube-ekran-kaydi">YouTube için ekran kaydı</a> rehberinde.</p>
+
+<h2 id="tiklama">Zoom'lar sakin olsun diye kayıtta nasıl tıklamalı?</h2>
+<p>Sakin zoom'lar için her tıklamadan sonra imleci 1 saniye yerinde bırak, uzak bir yere geçmeden önce de 2 saniye bekle.</p>
+<ul>
+<li>Yakın yerlere uzun ara vermeden tıkla. Araları 3,4 saniyeden kısa kaldıkça hepsi tek zoom'da toplanır, görüntü gidip gelmez.</li>
+<li>Tıklar tıklamaz başka yere gitme. Zoom imlecin yoluna yöneldiği için tıkladığın yer görüntünün dışında kalabilir.</li>
+<li>Uzak bir yere geçerken yeni tıklamayı öncekinden 4 saniye sonra yap. Arada 1,6 saniye bütün ekran görünür, imleç de yol boyunca görüntüde kalır.</li>
+<li>Boşuna tıklama. Yalnızca pencereyi öne getiren bir tıklama da zoom başlatır.</li>
+<li>Yazmak ve sürüklemek zoom'u uzatmaz. Gerekirse sonradan elle uzat.</li>
+</ul>
+
+<h2 id="duzeltme">Kadraj'da otomatik zoom nasıl düzeltilir?</h2>
+<p>Kadraj'da otomatik zoom'u düzeltmek için zaman çizelgesindeki çubuğuna tıkla, ayarları <b>Zoom</b> sekmesinde açılır.</p>
+<ul>
+<li>Taşımak için çubuğu, uzatmak ya da kısaltmak için ucunu sürükle.</li>
+<li>Silmek için çubuğu seçip <b>Sil</b>'e bas.</li>
+<li>Ne kadar yakınlaşacağını <b>Zoom</b> sekmesindeki <b>Ölçek</b> ile ayarla.</li>
+<li>Görüntüyü tek noktada tutmak için <b>Odak</b> altında <b>Sabit nokta</b>'yı seç, önizlemede o noktaya tıkla.</li>
+<li>Kendi zoom'unu eklemek için oynatma başlığını istediğin ana getir, <kbd>Z</kbd> tuşuna bas. Bu zoom 2 saniye sürer, görüntü yalnızca 0,4 saniye tam yakınlaşmış kalır.</li>
+<li><b>Otomatik Zoom › Yeniden Oluştur</b> otomatik zoom'ları baştan hesaplar. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Editor/EditorModel.cs#L676-L686">Elle eklediklerin ve değiştirdiklerin kalır</a>, sildiğin otomatik zoom'lar geri gelir.</li>
+</ul>
+
+<h2 id="elle">Ekran kaydında yakınlaştırma elle nasıl yapılır?</h2>
+<p>Ekran kaydına elle zoom eklemek için ölçeğe ve konuma anahtar kare (keyframe) koyabildiğin bir video düzenleyici yeter. İki anahtar kare yakınlaştırır, ikisi uzaklaştırır. Aşağıdaki süreler Kadraj'ın kurallarından.</p>
+<ol>
+<li>Tıklamadan 0,6 saniye önceye ilk anahtar kareyi koy: ölçek yüzde 100, görüntü ortada.</li>
+<li>Tıklamadan 0,2 saniye sonraya ikincisini koy: ölçek yüzde 200, görüntü hedefi ortaya alacak kadar kaymış.</li>
+<li>Son tıklamadan 1 saniye sonra ikinci anahtar kareyi, 1,8 saniye sonra birinciyi tekrarla. Bu zoom imleci izlemez, hedeften uzak bir tıklama için ayrı zoom yap.</li>
+<li>Hareket doğrusalsa yavaş başlayıp yavaş biten türe çevir (ease in, ease out).</li>
+</ol>
+<p>Düzenleyicin görüntüyü ortasından büyütüyorsa yeni konumu hesaplayabilirsin: hedefin ortaya uzaklığını ölçekle çarp, görüntüyü ters yöne o kadar kaydır. 1920 × 1080 bir videoda hedef ortanın 480 piksel sağında ve 240 piksel üstündeyse 2 katlık zoom'da görüntü 960 piksel sola, 480 piksel aşağı gider. Yana 960, yukarı ya da aşağı 540 pikseli geçersen kenarda boşluk açılır.</p>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+<li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/ZoomTimeline.cs">Kadraj: ZoomTimeline.cs, zoom kuralları ve hareketi (Windows)</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Rendering/ZoomEngine.swift">Kadraj: ZoomEngine.swift, aynı kurallar Mac sürümünde</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/CursorTimeline.cs">Kadraj: CursorTimeline.cs, imlecin yolunun yumuşatılması</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/InputTracker.cs">Kadraj: InputTracker.cs, fare notlarının tutulması</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs">Kadraj: FrameRenderer.cs, görüntünün büyütülmesi</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: 2.1.0 sürümünün kaynak kodu</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: 2.2.0 sürümünün kaynak kodu</a>, 14 Aralık 2026'da okundu</li>
+</ul>

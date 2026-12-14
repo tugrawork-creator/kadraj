@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen recording file size: how many GB per hour?</title>
+<meta name="description" content="A 1-hour screen recording takes about 3.6 GB at 8 Mbps and 5.4 GB at 12 Mbps. Here are the formula, a ready table and ways to reduce the file size.">
+<meta name="author" content="Tuğra Avcı">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://kadraj.space/en/blog/screen-recording-file-size">
+<link rel="alternate" hreflang="tr" href="https://kadraj.space/blog/ekran-kaydi-boyutu">
+<link rel="alternate" hreflang="en" href="https://kadraj.space/en/blog/screen-recording-file-size">
+<link rel="alternate" hreflang="x-default" href="https://kadraj.space/en/blog/screen-recording-file-size">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kadraj">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="tr_TR">
+<meta property="og:url" content="https://kadraj.space/en/blog/screen-recording-file-size">
+<meta property="og:title" content="Screen recording file size: how many GB per hour?">
+<meta property="og:description" content="A 1-hour screen recording takes about 3.6 GB at 8 Mbps and 5.4 GB at 12 Mbps. Here are the formula, a ready table and ways to reduce the file size.">
+<meta property="og:image" content="https://kadraj.space/assets/og/en-blog-screen-recording-file-size.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The title “How much space does a screen recording take?” on a colorful gradient, with the name Tuğra Avcı">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kadraj.space/assets/og/en-blog-screen-recording-file-size.jpg">
+<meta name="twitter:creator" content="@growthtugra">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/atom+xml" title="Kadraj blog" href="/en/feed.xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/site.js"></script>
+<!-- Vercel Web Analytics: counts page views, sets no cookies -->
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BlogPosting",
+   "@id": "https://kadraj.space/en/blog/screen-recording-file-size#article",
+   "headline": "How much space does a screen recording take?",
+   "url": "https://kadraj.space/en/blog/screen-recording-file-size",
+   "inLanguage": "en",
+   "description": "A 1-hour screen recording takes about 3.6 GB at 8 Mbps and 5.4 GB at 12 Mbps. Here are the formula, a ready table and ways to reduce the file size.",
+   "isPartOf": {
+    "@id": "https://kadraj.space/#site"
+   },
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   },
+   "mainEntityOfPage": "https://kadraj.space/en/blog/screen-recording-file-size",
+   "image": [
+    "https://kadraj.space/assets/og/en-blog-screen-recording-file-size.jpg"
+   ],
+   "datePublished": "2026-12-14T09:00:00+03:00",
+   "dateModified": "2026-12-14T09:00:00+03:00",
+   "author": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Kadraj",
+     "item": "https://kadraj.space/en"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://kadraj.space/en/blog"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Screen recording file size",
+     "item": "https://kadraj.space/en/blog/screen-recording-file-size"
+    }
+   ]
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://kadraj.space/#site",
+   "url": "https://kadraj.space/",
+   "name": "Kadraj",
+   "alternateName": [
+    "Kadraj Ekran Kaydı",
+    "kadraj.space"
+   ],
+   "inLanguage": [
+    "tr",
+    "en"
+   ],
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   }
+  },
+  {
+   "@type": "Person",
+   "@id": "https://kadraj.space/#tugra-avci",
+   "name": "Tuğra Avcı",
+   "url": "https://kadraj.space/en/tugra-avci",
+   "jobTitle": "Growth leader",
+   "image": "https://kadraj.space/assets/tugra-avci.webp",
+   "sameAs": [
+    "https://www.linkedin.com/in/tugravci/",
+    "https://x.com/growthtugra",
+    "https://tugravci.com",
+    "https://github.com/tugrawork-creator"
+   ]
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://kadraj.space/#org",
+   "name": "Kadraj",
+   "url": "https://kadraj.space/",
+   "logo": "https://kadraj.space/assets/icon.png",
+   "founder": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   },
+   "sameAs": [
+    "https://github.com/tugrawork-creator/kadraj"
+   ]
+  }
+ ]
+}
+</script>
+<script defer src="/assets/size.js"></script>
+</head>
+<body>
+
+<nav aria-label="Main menu"><div class="bar lg dark">
+  <a class="brand" href="/en"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
+  <a class="link" href="/en#features">Features</a>
+  <a class="link" href="/en#install">Install</a>
+  <a class="link" href="/en/blog">Blog</a>
+  <a class="link" href="/en#open-source">Open source</a>
+  <a class="link lang" href="/blog/ekran-kaydi-boyutu" hreflang="tr" lang="tr">Türkçe</a>
+  <a class="btn primary small" id="get" href="/en#install">Download</a>
+</div></nav>
+
+<main id="top">
+<article class="article">
+  <p class="crumbs"><a href="/en">Kadraj</a> › <a href="/en/blog">Blog</a></p>
+  <h1>How much space does a screen recording take?</h1>
+  <p class="answer">A 1-hour screen recording takes about 3.6 GB at 8 Mbps and 5.4 GB at 12 Mbps. Multiply the bitrate by the length in seconds and divide by 8 to get the size in MB. With little movement, the file is usually smaller. You don’t need an extra program to check your own: record a typical minute and multiply its file size by 60.</p>
+  <div class="byline">
+    <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
+    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source; the math is the same whichever program you record with. Last checked: <time datetime="2026-12-14">December 14, 2026</time>.</p>
+  </div>
+  <nav class="toc" aria-label="On this page">
+    <b>On this page</b>
+    <ul>
+      <li><a href="#formula">How do you calculate the size of a screen recording?</a></li>
+      <li><a href="#calculate">Screen recording file size calculator</a></li>
+      <li><a href="#table">How big is a 1-hour screen recording?</a></li>
+      <li><a href="#kadraj">How much space does an hour take in Kadraj?</a></li>
+      <li><a href="#smaller">How can you reduce the file size of a screen recording?</a></li>
+      <li><a href="#disk">How much free disk space does a screen recording need?</a></li>
+      <li><a href="#send">What’s the size limit for sending a screen recording?</a></li>
+    </ul>
+  </nav>
+
+<h2 id="formula">How do you calculate the size of a screen recording?</h2>
+<p>The size of a screen recording depends on its bitrate and its length. The bitrate is the amount of data per second of video, in megabits per second (Mbps). A byte has 8 bits, so you divide by 8:</p>
+<div class="note"><p>Size (MB) = bitrate (Mbps) × length (seconds) ÷ 8</p></div>
+<p>An hour at 12 Mbps is 12 × 3,600 ÷ 8 = 5,400 MB, or 5.4 GB. To do it in your head:</p>
+<ul>
+  <li>Every 1 Mbps adds 0.45 GB per hour.</li>
+  <li>At 8 Mbps, one second is exactly 1 MB.</li>
+  <li>Sound adds little: about 0.09 GB per hour at 192 kbps.</li>
+</ul>
+<p>On this page, 1 GB is 1 billion bytes, <a href="https://support.apple.com/en-us/102119">the way a Mac counts</a>. File Explorer in Windows <a href="https://devblogs.microsoft.com/oldnewthing/20090611-00/?p=17933">counts 1 KB as 1,024 bytes</a>, so a 5.4 GB recording appears there as 5.02 GB, about 7% less.</p>
+
+<h2 id="calculate">Screen recording file size calculator</h2>
+<p>To calculate the size, enter the length and the bitrate of your screen recording. If you don’t know the bitrate, record a typical minute with the program you plan to use: the file size in MB, times 8, divided by 60, is the bitrate in Mbps.</p>
+<form class="size" id="size" hidden data-detail="{rate} Mbps, {minute} MB a minute. File Explorer on Windows shows {explorer}.">
+<label>Hours<input name="hours" type="text" inputmode="decimal" value="1"></label>
+<label>Minutes<input name="minutes" type="text" inputmode="decimal" value="0"></label>
+<label class="line">Where does the bitrate come from?<select name="way"><option value="own" selected>I’ll type it in</option><option value="windows">Recording with Kadraj, Windows</option><option value="mac">Recording with Kadraj, Mac</option></select></label>
+<label class="line">Bitrate (Mbps)<input name="rate" type="text" inputmode="decimal" value="12"></label>
+<label hidden>Resolution<select name="picture"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="1920x1200">1920 × 1200</option><option value="2560x1440">2560 × 1440</option><option value="2560x1600">2560 × 1600</option><option value="2880x1800">2880 × 1800</option><option value="3840x2160">3840 × 2160</option></select></label>
+<label hidden>Frame rate<select name="fps"><option value="30">30 fps</option><option value="60" selected>60 fps</option></select></label>
+<output><b></b><span></span></output>
+</form>
+<noscript><p>The calculator needs JavaScript. The formula above gives the same result.</p></noscript>
+
+<h2 id="table">How big is a 1-hour screen recording?</h2>
+<p>At <a href="https://support.google.com/youtube/answer/1722171?hl=en">the bitrates YouTube recommends for uploads</a>, a 1-hour screen recording takes 2.25 GB at 720p and 30 frames per second (fps), 5.4 GB at 1080p and 60 fps, and 30.6 GB at 4K and 60 fps, the top of YouTube’s range for 4K. Your recorder may use other bitrates.</p>
+<div class="scroll"><table>
+<caption>Screen recording size by bitrate, without sound (1 GB = 1,000 MB)</caption>
+<thead><tr><th scope="col">Video</th><th scope="col">Bitrate</th><th scope="col">1 minute</th><th scope="col">1 hour</th></tr></thead>
+<tbody>
+<tr><th scope="row">720p, 30 fps</th><td>5 Mbps</td><td>37.5 MB</td><td>2.25 GB</td></tr>
+<tr><th scope="row">1080p, 30 fps</th><td>8 Mbps</td><td>60 MB</td><td>3.6 GB</td></tr>
+<tr><th scope="row">1080p, 60 fps</th><td>12 Mbps</td><td>90 MB</td><td>5.4 GB</td></tr>
+<tr><th scope="row">1440p, 30 fps</th><td>16 Mbps</td><td>120 MB</td><td>7.2 GB</td></tr>
+<tr><th scope="row">1440p, 60 fps</th><td>24 Mbps</td><td>180 MB</td><td>10.8 GB</td></tr>
+<tr><th scope="row">4K, 30 fps</th><td>45 Mbps</td><td>337.5 MB</td><td>20.25 GB</td></tr>
+<tr><th scope="row">4K, 60 fps</th><td>68 Mbps</td><td>510 MB</td><td>30.6 GB</td></tr>
+</tbody>
+</table></div>
+<h3 id="still">Why does a still screen take less space?</h3>
+<p>A still screen takes less space because video compression <a href="https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs">compares frames and stores the differences</a>. Typing changes a small part of the screen; in a fast-moving game or film, most of the picture changes with every frame. A program that records at a constant bitrate (CBR) won’t show this difference: its file grows at the same pace, whatever is on the screen.</p>
+
+<h2 id="kadraj">How much space does an hour take in Kadraj?</h2>
+<p>In the Kadraj screen recorder, the calculated guide value for an hour at 1080p and 60 fps is 6.7 GB on Windows and 4.5 GB on a Mac. On Windows, reading and typing take far less, and a picture that never stops changing takes far more.</p>
+<div class="scroll"><table>
+<caption>One hour of video in Kadraj 2.1.0 and 2.2.0, in GB. Guide values calculated from the source code, not measured; without sound and camera</caption>
+<thead><tr><th scope="col">Video</th><th scope="col">Recording, Windows</th><th scope="col">Recording, Mac</th><th scope="col">Export, H.264</th><th scope="col">Export, HEVC</th></tr></thead>
+<tbody>
+<tr><th scope="row">1080p, 30 fps</th><td>3.4</td><td>2.2</td><td>5.0</td><td>4.2</td></tr>
+<tr><th scope="row">1080p, 60 fps</th><td>6.7</td><td>4.5</td><td>7.4</td><td>6.5</td></tr>
+<tr><th scope="row">1440p, 60 fps</th><td>11.9</td><td>8.0</td><td>10.8</td><td>8.6</td></tr>
+<tr><th scope="row">4K, 30 fps</th><td>13.4</td><td>9.0</td><td>13.7</td><td>9.3</td></tr>
+<tr><th scope="row">4K, 60 fps</th><td>26.9</td><td>17.9</td><td>20.3</td><td>14.6</td></tr>
+</tbody>
+</table></div>
+<p>Kadraj 2.2 has no bitrate setting. The table’s value for a recording is width × height × fps × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0.12 (Windows)</a> or <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0.08 (Mac)</a>, capped at 80 and 40 Mbps: 1920 × 1080 × 60 × 0.12 is 14.9 million bits per second, or 14.9 Mbps. The export has <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">a formula of its own</a>. The real file can be smaller or larger:</p>
+<ul>
+  <li>On Windows, the formula is only a guide: Kadraj records at <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Media/VideoEncoder.cs#L234-L240">constant quality</a>, so what happens on the screen decides the size. While nothing changes, it writes <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L27-L28">only 5 frames per second</a>.</li>
+  <li>On a Mac, the value is a target average. A Retina display is recorded <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L346-L353">at double resolution</a>: a screen that looks like 1440 × 900 becomes 2880 × 1800 pixels, about 11.2 GB per hour at 60 fps.</li>
+  <li>The camera goes into its own file. At 1080p and 30 fps, it adds about <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/CameraRecorder.cs#L41">5.6 GB per hour on Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/CameraRecorder.swift#L514-L518">4.2 GB on a Mac</a>.</li>
+</ul>
+<p>A real file as an example: the Windows video on the kadraj.space home page took 18.8 MB for 8.7 seconds when it was exported (H.264, 1080p, 60 fps), about 130 MB per minute; Kadraj’s target was about 125 MB. The home page shows a shorter copy, compressed to 2 MB. <b>Estimated Size</b> in the export window runs lower than the table: an hour of H.264 at 1080p and 60 fps shows <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L55-L64">about 5.7 GB on Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Export/ExportSheet.swift#L627-L648">4.6 GB on a Mac</a>.</p>
+
+<h2 id="smaller">How can you reduce the file size of a screen recording?</h2>
+<p>Going from 4K to 1080p shrinks a screen recording the most: the file gets about 63% smaller. The percentages are calculated from Kadraj’s export formula; other programs can differ.</p>
+<div class="scroll"><table>
+<caption>Ways to make the exported video smaller, compared with H.264 at 60 fps</caption>
+<thead><tr><th scope="col">Step</th><th scope="col">How much smaller?</th><th scope="col">What it costs</th></tr></thead>
+<tbody>
+<tr><th scope="row">1080p instead of 4K</th><td>63%</td><td>Small text loses its sharpness</td></tr>
+<tr><th scope="row">30 instead of 60 fps</th><td>33%</td><td>Scrolling and the pointer look less smooth</td></tr>
+<tr><th scope="row">720p instead of 1080p</th><td>32%</td><td>Small text gets hard to read</td></tr>
+<tr><th scope="row">HEVC instead of H.264</th><td>28% at 4K, 12% at 1080p</td><td><a href="https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs">Not every browser and device plays it</a></td></tr>
+<tr><th scope="row">Cutting idle parts</th><td>Usually less than their share of the time</td><td>Pauses viewers need for reading can go, too</td></tr>
+</tbody>
+</table></div>
+<p>Half the frame rate makes the exported file only about a third smaller; YouTube’s recommendation for 1080p also drops from 12 to 8 Mbps. Kadraj 2.2 cuts idle parts with <b>Clip › Idle Parts › Cut Out</b>, but only in its own recordings. <b>Text › Clean Up › Silence</b>, new in 2.2, is something else: it finds pauses of more than a second in your speech, and cutting them also removes whatever happens on the screen meanwhile. It needs a transcript first; on a Mac, macOS can make one for free, and on Windows that takes your own paid Wiro account.</p>
+<p>These steps only shrink the new video, not the original recording. To keep that small, choose 30 fps before you start, turn off a camera you don’t need, and record one window instead of the whole screen. A 1280 × 720 window has only 44% of the pixels of a 1920 × 1080 screen. <a href="/en/screen-recording-for-youtube#built-in">The recording tools built into Windows 11 and macOS</a> can record part of the screen, too.</p>
+<h3 id="existing-file">If a video you already have is too big</h3>
+<p>To make a finished video smaller, export it again at a lower resolution:</p>
+<ul>
+  <li>On a Mac, choose <b>File › Export As</b> in QuickTime Player and pick 1080p, 720p or 480p. At 1080p, <b>Smaller File Size</b> in the <b>Format</b> menu <a href="https://support.apple.com/guide/quicktime-player/export-movies-qtp20e395859/mac">saves the video as HEVC</a>.</li>
+  <li>On Windows, pick a lower resolution when you export from Microsoft Clipchamp. If its default frame rate and bitrate are higher than your video’s, <a href="https://support.microsoft.com/en-us/clipchamp/why-your-output-video-file-may-be-larger-than-the-original">the new file can even come out larger</a>.</li>
+</ul>
+
+<h2 id="disk">How much free disk space does a screen recording need?</h2>
+<p>If you plan to edit a screen recording, leave room for two files: the original stays, and the exported video is a separate file. With the guide values above, both files for an hour at 1080p and 60 fps take about 14 GB on Windows and 12 GB on a Mac; the camera adds another 4 to 6 GB.</p>
+<p>Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/README.md">keeps your recordings</a> in <code>Videos\<wbr>Kadraj</code> on Windows and in <code>~/<wbr>Movies/<wbr>Kadraj</code> on a Mac. Deleted recordings go to the Recycle Bin or the Trash; the space is free once you empty it. On Windows, a recording too big for the Recycle Bin is <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Library/LibraryWindow.cs#L241-L248">deleted permanently</a>; Kadraj tells you first.</p>
+<h3 id="disk-full">What happens if the disk fills up during a recording?</h3>
+<p>When the disk is almost full, Kadraj ends the recording by itself and keeps what you have so far. It checks every 5 seconds; <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Recorder/RecordingSession.cs#L67-L76">the limits are in the source code</a>:</p>
+<ul>
+  <li>Below 2 GB of free space, you see the warning <b>The disk is getting full</b>.</li>
+  <li>Below 1 GB, a new recording doesn’t start.</li>
+  <li>Below 500 MB, a running recording stops and is saved.</li>
+</ul>
+
+<h2 id="send">What’s the size limit for sending a screen recording?</h2>
+<p>You can send a screen recording of up to 25 MB from a personal Gmail account, 20 MB on Discord without a subscription, and 2 GB as a document on WhatsApp. At 8 Mbps, the limit in MB is also the number of seconds that fit.</p>
+<div class="scroll"><table>
+<caption>Sending limits and how much video fits at 8 Mbps, December 14, 2026</caption>
+<thead><tr><th scope="col">Way to send</th><th scope="col">Limit</th><th scope="col">What fits</th><th scope="col">Details</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://support.google.com/mail/answer/6584?hl=en">Gmail attachment</a></th><td>25 MB</td><td>25 seconds</td><td>All attachments together; more becomes a Google Drive link</td></tr>
+<tr><th scope="row"><a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">Discord, no subscription</a></th><td>20 MB</td><td>20 seconds</td><td>50 MB with Nitro Basic, up to 1 GB with Nitro</td></tr>
+<tr><th scope="row"><a href="https://faq.whatsapp.com/453914586839706/?cms_platform=web&amp;lang=en">WhatsApp, as a video</a></th><td>100 MB</td><td>100 seconds</td><td>720p; on a slow connection 64 MB and 480p</td></tr>
+<tr><th scope="row"><a href="https://faq.whatsapp.com/453914586839706/?cms_platform=web&amp;lang=en">WhatsApp, as a document</a></th><td>2 GB</td><td>33 minutes</td><td>Choose <b>Document</b> when you attach it</td></tr>
+</tbody>
+</table></div>
+<p>For anything longer, upload the recording to YouTube as <a href="https://support.google.com/youtube/answer/157177?hl=en"><b>Unlisted</b></a> and send the link; if you’re 18 or older, the default is public. Videos over 15 minutes <a href="https://support.google.com/youtube/answer/71673?hl=en">need a verified account</a>. Another guide covers <a href="/en/screen-recording-for-youtube">screen recording settings for YouTube</a>.</p>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+  <li><a href="https://support.google.com/youtube/answer/1722171?hl=en">YouTube Help: YouTube recommended upload encoding settings</a>, read on December 13, 2026</li>
+  <li><a href="https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs">MDN: Web video codec guide</a> (November 5, 2026), read on December 13, 2026</li>
+  <li><a href="https://support.apple.com/en-us/102119">Apple: How storage capacity is measured on Apple devices</a> (February 26, 2025), read on December 13, 2026</li>
+  <li><a href="https://devblogs.microsoft.com/oldnewthing/20090611-00/?p=17933">Microsoft, The Old New Thing: Why does Explorer use the term KB instead of KiB?</a> (June 11, 2009), read on December 13, 2026</li>
+  <li><a href="https://support.apple.com/guide/quicktime-player/export-movies-qtp20e395859/mac">Apple: Export movies to other file formats and resolutions using QuickTime Player on Mac</a>, read on December 13, 2026</li>
+  <li><a href="https://support.microsoft.com/en-us/clipchamp/why-your-output-video-file-may-be-larger-than-the-original">Microsoft: Why your output video file may be larger than the original</a>, read on December 13, 2026</li>
+  <li><a href="https://support.google.com/mail/answer/6584?hl=en">Gmail Help: Send attachments with your Gmail message</a>, read on December 13, 2026</li>
+  <li><a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">Discord: File Attachments FAQ</a>, read on December 14, 2026</li>
+  <li><a href="https://faq.whatsapp.com/453914586839706/?cms_platform=web&amp;lang=en">WhatsApp Help Center: How to send media, contacts, or location</a>, read on December 14, 2026</li>
+  <li><a href="https://support.google.com/youtube/answer/157177?hl=en">YouTube Help: Change video privacy settings</a>, read on December 14, 2026</li>
+  <li><a href="https://support.google.com/youtube/answer/71673?hl=en">YouTube Help: Upload videos longer than 15 minutes</a>, read on December 14, 2026</li>
+  <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: source code of version 2.1.0</a>, read on December 13, 2026</li>
+  <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: source code of version 2.2.0</a>, read on December 14, 2026</li>
+</ul>
+
+  <div class="get-it">
+    <h2>Try Kadraj.</h2>
+    <p>Free and open source. No account needed to record, no watermark, no time limit.</p>
+    <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
+    </div>
+    <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.3 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 0.7 MB<i> · </i></span><a href="/en#install">Your system shows a warning the first time you open Kadraj. Here’s what to do</a></p>
+  </div>
+
+  <div class="tile maker">
+    <div>
+      <p class="kicker">Made by</p>
+      <h2>Tuğra Avcı</h2>
+      <p>Growth leader and community founder, working to help the SaaS and AI ecosystem grow. Kadraj is Tuğra’s open-source project.</p>
+      <div class="cta"><a class="btn primary small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/en/tugra-avci">About</a></div>
+    </div>
+    <img class="bubble" src="/assets/tugra-avci.webp" width="112" height="112" loading="lazy" alt="Tuğra Avcı in Kadraj’s camera bubble">
+  </div>
+
+  <h2>Read next</h2>
+  <div class="more">
+    <a class="tile guide" href="/en/screen-recording-for-youtube"><div><h3>Screen recording for YouTube</h3><p>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide" href="/en/mac-screen-recording-with-audio"><div><h3>Mac screen recording with audio</h3><p>Why the computer’s sound goes missing, and how to get it on each version of macOS.</p></div><span class="go">Read ›</span></a>
+  </div>
+</article>
+</main>
+
+<footer class="wrap">
+  <div>
+    <b>Kadraj</b>
+    <p>Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows.</p>
+    <p>Made by <a href="/en/tugra-avci">Tuğra Avcı</a> (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Guides</b>
+    <ul>
+      <li><a href="/en/open-source-screen-recorder">Open-source screen recorders</a></li>
+      <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
+      <li><a href="/en/screen-recording-for-youtube">Screen recording for YouTube</a></li>
+    </ul>
+  </div>
+  <div>
+    <b>Links</b>
+    <ul>
+      <li><a href="/en/blog">Blog</a></li>
+      <li><a href="/en/windows">Kadraj for Windows</a></li>
+      <li><a href="/en/mac">Kadraj for Mac</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Releases</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Report an issue</a></li>
+      <li><a href="/en/privacy">Privacy</a></li>
+      <li><a href="/blog/ekran-kaydi-boyutu" hreflang="tr" lang="tr">Türkçe</a></li>
+    </ul>
+  </div>
+  <p class="small">Kadraj · MIT license · <a href="/en/privacy">This site counts visits without cookies</a></p>
+  <p class="small">Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, the OBS Project or any other company or project named here.</p>
+</footer>
+
+</body>
+</html>

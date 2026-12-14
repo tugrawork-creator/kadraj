@@ -1,0 +1,124 @@
+<!--
+{
+ "kind": "guide",
+ "order": 2,
+ "twin": "/en/mac-screen-recording-with-audio",
+ "title": "Mac'te sesli ekran kaydı: bilgisayarın sesi nasıl kaydedilir?",
+ "description": "macOS 27'de Sistem Sesini Dahil Et seçeneği bilgisayarın sesini de kaydeder. macOS 26 ve öncesinde ek bir program gerekir. Adımlar, mikrofon ve izinler.",
+ "h1": "Mac'te bilgisayarın sesiyle ekran kaydı nasıl alınır?",
+ "crumb": "Mac'te sesli ekran kaydı",
+ "og_title": "Mac'te sesli ekran kaydı",
+ "og_alt": "Renkli bir gradyan üzerinde Mac'te sesli ekran kaydı başlığı ve Tuğra Avcı adı",
+ "date": "2026-12-14",
+ "card": "Bilgisayarın sesi kayda neden girmez, hangi macOS'te nasıl girer."
+}
+-->
+<p class="answer">Mac'te sesli ekran kaydı için macOS 27'de ek program gerekmez: Shift, Command ve 5 tuşlarına birlikte bas, bir kayıt düğmesi seç, Seçenekler'de Sistem Sesini Dahil Et'i işaretle ve kaydı başlat. macOS 26 ve öncesinde Mac'in kendi aracı sesi yalnızca mikrofondan alır. Bu sürümlerde bilgisayarın sesi için ayrı bir program, macOS 12 ve öncesinde ise sanal bir ses aygıtı gerekir.</p>
+
+<h2 id="neden-ses-yok">Mac ekran kaydında neden ses yok?</h2>
+<p>Mac'in kendi ekran kaydı aracı macOS 26 ve öncesinde sesi yalnızca seçtiğin mikrofondan alır, bilgisayarın sesini kaydetmez. macOS 27'de ise bilgisayarın sesi ancak <b>Sistem Sesini Dahil Et</b> işaretliyse kayda girer.</p>
+<p>Bilgisayarın sesi (sistem sesi, dahili ses) Mac'ten çıkan her sestir: video, müzik, uyarılar. macOS 26'da bu ses kayda girmediyse bir ayarı kaçırmadın, menüde öyle bir ayar yok. <a href="https://support.apple.com/tr-tr/102618">Apple'ın destek sayfasına göre</a> bu seçenek macOS Sequoia ya da Tahoe ile değil, macOS 27 ile geldi.</p>
+<p>QuickTime Player'da da durum aynı: <b>Dosya › Yeni Ekran Kaydı</b> ya aynı araç çubuğunu açar ya da ses için yalnızca mikrofon sunan eski pencereyi.</p>
+<div class="scroll"><table><caption>Hangi macOS'te bilgisayarın sesi nasıl kaydedilir?</caption>
+<thead><tr><th scope="col">macOS sürümü</th><th scope="col">Mac'in kendi aracı bilgisayarın sesini kaydeder mi?</th><th scope="col">Bilgisayarın sesi için gereken</th></tr></thead>
+<tbody>
+<tr><th scope="row">macOS 27 Golden Gate</th><td>Evet, Sistem Sesini Dahil Et ile</td><td>Ek bir şey gerekmez</td></tr>
+<tr><th scope="row">macOS Tahoe 26</th><td>Hayır, yalnızca mikrofonu</td><td>Sistem sesini kaydeden bir program</td></tr>
+<tr><th scope="row">macOS Sequoia 15, Sonoma 14, Ventura 13</th><td>Hayır, yalnızca mikrofonu</td><td>Sistem sesini kaydeden bir program</td></tr>
+<tr><th scope="row">macOS Monterey 12 ve öncesi</th><td>Hayır, yalnızca mikrofonu</td><td>Sanal ses aygıtı</td></tr>
+</tbody></table></div>
+<p>macOS sürümünü <b>Elma menüsü › Bu Mac Hakkında</b>'da görürsün. macOS 27 <a href="https://support.apple.com/tr-tr/127255">yalnızca Apple çipli Mac'lere yüklenir</a>, yani Intel işlemcili Mac'lerde bu seçenek yok.</p>
+
+<h2 id="macos-27">macOS 27'de bilgisayarın sesi nasıl kaydedilir?</h2>
+<p>macOS 27'de bilgisayarın sesini Ekran Resmi uygulamasının kendi seçeneğiyle kaydedersin: <b>Seçenekler › Sistem Sesini Dahil Et</b>. Ek program ya da ses sürücüsü gerekmez.</p>
+<ol>
+<li><kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>5</kbd> tuşlarına birlikte bas; Command, ⌘ işaretli tuştur. Ekran Resmi'nin araç çubuğu açılır.</li>
+<li>Önce bir kayıt düğmesi seç: <b>Tüm Ekranın Kaydını Yap</b>, <b>Seçilen Pencerenin Kaydını Yap</b> ya da <b>Seçilen Bölümün Kaydını Yap</b>. <a href="https://support.apple.com/tr-tr/guide/mac-help/mh26782/27/mac/27">Menüdeki seçenekler buna göre değişir.</a></li>
+<li><b>Seçenekler</b>'e tıkla, <b>Sistem Sesini Dahil Et</b>'i işaretle.</li>
+<li>Konuşacaksan aynı menüde <b>Mikrofon</b>'un altından mikrofonunu seç, konuşmayacaksan <b>Yok</b>'u.</li>
+<li>Araç çubuğundaki <b>Kaydet</b>'e tıkla. Tek pencere kaydediyorsan onun yerine o pencereye tıkla.</li>
+<li>Bitince menü çubuğundaki <b>Durdur</b> düğmesine tıkla ya da <kbd>Command</kbd> + <kbd>Control</kbd> + <kbd>Esc</kbd> tuşlarına birlikte bas. Video <code>.mov</code> dosyası olarak masaüstüne, <b>Seçenekler</b>'de başka bir yer seçtiysen oraya kaydedilir.</li>
+</ol>
+<div class="note"><p>Uzun bir kayıttan önce on saniyelik bir deneme yapıp dinle. Bilgisayarın sesi kaydedilmemişse sonradan hiçbir ayar onu geri getirmez.</p></div>
+
+<h2 id="macos-26">macOS 26 ve öncesinde bilgisayarın sesi nasıl kaydedilir?</h2>
+<p>macOS 13 ile 26 arasında bilgisayarın sesini kaydetmek için sistem sesini alan bir program kurman yeter. macOS 12 ve öncesinde sanal bir ses aygıtı gerekir.</p>
+<h3 id="program">macOS 13 ile 26 arası: sistem sesini alan bir program</h3>
+<p><a href="https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/capturesaudio">macOS 13'ten beri</a> Mac, çıkardığı sesi izin verdiğin programlara doğrudan veriyor; bunun için ses sürücüsü kurman gerekmez. Böyle programların adımları aşağıda. Her program bu sürümlerin hepsinde çalışmaz; kurmadan önce bölümün başında yazan macOS sürümüne bak.</p>
+<h3 id="sanal-ses-aygiti">macOS 12 ve öncesi: sanal ses aygıtı</h3>
+<p>Sanal ses aygıtı, Mac'in hem ses çıkışı hem mikrofon saydığı bir sürücüdür: Mac sesi ona gönderir, ekran kaydı da ondan alır. <a href="https://github.com/ExistentialAudio/BlackHole">BlackHole</a> böyle bir sürücüdür; ücretsiz ve açık kaynaklıdır, Intel ve Apple çipli Mac'lerde çalışır.</p>
+<ol>
+<li><b>BlackHole 2ch</b> sürümünü kur, istenince Mac'i yeniden başlat.</li>
+<li><b>Ses/MIDI Ayarları</b> uygulamasında sol alttaki <b>+</b> düğmesine tıkla, <b>Çok Çıkışlı Aygıt Yarat</b>'ı seç.</li>
+<li>Yeni aygıtın listesinde önce Mac'in kendi ses çıkışını (hoparlör ya da takılı kulaklık), sonra <b>BlackHole 2ch</b> satırını işaretle.</li>
+<li><b>BlackHole 2ch</b> satırındaki <b>Kayma Düzeltmesi</b> kutusunu da işaretle, yoksa ses bir süre sonra bozulabilir ya da görüntüden kayabilir.</li>
+<li><b>Sistem Tercihleri › Ses › Çıkış</b>'ta bu yeni aygıtı seç.</li>
+<li><kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>5</kbd> tuşlarına birlikte bas (macOS 10.14 ve üstü), bir kayıt düğmesi seç.</li>
+<li><b>Seçenekler</b>'de <b>Mikrofon</b>'un altından <b>BlackHole 2ch</b> aygıtını seç, kaydı başlat.</li>
+<li>Kayıttan sonra <b>Çıkış</b>'ta yeniden hoparlörünü ya da kulaklığını seç.</li>
+</ol>
+<p>Kendi sesini de istiyorsan mikrofonunla BlackHole'u bir aygıt kümesinde birleştir; adımları <a href="https://github.com/ExistentialAudio/BlackHole/wiki/Screen-Record-on-Mac-with-System-Audio-and-Microphone-Using-BlackHole">BlackHole'un rehberinde</a>. Çok çıkışlı aygıt seçiliyken Mac'in genel ses düzeyini değiştiremezsin.</p>
+
+<h2 id="obs-studio">OBS Studio ile bilgisayarın sesini kaydetmek</h2>
+<p>OBS Studio, macOS 13 ve üstünde ekranı bilgisayarın sesiyle birlikte kaydeden ücretsiz ve açık kaynaklı bir programdır. <a href="https://obsproject.com/download">İndirme sayfasında</a> Apple çipli ve Intel işlemcili Mac'ler için ayrı dosyalar var.</p>
+<ol>
+<li>OBS Studio'yu indir.</li>
+<li>İndirdiğin dosyayı aç, OBS Studio'yu Uygulamalar klasörüne sürükle.</li>
+<li>OBS Studio'yu Uygulamalar klasöründen aç.</li>
+<li><b>OBS Studio › Uygulama İzinlerini İnceleyin...</b> penceresinden <b>Ekran Kaydı</b> iznini, konuşacaksan <b>Mikrofon</b> iznini de ver.</li>
+<li><b>Kaynaklar</b> bölümünün altındaki <b>+</b> düğmesiyle <b>macOS Ekran Yakalama</b> ekle, kaydedeceğin ekranı seç.</li>
+<li>Bir video aç ve <b>Ses Karıştırıcı</b>'ya bak. Bu kaynağın çubuğu oynuyorsa ses geliyor.</li>
+<li>Konuşacaksan <b>Ayarlar › Ses</b>'te, <b>Mikrofon/Yardımcı Ses</b> satırında mikrofonunu seç, konuşmayacaksan <b>Devre Dışı</b>'yı.</li>
+<li><b>Kaydı Başlat</b>'a, bitince <b>Kaydı Durdur</b>'a tıkla. Videoyu <b>Dosya › Kayıtları Göster</b> ile bulursun.</li>
+</ol>
+<p><a href="https://obsproject.com/kb/macos-desktop-audio-capture-guide">OBS Studio'nun rehberine göre</a> ses bu kaynakla birlikte kendiliğinden gelir, kaynağı gizlersen ses de gider. Tek bir uygulamayı yalnızca kendi sesiyle kaydetmek için kaynağın <b>Yöntem</b> ayarını <b>Uygulama Yakalama</b> yap, <b>Uygulama</b> listesinden de o uygulamayı seç.</p>
+
+<h2 id="mikrofon">Mikrofon ve bilgisayarın sesi birlikte kaydedilir mi?</h2>
+<p>Evet, Mac'te mikrofonunu ve bilgisayarın sesini aynı videoya kaydedebilirsin. macOS 27'de <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>5</kbd> ile açılan araç çubuğunda, <b>Seçenekler</b>'den hem <b>Sistem Sesini Dahil Et</b>'i hem de mikrofonunu işaretlemen yeter.</p>
+<p>Konuşurken kulaklık tak, yoksa mikrofon hoparlörden çıkan sesi de alır. Kendi sesin kısık çıkıyorsa <a href="https://support.apple.com/tr-tr/guide/mac-help/mchlp2567/mac"><b>Sistem Ayarları › Ses › Giriş</b></a>'te mikrofonunu seç ve giriş ses yüksekliğini artır.</p>
+<p>Başka bir programla kaydediyorsan ona <b>Sistem Ayarları › Gizlilik ve Güvenlik</b>'te iki ayrı izin vermen gerekir: <a href="https://support.apple.com/tr-tr/guide/mac-help/mchld6aa7d23/mac"><b>Ekran ve Sistem Sesi Kaydı</b></a> (macOS 13'te adı <b>Ekran Kaydı</b>) ve kendi sesin için <b>Mikrofon</b>. Sonra programı kapatıp yeniden aç.</p>
+<p>Apple'ın destek sayfası macOS 27'nin iki sesi ayrı izlere yazıp yazmadığını söylemiyor. Sesleri sonradan ayrı ayrı düzenleyeceksen önce kısa bir kayıtla dene.</p>
+
+<h2 id="kadraj">Kadraj ile sesli ekran kaydı</h2>
+<p>Kadraj ekran kaydı programı bilgisayarın sesini ve mikrofonu birlikte kaydeder, ses sürücüsü istemez. Ücretsiz ve açık kaynaklıdır; Mac sürümü, macOS 26 ve üstü yüklü Apple çipli Mac'ler için yapıldı.</p>
+<p>Mac'in Intel işlemciliyse ya da macOS sürümün daha eskiyse yukarıdaki yollardan birini kullan.</p>
+<ol>
+<li>Kadraj'ı <a href="/#kurulum">kurulum bölümündeki adımlarla</a> kur ve ilk açılışına izin ver.</li>
+<li><b>Yeni Kayıt</b>'a bas. Kadraj ilk seferde ekran kaydı izni ister, <b>İzin İste</b>'ye tıkla.</li>
+<li>Sistem Ayarları'ndaki <b>Ekran ve Sistem Sesi Kaydı</b> listesinde Kadraj'ın anahtarını aç, sonra Kadraj'ı yeniden başlat.</li>
+<li>Tekrar <b>Yeni Kayıt</b>'a bas, <b>Kaynak</b> olarak <b>Tüm Ekran</b>'ı ya da <b>Pencere</b>'yi seç.</li>
+<li><b>Kamera ve Ses</b> bölümünde <b>Sistem sesini kaydet</b> açık gelir, öyle bırak.</li>
+<li>Konuşacaksan aynı yerde mikrofonunu seç, konuşmayacaksan <b>Mikrofon kapalı</b>'yı. Mikrofon seçtiysen macOS ilk kayıtta mikrofon iznini de sorar, izin ver.</li>
+<li><b>Kaydı Başlat</b>'a bas. Bitince <kbd>Option</kbd> + <kbd>Command</kbd> + <kbd>R</kbd> ile durdur, düzenleyici kendiliğinden açılır.</li>
+<li><b>Ses</b> sekmesinde <b>Sistem Sesi</b> ile <b>Mikrofon</b>'un düzeyini ayrı ayrı ayarla, istemediğini <b>Sessize al</b> ile kapat.</li>
+<li><b>Dışa Aktar</b>'a bas, videoyu MP4 olarak kaydet.</li>
+</ol>
+<figure><img src="/assets/editor-mac-sound.webp" alt="Kadraj'ın Mac'teki düzenleyicisinde Ses sekmesi açık: Sistem Sesi ve Mikrofon için ayrı Ses düzeyi sürgüleri yüzde 100'de, altlarında Sessize al anahtarları. Solda örnek bir kayıt ve zaman çizelgesi."><figcaption>Ses sekmesinde bilgisayarın sesini ve mikrofonu ayrı ayrı ayarlarsın.</figcaption></figure>
+<p>Kadraj 2.2 iki sesi ayrı izler olarak dışa aktarmaz, videoda ikisi tek ses izinde birleşir. GIF'te ses olmaz. Tek pencere kaydedersen <a href="https://developer.apple.com/videos/play/wwdc2022/10155/">yalnızca o uygulamanın sesi</a> kayda girer. Mac'inde macOS 27 varsa ve videoyu düzenlemeyeceksen ek programa ihtiyacın yok.</p>
+<p>Güncellemeden sonra izin açık göründüğü hâlde kayıt çalışmıyorsa Kadraj'ı izin listesinden eksi (−) düğmesiyle sil, yeniden ekle ve programı yeniden başlat.</p>
+
+<h2 id="hala-ses-yoksa">Kayıtta hâlâ ses yoksa</h2>
+<p>Mac ekran kaydında hâlâ ses yoksa önce macOS sürümüne, sonra Seçenekler menüsüne, en son izinlere bak.</p>
+<ul>
+<li><b>Sistem Sesini Dahil Et</b> menüde yok: macOS sürümün 27'den eski ya da araç çubuğunda kayıt düğmesi yerine ekran resmi düğmesi seçili.</li>
+<li>Kendi sesin yok: <b>Mikrofon</b>'un altında <b>Yok</b> seçili kalmış ya da kullandığın programın mikrofon izni kapalı.</li>
+<li>Bir uygulama hiç kaydedilmiyor: Apple TV gibi <a href="https://support.apple.com/tr-tr/102618">bazı uygulamalar pencerelerini kaydettirmeyebilir</a>.</li>
+</ul>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+<li><a href="https://support.apple.com/tr-tr/102618">Apple: Mac'te ekran kaydı yapma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/mac-help/mh26782/27/mac/27">Apple: Mac'te ekran resmi veya ekran kaydı alma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/127255">Apple: macOS 27 Golden Gate aşağıdaki bilgisayarlarla uyumludur</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/mac-help/mchld6aa7d23/mac">Apple: Mac'te ekran ve sistem sesi kaydına erişimi denetleme</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/mac-help/mchlp2567/mac">Apple: Mac'te ses girişi ayarlarını değiştirme</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/audio-midi-setup/ams7c093f372/mac">Apple: Mac'teki Ses/MIDI Ayarları'nda sesi birden fazla aygıtta aynı anda çalma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/capturesaudio">Apple Developer: capturesAudio</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://developer.apple.com/videos/play/wwdc2022/10155/">Apple Developer: Take ScreenCaptureKit to the next level</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://obsproject.com/kb/macos-desktop-audio-capture-guide">OBS Project: macOS Desktop Audio Capture Guide</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://obsproject.com/kb/macos-permissions-guide">OBS Project: macOS Permissions Guide</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://obsproject.com/download">OBS Project: Download</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/ExistentialAudio/BlackHole">Existential Audio: BlackHole</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/ExistentialAudio/BlackHole/wiki/Screen-Record-on-Mac-with-System-Audio-and-Microphone-Using-BlackHole">Existential Audio: Screen Record on Mac with System Audio and Microphone Using BlackHole</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: 2.2.0 sürümünün kaynak kodu</a>, 14 Aralık 2026'da okundu</li>
+</ul>

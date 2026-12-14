@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <title>Kadraj blog</title>
+  <link href="https://kadraj.space/en/blog"/>
+  <link rel="self" href="https://kadraj.space/en/feed.xml"/>
+  <id>https://kadraj.space/en/blog</id>
+  <updated>2026-12-14T09:00:00+03:00</updated>
+  <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
+  <entry>
+    <title>How to make a screen recording for YouTube, and which settings to use</title>
+    <link href="https://kadraj.space/en/screen-recording-for-youtube"/>
+    <id>https://kadraj.space/en/screen-recording-for-youtube</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-14T09:00:00+03:00</updated>
+    <summary>Record your screen at 1080p and upload an H.264 MP4: YouTube recommends 8 Mbps at 30 fps and 12 at 60. Plus sound, readable text, camera and vertical Shorts.</summary>
+  </entry>
+  <entry>
+    <title>Open-source screen recorders that zoom in by themselves</title>
+    <link href="https://kadraj.space/en/open-source-screen-recorder"/>
+    <id>https://kadraj.space/en/open-source-screen-recorder</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-14T09:00:00+03:00</updated>
+    <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
+  </entry>
+  <entry>
+    <title>How to record your Mac’s screen with the computer’s own sound</title>
+    <link href="https://kadraj.space/en/mac-screen-recording-with-audio"/>
+    <id>https://kadraj.space/en/mac-screen-recording-with-audio</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-14T09:00:00+03:00</updated>
+    <summary>On macOS 27, Include System Audio records your Mac’s own sound. On macOS 26 and earlier you need an extra program. Steps, microphone, permissions, fixes.</summary>
+  </entry>
+  <entry>
+    <title>How to verify a download with SHA-256 on Windows and Mac</title>
+    <link href="https://kadraj.space/en/blog/verify-download-sha-256"/>
+    <id>https://kadraj.space/en/blog/verify-download-sha-256</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-14T09:00:00+03:00</updated>
+    <summary>Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.</summary>
+  </entry>
+  <entry>
+    <title>How much space does a screen recording take?</title>
+    <link href="https://kadraj.space/en/blog/screen-recording-file-size"/>
+    <id>https://kadraj.space/en/blog/screen-recording-file-size</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-14T09:00:00+03:00</updated>
+    <summary>A 1-hour screen recording takes about 3.6 GB at 8 Mbps and 5.4 GB at 12 Mbps. Here are the formula, a ready table and ways to reduce the file size.</summary>
+  </entry>
+  <entry>
+    <title>How does automatic zoom in a screen recording work?</title>
+    <link href="https://kadraj.space/en/blog/automatic-zoom-screen-recording"/>
+    <id>https://kadraj.space/en/blog/automatic-zoom-screen-recording</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-14T09:00:00+03:00</updated>
+    <summary>In Kadraj, a zoom starts 0.6 seconds before the first click and ends 1.8 seconds after the last. All the rules, when the picture blurs, and zooming by hand.</summary>
+  </entry>
+</feed>

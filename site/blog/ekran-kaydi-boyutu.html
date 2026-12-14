@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ekran kaydı kaç GB yer tutar? 1 saatlik kayıt hesabı</title>
+<meta name="description" content="1 saatlik ekran kaydı 8 Mbit/s'de 3,6 GB, 12 Mbit/s'de 5,4 GB yer tutar. Video boyutu hesaplama formülü, hazır tablo ve dosyayı küçültmenin yolları.">
+<meta name="author" content="Tuğra Avcı">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://kadraj.space/blog/ekran-kaydi-boyutu">
+<link rel="alternate" hreflang="tr" href="https://kadraj.space/blog/ekran-kaydi-boyutu">
+<link rel="alternate" hreflang="en" href="https://kadraj.space/en/blog/screen-recording-file-size">
+<link rel="alternate" hreflang="x-default" href="https://kadraj.space/en/blog/screen-recording-file-size">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kadraj">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:url" content="https://kadraj.space/blog/ekran-kaydi-boyutu">
+<meta property="og:title" content="Ekran kaydı kaç GB yer tutar? 1 saatlik kayıt hesabı">
+<meta property="og:description" content="1 saatlik ekran kaydı 8 Mbit/s'de 3,6 GB, 12 Mbit/s'de 5,4 GB yer tutar. Video boyutu hesaplama formülü, hazır tablo ve dosyayı küçültmenin yolları.">
+<meta property="og:image" content="https://kadraj.space/assets/og/blog-ekran-kaydi-boyutu.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Renkli bir gradyan üzerinde “Ekran kaydı kaç GB yer tutar?” başlığı ve Tuğra Avcı adı">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kadraj.space/assets/og/blog-ekran-kaydi-boyutu.jpg">
+<meta name="twitter:creator" content="@growthtugra">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/atom+xml" title="Kadraj blogu" href="/feed.xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/site.js"></script>
+<!-- Vercel Web Analytics: counts page views, sets no cookies -->
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BlogPosting",
+   "@id": "https://kadraj.space/blog/ekran-kaydi-boyutu#article",
+   "headline": "Ekran kaydı kaç GB yer tutar?",
+   "url": "https://kadraj.space/blog/ekran-kaydi-boyutu",
+   "inLanguage": "tr",
+   "description": "1 saatlik ekran kaydı 8 Mbit/s'de 3,6 GB, 12 Mbit/s'de 5,4 GB yer tutar. Video boyutu hesaplama formülü, hazır tablo ve dosyayı küçültmenin yolları.",
+   "isPartOf": {
+    "@id": "https://kadraj.space/#site"
+   },
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   },
+   "mainEntityOfPage": "https://kadraj.space/blog/ekran-kaydi-boyutu",
+   "image": [
+    "https://kadraj.space/assets/og/blog-ekran-kaydi-boyutu.jpg"
+   ],
+   "datePublished": "2026-12-14T09:00:00+03:00",
+   "dateModified": "2026-12-14T09:00:00+03:00",
+   "author": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Kadraj",
+     "item": "https://kadraj.space/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://kadraj.space/blog"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Ekran kaydının boyutu",
+     "item": "https://kadraj.space/blog/ekran-kaydi-boyutu"
+    }
+   ]
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://kadraj.space/#site",
+   "url": "https://kadraj.space/",
+   "name": "Kadraj",
+   "alternateName": [
+    "Kadraj Ekran Kaydı",
+    "kadraj.space"
+   ],
+   "inLanguage": [
+    "tr",
+    "en"
+   ],
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   }
+  },
+  {
+   "@type": "Person",
+   "@id": "https://kadraj.space/#tugra-avci",
+   "name": "Tuğra Avcı",
+   "url": "https://kadraj.space/tugra-avci",
+   "jobTitle": "Growth lideri",
+   "image": "https://kadraj.space/assets/tugra-avci.webp",
+   "sameAs": [
+    "https://www.linkedin.com/in/tugravci/",
+    "https://x.com/growthtugra",
+    "https://tugravci.com",
+    "https://github.com/tugrawork-creator"
+   ]
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://kadraj.space/#org",
+   "name": "Kadraj",
+   "url": "https://kadraj.space/",
+   "logo": "https://kadraj.space/assets/icon.png",
+   "founder": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   },
+   "sameAs": [
+    "https://github.com/tugrawork-creator/kadraj"
+   ]
+  }
+ ]
+}
+</script>
+<script defer src="/assets/size.js"></script>
+</head>
+<body>
+
+<nav aria-label="Ana menü"><div class="bar lg dark">
+  <a class="brand" href="/"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
+  <a class="link" href="/#ozellikler">Özellikler</a>
+  <a class="link" href="/#kurulum">Kurulum</a>
+  <a class="link" href="/blog">Blog</a>
+  <a class="link" href="/#acik-kaynak">Açık kaynak</a>
+  <a class="link lang" href="/en/blog/screen-recording-file-size" hreflang="en" lang="en">English</a>
+  <a class="btn primary small" id="get" href="/#kurulum">İndir</a>
+</div></nav>
+
+<main id="top">
+<article class="article">
+  <p class="crumbs"><a href="/">Kadraj</a> › <a href="/blog">Blog</a></p>
+  <h1>Ekran kaydı kaç GB yer tutar?</h1>
+  <p class="answer">1 saatlik ekran kaydı, 8 Mbit/s bit hızında 3,6 GB, 12 Mbit/s'de 5,4 GB yer tutar. Bit hızını saniye cinsinden süreyle çarpıp 8'e bölersen boyutu MB olarak bulursun. Ekranda az şey değişiyorsa dosya çoğu zaman daha küçük çıkar. Kendi kaydını ölçmek için ek programa gerek yok: tipik bir dakikayı kaydet, dosyanın boyutunu 60 ile çarp.</p>
+  <div class="byline">
+    <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
+    <p><a href="/tugra-avci"><b>Tuğra Avcı</b></a>, Kadraj'ın geliştiricisi · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj ücretsiz ve açık kaynaklıdır; hesap, kaydı hangi programla alırsan al aynıdır. Son kontrol: <time datetime="2026-12-14">14 Aralık 2026</time>.</p>
+  </div>
+  <nav class="toc" aria-label="Bu sayfada">
+    <b>Bu sayfada</b>
+    <ul>
+      <li><a href="#formul">Ekran kaydının boyutu nasıl hesaplanır?</a></li>
+      <li><a href="#hesapla">Kendi kaydının boyutunu hesapla</a></li>
+      <li><a href="#tablo">1 saatlik ekran kaydı kaç GB?</a></li>
+      <li><a href="#kadraj">Kadraj'da 1 saatlik kayıt ne kadar yer tutar?</a></li>
+      <li><a href="#kucult">Ekran kaydının boyutu nasıl küçültülür?</a></li>
+      <li><a href="#disk">Ekran kaydı için diskte ne kadar boş yer gerekir?</a></li>
+      <li><a href="#gonder">Ekran kaydı göndermek için boyut sınırı kaç MB?</a></li>
+    </ul>
+  </nav>
+
+<h2 id="formul">Ekran kaydının boyutu nasıl hesaplanır?</h2>
+<p>Ekran kaydının boyutunu iki şey belirler: bit hızı ve süre. Bit hızı, videonun bir saniyesi için yazılan veridir ve saniyede megabit (Mbit/s) ile ölçülür; bazı programlar Mbps ya da Mb/sn yazar. 1 bayt 8 bit olduğu için sonucu 8'e bölersin:</p>
+<div class="note"><p>Boyut (MB) = bit hızı (Mbit/s) × süre (saniye) ÷ 8</p></div>
+<p>12 Mbit/s ile 1 saat kaydedersen 12 × 3.600 ÷ 8 = 5.400 MB, yani 5,4 GB eder. Kafadan hesaplamak istersen:</p>
+<ul>
+  <li>Her 1 Mbit/s, saatte 0,45 GB demektir.</li>
+  <li>8 Mbit/s'de 1 saniye tam 1 MB'tır.</li>
+  <li>Ses az yer tutar: 192 kbit/s'lik ses saatte yaklaşık 0,09 GB ekler.</li>
+</ul>
+<p>Bu sayfada 1 GB, 1 milyar bayttır; <a href="https://support.apple.com/tr-tr/102119">Mac de böyle sayar</a>. Windows'ta Dosya Gezgini <a href="https://devblogs.microsoft.com/oldnewthing/20090611-00/?p=17933">1 KB'ı 1.024 bayt saydığı için</a> 5,4 GB'lık kayıt orada 5,02 GB, yani yaklaşık %7 küçük görünür.</p>
+
+<h2 id="hesapla">Kendi kaydının boyutunu hesapla</h2>
+<p>Kaydının boyutunu hesaplamak için süresini ve bit hızını gir. Bit hızını bilmiyorsan kullanacağın programla tipik bir dakikayı kaydet; dosyanın MB değerini 8 ile çarpıp 60'a bölünce Mbit/s değerini bulursun.</p>
+<form class="size" id="size" hidden data-detail="{rate} Mbit/s, dakikada {minute} MB. Windows'ta Dosya Gezgini {explorer} gösterir.">
+<label>Saat<input name="hours" type="text" inputmode="decimal" value="1"></label>
+<label>Dakika<input name="minutes" type="text" inputmode="decimal" value="0"></label>
+<label class="line">Bit hızı nereden gelsin?<select name="way"><option value="own" selected>Kendim yazacağım</option><option value="windows">Kadraj ile kayıt, Windows</option><option value="mac">Kadraj ile kayıt, Mac</option></select></label>
+<label class="line">Bit hızı (Mbit/s)<input name="rate" type="text" inputmode="decimal" value="12"></label>
+<label hidden>Çözünürlük<select name="picture"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="1920x1200">1920 × 1200</option><option value="2560x1440">2560 × 1440</option><option value="2560x1600">2560 × 1600</option><option value="2880x1800">2880 × 1800</option><option value="3840x2160">3840 × 2160</option></select></label>
+<label hidden>Kare hızı<select name="fps"><option value="30">30 kare</option><option value="60" selected>60 kare</option></select></label>
+<output><b></b><span></span></output>
+</form>
+<noscript><p>Hesaplayıcı JavaScript ister. Yukarıdaki formül aynı sonucu verir.</p></noscript>
+
+<h2 id="tablo">1 saatlik ekran kaydı kaç GB?</h2>
+<p>1 saatlik ekran kaydı, <a href="https://support.google.com/youtube/answer/1722171?hl=tr">YouTube'un yüklenecek videolar için önerdiği bit hızlarıyla</a> 720p'de saniyede 30 kareyle 2,25 GB, 1080p'de 60 kareyle 5,4 GB, 4K'da 60 kareyle 30,6 GB yer tutar. YouTube 4K için bir aralık verir, tabloda bunun üst sınırı var. Kullandığın program başka bir bit hızıyla kaydedebilir.</p>
+<div class="scroll"><table>
+<caption>Bit hızına göre ekran kaydının boyutu, ses hariç (1 GB = 1.000 MB)</caption>
+<thead><tr><th scope="col">Görüntü</th><th scope="col">Bit hızı</th><th scope="col">1 dakika</th><th scope="col">1 saat</th></tr></thead>
+<tbody>
+<tr><th scope="row">720p, 30 kare</th><td>5 Mbit/s</td><td>37,5 MB</td><td>2,25 GB</td></tr>
+<tr><th scope="row">1080p, 30 kare</th><td>8 Mbit/s</td><td>60 MB</td><td>3,6 GB</td></tr>
+<tr><th scope="row">1080p, 60 kare</th><td>12 Mbit/s</td><td>90 MB</td><td>5,4 GB</td></tr>
+<tr><th scope="row">1440p, 30 kare</th><td>16 Mbit/s</td><td>120 MB</td><td>7,2 GB</td></tr>
+<tr><th scope="row">1440p, 60 kare</th><td>24 Mbit/s</td><td>180 MB</td><td>10,8 GB</td></tr>
+<tr><th scope="row">4K, 30 kare</th><td>45 Mbit/s</td><td>337,5 MB</td><td>20,25 GB</td></tr>
+<tr><th scope="row">4K, 60 kare</th><td>68 Mbit/s</td><td>510 MB</td><td>30,6 GB</td></tr>
+</tbody>
+</table></div>
+<h3 id="duragan">Durağan ekran neden daha az yer tutar?</h3>
+<p>Durağan ekran daha az yer tutar, çünkü video sıkıştırma <a href="https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs">kareleri karşılaştırıp aradaki farkı yazar</a>. Yazı yazarken ekranın küçük bir parçası değişir; hareketli bir oyunda ya da filmde görüntünün büyük bölümü her karede yenilenir. Programın sabit bit hızıyla (CBR) kaydediyorsa bu farkı göremezsin: ekranda ne olursa olsun dosya aynı hızla büyür.</p>
+
+<h2 id="kadraj">Kadraj'da 1 saatlik kayıt ne kadar yer tutar?</h2>
+<p>Kadraj ekran kaydı programında 1080p ve 60 kareyle 1 saatlik kayıt için hesaplanan kılavuz değer Windows'ta 6,7 GB, Mac'te 4,5 GB'tır. Windows'ta belge okuyup yazı yazdığın bir saat çok daha az, durmadan değişen bir görüntü çok daha fazla yer tutar.</p>
+<div class="scroll"><table>
+<caption>Kadraj 2.1.0 ve 2.2.0'da 1 saatlik görüntü, GB. Ölçüm değil, kaynak koddan hesaplanan kılavuz değerler; ses ve kamera hariç</caption>
+<thead><tr><th scope="col">Görüntü</th><th scope="col">Kayıt, Windows</th><th scope="col">Kayıt, Mac</th><th scope="col">Dışa aktarma, H.264</th><th scope="col">Dışa aktarma, HEVC</th></tr></thead>
+<tbody>
+<tr><th scope="row">1080p, 30 kare</th><td>3,4</td><td>2,2</td><td>5,0</td><td>4,2</td></tr>
+<tr><th scope="row">1080p, 60 kare</th><td>6,7</td><td>4,5</td><td>7,4</td><td>6,5</td></tr>
+<tr><th scope="row">1440p, 60 kare</th><td>11,9</td><td>8,0</td><td>10,8</td><td>8,6</td></tr>
+<tr><th scope="row">4K, 30 kare</th><td>13,4</td><td>9,0</td><td>13,7</td><td>9,3</td></tr>
+<tr><th scope="row">4K, 60 kare</th><td>26,9</td><td>17,9</td><td>20,3</td><td>14,6</td></tr>
+</tbody>
+</table></div>
+<p>Kadraj 2.2'de bit hızı ayarı yok. Tablodaki kayıt değeri şu hesaptan çıkar: genişlik × yükseklik × saniyedeki kare × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0,12 (Windows)</a> ya da <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0,08 (Mac)</a>; sonuç Windows'ta 80, Mac'te 40 Mbit/s'yi geçmez. 1920 × 1080 × 60 × 0,12 çarpımı saniyede 14,9 milyon bit, yani 14,9 Mbit/s eder. Dışa aktarmanın <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">kendi formülü</a> var. Gerçek dosya bundan küçük de büyük de olabilir:</p>
+<ul>
+  <li>Windows'ta bu hesap yalnızca kılavuzdur: Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Media/VideoEncoder.cs#L234-L240">sabit kaliteyle</a> kaydeder, boyutu ekranda olup biten belirler. Ekran hiç değişmiyorsa <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L27-L28">saniyede yalnızca 5 kare</a> yazar.</li>
+  <li>Mac'te değer, hedeflenen ortalamadır. Retina ekran <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L346-L353">iki kat çözünürlükle</a> kaydedilir: 1440 × 900 görünen bir ekran 2880 × 1800 piksel olur ve 60 karede saatte yaklaşık 11,2 GB tutar.</li>
+  <li>Kamera ayrı bir dosyaya yazılır. 1080p ve 30 karede saatte <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/CameraRecorder.cs#L41">Windows'ta yaklaşık 5,6 GB</a>, <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/CameraRecorder.swift#L514-L518">Mac'te 4,2 GB</a> ekler.</li>
+</ul>
+<p>Gerçek bir dosyadan örnek: kadraj.space ana sayfasındaki Windows videosu Kadraj'dan çıktığında (H.264, 1080p, 60 kare) 8,7 saniyede 18,8 MB, yani dakikada yaklaşık 130 MB tutuyordu; Kadraj'ın hedefi yaklaşık 125 MB'tı. Sayfada bunun kısaltılmış, 2 MB'a sıkıştırılmış hali duruyor. Dışa aktarma penceresindeki <b>Tahmini boyut</b> satırı tablodan küçük bir sayı gösterir: 1080p, 60 kare ve H.264 ile 1 saat için <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L55-L64">Windows'ta yaklaşık 5,7 GB</a>, <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Export/ExportSheet.swift#L627-L648">Mac'te 4,6 GB</a>.</p>
+
+<h2 id="kucult">Ekran kaydının boyutu nasıl küçültülür?</h2>
+<p>Ekran kaydını en çok küçülten adım, 4K yerine 1080p seçmektir: dosya yaklaşık %63 küçülür. Yüzdeler Kadraj'ın dışa aktarma formülünden hesaplandı, başka programlarda farklı çıkabilir.</p>
+<div class="scroll"><table>
+<caption>Dışa aktarılan videoyu küçültmenin yolları; oranlar 60 karelik H.264 videoya göre</caption>
+<thead><tr><th scope="col">Adım</th><th scope="col">Dosya ne kadar küçülür?</th><th scope="col">Bedeli</th></tr></thead>
+<tbody>
+<tr><th scope="row">4K yerine 1080p</th><td>%63</td><td>Küçük yazılar netliğini yitirir</td></tr>
+<tr><th scope="row">60 yerine 30 kare</th><td>%33</td><td>Kaydırma ve imleç daha az akıcı görünür</td></tr>
+<tr><th scope="row">1080p yerine 720p</th><td>%32</td><td>Küçük yazılar zor okunur</td></tr>
+<tr><th scope="row">H.264 yerine HEVC</th><td>4K'da %28, 1080p'de %12</td><td><a href="https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs">Her tarayıcı ve cihaz oynatmaz</a></td></tr>
+<tr><th scope="row">Boş bölümleri kesmek</th><td>Kesilen süreye göre genellikle az</td><td>İzleyicinin ekranı okuduğu anlar da gidebilir</td></tr>
+</tbody>
+</table></div>
+<p>Kare hızını yarıya indirmek dışa aktarılan dosyayı yalnızca üçte bir küçültür; YouTube'un 1080p önerisi de 12'den 8 Mbit/s'ye iner. Kadraj 2.2 boş bölümleri <b>Klip › Hareketsiz Bölümler › Kes</b> ile çıkarır, ama yalnızca kendi kayıtlarında. 2.2 ile gelen <b>Yazı › Temizle › Sessizlik</b> başka bir şeydir: konuşmandaki bir saniyeden uzun duraklamaları bulur; bunları kestiğinde o sırada ekranda olan da gider. Bunun için konuşmanın önce yazıya dökülmesi gerekir; Mac'te macOS bunu ücretsiz yapabilir, Windows'ta kendi ücretli Wiro hesabın gerekir.</p>
+<p>Bu adımlar yalnızca yeni videoyu küçültür, diskteki özgün kayıt aynı kalır. Kaydın kendisi küçük olsun istiyorsan başlamadan önce 30 kareyi seç, gerekmiyorsa kamerayı kapat ve tüm ekran yerine tek bir pencereyi kaydet. 1920 × 1080 ekranda 1280 × 720 boyutunda bir pencere, piksellerin yalnızca %44'üdür. <a href="/ekran-kaydi-alma">Windows 11'in ve Mac'in kendi ekran kaydı araçları</a> da ekranın bir bölümünü kaydedebilir.</p>
+<h3 id="hazir-dosya">Elindeki video çok büyükse</h3>
+<p>Hazır bir videoyu küçültmek için onu daha düşük çözünürlükle yeniden dışa aktar:</p>
+<ul>
+  <li>Mac'te QuickTime Player'da <b>Dosya › Farklı Aktar</b>'ı aç ve 1080p, 720p ya da 480p'yi seç. 1080p'de <b>Biçim</b> menüsündeki <b>Daha Küçük Dosya Büyüklüğü</b>, <a href="https://support.apple.com/tr-tr/guide/quicktime-player/qtp20e395859/mac">videoyu HEVC olarak kaydeder</a>.</li>
+  <li>Windows'ta Microsoft Clipchamp ile dışa aktarırken daha düşük bir çözünürlük seç. Clipchamp'in varsayılan kare ve bit hızı videonunkinden yüksekse <a href="https://support.microsoft.com/tr-tr/clipchamp/why-your-output-video-file-may-be-larger-than-the-original">yeni dosya daha büyük de çıkabilir</a>.</li>
+</ul>
+
+<h2 id="disk">Ekran kaydı için diskte ne kadar boş yer gerekir?</h2>
+<p>Düzenleyeceğin bir ekran kaydı için diskte iki dosyalık yer ayır: özgün kayıt yerinde kalır, dışa aktardığın video ayrı bir dosya olur. Kadraj tablosundaki kılavuz değerlerle 1080p ve 60 karelik 1 saatin iki dosyası Windows'ta yaklaşık 14 GB, Mac'te 12 GB tutar; kamerayı da kaydediyorsan 4-6 GB ekle.</p>
+<p>Kadraj kayıtları Windows'ta <code>Videolar\<wbr>Kadraj</code>, Mac'te <code>~/<wbr>Movies/<wbr>Kadraj</code> <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/README.tr.md">klasöründe tutar</a>. Sildiğin kayıt Geri Dönüşüm Kutusu'na ya da Çöp Sepeti'ne gider; yer, orayı boşaltınca açılır. Windows'ta kutuya sığmayacak kadar büyük bir kayıt <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Library/LibraryWindow.cs#L241-L248">kalıcı olarak silinir</a>; Kadraj bunu silmeden önce söyler.</p>
+<h3 id="disk-dolarsa">Kayıt sırasında disk dolarsa ne olur?</h3>
+<p>Disk dolmaya yaklaşınca Kadraj kaydı kendisi bitirir ve o ana kadar çektiğini saklar. Kalan yeri 5 saniyede bir ölçer, <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Recorder/RecordingSession.cs#L67-L76">sınırlar kaynak kodda yazılı</a>:</p>
+<ul>
+  <li>2 GB'tan az boş yer kalınca <b>Diskte yer azalıyor</b> uyarısı çıkar.</li>
+  <li>1 GB'ın altında yeni bir kayıt başlamaz.</li>
+  <li>Boş yer 500 MB'ın altına inerse süren kayıt durur ve saklanır.</li>
+</ul>
+
+<h2 id="gonder">Ekran kaydı göndermek için boyut sınırı kaç MB?</h2>
+<p>Ekran kaydını kişisel Gmail hesabında e-posta eki olarak en fazla 25 MB, Nitro'suz Discord'da 20 MB, WhatsApp'ta belge olarak 2 GB boyutunda gönderebilirsin. 8 Mbit/s'lik bir videoda sınırdaki MB sayısı, sığacak saniye sayısıyla aynıdır.</p>
+<div class="scroll"><table>
+<caption>Gönderme sınırları ve 8 Mbit/s'lik videodan sığan süre, 14 Aralık 2026</caption>
+<thead><tr><th scope="col">Yol</th><th scope="col">Sınır</th><th scope="col">Sığan süre</th><th scope="col">Ayrıntı</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://support.google.com/mail/answer/6584?hl=tr">Gmail eki</a></th><td>25 MB</td><td>25 saniye</td><td>Eklerin toplamı; fazlası Google Drive bağlantısı olur</td></tr>
+<tr><th scope="row"><a href="https://support.discord.com/hc/tr/articles/25444343291031-Dosya-Ekleri-SSS">Discord, Nitro'suz</a></th><td>20 MB</td><td>20 saniye</td><td>Nitro Basic'te 50 MB, Nitro'da 1 GB'a kadar</td></tr>
+<tr><th scope="row"><a href="https://faq.whatsapp.com/453914586839706/?cms_platform=web&amp;lang=tr">WhatsApp, video olarak</a></th><td>100 MB</td><td>100 saniye</td><td>720p; yavaş bağlantıda 64 MB ve 480p</td></tr>
+<tr><th scope="row"><a href="https://faq.whatsapp.com/453914586839706/?cms_platform=web&amp;lang=tr">WhatsApp, belge olarak</a></th><td>2 GB</td><td>33 dakika</td><td>Eklerken <b>Belge</b>'yi seç</td></tr>
+</tbody>
+</table></div>
+<p>Daha uzun bir kaydı YouTube'a <a href="https://support.google.com/youtube/answer/157177?hl=tr"><b>Liste dışı</b></a> olarak yükleyip bağlantısını gönderebilirsin; 18 yaş ve üstünde varsayılan ayar herkese açıktır. 15 dakikadan uzun video için <a href="https://support.google.com/youtube/answer/71673?hl=tr">hesabını doğrulaman gerekir</a>. <a href="/youtube-ekran-kaydi">YouTube için ekran kaydı ayarları</a> ayrı bir rehberde.</p>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+  <li><a href="https://support.google.com/youtube/answer/1722171?hl=tr">YouTube Yardım: YouTube tarafından önerilen yükleme kodlama ayarları</a>, 13 Aralık 2026'da okundu</li>
+  <li><a href="https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs">MDN: Web video codec guide</a> (İngilizce, 5 Kasım 2026), 13 Aralık 2026'da okundu</li>
+  <li><a href="https://support.apple.com/tr-tr/102119">Apple: Apple aygıtlarında depolama kapasitesinin ölçülmesi</a> (21 Mayıs 2024), 13 Aralık 2026'da okundu</li>
+  <li><a href="https://devblogs.microsoft.com/oldnewthing/20090611-00/?p=17933">Microsoft, The Old New Thing: Why does Explorer use the term KB instead of KiB?</a> (İngilizce, 11 Haziran 2009), 13 Aralık 2026'da okundu</li>
+  <li><a href="https://support.apple.com/tr-tr/guide/quicktime-player/qtp20e395859/mac">Apple: Mac'teki QuickTime Player'ı kullanarak filmleri diğer dosya biçimlerine ve çözünürlüklerine aktarma</a>, 13 Aralık 2026'da okundu</li>
+  <li><a href="https://support.microsoft.com/tr-tr/clipchamp/why-your-output-video-file-may-be-larger-than-the-original">Microsoft: Çıkış video dosyanız neden orijinalinden daha büyük olabilir?</a>, 13 Aralık 2026'da okundu</li>
+  <li><a href="https://support.google.com/mail/answer/6584?hl=tr">Gmail Yardım: Gmail iletinizle birlikte ek gönderme</a>, 13 Aralık 2026'da okundu</li>
+  <li><a href="https://support.discord.com/hc/tr/articles/25444343291031-Dosya-Ekleri-SSS">Discord: Dosya Ekleri SSS</a>, 14 Aralık 2026'da okundu</li>
+  <li><a href="https://faq.whatsapp.com/453914586839706/?cms_platform=web&amp;lang=tr">WhatsApp Yardım Merkezi: Medya, kişi veya konum gönderme</a>, 14 Aralık 2026'da okundu</li>
+  <li><a href="https://support.google.com/youtube/answer/157177?hl=tr">YouTube Yardım: Video gizlilik ayarlarını değiştirme</a>, 14 Aralık 2026'da okundu</li>
+  <li><a href="https://support.google.com/youtube/answer/71673?hl=tr">YouTube Yardım: 15 dakikadan uzun videolar yükleme</a>, 14 Aralık 2026'da okundu</li>
+  <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: 2.1.0 sürümünün kaynak kodu</a>, 13 Aralık 2026'da okundu</li>
+  <li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.2.0">Kadraj: 2.2.0 sürümünün kaynak kodu</a>, 14 Aralık 2026'da okundu</li>
+</ul>
+
+  <div class="get-it">
+    <h2>Kadraj'ı dene.</h2>
+    <p>Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.</p>
+    <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
+    </div>
+    <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,3 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 0,7 MB<i> · </i></span><a href="/#kurulum">İlk açılışta sistem uyarı verir, böyle açılır</a></p>
+  </div>
+
+  <div class="tile maker">
+    <div>
+      <p class="kicker">Kadraj'ı yapan</p>
+      <h2>Tuğra Avcı</h2>
+      <p>Growth lideri ve topluluk kurucusu. SaaS ve yapay zekâ ekosisteminin gelişmesine odaklanıyor, Kadraj'ı da açık kaynak olarak geliştiriyor.</p>
+      <div class="cta"><a class="btn primary small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/tugra-avci">Hakkında</a></div>
+    </div>
+    <img class="bubble" src="/assets/tugra-avci.webp" width="112" height="112" loading="lazy" alt="Tuğra Avcı, Kadraj'ın kamera balonunda">
+  </div>
+
+  <h2>Bunlar da var</h2>
+  <div class="more">
+    <a class="tile guide" href="/youtube-ekran-kaydi"><div><h3>YouTube için ekran kaydı</h3><p>Çözünürlük, kare hızı, bit hızı, ses ve Shorts için dikey video.</p></div><span class="go">Oku ›</span></a>
+    <a class="tile guide" href="/ekran-kaydi-alma"><div><h3>Ekran kaydı alma</h3><p>Windows 11, Windows 10 ve Mac'te, sistemin kendi araçlarıyla adım adım.</p></div><span class="go">Oku ›</span></a>
+  </div>
+</article>
+</main>
+
+<footer class="wrap">
+  <div>
+    <b>Kadraj</b>
+    <p>Kadraj (kadraj.space), Mac ve Windows için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır.</p>
+    <p>Kadraj'ı <a href="/tugra-avci">Tuğra Avcı</a> geliştiriyor (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Rehberler</b>
+    <ul>
+      <li><a href="/ekran-kaydi-alma">Ekran kaydı alma</a></li>
+      <li><a href="/mac-sesli-ekran-kaydi">Mac'te sesli ekran kaydı</a></li>
+      <li><a href="/youtube-ekran-kaydi">YouTube için ekran kaydı</a></li>
+    </ul>
+  </div>
+  <div>
+    <b>Bağlantılar</b>
+    <ul>
+      <li><a href="/blog">Blog</a></li>
+      <li><a href="/windows">Windows için Kadraj</a></li>
+      <li><a href="/mac">Mac için Kadraj</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Sürümler</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Sorun bildir</a></li>
+      <li><a href="/gizlilik">Gizlilik</a></li>
+      <li><a href="/en/blog/screen-recording-file-size" hreflang="en" lang="en">English</a></li>
+    </ul>
+  </div>
+  <p class="small">Kadraj · MIT lisansı · <a href="/gizlilik">Bu site, ziyaretleri çerezsiz sayar</a></p>
+  <p class="small">Ürün adları ve markalar sahiplerine aittir. Kadraj bağımsız bir projedir; Apple, Microsoft, Google, OBS Project ya da burada adı geçen başka bir şirket veya projeyle bağlantısı yoktur, onların onayını taşımaz.</p>
+</footer>
+
+</body>
+</html>
