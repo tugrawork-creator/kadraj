@@ -54,7 +54,9 @@ namespace Kadraj.App
         }
 
         /// <param name="display">Which display the window opens on; 0 = the main one</param>
-        public static int Run(string folder, bool moveMouse, int display)
+        /// <param name="moveMouse">Clicks into the window, too</param>
+        /// <param name="movePointer">Only puts the pointer on the window, to see whether it gets into the film of a game</param>
+        public static int Run(string folder, bool moveMouse, int display, bool movePointer = false)
         {
             Directory.CreateDirectory(folder);
             TestWindow window = TestWindow.Open(display);
@@ -65,7 +67,7 @@ namespace Kadraj.App
                     Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
                     CaptureTest t = new CaptureTest(gpu);
                     t.Record(window, folder, moveMouse);
-                    if (moveMouse) t.RecordPointer(window, folder);
+                    if (moveMouse || movePointer) t.RecordPointer(window, folder);
                     window.End();
                     window = TestWindow.Open(display, true);
                     t.RecordFramed(window, folder);

@@ -40,7 +40,9 @@ namespace Kadraj.App
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
-                    case "--capture-test": return CaptureTest.Run(a[1], Array.IndexOf(a, "mouse") > 0, a.Length > 2 && a[2] != "mouse" ? (int)Number(a[2]) - 1 : 0);
+                    case "--capture-test":
+                        return CaptureTest.Run(a[1], Array.IndexOf(a, "mouse") > 0, a.Length > 2 && a[2] != "mouse" && a[2] != "pointer" ? (int)Number(a[2]) - 1 : 0,
+                            Array.IndexOf(a, "pointer") > 0);
                     case "--session-test": return SessionTest.Run(a[1]);
                     case "--recycle-test": return RecycleTest.Run(a[1]);
                     case "--session-crash": return SessionTest.RecordForever(a[1], a.Length > 2 ? a[2] : "");
@@ -83,7 +85,7 @@ namespace Kadraj.App
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
-  Kadraj --capture-test <klasör> [ekran] [mouse]         kendi penceresini kaydedip zamanları karşılaştırır
+  Kadraj --capture-test <klasör> [ekran] [mouse] [pointer]  kendi penceresini kaydedip zamanları karşılaştırır
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
   Kadraj --capture-sizes                                 boyutu değişen bir pencereden ne geldiğini yazar
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar

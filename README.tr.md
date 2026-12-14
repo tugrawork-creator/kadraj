@@ -23,7 +23,11 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 - Bir ekran ya da tek pencere; sistem sesi, web kamerası ve mikrofon birlikte
 - Ya da ekran olmadan yalnızca kamera: kayıt sırasında kendini büyük görürsün
+- **Oyun kaydı**: oyunun üstünde yalnızca küçük bir kayıt işareti durur, fare ve tuşlar izlenmez, kayıt sen isteyene
+  kadar kütüphanede bekler
 - Duraklat, sürdür; aralar videoda yer almaz
+- Kaydederken **bir anı işaretle** (⌥⌘M, Windows'ta Ctrl+Alt+M), düzenleyicide yeniden bul: işaretten işarete geç ya da
+  yalnızca çevrelerini tut
 - Tek kısayol kaydı her yerden durdurur, yenisini aynı ayarlarla başlatır: ⌥⌘R, Windows'ta Ctrl+Alt+R
 - Hiçbir şey kaybolmaz: çökme ya da elektrik kesintisiyle yarım kalan kayıt kurtarılır
 
@@ -60,6 +64,7 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 **Dışa aktarma**
 
 - 4K'ya kadar, 30 ya da 60 fps H.264 / HEVC MP4 veya GIF
+- Telefon için dikey videolar, gösterdikleri bölüm daha dar olsa da 1080 × 1920 (9:16) ya da 1080 × 1350 (4:5) çıkar
 
 ![Hazır arka planlar](docs/backgrounds.png)
 

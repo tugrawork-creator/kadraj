@@ -23,7 +23,11 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 - A display or a single window, with system audio, webcam and microphone together
 - Or the camera alone, without the screen: while it records you see yourself large
+- **Game recording**: only a small sign stands on top of the game, nothing follows the mouse or the keys, and the
+  recording waits in the library until you want it
 - Pause and resume; the breaks are not in the video
+- **Mark a moment** while you record (⌥⌘M, on Windows Ctrl+Alt+M) and find it again in the editor: go from mark to
+  mark, or keep only what is around them
 - One shortcut stops a recording from anywhere and starts the next one with the same settings:
   ⌥⌘R, on Windows Ctrl+Alt+R
 - Nothing gets lost: a recording that was interrupted by a crash or a power cut can be recovered
@@ -61,6 +65,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 **Export**
 
 - H.264 / HEVC MP4 up to 4K at 30 or 60 fps, or GIF
+- Upright videos for the phone leave at 1080 × 1920 (9:16) or 1080 × 1350 (4:5), even where the part of the recording
+  that they show is narrower
 
 ![The built-in background presets](docs/backgrounds.png)
 
