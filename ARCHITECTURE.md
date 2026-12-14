@@ -195,7 +195,7 @@ Wiro costs the user's money and gets to hear the user's voice, hence these rules
 - In the tests `scripts/fake_wiro.py` plays Wiro (`KADRAJ_WIRO_URL`; only with the developer's tools, only on this computer).
 
 ## Claude as the editor
-`Kadraj --mcp` speaks the Model Context Protocol over its input and output. Whoever connects that with Claude can say "make
+`Kadraj mcp` speaks the Model Context Protocol over its input and output. Whoever connects that with Claude can say "make
 a one-minute summary of my last recording", and Claude reads the recording, looks at moments of it, cuts, places the
 camera, zooms, and corrects itself. Windows has it (`windows/src/Claude/`), the Mac is still to come.
 
@@ -217,7 +217,10 @@ camera, zooms, and corrects itself. Windows has it (`windows/src/Claude/`), the 
   correction is enough.
 - Others do not wait forever: listening to a long recording and exporting go on by themselves, and the same call again goes on
   waiting.
-- `scripts/claude_test.py <Kadraj> <sample> <folder>` plays Claude and compares the answers.
+- The user connects the two ("Claude'a Bağla…" in the menu of the library): for the Claude app Kadraj writes an extension
+  (`Kadraj.mcpb`), an archive that only says where the installed Kadraj is, so that an update needs nothing new; for Claude
+  Code it copies a command. Kadraj changes nothing in the settings of other programs.
+- `scripts/claude_test.py <Kadraj> <sample> <folder>` plays Claude and compares the answers, and tries the extension.
 
 ## Update check (App/UpdateChecker.swift)
 Once a day, the tag of the latest GitHub release is compared with the app's own version; nothing else is sent or

@@ -25,9 +25,10 @@ this file covers what is different here.
 - `Rendering/` — frames: `Layout.cs` (screen and camera on the canvas, as in `Layout.swift`), `Scene` (everything else,
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
-- `Claude/` — what Claude can do with the recordings (`--mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
+- `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
-  `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread.
+  `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
+  `Introduction` (how Claude gets to know Kadraj) has dialogs; `--ui-claude <dir>` tries them.
 - `Design/` — colours, controls (`Styles.xaml`), `KadrajWindow`, and `Ui`: short words for building interfaces in code.
 - `App/` — start, settings, texts, setup, update check, icon beside the clock, dev tools and tests.
 
@@ -161,7 +162,7 @@ which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-s
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
 while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, settings or the installation of
 the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
-`scripts/claude_test.py <exe> <sample> <folder>` tries `--mcp` from outside, with a recording of `--make-sample`.
+`scripts/claude_test.py <exe> <sample> <folder>` tries `Kadraj mcp` from outside, with a recording of `--make-sample`.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
 exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.

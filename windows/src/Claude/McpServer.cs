@@ -25,12 +25,13 @@ namespace Kadraj.Claude
 
     /// <summary>
     /// Lets Claude work with the recordings, or any other program that speaks MCP (Model Context Protocol). That program
-    /// starts "Kadraj --mcp", writes its requests to the standard input and reads the answers from the standard output, one
+    /// starts "Kadraj mcp", writes its requests to the standard input and reads the answers from the standard output, one
     /// JSON text per line. The server ends when the input ends. It listens to nobody else, and nothing goes over the network.
     /// </summary>
     sealed class McpServer
     {
-        public const string Command = "--mcp";
+        /// <summary>Without dashes: PowerShell and the "claude" command keep those for themselves.</summary>
+        public const string Command = "mcp";
 
         /// <summary>Since this version every request stands for itself and says which version it speaks.</summary>
         const string Current = "2026-07-28";

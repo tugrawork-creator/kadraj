@@ -38,6 +38,10 @@ namespace Kadraj.App
                     case "--compare": return Compare(a[1], a[2]);
                     case "--json": return RewriteProject(a[1], a[2]);
                     case "--backgrounds": return ShowBackgrounds(a[1]);
+                    case "--claude-extension":
+                        Kadraj.Claude.Introduction.WriteExtension(a[1]);
+                        Console.WriteLine(Kadraj.Claude.Introduction.CommandLine);
+                        return 0;
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
@@ -61,6 +65,7 @@ namespace Kadraj.App
                     case "--ui-text": return UiTest.Speak(a[1]);
                     case "--ui-setup": return UiTest.SetUp(a[1]);
                     case "--ui-camera": return UiTest.CameraFlow(a[1]);
+                    case "--ui-claude": return UiTest.Introduce(a[1]);
                     case "--ui-game": return UiTest.GameFlow(a[1], Path.GetFullPath(a[2]));
                     default:
                         Console.WriteLine(Usage);
@@ -84,6 +89,7 @@ namespace Kadraj.App
   Kadraj --json <proje.json> <çıktı.json>                projeyi okuyup yeniden yazar
   Kadraj --text <örnekler.json> <çıktı.txt>              metinden kesme ve altyazı kurallarının sonuçlarını yazar
   Kadraj --backgrounds <çıktı.png>                       tüm arka planları tek görselde çizer
+  Kadraj --claude-extension <çıktı.mcpb>                 Claude uygulamasının uzantısını yazar, Claude Code komutunu gösterir
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
@@ -101,6 +107,7 @@ namespace Kadraj.App
   Kadraj --ui-setup <klasör>                             Kadraj'ı o klasöre kurar, günceller ve kaldırır
   Kadraj --ui-camera <klasör>                            yalnızca kamerayla kaydı arayüzden dener (görünmez, sessiz)
   Kadraj --ui-game <klasör> <video>                      kendi penceresini oyun kaydı olarak kaydeder (pencere açar)
+  Kadraj --ui-claude <klasör>                            Claude'a bağlanma yolunu menüden dener (görünmez)
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)
   Kadraj --speech-test <klasör>                          aynı işin kurallarını ve Wiro ile konuşmayı penceresiz sınar (*)
   Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar

@@ -13,6 +13,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.Capture;
+using Kadraj.Claude;
 using Kadraj.Design;
 using Kadraj.Interop;
 using Kadraj.Library;
@@ -202,6 +203,44 @@ namespace Kadraj.App
             library.Close();
             Wait(500);
             return 0;
+        }
+
+        /// <summary>The way to Claude from the menu of the library. Neither Claude nor the folder with the extension is opened.</summary>
+        public static int Introduce(string output)
+        {
+            Start(output);
+            KadrajApp.OpenLibrary();
+            LibraryWindow library = Open<LibraryWindow>();
+            Wait(500);
+            Shoot(Laid(library.BuildMenu(library)), "menu-library");
+            ShootDialog("claude-setup", delegate { Introduction.Begin(library); });
+            ShootDialog("claude-choice", delegate { Introduction.Choose(library); });
+            ShootDialog("claude-app", delegate { Introduction.GiveExtension(library); });
+            ShootDialog("claude-code", delegate { Introduction.GiveCommand(library); });
+
+            List<string> asked = new List<string>();
+            int[] answers = null;
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                asked.Add(title + ": " + buttons[answers[asked.Count]]);
+                return answers[asked.Count - 1];
+            };
+            answers = new[] { 2 };
+            Ui.Copied = null;
+            Introduction.Choose(library);
+            Check(asked.Count == 1 && Ui.Copied == null, "vazgeçince bir şey olmuyor");
+            asked.Clear();
+            answers = new[] { 1, 0 };
+            Introduction.Choose(library);
+            Check(asked.Count == 2 && Ui.Copied == Introduction.CommandLine, "Claude Code: komut kopyalandı");
+            asked.Clear();
+            answers = new[] { 0, 1 };
+            File.Delete(Introduction.ExtensionFile);
+            Introduction.Choose(library);
+            Check(asked.Count == 2 && File.Exists(Introduction.ExtensionFile), "Claude uygulaması: uzantı hazır");
+            Dialog.Robot = null;
+            library.Close();
+            return Finish();
         }
 
         static FrameworkElement Laid(FrameworkElement e)

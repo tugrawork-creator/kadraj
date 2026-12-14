@@ -81,10 +81,15 @@ namespace Kadraj.App
                 new[] { Text.Get("Kur"), Text.Get("Kurmadan Kullan") }) == 0;
         }
 
-        /// <summary>From the menu of a Kadraj that runs from somewhere else: it goes on as the installed one.</summary>
+        /// <summary>From the menu of a Kadraj that runs from somewhere else.</summary>
         public static void AskToInstall(Window owner)
         {
-            if (!WantsToInstall(owner)) return;
+            if (WantsToInstall(owner)) MoveIn(owner);
+        }
+
+        /// <summary>It goes on as the installed one.</summary>
+        public static void MoveIn(Window owner)
+        {
             string problem = Install();
             if (problem != null) Dialog.Tell(owner, Text.Get("Kadraj kurulamadı"), problem);
             else KadrajApp.Quit(delegate { Open(); });

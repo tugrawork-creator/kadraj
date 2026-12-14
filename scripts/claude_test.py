@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uses Kadraj as Claude does (Kadraj --mcp, the Model Context Protocol over input and output) and compares the answers.
+"""Uses Kadraj as Claude does (Kadraj mcp, the Model Context Protocol over input and output) and compares the answers.
 
     scripts/claude_test.py <Kadraj> <sample> <folder>
 
@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import queue
+import re
 import shutil
 import struct
 import subprocess
@@ -21,6 +22,7 @@ import sys
 import threading
 import time
 import uuid
+import zipfile
 
 VERSION = "io.modelcontextprotocol/protocolVersion"
 CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
@@ -43,9 +45,9 @@ def check(what, is_right, seen=""):
 class Kadraj:
     """One process that answers until its input ends."""
 
-    def __init__(self, library="library"):
+    def __init__(self, library="library", command=None):
         there = dict(os.environ, KADRAJ_LIBRARY=str(folder / library), KADRAJ_SETTINGS=str(folder / "settings.json"), KADRAJ_LANGUAGE="en")
-        self.process = subprocess.Popen([str(app), "--mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=there)
+        self.process = subprocess.Popen(command or [str(app), "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=there)
         self.answers, self.reports, self.lines, self.errors, self.last = {}, queue.Queue(), [], [], 0
         self.news = threading.Condition()
         threading.Thread(target=self._read, daemon=True).start()
@@ -347,6 +349,45 @@ def test_exporting(number):
     check("nothing unfinished stays", {f.name for f in videos.iterdir()} == there, [f.name for f in videos.iterdir()])
 
 
+# ---------------------------------------------------------------------- What connects the two
+
+# The fields of an extension and whether they have to be there: https://github.com/modelcontextprotocol/mcpb (version 0.3)
+FIELDS = {"manifest_version": 1, "name": 1, "display_name": 0, "version": 1, "description": 1, "long_description": 0, "author": 1, "repository": 0,
+          "homepage": 0, "documentation": 0, "support": 0, "icon": 0, "icons": 0, "screenshots": 0, "localization": 0, "server": 1, "tools": 0,
+          "tools_generated": 0, "prompts": 0, "prompts_generated": 0, "keywords": 0, "license": 0, "privacy_policies": 0, "compatibility": 0,
+          "user_config": 0, "_meta": 0}
+
+
+def test_introduction():
+    print("The extension for the Claude app and the command for Claude Code")
+    file = folder / "Kadraj.mcpb"
+    run = subprocess.run([str(app), "--claude-extension", str(file)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, KADRAJ_LANGUAGE="en"))
+    if run.returncode != 0 or not file.exists():
+        check("it is written", False, run.stdout.decode("utf-8", "replace"))
+        return
+    with zipfile.ZipFile(file) as archive:
+        check("the archive is in order", archive.testzip() is None)
+        inside = archive.namelist()
+        about = json.loads(archive.read("manifest.json").decode("utf-8"))
+        picture = archive.read(about["icon"])
+    check("only known fields, and all that are needed", set(about) <= set(FIELDS) and all(f in about for f in FIELDS if FIELDS[f]), about)
+    check("a description of this version", about["manifest_version"] == "0.3" and re.fullmatch(r"\d+\.\d+\.\d+", about["version"]), about)
+    check("the author and the server", set(about["author"]) <= {"name", "email", "url"} and set(about["server"]) == {"type", "entry_point", "mcp_config"}, about)
+    check("what it names is in the archive", about["server"]["entry_point"] in inside and about["icon"] in inside, inside)
+    check("an icon of 256 pixels", picture[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", picture[16:24]) == (256, 256), picture[:24])
+    check("for this system", about["compatibility"]["platforms"] == [sys.platform], about["compatibility"])
+    check("the five tools", [t["name"] for t in about["tools"]] == TOOLS and all(t["description"] for t in about["tools"]), about["tools"])
+    start = about["server"]["mcp_config"]
+    command = [start["command"]] + start["args"]
+    check("it starts this Kadraj", pathlib.Path(command[0]).samefile(app) and command[1:] == ["mcp"], command)
+    kadraj = Kadraj(command=command)
+    answer = kadraj.ask("tools/list", {"_meta": PRESENT})
+    check("and that one answers", [t["name"] for t in answer["result"]["tools"]] == TOOLS, answer)
+    check("ends with its input", kadraj.end() == 0)
+    line = run.stdout.decode("utf-8").strip()
+    check("the command for Claude Code", line == 'claude mcp add --scope user kadraj "%s" mcp' % command[0], line)
+
+
 def main():
     global app, sample, folder
     if len(sys.argv) != 4:
@@ -365,6 +406,7 @@ def main():
     test_looking(number)
     test_editing()
     test_exporting(number)
+    test_introduction()
     print("ALL RIGHT" if problems == 0 else "%d WRONG" % problems)
     sys.exit(1 if problems else 0)
 

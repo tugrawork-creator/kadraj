@@ -23,6 +23,8 @@ TURKISH = re.compile("[çğıöşüÇĞİÖŞÜ]")
 TOOLS = re.compile(r"(Test|Tools|Check|Flow)\.cs$")
 # Words of languages that rules are about, not texts of the program
 WORDS = {"CueMaker.cs", "Fillers.cs", "WordHabits.cs"}
+# The same in every language
+NAMES = {"Tuğra Avcı"}
 
 
 def unescape(text):
@@ -74,7 +76,7 @@ def main():
 
     known = mac.keys() | plurals.keys() | windows.keys()
     problems = [f"no translation ({used[key]}): {key}" for key in used if key not in known]
-    problems += [f"not meant to be translated? ({name}): {text}" for text, name in loose if text not in used]
+    problems += [f"not meant to be translated? ({name}): {text}" for text, name in loose if text not in used and text not in NAMES]
     problems += [f"not used any more: {key}" for key in windows if key not in used]
     problems += [f"the Mac has it too: {key}" for key in windows if key in mac or key in plurals]
     for key, value in windows.items():

@@ -261,14 +261,20 @@ namespace Kadraj.Library
 
         void OpenMenu(FrameworkElement target)
         {
+            BuildMenu(target).IsOpen = true;
+        }
+
+        public ContextMenu BuildMenu(FrameworkElement target)
+        {
             ContextMenu menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             menu.Items.Add(Ui.MenuItem(Text.Get("Kayıtların Klasörünü Aç"), Store.OpenFolder, Glyph.Folder));
+            menu.Items.Add(Ui.MenuItem(Text.Get("Claude'a Bağla…"), delegate { Claude.Introduction.Begin(this); }, Glyph.Wand));
             menu.Items.Add(new Separator());
             KadrajApp.AddUpdateItems(menu);
             menu.Items.Add(new Separator());
             menu.Items.Add(Ui.MenuItem(Text.Get("Kadraj Hakkında"), delegate { KadrajApp.ShowAbout(this); }, Glyph.Info));
             menu.Items.Add(Ui.MenuItem(Text.Get("Kadraj'dan Çık"), KadrajApp.Quit, Glyph.Exit));
-            menu.IsOpen = true;
+            return menu;
         }
 
         // ------------------------------------------------------------------ Notices
