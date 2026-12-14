@@ -72,12 +72,16 @@ namespace Kadraj.Capture
         /// <summary>Why it ended; null = the source is gone</summary>
         public Exception Failure { get; private set; }
 
+        /// <summary>The pointer that Windows draws gets into the film. Otherwise the editor draws one of its own.</summary>
+        readonly bool withPointer;
+
         /// <summary>Begins to watch. The recording itself begins with the clock.</summary>
-        public ScreenRecorder(Gpu gpu, CaptureSource source, int fps, bool withSound, string path, RecordingClock clock)
+        public ScreenRecorder(Gpu gpu, CaptureSource source, int fps, bool withSound, string path, RecordingClock clock, bool withPointer = false)
         {
             this.gpu = gpu;
             this.source = source;
             this.clock = clock;
+            this.withPointer = withPointer;
             interval = Second / fps;
             resampler = new Resampler(gpu);
             try
@@ -279,7 +283,7 @@ namespace Kadraj.Capture
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, Buffers, room);
             pool.FrameArrived += OnFrame;
             session = pool.CreateCaptureSession(item);
-            session.IsCursorCaptureEnabled = false;
+            session.IsCursorCaptureEnabled = withPointer;
             if (!hasFrame) hasFrame = GraphicsCapture.HideBorder(session) == null;
             session.StartCapture();
         }

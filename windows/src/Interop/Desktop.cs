@@ -256,6 +256,25 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool SetCursorPos(int x, int y);
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct PointerInfo
+        {
+            public int Size, Flags;
+            public IntPtr Cursor;
+            public PointI Position;
+        }
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern bool GetCursorInfo(ref PointerInfo info);
+
+        /// <summary>Whether Windows draws a pointer at the moment. A desktop without a mouse has none.</summary>
+        public static bool IsPointerShown()
+        {
+            PointerInfo info = new PointerInfo();
+            info.Size = Marshal.SizeOf(typeof(PointerInfo));
+            return GetCursorInfo(ref info) && (info.Flags & 1) != 0;
+        }
+
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern int GetSystemMetrics(int index);
 

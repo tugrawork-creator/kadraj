@@ -65,6 +65,7 @@ namespace Kadraj.App
                     Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
                     CaptureTest t = new CaptureTest(gpu);
                     t.Record(window, folder, moveMouse);
+                    if (moveMouse) t.RecordPointer(window, folder);
                     window.End();
                     window = TestWindow.Open(display, true);
                     t.RecordFramed(window, folder);
@@ -186,6 +187,72 @@ namespace Kadraj.App
             Pictures(path, window.Origin, clock, length, width, height, resumed);
             if (audible) Tones(path, clock, toneStarts, length);
             Cursor(events, length, clicksWanted);
+        }
+
+        /// <summary>
+        /// A film has no pointer in it: the editor draws its own where the mouse was. Only the film of a game takes the one
+        /// on the screen, because nobody follows the mouse there.
+        /// </summary>
+        void RecordPointer(TestWindow window, string folder)
+        {
+            Console.WriteLine("Sistemin imleci");
+            window.IsStill = false;
+            CaptureSource source = CaptureSource.Window(window.Window);
+            RectI b = source.Bounds;
+            // On the blue part, above the white bar that wanders.
+            int x = b.Width * 7 / 10, y = b.Height * 56 / 100;
+            Desktop.SetCursorPos(b.Left + x, b.Top + y);
+            Thread.Sleep(300);
+            bool isShown = Desktop.IsPointerShown();
+            int[] seen = new int[2];
+            for (int round = 0; round < 2; round++)
+            {
+                string path = Path.Combine(folder, round == 0 ? "imlecsiz.mov" : "imlecli.mov");
+                RecordingClock clock = new RecordingClock();
+                int width, height;
+                using (ScreenRecorder recorder = new ScreenRecorder(gpu, source, 60, false, path, clock, round == 1))
+                {
+                    if (!recorder.WaitForPicture(3000))
+                    {
+                        Check(false, "ilk görüntü");
+                        return;
+                    }
+                    width = recorder.Width;
+                    height = recorder.Height;
+                    clock.Start(RecordingClock.Now);
+                    Wait(clock, 0.8);
+                    clock.Stop(RecordingClock.Now);
+                    recorder.Finish();
+                    Check(recorder.Failure == null, "kayıt hatasız " + recorder.Failure);
+                }
+                seen[round] = PointerPixels(path, width, height, x * width / b.Width, y * height / b.Height);
+            }
+            Check(seen[0] >= 0 && seen[0] <= 3, "olağan kayıtta sistemin imleci yok: " + seen[0] + " piksel");
+            if (isShown) Check(seen[1] >= 20, "oyun kaydında imleç filmde: " + seen[1] + " piksel");
+            else Console.WriteLine("  (bu masaüstünde imleç gösterilmiyor, oyun kaydındaki imleç denenemedi: " + seen[1] + " piksel)");
+        }
+
+        /// <summary>How many pixels beside a place on the blue part are not blue. -1 = the film cannot be read.</summary>
+        int PointerPixels(string path, int width, int height, int x, int y)
+        {
+            using (VideoReader reader = new VideoReader(gpu, path))
+            using (FrameRenderer renderer = new FrameRenderer(gpu))
+            using (Surface canvas = gpu.CreateCanvas(width, height))
+            {
+                Project p = Project.New("Deneme", reader.Duration, new ScreenSource { PixelWidth = width, PixelHeight = height }, null);
+                p.Style.Padding = p.Style.CornerRadius = p.Style.ShadowOpacity = 0;
+                p.CursorStyle.Visible = false;
+                Scene scene = new Scene(p, new RecordingEvents(), width, height, null);
+                VideoPicture picture = reader.At(reader.Duration * 0.6);
+                if (picture == null) return -1;
+                renderer.Draw(scene, picture, null, picture.Time, canvas);
+                byte[] pixels = gpu.ReadPixels(canvas);
+                int count = 0;
+                for (int v = Math.Max(0, y - 4); v < Math.Min(height, y + 48); v++)
+                    for (int u = Math.Max(0, x - 4); u < Math.Min(width, x + 40); u++)
+                        if (Math.Abs(pixels[(v * width + u) * 4 + 1] - Color.SteelBlue.G) > 40) count++;
+                return count;
+            }
         }
 
         /// <summary>

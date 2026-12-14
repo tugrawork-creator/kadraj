@@ -394,7 +394,7 @@ struct RecorderView: View {
         .toggleStyle(.switch)
         .controlSize(.small)
         if game {
-            Text("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; imleç ve tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı \(Self.stopKeys) ile durdur; sonra kütüphanede bekler.")
+            Text("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı \(Self.stopKeys) ile durdur; sonra kütüphanede bekler.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -68,7 +68,9 @@ final class ScreenRecorder: NSObject {
     }
 
     /// Starts the SCStream (frames arrive but are NOT written yet).
-    func prepare(target: CaptureTarget, captureSystemAudio: Bool, fps: Int) async throws -> ScreenCaptureGeometry {
+    /// `showsPointer`: the pointer on the screen gets into the film. Otherwise the editor draws one of its own.
+    func prepare(target: CaptureTarget, captureSystemAudio: Bool, fps: Int,
+                 showsPointer: Bool = false) async throws -> ScreenCaptureGeometry {
         let fps = min(max(fps, 1), 120)
         let state = await onQueue { () -> (allowed: Bool, cancelled: Bool) in
             if self.isCancelled { return (false, true) }
@@ -140,7 +142,7 @@ final class ScreenRecorder: NSObject {
         config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         config.colorSpaceName = CGColorSpace.sRGB
         config.colorMatrix = kCVImageBufferYCbCrMatrix_ITU_R_709_2
-        config.showsCursor = false
+        config.showsCursor = showsPointer
         config.capturesAudio = captureSystemAudio
         config.excludesCurrentProcessAudio = true
         config.sampleRate = 48_000

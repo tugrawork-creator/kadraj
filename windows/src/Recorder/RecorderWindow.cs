@@ -105,8 +105,8 @@ namespace Kadraj.Recorder
                 ShowMode();
             }, Glyph.Game));
             gameNote = Ui.Note(HotKeys.IsAvailable
-                ? Text.Format("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; imleç ve tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı %@ ile durdur; sonra kütüphanede bekler.", HotKeys.RecordName)
-                : Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; imleç ve tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı görev çubuğundaki Kadraj simgesinden durdur; sonra kütüphanede bekler."), 12);
+                ? Text.Format("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı %@ ile durdur; sonra kütüphanede bekler.", HotKeys.RecordName)
+                : Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı görev çubuğundaki Kadraj simgesinden durdur; sonra kütüphanede bekler."), 12);
 
             start = Ui.Button("", Start, "RecordButton", Glyph.Record);
             start.Height = 44;

@@ -219,8 +219,9 @@ final class RecordingCoordinator {
             }
             attempt.screen = recorder
             do {
+                // Nobody follows the mouse in a game, so its film takes the pointer as the game shows it.
                 geometry = try await recorder.prepare(target: options.target, captureSystemAudio: options.systemAudio,
-                                                      fps: options.fps)
+                                                      fps: options.fps, showsPointer: options.game)
             } catch {
                 await abort(attempt, message: Self.describe(error, fallback: String(localized: "Ekran kaydı başlatılamadı.")))
                 return

@@ -174,7 +174,8 @@ namespace Kadraj.Recorder
                 try
                 {
                     gpu = new Gpu();
-                    screen = new ScreenRecorder(gpu, options.Source, options.Fps, options.SystemAudio, Path.Combine(folder, RecordingFolder.ScreenFile), Clock);
+                    // Nobody follows the mouse in a game, so its film takes the pointer as the game shows it.
+                    screen = new ScreenRecorder(gpu, options.Source, options.Fps, options.SystemAudio, Path.Combine(folder, RecordingFolder.ScreenFile), Clock, options.Game);
                 }
                 catch (Exception e)
                 {

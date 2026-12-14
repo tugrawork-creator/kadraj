@@ -171,6 +171,44 @@ extension DevTools {
         return buffer
     }
 
+    /// How many pixels beside each place differ between two pictures of a film. The places are parts of the picture
+    /// (0...1, from the top left). Empty if the film cannot be read.
+    static func changes(in film: AVAsset, between first: Double, and second: Double, around places: [CGPoint]) async -> [Int] {
+        let generator = AVAssetImageGenerator(asset: film)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        func pixels(at seconds: Double) async -> (bytes: [UInt8], width: Int, height: Int)? {
+            guard let image = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image else {
+                return nil
+            }
+            let width = image.width, height = image.height
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let isDrawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+                guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }
+            return isDrawn ? (bytes, width, height) : nil
+        }
+        guard let a = await pixels(at: first), let b = await pixels(at: second),
+              a.width == b.width, a.height == b.height else { return [] }
+        // A pointer is at most 48 points tall, and a point has up to two pixels.
+        return places.map { place in
+            let x = Int(place.x * Double(a.width)), y = Int(place.y * Double(a.height))
+            var count = 0
+            for v in max(0, y - 8)..<min(a.height, y + 96) {
+                for u in max(0, x - 8)..<min(a.width, x + 80) {
+                    let i = (v * a.width + u) * 4
+                    if abs(Int(a.bytes[i]) - Int(b.bytes[i])) > 40 || abs(Int(a.bytes[i + 1]) - Int(b.bytes[i + 1])) > 40
+                        || abs(Int(a.bytes[i + 2]) - Int(b.bytes[i + 2])) > 40 { count += 1 }
+                }
+            }
+            return count
+        }
+    }
+
     /// What is in the middle of every picture.
     private static func colors(in asset: AVAsset) async throws -> [(time: Double, color: String)] {
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { return [] }

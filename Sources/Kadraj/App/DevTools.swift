@@ -799,6 +799,11 @@ enum DevTools {
         // A game: the same display, but nobody follows the pointer and nothing counts down.
         log("Oyun kaydı:")
         let game = RecordingCoordinator(environment: environment)
+        // The pointer rests in one place first and in another one later: the film has to show it in both.
+        let whole = CGDisplayBounds(display)
+        let early = CGPoint(x: whole.minX + whole.width * 0.3, y: whole.minY + whole.height * 0.35)
+        let late = CGPoint(x: whole.minX + whole.width * 0.7, y: whole.minY + whole.height * 0.65)
+        CGWarpMouseCursorPosition(early)
         let asked = CACurrentMediaTime()
         await game.start(RecordingOptions(target: .display(display), countdown: true, keys: true, game: true))
         check(game.phase == .recording && CACurrentMediaTime() - asked < 2.5, "geri sayımsız başladı (\(game.phase))")
@@ -806,13 +811,11 @@ enum DevTools {
             RecUIFocus.shared.giveBack()
             let area = CGDisplayBounds(display)
             for step in 0..<60 {
-                let u = Double(step) / 60
-                CGWarpMouseCursorPosition(CGPoint(x: area.minX + area.width * (0.3 + 0.4 * u),
-                                                  y: area.minY + area.height * (0.35 + 0.3 * u)))
                 if step == 30 {
                     click(at: CGPoint(x: area.midX, y: area.midY))
                     press(kVK_ANSI_K)
                 }
+                CGWarpMouseCursorPosition(step < 30 ? early : late)
                 try? await Task.sleep(for: .milliseconds(25))
             }
             if let project = await game.stop() {
@@ -825,6 +828,13 @@ enum DevTools {
                 check(isPlain && project.zooms.isEmpty && project.duration > 1.2, String(format: "yalın görünüm, zoom yok, %.2f sn", project.duration))
                 let marker = RecordingMarker.load(from: store.folder(for: project))
                 check(marker == nil, "recording.json kaldırıldı")
+                // Only told: whether this desktop draws a pointer at all is not known.
+                let film = AVURLAsset(url: store.folder(for: project).appendingPathComponent(project.screen.file))
+                let places = [early, late].map {
+                    CGPoint(x: ($0.x - whole.minX) / whole.width, y: ($0.y - whole.minY) / whole.height)
+                }
+                let changed = await changes(in: film, between: 0.2, and: project.duration - 0.2, around: places)
+                log("  (filmdeki imleç: ilk yerinde \(changed.first ?? -1), ikinci yerinde \(changed.last ?? -1) piksel değişti)")
             } else {
                 check(false, "kayıt kaydedildi (\(game.phase))")
             }
