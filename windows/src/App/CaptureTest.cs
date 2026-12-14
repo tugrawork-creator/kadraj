@@ -205,7 +205,18 @@ namespace Kadraj.App
             int x = b.Width * 7 / 10, y = b.Height * 56 / 100;
             Desktop.SetCursorPos(b.Left + x, b.Top + y);
             Thread.Sleep(300);
-            bool isShown = Desktop.IsPointerShown();
+            bool isShown = Desktop.IsPointerShown(), wasByKeys = true;
+            if (!isShown)
+            {
+                // GitHub's machines have no mouse; with "mouse keys" Windows draws a pointer all the same.
+                wasByKeys = Desktop.MovePointerByKeys(true);
+                Thread.Sleep(500);
+                Desktop.SetCursorPos(b.Left + x + 2, b.Top + y);
+                Desktop.SetCursorPos(b.Left + x, b.Top + y);
+                Thread.Sleep(300);
+                isShown = Desktop.IsPointerShown();
+                Console.WriteLine("  (fare yok; fare tuşlarıyla imleç " + (isShown ? "göründü)" : "yine görünmüyor)"));
+            }
             int[] seen = new int[2];
             for (int round = 0; round < 2; round++)
             {
@@ -216,6 +227,7 @@ namespace Kadraj.App
                 {
                     if (!recorder.WaitForPicture(3000))
                     {
+                        if (!wasByKeys) Desktop.MovePointerByKeys(false);
                         Check(false, "ilk görüntü");
                         return;
                     }
@@ -229,6 +241,7 @@ namespace Kadraj.App
                 }
                 seen[round] = PointerPixels(path, width, height, x * width / b.Width, y * height / b.Height);
             }
+            if (!wasByKeys) Desktop.MovePointerByKeys(false);
             Check(seen[0] >= 0 && seen[0] <= 3, "olağan kayıtta sistemin imleci yok: " + seen[0] + " piksel");
             if (isShown) Check(seen[1] >= 20, "oyun kaydında imleç filmde: " + seen[1] + " piksel");
             else Console.WriteLine("  (bu masaüstünde imleç gösterilmiyor, oyun kaydındaki imleç denenemedi: " + seen[1] + " piksel)");
