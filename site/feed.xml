@@ -4,15 +4,23 @@
   <link href="https://kadraj.space/blog"/>
   <link rel="self" href="https://kadraj.space/feed.xml"/>
   <id>https://kadraj.space/blog</id>
-  <updated>2026-12-14T09:00:00+03:00</updated>
+  <updated>2026-12-15T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
   <entry>
     <title>YouTube için ekran kaydı nasıl alınır, hangi ayarlarla yüklenir?</title>
     <link href="https://kadraj.space/youtube-ekran-kaydi"/>
     <id>https://kadraj.space/youtube-ekran-kaydi</id>
     <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
+    <updated>2026-12-15T09:00:00+03:00</updated>
     <summary>YouTube için ekranını 1080p kaydet, MP4 olarak yükle: 30 karede 8, 60 karede 12 Mb/sn öneriliyor. Ses, okunaklı yazı, kamera ve Shorts için dikey video.</summary>
+  </entry>
+  <entry>
+    <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
+    <link href="https://kadraj.space/ekran-kaydi-alma"/>
+    <id>https://kadraj.space/ekran-kaydi-alma</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-15T09:00:00+03:00</updated>
+    <summary>Ekran kaydı için program kurman gerekmez: Windows 11&#x27;de Win + Shift + R, Windows 10&#x27;da Win + Alt + R, Mac&#x27;te Shift + Command + 5. Ses ayarları da burada.</summary>
   </entry>
   <entry>
     <title>Mac&#x27;te bilgisayarın sesiyle ekran kaydı nasıl alınır?</title>
@@ -21,14 +29,6 @@
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-14T09:00:00+03:00</updated>
     <summary>macOS 27&#x27;de Sistem Sesini Dahil Et seçeneği bilgisayarın sesini de kaydeder. macOS 26 ve öncesinde ek bir program gerekir. Adımlar, mikrofon ve izinler.</summary>
-  </entry>
-  <entry>
-    <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
-    <link href="https://kadraj.space/ekran-kaydi-alma"/>
-    <id>https://kadraj.space/ekran-kaydi-alma</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-14T09:00:00+03:00</updated>
-    <summary>Ekran kaydı için program kurman gerekmez: Windows 11&#x27;de Win + Shift + R, Windows 10&#x27;da Win + Alt + R, Mac&#x27;te Shift + Command + 5. Ses ayarları da burada.</summary>
   </entry>
   <entry>
     <title>Xbox Game Bar kayıt almıyorsa ne yapmalı?</title>

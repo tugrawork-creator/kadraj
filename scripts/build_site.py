@@ -29,7 +29,7 @@ LINKEDIN = "https://www.linkedin.com/in/tugravci/"
 X = "https://x.com/growthtugra"
 OWN = "https://tugravci.com"
 CLOCK = "T09:00:00+03:00"  # pages carry a day, search engines want a time
-RELEASED = "2026-12-14"  # the day of the version in Info.plist: the home and product pages change with it
+RELEASED = "2026-12-15"  # the day on which the pages got the version in Info.plist: the home and product pages
 
 MONTHS = {
     "tr": "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split(),

@@ -41,6 +41,17 @@
 </ol>
 <p>Making a video for a channel? <a href="/en/screen-recording-for-youtube">The YouTube guide</a> has the resolution, frame rate and sound settings.</p>
 
+<h2 id="games">How do you record a game on Windows?</h2>
+<p>Version 2.3 adds the <b>Game recording</b> switch to the recording window. With it there is no countdown, no control bar and no camera bubble. Only a red dot and the time stand in the top right corner of the screen, and clicks on them go through to the game.</p>
+<ol>
+  <li>In <b>New Recording</b>, choose <b>Entire Screen</b> or the window of the game, switch on <b>Game recording</b> and click <b>Start Recording</b>.</li>
+  <li>When something happens that you want to keep, press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd>. Kadraj marks that moment.</li>
+  <li>Stop with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>. The editor doesn’t open on top of the game; the recording waits in the library.</li>
+  <li>Open it there and click <b>Keep Only What Is Around Them</b> on the <b>Clip</b> tab. The 20 seconds before and the 10 seconds after each mark stay, and the rest leaves the video. You can set both times to anything up to 60 seconds.</li>
+</ol>
+<p>For TikTok or Shorts, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab: the picture is cropped around its middle, and the video comes out at 1080 × 1920. If you selected a camera, it is recorded separately, and you choose its place in the editor.</p>
+<p>In a game recording, Kadraj doesn’t follow the mouse or the keys and records the pointer as the game shows it. So there are no automatic zooms; you add them by hand. In a game that takes the whole keyboard for itself, the shortcuts may not reach Kadraj; stop from the icon beside the clock then. Exclusive fullscreen, HDR and games with anti-cheat software haven’t been tested, so make a short test before a long session.</p>
+
 <h2 id="text">How does Kadraj transcribe speech and add subtitles?</h2>
 <p>Version 2.2 adds the <b>Text</b> tab to the editor. What you said into the microphone becomes text. Select a word or a sentence in the text and press Delete: it is cut from the video, and <b>Restore</b> brings it back. <b>Clean Up</b> finds sounds like “um”, filler words such as “you know” and pauses longer than a second; <b>Cut Selected</b> removes the ones you pick in one step.</p>
 <p>On Windows only wiro.ai does the transcribing, so you need an account of your own there and an API key. You pay Wiro; Kadraj takes no share and has no tie to that company. As of December 14, 2026, an hour of speech costs about $0.15, and Wiro takes at least $20 at a time. Paste the key into the <b>Text</b> tab and click <b>Connect</b>; it is kept in Windows Credential Manager. Kadraj shows the estimated cost first and sends nothing from your recording until you click <b>Transcribe</b>. Only the microphone sound of the parts still in the video and the names you typed in go to Wiro, never the picture. The <b>Language</b> list has 39 languages, Turkish among them.</p>
@@ -54,6 +65,7 @@
   <tbody>
     <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd></th><td>Starts and stops the recording</td></tr>
     <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>P</kbd></th><td>Pauses and resumes the recording</td></tr>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></th><td>Marks the moment while recording</td></tr>
     <tr><th scope="row"><kbd>Space</kbd></th><td>Plays and pauses the video</td></tr>
     <tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>One frame back or forward; with <kbd>Shift</kbd> one second</td></tr>
     <tr><th scope="row"><kbd>S</kbd></th><td>Splits the video at the playhead</td></tr>
@@ -75,6 +87,6 @@
 <p>Kadraj tells you when there is a new version. Open the new <code>Kadraj.exe</code>, and it offers to replace the old one.</p>
 
 <h2 id="limits">What does Kadraj not do?</h2>
-<p>Kadraj doesn’t stream, can’t save the last 30 seconds after the fact, and doesn’t open videos made with other programs. It records one screen or one window at a time. Version 2.2 can’t record the camera alone. On Windows only wiro.ai transcribes speech; there is no free, offline way. Only what is said into the microphone gets into the text.</p>
+<p>Kadraj doesn’t stream, can’t save the last 30 seconds after the fact, and doesn’t open videos made with other programs. It records one screen or one window at a time. On Windows only wiro.ai transcribes speech; there is no free, offline way. Only what is said into the microphone gets into the text.</p>
 
 {maker}

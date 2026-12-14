@@ -137,6 +137,7 @@ h2 em,h2 span,h3 span{display:inline-block}
   display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.18)}
 .wave{width:84%;height:74%;overflow:visible}
 .hide{width:84%;height:84%}
+.pic{max-height:80%}
 .looks{position:relative;width:min(78%,230px);aspect-ratio:2.05}
 .looks b{position:absolute;top:8%;left:21%;width:58%;height:84%;border-radius:12px;background:var(--bg);box-shadow:0 14px 30px -10px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.14)}
 .looks b::before{content:"";position:absolute;inset:17% 13%;border-radius:5px;background:linear-gradient(rgba(0,0,0,.16) 0 0) 8% 12%/26% 5px no-repeat,rgba(255,255,255,.93)}
