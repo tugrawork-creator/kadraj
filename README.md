@@ -34,6 +34,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 **Editing**
 
+- **Claude edits it for you**, if you like: write “cut my last recording down to one minute” to
+  [your own Claude](#editing-with-claude). Its edit is a new recording in the library, and yours stays as it is
 - **Auto zoom** generated from your clicks, plus manual zoom segments on the timeline
 - **Idle parts** in which nothing moves and nobody speaks are found for you: speed them up or cut them all at once
 - In a camera recording the **silent parts** are found by your voice alone. You choose how long a pause has to be
@@ -141,6 +143,22 @@ company.
 Kadraj shows the estimated cost first and sends nothing until you press the button. The key is kept in the keychain of
 your Mac or in the credential store of Windows.
 
+### Editing with Claude
+
+Write what you want, and [Claude](https://claude.ai) edits. It reads what is said and clicked in a recording, looks at the
+moments that matter and does what you would do in the editor: it cuts, moves the camera, zooms in, crops, adds subtitles
+and covers what nobody should see. The result is a recording of its own in your library. You can go on editing it by hand,
+and the original is never changed.
+
+1. Choose **Connect to Claude…**: on the Mac in the Kadraj menu, on Windows in the ••• menu of the library.
+2. For the **Claude app** Kadraj makes an extension, which you confirm there. For **Claude Code** it copies a command, which
+   you run in a terminal.
+3. Start a new chat and write something like “cut my last recording down to one minute” or “make an upright video of the
+   moments I marked”.
+
+You need a Claude account of your own. Kadraj has nothing to do with Anthropic, the company that makes Claude. Other
+programs that speak MCP (Model Context Protocol) can use the same tools: they start `Kadraj mcp`.
+
 ### Privacy
 
 Recordings stay on your computer, in `~/Movies/Kadraj` or `Videos\Kadraj`; Kadraj collects nothing. It goes online only
@@ -152,6 +170,9 @@ for this:
   together with the names you typed in for it. The picture never does. Once the text has arrived, the sound is deleted
   there; if your key may not do that, it stays for a month. For suggestions for YouTube, the text goes there. What you
   typed and the text stay in the list of jobs of your Wiro account.
+- If you connect Claude, Kadraj itself still does not go online for it: the Claude program on your computer asks for what it
+  needs and sends it to Claude, in your account. That is the list of your recordings, the text, clicks, shortcuts and marks
+  of those it works on, and small pictures of them. Your video and sound files never go there.
 - If the Mac transcribes by itself, nothing leaves it. macOS gets the files for a language from Apple once.
 
 ## Build from source

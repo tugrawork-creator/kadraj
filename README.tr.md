@@ -33,6 +33,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 **Düzenleme**
 
+- İstersen **Claude senin yerine kurgular**: [kendi Claude'una](#claude-ile-kurgu) “son kaydımı bir dakikaya indir” yaz.
+  Kurgusu kütüphanene yeni bir kayıt olarak gelir, seninki olduğu gibi kalır
 - **Otomatik zoom** tıklamalarından üretilir; zaman çizelgesine elle zoom da eklenir
 - **Boş anları**, yani hiçbir şeyin kımıldamadığı ve kimsenin konuşmadığı yerleri senin için bulur: hepsini birden
   hızlandır ya da kes
@@ -139,6 +141,22 @@ hesabında yapılır ve ücretini Wiro'ya sen ödersin. Kadraj ücretsizdir, bun
 Kadraj önce yaklaşık tutarı gösterir ve sen düğmeye basmadan hiçbir şey göndermez. Anahtar Mac'inin Anahtar Zinciri'nde
 ya da Windows'un parola kasasında durur.
 
+### Claude ile kurgu
+
+Ne istediğini yaz, [Claude](https://claude.ai) kurgulasın. Kayıtta ne söylendiğini ve nereye tıklandığını okur, önemli
+anlara bakar, sonra düzenleyicide senin yapacağını yapar: keser, kamerayı taşır, yakınlaştırır, kırpar, altyazı ekler,
+kimsenin görmemesi gerekeni örter. Sonuç, kütüphanende ayrı bir kayıttır. Onu elle düzenlemeye devam edebilirsin; asıl
+kayıt hiç değişmez.
+
+1. **Claude'a Bağla…**'yı seç: Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.
+2. **Claude uygulaması** için Kadraj bir uzantı hazırlar, kurulumunu orada onaylarsın. **Claude Code** için bir komut
+   kopyalar, onu terminalde çalıştırırsın.
+3. Yeni bir sohbet aç ve “son kaydımı bir dakikaya indir” ya da “işaretlediğim anlardan dikey bir video yap” gibi bir şey
+   yaz.
+
+Kendi Claude hesabın gerekir. Kadraj'ın, Claude'u yapan Anthropic ile bir bağı yoktur. MCP (Model Context Protocol)
+konuşan başka programlar da aynı araçları kullanabilir: `Kadraj mcp` komutunu başlatırlar.
+
 ### Gizlilik
 
 Kayıtların yalnızca kendi bilgisayarında, `~/Movies/Kadraj` ya da `Videolar\Kadraj` klasöründe durur; Kadraj hiçbir
@@ -149,6 +167,9 @@ veri toplamaz. İnternete yalnızca şunlar için çıkar:
 - Wiro hesabınla yazıya dökersen videoda kalan bölümlerin mikrofon sesi ve bunun için yazdığın özel adlar wiro.ai'ya
   gider; görüntü asla gitmez. Metin gelince ses oradan silinir; anahtarının buna izni yoksa bir ay kalır. YouTube
   önerileri için metin gider. Yazdığın adlar ve metin, Wiro hesabındaki iş listesinde kalır.
+- Claude'u bağlarsan Kadraj bunun için de internete çıkmaz: bilgisayarındaki Claude programı gerekeni Kadraj'dan ister ve
+  senin hesabınla Claude'a gönderir. Bunlar kayıtlarının listesi, üstünde çalıştığı kaydın metni, tıklamaları, kısayolları
+  ve işaretleri, bir de küçük resimleridir. Video ve ses dosyaların hiçbir zaman gitmez.
 - Mac yazıya dökmeyi kendisi yaparsa hiçbir şey dışarı çıkmaz. macOS bir dilin dosyalarını Apple'dan bir kez alır.
 
 ## Kaynaktan derleme
