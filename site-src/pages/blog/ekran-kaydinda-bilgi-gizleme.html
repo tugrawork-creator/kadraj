@@ -1,0 +1,122 @@
+<!--
+{
+ "kind": "post",
+ "twin": "/en/blog/hide-sensitive-information-screen-recording",
+ "title": "Ekran kaydında şifre gizleme: bulanıklaştırmak yeter mi?",
+ "description": "Tek pencereyi kaydet, bildirimleri kapat, görünen şifreyi düz renkli bir alanla ört. Bulanık yazı neden güvenli değil, video yayındaysa ne yapmalısın?",
+ "h1": "Ekran kaydında şifre ve kişisel bilgi nasıl gizlenir?",
+ "crumb": "Ekran kaydında bilgi gizleme",
+ "card": "Kayıttan önce neyi kapatacağın, bulanık yazının neden çözülebildiği ve şifreyi düz alanla örtmenin adımları.",
+ "og_title": "Ekran kaydında şifre ve kişisel bilgi gizleme",
+ "og_alt": "Renkli bir gradyan üzerinde “Ekran kaydında şifre ve kişisel bilgi gizleme” başlığı ve Tuğra Avcı adı",
+ "date": "2026-12-14",
+ "related": [
+  "/blog/otomatik-zoom",
+  "/ekran-kaydi-alma"
+ ],
+ "draft": true
+}
+-->
+<p class="answer">Ekran kaydında şifre gizlemenin en güvenli yolu onu hiç kaydetmemek: tek pencereyi kaydet, tarayıcıda misafir profili aç, bildirimleri kapat. Bunlar için ek program gerekmez. Yazı yine de görünüyorsa bulanıklaştırmakla yetinme, çünkü bulanık yazı çözülebiliyor. Göründüğü sürece üstünü düz renkli bir alanla ört. Video yayındaysa önce şifreyi değiştir.</p>
+
+<h2 id="kayittan-once">Şifre ve kişisel bilgiler kayda girmesin diye ne yapmalısın?</h2>
+<p>Şifre ve kişisel bilgiler kayda girmesin diye ekranın tamamını değil tek bir pencereyi kaydet, sayfaları da kendi profilinde değil boş bir tarayıcı profilinde aç.</p>
+<ul>
+<li>Chrome'da sağ üstteki <b>Profil</b>'den <a href="https://support.google.com/chrome/answer/6130773?hl=tr">misafir profilini aç</a>. Öbür profillerinin bilgileri orada görünmez.</li>
+<li>Mac'te <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>5</kbd> tuşlarına bas, <a href="https://support.apple.com/tr-tr/102618"><b>Seçilen Pencerenin Kaydını Yap</b></a>'ı seç (macOS Tahoe 26 ve sonrası).</li>
+<li>Windows 11'deki Ekran Alıntısı Aracı'nın pencere modu (11.2507.14.0 ve sonraki sürümler) <a href="https://blogs.windows.com/windows-insider/2025/08/15/announcing-windows-11-insider-preview-build-26200-5751dev-channel/">ekranın sabit bir bölümünü kaydeder</a>. Pencerenin önüne ne gelirse videoya girer.</li>
+</ul>
+<p>Kaydın adımları <a href="/ekran-kaydi-alma">Windows ve Mac'te ekran kaydı alma</a> sayfasında.</p>
+<div class="scroll"><table><caption>Ekranda ne görünebilir, ne yapmalısın?</caption>
+<thead><tr><th scope="col">Ekranda görünebilen</th><th scope="col">Kayıttan önce</th><th scope="col">Kayıttan sonra</th></tr></thead>
+<tbody>
+<tr><th scope="row">Şifre, doğrulama kodu</th><td>Hesabına önceden gir</td><td>O anı kes ya da düz alanla ört</td></tr>
+<tr><th scope="row">API anahtarı</th><td>Yalnızca bu video için anahtar üret</td><td>Anahtarı iptal et, görüntüsünü ört</td></tr>
+<tr><th scope="row">Ad, e-posta, profil resmi</th><td>Misafir profili ya da deneme hesabı</td><td>Göründüğü her yerde ört</td></tr>
+<tr><th scope="row">Adres çubuğu, sekmeler, yer imleri</th><td>Misafir profili, tek sekme</td><td>Görüntüyü kırp</td></tr>
+<tr><th scope="row">Bildirim</th><td>Rahatsız etmeyin'i aç</td><td>O anı kes ya da ört</td></tr>
+<tr><th scope="row">Müşteri ya da sipariş listesi</th><td>Uydurma örnek kayıtlar</td><td>Listenin tamamını ört</td></tr>
+<tr><th scope="row">Sesli söylediklerin</th><td>Metnini önceden yaz</td><td>O bölümü kes</td></tr>
+</tbody></table></div>
+
+<h2 id="bildirimler">Ekran kaydında bildirimler nasıl kapatılır?</h2>
+<p>Ekran kaydında bildirim çıkmasın diye kayıttan önce Windows 11'de Rahatsız etmeyin'i, Mac'te Rahatsız Etme'yi elle aç. Microsoft'un ve Apple'ın yardım sayfalarında ekran kaydının bunu kendiliğinden yaptığı yazmıyor.</p>
+<h3 id="windows-bildirim">Windows 11</h3>
+<ol>
+<li><kbd>Windows</kbd> + <kbd>N</kbd> tuşlarına bas, <a href="https://support.microsoft.com/tr-tr/windows/experience/notifications-and-do-not-disturb-in-windows">bildirim merkezindeki zil simgesine</a> tıkla.</li>
+<li><b>Ayarlar › Sistem › Bildirimler › Öncelik bildirimlerini ayarla</b>'yı aç.</li>
+<li>Gelen aramaların ve anımsatıcıların işaretini kaldır, listedeki uygulamaları çıkar.</li>
+</ol>
+<p>Orada izin verdiğin her şey Rahatsız etmeyin açıkken de ekrana gelir. Ayarlar'daki nota göre alarmlar ve önemli uygulama bildirimleri de gelir. Hiçbir uygulamadan bildirim gelmesin istiyorsan <b>Ayarlar › Sistem › Bildirimler</b>'de <b>Bildirimler</b> anahtarını kapat, kayıttan sonra yeniden aç.</p>
+<h3 id="mac-bildirim">Mac</h3>
+<ol>
+<li>Menü çubuğunda <a href="https://support.apple.com/tr-tr/guide/mac-help/mchl999b7c1a/mac"><b>Denetim Merkezi › Odak › Rahatsız Etme</b></a>'yi seç.</li>
+<li><b>Sistem Ayarları › Odak › Rahatsız Etme</b>'de <a href="https://support.apple.com/tr-tr/guide/mac-help/mchl613dc43f/mac">izin verilen kişilere ve uygulamalara</a>, aramalara ve <b>Zamana Duyarlı Bildirimler</b>'e bak. Açık olanlar yine ekrana gelir.</li>
+</ol>
+<p><b>Sistem Ayarları › Bildirimler</b>'deki <a href="https://support.apple.com/tr-tr/guide/mac-help/mh40583/mac">ekran yansıtılırken veya paylaşılırken</a> ayarına güvenme: Apple orada ekran kaydından söz etmiyor.</p>
+
+<h2 id="bulaniklastirma">Videoda yazıyı bulanıklaştırmak güvenli mi?</h2>
+<p>Hayır, videodaki bir şifreyi bulanıklaştırmak ya da mozaiklemek güvenli değil. İkisi de harflerden iz bırakır, bu izden yazıyı çözen yöntemler de yayımlandı.</p>
+<ul>
+<li><a href="https://petsymposium.org/popets/2016/popets-2016-0047.php">2016'da yayımlanan bir araştırmada</a> mozaiklenmiş hesap numaraları, e-posta adresleri ve cümleler, ayrıca bulanık yazı çözüldü. Kareler yazı boyu kadar büyükken bile İngilizce cümlelerin doğruluk puanı 100 üzerinden 91 ile 96 arasındaydı. Rastgele rakamları ve e-posta adreslerini çözmek daha zordu. Araştırmacılar düz renkli bir çubuk öneriyor.</li>
+<li><a href="https://bishopfox.com/blog/unredacter-tool-never-pixelation">Bishop Fox'un 2022'de yayımladığı araç</a> harfleri tek tek dener, her tahmini mozaikler ve resimle karşılaştırır.</li>
+<li>Jeff Geerling 2025'te bir videoda bir pencereyi mozaikledi, okuyana 50 dolar vadetti. <a href="https://www.jeffgeerling.com/blog/2025/its-easier-ever-de-censor-videos/">Bir günden kısa sürede üç kişi okudu.</a> Ona göre bunu mümkün kılan, pencerenin videoda hareket etmesiydi.</li>
+</ul>
+<p>Kişisel bilgiyi sansürlemek için düz renkli bir alan kullan, harflerden iz bırakmaz. Alanı yazıdan epey büyük çiz, çünkü dar bir çubuk yazının uzunluğunu ele verir. Windows'ta Clipchamp'in <a href="https://support.microsoft.com/tr-tr/clipchamp/how-to-edit-a-video-in-clipchamp">içerik kitaplığındaki bir şekli</a> videonun üstüne koyabilirsin. Mac'te iMovie'de tek renkli bir resmi <a href="https://support.apple.com/tr-tr/guide/imovie/mova1aaa682b/mac"><b>Resim İçinde Resim</b></a> olarak kullanabilirsin. Örtü, yazıdan bir saniye önce başlasın, bir saniye sonra bitsin.</p>
+
+<h2 id="kadraj">Kadraj'da şifre nasıl maskelenir?</h2>
+<p>Kadraj ekran kaydı programında şifreyi bir maskeyle örter, maskenin türünü <b>Düz</b> yaparsın. Kadraj ücretsiz ve açık kaynaklıdır, ama 2.1 sürümü yalnızca kendi kayıtlarını düzenler.</p>
+<ol>
+<li>Zaman çizelgesinde yazının ilk göründüğü ana git, <b>Maske Ekle</b>'ye ya da <kbd>M</kbd> tuşuna bas.</li>
+<li><b>Maske</b> sekmesinde <b>Düz</b>'ü seç.</li>
+<li>Önizlemede maskeyi yazının üstüne sürükle ve büyüt.</li>
+<li>Zaman çizelgesinde maskeyi iki ucundan uzat: yazıdan hemen önce başlasın, hemen sonra bitsin. Yazı video boyunca aynı yerdeyse <b>Tüm videoya uygula</b>'ya bas.</li>
+<li><b>Dışa Aktar</b>'a bas.</li>
+</ol>
+<div class="note"><p>Yeni maske <b>Bulanık</b> türünde gelir ve 3 saniye sürer. Şifre için ikisini de değiştir.</p></div>
+<figure><img src="/assets/masks.webp" alt="Uydurma bir parolanın dört hâli. Maskesiz kutuda mavi-kedi-42 okunuyor. Bulanık kutuda harflerin gölgesi, Mozaik kutusunda koyu ve açık kareler kalmış. Düz kutuda tek renk var."><figcaption>Kadraj 2.1'in üç maskesi uydurma bir parolanın üstünde, yoğunluk yüzde 50. İlk ikisinde harflerin koyu ve açık yerleri seçiliyor, <b>Düz</b>'de hiçbir şey kalmıyor.</figcaption></figure>
+<p><b>Bulanık</b> ve <b>Mozaik</b> alanı karelere böler, her kareden yalnızca ortalama rengi bırakır. <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Rendering/FrameRenderer.cs#L353">Kaynak koddaki kurala göre</a> karenin kenarı, kaydın kısa kenarı × (0,012 + 0,033 × yoğunluk) kadardır. 1920 × 1080 kayıtta, yüzde 50 yoğunlukta bu yaklaşık 31 piksel eder. Yeni maskenin örttüğü 576 × 216 pikselden 19 × 7 = 133 renk kalır. 16 piksellik yazıda her renk üç dört harfin ortalamasıdır. Bunu gözle okuyamazsın, <a href="https://petsymposium.org/popets/2016/popets-2016-0047.php">2016'daki araştırmada</a> da yazı boyundan büyük kareleri çözmek çok daha zordu. Ama renkler yine harflere bağlıdır, yoğunluğu artırmak bunu değiştirmez. <b>Düz</b>'de tek renk kalır, o da bütün alanın ortalamasıdır.</p>
+
+<h2 id="kaydirma-zoom">Sayfa kayınca ya da görüntü yakınlaşınca maske yazının üstünde kalır mı?</h2>
+<p>Kadraj 2.1'de maske, görüntü yakınlaşınca yazının üstünde kalır, sayfa kayınca kalmaz. Maske, kayıttaki bir yere bağlıdır, yazıya değil.</p>
+<p>Zoom yeni bir ayrıntı göstermez, çünkü maskenin kareleri yakınlaşmadan önceki görüntüden hesaplanır. Sayfa kayıyorsa o bölümü kes ya da yazının geçtiği bütün alanı <b>Düz</b> ile ört, çünkü karelerin altında hareket eden yazı daha çok iz bırakır. Kamera görüntüsü maskelerin üstünde durur, onu hiçbir maske örtmez.</p>
+
+<h2 id="kontrol">Videoyu paylaşmadan önce neye bakmalısın?</h2>
+<p>Bitmiş videoyu bir kez baştan sona, yavaş hızda ve sesi açık izle. Maskenin başladığı ve bittiği yerde kare kare ilerle: açıkta kalan tek kare, videoyu orada durduran birine yeter. Bunu dışa aktardığın dosyada yap: video saniyede 60 kareyse Kadraj'ın düzenleyicisi <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Editor/EditorModel.cs#L40">ikişer kare atlar</a>.</p>
+<ul>
+<li>Maske sesi gizlemez. Sesli söylenen şifreyi <b>Böl</b> ve <b>Sil</b> ile kes, Kadraj 2.1'de sesi yalnızca bir bölümde kapatamazsın.</li>
+<li>Videonun kapak resmini ham kayıttan değil, bitmiş videodan al.</li>
+<li>Kadraj'ın kütüphanesindeki kayıt ve onun önizleme resmi maskesiz kalır. <code>Videolar\Kadraj</code> (Mac'te <code>~/Movies/Kadraj</code>) içindeki proje klasörünü değil, dışa aktardığın videoyu paylaş.</li>
+</ul>
+
+<h2 id="yayindaysa">Yayındaki bir videoda şifre göründüyse ne yapmalısın?</h2>
+<p>Yayındaki bir videoda şifre göründüyse önce şifreyi ya da anahtarı değiştir, sonra videoyu düzelt. GitHub da <a href="https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret">sızan her anahtarı</a> hemen ele geçirilmiş saymanı öneriyor.</p>
+<p>YouTube'daki bir videoyu adresini, izlenme sayısını ve yorumlarını kaybetmeden düzeltebilirsin:</p>
+<ol>
+<li>YouTube Studio'da <b>İçerik</b>'i aç, işin bitene kadar <a href="https://support.google.com/youtube/answer/157177?hl=tr"><b>Görünürlük</b></a>'ü <b>Gizli</b> yap.</li>
+<li>Videoyu aç, <a href="https://support.google.com/youtube/answer/9057455?hl=tr"><b>Düzenleyici › Kırp ve kes › Yeni Kesme</b></a>'yi seç, kırmızı kutuyu o bölümün üstüne getir, <b>Kaydet</b>'e tıkla.</li>
+<li>Kesemiyorsan aynı düzenleyicide <a href="https://support.google.com/youtube/answer/9057652?hl=tr"><b>Bulanıklaştırma</b></a> var. Değiştirdiğin bir şifre için bu yeter. Ev adresi gibi değiştiremeyeceğin bir bilgi görünüyorsa videoyu gizli bırak, düzeltilmişini yükle.</li>
+</ol>
+<p>Kaydettiğin değişikliği geri alamazsın. Kanalın YouTube İş Ortağı Programı'nda değilse, 100.000'den çok izlenmiş ve hiç düzenlenmemiş bir videoda kesme ya da özel bulanıklaştırma kaydedemeyebilirsin. <a href="https://support.google.com/youtube/answer/55770?hl=tr">Dosyayı da değiştiremezsin</a>: düzelttiğin videoyu yeniden yüklersen adresi yeni olur. Yükleme ayarları <a href="/youtube-ekran-kaydi">YouTube için ekran kaydı</a> sayfasında.</p>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+<li><a href="https://support.microsoft.com/tr-tr/windows/experience/notifications-and-do-not-disturb-in-windows">Microsoft: Windows'ta Bildirimler ve Rahatsız Etmeyin</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://blogs.windows.com/windows-insider/2025/08/15/announcing-windows-11-insider-preview-build-26200-5751dev-channel/">Microsoft: Announcing Windows 11 Insider Preview Build 26200.5751 (Dev Channel)</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.microsoft.com/tr-tr/clipchamp/how-to-edit-a-video-in-clipchamp">Microsoft: Clipchamp'de video düzenleme</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/102618">Apple: Mac'te ekran kaydı yapma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/mac-help/mchl999b7c1a/mac">Apple: Mac'te odağı açma veya kapatma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/mac-help/mchl613dc43f/mac">Apple: Mac'te odak ayarlama</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/mac-help/mh40583/mac">Apple: Mac'te Bildirimler ayarları</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/imovie/mova1aaa682b/mac">Apple: Mac'teki iMovie'de resim içinde resim efekti yaratma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.google.com/chrome/answer/6130773?hl=tr">Google: Chrome'a misafir olarak göz atma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.google.com/youtube/answer/157177?hl=tr">YouTube: Video gizlilik ayarlarını değiştirme</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.google.com/youtube/answer/9057455?hl=tr">YouTube: Videolarınızı kırpma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.google.com/youtube/answer/9057652?hl=tr">YouTube: Videolarınızı bulanıklaştırma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.google.com/youtube/answer/55770?hl=tr">YouTube: Videonuzu değiştirme veya silme</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://petsymposium.org/popets/2016/popets-2016-0047.php">Hill, Zhou, Saul, Shacham: On the (In)effectiveness of Mosaicing and Blurring as Tools for Document Redaction</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://bishopfox.com/blog/unredacter-tool-never-pixelation">Bishop Fox: Never, Ever, Ever Use Pixelation for Redacting Text</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://www.jeffgeerling.com/blog/2025/its-easier-ever-de-censor-videos/">Jeff Geerling: It's easier than ever to de-censor videos</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret">GitHub Docs: Remediating a leaked secret in your repository</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: 2.1.0 sürümünün kaynak kodu</a>, 13 Aralık 2026'da okundu</li>
+</ul>

@@ -1,7 +1,8 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="Kadraj icon"></p>
 <h1 align="center">Kadraj</h1>
 <p align="center">A free, native screen recorder with a built-in editor, for macOS and Windows.<br>
-<a href="README.tr.md">Türkçe</a></p>
+Made by <a href="https://kadraj.space/en/tugra-avci">Tuğra Avcı</a> · <a href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a href="https://x.com/growthtugra">X</a><br>
+<a href="https://kadraj.space/en">kadraj.space</a> · <a href="README.tr.md">Türkçe</a></p>
 
 <p align="center"><a href="https://kadraj.space/en"><img src="docs/demo.webp" width="1200" alt="A recording made and edited with Kadraj: a browser window on a gradient background, an automatic zoom on the search box, and the camera bubble in the corner"></a></p>
 
@@ -24,7 +25,7 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - Pause and resume; the breaks are not in the video
 - One shortcut stops a recording from anywhere and starts the next one with the same settings:
   ⌥⌘R, on Windows Ctrl+Alt+R
-- Nothing gets lost: a recording that was interrupted by a crash or a power cut can be recovered
+- A recording that was interrupted by a crash or a power cut can be recovered, except for the last few seconds
 
 **Editing**
 
@@ -82,8 +83,8 @@ Get [`Kadraj-windows-x64.zip`](https://github.com/tugrawork-creator/kadraj/relea
 Windows, first add the **Media Feature Pack** (Settings › Optional features); Kadraj tells you if it is missing.
 
 The app is not signed with a paid certificate, so Windows may say that it protected your PC: click
-**More info**, then **Run anyway**. If Smart App Control is switched on, Windows blocks every unsigned app and has no
-exception for a single one.
+**More info**, then **Run anyway**. If Smart App Control is switched on, Windows may block Kadraj: it stops unsigned
+apps that it can’t confirm as safe, and you can’t allow just one.
 
 Kadraj then offers to install itself. It needs no administrator: it copies itself to your own programs
 folder and adds itself to the Start menu. It also works without being installed.
@@ -168,7 +169,7 @@ interface, and open each other's projects to compare the pictures.
 
 ## Status
 
-A personal project, shared as is. Issues and pull requests are welcome. If Kadraj for Windows reports an unexpected
+A personal project of [Tuğra Avcı](https://www.linkedin.com/in/tugravci/), shared as is. Issues and pull requests are welcome. If Kadraj for Windows reports an unexpected
 problem, `%LOCALAPPDATA%\Kadraj\log.txt` says more about it. Look through it before you attach it to an issue: it may
 contain names of folders.
 

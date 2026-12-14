@@ -1,7 +1,8 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="Kadraj ikonu"></p>
 <h1 align="center">Kadraj</h1>
 <p align="center">macOS ve Windows için dahili editörü olan, ücretsiz ve yerel bir ekran kaydedici.<br>
-<a href="README.md">English</a></p>
+Kadraj'ı <a href="https://kadraj.space/tugra-avci">Tuğra Avcı</a> geliştiriyor · <a href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a href="https://x.com/growthtugra">X</a><br>
+<a href="https://kadraj.space">kadraj.space</a> · <a href="README.md">English</a></p>
 
 <p align="center"><a href="https://kadraj.space"><img src="docs/demo.webp" width="1200" alt="Kadraj ile kaydedilip düzenlenmiş bir video: gradyan arka planın önünde bir tarayıcı penceresi, arama kutusuna otomatik zoom ve köşede kamera balonu"></a></p>
 
@@ -23,7 +24,7 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 - Bir ekran ya da tek pencere; sistem sesi, web kamerası ve mikrofon birlikte
 - Duraklat, sürdür; aralar videoda yer almaz
 - Tek kısayol kaydı her yerden durdurur, yenisini aynı ayarlarla başlatır: ⌥⌘R, Windows'ta Ctrl+Alt+R
-- Hiçbir şey kaybolmaz: çökme ya da elektrik kesintisiyle yarım kalan kayıt kurtarılır
+- Çökme ya da elektrik kesintisiyle yarım kalan kayıt, son birkaç saniyesi dışında kurtarılabilir
 
 **Düzenleme**
 
@@ -83,10 +84,10 @@ Windows'un “N” sürümlerine önce **Medya Özellik Paketi**'ni eklemen gere
 eksikse Kadraj söyler.
 
 Uygulama paralı bir sertifikayla imzalı değil, bu yüzden Windows bilgisayarını koruduğunu söyleyebilir: **Ek bilgi**'ye,
-sonra **Yine de çalıştır**'a tıkla. Akıllı Uygulama Denetimi açıksa Windows imzasız uygulamaların hepsini engeller, tek
-bir uygulamaya da istisna tanımaz.
+sonra **Yine de çalıştır**'a tıkla. Akıllı Uygulama Denetimi açıksa Windows, güvenli olduğundan emin olamadığı
+imzasız uygulamaları engeller, Kadraj da bunlardan biri olabilir; tek bir uygulamaya ayrıca izin veremezsin.
 
-Kadraj ardından kendini kurmayı önerir. Yönetici izni gerekmez: kendini senin programlar klasörüne kopyalar ve başlat
+Kadraj ardından kendini kurmayı önerir. Yönetici izni gerekmez: kendini senin programlar klasörüne kopyalar ve Başlat
 menüsüne ekler. Kurmadan da çalışır.
 
 ### Güncelleme
@@ -109,7 +110,7 @@ Kayıtların iki durumda da bilgisayarında kalır.
 
 ### Gizlilik
 
-Kayıtların yalnızca kendi bilgisayarında, `~/Movies/Kadraj` ya da `Videolar\Kadraj` klasöründe durur; Kadraj hiçbir
+Kayıtların bilgisayarında, `~/Movies/Kadraj` ya da `Videolar\Kadraj` klasöründe durur; Kadraj hiçbir
 veri toplamaz. Tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır. Bunu **Güncellemeleri
 Otomatik Denetle** ile kapatabilirsin: Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.
 
@@ -169,7 +170,7 @@ düzenler, dışa aktarır, kendi arayüzlerini kullanır ve birbirlerinin proje
 
 ## Durum
 
-Kişisel bir proje, olduğu gibi paylaşılıyor. Issue ve pull request'ler memnuniyetle karşılanır. Windows'ta Kadraj
+[Tuğra Avcı](https://www.linkedin.com/in/tugravci/)'nın kişisel projesi, olduğu gibi paylaşılıyor. Issue ve pull request'ler memnuniyetle karşılanır. Windows'ta Kadraj
 beklenmedik bir sorun bildirirse ayrıntısı `%LOCALAPPDATA%\Kadraj\log.txt` dosyasındadır. Issue'ya eklemeden önce göz
 at, içinde klasör adları geçebilir.
 

@@ -33,6 +33,16 @@ A feature belongs into both: whoever changes a rule or a constant here changes i
 - Every release that GitHub calls the latest needs `Kadraj-macos-arm64.zip` and `Kadraj-windows-x64.zip`: the website
   links to these names, and the apps tell their users about the version in that release's tag. A push to `main`
   publishes the website, so the release comes first.
+- **Site** checks that `site/` is what `scripts/build_site.py` makes of `site-src/`, and that no page is broken, thin or
+  impossible to reach.
+
+## The website
+Vercel serves `site/` as it is. The two home pages are written by hand; all other pages come from the texts in
+`site-src/pages`, see [site-src/README.md](site-src/README.md). With every release set `RELEASED` in
+`scripts/build_site.py` to the day of the release and run the script: it puts the version from `Resources/Info.plist` into
+the footer of the home pages, beside the download buttons and into the structured data. Sentences that name a version and
+the sizes of the two downloads are written by hand, and no check looks at them.
+`grep -rnwE "2\.1|[02][.,][68] MB" site-src/pages site/index.html site/en/index.html scripts/build_site.py` finds them.
 
 ## Languages
 - The texts in the source code are Turkish, and they are the keys of `Resources/en.lproj/Localizable.strings` (plural

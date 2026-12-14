@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to verify a SHA-256 checksum on Windows and Mac</title>
+<meta name="description" content="Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.">
+<meta name="author" content="Tuğra Avcı">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://kadraj.space/en/blog/verify-download-sha-256">
+<link rel="alternate" hreflang="tr" href="https://kadraj.space/blog/sha-256-dogrulama">
+<link rel="alternate" hreflang="en" href="https://kadraj.space/en/blog/verify-download-sha-256">
+<link rel="alternate" hreflang="x-default" href="https://kadraj.space/en/blog/verify-download-sha-256">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kadraj">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="tr_TR">
+<meta property="og:url" content="https://kadraj.space/en/blog/verify-download-sha-256">
+<meta property="og:title" content="How to verify a SHA-256 checksum on Windows and Mac">
+<meta property="og:description" content="Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.">
+<meta property="og:image" content="https://kadraj.space/assets/og/en-blog-verify-download-sha-256.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The title “Verify a download with SHA-256” on a colorful gradient, with the name Tuğra Avcı">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kadraj.space/assets/og/en-blog-verify-download-sha-256.jpg">
+<meta name="twitter:creator" content="@growthtugra">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/atom+xml" title="Kadraj blog" href="/en/feed.xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/site.js"></script>
+<!-- Vercel Web Analytics: counts page views, sets no cookies -->
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BlogPosting",
+   "@id": "https://kadraj.space/en/blog/verify-download-sha-256#article",
+   "headline": "How to verify a download with SHA-256 on Windows and Mac",
+   "url": "https://kadraj.space/en/blog/verify-download-sha-256",
+   "inLanguage": "en",
+   "description": "Get-FileHash or certutil on Windows and shasum on a Mac calculate a file’s SHA-256 checksum. If it matches the one on the page, you have the published file.",
+   "isPartOf": {
+    "@id": "https://kadraj.space/#site"
+   },
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   },
+   "mainEntityOfPage": "https://kadraj.space/en/blog/verify-download-sha-256",
+   "image": [
+    "https://kadraj.space/assets/og/en-blog-verify-download-sha-256.jpg"
+   ],
+   "datePublished": "2026-12-14T09:00:00+03:00",
+   "dateModified": "2026-12-14T09:00:00+03:00",
+   "author": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Kadraj",
+     "item": "https://kadraj.space/en"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://kadraj.space/en/blog"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Verify a download with SHA-256",
+     "item": "https://kadraj.space/en/blog/verify-download-sha-256"
+    }
+   ]
+  },
+  {
+   "@type": "Person",
+   "@id": "https://kadraj.space/#tugra-avci",
+   "name": "Tuğra Avcı",
+   "url": "https://kadraj.space/en/tugra-avci",
+   "jobTitle": "Growth leader",
+   "image": "https://kadraj.space/assets/tugra-avci.webp",
+   "sameAs": [
+    "https://www.linkedin.com/in/tugravci/",
+    "https://x.com/growthtugra",
+    "https://tugravci.com",
+    "https://github.com/tugrawork-creator"
+   ]
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://kadraj.space/#org",
+   "name": "Kadraj",
+   "url": "https://kadraj.space/",
+   "logo": "https://kadraj.space/assets/icon.png",
+   "founder": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   },
+   "sameAs": [
+    "https://github.com/tugrawork-creator/kadraj"
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<nav aria-label="Main menu"><div class="bar lg dark">
+  <a class="brand" href="/en"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
+  <a class="link" href="/en#features">Features</a>
+  <a class="link" href="/en#install">Install</a>
+  <a class="link" href="/en/blog">Blog</a>
+  <a class="link" href="/en#open-source">Open source</a>
+  <a class="link lang" href="/blog/sha-256-dogrulama" hreflang="tr" lang="tr">Türkçe</a>
+  <a class="btn primary small" id="get" href="/en#install">Download</a>
+</div></nav>
+
+<main id="top">
+<article class="article">
+  <p class="crumbs"><a href="/en">Kadraj</a> › <a href="/en/blog">Blog</a></p>
+  <h1>How to verify a download with SHA-256 on Windows and Mac</h1>
+  <p class="answer">To verify a download, calculate its SHA-256 checksum and compare it with the one on the developer’s page. On Windows, use Get-FileHash in PowerShell; on a Mac, use shasum -a 256 in Terminal. Both are built in. If the checksums match, you have the published file. If they don’t, delete the file unopened and download it again. A match doesn’t mean the program is safe.</p>
+  <div class="byline">
+    <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
+    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source; the steps are the same for any file you download. Last checked: <time datetime="2026-12-14">December 14, 2026</time>.</p>
+  </div>
+  <nav class="toc" aria-label="On this page">
+    <b>On this page</b>
+    <ul>
+      <li><a href="#commands">Which command calculates a SHA-256 checksum?</a></li>
+      <li><a href="#windows">How do you verify a SHA-256 checksum on Windows?</a></li>
+      <li><a href="#mac">How do you check SHA-256 on a Mac?</a></li>
+      <li><a href="#where">Where do you find the published checksum?</a></li>
+      <li><a href="#mismatch">What if the checksums don’t match?</a></li>
+      <li><a href="#safe">Does a matching checksum mean the file is safe?</a></li>
+      <li><a href="#warning">Why do Windows and macOS warn you if the checksum is right?</a></li>
+    </ul>
+  </nav>
+
+<h2 id="commands">Which command calculates a SHA-256 checksum?</h2>
+<p>On Windows, <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash"><code><span class="combo">Get-FileHash</span></code></a> or <a href="https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certutil"><code>certutil</code></a> calculates a file’s SHA-256 checksum; on a Mac, <a href="https://perldoc.perl.org/shasum"><code>shasum</code></a> does. The checksum, or hash, is a 64-character code calculated from the file’s contents.</p>
+<div class="scroll"><table>
+<caption>Commands that calculate and compare SHA-256 checksums</caption>
+<thead><tr><th scope="col">System</th><th scope="col">Program</th><th scope="col">Command</th><th scope="col">What you see</th></tr></thead>
+<tbody>
+<tr><th scope="row">Windows</th><td>PowerShell</td><td><code><span class="combo">Get-FileHash</span> file.zip</code></td><td>Checksum in capitals</td></tr>
+<tr><th scope="row">Windows</th><td>PowerShell</td><td><code><span class="combo">(Get-FileHash</span> file.zip).Hash <span class="combo">-eq</span> "checksum"</code></td><td><code>True</code> or <code>False</code></td></tr>
+<tr><th scope="row">Windows</th><td>Command Prompt, PowerShell</td><td><code>certutil <span class="combo">-hashfile</span> file.zip SHA256</code></td><td>Checksum in lowercase</td></tr>
+<tr><th scope="row">Mac</th><td>Terminal</td><td><code>shasum <span class="combo">-a</span> 256 file.zip</code></td><td>Checksum and file name</td></tr>
+<tr><th scope="row">Mac</th><td>Terminal</td><td><code>echo "…" | shasum <span class="combo">-a</span> 256 <span class="combo">-c</span></code></td><td><code>OK</code> or <code>FAILED</code> (<a href="#mac">full line below</a>)</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="windows">How do you verify a <span class="combo">SHA-256</span> checksum on Windows?</h2>
+<p>On Windows, the <code><span class="combo">Get-FileHash</span></code> command in PowerShell calculates the SHA-256 checksum. One more line compares it with the published one and answers <code>True</code> or <code>False</code>.</p>
+<h3 id="powershell">With PowerShell: Get-FileHash</h3>
+<ol>
+<li>Open the Start menu, type <code>Windows PowerShell</code> and start the app.</li>
+<li>Go to your Downloads folder:
+<pre><code>cd ~\Downloads</code></pre></li>
+<li>Calculate the checksum of your file. Type the first letters of its name, press <kbd>Tab</kbd>, and PowerShell fills in the rest:
+<pre><code>Get-FileHash file.zip</code></pre></li>
+<li>Paste the published checksum between the quotation marks and compare:
+<pre><code>(Get-FileHash file.zip).Hash -eq "PUBLISHED-CHECKSUM"</code></pre></li>
+</ol>
+<p><code>True</code> means the checksums are the same, <code>False</code> that they differ; <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_comparison_operators">capitals don’t matter</a>. If red error text comes first, PowerShell couldn’t read the file: check its name and folder, and put a name with spaces or parentheses in quotation marks (<code><span class="combo">Get-FileHash</span> "file (1).zip"</code>).</p>
+<h3 id="certutil">With Command Prompt: certutil</h3>
+<p>In Command Prompt, <code>cd %USERPROFILE%\<wbr>Downloads</code> takes you to the Downloads folder. This command shows the checksum on its second line:</p>
+<pre><code>certutil -hashfile file.zip SHA256</code></pre>
+<p>Without <code>SHA256</code> at the end, <code>certutil</code> calculates a 40-character SHA-1 checksum. To compare, add <code>findstr</code>; this line shows the checksum only if the two match:</p>
+<pre><code>certutil -hashfile file.zip SHA256 | findstr /i "PUBLISHED-CHECKSUM"</code></pre>
+
+<h2 id="mac">How do you check SHA-256 on a Mac?</h2>
+<p>On a Mac, the <code>shasum</code> command in Terminal <a href="https://support.apple.com/guide/business/axm8e397e77d/web">calculates the SHA-256 checksum</a>. Give it the published one as well, and it answers <code>OK</code> or <code>FAILED</code>.</p>
+<ol>
+<li>Type <code>Terminal</code> in Spotlight and open the app.</li>
+<li>Go to your Downloads folder. If the Mac asks whether Terminal may access it, allow it:
+<pre><code>cd ~/Downloads</code></pre></li>
+<li>Calculate the checksum. Instead of typing the file name, you can <a href="https://support.apple.com/guide/terminal/trml106/mac">drag the file into the Terminal window</a>:
+<pre><code>shasum -a 256 file.zip</code></pre></li>
+<li>Compare. Put two spaces between the published checksum and the file name:
+<pre><code>echo "PUBLISHED-CHECKSUM  file.zip" | shasum -a 256 -c</code></pre></li>
+</ol>
+<p><code>FAILED open or read</code> doesn’t mean a mismatch: <code>shasum</code> didn’t find the file, so check its name and folder.</p>
+<div class="note"><p>The published checksum is for the zip, but Safari <a href="https://support.apple.com/guide/safari/sfri40598/mac">decompresses zip files after it downloads them</a>. If Downloads shows the program instead of the zip, turn off <a href="https://support.apple.com/guide/safari/ibrw1072/mac"><b>Open “safe” files after downloading</b></a> in <b>Safari › Settings › General</b> and download it again.</p></div>
+
+<h2 id="where">Where do you find the published checksum?</h2>
+<p>Look for the SHA-256 checksum on the developer’s download page or in the release notes. GitHub also calculates one for every file uploaded to a release <a href="https://blog.github.com/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/">since June 3, 2025</a>, and shows it next to the file; older files have none.</p>
+<p>The copy button there puts <code>sha256:</code> in front of the checksum. Delete that part, or PowerShell answers <code>False</code> even for the right file, and <code>shasum</code> on a Mac says <code>no properly formatted SHA checksum lines found</code>.</p>
+<h3 id="example">Example: Kadraj 2.1.0</h3>
+<p>The <a href="https://github.com/tugrawork-creator/kadraj/releases/tag/v2.1.0">release page of version 2.1.0</a> of the Kadraj screen recorder lists one checksum for Windows and one for the Mac. On Windows, <code><span class="combo">Get-FileHash</span></code> shows this:</p>
+<pre><code>Algorithm       Hash                                                                   Path
+---------       ----                                                                   ----
+SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E       C:\Users\name\Downloads\Kadraj...</code></pre>
+<p>For the complete file, this line answers <code>True</code>:</p>
+<pre><code>(Get-FileHash Kadraj-2.1.0-windows-x64.zip).Hash -eq "c5377f85be99d4c2ff6d085d983a1320ea06529a4572f31ae010a18d914d512e"</code></pre>
+<p>On a Mac, this line answers <code><span class="combo">Kadraj-2.1.0-macos-arm64.zip:</span> OK</code>:</p>
+<pre><code>echo "cc4e2d2cbc5f4265ddbc60f6f381c374c0b29aa8ce4fc4ef615de275b321b9ea  Kadraj-2.1.0-macos-arm64.zip" | shasum -a 256 -c</code></pre>
+<p>The buttons on the website always download the newest version, with no version number in the file name (<code><span class="combo">Kadraj-windows-x64.zip</span></code>). For that file, change the name in the line and take the checksum from <a href="https://github.com/tugrawork-creator/kadraj/releases/latest">the newest release page</a>. The scripts that pack Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/release.ps1">for Windows</a> and <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/scripts/release.sh">for the Mac</a> calculate the checksums with the same commands.</p>
+
+<h2 id="mismatch">What if the checksums don’t match?</h2>
+<p>If the checksums don’t match, don’t open the file. Delete it and download it again from the developer’s own page.</p>
+<ol>
+<li>Make sure the checksum is for the same version and system, without <code>sha256:</code> in front or a space at either end.</li>
+<li>Delete the file. Otherwise the new one may be called <code>file (1).zip</code>, and the command checks the old one again.</li>
+<li>Download it again and repeat the check. The first file may have been <a href="https://support.apple.com/guide/safari/sfri40598/mac">damaged during the download</a>.</li>
+<li>If the checksums still differ, send the developer the file name, the download address and the checksum you got. For Kadraj, use the <a href="https://github.com/tugrawork-creator/kadraj/issues">issues page on GitHub</a>.</li>
+</ol>
+
+<h2 id="safe">Does a matching checksum mean the file is safe?</h2>
+<p>A matching SHA-256 checksum doesn’t mean that a file is safe. It shows only that your file has the same contents as the published one, not whether the program is good or who made it.</p>
+<p>Renaming a file doesn’t change its checksum; <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash">changing a single character inside it does</a>. You can try it: save a Notepad file that contains only <code>test</code>, and its checksum starts with <code>9f86d081</code>; with <code>Test</code>, it starts with <code>532eaabd</code>. On a Mac, <code>printf test | shasum <span class="combo">-a</span> 256</code> shows the first one.</p>
+<p>A matching checksum can’t catch two cases:</p>
+<ul>
+<li>The program was malicious from the start. A harmful file has a correct checksum, too.</li>
+<li>The page with the checksum was changed as well. Whoever swaps the file can swap the checksum next to it, and GitHub calculates a new one for every upload. If a release says <b>Immutable</b> below its title, its files <a href="https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases">can’t be changed anymore</a>. Kadraj 2.1.0 doesn’t have this label.</li>
+</ul>
+
+<h2 id="warning">Why do Windows and macOS warn you if the checksum is right?</h2>
+<p>Windows and macOS don’t know the checksum on the developer’s page. They look for a signature, so a program without a paid certificate can trigger a warning even when its checksum is right.</p>
+<p>A checksum shows that a file hasn’t changed. A signature also shows who it comes from: an authority issues the certificate only after <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode">verifying the developer’s identity</a>.</p>
+<p>On Windows, <a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation">SmartScreen</a> looks at the reputation of the publisher and of the file, so a new program can trigger the warning even if it’s signed; an unsigned one starts from zero with every version. On a Mac, <a href="https://support.apple.com/en-us/102445">Gatekeeper</a> looks for a Developer ID signature and Apple’s notarization, a check for known malware. Kadraj 2.1.0 has neither a paid certificate nor notarization: macOS blocks the first launch, and Windows may show a warning.</p>
+<p>Get past the warning only if you’re sure the file hasn’t been tampered with and its source is trustworthy; <a href="https://support.apple.com/en-us/102445">Apple names the same two conditions</a>. The checksum shows the first, as long as nobody changed the page it’s on; the second is your decision. If you trust Kadraj, the steps are in the <a href="/en#install">install section</a>; if you don’t, the <a href="/en/screen-recording-for-youtube#built-in">tools in Windows and macOS</a> record the screen, too.</p>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+<li><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash">Microsoft Learn: Get-FileHash</a>, read on December 13, 2026</li>
+<li><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_comparison_operators">Microsoft Learn: about_Comparison_Operators</a>, read on December 13, 2026</li>
+<li><a href="https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certutil">Microsoft Learn: certutil</a>, read on December 13, 2026</li>
+<li><a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation">Microsoft Learn: SmartScreen reputation for Windows app developers</a>, read on December 13, 2026</li>
+<li><a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode">Microsoft Learn: Authenticode Digital Signatures</a>, read on December 13, 2026</li>
+<li><a href="https://perldoc.perl.org/shasum">Perl: shasum</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/guide/business/axm8e397e77d/web">Apple Support: Create a package in Apple Business</a> (steps with <code>shasum <span class="combo">-a</span> 256</code>), read on December 13, 2026</li>
+<li><a href="https://support.apple.com/guide/terminal/trml106/mac">Apple Support: Drag items into a Terminal window on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/guide/safari/sfri40598/mac">Apple Support: Download items from the web using Safari on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/guide/safari/ibrw1072/mac">Apple Support: Change General settings in Safari on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/en-us/102445">Apple Support: Safely open apps on your Mac</a>, read on December 13, 2026</li>
+<li><a href="https://blog.github.com/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/">GitHub Changelog: Releases now expose digests for release assets</a>, read on December 13, 2026</li>
+<li><a href="https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases">GitHub Docs: Immutable releases</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/releases/tag/v2.1.0">Kadraj: release page of version 2.1.0</a>, read on December 13, 2026</li>
+</ul>
+
+  <div class="get-it">
+    <h2>Try Kadraj.</h2>
+    <p>Free and open source. No account, no watermark, no time limit.</p>
+    <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
+    </div>
+    <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 2.8 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 0.6 MB<i> · </i></span><a href="/en#install">Your system shows a warning the first time you open Kadraj. Here’s what to do</a></p>
+  </div>
+
+  <div class="tile maker">
+    <div>
+      <p class="kicker">Made by</p>
+      <h2>Tuğra Avcı</h2>
+      <p>Growth leader and community founder, working to help the SaaS and AI ecosystem grow. Kadraj is Tuğra’s open-source project.</p>
+      <div class="cta"><a class="btn primary small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/en/tugra-avci">About</a></div>
+    </div>
+    <img class="bubble" src="/assets/tugra-avci.webp" width="112" height="112" loading="lazy" alt="Tuğra Avcı in Kadraj’s camera bubble">
+  </div>
+
+  <h2>Read next</h2>
+  <div class="more">
+    <a class="tile guide" href="/en/open-source-screen-recorder"><div><h3>Open-source screen recorders</h3><p>What each one does and where it runs, checked in its own documentation.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide" href="/en/blog/screen-recording-file-size"><div><h3>Screen recording file size</h3><p>The size formula, a table of GB per hour, and ways to shrink a recording with what each one costs.</p></div><span class="go">Read ›</span></a>
+  </div>
+</article>
+</main>
+
+<footer class="wrap">
+  <div>
+    <b>Kadraj</b>
+    <p>Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows.</p>
+    <p>Made by <a href="/en/tugra-avci">Tuğra Avcı</a> (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Guides</b>
+    <ul>
+      <li><a href="/en/open-source-screen-recorder">Open-source screen recorders</a></li>
+      <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
+      <li><a href="/en/screen-recording-for-youtube">Screen recording for YouTube</a></li>
+    </ul>
+  </div>
+  <div>
+    <b>Links</b>
+    <ul>
+      <li><a href="/en/blog">Blog</a></li>
+      <li><a href="/en/windows">Kadraj for Windows</a></li>
+      <li><a href="/en/mac">Kadraj for Mac</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Releases</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Report an issue</a></li>
+      <li><a href="/en/privacy">Privacy</a></li>
+      <li><a href="/blog/sha-256-dogrulama" hreflang="tr" lang="tr">Türkçe</a></li>
+    </ul>
+  </div>
+  <p class="small">Kadraj · MIT license · <a href="/en/privacy">This site counts visits without cookies</a></p>
+  <p class="small">Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, the OBS Project or any other company or project named here.</p>
+</footer>
+
+</body>
+</html>

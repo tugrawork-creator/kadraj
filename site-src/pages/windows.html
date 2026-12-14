@@ -1,0 +1,75 @@
+<!--
+{
+ "kind": "product",
+ "system": "windows",
+ "twin": "/en/windows",
+ "title": "Windows için ücretsiz ekran kaydı programı: Kadraj",
+ "description": "Kadraj ile Windows 11 ve 10'da ekranı, kamerayı, mikrofonu ve bilgisayarın sesini birlikte kaydet, aynı uygulamada düzenle. Ücretsiz, filigransız, 0,6 MB.",
+ "h1": "Windows için ücretsiz ekran kaydı programı",
+ "crumb": "Windows için Kadraj",
+ "og_title": "Windows için ücretsiz ekran kaydı programı",
+ "og_alt": "Renkli bir gradyan üzerinde “Windows için ücretsiz ekran kaydı programı” yazısı, Kadraj ikonu ve Tuğra Avcı adı",
+ "date": "2026-12-14"
+}
+-->
+<p class="answer">Kadraj, Windows 11 ve Windows 10 için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır. Ekranı ya da tek bir pencereyi, kamerayı, mikrofonu ve bilgisayarın sesini birlikte kaydeder. Kaydı aynı uygulamada düzenleyip MP4 ya da GIF olarak dışa aktarırsın. Hesap ve filigran yok, kurmadan da çalışır.</p>
+
+{download}
+
+<figure><img src="/assets/editor-beside.webp" alt="Windows'ta Kadraj düzenleyicisi: pembe ve turuncu bir arka planın önünde kaydedilen ekran, onun sağında kamera görüntüsü yerine çizilmiş bir yüz; en sağda kamera ayarları, altta zoom ve görünüm parçalarının durduğu zaman çizelgesi"><figcaption>Kayıt bitince açılan düzenleyici. Alttaki mor parçalar zoom'lar, pembeler kameranın yer değiştirdiği bölümler.</figcaption></figure>
+
+<h2 id="hangi-windows">Kadraj hangi Windows'ta çalışır?</h2>
+<p>Kadraj, 64 bit bilgisayarlarda Windows 11'de ve Windows 10'un 2004 ve üstü sürümlerinde çalışır. Kendi sürümünü görmek için <kbd>Win</kbd> + <kbd>R</kbd> tuşlarına bas, <code>winver</code> yaz ve Enter'a bas.</p>
+<p>Windows'un “N” sürümlerinde video bileşenleri yoktur. Önce Ayarlar › İsteğe bağlı özellikler'den <b>Medya Özellik Paketi</b>'ni ekle; eksikse Kadraj da söyler. ARM işlemcili bilgisayarlarda henüz denenmedi.</p>
+
+<h2 id="kurulum">Windows'a nasıl kurulur?</h2>
+<p>İndirdiğin zip'in içinde tek bir program var, ayrı bir kurulum dosyası yok. Kadraj kendini Başlat menüsüne ekleyebilir ve bunun için yönetici izni istemez.</p>
+<ol>
+  <li>Zip'i aç, içindeki <code>Kadraj.exe</code>'yi çalıştır.</li>
+  <li>Windows, bilgisayarını koruduğunu söylerse <b>Ek bilgi</b>'ye, sonra <b>Yine de çalıştır</b>'a tıkla.</li>
+  <li><b>Kur</b>'a bas. Yalnızca denemek istiyorsan <b>Kurmadan Kullan</b>'ı seç.</li>
+</ol>
+<p>Uyarı, Kadraj'ın paralı bir imza sertifikası olmadığı için çıkar. İndirdiğin dosyanın GitHub'da yayımlanan dosya olup olmadığını <a href="/blog/sha-256-dogrulama">SHA-256 özetiyle kontrol edebilirsin</a>. Akıllı Uygulama Denetimi açıksa Windows, güvenli olduğundan emin olamadığı imzasız uygulamaları engeller, Kadraj da bunlardan biri olabilir; tek bir uygulamaya ayrıca izin veremezsin.</p>
+
+<h2 id="kayit">Kadraj ile ekran kaydı nasıl alınır?</h2>
+<p>İlk kayıtta kaynağı ve sesi seçersin. Kadraj açık kaldığı sürece sonraki kayıtları tek kısayolla, aynı ayarlarla başlatırsın.</p>
+<ol>
+  <li><b>Yeni Kayıt</b>'a bas (<kbd>Ctrl</kbd> + <kbd>N</kbd>), <b>Tüm Ekran</b>'ı ya da <b>Pencere</b>'yi seç.</li>
+  <li>Kameranı ve mikrofonunu seç. Bilgisayarın sesi de girecekse <b>Sistem sesini kaydet</b> açık kalsın.</li>
+  <li><b>Kaydı Başlat</b>'a bas. Bitirmek için, hangi programda olursan ol, <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>'ye bas.</li>
+  <li>Açılan düzenleyicide kes, yakınlaştır, kameranın yerini seç. Bitince <b>Dışa Aktar</b>'a bas.</li>
+</ol>
+<p>Windows'un kendi araçlarıyla nasıl kayıt alındığı <a href="/ekran-kaydi-alma">ekran kaydı alma rehberinde</a>.</p>
+
+<h2 id="kisayollar">Kadraj'ın Windows'ta hangi kısayolları var?</h2>
+<p>Kayıt ve duraklatma kısayolları her programda çalışır, diğerleri yalnızca düzenleyicide. <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>'yi başka bir program daha önce aldıysa kaydı ekrandaki çubuktan durdurursun.</p>
+<div class="scroll"><table>
+  <caption>Kadraj'ın Windows kısayolları</caption>
+  <thead><tr><th scope="col">Tuş</th><th scope="col">Ne yapar</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd></th><td>Kaydı başlatır, durdurur</td></tr>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>P</kbd></th><td>Kaydı duraklatır, sürdürür</td></tr>
+    <tr><th scope="row"><kbd>Boşluk</kbd></th><td>Videoyu oynatır, durdurur</td></tr>
+    <tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>Bir kare geri, ileri gider; <kbd>Shift</kbd> ile bir saniye</td></tr>
+    <tr><th scope="row"><kbd>S</kbd></th><td>Videoyu oynatma başlığından ikiye böler</td></tr>
+    <tr><th scope="row"><kbd>Z</kbd></th><td>Zoom ekler</td></tr>
+    <tr><th scope="row"><kbd>M</kbd></th><td>Bir alanı bulanıklaştıran maske ekler</td></tr>
+    <tr><th scope="row"><kbd>L</kbd></th><td>Kameranın o bölümdeki yerini değiştiren görünüm ekler</td></tr>
+    <tr><th scope="row"><kbd>Delete</kbd></th><td>Seçili parçayı siler</td></tr>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>Geri alır; <kbd>Ctrl</kbd> + <kbd>Y</kbd> yineler</td></tr>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>E</kbd></th><td>Dışa aktarma penceresini açar</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="neden-kucuk">İndirme dosyası neden yalnızca 0,6 MB?</h2>
+<p>Kadraj, Windows'un içinde hazır duran parçaları kullanır; yanında tarayıcı motoru ya da ayrı bir çalışma ortamı getirmez. Görüntüyü Windows.Graphics.Capture'dan alır, videoyu Media Foundation ile kodlar, önizlemeyi ve son videoyu Direct3D 11 ile ekran kartına çizdirir. Arayüzün istediği .NET Framework 4.8, Windows 11'de ve desteklenen Windows 10 sürümlerinde hazır gelir.</p>
+<p>Kod C# ile yazıldı, <a href="https://github.com/tugrawork-creator/kadraj/tree/main/windows">GitHub'da açık duruyor</a>. Kendin derlemek istersen Windows'un içindeki derleyici yeter, kurman gereken bir şey yok.</p>
+
+<h2 id="dosyalar">Kayıtlar nerede durur, Kadraj nasıl kaldırılır?</h2>
+<p>Kayıtların bilgisayarında, <code>Videolar\Kadraj</code> klasöründe durur; Kadraj onları hiçbir yere göndermez. Videolar klasörünü OneDrive'a yedekliyorsan kayıtların oraya da yüklenir. Kadraj'ı kurduysan Ayarlar › Uygulamalar › Yüklü uygulamalar listesinden kaldırırsın, kurmadan kullandıysan <code>Kadraj.exe</code>'yi silmen yeter. Kayıtların yerinde kalır. Bir saatlik kaydın kaç GB tutacağını <a href="/blog/ekran-kaydi-boyutu">boyut hesabından</a> çıkarabilirsin.</p>
+<p>Yeni sürüm çıkınca Kadraj haber verir. Yeni <code>Kadraj.exe</code>'yi açman yeter, eskisinin yerine geçmeyi önerir.</p>
+
+<h2 id="sinirlar">Kadraj neleri yapmaz?</h2>
+<p>Kadraj canlı yayın yapmaz, geçmişteki son 30 saniyeyi kaydetmez, başka programla çekilmiş videoyu açmaz. Aynı anda tek ekran ya da tek pencere kaydeder. 2.1 sürümünde altyazı yok, kamerayı da ekran olmadan tek başına kaydedemezsin.</p>
+
+{maker}

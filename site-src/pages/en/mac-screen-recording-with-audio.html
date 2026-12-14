@@ -1,0 +1,124 @@
+<!--
+{
+ "kind": "guide",
+ "order": 2,
+ "twin": "/mac-sesli-ekran-kaydi",
+ "title": "How to record your Mac screen with computer audio",
+ "description": "On macOS 27, Include System Audio records your Mac’s own sound. On macOS 26 and earlier you need an extra program. Steps, microphone, permissions, fixes.",
+ "h1": "How to record your Mac’s screen with the computer’s own sound",
+ "crumb": "Mac screen recording with audio",
+ "og_title": "Record your Mac screen with audio",
+ "og_alt": "The title Record your Mac screen with audio on a colorful gradient, with the name Tuğra Avcı",
+ "date": "2026-12-14",
+ "card": "Why the computer’s sound goes missing, and how to get it on each version of macOS."
+}
+-->
+<p class="answer">To record your Mac screen with computer audio on macOS 27, press Shift-Command-5, click a record button, choose Include System Audio in Options and start recording. You don’t need another program. On macOS 26 and earlier, the built-in recorder only takes sound from a microphone, so you need a program that records system audio or, on macOS 12 and earlier, a virtual audio device.</p>
+
+<h2 id="why-no-sound">Why does my Mac screen recording have no sound?</h2>
+<p>On macOS 26 and earlier, the Mac’s built-in screen recorder takes sound only from the microphone you choose, not from the computer itself. On macOS 27, it records the computer’s sound only if <b>Include System Audio</b> is selected.</p>
+<p>The computer’s sound, also called system audio or internal audio, is everything your Mac plays: videos, music, alerts. If it’s missing on macOS 26, you didn’t overlook a setting. The option didn’t come with macOS Sequoia or Tahoe; <a href="https://support.apple.com/en-us/102618">Apple’s support page</a> lists it for macOS 27 or later.</p>
+<p>QuickTime Player doesn’t change this: <b>File › New Screen Recording</b> opens the same toolbar or an older window that offers only a microphone for sound.</p>
+<div class="scroll"><table><caption>Recording the computer’s sound, by macOS version</caption>
+<thead><tr><th scope="col">macOS version</th><th scope="col">Does the built-in recorder capture the computer’s sound?</th><th scope="col">What you need for it</th></tr></thead>
+<tbody>
+<tr><th scope="row">macOS 27 Golden Gate</th><td>Yes, with Include System Audio</td><td>Nothing extra</td></tr>
+<tr><th scope="row">macOS Tahoe 26</th><td>No, microphone only</td><td>A program that records system audio</td></tr>
+<tr><th scope="row">macOS Sequoia 15, Sonoma 14, Ventura 13</th><td>No, microphone only</td><td>A program that records system audio</td></tr>
+<tr><th scope="row">macOS Monterey 12 and earlier</th><td>No, microphone only</td><td>A virtual audio device</td></tr>
+</tbody></table></div>
+<p>You’ll find your version in <b>Apple menu › About This Mac</b>. macOS 27 <a href="https://support.apple.com/en-us/127255">installs only on Macs with Apple silicon</a>, so Intel Macs don’t get this option.</p>
+
+<h2 id="macos-27">How do I record computer sound on macOS 27?</h2>
+<p>On macOS 27, the Screenshot app records the computer’s sound when you choose <b>Options › Include System Audio</b>. You don’t need another program or an audio driver.</p>
+<ol>
+<li>Press <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>5</kbd>. The Screenshot toolbar opens.</li>
+<li>Click a record button first: <b>Record Entire Screen</b>, <b>Record Selected Window</b> or <b>Record Selected Portion</b>. <a href="https://support.apple.com/guide/mac-help/mh26782/27/mac/27">The options in the menu depend on it.</a></li>
+<li>Click <b>Options</b> and choose <b>Include System Audio</b>.</li>
+<li>If you’re going to talk, choose your microphone under <b>Microphone</b> in the same menu. Otherwise choose <b>None</b>.</li>
+<li>Click <b>Record</b> in the toolbar. For a single window, click that window instead.</li>
+<li>When you’re done, click the <b>Stop</b> button in the menu bar or press <kbd>Command</kbd> + <kbd>Control</kbd> + <kbd>Esc</kbd>. The video is saved as a <code>.mov</code> file to your desktop, or to the place you chose in <b>Options</b>.</li>
+</ol>
+<div class="note"><p>Before a long recording, make a ten-second test and listen to it. If the computer’s sound wasn’t recorded, no setting can bring it back later.</p></div>
+
+<h2 id="macos-26">How do I record internal audio on macOS 26 and earlier?</h2>
+<p>To record internal audio on macOS 13 to 26, all you need is a program that records system audio. On macOS 12 and earlier, you need a virtual audio device.</p>
+<h3 id="program">macOS 13 to 26: a program that records system audio</h3>
+<p><a href="https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/capturesaudio">Since macOS 13</a>, a Mac can pass the sound it plays straight to a program you’ve allowed, without an audio driver. You’ll find the steps for programs like this below. Not all of them run on every version from 13 to 26, so check the macOS version at the start of the section before you install one.</p>
+<h3 id="virtual-audio-device">macOS 12 and earlier: a virtual audio device</h3>
+<p>A virtual audio device is a driver that your Mac treats as both a speaker and a microphone: the Mac sends its sound there, and the screen recording picks it up. <a href="https://github.com/ExistentialAudio/BlackHole">BlackHole</a> is a free, open-source driver of this kind for Intel and Apple silicon Macs.</p>
+<ol>
+<li>Install <b>BlackHole 2ch</b> and restart your Mac when asked.</li>
+<li>In the <b>Audio MIDI Setup</b> app, click <b>+</b> at the bottom left and choose <b>Create Multi-Output Device</b>.</li>
+<li>In the new device’s list, check your Mac’s own output first (speakers or plugged-in headphones), then <b>BlackHole 2ch</b>.</li>
+<li>Check <b>Drift Correction</b> for <b>BlackHole 2ch</b>, too. Without it, the sound can crackle or drift out of sync after a while.</li>
+<li>Choose the new device in <b>System Preferences › Sound › Output</b>.</li>
+<li>Press <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>5</kbd> (macOS 10.14 or later) and click a record button.</li>
+<li>Click <b>Options</b>, choose <b>BlackHole 2ch</b> under <b>Microphone</b> and start recording.</li>
+<li>Afterward, choose your speakers or headphones under <b>Output</b> again.</li>
+</ol>
+<p>To add your own voice, combine your microphone and BlackHole in an aggregate device; <a href="https://github.com/ExistentialAudio/BlackHole/wiki/Screen-Record-on-Mac-with-System-Audio-and-Microphone-Using-BlackHole">BlackHole’s guide</a> has the steps. You can’t change the Mac’s overall volume while the multi-output device is selected.</p>
+
+<h2 id="obs-studio">Recording computer sound with OBS Studio</h2>
+<p>OBS Studio is a free, open-source program that records the screen together with the computer’s sound on macOS 13 and later. <a href="https://obsproject.com/download">Its download page</a> has separate files for Apple silicon and Intel Macs.</p>
+<ol>
+<li>Download OBS Studio.</li>
+<li>Open the downloaded file and drag OBS Studio to your Applications folder.</li>
+<li>Open OBS Studio from your Applications folder.</li>
+<li>In <b>OBS Studio › Review App Permissions...</b>, allow <b>Screen Recording</b> and, for your voice, <b>Microphone</b>.</li>
+<li>Click <b>+</b> at the bottom of <b>Sources</b>, add <b>macOS Screen Capture</b> and choose your display.</li>
+<li>Play a video and look at the <b>Audio Mixer</b>. If this source’s meter moves, the sound is coming in.</li>
+<li>In <b>Settings › Audio</b>, choose your microphone next to <b>Mic/Auxiliary Audio</b>, or <b>Disabled</b> if you won’t be talking.</li>
+<li>Click <b>Start Recording</b>, and <b>Stop Recording</b> when you’re done. <b>File › Show Recordings</b> takes you to the video.</li>
+</ol>
+<p><a href="https://obsproject.com/kb/macos-desktop-audio-capture-guide">According to OBS Studio’s guide</a>, the sound comes along with this source automatically and disappears when you hide the source. To record one app with only its own sound, set the source’s <b>Method</b> to <b>Application Capture</b> and choose the app under <b>Application</b>.</p>
+
+<h2 id="microphone">Can I record my microphone and the computer’s sound together?</h2>
+<p>Yes, you can record your microphone and your Mac’s own sound in the same video. On macOS 27, press <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>5</kbd> and choose both <b>Include System Audio</b> and your microphone in the <b>Options</b> menu.</p>
+<p>Wear headphones while you talk, or the microphone picks up the speakers, too. If your voice is too quiet, choose your microphone in <a href="https://support.apple.com/guide/mac-help/mchlp2567/mac"><b>System Settings › Sound › Input</b></a> and raise the input volume.</p>
+<p>Any other recording program needs two permissions in <b>System Settings › Privacy &amp; Security</b>: <a href="https://support.apple.com/guide/mac-help/mchld6aa7d23/mac"><b>Screen &amp; System Audio Recording</b></a> (called <b>Screen Recording</b> on macOS 13) and, for your voice, <b>Microphone</b>. Then quit the program and open it again.</p>
+<p>Apple’s support page doesn’t say whether macOS 27 saves the two sounds as separate tracks. If you want to edit them separately later, make a short test recording first.</p>
+
+<h2 id="kadraj">Recording your Mac with sound in Kadraj</h2>
+<p>The Kadraj screen recorder records the computer’s sound and your microphone together and doesn’t need an audio driver. It’s free and open source, and the Mac version is made for macOS 26 or later on Apple silicon.</p>
+<p>If you have an Intel Mac or an older macOS, use one of the ways above.</p>
+<ol>
+<li>Install Kadraj with <a href="/en#install">the steps in the install section</a> and allow its first launch.</li>
+<li>Click <b>New Recording</b>. The first time, Kadraj needs permission to record the screen, so click <b>Ask for Permission</b>.</li>
+<li>In System Settings, turn on Kadraj in the <b>Screen &amp; System Audio Recording</b> list, then restart Kadraj.</li>
+<li>Click <b>New Recording</b> again and choose <b>Entire Screen</b> or <b>Window</b> as the <b>Source</b>.</li>
+<li>Under <b>Camera and Sound</b>, <b>Record system audio</b> is on by default. Leave it on.</li>
+<li>Choose your microphone there, or <b>Microphone off</b> if you won’t be talking. If you choose one, macOS also asks for microphone access when you start your first recording. Allow it.</li>
+<li>Click <b>Start Recording</b>. Stop with <kbd>Option</kbd> + <kbd>Command</kbd> + <kbd>R</kbd>, and the editor opens by itself.</li>
+<li>In the <b>Audio</b> tab, set the volume of <b>System Audio</b> and <b>Microphone</b> separately, or <b>Mute</b> the one you don’t want.</li>
+<li>Click <b>Export</b> and save the video as an MP4.</li>
+</ol>
+<figure><img src="/assets/editor-mac-sound-en.webp" alt="The Audio tab in Kadraj’s Mac editor: separate Volume sliders for System Audio and Microphone, both at 100 percent, with a Mute switch below each. On the left, a sample recording and its timeline."><figcaption>In the Audio tab, you set the computer’s sound and the microphone separately.</figcaption></figure>
+<p>Kadraj 2.1 doesn’t export the two sounds as separate tracks; in the video they’re mixed into one. GIFs have no sound. If you record a single window, <a href="https://developer.apple.com/videos/play/wwdc2022/10155/">only that app’s sound</a> is recorded. If you have macOS 27 and don’t plan to edit the video, you don’t need an extra program.</p>
+<p>If the permission looks switched on after an update but recording doesn’t work, remove Kadraj from the permission list with the minus (−) button, add it again and restart Kadraj.</p>
+
+<h2 id="still-no-sound">If your recording still has no sound</h2>
+<p>If your Mac screen recording still has no sound, check your macOS version first, then the Options menu, then the permissions.</p>
+<ul>
+<li><b>Include System Audio</b> isn’t in the menu: your macOS is older than 27, or a screenshot button is selected in the toolbar instead of a record button.</li>
+<li>Your own voice is missing: <b>None</b> is still selected under <b>Microphone</b>, or the program you use has no microphone permission.</li>
+<li>One app doesn’t get recorded at all: <a href="https://support.apple.com/en-us/102618">some apps, such as Apple TV, might not let you record their windows</a>.</li>
+</ul>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+<li><a href="https://support.apple.com/en-us/102618">Apple: How to record the screen on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/guide/mac-help/mh26782/27/mac/27">Apple: Take screenshots or screen recordings on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/en-us/127255">Apple: macOS 27 Golden Gate is compatible with these computers</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/guide/mac-help/mchld6aa7d23/mac">Apple: Control access to screen and system audio recording on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/guide/mac-help/mchlp2567/mac">Apple: Change the sound input settings on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://support.apple.com/guide/audio-midi-setup/ams7c093f372/mac">Apple: Play audio through multiple devices at once in Audio MIDI Setup on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/capturesaudio">Apple Developer: capturesAudio</a>, read on December 13, 2026</li>
+<li><a href="https://developer.apple.com/videos/play/wwdc2022/10155/">Apple Developer: Take ScreenCaptureKit to the next level</a>, read on December 13, 2026</li>
+<li><a href="https://obsproject.com/kb/macos-desktop-audio-capture-guide">OBS Project: macOS Desktop Audio Capture Guide</a>, read on December 13, 2026</li>
+<li><a href="https://obsproject.com/kb/macos-permissions-guide">OBS Project: macOS Permissions Guide</a>, read on December 13, 2026</li>
+<li><a href="https://obsproject.com/download">OBS Project: Download</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/ExistentialAudio/BlackHole">Existential Audio: BlackHole</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/ExistentialAudio/BlackHole/wiki/Screen-Record-on-Mac-with-System-Audio-and-Microphone-Using-BlackHole">Existential Audio: Screen Record on Mac with System Audio and Microphone Using BlackHole</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/tree/v2.1.0">Kadraj: source code of version 2.1.0</a>, read on December 13, 2026</li>
+</ul>

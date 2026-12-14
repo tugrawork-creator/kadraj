@@ -1,0 +1,123 @@
+<!--
+{
+ "kind": "post",
+ "twin": "/en/blog/verify-download-sha-256",
+ "title": "SHA-256 doğrulama: indirilen dosya nasıl kontrol edilir?",
+ "description": "Dosyanın SHA-256 özetini Windows'ta Get-FileHash ya da certutil, Mac'te shasum hesaplar. Sayfada yazan özetle aynıysa inen dosya, yayımlanan dosyadır.",
+ "h1": "İndirdiğin dosyayı <span class=\"combo\">SHA-256</span> ile nasıl doğrularsın?",
+ "crumb": "SHA-256 ile dosya doğrulama",
+ "card": "İnen dosyanın yayımlanan dosya olup olmadığını Windows'ta da Mac'te de tek satırla görürsün.",
+ "og_title": "İndirdiğin dosyayı SHA-256 ile doğrula",
+ "og_alt": "Renkli bir gradyan üzerinde İndirdiğin dosyayı SHA-256 ile doğrula başlığı ve Tuğra Avcı adı",
+ "date": "2026-12-14",
+ "note": "Kadraj ücretsiz ve açık kaynaklıdır; adımlar, hangi dosyayı indirirsen indir aynıdır.",
+ "related": [
+  "/ekran-kaydi-alma",
+  "/blog/ekran-kaydi-boyutu"
+ ]
+}
+-->
+<p class="answer">İndirdiğin dosyanın SHA-256 özetini (hash değerini) hesapla ve geliştiricinin sayfasında yazan özetle karşılaştır. Windows'ta PowerShell'in Get-FileHash, Mac'te Terminal'in shasum -a 256 komutu yeter, ek program gerekmez. İki özet aynıysa elindeki dosya, yayımlanan dosyanın aynısıdır. Farklıysa dosyayı açma, sil ve yeniden indir. Özetlerin aynı olması, programın güvenli olduğunu göstermez.</p>
+
+<h2 id="komutlar">SHA-256 özeti hangi komutla hesaplanır?</h2>
+<p>Bir dosyanın SHA-256 özetini Windows'ta <a href="https://learn.microsoft.com/tr-tr/powershell/module/microsoft.powershell.utility/get-filehash"><code>Get-FileHash</code></a> ya da <a href="https://learn.microsoft.com/tr-tr/windows-server/administration/windows-commands/certutil"><code>certutil</code></a>, Mac'te <a href="https://perldoc.perl.org/shasum"><code>shasum</code></a> hesaplar. Bu özet (hash, sağlama toplamı), dosyanın içeriğinden hesaplanan 64 karakterlik bir koddur.</p>
+<div class="scroll"><table>
+<caption>SHA-256 özetini hesaplayan ve karşılaştıran komutlar</caption>
+<thead><tr><th scope="col">Sistem</th><th scope="col">Program</th><th scope="col">Komut</th><th scope="col">Ne görürsün?</th></tr></thead>
+<tbody>
+<tr><th scope="row">Windows</th><td>PowerShell</td><td><code>Get-FileHash dosya.zip</code></td><td>Büyük harflerle özet</td></tr>
+<tr><th scope="row">Windows</th><td>PowerShell</td><td><code>(Get-FileHash dosya.zip).Hash -eq "özet"</code></td><td><code>True</code> ya da <code>False</code></td></tr>
+<tr><th scope="row">Windows</th><td>Komut İstemi, PowerShell</td><td><code>certutil -hashfile dosya.zip SHA256</code></td><td>Küçük harflerle özet</td></tr>
+<tr><th scope="row">Mac</th><td>Terminal</td><td><code>shasum -a 256 dosya.zip</code></td><td>Özet ve dosyanın adı</td></tr>
+<tr><th scope="row">Mac</th><td>Terminal</td><td><code>echo "…" | shasum -a 256 -c</code></td><td><code>OK</code> ya da <code>FAILED</code> (<a href="#mac">tam satır aşağıda</a>)</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="windows">Windows'ta SHA-256 nasıl kontrol edilir?</h2>
+<p>Windows'ta SHA-256 özetini PowerShell'in <code>Get-FileHash</code> komutuyla hesaplarsın. Bir satır daha yazarsan PowerShell onu yayımlanan özetle karşılaştırır ve <code>True</code> ya da <code>False</code> der.</p>
+<h3 id="powershell">PowerShell ile: Get-FileHash</h3>
+<ol>
+<li>Başlat menüsünü aç, <code>Windows PowerShell</code> yaz ve uygulamayı başlat.</li>
+<li>İndirilenler klasörüne geç. Klasörün asıl adı Türkçe Windows'ta da <code>Downloads</code>:
+<pre><code>cd ~\Downloads</code></pre></li>
+<li>Dosyanın özetini hesapla. Adının ilk harflerini yazıp <kbd>Tab</kbd> tuşuna basarsan gerisini PowerShell tamamlar:
+<pre><code>Get-FileHash dosya.zip</code></pre></li>
+<li>Yayımlanan özeti tırnakların arasına yapıştır ve karşılaştır:
+<pre><code>(Get-FileHash dosya.zip).Hash -eq "YAYIMLANAN-ÖZET"</code></pre></li>
+</ol>
+<p><code>True</code> iki özetin aynı, <code>False</code> farklı olduğunu söyler; <a href="https://learn.microsoft.com/tr-tr/powershell/module/microsoft.powershell.core/about/about_comparison_operators">büyük küçük harf fark etmez</a>. Önce kırmızı bir hata yazısı çıkıyorsa PowerShell dosyayı okuyamamıştır: adını ve klasörünü kontrol et, adında boşluk ya da parantez varsa tırnak içinde yaz (<code>Get-FileHash "dosya (1).zip"</code>).</p>
+<h3 id="certutil">Komut İstemi ile: certutil</h3>
+<p>Komut İstemi'nde İndirilenler klasörüne <code>cd %USERPROFILE%\Downloads</code> ile geçersin. Şu komut özeti ikinci satırda gösterir:</p>
+<pre><code>certutil -hashfile dosya.zip SHA256</code></pre>
+<p>Sona <code>SHA256</code> yazmazsan <code>certutil</code> 40 karakterlik SHA-1 özetini hesaplar. Karşılaştırmak için <code>findstr</code> ekle; şu satır özeti yalnızca ikisi aynıysa yazar:</p>
+<pre><code>certutil -hashfile dosya.zip SHA256 | findstr /i "YAYIMLANAN-ÖZET"</code></pre>
+
+<h2 id="mac">Mac'te SHA-256 nasıl kontrol edilir?</h2>
+<p>Mac'te SHA-256 özetini <a href="https://support.apple.com/tr-tr/guide/business/axm8e397e77d/web">Terminal'in <code>shasum</code> komutuyla</a> hesaplarsın. Yayımlanan özeti de verirsen <code>OK</code> ya da <code>FAILED</code> cevabını alırsın.</p>
+<ol>
+<li>Spotlight'a <code>Terminal</code> yaz ve uygulamayı aç.</li>
+<li>İndirilenler klasörüne geç. Mac, Terminal'in bu klasöre erişmesi için izin isterse izin ver:
+<pre><code>cd ~/Downloads</code></pre></li>
+<li>Dosyanın özetini hesapla. Adını yazmak yerine dosyayı <a href="https://support.apple.com/tr-tr/guide/terminal/trml106/mac">Terminal penceresine sürükleyebilirsin</a>:
+<pre><code>shasum -a 256 dosya.zip</code></pre></li>
+<li>Karşılaştır. Yayımlanan özetle dosyanın adı arasında iki boşluk olmalı:
+<pre><code>echo "YAYIMLANAN-ÖZET  dosya.zip" | shasum -a 256 -c</code></pre></li>
+</ol>
+<p><code>FAILED open or read</code> özetlerin farklı olduğunu göstermez. <code>shasum</code> dosyayı bulamamıştır: adını ve klasörünü kontrol et.</p>
+<div class="note"><p>Yayımlanan özet zip dosyasının özetidir, ama Safari zip dosyalarını <a href="https://support.apple.com/tr-tr/guide/safari/sfri40598/mac">indirdikten sonra açar</a>. İndirilenler'de zip yerine programın kendisini görüyorsan <b>Safari › Ayarlar › Genel</b>'de <a href="https://support.apple.com/tr-tr/guide/safari/ibrw1072/mac"><b>“Güvenli” dosyaları indirdikten sonra aç</b></a> seçeneğini kapat ve yeniden indir.</p></div>
+
+<h2 id="ozet-nerede">Karşılaştıracağın özet nerede yazar?</h2>
+<p>SHA-256 özetini geliştiricinin indirme sayfasında ya da sürüm notlarında ara. GitHub da <a href="https://blog.github.com/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/">3 Haziran 2025'ten beri</a> sürümlere yüklenen her dosyanın özetini kendisi hesaplar ve dosyanın yanında gösterir; daha eski dosyalarda bu özet yoktur.</p>
+<p>Oradaki kopyalama düğmesi özetin başına <code>sha256:</code> ekler. O kısmı sil, yoksa PowerShell doğru dosyaya da <code>False</code> der, Mac'te <code>shasum</code> ise satırı okuyamaz ve <code>no properly formatted SHA checksum lines found</code> yazar.</p>
+<h3 id="ornek">Örnek: Kadraj 2.1.0</h3>
+<p>Kadraj ekran kaydı programının Windows ve Mac dosyalarına ait özetler <a href="https://github.com/tugrawork-creator/kadraj/releases/tag/v2.1.0">2.1.0 sürüm sayfasında</a> yazar. Windows'ta <code>Get-FileHash</code> şunu gösterir:</p>
+<pre><code>Algorithm       Hash                                                                   Path
+---------       ----                                                                   ----
+SHA256          C5377F85BE99D4C2FF6D085D983A1320EA06529A4572F31AE010A18D914D512E       C:\Users\ad\Downloads\Kadraj-2...</code></pre>
+<p>Dosya eksiksiz indiyse şu satır <code>True</code> der:</p>
+<pre><code>(Get-FileHash Kadraj-2.1.0-windows-x64.zip).Hash -eq "c5377f85be99d4c2ff6d085d983a1320ea06529a4572f31ae010a18d914d512e"</code></pre>
+<p>Mac'te şu satır <code>Kadraj-2.1.0-macos-arm64.zip: OK</code> yazar:</p>
+<pre><code>echo "cc4e2d2cbc5f4265ddbc60f6f381c374c0b29aa8ce4fc4ef615de275b321b9ea  Kadraj-2.1.0-macos-arm64.zip" | shasum -a 256 -c</code></pre>
+<p>Sitedeki düğmeler her zaman en yeni sürümü indirir, dosyanın adında da sürüm numarası yoktur (<code>Kadraj-windows-x64.zip</code>). O dosya için satırdaki adı değiştir, özeti de <a href="https://github.com/tugrawork-creator/kadraj/releases/latest">en yeni sürümün sayfasından</a> al. Kadraj'ı <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/release.ps1">Windows için</a> ve <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/scripts/release.sh">Mac için</a> paketleyen betikler de özeti aynı komutlarla hesaplar.</p>
+
+<h2 id="tutmuyorsa">SHA-256 özetleri farklıysa ne yapmalı?</h2>
+<p>SHA-256 özetleri farklıysa indirdiğin dosyayı açma. Sil ve geliştiricinin kendi sayfasından yeniden indir.</p>
+<ol>
+<li>Özetin aynı sürüme ve aynı sisteme ait olduğuna, başında <code>sha256:</code>, iki ucunda da boşluk kalmadığına bak.</li>
+<li>Dosyayı sil. Silmezsen yeni dosyanın adı <code>dosya (1).zip</code> olabilir, komut da yine eskisini kontrol eder.</li>
+<li>Yeniden indir ve kontrolü tekrarla. İlk dosya <a href="https://support.apple.com/tr-tr/guide/safari/sfri40598/mac">inerken bozulmuş olabilir</a>.</li>
+<li>Özetler yine farklıysa geliştiriciye dosyanın adını, indirdiğin adresi ve çıkan özeti yaz. Kadraj için <a href="https://github.com/tugrawork-creator/kadraj/issues">GitHub'daki sorun bildirme sayfasını</a> kullan.</li>
+</ol>
+
+<h2 id="guvenli-mi">SHA-256 özeti aynıysa dosya güvenli mi?</h2>
+<p>SHA-256 özetinin aynı olması, dosyanın güvenli olduğunu göstermez. Yalnızca içeriğinin yayımlanan dosyayla aynı olduğunu gösterir; programın iyi olup olmadığını ya da kimin yaptığını söylemez.</p>
+<p>Dosyanın adı değişirse özet aynı kalır, <a href="https://learn.microsoft.com/tr-tr/powershell/module/microsoft.powershell.utility/get-filehash">içindeki tek bir karakter değişirse özet de değişir</a>. Kendin de deneyebilirsin: Not Defteri'nde yalnızca <code>test</code> yazıp kaydettiğin dosyanın özeti <code>9f86d081</code> ile, <code>Test</code> yazıp kaydettiğininki <code>532eaabd</code> ile başlar. Mac'te <code>printf test | shasum -a 256</code> ilk özeti gösterir.</p>
+<p>Özet şu iki durumu yakalayamaz:</p>
+<ul>
+<li>Program baştan kötü niyetlidir. Zararlı bir dosyanın da doğru bir özeti olur.</li>
+<li>Özetin yazdığı sayfa da değiştirilmiştir. Dosyayı değiştiren, yanındaki özeti de değiştirebilir; GitHub da yüklenen her dosya için yeni bir özet hesaplar. Sürümün adının altında <b>Immutable</b> yazıyorsa dosyaları <a href="https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases">artık değiştirilemez</a>. Kadraj 2.1.0'ın sürüm sayfasında bu yazı yok.</li>
+</ul>
+
+<h2 id="uyari">SHA-256 özeti doğruysa Windows ve Mac neden uyarıyor?</h2>
+<p>Windows ve macOS, geliştiricinin sayfasında yazan SHA-256 özetini bilmez. İkisi de imzaya bakar; ücretli sertifikası olmayan bir programda, özeti doğru olsa bile uyarı çıkabilir.</p>
+<p>Özet, dosyanın değişmediğini gösterir. İmza, kimden geldiğini de gösterir: sertifikayı veren kurum önce <a href="https://learn.microsoft.com/tr-tr/windows-hardware/drivers/install/authenticode">geliştiricinin kimliğini doğrular</a>.</p>
+<p>Windows'ta <a href="https://learn.microsoft.com/tr-tr/windows/apps/package-and-deploy/smartscreen-reputation">SmartScreen</a> yayımcının ve dosyanın itibarına bakar, bu yüzden imzalı ama yeni bir program da uyarı çıkarabilir; imzasız bir program ise her sürümde sıfırdan başlar. Mac'te <a href="https://support.apple.com/tr-tr/102445">Gatekeeper</a>, Geliştirici Kimliği (Developer ID) imzasını ve Apple'ın onayını arar; Apple bu onayı vermeden önce programda bilinen kötü amaçlı yazılım olup olmadığına bakar. Kadraj 2.1.0'da ne ücretli bir sertifika ne de Apple'ın onayı var: macOS ilk açılışı engeller, Windows da uyarı gösterebilir.</p>
+<p>Uyarıyı ancak dosyanın değiştirilmediğinden ve kaynağının güvenilir olduğundan eminsen geç; <a href="https://support.apple.com/tr-tr/102445">Apple da aynı iki koşulu sayar</a>. Özetin yazdığı sayfa da değiştirilmediyse ilkini özet gösterir; ikincisine sen karar verirsin. Kadraj'a güveniyorsan adımlar <a href="/#kurulum">kurulum bölümünde</a>; güvenmiyorsan ekranı <a href="/ekran-kaydi-alma">Windows'un ve Mac'in kendi araçlarıyla</a> da kaydedebilirsin.</p>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+<li><a href="https://learn.microsoft.com/tr-tr/powershell/module/microsoft.powershell.utility/get-filehash">Microsoft Learn: Get-FileHash</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://learn.microsoft.com/tr-tr/powershell/module/microsoft.powershell.core/about/about_comparison_operators">Microsoft Learn: about_Comparison_Operators</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://learn.microsoft.com/tr-tr/windows-server/administration/windows-commands/certutil">Microsoft Learn: certutil</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://learn.microsoft.com/tr-tr/windows/apps/package-and-deploy/smartscreen-reputation">Microsoft Learn: Windows uygulama geliştiricileri için SmartScreen itibarı</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://learn.microsoft.com/tr-tr/windows-hardware/drivers/install/authenticode">Microsoft Learn: Authenticode dijital imzaları</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://perldoc.perl.org/shasum">Perl: shasum</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/business/axm8e397e77d/web">Apple: Apple İşletme'de bir paket oluşturma</a> (<code>shasum -a 256</code> adımları), 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/terminal/trml106/mac">Apple: Mac'te öğeleri Terminal penceresine sürükleme</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/safari/sfri40598/mac">Apple: Mac'teki Safari'yi kullanarak web'den öğeler indirme</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/guide/safari/ibrw1072/mac">Apple: Mac'teki Safari'de Genel ayarları değiştirme</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://support.apple.com/tr-tr/102445">Apple: Mac'inizde uygulamaları güvenle açma</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://blog.github.com/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/">GitHub Changelog: Releases now expose digests for release assets</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases">GitHub Docs: Immutable releases</a>, 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/releases/tag/v2.1.0">Kadraj: 2.1.0 sürüm sayfası</a>, 13 Aralık 2026'da okundu</li>
+</ul>
