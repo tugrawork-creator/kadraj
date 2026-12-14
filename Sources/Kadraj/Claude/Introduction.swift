@@ -55,7 +55,24 @@ enum Introduction {
             _ = ask(String(localized: "Uzantı hazırlanamadı"), error.localizedDescription, [String(localized: "Tamam")])
             return
         }
-        if NSWorkspace.shared.urlForApplication(toOpen: file) != nil, NSWorkspace.shared.open(file) { return }
+        guard let claude = claudeApp(for: file) else {
+            offerFolder(of: file)
+            return
+        }
+        NSWorkspace.shared.open([file], withApplicationAt: claude, configuration: .init()) { _, error in
+            guard error != nil else { return }
+            Task { @MainActor in RecUIAppWiring.performOnRunLoop { Introduction.offerFolder(of: file) } }
+        }
+    }
+
+    /// The Claude app, if it says that it opens such files. Other programs may say so too, some of them of every file.
+    private static func claudeApp(for file: URL) -> URL? {
+        NSWorkspace.shared.urlsForApplications(toOpen: file).first {
+            Bundle(url: $0)?.bundleIdentifier == "com.anthropic.claudefordesktop"
+        }
+    }
+
+    private static func offerFolder(of file: URL) {
         let answer = ask(String(localized: "Uzantıyı Claude'a bırak"),
                          String(localized: "Açılacak klasörde Kadraj.mcpb dosyası seçili olacak. Onu Claude penceresinin üstüne sürükle ve kurulumu onayla. Claude dosyayı almazsa önce onun ayarlarında Uzantılar sayfasını aç, sonra oraya sürükle. Kurulunca yeni bir sohbette ne istediğini yaz."),
                          [String(localized: "Klasörü Aç"), String(localized: "Vazgeç")])

@@ -1,12 +1,13 @@
-// Uses the text in the editor of Kadraj like a person: clicks, presses keys, types. Everything is found through the
-// accessibility interface of macOS, so what this test cannot find VoiceOver cannot find either. It needs that permission,
-// which GitHub's machines give to whatever their shell starts. Wiro is played by scripts/fake_wiro.py.
+// Uses the text in the editor of Kadraj like a person, and connects Claude: clicks, presses keys, types. Everything is
+// found through the accessibility interface of macOS, so what this test cannot find VoiceOver cannot find either. It needs
+// that permission, which GitHub's machines give to whatever their shell starts. Wiro is played by scripts/fake_wiro.py.
 // It takes over the mouse, the keys and the clipboard: nothing for a Mac that somebody is working with.
 //
 //     swiftc -swift-version 5 scripts/desktop_test.swift -o desktop_test
 //     ./desktop_test <Kadraj.app> <project in the library> <folder of a running fake_wiro.py> <folder for pictures>
 //
-// The app has to be built with the developer's tools, and the project to be the sample of --make-sample.
+// The app has to be built with the developer's tools, and the project to be the sample of --make-sample. A copy of the app
+// has to be in /Applications, and the app itself somewhere else: Claude is only told about the one in /Applications.
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -287,10 +288,10 @@ func requests(_ kind: String? = nil) -> [String] {
 
 func isRunning(_ program: NSRunningApplication) -> Bool { kill(program.processIdentifier, 0) == 0 }
 
-/// Opens Kadraj with its newest recording in the editor.
-func open() -> NSRunningApplication {
-    run("/usr/bin/open", ["-n", app, "--env", "KADRAJ_WIRO_URL=\(address)", "--args", "--open-editor",
-                          "--inspector=text", "-AppleLanguages", "(tr)", "-ApplePersistenceIgnoreState", "YES"])
+/// Opens Kadraj, with its newest recording in the editor unless the flags say something else.
+func open(_ path: String = app, _ flags: [String] = ["--open-editor", "--inspector=text"]) -> NSRunningApplication {
+    run("/usr/bin/open", ["-n", path, "--env", "KADRAJ_WIRO_URL=\(address)", "--args"] + flags
+        + ["-AppleLanguages", "(tr)", "-ApplePersistenceIgnoreState", "YES"])
     var found: NSRunningApplication?
     wait(30) {
         found = NSRunningApplication.runningApplications(withBundleIdentifier: "app.kadraj.studio").first(where: isRunning)
@@ -495,12 +496,56 @@ check(wait(40) { !isRunning(again) }, "Kadraj kapandı")
 check(requests("slow").filter { $0 == "Task/InputOutputDelete" }.count == 2, "önce Wiro'daki iş durduruldu, sesi silindi")
 check(json(file)["name"] as? String == "Denenmiş ad", "onaylanmamış ad da kaydedildi: \(json(file)["name"] ?? "yok")")
 
+// MARK: - Connecting Claude
+
+print("Claude'a bağlarken:")
+let menuEntry = "Claude'a Bağla…", installed = "/Applications/Kadraj.app"
+let loose = open(app, ["--open-library"])
+press(menuEntry, "AXMenuItem")
+check(wait(8) { find("Önce Kadraj'ı Uygulamalar klasörüne taşı") != nil }, "başka bir klasördeyse önce taşınması isteniyor")
+shoot("claude-place")
+press("Tamam")
+check(wait(5) { find("Tamam", "AXButton") == nil }, "başka bir şey sorulmuyor")
+end(loose)
+
+check(FileManager.default.fileExists(atPath: installed), "Uygulamalar klasöründe de bir Kadraj var")
+let placed = open(installed, ["--open-library"])
+let command = "claude mcp add --scope user kadraj \"\(installed)/Contents/MacOS/Kadraj\" mcp"
+NSPasteboard.general.clearContents()
+press(menuEntry, "AXMenuItem")
+check(wait(8) { button("Claude Code", beside: "Claude Uygulaması") != nil }, "hangi Claude olduğu soruluyor")
+shoot("claude-choice")
+press(key: kVK_Escape)
+check(wait(5) { button("Claude Code", beside: "Claude Uygulaması") == nil }, "Esc vazgeçiyor")
+check(NSPasteboard.general.string(forType: .string) == nil, "vazgeçince bir şey kopyalanmıyor")
+
+press(menuEntry, "AXMenuItem")
+answer("Claude Code", "Vazgeç", "yeniden soruluyor")
+check(wait(8) { NSPasteboard.general.string(forType: .string) == command },
+      "komut kopyalandı: \(NSPasteboard.general.string(forType: .string) ?? "yok")")
+shoot("claude-code")
+press("Tamam")
+
+// No Claude on this Mac: nothing else may open the extension.
+let pack = FileManager.default.temporaryDirectory.appendingPathComponent("Kadraj/Kadraj.mcpb")
+press(menuEntry, "AXMenuItem")
+answer("Claude Uygulaması", "Vazgeç", "bir daha soruluyor")
+check(wait(15) { button("Klasörü Aç", beside: "Vazgeç") != nil }, "Claude yoksa uzantıyı elle bırakmak öneriliyor")
+check(FileManager.default.fileExists(atPath: pack.path), "uzantı hazır: \(pack.path)")
+shoot("claude-app")
+button("Klasörü Aç", beside: "Vazgeç")?.press()
+let finder = "com.apple.finder"
+check(wait(15) { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == finder }, "klasör Finder'da açılıyor")
+usleep(1_500_000)
+shoot("claude-folder")
+check(isRunning(placed), "Kadraj açık kalıyor")
+
 if failures > 0 {
     // Everything that can be read now, to see what the test should have looked for
     for element in everything() where !element.names.isEmpty {
         print("      \(element.role): \(element.names.joined(separator: " | ").prefix(120))")
     }
 }
-for program in [kadraj, again] where isRunning(program) { end(program) }
+for program in [kadraj, again, loose, placed] where isRunning(program) { end(program) }
 print(failures == 0 ? "Masaüstü sınaması: TÜMÜ GEÇTİ" : "Masaüstü sınaması: \(failures) HATA")
 exit(failures == 0 ? 0 : 1)

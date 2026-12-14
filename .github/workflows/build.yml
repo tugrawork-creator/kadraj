@@ -215,6 +215,7 @@ jobs:
           exit "$STATUS"
 
       # The text in the editor again, this time with a real mouse and real keys: the shell of the runner image may use them.
+      # Then Claude is connected, which needs a Kadraj in the Applications folder.
       - name: Use the text like a person
         if: ${{ !cancelled() }}
         timeout-minutes: 8
@@ -224,6 +225,7 @@ jobs:
           rm -rf "$PROJECT"                                                 # the screenshots have changed it
           cp -R "$RUNNER_TEMP/sample" "$PROJECT"
           mkdir -p check/desktop
+          cp -R build/Kadraj.app /Applications/
           python3 scripts/fake_wiro.py check/desktop > check/desktop/server.txt 2>&1 &
           SERVER=$!
           for _ in $(seq 100); do [ -s check/desktop/address.txt ] && break; sleep 0.1; done
