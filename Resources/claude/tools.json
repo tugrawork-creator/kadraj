@@ -1,0 +1,250 @@
+[
+  {
+    "name": "list_recordings",
+    "title": "List recordings",
+    "description": "The recordings in the user's Kadraj library, newest first, each with its id, length and what it consists of (screen, camera, microphone, text). Versions that you have made are marked.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": { "type": "string", "description": "Only recordings with this in their name." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "How many at most. 20 unless you say something else." }
+      },
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "read_recording",
+    "title": "Read a recording",
+    "description": "What happens in a recording, as text with times: what is said, clicks with their place, keyboard shortcuts, moments that the user marked, where the voice or the computer's sound gets loud, and how it is edited now. Long recordings come in parts: the answer says where to go on. For a part of at most 60 seconds every word comes with its own time.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "recording": { "type": "string", "description": "Id from list_recordings." },
+        "from": { "type": "number", "minimum": 0, "description": "Seconds of the recording. From the beginning unless you say something else." },
+        "to": { "type": "number", "minimum": 0, "description": "Seconds of the recording. To the end unless you say something else." }
+      },
+      "required": ["recording"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "look",
+    "title": "Look at pictures of a recording",
+    "description": "Pictures of up to 16 moments, together in one image, each with its time. One moment alone is shown large, with area even a small part of the screen. Without times you get moments spread evenly from beginning to end: a good first look at a recording in which nobody speaks, like a game. The image becomes part of this conversation, so look at what you need and no more.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "recording": { "type": "string", "description": "Id from list_recordings." },
+        "view": { "type": "string", "enum": ["screen", "camera", "video"], "description": "screen: what was recorded of the screen. camera: what the camera saw. video: the finished video as it is edited now, with camera, zooms and subtitles; use it to check your edit. screen unless you say something else." },
+        "times": { "type": "array", "items": { "type": "number", "minimum": 0 }, "maxItems": 16, "description": "Seconds of the original recording, also with view \"video\"." },
+        "from": { "type": "number", "minimum": 0, "description": "Without times: spread the moments from here ..." },
+        "to": { "type": "number", "minimum": 0, "description": "... to here." },
+        "count": { "type": "integer", "minimum": 1, "maximum": 16, "description": "Without times: how many moments. 12 unless you say something else." },
+        "area": {
+          "type": "object",
+          "description": "With view \"screen\": only this part of it, enlarged, as fractions of the recording. To read small text.",
+          "properties": {
+            "left": { "type": "number", "minimum": 0, "maximum": 1 },
+            "top": { "type": "number", "minimum": 0, "maximum": 1 },
+            "right": { "type": "number", "minimum": 0, "maximum": 1 },
+            "bottom": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "required": ["left", "top", "right", "bottom"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["recording"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "edit_recording",
+    "title": "Edit a recording",
+    "description": "Edits a recording. With a recording of the user, a new version of your own appears in their library and the original stays as it is; with a version of your own, that one is changed. It begins with how the recording is edited now, which read_recording tells at its end. Each field that you give replaces that side of the edit as a whole, what you do not give stays as it is. So a correction needs only the field that changes, but there the complete list. If something in it is not right, nothing is changed and the answer says what. The answer also lists which part of the recording is where in the video.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "recording": { "type": "string", "description": "Id from list_recordings, or of a version that you have made." },
+        "name": { "type": "string", "description": "Name of your version in the library, short and in the user's language, like \"Kale savunması, 1 dakika\"." },
+        "new_version": { "type": "boolean", "description": "true: leave this version as it is and make one more from it, for example for several short clips from one recording." },
+        "keep": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The parts of the recording that the video has, in the order of the recording. Everything else is cut out.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": { "type": "number", "minimum": 0 },
+              "to": { "type": "number", "minimum": 0 },
+              "speed": { "type": "number", "minimum": 0.25, "maximum": 4, "description": "2 = twice as fast, for waiting and walking. 1 unless you say something else." }
+            },
+            "required": ["from", "to"],
+            "additionalProperties": false
+          }
+        },
+        "cut_pauses": { "type": "number", "minimum": 0.6, "maximum": 5, "description": "Also cuts out where nobody speaks for at least so many seconds, inside of what is kept. For somebody who talks to the camera: 0.8. Not for games and whatever else is worth seeing without words: that would be gone." },
+        "camera": {
+          "type": "object",
+          "description": "How the camera is seen wherever camera_parts says nothing else.",
+          "properties": {
+            "view": { "type": "string", "enum": ["corner", "beside", "full", "hidden"], "description": "corner: small, over the screen. beside: next to the screen, which gets smaller, so nothing is covered. full: only the camera; look at it there first. hidden: only the screen." },
+            "corner": { "type": "string", "enum": ["top left", "top right", "bottom left", "bottom right"] },
+            "place": {
+              "type": "object",
+              "description": "For view corner: somewhere else than in a corner. x 0 = left edge, 1 = right edge; y 0 = top, 1 = bottom.",
+              "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "size": { "type": "number", "minimum": 0.1, "maximum": 0.6, "description": "For view corner: the camera's edge as part of the picture's shorter side. 0.2 is small (216 pixels in a 1080p video), 0.35 is large. The answer says what of the recording lies under it." },
+            "side": { "type": "string", "enum": ["left", "right", "top", "bottom"], "description": "For view beside. Left or right in a wide video, top or bottom in a tall one." },
+            "share": { "type": "number", "minimum": 0.2, "maximum": 0.6, "description": "For view beside: the camera's part of the width (or height)." },
+            "shape": { "type": "string", "enum": ["circle", "rounded", "square"] },
+            "mirrored": { "type": "boolean" },
+            "transition": { "type": "number", "minimum": 0, "maximum": 2, "description": "Seconds in which one view becomes the next." }
+          },
+          "additionalProperties": false
+        },
+        "camera_parts": {
+          "type": "array",
+          "description": "Parts of the recording in which the camera is seen differently. An empty list: none.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": { "type": "number", "minimum": 0 },
+              "to": { "type": "number", "minimum": 0 },
+              "view": { "type": "string", "enum": ["corner", "beside", "full", "hidden"] },
+              "corner": { "type": "string", "enum": ["top left", "top right", "bottom left", "bottom right"] },
+              "place": {
+                "type": "object",
+                "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 } },
+                "required": ["x", "y"],
+                "additionalProperties": false
+              },
+              "size": { "type": "number", "minimum": 0.1, "maximum": 0.6 },
+              "side": { "type": "string", "enum": ["left", "right", "top", "bottom"] },
+              "share": { "type": "number", "minimum": 0.2, "maximum": 0.6 }
+            },
+            "required": ["from", "to", "view"],
+            "additionalProperties": false
+          }
+        },
+        "zooms": {
+          "type": "array",
+          "description": "Where the picture is enlarged. An empty list: nowhere. Going in and out takes about 0.8 seconds each, inside of from and to.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": { "type": "number", "minimum": 0 },
+              "to": { "type": "number", "minimum": 0 },
+              "scale": { "type": "number", "minimum": 1.1, "maximum": 5, "description": "1.5 = one and a half times as large." },
+              "x": { "type": "number", "minimum": 0, "maximum": 1, "description": "Middle of what is enlarged, fraction of the recording. Without x and y it follows the mouse." },
+              "y": { "type": "number", "minimum": 0, "maximum": 1 }
+            },
+            "required": ["from", "to", "scale"],
+            "additionalProperties": false
+          }
+        },
+        "shape": { "type": "string", "enum": ["as recorded", "16:9", "9:16", "1:1", "4:3", "4:5"], "description": "Shape of the video. 9:16 for Shorts, Reels and TikTok." },
+        "crop": {
+          "type": "object",
+          "description": "The part of the recording that is seen at all, as fractions. All of it: 0, 0, 1, 1. To fill a 9:16 video with a 16:9 recording, keep the whole height and a width of 0.316, with margin 0.",
+          "properties": {
+            "left": { "type": "number", "minimum": 0, "maximum": 1 },
+            "top": { "type": "number", "minimum": 0, "maximum": 1 },
+            "right": { "type": "number", "minimum": 0, "maximum": 1 },
+            "bottom": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "required": ["left", "top", "right", "bottom"],
+          "additionalProperties": false
+        },
+        "frame": {
+          "type": "object",
+          "description": "What is around the recording.",
+          "properties": {
+            "margin": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "0: the recording fills the video, right for games. 0.08 is usual for programs." },
+            "corner_radius": { "type": "number", "minimum": 0, "maximum": 60 },
+            "shadow": { "type": "number", "minimum": 0, "maximum": 1 },
+            "background": { "type": "string", "description": "A colour like \"#1E1E2E\", or \"none\" for black." }
+          },
+          "additionalProperties": false
+        },
+        "pointer": {
+          "type": "object",
+          "description": "The mouse pointer.",
+          "properties": {
+            "visible": { "type": "boolean" },
+            "size": { "type": "number", "minimum": 0.5, "maximum": 4 },
+            "shows_clicks": { "type": "boolean" },
+            "hides_when_still": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
+        "shortcuts": { "type": "boolean", "description": "Whether keyboard shortcuts are shown in the video." },
+        "subtitles": {
+          "type": "object",
+          "description": "What is said, written over the video. Only for recordings with a text.",
+          "properties": {
+            "visible": { "type": "boolean" },
+            "look": { "type": "string", "enum": ["box", "outline"] },
+            "length": { "type": "string", "enum": ["two lines", "one line", "few words"], "description": "few words: for short vertical videos." },
+            "position": { "type": "string", "enum": ["bottom", "middle", "top"] },
+            "size": { "type": "number", "minimum": 0.5, "maximum": 2 }
+          },
+          "additionalProperties": false
+        },
+        "hide": {
+          "type": "array",
+          "description": "Areas that nobody shall be able to read: an address, a name, a key. Take them a little larger than needed and check them with look. What the user has covered stays covered in any case.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": { "type": "number", "minimum": 0 },
+              "to": { "type": "number", "minimum": 0 },
+              "left": { "type": "number", "minimum": 0, "maximum": 1 },
+              "top": { "type": "number", "minimum": 0, "maximum": 1 },
+              "right": { "type": "number", "minimum": 0, "maximum": 1 },
+              "bottom": { "type": "number", "minimum": 0, "maximum": 1 },
+              "how": { "type": "string", "enum": ["blur", "pixelate", "cover"], "description": "cover: one plain colour, nothing is left. For passwords and keys always cover." }
+            },
+            "required": ["from", "to", "left", "top", "right", "bottom"],
+            "additionalProperties": false
+          }
+        },
+        "sound": {
+          "type": "object",
+          "description": "1 = as recorded, 0 = off, 2 = twice as loud.",
+          "properties": {
+            "microphone": { "type": "number", "minimum": 0, "maximum": 2 },
+            "computer": { "type": "number", "minimum": 0, "maximum": 2 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["recording"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+  },
+  {
+    "name": "export_video",
+    "title": "Export a video file",
+    "description": "Writes the edited video into a file on the user's computer, in the folder that they last exported to (otherwise Videos). An existing file is never replaced. Only when the user wants a file: they can also look at your version in Kadraj and export it there. A long video takes a while. If the answer says that it is not finished, call this again with the same arguments to go on waiting.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "recording": { "type": "string", "description": "Id from list_recordings, or of a version that you have made." },
+        "name": { "type": "string", "description": "File name without ending. The name of the recording unless you say something else." },
+        "height": { "type": "integer", "enum": [720, 1080, 1440, 2160], "description": "1080 unless you say something else. Never larger than what was recorded." },
+        "fps": { "type": "integer", "enum": [30, 60], "description": "60 unless you say something else." },
+        "format": { "type": "string", "enum": ["mp4", "gif"], "description": "mp4 unless you say something else. gif only for a few seconds, without sound." }
+      },
+      "required": ["recording"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  }
+]

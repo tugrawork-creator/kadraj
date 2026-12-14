@@ -122,7 +122,7 @@ namespace Kadraj.App
         // ------------------------------------------------------------------ Pictures
 
         /// <summary>Bars at the top say the number, colours below can be compared.</summary>
-        static byte[] Picture(int number, int w, int h)
+        public static byte[] Picture(int number, int w, int h)
         {
             byte[] p = new byte[w * h * 4];
             for (int y = 0; y < h; y++)

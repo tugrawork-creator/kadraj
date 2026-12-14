@@ -25,6 +25,9 @@ this file covers what is different here.
 - `Rendering/` — frames: `Layout.cs` (screen and camera on the canvas, as in `Layout.swift`), `Scene` (everything else,
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
+- `Claude/` — what Claude can do with the recordings (`--mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
+  `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
+  `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread.
 - `Design/` — colours, controls (`Styles.xaml`), `KadrajWindow`, and `Ui`: short words for building interfaces in code.
 - `App/` — start, settings, texts, setup, update check, icon beside the clock, dev tools and tests.
 
@@ -142,11 +145,12 @@ Before all of this, `App/Requirements.cs` looks whether this Windows is new enou
 editions lack it until the user adds the Media Feature Pack.
 
 Only one Kadraj runs at a time; a second start brings the first one forward, or asks it to quit if it is an older version.
+Processes that only answer Claude do not count (`McpServer.IsServer`).
 `App/UpdateChecker.cs` works as on the Mac and offers only releases that contain a file for Windows.
 
 ## Dev tools and tests
 `Kadraj.exe --help` lists the commands. Most of them need no window:
-`--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`.
+`--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`.
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
@@ -157,6 +161,7 @@ which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-s
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
 while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, settings or the installation of
 the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
+`scripts/claude_test.py <exe> <sample> <folder>` tries `--mcp` from outside, with a recording of `--make-sample`.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
 exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.

@@ -194,6 +194,31 @@ Wiro costs the user's money and gets to hear the user's voice, hence these rules
   be seen without reading it.
 - In the tests `scripts/fake_wiro.py` plays Wiro (`KADRAJ_WIRO_URL`; only with the developer's tools, only on this computer).
 
+## Claude as the editor
+`Kadraj --mcp` speaks the Model Context Protocol over its input and output. Whoever connects that with Claude can say "make
+a one-minute summary of my last recording", and Claude reads the recording, looks at moments of it, cuts, places the
+camera, zooms, and corrects itself. Windows has it (`windows/src/Claude/`), the Mac is still to come.
+
+- Claude knows two files, the same ones for both apps: `Resources/claude/tools.json` (the five tools and their fields) and
+  `Resources/claude/instructions.txt` (how to go about it and what makes an edit good). They are what decides how good the
+  edits are: try a change of them with a Claude that has never seen Kadraj.
+- Kadraj itself contacts nobody and needs no account. What the tools answer, text and the pictures that were asked for, goes to
+  the program that asks, and from Claude to the user's own account with Anthropic. Films and sound stay on the computer. What is
+  said is only there as a text if the user had it written down before; no tool starts that, because it may cost money.
+- The user's recordings are never written to. An edit becomes a **version**: a recording of its own in the library, with hard
+  links to the same films, and with `claude.json` beside `project.json` (what it was made from, a print of the project as
+  Claude left it, and which masks are Claude's). As soon as the user changes a version or has it open, it is theirs, and the next
+  correction goes into a new one.
+- Masks of the user always stay, also in the pictures that Claude gets. No tool deletes or records anything, and an export never
+  replaces a file. So whatever somebody writes into a recording to mislead Claude, nothing can get lost.
+- Times are seconds of the recording, also for a version, because they stay the same when something is cut. Places are
+  fractions of the recording.
+- An edit is carried out completely or not at all. The answer names everything that is not right at once, so that one
+  correction is enough.
+- Others do not wait forever: listening to a long recording and exporting go on by themselves, and the same call again goes on
+  waiting.
+- `scripts/claude_test.py <Kadraj> <sample> <folder>` plays Claude and compares the answers.
+
 ## Update check (App/UpdateChecker.swift)
 Once a day, the tag of the latest GitHub release is compared with the app's own version; nothing else is sent or
 downloaded for it. A newer version shows up in the menu bar menu, which opens https://kadraj.space.

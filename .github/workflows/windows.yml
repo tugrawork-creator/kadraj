@@ -9,7 +9,9 @@ on:
       - "windows/**"
       - "!windows/**.md"
       - "Resources/en.lproj/**"
+      - "Resources/claude/**"
       - "scripts/check_windows_texts.py"
+      - "scripts/claude_test.py"
       - "scripts/fake_wiro.py"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
@@ -115,6 +117,16 @@ jobs:
           talk check/text-en --ui-text en
           exit $failed
 
+      # Claude edits recordings with the help of "Kadraj --mcp". Here a script of ours is in its place.
+      - name: The tools for Claude
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          "$BIN" --make-sample "$RUNNER_TEMP/sample"
+          python scripts/claude_test.py "$BIN" "$RUNNER_TEMP/sample" "$RUNNER_TEMP/claude" || failed=1
+          cp -R "$RUNNER_TEMP/claude/pictures" check/claude
+          exit ${failed:-0}
+
       - name: Record a window
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -157,6 +169,7 @@ jobs:
           name: windows-check${{ matrix.os == 'windows-2022' && '-2022' || '' }}
           path: |
             check/**/*.png
+            check/**/*.jpg
             check/**/log.txt
             check/**/requests.txt
             check/**/server.txt

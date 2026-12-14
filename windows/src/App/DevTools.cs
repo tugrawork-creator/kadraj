@@ -30,6 +30,7 @@ namespace Kadraj.App
             {
                 switch (a[0])
                 {
+                    case "--make-sample": return SampleTools.Make(a[1]);
                     case "--frame": return DrawFrame(a[1], Number(a[2]), a[3]);
                     case "--timeline": return PrintTimeline(a[1], a.Length > 2 ? Number(a[2]) : 0.1);
                     case "--export": return Export(a);
@@ -74,6 +75,7 @@ namespace Kadraj.App
         }
 
         const string Usage = @"Kadraj geliştirici araçları
+  Kadraj --make-sample <klasör>                          12 sn'lik yapma bir kayıt üretir
   Kadraj --frame <proje-klasörü> <saniye> <çıktı.png>    tek kare çizer (uzun kenar 1920 px, çıktı zamanı)
   Kadraj --timeline <proje-klasörü> [adım-sn]            zoom / imleç zaman çizelgesini yazdırır
   Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]

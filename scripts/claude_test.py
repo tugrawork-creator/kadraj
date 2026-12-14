@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Uses Kadraj as Claude does (Kadraj --mcp, the Model Context Protocol over input and output) and compares the answers.
+
+    scripts/claude_test.py <Kadraj> <sample> <folder>
+
+  <sample>  a recording made with "Kadraj --make-sample"; it is only read
+  <folder>  empty or not there yet: the library, the settings, the exported videos and, in "pictures", what Claude saw
+
+No account is needed, nothing leaves the computer. Ends with 1 if something is not as it should be.
+"""
+import base64
+import hashlib
+import json
+import os
+import pathlib
+import queue
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+VERSION = "io.modelcontextprotocol/protocolVersion"
+CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
+PRESENT = {VERSION: "2026-07-28", CAPABILITIES: {}, "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"}}
+TOOLS = ["list_recordings", "read_recording", "look", "edit_recording", "export_video"]
+
+app, sample, folder = None, None, None
+problems = 0
+
+
+def check(what, is_right, seen=""):
+    global problems
+    if not is_right:
+        problems += 1
+    print(("  ok     " if is_right else "  WRONG  ") + what + ("" if is_right else "\n         " + str(seen)[:1500]), flush=True)
+
+
+# ---------------------------------------------------------------------- The other end
+
+class Kadraj:
+    """One process that answers until its input ends."""
+
+    def __init__(self, library="library"):
+        there = dict(os.environ, KADRAJ_LIBRARY=str(folder / library), KADRAJ_SETTINGS=str(folder / "settings.json"), KADRAJ_LANGUAGE="en")
+        self.process = subprocess.Popen([str(app), "--mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=there)
+        self.answers, self.reports, self.lines, self.errors, self.last = {}, queue.Queue(), [], [], 0
+        self.news = threading.Condition()
+        threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=lambda: self.errors.extend(self.process.stderr), daemon=True).start()
+
+    def _read(self):
+        for line in self.process.stdout:
+            message = json.loads(line.decode("utf-8"))
+            with self.news:
+                self.lines.append(line.decode("utf-8"))
+                if "method" in message:
+                    self.reports.put(message)
+                else:
+                    self.answers[json.dumps(message.get("id"))] = message
+                self.news.notify_all()
+
+    def write(self, line):
+        self.process.stdin.write(line if isinstance(line, bytes) else line.encode("utf-8") + b"\n")
+        self.process.stdin.flush()
+
+    def send(self, method, params=None):
+        self.last += 1
+        self.write(json.dumps({"jsonrpc": "2.0", "id": self.last, "method": method, "params": params or {}}, ensure_ascii=False))
+        return self.last
+
+    def tell(self, method, params=None):
+        self.write(json.dumps({"jsonrpc": "2.0", "method": method, "params": params or {}}))
+
+    def wait(self, number, seconds=180):
+        key, end = json.dumps(number), time.time() + seconds
+        with self.news:
+            while key not in self.answers and time.time() < end and self.process.poll() is None:
+                self.news.wait(0.2)
+            return self.answers.pop(key, None)
+
+    def ask(self, method, params=None):
+        return self.wait(self.send(method, params))
+
+    def use(self, tool, **arguments):
+        """Returns the text, the pictures and whether the tool reports an error."""
+        answer = self.ask("tools/call", {"name": tool, "arguments": arguments})
+        if answer is None or "result" not in answer:
+            return "NO RESULT: " + str(answer), [], True
+        content = answer["result"]["content"]
+        return ("\n".join(c["text"] for c in content if c["type"] == "text"),
+                [base64.b64decode(c["data"]) for c in content if c["type"] == "image"], answer["result"]["isError"])
+
+    def end(self):
+        self.process.stdin.close()
+        return self.process.wait(30)
+
+
+def size_of(jpeg):
+    """Width and height of a JPEG file."""
+    at = 2
+    while at < len(jpeg):
+        kind, length = jpeg[at + 1], struct.unpack(">H", jpeg[at + 2:at + 4])[0]
+        if 0xC0 <= kind <= 0xC3:
+            return struct.unpack(">HH", jpeg[at + 5:at + 9])[::-1]
+        at += 2 + length
+    return 0, 0
+
+
+# ---------------------------------------------------------------------- The protocol
+
+def test_older_protocol():
+    print("Protocol, the kind with a session")
+    k = Kadraj()
+    me = {"capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
+    a = k.ask("initialize", dict(me, protocolVersion="2025-06-18"))["result"]
+    check("answers in the version that was asked for", a["protocolVersion"] == "2025-06-18", a)
+    check("says who it is and how to go about it", a["serverInfo"]["name"] == "kadraj" and "tools" in a["capabilities"] and len(a["instructions"]) > 500 and "\r" not in a["instructions"], a)
+    a = k.ask("initialize", dict(me, protocolVersion="1999-01-01"))["result"]
+    check("offers the newest one to others", a["protocolVersion"] == "2025-11-25", a)
+    k.tell("notifications/initialized")
+    tools = k.ask("tools/list")["result"]["tools"]
+    check("the tools", [t["name"] for t in tools] == TOOLS and all(t["description"] and t["inputSchema"]["additionalProperties"] is False for t in tools), tools)
+    check("ping", k.ask("ping")["result"] == {})
+    for what, code, method, params in [("unknown method", -32601, "resources/list", {}), ("unknown tool", -32602, "tools/call", {"name": "nothing"}),
+                                       ("tool without a name", -32602, "tools/call", {}), ("arguments that are a list", -32602, "tools/call", {"name": "look", "arguments": [1]})]:
+        a = k.ask(method, params)
+        check(what, a.get("error", {}).get("code") == code, a)
+    k.write("{this is not JSON")
+    check("what is not JSON", (k.wait(None) or {}).get("error", {}).get("code") == -32700)
+    k.write('[{"jsonrpc":"2.0","id":"a","method":"ping"},{"jsonrpc":"2.0","id":"b","method":"ping"}]')
+    check("several at once", k.wait("a") is not None and k.wait("b") is not None)
+    k.write("")
+    k.write(b'\xef\xbb\xbf{"jsonrpc":"2.0","id":"c","method":"ping"}\r\n')
+    check("empty lines, marks at the beginning and other line ends", k.wait("c", 5) is not None)
+    k.tell("notifications/unknown")
+    k.tell("notifications/cancelled", {"requestId": "never asked"})
+    check("what needs no answer gets none", k.ask("ping")["result"] == {} and not k.answers, k.answers)
+    check("ends with its input", k.end() == 0)
+    check("nothing but answers comes out", not k.errors, k.errors)
+
+
+def test_present_protocol():
+    print("Protocol, the kind without a session")
+    k = Kadraj()
+    a = k.ask("server/discover", {"_meta": PRESENT})["result"]
+    check("introduces itself", a["supportedVersions"] == [PRESENT[VERSION]] and a["resultType"] == "complete" and a["instructions"] and a["ttlMs"] > 0, a)
+    a = k.ask("tools/list", {"_meta": PRESENT})["result"]
+    check("the tools", len(a["tools"]) == len(TOOLS) and a["resultType"] == "complete", a)
+    a = k.ask("tools/call", {"_meta": PRESENT, "name": "list_recordings"})["result"]
+    check("a call", a["isError"] is False and a["resultType"] == "complete", a)
+    a = k.ask("tools/list", {"_meta": dict(PRESENT, **{VERSION: "2099-01-01"})})["error"]
+    check("another version", a["code"] == -32022 and a["data"]["supported"] == [PRESENT[VERSION]], a)
+    a = k.ask("tools/list", {"_meta": {VERSION: PRESENT[VERSION]}})["error"]
+    check("without its capabilities", a["code"] == -32602, a)
+    check("ends with its input", k.end() == 0)
+
+
+# ---------------------------------------------------------------------- A library
+
+def put(library, name=None, without=()):
+    """Lays a copy of the sample into a library, without some of its files. Returns its id and its folder."""
+    project = json.loads((sample / "project.json").read_text("utf-8"))
+    if name:
+        project["id"], project["name"] = str(uuid.uuid4()).upper(), name
+    place = folder / library / (project["id"] + ".kadraj")
+    shutil.copytree(sample, place, ignore=shutil.ignore_patterns("project.json", *without))
+    (place / "project.json").write_text(json.dumps(project, ensure_ascii=False), "utf-8")
+    return project["id"].replace("-", "").lower()[:8], place
+
+
+def prints(place):
+    return {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in place.iterdir()}
+
+
+def place_of(library, number):
+    return next(p for p in (folder / library).iterdir() if p.name.lower().startswith(number))
+
+
+def project_of(library, number):
+    return json.loads((place_of(library, number) / "project.json").read_text("utf-8"))
+
+
+def made(text):
+    """The id in an answer of edit_recording."""
+    return text.split(", id ")[1][:8] if ", id " in text else ""
+
+
+def test_reading():
+    print("Reading")
+    number, _ = put("library")
+    mute, _ = put("library", "Çekim, yazısız", ["transcript.json"])
+    k = Kadraj()
+    text, _, _ = k.use("list_recordings")
+    check("lists what there is", number in text and mute in text and "2 recordings" in text, text)
+    text, _, _ = k.use("list_recordings", search="cekim yok")
+    check("finds nothing", "No recording" in text, text)
+    text, _, _ = k.use("list_recordings", search="CEKIM")
+    check("finds names without their dots and hooks", mute in text and number not in text, text)
+    text, _, is_error = k.use("read_recording", recording=number)
+    check("tells what is said, clicked and marked", not is_error and all(t in text for t in ["says: Merhaba, bugün size Kadraj", "1.4 click 0.44,0.6", "2.1 right click 0.51,0.6", "3.6 keys Ctrl+C", "8 MARK"]), text)
+    check("tells where the computer gets loud", "The sound of the computer is usually at" in text and "Clearly louder at: 7." in text, text)
+    check("tells how it is edited", "keep: everything, nothing is cut" in text and "camera: corner (bottom right, size 0.24), circle, covers x " in text, text)
+    text, _, _ = k.use("read_recording", recording=number, **{"from": 5, "to": 9})
+    check("gives every word its time in a part", "5.5-8.55 says: [5.5]Önce [" in text and "Merhaba" not in text, text)
+    text, _, _ = k.use("read_recording", recording=mute)
+    check("without a text: when somebody speaks", "Somebody speaks at: 0" in text and "says:" not in text and 'written down in Kadraj ("' in text, text)
+    for what, arguments, words in [("no recording", {}, "Which recording?"), ("an unknown one", {"recording": "ffffffff"}, "There is no recording"),
+                                   ("an unknown field", {"recording": number, "colour": 1}, "colour"), ("a moment behind the end", {"recording": number, "from": 20}, "goes from 0 to 12"),
+                                   ("the wrong way round", {"recording": number, "from": 5, "to": 3}, "later than from")]:
+        text, _, is_error = k.use("read_recording", **arguments)
+        check("wrong: " + what, is_error and words in text, text)
+    k.end()
+    return number
+
+
+def test_looking(number):
+    print("Looking")
+    k = Kadraj()
+    for what, arguments, count in [("twelve moments", {}, 12), ("the camera", {"view": "camera", "count": 4}, 4), ("the video", {"view": "video", "times": [0.5, 3, 11]}, 3),
+                                   ("a part of the screen", {"times": [2], "area": {"left": 0, "top": 0, "right": 0.5, "bottom": 0.5}}, 1)]:
+        text, pictures, is_error = k.use("look", recording=number, **arguments)
+        size = size_of(pictures[0]) if pictures else None
+        for picture in pictures:
+            (folder / "pictures" / (what + ".jpg")).write_bytes(picture)
+        check("%s: %s" % (what, size), not is_error and len(pictures) == 1 and 900 < max(size) <= 1568 and text.split(" at ")[1].count(",") == count - 1 + (count > 1), text)
+    text, pictures, is_error = k.use("look", recording=number, times=[3, 14], view="sideways", area={"left": 0.5, "top": 0, "right": 0.2, "bottom": 1})
+    check("wrong values are all named at once", is_error and not pictures and all(w in text for w in ["view", "times", "area"]), text)
+
+    a = k.send("tools/call", {"name": "look", "arguments": {"recording": number, "count": 16}, "_meta": {"progressToken": "here"}})
+    answer, told = k.wait(a), []
+    while not k.reports.empty():
+        told.append(k.reports.get()["params"])
+    steps = [t["progress"] for t in told]
+    check("tells how far it is", answer is not None and steps and all(t["progressToken"] == "here" for t in told) and steps == sorted(set(steps)), told)
+    a = k.send("tools/call", {"name": "look", "arguments": {"recording": number, "count": 16}})
+    k.tell("notifications/cancelled", {"requestId": a})
+    check("cancelled: no answer, and it goes on", k.wait(a, 3) is None and k.ask("ping")["result"] == {})
+    k.end()
+
+
+# ---------------------------------------------------------------------- Editing
+
+def test_editing():
+    print("Editing")
+    number, original = put("versions")
+    before = prints(original)
+    k = Kadraj("versions")
+
+    def edit(recording, **wanted):
+        text, _, is_error = k.use("edit_recording", recording=recording, **wanted)
+        return text, made(text), is_error
+
+    def change(recording, how):
+        path = place_of("versions", recording) / "project.json"
+        project = json.loads(path.read_text("utf-8"))
+        how(project)
+        path.write_text(json.dumps(project, ensure_ascii=False), "utf-8")
+
+    text, first, _ = edit(number, keep=[{"from": 0, "to": 5}, {"from": 9.6, "to": 12, "speed": 2}], camera={"view": "corner", "corner": "top right", "size": 0.2},
+                          camera_parts=[{"from": 0, "to": 2, "view": "full"}], zooms=[{"from": 2, "to": 4.5, "scale": 1.5, "x": 0.4, "y": 0.6}], subtitles={"length": "one line"})
+    p = project_of("versions", first)
+    check("makes a version", text.startswith("Made a new version") and p["name"].endswith(" (Claude)") and "as it was" in text, text)
+    check("with everything that was asked for", [c["speed"] for c in p["clips"]] == [1, 2] and p["cameraStyle"]["corner"] == "topRight" and len(p["layouts"]) == 1 and p["zooms"][0]["scale"] == 1.5
+          and p["subtitles"]["visible"], p)
+    check("says what is where in the video", "9.6-12 at speed 2 -> in the video 5-6.2" in text, text)
+    text, cut, _ = edit(number, keep=[{"from": 0.35, "to": 6}])
+    check("cuts beside a word, not in it", 'inside of the word "Merhaba,"' in text and 'inside of the word "ekranı"' in text and 0 < project_of("versions", cut)["clips"][0]["sourceStart"] < 0.2, text)
+    text, cut, _ = edit(number, keep=[{"from": 5.5, "to": 7}, {"from": 8.25, "to": 8.4}])
+    check("a piece of a word is left out", "is left out" in text and len(project_of("versions", cut)["clips"]) == 1, text)
+    check("the films take no room twice", all(f.stat().st_nlink >= 2 for f in place_of("versions", first).iterdir() if f.suffix in (".mp4", ".mov")))
+    text, again, _ = edit(first, zooms=[])
+    p = project_of("versions", first)
+    check("corrects it", text.startswith("Changed the version") and again == first and not p["zooms"] and len(p["clips"]) == 2, text)
+    text, second, _ = edit(first, new_version=True, shape="9:16", name="Dikey")
+    check("makes one more from it", second != first and project_of("versions", second)["name"] == "Dikey" and len(project_of("versions", second)["clips"]) == 2, text)
+
+    change(first, lambda p: p.update(name="Benim adım"))
+    text, again, _ = edit(first, shortcuts=False)
+    check("a new name of the user changes nothing", again == first and project_of("versions", first)["name"] == "Benim adım", text)
+    change(first, lambda p: p["style"].update(padding=0.123))
+    theirs = prints(place_of("versions", first))
+    text, third, _ = edit(first, shortcuts=True)
+    check("what the user has changed stays theirs", third != first and prints(place_of("versions", first)) == theirs and abs(project_of("versions", third)["style"]["padding"] - 0.123) < 1e-9, text)
+    check("the new one is told apart", project_of("versions", third)["name"] == "Benim adım 2", text)
+
+    mask = {"id": str(uuid.uuid4()).upper(), "start": 0, "end": 12, "x": 0.1, "y": 0.1, "width": 0.2, "height": 0.2, "kind": "cover", "strength": 0.5}
+    covered, _ = put("versions", "Örtülü")
+    change(covered, lambda p: p.update(masks=[mask]))
+    place = {"left": 0.5, "top": 0.5, "right": 0.6, "bottom": 0.6}
+    text, hidden, _ = edit(covered, hide=[dict(place, **{"from": 0, "to": 3})])
+    check("covers one more place", len(project_of("versions", hidden)["masks"]) == 2, text)
+    text, _, _ = edit(hidden, hide=[])
+    check("never uncovers what the user has covered", [m["id"] for m in project_of("versions", hidden)["masks"]] == [mask["id"]], text)
+
+    mute, _ = put("versions", "Yazısız", ["transcript.json"])
+    text, short, _ = edit(mute, cut_pauses=0.8)
+    check("cuts the pauses, which it hears", len(project_of("versions", short)["clips"]) == 3 and "Pauses: " in text, text)
+
+    there = {p.name for p in (folder / "versions").iterdir()}
+    for what, wanted, words in [
+            ("several at once", {"keep": [], "camera": {"corner": "middle", "sise": 2}, "shape": "2:1", "sound": {"microphone": 5}}, ["keep", "corner", "sise", "shape", "microphone"]),
+            ("a part that is too short", {"keep": [{"from": 1, "to": 1.01}]}, ["keep[0].to"]),
+            ("only a piece of a word", {"keep": [{"from": 8.25, "to": 8.4}]}, ["keep: ", "pieces of words"]),
+            ("a zoom without its other half", {"zooms": [{"from": 2, "to": 4, "scale": 2, "x": 0.5}]}, ["x and y belong together"]),
+            ("a part that is not in the recording", {"keep": [{"from": 20, "to": 30}]}, ["goes from 0 to 12"])]:
+        text, _, is_error = edit(number, **wanted)
+        check("wrong: " + what, is_error and "nothing was done" in text and all(w in text for w in words), text)
+    text, _, is_error = edit(mute, subtitles={"visible": True})
+    check("wrong: subtitles without a text", is_error and "no text" in text, text)
+    film = place_of("versions", second) / project_of("versions", second)["camera"]["file"]
+    film.rename(film.with_suffix(".away"))
+    text, _, is_error = edit(second, shape="1:1")
+    check("a film is missing", is_error and film.name in text, text)
+    film.with_suffix(".away").rename(film)
+    check("nothing is left behind by that", {p.name for p in (folder / "versions").iterdir()} == there)
+    check("the original is as it was", prints(original) == before)
+
+    shutil.rmtree(original)
+    _, pictures, is_error = k.use("look", recording=second, view="video", count=2)
+    check("a version outlives its original", not is_error and pictures)
+    k.end()
+
+
+def test_exporting(number):
+    print("Exporting")
+    videos = folder / "videos"
+    k = Kadraj()
+    text, _, is_error = k.use("export_video", recording=number, name="Deneme", height=720, fps=30)
+    file = videos / "Deneme.mp4"
+    check("writes the file", not is_error and str(file) in text and file.exists() and file.stat().st_size > 50000, text)
+    written = file.stat().st_mtime_ns if file.exists() else 0
+    again, _, _ = k.use("export_video", recording=number, name="Deneme", height=720, fps=30)
+    check("the same once more: the same file", again == text and file.stat().st_mtime_ns == written, again)
+    other, _, _ = k.use("export_video", recording=number, name="Deneme", height=720, fps=60)
+    check("another one gets a name of its own", "Deneme (2).mp4" in other and file.stat().st_mtime_ns == written, other)
+    there = {f.name for f in videos.iterdir()}
+    a = k.send("tools/call", {"name": "export_video", "arguments": {"recording": number, "name": "Yarım", "height": 2160}})
+    time.sleep(0.3)
+    k.tell("notifications/cancelled", {"requestId": a})
+    check("cancelled: no answer", k.wait(a, 3) is None)
+    k.send("tools/call", {"name": "export_video", "arguments": {"recording": number, "name": "Yarım kalan", "height": 2160}})
+    time.sleep(0.3)
+    check("ends in the middle of one", k.end() == 0)
+    check("nothing unfinished stays", {f.name for f in videos.iterdir()} == there, [f.name for f in videos.iterdir()])
+
+
+def main():
+    global app, sample, folder
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
+    app, sample, folder = (pathlib.Path(a).resolve() for a in sys.argv[1:])
+    if folder.exists() and any(folder.iterdir()):
+        sys.exit("Not empty: %s" % folder)
+    for part in ("videos", "pictures", "library", "versions"):
+        (folder / part).mkdir(parents=True)
+    (folder / "settings.json").write_text(json.dumps({"exportFolder": str(folder / "videos")}), "utf-8")
+    test_older_protocol()
+    test_present_protocol()
+    number = test_reading()
+    test_looking(number)
+    test_editing()
+    test_exporting(number)
+    print("ALL RIGHT" if problems == 0 else "%d WRONG" % problems)
+    sys.exit(1 if problems else 0)
+
+
+if __name__ == "__main__":
+    main()

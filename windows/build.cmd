@@ -22,4 +22,6 @@ if not exist build mkdir build
  /res:..\Resources\en.lproj\Localizable.stringsdict,en.stringsdict ^
  /res:res\en.strings,en.windows.strings ^
  /res:res\kadraj.ico,kadraj.ico ^
+ /res:..\Resources\claude\tools.json,claude.tools.json ^
+ /res:..\Resources\claude\instructions.txt,claude.instructions.txt ^
  /recurse:src\*.cs

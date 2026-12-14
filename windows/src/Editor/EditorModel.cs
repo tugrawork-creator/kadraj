@@ -284,7 +284,7 @@ namespace Kadraj.Editor
         }
 
         /// <summary>Puts everything in order: nothing overlaps or lies outside of the recording, no clip is empty, and one is left.</summary>
-        static void Normalize(Project p, Project old)
+        public static void Normalize(Project p, Project old)
         {
             double duration = Maths.IsFinite(p.Duration) ? Math.Max(0, p.Duration) : 0;
             List<Clip> sorted = new List<Clip>(p.Clips), clips = new List<Clip>();

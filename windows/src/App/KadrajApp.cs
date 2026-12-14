@@ -128,6 +128,7 @@ namespace Kadraj.App
                         try
                         {
                             if (p.Id == me.Id || p.SessionId != me.SessionId || !p.ProcessName.StartsWith("Kadraj", StringComparison.OrdinalIgnoreCase)) continue;
+                            if (Claude.McpServer.IsServer(p.Id)) continue;
                             // Also if it was renamed since, or started as administrator.
                             string file = Desktop.ProgramOf((uint)p.Id);
                             if (file != null && UpdateChecker.IsNewer(UpdateChecker.CurrentVersion, FileVersionInfo.GetVersionInfo(file).FileVersion ?? "")) return true;

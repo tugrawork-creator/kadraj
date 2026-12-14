@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using Kadraj.Claude;
 
 namespace Kadraj.App
 {
@@ -16,7 +17,7 @@ namespace Kadraj.App
             else
             {
                 // The graphics and media parts live on threads of the multithreaded apartment.
-                Thread worker = new Thread(delegate() { code = DevTools.Run(arguments); });
+                Thread worker = new Thread(delegate() { code = arguments[0] == McpServer.Command ? McpServer.Run() : DevTools.Run(arguments); });
                 worker.SetApartmentState(ApartmentState.MTA);
                 worker.Start();
                 worker.Join();
