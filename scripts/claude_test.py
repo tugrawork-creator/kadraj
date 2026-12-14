@@ -233,6 +233,12 @@ def takes_no_room(film, original):
         return False
 
 
+def kinds_of_apps():
+    """What every app that the system knows of is, by the number of its process (macOS). "Foreground" is in the Dock."""
+    there = subprocess.run(["lsappinfo", "list"], stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")
+    return dict(re.findall(r'pid = (\d+) type="(\w+)"', there))
+
+
 def made(text):
     """The id in an answer of edit_recording."""
     return text.split(", id ")[1][:8] if ", id " in text else ""
@@ -287,6 +293,9 @@ def test_looking(number):
     a = k.send("tools/call", {"name": "look", "arguments": {"recording": number, "count": 16}})
     k.tell("notifications/cancelled", {"requestId": a})
     check("cancelled: no answer, and it goes on", k.wait(a, 3) is None and k.ask("ping")["result"] == {})
+    if IS_MAC:
+        kinds = kinds_of_apps()
+        check("it is not in the Dock", "Foreground" in kinds.values() and kinds.get(str(k.process.pid)) != "Foreground", (k.process.pid, kinds))
     k.end()
 
 
