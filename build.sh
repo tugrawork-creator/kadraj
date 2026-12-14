@@ -39,7 +39,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Kadraj"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
-cp -R Resources/en.lproj Resources/tr.lproj "$APP/Contents/Resources/"
+cp -R Resources/en.lproj Resources/tr.lproj Resources/claude "$APP/Contents/Resources/"
 # The texts in the source code are Turkish, so in the Turkish table every key stands for itself. It has to be
 # there all the same: macOS would show the English text of a key that it does not find.
 LC_ALL=C sed -E 's/^("([^"\]|\\.)*") = .*;$/\1 = \1;/' Resources/en.lproj/Localizable.strings \

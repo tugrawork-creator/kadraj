@@ -21,7 +21,7 @@ final class ProjectStore {
     let editors = NSHashTable<EditorViewModel>.weakObjects()
 
     init(rootURL: URL? = nil) {
-        if let rootURL {
+        if let rootURL = rootURL ?? Self.testRoot {
             self.rootURL = rootURL
         } else {
             let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
@@ -30,6 +30,16 @@ final class ProjectStore {
         }
         try? FileManager.default.createDirectory(at: self.rootURL, withIntermediateDirectories: true)
         reload()
+    }
+
+    /// Tests have a library of their own.
+    private static var testRoot: URL? {
+        #if KADRAJ_TOOLS
+        let path = ProcessInfo.processInfo.environment["KADRAJ_LIBRARY"] ?? ""
+        return path.isEmpty ? nil : URL(fileURLWithPath: path, isDirectory: true)
+        #else
+        return nil
+        #endif
     }
 
     nonisolated static func folderName(for id: UUID) -> String { "\(id.uuidString).kadraj" }
@@ -83,9 +93,22 @@ final class ProjectStore {
         return Self.read(folder(for: id).appendingPathComponent(Project.fileName))
     }
 
-    private static func read(_ file: URL) -> Project? {
+    /// A project.json; nil if there is none that can be read.
+    nonisolated static func read(_ file: URL) -> Project? {
         guard let data = try? Data(contentsOf: file) else { return nil }
         return try? JSONDecoder().decode(Project.self, from: data)
+    }
+
+    /// What is in a project.json: for the same project always the same.
+    nonisolated static func text(of project: Project) throws -> Data {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try enc.encode(project)
+    }
+
+    /// Writes project.json, and nothing else. No list hears of it.
+    nonisolated static func write(_ project: Project, to dir: URL) throws {
+        try text(of: project).write(to: dir.appendingPathComponent(Project.fileName), options: .atomic)
     }
 
     /// Writes project.json and updates the in-memory list.
@@ -101,9 +124,7 @@ final class ProjectStore {
         guard FileManager.default.fileExists(atPath: dir.path) else { return ProjectFolderMissing() }
         var failure: Error?
         do {
-            let enc = JSONEncoder()
-            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try enc.encode(project).write(to: dir.appendingPathComponent(Project.fileName), options: .atomic)
+            try Self.write(project, to: dir)
         } catch {
             failure = error
         }
@@ -122,7 +143,8 @@ final class ProjectStore {
 
     /// Renames the recording in an open editor too: its next save would otherwise bring the old name back.
     func rename(_ project: Project, to name: String) -> Error? {
-        var renamed = project
+        // Claude may have changed its version since the list was made.
+        var renamed = Self.read(fileURL(Project.fileName, in: project)) ?? project
         renamed.name = name
         if let error = save(renamed) {
             reload()   // the list keeps showing the old name

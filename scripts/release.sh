@@ -85,6 +85,10 @@ for COPY in "$WORK/ditto" "$WORK/unzip"; do
   STRAY="$(find "$COPY" -name "._*")"
   [ -z "$STRAY" ] || fail "the zip contains hidden files:
 $STRAY"
+  for FILE in tools.json instructions.txt; do
+    cmp "Resources/claude/$FILE" "$COPY/Kadraj.app/Contents/Resources/claude/$FILE" ||
+      fail "what Claude has to know ($FILE) is not in the zip"
+  done
   codesign --verify --deep --strict "$COPY/Kadraj.app" || fail "the signature does not survive packing"
 done
 

@@ -197,7 +197,8 @@ Wiro costs the user's money and gets to hear the user's voice, hence these rules
 ## Claude as the editor
 `Kadraj mcp` speaks the Model Context Protocol over its input and output. Whoever connects that with Claude can say "make
 a one-minute summary of my last recording", and Claude reads the recording, looks at moments of it, cuts, places the
-camera, zooms, and corrects itself. Windows has it (`windows/src/Claude/`), the Mac is still to come.
+camera, zooms, and corrects itself. Both apps can do it (`Sources/Kadraj/Claude/`, `windows/src/Claude/`), with files of the
+same names, the same numbers and, letter by letter, the same answers.
 
 - Claude knows two files, the same ones for both apps: `Resources/claude/tools.json` (the five tools and their fields) and
   `Resources/claude/instructions.txt` (how to go about it and what makes an edit good). They are what decides how good the
@@ -205,10 +206,10 @@ camera, zooms, and corrects itself. Windows has it (`windows/src/Claude/`), the 
 - Kadraj itself contacts nobody and needs no account. What the tools answer, text and the pictures that were asked for, goes to
   the program that asks, and from Claude to the user's own account with Anthropic. Films and sound stay on the computer. What is
   said is only there as a text if the user had it written down before; no tool starts that, because it may cost money.
-- The user's recordings are never written to. An edit becomes a **version**: a recording of its own in the library, with hard
-  links to the same films, and with `claude.json` beside `project.json` (what it was made from, a print of the project as
-  Claude left it, and which masks are Claude's). As soon as the user changes a version or has it open, it is theirs, and the next
-  correction goes into a new one.
+- The user's recordings are never written to. An edit becomes a **version**: a recording of its own in the library, with the
+  same films, which take no room twice, and with `claude.json` beside `project.json` (what it was made from, a print of the
+  project as Claude left it, and which masks are Claude's). As soon as the user changes a version or has it open, it is
+  theirs, and the next correction goes into a new one.
 - Masks of the user always stay, also in the pictures that Claude gets. No tool deletes or records anything, and an export never
   replaces a file. So whatever somebody writes into a recording to mislead Claude, nothing can get lost.
 - Times are seconds of the recording, also for a version, because they stay the same when something is cut. Places are
@@ -217,10 +218,24 @@ camera, zooms, and corrects itself. Windows has it (`windows/src/Claude/`), the 
   correction is enough.
 - Others do not wait forever: listening to a long recording and exporting go on by themselves, and the same call again goes on
   waiting.
-- The user connects the two ("Claude'a Bağla…" in the menu of the library): for the Claude app Kadraj writes an extension
-  (`Kadraj.mcpb`), an archive that only says where the installed Kadraj is, so that an update needs nothing new; for Claude
-  Code it copies a command. Kadraj changes nothing in the settings of other programs.
+- The user connects the two ("Claude'a Bağla…", on Windows in the menu of the library, on the Mac in the menu "Kadraj"):
+  for the Claude app Kadraj writes an extension (`Kadraj.mcpb`), an archive that only says where the installed Kadraj is, so
+  that an update needs nothing new; for Claude Code it copies a command. Kadraj changes nothing in the settings of other
+  programs.
 - `scripts/claude_test.py <Kadraj> <sample> <folder>` plays Claude and compares the answers, and tries the extension.
+
+What differs on the Mac:
+- The films of a version are clones (APFS): files of their own that share their blocks on the disk. A volume that cannot
+  clone gets hard links, as on Windows, and one that cannot do that, either, gets copies, if enough room is left.
+- An editor that opens a version holds a shared lock (`flock`) on its `claude.json` (`VersionLock`), and the server tries
+  whether it gets the lock for itself. Windows goes by the title of the editor's window.
+- `McpServer.run()` is called at the beginning of `KadrajApp.init()` and never returns. Nothing in there may touch
+  `NSApplication`, or a second Kadraj would be in the Dock. Only the protocol goes to the standard output: whatever the
+  system prints is sent to the standard error.
+- Claude starts the program in the app that is installed, so only an app in a folder "Applications" can be connected. One
+  that macOS has moved to a hidden place, because it was opened where it was downloaded, is not there at its next start.
+- Kadraj does not look for other running copies of itself, so a server is in nobody's way. It goes on with the old program
+  when Kadraj is replaced by a new version, until Claude starts it again.
 
 ## Update check (App/UpdateChecker.swift)
 Once a day, the tag of the latest GitHub release is compared with the app's own version; nothing else is sent or
@@ -290,6 +305,9 @@ editor without a window), while `scripts/fake_wiro.py <dir>` plays Wiro and `KAD
 `scripts/desktop_test.swift` uses the text in the editor like a person, with the real mouse, keys and clipboard: nothing for
 a Mac that somebody is working with, GitHub's does it. `--selftest-long <dir>` makes a recording of three hours with 25,000
 words and 600 cuts and measures how long each step takes until its window shows it.
+
+`--make-claude-sample <dir>` (the recording) and `--claude-extension <out.mcpb>` (the extension, and the command for Claude
+Code) are for `scripts/claude_test.py`. It gives Kadraj a library of its own: `KADRAJ_LIBRARY` names the folder.
 
 Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
 newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|layout|mask|crop|text|subtitles|youtube|transcribe>`,

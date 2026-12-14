@@ -138,6 +138,8 @@ final class EditorViewModel {
     @ObservationIgnored private var lastSaveFailed = false
     /// See `willClose`.
     @ObservationIgnored private var isClosed = false
+    /// See `holdVersion`.
+    @ObservationIgnored private var versionLock: VersionLock?
     /// What was typed into the field with the name and has not been confirmed yet
     @ObservationIgnored var typedName: String?
     /// The window is gone, but its changes could not be saved. The self-test has nobody to ask.
@@ -175,6 +177,7 @@ final class EditorViewModel {
             MainActor.assumeIsolated { _ = self?.saveEverything() }
         }
         store.editors.add(self)
+        holdVersion()
     }
 
     deinit {
@@ -280,6 +283,7 @@ final class EditorViewModel {
     /// Builds the composition and attaches it to the player. Call once from the view's .task.
     func load() async {
         isClosed = false        // a window that was closed may be shown again
+        holdVersion()
         startObservingTime()
         guard built == nil, !loadInFlight else { return }
         loadInFlight = true
@@ -314,6 +318,20 @@ final class EditorViewModel {
             loadError = String(localized: "Önizleme hazırlanamadı: \(error.localizedDescription)")
             isLoading = false
         }
+    }
+
+    /// As long as a version that Claude has made is open here, Claude leaves it alone, see Versions. What was changed in
+    /// it until now counts: neither the library nor a window that was closed has heard of that.
+    private func holdVersion() {
+        guard versionLock == nil, let lock = VersionLock(folder: folder) else { return }
+        versionLock = lock
+        guard !hasUnsavedChanges, let saved = ProjectStore.read(folder.appendingPathComponent(Project.fileName)) else { return }
+        let latest = Self.normalized(saved, fallback: saved)
+        guard latest != project else { return }
+        project = latest
+        currentTime = clampOutput(currentTime)
+        validateSelection()
+        requestPreviewSync()
     }
 
     // MARK: - Mutation, undo / redo
@@ -900,6 +918,7 @@ final class EditorViewModel {
         hasUnsavedChanges = false
         lastSaveFailed = false
         saveIssue = nil
+        if isClosed { versionLock = nil }
         return nil
     }
 
@@ -918,7 +937,7 @@ final class EditorViewModel {
         pause()
         speech.cancel()
         videoTextsWriter.cancel()
-        if let error = saveEverything() { tellUnsaved(self, error) }
+        if let error = saveEverything() { tellUnsaved(self, error) } else { versionLock = nil }
     }
 
     /// Also what somebody is writing right now. Why that is not possible, or nil.
@@ -934,6 +953,7 @@ final class EditorViewModel {
         saveTask?.cancel()
         saveTask = nil
         hasUnsavedChanges = false
+        if isClosed { versionLock = nil }
         store.reload()
     }
 
@@ -945,6 +965,7 @@ final class EditorViewModel {
 
     func recordingWasDeleted() {
         isDeleted = true
+        versionLock = nil
         saveIssue = nil
         speech.cancel()
         videoTextsWriter.cancel()
@@ -966,6 +987,8 @@ final class EditorViewModel {
         finishCorrecting()
         // Somebody may have opened the recording again since this window was closed, changed it and closed it, too.
         if isClosed, let newest = store.project(id: project.id) { project = newest }
+        // Or Claude has changed its version, and the store has not heard of it. `saveNow` lets go of it again.
+        if isClosed { holdVersion() }
         var transcript = made
         if let old = events.spoken?.transcript { transcript.complete(with: old) }
         let text = SpokenText(transcript, duration: project.duration)
@@ -1314,7 +1337,7 @@ final class EditorViewModel {
     /// Clips sorted, inside 0...duration, non-overlapping, speeds clamped; zooms, masks and layouts clamped to
     /// 0...duration with a minimum length, scale / focus / place clamped, sorted (layouts as they lie above each other);
     /// a crop of everything is none. Never leaves the project without a clip.
-    private nonisolated static func normalized(_ input: Project, fallback: Project) -> Project {
+    nonisolated static func normalized(_ input: Project, fallback: Project) -> Project {
         var p = input
         let duration = max(p.duration.isFinite ? p.duration : 0, 0)
 

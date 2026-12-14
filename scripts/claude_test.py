@@ -3,10 +3,17 @@
 
     scripts/claude_test.py <Kadraj> <sample> <folder>
 
-  <sample>  a recording made with "Kadraj --make-sample"; it is only read
+  <Kadraj>  Kadraj.exe, or on a Mac Kadraj.app/Contents/MacOS/Kadraj, built with KADRAJ_TOOLS=1
+  <sample>  a recording made with "Kadraj --make-sample", on a Mac "--make-claude-sample"; it is only read
   <folder>  empty or not there yet: the library, the settings, the exported videos and, in "pictures", what Claude saw
 
 No account is needed, nothing leaves the computer. Ends with 1 if something is not as it should be.
+
+Both apps have to give the same answers. Only this is different on a Mac:
+  - The language and the folder for exports are launch arguments, because there are no settings in a file.
+  - The films of a version are clones and have no second link. They share their blocks on the disk instead.
+  - macOS may write something about itself to the standard error, so only the standard output has to be clean.
+  - A version that is open in an editor is told by a lock, which is tried here. Windows goes by the title of a window.
 """
 import base64
 import hashlib
@@ -21,8 +28,13 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import uuid
 import zipfile
+
+IS_MAC = sys.platform == "darwin"
+if IS_MAC:
+    import fcntl
 
 VERSION = "io.modelcontextprotocol/protocolVersion"
 CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
@@ -45,17 +57,27 @@ def check(what, is_right, seen=""):
 class Kadraj:
     """One process that answers until its input ends."""
 
+    started = []
+
     def __init__(self, library="library", command=None):
         there = dict(os.environ, KADRAJ_LIBRARY=str(folder / library), KADRAJ_SETTINGS=str(folder / "settings.json"), KADRAJ_LANGUAGE="en")
-        self.process = subprocess.Popen(command or [str(app), "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=there)
+        # What ExportSheet.swift remembers, and what every app on a Mac understands.
+        mac = ["-AppleLanguages", "(en)", "-Kadraj.export.lastDirectory", str(folder / "videos")] if IS_MAC else []
+        self.process = subprocess.Popen(command or [str(app), "mcp"] + mac, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=there)
         self.answers, self.reports, self.lines, self.errors, self.last = {}, queue.Queue(), [], [], 0
+        self.strange = []
+        Kadraj.started.append(self)
         self.news = threading.Condition()
         threading.Thread(target=self._read, daemon=True).start()
         threading.Thread(target=lambda: self.errors.extend(self.process.stderr), daemon=True).start()
 
     def _read(self):
         for line in self.process.stdout:
-            message = json.loads(line.decode("utf-8"))
+            try:
+                message = json.loads(line.decode("utf-8"))
+            except ValueError:
+                self.strange.append(line)
+                continue
             with self.news:
                 self.lines.append(line.decode("utf-8"))
                 if "method" in message:
@@ -141,7 +163,7 @@ def test_older_protocol():
     k.tell("notifications/cancelled", {"requestId": "never asked"})
     check("what needs no answer gets none", k.ask("ping")["result"] == {} and not k.answers, k.answers)
     check("ends with its input", k.end() == 0)
-    check("nothing but answers comes out", not k.errors, k.errors)
+    check("nothing but answers comes out", not k.strange and (IS_MAC or not k.errors), k.strange + k.errors)
 
 
 def test_present_protocol():
@@ -162,6 +184,11 @@ def test_present_protocol():
 
 # ---------------------------------------------------------------------- A library
 
+def number_of(project):
+    """The beginning of its id, as the tools say it."""
+    return project["id"].replace("-", "").lower()[:8]
+
+
 def put(library, name=None, without=()):
     """Lays a copy of the sample into a library, without some of its files. Returns its id and its folder."""
     project = json.loads((sample / "project.json").read_text("utf-8"))
@@ -170,7 +197,7 @@ def put(library, name=None, without=()):
     place = folder / library / (project["id"] + ".kadraj")
     shutil.copytree(sample, place, ignore=shutil.ignore_patterns("project.json", *without))
     (place / "project.json").write_text(json.dumps(project, ensure_ascii=False), "utf-8")
-    return project["id"].replace("-", "").lower()[:8], place
+    return number_of(project), place
 
 
 def prints(place):
@@ -183,6 +210,27 @@ def place_of(library, number):
 
 def project_of(library, number):
     return json.loads((place_of(library, number) / "project.json").read_text("utf-8"))
+
+
+def place_on_disk(film):
+    """Where the first block of a file lies (macOS). Two clones have the same one."""
+    with open(film, "rb") as file:
+        os.fsync(file.fileno())
+        # F_LOG2PHYS_EXT with struct log2phys, which is packed: flags, how much from there on, the place in the file. The
+        # answer has the place on the disk instead.
+        answer = fcntl.fcntl(file.fileno(), 65, struct.pack("=Iqq", 0, 4096, 0))
+    return struct.unpack("=Iqq", answer)[2]
+
+
+def takes_no_room(film, original):
+    """Whether a film of a version is the one of the original."""
+    if not IS_MAC:
+        return film.stat().st_nlink >= 2
+    try:
+        return film.samefile(original) or place_on_disk(film) == place_on_disk(original) > 0
+    except OSError as e:
+        print("         %s: %s" % (film.name, e))
+        return False
 
 
 def made(text):
@@ -215,7 +263,6 @@ def test_reading():
         text, _, is_error = k.use("read_recording", **arguments)
         check("wrong: " + what, is_error and words in text, text)
     k.end()
-    return number
 
 
 def test_looking(number):
@@ -272,7 +319,8 @@ def test_editing():
     check("cuts beside a word, not in it", 'inside of the word "Merhaba,"' in text and 'inside of the word "ekranı"' in text and 0 < project_of("versions", cut)["clips"][0]["sourceStart"] < 0.2, text)
     text, cut, _ = edit(number, keep=[{"from": 5.5, "to": 7}, {"from": 8.25, "to": 8.4}])
     check("a piece of a word is left out", "is left out" in text and len(project_of("versions", cut)["clips"]) == 1, text)
-    check("the films take no room twice", all(f.stat().st_nlink >= 2 for f in place_of("versions", first).iterdir() if f.suffix in (".mp4", ".mov")))
+    films = [f for f in place_of("versions", first).iterdir() if f.suffix in (".mp4", ".mov")]
+    check("the films take no room twice", len(films) == 2 and all(takes_no_room(f, original / f.name) for f in films), films)
     text, again, _ = edit(first, zooms=[])
     p = project_of("versions", first)
     check("corrects it", text.startswith("Changed the version") and again == first and not p["zooms"] and len(p["clips"]) == 2, text)
@@ -287,6 +335,16 @@ def test_editing():
     text, third, _ = edit(first, shortcuts=True)
     check("what the user has changed stays theirs", third != first and prints(place_of("versions", first)) == theirs and abs(project_of("versions", third)["style"]["padding"] - 0.123) < 1e-9, text)
     check("the new one is told apart", project_of("versions", third)["name"] == "Benim adım 2", text)
+
+    if IS_MAC:
+        # As an editor that has the version open. Nothing else was changed by anybody, so only the lock can be the reason.
+        theirs = prints(place_of("versions", third))
+        with open(place_of("versions", third) / "claude.json") as note:
+            fcntl.flock(note, fcntl.LOCK_SH)
+            text, fourth, _ = edit(third, shortcuts=False)
+        check("what the user has open stays as it is", fourth not in ("", third) and "has this version open" in text and prints(place_of("versions", third)) == theirs, text)
+        text, again, _ = edit(third, shortcuts=False)
+        check("when it is closed it can be corrected", again == third and text.startswith("Changed the version"), text)
 
     mask = {"id": str(uuid.uuid4()).upper(), "start": 0, "end": 12, "x": 0.1, "y": 0.1, "width": 0.2, "height": 0.2, "kind": "cover", "strength": 0.5}
     covered, _ = put("versions", "Örtülü")
@@ -361,9 +419,10 @@ FIELDS = {"manifest_version": 1, "name": 1, "display_name": 0, "version": 1, "de
 def test_introduction():
     print("The extension for the Claude app and the command for Claude Code")
     file = folder / "Kadraj.mcpb"
-    run = subprocess.run([str(app), "--claude-extension", str(file)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, KADRAJ_LANGUAGE="en"))
+    run = subprocess.run([str(app), "--claude-extension", str(file)] + (["-AppleLanguages", "(en)"] if IS_MAC else []), stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE if IS_MAC else subprocess.STDOUT, env=dict(os.environ, KADRAJ_LANGUAGE="en"))
     if run.returncode != 0 or not file.exists():
-        check("it is written", False, run.stdout.decode("utf-8", "replace"))
+        check("it is written", False, (run.stdout + (run.stderr or b"")).decode("utf-8", "replace"))
         return
     with zipfile.ZipFile(file) as archive:
         check("the archive is in order", archive.testzip() is None)
@@ -388,6 +447,14 @@ def test_introduction():
     check("the command for Claude Code", line == 'claude mcp add --scope user kadraj "%s" mcp' % command[0], line)
 
 
+def attempt(test, *arguments):
+    """If one part breaks off, the others are tried all the same: the next build is half an hour away."""
+    try:
+        test(*arguments)
+    except Exception:
+        check("goes through to its end", False, traceback.format_exc()[-1500:])
+
+
 def main():
     global app, sample, folder
     if len(sys.argv) != 4:
@@ -400,13 +467,18 @@ def main():
     for part in ("videos", "pictures", "library", "versions"):
         (folder / part).mkdir(parents=True)
     (folder / "settings.json").write_text(json.dumps({"exportFolder": str(folder / "videos")}), "utf-8")
-    test_older_protocol()
-    test_present_protocol()
-    number = test_reading()
-    test_looking(number)
-    test_editing()
-    test_exporting(number)
-    test_introduction()
+    number = number_of(json.loads((sample / "project.json").read_text("utf-8")))
+    attempt(test_older_protocol)
+    attempt(test_present_protocol)
+    attempt(test_reading)
+    attempt(test_looking, number)
+    attempt(test_editing)
+    attempt(test_exporting, number)
+    attempt(test_introduction)
+    if problems:
+        for i, k in enumerate(Kadraj.started):
+            if k.errors:
+                print("Kadraj number %d said:\n%s" % (i + 1, b"".join(k.errors[-12:]).decode("utf-8", "replace")))
     print("ALL RIGHT" if problems == 0 else "%d WRONG" % problems)
     sys.exit(1 if problems else 0)
 

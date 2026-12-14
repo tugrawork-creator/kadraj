@@ -21,6 +21,8 @@ import UniformTypeIdentifiers
 ///   Kadraj --text <cases.json> <out.txt>              what a text makes of a video, see TextTools
 ///   Kadraj --speech-test <folder>                     from the sound to the text, with a server that plays wiro.ai
 ///   Kadraj --recognize <sound> <language>             writes down a sound file with the recognition of this Mac
+///   Kadraj --make-claude-sample <outFolder>           the recording for scripts/claude_test.py, see ClaudeSample
+///   Kadraj --claude-extension <out.mcpb>              writes the extension for the Claude app, prints the command for Claude Code
 enum DevTools {
     /// Returns true if a dev command was handled (app should exit).
     static func handleCommandLine() -> Bool {
@@ -91,6 +93,13 @@ enum DevTools {
             guard rest.count >= 2 else { return usageError() }
             let sound = fileURL(rest[0]), language = rest[1]
             code = runBlocking { await SpeechTest.recognize(sound, language: language) }
+        case "--make-claude-sample":
+            guard let folder = rest.first else { return usageError() }
+            let url = fileURL(folder)
+            code = runBlocking { await ClaudeSample.make(in: url) }
+        case "--claude-extension":
+            guard let file = rest.first else { return usageError() }
+            code = writeClaudeExtension(to: fileURL(file))
         case "--help", "--yardim":
             print(usage)
             return true
@@ -121,6 +130,8 @@ enum DevTools {
       Kadraj --selftest-recording <klasör>                gerçek ekran kaydı yapıp sonucu sınar (imleci oynatır, izin ister)
       Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
                                                           uygulamanın gerçek Exporter sınıfıyla dışa aktarır
+      Kadraj --make-claude-sample <klasör>                scripts/claude_test.py için 12 sn'lik örnek kaydı üretir
+      Kadraj --claude-extension <çıktı.mcpb>              Claude uygulamasının uzantısını yazar, Claude Code komutunu yazdırır
     (*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey
         gitmez.
     """
@@ -204,6 +215,20 @@ enum DevTools {
 
     private static func format(_ value: Double, _ digits: Int = 2) -> String {
         String(format: "%.\(digits)f", value)
+    }
+
+    // MARK: - --claude-extension
+
+    /// Only the command may go to the standard output: the test compares it.
+    private static func writeClaudeExtension(to file: URL) -> Int32 {
+        do {
+            try Introduction.writeExtension(to: file)
+            log(Introduction.commandLine)
+            return 0
+        } catch {
+            printError("Hata: \(error)")
+            return 1
+        }
     }
 
     // MARK: - --frame

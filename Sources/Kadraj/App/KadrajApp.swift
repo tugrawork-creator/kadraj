@@ -13,6 +13,8 @@ struct KadrajApp: App {
     @NSApplicationDelegateAdaptor(KadrajAppDelegate.self) private var appDelegate
 
     init() {
+        // Claude has started this one: it answers on its standard output and never becomes an app with windows.
+        if McpServer.isAsked { McpServer.run() }
         // scripts/release.sh asks for it, to see that the app starts.
         if CommandLine.arguments.dropFirst().first == "--version" {
             print(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
@@ -73,6 +75,7 @@ private struct KadrajCommands: Commands {
 
         CommandGroup(after: .appInfo) {
             KadrajUpdateMenuItems()
+            KadrajClaudeMenuItem()
         }
 
         CommandGroup(replacing: .newItem) {
@@ -103,6 +106,16 @@ private struct KadrajUpdateMenuItems: View {
         }
         .disabled(updates.isChecking || RecordingCoordinator.shared.isBusy)
         Toggle("Güncellemeleri Otomatik Denetle", isOn: $updates.isAutomatic)
+    }
+}
+
+/// A view, so that the item follows the recording's state.
+private struct KadrajClaudeMenuItem: View {
+    var body: some View {
+        Button("Claude'a Bağla…") {
+            RecUIAppWiring.performOnRunLoop { Introduction.begin() }
+        }
+        .disabled(RecordingCoordinator.shared.isBusy)
     }
 }
 

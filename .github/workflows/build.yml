@@ -24,7 +24,7 @@ concurrency:
 jobs:
   app:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
         with:
@@ -138,6 +138,19 @@ jobs:
           "$BIN" --frame "$RUNNER_TEMP/sample" 2 check/frame.png
           "$BIN" --gradients check/gradients.png
           "$BIN" --export "$RUNNER_TEMP/sample" check/export.mp4 mp4 720 30
+
+      # Claude edits recordings with the help of "Kadraj mcp". Here a script of ours is in its place.
+      - name: The tools for Claude
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          BIN="$PWD/build/Kadraj.app/Contents/MacOS/Kadraj"
+          mkdir -p check
+          "$BIN" --make-claude-sample "$RUNNER_TEMP/claude-sample"
+          STATUS=0
+          python3 scripts/claude_test.py "$BIN" "$RUNNER_TEMP/claude-sample" "$RUNNER_TEMP/claude" || STATUS=$?
+          cp -R "$RUNNER_TEMP/claude/pictures" check/claude
+          exit "$STATUS"
 
       # The Windows workflow opens this project and has to draw the same pictures.
       - name: Draw the reference for Windows
