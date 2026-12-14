@@ -334,13 +334,15 @@ namespace Kadraj.App
             new FormatConvertedBitmap(b, System.Windows.Media.PixelFormats.Bgr32, null, 0).CopyPixels(q, stride, 0);
             double sum = 0;
             int visible = 0, worst = 0;
-            double[] rows = new double[a.PixelHeight], columns = new double[a.PixelWidth];
+            double[] rows = new double[a.PixelHeight], columns = new double[a.PixelWidth], rowSteps = new double[a.PixelHeight], columnSteps = new double[a.PixelWidth];
             for (int i = 0; i < p.Length; i += 4)
             {
-                int d = Math.Max(Math.Abs(p[i] - q[i]), Math.Max(Math.Abs(p[i + 1] - q[i + 1]), Math.Abs(p[i + 2] - q[i + 2])));
+                int d = Distance(p, i, q, i), y = i / stride, x = i % stride / 4;
                 sum += d;
-                rows[i / stride] += d / (double)a.PixelWidth;
-                columns[i % stride / 4] += d / (double)a.PixelHeight;
+                rows[y] += d / (double)a.PixelWidth;
+                columns[x] += d / (double)a.PixelHeight;
+                if (y > 0 && y + 1 < a.PixelHeight) rowSteps[y] += Distance(q, i - stride, q, i + stride) / (double)a.PixelWidth;
+                if (x > 0 && x + 1 < a.PixelWidth) columnSteps[x] += Distance(q, i - 4, q, i + 4) / (double)a.PixelHeight;
                 if (d > 24) visible++;
                 worst = Math.Max(worst, d);
             }
@@ -349,7 +351,19 @@ namespace Kadraj.App
             double row = rows.Max(), column = columns.Max();
             Console.WriteLine("ortalama fark " + Print(average) + ", belirgin farklı piksel %" + Print(share, 3) + ", en çok " + worst
                 + ", en farklı satır " + Print(row, 1) + " (" + Array.IndexOf(rows, row) + "), sütun " + Print(column, 1) + " (" + Array.IndexOf(columns, column) + ")");
-            return average < 3 && share < 2.5 && row < 30 && column < 30 ? 0 : 1;
+            return average < 3 && share < 2.5 && AreAlike(rows, rowSteps) && AreAlike(columns, columnSteps) ? 0 : 1;
+        }
+
+        static int Distance(byte[] a, int i, byte[] b, int j)
+        {
+            return Math.Max(Math.Abs(a[i] - b[j]), Math.Max(Math.Abs(a[i + 1] - b[j + 1]), Math.Abs(a[i + 2] - b[j + 2])));
+        }
+
+        /// <param name="steps">How much the lines before and behind each one differ. Between light and dark a fifth of a pixel, which nobody sees, is a lot.</param>
+        static bool AreAlike(double[] differences, double[] steps)
+        {
+            for (int i = 0; i < differences.Length; i++) if (differences[i] >= Math.Max(30, 0.3 * steps[i])) return false;
+            return true;
         }
 
         static int RewriteProject(string from, string to)
