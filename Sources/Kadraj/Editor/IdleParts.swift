@@ -28,8 +28,12 @@ enum IdleRules {
     /// Less than this of an idle part in a clip is not worth a cut.
     static let worth = 0.5
     // Whoever speaks into a camera pauses more briefly than a screen rests, and only the voice tells where: the picture
-    // of a camera never stands still. So there the pauses of the voice are the idle parts.
-    static let shortestPause = 0.8, pauseMargin = 0.15, pauseWorth = 0.3
+    // of a camera never stands still. So there the pauses of the voice are the idle parts, see WordTimes.pauses.
+    /// The pauses that can be asked for, and the one that is asked for at first (seconds). Shorter ones are inside of
+    /// sentences: whoever cuts them loses syllables.
+    static let tightestPause = 0.6, calmestPause = 2.0, standardPause = 0.8
+    /// Less than this of a pause in a clip is not worth a cut.
+    static let pauseWorth = 0.3
 
     /// See `worth`, for this recording.
     static func leastWorth(in project: Project) -> Double {
@@ -77,8 +81,7 @@ enum IdleRules {
         for i in 0..<min(busy.count, levels.count) where levels[i] > limit { busy[i] = true }
     }
 
-    static func rests(_ busy: [Bool], duration: Double, margin: Double,
-                      shortest: Double = IdleRules.shortest) -> [IdlePart] {
+    static func rests(_ busy: [Bool], duration: Double, margin: Double) -> [IdlePart] {
         var rests: [IdlePart] = []
         var i = 0
         while i < busy.count {
@@ -151,6 +154,11 @@ final class IdleFinder {
     @ObservationIgnored private var found: [[String]: [IdlePart]] = [:]
     @ObservationIgnored private var wanted: [String]?
     @ObservationIgnored private var task: Task<Void, Never>?
+    // For a recording in which only the voice counts
+    /// What was heard of it, by its file. A file that was listened to and is not here: nobody can be heard in it.
+    @ObservationIgnored private var voices: [String: WordTimes] = [:]
+    @ObservationIgnored private var heard: Set<String> = []
+    @ObservationIgnored private var pause = IdleRules.standardPause
 
     init(folder: URL, events: RecordingEvents) {
         self.folder = folder
@@ -162,28 +170,57 @@ final class IdleFinder {
     }
 
     /// Begins to look, unless it is known already. Sound that is switched off does not count.
-    func look(in project: Project) {
+    /// - shortestPause: for a recording of a camera alone: how long nobody has to speak (seconds)
+    func look(in project: Project, shortestPause: Double = IdleRules.standardPause) {
         let audio = project.audio
         var sounds: [String] = []
         if project.screen.hasSystemAudio, !audio.systemMuted, audio.systemVolume > 0 { sounds.append(project.screen.file) }
         if project.hasMicAudio, let camera = project.camera, !audio.micMuted, audio.micVolume > 0 { sounds.append(camera.file) }
-        guard sounds != wanted else { return }
+        let isVoiceOnly = project.screen.isCamera
+        guard sounds != wanted || (isVoiceOnly && shortestPause != pause) else { return }
         wanted = sounds
-        parts = found[sounds]
+        pause = shortestPause
+        parts = isVoiceOnly ? pauses(in: project) : found[sounds]
         if parts == nil, task == nil { begin(sounds, project) }
+    }
+
+    /// Where nobody speaks. nil: nobody has listened yet.
+    private func pauses(in project: Project) -> [IdlePart]? {
+        // A microphone that is switched off in the video says nothing, and without a voice nothing is known.
+        guard project.hasMicAudio, let file = project.camera?.file, wanted?.contains(file) == true else { return [] }
+        guard heard.contains(file) else { return nil }
+        let found = voices[file]?.pauses(shortest: pause) ?? []
+        return found.map { IdlePart(start: $0.start, end: $0.end) }
     }
 
     private func begin(_ sounds: [String], _ project: Project) {
         let folder = self.folder, search = self.search, duration = project.duration
-        let screen = folder.appendingPathComponent(project.screen.file), isVoiceOnly = project.screen.isCamera
+        let screen = folder.appendingPathComponent(project.screen.file)
+        if project.screen.isCamera, let file = project.camera?.file {
+            let url = folder.appendingPathComponent(file)
+            task = Task.detached(priority: .utility) { [weak self] in
+                // Without an answer nobody can be heard.
+                let voice = try? await search.voice(in: url, duration: duration)
+                guard !Task.isCancelled else { return }
+                await self?.finish(file, voice, project)
+            }
+            return
+        }
         task = Task.detached(priority: .utility) { [weak self] in
             // Without an answer there simply are none.
             let parts = (try? await search.find(screen: screen, duration: duration,
-                                                sounds: sounds.map { folder.appendingPathComponent($0) },
-                                                isVoiceOnly: isVoiceOnly)) ?? []
+                                                sounds: sounds.map { folder.appendingPathComponent($0) })) ?? []
             guard !Task.isCancelled else { return }
             await self?.finish(sounds, parts, project)
         }
+    }
+
+    private func finish(_ file: String, _ voice: WordTimes?, _ project: Project) {
+        task = nil
+        heard.insert(file)
+        voices[file] = voice
+        parts = pauses(in: project)
+        if parts == nil, let wanted { begin(wanted, project) }
     }
 
     private func finish(_ sounds: [String], _ parts: [IdlePart], _ project: Project) {
@@ -210,23 +247,20 @@ private actor IdleSearch {
         self.events = events
     }
 
-    /// - isVoiceOnly: the pauses of the voice are looked for, and the pictures not at all
-    func find(screen: URL, duration: Double, sounds: [URL], isVoiceOnly: Bool) async throws -> [IdlePart] {
+    /// Listens to the voice as the recognition of speech does. nil: nobody can be heard.
+    func voice(in url: URL, duration: Double) async throws -> WordTimes? {
+        guard duration > 0 else { return nil }
+        let sound = try await SpeechSound(url, duration: duration, parts: [Passage(start: 0, end: duration)])
+        let times = WordTimes(power: try sound.listen { _ in }, duration: duration)
+        return times.isSilent ? nil : times
+    }
+
+    func find(screen: URL, duration: Double, sounds: [URL]) async throws -> [IdlePart] {
         guard duration > 0 else { return [] }
         var busy = IdleRules.busy(events, duration: duration)
-        var isHeard = false
         for url in sounds {
             if power[url] == nil { power[url] = try await listen(to: url, duration: duration) }
-            if let power = power[url] {
-                IdleRules.addSound(power, to: &busy)
-                if !power.isEmpty { isHeard = true }
-            }
-        }
-        if isVoiceOnly {
-            // Without a voice nothing is known: all of it would be a pause.
-            guard isHeard else { return [] }
-            return IdleRules.rests(busy, duration: duration, margin: IdleRules.pauseMargin,
-                                   shortest: IdleRules.shortestPause)
+            if let power = power[url] { IdleRules.addSound(power, to: &busy) }
         }
         let rests = IdleRules.rests(busy, duration: duration, margin: 0)
         guard !rests.isEmpty else { return [] }

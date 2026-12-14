@@ -1032,10 +1032,13 @@ private struct InsIdleSection: View {
         let isVoice = viewModel.project.screen.isCamera
         InsSection(isVoice ? "Sessiz Bölümler" : "Hareketsiz Bölümler", systemImage: "hare") {
             InsFootnote(isVoice
-                ? "Sustuğun, 0,8 saniyeden uzun yerler. Baş ve sonlarında kısa bir pay kalır."
+                ? "Sustuğun yerler, yalnızca mikrofonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
                 : "Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")
             if isVoice, !viewModel.project.hasMicAudio {
                 InsFootnote("Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir.")
+            } else if isVoice {
+                InsSliderRow("En kısa susma", value: pause, range: IdleRules.tightestPause...IdleRules.calmestPause,
+                             step: 0.1, format: InsFormat.seconds)
             }
             InsInfoRow("Bulunan", summary(of: parts))
             HStack(spacing: 6) {
@@ -1054,8 +1057,18 @@ private struct InsIdleSection: View {
             }
             .buttonStyle(InsActionButtonStyle())
         }
-        .onAppear { viewModel.idle.look(in: viewModel.project) }
-        .onChange(of: viewModel.project.audio) { viewModel.idle.look(in: viewModel.project) }
+        .onAppear { viewModel.idle.look(in: viewModel.project, shortestPause: viewModel.shortestPause) }
+        .onChange(of: viewModel.project.audio) {
+            viewModel.idle.look(in: viewModel.project, shortestPause: viewModel.shortestPause)
+        }
+    }
+
+    /// How long nobody has to speak. It is no part of the project: nothing changes there before something is cut.
+    private var pause: Binding<Double> {
+        Binding(get: { viewModel.shortestPause }, set: { seconds in
+            viewModel.shortestPause = seconds
+            viewModel.idle.look(in: viewModel.project, shortestPause: seconds)
+        })
     }
 
     private func summary(of parts: [IdlePart]) -> String {

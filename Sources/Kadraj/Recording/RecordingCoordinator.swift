@@ -284,7 +284,8 @@ final class RecordingCoordinator {
             phase = .countdown(Self.countdownSeconds)
             startCountdownTicker(for: attempt)
             let proceed = await environment.overlays?.runCountdown(seconds: Self.countdownSeconds,
-                                                                   over: geometry.captureRect) ?? true
+                                                                   over: geometry.captureRect,
+                                                                   isLow: options.cameraOnly) ?? true
             countdownTask?.cancel()
             countdownTask = nil
             guard active === attempt else { return }

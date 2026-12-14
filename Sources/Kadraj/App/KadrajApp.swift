@@ -206,7 +206,7 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     private func followLaunchFlags() {
         if let demo = CommandLine.arguments.first(where: { $0.hasPrefix("--demo-overlays") }) {
             RecordingCoordinator.shared.isPaused = demo.hasSuffix("=paused")
-            RecordingOverlays.shared.runDemo()
+            RecordingOverlays.shared.runDemo(withCamera: demo.hasSuffix("=camera"))
         }
         if CommandLine.arguments.contains("--open-recorder") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.open("recorder") }

@@ -154,7 +154,7 @@ namespace Kadraj.Recorder
             if (!wantsToCancel && o.Countdown)
             {
                 SetPhase(RecordingPhase.Countdown);
-                if (!await overlays.Count(3, o.Source)) wantsToCancel = true;
+                if (!await overlays.Count(3, o.Source, o.CameraOnly)) wantsToCancel = true;
             }
             else if (!wantsToCancel)
             {

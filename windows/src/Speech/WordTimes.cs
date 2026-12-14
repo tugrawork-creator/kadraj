@@ -69,6 +69,30 @@ namespace Kadraj.Speech
             }
         }
 
+        /// <summary>
+        /// The pauses of a speaker that are at least this long (seconds), without what stays of each: words fade away slowly
+        /// and begin suddenly, so more of a pause stays behind a word than before the next one. The same on the Mac.
+        /// </summary>
+        public List<Passage> Pauses(double shortest)
+        {
+            double before = PauseBefore(shortest), after = 2 * before;
+            List<Passage> found = new List<Passage>();
+            foreach (Passage s in silences)
+            {
+                if (s.Length < shortest - 1e-9) continue;
+                // At the very beginning and at the very end there is no word to protect.
+                double start = s.Start <= 1e-9 ? 0 : s.Start + after, end = s.End >= duration - Step ? duration : s.End - before;
+                if (end - start > 1e-9) found.Add(new Passage { Start = start, End = end });
+            }
+            return found;
+        }
+
+        /// <summary>So much of a pause stays before the word that follows it; twice as much behind the one before it.</summary>
+        public static double PauseBefore(double shortest)
+        {
+            return 0.02 + shortest / 10;
+        }
+
         static double Decibels(double power)
         {
             return Math.Max(Nothing, 10 * Math.Log10(power + 1e-12));

@@ -483,10 +483,23 @@ extension DevTools {
         listener.look(in: talk)
         for _ in 0..<600 where listener.parts == nil { try? await Task.sleep(for: .milliseconds(50)) }
         let pauses = listener.parts ?? []
-        let heard = pauses.flatMap { [$0.start, $0.end] }, expected = [2.15, 3.35, 8.15, 10]
-        let pauseList = pauses.map { String(format: "%.2f–%.2f", $0.start, $0.end) }.joined(separator: ", ")
-        check(heard.count == expected.count && zip(heard, expected).allSatisfy { abs($0 - $1) < 0.11 },
-              "yalnızca sesten, uzun susmalar bulundu, kısası değil: \(pauseList)")
+        // Speech begins and ends within some hundredths of a second, and the encoder blurs that a little.
+        func areAt(_ parts: [IdlePart]?, _ expected: [Double]) -> Bool {
+            let edges = (parts ?? []).flatMap { [$0.start, $0.end] }
+            return edges.count == expected.count && zip(edges, expected).allSatisfy { abs($0 - $1) < 0.06 }
+        }
+        func list(_ parts: [IdlePart]?) -> String {
+            (parts ?? []).map { String(format: "%.2f–%.2f", $0.start, $0.end) }.joined(separator: ", ")
+        }
+        // Behind a word 0.2 s of a pause stay, before the next one 0.1 s.
+        check(areAt(pauses, [2.2, 3.4, 8.2, 10]), "yalnızca sesten, uzun susmalar bulundu, kısası değil: \(list(pauses))")
+        listener.look(in: talk, shortestPause: 0.6)
+        check(areAt(listener.parts, [2.16, 3.42, 6.16, 6.62, 8.16, 10]),
+              "sıkı ayarda kısası da, paylar daha dar: \(list(listener.parts))")
+        listener.look(in: talk, shortestPause: 1.5)
+        check(areAt(listener.parts, [8.34, 10]), "sakin ayarda yalnızca en uzunu: \(list(listener.parts))")
+        listener.look(in: talk)
+        check(areAt(listener.parts, [2.2, 3.4, 8.2, 10]), "ayar geri alınınca ilk sonuç")
         let spoken = IdleRules.apply(to: talk.clips, pauses, speed: 0, worth: IdleRules.leastWorth(in: talk))
         let kept = spoken.reduce(0.0) { $0 + $1.sourceEnd - $1.sourceStart }, silent = pauses.reduce(0.0) { $0 + $1.length }
         check(spoken.count == 2 && abs(kept - (10 - silent)) < 0.001, String(format: "kesince %.2f sn kalıyor", kept))
@@ -516,11 +529,11 @@ extension DevTools {
         }
     }
 
-    /// Somebody speaks three times. The pauses between are 1.5 s and 0.6 s long, and the last two seconds are silent.
+    /// Somebody speaks three times. The pauses between are 1.5 s and 0.7 s long, and the last two seconds are silent.
     private static func writeTalk(to url: URL, length: Double) async throws {
         func sound(at t: Double) -> Float {
             let noise = (sin(t * 91_000.7) * 43_758.5453).truncatingRemainder(dividingBy: 1) / 2
-            let isSpoken = t < 2 || (t >= 3.5 && t < 6) || (t >= 6.6 && t < 8)
+            let isSpoken = t < 2 || (t >= 3.5 && t < 6) || (t >= 6.7 && t < 8)
             return Float(noise * 0.004 + (isSpoken ? sin(t * 1440) * 0.15 : 0))
         }
         try await writeMovie(url: url, width: 320, height: 240, fps: 5, duration: length, bitrate: 200_000,

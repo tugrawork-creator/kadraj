@@ -55,6 +55,8 @@ namespace Kadraj.Editor
         public readonly RecordingEvents Events;
         /// <summary>Where nothing happens in the recording.</summary>
         public readonly IdleParts Idle;
+        /// <summary>How long nobody has to speak for a pause of the voice (seconds), see IdleRules. No part of the project.</summary>
+        public double ShortestPause = IdleRules.StandardPause;
         /// <summary>What is said in it.</summary>
         public readonly Transcription Speech;
         readonly List<Step> past = new List<Step>(), future = new List<Step>();

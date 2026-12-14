@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Controls;
+using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Library;
 using Kadraj.Media;
@@ -67,7 +68,48 @@ namespace Kadraj.App
             }
             Talk(screen);
             InEditor(p, events, screen, camera);
+            TalkInEditor(screen, Path.Combine(folder, "konusma.mp4"));
             return Finish();
+        }
+
+        /// <summary>The pauses of the voice with the card of the editor: how long a pause has to be, and the cut.</summary>
+        static void TalkInEditor(string screen, string voice)
+        {
+            Console.WriteLine("Yalnızca sesten, düzenleyicide");
+            Project p = Project.New("Konuşma", 10, new ScreenSource { File = Path.GetFileName(screen), PixelWidth = 1280, PixelHeight = 720, Scale = 1, Kind = ScreenSource.CameraKind, HasSystemAudio = false },
+                new CameraSource { File = Path.GetFileName(voice), HasVideo = false, HasAudio = true });
+            string place = ProjectStore.Shared.MakeFolder(p.Id);
+            File.Copy(screen, Path.Combine(place, p.Screen.File));
+            File.Copy(voice, Path.Combine(place, p.Camera.File));
+            File.WriteAllText(Path.Combine(place, Project.EventsFileName), Json.Write(Json.From(new RecordingEvents { CaptureWidth = 1280, CaptureHeight = 720 })));
+            ProjectStore.Shared.Save(p);
+            KadrajApp.OpenEditor(p);
+            EditorWindow w = Open<EditorWindow>();
+            EditorModel m = w.Model;
+            Wait(800);
+            w.Inspector.Tab = InspectorTab.Clip;
+            Wait(30);
+            Check(WaitFor(() => m.Idle.Parts != null, 20000) && Says(w, "Sessiz Bölümler") && Says(w, Text.Format("%lld bölüm", 2), true), "kutunun adı Sessiz Bölümler, iki bölüm yazıyor");
+            ValueSlider pause = All<ValueSlider>(w.Inspector).FirstOrDefault(s => s.IsVisible && s.Low == IdleRules.TightestPause && s.High == IdleRules.CalmestPause);
+            Check(pause != null && Near(pause.Value, IdleRules.StandardPause, 0.001), "en kısa susma 0,8 sn'de");
+            Wait(50);
+            ShootPage(w, "clip-silent");
+            if (pause != null)
+            {
+                pause.Choose(0.6);
+                Check(WaitFor(() => Says(w, Text.Format("%lld bölüm", 3), true), 3000) && m.Project.Clips.Count == 1 && !m.CanUndo, "sıkı ayarda üç bölüm; video da geri alınacaklar da değişmedi");
+                Press(Button(w.Inspector, "Kes"));
+                Check(m.Project.Clips.Count == 3 && Near(m.Duration, 6.47, 0.15) && Says(w, "Yok"), "kesildi, süre " + m.Duration.ToString("0.00"));
+                m.Undo();
+                Wait(30);
+                Check(m.Project.Clips.Count == 1 && Near(pause.Value, 0.6, 0.001), "tek adımda geri alındı, ayar yerinde");
+                pause.Choose(IdleRules.CalmestPause);
+                Check(WaitFor(() => Says(w, "Yok"), 3000) && !Button(w.Inspector, "Kes").IsEnabled, "en sakin ayarda kesilecek yer yok");
+            }
+            Project latest = ProjectStore.Shared.Projects.Find(x => x.Id == p.Id);
+            ProjectStore.Shared.Delete(latest ?? p);
+            Wait(100);
+            Check(Open<EditorWindow>() == null && !Directory.Exists(place), "silindi, dosyalar bırakıldı");
         }
 
         /// <summary>A recording of the camera alone: there the pauses of the voice are looked for, and the pictures not at all.</summary>
@@ -84,10 +126,14 @@ namespace Kadraj.App
                 parts.Look(p);
                 Check(WaitFor(() => parts.Parts != null, 20000), "bulundu");
                 List<IdlePart> pauses = parts.Parts ?? new List<IdlePart>();
-                double[] edges = { 2.15, 3.35, 8.15, 10 };
-                bool isRight = pauses.Count == 2;
-                for (int i = 0; i < pauses.Count && isRight; i++) isRight = Near(pauses[i].Start, edges[i * 2], 0.11) && Near(pauses[i].End, edges[i * 2 + 1], 0.11);
-                Check(isRight, "uzun susmalar bulundu, kısası değil: " + string.Join(", ", pauses.Select(x => x.Start.ToString("0.00") + "–" + x.End.ToString("0.00"))));
+                // Behind a word 0.2 s of a pause stay, before the next one 0.1 s.
+                Check(AreAt(pauses, 2.2, 3.4, 8.2, 10), "uzun susmalar bulundu, kısası değil: " + List(pauses));
+                parts.Look(p, 0.6);
+                Check(parts.Parts != null && AreAt(parts.Parts, 2.16, 3.42, 6.16, 6.62, 8.16, 10), "sıkı ayarda kısası da, paylar daha dar: " + List(parts.Parts));
+                parts.Look(p, 1.5);
+                Check(parts.Parts != null && AreAt(parts.Parts, 8.34, 10), "sakin ayarda yalnızca en uzunu: " + List(parts.Parts));
+                parts.Look(p);
+                Check(parts.Parts != null && AreAt(parts.Parts, 2.2, 3.4, 8.2, 10), "ayar geri alınınca ilk sonuç");
                 List<Clip> clips = IdleRules.Apply(p.Clips, pauses, 0, IdleRules.WorthIn(p));
                 Check(clips.Count == 2 && Near(clips.Sum(c => c.OutputDuration), length - pauses.Sum(x => x.Length), 0.001), "kesince " + clips.Sum(c => c.OutputDuration).ToString("0.00") + " sn kalıyor");
                 p.Audio.MicMuted = true;
@@ -96,7 +142,20 @@ namespace Kadraj.App
             }
         }
 
-        /// <summary>Somebody speaks three times. The pauses between are 1.5 s and 0.6 s long, and the last two seconds are silent.</summary>
+        static string List(List<IdlePart> parts)
+        {
+            return string.Join(", ", parts.Select(x => x.Start.ToString("0.00") + "–" + x.End.ToString("0.00")));
+        }
+
+        /// <summary>Speech begins and ends within some hundredths of a second, and the encoder blurs that a little.</summary>
+        static bool AreAt(List<IdlePart> parts, params double[] edges)
+        {
+            bool isRight = parts.Count == edges.Length / 2;
+            for (int i = 0; i < parts.Count && isRight; i++) isRight = Near(parts[i].Start, edges[i * 2], 0.06) && Near(parts[i].End, edges[i * 2 + 1], 0.06);
+            return isRight;
+        }
+
+        /// <summary>Somebody speaks three times. The pauses between are 1.5 s and 0.7 s long, and the last two seconds are silent.</summary>
         static void WriteTalk(string path, double length)
         {
             int frames = (int)(length * 48000);
@@ -105,7 +164,7 @@ namespace Kadraj.App
             for (int i = 0; i < frames; i++)
             {
                 double t = i / 48000.0;
-                bool isSpoken = t < 2 || t >= 3.5 && t < 6 || t >= 6.6 && t < 8;
+                bool isSpoken = t < 2 || t >= 3.5 && t < 6 || t >= 6.7 && t < 8;
                 samples[i] = (float)((random.NextDouble() - 0.5) * 0.004 + (isSpoken ? Math.Sin(i * 0.03) * 0.15 : 0));
             }
             using (Mp4Writer file = Mp4Writer.Export(path, length, 60, 60, true))

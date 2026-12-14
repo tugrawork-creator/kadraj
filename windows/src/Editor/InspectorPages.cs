@@ -577,14 +577,20 @@ namespace Kadraj.Editor
             OnUpdate(delegate
             {
                 // Nobody has to wait for it who does not come here.
-                if (IsVisible) Model.Idle.Look(Project);
+                if (IsVisible) Model.Idle.Look(Project, Model.ShortestPause);
                 show();
             });
             Model.Idle.Changed += show;
             return Card(Text.Get(isVoice ? "Sessiz Bölümler" : "Hareketsiz Bölümler"), Glyph.Speed,
-                Small(Text.Get(isVoice ? "Sustuğun, 0,8 saniyeden uzun yerler. Baş ve sonlarında kısa bir pay kalır."
+                Small(Text.Get(isVoice ? "Sustuğun yerler, yalnızca mikrofonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
                     : "Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")),
                 ShownWhile(() => isVoice && !Project.HasMicAudio, Small(Text.Get("Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir."))),
+                ShownWhile(() => isVoice && Project.HasMicAudio, Slider(Text.Get("En kısa susma"), IdleRules.TightestPause, IdleRules.CalmestPause, 0.1, OneDigit,
+                    () => Model.ShortestPause, delegate(double seconds)
+                    {
+                        Model.ShortestPause = seconds;
+                        Model.Idle.Look(Project, seconds);
+                    }, IdleRules.StandardPause)),
                 Ui.Row(8, Ui.Text(Text.Get("Bulunan"), 12.5, null, Theme.Text2), Ui.Spacer(), found),
                 Ui.Row(7, Ui.Stretch(faster), Ui.Stretch(cut)));
         }

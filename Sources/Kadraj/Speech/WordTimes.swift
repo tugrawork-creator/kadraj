@@ -43,6 +43,24 @@ struct WordTimes {
     /// A microphone that was switched off, or nothing at all: there cannot be a word.
     var isSilent: Bool { speech < -75 }
 
+    /// The pauses of a speaker that are at least this long (seconds), without what stays of each: words fade away slowly
+    /// and begin suddenly, so more of a pause stays behind a word than before the next one. The same on Windows.
+    func pauses(shortest: Double) -> [Passage] {
+        let before = Self.pauseBefore(shortest), after = 2 * before
+        return silences.compactMap { silence in
+            guard silence.length >= shortest - 1e-9 else { return nil }
+            // At the very beginning and at the very end there is no word to protect.
+            let start = silence.start <= 1e-9 ? 0 : silence.start + after
+            let end = silence.end >= duration - Self.step ? duration : silence.end - before
+            return end - start > 1e-9 ? Passage(start: start, end: end) : nil
+        }
+    }
+
+    /// So much of a pause stays before the word that follows it; twice as much behind the one before it.
+    static func pauseBefore(_ shortest: Double) -> Double {
+        0.02 + shortest / 10
+    }
+
     /// - power: the mean square of every step
     init(power: [Float], duration: Double) {
         self.duration = duration

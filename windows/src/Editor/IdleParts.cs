@@ -7,6 +7,7 @@ using Kadraj.App;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
+using Kadraj.Speech;
 
 namespace Kadraj.Editor
 {
@@ -38,8 +39,14 @@ namespace Kadraj.Editor
         /// <summary>Less than this of an idle part in a clip is not worth a cut.</summary>
         public const double Worth = 0.5;
         // Whoever speaks into a camera pauses more briefly than a screen rests, and only the voice tells where: the
-        // picture of a camera never stands still. So there the pauses of the voice are the idle parts.
-        public const double ShortestPause = 0.8, PauseMargin = 0.15, PauseWorth = 0.3;
+        // picture of a camera never stands still. So there the pauses of the voice are the idle parts, see WordTimes.Pauses.
+        /// <summary>
+        /// The pauses that can be asked for, and the one that is asked for at first (seconds). Shorter ones are inside of
+        /// sentences: whoever cuts them loses syllables.
+        /// </summary>
+        public const double TightestPause = 0.6, CalmestPause = 2, StandardPause = 0.8;
+        /// <summary>Less than this of a pause in a clip is not worth a cut.</summary>
+        public const double PauseWorth = 0.3;
 
         /// <summary>See Worth, for this recording.</summary>
         public static double WorthIn(Project p)
@@ -91,7 +98,7 @@ namespace Kadraj.Editor
             for (int i = 0; i < Math.Min(busy.Length, level.Length); i++) if (level[i] > limit) busy[i] = true;
         }
 
-        public static List<IdlePart> Rests(bool[] busy, double duration, double margin, double shortest = Shortest)
+        public static List<IdlePart> Rests(bool[] busy, double duration, double margin)
         {
             List<IdlePart> rests = new List<IdlePart>();
             for (int i = 0; i < busy.Length; i++)
@@ -100,7 +107,7 @@ namespace Kadraj.Editor
                 int end = i;
                 while (end < busy.Length && !busy[end]) end++;
                 IdlePart p = new IdlePart { Start = i * Step, End = end == busy.Length ? duration : end * Step };
-                if (p.Length >= shortest - 1e-9)
+                if (p.Length >= Shortest - 1e-9)
                 {
                     if (i > 0) p.Start += margin;
                     if (end < busy.Length) p.End -= margin;
@@ -178,6 +185,12 @@ namespace Kadraj.Editor
         int wanted = -1;
         Thread thread;
         volatile bool closing;
+        readonly CancellationTokenSource stop = new CancellationTokenSource();
+        // For a recording in which only the voice counts
+        /// <summary>What was heard of it. Null: nobody has listened yet, or nobody can be heard.</summary>
+        WordTimes voice;
+        bool hasListened;
+        double pause = IdleRules.StandardPause;
 
         // Only for the thread that is looking.
         readonly float[][] power = new float[2][];
@@ -195,16 +208,30 @@ namespace Kadraj.Editor
         }
 
         /// <summary>Begins to look, unless it is known already. Sound that is switched off does not count.</summary>
-        public void Look(Project p)
+        /// <param name="shortestPause">For a recording of a camera alone: how long nobody has to speak (seconds)</param>
+        public void Look(Project p, double shortestPause = IdleRules.StandardPause)
         {
             if (closing) return;
             int which = (p.Screen.HasSystemAudio && !p.Audio.SystemMuted && p.Audio.SystemVolume > 0 ? 1 : 0)
                 | (p.HasMicAudio && !p.Audio.MicMuted && p.Audio.MicVolume > 0 ? 2 : 0);
-            if (which == wanted) return;
+            bool isVoiceOnly = p.Screen.IsCamera;
+            if (which == wanted && (!isVoiceOnly || shortestPause == pause)) return;
             wanted = which;
-            Parts = found[which];
+            pause = shortestPause;
+            Parts = isVoiceOnly ? Pauses() : found[which];
             if (Parts == null && thread == null) Begin(p);
             if (Changed != null) Changed();
+        }
+
+        /// <summary>Where nobody speaks. Null: nobody has listened yet.</summary>
+        List<IdlePart> Pauses()
+        {
+            List<IdlePart> pauses = new List<IdlePart>();
+            // A microphone that is switched off in the video says nothing, and without a voice nothing is known.
+            if ((wanted & 2) == 0) return pauses;
+            if (!hasListened) return null;
+            if (voice != null) foreach (Passage s in voice.Pauses(pause)) pauses.Add(new IdlePart { Start = s.Start, End = s.End });
+            return pauses;
         }
 
         void Begin(Project p)
@@ -216,21 +243,28 @@ namespace Kadraj.Editor
             thread = new Thread((ThreadStart)delegate
             {
                 List<IdlePart> parts = new List<IdlePart>();
+                WordTimes heard = null;
                 try
                 {
-                    parts = Find(screen, camera, duration, which, isVoiceOnly);
+                    if (isVoiceOnly) heard = Hear(camera, duration);
+                    else parts = Find(screen, camera, duration, which);
                 }
                 catch (Exception e)
                 {
                     // Then there simply are none.
-                    if (!closing) CrashLog.Write(e);
+                    if (!closing && !(e is UserException)) CrashLog.Write(e);
                 }
                 dispatcher.BeginInvoke(DispatcherPriority.Background, (Action)delegate
                 {
                     if (closing) return;
                     thread = null;
-                    found[which] = parts;
-                    Parts = found[wanted];
+                    if (isVoiceOnly)
+                    {
+                        voice = heard;
+                        hasListened = true;
+                    }
+                    else found[which] = parts;
+                    Parts = isVoiceOnly ? Pauses() : found[wanted];
                     if (Parts == null) Begin(p);
                     else if (Changed != null) Changed();
                 });
@@ -246,21 +280,25 @@ namespace Kadraj.Editor
         public void Dispose()
         {
             closing = true;
+            stop.Cancel();
             if (thread != null) thread.Join(5000);
         }
 
-        List<IdlePart> Find(string screen, string camera, double duration, int which, bool isVoiceOnly)
+        /// <summary>Listens to the voice as the recognition of speech does. Null: nobody can be heard.</summary>
+        WordTimes Hear(string path, double duration)
+        {
+            if (path == null) return null;
+            List<Passage> whole = new List<Passage> { new Passage { Start = 0, End = duration } };
+            using (SpeechSound sound = new SpeechSound(path, duration, whole))
+            {
+                WordTimes times = new WordTimes(sound.Listen(stop.Token, delegate { }), duration);
+                return times.IsSilent ? null : times;
+            }
+        }
+
+        List<IdlePart> Find(string screen, string camera, double duration, int which)
         {
             bool[] busy = IdleRules.Busy(events, duration);
-            if (isVoiceOnly)
-            {
-                // Without a voice nothing is known: all of it would be a pause.
-                if ((which & 2) == 0) return new List<IdlePart>();
-                if (power[1] == null) power[1] = Listen(camera, duration);
-                if (power[1] == null) return new List<IdlePart>();
-                IdleRules.AddSound(busy, power[1]);
-                return IdleRules.Rests(busy, duration, IdleRules.PauseMargin, IdleRules.ShortestPause);
-            }
             for (int i = 0; i < 2; i++)
             {
                 if ((which & 1 << i) == 0) continue;

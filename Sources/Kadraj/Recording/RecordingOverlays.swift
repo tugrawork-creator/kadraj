@@ -18,7 +18,8 @@ final class RecordingOverlays {
 
     /// Large centered "3, 2, 1" countdown on the screen that contains `rect` (global CG top-left points).
     /// Returns when the countdown finished; returns false if the user pressed Esc / clicked cancel.
-    func runCountdown(seconds: Int, over rect: CGRect) async -> Bool {
+    /// - isLow: not in the middle of the screen but below it: there the large picture of a camera stays free
+    func runCountdown(seconds: Int, over rect: CGRect, isLow: Bool = false) async -> Bool {
         tearDownCountdown(cancelling: true)
 
         let total = max(1, seconds)
@@ -30,8 +31,9 @@ final class RecordingOverlays {
         panel.isMovableByWindowBackground = false
         panel.contentView = RecUIHostingView(rootView: RecUICountdownView(model: model))
         let screenFrame = RecUIScreens.screen(containing: rect).frame
-        panel.setFrameOrigin(NSPoint(x: screenFrame.midX - size.width / 2,
-                                     y: screenFrame.midY - size.height / 2))
+        // AppKit counts from the lower edge.
+        let middle = isLow ? screenFrame.minY + screenFrame.height * 0.28 : screenFrame.midY
+        panel.setFrameOrigin(NSPoint(x: screenFrame.midX - size.width / 2, y: middle - size.height / 2))
         panel.orderFrontRegardless()
         countdownPanel = panel
 
@@ -129,11 +131,14 @@ final class RecordingOverlays {
 
     /// Development aid (launch with `--demo-overlays`): shows the countdown and the control bar
     /// on the main screen without recording anything, so their look can be checked.
-    func runDemo() {
+    /// - withCamera: as for a recording of the camera alone. Without a camera its place stays black, which is enough
+    ///   to see where it is and how large.
+    func runDemo(withCamera: Bool = false) {
         let rect = CGDisplayBounds(CGMainDisplayID())
+        if withCamera { showCameraStage(session: AVCaptureSession(), proportions: 16.0 / 9, over: rect) }
         showControlBar(coordinator: .shared, over: rect)
         Task { @MainActor in
-            _ = await runCountdown(seconds: 45, over: rect)
+            _ = await runCountdown(seconds: 45, over: rect, isLow: withCamera)
             closeControlBar()
         }
     }

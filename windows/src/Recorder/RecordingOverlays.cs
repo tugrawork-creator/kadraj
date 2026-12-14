@@ -130,9 +130,13 @@ namespace Kadraj.Recorder
         bool hasKey;
         const int EscapeId = 0x4B45;
 
-        public CountdownWindow(int seconds, CaptureSource source) : base(300, 320, source)
+        /// <summary>Not in the middle of the display but below it: there the large picture of a camera stays free.</summary>
+        readonly bool isLow;
+
+        public CountdownWindow(int seconds, CaptureSource source, bool isLow = false) : base(300, 320, source)
         {
             this.seconds = seconds;
+            this.isLow = isLow;
             number.RenderTransformOrigin = new Point(0.5, 0.5);
             number.RenderTransform = new ScaleTransform(1, 1);
             TextOptions.SetTextFormattingMode(number, TextFormattingMode.Ideal);
@@ -146,6 +150,12 @@ namespace Kadraj.Recorder
             card.Height = 264;
             Content = Ui.Centered(card);
             timer.Tick += delegate { Tick(); };
+        }
+
+        protected override Desktop.PointI Position(int width, int height)
+        {
+            if (!isLow) return base.Position(width, height);
+            return new Desktop.PointI(Area.Left + (Area.Width - width) / 2, Area.Top + (int)(Area.Height * 0.72) - height / 2);
         }
 
         /// <summary>False if it was cancelled.</summary>
@@ -486,9 +496,10 @@ namespace Kadraj.Recorder
 
         public readonly Dispatcher Dispatcher = Dispatcher.CurrentDispatcher;
 
-        public Task<bool> Count(int seconds, CaptureSource source)
+        /// <param name="isLow">Below the middle of the display, see CountdownWindow</param>
+        public Task<bool> Count(int seconds, CaptureSource source, bool isLow = false)
         {
-            countdown = new CountdownWindow(seconds, source);
+            countdown = new CountdownWindow(seconds, source, isLow);
             return countdown.Run();
         }
 

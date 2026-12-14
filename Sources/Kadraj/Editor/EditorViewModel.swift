@@ -65,6 +65,8 @@ final class EditorViewModel {
     var loadError: String?
     /// Parts of the recording in which nothing happens.
     let idle: IdleFinder
+    /// How long nobody has to speak for a pause of the voice (seconds), see IdleRules. No part of the project.
+    var shortestPause = IdleRules.standardPause
     /// The text of the recording: how it is made, and what of it the video has.
     @ObservationIgnored private(set) lazy var speech: Transcription = Transcription(self)
     /// Has titles, a description and chapters made from it.
