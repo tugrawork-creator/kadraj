@@ -31,6 +31,8 @@ namespace Kadraj.Recorder
         public double PointWidth, PointHeight;
         /// <summary>What was asked for, whether or not it made it into the files.</summary>
         public bool SystemAudio, Camera, Microphone;
+        /// <summary>It was recorded as a game, see RecordingOptions.</summary>
+        public bool Game;
 
         /// <summary>Null if there is none or it cannot be read.</summary>
         public static RecordingMarker Load(string folder)
@@ -256,6 +258,7 @@ namespace Kadraj.Recorder
 
                 screen.Scale = marker != null ? marker.Scale : 1;
                 screen.Kind = marker != null ? marker.Kind : "display";
+                screen.Game = marker != null && marker.Game;
                 screen.Title = marker != null ? marker.Title : Text.Get("Ekran");
                 using (AudioReader sound = AudioReader.Open(screenPath)) screen.HasSystemAudio = sound != null;
 
@@ -336,8 +339,9 @@ namespace Kadraj.Recorder
             p.Id = id;
             p.CreatedAt = createdAt;
             SavedStyle standard = SavedStyles.Shared.Standard;
-            // What a camera has seen fills the picture, unless the user wants every new recording to look their way.
-            if (standard == null && screen.IsCamera) standard = SavedStyle.BuiltIn[SavedStyle.Plain];
+            // What a camera has seen fills the picture, unless the user wants every new recording to look their way. A game
+            // always does: nobody wants a margin around it.
+            if (screen.Game || standard == null && screen.IsCamera) standard = SavedStyle.BuiltIn[SavedStyle.Plain];
             if (standard != null) standard.ApplyTo(p);
             if (Settings.Shared.LastExport != null) p.Export = Json.Copy(Settings.Shared.LastExport);
             // Cameras are recorded with 30 pictures a second at most: more in the video would only be the same ones twice.

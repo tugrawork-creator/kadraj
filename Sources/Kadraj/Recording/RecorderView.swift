@@ -41,6 +41,7 @@ struct RecorderView: View {
     @AppStorage("recorder.countdown") private var countdown = true
     @AppStorage("recorder.fps") private var fps = 60
     @AppStorage("recorder.keys") private var keys = false
+    @AppStorage("recorder.game") private var game = false
     /// Tells "nothing saved yet" (false) from "deliberately off" (true): both look like an empty id above.
     @AppStorage("recorder.didPickDefaults") private var didPickDefaults = false
 
@@ -351,11 +352,14 @@ struct RecorderView: View {
     private var optionsCard: some View {
         RecUICard(title: "Seçenekler", symbol: "slider.horizontal.3") {
             HStack(spacing: 12) {
-                Toggle(isOn: $countdown) {
-                    Label("3 sn geri sayım", systemImage: "timer")
+                // A game has no countdown in front of it.
+                if !isGame {
+                    Toggle(isOn: $countdown) {
+                        Label("3 sn geri sayım", systemImage: "timer")
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
                 Spacer(minLength: 8)
                 if mode != .camera {
                     Picker("Kare hızı", selection: $fps) {
@@ -367,10 +371,33 @@ struct RecorderView: View {
                     .frame(width: 150)
                 }
             }
-            // In front of a camera there are no shortcuts to show.
-            if mode != .camera {
+            // In front of a camera there are no shortcuts to show, and nobody listens to the keys of a game.
+            if mode != .camera, !isGame {
                 keysToggle
             }
+            if mode != .camera {
+                gameToggle
+            }
+        }
+    }
+
+    /// A screen or a window is recorded as games are, see RecordingOptions.
+    private var isGame: Bool { game && mode != .camera }
+
+    private static let stopKeys = "⌥⌘R"
+
+    @ViewBuilder
+    private var gameToggle: some View {
+        Toggle(isOn: $game) {
+            Label("Oyun kaydı", systemImage: "gamecontroller")
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        if game {
+            Text("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; imleç ve tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı \(Self.stopKeys) ile durdur; sonra kütüphanede bekler.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -413,12 +440,15 @@ struct RecorderView: View {
             .keyboardShortcut(.defaultAction)
             .disabled(!canRecord)
 
-            Text("Kaydı durdurmak için menü çubuğundaki simgeyi, ekrandaki kontrol çubuğunu ya da ⌥⌘R kısayolunu kullan.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
+            // It speaks of a bar that a game does not get; the note beside the switch says how that one is stopped.
+            if !isGame {
+                Text("Kaydı durdurmak için menü çubuğundaki simgeyi, ekrandaki kontrol çubuğunu ya da ⌥⌘R kısayolunu kullan.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+            }
         }
         .padding(.top, 2)
     }
@@ -503,9 +533,10 @@ struct RecorderView: View {
                                        systemAudio: systemAudio && !cameraOnly,
                                        countdown: countdown,
                                        fps: fps,
-                                       keys: keys && !cameraOnly,
+                                       keys: keys && !cameraOnly && !isGame,
                                        cameraOnly: cameraOnly,
-                                       cameraName: cameraName)
+                                       cameraName: cameraName,
+                                       game: isGame)
         Task {
             // Free the camera before the recorder opens it. Window hiding, error alerts and restoring
             // are handled app-wide by RecUIPhaseObserver (so the ⌥⌘R path behaves the same).

@@ -385,9 +385,14 @@ namespace Kadraj.Models
         public string Title = "";
         public bool HasSystemAudio = true;
 
+        /// <summary>It was recorded as a game: the pointer and the keys were left alone, so there is nothing of them to show.</summary>
+        public bool Game;
+
         public const string CameraKind = "camera";
         /// <summary>The video is what a camera has seen: there is no pointer in it, no click and no key.</summary>
         public bool IsCamera { get { return Kind == CameraKind; } }
+        /// <summary>The recording knows where the mouse was.</summary>
+        public bool HasPointer { get { return !IsCamera && !Game; } }
     }
 
     /// <summary>Camera picture and / or microphone: both live in this one file.</summary>

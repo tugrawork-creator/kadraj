@@ -206,7 +206,7 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     private func followLaunchFlags() {
         if let demo = CommandLine.arguments.first(where: { $0.hasPrefix("--demo-overlays") }) {
             RecordingCoordinator.shared.isPaused = demo.hasSuffix("=paused")
-            RecordingOverlays.shared.runDemo(withCamera: demo.hasSuffix("=camera"))
+            RecordingOverlays.shared.runDemo(withCamera: demo.hasSuffix("=camera"), asGame: demo.hasSuffix("=game"))
         }
         if CommandLine.arguments.contains("--open-recorder") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.open("recorder") }
@@ -392,8 +392,9 @@ enum RecUIAppWiring {
 
         RecordingCoordinator.shared.onProjectCreated = { project in
             // Bring the hidden windows back first (closing the setup panel) so the editor ends up on top.
-            RecUIWindowStash.shared.restore(closingRecorder: true)
-            openEditor(for: project.id)
+            RecUIWindowStash.shared.restore(closingRecorder: true, behind: project.screen.game)
+            // Whoever is playing does not want a window in front of the game: the recording waits in the library.
+            if !project.screen.game { openEditor(for: project.id) }
         }
 
         GlobalHotKey.shared.register(.record) {
@@ -510,7 +511,8 @@ final class RecUIWindowStash {
     }
 
     /// `closingRecorder`: the recording succeeded, so the setup panel is closed instead of shown again.
-    func restore(closingRecorder: Bool) {
+    /// `behind`: the windows come back behind those of other apps: nothing shall stand in front of a game.
+    func restore(closingRecorder: Bool, behind: Bool = false) {
         if closingRecorder, NSApp.isHidden {
             // The editor is about to do this anyway; the setup panel would come back with it.
             NSApp.unhideWithoutActivation()
@@ -521,6 +523,8 @@ final class RecUIWindowStash {
         for window in windows {
             if closingRecorder, Self.isRecorder(window) {
                 window.close()
+            } else if behind {
+                window.orderBack(nil)
             } else {
                 window.orderFront(nil)
             }

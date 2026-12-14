@@ -510,7 +510,7 @@ namespace Kadraj.Editor
             menu.Items.Add(scales);
             menu.Items.Add(new Separator());
             // Only where there is a pointer to follow.
-            if (!model.Project.Screen.IsCamera || !zoom.Focus.Manual)
+            if (model.Project.Screen.HasPointer || !zoom.Focus.Manual)
             {
                 menu.Items.Add(Choice(Text.Get("İmleci Takip Et"), !zoom.Focus.Manual, delegate { model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = new ZoomFocus(); }); }));
                 menu.Items.Add(Choice(Text.Get("Sabit Odak"), zoom.Focus.Manual, delegate

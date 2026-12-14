@@ -126,3 +126,5 @@
 "Anahtarı bu bilgisayardan siler. Wiro hesabın ve projen olduğu gibi kalır." = "Deletes the key from this computer. Your Wiro account and your project stay as they are.";
 "Anahtar bu bilgisayarda, Windows'un parola kasasında durur ve yalnızca Wiro'ya gönderilir." = "The key stays on this computer, in Windows Credential Manager, and is sent to nobody but Wiro.";
 "Anahtar Windows'un parola kasasına yazılamadı." = "The key could not be saved in Windows Credential Manager.";
+"Oyunun üstünde yalnızca küçük bir kayıt işareti durur; imleç ve tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı görev çubuğundaki Kadraj simgesinden durdur; sonra kütüphanede bekler." = "Only a small sign stands on top of the game; the pointer and the keys are left alone, and the camera is recorded without its bubble. Stop with the Kadraj icon in the taskbar; the recording then waits in the library.";
+"Kayıt kütüphanede" = "The recording is in the library";

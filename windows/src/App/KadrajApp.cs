@@ -345,8 +345,9 @@ namespace Kadraj.App
             hidden.Clear();
             foreach (Window w in windows)
             {
-                // After a recording that worked out, the window that began it has done its duty.
-                w.ShowActivated = wasInFront;
+                // After a recording that worked out, the window that began it has done its duty. And nothing comes to the
+                // front of a game.
+                w.ShowActivated = wasInFront && !(Coordinator.LastOptions != null && Coordinator.LastOptions.Game);
                 w.Show();
             }
         }
@@ -354,9 +355,16 @@ namespace Kadraj.App
         static async void OnFinished(RecordingResult result)
         {
             if (recorder != null) recorder.Close();
-            OpenEditor(result.Project);
             string title, text;
-            if (!RecordingAlerts.Describe(result, out title, out text)) return;
+            bool hasNews = RecordingAlerts.Describe(result, out title, out text);
+            if (Coordinator.LastOptions != null && Coordinator.LastOptions.Game)
+            {
+                // Whoever is playing does not want a window in front of the game: the recording waits in the library.
+                if (tray != null) tray.Tell(hasNews ? title : Text.Get("Kayıt kütüphanede"), hasNews ? text : result.Project.Name);
+                return;
+            }
+            OpenEditor(result.Project);
+            if (!hasNews) return;
             int mine = session;
             await Task.Delay(600);          // the editor is open by then
             EditorWindow editor;

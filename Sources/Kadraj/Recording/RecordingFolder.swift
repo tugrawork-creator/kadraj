@@ -25,6 +25,8 @@ struct RecordingMarker: Codable {
     var systemAudio: Bool
     var camera: Bool
     var microphone: Bool
+    /// It was recorded as a game, see RecordingOptions. Not written for any other recording.
+    var game: Bool?
 
     static func load(from folder: URL) -> RecordingMarker? {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(fileName)) else { return nil }
@@ -238,7 +240,7 @@ enum RecordingRebuilder {
         let screen = ScreenSource(file: RecordingFolder.screenFileName,
                                   pixelWidth: Int(size.width.rounded()), pixelHeight: Int(size.height.rounded()),
                                   scale: scale, kind: marker?.kind ?? "display", title: marker?.title ?? String(localized: "Ekran"),
-                                  hasSystemAudio: !sound.isEmpty)
+                                  hasSystemAudio: !sound.isEmpty, game: marker?.game ?? false)
         return project(id: id, createdAt: marker?.createdAt ?? RecordingFolder.creationDate(of: folder) ?? Date(),
                        duration: duration, screen: screen, camera: await cameraSource(in: folder), events: events,
                        style: style)
@@ -270,8 +272,10 @@ enum RecordingRebuilder {
                         events: RecordingEvents, style: SavedStyle?) -> Project {
         var project = Project(id: id, name: name(for: createdAt), createdAt: createdAt, duration: duration,
                               screen: screen, camera: camera)
-        // What a camera has seen fills the picture, unless the user wants every new recording to look their way.
-        let look = style ?? (screen.isCamera ? SavedStyle.builtIn[SavedStyle.plain] : nil)
+        // What a camera has seen fills the picture, unless the user wants every new recording to look their way. A game
+        // always does: nobody wants a margin around it.
+        let plain = SavedStyle.builtIn[SavedStyle.plain]
+        let look = screen.game ? plain : style ?? (screen.isCamera ? plain : nil)
         look?.apply(to: &project)
         project.export = .last
         // Cameras are recorded with 30 pictures a second as a rule: more in the video would be the same ones twice.

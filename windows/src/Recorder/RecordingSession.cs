@@ -18,6 +18,11 @@ namespace Kadraj.Recorder
         public CaptureSource Source;
         /// <summary>No screen: the film of the camera is the video.</summary>
         public bool CameraOnly;
+        /// <summary>
+        /// A game is recorded: nothing of Kadraj stands on the screen but a small sign, the pointer and the keys are left
+        /// alone, and afterwards no window comes to the front by itself.
+        /// </summary>
+        public bool Game;
         /// <summary>null = without</summary>
         public string CameraId, MicrophoneId;
         /// <summary>What the camera is called, for a recording of it alone.</summary>
@@ -117,6 +122,8 @@ namespace Kadraj.Recorder
         /// <summary>camera.mov: the camera and the microphone beside a screen, or the microphone beside the film.</summary>
         readonly CameraRecorder cameraFile;
         readonly double scale;
+        /// <summary>The recorded area in points, as the tracker of the mouse counts them.</summary>
+        readonly double pointWidth, pointHeight;
         readonly object sync = new object();
         InputTracker input;
         RecordingJournal journal;
@@ -156,6 +163,10 @@ namespace Kadraj.Recorder
                 }
                 CheckSource(options.Source);
                 scale = options.Source.Scale;
+                RectI area = options.Source.Bounds;
+                options.Source.Locate(ref area);
+                pointWidth = area.Width / scale;
+                pointHeight = area.Height / scale;
                 try
                 {
                     gpu = new Gpu();
@@ -219,7 +230,8 @@ namespace Kadraj.Recorder
             Clock.Start(RecordingClock.Now);
             if (film != null) film.Begin();
             if (cameraFile != null) cameraFile.Begin();
-            if (screen != null) input = new InputTracker(options.Source, delegate { return screen.Content; }, options.Shortcuts, Clock);
+            // A game keeps its mouse and its keys to itself: nobody listens to them, which also costs nothing.
+            if (screen != null && !options.Game) input = new InputTracker(options.Source, delegate { return screen.Content; }, options.Shortcuts, Clock);
             journal = new RecordingJournal(Folder);
             try
             {
@@ -229,10 +241,12 @@ namespace Kadraj.Recorder
             catch (UnauthorizedAccessException) { }
         }
 
-        /// <summary>The mouse and the keys so far. A camera has neither: only how large its pictures are.</summary>
+        /// <summary>The mouse and the keys so far. A camera has neither, and in a game they are left alone: then only the size.</summary>
         RecordingEvents Events()
         {
-            return input != null ? input.Snapshot() : new RecordingEvents { CaptureWidth = film.Width, CaptureHeight = film.Height };
+            if (input != null) return input.Snapshot();
+            if (film != null) return new RecordingEvents { CaptureWidth = film.Width, CaptureHeight = film.Height };
+            return new RecordingEvents { CaptureWidth = pointWidth, CaptureHeight = pointHeight };
         }
 
         RecordingMarker Marker()
@@ -249,8 +263,9 @@ namespace Kadraj.Recorder
             return new RecordingMarker
             {
                 Id = Id, CreatedAt = CreatedAt, Kind = s.IsWindow ? "window" : "display", Title = s.Title, Scale = scale,
-                PixelWidth = screen.Width, PixelHeight = screen.Height, PointWidth = input.Width, PointHeight = input.Height,
-                SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null
+                PixelWidth = screen.Width, PixelHeight = screen.Height,
+                PointWidth = input != null ? input.Width : pointWidth, PointHeight = input != null ? input.Height : pointHeight,
+                SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null, Game = options.Game
             };
         }
 
@@ -339,7 +354,7 @@ namespace Kadraj.Recorder
                     : new ScreenSource
                     {
                         PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? "window" : "display",
-                        Title = options.Source.Title, HasSystemAudio = options.SystemAudio
+                        Title = options.Source.Title, HasSystemAudio = options.SystemAudio, Game = options.Game
                     };
                 CameraSource recorded = null;
                 if (cameraProblem != null || cameraFile != null && cameraFile.Failure != null) recorded = Rescued();

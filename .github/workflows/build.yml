@@ -188,9 +188,13 @@ jobs:
             defaults write app.kadraj.studio recorder.cameraOnly -bool YES
             shoot recorder-camera --open-recorder
             defaults delete app.kadraj.studio recorder.cameraOnly
+            defaults write app.kadraj.studio recorder.game -bool YES
+            shoot recorder-game --open-recorder
+            defaults delete app.kadraj.studio recorder.game
             shoot overlays --demo-overlays
             shoot overlays-paused --demo-overlays=paused
             shoot overlays-camera --demo-overlays=camera
+            shoot overlays-game --demo-overlays=game
             for TAB in background camera cursor zoom clip audio layout mask crop text subtitles youtube transcribe; do
               shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done

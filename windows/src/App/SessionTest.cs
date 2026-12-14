@@ -58,6 +58,7 @@ namespace Kadraj.App
             t.Closed();
             t.Discarded();
             t.Crashed("");
+            t.Game(camera);
             t.Alone(camera, true);
             t.AloneUnplugged(shortCamera);
             t.Crashed("alone");
@@ -226,6 +227,33 @@ namespace Kadraj.App
                 Check(spreadBefore < allowed && spreadAfter < allowed, "kamera kareleri eşit akıyor, sapma " + (spreadBefore * 1000).ToString("0") + " / " + (spreadAfter * 1000).ToString("0") + " ms");
                 Check(Math.Abs(gap - pause) < (weak ? 0.1 : 0.04), "duraklatma kamerada da atlandı: " + gap.ToString("0.000") + " / " + pause.ToString("0.000") + " sn");
             }
+        }
+
+        // ------------------------------------------------------------------ A game
+
+        void Game(string cameraFile)
+        {
+            Console.WriteLine("Oyun kaydı: imleç izlenmiyor, kamera kaydediliyor");
+            TestWindow window = TestWindow.Open(0);
+            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = false, Shortcuts = true, Game = true };
+            Guid id = Guid.NewGuid();
+            RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), new CameraCapture("file:" + cameraFile, CameraFps));
+            s.WaitForDevices(3000);
+            s.Begin();
+            Wait(s, 2);
+            RecordingMarker marker = RecordingMarker.Load(s.Folder);
+            Check(marker != null && marker.Game && marker.PointWidth == 640 && marker.Camera, "recording.json oyun olduğunu ve boyutu yazıyor");
+            Check(s.Poll().Camera == DeviceState.On, "kamera çalışıyor");
+            Project p = Save(s);
+            window.End();
+            if (p == null) return;
+            Check(p.Screen.Game && !p.Screen.HasPointer && !p.Screen.IsCamera && p.Screen.Kind == "window", "proje bir oyun kaydı");
+            Check(p.HasCameraVideo && p.CameraStyle.Visible, "kamera kaydedildi");
+            Check(p.Style.Padding == 0 && p.Style.Background.Kind == BackgroundKind.None && p.Zooms.Count == 0, "yalın görünüm, zoom yok");
+            RecordingEvents events = new ProjectStore(store.Root).EventsOf(p);
+            Check(events.Cursor.Count == 0 && events.Clicks.Count == 0 && events.Keys.Count == 0 && events.CaptureWidth == 640, "imleç ve tuşlar izlenmedi; events.json yalnızca boyutu taşıyor");
+            Project read = new ProjectStore(store.Root).Projects.Find(delegate(Project other) { return other.Id == p.Id; });
+            Check(read != null && read.Screen.Game, "kütüphaneden okununca da oyun kaydı");
         }
 
         // ------------------------------------------------------------------ The camera alone

@@ -788,6 +788,40 @@ enum DevTools {
                 check(keys == ["⌃⌥⇧⌘K"] || (!isDisplay && keys.isEmpty), "kısayollar: \(keys.joined(separator: ", "))")
             }
         }
+        // A game: the same display, but nobody follows the pointer and nothing counts down.
+        log("Oyun kaydı:")
+        let game = RecordingCoordinator(environment: environment)
+        let asked = CACurrentMediaTime()
+        await game.start(RecordingOptions(target: .display(display), countdown: true, keys: true, game: true))
+        check(game.phase == .recording && CACurrentMediaTime() - asked < 2.5, "geri sayımsız başladı (\(game.phase))")
+        if game.phase == .recording {
+            RecUIFocus.shared.giveBack()
+            let area = CGDisplayBounds(display)
+            for step in 0..<60 {
+                let u = Double(step) / 60
+                CGWarpMouseCursorPosition(CGPoint(x: area.minX + area.width * (0.3 + 0.4 * u),
+                                                  y: area.minY + area.height * (0.35 + 0.3 * u)))
+                if step == 30 {
+                    click(at: CGPoint(x: area.midX, y: area.midY))
+                    press(kVK_ANSI_K)
+                }
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+            if let project = await game.stop() {
+                let events = store.events(for: project)
+                check(project.screen.game && !project.screen.hasPointer && project.screen.kind == "display",
+                      "proje bir oyun kaydı")
+                check(events.cursor.isEmpty && events.clicks.isEmpty && events.keys.isEmpty && events.captureWidth > 0,
+                      "imleç, tıklama ve tuşlar izlenmedi")
+                let isPlain = project.style.padding == 0 && project.style.background.kind == .none
+                check(isPlain && project.zooms.isEmpty && project.duration > 1.2, String(format: "yalın görünüm, zoom yok, %.2f sn", project.duration))
+                let marker = RecordingMarker.load(from: store.folder(for: project))
+                check(marker == nil, "recording.json kaldırıldı")
+            } else {
+                check(false, "kayıt kaydedildi (\(game.phase))")
+            }
+        }
+
         await testCameraAlone(in: folder, check)
         log(failures == 0 ? "Ekran kaydı sınaması: TÜMÜ GEÇTİ" : "Ekran kaydı sınaması: \(failures) HATA")
         return failures == 0 ? 0 : 1

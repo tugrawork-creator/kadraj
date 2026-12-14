@@ -15,6 +15,7 @@ final class RecordingOverlays {
     private var countdownKeyMonitor: Any?
     private var bubblePanel: NSPanel?
     private var controlPanel: NSPanel?
+    private var signPanel: NSPanel?
 
     /// Large centered "3, 2, 1" countdown on the screen that contains `rect` (global CG top-left points).
     /// Returns when the countdown finished; returns false if the user pressed Esc / clicked cancel.
@@ -123,18 +124,44 @@ final class RecordingOverlays {
         controlPanel = panel
     }
 
+    /// All that Kadraj shows while a game is recorded: a small sign in the upper right corner. Clicks go through it.
+    func showSign(coordinator: RecordingCoordinator, over rect: CGRect) {
+        closeSign()
+        let size = CGSize(width: 96, height: 30)
+        let panel = RecUIPanelFactory.make(size: size)
+        panel.ignoresMouseEvents = true
+        panel.isMovableByWindowBackground = false
+        panel.contentView = RecUIHostingView(rootView: RecUISignView(coordinator: coordinator))
+        let visible = RecUIScreens.screen(containing: rect).visibleFrame
+        panel.setFrameOrigin(NSPoint(x: visible.maxX - size.width - 10, y: visible.maxY - size.height - 10))
+        panel.orderFrontRegardless()
+        signPanel = panel
+    }
+
+    private func closeSign() {
+        signPanel?.orderOut(nil)
+        signPanel?.close()
+        signPanel = nil
+    }
+
     func hideAll() {
         tearDownCountdown(cancelling: true)
         closeBubble()
         closeControlBar()
+        closeSign()
     }
 
     /// Development aid (launch with `--demo-overlays`): shows the countdown and the control bar
     /// on the main screen without recording anything, so their look can be checked.
     /// - withCamera: as for a recording of the camera alone. Without a camera its place stays black, which is enough
     ///   to see where it is and how large.
-    func runDemo(withCamera: Bool = false) {
+    /// - asGame: only the sign that the recording of a game shows.
+    func runDemo(withCamera: Bool = false, asGame: Bool = false) {
         let rect = CGDisplayBounds(CGMainDisplayID())
+        if asGame {
+            showSign(coordinator: .shared, over: rect)
+            return
+        }
         if withCamera { showCameraStage(session: AVCaptureSession(), proportions: 16.0 / 9, over: rect) }
         showControlBar(coordinator: .shared, over: rect)
         Task { @MainActor in
@@ -418,6 +445,29 @@ private final class RecUICameraBubbleView: NSView {
         previewLayer?.frame = bounds
         layer?.cornerRadius = corner ?? min(bounds.width, bounds.height) / 2
         CATransaction.commit()
+    }
+}
+
+// MARK: - Sign
+
+/// A red dot and the time, for the recording of a game.
+private struct RecUISignView: View {
+    let coordinator: RecordingCoordinator
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                // It waits, or something is wrong: the colour says so without a word.
+                .fill(coordinator.isPaused || coordinator.status.warning != nil ? Color.orange : KDS.record)
+                .frame(width: 8, height: 8)
+            Text(verbatim: RecUIFormat.clock(coordinator.elapsed))
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 22)
+        .background(Capsule().fill(Color.black.opacity(0.7)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
 }
 

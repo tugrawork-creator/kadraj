@@ -18,6 +18,9 @@ struct RecordingOptions: Hashable {
     var cameraOnly: Bool = false
     /// What the camera is called, for a recording of it alone.
     var cameraName: String = ""
+    /// A game is recorded: nothing of Kadraj stands on the screen but a small sign, the pointer and the keys are left
+    /// alone, and afterwards no window comes to the front by itself.
+    var game: Bool = false
 }
 
 /// What the control bar tells about the running recording.
@@ -109,6 +112,9 @@ final class RecordingCoordinator {
 
     /// The recording attempt in progress (nil when idle / failed).
     @ObservationIgnored private var active: RecordingAttempt?
+    /// What has to be said about the recording of a game, once Kadraj is in front again.
+    @ObservationIgnored private var waitingAlert: RecAlert?
+    @ObservationIgnored private var frontToken: NSObjectProtocol?
     @ObservationIgnored private var elapsedTask: Task<Void, Never>?
     @ObservationIgnored private var spaceTask: Task<Void, Never>?
     @ObservationIgnored private var countdownTask: Task<Void, Never>?
@@ -274,13 +280,13 @@ final class RecordingCoordinator {
             if options.cameraOnly {
                 let proportions = geometry.pixelSize.width / geometry.pixelSize.height
                 environment.overlays?.showCameraStage(session: session, proportions: proportions, over: geometry.captureRect)
-            } else {
+            } else if !options.game {
                 environment.overlays?.showCameraBubble(session: session, over: geometry.captureRect)
             }
         }
 
-        // 7. Countdown.
-        if options.countdown {
+        // 7. Countdown. Over a game nothing appears that could push it out of the front.
+        if options.countdown, !options.game {
             phase = .countdown(Self.countdownSeconds)
             startCountdownTicker(for: attempt)
             let proceed = await environment.overlays?.runCountdown(seconds: Self.countdownSeconds,
@@ -304,8 +310,8 @@ final class RecordingCoordinator {
         screen?.begin(at: startTime)
         attempt.camera?.begin(at: startTime)
         let journal = RecordingJournal(folder: folder)
-        if options.cameraOnly {
-            // A camera has no pointer and no keys: only how large its pictures are.
+        if options.cameraOnly || options.game {
+            // A camera has no pointer and no keys, and a game keeps its own to itself: only how large the pictures are.
             let events = attempt.emptyEvents
             journal.begin(attempt.marker(for: geometry)) { events }
         } else {
@@ -322,7 +328,11 @@ final class RecordingCoordinator {
         phase = .recording
         status.camera = attempt.cameraSize == nil ? .off : .on
         status.microphone = attempt.microphoneID == nil ? .off : .on
-        environment.overlays?.showControlBar(coordinator: self, over: geometry.captureRect)
+        if options.game {
+            environment.overlays?.showSign(coordinator: self, over: geometry.captureRect)
+        } else {
+            environment.overlays?.showControlBar(coordinator: self, over: geometry.captureRect)
+        }
         startUpdates(for: attempt, from: startTime)
     }
 
@@ -384,7 +394,7 @@ final class RecordingCoordinator {
                                             pixelWidth: Int(screenFile.pixelSize.width),
                                             pixelHeight: Int(screenFile.pixelSize.height),
                                             scale: geometry.scale, kind: geometry.kind, title: geometry.title,
-                                            hasSystemAudio: screenFile.hasAudio)
+                                            hasSystemAudio: screenFile.hasAudio, game: attempt.options.game)
             var cameraSource: CameraSource?
             switch files.camera {
             case .success(let cameraFile?) where cameraFile.hasVideo || cameraFile.hasAudio:
@@ -434,10 +444,32 @@ final class RecordingCoordinator {
         phase = .idle
         onProjectCreated?(project)
         if let alert {
-            // Once the editor is open.
-            Task { _ = await environment.show(alert, 0.6) }
+            if project.screen.game {
+                showWhenInFront(alert)
+            } else {
+                // Once the editor is open.
+                Task { _ = await environment.show(alert, 0.6) }
+            }
         }
         return project
+    }
+
+    /// Nobody wants an alert in front of a game: it waits until Kadraj is in front again.
+    private func showWhenInFront(_ alert: RecAlert) {
+        guard !NSApp.isActive else {
+            Task { _ = await environment.show(alert, 0.6) }
+            return
+        }
+        waitingAlert = alert
+        guard frontToken == nil else { return }
+        frontToken = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let alert = self.waitingAlert else { return }
+                self.waitingAlert = nil
+                Task { _ = await self.environment.show(alert, 0.3) }
+            }
+        }
     }
 
     /// Aborts. Once the recording has begun its files go to the Trash, before that there is nothing worth keeping.
@@ -797,7 +829,8 @@ private final class RecordingAttempt {
                                pixelWidth: Int(geometry.pixelSize.width), pixelHeight: Int(geometry.pixelSize.height),
                                pointWidth: Double(points.width), pointHeight: Double(points.height),
                                systemAudio: options.systemAudio && !options.cameraOnly,
-                               camera: cameraID != nil && !options.cameraOnly, microphone: microphoneID != nil)
+                               camera: cameraID != nil && !options.cameraOnly, microphone: microphoneID != nil,
+                               game: options.game ? true : nil)
     }
 
     /// What the places of the pointer are measured in: the recorded area in points, or the pictures of the camera.

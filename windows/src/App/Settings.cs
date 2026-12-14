@@ -18,6 +18,8 @@ namespace Kadraj.App
         public int Fps = 60;
         /// <summary>The last recording was one of the camera alone.</summary>
         public bool CameraOnly;
+        /// <summary>Screens and windows are recorded as games are, see RecordingOptions.</summary>
+        public bool Game;
         /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>
         public bool DidPickDefaults;
 

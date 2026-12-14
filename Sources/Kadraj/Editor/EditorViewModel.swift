@@ -538,8 +538,9 @@ final class EditorViewModel {
         guard outputDuration > 0 else { return }
         let range = newZoomRange(atOutput: t), map = timeMap
         let start = map.sourceTime(atOutput: range.lowerBound), end = map.sourceEndTime(atOutput: range.upperBound)
-        // There is no pointer to follow in what a camera has seen: a little above the middle is where faces are.
-        let focus: ZoomFocus = project.screen.isCamera ? .manual(x: 0.5, y: 0.42) : .followCursor
+        // Without a pointer to follow, the middle; in what a camera has seen a little above it, where faces are.
+        var focus = ZoomFocus.followCursor
+        if !project.screen.hasPointer { focus = .manual(x: 0.5, y: project.screen.isCamera ? 0.42 : 0.5) }
         let zoom = ZoomSegment(start: start, end: max(end, start + Self.minimumZoomLength),
                                scale: project.zoomSettings.defaultScale, focus: focus, isAuto: false)
         update("Zoom Ekle", coalesce: false) { $0.zooms.append(zoom) }

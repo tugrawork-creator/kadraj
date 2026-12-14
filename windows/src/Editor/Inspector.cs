@@ -57,14 +57,16 @@ namespace Kadraj.Editor
                 SetRow(p, 1);
                 Children.Add(p);
             }
-            // What a camera has seen has no pointer and no second picture: those pages would have nothing to set.
-            if (model.Project.Screen.IsCamera)
+            // What a camera has seen has no second picture, and neither that nor a game has a pointer: those pages would have
+            // nothing to set.
+            bool[] isLeftOut = new bool[buttons.Length];
+            isLeftOut[(int)InspectorTab.Camera] = model.Project.Screen.IsCamera;
+            isLeftOut[(int)InspectorTab.Cursor] = !model.Project.Screen.HasPointer;
+            for (int n = 0; n < isLeftOut.Length; n++)
             {
-                foreach (InspectorTab none in new[] { InspectorTab.Camera, InspectorTab.Cursor })
-                {
-                    Ui.Show(buttons[(int)none], false);
-                    bar.ColumnDefinitions[(int)none].Width = new GridLength(0);
-                }
+                if (!isLeftOut[n]) continue;
+                Ui.Show(buttons[n], false);
+                bar.ColumnDefinitions[n].Width = new GridLength(0);
             }
             Tab = InspectorTab.Background;
             model.StateChanged += Follow;

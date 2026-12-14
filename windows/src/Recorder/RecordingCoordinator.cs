@@ -150,8 +150,9 @@ namespace Kadraj.Recorder
             session.Ended += delegate { OnEnded(own); };
             if (!o.CameraOnly && o.Source.IsWindow) Desktop.SetForegroundWindow(o.Source.Handle);
             if (o.CameraOnly) await overlays.ShowStage(session.Camera, o.Source);
-            else if (session.HasCamera) await overlays.ShowBubble(session.Camera, o.Source);
-            if (!wantsToCancel && o.Countdown)
+            else if (session.HasCamera && !o.Game) await overlays.ShowBubble(session.Camera, o.Source);
+            // Over a game nothing appears that could push it out of the front.
+            if (!wantsToCancel && o.Countdown && !o.Game)
             {
                 SetPhase(RecordingPhase.Countdown);
                 if (!await overlays.Count(3, o.Source, o.CameraOnly)) wantsToCancel = true;
@@ -177,7 +178,8 @@ namespace Kadraj.Recorder
             await Task.Run(delegate { begun.Begin(); });
             Desktop.KeepAwake(true);
             SetPhase(RecordingPhase.Recording);
-            overlays.ShowBar(this, o.Source);
+            if (o.Game) overlays.ShowSign(this, o.Source);
+            else overlays.ShowBar(this, o.Source);
             Watch(begun);
         }
 

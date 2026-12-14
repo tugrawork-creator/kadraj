@@ -279,7 +279,7 @@ private struct PreviewZoomHint: View {
                 case .manual:
                     Label("Odak için önizlemeye tıkla veya sürükle", systemImage: "scope")
                         .allowsHitTesting(false)
-                    if !viewModel.project.screen.isCamera {
+                    if viewModel.project.screen.hasPointer {
                         Button("İmleci Takip Et") {
                             var z = zoom
                             z.focus = .followCursor

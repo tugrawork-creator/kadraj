@@ -41,6 +41,8 @@ namespace Kadraj.Recorder
         readonly ComboBox windowPicker = Picker(), cameraPicker = Picker(), microphonePicker = Picker();
         readonly TextBlock noWindows = Ui.Note(Text.Get("Kaydedilebilecek açık pencere bulunamadı."), 13);
         readonly TextBlock cameraNote = Ui.Note("", 13);
+        readonly TextBlock gameNote, stopHint;
+        readonly FrameworkElement countdown, shortcuts;
         /// <summary>What a recording of the camera alone has no use for.</summary>
         readonly List<FrameworkElement> forScreens = new List<FrameworkElement>();
         readonly CameraPreviewCircle preview;
@@ -94,8 +96,17 @@ namespace Kadraj.Recorder
             fps.Width = 150;
             fps.Changed += delegate(int i) { Settings.Fps = i == 0 ? 30 : 60; };
             ForScreens(fps);
-            FrameworkElement shortcuts = ForScreens(Ui.Switch(Text.Get("Klavye kısayollarını kaydet"), Settings.Shortcuts, delegate(bool on) { Settings.Shortcuts = on; }, Glyph.Keyboard));
+            shortcuts = Ui.Switch(Text.Get("Klavye kısayollarını kaydet"), Settings.Shortcuts, delegate(bool on) { Settings.Shortcuts = on; }, Glyph.Keyboard);
             shortcuts.ToolTip = Text.Get("Ctrl+C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez.");
+            countdown = Ui.Switch(Text.Get("3 sn geri sayım"), Settings.Countdown, delegate(bool on) { Settings.Countdown = on; }, Glyph.Timer);
+            FrameworkElement game = ForScreens(Ui.Switch(Text.Get("Oyun kaydı"), Settings.Game, delegate(bool on)
+            {
+                Settings.Game = on;
+                ShowMode();
+            }, Glyph.Game));
+            gameNote = Ui.Note(HotKeys.IsAvailable
+                ? Text.Format("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; imleç ve tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı %@ ile durdur; sonra kütüphanede bekler.", HotKeys.RecordName)
+                : Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; imleç ve tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı görev çubuğundaki Kadraj simgesinden durdur; sonra kütüphanede bekler."), 12);
 
             start = Ui.Button("", Start, "RecordButton", Glyph.Record);
             start.Height = 44;
@@ -103,7 +114,7 @@ namespace Kadraj.Recorder
             start.IsDefault = true;
             Look.SetRadius(start, new CornerRadius(22));
             SetStartTitle();
-            TextBlock hint = Ui.Note(HotKeys.IsAvailable
+            TextBlock hint = stopHint = Ui.Note(HotKeys.IsAvailable
                 ? Text.Format("Kaydı durdurmak için ekrandaki kontrol çubuğunu, görev çubuğundaki Kadraj simgesini ya da %@ kısayolunu kullan.", HotKeys.RecordName)
                 : Text.Get("Kaydı durdurmak için ekrandaki kontrol çubuğunu ya da görev çubuğundaki Kadraj simgesini kullan."), 11.5);
             hint.TextAlignment = TextAlignment.Center;
@@ -112,7 +123,7 @@ namespace Kadraj.Recorder
                 Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow, cameraNote),
                 Ui.Card(Text.Get("Kamera ve Ses"), Glyph.Camera, devices),
                 Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders,
-                    Ui.Row(16, Ui.Stretch(Ui.Switch(Text.Get("3 sn geri sayım"), Settings.Countdown, delegate(bool on) { Settings.Countdown = on; }, Glyph.Timer)), fps), shortcuts),
+                    Ui.Row(16, Ui.Stretch(countdown), fps), shortcuts, game, gameNote),
                 Ui.Margin(Ui.Column(9, start, hint), 4, 4, 4, 0));
             Root.Children.Add(Ui.Margin(all, 20, 16, 20, 20));
             // The whole background moves the window.
@@ -167,6 +178,9 @@ namespace Kadraj.Recorder
         bool IsCameraOnly { get { return mode.Selected == CameraMode; } }
 
         bool HasCamera { get { return Settings.CameraId.Length > 0 && IsConnected(cameras, Settings.CameraId); } }
+
+        /// <summary>A screen or a window is recorded as games are, see RecordingOptions.</summary>
+        bool IsGame { get { return !IsCameraOnly && Settings.Game; } }
 
         FrameworkElement ForScreens(FrameworkElement element)
         {
@@ -237,6 +251,12 @@ namespace Kadraj.Recorder
             Ui.Show(windowRow, mode.Selected == 1);
             Ui.Show(cameraNote, IsCameraOnly);
             foreach (FrameworkElement e in forScreens) Ui.Show(e, !IsCameraOnly);
+            // A game has no countdown in front of it, and nobody listens to its keys.
+            Ui.Show(gameNote, IsGame);
+            // It speaks of a bar that a game does not get; the note above says how that one is stopped.
+            Ui.Show(stopHint, !IsGame);
+            Ui.Show(shortcuts, !IsCameraOnly && !IsGame);
+            Ui.Show(countdown, !IsGame);
             UpdateButton();
         }
 
@@ -407,7 +427,8 @@ namespace Kadraj.Recorder
             RecordingOptions o = new RecordingOptions
             {
                 Source = source, CameraOnly = cameraOnly, CameraName = Settings.CameraName.Length > 0 ? Settings.CameraName : Text.Get("Kamera"),
-                SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && Settings.Shortcuts, Fps = Settings.Fps,
+                Game = IsGame, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
+                Fps = Settings.Fps,
                 CameraId = Settings.CameraId.Length > 0 ? Settings.CameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
             };
             CameraCapture running = await preview.Give();

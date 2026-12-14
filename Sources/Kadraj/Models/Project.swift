@@ -641,12 +641,16 @@ struct ScreenSource: Codable, Hashable {
     var kind: String
     var title: String
     var hasSystemAudio: Bool
+    /// It was recorded as a game: the pointer and the keys were left alone, so there is nothing of them to show.
+    var game: Bool = false
 
     static let cameraKind = "camera"
 
     var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
     /// The video is what a camera has seen: there is no pointer in it, no click and no key.
     var isCamera: Bool { kind == Self.cameraKind }
+    /// The recording knows where the mouse was.
+    var hasPointer: Bool { !isCamera && !game }
 }
 
 extension ScreenSource {
@@ -656,7 +660,8 @@ extension ScreenSource {
         self.init(file: try c.fileName(.file, or: "screen.mov"),
                   pixelWidth: c.value(.pixelWidth, or: 0), pixelHeight: c.value(.pixelHeight, or: 0),
                   scale: c.value(.scale, or: 2), kind: c.value(.kind, or: "display"),
-                  title: c.value(.title, or: ""), hasSystemAudio: c.value(.hasSystemAudio, or: true))
+                  title: c.value(.title, or: ""), hasSystemAudio: c.value(.hasSystemAudio, or: true),
+                  game: c.value(.game, or: false))
     }
 }
 

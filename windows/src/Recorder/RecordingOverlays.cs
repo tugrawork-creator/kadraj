@@ -409,6 +409,55 @@ namespace Kadraj.Recorder
         }
     }
 
+    /// <summary>
+    /// All that Kadraj shows while a game is recorded: a small sign in the upper right corner. Clicks go through it, and it
+    /// is not in the picture.
+    /// </summary>
+    sealed class RecordingSignWindow : OverlayWindow
+    {
+        readonly RecordingCoordinator coordinator;
+        readonly Ellipse dot = new Ellipse { Width = 8, Height = 8, Fill = Theme.Record, VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock clock = Ui.Text("00:00", 12.5, FontWeights.SemiBold);
+
+        public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(96, 40, source)
+        {
+            this.coordinator = coordinator;
+            IsHitTestVisible = false;
+            clock.FontFamily = Theme.Display;
+            System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
+            Content = new Border
+            {
+                Background = Theme.Brush(0xB3101016), CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 0, 10, 0), Height = 22,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Row(6, dot, clock)
+            };
+            coordinator.StatusChanged += Update;
+            Closed += delegate { coordinator.StatusChanged -= Update; };
+            Update();
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            long style = Desktop.GetWindowLongPtr(Handle, Desktop.ExStyle).ToInt64();
+            Desktop.SetWindowLongPtr(Handle, Desktop.ExStyle, new IntPtr(style | Desktop.Transparent));
+        }
+
+        protected override Desktop.PointI Position(int width, int height)
+        {
+            int edge = (int)(10 * Scale);
+            return new Desktop.PointI(Area.Right - width - edge, Area.Top + edge);
+        }
+
+        void Update()
+        {
+            RecordingStatus s = coordinator.Status;
+            string text = Format.Clock(s.Elapsed);
+            if (clock.Text != text) clock.Text = text;
+            // It waits, or something is wrong: the colour says so without a word.
+            dot.Fill = s.IsPaused || s.Warning != null ? Theme.Warning : Theme.Record;
+        }
+    }
+
     /// <summary>The live picture of a camera, mirrored, and cut to a circle or to a rectangle with round corners.</summary>
     sealed class CameraView : FrameworkElement, IDisposable
     {
@@ -493,6 +542,7 @@ namespace Kadraj.Recorder
         CameraStageWindow stage;
         CameraView view;
         ControlBarWindow bar;
+        RecordingSignWindow sign;
 
         public readonly Dispatcher Dispatcher = Dispatcher.CurrentDispatcher;
 
@@ -517,6 +567,13 @@ namespace Kadraj.Recorder
             bubble.Show();
         }
 
+        /// <summary>For the recording of a game, in place of the bar.</summary>
+        public void ShowSign(RecordingCoordinator coordinator, CaptureSource source)
+        {
+            sign = new RecordingSignWindow(coordinator, source);
+            sign.Show();
+        }
+
         /// <summary>For a recording of the camera alone.</summary>
         public async Task ShowStage(CameraCapture camera, CaptureSource source)
         {
@@ -538,6 +595,8 @@ namespace Kadraj.Recorder
             if (bar != null) bar.Close();
             if (bubble != null) bubble.Close();
             if (stage != null) stage.Close();
+            if (sign != null) sign.Close();
+            sign = null;
             bar = null;
             bubble = null;
             stage = null;

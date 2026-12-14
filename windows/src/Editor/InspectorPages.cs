@@ -276,8 +276,8 @@ namespace Kadraj.Editor
         public ZoomPage(EditorModel model, Thumbnails thumbnails) : base(model)
         {
             Func<bool> isManual = () => Selected != null && Selected.Focus.Manual;
-            // What a camera has seen has no pointer that a zoom could follow, and no clicks to make zooms of.
-            Func<bool> hasPointer = () => !Project.Screen.IsCamera;
+            // What a camera has seen and a game have no pointer that a zoom could follow, and no clicks to make zooms of.
+            Func<bool> hasPointer = () => Project.Screen.HasPointer;
             FocusPad pad = new FocusPad(model, thumbnails);
             OnUpdate(pad.Update);
             TextBlock kind = Ui.Text("", 11.5, FontWeights.SemiBold);

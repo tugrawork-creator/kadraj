@@ -271,7 +271,7 @@ private struct TimelineToolbarRow: View {
             .help("Oynatma başlığına 2 saniyelik zoom ekle (Z)")
 
             // Where a camera is all there is, nobody has clicked anywhere.
-            if !viewModel.project.screen.isCamera {
+            if viewModel.project.screen.hasPointer {
                 Menu {
                     Button { viewModel.regenerateAutoZooms() } label: {
                         Label("Yeniden Oluştur", systemImage: "arrow.clockwise")
@@ -1245,7 +1245,7 @@ private struct TimelineZoomBlock: View {
             Label("Ölçek", systemImage: "plus.magnifyingglass")
         }
         // Only where there is a pointer to follow.
-        if !viewModel.project.screen.isCamera {
+        if viewModel.project.screen.hasPointer {
             Button {
                 var z = currentZoom
                 z.focus = .followCursor

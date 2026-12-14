@@ -63,11 +63,24 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(900);
             Check(has(recorder, "Sistem sesini kaydet") && has(recorder, "Klavye kısayollarını kaydet"), "ekran kaydının seçenekleri görünüyor");
+            // The switch for games: what it shows and hides. Recording one needs a window, which this test does not open.
+            Check(has(recorder, "Oyun kaydı") && !Settings.Shared.Game, "oyun kaydı anahtarı var, kapalı");
+            Press(Button(recorder, "Oyun kaydı"));
+            Wait(100);
+            string note = Text.IsTurkish ? "Oyunun üstünde" : "Only a small sign";
+            Check(Settings.Shared.Game && !has(recorder, "3 sn geri sayım") && !has(recorder, "Klavye kısayollarını kaydet") && All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
+                "açılınca geri sayım ve kısayol seçenekleri gidiyor, ne olacağı yazıyor");
+            Shoot(recorder, "game-switch");
+            Press(Button(recorder, "Oyun kaydı"));
+            Wait(100);
+            Check(!Settings.Shared.Game && has(recorder, "3 sn geri sayım") && has(recorder, "Klavye kısayollarını kaydet") && !All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
+                "kapatınca seçenekler geri geliyor");
             Press(Button(recorder, "Kamera"));
             Wait(200);
             Func<string, bool> says = delegate(string turkish) { return All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text == Text.Get(turkish)); };
             Check(!Button(recorder, "Kaydı Başlat").IsEnabled && says("Önce aşağıdan bir kamera seç. Ekran kaydedilmez."), "kamera seçilmeden başlatılamıyor, nedeni yazıyor");
-            Check(!has(recorder, "Sistem sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps"), "ekrana ait seçenekler gizlendi");
+            Check(!has(recorder, "Sistem sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, "Oyun kaydı") && has(recorder, "3 sn geri sayım"),
+                "ekrana ait seçenekler gizlendi, geri sayım duruyor");
             Shoot(recorder, "camera-none");
             ComboBox cameras = All<ComboBox>(recorder).First(b => b.IsVisible && TextOf(b) == Text.Get("Kamera"));
             cameras.SelectedIndex = 1;

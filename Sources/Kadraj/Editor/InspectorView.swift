@@ -159,9 +159,14 @@ enum InsTab: String, CaseIterable, Identifiable {
 }
 
 extension InsTab {
-    /// What a camera has seen has no pointer and no second picture: those pages would have nothing to set.
+    /// What a camera has seen has no second picture, and neither that nor a game has a pointer: those pages would have
+    /// nothing to set.
     static func all(for project: Project) -> [InsTab] {
-        project.screen.isCamera ? allCases.filter { $0 != .camera && $0 != .cursor } : allCases
+        allCases.filter { tab in
+            if tab == .camera { return !project.screen.isCamera }
+            if tab == .cursor { return project.screen.hasPointer }
+            return true
+        }
     }
 }
 
@@ -763,7 +768,7 @@ private struct InsZoomTab: View {
                 .disabled(viewModel.outputDuration <= 0)
 
                 // They are made of clicks, and nobody clicks in front of a camera.
-                if !viewModel.project.screen.isCamera {
+                if viewModel.project.screen.hasPointer {
                     Button {
                         viewModel.regenerateAutoZooms()
                     } label: {
@@ -780,7 +785,7 @@ private struct InsZoomTab: View {
                 .buttonStyle(InsActionButtonStyle())
                 .disabled(zooms.isEmpty)
 
-                if !viewModel.project.screen.isCamera {
+                if viewModel.project.screen.hasPointer {
                     InsFootnote(viewModel.events.clicks.isEmpty
                          ? "Bu kayıtta tıklama olmadığı için otomatik zoom oluşturulamayabilir."
                          : "Otomatik zoom'lar tıklamalara göre oluşturulur; manuel zoom'lar korunur.")
@@ -834,7 +839,7 @@ private struct InsSelectedZoomSection: View {
                          range: 1.1...5, step: 0.05, format: InsFormat.multiplier)
 
             // What a camera has seen has no pointer that a zoom could follow.
-            if !viewModel.project.screen.isCamera {
+            if viewModel.project.screen.hasPointer {
                 VStack(alignment: .leading, spacing: 6) {
                     InsCaption("Odak")
                     InsSegmentedPicker("Zoom odağı",
