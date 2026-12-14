@@ -160,7 +160,7 @@ namespace Kadraj.Editor
             {
                 WiroAccount.HasSent(used, result.MayDelete);
                 if (result.Transcript.Words.Length > 0 || isRest) Keep(result);
-                else problem = (problem ?? Text.Get("Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")) + WiroAccount.Spent(Cost) + WiroAccount.Leftovers(result.LeftFiles, result.MayDelete);
+                else problem = (problem ?? Text.Get(model.Project.Screen.IsFilm ? "Bu videoda konuşma duyulmadı." : "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol.")) + WiroAccount.Spent(Cost) + WiroAccount.Leftovers(result.LeftFiles, result.MayDelete);
             }
             Tell();
         }

@@ -13,6 +13,7 @@ on:
       - "scripts/check_windows_texts.py"
       - "scripts/claude_test.py"
       - "scripts/fake_wiro.py"
+      - "scripts/film_test.py"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
 
@@ -126,6 +127,16 @@ jobs:
           python scripts/claude_test.py "$BIN" "$RUNNER_TEMP/sample" "$RUNNER_TEMP/claude" || failed=1
           cp -R "$RUNNER_TEMP/claude/pictures" check/claude
           "$BIN" --ui-claude check/claude || failed=1
+          exit ${failed:-0}
+
+      # Videos that Kadraj has not recorded, first without its window, then dropped onto it.
+      - name: Videos from elsewhere
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          python scripts/film_test.py "$BIN" "$RUNNER_TEMP/sample" "$RUNNER_TEMP/film" || failed=1
+          films="$RUNNER_TEMP/film/films"
+          "$BIN" --ui-films check/films "$RUNNER_TEMP/film/plain.mp4" "$films/right.mp4" "$films/two.mp4" "$films/cut off.mp4" || failed=1
           exit ${failed:-0}
 
       - name: Record a window

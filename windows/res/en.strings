@@ -34,6 +34,18 @@
 "Kadraj Hakkında" = "About Kadraj";
 "Bu kaydın videosu yarım kalmış ve açılamıyor. İstersen Geri Dönüşüm Kutusu'na taşıyabilirsin." = "The video of this recording is incomplete and can't be opened. You can move it to the Recycle Bin.";
 
+/* Library: videos that Kadraj has not recorded */
+"Video Aç" = "Open Video";
+"Videolar" = "Videos";
+"Hazır bir videoyu buraya sürükleyip de bırakabilirsin (Ctrl+O)" = "You can also drag a finished video here (Ctrl+O)";
+"Kadraj MP4, MOV ve MKV dosyalarını açabiliyor; bu dosya onlardan biri değil." = "Kadraj opens MP4, MOV and MKV files; this file is none of these.";
+"Bu dosyayı şu anda başka bir program kullanıyor. Onun işi bitince yeniden dene." = "Another program is using this file at the moment. Try again when it is done.";
+"Windows bu videonun sesini açamıyor; görüntüsü sessiz olarak eklendi." = "Windows cannot open the sound of this video; the picture was added without it.";
+"Bu videonun ne kadar sürdüğü dosyasında yazmıyor. Videoyu başka bir programda MP4'e çevirip yeniden dene." = "The file does not say how long this video is. Convert the video to MP4 with another program and try again.";
+"Windows bu H.264 videosunu açamıyor: 10 bit ya da 4:4:4 kaydedilmiş olabilir. Videoyu başka bir programda olağan H.264'e çevirip yeniden dene." = "Windows cannot open this H.264 video: it may have been recorded with 10 bit or 4:4:4. Convert the video to ordinary H.264 with another program and try again.";
+"Windows bu videonun biçimini açamıyor. Videoyu başka bir programda H.264'e çevirip yeniden dene." = "Windows cannot open the format of this video. Convert the video to H.264 with another program and try again.";
+"Windows %@ videolarını kendi başına açamıyor. Microsoft Store'dan “%@” uygulamasını kurup yeniden dene." = "Windows cannot open %@ videos by itself. Install “%@” from the Microsoft Store and try again.";
+
 /* Claude */
 "Önce Kadraj'ı kur" = "Install Kadraj first";
 "Claude, Kadraj'ı her seferinde aynı yerde arar. Yönetici izni gerekmez. Kurulunca bu menüden yeniden bağla." = "Claude looks for Kadraj in the same place every time. It needs no administrator. Once it is installed, connect it from this menu again.";
@@ -122,7 +134,6 @@
 "Durduruluyor…" = "Stopping…";
 "Dosyayı panoya kopyalar; bir klasöre ya da sohbete yapıştırabilirsin." = "Copies the file to the clipboard; you can paste it into a folder or a chat.";
 "Klasörde Göster" = "Show in Folder";
-"Video açılamadı" = "The video could not be opened";
 "Ekran kartının sürücüsü yeniden başladı. Tekrar dene." = "The graphics driver was restarted. Try again.";
 
 /* YouTube */

@@ -605,7 +605,7 @@ namespace Kadraj.Editor
         {
             if (Idle.Parts == null) return;
             double worth = IdleRules.WorthIn(Project);
-            Update(Text.Get(Project.Screen.IsCamera ? "Sessiz Bölümleri Hızlandır" : "Hareketsiz Bölümleri Hızlandır"),
+            Update(Text.Get(Project.Screen.IsAlone ? "Sessiz Bölümleri Hızlandır" : "Hareketsiz Bölümleri Hızlandır"),
                 delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, speed, worth); }, false);
         }
 
@@ -619,7 +619,7 @@ namespace Kadraj.Editor
                 Beep();
                 return;
             }
-            Update(Text.Get(Project.Screen.IsCamera ? "Sessiz Bölümleri Kes" : "Hareketsiz Bölümleri Kes"),
+            Update(Text.Get(Project.Screen.IsAlone ? "Sessiz Bölümleri Kes" : "Hareketsiz Bölümleri Kes"),
                 delegate(Project p) { p.Clips = IdleRules.Apply(p.Clips, Idle.Parts, 0, worth); }, false);
         }
 

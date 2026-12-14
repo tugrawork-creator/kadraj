@@ -81,7 +81,13 @@ Only while recording: `recording.json` (`RecordingMarker`, locked by the app tha
 A recording of the camera alone (since 2.5) has the same files: the film of the camera is `screen.mov` (`screen.kind`
 "camera", H.264, scale 1, no system audio) and the microphone alone is `camera.mov` (`hasVideo` false). So everything that
 works on a recording works on it, and older versions open it. Its events.json holds only the size of the pictures. What
-needs a pointer or a second picture is left out of the editor (`ScreenSource.isCamera`).
+needs a pointer or a second picture is left out of the editor (`ScreenSource.isAlone`).
+
+A video that Kadraj has not recorded (since 2.4) becomes a recording, too. The film stays as it is, under the name
+`film.mp4`, `film.mov` or `film.mkv` (`screen.kind` "film", scale 1, no system audio), and the file that was opened is
+only read. If it has sound, `camera.file` names the same film again (`hasVideo` false): so its sound counts as that of a
+microphone, can be written down and cut by its pauses. `pixelWidth` and `pixelHeight` are those of the upright picture with
+square pixels. Turning, stretching and HDR are the business of whoever reads the film.
 
 A project.json from an older or newer Kadraj always opens: missing or unknown values get their defaults
 (`Models/TolerantDecoding.swift`). So do those from Windows: a project folder can be copied from one to the other. New

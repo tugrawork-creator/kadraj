@@ -2,7 +2,7 @@
   {
     "name": "list_recordings",
     "title": "List recordings",
-    "description": "The recordings in the user's Kadraj library, newest first, each with its id, length and what it consists of (screen, camera, microphone, text). Versions that you have made are marked.",
+    "description": "The recordings in the user's Kadraj library, newest first, each with its id, length and what it consists of (screen, camera, microphone, text). A ready video was not recorded with Kadraj, the user has opened it there. Versions that you have made are marked.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -216,7 +216,7 @@
         },
         "sound": {
           "type": "object",
-          "description": "1 = as recorded, 0 = off, 2 = twice as loud (6 dB more).",
+          "description": "1 = as recorded, 0 = off, 2 = twice as loud (6 dB more). The one sound of a ready video is set with microphone.",
           "properties": {
             "microphone": { "type": "number", "minimum": 0, "maximum": 2 },
             "computer": { "type": "number", "minimum": 0, "maximum": 2 }

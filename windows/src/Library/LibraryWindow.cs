@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Models;
@@ -24,18 +25,22 @@ namespace Kadraj.Library
     sealed class LibraryWindow : KadrajWindow
     {
         static ProjectStore Store { get { return ProjectStore.Shared; } }
+        static FilmQueue Films { get { return FilmQueue.Shared; } }
 
         readonly AdaptiveGrid grid = new AdaptiveGrid(240, 360, 12);
         readonly ScrollViewer scroller;
         readonly Stack notices = Ui.Column(8);
         readonly Border empty;
+        readonly FrameworkElement target = DropTarget();
+        readonly TextBlock filmTitle = Ui.Text("", 13.5, FontWeights.SemiBold), filmState = Ui.Note("", 12.5);
+        readonly Border filmNotice;
         readonly TextBlock subtitle = Ui.Text("", 12.5, null, Theme.Text2), nothingFound;
         readonly TextBox search = new TextBox();
         readonly Dictionary<Guid, LibraryCard> cards = new Dictionary<Guid, LibraryCard>();
 
         LibraryCard selected;
         List<UnfinishedRecording> unfinished = new List<UnfinishedRecording>();
-        bool isRecovering, isScanning;
+        bool isRecovering, isScanning, isDragWanted;
         string problemTitle, problemDetail;
 
         public LibraryWindow() : base("Kadraj", ResizeMode.CanResize, 0.44)
@@ -74,10 +79,12 @@ namespace Kadraj.Library
             scroller.MouseLeftButtonDown += delegate { Select(null); };
             nothingFound = Ui.Centered(Ui.Text("", 15, null, Theme.Text2));
             empty = EmptyState();
+            filmNotice = Notice(Glyph.Film, filmTitle, filmState, new Spinner(16), Ui.Button(Text.Get("Vazgeç"), Films.Cancel));
             Grid content = new Grid();
             content.Children.Add(scroller);
             content.Children.Add(nothingFound);
             content.Children.Add(empty);
+            content.Children.Add(target);
             notices.Margin = new Thickness(16, 4, 16, 6);
             DockPanel all = new DockPanel { Margin = new Thickness(0, TitleHeight, 0, 0) };
             DockPanel.SetDock(notices, Dock.Top);
@@ -87,10 +94,14 @@ namespace Kadraj.Library
 
             Store.Changed += ShowCards;
             UpdateChecker.Shared.Changed += ShowNotices;
+            Films.Changed += FollowFilms;
+            Films.Opened += Open;
             Closed += delegate
             {
                 Store.Changed -= ShowCards;
                 UpdateChecker.Shared.Changed -= ShowNotices;
+                Films.Changed -= FollowFilms;
+                Films.Opened -= Open;
             };
             Activated += delegate
             {
@@ -98,7 +109,17 @@ namespace Kadraj.Library
                 Scan();
             };
             PreviewKeyDown += OnKey;
+            AllowDrop = true;
+            PreviewDragEnter += delegate(object sender, DragEventArgs e)
+            {
+                isDragWanted = (e.AllowedEffects & DragDropEffects.Copy) != 0 && FilesIn(e.Data).Count > 0;
+                OnDrag(e);
+            };
+            PreviewDragOver += delegate(object sender, DragEventArgs e) { OnDrag(e); };
+            PreviewDragLeave += delegate { Ui.Show(target, false); };
+            PreviewDrop += OnDrop;
             ShowCards();
+            FollowFilms();
             ShowNotices();
         }
 
@@ -200,6 +221,7 @@ namespace Kadraj.Library
         {
             bool control = Keyboard.Modifiers == ModifierKeys.Control;
             if (control && e.Key == Key.N) KadrajApp.OpenRecorder();
+            else if (control && e.Key == Key.O) ChooseFilms();
             else if (control && e.Key == Key.F) { search.Focus(); search.SelectAll(); }
             else if (e.Key == Key.Escape && search.IsKeyboardFocused)
             {
@@ -212,6 +234,71 @@ namespace Kadraj.Library
             else if (e.Key == Key.Delete) Delete(selected.Project);
             else return;
             e.Handled = true;
+        }
+
+        // ------------------------------------------------------------------ Films that Kadraj has not made
+
+        void ChooseFilms()
+        {
+            OpenFileDialog d = new OpenFileDialog
+            {
+                Title = Text.Get("Video Aç"), Multiselect = true, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+                Filter = Text.Get("Videolar") + "|*.mp4;*.mov;*.m4v;*.mkv;*.webm|" + Text.Get("Tüm dosyalar") + "|*.*"
+            };
+            if (d.ShowDialog(this) == true) Films.Add(d.FileNames);
+        }
+
+        /// <summary>The files in what is dragged; folders don't count.</summary>
+        static List<string> FilesIn(IDataObject data)
+        {
+            string[] paths = data.GetDataPresent(DataFormats.FileDrop) ? data.GetData(DataFormats.FileDrop) as string[] : null;
+            return paths == null ? new List<string>() : new List<string>(Array.FindAll(paths, File.Exists));
+        }
+
+        void OnDrag(DragEventArgs e)
+        {
+            Ui.Show(target, isDragWanted);
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;       // a text for the search
+            e.Effects = isDragWanted ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        void OnDrop(object sender, DragEventArgs e)
+        {
+            Ui.Show(target, false);
+            List<string> files = FilesIn(e.Data);
+            if (files.Count == 0) return;
+            e.Handled = true;
+            if (!IsTest) Activate();
+            Films.Add(files);
+        }
+
+        void FollowFilms()
+        {
+            if (Films.Current != null)
+            {
+                double? copied = Films.Copied;
+                filmTitle.Text = Text.Format("“%@” ekleniyor", Films.Current);
+                filmState.Text = (Films.Count > 1 ? Films.Number + " / " + Films.Count + " · " : "")
+                    + (copied.HasValue ? Text.Format("Kopyalanıyor: %@", Text.Percent(Math.Floor(copied.Value * 100) / 100)) : Text.Get("Dosyaya bakılıyor…"));
+                // The notice stays the same one: its button must not be exchanged under the mouse.
+                if (notices.Children.Contains(filmNotice)) return;
+            }
+            ShowNotices();
+        }
+
+        static FrameworkElement DropTarget()
+        {
+            Grid g = new Grid { Margin = new Thickness(16, 4, 16, 16), IsHitTestVisible = false };
+            g.Children.Add(new System.Windows.Shapes.Rectangle
+            {
+                RadiusX = 22, RadiusY = 22, Fill = Theme.Brush(0xF4141420), Stroke = Theme.Accent, StrokeThickness = 2, StrokeDashArray = new DoubleCollection(new double[] { 5, 4 })
+            });
+            TextBlock text = Ui.Text(Text.Get("Videoyu buraya bırak"), 20, FontWeights.SemiBold), sign = Ui.Icon(Glyph.Film, 40);
+            text.HorizontalAlignment = sign.HorizontalAlignment = HorizontalAlignment.Center;
+            g.Children.Add(Ui.Centered(Ui.Column(14, sign, text)));
+            Ui.Show(g, false);
+            return g;
         }
 
         // ------------------------------------------------------------------ What one can do with them
@@ -235,7 +322,8 @@ namespace Kadraj.Library
         public void Delete(Project p)
         {
             bool isForGood;
-            if (AskToDelete(Text.Format("“%@” silinsin mi?", p.Name), "", Store.FolderOf(p), out isForGood) && !Store.Delete(p, isForGood)) ReportKept(isForGood);
+            string described = p.Screen.IsFilm ? Text.Get("Yalnızca Kadraj'daki kopyası silinir; açtığın dosyaya dokunulmaz.") + "\n\n" : "";
+            if (AskToDelete(Text.Format("“%@” silinsin mi?", p.Name), described, Store.FolderOf(p), out isForGood) && !Store.Delete(p, isForGood)) ReportKept(isForGood);
         }
 
         bool AskToDelete(string title, string described, string folder, out bool isForGood)
@@ -267,6 +355,7 @@ namespace Kadraj.Library
         public ContextMenu BuildMenu(FrameworkElement target)
         {
             ContextMenu menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            menu.Items.Add(Ui.MenuItem(Text.Get("Video Aç…"), ChooseFilms, Glyph.Film, "Ctrl+O"));
             menu.Items.Add(Ui.MenuItem(Text.Get("Kayıtların Klasörünü Aç"), Store.OpenFolder, Glyph.Folder));
             menu.Items.Add(Ui.MenuItem(Text.Get("Claude'a Bağla…"), delegate { Claude.Introduction.Begin(this); }, Glyph.Wand));
             menu.Items.Add(new Separator());
@@ -285,8 +374,13 @@ namespace Kadraj.Library
             if (isScanning || isRecovering) return;
             isScanning = true;
             List<string> folders = Store.Folders();
+            string root = Store.Root;
             bool undecided = false;
-            unfinished = await Task.Run(delegate { return RecordingRecovery.Find(folders, out undecided); });
+            unfinished = await Task.Run(delegate
+            {
+                ProjectStore.RemoveUnfinished(root);
+                return RecordingRecovery.Find(folders, out undecided);
+            });
             isScanning = false;
             ShowNotices();
             if (!undecided || !IsVisible) return;
@@ -301,6 +395,9 @@ namespace Kadraj.Library
             notices.Children.Clear();
             if (problemTitle != null)
                 notices.Children.Add(Notice(Glyph.Warning, problemTitle, problemDetail, Ui.Button(Text.Get("Tamam"), delegate { Report(null, null); })));
+
+            if (Films.Current != null) notices.Children.Add(filmNotice);
+            else if (Films.News != null) notices.Children.Add(Notice(Glyph.Film, Films.NewsTitle, Films.News, Ui.Button(Text.Get("Tamam"), Films.Forget)));
 
             string version = UpdateChecker.Shared.AvailableVersion;
             if (version != null)
@@ -330,8 +427,12 @@ namespace Kadraj.Library
 
         static Border Notice(string glyph, string title, string detail, params UIElement[] actions)
         {
-            TextBlock text = Ui.Note(detail, 12.5);
-            Stack row = Ui.Row(8, new Border { Width = 34, Child = Ui.Icon(glyph, 18, Theme.Text2) }, Ui.Stretch(Ui.Middle(Ui.Column(1, Ui.Text(title, 13.5, FontWeights.SemiBold), text))));
+            return Notice(glyph, Ui.Text(title, 13.5, FontWeights.SemiBold), Ui.Note(detail, 12.5), actions);
+        }
+
+        static Border Notice(string glyph, TextBlock title, TextBlock detail, params UIElement[] actions)
+        {
+            Stack row = Ui.Row(8, new Border { Width = 34, Child = Ui.Icon(glyph, 18, Theme.Text2) }, Ui.Stretch(Ui.Middle(Ui.Column(1, title, detail))));
             foreach (UIElement e in actions) row.Children.Add(Ui.Middle((FrameworkElement)e));
             Border b = Ui.Glass(row, Theme.CardRadius, 0);
             b.Padding = new Thickness(12, 10, 14, 10);
@@ -374,7 +475,7 @@ namespace Kadraj.Library
 
         // ------------------------------------------------------------------ Nothing there yet
 
-        static Border EmptyState()
+        Border EmptyState()
         {
             Image icon = new Image { Source = AppIcon(256), Width = 104, Height = 104, HorizontalAlignment = HorizontalAlignment.Center };
             RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
@@ -383,12 +484,18 @@ namespace Kadraj.Library
             TextBlock text = Ui.Note(Text.Get("Ekranını, kameranı ve mikrofonunu aynı anda kaydet; ardından otomatik zoom, kesme ve arka planlarla düzenleyip MP4 ya da GIF olarak dışa aktar."), 14);
             text.TextAlignment = TextAlignment.Center;
             Button record = Ui.Button(Text.Get("İlk Kaydını Başlat"), KadrajApp.OpenRecorder, "RecordButton", Glyph.Record);
-            record.Height = 42;
-            record.FontSize = 15;
-            record.Padding = new Thickness(24, 0, 24, 0);
-            record.HorizontalAlignment = HorizontalAlignment.Center;
-            Look.SetRadius(record, new CornerRadius(21));
-            Stack all = Ui.Column(20, icon, Ui.Column(8, title, text), record);
+            Button film = Ui.Button(Text.Get("Video Aç…"), ChooseFilms, "Button", Glyph.Film);
+            film.ToolTip = Text.Get("Hazır bir videoyu buraya sürükleyip de bırakabilirsin (Ctrl+O)");
+            foreach (Button b in new[] { record, film })
+            {
+                b.Height = 42;
+                b.FontSize = 15;
+                b.Padding = new Thickness(24, 0, 24, 0);
+                Look.SetRadius(b, new CornerRadius(21));
+            }
+            Stack begin = Ui.Row(10, record, film);
+            begin.HorizontalAlignment = HorizontalAlignment.Center;
+            Stack all = Ui.Column(20, icon, Ui.Column(8, title, text), begin);
             if (HotKeys.IsAvailable)
             {
                 Stack keys = Ui.Row(5);
@@ -414,7 +521,7 @@ namespace Kadraj.Library
     {
         readonly Border picture;
         readonly TextBlock name = Ui.Text("", 14, FontWeights.SemiBold), date = Ui.Text("", 12, null, Theme.Text2), length = Ui.Text("", 12, FontWeights.SemiBold);
-        readonly TextBlock camera, microphone, speaker, film = Ui.Icon(Glyph.Film, 30, Theme.Text3);
+        readonly TextBlock opened, camera, microphone, speaker, film = Ui.Icon(Glyph.Film, 30, Theme.Text3);
         readonly Button play;
         bool isSelected;
         string loaded;
@@ -433,6 +540,7 @@ namespace Kadraj.Library
             FocusVisualStyle = null;
             Cursor = Cursors.Hand;
 
+            opened = Sign(Glyph.Open, Text.Get("Sonradan açılan video"));
             camera = Sign(Glyph.Video, Text.Get("Kamera kaydı var"));
             microphone = Sign(Glyph.Microphone, Text.Get("Mikrofon kaydı var"));
             speaker = Sign(Glyph.Speaker, Text.Get("Sistem sesi var"));
@@ -459,7 +567,7 @@ namespace Kadraj.Library
             top.Children.Add(badge);
             top.Children.Add(play);
             Child = Ui.Column(9, new AspectBox(16.0 / 10, top),
-                Ui.Margin(Ui.Column(2, name, Ui.Row(7, date, camera, microphone, speaker)), 6, 0, 6, 3));
+                Ui.Margin(Ui.Column(2, name, Ui.Row(7, date, opened, camera, microphone, speaker)), 6, 0, 6, 3));
 
             MouseEnter += delegate { Look_(); };
             MouseLeave += delegate { Look_(); };
@@ -478,7 +586,8 @@ namespace Kadraj.Library
             date.Text = Format.Date(p.CreatedAt);
             length.Text = Format.Clock(p.OutputDuration);
             Ui.Show(camera, p.HasCameraVideo || p.Screen.IsCamera);
-            Ui.Show(microphone, p.HasMicAudio);
+            Ui.Show(opened, p.Screen.IsFilm);
+            Ui.Show(microphone, p.HasMicAudio && !p.Screen.IsFilm);
             Ui.Show(speaker, p.Screen.HasSystemAudio);
             string file = Path.Combine(folder, Project.ThumbnailFileName);
             if (loaded == file) return;

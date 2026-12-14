@@ -94,7 +94,7 @@ namespace Kadraj.Speech
                     times = new WordTimes(power, order.Duration);
                     if (times.IsSilent)
                     {
-                        if (!order.IsRest) throw new UserException(Text.Get("Mikrofon kaydında ses yok."));
+                        if (!order.IsRest) throw new UserException(Text.Get("Bu kayıtta hiç ses duyulmuyor."));
                         Fill(result.Transcript, heard, covered);
                         return result;
                     }

@@ -20,7 +20,8 @@ this file covers what is different here.
 - `Models/` — the project, events and saved styles, and the JSON reader and writer for them.
 - `Interop/` — Direct3D 11, Media Foundation, WASAPI, the desktop: declared by hand, only what is used.
 - `Capture/` — screen, camera, sound, mouse and shortcuts of a running recording.
-- `Media/` — files: MP4 writer and reader, encoders, GIF, sound mix.
+- `Media/` — files: MP4 writer, encoders, GIF, sound mix, and the readers, which also have to cope with films that Kadraj
+  has not made (`FilmFile`, `SampleFormat`, `Mp4Fragments`).
 - `Speech/` — what is said: the way of the sound to wiro.ai and of the words back, and where the words really are in it.
 - `Rendering/` — frames: `Layout.cs` (screen and camera on the canvas, as in `Layout.swift`), `Scene` (everything else,
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
@@ -86,6 +87,16 @@ finds out before it asks and says so in the question.
 - `Json.cs` maps objects field by field and is tolerant: an unknown value costs only itself. Unknown keys survive saving.
 - Windows ignores the "edit lists" of Mac movies (how much of a track is skipped at its beginning) and reports a wrong
   height for some HEVC files. `Mp4Info` reads both from the file.
+- Videos that Kadraj has not recorded: `FilmQueue` (one after the other, the library shows how far it is) ->
+  `FilmImport` -> `FilmFile.Look` (what kind of file it is, and whether a picture and some sound of it can really be
+  decoded). Everything is made in a folder `<id>.part`, which gets its name at the end. A file of a gigabyte or more gets
+  a second name instead of being copied (a hard link), if it is on the same disk. A smaller one is copied: a video that is
+  exported again under the same name would change in the library, too.
+- Of such films Windows does only half. It reports that a picture has to be turned, that its pixels are not square and
+  that it is HDR, but does nothing about it; the shaders do (`Shaders.hlsl`). Sound with more than two channels is
+  mixed here (`AudioReader`), because Windows makes nothing of it or too little. Films that are written in pieces have no
+  length: `Mp4Fragments.Complete` gives our copy an index.
+- Windows plays HEVC, AV1 and VP9 only with extensions from its store. Which one is missing is said by name.
 - Settings, saved styles: `%APPDATA%\Kadraj`. Log of unexpected errors, of all threads: `%LOCALAPPDATA%\Kadraj\log.txt`.
   The tests of the interface fail if there is anything in it.
 
@@ -163,6 +174,8 @@ of the library in that folder, exports and deletes it), `--speech-test <dir>` an
 while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, settings or the installation of
 the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
 `scripts/claude_test.py <exe> <sample> <folder>` tries `Kadraj mcp` from outside, with a recording of `--make-sample`.
+`scripts/film_test.py <exe> <sample> <folder>` makes films like those of phones and other recorders, opens them (`--film
+<video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of the library.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
 exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.

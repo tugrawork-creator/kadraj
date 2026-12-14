@@ -80,9 +80,9 @@ namespace Kadraj.Claude
         {
             List<string> parts = new List<string>();
             string size = " " + p.Screen.PixelWidth + "x" + p.Screen.PixelHeight;
-            parts.Add(p.Screen.IsCamera ? "camera alone" + size : p.Screen.Game ? "game" + size : (p.Screen.Kind == "window" ? "window" : "screen") + size);
+            parts.Add((p.Screen.IsFilm ? "ready video" : p.Screen.IsCamera ? "camera alone" : p.Screen.Game ? "game" : p.Screen.Kind == "window" ? "window" : "screen") + size);
             if (p.HasCameraVideo) parts.Add("camera");
-            if (p.HasMicAudio) parts.Add("microphone");
+            if (p.HasMicAudio) parts.Add(p.Screen.IsFilm ? "sound" : "microphone");
             if (p.Screen.HasSystemAudio) parts.Add("sound of the computer");
             parts.Add(hasText ? "text of what is said" : "no text");
             return parts;
@@ -102,12 +102,12 @@ namespace Kadraj.Claude
             List<string> hints = new List<string>();
             WordTimes voice = events.Spoken == null ? VoiceOf(microphone, p) : null;
             if (events.Spoken != null) AddSentences(lines, p, events.Spoken, from, to, isPart && to - from <= EveryWord);
-            else if (voice != null) AddVoice(hints, voice, p.Duration, from, to);
+            else if (voice != null) AddVoice(hints, voice, p.Screen.IsFilm, p.Duration, from, to);
             AddMarks(lines, events, from, to);
             AddClicks(lines, hints, events, from, to);
             AddKeys(lines, hints, events, from, to);
             if (p.Screen.HasPointer && events.Clicks.Count <= MostEvents) AddRests(lines, events, from, to);
-            List<Peak> loud = AddLoudness(hints, "The microphone", QuietVoice, microphone, from, to), others = AddLoudness(hints, "The sound of the computer", Quiet, computer, from, to);
+            List<Peak> loud = AddLoudness(hints, p.Screen.IsFilm ? "The sound of the video" : "The microphone", QuietVoice, microphone, from, to), others = AddLoudness(hints, "The sound of the computer", Quiet, computer, from, to);
             List<Peak> both = loud.FindAll(delegate(Peak a) { return others.Exists(delegate(Peak o) { return Math.Abs(o.Time - a.Time) < Together; }); });
             if (both.Count > 0) hints.Add("Both get louder together at: " + string.Join(", ", both.Select(b1 => Say(b1.Time, 1))) + ". Mostly something happens there.");
             if (events.Spoken == null) hints.Add((p.HasMicAudio ? "T" + NoText.Substring(1) + " " : "") + "Use look to see what happens.");
@@ -235,7 +235,8 @@ namespace Kadraj.Claude
             return voice == null || voice.IsSilent ? null : voice;
         }
 
-        static void AddVoice(List<string> hints, WordTimes voice, double duration, double from, double to)
+        /// <param name="isFilm">Its sound can be anything, not only a voice.</param>
+        static void AddVoice(List<string> hints, WordTimes voice, bool isFilm, double duration, double from, double to)
         {
             List<Passage> whole = new List<Passage> { new Passage { Start = 0, End = duration } }, parts;
             double shortest = VoicePause;
@@ -245,7 +246,7 @@ namespace Kadraj.Claude
                 if (parts.Count <= MostEvents || shortest > 60) break;
                 shortest *= 2;
             }
-            hints.Add("Somebody speaks at: " + (parts.Count == 0 ? "no time" : string.Join(", ", parts.Select(p => Say(p.Start, 1) + "-" + Say(p.End, 1)))));
+            hints.Add((isFilm ? "Somebody speaks, or something else sounds, at: " : "Somebody speaks at: ") + (parts.Count == 0 ? "no time" : string.Join(", ", parts.Select(p => Say(p.Start, 1) + "-" + Say(p.End, 1)))));
 
             // The longest pauses are the best places for a cut.
             List<double> cuts = new List<double>();
@@ -350,7 +351,7 @@ namespace Kadraj.Claude
             foreach (Mask m in p.Masks)
                 b.Append("hidden: " + Say(m.Start) + "-" + Say(m.End) + " " + NameOf(m.Kind) + " from " + Place(m.X, m.Y) + " to " + Place(m.X + m.Width, m.Y + m.Height) + "\n");
             List<string> sound = new List<string>();
-            if (p.HasMicAudio) sound.Add("microphone " + (p.Audio.MicMuted ? "off" : Say(p.Audio.MicVolume)));
+            if (p.HasMicAudio) sound.Add("microphone " + (p.Audio.MicMuted ? "off" : Say(p.Audio.MicVolume)) + (p.Screen.IsFilm ? " (the whole sound of this video)" : ""));
             if (p.Screen.HasSystemAudio) sound.Add("computer " + (p.Audio.SystemMuted ? "off" : Say(p.Audio.SystemVolume)));
             b.Append("sound: " + (sound.Count == 0 ? "none" : string.Join(", ", sound)) + "\n");
             return b.ToString();

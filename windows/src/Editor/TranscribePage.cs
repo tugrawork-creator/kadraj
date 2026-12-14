@@ -47,7 +47,8 @@ namespace Kadraj.Editor
                 Ui.Column(6, Caption(Text.Get("Özel adlar")), terms, Small(Text.Get("Kişi, ürün ve şirket adlarını virgülle ayırarak yaz; doğru yazılmalarına yardım eder."))));
             terms.TextChanged += delegate { Expire(); };
             Add(ShownWhile(() => HasText, Wide(Text.Get("Metne Dön"), Glyph.Back, delegate { if (Left != null) Left(); })),
-                ShownWhile(() => !Project.HasMicAudio, Hint(Text.Get("Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün."), Glyph.MicrophoneOff)),
+                ShownWhile(() => !Project.HasMicAudio, Hint(Text.Get(Project.Screen.IsFilm ? "Bu videoda Kadraj'ın açabildiği bir ses yok; yazıya dökülecek konuşma da yok."
+                    : "Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün."), Glyph.MicrophoneOff)),
                 ShownWhile(() => Model.Speech.IsBusy, Ui.Column(8, Hint(Text.Get("Bu kaydın metni var ama şu an açılamıyor. Yedekleme gibi başka bir program dosyayı kullanıyor olabilir."), Glyph.Warning, true),
                     Wide(Text.Get("Yeniden Dene"), Glyph.Refresh, model.Speech.Reload))),
                 ShownWhile(() => Project.HasMicAudio && Model.Speech.IsRunning, Running()),
@@ -91,7 +92,8 @@ namespace Kadraj.Editor
             {
                 string length = Format.Roughly(LengthOf(Wanted)), cost = Format.Dollars(Recognizer.CostOf(Wanted));
                 price.Text = IsCompleting ? Text.Format("Eksik bölümler: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından.", length, cost) : Text.Format("Videodaki konuşma: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından.", length, cost);
-                privacy.Text = Text.Get("Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi ve yukarıdaki özel adlar gider; görüntü gitmez.") + " "
+                privacy.Text = Text.Get(Project.Screen.IsFilm ? "Wiro'ya yalnızca videoda kalan bölümlerin sesi ve yukarıdaki özel adlar gider; görüntü gitmez."
+                    : "Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi ve yukarıdaki özel adlar gider; görüntü gitmez.") + " "
                     + (WiroAccount.KeepsFiles ? Text.Get("Anahtarının silme izni olmadığı için ses orada bir ay kalır.") : Text.Get("Metin gelince ses oradan silinir."))
                     + (terms.Text.Trim().Length > 0 ? " " + Text.Get("Yazdığın adlar Wiro'daki iş kaydında kalır.") : "");
                 Ui.SetContent(start, IsCompleting ? Text.Get("Eksikleri Yazıya Dök") : Text.Get("Yazıya Dök"), Glyph.Edit);

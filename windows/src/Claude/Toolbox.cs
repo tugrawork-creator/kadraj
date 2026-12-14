@@ -151,7 +151,7 @@ namespace Kadraj.Claude
             Listening microphone = Microphone(r);
             if (microphone == null) return null;
             Hearing.Wait(new[] { microphone }, progress, cancel);
-            if (!microphone.IsDone) throw new UserException("Still listening to the microphone (" + Arguments.Say(microphone.Progress * 100, 0) + " %), so nothing was changed yet. Call this again with the same arguments.");
+            if (!microphone.IsDone) throw new UserException("Still listening to the sound (" + Arguments.Say(microphone.Progress * 100, 0) + " %), so nothing was changed yet. Call this again with the same arguments.");
             return Digest.VoiceOf(microphone, r.Project);
         }
 

@@ -305,6 +305,7 @@ namespace Kadraj.Claude
             double? microphone = sound.Number("microphone", 0, 2), computer = sound.Number("computer", 0, 2);
             if (microphone.HasValue) SetVolume(microphone.Value, ref audio.MicVolume, ref audio.MicMuted);
             if (computer.HasValue) SetVolume(computer.Value, ref audio.SystemVolume, ref audio.SystemMuted);
+            if (computer.HasValue && project.Screen.IsFilm) Notes.Add("This is a ready video with one sound, which microphone sets. computer changes nothing.");
         }
 
         /// <summary>What is switched off keeps its volume, for whoever switches it on again.</summary>

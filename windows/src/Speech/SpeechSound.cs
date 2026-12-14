@@ -142,7 +142,7 @@ namespace Kadraj.Speech
             this.parts = parts;
             Steps = (int)Math.Max(1, Math.Ceiling(duration / Step - 1e-6));
             reader = AudioReader.Open(path);
-            if (reader == null) throw new UserException(Text.Get("Mikrofon sesi okunamadı."));
+            if (reader == null) throw new UserException(Text.Get("Kaydın sesi okunamadı."));
         }
 
         public void Dispose()

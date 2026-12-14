@@ -167,6 +167,7 @@ namespace Kadraj.App
             {
                 // This first: it needs the network, and goes on while the rest is done.
                 foreach (EditorWindow e in editors.Values) e.StopAtWiro();
+                FilmQueue.Shared.Cancel();
                 Coordinator.FinishInAHurry();
                 foreach (EditorWindow e in editors.Values) e.SaveNow();
                 Job.WaitForAll(3000);
@@ -302,6 +303,7 @@ namespace Kadraj.App
                 isQuitting = false;         // an export shall go on, or something could not be saved
                 return;
             }
+            FilmQueue.Shared.Cancel();
             if (recorder != null) recorder.Close();
             if (library != null) library.Close();
             if (last != null) last();

@@ -130,6 +130,7 @@
 "Sistem sesini kapat" = "Mute System Audio";
 "Mikrofon düzeyi" = "Microphone Volume";
 "Mikrofonu kapat" = "Mute Microphone";
+"Sesi kapat" = "Mute the Sound";
 "Dışa aktarma ayarı" = "Export Setting";
 "Görüntüyü Kırp" = "Crop the Picture";
 "Stili Uygula" = "Apply Style";
@@ -347,6 +348,8 @@
 "Sustuğun yerler, yalnızca mikrofonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır." = "Where you say nothing, found by the sound of the microphone alone. A short margin stays at both ends of each.";
 "En kısa susma" = "Shortest pause";
 "Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir." = "This recording has no microphone sound; silent parts can only be found by the sound.";
+"Kimsenin konuşmadığı yerler, yalnızca videonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır." = "Where nobody speaks, found by the sound of the video alone. A short margin stays at both ends of each.";
+"Bu videoda ses yok; sessiz yerler ancak sesten bulunabilir." = "This video has no sound; silent parts can only be found by the sound.";
 "Sessiz bölümleri ayrı kliplere ayırıp hızlandırır" = "Makes clips of the silent parts and speeds them up";
 "Sessiz bölümleri videodan çıkarır; kaydın kendisi değişmez" = "Takes the silent parts out of the video; the recording itself stays as it is";
 "Sessiz Bölümleri Hızlandır" = "Speed Up Silent Parts";
@@ -373,6 +376,8 @@
 "Sessize al" = "Mute";
 "Mikrofon" = "Microphone";
 "Bu kayıtta mikrofon sesi yok." = "This recording has no microphone audio.";
+"Videonun Sesi" = "Sound of the Video";
+"Bu videoda Kadraj'ın açabildiği bir ses yok." = "This video has no sound that Kadraj can open.";
 "%@'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir." = "Values above %@ boost the sound; very high levels can distort it.";
 
 /* Preview */
@@ -524,6 +529,25 @@
 "Sistem sesi var" = "Has system audio";
 "Düzenleyicide aç" = "Open in the editor";
 "Kaydın klasörü bulunamadı. Silinmiş ya da taşınmış olabilir." = "The recording's folder was not found. It may have been deleted or moved.";
+
+/* Library: videos that Kadraj has not recorded */
+"Video Aç…" = "Open Video…";
+"Videoyu buraya bırak" = "Drop the video here";
+"Sonradan açılan video" = "Opened from a file";
+"“%@” ekleniyor" = "Adding “%@”";
+"Dosyaya bakılıyor…" = "Looking at the file…";
+"Kopyalanıyor: %@" = "Copying: %@";
+"Video kütüphanede" = "The video is in the library";
+"Video açılamadı" = "The video could not be opened";
+"%lld video açılamadı" = "%lld videos could not be opened";
+"ve %lld video daha" = "and %lld more videos";
+"Yalnızca Kadraj'daki kopyası silinir; açtığın dosyaya dokunulmaz." = "Only the copy in Kadraj is deleted; the file you opened is not touched.";
+"Video dosyası eksik. Kopyalanması ya da indirilmesi yarım kalmış olabilir." = "The video file is incomplete. Perhaps copying or downloading it was interrupted.";
+"Bu dosyada görüntü yok." = "There is no picture in this file.";
+"Videonun görüntüsü okunamıyor. Dosya bozuk olabilir." = "The picture of the video can't be read. The file may be damaged.";
+"Videoda %lld ses kanalı var; Kadraj ilkini kullanıyor." = "The video has %lld audio tracks; Kadraj uses the first one.";
+"Video kütüphaneye alınamadı." = "The video could not be added to the library.";
+"Diskte yer yok: video %@, boş yer %@." = "Not enough space on the disk: the video needs %@, and %@ are free.";
 
 /* New recording */
 "Tüm Ekran" = "Entire Screen";
@@ -768,6 +792,9 @@
 "Videodaki konuşma: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından." = "Speech in the video: %@. Estimated cost: %@, from your own Wiro account.";
 "Eksik bölümler: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından." = "Missing parts: %@. Estimated cost: %@, from your own Wiro account.";
 "Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi ve yukarıdaki özel adlar gider; görüntü gitmez." = "Only the microphone audio of the parts that are in the video and the names above go to Wiro; the picture does not.";
+"Wiro'ya yalnızca videoda kalan bölümlerin sesi ve yukarıdaki özel adlar gider; görüntü gitmez." = "Only the sound of the parts that are in the video and the names above go to Wiro; the picture does not.";
+"Bu videoda Kadraj'ın açabildiği bir ses yok; yazıya dökülecek konuşma da yok." = "This video has no sound that Kadraj can open, so there is no speech to transcribe.";
+"Bu videoda konuşma duyulmadı." = "No speech was heard in this video.";
 "Metin gelince ses oradan silinir." = "Once the text is here, the sound is deleted there.";
 "Yazdığın adlar Wiro'daki iş kaydında kalır." = "The names you typed stay in the record of the job at Wiro.";
 "Anahtarının silme izni olmadığı için ses orada bir ay kalır." = "Your key may not delete files, so the sound stays there for a month.";
@@ -781,8 +808,8 @@
 "Konuşma yazıya dökülemedi." = "The speech could not be transcribed.";
 "Bu kayıtta konuşma duyulmadı. Doğru mikrofonla kaydettiğinden emin ol." = "No speech was heard in this recording. Make sure that it was recorded with the right microphone.";
 "Bu kaydın metni var ama şu an açılamıyor. Yedekleme gibi başka bir program dosyayı kullanıyor olabilir." = "This recording has a text, but it cannot be opened right now. Another program, such as a backup, may be using the file.";
-"Mikrofon kaydında ses yok." = "The microphone recorded no sound.";
-"Mikrofon sesi okunamadı." = "The microphone audio could not be read.";
+"Bu kayıtta hiç ses duyulmuyor." = "Nothing can be heard in this recording.";
+"Kaydın sesi okunamadı." = "The sound of the recording could not be read.";
 "1 sentten az" = "less than 1 cent";
 "%@ $" = "$%@";
 "Sözleri seç, Delete tuşuna bas: videodan çıkarlar." = "Select words and press Delete to cut them from the video.";

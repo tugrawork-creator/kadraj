@@ -68,6 +68,7 @@ namespace Kadraj.App
                     case "--ui-camera": return UiTest.CameraFlow(a[1]);
                     case "--ui-claude": return UiTest.Introduce(a[1]);
                     case "--ui-game": return UiTest.GameFlow(a[1], Path.GetFullPath(a[2]));
+                    case "--ui-films": return UiTest.FilmFlow(a[1], a.Skip(2).ToArray());
                     default:
                         Console.WriteLine(Usage);
                         return a[0] == "--help" ? 0 : 2;
@@ -109,6 +110,7 @@ namespace Kadraj.App
   Kadraj --ui-setup <klasör>                             Kadraj'ı o klasöre kurar, günceller ve kaldırır
   Kadraj --ui-camera <klasör>                            yalnızca kamerayla kaydı arayüzden dener (görünmez, sessiz)
   Kadraj --ui-game <klasör> <video>                      kendi penceresini oyun kaydı olarak kaydeder (pencere açar)
+  Kadraj --ui-films <klasör> <video>...                  hazır videoları kütüphaneye bırakır, düzenler ve siler (görünmez, sessiz)
   Kadraj --ui-claude <klasör>                            Claude'a bağlanma yolunu menüden dener (görünmez)
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)
   Kadraj --speech-test <klasör>                          aynı işin kurallarını ve Wiro ile konuşmayı penceresiz sınar (*)

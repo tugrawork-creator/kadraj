@@ -598,8 +598,8 @@ namespace Kadraj.Editor
         Border Idle()
         {
             const double speed = EditorModel.FastestSpeed;
-            // In what a camera has seen the pauses of the voice are looked for, see IdleRules.
-            bool isVoice = Project.Screen.IsCamera;
+            // In what a camera has seen and in films the pauses of the voice are looked for, see IdleRules.
+            bool isVoice = Project.Screen.IsAlone, isFilm = Project.Screen.IsFilm;
             TextBlock found = Ui.Text("", 12.5);
             Button faster = Wide(Text.Format("%@ Hızlandır", Format.Factor(speed)), Glyph.Lightning, delegate { Model.SpeedUpIdle(speed); }), cut = Wide(Text.Get("Kes"), Glyph.Cut, Model.CutIdle);
             Ui.Explain(faster, Text.Get(isVoice ? "Sessiz bölümleri ayrı kliplere ayırıp hızlandırır" : "Hareketsiz bölümleri ayrı kliplere ayırıp hızlandırır"));
@@ -621,9 +621,11 @@ namespace Kadraj.Editor
             });
             Model.Idle.Changed += show;
             return Card(Text.Get(isVoice ? "Sessiz Bölümler" : "Hareketsiz Bölümler"), Glyph.Speed,
-                Small(Text.Get(isVoice ? "Sustuğun yerler, yalnızca mikrofonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
+                Small(Text.Get(isFilm ? "Kimsenin konuşmadığı yerler, yalnızca videonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
+                    : isVoice ? "Sustuğun yerler, yalnızca mikrofonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
                     : "Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")),
-                ShownWhile(() => isVoice && !Project.HasMicAudio, Small(Text.Get("Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir."))),
+                ShownWhile(() => isVoice && !Project.HasMicAudio, Small(Text.Get(isFilm ? "Bu videoda ses yok; sessiz yerler ancak sesten bulunabilir."
+                    : "Bu kayıtta mikrofon sesi yok; sessiz yerler ancak sesten bulunabilir."))),
                 ShownWhile(() => isVoice && Project.HasMicAudio, Slider(Text.Get("En kısa susma"), IdleRules.TightestPause, IdleRules.CalmestPause, 0.1, OneDigit,
                     () => Model.ShortestPause, delegate(double seconds)
                     {
@@ -654,6 +656,17 @@ namespace Kadraj.Editor
     {
         public SoundPage(EditorModel model) : base(model)
         {
+            if (Project.Screen.IsFilm)
+            {
+                // One sound, which counts as that of the microphone.
+                Add(Card(Text.Get("Videonun Sesi"), Glyph.Speaker,
+                    ShownWhile(() => !Project.HasMicAudio, Small(Text.Get("Bu videoda Kadraj'ın açabildiği bir ses yok."))),
+                    ShownWhile(() => Project.HasMicAudio, Ui.Column(12,
+                        UsableWhile(() => !Project.Audio.MicMuted, Volume(Text.Get("Ses düzeyi"), p => p.Audio.MicVolume, (p, v) => p.Audio.MicVolume = v)),
+                        Switch(Text.Get("Sessize al"), Text.Get("Sesi kapat"), p => p.Audio.MicMuted, (p, v) => p.Audio.MicMuted = v)))),
+                    Loudness());
+                return;
+            }
             Add(
                 Card(Text.Get("Sistem Sesi"), Glyph.Speaker,
                     ShownWhile(() => !Project.Screen.HasSystemAudio, Small(Text.Get("Bu kayıtta sistem sesi yok."))),
@@ -665,8 +678,13 @@ namespace Kadraj.Editor
                     ShownWhile(() => Project.HasMicAudio, Ui.Column(12,
                         UsableWhile(() => !Project.Audio.MicMuted, Volume(Text.Get("Mikrofon düzeyi"), p => p.Audio.MicVolume, (p, v) => p.Audio.MicVolume = v)),
                         Switch(Text.Get("Sessize al"), Text.Get("Mikrofonu kapat"), p => p.Audio.MicMuted, (p, v) => p.Audio.MicMuted = v)))),
-                ShownWhile(() => Project.Screen.HasSystemAudio || Project.HasMicAudio,
-                    Ui.Margin(Small(Text.Format("%@'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir.", Percent(1))), 4, 0, 4, 0)));
+                Loudness());
+        }
+
+        UIElement Loudness()
+        {
+            return ShownWhile(() => Project.Screen.HasSystemAudio || Project.HasMicAudio,
+                Ui.Margin(Small(Text.Format("%@'ün üzerindeki değerler sesi yükseltir; çok yüksek düzeyler bozulmaya yol açabilir.", Percent(1))), 4, 0, 4, 0));
         }
 
         Stack Volume(string action, Func<Project, double> get, Action<Project, double> set)

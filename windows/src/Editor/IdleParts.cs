@@ -51,7 +51,7 @@ namespace Kadraj.Editor
         /// <summary>See Worth, for this recording.</summary>
         public static double WorthIn(Project p)
         {
-            return p.Screen.IsCamera ? PauseWorth : Worth;
+            return p.Screen.IsAlone ? PauseWorth : Worth;
         }
 
         public static int Fields(double duration)
@@ -208,13 +208,13 @@ namespace Kadraj.Editor
         }
 
         /// <summary>Begins to look, unless it is known already. Sound that is switched off does not count.</summary>
-        /// <param name="shortestPause">For a recording of a camera alone: how long nobody has to speak (seconds)</param>
+        /// <param name="shortestPause">Without a screen: how long nobody has to speak (seconds)</param>
         public void Look(Project p, double shortestPause = IdleRules.StandardPause)
         {
             if (closing) return;
             int which = (p.Screen.HasSystemAudio && !p.Audio.SystemMuted && p.Audio.SystemVolume > 0 ? 1 : 0)
                 | (p.HasMicAudio && !p.Audio.MicMuted && p.Audio.MicVolume > 0 ? 2 : 0);
-            bool isVoiceOnly = p.Screen.IsCamera;
+            bool isVoiceOnly = p.Screen.IsAlone;
             if (which == wanted && (!isVoiceOnly || shortestPause == pause)) return;
             wanted = which;
             pause = shortestPause;
@@ -239,7 +239,7 @@ namespace Kadraj.Editor
             int which = wanted;
             string screen = Path.Combine(folder, p.Screen.File), camera = p.Camera == null ? null : Path.Combine(folder, p.Camera.File);
             double duration = p.Duration;
-            bool isVoiceOnly = p.Screen.IsCamera;
+            bool isVoiceOnly = p.Screen.IsAlone;
             thread = new Thread((ThreadStart)delegate
             {
                 List<IdlePart> parts = new List<IdlePart>();

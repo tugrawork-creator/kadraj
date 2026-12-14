@@ -34,6 +34,38 @@
 			<string>%lld zooms will be removed. You can bring them back with Undo (⌘Z).</string>
 		</dict>
 	</dict>
+	<key>%lld video açılamadı</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld video could not be opened</string>
+			<key>other</key>
+			<string>%lld videos could not be opened</string>
+		</dict>
+	</dict>
+	<key>ve %lld video daha</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>and %lld more video</string>
+			<key>other</key>
+			<string>and %lld more videos</string>
+		</dict>
+	</dict>
 	<key>%lld maske</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
