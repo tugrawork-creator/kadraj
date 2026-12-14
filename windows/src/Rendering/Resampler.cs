@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kadraj.Media;
 
 namespace Kadraj.Rendering
 {
@@ -138,8 +139,13 @@ namespace Kadraj.Rendering
         /// <summary>Where the colours of a video are, and what they mean.</summary>
         static void SetColors(ref Constants c, VideoPicture picture)
         {
-            c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, (picture.VisibleWidth + 1) / 2 - 0.5, (picture.VisibleHeight + 1) / 2 - 0.5);
+            Looks looks = picture.Looks;
+            int width = looks.IsLying ? picture.VisibleHeight : picture.VisibleWidth, height = looks.IsLying ? picture.VisibleWidth : picture.VisibleHeight;
+            c.C = new Float4(2.0 / picture.Width, 2.0 / picture.Height, (width + 1) / 2 - 0.5, (height + 1) / 2 - 0.5);
             picture.Matrix.Coefficients(out c.D, out c.E);
+            // 10 bits sit at the top of 16: 940 becomes 60160 of 65535, where 235 of 255 is meant.
+            c.E.Z = picture.IsWide ? 65535f / 65280 : 1;
+            c.F = new Float4(looks.Turn + (looks.IsMirrored ? 4 : 0), width, height, looks.Light);
         }
 
         Constants RowConstants(Resampling r, int slot)

@@ -5,25 +5,65 @@ using Kadraj.Rendering;
 
 namespace Kadraj.Media
 {
-    /// <summary>What the NV12 pictures of a decoder or a camera look like, and how they get into a texture of ours.</summary>
+    /// <summary>What a file says about showing its picture. Decoders do not pass this on.</summary>
+    sealed class Looks
+    {
+        /// <summary>Quarter turns to the right that make the picture upright: phones store it as the sensor sees it.</summary>
+        public readonly int Turn;
+        /// <summary>After that its sides have to be swapped.</summary>
+        public readonly bool IsMirrored;
+        /// <summary>0 = ordinary, 1 = HLG, 2 = PQ (the two kinds of HDR)</summary>
+        public readonly int Light;
+        /// <summary>Of the upright picture</summary>
+        public readonly double PixelAspect = 1;
+
+        public bool IsLying { get { return Turn % 2 == 1; } }
+        public bool IsHdr { get { return Light > 0; } }
+
+        public Looks() { }
+
+        /// <param name="native">The type of the video stream as it is in the file</param>
+        public Looks(IMFMediaType native, Mp4Info info)
+        {
+            uint value;
+            if (info.HasIndex)
+            {
+                Turn = info.Turn;
+                IsMirrored = info.IsMirrored;
+            }
+            else if (native.GetUINT32(MF.Rotation, out value) >= 0) Turn = (int)(value / 90 % 4);
+            if (native.GetUINT32(MF.Transfer, out value) >= 0) Light = value == MF.TransferHlg ? 1 : value == MF.TransferPq ? 2 : 0;
+            ulong ratio;
+            if (native.GetUINT64(MF.PixelAspect, out ratio) < 0) return;
+            double aspect = (ratio >> 32) / (double)(ratio & 0xFFFFFFFF);
+            if (aspect > 0.2 && aspect < 5) PixelAspect = IsLying ? 1 / aspect : aspect;
+        }
+    }
+
+    /// <summary>What the pictures of a decoder or a camera look like, and how they get into a texture of ours.</summary>
     sealed class SampleFormat
     {
         readonly int codedWidth, codedHeight, stride;
         readonly ColorMatrix matrix;
+        readonly bool wide;
+        readonly Looks looks;
 
-        /// <summary>Visible pixels</summary>
+        /// <summary>Visible pixels, as they are stored</summary>
         public readonly int Width, Height;
 
         /// <param name="type">The media type that the pictures have</param>
         /// <param name="width">Visible size if it is known from elsewhere; 0 = it is not</param>
-        public SampleFormat(IMFMediaType type, int width, int height)
+        public SampleFormat(IMFMediaType type, int width, int height, Looks looks = null)
         {
+            this.looks = looks = looks ?? new Looks();
             ulong size;
             uint value, written;
             MF.Check(type.GetUINT64(MF.FrameSize, out size));
+            Guid subtype;
+            wide = type.GetGUID(MF.Subtype, out subtype) >= 0 && subtype == MF.P010;
             codedWidth = Width = (int)(size >> 32);
             codedHeight = Height = (int)(size & 0xFFFFFFFF);
-            stride = type.GetUINT32(MF.DefaultStride, out value) >= 0 && (int)value > 0 ? (int)value : codedWidth;
+            stride = type.GetUINT32(MF.DefaultStride, out value) >= 0 && (int)value > 0 ? (int)value : codedWidth * (wide ? 2 : 1);
             // MFVideoArea: x and y (fraction, integer), width, height. Decoders round the stored size up.
             byte[] area = new byte[16];
             if (type.GetBlob(MF.MinimumAperture, area, 16, out written) >= 0 && written == 16)
@@ -42,8 +82,19 @@ namespace Kadraj.Media
                 Width = width;
                 Height = height;
             }
-            matrix.Bt601 = type.GetUINT32(MF.YuvMatrix, out value) >= 0 && value != 0 ? value == 2 : codedHeight <= 576;
+            // Both kinds of HDR are BT.2020, whatever the decoder says.
+            matrix.Bt2020 = looks.IsHdr;
+            matrix.Bt601 = !looks.IsHdr && (type.GetUINT32(MF.YuvMatrix, out value) >= 0 && value != 0 ? value == 2 : codedHeight <= 576);
             matrix.FullRange = type.GetUINT32(MF.NominalRange, out value) >= 0 && value == 1;
+        }
+
+        static uint FormatOf(IntPtr texture)
+        {
+            ID3D11Texture2D t = (ID3D11Texture2D)Marshal.GetObjectForIUnknown(texture);
+            TextureDesc d;
+            t.GetDesc(out d);
+            MF.Free(t);
+            return d.Format;
         }
 
         /// <summary>Copies a picture into a texture that can be kept; decoders need theirs back soon.</summary>
@@ -55,20 +106,28 @@ namespace Kadraj.Media
             try
             {
                 IMFDXGIBuffer onGpu = buffer as IMFDXGIBuffer;
-                if (picture == null || picture.Width != codedWidth || picture.Height != codedHeight || picture.ChromaTexture == IntPtr.Zero != (onGpu != null))
+                IntPtr texture = IntPtr.Zero;
+                bool isWide = wide;
+                if (onGpu != null)
+                {
+                    onGpu.GetResource(D3D.IidTexture2D, out texture);
+                    // The one for AV1 says NV12 and gives P010.
+                    isWide = FormatOf(texture) == D3D.FormatP010;
+                }
+                if (picture == null || picture.Width != codedWidth || picture.Height != codedHeight || picture.IsWide != isWide ||
+                    picture.ChromaTexture == IntPtr.Zero != (onGpu != null))
                 {
                     if (picture != null) picture.Dispose();
                     picture = null;
-                    picture = new VideoPicture(gpu, codedWidth, codedHeight, onGpu == null);
+                    picture = new VideoPicture(gpu, codedWidth, codedHeight, onGpu == null, isWide);
                 }
-                picture.VisibleWidth = Width;
-                picture.VisibleHeight = Height;
+                picture.VisibleWidth = looks.IsLying ? Height : Width;
+                picture.VisibleHeight = looks.IsLying ? Width : Height;
+                picture.Looks = looks;
                 picture.Matrix = matrix;
                 if (onGpu != null)
                 {
-                    IntPtr texture;
                     uint slice;
-                    onGpu.GetResource(D3D.IidTexture2D, out texture);
                     onGpu.GetSubresourceIndex(out slice);
                     Box box = new Box();
                     box.Right = (uint)codedWidth;

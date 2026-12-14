@@ -70,16 +70,59 @@ float Cubic(float x)
 // Rows     A: source columns per canvas pixel, source column of canvas x = 0, kernel scale, number of taps
 //          B: first and last usable source column, source row of the target's first row
 //          C: 1 / chroma width, 1 / chroma height, the last chroma position that is picture
-//          D, E: YCbCr matrix, see ColorMatrix
+//          D, E: YCbCr matrix, see ColorMatrix; E.z: makes 10 bit values in 16 the same as 8 bit ones
+//          F: quarter turns to the right that make it upright (+ 4: then mirrored), stored width and height, 1 = HLG, 2 = PQ
+float3 ToSrgb(float3 c)
+{
+    c = saturate(c);
+    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055;
+}
+
+/// HDR (BT.2020) as an ordinary picture: white paper (203 nits) stays nearly white, what is brighter is squeezed in above it.
+float3 FromHdr(float3 c)
+{
+    float3 light;
+    if (F.w < 1.5)
+    {
+        light = c <= 0.5 ? c * c / 3 : (exp((c - 0.55991073) / 0.17883277) + 0.28466892) / 12;
+        light *= pow(max(dot(light, float3(0.2627, 0.6780, 0.0593)), 0.000001), 0.2) * (1000 / 203.0);
+    }
+    else
+    {
+        float3 p = pow(c, 1 / 78.84375);
+        light = pow(max(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p), 1 / 0.1593017578125) * (10000 / 203.0);
+    }
+    light = max(0, float3(dot(light, float3(1.6605, -0.5876, -0.0728)), dot(light, float3(-0.1246, 1.1329, -0.0083)),
+                          dot(light, float3(-0.0182, -0.1006, 1.1187))));
+    float peak = max(light.r, max(light.g, light.b));
+    if (peak > 0.7) light *= (1 - 0.3 * exp((0.7 - peak) / 0.3)) / peak;
+    return ToSrgb(light);
+}
+
 float3 VideoTexel(int column, int row)
 {
-    float luma = First.Load(int3(column, row, 0)).r;
+    // From the upright picture to the stored one
+    int turn = (int)F.x, width = (int)F.y, height = (int)F.z;
+    if (turn >= 4)
+    {
+        turn -= 4;
+        column = (turn == 1 || turn == 3 ? height : width) - 1 - column;
+    }
+    int2 at = int2(column, row);
+    if (turn == 1) at = int2(row, height - 1 - column);
+    else if (turn == 2) at = int2(width - 1 - column, height - 1 - row);
+    else if (turn == 3) at = int2(width - 1 - row, column);
+    column = at.x;
+    row = at.y;
+    float luma = First.Load(int3(column, row, 0)).r * E.z;
     // Chroma samples sit on every second luma column and between two luma rows (MPEG-2 / H.264 "left" siting).
     // Behind the picture come the rows that only fill up the last block. Their colour must not get in.
     float2 uv = min(float2(column * 0.5 + 0.5, row * 0.5 + 0.25), C.zw) * C.xy;
-    float2 c = Second.SampleLevel(Linear, uv, 0).rg - 128.0 / 255;
+    float2 c = Second.SampleLevel(Linear, uv, 0).rg * E.z - 128.0 / 255;
     luma = luma * D.x + D.y;
-    return saturate(float3(luma + D.z * c.y, luma + E.x * c.x + E.y * c.y, luma + D.w * c.x));
+    float3 rgb = saturate(float3(luma + D.z * c.y, luma + E.x * c.x + E.y * c.y, luma + D.w * c.x));
+    [branch] if (F.w > 0) rgb = FromHdr(rgb);
+    return rgb;
 }
 
 float4 RowsVideo(float4 position : SV_Position) : SV_Target

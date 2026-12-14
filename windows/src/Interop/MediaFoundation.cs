@@ -28,6 +28,7 @@ namespace Kadraj.Interop
         public static readonly Guid YuvMatrix = new Guid("3e23d450-2c75-4d25-a00e-b91670d12327");
         public static readonly Guid Primaries = new Guid("dbfbe4d7-0740-4ee0-8192-850ab0e21935");
         public static readonly Guid Transfer = new Guid("5fb0fce9-be5c-4935-a811-ec838f8eed93");
+        public const uint TransferPq = 15, TransferHlg = 16;
         public static readonly Guid NominalRange = new Guid("c21b8ee5-b956-4071-8daf-325edf5cab11");
         public static readonly Guid ChromaSiting = new Guid("65df2370-c773-4c33-aa64-843e068efb0c");
         public static readonly Guid Profile = new Guid("ad76a80b-2d5c-4e0b-b375-64e520137036");
@@ -36,6 +37,7 @@ namespace Kadraj.Interop
         public static readonly Guid MinimumAperture = new Guid("d7388766-18fe-48c6-a177-ee894867c8c4");
         public static readonly Guid Rotation = new Guid("c380465d-2271-428c-9b83-ecea3b4a85c1");
         public static readonly Guid Channels = new Guid("37e48bf5-645e-4c5b-89de-ada9e29b696a");
+        public static readonly Guid ChannelMask = new Guid("55fb5765-644a-4caf-8479-938983bb1588");
         public static readonly Guid SampleRate = new Guid("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
         public static readonly Guid BitsPerSample = new Guid("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
         public static readonly Guid BlockAlign = new Guid("322de230-9eeb-43bd-ab7a-ff412251541d");
@@ -54,6 +56,7 @@ namespace Kadraj.Interop
         public static readonly Guid Pcm = new Guid(1, 0, 0x10, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71);
         public static readonly Guid Float = new Guid(3, 0, 0x10, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71);
         public static readonly Guid Aac = new Guid(0x1610, 0, 0x10, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71);
+        public static readonly Guid Flac = new Guid(0xF1AC, 0, 0x10, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71);
 
         // Attributes of readers and writers
         public static readonly Guid HardwareTransforms = new Guid("a634a91c-822b-41b9-a494-4de4643612b0");

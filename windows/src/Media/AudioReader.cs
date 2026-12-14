@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Kadraj.Interop;
 
@@ -13,9 +14,16 @@ namespace Kadraj.Media
         const int Behind = 8192, Capacity = 1 << 16;
 
         IMFSourceReader reader;
+        uint stream;
         long length, skip;
         int rate, channels;
+        /// <summary>How much of each channel goes to the left and to the right</summary>
+        float[] toLeft, toRight;
+        /// <summary>The decoder for FLAC gives its blocks the time at which they end.</summary>
+        bool timesAreEnds;
         bool ended;
+        /// <summary>From here on there is nothing more. Known when the end was reached once.</summary>
+        long over = long.MaxValue;
         /// <summary>The sound from start to end without gaps.</summary>
         readonly float[] cache = new float[Capacity * 2];
         long start, end;
@@ -29,57 +37,123 @@ namespace Kadraj.Media
         /// <summary>What the file says (seconds), 0 if it does not.</summary>
         public double Duration { get { return (double)length / Rate; } }
 
-        /// <summary>Null if the file has no sound or it cannot be decoded.</summary>
+        /// <summary>Null if the file has no sound or it cannot be decoded. Of several tracks it is the first.</summary>
         public static AudioReader Open(string path)
         {
+            int tracks;
+            return Open(path, out tracks);
+        }
+
+        /// <param name="tracks">How many sound tracks Windows has found in the file, also if none can be decoded</param>
+        public static AudioReader Open(string path, out int tracks)
+        {
             AudioReader r = new AudioReader();
-            if (r.Start(path)) return r;
+            if (r.Start(path, out tracks)) return r;
             r.Dispose();
             return null;
         }
 
-        bool Start(string path)
+        bool Start(string path, out int tracks)
         {
+            tracks = 0;
             MF.Start();
             if (MF.MFCreateSourceReaderFromURL(path, null, out reader) < 0) return false;
             reader.SetStreamSelection(MF.AllStreams, 0);
-            if (reader.SetStreamSelection(MF.FirstAudioStream, 1) < 0) return false;
+            Mp4Info info = Mp4Info.Read(path);
+            List<uint> streams = Streams();
+            tracks = streams.Count;
+            if (tracks == 0) return false;
+            // Windows lists the sound tracks of MP4 and MOV files last first.
+            stream = streams[info.HasIndex ? tracks - 1 : 0];
+            if (reader.SetStreamSelection(stream, 1) < 0) return false;
             IMFMediaType native;
-            if (reader.GetNativeMediaType(MF.FirstAudioStream, 0, out native) < 0) return false;
-            skip = (long)Math.Round(Mp4Info.Read(path).AudioSkip * Rate);
+            if (reader.GetNativeMediaType(stream, 0, out native) < 0) return false;
+            skip = (long)Math.Round(info.AudioSkip * Rate);
             uint value;
             SourceChannels = native.GetUINT32(MF.Channels, out value) >= 0 ? (int)value : 2;
+            Guid subtype;
+            bool isFlac = native.GetGUID(MF.Subtype, out subtype) >= 0 && subtype == MF.Flac;
             MF.Free(native);
-            // Windows converts to this by itself; if it does not want to, we take what comes out of the decoder.
+            // Windows converts to this by itself; if it does not want to, we take what comes out of the decoder. Of more than
+            // two channels we make two ourselves: how loud Windows makes them depends on the kind of file.
+            uint wanted = (uint)Math.Max(2, SourceChannels);
             IMFMediaType t = MF.MediaType(MF.Audio, MF.Float);
             t.SetUINT32(MF.BitsPerSample, 32);
             t.SetUINT32(MF.SampleRate, Rate);
-            t.SetUINT32(MF.Channels, 2);
-            t.SetUINT32(MF.BlockAlign, 8);
-            t.SetUINT32(MF.BytesPerSecond, Rate * 8);
-            int hr = reader.SetCurrentMediaType(MF.FirstAudioStream, IntPtr.Zero, t);
+            t.SetUINT32(MF.Channels, wanted);
+            t.SetUINT32(MF.BlockAlign, wanted * 4);
+            t.SetUINT32(MF.BytesPerSecond, Rate * wanted * 4);
+            int hr = reader.SetCurrentMediaType(stream, IntPtr.Zero, t);
             MF.Free(t);
             if (hr < 0)
             {
                 t = MF.MediaType(MF.Audio, MF.Float);
-                hr = reader.SetCurrentMediaType(MF.FirstAudioStream, IntPtr.Zero, t);
+                hr = reader.SetCurrentMediaType(stream, IntPtr.Zero, t);
                 MF.Free(t);
                 if (hr < 0) return false;
             }
             ReadFormat();
             PropVariant duration;
             if (reader.GetPresentationAttribute(MF.MediaSource, MF.Duration, out duration) >= 0) length = (long)(duration.Long / MF.Second * Rate);
-            return rate > 0 && channels > 0;
+            if (rate <= 0 || channels <= 0) return false;
+            if (!isFlac) return true;
+            Decode();
+            timesAreEnds = blockFrames > 0 && blockStart >= blockFrames - 1;
+            if (timesAreEnds) blockStart -= blockFrames;
+            return true;
+        }
+
+        List<uint> Streams()
+        {
+            List<uint> found = new List<uint>();
+            IMFMediaType t;
+            for (uint i = 0; reader.GetNativeMediaType(i, 0, out t) >= 0; i++)
+            {
+                Guid major;
+                if (t.GetGUID(MF.MajorType, out major) >= 0 && major == MF.Audio) found.Add(i);
+                MF.Free(t);
+            }
+            return found;
         }
 
         void ReadFormat()
         {
             IMFMediaType t;
-            MF.Check(reader.GetCurrentMediaType(MF.FirstAudioStream, out t));
+            MF.Check(reader.GetCurrentMediaType(stream, out t));
             uint value;
             rate = t.GetUINT32(MF.SampleRate, out value) >= 0 ? (int)value : 0;
             channels = t.GetUINT32(MF.Channels, out value) >= 0 ? (int)value : 0;
+            SetSides(t.GetUINT32(MF.ChannelMask, out value) >= 0 ? value : 0);
             MF.Free(t);
+        }
+
+        /// <param name="mask">One bit for each place of a loudspeaker, in the order of the channels; 0 = unknown</param>
+        void SetSides(uint mask)
+        {
+            const float part = 0.7071f;
+            toLeft = new float[channels];
+            toRight = new float[channels];
+            if (channels <= 2)
+            {
+                if (channels > 0) toLeft[0] = toRight[channels - 1] = 1;
+                return;
+            }
+            if (mask == 0) mask = channels == 3 ? 0x7u : channels == 4 ? 0x33 : channels == 5 ? 0x37 : channels == 6 ? 0x3Fu : 0x63F;
+            for (int place = 0, channel = 0; place < 18 && channel < channels; place++)
+            {
+                if ((mask >> place & 1) == 0) continue;
+                switch (place)
+                {
+                    case 0: toLeft[channel] = 1; break;
+                    case 1: toRight[channel] = 1; break;
+                    case 2: toLeft[channel] = toRight[channel] = part; break;           // in front: who speaks in films
+                    case 3: break;                                                      // the deepest tones
+                    case 4: case 6: case 9: toLeft[channel] = part; break;
+                    case 5: case 7: case 10: toRight[channel] = part; break;
+                    default: toLeft[channel] = toRight[channel] = 0.5f; break;          // behind and above
+                }
+                channel++;
+            }
         }
 
         public void Dispose()
@@ -120,10 +194,11 @@ namespace Kadraj.Media
             // A decoder needs a moment to swing in.
             start = end = Math.Max(0, position - 4096);
             blockFrames = 0;
-            // Files refuse positions behind their end.
-            ended = length > 0 && start >= length;
+            ended = start >= over;
             if (ended) return;
-            PropVariant v = PropVariant.FromLong((long)(start * MF.Second / Rate));
+            // Files refuse positions behind their end, and they do not count what is to be skipped. Extend goes on from there.
+            long place = length > 0 ? Math.Min(start, length - 1) : start;
+            PropVariant v = PropVariant.FromLong((long)(place * MF.Second / Rate));
             MF.Check(reader.SetCurrentPosition(Guid.Empty, ref v));
         }
 
@@ -170,10 +245,14 @@ namespace Kadraj.Media
                 int flags;
                 long time;
                 IMFSample sample;
-                MF.Check(reader.ReadSample(MF.FirstAudioStream, 0, out index, out flags, out time, out sample));
+                MF.Check(reader.ReadSample(stream, 0, out index, out flags, out time, out sample));
                 if ((flags & MF.TypeChangedFlag) != 0) ReadFormat();
                 if ((flags & (MF.EndOfStreamFlag | MF.ErrorFlag)) != 0) ended = true;
-                if (sample == null) continue;
+                if (sample == null)
+                {
+                    if ((flags & MF.EndOfStreamFlag) != 0) over = Math.Min(over, end);
+                    continue;
+                }
                 IMFMediaBuffer buffer;
                 sample.ConvertToContiguousBuffer(out buffer);
                 IntPtr data;
@@ -182,17 +261,23 @@ namespace Kadraj.Media
                 int frames = (int)(size / 4 / channels);
                 blockStart = (long)Math.Round(time * (double)Rate / MF.Second);
                 blockFrames = rate == Rate ? frames : (int)((long)frames * Rate / rate);
+                if (timesAreEnds) blockStart -= blockFrames;
                 if (block.Length < blockFrames * 2) block = new float[blockFrames * 2];
                 float* from = (float*)data;
-                int right = channels > 1 ? 1 : 0;
                 for (int i = 0; i < blockFrames; i++)
                 {
                     double place = rate == Rate ? i : i * (double)rate / Rate;
                     int at = (int)place, after = Math.Min(at + 1, frames - 1);
-                    float part = (float)(place - at);
+                    float part = (float)(place - at), left = 0, right = 0;
                     float* a = from + (long)at * channels, b = from + (long)after * channels;
-                    block[i * 2] = a[0] + (b[0] - a[0]) * part;
-                    block[i * 2 + 1] = a[right] + (b[right] - a[right]) * part;
+                    for (int c = 0; c < channels; c++)
+                    {
+                        float v = a[c] + (b[c] - a[c]) * part;
+                        left += v * toLeft[c];
+                        right += v * toRight[c];
+                    }
+                    block[i * 2] = left;
+                    block[i * 2 + 1] = right;
                 }
                 buffer.Unlock();
                 MF.Free(buffer);

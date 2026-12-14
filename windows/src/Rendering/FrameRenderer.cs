@@ -59,7 +59,7 @@ namespace Kadraj.Rendering
                     Area crop = scene.Crop;
                     Area source = new Area(crop.Left * screen.VisibleWidth, crop.Top * screen.VisibleHeight,
                         crop.Right * screen.VisibleWidth, crop.Bottom * screen.VisibleHeight);
-                    shown = Fit(source.Width, source.Height, pose.Picture);
+                    shown = Fit(source.Width * screen.Looks.PixelAspect, source.Height, pose.Picture);
                     frame = pose.Frame.Intersect(shown);
                     picture = new Resampling(source, shown, false, scene.Width, scene.Height, frame);
                     resampler.Rows(picture, screen, ScreenRows);

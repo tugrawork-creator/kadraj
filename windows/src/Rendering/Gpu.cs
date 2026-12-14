@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using Kadraj.Interop;
+using Kadraj.Media;
 
 namespace Kadraj.Rendering
 {
@@ -34,37 +35,43 @@ namespace Kadraj.Rendering
         }
     }
 
-    /// <summary>One decoded video picture: luma and chroma planes of an NV12 texture of our own.</summary>
+    /// <summary>One decoded video picture: luma and chroma planes of an NV12 or P010 texture of our own.</summary>
     sealed class VideoPicture : IDisposable
     {
         public readonly int Width, Height;
         public IntPtr Texture, Luma, Chroma;
         /// <summary>Source seconds of this picture; -1 = empty.</summary>
         public double Time = -1;
-        /// <summary>Visible size: decoders round the stored size up to whole blocks.</summary>
+        /// <summary>Visible size, upright: decoders round the stored size up to whole blocks.</summary>
         public int VisibleWidth, VisibleHeight;
+        public Looks Looks = new Looks();
         public ColorMatrix Matrix = ColorMatrix.Bt709;
 
         /// <summary>The chroma plane when it is a texture of its own (software decoding).</summary>
         public IntPtr ChromaTexture;
 
-        /// <param name="split">Two textures that are filled from main memory, instead of one in the format NV12</param>
-        public VideoPicture(Gpu gpu, int width, int height, bool split = false)
+        /// <summary>P010: 10 bits, stored in 16, instead of 8</summary>
+        public readonly bool IsWide;
+
+        /// <param name="split">Two textures that are filled from main memory, instead of one for both planes</param>
+        public VideoPicture(Gpu gpu, int width, int height, bool split = false, bool wide = false)
         {
             Width = VisibleWidth = width;
             Height = VisibleHeight = height;
-            TextureDesc d = new TextureDesc(width, height, split ? D3D.FormatR8 : D3D.FormatNv12, D3D.BindShader);
+            IsWide = wide;
+            uint luma = wide ? D3D.FormatR16 : D3D.FormatR8, chroma = wide ? D3D.FormatRg16 : D3D.FormatRg8;
+            TextureDesc d = new TextureDesc(width, height, split ? luma : wide ? D3D.FormatP010 : D3D.FormatNv12, D3D.BindShader);
             Texture = gpu.CreateTexture(ref d, IntPtr.Zero);
-            Luma = gpu.CreateView(Texture, D3D.FormatR8);
+            Luma = gpu.CreateView(Texture, luma);
             if (split)
             {
-                d = new TextureDesc(width / 2, height / 2, D3D.FormatRg8, D3D.BindShader);
+                d = new TextureDesc(width / 2, height / 2, chroma, D3D.BindShader);
                 ChromaTexture = gpu.CreateTexture(ref d, IntPtr.Zero);
             }
-            Chroma = gpu.CreateView(split ? ChromaTexture : Texture, D3D.FormatRg8);
+            Chroma = gpu.CreateView(split ? ChromaTexture : Texture, chroma);
         }
 
-        /// <summary>Fills a split picture with rows of NV12 from main memory.</summary>
+        /// <summary>Fills a split picture with rows from main memory.</summary>
         public void Upload(Gpu gpu, IntPtr luma, IntPtr chroma, int pitch)
         {
             lock (gpu.Sync)
@@ -86,14 +93,14 @@ namespace Kadraj.Rendering
     /// <summary>How the YCbCr values of a video become RGB.</summary>
     struct ColorMatrix
     {
-        public bool Bt601, FullRange;
+        public bool Bt601, Bt2020, FullRange;
 
         public static readonly ColorMatrix Bt709 = new ColorMatrix();
 
         /// <summary>luma gain, luma offset, Cr to red, Cb to blue / Cb to green, Cr to green</summary>
         public void Coefficients(out Float4 a, out Float4 b)
         {
-            double kr = Bt601 ? 0.299 : 0.2126, kb = Bt601 ? 0.114 : 0.0722, kg = 1 - kr - kb;
+            double kr = Bt601 ? 0.299 : Bt2020 ? 0.2627 : 0.2126, kb = Bt601 ? 0.114 : Bt2020 ? 0.0593 : 0.0722, kg = 1 - kr - kb;
             double luma = FullRange ? 1 : 255.0 / 219, chroma = FullRange ? 1 : 255.0 / 224;
             a = new Float4(luma, FullRange ? 0 : -16.0 / 219, 2 * (1 - kr) * chroma, 2 * (1 - kb) * chroma);
             b = new Float4(-2 * (1 - kb) * kb / kg * chroma, -2 * (1 - kr) * kr / kg * chroma, 0, 0);

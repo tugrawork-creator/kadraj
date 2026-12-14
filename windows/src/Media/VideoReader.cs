@@ -19,12 +19,18 @@ namespace Kadraj.Media
         long nextTime, shownTime = -1, skip;
         bool ended, shownIsFirst, seeked;
         int fileWidth, fileHeight;
+        Looks looks = new Looks();
         SampleFormat format;
 
-        public int Width { get { return format.Width; } }
-        public int Height { get { return format.Height; } }
+        /// <summary>The picture as it is to be shown: upright, pixels of the file.</summary>
+        public int Width { get { return looks.IsLying ? format.Height : format.Width; } }
+        public int Height { get { return looks.IsLying ? format.Width : format.Height; } }
+        /// <summary>How wide a pixel is compared to its height. Only films of old camcorders and discs do not have 1.</summary>
+        public double PixelAspect { get { return looks.PixelAspect; } }
         /// <summary>Seconds</summary>
         public double Duration { get; private set; }
+        /// <summary>Pictures per second on average, as the file says; 0 if it does not</summary>
+        public double Rate { get; private set; }
 
         /// <summary>Throws if the file has no picture that can be decoded here.</summary>
         public VideoReader(Gpu gpu, string path)
@@ -47,9 +53,14 @@ namespace Kadraj.Media
                 skip = (long)(info.VideoSkip * MF.Second);
                 fileWidth = info.Width;
                 fileHeight = info.Height;
-                IMFMediaType t = MF.MediaType(MF.Video, MF.Nv12);
-                MF.Check(reader.SetCurrentMediaType(MF.FirstVideoStream, IntPtr.Zero, t));
-                MF.Free(t);
+                IMFMediaType native;
+                MF.Check(reader.GetNativeMediaType(MF.FirstVideoStream, 0, out native));
+                looks = new Looks(native, info);
+                ulong rate;
+                if (native.GetUINT64(MF.FrameRate, out rate) >= 0 && (uint)rate > 0) Rate = (rate >> 32) / (double)(uint)rate;
+                MF.Free(native);
+                // With 8 bits the dark parts of HDR would get steps.
+                if (!looks.IsHdr || Ask(MF.P010) < 0) MF.Check(Ask(MF.Nv12));
                 ReadFormat();
                 PropVariant duration;
                 if (reader.GetPresentationAttribute(MF.MediaSource, MF.Duration, out duration) >= 0) Duration = duration.Long / MF.Second;
@@ -59,6 +70,14 @@ namespace Kadraj.Media
                 Dispose();
                 throw;
             }
+        }
+
+        int Ask(Guid subtype)
+        {
+            IMFMediaType t = MF.MediaType(MF.Video, subtype);
+            int hr = reader.SetCurrentMediaType(MF.FirstVideoStream, IntPtr.Zero, t);
+            MF.Free(t);
+            return hr;
         }
 
         public void Dispose()
@@ -85,7 +104,7 @@ namespace Kadraj.Media
             MF.Check(reader.GetCurrentMediaType(MF.FirstVideoStream, out t));
             try
             {
-                format = new SampleFormat(t, fileWidth, fileHeight);
+                format = new SampleFormat(t, fileWidth, fileHeight, looks);
             }
             finally
             {
@@ -139,9 +158,10 @@ namespace Kadraj.Media
 
         void Seek(long t)
         {
-            // Files refuse positions behind their end.
-            if (Duration > 0) t = Math.Min(t, (long)(Duration * MF.Second) - 1);
-            PropVariant position = PropVariant.FromLong(Math.Max(0, t) + skip);
+            // Files refuse positions behind their end, and they do not count what is to be skipped. At() goes on from there.
+            long place = t + skip;
+            if (Duration > 0) place = Math.Min(place, (long)(Duration * MF.Second) - 1);
+            PropVariant position = PropVariant.FromLong(Math.Max(0, place));
             MF.Check(reader.SetCurrentPosition(Guid.Empty, ref position));
             MF.Free(next);
             next = null;
