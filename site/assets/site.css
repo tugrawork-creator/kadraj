@@ -112,7 +112,10 @@ h2 em,h2 span,h3 span{display:inline-block}
 .tile h3{font-size:24px;line-height:1.12;letter-spacing:-.022em;margin:0 0 6px;font-weight:600;text-wrap:balance}
 .tile p{margin:0;color:var(--muted);font-size:15.5px;line-height:1.4;max-width:30em}
 .t3{grid-column:span 3}.t2{grid-column:span 2}.t4{grid-column:span 4}
-.art{position:absolute;inset:0 0 auto 0;height:58%;display:grid;place-items:center;pointer-events:none}
+/* The picture stands above the text: a longer text makes the tile taller and never runs into the picture. */
+.art{flex:none;height:168px;margin:-30px -30px auto;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;pointer-events:none}
+.roomy .art{height:auto;min-height:168px;padding:30px 0 18px}
+.tile.roomy>p{max-width:40em}
 .big{font-size:clamp(64px,8vw,104px);font-weight:700;letter-spacing:-.05em;line-height:1;background:linear-gradient(180deg,#fff,#8e8e93);-webkit-background-clip:text;background-clip:text;color:transparent}
 .big.c1{background-image:linear-gradient(120deg,#7aa2ff,#c58bff)}
 .big.c2{background-image:linear-gradient(120deg,#ffb86b,#ff6aa0)}
@@ -349,8 +352,9 @@ tbody th{color:var(--ink);font-weight:600}
   nav a.link:not(.lang){display:none}.hero{padding-top:116px}section{padding-top:104px}
   .faq>div{padding-bottom:26px}
   .maker,.article .maker{grid-template-columns:1fr;padding:34px 28px;gap:26px}.maker .bubble{order:-1;width:132px;height:132px}
-  .tile{min-height:260px}.tile.guide,.tile.maker{min-height:0}.tile.roomy{min-height:310px}.said{font-size:18px}
+  .tile{min-height:260px}.art{height:151px}.tile.guide,.tile.maker{min-height:0}.said{font-size:18px}
 }
+@media (max-width:900px){.views{gap:12px;zoom:.86}}
 @media (max-width:640px){
   .views{gap:10px;zoom:.58}
 }
@@ -360,9 +364,9 @@ tbody th{color:var(--ink);font-weight:600}
   .hero h1{font-size:14px}.eyebrow{display:block}.eyebrow i{display:inline-block;margin:0 9px 1px 0}.size{gap:16px 12px}.zooms,.size{padding:20px}.rail.zoom i{font-size:11px}.portrait{grid-template-columns:1fr;gap:24px}.portrait .bubble{width:132px;height:132px}.article .more{grid-template-columns:1fr}.answer{font-size:18.5px}.article{padding-top:104px}
 }
 @media (max-width:430px){
-  .tile{min-height:300px}.tile.guide,.tile.maker{min-height:0}.tile.roomy{min-height:360px}.said{font-size:17px}.trio{gap:8px}.trio b{width:56px;height:56px;border-radius:18px}
+  .tile{min-height:300px}.art{height:174px}.tile.guide,.tile.maker{min-height:0}.said{font-size:17px}.trio{gap:8px}.trio b{width:56px;height:56px;border-radius:18px}
 }
-@media (max-width:360px){.size{grid-template-columns:1fr}}
+@media (max-width:360px){.size{grid-template-columns:1fr}.views{zoom:.5}}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}.js .reveal{opacity:1;transform:none;transition:none}
   .eyebrow i{animation:none}.btn:hover,.stage .pp:hover{transform:none}.js .stage video{transition:none}
