@@ -224,9 +224,15 @@ jobs:
             shoot overlays-paused --demo-overlays=paused
             shoot overlays-camera --demo-overlays=camera
             shoot overlays-game --demo-overlays=game
+            python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["style"].update(aspect="portrait9x16", background={"kind": "video"}); json.dump(p, open(sys.argv[1], "w"))' "$PROJECT/project.json"
+            shoot editor-filled --open-editor --inspector=background
+            cp "$RUNNER_TEMP/sample/project.json" "$PROJECT/project.json"
             for TAB in background camera cursor zoom clip audio layout mask crop text subtitles youtube transcribe; do
               shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done
+            shoot library-drop --open-library --show-drop
+            shoot library-films --open-library --add-films "$RUNNER_TEMP/films/plain.mp4" "$RUNNER_TEMP/sample/project.json"
+            find "$HOME/Movies/Kadraj" -mindepth 1 -maxdepth 1 ! -name "$ID.kadraj" -exec rm -rf {} +
           done
           exit "$STATUS"
 
