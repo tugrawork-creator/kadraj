@@ -57,7 +57,7 @@ enum Introduction {
         }
         if NSWorkspace.shared.urlForApplication(toOpen: file) != nil, NSWorkspace.shared.open(file) { return }
         let answer = ask(String(localized: "Uzantıyı Claude'a bırak"),
-                         String(localized: "Açılacak klasörde Kadraj.mcpb dosyası seçili olacak. Onu Claude penceresinin üstüne sürükle ve kurulumu onayla. Sonra yeni bir sohbette ne istediğini yaz."),
+                         String(localized: "Açılacak klasörde Kadraj.mcpb dosyası seçili olacak. Onu Claude penceresinin üstüne sürükle ve kurulumu onayla. Claude dosyayı almazsa önce onun ayarlarında Uzantılar sayfasını aç, sonra oraya sürükle. Kurulunca yeni bir sohbette ne istediğini yaz."),
                          [String(localized: "Klasörü Aç"), String(localized: "Vazgeç")])
         if answer == .alertFirstButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([file]) }
     }

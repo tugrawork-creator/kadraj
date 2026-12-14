@@ -61,7 +61,7 @@ namespace Kadraj.Claude
             }
             if (IsKnown(Ending) && OpenWithClaude(file)) return;
             if (Dialog.Ask(owner, Text.Get("Uzantıyı Claude'a bırak"),
-                Text.Get("Açılacak klasörde Kadraj.mcpb dosyası seçili olacak. Onu Claude penceresinin üstüne sürükle ve kurulumu onayla. Sonra yeni bir sohbette ne istediğini yaz."),
+                Text.Get("Açılacak klasörde Kadraj.mcpb dosyası seçili olacak. Onu Claude penceresinin üstüne sürükle ve kurulumu onayla. Claude dosyayı almazsa önce onun ayarlarında Uzantılar sayfasını aç, sonra oraya sürükle. Kurulunca yeni bir sohbette ne istediğini yaz."),
                 new[] { Text.Get("Klasörü Aç"), Text.Get("Vazgeç") }) == 0) ProjectStore.Reveal(file);
         }
 

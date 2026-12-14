@@ -59,7 +59,7 @@
 "Claude Uygulaması" = "Claude App";
 "Uzantı hazırlanamadı" = "The extension could not be made";
 "Uzantıyı Claude'a bırak" = "Drop the extension on Claude";
-"Açılacak klasörde Kadraj.mcpb dosyası seçili olacak. Onu Claude penceresinin üstüne sürükle ve kurulumu onayla. Sonra yeni bir sohbette ne istediğini yaz." = "A folder opens with the file Kadraj.mcpb selected. Drag it onto the Claude window and confirm the installation. Then start a new chat and write what you want.";
+"Açılacak klasörde Kadraj.mcpb dosyası seçili olacak. Onu Claude penceresinin üstüne sürükle ve kurulumu onayla. Claude dosyayı almazsa önce onun ayarlarında Uzantılar sayfasını aç, sonra oraya sürükle. Kurulunca yeni bir sohbette ne istediğini yaz." = "A folder opens with the file Kadraj.mcpb selected. Drag it onto the Claude window and confirm the installation. If Claude does not take the file, first open the Extensions page in its settings, then drag it there. Once it is installed, start a new chat and write what you want.";
 "Klasörü Aç" = "Open the Folder";
 "Kadraj'la çektiğin kayıtları Claude kurgular." = "Claude edits the recordings you make with Kadraj.";
 "Komut kopyalandı" = "The command is copied";
