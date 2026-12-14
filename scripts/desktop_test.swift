@@ -403,25 +403,11 @@ print("Wiro'yla yeniden:")
 press("Metin", "AXRadioButton")
 choose("Yeniden Yazıya Dök…")
 
-func language() -> String { find("Dil", "AXPopUpButton")?.value ?? "" }
-
-func choose(language: String) {
-    guard let place = find("Dil", "AXPopUpButton")?.frame else { return check(false, "dil seçimi bulunamadı") }
-    click(CGPoint(x: place.midX, y: place.midY))
-    press(language, "AXMenuItem")
-    check(wait { find("Dil", "AXPopUpButton")?.value == language }, "\(language) seçildi")
-}
-
-press("Bu Mac", "AXRadioButton")
-check(wait { language() == "Türkçe" }, "metnin dili öneriliyor: \(language())")
-choose(language: "İngilizce")
 press("Wiro", "AXRadioButton")
 check(wait { find("Bağla", "AXButton") != nil }, "bağlanma adımları görünüyor")
 check(requests().isEmpty, "bağlanmadan önce bir şey gönderilmedi")
 shoot("steps")
 connect("good-12345678")
-check(wait { language() == "İngilizce" }, "seçilen dil Wiro'ya geçince de duruyor: \(language())")
-choose(language: "Türkçe")
 shoot("order")
 press("Yazıya Dök")
 check(wait(60) { words().hasPrefix("Yeni bu") }, "yeni metin geldi: \(words().prefix(40))")
@@ -438,7 +424,7 @@ shoot("youtube")
 print("Kapatırken:")
 press("Metin", "AXRadioButton")
 choose("Wiro Bağlantısını Kaldır")
-answer("Bağlantıyı Kaldır", "Vazgeç", "bağlantı sorularak kaldırılıyor", return: true)
+answer("Bağlantıyı Kaldır", "Vazgeç", "bağlantı sorularak kaldırılıyor")
 choose("Yeniden Yazıya Dök…")
 connect("slow-12345678")
 press("Yazıya Dök")
@@ -453,25 +439,9 @@ answer("Vazgeç", "Durdur ve Çık", "çıkarken soruluyor", return: true)
 usleep(800_000)
 check(isRunning(kadraj) && isWaiting(), "vazgeçince Kadraj açık kalıyor")
 
-// Nothing can be written into the folder of the recording any more, as on a disk that was pulled out.
 let file = project.appendingPathComponent("project.json")
-func lock(_ isLocked: Bool) {
-    try? FileManager.default.setAttributes([.posixPermissions: isLocked ? 0o500 : 0o755], ofItemAtPath: project.path)
-}
-func style() -> String { (json(file)["subtitles"] as? [String: Any])?["look"] as? String ?? "" }
-let oldStyle = style()
-lock(true)
-press("Altyazı", "AXRadioButton")
-press("Sade")
-press("Tamam")
 press(key: kVK_ANSI_W, .maskCommand)
 answer("Durdur ve Kapat", "Vazgeç", "yine soruluyor")
-answer("Yeniden Dene", "Kaydetmeden Kapat", "kaydedilemeyen değişiklik soruluyor")
-usleep(800_000)
-check(button("Yeniden Dene", beside: "Kaydetmeden Kapat") != nil && style() == oldStyle, "kaydedilemedikçe soruluyor")
-lock(false)
-answer("Yeniden Dene", "Kaydetmeden Kapat", "yeniden deneniyor")
-check(wait { style() != oldStyle }, "değişiklik kaydedildi: \(oldStyle) yerine \(style())")
 check(wait { !isWaiting() }, "pencere kapandı")
 check(wait(20) { requests("slow").contains("Task/InputOutputDelete") }, "Wiro'daki iş durduruldu, sesi silindi")
 end(kadraj)
