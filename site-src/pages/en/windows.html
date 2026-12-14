@@ -1,0 +1,80 @@
+<!--
+{
+ "kind": "product",
+ "system": "windows",
+ "twin": "/windows",
+ "title": "Free screen recorder for Windows 11 and 10: Kadraj",
+ "description": "Kadraj records your screen, camera, microphone and the sound of your PC together on Windows 11 and 10, then lets you edit in the same app. Free, under 1 MB.",
+ "h1": "Free screen recorder for Windows 11 and 10",
+ "crumb": "Kadraj for Windows",
+ "og_title": "Free screen recorder for Windows 11 and 10",
+ "og_alt": "The words “Free screen recorder for Windows 11 and 10” on a colorful gradient, with the Kadraj icon and the name Tuğra Avcı",
+ "date": "2026-12-14"
+}
+-->
+<p class="answer">Kadraj is a free, open-source screen recorder for Windows 11 and Windows 10. It records the screen or a single window, the camera, the microphone and the computer’s sound together. You edit the recording in the same app and export it as MP4 or GIF. It needs no account to record, adds no watermark, and also runs without being installed.</p>
+
+{download}
+
+<figure><img src="/assets/editor-beside-en.webp" alt="The Kadraj editor on Windows: the recorded screen on a pink and orange background, the camera picture with a drawn face to its right; camera settings on the right, and below a timeline with zooms and layouts"><figcaption>The editor opens when you stop recording. The purple blocks are zooms, the pink ones are parts where the camera changes its place.</figcaption></figure>
+
+<h2 id="which-windows">Which versions of Windows does Kadraj run on?</h2>
+<p>Kadraj runs on 64-bit PCs with Windows 11, or with Windows 10 version 2004 or later. To see your version, press <kbd>Win</kbd> + <kbd>R</kbd>, type <code>winver</code> and press Enter.</p>
+<p>The “N” editions of Windows come without video components. Add the <b>Media Feature Pack</b> first, under Settings › Optional features; Kadraj tells you if it is missing. PCs with an ARM processor haven’t been tried yet.</p>
+
+<h2 id="install">How do you install Kadraj on Windows?</h2>
+<p>The zip holds a single program and no separate installer. Kadraj can add itself to the Start menu and doesn’t need administrator rights for that.</p>
+<ol>
+  <li>Open the zip and start <code>Kadraj.exe</code>.</li>
+  <li>If Windows says that it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li>
+  <li>Click <b>Install</b>. If you only want to try it, choose <b>Use Without Installing</b>.</li>
+</ol>
+<p>Windows shows the warning because Kadraj has no paid signing certificate. You can <a href="/en/blog/verify-download-sha-256">check the SHA-256 checksum</a> to make sure that your download is the file published on GitHub. If Smart App Control is on, Windows may block Kadraj: it stops unsigned apps it can’t confirm as safe, and there’s no way to allow just one.</p>
+
+<h2 id="record">How do you record the screen with Kadraj?</h2>
+<p>You pick the source and the sound for the first recording. As long as Kadraj stays open, one shortcut starts the next ones with the same settings.</p>
+<ol>
+  <li>Click <b>New Recording</b> (<kbd>Ctrl</kbd> + <kbd>N</kbd>) and choose <b>Entire Screen</b> or <b>Window</b>.</li>
+  <li>Pick your camera and microphone. Leave <b>Record system audio</b> on if the computer’s sound belongs in the video.</li>
+  <li>Click <b>Start Recording</b>. To stop from any program, press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>.</li>
+  <li>The editor opens. Cut, zoom, decide where the camera goes, then click <b>Export</b>.</li>
+</ol>
+<p>Making a video for a channel? <a href="/en/screen-recording-for-youtube">The YouTube guide</a> has the resolution, frame rate and sound settings.</p>
+
+<h2 id="text">How does Kadraj transcribe speech and add subtitles?</h2>
+<p>Version 2.2 adds the <b>Text</b> tab to the editor. What you said into the microphone becomes text. Select a word or a sentence in the text and press Delete: it is cut from the video, and <b>Restore</b> brings it back. <b>Clean Up</b> finds sounds like “um”, filler words such as “you know” and pauses longer than a second; <b>Cut Selected</b> removes the ones you pick in one step.</p>
+<p>On Windows only wiro.ai does the transcribing, so you need an account of your own there and an API key. You pay Wiro; Kadraj takes no share and has no tie to that company. As of December 14, 2026, an hour of speech costs about $0.15, and Wiro takes at least $20 at a time. Paste the key into the <b>Text</b> tab and click <b>Connect</b>; it is kept in Windows Credential Manager. Kadraj shows the estimated cost first and sends nothing from your recording until you click <b>Transcribe</b>. Only the microphone sound of the parts still in the video and the names you typed in go to Wiro, never the picture. The <b>Language</b> list has 39 languages, Turkish among them.</p>
+<p>Under <b>Subtitles</b> there are four styles: <b>Classic</b>, <b>Plain</b>, <b>Highlighted</b> and <b>Lively</b>. With <b>Show in the video</b> on, the subtitles become part of the picture, with the spoken word highlighted if you like. <b>Save Subtitles…</b> writes a separate <code>.srt</code> file, and with <b>Save it with every export</b> on, one is put beside each MP4 you export. The <b>YouTube</b> section suggests a title, a description and chapters from the text; for these the text goes to Wiro, too.</p>
+
+<h2 id="shortcuts">Which shortcuts does Kadraj have on Windows?</h2>
+<p>The shortcuts for recording and pausing work in every program, the others only in the editor. If another program already uses <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>, stop the recording from the bar on the screen.</p>
+<div class="scroll"><table>
+  <caption>Shortcuts of Kadraj on Windows</caption>
+  <thead><tr><th scope="col">Keys</th><th scope="col">What happens</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd></th><td>Starts and stops the recording</td></tr>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>P</kbd></th><td>Pauses and resumes the recording</td></tr>
+    <tr><th scope="row"><kbd>Space</kbd></th><td>Plays and pauses the video</td></tr>
+    <tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>One frame back or forward; with <kbd>Shift</kbd> one second</td></tr>
+    <tr><th scope="row"><kbd>S</kbd></th><td>Splits the video at the playhead</td></tr>
+    <tr><th scope="row"><kbd>Z</kbd></th><td>Adds a zoom</td></tr>
+    <tr><th scope="row"><kbd>M</kbd></th><td>Adds a mask that blurs an area</td></tr>
+    <tr><th scope="row"><kbd>L</kbd></th><td>Adds a layout: another place for the camera in that part</td></tr>
+    <tr><th scope="row"><kbd>Delete</kbd></th><td>Deletes what is selected</td></tr>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>Undoes; <kbd>Ctrl</kbd> + <kbd>Y</kbd> redoes</td></tr>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>E</kbd></th><td>Opens the export window</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="why-small">Why is the download under 1 MB?</h2>
+<p>Kadraj uses what Windows already has and brings along no browser engine and no runtime of its own. It takes the picture from Windows.Graphics.Capture, encodes the video with Media Foundation, and has the graphics card draw the preview and the finished video through Direct3D 11. The interface needs .NET Framework 4.8, which is part of Windows 11 and of the supported versions of Windows 10. The model that transcribes speech is not in the download either: on Windows, wiro.ai does that work.</p>
+<p>The code is written in C# and <a href="https://github.com/tugrawork-creator/kadraj/tree/main/windows">open on GitHub</a>. The compiler that comes with Windows is enough to build it yourself.</p>
+
+<h2 id="files">Where are the recordings, and how do you remove Kadraj?</h2>
+<p>Your recordings stay on your own computer, in <code>Videos\Kadraj</code>; nothing from them leaves it unless you ask. If you have the speech transcribed, the microphone sound of the parts still in the video goes to Wiro; the picture never does. If you back up your Videos folder to OneDrive, they go there, too. If you installed Kadraj, remove it under Settings › Apps › Installed apps; if you used it without installing, just delete <code>Kadraj.exe</code>. Uninstalling also deletes your Wiro key; if you used Kadraj without installing, click <b>Disconnect</b> in the <b>Text</b> tab first. The recordings stay where they are. To see how many gigabytes an hour takes, use the <a href="/en/blog/screen-recording-file-size">file size calculator</a>.</p>
+<p>Kadraj tells you when there is a new version. Open the new <code>Kadraj.exe</code>, and it offers to replace the old one.</p>
+
+<h2 id="limits">What does Kadraj not do?</h2>
+<p>Kadraj doesn’t stream, can’t save the last 30 seconds after the fact, and doesn’t open videos made with other programs. It records one screen or one window at a time. Version 2.2 can’t record the camera alone. On Windows only wiro.ai transcribes speech; there is no free, offline way. Only what is said into the microphone gets into the text.</p>
+
+{maker}

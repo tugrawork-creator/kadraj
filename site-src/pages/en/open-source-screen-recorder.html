@@ -1,0 +1,117 @@
+<!--
+{
+ "kind": "guide",
+ "order": 1,
+ "title": "Open-source screen recorders with automatic zoom",
+ "description": "Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.",
+ "h1": "Open-source screen recorders that zoom in by themselves",
+ "crumb": "Open-source screen recorders",
+ "og_title": "Open-source screen recorders with automatic zoom",
+ "og_alt": "The title Open-source screen recorders with automatic zoom on a colorful gradient, with the name Tuğra Avcı",
+ "date": "2026-12-14",
+ "by": "By <a href=\"/en/tugra-avci\"><b>Tuğra Avcı</b></a>, the developer of Kadraj, one of the tools listed here",
+ "note": "The tools are listed in alphabetical order, each described from its maker’s own pages and source code.",
+ "card": "What each one does and where it runs, checked in its own documentation."
+}
+-->
+<p class="answer">Open-source screen recorders with automatic zoom enlarge the spot where you click, and anyone may read, change and share their code. Among them are Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly, all for Windows and Mac. Some of the ready-made apps need a paid license for work. If a plain recording will do, Windows 11 and macOS have a recorder built in.</p>
+
+<h2 id="how-it-works">How does automatic zoom work in a screen recorder?</h2>
+<p>Automatic zoom usually works from your mouse clicks: the screen recorder notes when and where you click, and after the recording it places a zoom there. The zooms sit on a timeline, where you can move, change or delete them and add others by hand.</p>
+<div class="note"><p>For a recording without zooms you need no extra program. On Windows 11, press <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> to <a href="https://support.microsoft.com/en-us/windows/apps/use-snipping-tool-to-capture-screenshots">record an area with Snipping Tool</a>. On a Mac, <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>5</kbd> opens <a href="https://support.apple.com/en-us/102618">the recording controls</a>.</p></div>
+
+<h2 id="programs">Which open-source screen recorders have automatic zoom?</h2>
+<p><a href="#cap">Cap</a>, <a href="#capptivo">Capptivo</a>, <a href="#kadraj">Kadraj</a>, <a href="#native-screen">Native Screen</a>, <a href="#openscreen">OpenScreen</a> and <a href="#recordly">Recordly</a> are open-source screen recorders that place zooms from your clicks. The page also covers <a href="#obs-studio">OBS Studio</a>, where a script can add a zoom. All seven run on Windows and on the Mac. The list isn’t complete: <a href="https://github.com/tamnguyenvan/screenarc">ScreenArc</a> (GPL 3.0) and <a href="https://github.com/Razee4315/Vuoom">Vuoom</a> (Apache 2.0), for example, also zoom in on clicks and run on both systems. The seven change quickly: three of them had a new release on December 13, 2026, the day of this check, and Kadraj had another one the day after, so look at the release page before you install one.</p>
+
+<h3 id="cap">Cap</h3>
+<p>Cap runs on Windows, Linux and Macs with Apple silicon or Intel; its <a href="https://cap.so/faq">maker recommends</a> at least Windows 10 or macOS 13.1. Most of its code is under the AGPL 3.0, some under MIT. It records a display, a window, an area or only the camera. Cap’s <a href="https://cap.so/docs/quickstart">Quickstart</a> has you sign in before the first recording. In <a href="https://cap.so/docs/recording/studio-mode">Studio Mode</a> the recording stays on your computer until you ask for a share link; Instant Mode uploads it while you record.</p>
+<p>Since version 0.7.0, new Studio recordings <a href="https://github.com/CapSoftware/Cap/releases/tag/cap-v0.7.0">open with zooms already placed</a> from your clicks. Cap’s documentation names the limits: imported videos get no automatic zooms, masks don’t follow moving content, and captions are in beta. The ready-made app is free for personal use. <a href="https://cap.so/docs/commercial-license">Commercial use</a>, such as a demo of your employer’s product, needs a paid license, for example the Desktop License for <a href="https://cap.so/pricing">$29 a year or $58 once</a>. Apps you build yourself from the source code don’t need one.</p>
+<p><a href="https://github.com/CapSoftware/Cap">Repository</a>. Latest release on December 13, 2026: <a href="https://github.com/CapSoftware/Cap/releases/tag/cap-v0.7.0">0.7.0</a>, published the same day.</p>
+
+<h3 id="capptivo">Capptivo</h3>
+<p>Capptivo is MIT-licensed and runs on Windows 10 version 2004 or later, macOS 13 or later (Apple silicon and Intel), and Linux with PipeWire 1.0 or later. It records a display, a window or an area with webcam, microphone and system audio. Recording and editing need no account.</p>
+<p>When you open a new recording, Capptivo suggests zooms from your clicks. Each one follows the pointer or stays in place. The README names the gaps: on Linux there’s no area selection yet, and under Wayland the zoom can follow the pointer only if the desktop’s capture portal passes it on. Captions need a separate tool called <code>whisper-cli</code>, and the apps are neither signed for Windows nor notarized by Apple.</p>
+<p><a href="https://github.com/SECHAK-AG/capptivo">Repository</a>. Latest release on December 13, 2026: <a href="https://github.com/SECHAK-AG/capptivo/releases">1.0.4</a> of October 13, 2026.</p>
+
+<h3 id="kadraj">Kadraj</h3>
+<p>The Kadraj screen recorder is MIT-licensed and runs on 64-bit Windows 10 version 2004 or later, Windows 11, and macOS 26 or later (Apple silicon only). It records one screen or one window with camera, microphone and system audio. There’s no account and no watermark.</p>
+<p>Kadraj turns left clicks into zooms that start 0.6 seconds before the click and end 1.8 seconds after it. Clicks less than 3.4 seconds apart end up in one zoom, because <a href="/en/blog/automatic-zoom-screen-recording">zooms with less than a second between them are joined</a>. To add a zoom by hand, click <b>Add Zoom</b> on the timeline or press <kbd>Z</kbd>; <b>Auto Zoom › Regenerate</b> makes the automatic ones again and keeps yours.</p>
+<p>Kadraj 2.2 has no area selection, no camera-only recording, no streaming and no Linux version, and it can’t open videos from other programs. Subtitles are new in 2.2 and need a transcript of what you say into the microphone. On a Mac, macOS can make it for free; on Windows, wiro.ai makes it in an account of your own, and you pay Wiro for it: as of December 14, 2026, you add credit there in amounts of at least $20, and an hour of speech costs about $0.15. The app is neither signed with a paid certificate nor notarized by Apple: Windows may warn at the first start, macOS blocks every new version until you allow it in System Settings, and with Smart App Control switched on, Windows may block it without letting you make an exception. The steps are under <a href="/en#install">Install</a>.</p>
+<figure><img src="/assets/editor-beside-en.webp" alt="The Kadraj editor on Windows: a sample recording with Turkish text beside a drawn face in place of the camera, both on a gradient; camera layouts on the right, and a timeline below with three zooms, two marked Auto and one marked Fixed"><figcaption>The Kadraj editor on Windows. Zooms made from clicks are marked “Auto” on the timeline.</figcaption></figure>
+<p><a href="https://github.com/tugrawork-creator/kadraj">Repository</a>. Latest release on December 14, 2026: <a href="https://github.com/tugrawork-creator/kadraj/releases">2.2.0</a>, published the same day, one day after 2.1.0. The README calls Kadraj a personal project, shared as is.</p>
+
+<h3 id="native-screen">Native Screen</h3>
+<p>Native Screen is MIT-licensed and runs on 64-bit Windows 10 and 11 and on macOS 14 or later (Apple silicon and Intel). It records a display, a window, an area or only the camera, and keeps camera, microphone and system audio on separate tracks. There’s no account and no watermark.</p>
+<p>According to its <a href="https://github.com/maitrungduc1410/NativeScreen/blob/master/spec/03-CINEMATIC-ENGINE-AND-MATH.md">specification</a>, a zoom covers a group of clicks: it starts 0.3 seconds before the first one, ends 2.5 seconds after the last one and lasts longer while you type. The README points out that the Windows installer from GitHub isn’t signed, while the Microsoft Store version is, and that the models for captions and background removal are downloaded when you use these features.</p>
+<p><a href="https://github.com/maitrungduc1410/NativeScreen">Repository</a>. Latest release on December 13, 2026: <a href="https://github.com/maitrungduc1410/NativeScreen/releases">1.0.14</a>, published the same day.</p>
+
+<h3 id="obs-studio">OBS Studio</h3>
+<p>OBS Studio is under the GPL, version 2 or later, and runs on Windows 10 and 11, macOS 13 or later (Apple silicon and Intel), and Linux. It records and live streams scenes that you put together from displays, windows, webcams, images and other sources.</p>
+<p>OBS Studio has no automatic zoom of its own: its <a href="https://obsproject.com/">feature list</a> names none, and none of the <a href="https://github.com/obsproject/obs-studio/tree/33.0.3/plugins">plugins in version 33.0.3</a> adds one. It’s on this page because scripts can add a zoom. <a href="https://obsproject.com/forum/resources/zoom-to-mouse.1823/">Zoom to Mouse</a> from the OBS forum zooms in on the pointer when you press a hotkey. The script was last updated in November 2023. Two reviewers there report that it stopped working with OBS 32 until they edited it by hand; the page doesn’t mention OBS 33.</p>
+<p><a href="https://github.com/obsproject/obs-studio">Repository</a>. Latest release on December 13, 2026: <a href="https://github.com/obsproject/obs-studio/releases/tag/33.0.3">33.0.3</a> of November 22, 2026.</p>
+
+<h3 id="openscreen">OpenScreen</h3>
+<p>OpenScreen is MIT-licensed and runs on Windows 10 version 1903 or later, macOS 13 or later (Apple silicon and Intel), and Linux (x64). Recording the microphone on a Mac <a href="https://getopenscreen.com/docs/installation/">needs macOS 15 or later</a>. It records a whole screen or one window with webcam, microphone and system audio. There’s no account and no watermark.</p>
+<p>After each recording, a <a href="https://getopenscreen.com/features/auto-zoom/">fixed rule</a> turns your clicks into zooms: clicks less than 3 seconds apart share one if they all fit into it, and it holds for 1.5 seconds after the last click. The <a href="https://getopenscreen.com/docs/faq/">FAQ</a> names what OpenScreen doesn’t do: share links, live streaming, caption files from the editor and recording on phones. You can’t <a href="https://getopenscreen.com/docs/recording/">pick an area</a> either, only crop afterward. On Windows, the installer from GitHub isn’t signed, while the Microsoft Store version is.</p>
+<p><a href="https://github.com/getopenscreen/openscreen">Repository</a>. Latest release on December 13, 2026: <a href="https://github.com/getopenscreen/openscreen/releases/tag/v2.5.0">2.5.0</a> of December 11, 2026. The original repository was archived after version 1.5.0; this one continues it with the creator’s approval. Its README warns that updates can change the project format.</p>
+
+<h3 id="recordly">Recordly</h3>
+<p>Recordly’s source code is under the AGPL 3.0; the project began as a fork of OpenScreen. It runs on 64-bit Windows 10 version 2004 or later, Windows 11, macOS 14 or later (Apple silicon and Intel) and, experimentally, on Linux. It records a display, a window or, where the system supports it, an area, with webcam, microphone and system audio.</p>
+<p>Recordly suggests zooms from the <a href="https://github.com/webadderallorg/Recordly/blob/main/src/components/video-editor/timeline/zoomSuggestionUtils.ts">clicks it recorded</a>. You can also mark a spot while recording, with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Z</kbd> or, on a Mac, <kbd>Command</kbd> + <kbd>Option</kbd> + <kbd>Z</kbd>. The ready-made 2.0 app is free for personal use. For work, product demos included, its <a href="https://recordly.dev/terms">terms</a> ask for a Plus subscription at <a href="https://recordly.dev/pricing">$18 a month or $108 a year</a>. Apps you build yourself from the source code don’t need it. Share links need an account.</p>
+<p><a href="https://github.com/webadderallorg/Recordly">Repository</a>. Latest release on December 13, 2026: <a href="https://github.com/webadderallorg/Recordly/releases">2.0.0</a> of December 12, 2026.</p>
+
+<h2 id="licenses">Are open-source screen recorders free for commercial use?</h2>
+<p>Open-source screen recorders are free for commercial use as far as the license of their code goes: MIT, GPL and AGPL all allow it. The ready-made apps can still have terms of their own: for work, the downloads of Cap and Recordly need a paid license or subscription.</p>
+<div class="scroll"><table><caption>What three common open-source licenses allow, in short</caption>
+<thead><tr><th scope="col">License</th><th scope="col">Use it at work, change it for yourself</th><th scope="col">Pass on your changed version</th><th scope="col">Run your changed version as an online service</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://opensource.org/license/mit">MIT</a></th><td>Yes</td><td>Yes, with the copyright notice and the license text</td><td>Yes</td></tr>
+<tr><th scope="row"><a href="https://www.gnu.org/licenses/gpl-faq.en.html">GPL</a></th><td>Yes</td><td>Yes, with the source code, under the GPL</td><td>Yes</td></tr>
+<tr><th scope="row"><a href="https://www.gnu.org/licenses/agpl-3.0.en.html">AGPL 3.0</a></th><td>Yes</td><td>Yes, with the source code, under the AGPL</td><td>Yes, if you offer its users the source code</td></tr>
+</tbody></table></div>
+<p>Your videos are a separate matter: in general, the license of the source code <a href="https://www.gnu.org/licenses/gpl-faq.en.html#WhatCaseIsOutputGPL">doesn’t cover what you make with the program</a>. The terms of a ready-made app can still depend on what you make the video for.</p>
+<p>If you are looking for a free alternative to Screen Studio, check two things in the sections above before you install anything: whether the ready-made app is free for what you do, and whether it runs on your system.</p>
+
+<h2 id="no-zooms">If the automatic zooms are missing</h2>
+<p>Automatic zooms are usually missing because the screen recorder had no clicks to work from. You can still add zooms by hand on the timeline.</p>
+<ul>
+<li>If you only pointed at something, click it in the next take.</li>
+<li>If you clicked only at the very start or end, the recorder may leave that part wide on purpose. OpenScreen, for example, <a href="https://getopenscreen.com/features/auto-zoom/">shows the whole screen</a> for the first 2.5 seconds and the last second.</li>
+<li>If the video comes from another program, it carries no click data that the recorder could read.</li>
+<li>If you use a Mac, look at <b>System Settings › Privacy &amp; Security</b>. OpenScreen, for example, needs <b>Accessibility</b> there to record clicks.</li>
+<li>If you use Linux with Wayland, the recorder may not be allowed to read the mouse. OpenScreen <a href="https://getopenscreen.com/docs/installation/#mouse-clicks-on-wayland">needs a udev rule or the input group</a> for that.</li>
+</ul>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+<li><a href="https://support.apple.com/en-us/102618">Apple: How to record the screen on Mac</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/CapSoftware/Cap">Cap: repository CapSoftware/Cap</a>, read on December 13, 2026</li>
+<li><a href="https://cap.so/docs/quickstart">Cap: Quickstart</a>, read on December 13, 2026</li>
+<li><a href="https://cap.so/faq">Cap: FAQ</a>, read on December 13, 2026</li>
+<li><a href="https://cap.so/docs/recording/studio-mode">Cap: Studio Mode</a>, read on December 13, 2026</li>
+<li><a href="https://cap.so/docs/commercial-license">Cap: Commercial Licensing</a>, read on December 13, 2026</li>
+<li><a href="https://cap.so/pricing">Cap: Pricing</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/SECHAK-AG/capptivo">Capptivo: repository SECHAK-AG/capptivo</a>, read on December 13, 2026</li>
+<li><a href="https://www.gnu.org/licenses/gpl-faq.en.html">GNU Project: Frequently Asked Questions about the GNU Licenses</a>, read on December 13, 2026</li>
+<li><a href="https://www.gnu.org/licenses/agpl-3.0.en.html">GNU Project: GNU Affero General Public License</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj">Kadraj: repository tugrawork-creator/kadraj</a>, read on December 14, 2026</li>
+<li><a href="https://support.microsoft.com/en-us/windows/apps/use-snipping-tool-to-capture-screenshots">Microsoft: Use Snipping Tool to capture screenshots</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/maitrungduc1410/NativeScreen">Native Screen: repository maitrungduc1410/NativeScreen</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/maitrungduc1410/NativeScreen/blob/master/spec/03-CINEMATIC-ENGINE-AND-MATH.md">Native Screen: specification, Cinematic Engine, Physics &amp; GPU Shaders</a>, read on December 13, 2026</li>
+<li><a href="https://obsproject.com/">OBS Project: OBS Studio</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/obsproject/obs-studio">OBS Project: repository obsproject/obs-studio</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/obsproject/obs-studio/tree/33.0.3/plugins">OBS Project: plugins of version 33.0.3</a>, read on December 13, 2026</li>
+<li><a href="https://obsproject.com/forum/resources/zoom-to-mouse.1823/">OBS Forums: OBS Lua - Zoom to Mouse</a>, read on December 13, 2026</li>
+<li><a href="https://opensource.org/license/mit">Open Source Initiative: The MIT License</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/getopenscreen/openscreen">OpenScreen: repository getopenscreen/openscreen</a>, read on December 13, 2026</li>
+<li><a href="https://getopenscreen.com/docs/faq/">OpenScreen: FAQ</a>, read on December 13, 2026</li>
+<li><a href="https://getopenscreen.com/docs/installation/">OpenScreen: Install OpenScreen on Windows, macOS, and Linux</a>, read on December 13, 2026</li>
+<li><a href="https://getopenscreen.com/docs/recording/">OpenScreen: Screen recording</a>, read on December 13, 2026</li>
+<li><a href="https://getopenscreen.com/features/auto-zoom/">OpenScreen: A free screen recorder with auto zoom</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/webadderallorg/Recordly">Recordly: repository webadderallorg/Recordly</a>, read on December 13, 2026</li>
+<li><a href="https://recordly.dev/">Recordly: Screen Recorder with Auto Zoom for Mac, Windows &amp; Linux</a>, read on December 13, 2026</li>
+<li><a href="https://recordly.dev/terms">Recordly: Terms of service</a>, read on December 13, 2026</li>
+<li><a href="https://recordly.dev/pricing">Recordly: Pricing</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/tamnguyenvan/screenarc">ScreenArc: repository tamnguyenvan/screenarc</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/Razee4315/Vuoom">Vuoom: repository Razee4315/Vuoom</a>, read on December 13, 2026</li>
+</ul>
