@@ -637,12 +637,16 @@ struct ScreenSource: Codable, Hashable {
     var pixelHeight: Int
     /// Backing scale factor of the captured display (2 on Retina)
     var scale: Double
-    /// "display" or "window"
+    /// "display", "window" or, for a recording of the camera alone, "camera"
     var kind: String
     var title: String
     var hasSystemAudio: Bool
 
+    static let cameraKind = "camera"
+
     var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
+    /// The video is what a camera has seen: there is no pointer in it, no click and no key.
+    var isCamera: Bool { kind == Self.cameraKind }
 }
 
 extension ScreenSource {

@@ -13,6 +13,11 @@ struct RecordingOptions: Hashable {
     var fps: Int = 60
     /// Note keyboard shortcuts (never typed text), so that the video can show them.
     var keys: Bool = false
+    /// No screen: the film of the camera is the video. `target` is then only the display on which the countdown and
+    /// the bar appear.
+    var cameraOnly: Bool = false
+    /// What the camera is called, for a recording of it alone.
+    var cameraName: String = ""
 }
 
 /// What the control bar tells about the running recording.
@@ -53,6 +58,8 @@ struct RecordingEnvironment {
     var overlays: RecordingOverlays? = .shared
     var makeScreen: (URL) -> ScreenRecorder = { ScreenRecorder(outputURL: $0) }
     var makeCamera: (URL) -> CameraRecorder = { CameraRecorder(outputURL: $0) }
+    /// For a recording of the camera alone: the file of its film, and that of the voice.
+    var makeFilm: (URL, URL) -> CameraRecorder = { CameraRecorder(outputURL: $0, soundURL: $1) }
     var makeTracker: (CGRect, CGWindowID?, _ withKeys: Bool) -> InputTracker = {
         InputTracker(captureRect: $0, windowID: $1, withKeys: $2)
     }
@@ -146,7 +153,9 @@ final class RecordingCoordinator {
         // 2. A chosen device that is not allowed or not connected is only left out if the user agrees.
         let missing = await environment.missingDevices(options.cameraID, options.microphoneID)
         guard active === attempt else { return }
-        if let question = missing.question {
+        var question = missing.question
+        if options.cameraOnly, missing.camera != nil || options.cameraID == nil { question = missing.refusal }
+        if let question {
             let pressed = await environment.show(question.alert, 0)
             guard active === attempt else { return }
             let answer = question.answers.indices.contains(pressed) ? question.answers[pressed] : .cancel
@@ -172,44 +181,52 @@ final class RecordingCoordinator {
         }
         attempt.folder = folder
 
-        // 4. Screen stream (running, not writing yet).
-        let screen = environment.makeScreen(folder.appendingPathComponent(RecordingFolder.screenFileName))
-        screen.onStreamStopped = { [weak self, weak attempt] _ in
-            Task { @MainActor in
-                guard let self, let attempt else { return }
-                await self.handleStreamStopped(attempt)
-            }
-        }
-        screen.onWriteFailed = { [weak self, weak attempt] _ in
-            Task { @MainActor in
-                guard let self, let attempt, self.active === attempt, self.phase == .recording else { return }
-                await self.stop()
-            }
-        }
-        screen.onContentRect = { [weak attempt] rect in
-            Task { @MainActor in
-                if let tracker = attempt?.tracker {
-                    tracker.setContentRect(rect)
-                } else {
-                    attempt?.contentRects.append(rect)
+        // 4. Screen stream (running, not writing yet). A recording of the camera alone has none: what the camera sees
+        // is the video then, and how large that is shows only when the camera runs.
+        var geometry = Self.stage(for: options)
+        var screen: ScreenRecorder?
+        if !options.cameraOnly {
+            let recorder = environment.makeScreen(folder.appendingPathComponent(RecordingFolder.screenFileName))
+            recorder.onStreamStopped = { [weak self, weak attempt] _ in
+                Task { @MainActor in
+                    guard let self, let attempt else { return }
+                    await self.handleStreamStopped(attempt)
                 }
             }
+            recorder.onWriteFailed = { [weak self, weak attempt] _ in
+                Task { @MainActor in
+                    guard let self, let attempt, self.active === attempt, self.phase == .recording else { return }
+                    await self.stop()
+                }
+            }
+            recorder.onContentRect = { [weak attempt] rect in
+                Task { @MainActor in
+                    if let tracker = attempt?.tracker {
+                        tracker.setContentRect(rect)
+                    } else {
+                        attempt?.contentRects.append(rect)
+                    }
+                }
+            }
+            attempt.screen = recorder
+            do {
+                geometry = try await recorder.prepare(target: options.target, captureSystemAudio: options.systemAudio,
+                                                      fps: options.fps)
+            } catch {
+                await abort(attempt, message: Self.describe(error, fallback: String(localized: "Ekran kaydı başlatılamadı.")))
+                return
+            }
+            guard active === attempt else { return }
+            screen = recorder
         }
-        attempt.screen = screen
-        let geometry: ScreenCaptureGeometry
-        do {
-            geometry = try await screen.prepare(target: options.target, captureSystemAudio: options.systemAudio,
-                                                fps: options.fps)
-        } catch {
-            await abort(attempt, message: Self.describe(error, fallback: String(localized: "Ekran kaydı başlatılamadı.")))
-            return
-        }
-        guard active === attempt else { return }
         attempt.geometry = geometry
 
         // 5. Camera + microphone session.
         if attempt.cameraID != nil || attempt.microphoneID != nil {
-            let camera = environment.makeCamera(folder.appendingPathComponent(RecordingFolder.cameraFileName))
+            let file = folder.appendingPathComponent(RecordingFolder.cameraFileName)
+            let camera = options.cameraOnly
+                ? environment.makeFilm(folder.appendingPathComponent(RecordingFolder.screenFileName), file)
+                : environment.makeCamera(file)
             camera.onDeliveryChange = { [weak self, weak attempt] media, isDelivering in
                 Task { @MainActor in
                     guard let self, let attempt, self.active === attempt else { return }
@@ -217,6 +234,14 @@ final class RecordingCoordinator {
                 }
             }
             camera.onWriteFailed = { [weak self, weak attempt] _ in
+                Task { @MainActor in
+                    guard let self, let attempt, self.active === attempt else { return }
+                    guard attempt.options.cameraOnly else { return self.cameraFileFailed() }
+                    // It is the film itself that cannot be written any more.
+                    if self.phase == .recording { await self.stop() }
+                }
+            }
+            camera.onSoundWriteFailed = { [weak self, weak attempt] _ in
                 Task { @MainActor in
                     guard let self, let attempt, self.active === attempt else { return }
                     self.cameraFileFailed()
@@ -235,10 +260,24 @@ final class RecordingCoordinator {
                 cameraSession = camera.session
             }
         }
+        if options.cameraOnly {
+            guard let size = attempt.cameraSize, size.width > 0, size.height > 0 else {
+                await abort(attempt, message: String(localized: "Kameradan hiç görüntü alınamadı. Tekrar dene."))
+                return
+            }
+            geometry.pixelSize = size
+            attempt.geometry = geometry
+        }
 
-        // 6. Camera bubble, before T0: showing it interrupts the camera and the microphone for a moment.
+        // 6. Camera bubble, before T0: showing it interrupts the camera and the microphone for a moment. The camera
+        // alone is shown large: whoever speaks into it wants to see what it sees.
         if let session = cameraSession {
-            environment.overlays?.showCameraBubble(session: session, over: geometry.captureRect)
+            if options.cameraOnly {
+                let proportions = geometry.pixelSize.width / geometry.pixelSize.height
+                environment.overlays?.showCameraStage(session: session, proportions: proportions, over: geometry.captureRect)
+            } else {
+                environment.overlays?.showCameraBubble(session: session, over: geometry.captureRect)
+            }
         }
 
         // 7. Countdown.
@@ -262,14 +301,20 @@ final class RecordingCoordinator {
         // 8. T0: one host time for screen, camera and input events.
         let startTime = CMClockGetTime(CMClockGetHostTimeClock())
         attempt.startTime = startTime
-        screen.begin(at: startTime)
+        screen?.begin(at: startTime)
         attempt.camera?.begin(at: startTime)
-        let tracker = environment.makeTracker(geometry.captureRect, attempt.windowID, options.keys)
-        attempt.contentRects.forEach { tracker.setContentRect($0) }
-        tracker.begin(atHostSeconds: CMTimeGetSeconds(startTime))
-        attempt.tracker = tracker
         let journal = RecordingJournal(folder: folder)
-        journal.begin(attempt.marker(for: geometry)) { tracker.snapshot() }
+        if options.cameraOnly {
+            // A camera has no pointer and no keys: only how large its pictures are.
+            let events = attempt.emptyEvents
+            journal.begin(attempt.marker(for: geometry)) { events }
+        } else {
+            let tracker = environment.makeTracker(geometry.captureRect, attempt.windowID, options.keys)
+            attempt.contentRects.forEach { tracker.setContentRect($0) }
+            tracker.begin(atHostSeconds: CMTimeGetSeconds(startTime))
+            attempt.tracker = tracker
+            journal.begin(attempt.marker(for: geometry)) { tracker.snapshot() }
+        }
         attempt.journal = journal
         beginActivity()
 
@@ -297,7 +342,8 @@ final class RecordingCoordinator {
         await stop(becauseSpaceIsLow: false)
     }
 
-    private func stop(becauseSpaceIsLow: Bool) async -> Project? {
+    /// - cause: why it ends although the user did not want it; nil = they did, or the disk is full
+    private func stop(becauseSpaceIsLow: Bool, becauseOf cause: String? = nil) async -> Project? {
         guard let attempt = active else { return nil }
         switch phase {
         case .recording:
@@ -319,9 +365,7 @@ final class RecordingCoordinator {
         let stopTime = CMClockGetTime(CMClockGetHostTimeClock())
         phase = .finishing
         let devices = status        // as they were at the end of the recording
-        var events = endSession(of: attempt)
-            ?? RecordingEvents(captureWidth: Double(geometry.captureRect.width),
-                               captureHeight: Double(geometry.captureRect.height))
+        var events = endSession(of: attempt) ?? attempt.emptyEvents
         let duration = max(0, (attempt.pauses.position(of: stopTime) - startTime).seconds)
         elapsed = duration
 
@@ -330,7 +374,7 @@ final class RecordingCoordinator {
 
         let project: Project
         /// Why the recording ends earlier than the user wanted.
-        var reason = becauseSpaceIsLow ? String(localized: "Diskte yer azaldı.") : nil
+        var reason = becauseSpaceIsLow ? String(localized: "Diskte yer azaldı.") : cause
         switch files.screen {
         case .success(let screenFile):
             // Events: source seconds within the recording only.
@@ -507,7 +551,9 @@ final class RecordingCoordinator {
     /// What the user has to know about a recording that has been saved; nil = all went well.
     private static func alert(for project: Project, endedEarlyBecause reason: String?,
                               attempt: RecordingAttempt, devices: RecordingStatus) -> RecAlert? {
-        let isCameraMissing = attempt.cameraID != nil && !project.hasCameraVideo
+        // A recording of the camera alone ends with its camera, and that is said where it ends.
+        let isAlone = attempt.options.cameraOnly
+        let isCameraMissing = attempt.cameraID != nil && !project.hasCameraVideo && !isAlone
         let isSoundMissing = attempt.microphoneID != nil
             && (!project.hasMicAudio || attempt.camera?.wasMicrophoneSilent == true)
         var missing: RecAlert?
@@ -520,7 +566,7 @@ final class RecordingCoordinator {
             missing = RecAlert(title: String(localized: "Sesin kaydedilmedi"), text: String(localized: "Mikrofondan hiç ses alınamadı."))
         case (false, false):
             // There at first, but not until the end.
-            switch (devices.camera == .lost, devices.microphone == .lost) {
+            switch (devices.camera == .lost && !isAlone, devices.microphone == .lost) {
             case (true, true):
                 missing = RecAlert(title: String(localized: "Kameran ve sesin sonuna kadar kaydedilmedi"),
                                    text: String(localized: "Kamera ve mikrofon kayıt sırasında kesildi."))
@@ -545,6 +591,13 @@ final class RecordingCoordinator {
 
     /// A chosen device stopped delivering, or is back.
     private func deliveryChanged(_ media: AVMediaType, isDelivering: Bool) {
+        if media == .video, !isDelivering, active?.options.cameraOnly == true, phase == .recording {
+            // Without its camera this recording has nothing more to show: it ends, and what there is of it is kept.
+            status.camera = .lost
+            let cause = String(localized: "Kameranın bağlantısı kesildi.")
+            Task { _ = await self.stop(becauseSpaceIsLow: false, becauseOf: cause) }
+            return
+        }
         guard !status.hasCameraFileFailed else { return }
         let state: RecordingStatus.Device = isDelivering ? .on : .lost
         if media == .video {
@@ -557,7 +610,8 @@ final class RecordingCoordinator {
 
     private func cameraFileFailed() {
         status.hasCameraFileFailed = true
-        if status.camera == .on { status.camera = .lost }
+        // Beside a film of the camera that file holds only the voice.
+        if status.camera == .on, active?.options.cameraOnly != true { status.camera = .lost }
         if status.microphone == .on { status.microphone = .lost }
         microphoneLevel = 0
     }
@@ -653,6 +707,17 @@ final class RecordingCoordinator {
         activity = nil
     }
 
+    /// Where the countdown and the bar of a recording of the camera alone appear, and what it is called. How large
+    /// its pictures are is known only when the camera runs. For every other recording this is replaced by what the
+    /// screen recorder says.
+    private static func stage(for options: RecordingOptions) -> ScreenCaptureGeometry {
+        var display = CGMainDisplayID()
+        if case .display(let chosen) = options.target { display = chosen }
+        let title = options.cameraName.isEmpty ? String(localized: "Kamera") : options.cameraName
+        return ScreenCaptureGeometry(captureRect: CGDisplayBounds(display), pixelSize: .zero, scale: 1, title: title,
+                                     kind: ScreenSource.cameraKind)
+    }
+
     private static func describe(_ error: Error, fallback: String) -> String {
         if let recError = error as? RecError, let text = recError.errorDescription {
             return text
@@ -726,17 +791,44 @@ private final class RecordingAttempt {
     }
 
     func marker(for geometry: ScreenCaptureGeometry) -> RecordingMarker {
-        RecordingMarker(id: id, createdAt: createdAt, kind: geometry.kind, title: geometry.title,
-                        scale: geometry.scale,
-                        pixelWidth: Int(geometry.pixelSize.width), pixelHeight: Int(geometry.pixelSize.height),
-                        pointWidth: Double(geometry.captureRect.width),
-                        pointHeight: Double(geometry.captureRect.height),
-                        systemAudio: options.systemAudio, camera: cameraID != nil, microphone: microphoneID != nil)
+        let points = captureSize
+        return RecordingMarker(id: id, createdAt: createdAt, kind: geometry.kind, title: geometry.title,
+                               scale: geometry.scale,
+                               pixelWidth: Int(geometry.pixelSize.width), pixelHeight: Int(geometry.pixelSize.height),
+                               pointWidth: Double(points.width), pointHeight: Double(points.height),
+                               systemAudio: options.systemAudio && !options.cameraOnly,
+                               camera: cameraID != nil && !options.cameraOnly, microphone: microphoneID != nil)
+    }
+
+    /// What the places of the pointer are measured in: the recorded area in points, or the pictures of the camera.
+    private var captureSize: CGSize {
+        guard let geometry else { return .zero }
+        return options.cameraOnly ? geometry.pixelSize : geometry.captureRect.size
+    }
+
+    /// No pointer, no clicks, no keys.
+    var emptyEvents: RecordingEvents {
+        RecordingEvents(captureWidth: Double(captureSize.width), captureHeight: Double(captureSize.height))
     }
 
     /// Stops the recorders and finalizes both files at the same time.
     func closeFiles(at stopTime: CMTime) async -> (screen: Result<ScreenFile, Error>, camera: Result<CameraFile?, Error>) {
         let screen = self.screen, camera = self.camera
+        if options.cameraOnly {
+            // The film of the camera is what the screen's is otherwise, and the voice beside it what the camera's is.
+            let film = await Self.closing { () -> CameraFile in
+                guard let camera else { throw RecError.notRecording }
+                return try await camera.finish(stoppingAt: stopTime)
+            }
+            switch film {
+            case .success(let file):
+                guard file.hasVideo else { return (.failure(RecError.noScreenFrames), .success(nil)) }
+                let voice: CameraFile? = file.hasAudio ? (hasVideo: false, hasAudio: true, pixelSize: CGSize.zero) : nil
+                return (.success((hasAudio: false, pixelSize: file.pixelSize)), .success(voice))
+            case .failure(let error):
+                return (.failure(error), .success(nil))
+            }
+        }
         async let cameraFile = Self.closing { try await camera?.finish(stoppingAt: stopTime) }
         let screenFile = await Self.closing { () -> ScreenFile in
             guard let screen else { throw RecError.notRecording }

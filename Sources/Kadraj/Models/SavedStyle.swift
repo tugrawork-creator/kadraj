@@ -68,6 +68,9 @@ extension SavedStyle {
             && (!project.hasCameraVideo || camera(in: project) == project.cameraStyle)
     }
 
+    /// Where "Yalın" is among them: nothing but the recording itself.
+    static let plain = 1
+
     /// Those that come with Kadraj. They cannot be changed.
     static let builtIn: [SavedStyle] = {
         var all: [SavedStyle] = []

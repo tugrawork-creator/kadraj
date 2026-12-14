@@ -86,6 +86,21 @@ struct RecMissingDevices: Equatable {
         AVCaptureDevice(uniqueID: deviceID)?.isConnected == true
     }
 
+    /// For a recording of the camera alone that has no camera: there is nothing to go on with.
+    var refusal: (alert: RecAlert, answers: [Answer]) {
+        var buttons: [String] = [], answers: [Answer] = []
+        if camera == .noPermission {
+            buttons = [String(localized: "Ayarları Aç"), String(localized: "Vazgeç")]
+            answers = [.openSettings(.camera)]
+        } else {
+            buttons = [String(localized: "Tamam")]
+        }
+        answers.append(.cancel)
+        let title = camera == .noPermission ? String(localized: "Kamera izni yok") : String(localized: "Kamera bağlı değil")
+        let text = String(localized: "Bu kayıt yalnızca kameradan olacaktı; kamera olmadan yapılamaz.")
+        return (RecAlert(title: title, text: text, buttons: buttons), answers)
+    }
+
     /// The question to ask, with what each of its buttons means. nil = nothing is missing.
     var question: (alert: RecAlert, answers: [Answer])? {
         let title: String

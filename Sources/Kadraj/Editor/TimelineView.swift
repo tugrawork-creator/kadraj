@@ -271,21 +271,24 @@ private struct TimelineToolbarRow: View {
             .disabled(viewModel.outputDuration <= 0 || viewModel.isCropping)
             .help("Oynatma başlığına 2 saniyelik zoom ekle (Z)")
 
-            Menu {
-                Button { viewModel.regenerateAutoZooms() } label: {
-                    Label("Yeniden Oluştur", systemImage: "arrow.clockwise")
+            // Where a camera is all there is, nobody has clicked anywhere.
+            if !viewModel.project.screen.isCamera {
+                Menu {
+                    Button { viewModel.regenerateAutoZooms() } label: {
+                        Label("Yeniden Oluştur", systemImage: "arrow.clockwise")
+                    }
+                    Divider()
+                    Button(role: .destructive) { viewModel.removeAllZooms() } label: {
+                        Label("Tümünü Kaldır", systemImage: "trash")
+                    }
+                    .disabled(viewModel.project.zooms.isEmpty)
+                } label: {
+                    Label("Otomatik Zoom", systemImage: "wand.and.stars")
                 }
-                Divider()
-                Button(role: .destructive) { viewModel.removeAllZooms() } label: {
-                    Label("Tümünü Kaldır", systemImage: "trash")
-                }
-                .disabled(viewModel.project.zooms.isEmpty)
-            } label: {
-                Label("Otomatik Zoom", systemImage: "wand.and.stars")
+                .fixedSize()
+                .disabled(viewModel.isCropping)
+                .help("Otomatik zoom: tıklamalardan yeniden oluştur veya tüm zoomları kaldır")
             }
-            .fixedSize()
-            .disabled(viewModel.isCropping)
-            .help("Otomatik zoom: tıklamalardan yeniden oluştur veya tüm zoomları kaldır")
 
             if viewModel.project.hasCameraVideo {
                 Button { viewModel.addLayout(atOutput: viewModel.currentTime) } label: {
@@ -1242,31 +1245,34 @@ private struct TimelineZoomBlock: View {
         } label: {
             Label("Ölçek", systemImage: "plus.magnifyingglass")
         }
-        Button {
-            var z = currentZoom
-            z.focus = .followCursor
-            viewModel.updateZoom(z)
-        } label: {
-            if case .followCursor = zoom.focus {
-                Label("İmleci Takip Et", systemImage: "checkmark")
-            } else {
-                Text("İmleci Takip Et")
+        // Only where there is a pointer to follow.
+        if !viewModel.project.screen.isCamera {
+            Button {
+                var z = currentZoom
+                z.focus = .followCursor
+                viewModel.updateZoom(z)
+            } label: {
+                if case .followCursor = zoom.focus {
+                    Label("İmleci Takip Et", systemImage: "checkmark")
+                } else {
+                    Text("İmleci Takip Et")
+                }
             }
-        }
-        Button {
-            var z = currentZoom
-            if case .manual = z.focus { return }
-            z.focus = viewModel.newManualFocus
-            viewModel.updateZoom(z)
-            viewModel.selection = .zoom(z.id)
-        } label: {
-            if case .manual = zoom.focus {
-                Label("Sabit Odak", systemImage: "checkmark")
-            } else {
-                Text("Sabit Odak")
+            Button {
+                var z = currentZoom
+                if case .manual = z.focus { return }
+                z.focus = viewModel.newManualFocus
+                viewModel.updateZoom(z)
+                viewModel.selection = .zoom(z.id)
+            } label: {
+                if case .manual = zoom.focus {
+                    Label("Sabit Odak", systemImage: "checkmark")
+                } else {
+                    Text("Sabit Odak")
+                }
             }
+            Divider()
         }
-        Divider()
         Button(role: .destructive) { viewModel.deleteZoom(id: zoom.id) } label: {
             Label("Zoomu Sil", systemImage: "trash")
         }

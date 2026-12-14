@@ -185,6 +185,9 @@ jobs:
             }
             shoot library --open-library
             shoot recorder --open-recorder
+            defaults write app.kadraj.studio recorder.cameraOnly -bool YES
+            shoot recorder-camera --open-recorder
+            defaults delete app.kadraj.studio recorder.cameraOnly
             shoot overlays --demo-overlays
             shoot overlays-paused --demo-overlays=paused
             for TAB in background camera cursor zoom clip audio layout mask crop text subtitles youtube transcribe; do

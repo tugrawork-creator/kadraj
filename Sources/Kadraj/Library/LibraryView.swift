@@ -384,7 +384,7 @@ private struct LibraryCard: View {
                     .truncationMode(.middle)
                 HStack(spacing: 6) {
                     Text(project.createdAt.formatted(Self.dateStyle))
-                    if project.hasCameraVideo {
+                    if project.hasCameraVideo || project.screen.isCamera {
                         Image(systemName: "web.camera.fill").help("Kamera kaydı var")
                     }
                     if project.hasMicAudio {

@@ -280,13 +280,15 @@ private struct PreviewZoomHint: View {
                 case .manual:
                     Label("Odak için önizlemeye tıkla veya sürükle", systemImage: "scope")
                         .allowsHitTesting(false)
-                    Button("İmleci Takip Et") {
-                        var z = zoom
-                        z.focus = .followCursor
-                        viewModel.updateZoom(z)
+                    if !viewModel.project.screen.isCamera {
+                        Button("İmleci Takip Et") {
+                            var z = zoom
+                            z.focus = .followCursor
+                            viewModel.updateZoom(z)
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Color.accentColor)
                     }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(Color.accentColor)
                 }
             }
             .font(.system(size: 12, weight: .medium))

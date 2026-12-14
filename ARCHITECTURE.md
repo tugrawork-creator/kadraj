@@ -78,6 +78,11 @@ video and/or AAC mic audio), `thumbnail.jpg`, and `transcript.json` once the spe
 Only while recording: `recording.json` (`RecordingMarker`, locked by the app that records) and the hidden names
 `.screen.mov` / `.camera.mov` (hard links, see `RecMediaWriter`).
 
+A recording of the camera alone (since 2.5) has the same files: the film of the camera is `screen.mov` (`screen.kind`
+"camera", H.264, scale 1, no system audio) and the microphone alone is `camera.mov` (`hasVideo` false). So everything that
+works on a recording works on it, and older versions open it. Its events.json holds only the size of the pictures. What
+needs a pointer or a second picture is left out of the editor (`ScreenSource.isCamera`).
+
 A project.json from an older or newer Kadraj always opens: missing or unknown values get their defaults
 (`Models/TolerantDecoding.swift`). So do those from Windows: a project folder can be copied from one to the other. New
 keys are added without raising `formatVersion` as long as an older version can do without them. Since 2.0: `crop`

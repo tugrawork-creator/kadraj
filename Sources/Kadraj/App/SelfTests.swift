@@ -4,6 +4,7 @@ import AVFoundation
 import Carbon.HIToolbox
 import CoreGraphics
 import QuartzCore
+import os
 
 /// The parts of `--selftest-recording` and `--selftest-editor` that make up their own data. They need no permission
 /// and leave nothing behind.
@@ -225,6 +226,175 @@ extension DevTools {
         }
         guard count > 0 else { return (0, 0) }
         return (2 * (sine * sine + cosine * cosine).squareRoot() / Double(count), Double(count) / 48_000)
+    }
+
+    // MARK: - The camera alone
+
+    /// What the camera of the test shows now: "mavi", "kırmızı", "yeşil", or anything else for a camera that is gone.
+    private final class CameraScript: @unchecked Sendable {
+        private let state = OSAllocatedUnfairLock(initialState: "mavi")
+
+        var color: String {
+            get { state.withLock { $0 } }
+            set { state.withLock { $0 = newValue } }
+        }
+    }
+
+    /// What the user was told.
+    private final class Told {
+        var titles: [String] = []
+    }
+
+    /// Recordings without a screen. The camera is one that the test makes itself: blue pictures, red ones while the
+    /// recording is paused, green ones afterwards, and a tone for its microphone. It needs no permission.
+    @MainActor
+    static func testCameraAlone(in folder: URL, _ check: Check) async {
+        guard let blue = picture(red: 0, green: 0, blue: 230), let red = picture(red: 230, green: 0, blue: 0),
+              let green = picture(red: 0, green: 200, blue: 0),
+              let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1) else {
+            return check(false, "sınama görüntüleri oluşturulamadı")
+        }
+        let script = CameraScript()
+        CameraRecorder.testSource = { number in
+            let sound = try? tone(440, part: number, format: format)
+            switch script.color {
+            case "mavi": return (blue, sound)
+            case "kırmızı": return (red, sound)
+            case "yeşil": return (green, sound)
+            default: return (nil, sound)
+            }
+        }
+        defer { CameraRecorder.testSource = nil }
+
+        let root = folder.appendingPathComponent("yalnizca-kamera")
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = ProjectStore(rootURL: root), told = Told()
+        var environment = RecordingEnvironment()
+        environment.store = { store }
+        environment.findUnfinished = {}
+        environment.overlays = nil
+        environment.style = { nil }
+        environment.missingDevices = { _, _ in RecMissingDevices() }
+        environment.show = { alert, _ in
+            told.titles.append(alert.title)
+            return 0
+        }
+        let options = RecordingOptions(target: .display(CGMainDisplayID()), cameraID: CameraRecorder.testCameraID,
+                                       microphoneID: "kadraj.test.microphone", systemAudio: false, countdown: false,
+                                       cameraOnly: true, cameraName: "Deneme kamerası")
+
+        log("Yalnızca kamera:")
+        let coordinator = RecordingCoordinator(environment: environment)
+        await coordinator.start(options)
+        guard coordinator.phase == .recording else { return check(false, "kayıt başladı (\(coordinator.phase))") }
+        try? await Task.sleep(for: .milliseconds(1200))
+        coordinator.togglePause()
+        script.color = "kırmızı"
+        try? await Task.sleep(for: .milliseconds(500))
+        let pausedAt = coordinator.elapsed
+        // What is in front of the camera when the recording goes on belongs to it again.
+        script.color = "yeşil"
+        try? await Task.sleep(for: .milliseconds(300))
+        check(coordinator.isPaused && coordinator.elapsed == pausedAt && coordinator.status.camera == .on,
+              String(format: "duraklatıldı, süre %.2f sn'de duruyor", pausedAt))
+        coordinator.togglePause()
+        try? await Task.sleep(for: .milliseconds(1300))
+        guard let project = await coordinator.stop() else {
+            return check(false, "kayıt kaydedildi (\(coordinator.phase)) \(told.titles)")
+        }
+
+        let recording = store.folder(for: project), screen = project.screen
+        let isFilm = screen.isCamera && screen.title == "Deneme kamerası" && screen.scale == 1 && !screen.hasSystemAudio
+        check(isFilm && screen.pixelWidth == 320 && screen.pixelHeight == 240,
+              "video kameranın filmi: \(screen.kind), \(screen.pixelWidth)x\(screen.pixelHeight)")
+        let voiceFile = project.camera?.file ?? "yok"
+        check(project.hasMicAudio && !project.hasCameraVideo && !project.cameraStyle.visible
+              && voiceFile == RecordingFolder.cameraFileName, "ses kendi dosyasında (\(voiceFile)), ikinci bir kamera görüntüsü yok")
+        check(project.duration > pausedAt + 1.1 && project.duration < pausedAt + 4 && told.titles.isEmpty,
+              String(format: "süre %.2f sn, uyarı yok %@", project.duration, told.titles.joined(separator: ", ")))
+        let isPlain = project.style.padding == 0 && project.style.cornerRadius == 0 && project.style.background.kind == .none
+        check(isPlain && project.zooms.isEmpty && project.export.fps <= 30, "yalın görünüm, zoom yok, en çok 30 kare/sn")
+        let files = RecordingFolder.contents(of: recording).map(\.lastPathComponent).sorted()
+        check(files == ["camera.mov", "events.json", "project.json", "screen.mov", "thumbnail.jpg"],
+              "dosyalar: \(files.joined(separator: ", "))")
+        let events = store.events(for: project)
+        check(events.cursor.isEmpty && events.clicks.isEmpty && events.captureWidth == 320 && events.captureHeight == 240,
+              "events.json yalnızca boyutu taşıyor")
+
+        let precise = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+        let film = AVURLAsset(url: recording.appendingPathComponent(screen.file), options: precise)
+        let length = (try? await film.load(.duration))?.seconds ?? 0
+        let ownSound = (try? await film.loadTracks(withMediaType: .audio)) ?? []
+        check(abs(length - project.duration) < 0.15 && ownSound.isEmpty,
+              String(format: "screen.mov %.2f sn, içinde ses yok", length))
+        if let shown = try? await colors(in: film) {
+            let before = shown.filter { $0.time < pausedAt - 0.15 }, after = shown.filter { $0.time > pausedAt + 0.15 }
+            var counts: [String: Int] = [:]
+            for picture in shown { counts[picture.color, default: 0] += 1 }
+            let isBlue = before.allSatisfy { $0.color == "mavi" }, isGreen = after.allSatisfy { $0.color == "yeşil" }
+            check(before.count > 12 && after.count > 12 && isBlue && isGreen && counts["kırmızı"] == nil,
+                  "duraklatılmışken kameranın gördüğü filmde yok: \(counts)")
+        } else {
+            check(false, "film okunamadı")
+        }
+        let voice = AVURLAsset(url: recording.appendingPathComponent(RecordingFolder.cameraFileName), options: precise)
+        let ownPictures = (try? await voice.loadTracks(withMediaType: .video)) ?? []
+        if let heard = try? await level(in: voice) {
+            check(abs(heard.seconds - project.duration) < 0.2 && heard.level > 0.1 && ownPictures.isEmpty,
+                  String(format: "camera.mov yalnızca ses: %.2f sn, düzeyi %.3f", heard.seconds, heard.level))
+        } else {
+            check(false, "ses okunamadı")
+        }
+
+        log("Yalnızca kamera, kayıt sırasında kopuyor:")
+        script.color = "mavi"
+        let second = RecordingCoordinator(environment: environment)
+        await second.start(options)
+        guard second.phase == .recording else { return check(false, "kayıt başladı (\(second.phase))") }
+        try? await Task.sleep(for: .milliseconds(1000))
+        script.color = "yok"
+        // The recorder takes three seconds to believe it.
+        for _ in 0..<100 where second.phase != .idle { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .milliseconds(300))
+        check(second.phase == .idle && told.titles == [String(localized: "Kayıt erken durdu")],
+              "kayıt kendiliğinden bitti, nedeni söylendi: \(told.titles)")
+        let kept = store.projects.filter { $0.id != project.id }
+        check(kept.count == 1 && kept[0].screen.isCamera && kept[0].duration > 0.8,
+              String(format: "o ana kadarki film kütüphanede: %.2f sn", kept.first?.duration ?? 0))
+
+        log("Yalnızca kamera, kamera yok:")
+        told.titles = []
+        environment.missingDevices = { _, _ in RecMissingDevices(camera: .notConnected) }
+        let third = RecordingCoordinator(environment: environment)
+        await third.start(options)
+        check(third.phase == .idle && told.titles == [String(localized: "Kamera bağlı değil")] && store.projects.count == 2,
+              "kamerasız devam edilemiyor: \(told.titles)")
+    }
+
+    /// How loud the sound of a film is on average (root mean square), and how long it lasts.
+    private static func level(in asset: AVAsset) async throws -> (level: Double, seconds: Double) {
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return (0, 0) }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false,
+        ])
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? failure(72, "Filmin sesi okunamadı.") }
+        var squares = 0.0, count = 0
+        while let sample = output.copyNextSampleBuffer() {
+            guard let data = CMSampleBufferGetDataBuffer(sample) else { continue }
+            var values = [Float](repeating: 0, count: CMBlockBufferGetDataLength(data) / 4)
+            guard !values.isEmpty else { continue }
+            let status = values.withUnsafeMutableBytes { bytes in
+                CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: bytes.count, destination: bytes.baseAddress!)
+            }
+            guard status == kCMBlockBufferNoErr else { continue }
+            for value in values { squares += Double(value) * Double(value) }
+            count += values.count
+        }
+        guard count > 0 else { return (0, 0) }
+        return ((squares / Double(count)).squareRoot(), Double(count) / 48_000)
     }
 
     // MARK: - Shortcuts

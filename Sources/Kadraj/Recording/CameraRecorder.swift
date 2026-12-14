@@ -6,15 +6,20 @@ import os
 @preconcurrency import AVFoundation
 
 /// Records webcam video and/or microphone audio into camera.mov (H.264 + AAC) using AVCaptureSession.
+/// For a recording of the camera alone its film is the video itself (screen.mov), and the voice has a file of its own.
 /// OWNER: recording-backend agent.
 final class CameraRecorder: NSObject {
     let outputURL: URL
+    /// Where the microphone goes when the pictures have their own file; nil = into `outputURL` with them.
+    let soundURL: URL?
     /// The running capture session (for live preview bubbles). nil until prepare().
     /// Only changed on the main actor, where the UI reads it.
     private(set) var session: AVCaptureSession?
 
     /// Called once on the main queue when camera.mov can't be written any more (full disk, encoder error).
     var onWriteFailed: ((Error) -> Void)?
+    /// The same for the file of the voice, if it has one of its own.
+    var onSoundWriteFailed: ((Error) -> Void)?
     /// Called on the main queue when a chosen device stops delivering while recording (unplugged, session error,
     /// interruption ...) and when it comes back.
     var onDeliveryChange: ((_ media: AVMediaType, _ isDelivering: Bool) -> Void)?
@@ -26,6 +31,8 @@ final class CameraRecorder: NSObject {
 
     private var captureSession: AVCaptureSession?
     private var mediaWriter: RecMediaWriter?
+    /// Only if the voice has its own file.
+    private var soundWriter: RecMediaWriter?
     /// Clock of the session's timestamps when it isn't the host clock (nil = already host time).
     private var sourceClock: CMClock?
     private var didPrepare = false
@@ -65,10 +72,20 @@ final class CameraRecorder: NSObject {
         let microphoneChannels: Int?
     }
 
-    init(outputURL: URL) {
+    init(outputURL: URL, soundURL: URL? = nil) {
         self.outputURL = outputURL
+        self.soundURL = soundURL
         super.init()
     }
+
+    #if KADRAJ_TOOLS
+    /// The tests have a camera of their own, which is no device: they make its pictures and its sound themselves.
+    static let testCameraID = "kadraj.test.camera"
+    /// What that camera delivers, asked thirty times a second on the recorder's queue: the number of the picture ->
+    /// the picture, and a thirtieth of a second of sound for its microphone. No picture: the camera is gone.
+    nonisolated(unsafe) static var testSource: ((Int) -> (picture: CVPixelBuffer?, sound: CMSampleBuffer?))?
+    private var testTimer: DispatchSourceTimer?
+    #endif
 
     deinit {
         watchdog?.cancel()
@@ -86,6 +103,9 @@ final class CameraRecorder: NSObject {
             return (true, false)
         }
         guard state.allowed else { throw state.cancelled ? RecError.cancelled : RecError.busy }
+        #if KADRAJ_TOOLS
+        if cameraID == CameraRecorder.testCameraID { return try await prepareTest(hasMicrophone: microphoneID != nil) }
+        #endif
 
         // 1. Build + start the session off the caller's thread (device opening and startRunning block).
         let setup: Setup = try await withCheckedThrowingContinuation { continuation in
@@ -134,26 +154,12 @@ final class CameraRecorder: NSObject {
 
         let writer: RecMediaWriter
         do {
-            writer = try RecMediaWriter(url: outputURL, video: video, audio: audio, repeatsStaticFrames: false,
-                                        staleFrameLimit: 0.5, queue: queue)
+            writer = try await makeWriters(video: video, audio: audio)
         } catch {
             await onQueue { self.captureSession = nil }
             await stopRunning(setup.session)
             throw error
         }
-
-        let ready = await onQueue { () -> Bool in
-            guard !self.isCancelled else {
-                writer.cancel()
-                return false
-            }
-            writer.onFailure = { [weak self] error in
-                DispatchQueue.main.async { self?.onWriteFailed?(error) }
-            }
-            self.mediaWriter = writer
-            return true
-        }
-        guard ready else { throw RecError.cancelled }
 
         await MainActor.run { self.session = setup.session }
         if await onQueue({ self.isCancelled }) {
@@ -164,23 +170,103 @@ final class CameraRecorder: NSObject {
         return setup.hasCamera ? writer.pixelSize : nil
     }
 
+    /// The files exist from here on, and nothing is written into them until begin(at:). Throws RecError.cancelled if
+    /// nobody wants them any more.
+    private func makeWriters(video: RecMediaWriter.Video?, audio: RecMediaWriter.Audio?) async throws -> RecMediaWriter {
+        // Beside a film of its own the voice has its own file, too.
+        let voiceURL = video != nil && audio != nil ? soundURL : nil
+        let film = try RecMediaWriter(url: outputURL, video: video, audio: voiceURL == nil ? audio : nil,
+                                      repeatsStaticFrames: false, staleFrameLimit: 0.5, queue: queue)
+        var voice: RecMediaWriter?
+        if let voiceURL {
+            do {
+                voice = try RecMediaWriter(url: voiceURL, video: nil, audio: audio, repeatsStaticFrames: false,
+                                           staleFrameLimit: 0.5, queue: queue)
+            } catch {
+                await onQueue { film.cancel() }
+                throw error
+            }
+        }
+        let sound = voice
+        let ready = await onQueue { () -> Bool in
+            guard !self.isCancelled else {
+                film.cancel()
+                sound?.cancel()
+                return false
+            }
+            film.onFailure = { [weak self] error in
+                DispatchQueue.main.async { self?.onWriteFailed?(error) }
+            }
+            sound?.onFailure = { [weak self] error in
+                DispatchQueue.main.async { self?.onSoundWriteFailed?(error) }
+            }
+            self.mediaWriter = film
+            self.soundWriter = sound
+            return true
+        }
+        guard ready else { throw RecError.cancelled }
+        return film
+    }
+
+    #if KADRAJ_TOOLS
+    /// Like `prepare`, without a capture session: what is recorded comes from `testSource`.
+    private func prepareTest(hasMicrophone: Bool) async throws -> CGSize? {
+        let video = RecMediaWriter.Video(codec: .h264, width: 320, height: 240, fps: 30,
+                                         bitrate: Self.bitrate(width: 320, height: 240, fps: 30), resizeAspect: true)
+        let audio = hasMicrophone ? RecMediaWriter.Audio(channels: 1, bitrate: 128_000) : nil
+        let writer = try await makeWriters(video: video, audio: audio)
+        await onQueue { () -> Void in
+            let now = CACurrentMediaTime()
+            self.deliveries[.video] = Delivery(deviceID: CameraRecorder.testCameraID, latest: now)
+            if hasMicrophone { self.deliveries[.audio] = Delivery(deviceID: CameraRecorder.testCameraID, latest: now) }
+            var number = 0
+            let timer = DispatchSource.makeTimerSource(queue: self.queue)
+            timer.schedule(deadline: .now(), repeating: .nanoseconds(33_333_333), leeway: .milliseconds(1))
+            timer.setEventHandler { [weak self] in
+                guard let self, !self.isCancelled, let made = CameraRecorder.testSource?(number) else { return }
+                number += 1
+                let time = RecClock.now()
+                if let picture = made.picture {
+                    self.noteDelivery(.video)
+                    self.mediaWriter?.receiveVideoFrame(picture, at: time)
+                }
+                if hasMicrophone, let sound = made.sound {
+                    self.noteDelivery(.audio)
+                    self.peaks.withLock { $0 = (recent: 0.3, overall: 0.3) }
+                    (self.soundWriter ?? self.mediaWriter)?.receiveAudio(sound, at: time)
+                }
+            }
+            self.testTimer = timer
+            timer.resume()
+        }
+        return writer.pixelSize
+    }
+    #endif
+
     /// Start writing; same semantics as ScreenRecorder.begin(at:).
     func begin(at hostTime: CMTime) {
         queue.async {
             guard !self.isCancelled, !self.isFinishing else { return }
             self.peaks.withLock { $0.overall = 0 }
             self.mediaWriter?.begin(at: hostTime)
+            self.soundWriter?.begin(at: hostTime)
             self.startWatchdog()
         }
     }
 
     /// Same semantics as ScreenRecorder.pause(at:) and resume(at:).
     func pause(at hostTime: CMTime) {
-        queue.async { self.mediaWriter?.pause(at: hostTime) }
+        queue.async {
+            self.mediaWriter?.pause(at: hostTime)
+            self.soundWriter?.pause(at: hostTime)
+        }
     }
 
     func resume(at hostTime: CMTime) {
-        queue.async { self.mediaWriter?.resume(at: hostTime) }
+        queue.async {
+            self.mediaWriter?.resume(at: hostTime)
+            self.soundWriter?.resume(at: hostTime)
+        }
     }
 
     /// Attaching a preview makes the session rebuild itself, and for 0.2-0.3 s it delivers nothing. Call this right
@@ -213,14 +299,15 @@ final class CameraRecorder: NSObject {
 
     /// Same as `finish()` with an explicit (shared) stop time on the host clock.
     func finish(stoppingAt stopTime: CMTime) async throws -> (hasVideo: Bool, hasAudio: Bool, pixelSize: CGSize) {
-        let parts = await onQueue { () -> (session: AVCaptureSession?, writer: RecMediaWriter?) in
-            guard !self.isCancelled, !self.isFinishing else { return (nil, nil) }
+        let parts = await onQueue { () -> (session: AVCaptureSession?, writer: RecMediaWriter?, sound: RecMediaWriter?) in
+            guard !self.isCancelled, !self.isFinishing else { return (nil, nil, nil) }
             self.isFinishing = true
             self.stopWatchdog()
             self.mediaWriter?.markStop(at: stopTime)
+            self.soundWriter?.markStop(at: stopTime)
             let session = self.captureSession
             self.captureSession = nil
-            return (session, self.mediaWriter)
+            return (session, self.mediaWriter, self.soundWriter)
         }
         if let captureSession = parts.session {
             await stopRunning(captureSession)
@@ -234,8 +321,20 @@ final class CameraRecorder: NSObject {
                 writer.finish(at: stopTime, requiresVideo: false) { continuation.resume(with: $0) }
             }
         }
-        await onQueue { self.mediaWriter = nil }
-        return (hasVideo: result.hasVideo, hasAudio: result.hasAudio, pixelSize: writer.pixelSize)
+        var hasAudio = result.hasAudio
+        if let sound = parts.sound {
+            // Whatever is wrong with the voice must not cost the film.
+            typealias Ending = CheckedContinuation<Result<RecMediaWriter.Outcome, Error>, Never>
+            let voice = await withCheckedContinuation { (done: Ending) in
+                self.queue.async { sound.finish(at: stopTime, requiresVideo: false) { done.resume(returning: $0) } }
+            }
+            hasAudio = (try? voice.get())?.hasAudio == true
+        }
+        await onQueue { () -> Void in
+            self.mediaWriter = nil
+            self.soundWriter = nil
+        }
+        return (hasVideo: result.hasVideo, hasAudio: hasAudio, pixelSize: writer.pixelSize)
     }
 
     func cancel() async {
@@ -247,6 +346,8 @@ final class CameraRecorder: NSObject {
             if !finishing {
                 self.mediaWriter?.cancel()
                 self.mediaWriter = nil
+                self.soundWriter?.cancel()
+                self.soundWriter = nil
             }
             let session = self.captureSession
             self.captureSession = nil
@@ -258,6 +359,7 @@ final class CameraRecorder: NSObject {
         await MainActor.run { self.session = nil }
         if !parts.finishing {
             try? FileManager.default.removeItem(at: outputURL)
+            if let soundURL { try? FileManager.default.removeItem(at: soundURL) }
         }
     }
 
@@ -431,6 +533,10 @@ final class CameraRecorder: NSObject {
     private func stopWatchdog() {
         watchdog?.cancel()
         watchdog = nil
+        #if KADRAJ_TOOLS
+        testTimer?.cancel()
+        testTimer = nil
+        #endif
     }
 
     private func lookForLostDevices() {
@@ -539,7 +645,7 @@ extension CameraRecorder: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptur
             noteDelivery(.audio)
             let peak = Self.peak(of: sampleBuffer)
             peaks.withLock { $0 = (recent: max($0.recent, peak), overall: max($0.overall, peak)) }
-            mediaWriter?.receiveAudio(sampleBuffer, at: time)
+            (soundWriter ?? mediaWriter)?.receiveAudio(sampleBuffer, at: time)
         }
     }
 }

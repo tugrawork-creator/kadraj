@@ -789,6 +789,7 @@ enum DevTools {
                 check(keys == ["⌃⌥⇧⌘K"] || (!isDisplay && keys.isEmpty), "kısayollar: \(keys.joined(separator: ", "))")
             }
         }
+        await testCameraAlone(in: folder, check)
         log(failures == 0 ? "Ekran kaydı sınaması: TÜMÜ GEÇTİ" : "Ekran kaydı sınaması: \(failures) HATA")
         return failures == 0 ? 0 : 1
     }

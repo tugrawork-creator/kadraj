@@ -13,7 +13,7 @@ struct RecordingMarker: Codable {
     var version = 1
     var id: UUID
     var createdAt: Date
-    /// "display" or "window"
+    /// "display", "window" or "camera", see ScreenSource
     var kind: String
     var title: String
     var scale: Double
@@ -270,8 +270,12 @@ enum RecordingRebuilder {
                         events: RecordingEvents, style: SavedStyle?) -> Project {
         var project = Project(id: id, name: name(for: createdAt), createdAt: createdAt, duration: duration,
                               screen: screen, camera: camera)
-        style?.apply(to: &project)
+        // What a camera has seen fills the picture, unless the user wants every new recording to look their way.
+        let look = style ?? (screen.isCamera ? SavedStyle.builtIn[SavedStyle.plain] : nil)
+        look?.apply(to: &project)
         project.export = .last
+        // Cameras are recorded with 30 pictures a second as a rule: more in the video would be the same ones twice.
+        if screen.isCamera { project.export.fps = min(project.export.fps, 30) }
         project.zooms = AutoZoom.generate(from: events, duration: duration, scale: project.zoomSettings.defaultScale)
         if !project.hasCameraVideo {
             project.cameraStyle.visible = false

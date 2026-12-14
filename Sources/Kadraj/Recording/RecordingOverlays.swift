@@ -82,6 +82,28 @@ final class RecordingOverlays {
         bubblePanel = panel
     }
 
+    /// For a recording of the camera alone: its picture large and near the upper edge, where most cameras are, so
+    /// that the eyes stay with the lens. Draggable like the bubble.
+    /// - proportions: width of the camera's pictures by their height
+    func showCameraStage(session: AVCaptureSession, proportions: CGFloat, over rect: CGRect) {
+        closeBubble()
+
+        let visible = RecUIScreens.screen(containing: rect).visibleFrame
+        // Two fifths of the display, but not so high that the bar below would not fit.
+        let width = max(240, min(760, visible.width * 0.4, (visible.height - 170) * proportions))
+        let size = CGSize(width: width, height: width / max(proportions, 0.2))
+        let panel = RecUIPanelFactory.make(size: size)
+        panel.hasShadow = true
+        let view = RecUICameraBubbleView(frame: NSRect(origin: .zero, size: size), corner: 14)
+        view.attach(session: session)
+        panel.contentView = view
+
+        panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.maxY - size.height - 28))
+        panel.orderFrontRegardless()
+        panel.invalidateShadow()
+        bubblePanel = panel
+    }
+
     /// Small floating pill: red dot, elapsed time, what is being recorded, Stop button, Cancel (trash) button.
     func showControlBar(coordinator: RecordingCoordinator, over rect: CGRect) {
         closeControlBar()
@@ -339,17 +361,20 @@ private struct RecUICountdownView: View {
 
 // MARK: - Camera bubble
 
-/// Round live preview. Plain layer-backed view, so dragging it moves the panel.
+/// Live preview, round or a rectangle with round corners. Plain layer-backed view, so dragging it moves the panel.
 private final class RecUICameraBubbleView: NSView {
     private var previewLayer: AVCaptureVideoPreviewLayer?
+    /// Of the rectangle; nil: a circle.
+    private let corner: CGFloat?
 
-    override init(frame frameRect: NSRect) {
+    init(frame frameRect: NSRect, corner: CGFloat? = nil) {
+        self.corner = corner
         super.init(frame: frameRect)
         wantsLayer = true
         guard let layer else { return }
         layer.backgroundColor = NSColor.black.cgColor
         layer.masksToBounds = true
-        layer.cornerRadius = min(frameRect.width, frameRect.height) / 2
+        layer.cornerRadius = corner ?? min(frameRect.width, frameRect.height) / 2
         layer.borderWidth = 3
         layer.borderColor = NSColor.white.withAlphaComponent(0.92).cgColor
     }
@@ -387,7 +412,7 @@ private final class RecUICameraBubbleView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         previewLayer?.frame = bounds
-        layer?.cornerRadius = min(bounds.width, bounds.height) / 2
+        layer?.cornerRadius = corner ?? min(bounds.width, bounds.height) / 2
         CATransaction.commit()
     }
 }

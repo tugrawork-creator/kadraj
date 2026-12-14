@@ -26,7 +26,7 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InsTabBar(selection: $viewModel.inspectorTab, namespace: tabNamespace)
+            InsTabBar(selection: $viewModel.inspectorTab, tabs: InsTab.all(for: viewModel.project), namespace: tabNamespace)
             Divider()
             page
                 .environment(viewModel)
@@ -159,14 +159,22 @@ enum InsTab: String, CaseIterable, Identifiable {
     }
 }
 
+extension InsTab {
+    /// What a camera has seen has no pointer and no second picture: those pages would have nothing to set.
+    static func all(for project: Project) -> [InsTab] {
+        project.screen.isCamera ? allCases.filter { $0 != .camera && $0 != .cursor } : allCases
+    }
+}
+
 private struct InsTabBar: View {
     @Binding var selection: InsTab
+    let tabs: [InsTab]
     let namespace: Namespace.ID
 
     var body: some View {
         // As tight as that because the eight titles need nearly all of the width in English.
         HStack(spacing: 1) {
-            ForEach(InsTab.allCases) { tab in
+            ForEach(tabs) { tab in
                 InsTabButton(tab: tab, isSelected: tab == selection, namespace: namespace) {
                     withAnimation(.snappy(duration: 0.22)) { selection = tab }
                 }
@@ -755,12 +763,15 @@ private struct InsZoomTab: View {
                 .buttonStyle(InsActionButtonStyle())
                 .disabled(viewModel.outputDuration <= 0)
 
-                Button {
-                    viewModel.regenerateAutoZooms()
-                } label: {
-                    Label("Otomatik zoom'ları yeniden oluştur", systemImage: "wand.and.stars")
+                // They are made of clicks, and nobody clicks in front of a camera.
+                if !viewModel.project.screen.isCamera {
+                    Button {
+                        viewModel.regenerateAutoZooms()
+                    } label: {
+                        Label("Otomatik zoom'ları yeniden oluştur", systemImage: "wand.and.stars")
+                    }
+                    .buttonStyle(InsActionButtonStyle())
                 }
-                .buttonStyle(InsActionButtonStyle())
 
                 Button(role: .destructive) {
                     confirmRemoveAll = true
@@ -770,9 +781,11 @@ private struct InsZoomTab: View {
                 .buttonStyle(InsActionButtonStyle())
                 .disabled(zooms.isEmpty)
 
-                InsFootnote(viewModel.events.clicks.isEmpty
-                     ? "Bu kayıtta tıklama olmadığı için otomatik zoom oluşturulamayabilir."
-                     : "Otomatik zoom'lar tıklamalara göre oluşturulur; manuel zoom'lar korunur.")
+                if !viewModel.project.screen.isCamera {
+                    InsFootnote(viewModel.events.clicks.isEmpty
+                         ? "Bu kayıtta tıklama olmadığı için otomatik zoom oluşturulamayabilir."
+                         : "Otomatik zoom'lar tıklamalara göre oluşturulur; manuel zoom'lar korunur.")
+                }
             }
         }
         .confirmationDialog("Tüm zoom'lar kaldırılsın mı?", isPresented: $confirmRemoveAll, titleVisibility: .visible) {
@@ -821,12 +834,15 @@ private struct InsSelectedZoomSection: View {
                          value: insZoomBinding(viewModel, zoomID: id, \.scale, "Zoom ölçeği", fallback: zoom.scale),
                          range: 1.1...5, step: 0.05, format: InsFormat.multiplier)
 
-            VStack(alignment: .leading, spacing: 6) {
-                InsCaption("Odak")
-                InsSegmentedPicker("Zoom odağı",
-                                   selection: focusModeBinding(id: id),
-                                   options: [(value: InsFocusMode.followCursor, label: String(localized: "İmleci takip et")),
-                                             (value: InsFocusMode.manual, label: String(localized: "Sabit nokta"))])
+            // What a camera has seen has no pointer that a zoom could follow.
+            if !viewModel.project.screen.isCamera {
+                VStack(alignment: .leading, spacing: 6) {
+                    InsCaption("Odak")
+                    InsSegmentedPicker("Zoom odağı",
+                                       selection: focusModeBinding(id: id),
+                                       options: [(value: InsFocusMode.followCursor, label: String(localized: "İmleci takip et")),
+                                                 (value: InsFocusMode.manual, label: String(localized: "Sabit nokta"))])
+                }
             }
 
             if let point = manualPoint {

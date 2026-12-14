@@ -9,15 +9,25 @@ import os
 /// OWNER: recording-ui agent.
 struct RecorderView: View {
     private enum SourceMode: String, CaseIterable, Identifiable {
-        case display, window
+        /// `camera`: no screen at all. The film of the camera is the video then.
+        case display, window, camera
         var id: String { rawValue }
-        var title: String { self == .display ? String(localized: "Tüm Ekran") : String(localized: "Pencere") }
+        var title: String {
+            switch self {
+            case .display: return String(localized: "Tüm Ekran")
+            case .window: return String(localized: "Pencere")
+            case .camera: return String(localized: "Kamera")
+            }
+        }
     }
+
+    /// The last recording was one of the camera alone.
+    private static let cameraOnlyKey = "recorder.cameraOnly"
 
     @Environment(\.openWindow) private var openWindow
 
     @State private var sources = CaptureSources()
-    @State private var mode: SourceMode = .display
+    @State private var mode: SourceMode = UserDefaults.standard.bool(forKey: RecorderView.cameraOnlyKey) ? .camera : .display
     @State private var selectedDisplay: CGDirectDisplayID?
     @State private var selectedWindow: CGWindowID?
     @State private var isStarting = false
@@ -41,7 +51,8 @@ struct RecorderView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            if !sources.screenPermissionGranted {
+            // The camera alone needs no permission for the screen.
+            if !sources.screenPermissionGranted, mode != .camera {
                 permissionCard
             }
             sourceCard
@@ -73,6 +84,9 @@ struct RecorderView: View {
         }
         .onChange(of: microphone.device, initial: true) { _, device in
             if let device { microphoneName = device.name }
+        }
+        .onChange(of: mode) { _, chosen in
+            UserDefaults.standard.set(chosen == .camera, forKey: Self.cameraOnlyKey)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refreshSources() }
@@ -157,8 +171,20 @@ struct RecorderView: View {
                 displayList
             case .window:
                 windowPicker
+            case .camera:
+                cameraNote
             }
         }
+    }
+
+    /// For the camera alone there is nothing to choose here.
+    private var cameraNote: some View {
+        Text(camera.device != nil || !sources.devicesListed ? "Ekran kaydedilmez. Video, kameranın gördüğü olur."
+                                                           : "Önce aşağıdan bir kamera seç. Ekran kaydedilmez.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var displayList: some View {
@@ -246,11 +272,13 @@ struct RecorderView: View {
                     if sources.microphoneDenied, !microphoneID.isEmpty {
                         deniedRow("Mikrofon izni yok", pane: .microphone)
                     }
-                    Toggle(isOn: $systemAudio) {
-                        Label("Sistem sesini kaydet", systemImage: "speaker.wave.2.fill")
+                    if mode != .camera {
+                        Toggle(isOn: $systemAudio) {
+                            Label("Sistem sesini kaydet", systemImage: "speaker.wave.2.fill")
+                        }
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
                     }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
                 }
             }
         }
@@ -330,27 +358,37 @@ struct RecorderView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 Spacer(minLength: 8)
-                Picker("Kare hızı", selection: $fps) {
-                    Text("30 fps").tag(30)
-                    Text("60 fps").tag(60)
+                if mode != .camera {
+                    Picker("Kare hızı", selection: $fps) {
+                        Text("30 fps").tag(30)
+                        Text("60 fps").tag(60)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 150)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 150)
             }
-            Toggle(isOn: $keys) {
-                Label("Klavye kısayollarını kaydet", systemImage: "keyboard")
+            // In front of a camera there are no shortcuts to show.
+            if mode != .camera {
+                keysToggle
             }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .help("⌘C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez.")
-            .onChange(of: keys) {
-                if keys, !ShortcutListener.isAllowed { ShortcutListener.requestAccess() }
-                mayListenToKeys = ShortcutListener.isAllowed
-            }
-            if keys, !mayListenToKeys {
-                deniedRow("Klavye izni yok", pane: .keyboard)
-            }
+        }
+    }
+
+    @ViewBuilder
+    private var keysToggle: some View {
+        Toggle(isOn: $keys) {
+            Label("Klavye kısayollarını kaydet", systemImage: "keyboard")
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .help("⌘C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez.")
+        .onChange(of: keys) {
+            if keys, !ShortcutListener.isAllowed { ShortcutListener.requestAccess() }
+            mayListenToKeys = ShortcutListener.isAllowed
+        }
+        if keys, !mayListenToKeys {
+            deniedRow("Klavye izni yok", pane: .keyboard)
         }
     }
 
@@ -411,6 +449,9 @@ struct RecorderView: View {
             return effectiveDisplay.map { .display($0) }
         case .window:
             return effectiveWindow.map { .window($0) }
+        case .camera:
+            // Only where the countdown and the bar appear.
+            return CaptureTarget.display(effectiveDisplay ?? CGMainDisplayID())
         }
     }
 
@@ -431,7 +472,9 @@ struct RecorderView: View {
     }
 
     private var canRecord: Bool {
-        !isStarting && isCoordinatorFree && sources.screenPermissionGranted && currentTarget != nil
+        guard !isStarting, isCoordinatorFree else { return false }
+        if mode == .camera { return camera.device != nil }
+        return sources.screenPermissionGranted && currentTarget != nil
     }
 
     private func load() async {
@@ -454,13 +497,16 @@ struct RecorderView: View {
     private func startRecording() {
         guard canRecord, let target = currentTarget else { return }
         isStarting = true
+        let cameraOnly = mode == .camera
         let options = RecordingOptions(target: target,
                                        cameraID: camera.idForRecording,
                                        microphoneID: microphone.idForRecording,
-                                       systemAudio: systemAudio,
+                                       systemAudio: systemAudio && !cameraOnly,
                                        countdown: countdown,
                                        fps: fps,
-                                       keys: keys)
+                                       keys: keys && !cameraOnly,
+                                       cameraOnly: cameraOnly,
+                                       cameraName: cameraName)
         Task {
             // Free the camera before the recorder opens it. Window hiding, error alerts and restoring
             // are handled app-wide by RecUIPhaseObserver (so the ⌥⌘R path behaves the same).
