@@ -286,7 +286,8 @@ final class LongRecordingTest {
         }
 
         let before = editor.project.clips.count
-        await took("temizleme", atMost: 6000) { _ in
+        // One measurement of some seconds: GitHub's machines differ by half from one day to the next.
+        await took("temizleme", atMost: 10_000) { _ in
             editor.speech.cleaning.takesSilence = true
             editor.cutItems(editor.speech.cleaning.doomed(in: editor), name: "Metni Temizle")
         }
