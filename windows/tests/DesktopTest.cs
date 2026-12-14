@@ -254,6 +254,10 @@ static class DesktopTest
         Thread.Sleep(500);
         Shot("kayit-sirasinda");
         Check(!HasBorder(), "Windows ekranın çevresine sarı çerçeve çizmiyor");
+        // A moment worth finding again
+        double marked = Now;
+        Keys(Control, Alt, 'M');
+        Thread.Sleep(500);
         double paused = Now;
         Keys(Control, Alt, 'P');
         Thread.Sleep(600);
@@ -303,6 +307,10 @@ static class DesktopTest
             string everything = File.ReadAllText(Path.Combine(recording, "events.json"));
             Check(everything.IndexOf("gizli", StringComparison.OrdinalIgnoreCase) < 0 && !keys.Any(k => ((System.Collections.ArrayList)k["keys"]).Count < 2), "yazılan metinden iz yok");
             Check(cursor.Count > 60, cursor.Count + " fare konumu");
+            object found;
+            System.Collections.ArrayList marks = events.TryGetValue("marks", out found) ? found as System.Collections.ArrayList : null;
+            Check(marks != null && marks.Count == 1, "kısayolla bir an işaretlendi" + (marks == null ? "" : ": " + marks.Count));
+            if (marks != null && marks.Count == 1) Near(Convert.ToDouble(marks[0], System.Globalization.CultureInfo.InvariantCulture) - t0, marked - red, 0.15, "işaretin anı");
             Frames(recording, document, t0, Number(clicks[2], "t"), stopButton, Number(project, "duration"));
             Run("--frame", recording, (Number(keys.Count > 0 ? keys[0] : clicks[0], "t") + 0.4).ToString(System.Globalization.CultureInfo.InvariantCulture), Path.Combine(pictures, "kare-kisayol.png"));
         }
