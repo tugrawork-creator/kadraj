@@ -169,7 +169,7 @@ veri toplamaz. İnternete yalnızca şunlar için çıkar:
   önerileri için metin gider. Yazdığın adlar ve metin, Wiro hesabındaki iş listesinde kalır.
 - Claude'u bağlarsan Kadraj bunun için de internete çıkmaz: bilgisayarındaki Claude programı gerekeni Kadraj'dan ister ve
   senin hesabınla Claude'a gönderir. Bunlar kayıtlarının listesi, üstünde çalıştığı kaydın metni, tıklamaları, kısayolları
-  ve işaretleri, bir de küçük resimleridir. Video ve ses dosyaların hiçbir zaman gitmez.
+  ve işaretleri, bir de resimleridir. Video ve ses dosyaların hiçbir zaman gitmez.
 - Mac yazıya dökmeyi kendisi yaparsa hiçbir şey dışarı çıkmaz. macOS bir dilin dosyalarını Apple'dan bir kez alır.
 
 ## Kaynaktan derleme

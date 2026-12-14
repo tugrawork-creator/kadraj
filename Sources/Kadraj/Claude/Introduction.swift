@@ -15,7 +15,7 @@ enum Introduction {
             return
         }
         let answer = ask(String(localized: "Kaydını Claude kurgulasın"),
-                         String(localized: "Claude'a “son kaydımı bir dakikaya indir” yazman yeter. Görüntülere bakar, yazıya döktüysen konuşmanı okur ve kurgusunu kütüphanene yeni bir kayıt olarak ekler. Senin kaydın olduğu gibi kalır.\n\nKendi Claude hesabın gerekir. Videodan küçük resimler, konuşmanın metni ve nereye tıkladığın gibi bilgiler Claude'a gider; video dosyaların bilgisayarında kalır.\n\nHangisini kullanıyorsun?"),
+                         String(localized: "Claude'a “son kaydımı bir dakikaya indir” yazman yeter. Görüntülere bakar, yazıya döktüysen konuşmanı okur ve kurgusunu kütüphanene yeni bir kayıt olarak ekler. Senin kaydın olduğu gibi kalır.\n\nKendi Claude hesabın gerekir. Videodan resimler, konuşmanın metni ve nereye tıkladığın gibi bilgiler Claude'a gider; video dosyaların bilgisayarında kalır.\n\nHangisini kullanıyorsun?"),
                          [String(localized: "Claude Uygulaması"), "Claude Code", String(localized: "Vazgeç")])
         if answer == .alertFirstButtonReturn {
             giveExtension()
@@ -155,7 +155,7 @@ enum Introduction {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(commandLine, forType: .string)
         _ = ask(String(localized: "Komut kopyalandı"),
-                String(localized: "Terminale yapıştırıp çalıştır, sonra Claude Code'da yeni bir oturum aç ve ne istediğini yaz.")
+                String(localized: "Terminale yapıştırıp çalıştır, sonra Claude Code'da yeni bir oturum aç ve ne istediğini yaz. Terminalin claude komutunu tanımıyorsa Claude Uygulaması'nı seç.")
                     + "\n\n" + commandLine,
                 [String(localized: "Tamam")])
     }

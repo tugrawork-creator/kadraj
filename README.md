@@ -153,7 +153,7 @@ and the original is never changed.
 1. Choose **Connect to Claude…**: on the Mac in the Kadraj menu, on Windows in the ••• menu of the library.
 2. For the **Claude app** Kadraj makes an extension, which you confirm there. For **Claude Code** it copies a command, which
    you run in a terminal.
-3. Start a new chat and write something like “cut my last recording down to one minute” or “make an upright video of the
+3. Start a new chat and write something like “cut my last recording down to one minute” or “make a vertical video of the
    moments I marked”.
 
 You need a Claude account of your own. Kadraj has nothing to do with Anthropic, the company that makes Claude. Other
@@ -172,7 +172,7 @@ for this:
   typed and the text stay in the list of jobs of your Wiro account.
 - If you connect Claude, Kadraj itself still does not go online for it: the Claude program on your computer asks for what it
   needs and sends it to Claude, in your account. That is the list of your recordings, the text, clicks, shortcuts and marks
-  of those it works on, and small pictures of them. Your video and sound files never go there.
+  of those it works on, and pictures of them. Your video and sound files never go there.
 - If the Mac transcribes by itself, nothing leaves it. macOS gets the files for a language from Apple once.
 
 ## Build from source

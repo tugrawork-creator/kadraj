@@ -35,7 +35,7 @@ namespace Kadraj.Claude
         public static void Choose(Window owner)
         {
             int answer = Dialog.Ask(owner, Text.Get("Kaydını Claude kurgulasın"),
-                Text.Get("Claude'a “son kaydımı bir dakikaya indir” yazman yeter. Görüntülere bakar, yazıya döktüysen konuşmanı okur ve kurgusunu kütüphanene yeni bir kayıt olarak ekler. Senin kaydın olduğu gibi kalır.\n\nKendi Claude hesabın gerekir. Videodan küçük resimler, konuşmanın metni ve nereye tıkladığın gibi bilgiler Claude'a gider; video dosyaların bilgisayarında kalır.\n\nHangisini kullanıyorsun?"),
+                Text.Get("Claude'a “son kaydımı bir dakikaya indir” yazman yeter. Görüntülere bakar, yazıya döktüysen konuşmanı okur ve kurgusunu kütüphanene yeni bir kayıt olarak ekler. Senin kaydın olduğu gibi kalır.\n\nKendi Claude hesabın gerekir. Videodan resimler, konuşmanın metni ve nereye tıkladığın gibi bilgiler Claude'a gider; video dosyaların bilgisayarında kalır.\n\nHangisini kullanıyorsun?"),
                 new[] { Text.Get("Claude Uygulaması"), "Claude Code", Text.Get("Vazgeç") });
             if (answer == 0) GiveExtension(owner);
             else if (answer == 1) GiveCommand(owner);
@@ -147,7 +147,7 @@ namespace Kadraj.Claude
         {
             bool isCopied = Ui.Copy(CommandLine);
             Dialog.Tell(owner, isCopied ? Text.Get("Komut kopyalandı") : Text.Get("Komut kopyalanamadı"),
-                (isCopied ? Text.Get("Terminale yapıştırıp çalıştır, sonra Claude Code'da yeni bir oturum aç ve ne istediğini yaz.")
+                (isCopied ? Text.Get("Terminale yapıştırıp çalıştır, sonra Claude Code'da yeni bir oturum aç ve ne istediğini yaz. Terminalin claude komutunu tanımıyorsa Claude Uygulaması'nı seç.")
                     : Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene.")) + (isCopied ? "\n\n" + CommandLine : ""));
         }
     }
