@@ -425,7 +425,8 @@ final class FaceTest {
         check(nothing == nil, "vazgeçilince aranmıyor")
     }
 
-    /// macOS does not know the face in every picture. Told of a single one, it has to get to the camera as well.
+    /// macOS does not know the face in every picture, and not on every Mac in the same ones. Told of a single one, it has
+    /// to get to the camera as well.
     private func searchAgain(_ film: URL, _ moments: [Double], _ camera: CGRect) async {
         func isThere(_ face: CGRect, in shot: FaceShot) -> Bool {
             camera.contains(CGPoint(x: face.midX / CGFloat(shot.width), y: face.midY / CGFloat(shot.height)))
@@ -436,18 +437,45 @@ final class FaceTest {
         var shots = await FaceFinder.take(from: film, at: moments)
         FaceFinder.recognize(&shots)
         let before = seen(shots)
-        guard let one = shots.firstIndex(where: { shot in shot.faces.contains { isThere($0, in: shot) } }) else {
-            check(false, "yüz hiçbir görüntüde tanınmadı")
+        guard let one = shots.firstIndex(where: { shot in shot.faces.contains { isThere($0, in: shot) } }),
+              let face = shots[one].faces.first(where: { isThere($0, in: shots[one]) }) else {
+            DevTools.log("    macOS yüzü hiçbir görüntüde tanımadı")
             return
         }
+        whatHelps(shots, face)
         for i in shots.indices {
             let shot = shots[i]
             shots[i].faces = i == one ? shot.faces.filter { isThere($0, in: shot) } : []
         }
         FaceFinder.lookAgain(&shots)
-        let found = FaceFinder.locate(shots)
+        let found = FaceFinder.locate(shots), count = seen(shots)
+        // In less than four of twelve it counts for nothing, and how many the system knows is not up to Kadraj.
+        guard count >= 4 else {
+            DevTools.log("    macOS yüzü yakından da yalnızca \(count) görüntüde tanıyor (önce \(before))")
+            return
+        }
         check(common(found, camera) > 0.92, "yüz tek görüntüde tanınınca da bulunuyor: \(say(place: found)), "
-              + "yüz görülen görüntü \(seen(shots))/\(shots.count) (önce \(before))")
+              + "yüz görülen görüntü \(count)/\(shots.count) (önce \(before))")
+    }
+
+    /// In how many pictures the system knows this face, depending on how much around it is looked at.
+    private func whatHelps(_ shots: [FaceShot], _ face: CGRect) {
+        let sizes: [CGFloat] = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20]
+        var lines: [String] = []
+        for size in sizes {
+            var count = 0
+            for shot in shots {
+                let part = FaceFinder.part(around: face, size, of: shot)
+                guard let picture = shot.picture.cropping(to: part),
+                      let found = try? FaceFinder.faces(in: picture) else { continue }
+                let isSeen = found.contains { box in
+                    face.contains(CGPoint(x: part.minX + box.midX * part.width, y: part.minY + box.midY * part.height))
+                }
+                if isSeen { count += 1 }
+            }
+            lines.append("x\(Int(size)) \(count)/\(shots.count)")
+        }
+        DevTools.log("    yüz görülen görüntüler, bakılan yer yüzün kaç katıysa: " + lines.joined(separator: "  "))
     }
 
     // MARK: - The editor

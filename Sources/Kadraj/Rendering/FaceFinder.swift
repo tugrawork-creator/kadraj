@@ -40,6 +40,8 @@ enum FaceFinder {
     private static let widestFace: CGFloat = 0.2
     /// So much is left out beside a line that was found: there the pixels of both sides are mixed.
     private static let seam = 2.0
+    /// What is looked at from close by is so many times as wide and as high as the face in it, the likeliest first.
+    private static let closerSizes: [CGFloat] = [8, 12, 5, 16, 3]
 
     /// When to look: spread over what is left of the recording (SOURCE seconds).
     static func moments(in project: Project) -> [Double] {
@@ -129,24 +131,33 @@ enum FaceFinder {
         }
     }
 
-    /// Looks only around this place (pixels), unless the picture has its face there already.
+    /// Looks only around this place (pixels), unless the picture has its face there already. The system makes every
+    /// picture small before it looks at it, so more pixels do not help. What matters is how much of the picture the face
+    /// takes up.
     private static func lookCloser(at place: CGRect, of shot: inout FaceShot) {
-        let whole = CGRect(x: 0, y: 0, width: shot.width, height: shot.height), room = place.width * 1.5
-        let around = place.insetBy(dx: -room, dy: -room).intersection(whole).integral
-        guard around.width > 8, around.height > 8 else { return }
-        let scales: [CGFloat] = [2, 1]
-        for scale in scales {
+        for size in closerSizes {
             if shot.faces.contains(where: { isSame($0, as: place) }) { return }
-            look(at: around, of: &shot, scale: scale)
+            let around = part(around: place, size, of: shot)
+            // All of the picture has been looked at before.
+            if around.width >= CGFloat(shot.width) && around.height >= CGFloat(shot.height) { continue }
+            look(at: around, of: &shot)
         }
     }
 
-    /// Shows the system a part of a picture (pixels), enlarged by a factor.
-    private static func look(at part: CGRect, of shot: inout FaceShot, scale: CGFloat = 1) {
+    /// The part of a picture that is so many times as wide and as high as this face, as far as the picture goes.
+    static func part(around face: CGRect, _ size: CGFloat, of shot: FaceShot) -> CGRect {
+        let whole = CGRect(x: 0, y: 0, width: shot.width, height: shot.height)
+        let width = min(face.width * size, whole.width), height = min(face.height * size, whole.height)
+        let left = min(max(face.midX - width / 2, 0), whole.width - width)
+        let top = min(max(face.midY - height / 2, 0), whole.height - height)
+        return CGRect(x: left, y: top, width: width, height: height).integral.intersection(whole)
+    }
+
+    /// Shows the system a part of a picture (pixels).
+    private static func look(at part: CGRect, of shot: inout FaceShot) {
         let isWhole = part.width >= CGFloat(shot.width) && part.height >= CGFloat(shot.height)
-        guard var picture = isWhole ? shot.picture : shot.picture.cropping(to: part) else { return }
-        if scale != 1, let larger = enlarged(picture, by: scale) { picture = larger }
-        guard let found = try? faces(in: picture) else { return }
+        guard let picture = isWhole ? shot.picture : shot.picture.cropping(to: part),
+              let found = try? faces(in: picture) else { return }
         for face in found {
             let box = CGRect(x: part.minX + face.minX * part.width, y: part.minY + face.minY * part.height,
                              width: face.width * part.width, height: face.height * part.height)
@@ -154,16 +165,6 @@ enum FaceFinder {
             if box.width < box.height * 0.55 { continue }
             shot.faces.append(box)
         }
-    }
-
-    private static func enlarged(_ picture: CGImage, by scale: CGFloat) -> CGImage? {
-        let width = Int(CGFloat(picture.width) * scale), height = Int(CGFloat(picture.height) * scale)
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.interpolationQuality = .high
-        context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return context.makeImage()
     }
 
     /// In fractions of the picture, origin TOP-LEFT
