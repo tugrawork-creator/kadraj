@@ -139,7 +139,11 @@ private struct KadrajMenuBarLabel: View {
     var body: some View {
         let coordinator = RecordingCoordinator.shared
         Group {
-            if coordinator.phase == .recording {
+            if coordinator.isKeeping {
+                Label("Son \(RecUIFormat.short(coordinator.kept))", systemImage: "clock.arrow.circlepath")
+                    .labelStyle(.titleAndIcon)
+                    .monospacedDigit()
+            } else if coordinator.phase == .recording {
                 Label(RecUIFormat.clock(coordinator.elapsed),
                       systemImage: coordinator.isPaused ? "pause.circle.fill" : "record.circle.fill")
                     .labelStyle(.titleAndIcon)
@@ -159,6 +163,13 @@ private struct KadrajMenuBarContent: View {
         let coordinator = RecordingCoordinator.shared
         Group {
             switch coordinator.phase {
+            case .recording where coordinator.isKeeping:
+                Button("Klip Kaydet") {
+                    coordinator.mark()
+                }
+                Button("Saklamayı Bitir") {
+                    Task { await coordinator.stop() }
+                }
             case .recording:
                 Button("Kaydı Durdur") {
                     Task { await coordinator.stop() }
@@ -233,7 +244,9 @@ final class KadrajAppDelegate: NSObject, NSApplicationDelegate {
     private func followLaunchFlags() {
         if let demo = CommandLine.arguments.first(where: { $0.hasPrefix("--demo-overlays") }) {
             RecordingCoordinator.shared.isPaused = demo.hasSuffix("=paused")
-            RecordingOverlays.shared.runDemo(withCamera: demo.hasSuffix("=camera"), asGame: demo.hasSuffix("=game"))
+            let isKeeping = demo.hasSuffix("=keeping")
+            if isKeeping { RecordingCoordinator.shared.pretendToKeep(seconds: 30, clips: 2) }
+            RecordingOverlays.shared.runDemo(withCamera: demo.hasSuffix("=camera"), asGame: demo.hasSuffix("=game") || isKeeping)
         }
         if CommandLine.arguments.contains("--open-recorder") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { RecUIAppWiring.open("recorder") }
@@ -431,6 +444,11 @@ enum RecUIAppWiring {
             RecUIWindowStash.shared.restore(closingRecorder: true, behind: project.screen.game)
             // Whoever is playing does not want a window in front of the game: the recording waits in the library.
             if !project.screen.game { openEditor(for: project.id) }
+        }
+
+        RecordingCoordinator.shared.onKeepingEnded = { clips in
+            // Without a clip it has not been of any use yet, and the setup panel comes back as well.
+            RecUIWindowStash.shared.restore(closingRecorder: clips > 0, behind: true)
         }
 
         GlobalHotKey.shared.register(.record) {
@@ -667,8 +685,11 @@ final class RecUIPhaseObserver {
         if phase == .recording {
             // Not earlier: Esc during the countdown needs Kadraj in front.
             RecUIFocus.shared.giveBack()
-            GlobalHotKey.shared.register(.pause) {
-                MainActor.assumeIsolated { RecordingCoordinator.shared.togglePause() }
+            // There is nothing to pause when only the last seconds are kept.
+            if !RecordingCoordinator.shared.isKeeping {
+                GlobalHotKey.shared.register(.pause) {
+                    MainActor.assumeIsolated { RecordingCoordinator.shared.togglePause() }
+                }
             }
             GlobalHotKey.shared.register(.mark) {
                 MainActor.assumeIsolated { RecordingCoordinator.shared.mark() }

@@ -8,9 +8,9 @@ import os
 /// Records webcam video and/or microphone audio into camera.mov (H.264 + AAC) using AVCaptureSession.
 /// For a recording of the camera alone its film is the video itself (screen.mov), and the voice has a file of its own.
 final class CameraRecorder: NSObject {
-    let outputURL: URL
-    /// Where the microphone goes when the pictures have their own file; nil = into `outputURL` with them.
-    let soundURL: URL?
+    private let output: RecOutput
+    /// Where the microphone goes when the pictures have their own file; nil = into `output` with them.
+    private let soundURL: URL?
     /// The running capture session (for live preview bubbles). nil until prepare().
     /// Only changed on the main actor, where the UI reads it.
     private(set) var session: AVCaptureSession?
@@ -71,8 +71,8 @@ final class CameraRecorder: NSObject {
         let microphoneChannels: Int?
     }
 
-    init(outputURL: URL, soundURL: URL? = nil) {
-        self.outputURL = outputURL
+    init(into output: RecOutput, soundURL: URL? = nil) {
+        self.output = output
         self.soundURL = soundURL
         super.init()
     }
@@ -174,12 +174,12 @@ final class CameraRecorder: NSObject {
     private func makeWriters(video: RecMediaWriter.Video?, audio: RecMediaWriter.Audio?) async throws -> RecMediaWriter {
         // Beside a film of its own the voice has its own file, too.
         let voiceURL = video != nil && audio != nil ? soundURL : nil
-        let film = try RecMediaWriter(url: outputURL, video: video, audio: voiceURL == nil ? audio : nil,
+        let film = try RecMediaWriter(into: output, video: video, audio: voiceURL == nil ? audio : nil,
                                       repeatsStaticFrames: false, staleFrameLimit: 0.5, queue: queue)
         var voice: RecMediaWriter?
         if let voiceURL {
             do {
-                voice = try RecMediaWriter(url: voiceURL, video: nil, audio: audio, repeatsStaticFrames: false,
+                voice = try RecMediaWriter(into: .file(voiceURL), video: nil, audio: audio, repeatsStaticFrames: false,
                                            staleFrameLimit: 0.5, queue: queue)
             } catch {
                 await onQueue { film.cancel() }
@@ -266,6 +266,12 @@ final class CameraRecorder: NSObject {
             self.mediaWriter?.resume(at: hostTime)
             self.soundWriter?.resume(at: hostTime)
         }
+    }
+
+    /// Same semantics as ScreenRecorder.lastSeconds(before:).
+    func lastSeconds(before moment: CMTime) async -> RecSnapshot? {
+        let writer = await onQueue { self.mediaWriter }
+        return await writer?.lastSeconds(before: moment)
     }
 
     /// Attaching a preview makes the session rebuild itself, and for 0.2-0.3 s it delivers nothing. Call this right
@@ -356,8 +362,8 @@ final class CameraRecorder: NSObject {
             await stopRunning(captureSession)
         }
         await MainActor.run { self.session = nil }
-        if !parts.finishing {
-            try? FileManager.default.removeItem(at: outputURL)
+        if !parts.finishing, case .file(let url) = output {
+            try? FileManager.default.removeItem(at: url)
             if let soundURL { try? FileManager.default.removeItem(at: soundURL) }
         }
     }

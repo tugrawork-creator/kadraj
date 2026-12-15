@@ -208,6 +208,15 @@ Input Monitoring). It passes on combinations with ⌘ or ⌃, ⌥ with a key tha
 typed with or without ⌥ are never noted, nor anything while Kadraj is in front; when a window is recorded, only what is
 pressed in its app. Cursor and clicks need no permission.
 
+Of a game only the last seconds can be kept (`RecordingOptions.replay`). Then there is no folder and nothing is written:
+- `RecMediaWriter` gets a `RecOutput.memory` instead of a file. `RecMemory` keeps the pictures compressed (VideoToolbox) and
+  the sound as it comes, together at most a gigabyte or an eighth of what the Mac has. The first picture of every whole
+  second is a key picture, in every film, so all films of a clip can begin at the same moment, and nothing has to be
+  compressed a second time.
+- `RecordingCoordinator.mark()` (⌥⌘M) makes a clip of it while the recording goes on. `ClipMaker` writes a folder like that of
+  any other recording, under the name of an unfinished one, and gives it its real name when everything is there.
+- `stop()` has nothing to save then. It waits for the clip that is on its way.
+
 Nothing that was recorded may get lost:
 - The movies are written in fragments, so they can be played up to the last few seconds even if Kadraj crashes.
   `RecordingRecovery` finds such recordings (a screen.mov without project.json) and the library offers to rebuild them.
@@ -363,8 +372,11 @@ launch flags: whoever starts Kadraj with them would be using the permissions tha
 `--timeline <dir> [step]`, `--gradients <out.png> [grain]` (contact sheet of every preset),
 `--selftest-editor <copy of a library project>` (split / delete / speed / trim / zoom / crop / masks / layouts / idle parts /
 styles / undo / playback / save checks), `--snapshot-export <library project> <out.png>` — see App/DevTools.swift and App/SelfTests.swift.
-`--selftest-recording <dir>` is the exception: it records the display and a window for real, moves the pointer, clicks,
-and checks the result, so it needs the Screen Recording (and, for the click, Accessibility) permission. The GitHub
+`--face-test <dir>` (the face above the game, measured in what is drawn, and whether the camera is found in a film) and
+`--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture) need neither a window nor a
+permission.
+`--selftest-recording <dir>` is the exception: it records the display and a window for real, makes clips of its last
+seconds, moves the pointer, clicks, and checks the result, so it needs the Screen Recording (and, for the click, Accessibility) permission. The GitHub
 build runs it too.
 
 Everything about the text: `--speech-test <dir>` (the rules, and the way to Wiro and back) and `--selftest-text <dir>` (an
@@ -381,7 +393,9 @@ Code) are for `scripts/claude_test.py`. It gives Kadraj a library of its own: `K
 it. `--selftest-films <dir> <video>...` tries the queue, with a folder on another disk: there films really have to be
 copied.
 
-Launch flags for looking at windows that normally need a click: `--open-recorder`, `--open-editor` (the
-newest recording), `--inspector=<background|camera|cursor|zoom|clip|audio|layout|mask|crop|text|subtitles|youtube|transcribe>`,
-`--open-export`, `--demo-overlays`, `--demo-overlays=paused`, and with `--open-library` also `--show-drop` (as if a video
+Launch flags for looking at windows that normally need a click: `--open-recorder` (with `--show-options` it begins with the
+last of them where the screen is too small for all), `--open-editor` (the newest recording),
+`--inspector=<background|camera|face|stacked|cursor|zoom|clip|audio|layout|mask|crop|text|subtitles|youtube|transcribe>`
+(`stacked` puts the face above the game), `--open-export`, `--demo-overlays`,
+`--demo-overlays=<paused|camera|game|keeping>`, and with `--open-library` also `--show-drop` (as if a video
 was held over it) and `--add-films=<video>,<video>...`.

@@ -289,11 +289,20 @@ enum RecordingRebuilder {
 
     /// "Kayıt 10 Ara 2026 14.32"
     private static func name(for date: Date) -> String {
+        String(localized: "Kayıt \(text(of: date, as: "d MMM yyyy HH.mm"))")
+    }
+
+    /// "Klip 10 Ara 2026 14.32.05": there can be several in a minute.
+    static func clipName(for date: Date) -> String {
+        String(localized: "Klip \(text(of: date, as: "d MMM yyyy HH.mm.ss"))")
+    }
+
+    private static func text(of date: Date, as format: String) -> String {
         let formatter = DateFormatter()
         formatter.locale = AppLanguage.locale
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.dateFormat = "d MMM yyyy HH.mm"
-        return String(localized: "Kayıt \(formatter.string(from: date))")
+        formatter.dateFormat = format
+        return formatter.string(from: date)
     }
 
     /// thumbnail.jpg: a frame at min(1 s, duration / 2), at most 640 px on the long side.

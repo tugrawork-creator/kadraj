@@ -114,6 +114,22 @@
 			<string>%lld parts</string>
 		</dict>
 	</dict>
+	<key>%lld klip kütüphanede</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld clip is in the library</string>
+			<key>other</key>
+			<string>%lld clips are in the library</string>
+		</dict>
+	</dict>
 	<key>%lld kayıt</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

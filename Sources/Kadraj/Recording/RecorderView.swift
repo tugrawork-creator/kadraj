@@ -42,6 +42,8 @@ struct RecorderView: View {
     @AppStorage("recorder.fps") private var fps = 60
     @AppStorage("recorder.keys") private var keys = false
     @AppStorage("recorder.game") private var game = false
+    @AppStorage("recorder.replay") private var replay = false
+    @AppStorage("recorder.replayLength") private var replayLength = 30
     /// Tells "nothing saved yet" (false) from "deliberately off" (true): both look like an empty id above.
     @AppStorage("recorder.didPickDefaults") private var didPickDefaults = false
 
@@ -51,16 +53,27 @@ struct RecorderView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            // The camera alone needs no permission for the screen.
-            if !sources.screenPermissionGranted, mode != .camera {
-                permissionCard
+                .padding(.horizontal, 20)
+            // As tall as the cards are. Where the screen is too small for that they scroll: the button has to stay in sight.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    // The camera alone needs no permission for the screen.
+                    if !sources.screenPermissionGranted, mode != .camera {
+                        permissionCard
+                    }
+                    sourceCard
+                    devicesCard
+                    optionsCard
+                }
+                .padding(.horizontal, 20)
             }
-            sourceCard
-            devicesCard
-            optionsCard
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(Self.firstShown)
+            .frame(maxHeight: roomForCards)
+            .fixedSize(horizontal: false, vertical: true)
             recordButton
+                .padding(.horizontal, 20)
         }
-        .padding(.horizontal, 20)
         .padding(.top, 10)          // the hidden title bar still reserves the row of window buttons
         .padding(.bottom, 20)
         .frame(width: 460)
@@ -94,6 +107,20 @@ struct RecorderView: View {
         .onReceive(CaptureSources.deviceChanges) { _ in
             sources.refreshDevices()
         }
+    }
+
+    /// What the screen has left beside the header, the button and the margins.
+    private var roomForCards: CGFloat {
+        let screen = preview.window?.screen ?? NSScreen.main
+        return max(240, (screen?.visibleFrame.height ?? 900) - 230)
+    }
+
+    /// Which end of the cards is seen at first. Development aid: `--show-options` begins with the last of them.
+    private static var firstShown: UnitPoint {
+        #if KADRAJ_TOOLS
+        if CommandLine.arguments.contains("--show-options") { return .bottom }
+        #endif
+        return .top
     }
 
     // MARK: - Sections
@@ -383,8 +410,12 @@ struct RecorderView: View {
 
     /// A screen or a window is recorded as games are, see RecordingOptions.
     private var isGame: Bool { game && mode != .camera }
+    /// Of the game only the last seconds are kept.
+    private var isKeeping: Bool { isGame && replay }
 
     private static let stopKeys = "⌥⌘R"
+    private static let clipKeys = "⌥⌘M"
+    private static let replayLengths = [15, 30, 60, 120]
 
     @ViewBuilder
     private var gameToggle: some View {
@@ -394,11 +425,39 @@ struct RecorderView: View {
         .toggleStyle(.switch)
         .controlSize(.small)
         if game {
-            Text("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı \(Self.stopKeys) ile durdur; sonra kütüphanede bekler.")
+            Toggle(isOn: $replay) {
+                Label("Yalnızca son saniyeleri sakla", systemImage: "clock.arrow.circlepath")
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            if replay {
+                HStack(spacing: 12) {
+                    Text("Saklanacak süre")
+                        .padding(.leading, 26)
+                    Spacer(minLength: 8)
+                    Picker("Saklanacak süre", selection: $replayLength) {
+                        ForEach(Self.replayLengths, id: \.self) { length in
+                            Text(verbatim: RecUIFormat.short(length)).tag(length)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 236)
+                }
+            }
+            gameNote
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var gameNote: Text {
+        guard replay else {
+            return Text("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı \(Self.stopKeys) ile durdur; sonra kütüphanede bekler.")
+        }
+        let length = RecUIFormat.short(replayLength)
+        return Text("Oyun baştan sona kaydedilmez: son \(length) bellekte bekler, sen istemeden diske bir şey yazılmaz. \(Self.clipKeys) o anı klip olarak kütüphaneye kaydeder, saklama sürer. Bitirmek için \(Self.stopKeys).")
     }
 
     @ViewBuilder
@@ -427,7 +486,7 @@ struct RecorderView: View {
                     } else {
                         Image(systemName: "record.circle.fill")
                     }
-                    Text(isStarting ? "Hazırlanıyor…" : "Kaydı Başlat")
+                    Text(isStarting ? "Hazırlanıyor…" : isKeeping ? "Saklamaya Başla" : "Kaydı Başlat")
                         .fontWeight(.semibold)
                 }
                 .frame(maxWidth: .infinity)
@@ -536,7 +595,8 @@ struct RecorderView: View {
                                        keys: keys && !cameraOnly && !isGame,
                                        cameraOnly: cameraOnly,
                                        cameraName: cameraName,
-                                       game: isGame)
+                                       game: isGame,
+                                       replay: isKeeping ? replayLength : 0)
         Task {
             // Free the camera before the recorder opens it. Window hiding, error alerts and restoring
             // are handled app-wide by RecUIPhaseObserver (so the ⌥⌘R path behaves the same).

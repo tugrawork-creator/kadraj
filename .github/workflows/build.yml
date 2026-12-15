@@ -67,7 +67,7 @@ jobs:
       # permission, and an app that the shell starts directly may use it.
       - name: Record the screen
         if: ${{ !cancelled() }}
-        timeout-minutes: 3
+        timeout-minutes: 4
         run: |
           BIN=build/Kadraj.app/Contents/MacOS/Kadraj
           mkdir -p check
@@ -79,6 +79,11 @@ jobs:
           for PROJECT in "$RUNNER_TEMP"/recordings/*.kadraj; do
             N=$((N + 1))
             "$BIN" --frame "$PROJECT" 2.6 "check/recording-$N.png" || true
+          done
+          N=0
+          for PROJECT in "$RUNNER_TEMP"/recordings/son-saniyeler/*.kadraj; do
+            N=$((N + 1))
+            "$BIN" --frame "$PROJECT" 2.6 "check/clip-$N.png" || true
           done
           exit "$STATUS"
 
@@ -163,6 +168,12 @@ jobs:
           cp "$RUNNER_TEMP"/face/*.png check/face/
           exit "$STATUS"
 
+      # Clips of the last seconds of a game: every picture and every sound has to be where it was.
+      - name: Keep the last seconds
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: build/Kadraj.app/Contents/MacOS/Kadraj --replay-test "$RUNNER_TEMP/replay"
+
       # Videos that Kadraj has not recorded: turned, cut, in pieces, broken. Then the queue of the library, with a video on
       # another disk, from where it really has to be copied.
       - name: Videos from elsewhere
@@ -218,7 +229,7 @@ jobs:
             defaults write app.kadraj.studio ApplePersistenceIgnoreState -bool YES
             shoot() {
               open -n build/Kadraj.app --env "KADRAJ_LIBRARY=${LIBRARY:-}" --args "${@:2}"
-              sleep 7
+              sleep "${WAIT:-7}"
               screencapture -x "check/$1-$LANGUAGE.png" || true
               pkill -x Kadraj || true
               sleep 1
@@ -229,23 +240,29 @@ jobs:
             shoot recorder-camera --open-recorder
             defaults delete app.kadraj.studio recorder.cameraOnly
             defaults write app.kadraj.studio recorder.game -bool YES
-            shoot recorder-game --open-recorder
+            shoot recorder-game --open-recorder --show-options
+            defaults write app.kadraj.studio recorder.replay -bool YES
+            shoot recorder-keeping --open-recorder --show-options
+            defaults delete app.kadraj.studio recorder.replay
             defaults delete app.kadraj.studio recorder.game
             shoot overlays --demo-overlays
             shoot overlays-paused --demo-overlays=paused
             shoot overlays-camera --demo-overlays=camera
             shoot overlays-game --demo-overlays=game
+            # At first the sign says which key makes a clip.
+            WAIT=5 shoot overlays-keeping-key --demo-overlays=keeping
+            WAIT=12 shoot overlays-keeping --demo-overlays=keeping
             python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["style"].update(aspect="portrait9x16", background={"kind": "video"}); json.dump(p, open(sys.argv[1], "w"))' "$PROJECT/project.json"
             shoot editor-filled --open-editor --inspector=background
             cp "$RUNNER_TEMP/sample/project.json" "$PROJECT/project.json"
             for TAB in background camera cursor zoom clip audio layout mask crop text subtitles youtube transcribe; do
               shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done
-            # A film that has its camera in the picture. The second one changes it.
+            # A film that has its camera in the picture. The second one changes it. This machine needs a while to find it.
             rm -rf "$RUNNER_TEMP/streams"
             cp -R "$RUNNER_TEMP/face/library" "$RUNNER_TEMP/streams"
-            LIBRARY="$RUNNER_TEMP/streams" shoot editor-face --open-editor --inspector=face
-            LIBRARY="$RUNNER_TEMP/streams" shoot editor-stacked --open-editor --inspector=stacked
+            WAIT=20 LIBRARY="$RUNNER_TEMP/streams" shoot editor-face --open-editor --inspector=face
+            WAIT=20 LIBRARY="$RUNNER_TEMP/streams" shoot editor-stacked --open-editor --inspector=stacked
             shoot library-drop --open-library --show-drop
             shoot library-films --open-library "--add-films=$RUNNER_TEMP/films/plain.mp4,$RUNNER_TEMP/sample/project.json"
             find "$HOME/Movies/Kadraj" -mindepth 1 -maxdepth 1 ! -name "$ID.kadraj" -exec rm -rf {} +

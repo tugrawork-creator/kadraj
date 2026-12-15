@@ -26,6 +26,7 @@ import UniformTypeIdentifiers
 ///   Kadraj --film <video> <library>                   puts a video into that library that was not recorded with Kadraj
 ///   Kadraj --selftest-films <folder> <video>...       the same with the queue of the library window, see FilmTest
 ///   Kadraj --face-test <folder>                       the face above, the game below, see FaceTest
+///   Kadraj --replay-test <folder>                     clips of the last seconds of a game, see ReplayTest
 enum DevTools {
     /// Returns true if a dev command was handled (app should exit).
     static func handleCommandLine() -> Bool {
@@ -117,6 +118,10 @@ enum DevTools {
             guard let folder = rest.first else { return usageError() }
             let url = fileURL(folder)
             code = runBlocking { await FaceTest.run(in: url) }
+        case "--replay-test":
+            guard let folder = rest.first else { return usageError() }
+            let url = fileURL(folder)
+            code = runBlocking { await ReplayTest.run(in: url) }
         case "--help", "--yardim":
             print(usage)
             return true
@@ -152,6 +157,7 @@ enum DevTools {
       Kadraj --film <video> <kütüphane>                   Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
       Kadraj --selftest-films <klasör> <video>...         aynısını kütüphanenin sırasıyla sınar (KADRAJ_LIBRARY gerekli)
       Kadraj --face-test <klasör>                         "yüz üstte, oyun altta" düzenini ve kameranın bulunmasını sınar
+      Kadraj --replay-test <klasör>                       oyunun son saniyelerinden yapılan klipleri sınar
     (*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey
         gitmez.
     """
@@ -712,7 +718,7 @@ enum DevTools {
     }
 
     /// Makes real recordings — the main display and, if there is one, a window — while the pointer moves and clicks,
-    /// and checks what ends up in `folder`. Each of them is paused once; what happens then must not show up in it.
+    /// and clips of the last seconds of a game, and checks what ends up in `folder`. Each of them is paused once; what happens then must not show up in it.
     /// Needs the Screen Recording permission; without Accessibility nothing is clicked or pressed. It really moves the
     /// pointer, so leave the mouse alone meanwhile.
     @MainActor
@@ -927,6 +933,7 @@ enum DevTools {
             }
         }
 
+        await testKeeping(in: folder, check)
         await testCameraAlone(in: folder, check)
         log(failures == 0 ? "Ekran kaydı sınaması: TÜMÜ GEÇTİ" : "Ekran kaydı sınaması: \(failures) HATA")
         return failures == 0 ? 0 : 1
@@ -1408,7 +1415,8 @@ enum DevTools {
         }
     }
 
-    static func makeAudioBuffer(_ samples: [Float], start: Int, sampleRate: Int,
+    /// `channels`: of `samples`, one after the other or side by side, as `format` says.
+    static func makeAudioBuffer(_ samples: [Float], start: Int, sampleRate: Int, channels: Int = 1,
                                 format: CMAudioFormatDescription) throws -> CMSampleBuffer {
         let byteCount = samples.count * MemoryLayout<Float>.size
         var block: CMBlockBuffer?
@@ -1426,7 +1434,7 @@ enum DevTools {
         var sampleBuffer: CMSampleBuffer?
         guard CMAudioSampleBufferCreateReadyWithPacketDescriptions(
             allocator: kCFAllocatorDefault, dataBuffer: block, formatDescription: format,
-            sampleCount: samples.count,
+            sampleCount: samples.count / channels,
             presentationTimeStamp: CMTime(value: CMTimeValue(start), timescale: CMTimeScale(sampleRate)),
             packetDescriptions: nil, sampleBufferOut: &sampleBuffer) == noErr, let sampleBuffer else {
             throw failure(62, "Ses örneği oluşturulamadı.")

@@ -22,6 +22,10 @@ struct RecordingOptions: Hashable {
     /// A game is recorded: nothing of Kadraj stands on the screen but a small sign, the pointer and the keys are left
     /// alone, and afterwards no window comes to the front by itself.
     var game: Bool = false
+    /// Seconds; 0 = the whole game is recorded. Otherwise nothing is written: so much of it waits in memory until the
+    /// user wants to have it as a clip. Only together with `game`.
+    var replay: Int = 0
+    var isKeeping: Bool { replay > 0 && game && !cameraOnly }
 }
 
 /// What the control bar tells about the running recording.
@@ -60,10 +64,10 @@ struct RecordingStatus: Equatable {
 struct RecordingEnvironment {
     var store: () -> ProjectStore = { .shared }
     var overlays: RecordingOverlays? = .shared
-    var makeScreen: (URL) -> ScreenRecorder = { ScreenRecorder(outputURL: $0) }
-    var makeCamera: (URL) -> CameraRecorder = { CameraRecorder(outputURL: $0) }
+    var makeScreen: (RecOutput) -> ScreenRecorder = { ScreenRecorder(into: $0) }
+    var makeCamera: (RecOutput) -> CameraRecorder = { CameraRecorder(into: $0) }
     /// For a recording of the camera alone: the file of its film, and that of the voice.
-    var makeFilm: (URL, URL) -> CameraRecorder = { CameraRecorder(outputURL: $0, soundURL: $1) }
+    var makeFilm: (URL, URL) -> CameraRecorder = { CameraRecorder(into: .file($0), soundURL: $1) }
     var makeTracker: (CGRect, CGWindowID?, _ withKeys: Bool) -> InputTracker = {
         InputTracker(captureRect: $0, windowID: $1, withKeys: $2)
     }
@@ -112,6 +116,24 @@ final class RecordingCoordinator {
     private(set) var microphoneLevel = 0
     /// How many moments the user has marked in the running recording.
     private(set) var marks = 0
+    /// Not the whole game is recorded: so many of its last seconds wait in memory until the user wants to have them as a
+    /// clip. 0 = all of it is recorded.
+    private(set) var replay = 0
+    var isKeeping: Bool { replay > 0 && phase == .recording }
+    /// How many seconds there are by now.
+    private(set) var kept = 0
+    /// How many clips were made of them.
+    private(set) var clips = 0
+    /// What has become of the latest one; nil = there was none yet.
+    private(set) var lastClip: Clip?
+    /// Called on the main actor when the last seconds are not kept any more, with the number of clips.
+    @ObservationIgnored var onKeepingEnded: ((Int) -> Void)?
+
+    enum Clip: Equatable {
+        case saving
+        case saved
+        case failed
+    }
 
     /// The recording attempt in progress (nil when idle / failed).
     @ObservationIgnored private var active: RecordingAttempt?
@@ -119,7 +141,8 @@ final class RecordingCoordinator {
     @ObservationIgnored private var waitingAlert: RecAlert?
     @ObservationIgnored private var frontToken: NSObjectProtocol?
     @ObservationIgnored private var elapsedTask: Task<Void, Never>?
-    @ObservationIgnored private var spaceTask: Task<Void, Never>?
+    /// Watches the room on the disk, or how much is kept when nothing goes there.
+    @ObservationIgnored private var roomTask: Task<Void, Never>?
     @ObservationIgnored private var countdownTask: Task<Void, Never>?
     /// Keeps the display awake and the app out of App Nap while recording.
     @ObservationIgnored private var activity: NSObjectProtocol?
@@ -150,6 +173,10 @@ final class RecordingCoordinator {
         status = RecordingStatus()
         microphoneLevel = 0
         marks = 0
+        replay = options.isKeeping ? options.replay : 0
+        kept = 0
+        clips = 0
+        lastClip = nil
         cameraSession = nil
 
         // 1. Room for the recording.
@@ -180,22 +207,29 @@ final class RecordingCoordinator {
         attempt.cameraID = missing.camera == nil ? options.cameraID : nil
         attempt.microphoneID = missing.microphone == nil ? options.microphoneID : nil
 
-        // 3. Project folder.
-        let folder: URL
-        do {
-            folder = try environment.store().makeFolder(for: attempt.id)
-        } catch {
-            await abort(attempt, message: Self.describe(error, fallback: String(localized: "Kayıt klasörü oluşturulamadı.")))
-            return
+        // 3. Project folder. The last seconds of a game need none: every clip of them gets its own.
+        let screenOutput: RecOutput, cameraOutput: RecOutput
+        if options.isKeeping {
+            let memory = ClipMaker.memory(for: options.replay, withCamera: attempt.cameraID != nil)
+            (screenOutput, cameraOutput) = (.memory(memory.screen), .memory(memory.camera))
+        } else {
+            do {
+                let folder = try environment.store().makeFolder(for: attempt.id)
+                attempt.folder = folder
+                screenOutput = .file(folder.appendingPathComponent(RecordingFolder.screenFileName))
+                cameraOutput = .file(folder.appendingPathComponent(RecordingFolder.cameraFileName))
+            } catch {
+                await abort(attempt, message: Self.describe(error, fallback: String(localized: "Kayıt klasörü oluşturulamadı.")))
+                return
+            }
         }
-        attempt.folder = folder
 
         // 4. Screen stream (running, not writing yet). A recording of the camera alone has none: what the camera sees
         // is the video then, and how large that is shows only when the camera runs.
         var geometry = Self.stage(for: options)
         var screen: ScreenRecorder?
         if !options.cameraOnly {
-            let recorder = environment.makeScreen(folder.appendingPathComponent(RecordingFolder.screenFileName))
+            let recorder = environment.makeScreen(screenOutput)
             recorder.onStreamStopped = { [weak self, weak attempt] _ in
                 Task { @MainActor in
                     guard let self, let attempt else { return }
@@ -205,7 +239,7 @@ final class RecordingCoordinator {
             recorder.onWriteFailed = { [weak self, weak attempt] _ in
                 Task { @MainActor in
                     guard let self, let attempt, self.active === attempt, self.phase == .recording else { return }
-                    await self.stop()
+                    await self.stopUnasked(attempt)
                 }
             }
             recorder.onContentRect = { [weak attempt] rect in
@@ -233,10 +267,12 @@ final class RecordingCoordinator {
 
         // 5. Camera + microphone session.
         if attempt.cameraID != nil || attempt.microphoneID != nil {
-            let file = folder.appendingPathComponent(RecordingFolder.cameraFileName)
-            let camera = options.cameraOnly
-                ? environment.makeFilm(folder.appendingPathComponent(RecordingFolder.screenFileName), file)
-                : environment.makeCamera(file)
+            let camera: CameraRecorder
+            if options.cameraOnly, case .file(let film) = screenOutput, case .file(let voice) = cameraOutput {
+                camera = environment.makeFilm(film, voice)
+            } else {
+                camera = environment.makeCamera(cameraOutput)
+            }
             camera.onDeliveryChange = { [weak self, weak attempt] media, isDelivering in
                 Task { @MainActor in
                     guard let self, let attempt, self.active === attempt else { return }
@@ -314,6 +350,25 @@ final class RecordingCoordinator {
         attempt.startTime = startTime
         screen?.begin(at: startTime)
         attempt.camera?.begin(at: startTime)
+        if let folder = attempt.folder { keepJournal(of: attempt, in: folder, geometry: geometry, from: startTime) }
+        beginActivity(staysAwake: !options.isKeeping)
+
+        // 9. Control bar.
+        phase = .recording
+        status.camera = attempt.cameraSize == nil ? .off : .on
+        status.microphone = attempt.microphoneID == nil ? .off : .on
+        if options.game {
+            environment.overlays?.showSign(coordinator: self, over: geometry.captureRect)
+        } else {
+            environment.overlays?.showControlBar(coordinator: self, over: geometry.captureRect)
+        }
+        startUpdates(for: attempt, from: startTime)
+    }
+
+    /// Writes down on the way what a crash would otherwise take along.
+    private func keepJournal(of attempt: RecordingAttempt, in folder: URL, geometry: ScreenCaptureGeometry,
+                             from startTime: CMTime) {
+        let options = attempt.options
         let journal = RecordingJournal(folder: folder)
         // What is marked on the way belongs to what has been recorded so far.
         let marked = attempt.marks
@@ -337,31 +392,59 @@ final class RecordingCoordinator {
             }
         }
         attempt.journal = journal
-        beginActivity()
-
-        // 9. Control bar.
-        phase = .recording
-        status.camera = attempt.cameraSize == nil ? .off : .on
-        status.microphone = attempt.microphoneID == nil ? .off : .on
-        if options.game {
-            environment.overlays?.showSign(coordinator: self, over: geometry.captureRect)
-        } else {
-            environment.overlays?.showControlBar(coordinator: self, over: geometry.captureRect)
-        }
-        startUpdates(for: attempt, from: startTime)
     }
 
     /// The shortcut for a moment worth finding again: notes where the recording is now. Not while it waits.
+    /// When only the last seconds are kept, it makes a clip of them.
     func mark() {
+        if isKeeping { return saveClip() }
         guard phase == .recording, !isPaused, let attempt = active, let startTime = attempt.startTime else { return }
         let seconds = (attempt.pauses.position(of: RecClock.now()) - startTime).seconds
         guard seconds.isFinite, seconds >= 0 else { return }
         marks = attempt.marks.add(seconds)
     }
 
+    /// Makes a clip of what was seen and heard until now. The last seconds go on being kept.
+    private func saveClip() {
+        // While one is being saved, another press would only bring the same once more.
+        guard phase == .recording, let attempt = active, attempt.saving == nil, let geometry = attempt.geometry else { return }
+        let moment = RecClock.now()
+        let maker = ClipMaker(library: environment.store().rootURL, geometry: geometry, style: environment.style(),
+                              seconds: attempt.options.replay)
+        lastClip = .saving
+        attempt.saving = Task { @MainActor in
+            await self.makeClip(with: maker, of: attempt, until: moment)
+            attempt.saving = nil
+        }
+    }
+
+    private func makeClip(with maker: ClipMaker, of attempt: RecordingAttempt, until moment: CMTime) async {
+        let screen = attempt.screen, camera = attempt.camera
+        // First of all: they are gone soon.
+        async let pictures = screen?.lastSeconds(before: moment)
+        async let face = camera?.lastSeconds(before: moment)
+        let kept = (screen: await pictures, camera: await face)
+        do {
+            if let free = await freeSpace(), free < RecDiskSpace.critical { throw RecError.diskFull }
+            let project = try await maker.make(of: kept.screen, camera: kept.camera)
+            // It is there already: this only tells the list.
+            environment.store().save(project)
+            clips += 1
+            lastClip = .saved
+        } catch {
+            RecLog.backend.error("Clip: \(error.localizedDescription, privacy: .public)")
+            lastClip = .failed
+            // The key was pressed too early. The sign says that it did not work, and a moment later it does.
+            if case RecError.nothingKept = error { return }
+            let text = RecError.isDiskFull(error) ? RecError.diskFull.localizedDescription
+                : Self.describe(error, fallback: String(localized: "Klip kaydedilemedi."))
+            showWhenInFront(RecAlert(title: String(localized: "Klip kaydedilemedi"), text: text))
+        }
+    }
+
     /// Pauses the recording, or goes on with it. Everything keeps running meanwhile; what comes is left out.
     func togglePause() {
-        guard phase == .recording, let attempt = active else { return }
+        guard phase == .recording, !isKeeping, let attempt = active else { return }
         // One moment for screen, camera and input events.
         attempt.togglePause(at: RecClock.now())
         isPaused = attempt.pauses.isPaused
@@ -387,6 +470,10 @@ final class RecordingCoordinator {
             return nil
         default:
             return nil          // already finishing
+        }
+        if attempt.options.isKeeping {
+            await endKeeping(attempt, becauseOf: cause)
+            return nil
         }
         guard let geometry = attempt.geometry, let startTime = attempt.startTime,
               let folder = attempt.folder, let journal = attempt.journal else {
@@ -478,6 +565,28 @@ final class RecordingCoordinator {
         return project
     }
 
+    /// The film cannot go on although the user did not want it to end: what there is of it is kept.
+    private func stopUnasked(_ attempt: RecordingAttempt) async {
+        let cause = attempt.options.isKeeping ? String(localized: "Ekran kaydı kesildi.") : nil
+        _ = await stop(becauseSpaceIsLow: false, becauseOf: cause)
+    }
+
+    /// The last seconds are not kept any more. Nothing is left of them but the clips.
+    private func endKeeping(_ attempt: RecordingAttempt, becauseOf cause: String?) async {
+        phase = .finishing
+        _ = endSession(of: attempt)
+        await attempt.saving?.value         // the one that is on its way is still wanted
+        cameraSession = nil
+        await attempt.teardown()
+        let made = clips
+        active = nil
+        phase = .idle
+        onKeepingEnded?(made)
+        guard let cause else { return }
+        let text = made > 0 ? "\(cause) " + String(localized: "\(made) klip kütüphanede") + "." : cause
+        showWhenInFront(RecAlert(title: String(localized: "Son saniyeler artık saklanmıyor"), text: text))
+    }
+
     /// Nobody wants an alert in front of a game: it waits until Kadraj is in front again.
     private func showWhenInFront(_ alert: RecAlert) {
         guard !NSApp.isActive else {
@@ -503,6 +612,10 @@ final class RecordingCoordinator {
             return
         }
         if phase == .finishing { return }                  // too late: the project is being saved
+        if attempt.options.isKeeping, attempt.startTime != nil {
+            await endKeeping(attempt, becauseOf: nil)
+            return
+        }
         active = nil
         let events = endSession(of: attempt)
         cameraSession = nil
@@ -538,6 +651,15 @@ final class RecordingCoordinator {
     }
 
     var lastOptions: RecordingOptions?
+
+    #if KADRAJ_TOOLS
+    /// For a look at the sign, without recording anything.
+    func pretendToKeep(seconds: Int, clips: Int) {
+        replay = seconds
+        kept = seconds
+        self.clips = clips
+    }
+    #endif
 
     // MARK: - Private
 
@@ -677,7 +799,7 @@ final class RecordingCoordinator {
         guard active === attempt else { return }
         switch phase {
         case .recording:
-            await stop()       // keep what has been recorded
+            await stopUnasked(attempt)       // keep what has been recorded
         case .preparing, .countdown:
             await abort(attempt, message: String(localized: "Ekran yakalama sistem tarafından durduruldu. Lütfen tekrar dene."))
         default:
@@ -713,7 +835,19 @@ final class RecordingCoordinator {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
         }
-        spaceTask = Task { @MainActor [weak self] in
+        if attempt.options.isKeeping {
+            // They take no room on the disk, and every clip asks for itself.
+            roomTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    let seconds = await attempt.screen?.secondsKept() ?? 0
+                    guard let self, !Task.isCancelled else { return }
+                    self.kept = min(attempt.options.replay, Int(seconds))
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+            }
+            return
+        }
+        roomTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 if let free = await self.freeSpace(), !Task.isCancelled {
@@ -733,8 +867,8 @@ final class RecordingCoordinator {
     private func stopUpdates() {
         elapsedTask?.cancel()
         elapsedTask = nil
-        spaceTask?.cancel()
-        spaceTask = nil
+        roomTask?.cancel()
+        roomTask = nil
     }
 
     /// Lit bars of the meter for the loudest sample (0...1): from about -50, -38, -26 and -14 dB up.
@@ -749,11 +883,13 @@ final class RecordingCoordinator {
         return await RecWait.limited(to: 2) { @Sendable in ask(url) } ?? nil       // off the main thread
     }
 
-    private func beginActivity() {
+    /// `staysAwake`: not while only the last seconds are kept. That may be forgotten, and the Mac may go to sleep over it.
+    private func beginActivity(staysAwake: Bool) {
         endActivity()
-        activity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .idleDisplaySleepDisabled, .latencyCritical],
-            reason: "Kadraj ekran kaydı")
+        let options: ProcessInfo.ActivityOptions = staysAwake
+            ? [.userInitiated, .idleDisplaySleepDisabled, .latencyCritical]
+            : [.userInitiatedAllowingIdleSystemSleep, .latencyCritical]
+        activity = ProcessInfo.processInfo.beginActivity(options: options, reason: "Kadraj ekran kaydı")
     }
 
     private func endActivity() {
@@ -817,6 +953,8 @@ private final class RecordingAttempt {
     var cameraSize: CGSize?
     /// Set once the recording has really begun.
     var startTime: CMTime?
+    /// The clip of the last seconds that is being saved.
+    var saving: Task<Void, Never>?
     let marks = RecMarks()
     private(set) var pauses = RecPauses()
 
@@ -905,9 +1043,10 @@ private final class RecordingAttempt {
         } ?? .failure(RecError.closingTimedOut)
     }
 
-    /// Stops the recorders and deletes the attempt's folder. Only for attempts that have not begun to record.
+    /// Stops the recorders and deletes the attempt's folder. Only for attempts that have not begun to record, or that
+    /// have kept nothing but the last seconds.
     func teardown() async {
-        guard startTime == nil else { return }
+        guard startTime == nil || options.isKeeping else { return }
         await screen?.cancel()
         await camera?.cancel()
         if let folder {

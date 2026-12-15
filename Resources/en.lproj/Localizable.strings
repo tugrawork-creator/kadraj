@@ -583,6 +583,10 @@
 "Önce aşağıdan bir kamera seç. Ekran kaydedilmez." = "Choose a camera below first. The screen is not recorded.";
 "Oyun kaydı" = "Game recording";
 "Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı %@ ile durdur; sonra kütüphanede bekler." = "Only a small sign stands on top of the game. The pointer is recorded as the game shows it, the keys are left alone, and the camera is recorded without its bubble. Stop with %@; the recording then waits in the library.";
+"Yalnızca son saniyeleri sakla" = "Keep only the last seconds";
+"Saklanacak süre" = "How much to keep";
+"Saklamaya Başla" = "Start Keeping";
+"Oyun baştan sona kaydedilmez: son %@ bellekte bekler, sen istemeden diske bir şey yazılmaz. %@ o anı klip olarak kütüphaneye kaydeder, saklama sürer. Bitirmek için %@." = "The game is not recorded from start to finish: Kadraj keeps the last %@ in memory and writes nothing to the disk until you ask for it. %@ saves that moment to the library as a clip, and Kadraj goes on keeping. To end it, press %@.";
 "Ekranını, kameranı ve sesini aynı anda kaydet." = "Record your screen, camera and voice at the same time.";
 "Ekran kaydı izni gerekli" = "Screen recording permission needed";
 "Kadraj'ın ekranı kaydedebilmesi için Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Sesi Kaydı bölümünden izin vermen gerekiyor. İzni verdikten sonra Kadraj'ı yeniden başlat.\n\nGüncellemeden sonra izin açık göründüğü hâlde çalışmıyorsa Kadraj'ı o listeden eksi (−) düğmesiyle silip yeniden ekle." = "To record the screen, Kadraj needs your permission in System Settings › Privacy & Security › Screen & System Audio Recording. Restart Kadraj after you grant it.\n\nIf the permission looks switched on after an update but does not work, remove Kadraj from that list with the minus (−) button and add it again.";
@@ -661,6 +665,13 @@
 "Kameradan görüntü gelmiyor" = "No picture from the camera";
 "Sesin artık kaydedilmiyor" = "Your voice is no longer recorded";
 "Mikrofondan ses gelmiyor" = "No sound from the microphone";
+"Son %@" = "Last %@";
+"Klip: %@" = "Clip: %@";
+"Klip kaydedildi" = "Clip saved";
+"Klip kaydedilemedi" = "Clip not saved";
+"Klip kaydedilemedi." = "The clip could not be saved.";
+"Klip Kaydet" = "Save Clip";
+"Saklamayı Bitir" = "Stop Keeping";
 
 /* After a recording */
 "Kayıt için en az %@ boş yer gerekiyor; diskinde şu anda %@ var. Biraz yer açıp tekrar dene." = "A recording needs at least %@ of free space; your disk has %@ right now. Free up some space and try again.";
@@ -689,6 +700,10 @@
 "Kayıt erken durdu" = "The recording stopped early";
 "Ekran yakalama sistem tarafından durduruldu. Lütfen tekrar dene." = "The system stopped the screen capture. Please try again.";
 "Kayıt %@" = "Recording %@";
+"Klip %@" = "Clip %@";
+"%lld klip kütüphanede" = "%lld clips are in the library";
+"Son saniyeler artık saklanmıyor" = "The last seconds are no longer kept";
+"Ekran kaydı kesildi." = "The screen recording was interrupted.";
 "%lld saat %lld dakika" = "%lld hours %lld minutes";
 "%lld saat" = "%lld hours";
 "%lld dakika %lld saniye" = "%lld minutes %lld seconds";
@@ -716,6 +731,7 @@
 "Seçilen mikrofon bulunamadı. Mikrofonun bağlı olduğundan emin ol." = "The chosen microphone was not found. Make sure it is connected.";
 "Kamera başlatılamadı: %@" = "The camera could not be started: %@";
 "Mikrofon başlatılamadı: %@" = "The microphone could not be started: %@";
+"Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene." = "Nothing has been kept yet. Try again in a few seconds.";
 "Kayıt iptal edildi." = "The recording was cancelled.";
 "Bilinmeyen hata." = "Unknown error.";
 "Yakalanacak alan geçersiz." = "The area to capture is invalid.";

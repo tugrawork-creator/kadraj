@@ -12,7 +12,7 @@ final class GlobalHotKey {
         case record = 1
         /// ⌥⌘P: only while something is recorded; at other times it belongs to the other apps.
         case pause = 2
-        /// ⌥⌘M marks a moment; also only while something is recorded.
+        /// ⌥⌘M marks a moment, or makes a clip of it; also only while something is recorded.
         case mark = 3
 
         var keyCode: Int {

@@ -127,7 +127,7 @@ final class RecordingOverlays {
     /// All that Kadraj shows while a game is recorded: a small sign in the upper right corner. Clicks go through it.
     func showSign(coordinator: RecordingCoordinator, over rect: CGRect) {
         closeSign()
-        let size = CGSize(width: 150, height: 30)
+        let size = CGSize(width: 260, height: 30)
         let panel = RecUIPanelFactory.make(size: size)
         panel.ignoresMouseEvents = true
         panel.isMovableByWindowBackground = false
@@ -453,30 +453,71 @@ private final class RecUICameraBubbleView: NSView {
 /// A red dot and the time, for the recording of a game.
 private struct RecUISignView: View {
     let coordinator: RecordingCoordinator
+    /// For a moment, instead of how much is kept: the key for a clip, or what it has done.
+    @State private var note: LocalizedStringResource?
+
+    private static let clipKeys = "⌥⌘M"
+    /// Only the last seconds are kept.
+    private var isKeeping: Bool { coordinator.replay > 0 }
+    private var hasTrouble: Bool { coordinator.status.warning != nil || coordinator.lastClip == .failed }
+    /// The only answer to the shortcut that marks a moment, or makes a clip.
+    private var count: Int { isKeeping ? coordinator.clips : coordinator.marks }
 
     var body: some View {
         HStack(spacing: 6) {
             Circle()
                 // It waits, or something is wrong: the colour says so without a word.
-                .fill(coordinator.isPaused || coordinator.status.warning != nil ? Color.orange : KDS.record)
+                .fill(coordinator.isPaused || hasTrouble ? Color.orange : KDS.record)
                 .frame(width: 8, height: 8)
-            Text(verbatim: RecUIFormat.clock(coordinator.elapsed))
+            text
                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white)
-            // The only answer to the shortcut that marks a moment.
-            if coordinator.marks > 0 {
-                Image(systemName: "flag.fill")
+            if count > 0 {
+                Image(systemName: isKeeping ? "film" : "flag.fill")
                     .font(.system(size: 9))
-                    .foregroundStyle(.orange)
-                Text(verbatim: "\(coordinator.marks)")
+                    .foregroundStyle(isKeeping ? Color.white : Color.orange)
+                Text(verbatim: "\(count)")
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white)
             }
         }
+        .lineLimit(1)
         .padding(.horizontal, 9)
         .frame(height: 22)
         .background(Capsule().fill(Color.black.opacity(0.7)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .task(id: coordinator.lastClip) { await showNote() }
+    }
+
+    @ViewBuilder
+    private var text: some View {
+        if !isKeeping {
+            Text(verbatim: RecUIFormat.clock(coordinator.elapsed))
+        } else if let note {
+            Text(note)
+        } else {
+            Text("Son \(RecUIFormat.short(coordinator.kept))")
+        }
+    }
+
+    private func showNote() async {
+        guard isKeeping else { return }
+        let seconds: Double
+        switch coordinator.lastClip {
+        case nil:
+            note = "Klip: \(Self.clipKeys)"
+            seconds = 6
+        case .saving?:
+            return
+        case .saved?:
+            note = "Klip kaydedildi"
+            seconds = 2.5
+        case .failed?:
+            note = "Klip kaydedilemedi"
+            seconds = 5
+        }
+        try? await Task.sleep(for: .seconds(seconds))
+        if !Task.isCancelled { note = nil }
     }
 }
 
@@ -696,6 +737,13 @@ enum RecUIFormat {
         if h > 0 { return m > 0 ? String(localized: "\(h) saat \(m) dakika") : String(localized: "\(h) saat") }
         if m > 0 { return s > 0 ? String(localized: "\(m) dakika \(s) saniye") : String(localized: "\(m) dakika") }
         return String(localized: "\(max(s, 1)) saniye")
+    }
+
+    /// "30 sn", "2 dk" or "1 dk 15 sn"
+    static func short(_ seconds: Int) -> String {
+        let (m, s) = (seconds / 60, seconds % 60)
+        if m == 0 { return String(localized: "\(s) sn") }
+        return s == 0 ? String(localized: "\(m) dk") : String(localized: "\(m) dk \(s) sn")
     }
 
     /// Whole hours, minutes and seconds. Int() traps on NaN, infinity and values it can't hold.

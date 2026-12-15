@@ -21,11 +21,12 @@ struct ScreenCaptureGeometry {
     var kind: String
 }
 
-/// Records the screen (and optionally system audio) with ScreenCaptureKit into a .mov file (HEVC + AAC).
+/// Records the screen (and optionally system audio) with ScreenCaptureKit into a .mov file (HEVC + AAC), or keeps
+/// only the last seconds of it.
 /// The system cursor is NOT captured (Kadraj draws its own smoothed cursor).
 /// Kadraj's own windows are excluded from capture.
 final class ScreenRecorder: NSObject {
-    let outputURL: URL
+    private let output: RecOutput
 
     /// Called on the main queue when the system ends the capture on its own (the user chose
     /// "Stop Sharing" in the menu bar, the display disappeared ...). Everything written so far stays usable:
@@ -62,8 +63,8 @@ final class ScreenRecorder: NSObject {
     /// Longest wait for the system to confirm the end of the capture, seconds.
     private static let stopTimeLimit: Double = 5
 
-    init(outputURL: URL) {
-        self.outputURL = outputURL
+    init(into output: RecOutput) {
+        self.output = output
         super.init()
     }
 
@@ -128,7 +129,7 @@ final class ScreenRecorder: NSObject {
         if !(backingScale > 0) { backingScale = Self.fallbackScale(for: captureRect) }
 
         // 3. Writer (HEVC, H.264 as a fallback). Inputs exist before startWriting; nothing is written until begin.
-        let writer = try Self.makeWriter(url: outputURL, pointSize: pointSize, backingScale: backingScale,
+        let writer = try Self.makeWriter(into: output, pointSize: pointSize, backingScale: backingScale,
                                          fps: fps, audio: captureSystemAudio, queue: queue)
         let pixelSize = writer.pixelSize
         let effectiveScale = Double(pixelSize.width) / Double(pointSize.width)
@@ -233,6 +234,17 @@ final class ScreenRecorder: NSObject {
         queue.async { self.mediaWriter?.resume(at: hostTime) }
     }
 
+    /// How many seconds there are by now, when only the last ones are kept.
+    func secondsKept() async -> Double {
+        await onQueue { self.mediaWriter?.secondsKept ?? 0 }
+    }
+
+    /// The last seconds before `moment` (host time), when only those are kept. The recording goes on.
+    func lastSeconds(before moment: CMTime) async -> RecSnapshot? {
+        let writer = await onQueue { self.mediaWriter }
+        return await writer?.lastSeconds(before: moment)
+    }
+
     /// Stops the stream and finalizes the file. Returns whether an audio track was written.
     func finish() async throws -> (hasAudio: Bool, pixelSize: CGSize) {
         try await finish(stoppingAt: RecClock.now())
@@ -291,8 +303,8 @@ final class ScreenRecorder: NSObject {
         if let stream = parts.stream {
             _ = await RecWait.limited(to: Self.stopTimeLimit) { try? await stream.stopCapture() }
         }
-        if !parts.finishing {
-            try? FileManager.default.removeItem(at: outputURL)
+        if !parts.finishing, case .file(let url) = output {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -324,7 +336,7 @@ final class ScreenRecorder: NSObject {
         waiter.resume()
     }
 
-    private static func makeWriter(url: URL, pointSize: CGSize, backingScale: Double, fps: Int,
+    private static func makeWriter(into output: RecOutput, pointSize: CGSize, backingScale: Double, fps: Int,
                                    audio: Bool, queue: DispatchQueue) throws -> RecMediaWriter {
         // ScreenCaptureKit delivers each channel in a buffer of its own.
         let audioSettings = audio ? RecMediaWriter.Audio(channels: 2, bitrate: 192_000, isInterleaved: false) : nil
@@ -334,7 +346,7 @@ final class ScreenRecorder: NSObject {
             let video = RecMediaWriter.Video(codec: codec, width: size.width, height: size.height, fps: fps,
                                              bitrate: bitrate(width: size.width, height: size.height, fps: fps))
             do {
-                return try RecMediaWriter(url: url, video: video, audio: audioSettings,
+                return try RecMediaWriter(into: output, video: video, audio: audioSettings,
                                           repeatsStaticFrames: true, staleFrameLimit: nil, queue: queue)
             } catch {
                 RecLog.backend.error("Writer (\(codec.rawValue, privacy: .public)) failed: \(error.localizedDescription, privacy: .public)")
@@ -502,6 +514,7 @@ enum RecError: LocalizedError {
     case microphoneNotFound
     case cameraUnavailable(String)
     case microphoneUnavailable(String)
+    case nothingKept
     case cancelled
 
     var errorDescription: String? {
@@ -546,6 +559,8 @@ enum RecError: LocalizedError {
             return String(localized: "Kamera başlatılamadı: \(detail)")
         case .microphoneUnavailable(let detail):
             return String(localized: "Mikrofon başlatılamadı: \(detail)")
+        case .nothingKept:
+            return String(localized: "Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene.")
         case .cancelled:
             return String(localized: "Kayıt iptal edildi.")
         }
@@ -661,7 +676,8 @@ enum RecWait {
     }
 }
 
-/// Writes one QuickTime movie from live capture callbacks (screen.mov and camera.mov).
+/// Makes one film out of live capture callbacks: screen.mov and camera.mov, or the last seconds of them in memory. Here is
+/// decided what belongs into it and when; where it goes is the matter of a RecSink.
 ///
 /// Threading: every method except `init` must be called on `queue` — the serial queue the capture
 /// callbacks arrive on — so no locking is needed.
@@ -678,12 +694,7 @@ enum RecWait {
 /// Audio is laid end to end by the encoder, so it is kept on the real-time line explicitly: holes become
 /// silence, overlapping buffers are skipped and long quiet stretches are filled while recording.
 ///
-/// The movie is written in fragments: if the process dies or the disk fills up, the file still plays up to the
-/// last fragment. AVAssetWriter only completes a fragment once every track has reached its end, which is another
-/// reason why no track may fall silent. A file that holds anything is never deleted here once recording began.
-///
-/// AVFoundation itself does delete it: when the disk fills up while the movie is being finished, it removes the
-/// file whose path it was given. So it gets the path of a second name (hard link) of the same file.
+/// A file that holds anything is never deleted here once recording began.
 final class RecMediaWriter {
     struct Video {
         var codec: AVVideoCodecType
@@ -710,19 +721,17 @@ final class RecMediaWriter {
         var hasAudio: Bool { audioBuffers > 0 }
     }
 
-    let url: URL
-    /// The name AVFoundation knows the file by while it is being written. `url` itself where links don't exist.
-    private let workingURL: URL
+    /// Only for the log.
+    private let name: String
     let queue: DispatchQueue
     /// Encoded video size (zero without video).
     let pixelSize: CGSize
     /// Called once, on `queue`, when nothing can be written any more.
     var onFailure: ((RecError) -> Void)?
 
-    private let writer: AVAssetWriter
-    private let videoInput: AVAssetWriterInput?
-    private let adaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private let audioInput: AVAssetWriterInput?
+    private let sink: RecSink
+    private let takesVideo: Bool
+    private let takesAudio: Bool
     private let frameDuration: CMTime
     private let repeatsStaticFrames: Bool
     /// Max age (seconds) of a pre-begin frame that may still be used as the first picture; nil = any age.
@@ -749,81 +758,20 @@ final class RecMediaWriter {
     private var hasVideoEnded = false
     private var failure: RecError?
 
-    /// A file that was cut off plays up to its last complete fragment.
-    private static let fragmentInterval = CMTime(value: 5, timescale: 1)
-    private static let firstFragmentInterval = CMTime(value: 1, timescale: 1)
-
-    init(url: URL, video: Video?, audio: Audio?, repeatsStaticFrames: Bool, staleFrameLimit: Double?,
+    init(into output: RecOutput, video: Video?, audio: Audio?, repeatsStaticFrames: Bool, staleFrameLimit: Double?,
          queue: DispatchQueue) throws {
         guard video != nil || audio != nil else { throw RecError.noDevicesSelected }
-        let volume = try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeSupportsHardLinksKey])
-        let workingURL = volume?.volumeSupportsHardLinks == true ? RecordingFolder.workingURL(of: url) : url
-        for file in [url, workingURL] { try? FileManager.default.removeItem(at: file) }
-
-        let writer: AVAssetWriter
-        do {
-            writer = try AVAssetWriter(outputURL: workingURL, fileType: .mov)
-        } catch {
-            throw RecError.fileCreationFailed(error.localizedDescription)
+        switch output {
+        case .file(let url):
+            self.sink = try RecMovieFile(url: url, video: video, audio: audio)
+            self.name = url.lastPathComponent
+        case .memory(let keeping):
+            self.sink = try RecMemory(keeping: keeping, video: video, audio: audio)
+            self.name = "memory"
         }
-        writer.shouldOptimizeForNetworkUse = false
-        writer.movieFragmentInterval = Self.fragmentInterval
-        writer.initialMovieFragmentInterval = Self.firstFragmentInterval
-
-        var videoInput: AVAssetWriterInput?
-        var adaptor: AVAssetWriterInputPixelBufferAdaptor?
-        if let video {
-            let settings = Self.outputSettings(for: video)
-            guard writer.canApply(outputSettings: settings, forMediaType: .video) else {
-                throw RecError.fileCreationFailed(String(localized: "\(video.codec.rawValue) video ayarları desteklenmiyor."))
-            }
-            let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-            input.expectsMediaDataInRealTime = true
-            guard writer.canAdd(input) else {
-                throw RecError.fileCreationFailed(String(localized: "Video izi eklenemedi."))
-            }
-            writer.add(input)
-            videoInput = input
-            adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
-        }
-
-        var audioInput: AVAssetWriterInput?
-        if let audio {
-            let settings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: audio.sampleRate,
-                AVNumberOfChannelsKey: audio.channels,
-                AVEncoderBitRateKey: audio.bitrate,
-            ]
-            guard writer.canApply(outputSettings: settings, forMediaType: .audio) else {
-                throw RecError.fileCreationFailed(String(localized: "Ses ayarları desteklenmiyor."))
-            }
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
-            input.expectsMediaDataInRealTime = true
-            guard writer.canAdd(input) else {
-                throw RecError.fileCreationFailed(String(localized: "Ses izi eklenemedi."))
-            }
-            writer.add(input)
-            audioInput = input
-        }
-
-        guard writer.startWriting() else {
-            let detail = writer.error?.localizedDescription ?? String(localized: "Yazıcı başlatılamadı.")
-            try? FileManager.default.removeItem(at: workingURL)
-            throw RecError.fileCreationFailed(detail)
-        }
-        // Not later: on a full disk no link can be made any more.
-        if workingURL != url, link(workingURL.path, url.path) != 0 {
-            RecLog.backend.error("\(url.lastPathComponent, privacy: .public) has no second name: error \(errno)")
-        }
-
-        self.url = url
-        self.workingURL = workingURL
         self.queue = queue
-        self.writer = writer
-        self.videoInput = videoInput
-        self.adaptor = adaptor
-        self.audioInput = audioInput
+        self.takesVideo = video != nil
+        self.takesAudio = audio != nil
         self.repeatsStaticFrames = repeatsStaticFrames
         self.staleFrameLimit = staleFrameLimit
         self.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, video?.fps ?? 30)))
@@ -841,11 +789,11 @@ final class RecMediaWriter {
     /// Starts the session at `hostTime` (file time 0).
     func begin(at hostTime: CMTime) {
         guard !isClosed, startTime == nil, hostTime.isValid else { return }
-        guard writer.status == .writing else {
+        guard sink.isWriting else {
             noteFailure()
             return
         }
-        writer.startSession(atSourceTime: hostTime)
+        sink.begin(at: hostTime)
         startTime = hostTime
 
         if let frame = latestFrame {
@@ -900,7 +848,7 @@ final class RecMediaWriter {
     /// buffer, a source that stops sending while quiet) would pull all later audio forward. Holes are therefore
     /// filled with silence and buffers overlapping audio already written are skipped: audio stays in sync with video.
     func receiveAudio(_ sampleBuffer: CMSampleBuffer, at hostTime: CMTime) {
-        guard !isClosed, let input = audioInput, hostTime.isValid,
+        guard !isClosed, takesAudio, hostTime.isValid,
               CMSampleBufferDataIsReady(sampleBuffer),
               let format = CMSampleBufferGetFormatDescription(sampleBuffer),
               let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
@@ -914,7 +862,7 @@ final class RecMediaWriter {
         let time = pauses.position(of: hostTime)
         guard let start = startTime, time >= start else { return }
         if let stop = stopTime, time >= stop { return }
-        guard writer.status == .writing else {
+        guard sink.isWriting else {
             noteFailure()
             return
         }
@@ -927,11 +875,10 @@ final class RecMediaWriter {
         if drift < -Self.audioOverlapTolerance { return }
         if drift > (audioCursor.isValid ? Self.audioGapTolerance : 0.5 / asbd.mSampleRate) {
             // The first buffer is placed exactly (silence from file time 0), later ones once they drift noticeably.
-            guard let end = appendSilence(from: position, to: time, format: format, description: asbd,
-                                          input: input) else { return }
+            guard let end = appendSilence(from: position, to: time, format: format, description: asbd) else { return }
             position = end
         }
-        guard input.isReadyForMoreMediaData else { return }      // the next buffer fills the hole
+        guard sink.takesSound else { return }      // the next buffer fills the hole
 
         var buffer = sampleBuffer
         let original = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
@@ -939,7 +886,7 @@ final class RecMediaWriter {
             guard let moved = Self.retime(sampleBuffer, by: position - original) else { return }
             buffer = moved
         }
-        guard input.append(buffer) else {
+        guard sink.append(buffer) else {
             noteFailure()
             return
         }
@@ -956,8 +903,8 @@ final class RecMediaWriter {
 
     /// No more pictures will come (the camera is gone): the audio goes on alone instead of waiting for them.
     func endVideo() {
-        guard !isClosed, !hasVideoEnded, startTime != nil, writer.status == .writing else { return }
-        videoInput?.markAsFinished()
+        guard !isClosed, !hasVideoEnded, startTime != nil, sink.isWriting else { return }
+        sink.endVideo()
         hasVideoEnded = true
     }
 
@@ -996,34 +943,38 @@ final class RecMediaWriter {
 
         let outcome = Outcome(videoFrames: videoFrames, audioBuffers: audioBuffers)
         let isMissingVideo = requiresVideo && !outcome.hasVideo
-        guard writer.status == .writing else {
-            dropWorkingName()
-            completion(.failure(failure ?? RecError.writing(writer.error)))
-            return
-        }
-        if !outcome.hasVideo && !outcome.hasAudio {
+        if sink.isWriting, !outcome.hasVideo, !outcome.hasAudio {
             discard()
             completion(isMissingVideo ? .failure(RecError.noScreenFrames) : .success(outcome))
             return
         }
-
-        if !hasVideoEnded { videoInput?.markAsFinished() }
-        audioInput?.markAsFinished()
-        writer.endSession(atSourceTime: stop)
-        let writer = self.writer
-        writer.finishWriting { [self] in
-            dropWorkingName()
-            if writer.status == .cancelled {
-                // Not by us: the disk has filled up (no error is given).
-                completion(.failure(RecError.diskFull))
-            } else if writer.status != .completed {
-                completion(.failure(RecError.writing(writer.error)))
+        // What has gone wrong while recording says more than what goes wrong now.
+        let failure = self.failure
+        sink.finish(at: stop) { error in
+            if let error {
+                completion(.failure(failure ?? error))
             } else if isMissingVideo {
                 completion(.failure(RecError.noScreenFrames))
             } else {
                 completion(.success(outcome))
             }
         }
+    }
+
+    /// The last seconds before `hostTime`, for a clip; nil when they are not kept or there is no picture yet.
+    /// The recording goes on.
+    func snapshot(until hostTime: CMTime) -> RecSnapshot? {
+        guard !isClosed, startTime != nil, let memory = sink as? RecMemory else { return nil }
+        return memory.snapshot(until: pauses.position(of: hostTime))
+    }
+
+    /// How many seconds there are by now, when only the last ones are kept.
+    var secondsKept: Double { (sink as? RecMemory)?.seconds ?? 0 }
+
+    /// Whether the sound has come as far as `hostTime`: what is heard at a moment arrives a little later than it.
+    func hasSound(until hostTime: CMTime) -> Bool {
+        guard takesAudio, !isClosed, startTime != nil else { return true }
+        return audioCursor.isValid && audioCursor >= pauses.position(of: hostTime)
     }
 
     /// Abandons and deletes the file (no-op once finishing has started).
@@ -1036,14 +987,14 @@ final class RecMediaWriter {
 
     @discardableResult
     private func append(_ pixelBuffer: CVPixelBuffer, at time: CMTime) -> Bool {
-        guard let input = videoInput, let adaptor, !hasVideoEnded else { return false }
-        guard writer.status == .writing else {
+        guard takesVideo, !hasVideoEnded else { return false }
+        guard sink.isWriting else {
             noteFailure()
             return false
         }
         if lastVideoTime.isValid && time <= lastVideoTime { return false }
-        guard input.isReadyForMoreMediaData else { return false }
-        guard adaptor.append(pixelBuffer, withPresentationTime: time) else {
+        guard sink.takesPictures else { return false }
+        guard sink.append(pixelBuffer, at: time) else {
             noteFailure()
             return false
         }
@@ -1064,8 +1015,7 @@ final class RecMediaWriter {
     /// Appends silence for [from, to) in chunks of at most one second. Returns where the audio now ends,
     /// or nil when the encoder could not take all of it (the part written is remembered).
     private func appendSilence(from: CMTime, to: CMTime, format: CMFormatDescription,
-                               description asbd: AudioStreamBasicDescription,
-                               input: AVAssetWriterInput) -> CMTime? {
+                               description asbd: AudioStreamBasicDescription) -> CMTime? {
         // All-zero bytes are silence only for float / signed integer PCM (what both capture paths deliver).
         let zeroIsSilence = asbd.mFormatFlags & (kAudioFormatFlagIsFloat | kAudioFormatFlagIsSignedInteger) != 0
         guard asbd.mFormatID == kAudioFormatLinearPCM, zeroIsSilence,
@@ -1076,14 +1026,14 @@ final class RecMediaWriter {
         var remaining = Int(((to - from).seconds * sampleRate).rounded())
         var position = from
         while remaining > 0 {
-            guard input.isReadyForMoreMediaData else {
+            guard sink.takesSound else {
                 audioCursor = position
                 return nil
             }
             let frames = min(remaining, max(1, Int(sampleRate)))
             guard let silence = Self.makeSilence(frames: frames, bytesPerFrame: bytesPerFrame, format: format,
                                                  at: position) else { break }
-            guard input.append(silence) else {
+            guard sink.append(silence) else {
                 noteFailure()
                 audioCursor = position
                 return nil
@@ -1176,7 +1126,7 @@ final class RecMediaWriter {
     }
 
     private func startTimer() {
-        guard timer == nil, repeatsStaticFrames || audioInput != nil else { return }
+        guard timer == nil, repeatsStaticFrames || takesAudio else { return }
         let interval = repeatsStaticFrames ? max(frameDuration.seconds, 1.0 / 120.0) : 0.25
         let source = DispatchSource.makeTimerSource(queue: queue)
         source.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(2))
@@ -1197,14 +1147,13 @@ final class RecMediaWriter {
     /// Keeps the audio track following real time while the source sends nothing — also before its first buffer,
     /// or no movie fragment would be completed until then.
     private func fillQuietAudio() {
-        guard !isClosed, stopTime == nil, let input = audioInput, let start = startTime,
-              let format = lastAudioFormat, let asbd = lastAudioDescription,
-              writer.status == .writing else { return }
+        guard !isClosed, stopTime == nil, takesAudio, let start = startTime,
+              let format = lastAudioFormat, let asbd = lastAudioDescription, sink.isWriting else { return }
         let now = pauses.position(of: RecClock.now())
         let position = audioCursor.isValid ? audioCursor : start
         guard (now - position).seconds > Self.quietAudioDelay else { return }
         let target = now - CMTime(seconds: Self.quietAudioLag, preferredTimescale: 1_000_000_000)
-        _ = appendSilence(from: position, to: target, format: format, description: asbd, input: input)
+        _ = appendSilence(from: position, to: target, format: format, description: asbd)
     }
 
     private func repeatLatestFrameIfIdle() {
@@ -1221,55 +1170,15 @@ final class RecMediaWriter {
         stopTimer()
         latestFrame = nil
         frameDuringPause = nil
-        if writer.status == .writing { writer.cancelWriting() }
-        for file in [url, workingURL] { try? FileManager.default.removeItem(at: file) }
-    }
-
-    /// From now on the movie has its proper name only.
-    private func dropWorkingName() {
-        guard workingURL != url else { return }
-        if FileManager.default.fileExists(atPath: url.path) {
-            try? FileManager.default.removeItem(at: workingURL)
-        } else {
-            try? FileManager.default.moveItem(at: workingURL, to: url)      // the link could not be made
-        }
+        sink.cancel()
     }
 
     private func noteFailure() {
-        guard writer.status == .failed, failure == nil else { return }
-        let error = RecError.writing(writer.error)
+        guard sink.hasFailed, failure == nil else { return }
+        let error = RecError.writing(sink.error)
         failure = error
-        RecLog.backend.error("Writer failed (\(self.url.lastPathComponent, privacy: .public)): \(error.localizedDescription, privacy: .public)")
+        RecLog.backend.error("Writer failed (\(self.name, privacy: .public)): \(error.localizedDescription, privacy: .public)")
         onFailure?(error)
-    }
-
-    private static func outputSettings(for video: Video) -> [String: Any] {
-        var compression: [String: Any] = [
-            AVVideoAverageBitRateKey: video.bitrate,
-            AVVideoExpectedSourceFrameRateKey: video.fps,
-            // Keyframe every 2 s keeps scrubbing in the editor fast.
-            AVVideoMaxKeyFrameIntervalKey: max(1, video.fps * 2),
-            AVVideoMaxKeyFrameIntervalDurationKey: 2.0,
-            AVVideoAllowFrameReorderingKey: false,
-        ]
-        if video.codec == .h264 {
-            compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
-        }
-        var settings: [String: Any] = [
-            AVVideoCodecKey: video.codec,
-            AVVideoWidthKey: video.width,
-            AVVideoHeightKey: video.height,
-            AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-            ],
-            AVVideoCompressionPropertiesKey: compression,
-        ]
-        if video.resizeAspect {
-            settings[AVVideoScalingModeKey] = AVVideoScalingModeResizeAspect
-        }
-        return settings
     }
 
     /// Copy of `sampleBuffer` with every timestamp shifted by `offset`.

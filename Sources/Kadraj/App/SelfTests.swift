@@ -106,7 +106,7 @@ extension DevTools {
     @MainActor
     private static func writePausedMovie(to url: URL) async throws -> Double {
         let queue = DispatchQueue(label: "Kadraj.SelfTest")
-        let writer = try RecMediaWriter(url: url, video: .init(codec: .h264, width: 320, height: 240, fps: 30, bitrate: 2_000_000),
+        let writer = try RecMediaWriter(into: .file(url), video: .init(codec: .h264, width: 320, height: 240, fps: 30, bitrate: 2_000_000),
                                         audio: .init(channels: 1, bitrate: 96_000), repeatsStaticFrames: true,
                                         staleFrameLimit: nil, queue: queue)
         guard let blue = picture(red: 0, green: 0, blue: 230), let red = picture(red: 230, green: 0, blue: 0),
@@ -444,6 +444,144 @@ extension DevTools {
         await third.start(options)
         check(third.phase == .idle && told.titles == [String(localized: "Kamera bağlı değil")] && store.projects.count == 2,
               "kamerasız devam edilemiyor: \(told.titles)")
+    }
+
+    // MARK: - The last seconds of a game
+
+    /// The last seconds of the real display, with the camera of the test, become clips while they go on being kept. The
+    /// pointer moves from one place to another on the way, and the film has to show that when it was.
+    @MainActor
+    static func testKeeping(in folder: URL, _ check: Check) async {
+        guard let blue = picture(red: 0, green: 0, blue: 230),
+              let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1) else {
+            return check(false, "sınama görüntüsü oluşturulamadı")
+        }
+        CameraRecorder.testSource = { number in
+            let sound = try? tone(440, part: number, format: format)
+            return (blue, sound)
+        }
+        defer { CameraRecorder.testSource = nil }
+
+        let root = folder.appendingPathComponent("son-saniyeler")
+        let store = ProjectStore(rootURL: root), told = Told()
+        var environment = RecordingEnvironment()
+        environment.store = { store }
+        environment.findUnfinished = {}
+        environment.style = { nil }
+        environment.missingDevices = { _, _ in RecMissingDevices() }
+        environment.show = { alert, _ in
+            told.titles.append(alert.title)
+            return 0
+        }
+        let display = CGMainDisplayID(), whole = CGDisplayBounds(display), seconds = 3
+        let options = RecordingOptions(target: .display(display), cameraID: CameraRecorder.testCameraID,
+                                       microphoneID: "kadraj.test.microphone", keys: true, game: true, replay: seconds)
+        let places = [CGPoint(x: 0.3, y: 0.35), CGPoint(x: 0.7, y: 0.65)]
+        func movePointer(to place: CGPoint) {
+            CGWarpMouseCursorPosition(CGPoint(x: whole.minX + whole.width * place.x, y: whole.minY + whole.height * place.y))
+        }
+        func written() -> [String] {
+            let all = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+            return all.filter { $0 != ".DS_Store" }.sorted()
+        }
+        /// Waits until the clip is saved, or has failed.
+        @MainActor
+        func isAnswered(_ coordinator: RecordingCoordinator) async -> Bool {
+            for _ in 0..<400 where coordinator.lastClip == .saving { try? await Task.sleep(for: .milliseconds(50)) }
+            return coordinator.lastClip != .saving
+        }
+
+        log("Son saniyeler:")
+        let coordinator = RecordingCoordinator(environment: environment)
+        var ended: [Int] = []
+        coordinator.onKeepingEnded = { ended.append($0) }
+        movePointer(to: places[0])
+        await coordinator.start(options)
+        guard coordinator.phase == .recording, coordinator.isKeeping else {
+            return check(false, "saklama başladı (\(coordinator.phase)) \(told.titles)")
+        }
+        RecUIFocus.shared.giveBack()
+        coordinator.togglePause()
+        check(!coordinator.isPaused, "saklarken duraklatılmıyor")
+        try? await Task.sleep(for: .milliseconds(3800))
+        movePointer(to: places[1])
+        let moved = CACurrentMediaTime()
+        try? await Task.sleep(for: .milliseconds(900))
+        check(written().isEmpty && coordinator.kept == seconds,
+              "istenmeden bir şey yazılmıyor, saklanan \(coordinator.kept) sn \(written())")
+
+        let pressed = CACurrentMediaTime()
+        coordinator.mark()
+        coordinator.mark()          // in a hurry: the same once more
+        let isSaved = await isAnswered(coordinator)
+        let took = CACurrentMediaTime() - pressed
+        check(isSaved && coordinator.lastClip == .saved && coordinator.clips == 1 && store.projects.count == 1
+              && coordinator.isKeeping,
+              String(format: "iki kez basınca tek klip, %.1f sn sonra kütüphanede, saklama sürüyor", took))
+        if let clip = store.projects.first {
+            await checkClip(clip, in: store, seconds: seconds, moved: pressed - moved, places: places, check)
+        }
+
+        coordinator.mark()
+        let nothing = await coordinator.stop()          // waits for the clip that is on its way
+        check(nothing == nil && coordinator.phase == .idle && coordinator.clips == 2 && ended == [2] && store.projects.count == 2,
+              "bitirince yoldaki klip de kütüphanede: \(ended) \(store.projects.count)")
+        let left = written()
+        check(left.count == 2 && left.allSatisfy { $0.hasSuffix(".kadraj") } && told.titles.isEmpty,
+              "geride yalnızca klipler var, uyarı yok: \(left.count) klasör \(told.titles)")
+
+        environment.overlays = nil          // nothing takes its time between the beginning and the key
+        let hasty = RecordingCoordinator(environment: environment)
+        hasty.onKeepingEnded = { ended.append($0) }
+        await hasty.start(options)
+        hasty.mark()
+        let isRefused = await isAnswered(hasty)
+        check(isRefused && hasty.lastClip == .failed && hasty.clips == 0 && hasty.isKeeping && told.titles.isEmpty,
+              "başlar başlamaz basınca klip yok, saklama sürüyor")
+        try? await Task.sleep(for: .milliseconds(600))
+        await hasty.cancel()
+        check(hasty.phase == .idle && ended == [2, 0] && written() == left, "vazgeçince geride bir şey kalmıyor: \(ended)")
+    }
+
+    /// A clip whose key was pressed `moved` seconds after the pointer went from the first to the second of the places.
+    @MainActor
+    private static func checkClip(_ clip: Project, in store: ProjectStore, seconds: Int, moved: Double, places: [CGPoint],
+                                  _ check: Check) async {
+        let home = store.folder(for: clip), least = Double(seconds)
+        let isNamed = clip.name == RecordingRebuilder.clipName(for: clip.createdAt)
+        check(isNamed && clip.duration >= least && clip.duration < least + 1.001,
+              "\(clip.name): " + String(format: "%.3f sn", clip.duration))
+        let events = store.events(for: clip)
+        let isGame = clip.screen.game && clip.screen.kind == "display" && events.cursor.isEmpty && events.clicks.isEmpty
+            && events.keys.isEmpty && events.captureWidth > 0
+        let hasAll = clip.screen.hasSystemAudio && clip.hasCameraVideo && clip.hasMicAudio
+        check(isGame && hasAll, "bir oyun kaydı, kamerası ve sesleriyle")
+        let files = RecordingFolder.contents(of: home).map(\.lastPathComponent).sorted()
+        check(files == ["camera.mov", "events.json", "project.json", "screen.mov", "thumbnail.jpg"],
+              "dosyalar: \(files.joined(separator: ", "))")
+
+        let precise = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+        let film = AVURLAsset(url: home.appendingPathComponent(clip.screen.file), options: precise)
+        let face = AVURLAsset(url: home.appendingPathComponent(RecordingFolder.cameraFileName), options: precise)
+        let filmLength = (try? await film.load(.duration))?.seconds ?? 0
+        let faceLength = (try? await face.load(.duration))?.seconds ?? 0
+        let video = try? await film.loadTracks(withMediaType: .video).first
+        let size = (try? await video?.load(.naturalSize)) ?? .zero
+        check(abs(filmLength - clip.duration) < 0.05 && abs(faceLength - clip.duration) < 0.05 && size == clip.screen.pixelSize,
+              String(format: "screen.mov %.3f sn, camera.mov %.3f sn, ", filmLength, faceLength)
+              + "\(Int(size.width))x\(Int(size.height))")
+        let shown = (try? await colors(in: face)) ?? []
+        let voice = (try? await level(in: face))?.level ?? 0
+        check(shown.count > 45 && shown.allSatisfy { $0.color == "mavi" } && voice > 0.1,
+              "camera.mov: \(shown.count) kare, " + String(format: "sesin düzeyi %.3f", voice))
+
+        let turn = clip.duration - moved
+        let before = await changes(in: film, between: 0.1, and: turn - 0.3, around: places)
+        let after = await changes(in: film, between: turn - 0.3, and: turn + 0.3, around: places)
+        let isCalm = before.count == 2 && before.allSatisfy { $0 < 20 }
+        let hasMoved = after.count == 2 && after.allSatisfy { $0 >= 20 }
+        check(isCalm && hasMoved, String(format: "imleç filmde %.2f. saniyede yer değiştiriyor: ", turn)
+              + "ondan önce \(before), o anda \(after) piksel")
     }
 
     /// How loud the sound of a film is on average (root mean square), and how long it lasts.

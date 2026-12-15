@@ -148,25 +148,9 @@
 /* Games */
 "Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı görev çubuğundaki Kadraj simgesinden durdur; sonra kütüphanede bekler." = "Only a small sign stands on top of the game. The pointer is recorded as the game shows it, the keys are left alone, and the camera is recorded without its bubble. Stop with the Kadraj icon in the taskbar; the recording then waits in the library.";
 "Kayıt kütüphanede" = "The recording is in the library";
-"Yalnızca son saniyeleri sakla" = "Keep only the last seconds";
-"Saklanacak süre" = "How much to keep";
-"Saklamaya Başla" = "Start Keeping";
-"Oyun baştan sona kaydedilmez: son %@ bellekte bekler, sen istemeden diske bir şey yazılmaz. %@ o anı klip olarak kütüphaneye kaydeder, saklama sürer. Bitirmek için %@." = "The game is not recorded from start to finish: Kadraj keeps the last %@ in memory and writes nothing to the disk until you ask for it. %@ saves that moment to the library as a clip, and Kadraj goes on keeping. To end it, press %@.";
 "Oyun baştan sona kaydedilmez: son %@ bellekte bekler, sen istemeden diske bir şey yazılmaz. %@ o anı klip olarak kütüphaneye kaydeder, saklama sürer. Bitirmek için görev çubuğundaki Kadraj simgesini kullan." = "The game is not recorded from start to finish: Kadraj keeps the last %@ in memory and writes nothing to the disk until you ask for it. %@ saves that moment to the library as a clip, and Kadraj goes on keeping. To end it, use the Kadraj icon in the taskbar.";
-"Son %@" = "Last %@";
-"Klip: %@" = "Clip: %@";
-"Klip kaydedildi" = "Clip saved";
-"Klip kaydedilemedi" = "Clip not saved";
-"Klip kaydedilemedi." = "The clip could not be saved.";
-"Klip %@" = "Clip %@";
 "Son saniyeler saklanmaya devam ediyor." = "The last seconds are still being kept.";
-"Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene." = "Nothing has been kept yet. Try again in a few seconds.";
 "Disk zamanında yanıt vermedi." = "The disk did not answer in time.";
-"Klip Kaydet" = "Save Clip";
-"Saklamayı Bitir" = "Stop Keeping";
 "Klip tuşu başka bir programda" = "Another program has the clip shortcut";
 "Klipleri görev çubuğundaki Kadraj simgesinin menüsünden kaydedebilirsin." = "You can save clips from the menu of the Kadraj icon in the taskbar.";
-"%lld klip kütüphanede" = "%lld clip is in the library|%lld clips are in the library";
 "Kütüphaneyi açmak için buraya tıkla." = "Click here to open the library.";
-"Son saniyeler artık saklanmıyor" = "The last seconds are no longer kept";
-"Ekran kaydı kesildi." = "The screen recording was interrupted.";
