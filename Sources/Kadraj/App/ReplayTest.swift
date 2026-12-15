@@ -311,8 +311,10 @@ final class ReplayTest: @unchecked Sendable {
         for (i, picture) in shown.enumerated() where i < expected.count {
             let time = expected[i].time, at = i == 0 ? 0 : (time - start).seconds
             let isInTime = abs(picture.time - at) < 0.0001
-            // Where nothing has come the writer repeats the last picture, and dates it back by one.
-            let isShown = picture.number == film.number(at: time) || picture.number == film.number(at: time + frame)
+            // Where nothing has come the writer repeats the last picture that it has, and dates it back by one. On a busy
+            // machine others can be on their way to it at that moment.
+            let made = time + frame + RecMemory.slack
+            let isShown = picture.number == film.number(at: time) || picture.number == film.number(deliveredBy: made)
             if isInTime, isShown { continue }
             // A busy machine delivers some of them too late.
             if isInTime, let own = film.time(of: picture.number), own <= time, (time - own).seconds < 0.15 {
@@ -572,8 +574,8 @@ private final class ReplayFilm: @unchecked Sendable {
     var still = 0.0..<0.0
     var quiet = 0.0..<0.0
     private(set) var begin = CMTime.zero
-    /// The numbers of the pictures, and when they were seen.
-    private(set) var given: [(time: CMTime, number: Int)] = []
+    /// The numbers of the pictures, when they were seen and when the writer got them.
+    private(set) var given: [(time: CMTime, number: Int, came: CMTime)] = []
     private(set) var lost = 0
 
     private let isScreen: Bool
@@ -625,7 +627,7 @@ private final class ReplayFilm: @unchecked Sendable {
             // The first picture is there before the recording begins.
             if fps > 0, let first = draw(0) {
                 writer.receiveVideoFrame(first, at: time - CMTime(value: 10, timescale: 1000))
-                given.append((time: time, number: 0))
+                given.append((time: time, number: 0, came: RecClock.now()))
             }
             writer.begin(at: time)
         }
@@ -658,7 +660,7 @@ private final class ReplayFilm: @unchecked Sendable {
                 continue
             }
             let time = begin + CMTime(seconds: seconds, preferredTimescale: 1_000_000_000)
-            given.append((time: time, number: number))
+            given.append((time: time, number: number, came: RecClock.now()))
             writer.receiveVideoFrame(picture, at: time)
         }
         // Sound comes a little later than it is heard.
@@ -708,6 +710,9 @@ private final class ReplayFilm: @unchecked Sendable {
         }
         return low > 0 ? given[low - 1].number : nil
     }
+
+    /// The newest picture that the writer had at that moment.
+    func number(deliveredBy moment: CMTime) -> Int? { given.last { $0.came <= moment }?.number }
 
     func time(of number: Int) -> CMTime? { given.first { $0.number == number }?.time }
 }

@@ -431,10 +431,12 @@ struct RecorderView: View {
             .toggleStyle(.switch)
             .controlSize(.small)
             if replay {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     Text("Saklanacak süre")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .padding(.leading, 26)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 0)
                     Picker("Saklanacak süre", selection: $replayLength) {
                         ForEach(Self.replayLengths, id: \.self) { length in
                             Text(verbatim: RecUIFormat.short(length)).tag(length)
@@ -442,7 +444,7 @@ struct RecorderView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .frame(width: 236)
+                    .frame(width: 224)
                 }
             }
             gameNote
