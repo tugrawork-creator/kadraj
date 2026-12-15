@@ -15,7 +15,8 @@ import os
 ///   into one infinitely looping GIF file off the main thread (memory stays bounded for long GIFs).
 ///
 /// Every export is written to a temporary folder; a file that already exists at the destination is replaced
-/// only once the new one is complete. `cancel()` stops the running export and sets `.cancelled`.
+/// only once the new one is complete. One that somebody puts there in the meantime stays, and the new one gets another
+/// name. `cancel()` stops the running export and sets `.cancelled`.
 /// A project can ask for its subtitles beside the video: see SubtitleFile.
 @MainActor
 @Observable
@@ -110,7 +111,7 @@ final class Exporter {
 
     // MARK: - Export
 
-    /// Uses project.export settings. Replaces `url` if it exists (only after success).
+    /// Uses project.export settings. Replaces `url` if it exists now (only after success).
     func export(project: Project, events: RecordingEvents, folder: URL, to url: URL) async {
         // A cancelled export may still be unwinding: give it a moment to free the encoder before starting over.
         var waits = 0
@@ -151,7 +152,7 @@ final class Exporter {
 
     private func perform(run: ExporterRun, project: Project, events: RecordingEvents, folder: URL) async -> ExporterOutcome {
         // Saving through a link replaces the file it leads to.
-        let destination = run.url.resolvingSymlinksInPath()
+        var destination = run.url.resolvingSymlinksInPath()
         if let problem = Self.validate(project: project, folder: folder, destination: destination) {
             return .failed(problem)
         }
@@ -165,6 +166,8 @@ final class Exporter {
         }
         defer { try? FileManager.default.removeItem(at: temporaryFolder) }
         let file = temporaryFolder.appendingPathComponent(destination.lastPathComponent)
+        // The user was asked about it, but not about a file that somebody puts there while this one is being written.
+        let mayReplace = FileManager.default.fileExists(atPath: destination.path(percentEncoded: false))
 
         let outcome: ExporterOutcome
         switch project.export.format {
@@ -177,6 +180,10 @@ final class Exporter {
 
         // Nothing suspends from here on, so a cancel comes either before the file is replaced or too late.
         if run.isCancelled || Task.isCancelled { return .cancelled }
+        if !mayReplace, case let free = Self.free(destination), free != destination {
+            destination = free
+            run.url = free
+        }
         if let problem = Self.problem(withDestination: destination, project: project, folder: folder) {
             return .failed(problem)
         }
@@ -437,6 +444,17 @@ final class Exporter {
         return folder
     }
 
+    /// `url`, or one like it if something has that name already: "Video (2).mp4".
+    nonisolated static func free(_ url: URL) -> URL {
+        let name = url.deletingPathExtension().lastPathComponent
+        var free = url, number = 2
+        while FileManager.default.fileExists(atPath: free.path(percentEncoded: false)) {
+            free = url.deletingLastPathComponent().appendingPathComponent("\(name) (\(number)).\(url.pathExtension)")
+            number += 1
+        }
+        return free
+    }
+
     /// Puts the finished file in its place. If that fails, an existing file at `destination` stays as it was.
     nonisolated private static func move(_ file: URL, to destination: URL) throws {
         let fm = FileManager.default
@@ -468,7 +486,8 @@ final class ExporterCancelFlag: Sendable {
 /// One export attempt.
 @MainActor
 private final class ExporterRun {
-    let url: URL
+    /// Where the file goes, in the end where it is.
+    var url: URL
     let cancelFlag = ExporterCancelFlag()
     var session: AVAssetExportSession?
     var generator: AVAssetImageGenerator?

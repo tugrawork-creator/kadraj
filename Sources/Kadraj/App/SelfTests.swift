@@ -941,6 +941,47 @@ extension DevTools {
               String(format: "çok yükseltilen ses sınırın altında kalıyor: en yüksek %.3f", loud.top))
     }
 
+    // MARK: - Names
+
+    /// Exporting replaces the file that the user was asked about. One that somebody puts at that name while the film is
+    /// being written stays, and the film gets another name. The same on Windows.
+    @MainActor
+    static func testTakenName(in folder: URL, _ check: Check) async throws {
+        let place = folder.appendingPathComponent("adlar", isDirectory: true)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: place) }
+        try await writeMovie(url: place.appendingPathComponent("ekran.mov"), width: 320, height: 240, fps: 30, duration: 6,
+                             bitrate: 200_000, label: "ekran", audio: nil) { ctx, _, _ in
+            ctx.clear(CGRect(x: 0, y: 0, width: 320, height: 240))
+        }
+        let project = Project(name: "Adlar", duration: 6,
+                              screen: ScreenSource(file: "ekran.mov", pixelWidth: 320, pixelHeight: 240, scale: 1,
+                                                   kind: "display", title: "Adlar", hasSystemAudio: false), camera: nil)
+        let events = RecordingEvents(captureWidth: 320, captureHeight: 240)
+        let wanted = place.appendingPathComponent("Video.mp4"), other = place.appendingPathComponent("Video (2).mp4")
+        let theirs = Data("başkasının dosyası".utf8)
+
+        let exporter = Exporter()
+        func name() -> String {
+            if case .finished(let url) = exporter.state { return url.lastPathComponent }
+            return "\(exporter.state)"
+        }
+        let work = Task { await exporter.export(project: project, events: events, folder: place, to: wanted) }
+        // Not while it is exporting: one that ends at once would never be seen.
+        while exporter.state == .idle { await Task.yield() }
+        try theirs.write(to: wanted)
+        await work.value
+        check(name() == "Video (2).mp4" && (try? Data(contentsOf: wanted)) == theirs,
+              "yazarken aynı ada konan dosya duruyor, film: \(name())")
+        let length = try await AVURLAsset(url: other).load(.duration).seconds
+        check(abs(length - 6) < 0.1, String(format: "film bütün: %.2f sn", length))
+
+        // This one is there before, so the user was asked about it.
+        await exporter.export(project: project, events: events, folder: place, to: wanted)
+        let size = (try? Data(contentsOf: wanted).count) ?? 0
+        check(name() == "Video.mp4" && size > theirs.count, "önceden orada olan değişiyor: \(name()), \(size) bayt")
+    }
+
     // MARK: - Cuts
 
     /// The picture at a cut is the first one of the next clip, wherever the sums of the lengths end up: the player takes

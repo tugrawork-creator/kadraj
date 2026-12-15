@@ -698,6 +698,7 @@ enum DevTools {
             try testStyles(in: scratch, check)
             try await testIdleParts(in: scratch, check)
             try await testSoundLevels(in: scratch, check)
+            try await testTakenName(in: scratch, check)
             testExportSizes(check)
             log(failures == 0 ? "Düzenleyici sınaması: TÜMÜ GEÇTİ (çıktı süresi \(String(format: "%.3f", vm.outputDuration)) sn)"
                               : "Düzenleyici sınaması: \(failures) HATA")

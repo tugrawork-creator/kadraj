@@ -131,11 +131,7 @@ final class Exports: @unchecked Sendable {
         case .failed(let problem): throw ToolProblem(problem)
         default: throw CancellationError()
         }
-        var file = place.appendingPathComponent("\(name).\(type)"), number = 2
-        while FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
-            file = place.appendingPathComponent("\(name) (\(number)).\(type)")
-            number += 1
-        }
+        let file = Exporter.free(place.appendingPathComponent("\(name).\(type)"))
         try FileManager.default.moveItem(at: made, to: file)
         return file
     }
