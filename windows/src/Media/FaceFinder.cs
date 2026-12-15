@@ -125,12 +125,30 @@ namespace Kadraj.Media
                     if (cancel.IsCancellationRequested) return;
                     Look(detector, s, part % 3 * s.Width / 4, part / 3 * s.Height / 4, s.Width / 2, s.Height / 2, 1);
                 }
-            if (IsSure(shots)) return;
-            // Windows 10 knows far fewer faces than Windows 11, and which ones changes with their size. Where it has seen one
-            // more than once, it gets to look again from close by.
-            List<FaceShot> with;
-            Area? place = Steady(shots, 2, out with);
-            if (place.HasValue) LookCloser(detector, shots, place.Value, cancel);
+            if (!IsSure(shots)) LookAgain(detector, shots, cancel);
+        }
+
+        /// <summary>Looks from close by wherever a face has been seen, be it in a single picture.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void LookAgain(IList<FaceShot> shots, CancellationToken cancel)
+        {
+            LookAgain(Wait(FaceDetector.CreateAsync()), shots, cancel);
+        }
+
+        /// <summary>Windows 10 knows far fewer faces than Windows 11, and which ones changes with their size and with how the
+        /// head is turned. The few pictures in which it sees one can look all the same, so whether it is alive shows only
+        /// when the others have been looked at from close by, too.</summary>
+        static void LookAgain(FaceDetector detector, IList<FaceShot> shots, CancellationToken cancel)
+        {
+            List<KeyValuePair<Area, int>> places = new List<KeyValuePair<Area, int>>();
+            foreach (FaceShot s in shots)
+                foreach (Area f in s.Faces)
+                {
+                    if (f.Width > s.Width * WidestFace || places.Exists(p => IsSame(f, p.Key))) continue;
+                    places.Add(new KeyValuePair<Area, int>(f, shots.Count(o => o.Faces.Exists(g => IsSame(g, f)))));
+                }
+            // What was seen more rarely than four others is most likely no face at all.
+            foreach (KeyValuePair<Area, int> p in places.OrderByDescending(p => p.Value).Take(4)) LookCloser(detector, shots, p.Key, cancel);
         }
 
         /// <summary>The same face is in most of the pictures.</summary>
@@ -141,12 +159,6 @@ namespace Kadraj.Media
         }
 
         /// <summary>Looks for a face only around this place (pixels), in all pictures that have none there yet.</summary>
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        public static void LookCloser(IList<FaceShot> shots, Area place, CancellationToken cancel)
-        {
-            LookCloser(Wait(FaceDetector.CreateAsync()), shots, place, cancel);
-        }
-
         static void LookCloser(FaceDetector detector, IList<FaceShot> shots, Area place, CancellationToken cancel)
         {
             foreach (FaceShot s in shots)

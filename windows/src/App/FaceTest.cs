@@ -401,7 +401,7 @@ namespace Kadraj.App
                 System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
                 Area? found = FaceFinder.Find(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None);
                 Check(found.HasValue && Common(found.Value, place.Place) > 0.92, "filmin " + (place == first ? "ilk" : "ikinci") + " yarısında: " + Say(found) + ", " + clock.ElapsedMilliseconds + " ms");
-                FromCloseBy(FaceFinder.Take(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None), place.Place);
+                FromOnePicture(FaceFinder.Take(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None), place.Place);
                 WhatHelps(FaceFinder.Take(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None), place.Place);
             }
             Check(!FaceFinder.Find(path, FaceFinder.Moments(p), new System.Threading.CancellationToken(true)).HasValue, "vazgeçilince aranmıyor");
@@ -440,24 +440,16 @@ namespace Kadraj.App
             return new FaceShot { Width = width, Height = height, Gray = FaceFinder.Resize(shot.Gray, shot.Width, shot.Height, width, height) };
         }
 
-        /// <summary>The closer look has to find the faces where the pictures have them. Newer editions of Windows never need it.</summary>
-        static void FromCloseBy(List<FaceShot> shots, Area camera)
+        /// <summary>An older Windows knows the face in a picture or two. From there it has to get to the camera, and so has
+        /// every other Windows that is told only as much.</summary>
+        static void FromOnePicture(List<FaceShot> shots, Area camera)
         {
             FaceFinder.Recognize(shots, System.Threading.CancellationToken.None);
-            List<Area> before = new List<Area>();
-            foreach (FaceShot s in shots)
-            {
-                before.AddRange(s.Faces.FindAll(f => IsIn(f, s, camera)));
-                s.Faces.Clear();
-            }
-            if (before.Count == 0) return;
-            before.Sort((a, b) => a.CenterX.CompareTo(b.CenterX));
-            Area place = before[before.Count / 2];
-            FaceFinder.LookCloser(shots, place, System.Threading.CancellationToken.None);
-            double away = 0;
-            foreach (FaceShot s in shots)
-                foreach (Area f in s.Faces.FindAll(f => IsIn(f, s, camera))) away = Math.Max(away, Math.Max(Math.Abs(f.CenterX - place.CenterX), Math.Abs(f.CenterY - place.CenterY)) / place.Width);
-            Check(away < 0.7 && shots.Exists(s => s.Faces.Count > 0), "yakından bakınca aynı yerde (en çok " + away.ToString("0.00", CultureInfo.InvariantCulture) + " yüz uzakta), yüz görülen görüntü " + Seen(shots, camera));
+            FaceShot one = shots.Find(s => s.Faces.Exists(f => IsIn(f, s, camera)));
+            foreach (FaceShot s in shots) s.Faces.RemoveAll(f => s != one || !IsIn(f, s, camera));
+            FaceFinder.LookAgain(shots, System.Threading.CancellationToken.None);
+            Area? found = FaceFinder.Locate(shots);
+            Check(found.HasValue && Common(found.Value, camera) > 0.92, "yüz tek görüntüde tanınınca da bulunuyor: " + Say(found) + ", yüz görülen görüntü " + Seen(shots, camera));
         }
 
         // ------------------------------------------------------------------ Claude
