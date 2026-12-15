@@ -99,6 +99,11 @@ def as_quicktime(film):
     return film[:8] + b"qt  " + film[12:]
 
 
+def silent(moov):
+    """Without its sound. A MOV describes AAC in another way than an MP4, which this script does not write."""
+    moov.remove(next(p for p in moov if p[1] is track(moov, b"soun")))
+
+
 def all_of(*changes):
     def change(moov):
         for one in changes:
@@ -616,15 +621,16 @@ def test_labels(plain):
         change, is_inside = said_of_pictures(b"colr", None) if label is None else labelled(*label), name.endswith(("inside", "twice"))
         if is_inside:
             change = all_of(change, labelled_inside)
-        content, file = changed(plain, change), name + ".mp4"
-        if name.endswith("MOV"):
+        is_mov = name.endswith("MOV")
+        content, file = changed(plain, all_of(change, silent) if is_mov else change), name + ".mp4"
+        if is_mov:
             content, file = as_quicktime(content), name + ".mov"
         project, said = film(file, content)
         # What a Mac tells of it
         for line in said.splitlines():
             if line.startswith("Renkler: "):
                 print("         %s: %s" % (name, line))
-        if not is_film(file, project, said):
+        if not is_film(file, project, said, has_sound=not is_mov):
             continue
         seen = [shot(project, s) for s in moments]
         _, curve, matrix, *is_full = label or (1, 1, 1, is_inside)

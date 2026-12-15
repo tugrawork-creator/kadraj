@@ -340,8 +340,10 @@ namespace Kadraj.Export
             subtitleFile = subtitleProblem = null;
             work = Task.Run(delegate
             {
+                // The user was asked about it, but not about a file that somebody puts there while it is being written: that
+                // stays, and this one gets another name.
                 bool isThere = File.Exists(path);
-                written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token);
+                written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token, isThere);
                 try
                 {
                     subtitleFile = SubtitleFile.WriteBeside(written, isThere && written == path, project, spoken);

@@ -287,19 +287,20 @@ enum DevTools {
         guard reader.canAdd(output) else { return told }
         reader.add(output)
         guard reader.startReading(), let sample = output.copyNextSampleBuffer() else { return told }
-        reader.cancelReading()
+        // Its pictures may stay where the reader has them.
+        defer { reader.cancelReading() }
         var made: VTDecompressionSession?
         let status = VTDecompressionSessionCreate(allocator: nil, formatDescription: format, decoderSpecification: nil,
                                                   imageBufferAttributes: nil, outputCallback: nil,
                                                   decompressionSessionOut: &made)
         guard status == 0, let session = made else { return told + ", çözücü yok (\(status))" }
         let kind = BlockingResult()
-        _ = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { _, _, picture, _, _ in
-            if let picture { kind.set(Int32(bitPattern: CVPixelBufferGetPixelFormatType(picture))) }
+        let decoded = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { status, _, picture, _, _ in
+            if status == 0, let picture { kind.set(Int32(bitPattern: CVPixelBufferGetPixelFormatType(picture))) }
         }
         _ = VTDecompressionSessionWaitForAsynchronousFrames(session)
         VTDecompressionSessionInvalidate(session)
-        guard let value = kind.value else { return told + ", çözücü resim vermedi" }
+        guard let value = kind.value else { return told + ", çözücü resim vermedi (\(decoded))" }
         let code = UInt32(bitPattern: value)
         return told + ", çözücü " + String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: code >> $0) }, as: UTF8.self)
     }
