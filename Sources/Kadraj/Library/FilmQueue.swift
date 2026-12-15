@@ -68,7 +68,13 @@ final class FilmQueue {
         guard let making else { return }
         work?.cancel()
         let folder = ProjectStore.shared.rootURL.appendingPathComponent(ProjectStore.unfinishedName(for: making))
-        try? FileManager.default.removeItem(at: folder)
+        // The copy only stops at its next piece, and may be making its file in this very moment: a folder that is being
+        // deleted stays then. So once more a little later, before Kadraj is gone.
+        for round in 0..<4 {
+            try? FileManager.default.removeItem(at: folder)
+            if round > 0, !FileManager.default.fileExists(atPath: folder.path) { return }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
     }
 
     private func next() {
