@@ -114,21 +114,54 @@ namespace Kadraj.Media
             foreach (FaceShot s in shots)
             {
                 if (cancel.IsCancellationRequested) return;
-                Look(detector, s, 0, 0, s.Width, s.Height);
+                Look(detector, s, 0, 0, s.Width, s.Height, 1);
             }
-            List<FaceShot> with;
-            if (Steady(shots, out with).HasValue && with.Count >= shots.Count * 0.7) return;
+            if (IsSure(shots)) return;
             // Windows makes every picture small before it looks, and then a small camera has no face any more, however many
             // pixels the film has. So it gets to see the parts of the picture as well.
             foreach (FaceShot s in shots)
                 for (int part = 0; part < 9; part++)
                 {
                     if (cancel.IsCancellationRequested) return;
-                    Look(detector, s, part % 3 * s.Width / 4, part / 3 * s.Height / 4, s.Width / 2, s.Height / 2);
+                    Look(detector, s, part % 3 * s.Width / 4, part / 3 * s.Height / 4, s.Width / 2, s.Height / 2, 1);
+                }
+            if (IsSure(shots)) return;
+            // Windows 10 knows far fewer faces than Windows 11, and which ones changes with their size. Where it has seen one
+            // more than once, it gets to look again from close by.
+            List<FaceShot> with;
+            Area? place = Steady(shots, 2, out with);
+            if (place.HasValue) LookCloser(detector, shots, place.Value, cancel);
+        }
+
+        /// <summary>The same face is in most of the pictures.</summary>
+        static bool IsSure(IList<FaceShot> shots)
+        {
+            List<FaceShot> with;
+            return Steady(shots, shots.Count * 0.7, out with).HasValue;
+        }
+
+        /// <summary>Looks for a face only around this place (pixels), in all pictures that have none there yet.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void LookCloser(IList<FaceShot> shots, Area place, CancellationToken cancel)
+        {
+            LookCloser(Wait(FaceDetector.CreateAsync()), shots, place, cancel);
+        }
+
+        static void LookCloser(FaceDetector detector, IList<FaceShot> shots, Area place, CancellationToken cancel)
+        {
+            foreach (FaceShot s in shots)
+                foreach (double scale in new[] { 2, 3, 1.5, 1 })
+                {
+                    if (cancel.IsCancellationRequested) return;
+                    if (s.Faces.Exists(f => IsSame(f, place))) break;
+                    Area around = place.Inset(-place.Width * 1.5).Intersect(new Area(0, 0, s.Width, s.Height));
+                    int left = (int)around.Left, top = (int)around.Top, width = (int)(around.Right - left), height = (int)(around.Bottom - top);
+                    if (width > 8 && height > 8) Look(detector, s, left, top, width, height, scale);
                 }
         }
 
-        static void Look(FaceDetector detector, FaceShot shot, int left, int top, int width, int height)
+        /// <summary>Shows Windows a part of a picture, enlarged by a factor.</summary>
+        static void Look(FaceDetector detector, FaceShot shot, int left, int top, int width, int height, double scale)
         {
             byte[] part = shot.Gray;
             if (width < shot.Width || height < shot.Height)
@@ -136,14 +169,44 @@ namespace Kadraj.Media
                 part = new byte[width * height];
                 for (int y = 0; y < height; y++) Buffer.BlockCopy(shot.Gray, (top + y) * shot.Width + left, part, y * width, width);
             }
-            using (SoftwareBitmap picture = SoftwareBitmap.CreateCopyFromBuffer(CryptographicBuffer.CreateFromByteArray(part), BitmapPixelFormat.Gray8, width, height))
+            int wide = (int)(width * scale), tall = (int)(height * scale);
+            if (scale != 1) part = Resize(part, width, height, wide, tall);
+            using (SoftwareBitmap picture = SoftwareBitmap.CreateCopyFromBuffer(CryptographicBuffer.CreateFromByteArray(part), BitmapPixelFormat.Gray8, wide, tall))
                 foreach (DetectedFace f in Wait(detector.DetectFacesAsync(picture)))
                 {
                     BitmapBounds b = f.FaceBox;
                     // Half a face at the edge of a part: the next part shows all of it.
                     if (b.Width < b.Height * 0.55) continue;
-                    shot.Faces.Add(new Area(left + (double)b.X, top + (double)b.Y, left + (double)b.X + b.Width, top + (double)b.Y + b.Height));
+                    shot.Faces.Add(new Area(left + b.X / scale, top + b.Y / scale, left + (b.X + (double)b.Width) / scale, top + (b.Y + (double)b.Height) / scale));
                 }
+        }
+
+        /// <summary>A gray picture in another size, its pixels mixed.</summary>
+        public static byte[] Resize(byte[] gray, int width, int height, int wide, int tall)
+        {
+            byte[] sized = new byte[wide * tall];
+            int[] lefts = new int[wide], rights = new int[wide];
+            double[] shares = new double[wide];
+            for (int x = 0; x < wide; x++)
+            {
+                double at = Math.Max(0, (x + 0.5) * width / wide - 0.5);
+                lefts[x] = Math.Min(width - 1, (int)at);
+                rights[x] = Math.Min(width - 1, lefts[x] + 1);
+                shares[x] = at - lefts[x];
+            }
+            for (int y = 0; y < tall; y++)
+            {
+                double at = Math.Max(0, (y + 0.5) * height / tall - 0.5);
+                int top = Math.Min(height - 1, (int)at), bottom = Math.Min(height - 1, top + 1);
+                double share = at - top;
+                for (int x = 0; x < wide; x++)
+                {
+                    double above = gray[top * width + lefts[x]] * (1 - shares[x]) + gray[top * width + rights[x]] * shares[x];
+                    double below = gray[bottom * width + lefts[x]] * (1 - shares[x]) + gray[bottom * width + rights[x]] * shares[x];
+                    sized[y * wide + x] = (byte)(above * (1 - share) + below * share + 0.5);
+                }
+            }
+            return sized;
         }
 
         static T Wait<T>(IAsyncOperation<T> work)
@@ -158,7 +221,8 @@ namespace Kadraj.Media
         public static Area? Locate(IList<FaceShot> all)
         {
             List<FaceShot> shots;
-            Area? found = Steady(all, out shots);
+            // Nobody looks into the camera all the time.
+            Area? found = Steady(all, Math.Max(3, all.Count * 0.3), out shots);
             if (!found.HasValue) return null;
             int width = shots[0].Width, height = shots[0].Height;
             Area face = found.Value;
@@ -183,8 +247,14 @@ namespace Kadraj.Media
             return new Area(camera.Left / width, camera.Top / height, camera.Right / width, camera.Bottom / height);
         }
 
+        static bool IsSame(Area a, Area b)
+        {
+            return Math.Abs(a.CenterX - b.CenterX) < b.Width * 0.7 && Math.Abs(a.CenterY - b.CenterY) < b.Height * 0.6 && a.Width < b.Width * 1.5 && a.Width > b.Width / 1.5;
+        }
+
         /// <summary>The face that is at the same place in most pictures (its middle, in pixels), and the pictures that have it.</summary>
-        static Area? Steady(IList<FaceShot> all, out List<FaceShot> shots)
+        /// <param name="least">In so many pictures it has to be</param>
+        static Area? Steady(IList<FaceShot> all, double least, out List<FaceShot> shots)
         {
             List<Area> best = new List<Area>();
             shots = null;
@@ -196,7 +266,7 @@ namespace Kadraj.Media
                     List<FaceShot> with = new List<FaceShot>();
                     foreach (FaceShot other in all)
                     {
-                        int i = other.Faces.FindIndex(g => Math.Abs(g.CenterX - f.CenterX) < f.Width * 0.7 && Math.Abs(g.CenterY - f.CenterY) < f.Height * 0.6 && g.Width < f.Width * 1.5 && g.Width > f.Width / 1.5);
+                        int i = other.Faces.FindIndex(g => IsSame(g, f));
                         if (i < 0) continue;
                         same.Add(other.Faces[i]);
                         with.Add(other);
@@ -205,8 +275,7 @@ namespace Kadraj.Media
                     best = same;
                     shots = with;
                 }
-            // Nobody looks into the camera all the time.
-            if (best.Count < 3 || best.Count < all.Count * 0.3) return null;
+            if (best.Count == 0 || best.Count < least) return null;
             return new Area(Middle(best.Select(f => f.Left)), Middle(best.Select(f => f.Top)), Middle(best.Select(f => f.Right)), Middle(best.Select(f => f.Bottom)));
         }
 

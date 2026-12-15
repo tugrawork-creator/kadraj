@@ -401,6 +401,7 @@ namespace Kadraj.App
                 System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
                 Area? found = FaceFinder.Find(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None);
                 Check(found.HasValue && Common(found.Value, place.Place) > 0.92, "filmin " + (place == first ? "ilk" : "ikinci") + " yarısında: " + Say(found) + ", " + clock.ElapsedMilliseconds + " ms");
+                FromCloseBy(FaceFinder.Take(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None), place.Place);
                 WhatHelps(FaceFinder.Take(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None), place.Place);
             }
             Check(!FaceFinder.Find(path, FaceFinder.Moments(p), new System.Threading.CancellationToken(true)).HasValue, "vazgeçilince aranmıyor");
@@ -411,8 +412,13 @@ namespace Kadraj.App
         {
             int count = 0;
             foreach (FaceShot s in shots)
-                if (s.Faces.Exists(f => f.CenterX / s.Width > camera.Left && f.CenterX / s.Width < camera.Right && f.CenterY / s.Height > camera.Top && f.CenterY / s.Height < camera.Bottom)) count++;
+                if (s.Faces.Exists(f => IsIn(f, s, camera))) count++;
             return count + "/" + shots.Count;
+        }
+
+        static bool IsIn(Area face, FaceShot shot, Area camera)
+        {
+            return face.CenterX / shot.Width > camera.Left && face.CenterX / shot.Width < camera.Right && face.CenterY / shot.Height > camera.Top && face.CenterY / shot.Height < camera.Bottom;
         }
 
         /// <summary>Older editions of Windows know fewer faces. In which size do they see them?</summary>
@@ -431,16 +437,27 @@ namespace Kadraj.App
         static FaceShot Sized(FaceShot shot, double scale)
         {
             int width = (int)(shot.Width * scale), height = (int)(shot.Height * scale);
-            FaceShot sized = new FaceShot { Width = width, Height = height, Gray = new byte[width * height] };
-            for (int y = 0; y < height; y++)
-                for (int x = 0; x < width; x++)
-                {
-                    double sx = Math.Max(0, (x + 0.5) / scale - 0.5), sy = Math.Max(0, (y + 0.5) / scale - 0.5);
-                    int left = (int)sx, top = (int)sy, right = Math.Min(shot.Width - 1, left + 1), bottom = Math.Min(shot.Height - 1, top + 1);
-                    double dx = sx - left, dy = sy - top;
-                    sized.Gray[y * width + x] = (byte)((shot.Gray[top * shot.Width + left] * (1 - dx) + shot.Gray[top * shot.Width + right] * dx) * (1 - dy) + (shot.Gray[bottom * shot.Width + left] * (1 - dx) + shot.Gray[bottom * shot.Width + right] * dx) * dy);
-                }
-            return sized;
+            return new FaceShot { Width = width, Height = height, Gray = FaceFinder.Resize(shot.Gray, shot.Width, shot.Height, width, height) };
+        }
+
+        /// <summary>The closer look has to find the faces where the pictures have them. Newer editions of Windows never need it.</summary>
+        static void FromCloseBy(List<FaceShot> shots, Area camera)
+        {
+            FaceFinder.Recognize(shots, System.Threading.CancellationToken.None);
+            List<Area> before = new List<Area>();
+            foreach (FaceShot s in shots)
+            {
+                before.AddRange(s.Faces.FindAll(f => IsIn(f, s, camera)));
+                s.Faces.Clear();
+            }
+            if (before.Count == 0) return;
+            before.Sort((a, b) => a.CenterX.CompareTo(b.CenterX));
+            Area place = before[before.Count / 2];
+            FaceFinder.LookCloser(shots, place, System.Threading.CancellationToken.None);
+            double away = 0;
+            foreach (FaceShot s in shots)
+                foreach (Area f in s.Faces.FindAll(f => IsIn(f, s, camera))) away = Math.Max(away, Math.Max(Math.Abs(f.CenterX - place.CenterX), Math.Abs(f.CenterY - place.CenterY)) / place.Width);
+            Check(away < 0.7 && shots.Exists(s => s.Faces.Count > 0), "yakından bakınca aynı yerde (en çok " + away.ToString("0.00", CultureInfo.InvariantCulture) + " yüz uzakta), yüz görülen görüntü " + Seen(shots, camera));
         }
 
         // ------------------------------------------------------------------ Claude
