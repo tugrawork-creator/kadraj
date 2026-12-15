@@ -55,9 +55,12 @@ jobs:
           for PROJECT in session/Kadraj/*.kadraj; do
             N=$((N + 1))
             cp -R "$PROJECT" "from-windows/project-$N.kadraj"
+            LENGTH="$(grep -o '"duration" *: *[0-9.]*' "$PROJECT/project.json" | head -1 | grep -o '[0-9.]*$')"
             for T in $MOMENTS; do
+              # A slow machine begins late, and then a recording is shorter. Its last moments are all the same one.
+              T="$(awk -v t="$T" -v last="$LENGTH" 'BEGIN { printf "%.3f", t < last - 0.1 ? t : last - 0.1 }')"
               # In the moment in which one picture follows another both apps are right, whichever they show: 5 ms later, then.
-              if "$BIN" --frame "$PROJECT" "$T" frame.png | grep "tam bu anda"; then T="${T}05"; fi
+              if "$BIN" --frame "$PROJECT" "$T" frame.png | grep "tam bu anda"; then T="$(awk -v t="$T" 'BEGIN { printf "%.3f", t + 0.005 }')"; fi
               "$BIN" --frame "$PROJECT" "$T" "from-windows/frames/$N-$T.png"
               echo "$T" >> "from-windows/moments-$N.txt"
             done
