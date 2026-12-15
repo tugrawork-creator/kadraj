@@ -69,7 +69,7 @@ namespace Kadraj.Media
 
     /// <summary>
     /// Compresses pictures to H.264 or HEVC: with the encoder of the graphics card, without one with that of Windows.
-    /// Works in the background. Packets arrive on a thread of the encoder, in the order of the pictures.
+    /// Works in the background. Packets arrive on a thread of the encoder, in the order of the pictures, one after the other.
     /// </summary>
     sealed class VideoEncoder : IDisposable
     {
@@ -81,6 +81,8 @@ namespace Kadraj.Media
         readonly Stack<Planes> freePlanes = new Stack<Planes>();
         readonly List<Planes> allPlanes = new List<Planes>();
         readonly Thread worker;
+        /// <summary>What is in the packet that is just being handed over, see Packet. Belongs to the worker.</summary>
+        byte[] contents;
 
         IMFTransform transform;
         /// <summary>The settings of the encoder; null if it has none.</summary>
@@ -685,7 +687,8 @@ namespace Kadraj.Media
                 MF.Check(hr);
                 if (sample == null) return false;
                 Packet p = new Packet();
-                p.Data = Contents(sample);
+                p.Length = Read(sample);
+                p.Data = contents;
                 MF.Check(sample.GetSampleTime(out p.Time));
                 uint clean;
                 p.IsKey = sample.GetUINT32(MF.CleanPoint, out clean) >= 0 && clean != 0;
@@ -693,7 +696,11 @@ namespace Kadraj.Media
                 {
                     firstPacket = false;
                     byte[] header = Header();
-                    if (header != null) p.Data = Memory.Join(header, p.Data);
+                    if (header != null)
+                    {
+                        p.Data = Memory.Join(header, contents, p.Length);
+                        p.Length = p.Data.Length;
+                    }
                 }
                 Send(p);
                 return true;
@@ -718,18 +725,19 @@ namespace Kadraj.Media
             }
         }
 
-        static byte[] Contents(IMFSample sample)
+        /// <summary>Copies what is in a sample into "contents". Returns how much it is.</summary>
+        int Read(IMFSample sample)
         {
             IMFMediaBuffer buffer;
             sample.ConvertToContiguousBuffer(out buffer);
             IntPtr data;
             uint most, length;
             buffer.Lock(out data, out most, out length);
-            byte[] result = new byte[length];
-            Marshal.Copy(data, result, 0, (int)length);
+            Memory.Grow(ref contents, (int)length);
+            Marshal.Copy(data, contents, 0, (int)length);
             buffer.Unlock();
             MF.Free(buffer);
-            return result;
+            return (int)length;
         }
 
         /// <summary>The parameter sets. Some encoders only give them here and not in front of the first picture.</summary>
@@ -761,12 +769,20 @@ namespace Kadraj.Media
             Move(destination, source, (IntPtr)length);
         }
 
-        public static byte[] Join(byte[] a, byte[] b)
+        /// <param name="length">How much of b counts</param>
+        public static byte[] Join(byte[] a, byte[] b, int length)
         {
-            byte[] result = new byte[a.Length + b.Length];
+            byte[] result = new byte[a.Length + length];
             Buffer.BlockCopy(a, 0, result, 0, a.Length);
-            Buffer.BlockCopy(b, 0, result, a.Length, b.Length);
+            Buffer.BlockCopy(b, 0, result, a.Length, length);
             return result;
+        }
+
+        /// <summary>For a buffer that is used again and again: another one takes its place when it is too small.</summary>
+        public static void Grow(ref byte[] buffer, int size)
+        {
+            // Not for every picture that is a little larger than the largest so far.
+            if (buffer == null || buffer.Length < size) buffer = new byte[size + size / 2];
         }
     }
 }

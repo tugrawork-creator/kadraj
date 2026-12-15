@@ -21,14 +21,15 @@ struct ClipMaker {
     }
 
     /// When this returns the clip is in the folder of the library, all at once. Its list has not heard of it yet.
-    func make(of screen: RecSnapshot?, camera: RecSnapshot?) async throws -> Project {
+    /// - time: when it was asked for. An earlier clip may have been in its way since then.
+    func make(of screen: RecSnapshot?, camera: RecSnapshot?, at time: Date = Date()) async throws -> Project {
         guard let screen, !screen.pictures.isEmpty else { throw RecError.nothingKept }
         // The game decides where it begins, not the camera.
         let start = screen.beginning(for: screen.end - CMTime(value: CMTimeValue(seconds), timescale: 1))
         let duration = (screen.end - start).seconds
         guard duration >= Self.shortest else { throw RecError.nothingKept }
 
-        let id = UUID(), now = Date(), fm = FileManager.default
+        let id = UUID(), fm = FileManager.default
         let making = library.appendingPathComponent(ProjectStore.unfinishedName(for: id), isDirectory: true)
         do {
             try fm.createDirectory(at: making, withIntermediateDirectories: true)
@@ -43,9 +44,9 @@ struct ClipMaker {
                                             hasSystemAudio: written.hasAudio, game: true)
             let events = RecordingEvents(captureWidth: Double(geometry.captureRect.width),
                                          captureHeight: Double(geometry.captureRect.height))
-            var project = RecordingRebuilder.project(id: id, createdAt: now, duration: duration, screen: screenSource,
+            var project = RecordingRebuilder.project(id: id, createdAt: time, duration: duration, screen: screenSource,
                                                      camera: await face, events: events, style: style)
-            project.name = RecordingRebuilder.clipName(for: now)
+            project.name = RecordingRebuilder.clipName(for: time)
             try events.save(to: making.appendingPathComponent(Project.eventsFileName))
             await RecordingRebuilder.writeThumbnail(from: film, duration: duration,
                                                     to: making.appendingPathComponent(Project.thumbnailFileName))

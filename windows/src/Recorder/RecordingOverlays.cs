@@ -50,7 +50,13 @@ namespace Kadraj.Recorder
             IntPtr monitor = source.Monitor;
             Desktop.MonitorInfo info = new Desktop.MonitorInfo();
             info.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
-            Desktop.GetMonitorInfo(monitor, ref info);
+            if (!Desktop.GetMonitorInfo(monitor, ref info))
+            {
+                // It went off just now: then on the main display.
+                const uint main = 1;
+                monitor = Desktop.MonitorFromPoint(new Desktop.PointI(), main);
+                if (!Desktop.GetMonitorInfo(monitor, ref info)) info.WorkArea = new RectI(0, 0, 1280, 720);
+            }
             Area = info.WorkArea;
             uint x, y;
             if (Desktop.GetDpiForMonitor(monitor, 0, out x, out y) >= 0) Scale = x / 96.0;
@@ -428,7 +434,7 @@ namespace Kadraj.Recorder
         string news;
         long newsUntil;
         int clips;
-        bool hasFailed;
+        bool wasSaving, hasFailed;
 
         public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(260, 40, source)
         {
@@ -473,9 +479,12 @@ namespace Kadraj.Recorder
             RecordingStatus s = coordinator.Status;
             if (s.Clips != clips) Say(Text.Get("Klip kaydedildi"), 2.5);
             else if (s.ClipFailed && !hasFailed) Say(Text.Get("Klip kaydedilemedi"), 5);
+            else if (s.IsSaving && !wasSaving) news = null;     // the shortcut gets its answer at once
             clips = s.Clips;
+            wasSaving = s.IsSaving;
             hasFailed = s.ClipFailed;
-            string text = news != null && RecordingClock.Now < newsUntil ? news : coordinator.IsKeeping ? Format.Last(s.Kept) : Format.Clock(s.Elapsed);
+            string text = news != null && RecordingClock.Now < newsUntil ? news : s.IsSaving ? Text.Get("Klip kaydediliyor…")
+                : coordinator.IsKeeping ? Format.Last(s.Kept) : Format.Clock(s.Elapsed);
             if (clock.Text != text) clock.Text = text;
             // It waits, or something is wrong: the colour says so without a word.
             dot.Fill = s.IsPaused || s.Warning != null ? Theme.Warning : Theme.Record;
@@ -574,9 +583,13 @@ namespace Kadraj.Recorder
 
         public readonly Dispatcher Dispatcher = Dispatcher.CurrentDispatcher;
 
+        /// <summary>Only for tests: is told which window comes next, and may throw.</summary>
+        public static Action<Type> Appears = delegate { };
+
         /// <param name="isLow">Below the middle of the display, see CountdownWindow</param>
         public Task<bool> Count(int seconds, CaptureSource source, bool isLow = false)
         {
+            Appears(typeof(CountdownWindow));
             countdown = new CountdownWindow(seconds, source, isLow);
             return countdown.Run();
         }
@@ -589,6 +602,7 @@ namespace Kadraj.Recorder
 
         public async Task ShowBubble(CameraCapture camera, CaptureSource source)
         {
+            Appears(typeof(CameraBubbleWindow));
             view = new CameraView();
             await view.Show(camera, 400);
             bubble = new CameraBubbleWindow(view, source);
@@ -598,6 +612,7 @@ namespace Kadraj.Recorder
         /// <summary>For the recording of a game, in place of the bar.</summary>
         public void ShowSign(RecordingCoordinator coordinator, CaptureSource source)
         {
+            Appears(typeof(RecordingSignWindow));
             sign = new RecordingSignWindow(coordinator, source);
             sign.Show();
         }
@@ -605,6 +620,7 @@ namespace Kadraj.Recorder
         /// <summary>For a recording of the camera alone.</summary>
         public async Task ShowStage(CameraCapture camera, CaptureSource source)
         {
+            Appears(typeof(CameraStageWindow));
             view = new CameraView();
             stage = new CameraStageWindow(view, camera.Width / (double)Math.Max(1, camera.Height), source);
             await view.Show(camera, stage.PictureHeight);
@@ -613,6 +629,7 @@ namespace Kadraj.Recorder
 
         public void ShowBar(RecordingCoordinator coordinator, CaptureSource source)
         {
+            Appears(typeof(ControlBarWindow));
             bar = new ControlBarWindow(coordinator, source);
             bar.Show();
         }

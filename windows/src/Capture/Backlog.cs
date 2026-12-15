@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 namespace Kadraj.Capture
 {
@@ -7,19 +8,42 @@ namespace Kadraj.Capture
     /// The last part of one track of a running recording: compressed, and only in memory. The oldest goes as soon as it is
     /// older than wanted, or when there is no more room. Any thread.
     /// </summary>
-    sealed class Backlog
+    sealed class Backlog : IDisposable
     {
-        /// <summary>Memory that many pieces share and that is used again and again: no work for the garbage collector.</summary>
+        /// <summary>
+        /// Memory that many pieces share and that is used again and again. It comes from Windows and goes back there at
+        /// once: the garbage collector would take its time, and the game beside it needs all there is.
+        /// </summary>
         internal sealed class Block
         {
-            public readonly byte[] Bytes;
+            public readonly int Size;
             public int Filled;
             /// <summary>How many pieces in it are part of the backlog, and how many are being read.</summary>
             public int Users;
+            IntPtr start;
 
             public Block(int size)
             {
-                Bytes = new byte[size];
+                Size = size;
+                start = Marshal.AllocHGlobal(size);
+            }
+
+            ~Block()
+            {
+                Free();
+            }
+
+            public IntPtr At(int offset)
+            {
+                return IntPtr.Add(start, offset);
+            }
+
+            public void Free()
+            {
+                if (start == IntPtr.Zero) return;
+                Marshal.FreeHGlobal(start);
+                start = IntPtr.Zero;
+                GC.SuppressFinalize(this);
             }
         }
 
@@ -27,14 +51,22 @@ namespace Kadraj.Capture
         public struct Piece
         {
             internal Block Block;
-            public int Offset, Length;
+            internal int Offset;
+            public int Length;
             /// <summary>Grows from piece to piece. In what unit is up to the owner.</summary>
             public long Time;
             /// <summary>Does not need the pieces before it.</summary>
             public bool IsKey;
 
-            public byte[] Bytes { get { return Block.Bytes; } }
+            /// <summary>Only between Take and Release.</summary>
+            public void CopyTo(byte[] to)
+            {
+                Marshal.Copy(Block.At(Offset), to, 0, Length);
+            }
         }
+
+        /// <summary>So many blocks wait for what comes next. Windows gets the others back.</summary>
+        const int MostFree = 8;
 
         readonly object sync = new object();
         readonly long length, most;
@@ -45,6 +77,9 @@ namespace Kadraj.Capture
         readonly Stack<Block> free = new Stack<Block>();
         Block current;
         long bytes, newest = -1;
+        /// <summary>How many want everything to stay, see Hold.</summary>
+        int holders;
+        bool closed;
 
         /// <param name="length">How much is kept, in the unit of the times. It is a little more: from one key piece to the next.</param>
         /// <param name="most">Bytes</param>
@@ -61,28 +96,46 @@ namespace Kadraj.Capture
         /// <summary>How much of it there is, in the unit of the times.</summary>
         public long Span { get { lock (sync) return pieces.Count > 0 ? newest - pieces.Peek().Time : 0; } }
 
-        public void Add(byte[] data, long time, bool isKey)
+        /// <param name="size">How much of the data counts; the rest of it is something else.</param>
+        public void Add(byte[] data, int size, long time, bool isKey)
         {
             lock (sync)
             {
+                if (closed) return;
                 newest = time;
                 if (pieces.Count == 0 && !isKey) return;
-                if (current == null || current.Filled + data.Length > current.Bytes.Length)
+                if (current == null || current.Filled + size > current.Size)
                 {
                     Block full = current;
-                    current = Room(data.Length);
+                    current = Room(size);
                     if (full != null && full.Users == 0) Recycle(full);
                 }
-                Buffer.BlockCopy(data, 0, current.Bytes, current.Filled, data.Length);
+                Marshal.Copy(data, 0, current.At(current.Filled), size);
                 if (isKey && pieces.Count > 0) keys.Enqueue(time);
-                pieces.Enqueue(new Piece { Block = current, Offset = current.Filled, Length = data.Length, Time = time, IsKey = isKey });
-                current.Filled += data.Length;
+                pieces.Enqueue(new Piece { Block = current, Offset = current.Filled, Length = size, Time = time, IsKey = isKey });
+                current.Filled += size;
                 current.Users++;
-                bytes += data.Length;
-                while (keys.Count > 0 && (keys.Peek() <= time - length || bytes > most)) DropUntil(keys.Dequeue());
+                bytes += size;
+                // Held: nothing goes because of its age. But a disk that does not answer must not cost all memory.
+                long limit = holders > 0 ? 2 * most : most;
+                while (keys.Count > 0 && (holders == 0 && keys.Peek() <= time - length || bytes > limit)) DropUntil(keys.Dequeue());
                 // Without any key piece in it, it would grow for ever.
-                if (bytes > most && pieces.Count > 1) DropUntil(long.MaxValue);
+                if (bytes > limit && pieces.Count > 1) DropUntil(long.MaxValue);
             }
+        }
+
+        /// <summary>
+        /// Everything stays until LetGo, even if it gets too old or too much meanwhile: somebody is going to take it, but
+        /// cannot do it yet. Several can want that at the same time.
+        /// </summary>
+        public void Hold()
+        {
+            lock (sync) holders++;
+        }
+
+        public void LetGo()
+        {
+            lock (sync) holders--;
         }
 
         Block Room(int size)
@@ -119,7 +172,8 @@ namespace Kadraj.Capture
         void Recycle(Block b)
         {
             b.Filled = 0;
-            if (b.Bytes.Length == blockSize) free.Push(b);
+            if (closed || b.Size != blockSize || free.Count >= MostFree) b.Free();
+            else free.Push(b);
         }
 
         /// <summary>The time of the last key piece at or before a moment; of the first one if all come later; -1 = there is nothing.</summary>
@@ -160,6 +214,22 @@ namespace Kadraj.Capture
         {
             lock (sync) foreach (Piece p in taken) Leave(p.Block);
             taken.Clear();
+        }
+
+        /// <summary>Windows gets all of the memory back at once. What somebody still reads follows when they release it.</summary>
+        public void Dispose()
+        {
+            lock (sync)
+            {
+                if (closed) return;
+                closed = true;
+                Block last = current;
+                current = null;
+                if (last != null && last.Users == 0) last.Free();
+                DropUntil(long.MaxValue);
+                keys.Clear();
+                while (free.Count > 0) free.Pop().Free();
+            }
         }
     }
 }

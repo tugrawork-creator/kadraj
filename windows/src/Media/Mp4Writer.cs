@@ -7,10 +7,15 @@ namespace Kadraj.Media
 {
     enum VideoCodec { H264, Hevc }
 
-    /// <summary>One compressed picture or a piece of compressed sound. Times are 100 ns units.</summary>
+    /// <summary>
+    /// One compressed picture as an encoder hands it over. Times are 100 ns units. The data is only there until the receiver
+    /// returns: the next picture uses the same memory, so that a long recording leaves nothing for the garbage collector.
+    /// </summary>
     struct Packet
     {
         public byte[] Data;
+        /// <summary>How much of the data counts.</summary>
+        public int Length;
         public long Time;
         public bool IsKey;
     }
@@ -58,6 +63,8 @@ namespace Kadraj.Media
         readonly long reserved, dataStart;
         DateTime lastFlush = DateTime.UtcNow;
         bool finished;
+        /// <summary>The picture that is just being written.</summary>
+        byte[] ready;
 
         Mp4Writer(string path, long reserve, bool recoverable)
         {
@@ -124,14 +131,14 @@ namespace Kadraj.Media
         {
             bool key;
             byte[] configuration;
-            byte[] data = Bitstream.ToLengthPrefixed(p.Data, t.Codec, out key, out configuration);
+            int length = Bitstream.ToLengthPrefixed(p, t.Codec, ref ready, out key, out configuration);
             if (t.Configuration == null)
             {
                 if (configuration == null || !key) return;   // nothing can be shown before the first key picture
                 t.Configuration = configuration;
                 WriteTrackToIndex(t);
             }
-            Append(t, data, 0, data.Length, TimeOf(t, p.Time), key);
+            Append(t, ready, length, TimeOf(t, p.Time), key);
         }
 
         static long TimeOf(Track t, long time)
@@ -142,20 +149,18 @@ namespace Kadraj.Media
         /// <summary>One block of 1024 samples; time counts the sound itself, without the encoder's own beginning.</summary>
         public void WriteAudio(Track t, byte[] data, long firstSample)
         {
-            Append(t, data, 0, data.Length, firstSample, true);
+            Append(t, data, data.Length, firstSample, true);
         }
 
-        /// <summary>
-        /// A picture (after Bitstream.ToLengthPrefixed; the track knows its configuration) or a block of sound that lies
-        /// somewhere among others.
-        /// </summary>
+        /// <summary>A picture (after Bitstream.ToLengthPrefixed; the track knows its configuration) or a block of sound.</summary>
+        /// <param name="length">How much of bytes it takes</param>
         /// <param name="time">100 ns units for pictures, the number of the first sample for sound</param>
-        public void WriteReady(Track t, byte[] bytes, int offset, int length, long time, bool key)
+        public void WriteReady(Track t, byte[] bytes, int length, long time, bool key)
         {
-            Append(t, bytes, offset, length, t.IsVideo ? TimeOf(t, time) : time, key);
+            Append(t, bytes, length, t.IsVideo ? TimeOf(t, time) : time, key);
         }
 
-        void Append(Track t, byte[] data, int offset, int length, long time, bool key)
+        void Append(Track t, byte[] data, int length, long time, bool key)
         {
             int count = t.Times.Count;
             if (count > 0 && time <= t.Times[count - 1]) time = t.Times[count - 1] + 1;
@@ -164,7 +169,7 @@ namespace Kadraj.Media
             t.Sizes.Add((uint)length);
             t.Times.Add(time);
             if (key && t.IsVideo) t.Keys.Add(t.Times.Count);
-            t.Waiting.Write(data, offset, length);
+            t.Waiting.Write(data, 0, length);
             t.WaitingCount++;
         }
 

@@ -32,13 +32,24 @@ namespace Kadraj.Recorder
     {
         public static readonly RecordingCoordinator Shared = new RecordingCoordinator();
 
+        /// <summary>A clip that the user wants to have: when that was, in the time of the recording and on the clock.</summary>
+        sealed class ClipOrder
+        {
+            public long Until;
+            public Timestamp Time;
+        }
+
         readonly RecordingOverlays overlays = new RecordingOverlays();
         RecordingSession session;
         bool wantsToCancel, sourceIsGone;
-        /// <summary>The clip that is being saved, see Mark. Never fails.</summary>
+        /// <summary>The clips that are being saved, see AskForClip. Never fails.</summary>
         Task saving = Task.FromResult(0);
+        /// <summary>Those that come after it. Each of them holds what is kept, see RecordingSession.Hold.</summary>
+        readonly Queue<ClipOrder> wanted = new Queue<ClipOrder>();
+        /// <summary>When a clip was asked for last, in the time of the recording.</summary>
+        long lastPress;
         int clips;
-        bool clipFailed;
+        bool isSaving, clipFailed;
 
         public RecordingPhase Phase { get; private set; }
         public RecordingStatus Status { get; private set; }
@@ -106,6 +117,7 @@ namespace Kadraj.Recorder
             LastOptions = options.Copy();
             wantsToCancel = sourceIsGone = clipFailed = false;
             clips = 0;
+            lastPress = long.MinValue / 2;
             SetStatus(new RecordingStatus());
             SetPhase(RecordingPhase.Preparing);
 
@@ -114,6 +126,8 @@ namespace Kadraj.Recorder
             try
             {
                 CheckSpace();
+                o.Source = await Task.Run(delegate { return Find(o); });
+                if (o.Source != null) LastOptions.Source = o.Source;
                 RecordingDevices devices = await RecordingDevices.Open(o, running);
                 running = devices.Camera;
                 if (devices.HasProblem && !wantsToCancel)
@@ -127,7 +141,7 @@ namespace Kadraj.Recorder
                 if (!wantsToCancel)
                 {
                     Guid id = Guid.NewGuid();
-                    string folder = o.Replay > 0 ? null : MakeFolder(id);
+                    string folder = o.Replay > 0 ? null : MakeFolder(ProjectStore.Shared.FolderOf(id));
                     CameraCapture camera = running;
                     running = null;
                     try
@@ -159,9 +173,30 @@ namespace Kadraj.Recorder
 
             RecordingSession own = session;
             session.Ended += delegate { OnEnded(own); };
+            try
+            {
+                await Lead(o);
+                return;
+            }
+            catch (Exception e)
+            {
+                CrashLog.Write(e);
+                problem = UserException.Describe(e, Text.Get("Ekran kaydı başlatılamadı."));
+            }
+            // Whatever it was: the windows of Kadraj have to come back, and the next recording has to be possible.
+            session = null;
+            Desktop.KeepAwake(false);
+            await overlays.Hide();
+            await CleanUp(own.Discard);
+            Fail(problem, false);
+        }
+
+        /// <summary>From the opened devices over the countdown into the running recording.</summary>
+        async Task Lead(RecordingOptions o)
+        {
             if (!o.CameraOnly && o.Source.IsWindow) Desktop.SetForegroundWindow(o.Source.Handle);
-            if (o.CameraOnly) await overlays.ShowStage(session.Camera, o.Source);
-            else if (session.HasCamera && !o.Game) await overlays.ShowBubble(session.Camera, o.Source);
+            if (o.CameraOnly) await Show(delegate { return overlays.ShowStage(session.Camera, o.Source); });
+            else if (session.HasCamera && !o.Game) await Show(delegate { return overlays.ShowBubble(session.Camera, o.Source); });
             // Over a game nothing appears that could push it out of the front.
             if (!wantsToCancel && o.Countdown && !o.Game)
             {
@@ -190,9 +225,36 @@ namespace Kadraj.Recorder
             // Keeping the last seconds is something that may be forgotten: the computer may go to sleep over it.
             if (!begun.IsKeeping) Desktop.KeepAwake(true);
             SetPhase(RecordingPhase.Recording);
-            if (o.Game) overlays.ShowSign(this, o.Source);
-            else overlays.ShowBar(this, o.Source);
+            await Show(delegate
+            {
+                if (o.Game) overlays.ShowSign(this, o.Source);
+                else overlays.ShowBar(this, o.Source);
+                return Task.FromResult(0);
+            });
             Watch(begun);
+        }
+
+        /// <summary>A window that only shows something about the recording. If it cannot appear, the recording goes on without it.</summary>
+        static async Task Show(Func<Task> window)
+        {
+            try
+            {
+                await window();
+            }
+            catch (Exception e)
+            {
+                CrashLog.Write(e);
+            }
+        }
+
+        /// <summary>What is to be recorded, as it is now; null = it is gone.</summary>
+        static CaptureSource Find(RecordingOptions o)
+        {
+            CaptureSource s = o.Source != null ? o.Source.Again() : null;
+            if (s != null || !o.CameraOnly) return s;
+            // Only for the windows around the recording: any display will do.
+            List<CaptureSource> all = CaptureSource.Displays();
+            return all.Count > 0 ? all[0] : o.Source;
         }
 
         static void CheckSpace()
@@ -203,11 +265,12 @@ namespace Kadraj.Recorder
                 Format.Bytes(DiskSpace.NeededToStart), Format.Bytes(free)));
         }
 
-        static string MakeFolder(Guid id)
+        static string MakeFolder(string folder)
         {
             try
             {
-                return ProjectStore.Shared.MakeFolder(id);
+                Directory.CreateDirectory(folder);
+                return folder;
             }
             catch (IOException e)
             {
@@ -244,6 +307,7 @@ namespace Kadraj.Recorder
                 if (session != s || Phase != RecordingPhase.Recording) return;
                 status.IsPaused = s.Clock.IsPaused;
                 status.Clips = clips;
+                status.IsSaving = isSaving;
                 status.ClipFailed = clipFailed;
                 SetStatus(status);
                 if (s.IsSpaceCritical)
@@ -264,8 +328,7 @@ namespace Kadraj.Recorder
             if (Phase != RecordingPhase.Recording || session == null) return;
             if (session.IsKeeping)
             {
-                // While one is being saved, another press would only bring the same once more.
-                if (saving.IsCompleted) saving = SaveClip(session, session.Clock.Position(RecordingClock.Now));
+                AskForClip(session);
                 return;
             }
             if (!session.Mark()) return;
@@ -273,18 +336,69 @@ namespace Kadraj.Recorder
             SetStatus(Status);
         }
 
-        async Task SaveClip(RecordingSession s, long until)
+        /// <summary>
+        /// A clip of the last seconds until now. While another one is being saved it waits for its turn, and nothing of it
+        /// gets lost by that: what is kept now stays in memory until then.
+        /// </summary>
+        void AskForClip(RecordingSession s)
+        {
+            long now = s.Clock.Position(RecordingClock.Now);
+            bool isHurried = now - lastPress < RecordingClock.Second;
+            lastPress = now;
+            if (isHurried) return;          // pressed twice to be sure: that is one clip
+            s.Hold();
+            wanted.Enqueue(new ClipOrder { Until = now, Time = Timestamp.Now });
+            if (!isSaving) saving = SaveClips(s);
+        }
+
+        /// <summary>One after the other, until no more are wanted.</summary>
+        async Task SaveClips(RecordingSession s)
+        {
+            isSaving = true;
+            try
+            {
+                while (wanted.Count > 0)
+                    try
+                    {
+                        await SaveClip(s, wanted.Dequeue());
+                    }
+                    finally
+                    {
+                        s.LetGo();
+                    }
+            }
+            finally
+            {
+                isSaving = false;
+                TellAboutClips(s);
+            }
+        }
+
+        void TellAboutClips(RecordingSession s)
+        {
+            if (session != s || Phase != RecordingPhase.Recording) return;
+            Status.Clips = clips;
+            Status.IsSaving = isSaving;
+            Status.ClipFailed = clipFailed;
+            SetStatus(Status);
+        }
+
+        async Task SaveClip(RecordingSession s, ClipOrder order)
         {
             string problem = null;
             RecordingClip clip = null;
-            Status.ClipFailed = clipFailed = false;     // another try
-            SetStatus(Status);
+            clipFailed = false;             // another try
+            TellAboutClips(s);
             try
             {
-                CheckSpace();
                 Guid id = Guid.NewGuid();
-                string folder = MakeFolder(id);
-                clip = await Task.Run(delegate { return s.SaveLast(id, folder, until); });
+                string folder = ProjectStore.Shared.FolderOf(id);
+                // A disk that sleeps takes seconds to wake up, so even the folder is made elsewhere.
+                clip = await Task.Run(delegate
+                {
+                    CheckSpace();
+                    return s.SaveLast(id, MakeFolder(folder), order.Until, order.Time);
+                });
                 Exception notSaved = ProjectStore.Shared.Save(clip.Project);
                 if (notSaved != null)
                 {
@@ -299,10 +413,9 @@ namespace Kadraj.Recorder
             }
             if (clip != null) await CleanUp(delegate { clip.Close(problem == null); });
             if (problem == null) clips++;
+            else if (wanted.Count == 0) lastPress = long.MinValue / 2;      // trying again at once is no hurry
             clipFailed = problem != null;
-            Status.Clips = clips;
-            Status.ClipFailed = clipFailed;
-            if (session == s && Phase == RecordingPhase.Recording) SetStatus(Status);
+            TellAboutClips(s);
             Action<string> failed = ClipFailed;
             if (clipFailed && failed != null) failed(problem);
         }
@@ -402,6 +515,12 @@ namespace Kadraj.Recorder
                     overlays.CancelCountdown();
                     break;
                 case RecordingPhase.Recording:
+                    if (IsKeeping)
+                    {
+                        // Nothing of it is on the disk but the clips, and those were wanted.
+                        await Stop();
+                        break;
+                    }
                     RecordingSession s = session;
                     session = null;
                     SetPhase(RecordingPhase.Finishing);
@@ -426,9 +545,11 @@ namespace Kadraj.Recorder
                     task = Cancel();
                     break;
                 case RecordingPhase.Idle:
-                    if (LastOptions != null && LastOptions.Source != null && LastOptions.Source.Exists)
+                    CaptureSource source = LastOptions != null ? Find(LastOptions) : null;
+                    if (source != null && source.Exists)
                     {
                         RecordingOptions o = LastOptions.Copy();
+                        o.Source = source;
                         o.Countdown = true;     // the shortcut may have been meant for another program
                         task = Start(o, null);
                         break;

@@ -667,6 +667,7 @@
 "Mikrofondan ses gelmiyor" = "No sound from the microphone";
 "Son %@" = "Last %@";
 "Klip: %@" = "Clip: %@";
+"Klip kaydediliyor…" = "Saving the clip…";
 "Klip kaydedildi" = "Clip saved";
 "Klip kaydedilemedi" = "Clip not saved";
 "Klip kaydedilemedi." = "The clip could not be saved.";

@@ -813,6 +813,9 @@ namespace Kadraj.Models
             return CreateHardLink(second, file, IntPtr.Zero);
         }
 
+        /// <summary>Only for tests: a disk that takes its time, milliseconds for every piece.</summary>
+        internal static int CopyDelay;
+
         /// <summary>Copies a large file. Nothing is left of the copy if it is cancelled or fails.</summary>
         /// <param name="done">0 ... 1</param>
         public static void Copy(string from, string to, System.Threading.CancellationToken cancel, Action<double> done)
@@ -820,6 +823,7 @@ namespace Kadraj.Models
             const uint failIfExists = 1, goOn = 0, stop = 1;
             CopyProgress progress = delegate(long size, long copied, long streamSize, long streamCopied, uint stream, uint reason, IntPtr source, IntPtr target, IntPtr data)
             {
+                if (CopyDelay > 0) System.Threading.Thread.Sleep(CopyDelay);
                 if (cancel.IsCancellationRequested) return stop;
                 if (size > 0) done(copied / (double)size);
                 return goOn;

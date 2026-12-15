@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Design;
+using Kadraj.Interop;
 using Microsoft.Win32;
 
 namespace Kadraj.Recorder
@@ -34,6 +37,8 @@ namespace Kadraj.Recorder
         /// <summary>Where the lists come from. Tests put their own in.</summary>
         public static Func<List<CaptureSource>> DisplayList = CaptureSource.Displays, WindowList = CaptureSource.Windows;
         public static Func<List<CaptureDevice>> CameraList = CameraCapture.Devices, MicrophoneList = SoundCapture.Microphones;
+        /// <summary>For tests: a display that has so many free points from top to bottom. 0 = the one there is</summary>
+        public static double LowDisplay;
 
         readonly RecordingCoordinator coordinator = RecordingCoordinator.Shared;
         readonly Segments mode;
@@ -63,7 +68,7 @@ namespace Kadraj.Recorder
             Width = 480;
             SizeToContent = SizeToContent.Height;
 
-            StackPanel header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
+            StackPanel header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 20, 2) };
             header.Children.Add(Ui.Glass(Ui.Icon(Glyph.Record, 22, Theme.Record), 23, 11));
             header.Children.Add(Ui.Margin(Ui.Column(1, Ui.Text(Text.Get("Yeni Kayıt"), 20, FontWeights.Bold),
                 Ui.Text(Text.Get("Ekranını, kameranı ve sesini aynı anda kaydet."), 13, null, Theme.Text2)), 13, 0, 0, 0));
@@ -105,11 +110,13 @@ namespace Kadraj.Recorder
             {
                 Settings.Game = on;
                 ShowMode();
+                if (on) ShowNote();
             }, Glyph.Game));
             replay = Ui.Switch(Text.Get("Yalnızca son saniyeleri sakla"), Settings.Replay, delegate(bool on)
             {
                 Settings.Replay = on;
                 ShowMode();
+                if (on) ShowNote();
             }, Glyph.History);
             string[] names = Array.ConvertAll(Lengths, delegate(int seconds) { return Format.Roughly(seconds); });
             Segments length = new Segments(names, Math.Max(0, Array.IndexOf(Lengths, Settings.ReplayLength)));
@@ -133,24 +140,29 @@ namespace Kadraj.Recorder
                 : Text.Get("Kaydı durdurmak için ekrandaki kontrol çubuğunu ya da görev çubuğundaki Kadraj simgesini kullan."), 11.5);
             hint.TextAlignment = TextAlignment.Center;
 
-            Stack all = Ui.Column(12, header,
+            Stack cards = Ui.Column(12,
                 Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow, cameraNote),
                 Ui.Card(Text.Get("Kamera ve Ses"), Glyph.Camera, devices),
                 Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders,
-                    Ui.Row(16, Ui.Stretch(countdown), fps), shortcuts, game, replay, replayLength, gameNote),
-                Ui.Margin(Ui.Column(9, start, hint), 4, 4, 4, 0));
-            Root.Children.Add(Ui.Margin(all, 20, 16, 20, 20));
+                    Ui.Row(16, Ui.Stretch(countdown), fps), shortcuts, game, replay, replayLength, gameNote));
+            ScrollViewer middle = new ScrollViewer { Content = Ui.Margin(cards, 20, 0, 20, 0), Background = Brushes.Transparent };
+            // Where the display is too low for all of it, what is between the title and the button scrolls.
+            Stack all = Ui.Column(12, header, Ui.Stretch(middle), Ui.Margin(Ui.Column(9, start, hint), 24, 4, 24, 0));
+            Root.Children.Add(Ui.Margin(all, 0, 16, 0, 20));
             // The whole background moves the window.
             MouseLeftButtonDown += delegate { if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); };
 
             ShowMode();
             ShowDevices();
+            SizeChanged += delegate(object sender, SizeChangedEventArgs e) { StayOnDisplay(e.NewSize.Height); };
             Activated += delegate { Refresh(); };
+            // Meanwhile a recording may have hidden it. And after a game it comes back without being activated.
+            IsVisibleChanged += delegate { if (IsVisible) Refresh(); };
             coordinator.PhaseChanged += UpdateButton;
             deviceTimer.Tick += delegate
             {
                 deviceTimer.Stop();
-                Refresh();
+                if (IsVisible) Refresh();
             };
             Closed += delegate
             {
@@ -173,15 +185,57 @@ namespace Kadraj.Recorder
             base.OnSourceInitialized(e);
             HwndSource.FromHwnd(Handle).AddHook(delegate(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
             {
-                const int deviceChange = 0x219;
-                if (message == deviceChange)
+                const int deviceChange = 0x219, moved = 0x232, displayChange = 0x7E, settingChange = 0x1A;
+                if (message == deviceChange || message == displayChange)
                 {
-                    // Comes in bursts.
+                    // Comes in bursts. And displays have other handles afterwards, see CaptureSource.Again.
                     deviceTimer.Stop();
                     deviceTimer.Start();
                 }
+                // Perhaps it is on another display now, or the taskbar is at another edge.
+                if (message == moved || message == displayChange || message == settingChange) FitToDisplay();
                 return IntPtr.Zero;
             });
+            FitToDisplay();
+        }
+
+        // ------------------------------------------------------------------ Where it stands
+
+        /// <summary>The part of its display that the taskbar leaves free, and how many pixels a point has there.</summary>
+        bool FindRoom(out RectI area, out double scale)
+        {
+            Desktop.MonitorInfo info = new Desktop.MonitorInfo();
+            info.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
+            bool isKnown = Desktop.GetMonitorInfo(Desktop.MonitorFromWindow(Handle, 2), ref info);
+            area = info.WorkArea;
+            scale = Math.Max(96, Desktop.GetDpiForWindow(Handle)) / 96.0;
+            if (LowDisplay > 0) area.Bottom = area.Top + (int)(LowDisplay * scale);
+            return isKnown;
+        }
+
+        /// <summary>A laptop can be lower than all that can be chosen here. The button that starts must not lie behind the taskbar.</summary>
+        void FitToDisplay()
+        {
+            RectI area;
+            double scale;
+            if (FindRoom(out area, out scale)) MaxHeight = area.Height / scale;
+        }
+
+        /// <summary>Below what has just been switched on stands what it does, and with which keys. On a low display that is out of sight.</summary>
+        void ShowNote()
+        {
+            Dispatcher.BeginInvoke((Action)gameNote.BringIntoView, DispatcherPriority.Loaded);
+        }
+
+        /// <summary>It grows downwards with what is chosen. Where the display ends it moves up for that.</summary>
+        void StayOnDisplay(double height)
+        {
+            RectI area, rect;
+            double scale;
+            if (Handle == IntPtr.Zero || !FindRoom(out area, out scale) || !Desktop.GetWindowRect(Handle, out rect)) return;
+            int top = Math.Max(area.Top, Math.Min(rect.Top, area.Bottom - (int)Math.Ceiling(height * scale)));
+            const uint noSize = 1, noOrder = 4, noActivate = 0x10;
+            if (top != rect.Top) Desktop.SetWindowPos(Handle, IntPtr.Zero, rect.Left, top, 0, 0, noSize | noOrder | noActivate);
         }
 
         // ------------------------------------------------------------------ Parts
@@ -237,14 +291,20 @@ namespace Kadraj.Recorder
             isRefreshing = true;
             List<CaptureSource> newDisplays = null, newWindows = null;
             List<CaptureDevice> newCameras = null, newMicrophones = null;
-            await Task.Run(delegate
+            try
             {
-                newDisplays = DisplayList();
-                newWindows = WindowList();
-                newCameras = CameraList();
-                newMicrophones = MicrophoneList();
-            });
-            isRefreshing = false;
+                await Task.Run(delegate
+                {
+                    newDisplays = DisplayList();
+                    newWindows = WindowList();
+                    newCameras = CameraList();
+                    newMicrophones = MicrophoneList();
+                });
+            }
+            finally
+            {
+                isRefreshing = false;
+            }
             displays = newDisplays;
             windows = newWindows;
             cameras = newCameras;

@@ -508,6 +508,7 @@ private struct RecUISignView: View {
             note = "Klip: \(Self.clipKeys)"
             seconds = 6
         case .saving?:
+            note = "Klip kaydediliyor…"
             return
         case .saved?:
             note = "Klip kaydedildi"

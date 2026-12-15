@@ -274,7 +274,7 @@ namespace Kadraj.App
             string earlyFolder = store.MakeFolder(early);
             try
             {
-                s.SaveLast(early, earlyFolder, s.Clock.Position(RecordingClock.Now));
+                s.SaveLast(early, earlyFolder, s.Clock.Position(RecordingClock.Now), Timestamp.Now);
             }
             catch (UserException e)
             {
@@ -334,9 +334,10 @@ namespace Kadraj.App
             Guid id = Guid.NewGuid();
             path = store.MakeFolder(id);
             Stopwatch clock = Stopwatch.StartNew();
+            s.Hold();
             try
             {
-                RecordingClip c = s.SaveLast(id, path, s.Clock.Position(RecordingClock.Now));
+                RecordingClip c = s.SaveLast(id, path, s.Clock.Position(RecordingClock.Now), Timestamp.Now);
                 Console.WriteLine("  klip: " + clock.ElapsedMilliseconds + " ms");
                 return c;
             }
@@ -344,6 +345,10 @@ namespace Kadraj.App
             {
                 Check(false, "klip: " + e.Message);
                 return null;
+            }
+            finally
+            {
+                s.LetGo();
             }
         }
 

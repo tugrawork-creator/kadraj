@@ -139,6 +139,7 @@ namespace Kadraj.App
             Press(Button(recorder, "Yalnızca son saniyeleri sakla"));
             Press(Button(recorder, Format.Roughly(15)));
             Check(Settings.Shared.Replay && Settings.Shared.ReplayLength == 15 && Has(recorder, "Saklamaya Başla") && !Has(recorder, "Kaydı Başlat"), "anahtar ve süre seçildi, düğme değişti");
+            Check(IsInReach(recorder, "Saklamaya Başla"), "düğme ekranda, pencere " + recorder.ActualHeight.ToString("0") + " yüksekliğinde");
             Shoot(recorder, "replay-recorder");
             Check(WaitFor(delegate { return Button(recorder, "Saklamaya Başla").IsEnabled; }, 5000), "saklama başlatılabilir");
             Wait(1200);
@@ -159,16 +160,33 @@ namespace Kadraj.App
             if (sign != null) Shoot(sign, "replay-saved", 3);
             Check(Coordinator.IsKeeping && store.Projects.Count == before + 1, "kütüphanede bir klip var, saklama sürüyor");
             Wait(2500);
+
+            // The disk has to wake up first, and before it has done so there is something else worth keeping.
+            RecordingSession.DiskDelay = 3000;
+            double[] pressed = new double[2];
+            pressed[0] = Timestamp.Now.Seconds;
             Coordinator.Mark();
-            Check(WaitFor(delegate { return Coordinator.Status.Clips == 2; }, 10000), "ikinci klip kaydedildi " + failed);
+            Check(Coordinator.Status.IsSaving && sign != null && Says(sign, Text.Get("Klip kaydediliyor…")), "işaret hemen yanıt veriyor");
+            if (sign != null) Shoot(sign, "replay-saving", 3);
+            Wait(1300);
+            pressed[1] = Timestamp.Now.Seconds;
+            Coordinator.Mark();
+            Check(Coordinator.Status.Clips == 1 && Coordinator.Status.IsSaving, "ilki kaydedilirken ikincisi istendi");
+            Check(WaitFor(delegate { return Coordinator.Status.Clips == 3 && !Coordinator.Status.IsSaving; }, 30000), "ikisi de kaydedildi " + failed);
+            RecordingSession.DiskDelay = 0;
             Coordinator.Toggle();           // the shortcut
             Reaches(RecordingPhase.Idle);
             Wait(1000);
-            Check(made == 2 && reason == null && store.Projects.Count == before + 2 && failed == null, "bitti: " + made + " klip, " + (store.Projects.Count - before) + " yeni kayıt " + reason);
+            Check(made == 3 && reason == null && store.Projects.Count == before + 3 && failed == null, "bitti: " + made + " klip, " + (store.Projects.Count - before) + " yeni kayıt " + reason);
             Check(Open<EditorWindow>() == null && Open<RecorderWindow>() == null && Open<RecordingSignWindow>() == null && library.IsVisible && !library.IsActive && questions.Count == 0, "hiçbir pencere öne gelmedi");
-            Project p = store.Projects[0];
-            Check(p.Name.StartsWith("Klip ") && p.Screen.Game && p.HasCameraVideo && p.Duration > 8 && p.Duration <= 16.1, p.Name + ", " + p.Duration.ToString("0.00") + " sn");
-            Check(Directory.GetFiles(store.FolderOf(p), "*.json").Length == 2, "kayıt günlüğü silindi");
+            for (int i = 0; i < 2; i++)
+            {
+                // The newest is the first.
+                Project p = store.Projects[1 - i];
+                Check(p.Name.StartsWith(Text.IsTurkish ? "Klip " : "Clip ") && p.Screen.Game && p.HasCameraVideo && p.Duration > 8 && p.Duration <= 16.1, p.Name + ", " + p.Duration.ToString("0.00") + " sn");
+                Check(Near(p.CreatedAt.Seconds, pressed[i], 0.5), "basıldığı ana kadar, kaydedildiği ana kadar değil: " + (p.CreatedAt.Seconds - pressed[i]).ToString("0.00") + " sn");
+                Check(Directory.GetFiles(store.FolderOf(p), "*.json").Length == 2, "kayıt günlüğü silindi");
+            }
 
             Console.WriteLine("Saklarken oyun kapanıyor");
             Coordinator.Toggle();
@@ -178,7 +196,7 @@ namespace Kadraj.App
             window.End();                   // while the clip is being saved
             Reaches(RecordingPhase.Idle);
             Wait(1000);
-            Check(made == 1 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 3, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
+            Check(made == 1 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 4, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
         }
     }
 }

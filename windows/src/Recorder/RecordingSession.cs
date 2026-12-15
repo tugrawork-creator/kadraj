@@ -65,9 +65,9 @@ namespace Kadraj.Recorder
         public double Elapsed;
         /// <summary>While only the last seconds are kept: how many there are by now.</summary>
         public double Kept;
-        /// <summary>How many clips were made of them, and whether the last one could not be saved.</summary>
+        /// <summary>How many clips were made of them, whether one is being saved, and whether the last one could not be.</summary>
         public int Clips;
-        public bool ClipFailed;
+        public bool IsSaving, ClipFailed;
         /// <summary>The loudest sample of the microphone since the last status, 0 ... 1.</summary>
         public float Peak;
 
@@ -390,30 +390,61 @@ namespace Kadraj.Recorder
 
         // ------------------------------------------------------------------ The last seconds
 
+        /// <summary>For the automatic tests: a disk that has to wake up before it takes anything, in milliseconds.</summary>
+        internal static int DiskDelay;
+
+        /// <summary>
+        /// The user wants to have a clip of what is kept right now: that stays in memory until LetGo, whatever keeps SaveLast
+        /// from taking it. Any thread.
+        /// </summary>
+        public void Hold()
+        {
+            screen.Hold();
+            if (cameraFile != null) cameraFile.Hold();
+        }
+
+        public void LetGo()
+        {
+            screen.LetGo();
+            if (cameraFile != null) cameraFile.LetGo();
+        }
+
+        /// <summary>Where a clip begins that ends at a moment. Throws UserException when there is too little for one.</summary>
+        long BeginningOf(long until)
+        {
+            long from = ended ? -1 : screen.BeginningFor(until - options.Replay * Second);
+            if (from >= 0 && cameraFile != null) from = Math.Max(from, cameraFile.EarliestSound);
+            if (from < 0 || until - from < Second / 2) throw new UserException(Text.Get("Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene."));
+            return from;
+        }
+
         /// <summary>
         /// Makes a recording of its own of what is kept in memory, while this one goes on. Takes a moment. Throws
         /// UserException; then the folder is gone again.
         /// </summary>
         /// <param name="folder">Exists and is empty</param>
         /// <param name="until">Where the clip ends: the moment in which the user asked for it</param>
-        public RecordingClip SaveLast(Guid id, string folder, long until)
+        /// <param name="time">What the clock on the wall showed then</param>
+        public RecordingClip SaveLast(Guid id, string folder, long until, Timestamp time)
         {
-            Timestamp now = Timestamp.Now;
             RecordingJournal own = new RecordingJournal(folder);
             try
             {
                 lock (clipSync)
                 {
-                    long from = ended ? -1 : screen.BeginningFor(until - options.Replay * Second);
-                    if (from >= 0 && cameraFile != null) from = Math.Max(from, cameraFile.EarliestSound);
-                    if (from < 0 || until - from < Second / 2) throw new UserException(Text.Get("Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene."));
+                    BeginningOf(until);             // is there enough at all?
                     RecordingEvents events = Events();
+                    if (DiskDelay > 0) Thread.Sleep(DiskDelay);
                     try
                     {
-                        own.Begin(Marker(id, now), delegate { return events; });
+                        own.Begin(Marker(id, time), delegate { return events; });
                     }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
+                    screen.WaitFor(until);
+                    if (cameraFile != null) cameraFile.WaitFor(until);
+                    // Only now: if all of this has taken very long, the oldest may be gone in spite of Hold.
+                    long from = BeginningOf(until);
 
                     bool hasFace = false;
                     string screenPath = Path.Combine(folder, RecordingFolder.ScreenFile), cameraPath = Path.Combine(folder, RecordingFolder.CameraFile);
@@ -426,9 +457,9 @@ namespace Kadraj.Recorder
                     if (cameraFile != null && (hasFace || cameraFile.HasSound))
                         recorded = new CameraSource { HasVideo = hasFace, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
                     else RecordingFolder.Remove(cameraPath);
-                    Project p = RecordingRebuilder.MakeProject(id, now, (until - from) / (double)Second, ScreenSourceOf(), recorded, events);
+                    Project p = RecordingRebuilder.MakeProject(id, time, (until - from) / (double)Second, ScreenSourceOf(), recorded, events);
                     // Two of them can easily fall into the same minute.
-                    p.Name = Text.Format("Klip %@", now.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture));
+                    p.Name = Text.Format("Klip %@", time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture));
                     own.Finish(events);
                     WriteThumbnailAside(folder);
                     return new RecordingClip(p, own);
@@ -451,6 +482,11 @@ namespace Kadraj.Recorder
             try
             {
                 using (Gpu own = new Gpu()) WriteThumbnail(own, folder);
+            }
+            catch (Exception e)
+            {
+                // The graphics card has no room for another device: the clip is complete, and only looks bare in the library.
+                CrashLog.Write(e);
             }
             finally
             {

@@ -120,12 +120,15 @@ namespace Kadraj.App
                 f.SetLength(original.Length + (long)nothing);
             }
             before = store.Projects.Count;
+            // Some disks are through with it before anybody could press a button.
+            Files.CopyDelay = 20;
             queue.Add(new[] { large });
             bool begun = WaitFor(delegate { return queue.Copied.HasValue || queue.Current == null; }, 60000);
             Check(begun && queue.Current != null, "kopyalanıyor");
             if (queue.Current != null) Press(Button(library, "Vazgeç"));
             Check(queue.Current == null && queue.News == null && !Has(library, "Vazgeç"), "vazgeçildi");
             Job.WaitForAll(20000);
+            Files.CopyDelay = 0;
             Wait(200);
             Check(store.Projects.Count == before && Directory.GetDirectories(store.Root, "*" + ProjectStore.Unfinished).Length == 0 && store.Folders().Count == before, "geride bir şey kalmadı");
             File.Delete(large);

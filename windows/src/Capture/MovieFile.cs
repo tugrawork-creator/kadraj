@@ -38,6 +38,8 @@ namespace Kadraj.Capture
         readonly VideoSettings video;
         /// <summary>What a player has to know before the first picture.</summary>
         byte[] configuration;
+        /// <summary>The picture that is just being kept. Belongs to the thread of the encoder.</summary>
+        byte[] ready;
         readonly VideoEncoder pictures;
         readonly Mp4Writer.Track pictureTrack, soundTrack;
         readonly AudioEncoder sound;
@@ -68,7 +70,7 @@ namespace Kadraj.Capture
                     if (channels > 0)
                     {
                         keptSound = new Backlog((keeping.Length + 6 * Second) / 1000 * Rate / 10000, 64 << 20, 1 << 18);
-                        sound = new AudioEncoder(channels, soundBitRate, delegate(byte[] data, long first) { keptSound.Add(data, first, true); });
+                        sound = new AudioEncoder(channels, soundBitRate, delegate(byte[] data, long first) { keptSound.Add(data, data.Length, first, true); });
                     }
                     return;
                 }
@@ -208,16 +210,33 @@ namespace Kadraj.Capture
         // ------------------------------------------------------------------ Kept in memory
 
         /// <summary>On a thread of the encoder.</summary>
-        void Keep(Packet p)
+        internal void Keep(Packet p)
         {
             bool isKey;
-            byte[] found, data = Bitstream.ToLengthPrefixed(p.Data, video.Codec, out isKey, out found);
+            byte[] found;
+            int size = Bitstream.ToLengthPrefixed(p, video.Codec, ref ready, out isKey, out found);
             if (configuration == null)
             {
                 if (found == null || !isKey) return;
                 configuration = found;
             }
-            keptPictures.Add(data, p.Time, isKey);
+            keptPictures.Add(ready, size, p.Time, isKey);
+        }
+
+        /// <summary>
+        /// What is kept now stays until LetGo: a clip is going to be made of it, but a disk may have to wake up first, or
+        /// another clip is still on its way there.
+        /// </summary>
+        public void Hold()
+        {
+            if (keptPictures != null) keptPictures.Hold();
+            if (keptSound != null) keptSound.Hold();
+        }
+
+        public void LetGo()
+        {
+            if (keptPictures != null) keptPictures.LetGo();
+            if (keptSound != null) keptSound.LetGo();
         }
 
         static long Frames(long time)
@@ -232,10 +251,12 @@ namespace Kadraj.Capture
         public long BeginningFor(long moment)
         {
             // The first picture of every whole second is a key picture. It comes a little later than the second begins; until
-            // then the one before it was on the screen, which looked the same or was gone a moment later.
-            long whole = moment / Second * Second, key = keptPictures.KeyBefore(whole + Second / 4);
+            // then the one before it was on the screen, which looked the same or was gone a moment later. The camera has its
+            // own a little earlier or later than the screen: from the whole second on, both of them are in the clip.
+            long key = keptPictures.KeyBefore(moment / Second * Second + Second / 4);
             if (key < 0) return -1;
-            if (key >= whole && key <= whole + Second / 4) key = whole;
+            long whole = key / Second * Second;
+            if (key <= whole + Second / 4) key = whole;
             return Math.Max(Frames(key) / Block * Block * 625 / 3, EarliestSound);
         }
 
@@ -245,15 +266,11 @@ namespace Kadraj.Capture
         /// <summary>How much is kept right now (100 ns units).</summary>
         public long Kept { get { return keptPictures.Span; } }
 
-        /// <summary>
-        /// Makes a movie of what is kept, while the recording goes on. Waits for the last pictures and the last sound, they
-        /// are still on their way.
-        /// </summary>
+        /// <summary>Makes a movie of what is kept, while the recording goes on. See WaitFor first.</summary>
         /// <param name="from">See BeginningFor; the same for every movie of a recording</param>
         /// <returns>Whether there are pictures in it</returns>
-        public bool Save(string path, long from, long until, RecordingClock clock)
+        public bool Save(string path, long from, long until)
         {
-            WaitFor(until, clock);
             long block = (Frames(from) + Block / 2) / Block * Block;
             List<Backlog.Piece> p = keptPictures != null ? keptPictures.Take(from, until) : new List<Backlog.Piece>();
             // Decoders only give a block once they have its successor.
@@ -264,17 +281,22 @@ namespace Kadraj.Capture
                 {
                     Mp4Writer.Track film = p.Count > 0 ? file.AddVideo(video.Codec, video.Width, video.Height, configuration) : null;
                     Mp4Writer.Track tone = s.Count > 0 ? file.AddAudio(Rate, channels, sound.Configuration, AudioEncoder.Priming) : null;
+                    byte[] bytes = null;
                     for (int i = 0, k = 0; i < p.Count || k < s.Count; )
                     {
-                        if (k == s.Count || i < p.Count && Frames(p[i].Time) <= s[k].Time)
+                        bool isPicture = k == s.Count || i < p.Count && Frames(p[i].Time) <= s[k].Time;
+                        Backlog.Piece next = isPicture ? p[i] : s[k];
+                        Memory.Grow(ref bytes, next.Length);
+                        next.CopyTo(bytes);
+                        if (isPicture)
                         {
-                            // Its first picture is shown right from the beginning.
-                            file.WriteReady(film, p[i].Bytes, p[i].Offset, p[i].Length, i == 0 ? 0 : p[i].Time - from, p[i].IsKey);
+                            // The first one is shown right from the beginning.
+                            file.WriteReady(film, bytes, next.Length, i == 0 ? 0 : next.Time - from, next.IsKey);
                             i++;
                         }
                         else
                         {
-                            file.WriteReady(tone, s[k].Bytes, s[k].Offset, s[k].Length, s[k].Time - block, true);
+                            file.WriteReady(tone, bytes, next.Length, next.Time - block, true);
                             k++;
                         }
                     }
@@ -289,7 +311,11 @@ namespace Kadraj.Capture
             }
         }
 
-        void WaitFor(long position, RecordingClock clock)
+        /// <summary>
+        /// What was seen and heard until a moment is still on its way for a while: waits until it is kept, but no longer than
+        /// one and a half seconds.
+        /// </summary>
+        public void WaitFor(long position, RecordingClock clock)
         {
             for (long limit = RecordingClock.Now + 3 * Second / 2; RecordingClock.Now < limit; Thread.Sleep(10))
             {
@@ -352,6 +378,9 @@ namespace Kadraj.Capture
             lock (soundSync) finished = true;
             if (pictures != null) pictures.Dispose();
             if (sound != null) sound.Dispose();
+            // Only now nothing comes any more.
+            if (keptPictures != null) keptPictures.Dispose();
+            if (keptSound != null) keptSound.Dispose();
             if (writer != null) lock (fileSync) writer.Dispose();
         }
     }

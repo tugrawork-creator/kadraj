@@ -16,11 +16,14 @@ namespace Kadraj.Media
         /// Encoders separate the units of a picture with start codes; in MP4 files every unit begins with its length.
         /// The parameter sets move into the configuration (null if there are none in this picture).
         /// </summary>
-        public static byte[] ToLengthPrefixed(byte[] data, VideoCodec codec, out bool isKey, out byte[] configuration)
+        /// <param name="result">Gets the picture; a larger one takes its place if it is too small.</param>
+        /// <returns>How many bytes of the result the picture takes</returns>
+        public static int ToLengthPrefixed(Packet p, VideoCodec codec, ref byte[] result, out bool isKey, out byte[] configuration)
         {
             isKey = false;
             configuration = null;
-            List<Unit> units = Units(data);
+            byte[] data = p.Data;
+            List<Unit> units = Units(data, p.Length);
             List<byte[]> video = new List<byte[]>(), sequence = new List<byte[]>(), picture = new List<byte[]>();
             int size = 0;
             for (int i = units.Count - 1; i >= 0; i--)
@@ -47,7 +50,7 @@ namespace Kadraj.Media
             if (sequence.Count > 0 && picture.Count > 0 && (codec == VideoCodec.H264 || video.Count > 0))
                 configuration = codec == VideoCodec.H264 ? Avc(sequence, picture) : Hevc(video, sequence, picture);
 
-            byte[] result = new byte[size];
+            Memory.Grow(ref result, size);
             int at = 0;
             foreach (Unit u in units)
             {
@@ -59,7 +62,7 @@ namespace Kadraj.Media
                 Buffer.BlockCopy(data, u.Start, result, at, length);
                 at += length;
             }
-            return result;
+            return size;
         }
 
         static bool Same(byte[] a, byte[] b)
@@ -69,10 +72,10 @@ namespace Kadraj.Media
             return true;
         }
 
-        static List<Unit> Units(byte[] d)
+        static List<Unit> Units(byte[] d, int length)
         {
             List<Unit> units = new List<Unit>();
-            int start = -1, i = 0, last = d.Length - 2;
+            int start = -1, i = 0, last = length - 2;
             while (i < last)
             {
                 // 00 00 01. Steps over two or three bytes wherever that is safe: there is a lot of data.
@@ -89,7 +92,7 @@ namespace Kadraj.Media
                 }
                 i++;
             }
-            if (start >= 0) Add(units, d, start, d.Length);
+            if (start >= 0) Add(units, d, start, length);
             return units;
         }
 

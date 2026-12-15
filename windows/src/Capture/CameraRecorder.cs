@@ -146,10 +146,27 @@ namespace Kadraj.Capture
         /// <summary>See MovieFile.EarliestSound.</summary>
         public long EarliestSound { get { return file.EarliestSound; } }
 
+        /// <summary>See MovieFile.Hold.</summary>
+        public void Hold()
+        {
+            file.Hold();
+        }
+
+        public void LetGo()
+        {
+            file.LetGo();
+        }
+
+        /// <summary>See MovieFile.WaitFor.</summary>
+        public void WaitFor(long moment)
+        {
+            file.WaitFor(moment, clock);
+        }
+
         /// <summary>See MovieFile.Save.</summary>
         public bool Save(string path, long from, long until)
         {
-            return file.Save(path, from, until, clock);
+            return file.Save(path, from, until);
         }
 
         /// <summary>Call regularly while recording.</summary>

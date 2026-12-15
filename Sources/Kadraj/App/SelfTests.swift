@@ -284,6 +284,8 @@ extension DevTools {
     /// What the user was told.
     private final class Told {
         var titles: [String] = []
+        /// Kadraj is in front, not a game.
+        var isLooking = false
     }
 
     /// Recordings without a screen. The camera is one that the test makes itself: blue pictures, red ones while the
@@ -448,6 +450,28 @@ extension DevTools {
 
     // MARK: - The last seconds of a game
 
+    /// What the coordinator asks before every clip: a disk that has to wake up first, or is full.
+    private final class TestDisk: @unchecked Sendable {
+        private let lock = NSLock()
+        private var delay = 0.0
+        private var free: Int64 = 1 << 40
+
+        func set(delay: Double, free: Int64 = 1 << 40) {
+            lock.lock()
+            defer { lock.unlock() }
+            self.delay = delay
+            self.free = free
+        }
+
+        func ask() -> Int64 {
+            lock.lock()
+            let wait = delay, room = free
+            lock.unlock()
+            if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+            return room
+        }
+    }
+
     /// The last seconds of the real display, with the camera of the test, become clips while they go on being kept. The
     /// pointer moves from one place to another on the way, and the film has to show that when it was.
     @MainActor
@@ -463,8 +487,10 @@ extension DevTools {
         defer { CameraRecorder.testSource = nil }
 
         let root = folder.appendingPathComponent("son-saniyeler")
-        let store = ProjectStore(rootURL: root), told = Told()
+        let store = ProjectStore(rootURL: root), told = Told(), disk = TestDisk()
         var environment = RecordingEnvironment()
+        environment.freeSpace = { _ in disk.ask() }
+        environment.isInFront = { told.isLooking }
         environment.store = { store }
         environment.findUnfinished = {}
         environment.style = { nil }
@@ -483,6 +509,10 @@ extension DevTools {
         func written() -> [String] {
             let all = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
             return all.filter { $0 != ".DS_Store" }.sorted()
+        }
+        func isFrom(_ date: Date, _ clip: Project?) -> Bool {
+            guard let clip else { return false }
+            return abs(clip.createdAt.timeIntervalSince(date)) < 0.3
         }
         /// Waits until the clip is saved, or has failed.
         @MainActor
@@ -522,13 +552,27 @@ extension DevTools {
             await checkClip(clip, in: store, seconds: seconds, moved: pressed - moved, places: places, check)
         }
 
+        // The disk is asleep, and the next thing worth keeping happens before the first one is saved.
+        try? await Task.sleep(for: .milliseconds(1000))
+        disk.set(delay: 1.9)
+        let first = Date()
         coordinator.mark()
-        let nothing = await coordinator.stop()          // waits for the clip that is on its way
-        check(nothing == nil && coordinator.phase == .idle && coordinator.clips == 2 && ended == [2] && store.projects.count == 2,
-              "bitirince yoldaki klip de kütüphanede: \(ended) \(store.projects.count)")
+        try? await Task.sleep(for: .milliseconds(1150))
+        let second = Date()
+        coordinator.mark()
+        check(coordinator.lastClip == .saving && coordinator.clips == 1, "ikinciye basınca ilki hâlâ kaydediliyor")
+        let nothing = await coordinator.stop()          // waits for both of them
+        check(nothing == nil && coordinator.phase == .idle && coordinator.clips == 3 && ended == [3] && store.projects.count == 3,
+              "bitirince yoldaki iki klip de kütüphanede: \(ended) \(store.projects.count)")
+        let later = store.projects.sorted { $0.createdAt < $1.createdAt }.suffix(2)
+        let lengths = later.map(\.duration), least = Double(seconds)
+        check(isFrom(first, later.first) && isFrom(second, later.last)
+              && lengths.allSatisfy { $0 >= least && $0 < least + 1.001 },
+              "ikisi de basıldığı andan ve tam uzunlukta: " + lengths.map { String(format: "%.3f", $0) }.joined(separator: ", "))
         let left = written()
-        check(left.count == 2 && left.allSatisfy { $0.hasSuffix(".kadraj") } && told.titles.isEmpty,
+        check(left.count == 3 && left.allSatisfy { $0.hasSuffix(".kadraj") } && told.titles.isEmpty,
               "geride yalnızca klipler var, uyarı yok: \(left.count) klasör \(told.titles)")
+        disk.set(delay: 0)
 
         environment.overlays = nil          // nothing takes its time between the beginning and the key
         let hasty = RecordingCoordinator(environment: environment)
@@ -538,9 +582,30 @@ extension DevTools {
         let isRefused = await isAnswered(hasty)
         check(isRefused && hasty.lastClip == .failed && hasty.clips == 0 && hasty.isKeeping && told.titles.isEmpty,
               "başlar başlamaz basınca klip yok, saklama sürüyor")
-        try? await Task.sleep(for: .milliseconds(600))
+        try? await Task.sleep(for: .milliseconds(1300))
+
+        // Twice the same trouble while a game is in front: it is said once, and only when Kadraj is there again.
+        disk.set(delay: 0, free: 1000)
+        for _ in 1...2 {
+            hasty.mark()            // trying again at once is no hurry
+            _ = await isAnswered(hasty)
+        }
+        check(hasty.lastClip == .failed && hasty.clips == 0 && told.titles.isEmpty && written() == left,
+              "disk dolu: klip yok, oyunun önünde uyarı da yok")
+        told.isLooking = true
+        for _ in 1...2 {
+            NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        check(told.titles == [String(localized: "Klip kaydedilemedi")], "Kadraj'a dönünce bir kez söyleniyor: \(told.titles)")
+        disk.set(delay: 0)
+        hasty.mark()
+        _ = await isAnswered(hasty)
+        check(hasty.lastClip == .saved && hasty.clips == 1 && store.projects.count == 4,
+              "yer açılınca hemen basınca klip var")
         await hasty.cancel()
-        check(hasty.phase == .idle && ended == [2, 0] && written() == left, "vazgeçince geride bir şey kalmıyor: \(ended)")
+        check(hasty.phase == .idle && ended == [3, 1] && written().count == left.count + 1,
+              "vazgeçince geride yalnızca o klip kalıyor: \(ended)")
     }
 
     /// A clip whose key was pressed `moved` seconds after the pointer went from the first to the second of the places.

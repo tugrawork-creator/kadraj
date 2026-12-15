@@ -76,6 +76,157 @@ namespace Kadraj.App
             Check(size() == "1920x1080" && !Exporter.IsEnlarged(p, out from, out to), "büyük kayıt küçülüyor: " + size());
         }
 
+        /// <summary>The recorder on a laptop whose display is lower than everything that can be chosen there.</summary>
+        static RecorderWindow LowDisplay(RecorderWindow recorder)
+        {
+            Console.WriteLine("Alçak ekran");
+            // Full HD at 150 %, without the taskbar.
+            const double low = 672;
+            string[] switches = { "Oyun kaydı", "Yalnızca son saniyeleri sakla" };
+            Func<double, RecorderWindow> open = delegate(double room)
+            {
+                Open<RecorderWindow>().Close();
+                Wait(200);
+                RecorderWindow.LowDisplay = room;
+                KadrajApp.OpenRecorder();
+                RecorderWindow w = Open<RecorderWindow>();
+                w.Refresh();
+                Wait(900);
+                return w;
+            };
+            Func<RecorderWindow, ScrollViewer> middle = delegate(RecorderWindow w) { return All<ScrollViewer>(w).First(s => s.IsVisible && All<Segments>(s).Any()); };
+
+            // High enough for all of it, but not from where the window stands.
+            recorder = open(1000);
+            double before = recorder.ActualHeight;
+            recorder.Top += 1000 - before - 20;
+            Wait(50);
+            double top = recorder.Top;
+            foreach (string s in switches) Press(Button(recorder, s));
+            Wait(200);
+            double whole = recorder.ActualHeight;
+            Check(whole > before + 20 && middle(recorder).ScrollableHeight < 1 && Near(top - recorder.Top, whole - before - 20, 1.5) && IsInReach(recorder, "Saklamaya Başla"),
+                "seçenekler artınca pencere yukarı kayıyor: " + before.ToString("0") + " → " + whole.ToString("0") + ", " + (top - recorder.Top).ToString("0") + " yukarı");
+
+            recorder = open(low);
+            ScrollViewer cards = middle(recorder);
+            Check(whole > low && recorder.ActualHeight <= low + 0.5 && IsInReach(recorder, "Saklamaya Başla"), whole.ToString("0") + " yerine " + recorder.ActualHeight.ToString("0") + " yüksekliğinde, başlatma düğmesi ekranda");
+            Check(cards.ScrollableHeight >= whole - low - 1 && cards.ActualWidth > recorder.ActualWidth - 20, "kartlar kaydırılabiliyor: " + cards.ScrollableHeight.ToString("0"));
+            Shoot(recorder, "recorder-low");
+            Press(Button(recorder, switches[1]));
+            Press(Button(recorder, switches[1]));
+            Wait(200);
+            TextBlock note = All<TextBlock>(recorder).First(t => t.IsVisible && t.Text.Contains(HotKeys.MarkName));
+            double end = note.TranslatePoint(new Point(0, note.ActualHeight), cards).Y;
+            Check(cards.VerticalOffset > 50 && end <= cards.ActualHeight + 1, "açılınca süreye ve kısayolu söyleyen nota kayıyor: " + cards.VerticalOffset.ToString("0"));
+            Shoot(recorder, "recorder-low-end");
+            foreach (string s in switches.Reverse()) Press(Button(recorder, s));
+            Wait(200);
+            Check(!Settings.Shared.Game && !Settings.Shared.Replay && IsInReach(recorder, "Kaydı Başlat"), "anahtarlar kapatılınca düğme yine ekranda");
+            return open(0);
+        }
+
+        /// <summary>
+        /// Displays that went off and on again before the recording, and windows around it that cannot appear: none of that may
+        /// cost a recording, and least of all leave a Kadraj that hides its windows and waits for nothing.
+        /// </summary>
+        static bool OtherDisplays(string film, List<string> questions)
+        {
+            Console.WriteLine("Ekran uyuyup uyanmış");
+            ProjectStore store = ProjectStore.Shared;
+            CaptureSource real = CaptureSource.Displays()[0];
+            Func<string, string, CaptureSource> without = delegate(string title, string device)
+            {
+                return new CaptureSource { Handle = new IntPtr(0x7FFF0001), Title = title, Device = device, Bounds = real.Bounds };
+            };
+            CaptureSource asleep = without(real.Title, real.Device), moved = without(real.Title, @"\\.\DISPLAY98"), gone = without("Yok", real.Device);
+            CaptureSource found = asleep.Again();
+            Check(!asleep.Exists && found != null && found.Handle == real.Handle, "yeni kimliğiyle bulunuyor");
+            Check(CaptureSource.Displays().Count(s => s.Title == real.Title) > 1 || moved.Again() != null && moved.Again().Handle == real.Handle, "başka yere takılınca adıyla bulunuyor");
+            Check(gone.Again() == null, "yerine başka ekran konmuyor");
+
+            Func<CaptureSource, RecordingOptions> camera = delegate(CaptureSource source)
+            {
+                RecordingOptions o = Coordinator.LastOptions.Copy();
+                o.CameraOnly = true;
+                o.CameraId = "file:" + film;
+                o.Source = source;
+                return o;
+            };
+            // A recording from the beginning to the library.
+            Func<RecordingOptions, bool, string, bool> record = delegate(RecordingOptions o, bool hasWindows, string what)
+            {
+                questions.Clear();
+                int count = store.Projects.Count;
+                System.Threading.Tasks.Task t = Coordinator.Start(o, null);
+                if (!Reaches(RecordingPhase.Recording)) return false;
+                Wait(700);
+                CameraStageWindow stage = Open<CameraStageWindow>();
+                ControlBarWindow bar = Open<ControlBarWindow>();
+                Check(hasWindows ? stage != null && stage.IsVisible && stage.Width > 300 && bar != null && bar.IsVisible : (stage == null || !stage.IsVisible) && bar == null, what);
+                t = Coordinator.Stop();
+                if (!Reaches(RecordingPhase.Idle)) return false;
+                Check(store.Projects.Count == count + 1 && questions.Count == 0, "kayıt kütüphanede " + string.Join(", ", questions));
+                EditorWindow editor = Open<EditorWindow>();
+                if (editor != null) editor.Close();
+                return true;
+            };
+            if (!record(camera(asleep), true, "ekran uyanmış: canlı görüntü ve çubuk yerinde")) return false;
+            Check(Coordinator.LastOptions.Source.Handle == real.Handle, "kısayol da yeni kimliği biliyor");
+            if (!record(camera(gone), true, "ekran yok: canlı görüntü ve çubuk ana ekranda")) return false;
+
+            // The screen itself cannot be replaced by another one.
+            RecordingOptions screen = camera(gone);
+            screen.CameraOnly = false;
+            screen.CameraId = null;
+            questions.Clear();
+            int before = store.Projects.Count;
+            System.Threading.Tasks.Task starting = Coordinator.Start(screen, null);
+            Reaches(RecordingPhase.Idle);
+            Check(questions.Count == 1 && questions[0] == Text.Get("Kayıt başlatılamadı") && store.Projects.Count == before, "ekran kaydı başlamıyor, nedeni yazıyor: " + string.Join(", ", questions));
+
+            Console.WriteLine("Pencereler açılamıyor");
+            Action<Type> usual = RecordingOverlays.Appears;
+            try
+            {
+                RecordingOverlays.Appears = delegate(Type t) { throw new InvalidOperationException("Test: " + t.Name); };
+                if (!record(camera(real), false, "canlı görüntü de çubuk da yok")) return false;
+                Check(File.Exists(CrashLog.FileName), "nedeni hata kaydında");
+                File.Delete(CrashLog.FileName);
+
+                // The countdown cannot be left out: whoever wants one is not ready yet.
+                RecordingOptions counted = camera(real);
+                counted.Countdown = true;
+                questions.Clear();
+                before = store.Projects.Count;
+                int folders = Directory.GetDirectories(store.Root).Length;
+                starting = Coordinator.Start(counted, null);
+                WaitFor(delegate { return Coordinator.IsBusy; }, 1000);
+                Reaches(RecordingPhase.Idle);
+                Wait(300);
+                Check(questions.Count == 1 && questions[0] == Text.Get("Kayıt başlatılamadı"), "geri sayım açılamıyor: " + string.Join(", ", questions));
+                Check(store.Projects.Count == before && Directory.GetDirectories(store.Root).Length == folders && Open<CameraStageWindow>() == null, "geride bir şey kalmadı");
+                File.Delete(CrashLog.FileName);
+            }
+            finally
+            {
+                RecordingOverlays.Appears = usual;
+            }
+            return record(camera(real), true, "sonraki kayıt yine olağan");
+        }
+
+        /// <summary>Whether all of a button of the recorder can be seen, and the taskbar covers none of it.</summary>
+        static bool IsInReach(RecorderWindow w, string button)
+        {
+            FrameworkElement b = Button(w, button);
+            double bottom = b.TranslatePoint(new Point(0, b.ActualHeight), w).Y;
+            Interop.Desktop.MonitorInfo info = new Interop.Desktop.MonitorInfo();
+            info.Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Interop.Desktop.MonitorInfo));
+            Interop.Desktop.GetMonitorInfo(Interop.Desktop.MonitorFromWindow(w.Handle, 2), ref info);
+            double scale = Math.Max(96, Interop.Desktop.GetDpiForWindow(w.Handle)) / 96.0, room = RecorderWindow.LowDisplay > 0 ? RecorderWindow.LowDisplay : info.WorkArea.Height / scale;
+            return bottom <= w.ActualHeight && w.Top + w.ActualHeight <= info.WorkArea.Top / scale + room + 1;
+        }
+
         /// <summary>
         /// "--ui-camera": recordings of the camera alone through the buttons that a user would press. The "camera" is a film
         /// that is made here, there is no microphone and no window on the desktop: nothing of it can be seen or heard.
@@ -134,6 +285,7 @@ namespace Kadraj.App
             Wait(100);
             Check(!Settings.Shared.Game && has(recorder, "3 sn geri sayım") && has(recorder, "Klavye kısayollarını kaydet") && !All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
                 "kapatınca seçenekler geri geliyor");
+            recorder = LowDisplay(recorder);
             Press(Button(recorder, "Kamera"));
             Wait(200);
             Func<string, bool> says = delegate(string turkish) { return All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text == Text.Get(turkish)); };
@@ -319,6 +471,7 @@ namespace Kadraj.App
             Check(questions.Count == 1 && questions[0] == Text.Get("Kamera bağlı değil") && store.Projects.Count == before + 2, "kamerasız devam edilemiyor: " + string.Join(", ", questions));
             recorder = Open<RecorderWindow>();
             if (recorder != null) recorder.Close();
+            if (!OtherDisplays(shortFilm, questions)) return 1;
             library.Close();
             Wait(300);
             Console.WriteLine("Kayıt klasörü: " + place);

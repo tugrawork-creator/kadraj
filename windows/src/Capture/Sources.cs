@@ -117,6 +117,22 @@ namespace Kadraj.Capture
             get { return IsWindow ? Desktop.MonitorFromWindow(Handle, 2) : Handle; }
         }
 
+        /// <summary>
+        /// The same display as it is now; null = it is not there any more. Windows gives displays other handles when one of
+        /// them goes off or on, and that they do by themselves whenever nobody has been there for a while. A window keeps its
+        /// handle: whether it is still open is another question.
+        /// </summary>
+        public CaptureSource Again()
+        {
+            if (IsWindow || Exists) return this;
+            // By now the name of the device could stand for another display, and nobody has chosen to show that one.
+            List<CaptureSource> all = Displays();
+            CaptureSource same = all.Find(delegate(CaptureSource s) { return s.Device == Device && s.Title == Title; });
+            if (same != null) return same;
+            List<CaptureSource> named = all.FindAll(delegate(CaptureSource s) { return s.Title == Title; });
+            return named.Count == 1 ? named[0] : null;
+        }
+
         // ------------------------------------------------------------------ Windows
 
         static readonly Dictionary<string, string> programNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

@@ -80,6 +80,8 @@ struct RecordingEnvironment {
     }
     /// Shows an alert after a delay (seconds) and returns the index of the pressed button.
     var show: (RecAlert, TimeInterval) async -> Int = { await $0.run(after: $1) }
+    /// Kadraj is what the user is looking at, not a game.
+    var isInFront: () -> Bool = { NSApp.isActive }
     var openSettings: (CaptureSources.PrivacyPane) -> Void = { CaptureSources.openPrivacySettings($0) }
     /// Lets the library look for unfinished recordings.
     var findUnfinished: () -> Void = { RecordingRecovery.shared.scan() }
@@ -137,8 +139,10 @@ final class RecordingCoordinator {
 
     /// The recording attempt in progress (nil when idle / failed).
     @ObservationIgnored private var active: RecordingAttempt?
-    /// What has to be said about the recording of a game, once Kadraj is in front again.
-    @ObservationIgnored private var waitingAlert: RecAlert?
+    /// What has to be said about the recording of a game, once Kadraj is in front again. The first one may be on the
+    /// screen already.
+    @ObservationIgnored private var waitingAlerts: [RecAlert] = []
+    @ObservationIgnored private var isShowingAlerts = false
     @ObservationIgnored private var frontToken: NSObjectProtocol?
     @ObservationIgnored private var elapsedTask: Task<Void, Never>?
     /// Watches the room on the disk, or how much is kept when nothing goes there.
@@ -404,29 +408,42 @@ final class RecordingCoordinator {
         marks = attempt.marks.add(seconds)
     }
 
-    /// Makes a clip of what was seen and heard until now. The last seconds go on being kept.
+    /// Makes a clip of what was seen and heard until now. The last seconds go on being kept. While another clip is being
+    /// saved it waits for its turn.
     private func saveClip() {
-        // While one is being saved, another press would only bring the same once more.
-        guard phase == .recording, let attempt = active, attempt.saving == nil, let geometry = attempt.geometry else { return }
-        let moment = RecClock.now()
+        guard phase == .recording, let attempt = active, let geometry = attempt.geometry else { return }
+        let moment = RecClock.now(), time = Date()
+        let isHurried = attempt.lastPress.map { (moment - $0).seconds < 1 } ?? false
+        attempt.lastPress = moment
+        // Pressed twice to be sure: that is one clip.
+        guard !isHurried else { return }
+        // Every clip that waits holds what it needs in memory. A disk that does not answer any more must not fill it up.
+        if let oldest = attempt.wanted.first, (moment - oldest).seconds > Double(attempt.options.replay) { return }
         let maker = ClipMaker(library: environment.store().rootURL, geometry: geometry, style: environment.style(),
                               seconds: attempt.options.replay)
+        let earlier = attempt.saving
+        attempt.wanted.append(moment)
         lastClip = .saving
         attempt.saving = Task { @MainActor in
-            await self.makeClip(with: maker, of: attempt, until: moment)
-            attempt.saving = nil
+            await self.makeClip(with: maker, of: attempt, until: moment, at: time, after: earlier)
+            attempt.wanted.removeFirst()
+            // Trying again at once is no hurry.
+            if self.lastClip == .failed, attempt.wanted.isEmpty { attempt.lastPress = nil }
         }
     }
 
-    private func makeClip(with maker: ClipMaker, of attempt: RecordingAttempt, until moment: CMTime) async {
+    private func makeClip(with maker: ClipMaker, of attempt: RecordingAttempt, until moment: CMTime, at time: Date,
+                          after earlier: Task<Void, Never>?) async {
         let screen = attempt.screen, camera = attempt.camera
-        // First of all: they are gone soon.
+        // First of all, even before an earlier clip is done: they are gone soon.
         async let pictures = screen?.lastSeconds(before: moment)
         async let face = camera?.lastSeconds(before: moment)
         let kept = (screen: await pictures, camera: await face)
+        await earlier?.value
+        lastClip = .saving
         do {
             if let free = await freeSpace(), free < RecDiskSpace.critical { throw RecError.diskFull }
-            let project = try await maker.make(of: kept.screen, camera: kept.camera)
+            let project = try await maker.make(of: kept.screen, camera: kept.camera, at: time)
             // It is there already: this only tells the list.
             environment.store().save(project)
             clips += 1
@@ -575,7 +592,7 @@ final class RecordingCoordinator {
     private func endKeeping(_ attempt: RecordingAttempt, becauseOf cause: String?) async {
         phase = .finishing
         _ = endSession(of: attempt)
-        await attempt.saving?.value         // the one that is on its way is still wanted
+        await attempt.saving?.value         // those that are on their way are still wanted; the last one waits for all
         cameraSession = nil
         await attempt.teardown()
         let made = clips
@@ -587,21 +604,31 @@ final class RecordingCoordinator {
         showWhenInFront(RecAlert(title: String(localized: "Son saniyeler artık saklanmıyor"), text: text))
     }
 
-    /// Nobody wants an alert in front of a game: it waits until Kadraj is in front again.
+    /// Nobody wants an alert in front of a game: it waits until Kadraj is in front again. The same one is shown only once.
     private func showWhenInFront(_ alert: RecAlert) {
-        guard !NSApp.isActive else {
-            Task { _ = await environment.show(alert, 0.6) }
-            return
-        }
-        waitingAlert = alert
-        guard frontToken == nil else { return }
-        frontToken = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                                            object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let alert = self.waitingAlert else { return }
-                self.waitingAlert = nil
-                Task { _ = await self.environment.show(alert, 0.3) }
+        if !waitingAlerts.contains(alert) { waitingAlerts.append(alert) }
+        if frontToken == nil {
+            frontToken = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.showWaitingAlerts(after: 0.3)
+                }
             }
+        }
+        showWaitingAlerts(after: 0.6)
+    }
+
+    /// One after the other, as long as Kadraj stays in front.
+    private func showWaitingAlerts(after delay: TimeInterval) {
+        guard !isShowingAlerts, environment.isInFront() else { return }
+        isShowingAlerts = true
+        Task {
+            while environment.isInFront(), let alert = waitingAlerts.first {
+                _ = await environment.show(alert, delay)
+                waitingAlerts.removeFirst()
+            }
+            isShowingAlerts = false
         }
     }
 
@@ -953,8 +980,12 @@ private final class RecordingAttempt {
     var cameraSize: CGSize?
     /// Set once the recording has really begun.
     var startTime: CMTime?
-    /// The clip of the last seconds that is being saved.
+    /// The latest clip of the last seconds. It waits for those before it, and may be done by now.
     var saving: Task<Void, Never>?
+    /// When the key was pressed for the clips that are not saved yet.
+    var wanted: [CMTime] = []
+    /// When it was pressed last, whether there was a clip or not.
+    var lastPress: CMTime?
     let marks = RecMarks()
     private(set) var pauses = RecPauses()
 
