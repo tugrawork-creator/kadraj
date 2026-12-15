@@ -33,6 +33,49 @@ addEventListener('DOMContentLoaded', () => {
   const download = os && document.querySelector('.get.' + os);
   if (download) { $('get').href = download.href; $('get').download = ''; }
 
+  /* ---- after the click on a download: how to get past the warning of the first start ---- */
+  const turkish = document.documentElement.lang === 'tr';
+  const firstStart = turkish ? {
+    mac: ['Kadraj iniyor. İlk açılış üç adım:', [
+      'Zip\'i aç, Kadraj\'ı Uygulamalar klasörüne taşı ve aç.',
+      'macOS “Açılmadı” diyecek. “Çöp Sepeti\'ne Taşı”ya değil, <b>Bitti</b>\'ye bas.',
+      'Sistem Ayarları › Gizlilik ve Güvenlik\'te en alta in, <b>Yine de Aç</b>\'a bas. İkinci uyarıda da aynısını seç ve Mac parolanı gir.'],
+      'Uyarı, Kadraj Apple\'a onaylatılmadığı için çıkar; dosyada bir şey bulunduğu anlamına gelmez. Her yeni sürümde bir kez yinelenir.'],
+    win: ['Kadraj iniyor. İlk açılış üç adım:', [
+      'Zip\'i aç, içindeki <b>Kadraj.exe</b>\'yi çalıştır.',
+      'Windows bilgisayarını koruduğunu söylerse <b>Ek bilgi</b>\'ye, sonra <b>Yine de çalıştır</b>\'a bas.',
+      '<b>Kur</b>\'a bas. Kurmadan da kullanabilirsin.'],
+      'Uyarı, Kadraj paralı bir sertifikayla imzalı olmadığı için çıkar; dosyada bir şey bulunduğu anlamına gelmez.'],
+    check: ['/blog/sha-256-dogrulama', 'Dosyayı kendin doğrula'], close: 'Tamam',
+  } : {
+    mac: ['Kadraj is downloading. The first start takes three steps:', [
+      'Open the zip, move Kadraj to your Applications folder and open it.',
+      'macOS says “Not Opened”. Don’t click “Move to Trash”, click <b>Done</b>.',
+      'In System Settings › Privacy &amp; Security, scroll to the bottom and click <b>Open Anyway</b>. Choose the same in the second warning and enter your Mac password.'],
+      'You see the warning because Kadraj isn’t notarized by Apple. It doesn’t mean that anything was found in the file. It comes once with every new version.'],
+    win: ['Kadraj is downloading. The first start takes three steps:', [
+      'Open the zip and start the <b>Kadraj.exe</b> inside.',
+      'If Windows says that it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.',
+      'Click <b>Install</b>. You can use Kadraj without installing it, too.'],
+      'You see the warning because Kadraj isn’t signed with a paid certificate. It doesn’t mean that anything was found in the file.'],
+    check: ['/en/blog/verify-download-sha-256', 'Check the file yourself'], close: 'Got it',
+  };
+  const tell = system => {
+    if (document.querySelector('.first-start[open]')) return; // two clicks, one answer
+    const [title, steps, why] = firstStart[system], box = document.createElement('dialog');
+    box.className = 'first-start';
+    box.setAttribute('aria-labelledby', 'first-start');
+    box.innerHTML = `<h2 id="first-start">${title}</h2><ol>${steps.map(s => `<li>${s}</li>`).join('')}</ol>` +
+      `<p>${why} <a href="${firstStart.check[0]}">${firstStart.check[1]}</a></p><form method="dialog"><button class="btn primary" autofocus>${firstStart.close}</button></form>`;
+    box.addEventListener('click', e => { if (e.target === box) box.close(); }); // beside it
+    box.addEventListener('close', () => box.remove());
+    document.body.append(box);
+    box.showModal();
+  };
+  document.querySelectorAll('a[href*="/releases/latest/download/Kadraj-"]').forEach(a => a.addEventListener('click', e => {
+    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(tell, 400, a.href.includes('-macos-') ? 'mac' : 'win'); // the download itself comes first
+  }));
+
   /* ---- how to install: one system at a time ---- */
   const tabs = [...document.querySelectorAll('[role=tab]')];
   const choose = chosen => tabs.forEach(tab => {
