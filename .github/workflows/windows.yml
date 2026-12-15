@@ -95,6 +95,7 @@ jobs:
           "$BIN" --backgrounds check/backgrounds.png
           "$BIN" --media-test "$RUNNER_TEMP/media"
           "$BIN" --replay-test "$RUNNER_TEMP/replay"
+          "$BIN" --face-test check/face
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
 

@@ -250,6 +250,23 @@ namespace Kadraj.Editor
             if (Y > 0) a.Bottom = Maths.Clamp(from.Bottom + dy, Math.Min(1, from.Top + smallestHeight), 1);
             return a;
         }
+
+        /// <summary>The same for a rectangle that keeps its shape.</summary>
+        /// <param name="ratio">Width / height, both of them fractions</param>
+        public Area DragInShape(Area from, double dx, double dy, double smallest, double ratio)
+        {
+            if (IsBody) return Drag(from, dx, dy, smallest, smallest);
+            // As large as the pulled edge wants it. A corner moves along the diagonal, so both directions count for half.
+            double wide = from.Width + X * dx, high = (from.Height + Y * dy) * ratio, width = X == 0 ? high : Y == 0 ? wide : (wide + high) / 2;
+            // The opposite edge stays where it is. Without one it grows to both sides.
+            double across = X < 0 ? from.Right : X > 0 ? 1 - from.Left : 1, down = Y < 0 ? from.Bottom : Y > 0 ? 1 - from.Top : 1;
+            double most = Math.Min(across, down * ratio);
+            width = Maths.Clamp(width, Math.Min(most, smallest * Math.Max(1, ratio)), most);
+            double height = width / ratio;
+            double left = X < 0 ? from.Right - width : X > 0 ? from.Left : Maths.Clamp(from.CenterX - width / 2, 0, 1 - width);
+            double top = Y < 0 ? from.Bottom - height : Y > 0 ? from.Top : Maths.Clamp(from.CenterY - height / 2, 0, 1 - height);
+            return new Area(left, top, left + width, top + height);
+        }
     }
 
     /// <summary>The selected mask: can be moved and resized where it lies.</summary>
@@ -454,6 +471,9 @@ namespace Kadraj.Editor
 
         public CropOverlay(EditorModel model) : base(model) { }
 
+        /// <summary>Width / height that the frame keeps, both of them fractions. Null: any shape.</summary>
+        public double? Ratio { get; set; }
+
         public Area Area
         {
             get { return area; }
@@ -521,7 +541,8 @@ namespace Kadraj.Editor
         {
             if (grip.IsNone) return;
             Vec now = Map.FromView(p);
-            Area = grip.Drag(before, now.X - start.X, now.Y - start.Y, EditorModel.SmallestCrop, EditorModel.SmallestCrop);
+            double dx = now.X - start.X, dy = now.Y - start.Y;
+            Area = Ratio.HasValue ? grip.DragInShape(before, dx, dy, EditorModel.SmallestCrop, Ratio.Value) : grip.Drag(before, dx, dy, EditorModel.SmallestCrop, EditorModel.SmallestCrop);
         }
 
         protected override void DragEnds()

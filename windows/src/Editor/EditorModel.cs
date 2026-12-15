@@ -63,7 +63,7 @@ namespace Kadraj.Editor
         readonly DispatcherTimer saving = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         string lastName;
         long lastChange;
-        bool isDragging, isUnsaved, hasToldAboutSaving, isPlaying, isCropping;
+        bool isDragging, isUnsaved, hasToldAboutSaving, isPlaying, isCropping, isChoosingFace;
         Part? selection;
         PreviewPlayer player;
         int run;
@@ -325,15 +325,22 @@ namespace Kadraj.Editor
             foreach (LayoutPart l in p.Layouts) Range(ref l.Start, ref l.End, duration, ShortestLayout);
             p.Layouts = LayoutTimeline.InOrder(p.Layouts);
 
+            if (p.Face != null) p.Face = Tidy(p.Face);
+            Arrangement.KeepFilled(p, old);
             if (p.Crop != null)
             {
-                Area a = Scene.CropOf(p);
-                double w = Math.Max(a.Width, SmallestCrop), h = Math.Max(a.Height, SmallestCrop);
-                if (w > 0.9995 && h > 0.9995) p.Crop = null;
-                else p.Crop = new Crop { X = Math.Min(a.Left, 1 - w), Y = Math.Min(a.Top, 1 - h), Width = w, Height = h, Extra = p.Crop.Extra };
+                p.Crop = Tidy(p.Crop);
+                if (p.Crop.Width > 0.9995 && p.Crop.Height > 0.9995) p.Crop = null;
             }
             p.Subtitles.Size = Maths.Sane(p.Subtitles.Size, 0.5, 2, 1);
             if (p.Name.Trim().Length == 0) p.Name = old.Name;
+        }
+
+        static Crop Tidy(Crop crop)
+        {
+            Area a = Scene.AreaOf(crop);
+            double w = Math.Max(a.Width, SmallestCrop), h = Math.Max(a.Height, SmallestCrop);
+            return new Crop { X = Math.Min(a.Left, 1 - w), Y = Math.Min(a.Top, 1 - h), Width = w, Height = h, Extra = crop.Extra };
         }
 
         /// <summary>List.Sort may exchange equal ones; this does not.</summary>
@@ -458,7 +465,7 @@ namespace Kadraj.Editor
             {
                 // The whole recording and nothing else, so that its edges are the edges of the picture.
                 Project p = Json.Copy(Project);
-                p.Crop = null;
+                p.Crop = p.Face = null;
                 p.Zooms.Clear();
                 p.Layouts.Clear();
                 p.CameraStyle.Visible = false;
@@ -483,7 +490,7 @@ namespace Kadraj.Editor
         public void Play()
         {
             if (Duration <= 0 || isPlaying || IsDeleted) return;
-            isCropping = false;
+            isCropping = isChoosingFace = false;
             if (Time >= Duration - 0.5 / StepRate) Time = 0;
             isPlaying = true;
             Sync(true);
@@ -951,29 +958,39 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ Crop
 
-        /// <summary>The preview shows the whole recording with the frame of what is kept.</summary>
+        /// <summary>The preview shows the whole recording and a frame on it: what is kept, or where the face is.</summary>
         public bool IsCropping
         {
             get { return isCropping; }
-            set
-            {
-                if (isCropping == value) return;
-                if (value) Pause();
-                isCropping = value;
-                Sync(false);
-                Raise(StateChanged);
-            }
+            set { Frame(value, false); }
+        }
+
+        /// <summary>The frame is for the face, in a film that shows it together with everything else.</summary>
+        public bool IsChoosingFace
+        {
+            get { return isCropping && isChoosingFace; }
+            set { Frame(value, value); }
+        }
+
+        void Frame(bool isShown, bool isFace)
+        {
+            if (isCropping == isShown && isChoosingFace == isFace) return;
+            if (isShown) Pause();
+            isCropping = isShown;
+            isChoosingFace = isFace;
+            Sync(false);
+            Raise(StateChanged);
         }
 
         public void SetCrop(Area area)
         {
-            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { Arrangement.SetCrop(p, new Crop { X = area.Left, Y = area.Top, Width = area.Width, Height = area.Height }); });
+            Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { Arrangement.SetCrop(p, area.ToCrop()); });
         }
 
-        /// <summary>What is shown has another shape than the canvas, so there is room beside it.</summary>
+        /// <summary>What is shown has another shape than its place in the video, so there is room beside it.</summary>
         public bool CanCropToCanvas { get { return Arrangement.CropToCanvas(Project) != null; } }
 
-        /// <summary>Cuts what is shown to the shape of the canvas, around its middle.</summary>
+        /// <summary>Cuts what is shown to the shape of its place, around its middle.</summary>
         public void CropToCanvas()
         {
             Crop crop = Arrangement.CropToCanvas(Project);
@@ -985,6 +1002,41 @@ namespace Kadraj.Editor
         public void RemoveCrop()
         {
             Update(Text.Get("Görüntüyü Kırp"), delegate(Project p) { Arrangement.SetCrop(p, null); }, false);
+        }
+
+        // ------------------------------------------------------------------ The face above, the game below
+
+        public string StackTitle { get { return Text.Get(Project.Screen.HasPointer ? "Yüz Üstte, Ekran Altta" : "Yüz Üstte, Oyun Altta"); } }
+
+        /// <summary>
+        /// An upright video with the camera above the screen. Where the face is in a film that shows both, only the user
+        /// knows: then that is asked first.
+        /// </summary>
+        public void StackFace()
+        {
+            if (Project.Screen.IsCamera) Beep();
+            else if (!Project.HasCameraVideo) IsChoosingFace = true;
+            else Update(StackTitle, Arrangement.Stack, false);
+        }
+
+        /// <summary>The first time, everything else follows from it.</summary>
+        public void SetFace(Area area)
+        {
+            bool isFirst = !Project.HasCameraVideo;
+            Update(isFirst ? StackTitle : Text.Get("Yüzün yeri"), delegate(Project p)
+            {
+                p.Face = area.ToCrop();
+                if (isFirst) Arrangement.Stack(p);
+            }, false);
+        }
+
+        public void RemoveFace()
+        {
+            Update(Text.Get("Yüzün yeri"), delegate(Project p)
+            {
+                p.Face = null;
+                if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
+            }, false);
         }
 
         // ------------------------------------------------------------------ Selection

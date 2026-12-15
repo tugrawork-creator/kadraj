@@ -357,7 +357,7 @@ namespace Kadraj.Editor
             }
             if (scene == null || scene.Project != w.Project || scene.Width != width || scene.Height != height)
                 scene = new Scene(w.Project, events, width, height, scene);
-            if (camera == null && scene.HasCamera) camera = Open(w.Project.Camera.File);
+            if (camera == null && scene.HasCamera && w.Project.HasCameraFilm) camera = Open(w.Project.Camera.File);
         }
 
         VideoReader Open(string file)

@@ -149,9 +149,17 @@
           }
         },
         "shape": { "type": "string", "enum": ["as recorded", "16:9", "9:16", "1:1", "4:3", "4:5"], "description": "Shape of the video. 9:16 for Shorts, Reels and TikTok." },
+        "fill": { "type": "boolean", "description": "true: crops the recording around the middle of what is seen, so that nothing stays empty beside it. For a vertical clip of a game with the player's face above it: shape 9:16, camera with view beside, side top and share 0.35, frame with margin 0, and fill." },
+        "face": {
+          "type": "object",
+          "description": "Only where the camera has no picture of its own, but the player's face is inside the recording, like in the corner of a stream: where it is, as fractions, without any border around it. Look at that corner with area first, to be exact. From then on it counts as the camera, and camera says how it is seen.",
+          "properties": { "left": { "type": "number", "minimum": 0, "maximum": 1 }, "top": { "type": "number", "minimum": 0, "maximum": 1 }, "right": { "type": "number", "minimum": 0, "maximum": 1 }, "bottom": { "type": "number", "minimum": 0, "maximum": 1 } },
+          "required": ["left", "top", "right", "bottom"],
+          "additionalProperties": false
+        },
         "crop": {
           "type": "object",
-          "description": "The part of the recording that is seen at all, as fractions. All of it: 0, 0, 1, 1. To fill a 9:16 video with a 16:9 recording, keep the whole height and a width of 0.316, with margin 0.",
+          "description": "The part of the recording that is seen at all, as fractions. All of it: 0, 0, 1, 1. Where it only has to fit the shape of the video, fill does it.",
           "properties": {
             "left": { "type": "number", "minimum": 0, "maximum": 1 },
             "top": { "type": "number", "minimum": 0, "maximum": 1 },

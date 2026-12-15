@@ -226,23 +226,6 @@ namespace Kadraj.Rendering
             Follow(project, wasWide);
         }
 
-        /// <summary>
-        /// The largest part of what is shown now that has the shape of the canvas, around its middle. Null: the canvas takes
-        /// its shape from the recording, or what is shown has that shape already.
-        /// </summary>
-        public static Crop CropToCanvas(Project project)
-        {
-            double? wanted = Scene.Ratio(project.Style.Aspect);
-            Area shown = Scene.CropOf(project);
-            double width = project.Screen.PixelWidth * shown.Width, height = project.Screen.PixelHeight * shown.Height;
-            if (wanted == null || !(width > 0) || !(height > 0)) return null;
-            double ratio = wanted.Value, own = width / height;
-            if (Math.Abs(own - ratio) < ratio * 0.01) return null;
-            // Narrower than now, or lower.
-            double w = own > ratio ? shown.Width * ratio / own : shown.Width, h = own > ratio ? shown.Height : shown.Height * own / ratio;
-            return new Crop { X = shown.Left + (shown.Width - w) / 2, Y = shown.Top + (shown.Height - h) / 2, Width = w, Height = h };
-        }
-
         /// <summary>With the aspect ratio "Auto", what is left of the recording makes the shape of the picture.</summary>
         public static void SetCrop(Project project, Crop crop)
         {
@@ -250,6 +233,113 @@ namespace Kadraj.Rendering
             project.Crop = crop;
             Follow(project, wasWide);
         }
+
+        // ------------------------------------------------------------------ Filling the place of the screen
+
+        /// <summary>
+        /// Width / height of the place that the screen gets: the canvas, or what a camera beside it leaves. Null: the canvas
+        /// takes its shape from the recording, so there is nothing to be filled.
+        /// </summary>
+        public static double? PlaceAspect(Project project)
+        {
+            double? canvas = Scene.Ratio(project.Style.Aspect);
+            IPlacement main = project.CameraStyle;
+            if (canvas == null || !project.HasCameraVideo || main.Kind != LayoutKind.Split) return canvas;
+            // The size doesn't matter, only the shape.
+            double height = 1000, width = canvas.Value * height, padding, rest, most, slope;
+            Measure(project, main.Side, width, height, out padding, out rest, out most, out slope);
+            bool isBeside = main.Side == CameraSide.Left || main.Side == CameraSide.Right;
+            double length = rest * (1 - Maths.Sane(main.Share, SmallestShare, LargestShare, 0.3)), depth = (isBeside ? height : width) - 2 * padding;
+            if (!(length > 0 && depth > 0)) return canvas;
+            return isBeside ? length / depth : depth / length;
+        }
+
+        /// <summary>Width / height of a part of the recording. 0: nobody knows how large it is.</summary>
+        static double AspectOf(Project project, Area part)
+        {
+            double width = project.Screen.PixelWidth * part.Width, height = project.Screen.PixelHeight * part.Height;
+            return width > 0 && height > 0 ? width / height : 0;
+        }
+
+        /// <summary>The largest piece of a part of the recording that has this shape, around its middle.</summary>
+        public static Area Largest(Project project, Area part, double aspect)
+        {
+            double own = AspectOf(project, part);
+            if (!(own > 0)) return part;
+            // Narrower than the part, or lower.
+            double w = own > aspect ? part.Width * aspect / own : part.Width, h = own > aspect ? part.Height : part.Height * own / aspect;
+            double x = part.Left + (part.Width - w) / 2, y = part.Top + (part.Height - h) / 2;
+            return new Area(x, y, x + w, y + h);
+        }
+
+        static bool HasShape(Project project, Area part, double aspect)
+        {
+            return Math.Abs(AspectOf(project, part) - aspect) < aspect * 0.01;
+        }
+
+        /// <summary>
+        /// The largest part of what is shown now that fills the place of the screen, around its middle. Null: the canvas takes
+        /// its shape from the recording, or what is shown has that shape already.
+        /// </summary>
+        public static Crop CropToCanvas(Project project)
+        {
+            double? place = PlaceAspect(project);
+            Area shown = Scene.CropOf(project);
+            if (place == null || !(AspectOf(project, shown) > 0) || HasShape(project, shown, place.Value)) return null;
+            return Largest(project, shown, place.Value).ToCrop();
+        }
+
+        /// <summary>The recording was cut to the shape of its place, so that nothing is left free beside it.</summary>
+        public static bool IsFilled(Project project)
+        {
+            double? place = PlaceAspect(project);
+            return project.Crop != null && place != null && HasShape(project, Scene.CropOf(project), place.Value);
+        }
+
+        /// <summary>
+        /// A recording that filled its place goes on doing so when that gets another shape: because the camera gets more of
+        /// it, or the canvas is turned. The middle stays where it was, and how much is enlarged, too.
+        /// </summary>
+        /// <param name="before">The project before the change</param>
+        public static void KeepFilled(Project project, Project before)
+        {
+            double? was = PlaceAspect(before), place = PlaceAspect(project);
+            if (was == null || place == null || Math.Abs(was.Value - place.Value) < 1e-9 || project.Crop == null || !Json.Same(project.Crop, before.Crop) || !IsFilled(before)) return;
+            Area now = Scene.CropOf(project), next = Largest(project, Area.Unit, place.Value);
+            double part = Math.Min(1, now.Width / Largest(project, Area.Unit, was.Value).Width), w = next.Width * part, h = next.Height * part;
+            double x = Maths.Clamp(now.CenterX - w / 2, 0, 1 - w), y = Maths.Clamp(now.CenterY - h / 2, 0, 1 - h);
+            project.Crop = new Crop { X = x, Y = y, Width = w, Height = h, Extra = project.Crop.Extra };
+        }
+
+        // ------------------------------------------------------------------ The face above, the game below
+
+        /// <summary>
+        /// An upright video for phones: above it the camera, below it the game or whatever else was recorded, and nothing
+        /// around them.
+        /// </summary>
+        public static void Stack(Project project)
+        {
+            Project before = Json.Copy(project);
+            SetAspect(project, AspectRatio.Portrait9x16);
+            project.Style.Padding = project.Style.CornerRadius = 0;
+            IPlacement camera = project.CameraStyle;
+            camera.Kind = LayoutKind.Split;
+            camera.Side = CameraSide.Top;
+            // As high as the camera's picture is when it is as wide as the video, but within what suits both.
+            camera.Share = Maths.Clamp(Scene.Ratio(AspectRatio.Portrait9x16).Value / Scene.CameraAspect(project), 0.35, 0.45);
+            KeepFilled(project, before);
+            project.Crop = CropToCanvas(project) ?? project.Crop;
+        }
+
+        /// <summary>It looks like that already. How much of it the camera gets is a matter of taste.</summary>
+        public static bool IsStacked(Project project)
+        {
+            IPlacement camera = project.CameraStyle;
+            return project.HasCameraVideo && project.Style.Aspect == AspectRatio.Portrait9x16 && project.Style.Padding == 0
+                && camera.Kind == LayoutKind.Split && camera.Side == CameraSide.Top && CropToCanvas(project) == null;
+        }
+
+        // ------------------------------------------------------------------ One layout becomes another
 
         /// <summary>Another layout. Beside the screen, the camera begins where there is room for it.</summary>
         public static void Become(IPlacement p, LayoutKind kind, bool isWide)

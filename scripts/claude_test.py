@@ -350,6 +350,21 @@ def test_editing():
     for picture in pictures:
         (folder / "pictures" / "filled.jpg").write_bytes(picture)
 
+    text, upright, _ = edit(number, shape="9:16", camera={"view": "beside", "side": "top", "share": 0.35}, frame={"margin": 0}, fill=True)
+    p = project_of("versions", upright)
+    crop = p.get("crop") or {"x": 0, "width": 1, "height": 1}
+    wide = crop["width"] * p["screen"]["pixelWidth"] / (crop["height"] * p["screen"]["pixelHeight"])
+    check("the face above, the game below, and nothing empty", abs(wide - 9 / 16 / 0.65) < 0.02 and abs(crop["x"] + crop["width"] / 2 - 0.5) < 1e-6 and crop["height"] > 0.999
+          and "which fills its place" in text and "fill only" not in text, text)
+    _, pictures, _ = k.use("look", recording=upright, view="video", count=3)
+    for picture in pictures:
+        (folder / "pictures" / "upright.jpg").write_bytes(picture)
+    text, _, _ = edit(upright, camera={"share": 0.5}, fill=True)
+    wider = project_of("versions", upright)["crop"]
+    check("fills it again with more of the recording", wider["width"] > crop["width"] + 0.05 and wider["height"] > 0.999, text)
+    text, whole, _ = edit(number, fill=True)
+    check("says that there is nothing to fill", "fill changes nothing" in text and not project_of("versions", whole).get("crop"), text)
+
     change(first, lambda p: p.update(name="Benim adım"))
     text, again, _ = edit(first, shortcuts=False)
     check("a new name of the user changes nothing", again == first and project_of("versions", first)["name"] == "Benim adım", text)
@@ -421,7 +436,8 @@ def test_editing():
             ("a part that is too short", {"keep": [{"from": 1, "to": 1.01}]}, ["keep[0].to"]),
             ("only a piece of a word", {"keep": [{"from": 8.25, "to": 8.4}]}, ["keep: ", "pieces of words"]),
             ("a zoom without its other half", {"zooms": [{"from": 2, "to": 4, "scale": 2, "x": 0.5}]}, ["x and y belong together"]),
-            ("a part that is not in the recording", {"keep": [{"from": 20, "to": 30}]}, ["goes from 0 to 12"])]:
+            ("a part that is not in the recording", {"keep": [{"from": 20, "to": 30}]}, ["goes from 0 to 12"]),
+            ("a face where there is a camera", {"face": {"left": 0, "top": 0.7, "right": 0.3, "bottom": 1}}, ["face: ", "a picture of its own"])]:
         text, _, is_error = edit(number, **wanted)
         check("wrong: " + what, is_error and "nothing was done" in text and all(w in text for w in words), text)
     text, _, is_error = edit(mute, subtitles={"visible": True})

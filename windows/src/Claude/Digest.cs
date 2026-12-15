@@ -81,7 +81,7 @@ namespace Kadraj.Claude
             List<string> parts = new List<string>();
             string size = " " + p.Screen.PixelWidth + "x" + p.Screen.PixelHeight;
             parts.Add((p.Screen.IsFilm ? "ready video" : p.Screen.IsCamera ? "camera alone" : p.Screen.Game ? "game" : p.Screen.Kind == "window" ? "window" : "screen") + size);
-            if (p.HasCameraVideo) parts.Add("camera");
+            if (p.HasCameraVideo) parts.Add(p.IsFaceInFilm ? "face inside of the picture" : "camera");
             if (p.HasMicAudio) parts.Add(p.Screen.IsFilm ? "sound" : "microphone");
             if (p.Screen.HasSystemAudio) parts.Add("sound of the computer");
             parts.Add(hasText ? "text of what is said" : "no text");
@@ -313,6 +313,16 @@ namespace Kadraj.Claude
                 + ", y " + Say(crop.Top + (under.Top - screen.Top) / screen.Height * crop.Height) + "-" + Say(crop.Top + (under.Bottom - screen.Top) / screen.Height * crop.Height) + " of the recording";
         }
 
+        static string Sides(Area a)
+        {
+            return "left " + Say(a.Left, 3) + ", top " + Say(a.Top, 3) + ", right " + Say(a.Right, 3) + ", bottom " + Say(a.Bottom, 3);
+        }
+
+        static double Size(Area? a)
+        {
+            return a.HasValue ? a.Value.Width * a.Value.Height : 0;
+        }
+
         /// <summary>The whole edit, with the same words as the fields of edit_recording.</summary>
         public static string Edit(Project p, RecordingEvents events)
         {
@@ -332,6 +342,7 @@ namespace Kadraj.Claude
                 }
                 if (map.Entries.Length > MostEvents) b.Append("  ... and " + (map.Entries.Length - MostEvents) + " more\n");
             }
+            if (p.IsFaceInFilm) b.Append("face: " + Sides(Scene.FaceOf(p)) + " of the recording counts as the camera\n");
             if (p.HasCameraVideo)
             {
                 b.Append("camera: " + Placement(p.CameraStyle) + ", " + (p.CameraStyle.Shape == CameraShape.RoundedRect ? "rounded" : NameOf(p.CameraStyle.Shape)) + Covered(p, p.CameraStyle, width, height) + "\n");
@@ -342,11 +353,12 @@ namespace Kadraj.Claude
             foreach (Zoom z in p.Zooms)
                 b.Append("  " + Say(z.Start) + "-" + Say(z.End) + " scale " + Say(z.Scale) + (z.Focus.Manual ? " at " + Place(z.Focus.X, z.Focus.Y) : " follows the mouse") + (z.IsAuto ? " (made automatically)" : "") + "\n");
             Area crop = Scene.CropOf(p);
-            if (p.Crop != null) b.Append("crop: left " + Say(crop.Left, 3) + ", top " + Say(crop.Top, 3) + ", right " + Say(crop.Right, 3) + ", bottom " + Say(crop.Bottom, 3) + "\n");
+            if (p.Crop != null) b.Append("crop: " + Sides(crop) + (Arrangement.IsFilled(p) ? ", which fills its place in the video" : "") + "\n");
             b.Append("frame: margin " + Say(p.Style.Padding, 3) + ", corner_radius " + Say(p.Style.CornerRadius, 0) + ", background " + (p.Style.Background.Kind == BackgroundKind.Video ? "blur" : NameOf(p.Style.Background.Kind)) + "\n");
-            Area screen = Scene.ScreenArea(p, width, height);
-            if (screen.Width * screen.Height < 0.6 * width * height)
-                b.Append("  The recording fills only " + Say(screen.Width * screen.Height / (width * (double)height) * 100, 0) + " % of the picture.\n");
+            Arrangement main = new Arrangement(p, p.CameraStyle, width, height);
+            double seen = main.Kind == LayoutKind.Split ? Size(main.Screen) + Size(main.Camera) : main.Kind == LayoutKind.Camera ? Size(main.Camera) : Size(main.Screen);
+            if (seen < 0.6 * width * height)
+                b.Append("  " + (main.Kind == LayoutKind.Split ? "Recording and camera fill" : "The recording fills") + " only " + Say(seen / (width * (double)height) * 100, 0) + " % of the picture.\n");
             if (p.Screen.HasPointer) b.Append("pointer: " + (p.CursorStyle.Visible ? "visible, size " + Say(p.CursorStyle.Size) : "not visible") + "\n");
             if (events.Spoken != null) b.Append("subtitles: " + (p.Subtitles.Visible ? NameOf(p.Subtitles.Look) + ", " + NameOf(p.Subtitles.Length) + ", " + NameOf(p.Subtitles.Position) : "off") + "\n");
             foreach (Mask m in p.Masks)

@@ -22,7 +22,8 @@ namespace Kadraj.Editor
             Func<bool> has = () => Project.HasCameraVideo, isPart = () => Model.SelectedLayout != null;
             Func<bool> hasBubble = () => has() && HasAny(LayoutKind.Bubble), hasFrame = () => hasBubble() || has() && HasAny(LayoutKind.Split);
             Add(
-                ShownWhile(() => !has(), Hint(Text.Get("Bu kayıtta kamera görüntüsü yok. Kamera ayarları yalnızca kamerayla yapılmış kayıtlarda kullanılabilir."), Glyph.Video, true)),
+                ShownWhile(() => !has(), Hint(Text.Get("Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse yerini göster: Kadraj onu kamera gibi kullanır."), Glyph.Video)),
+                Upright(),
                 ShownWhile(has, Card(() => Text.Get(isPart() ? "Seçili Görünüm" : "Ekran ve Kamera"), Glyph.Layout,
                     Kinds(),
                     ShownWhile(() => Edited.Kind == LayoutKind.Bubble, Ui.Column(12,
@@ -52,10 +53,30 @@ namespace Kadraj.Editor
                     Slider(Text.Get("Kenar mesafesi"), Text.Get("Kamera kenar mesafesi"), 0, 0.15, 0.005, Percent, p => p.CameraStyle.Margin, (p, v) => p.CameraStyle.Margin = v, 0.04),
                     Switch(Text.Get("Gölge"), Text.Get("Kamera gölgesi"), p => p.CameraStyle.Shadow, (p, v) => p.CameraStyle.Shadow = v))),
                 ShownWhile(() => hasFrame() || has() && HasAny(LayoutKind.Camera), Card(Text.Get("Kamera Görüntüsü"), Glyph.Picture,
-                    Switch(Text.Get("Aynala"), Text.Get("Kamerayı aynala"), p => p.CameraStyle.Mirror, (p, v) => p.CameraStyle.Mirror = v, Text.Get("Görüntüyü yatay olarak çevirir")),
+                    ShownWhile(() => Project.HasCameraFilm, Switch(Text.Get("Aynala"), Text.Get("Kamerayı aynala"), p => p.CameraStyle.Mirror, (p, v) => p.CameraStyle.Mirror = v, Text.Get("Görüntüyü yatay olarak çevirir"))),
                     ShownWhile(hasFrame, Ui.Column(12,
                         Slider(Text.Get("Çerçeve kalınlığı"), Text.Get("Kamera çerçeve kalınlığı"), 0, 20, 0.5, Format.Pixels, p => p.CameraStyle.BorderWidth, (p, v) => p.CameraStyle.BorderWidth = v, 0),
                         ShownWhile(() => Project.CameraStyle.BorderWidth > 0, Colour(Text.Get("Çerçeve rengi"), Text.Get("Kamera çerçeve rengi"), true, p => p.CameraStyle.BorderColor, (p, c) => p.CameraStyle.BorderColor = c)))))));
+        }
+
+        /// <summary>The face above, the game below. In a film that shows both together, also where the face is.</summary>
+        UIElement Upright()
+        {
+            Func<bool> isStacked = () => Arrangement.IsStacked(Project), isFree = () => !Model.IsCropping;
+            bool isGame = !Project.Screen.HasPointer;
+            return Card(Text.Get("Dikey Klip"), isGame ? Glyph.Game : Glyph.Layout,
+                ShownWhile(() => !isStacked(), UsableWhile(isFree, Wide(Model.StackTitle, Glyph.Layout, Model.StackFace))),
+                ShownWhile(() => Project.IsFaceInFilm, Ui.Column(7,
+                    Info(Text.Get("Yüzün yeri"), delegate
+                    {
+                        Area face = Scene.FaceOf(Project);
+                        return Maths.Round(face.Width * Project.Screen.PixelWidth) + " × " + Maths.Round(face.Height * Project.Screen.PixelHeight);
+                    }),
+                    Ui.Row(7, Ui.Stretch(UsableWhile(isFree, Wide(Text.Get("Yerini Değiştir"), Glyph.Crop, delegate { Model.IsChoosingFace = true; }))),
+                        UsableWhile(isFree, Wide(Text.Get("Kaldır"), Glyph.Close, Model.RemoveFace))))),
+                ShownWhile(isStacked, UsableWhile(isFree, Wide(Text.Get(isGame ? "Oyunun Görünen Yerini Seç" : "Ekranın Görünen Yerini Seç"), Glyph.Crop, delegate { Model.IsCropping = true; }))),
+                Small(Text.Get(isGame ? "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, oyun altında, yanlarda boşluk yok."
+                    : "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, ekran altında, yanlarda boşluk yok.")));
         }
 
         public IPlacement Edited { get { return Model.EditedLayout; } }

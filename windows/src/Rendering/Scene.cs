@@ -71,6 +71,12 @@ namespace Kadraj.Rendering
         {
             return new Float4(Left, Top, Right, Bottom);
         }
+
+        /// <summary>The same as a project keeps it.</summary>
+        public Crop ToCrop()
+        {
+            return new Crop { X = Left, Y = Top, Width = Width, Height = Height };
+        }
     }
 
     /// <summary>Enlarges the whole canvas: p -> p * Scale + offset.</summary>
@@ -110,6 +116,8 @@ namespace Kadraj.Rendering
         public readonly double Unit;
         /// <summary>The shown part of the recording, in fractions of it.</summary>
         public readonly Area Crop;
+        /// <summary>The part of the camera's film that shows it, in fractions. If that film is the one of the screen, it is the face there.</summary>
+        public readonly Area Face;
         /// <summary>Where that part lies on the canvas while nothing is zoomed and no camera beside it.</summary>
         public readonly Area Screen;
         public readonly LayoutTimeline Layouts;
@@ -136,6 +144,7 @@ namespace Kadraj.Rendering
             double shortSide = Math.Min(width, height);
             Unit = shortSide / 1080;
             Crop = CropOf(project);
+            Face = FaceOf(project);
             Screen = ScreenArea(project, width, height);
             Layouts = new LayoutTimeline(project, width, height);
             HasCamera = Layouts.Any(a => a.Camera.HasValue);
@@ -199,7 +208,26 @@ namespace Kadraj.Rendering
 
         public static Area CropOf(Project project)
         {
-            Crop c = project.Crop;
+            return AreaOf(project.Crop);
+        }
+
+        /// <summary>The part of its film that is the camera: all of it, or the face in a film that shows both.</summary>
+        public static Area FaceOf(Project project)
+        {
+            return project.IsFaceInFilm ? AreaOf(project.Face) : Area.Unit;
+        }
+
+        /// <summary>Width / height of what the camera shows</summary>
+        public static double CameraAspect(Project project)
+        {
+            Area face = FaceOf(project);
+            double width = project.IsFaceInFilm ? project.Screen.PixelWidth * face.Width : project.Camera != null ? project.Camera.PixelWidth : 0;
+            double height = project.IsFaceInFilm ? project.Screen.PixelHeight * face.Height : project.Camera != null ? project.Camera.PixelHeight : 0;
+            return width > 0 && height > 0 ? width / height : 16.0 / 9;
+        }
+
+        public static Area AreaOf(Crop c)
+        {
             if (c == null || !Maths.IsFinite(c.X + c.Y + c.Width + c.Height)) return Area.Unit;
             Area a = new Area(c.X, c.Y, c.X + c.Width, c.Y + c.Height).Intersect(Area.Unit);
             return a.Width < 0.01 || a.Height < 0.01 ? Area.Unit : a;

@@ -333,7 +333,7 @@ namespace Kadraj.Export
                     Canvas = Gpu.CreateCanvas(width, height);
                     screen = Open(folder, project.Screen.File);
                     scene = new Scene(project, events, width, height);
-                    if (scene.HasCamera) camera = Open(folder, project.Camera.File);
+                    if (scene.HasCamera && project.HasCameraFilm) camera = Open(folder, project.Camera.File);
                     map = project.TimeMap;
                 }
                 catch

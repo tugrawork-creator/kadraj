@@ -39,7 +39,8 @@ namespace Kadraj.Rendering
             subtitles.Dispose();
         }
 
-        /// <param name="screen">The decoded picture for this moment; null = none. The same goes for camera.</param>
+        /// <param name="screen">The decoded picture for this moment; null = none.</param>
+        /// <param name="camera">The same from the film of the camera. Not needed if the face is in the film of the screen.</param>
         /// <param name="time">SOURCE seconds</param>
         /// <param name="target">A canvas of the scene's size</param>
         public void Draw(Scene scene, VideoPicture screen, VideoPicture camera, double time, Surface target)
@@ -48,13 +49,15 @@ namespace Kadraj.Rendering
             {
                 Pose pose = scene.PoseAt(time);
                 ZoomTransform zoom = pose.Zoom;
+                bool isFaceInFilm = scene.Project.IsFaceInFilm;
+                if (isFaceInFilm) camera = screen;
                 bool isFilled = scene.Project.Style.Background.Kind == BackgroundKind.Video;
                 Surface background = isFilled ? null : pose.Still != null ? BaseLayer(scene, pose.Still) : Plain(scene);
 
                 // What needs targets of its own comes first.
                 Resampling picture = new Resampling(), face = new Resampling();
                 Area shown = new Area(), frame = new Area();
-                List<MaskLayer> masks = null;
+                List<MaskLayer> masks = null, faceMasks = null;
                 if (screen != null && !screen.IsEmpty && pose.HasScreen)
                 {
                     Area crop = scene.Crop;
@@ -62,7 +65,7 @@ namespace Kadraj.Rendering
                         crop.Right * screen.VisibleWidth, crop.Bottom * screen.VisibleHeight);
                     shown = Fit(source.Width * screen.Looks.PixelAspect, source.Height, pose.Picture);
                     frame = pose.Frame.Intersect(shown);
-                    masks = Masks(scene, screen, shown, time);
+                    masks = Masks(scene, screen, crop, shown, time, FirstMask);
                     if (isFilled) background = Filling(scene, screen, source, shown, masks);
                     picture = new Resampling(source, shown, false, scene.Width, scene.Height, frame);
                     resampler.Rows(picture, screen, ScreenRows);
@@ -70,11 +73,17 @@ namespace Kadraj.Rendering
                 if (camera != null && !camera.IsEmpty && pose.HasCamera)
                 {
                     // The middle of the picture, as much of it as its place has room for.
-                    double aspect = pose.Camera.Width / pose.Camera.Height, w = camera.VisibleWidth, h = camera.VisibleHeight;
+                    double aspect = pose.Camera.Width / pose.Camera.Height / camera.Looks.PixelAspect, w = camera.VisibleWidth * scene.Face.Width, h = camera.VisibleHeight * scene.Face.Height;
                     double usedWidth = Math.Min(w, h * aspect), usedHeight = Math.Min(h, w / aspect);
-                    Area source = new Area((w - usedWidth) / 2, (h - usedHeight) / 2, (w + usedWidth) / 2, (h + usedHeight) / 2);
-                    face = new Resampling(source, pose.Camera, scene.Project.CameraStyle.Mirror, scene.Width, scene.Height, pose.Camera);
+                    double x = scene.Face.CenterX * camera.VisibleWidth, y = scene.Face.CenterY * camera.VisibleHeight;
+                    Area source = new Area(x - usedWidth / 2, y - usedHeight / 2, x + usedWidth / 2, y + usedHeight / 2);
+                    // A camera shows its own user as a mirror does. In a film everybody has seen the face as it is.
+                    face = new Resampling(source, pose.Camera, scene.Project.CameraStyle.Mirror && !isFaceInFilm, scene.Width, scene.Height, pose.Camera);
                     resampler.Rows(face, camera, CameraRows);
+                    // What is covered in the film stays covered here.
+                    if (isFaceInFilm)
+                        faceMasks = Masks(scene, camera, new Area(source.Left / camera.VisibleWidth, source.Top / camera.VisibleHeight, source.Right / camera.VisibleWidth, source.Bottom / camera.VisibleHeight),
+                            pose.Camera, time, FirstMask + (masks != null ? masks.Count : 0));
                 }
 
                 gpu.Begin(target.Target, target.Width, target.Height);
@@ -99,7 +108,7 @@ namespace Kadraj.Rendering
                 }
                 if (masks != null) foreach (MaskLayer m in masks) DrawMask(m, m.Place, frame, radius, scene.Width, scene.Height);
                 if (pose.HasScreen) Pointer(scene, pose, frame, radius, time);
-                if (pose.HasCamera) CameraPicture(scene, pose, face);
+                if (pose.HasCamera) CameraPicture(scene, pose, face, faceMasks);
                 keys.Draw(scene, time);
                 subtitles.Draw(scene, time);
                 gpu.End();
@@ -417,13 +426,16 @@ namespace Kadraj.Rendering
         /// <summary>
         /// Reduces each hidden area to a few cells: whatever is drawn from them later, the original cannot be read.
         /// </summary>
-        List<MaskLayer> Masks(Scene scene, VideoPicture screen, Area shown, double time)
+        /// <param name="crop">The part of the film that is shown, in fractions of it</param>
+        /// <param name="shown">Where that part lies on the canvas</param>
+        /// <param name="slot">The first free intermediate surface</param>
+        List<MaskLayer> Masks(Scene scene, VideoPicture screen, Area crop, Area shown, double time, int slot)
         {
             List<MaskLayer> layers = null;
             foreach (Mask mask in scene.Project.Masks)
             {
                 if (time < mask.Start || time >= mask.End || !Maths.IsFinite(mask.X + mask.Y + mask.Width + mask.Height)) continue;
-                Area area = new Area(mask.X, mask.Y, mask.X + mask.Width, mask.Y + mask.Height).Intersect(scene.Crop);
+                Area area = new Area(mask.X, mask.Y, mask.X + mask.Width, mask.Y + mask.Height).Intersect(crop);
                 if (area.IsEmpty) continue;
                 Area source = new Area(area.Left * screen.VisibleWidth, area.Top * screen.VisibleHeight,
                     area.Right * screen.VisibleWidth, area.Bottom * screen.VisibleHeight);
@@ -435,10 +447,10 @@ namespace Kadraj.Rendering
                 int most = mask.Kind == MaskKind.Cover ? 1 : 200;
                 layer.Columns = (int)Maths.Clamp(Maths.Round(source.Width * aspect / cell), 1, most);
                 layer.Rows = (int)Maths.Clamp(Maths.Round(source.Height / cell), 1, most);
-                Vec p0 = shown.Point(scene.Crop.Fraction(new Vec(area.Left, area.Top))), p1 = shown.Point(scene.Crop.Fraction(new Vec(area.Right, area.Bottom)));
+                Vec p0 = shown.Point(crop.Fraction(new Vec(area.Left, area.Top))), p1 = shown.Point(crop.Fraction(new Vec(area.Right, area.Bottom)));
                 layer.Place = new Area(p0.X, p0.Y, p1.X, p1.Y);
                 if (layers == null) layers = new List<MaskLayer>();
-                layer.Slot = FirstMask + layers.Count;
+                layer.Slot = slot + layers.Count;
 
                 resampler.Average(new Resampling(source, new Area(0, 0, layer.Columns, layer.Rows), false, layer.Columns, layer.Rows), screen, MaskRows, layer.Slot);
                 layers.Add(layer);
@@ -518,7 +530,7 @@ namespace Kadraj.Rendering
 
         // ------------------------------------------------------------------ Camera
 
-        void CameraPicture(Scene scene, Pose pose, Resampling picture)
+        void CameraPicture(Scene scene, Pose pose, Resampling picture, List<MaskLayer> masks)
         {
             // Without a picture a bubble is left out, but a place of its own beside the screen must not stay empty.
             if (!picture.IsVisible && pose.Framing == 0) return;
@@ -538,6 +550,7 @@ namespace Kadraj.Rendering
                 c.C = new Float4(0.01, 0.01, 0.012, opacity);
                 gpu.Draw("Fill", ref c, true);
             }
+            if (masks != null) foreach (MaskLayer m in masks) DrawMask(m, m.Place, place, radius, scene.Width, scene.Height);
 
             double border = Maths.Sane(style.BorderWidth, 0, 60, 0) * scene.Unit * pose.Border;
             if (border < 0.5) return;

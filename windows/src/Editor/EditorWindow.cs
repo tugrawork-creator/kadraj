@@ -203,6 +203,13 @@ namespace Kadraj.Editor
                 item.IsChecked = Model.Project.Style.Aspect == ratio;
                 menu.Items.Add(item);
             }
+            if (!Model.Project.Screen.IsCamera)
+            {
+                menu.Items.Add(new Separator());
+                MenuItem stack = Ui.MenuItem(Model.StackTitle, Model.StackFace);
+                stack.IsChecked = Arrangement.IsStacked(Model.Project);
+                menu.Items.Add(stack);
+            }
             menu.IsOpen = true;
         }
 

@@ -180,7 +180,7 @@ namespace Kadraj.Claude
             TimeMap map = p.TimeMap;
             int view = Math.Max(0, a.Choice("view", "screen", "camera", "video"));
             bool isVideo = view == 2;
-            if (view == 1 && !p.HasCameraVideo) a.Complain("view", p.Screen.IsCamera ? "this recording is one of the camera alone: use \"screen\"" : "there is no camera picture in this recording");
+            if (view == 1 && !p.HasCameraVideo) a.Complain("view", p.Screen.IsCamera ? "this recording is one of the camera alone: use \"screen\"" : "there is no camera picture in this recording. If a face is seen in it, use \"screen\" with area");
             List<double> times = a.Times("times", p.Duration, Sheet.Most);
             double from = a.Time("from", p.Duration) ?? 0, to = a.Time("to", p.Duration) ?? p.Duration;
             int count = a.Whole("count", 1, Sheet.Most) ?? 12;
@@ -191,7 +191,7 @@ namespace Kadraj.Claude
             if (wanted != null && wanted.Rectangle(0.02, out area))
             {
                 if (view != 0) a.Complain("area", "is only for view \"screen\"");
-                part = new Crop { X = area.Left, Y = area.Top, Width = area.Width, Height = area.Height };
+                part = area.ToCrop();
             }
             a.Check();
             if (times == null || times.Count == 0) times = Spread(from, to, count, isVideo ? map : null);

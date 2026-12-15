@@ -130,6 +130,12 @@ something particular (linear light for blending, the film grain, how masks avera
 - A file does not say where its colour samples lie. Windows takes the usual place, on every second column; the Mac takes
   them as centred. A recording that is opened on the other system has its colours half a pixel aside, which nobody sees.
 - Without a graphics card Windows gives a software device ("Microsoft Basic Render Driver"). Everything works, more slowly.
+- The camera can also be a part of the film itself, as in a stream (`Project.Face`). Then that part of the same picture is
+  drawn where the camera belongs: it is never mirrored, and what the user has covered in the film is covered in it as well.
+  A film of a camera always wins. Older versions do not know the key and show no camera.
+- A part of the recording that fills its place in the video goes on filling it when the place gets another shape
+  (`Arrangement.KeepFilled`, after every change in the editor). "The face above, the game below" (`Arrangement.Stack`) is
+  nothing but that: upright, no margin, the camera on top, and the screen cut to the shape of what is left.
 
 The same renderer serves the preview, the thumbnails and the export. `Exporter` writes into a temporary file beside the
 destination and replaces it in one step. Windows does not replace a file that a player still shows: that is said before
@@ -183,6 +189,7 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
+`--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
 which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`,

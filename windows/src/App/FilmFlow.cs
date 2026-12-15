@@ -10,6 +10,7 @@ using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Library;
 using Kadraj.Models;
+using Kadraj.Rendering;
 
 namespace Kadraj.App
 {
@@ -67,7 +68,7 @@ namespace Kadraj.App
             Check(editor != null && editor.Model.Project.Id == p.Id, "tek video düzenleyicide açıldı");
             if (editor == null) return Finish();
             Wait(1800);
-            Check(!Has(editor, "Kamera") && !Has(editor, "İmleç") && Has(editor, "Arka Plan") && Has(editor, "Zoom") && Has(editor, "Yazı"), "Kamera ve İmleç sekmeleri yok");
+            Check(Has(editor, "Kamera") && !Has(editor, "İmleç") && Has(editor, "Arka Plan") && Has(editor, "Zoom") && Has(editor, "Yazı"), "Kamera sekmesi var, İmleç sekmesi yok");
             Shoot(editor, "film-editor");
             EditorModel m = editor.Model;
             m.AddZoom(1);
@@ -84,6 +85,7 @@ namespace Kadraj.App
             editor.Inspector.Tab = InspectorTab.Text;
             Wait(150);
             Shoot(editor, "film-text");
+            MarkFace(editor);
             editor.Close();
             Wait(400);
 
@@ -137,6 +139,76 @@ namespace Kadraj.App
             library.Close();
             Wait(300);
             return Finish();
+        }
+
+        /// <summary>A film that has its camera inside of the picture, as streams do: shown once where that is, it is a camera like any other.</summary>
+        static void MarkFace(EditorWindow editor)
+        {
+            Console.WriteLine("Yüz üstte, oyun altta");
+            EditorModel m = editor.Model;
+            editor.Inspector.Tab = InspectorTab.Camera;
+            Wait(150);
+            Check(Has(editor.Inspector, "Yüz Üstte, Oyun Altta") && !Has(editor.Inspector, "Kaldır") && !Has(editor.Inspector, "Oyunun Görünen Yerini Seç"), "yüzün yeri bilinmiyor, tek düğme var");
+            Shoot(editor, "face-page");
+            Project before = m.Project;
+            Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
+            Wait(400);
+            string hint = Text.Get("Çerçeveyi, kameranın göründüğü yere getir");
+            Check(m.IsChoosingFace && Says(editor.Preview, hint) && !Has(editor, "Boşluksuz"), "önce yeri soruluyor");
+            Shoot(editor, "face-frame");
+            Press(Button(editor, "Vazgeç"));
+            Check(!m.IsCropping && Json.Same(before, m.Project), "vazgeçince bir şey değişmiyor");
+
+            Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
+            Area face = new Area(0.02, 0.66, 0.27, 0.98);
+            editor.Preview.CropFrame.Area = face;
+            Press(Button(editor, "Tamam"));
+            Wait(700);
+            Check(m.Project.IsFaceInFilm && Arrangement.IsStacked(m.Project) && !m.IsCropping && !Has(editor.Inspector, "Yüz Üstte, Oyun Altta"), "yer gösterilince gerisi kendiliğinden");
+            Check(Has(editor.Inspector, "Kaldır") && Has(editor.Inspector, "Yerini Değiştir") && !Has(editor.Inspector, "Aynala"), "yeri değiştirilebiliyor; filmin içindeki yüz aynalanmıyor");
+            ShootPage(editor, "face-stacked");
+            Project stacked = m.Project;
+
+            Console.WriteLine("Oyunun görünen yeri");
+            Press(Button(editor.Inspector, "Oyunun Görünen Yerini Seç"));
+            Wait(400);
+            CropOverlay frame = editor.Preview.CropFrame;
+            Check(m.IsCropping && !m.IsChoosingFace && Button(editor, "Boşluksuz") is System.Windows.Controls.Primitives.ToggleButton && frame.Ratio.HasValue && !Says(editor.Preview, hint), "çerçeve oyunun yerinin biçiminde");
+            Shoot(editor, "face-game");
+            double ratio = frame.Ratio.Value;
+            frame.Area = new Grip { X = -1, Y = -1 }.DragInShape(frame.Area, 0.1, 0.1, EditorModel.SmallestCrop, ratio);
+            frame.Area = new Grip { IsBody = true }.DragInShape(frame.Area, 0.2, 0, EditorModel.SmallestCrop, ratio);
+            Press(Button(editor, "Tamam"));
+            Wait(500);
+            Check(Arrangement.IsStacked(m.Project) && m.Project.Crop.Width < stacked.Crop.Width - 0.05 && m.Project.Crop.X > stacked.Crop.X + 0.1, "küçültülüp yana alındı, boşluk yok");
+            Shoot(editor, "face-game-moved");
+            Press(Button(editor.Inspector, "Oyunun Görünen Yerini Seç"));
+            Wait(100);
+            Press(Button(editor, "Boşluksuz"));
+            Check(!frame.Ratio.HasValue, "istenince çerçeve serbest");
+            Press(Button(editor, "Sıfırla"));
+            Check(Json.Same(frame.Area, Area.Unit), "serbestken sıfırlanınca bütün görüntü");
+            Press(Button(editor, "Boşluksuz"));
+            Press(Button(editor, "Sıfırla"));
+            Check(frame.Ratio.HasValue && Near(frame.Area.Height, 1) && frame.Area.Width < 0.9, "boşluksuzken yerini dolduran en büyük bölüm");
+            Press(Button(editor, "Vazgeç"));
+
+            Console.WriteLine("Yüzün yerini değiştirmek");
+            Press(Button(editor.Inspector, "Yerini Değiştir"));
+            Wait(300);
+            Check(m.IsChoosingFace && Near(frame.Area.Left, face.Left) && Near(frame.Area.Bottom, face.Bottom), "çerçeve bildiği yerde");
+            frame.Area = new Area(0.7, 0.02, 0.98, 0.3);
+            Press(Button(editor, "Tamam"));
+            Wait(500);
+            Check(Near(m.Project.Face.X, 0.7) && Arrangement.IsStacked(m.Project), "taşındı, düzen aynı kaldı");
+            Shoot(editor, "face-moved");
+            Press(Button(editor.Inspector, "Kaldır"));
+            Wait(300);
+            Check(!m.Project.HasCameraVideo && !m.Project.CameraStyle.Visible && Arrangement.IsFilled(m.Project) && Has(editor.Inspector, "Yüz Üstte, Oyun Altta"), "kaldırılınca oyun tuvali tek başına dolduruyor");
+            Shoot(editor, "face-removed");
+            for (int i = 0; i < 4; i++) m.Undo();
+            Wait(200);
+            Check(Json.Same(before, m.Project), "hepsi geri alınıyor");
         }
 
         static bool Says(DependencyObject root, string text)

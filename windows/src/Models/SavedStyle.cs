@@ -23,6 +23,8 @@ namespace Kadraj.Models
         public SubtitleStyle Subtitles;
         /// <summary>Whether the video that looked like this had a wide picture. Null: nobody has written it down.</summary>
         public bool? IsWide;
+        /// <summary>The recording was cut so that nothing is left free beside it, which is a part of what it looked like.</summary>
+        public bool IsFilled;
 
         /// <summary>What a project looks like right now.</summary>
         public static SavedStyle Of(Project p, string name)
@@ -30,7 +32,8 @@ namespace Kadraj.Models
             SavedStyle s = new SavedStyle
             {
                 Name = name, Style = Json.Copy(p.Style), CameraStyle = Json.Copy(p.CameraStyle), CursorStyle = Json.Copy(p.CursorStyle), KeyStyle = Json.Copy(p.KeyStyle),
-                ZoomSettings = Json.Copy(p.ZoomSettings), Subtitles = p.Subtitles.Visible ? Json.Copy(p.Subtitles) : null, IsWide = Arrangement.IsWide(p)
+                ZoomSettings = Json.Copy(p.ZoomSettings), Subtitles = p.Subtitles.Visible ? Json.Copy(p.Subtitles) : null, IsWide = Arrangement.IsWide(p),
+                IsFilled = Arrangement.IsFilled(p)
             };
             // Off because there was no camera (see ApplyTo), which must not hide the camera of other recordings.
             if (!p.HasCameraVideo) s.CameraStyle.Visible = true;
@@ -49,6 +52,7 @@ namespace Kadraj.Models
             p.ZoomSettings = Json.Copy(ZoomSettings);
             if (Subtitles != null) p.Subtitles = Json.Copy(Subtitles);
             if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
+            if (IsFilled) p.Crop = Arrangement.CropToCanvas(p) ?? p.Crop;
         }
 
         /// <summary>

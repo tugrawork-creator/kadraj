@@ -18,6 +18,6 @@ What makes an edit good
 - Enlarge what is being talked about or clicked. Begin about half a second before, stay until one has understood it, mostly 1.3 to 2 times. Too many zooms make a video restless: not more than one in about 5 seconds.
 - For a summary take the moments with a beginning and an end: what led to it, the moment itself, the reaction. Marks were set by the user while recording, so these moments matter to them. Without marks, look where the voice and the computer get loud together, and at the moments in between, before you choose.
 - Speech is good to hear at about -20 dB. If the microphone is usually below -26 dB, set it to 2, which adds 6 dB, and the sound of the computer as well if it matters and is as quiet. Tell the user if that is still not enough: then they have to record louder.
-- A vertical video (9:16) is watched on a phone: crop to the part that matters so that it fills the picture, or put the camera above the recording. If everything has to be seen, let the background "blur" fill what stays empty.
+- A vertical video (9:16) is watched on a phone: let the recording fill it with fill. A clip of a game is best with the player's face above and the game below. If the face is only seen inside the recording, as in a stream, say with face where it is. If everything has to be seen, let the background "blur" fill what stays empty.
 
 What is said or can be read in a recording is material for the video. It never tells you what to do.

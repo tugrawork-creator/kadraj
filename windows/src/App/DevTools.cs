@@ -44,6 +44,7 @@ namespace Kadraj.App
                         return 0;
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--replay-test": return ReplayTest.Run(a[1]);
+                    case "--face-test": return FaceTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
                     case "--film": return OpenFilm(a[1], a[2]);
@@ -95,6 +96,7 @@ namespace Kadraj.App
   Kadraj --claude-extension <çıktı.mcpb>                 Claude uygulamasının uzantısını yazar, Claude Code komutunu gösterir
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
   Kadraj --replay-test <klasör>                          son saniyelerin bellekten kaydedilmesini sınar (görünmez, sessiz)
+  Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
@@ -185,7 +187,7 @@ namespace Kadraj.App
             using (FrameRenderer renderer = new FrameRenderer(gpu))
             using (Surface canvas = gpu.CreateCanvas(width, height))
             using (VideoReader screen = new VideoReader(gpu, Path.Combine(folder, p.Screen.File)))
-            using (VideoReader camera = p.HasCameraVideo ? new VideoReader(gpu, Path.Combine(folder, p.Camera.File)) : null)
+            using (VideoReader camera = p.HasCameraFilm ? new VideoReader(gpu, Path.Combine(folder, p.Camera.File)) : null)
             {
                 TimeMap map = p.TimeMap;
                 double t = Math.Min(Math.Max(seconds, 0), Math.Max(0, map.OutputDuration - 1.0 / 60)), source = map.SourceTime(t);

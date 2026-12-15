@@ -33,7 +33,7 @@ namespace Kadraj.Claude
                 canvas = gpu.CreateCanvas(width, height);
                 scene = new Scene(p, events, width, height);
                 screen = new VideoReader(gpu, Path.Combine(folder, p.Screen.File));
-                if (p.HasCameraVideo && scene.HasCamera) camera = new VideoReader(gpu, Path.Combine(folder, p.Camera.File));
+                if (p.HasCameraFilm && scene.HasCamera) camera = new VideoReader(gpu, Path.Combine(folder, p.Camera.File));
             }
             catch
             {
@@ -87,8 +87,9 @@ namespace Kadraj.Claude
             p.CameraStyle.Visible = true;
             p.CameraStyle.Layout = LayoutKind.Camera;
             Plain(p);
-            p.Masks.Clear();
-            double aspect = p.Camera.PixelHeight > 0 ? p.Camera.PixelWidth / (double)p.Camera.PixelHeight : 16.0 / 9, nearest = double.PositiveInfinity;
+            // A camera with a film of its own has nothing to do with what is covered on the screen.
+            if (!p.IsFaceInFilm) p.Masks.Clear();
+            double aspect = Scene.CameraAspect(p), nearest = double.PositiveInfinity;
             foreach (AspectRatio a in Enum.GetValues(typeof(AspectRatio)))
             {
                 double? ratio = Scene.Ratio(a);

@@ -433,6 +433,11 @@ namespace Kadraj.Models
         public List<LayoutPart> Layouts = new List<LayoutPart>();
         /// <summary>Null: everything is shown.</summary>
         public Crop Crop;
+        /// <summary>
+        /// Where the face is in a film that already has the camera in its picture, as streams do. It takes the place of a
+        /// camera that has a film of its own. Null: there is none, or nobody has said where.
+        /// </summary>
+        public Crop Face;
         public StyleSettings Style = new StyleSettings();
         public CameraStyle CameraStyle = new CameraStyle();
         public CursorStyle CursorStyle = new CursorStyle();
@@ -458,7 +463,11 @@ namespace Kadraj.Models
             return p;
         }
 
-        public bool HasCameraVideo { get { return Camera != null && Camera.HasVideo; } }
+        /// <summary>The camera can be shown: it has a film of its own, or its place in the film of the screen is known.</summary>
+        public bool HasCameraVideo { get { return HasCameraFilm || Face != null; } }
+        public bool HasCameraFilm { get { return Camera != null && Camera.HasVideo; } }
+        /// <summary>The camera is a part of the screen's film.</summary>
+        public bool IsFaceInFilm { get { return Face != null && !HasCameraFilm; } }
         public bool HasMicAudio { get { return Camera != null && Camera.HasAudio; } }
         public TimeMap TimeMap { get { return new TimeMap(Clips); } }
 

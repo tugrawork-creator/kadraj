@@ -51,8 +51,10 @@ namespace Kadraj.Claude
             // The shape first: it decides on which side of the screen there is room for a camera.
             ReadShape();
             ReadFrame();
+            ReadFace();
             ReadCamera();
             ReadCameraParts();
+            ReadFill(before);
             ReadClips(voice);
             ReadZooms();
             ReadPointer();
@@ -77,9 +79,23 @@ namespace Kadraj.Claude
             Area area;
             Arguments crop = wanted.Object("crop");
             if (crop != null && crop.Rectangle(EditorModel.SmallestCrop, out area))
-                Arrangement.SetCrop(project, area.Width > 0.9995 && area.Height > 0.9995 ? null : new Crop { X = area.Left, Y = area.Top, Width = area.Width, Height = area.Height });
+                Arrangement.SetCrop(project, area.Width > 0.9995 && area.Height > 0.9995 ? null : area.ToCrop());
             int shape = wanted.Choice("shape", Shapes);
             if (shape >= 0) Arrangement.SetAspect(project, (AspectRatio)shape);
+        }
+
+        /// <summary>Last of what belongs to the picture: how much room there is depends on all the rest.</summary>
+        void ReadFill(Project before)
+        {
+            if (wanted.Flag("fill") != true) return;
+            if (Arrangement.PlaceAspect(project) == null)
+            {
+                Notes.Add("fill changes nothing here: a video with the shape \"as recorded\" has the shape of what is seen of the recording.");
+                return;
+            }
+            // What filled the old place is cut anew for this one, and not cut once more.
+            Arrangement.KeepFilled(project, before);
+            project.Crop = Arrangement.CropToCanvas(project) ?? project.Crop;
         }
 
         void ReadFrame()
@@ -108,10 +124,25 @@ namespace Kadraj.Claude
 
         // ------------------------------------------------------------------ The camera
 
+        /// <summary>Where the face is in a recording that shows it together with everything else.</summary>
+        void ReadFace()
+        {
+            Arguments face = wanted.Object("face");
+            Area area;
+            if (face == null || !face.Rectangle(EditorModel.SmallestCrop, out area)) return;
+            if (project.HasCameraFilm) wanted.Complain("face", "the camera has a picture of its own in this recording, camera says how it is seen");
+            else if (project.Screen.IsCamera) wanted.Complain("face", "this recording is one of the camera alone");
+            else
+            {
+                project.Face = area.ToCrop();
+                if (!project.CameraStyle.Visible && !wanted.Has("camera") && !wanted.Has("camera_parts")) Notes.Add("The face counts as the camera now, but the camera is hidden. Say with camera how it is seen.");
+            }
+        }
+
         bool HasCamera(string field)
         {
             if (project.HasCameraVideo) return true;
-            wanted.Complain(field, "there is no camera picture in this recording");
+            wanted.Complain(field, "there is no camera picture in this recording" + (project.Screen.IsCamera ? "" : ". If a face is seen in the recording itself, say with face where"));
             return false;
         }
 
@@ -124,6 +155,7 @@ namespace Kadraj.Claude
             int shape = camera.Choice("shape", "circle", "rounded", "square");
             if (shape >= 0) style.Shape = (CameraShape)shape;
             style.Mirror = camera.Flag("mirrored") ?? style.Mirror;
+            if (project.IsFaceInFilm && camera.Has("mirrored")) Notes.Add("The face is a part of the recording and is never mirrored, so mirrored changes nothing.");
             style.Transition = camera.Number("transition", 0, 2) ?? style.Transition;
         }
 

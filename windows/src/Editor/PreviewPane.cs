@@ -1,6 +1,8 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -25,10 +27,11 @@ namespace Kadraj.Editor
         readonly FocusOverlay focus;
         readonly MaskOverlay mask;
         readonly CropOverlay crop;
-        readonly Border loading, issue, zoomHint, cropBar;
+        readonly Border loading, issue, zoomHint, faceHint, cropBar;
         Border playback, canvas;
         readonly TextBlock issueText, zoomText, cropText, time, total, size;
         readonly Button zoomButton, play;
+        readonly ToggleButton filling;
         readonly UIElement transport;
         bool wasCropping;
 
@@ -75,11 +78,21 @@ namespace Kadraj.Editor
             zoomHint.Margin = new Thickness(0, 24, 0, 0);
             Children.Add(zoomHint);
 
+            faceHint = Pill(Ui.Text(Text.Get("Çerçeveyi, kameranın göründüğü yere getir"), 12.5, FontWeights.SemiBold), 17, new Thickness(14, 8, 14, 8));
+            faceHint.VerticalAlignment = VerticalAlignment.Top;
+            faceHint.Margin = new Thickness(0, 24, 0, 0);
+            faceHint.IsHitTestVisible = false;
+            Children.Add(faceHint);
+
             cropText = Ui.Text("", 12.5, FontWeights.SemiBold);
             cropText.MinWidth = 84;
+            filling = new SwitchButton { Style = Theme.Style("Chip"), Content = new TextBlock { Text = Text.Get("Boşluksuz") }, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(filling, Text.Get("Boşluksuz"));
+            filling.ToolTip = Text.Get("Çerçeve, görüntünün videodaki yerinin biçiminde kalır; yanında boşluk olmaz");
+            filling.Click += delegate { KeepShape(filling.IsChecked == true, crop.Area); };
             // In the place of the buttons for playing: on the picture it would cover the edge of a frame.
-            cropBar = Pill(Ui.Row(6, Ui.Icon(Glyph.Crop, 14), Ui.Margin(cropText, 2, 0, 8, 0),
-                Ui.Button(Text.Get("Sıfırla"), delegate { crop.Area = Area.Unit; }), Ui.Button(Text.Get("Vazgeç"), CancelCrop),
+            cropBar = Pill(Ui.Row(6, Ui.Icon(Glyph.Crop, 14), Ui.Margin(cropText, 2, 0, 8, 0), filling,
+                Ui.Button(Text.Get("Sıfırla"), ResetFrame), Ui.Button(Text.Get("Vazgeç"), CancelCrop),
                 Ui.Button(Text.Get("Tamam"), ApplyCrop, "AccentButton")), 20, new Thickness(14, 5, 5, 5));
             cropBar.VerticalAlignment = VerticalAlignment.Center;
             SetRow(cropBar, 1);
@@ -169,10 +182,11 @@ namespace Kadraj.Editor
                 Ui.SetContent(zoomButton, Text.Get(zoom.Focus.Manual ? "İmleci Takip Et" : "Odağı Elle Seç"), null);
                 Ui.Show(zoomButton, model.Project.Screen.HasPointer || !zoom.Focus.Manual);
             }
+            Ui.Show(faceHint, canEdit && model.IsChoosingFace);
             Ui.Show(cropBar, model.IsCropping);
             Ui.Show(playback, !model.IsCropping);
             Ui.Show(canvas, !model.IsCropping);
-            if (model.IsCropping && !wasCropping) crop.Area = Scene.CropOf(model.Project);
+            if (model.IsCropping && !wasCropping) BeginFrame();
             wasCropping = model.IsCropping;
 
             ((TextBlock)play.Content).Text = model.IsPlaying ? Glyph.Pause : Glyph.Play;
@@ -201,12 +215,45 @@ namespace Kadraj.Editor
             model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = next; });
         }
 
+        // ------------------------------------------------------------------ The frame of what is kept, or of the face
+
+        /// <summary>Where the face is in most streams, for a start.</summary>
+        static readonly Area UsualFace = new Area(0, 0.7, 0.3, 1);
+
+        void BeginFrame()
+        {
+            double? place = model.IsChoosingFace ? null : Arrangement.PlaceAspect(model.Project);
+            Ui.Show(filling, place.HasValue);
+            filling.IsChecked = place.HasValue && Arrangement.IsFilled(model.Project);
+            crop.Ratio = null;
+            if (!model.IsChoosingFace) KeepShape(filling.IsChecked == true, Scene.CropOf(model.Project));
+            else if (model.Project.IsFaceInFilm) crop.Area = Scene.FaceOf(model.Project);
+            else ResetFrame();
+        }
+
+        /// <param name="isKept">The frame has the shape of the place that it is for, from now on.</param>
+        void KeepShape(bool isKept, Area area)
+        {
+            double? place = isKept ? Arrangement.PlaceAspect(model.Project) : null;
+            if (place.HasValue) area = Arrangement.Largest(model.Project, area, place.Value);
+            crop.Ratio = place.HasValue ? area.Width / area.Height : (double?)null;
+            crop.Area = area;
+        }
+
+        void ResetFrame()
+        {
+            if (model.IsChoosingFace) crop.Area = UsualFace;
+            else KeepShape(crop.Ratio.HasValue, Area.Unit);
+        }
+
         public void ApplyCrop()
         {
             if (!model.IsCropping) return;
             Area a = crop.Area;
+            bool isFace = model.IsChoosingFace;
             model.IsCropping = false;
-            if (Json.Same(a, Area.Unit)) model.RemoveCrop();
+            if (isFace) model.SetFace(a);
+            else if (Json.Same(a, Area.Unit)) model.RemoveCrop();
             else model.SetCrop(a);
         }
 
