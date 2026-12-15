@@ -93,9 +93,10 @@ jobs:
         run: |
           BIN="$PWD/build/Kadraj.app/Contents/MacOS/Kadraj"
           mkdir -p from-mac/frames
-          N=0
           for PROJECT in from-windows/project-*.kadraj; do
-            N=$((N + 1))
+            # Its own number: in this list the tenth one comes before the second.
+            N="${PROJECT##*-}"
+            N="${N%.kadraj}"
             echo "== $PROJECT"
             "$BIN" --timeline "$PROJECT" 0.5
             for T in $(cat "from-windows/moments-$N.txt"); do "$BIN" --frame "$PROJECT" "$T" "from-mac/frames/$N-$T.png"; done
