@@ -49,8 +49,17 @@
   <li>Stop with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>. The editor doesn’t open on top of the game; the recording waits in the library.</li>
   <li>Open it there and click <b>Keep Only What Is Around Them</b> on the <b>Clip</b> tab. The 20 seconds before and the 10 seconds after each mark stay, and the rest leaves the video. You can set both times to anything up to 60 seconds.</li>
 </ol>
-<p>For TikTok or Shorts, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab: the picture is cropped around its middle, and the video comes out at 1080 × 1920. To keep the whole game in view, don’t crop; set the background to <b>Blur</b> instead: the game’s own picture, enlarged and blurred, fills the empty space. <a href="/en/horizontal-video-to-vertical">Making a horizontal video vertical</a> shows when to use which. If you selected a camera, it is recorded separately, and you choose its place in the editor.</p>
+<p>For TikTok or Shorts, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab: the picture is cropped around its middle, and the video comes out at 1080 × 1920. To keep the whole game in view, don’t crop; set the background to <b>Blur</b> instead: the game’s own picture, enlarged and blurred, fills the empty space. <a href="/en/horizontal-video-to-vertical">Making a horizontal video vertical</a> shows when to use which. If you selected a camera, it is recorded separately; <b>Face on Top, Game Below</b> on the <b>Camera</b> tab puts your face above the game.</p>
 <p>In a game recording, Kadraj doesn’t follow the mouse or the keys and records the pointer as the game shows it. So there are no automatic zooms; you add them by hand. In a game that takes the whole keyboard for itself, the shortcuts may not reach Kadraj; stop from the icon beside the clock then. Exclusive fullscreen, HDR and games with anti-cheat software haven’t been tested, so make a short test before a long session.</p>
+
+<h2 id="clips">How do you save what just happened in a game?</h2>
+<p>Version 2.5 adds <b>Keep only the last seconds</b> below <b>Game recording</b>. With it on, Kadraj keeps the last 15 or 30 seconds, or 1 or 2 minutes, of the game in memory and writes nothing to the disk until you ask for it.</p>
+<ol>
+  <li>In <b>New Recording</b>, switch on <b>Game recording</b> and then <b>Keep only the last seconds</b>. Choose how much to keep and click <b>Start Keeping</b>.</li>
+  <li>When something good has happened, press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd>. That moment goes to the library as a clip, and Kadraj goes on keeping. If another program uses this shortcut, Kadraj takes a free one and shows it in the sign on top of the game.</li>
+  <li>Stop with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>.</li>
+</ol>
+<p>You edit a clip like any other recording: the game, your camera, your microphone and the sound of the game are separate. What is kept takes up at most an eighth of your computer’s memory and never more than 1 GB, so on a very large screen it can be shorter than you chose.</p>
 
 <h2 id="finished-videos">How do you edit a video made with another program?</h2>
 <p>Since version 2.4, Kadraj also edits videos it didn’t record: a clip from Game Bar, a video from your phone, a recording from another program. On Windows it opens MP4, MOV and MKV files.</p>
@@ -59,7 +68,7 @@
   <li>The video appears in the library as a recording of its own. The file you opened stays as it is.</li>
   <li>Open it and edit: cut, zoom in, blur an area, transcribe the speech and add subtitles, export.</li>
 </ol>
-<p>A finished video doesn’t say where somebody clicked. So there are no automatic zooms; you add them by hand. If the camera is part of the picture, you can’t move it either. If Windows can’t open a format by itself, Kadraj tells you what to do; HEVC needs the paid “HEVC Video Extensions” from the Microsoft Store.</p>
+<p>A finished video doesn’t say where somebody clicked. So there are no automatic zooms; you add them by hand. If your camera is part of the picture, as in a stream, version 2.5 looks for it and treats it like a camera of its own: click <b>Face on Top, Game Below</b> on the <b>Camera</b> tab, and adjust the frame if it doesn’t fit. If Windows can’t open a format by itself, Kadraj tells you what to do; HEVC needs the paid “HEVC Video Extensions” from the Microsoft Store.</p>
 
 <h2 id="text">How does Kadraj transcribe speech and add subtitles?</h2>
 <p>Version 2.2 adds the <b>Text</b> tab to the editor. What you said into the microphone becomes text. Select a word or a sentence in the text and press Delete: it is cut from the video, and <b>Restore</b> brings it back. <b>Clean Up</b> finds sounds like “um”, filler words such as “you know” and pauses longer than a second; <b>Cut Selected</b> removes the ones you pick in one step.</p>
@@ -100,6 +109,6 @@
 <p>Kadraj tells you when there is a new version. Open the new <code>Kadraj.exe</code>, and it offers to replace the old one.</p>
 
 <h2 id="limits">What does Kadraj not do?</h2>
-<p>Kadraj doesn’t stream, can’t save the last 30 seconds after the fact, doesn’t join two videos and doesn’t add music. It records one screen or one window at a time. On Windows only wiro.ai transcribes speech; there is no free, offline way. In recordings made with Kadraj, only what is said into the microphone gets into the text; in a finished video, its own sound is transcribed.</p>
+<p>Kadraj doesn’t stream, doesn’t join two videos and doesn’t add music. It records one screen or one window at a time. On Windows only wiro.ai transcribes speech; there is no free, offline way. In recordings made with Kadraj, only what is said into the microphone gets into the text; in a finished video, its own sound is transcribed.</p>
 
 {maker}

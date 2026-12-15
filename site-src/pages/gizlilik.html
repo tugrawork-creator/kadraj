@@ -7,7 +7,7 @@
  "h1": "Gizlilik ve aydınlatma metni",
  "crumb": "Gizlilik",
  "og_alt": "Solda Kadraj'ın ikonu ve adı, “Mac ve Windows için ücretsiz ekran kaydı programı” yazısı ve geliştiricisi Tuğra Avcı'nın fotoğrafı. Sağda Kadraj'ın düzenleme ekranı: örnek bir masaüstü kaydı, zaman çizelgesi.",
- "date": "2026-12-14", "changed": "2026-12-15"
+ "date": "2026-12-14", "changed": "2026-12-16"
 }
 -->
 <p class="answer">Kadraj ile aldığın kayıtlar bilgisayarında kalır; uygulama onları kendiliğinden hiçbir yere göndermez, kullanım verisi de toplamaz. İki istisna var, ikisini de sen başlatırsın. Konuşmayı kendi Wiro hesabınla yazıya döktürürsen ses, YouTube önerisi istersen videonun metni wiro.ai'ya gider. Kadraj'ı kendi Claude'una bağlarsan kayıtlarının metni ve baktığı anların resimleri Claude'a gider. Video dosyaların hiçbir zaman gitmez. Bu site hesap açtırmaz, form doldurtmaz, çerez kullanmaz; ziyaretleri de çerezsiz sayar. Uygulamanın ve sitenin internette tam olarak ne yaptığı aşağıda yazıyor.</p>
@@ -16,16 +16,17 @@
 <p>Kadraj'ı ve kadraj.space'i Tuğra Avcı tek başına yürütüyor; veri sorumlusu da Tuğra Avcı. Wiro'ya gönderdiklerin Tuğra Avcı'ya ulaşmaz; onlar <a href="#wiro-sorumlu">senin Wiro hesabında işlenir</a>. Ulaşmak için <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn'den</a> yazabilirsin.</p>
 
 <h2 id="uygulama">Kadraj uygulaması ne gönderir?</h2>
-<p>Kadraj 2.4.0'ın bağlanabildiği yerlerin hepsi şunlar: yeni sürümü sormak için <code>api.github.com</code>, senin isteğinle konuşmayı yazıya dökmek ya da YouTube önerisi yazdırmak için <code>api.wiro.ai</code>, hazır metni indirmek için de <code>wiro.ai</code> altındaki bir dosya adresi. Mac'te sürüm sorusu, GitHub başka bir adrese yönlendirirse oraya da gider; Windows'ta gitmez. Mac'te macOS, konuşma tanımanın dil dosyalarını Apple'dan indirebilir; bunu Kadraj değil sistem yapar. Uygulamada hesap, kullanım sayımı ya da hata raporu yoktur.</p>
+<p>Kadraj 2.5.0'ın bağlanabildiği yerlerin hepsi şunlar: yeni sürümü sormak için <code>api.github.com</code>, senin isteğinle konuşmayı yazıya dökmek ya da YouTube önerisi yazdırmak için <code>api.wiro.ai</code>, hazır metni indirmek için de <code>wiro.ai</code> altındaki bir dosya adresi. Mac'te sürüm sorusu, GitHub başka bir adrese yönlendirirse oraya da gider; Windows'ta gitmez. Mac'te macOS, konuşma tanımanın dil dosyalarını Apple'dan indirebilir; bunu Kadraj değil sistem yapar. Uygulamada hesap, kullanım sayımı ya da hata raporu yoktur.</p>
 <p>Kadraj'ın kendi başına yaptığı tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır. İstek kendini yalnızca “Kadraj” adıyla tanıtır; kullandığın sürüm ya da sistemin adı gitmez. 2.3'ten önceki Mac sürümleri isteğe dil tercihlerini de ekler. Her internet isteğinde olduğu gibi GitHub, IP adresini görür.</p>
 <p>Bunu kapatabilirsin: <b>Güncellemeleri Otomatik Denetle</b>, Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.</p>
 <p>Windows'ta beklenmedik bir hata olursa ayrıntısı bilgisayarındaki <code>%LOCALAPPDATA%\Kadraj\log.txt</code> dosyasına yazılır. Bu dosya da hiçbir yere gönderilmez.</p>
+<p>Görüntünün içindeki kameranı aramak da bilgisayarında olur. Oyunun yalnızca son saniyeleri saklanırken bunlar bellekte durur; klip tuşuna basmadıkça diske bir şey yazılmaz.</p>
 
 <h3 id="wiro">Wiro'ya ne zaman, ne gider?</h3>
 <p>Konuşmayı Windows'ta yalnızca wiro.ai yazıya dökebilir; Mac'te <b>Wiro</b>'yu seçersen yine o döker. YouTube için başlık, açıklama ve bölüm önerilerini de o yazar. Bunun için kendi Wiro hesabın ve onun API anahtarı gerekir, ücretini Wiro'ya sen ödersin. Kadraj'ın orada hesabı yoktur, aradan pay almaz. Ses başka bir sunucuya uğramaz: bilgisayarından doğrudan Wiro'ya gider.</p>
 <p>Sen bir düğmeye basmadan Wiro'ya hiçbir istek gitmez. Kadraj'ı ya da <b>Yazı</b> sekmesini açmak da istek göndermez. Sonuç dosyasının indirilmesi dışında bütün istekler <code>https://api.wiro.ai/v1/</code> adresine gider:</p>
 <div class="scroll"><table>
-  <caption>Kadraj 2.4.0'ın Wiro'ya gönderdikleri</caption>
+  <caption>Kadraj 2.5.0'ın Wiro'ya gönderdikleri</caption>
   <thead><tr><th scope="col">Ne zaman</th><th scope="col">Ne gider</th><th scope="col">Ne gelir</th></tr></thead>
   <tbody>
     <tr><th scope="row"><b>Bağla</b></th><td>İki soru: <code>Wallet/List</code> ve <code>SpendLimit/List</code></td><td>Bakiyen ve anahtarının izin düzeyi</td></tr>

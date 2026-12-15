@@ -53,7 +53,7 @@
    "publisher": {
     "@id": "https://kadraj.space/#org"
    },
-   "dateModified": "2026-12-15T09:00:00+03:00",
+   "dateModified": "2026-12-16T09:00:00+03:00",
    "mainEntity": {
     "@id": "https://kadraj.space/en/mac#app"
    }
@@ -66,7 +66,7 @@
    "description": "Kadraj records the screen, camera, microphone and system audio of Macs with Apple silicon, without an extra audio driver, and has an editor built in. Free.",
    "applicationCategory": "MultimediaApplication",
    "applicationSubCategory": "Screen recorder",
-   "softwareVersion": "2.4.0",
+   "softwareVersion": "2.5.0",
    "operatingSystem": "macOS 26",
    "downloadUrl": "https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip",
    "license": "https://github.com/tugrawork-creator/kadraj/blob/main/LICENSE",
@@ -168,7 +168,7 @@
 <p class="answer">Kadraj is a free, open-source screen recorder for Macs with Apple silicon. It records the screen or a single window, the camera, the microphone and the Mac’s own sound together, and needs no extra audio driver for that. You edit the recording, or a video you already have, in the same app and export it as MP4 or GIF. It needs macOS 26 or later.</p>
 
 <div class="cta left"><a class="btn primary" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a><a class="btn soft" href="https://github.com/tugrawork-creator/kadraj">Source code</a></div>
-<p class="meta left">Kadraj 2.4.0 · Apple silicon, macOS 26 or later, 3.6 MB · <a href="/en/windows">On Windows?</a></p>
+<p class="meta left">Kadraj 2.5.0 · Apple silicon, macOS 26 or later, 3.6 MB · <a href="/en/windows">On Windows?</a></p>
 
 <figure><img src="/assets/editor-mac-sound-en.webp" alt="The Kadraj editor on a Mac: a sample recording with a camera bubble and a timeline with zooms on the left, the Audio tab with separate volumes for system audio and microphone on the right" width="1024" height="676" fetchpriority="high"><figcaption>The editor on the Mac, Audio tab: the computer’s sound and the microphone have volumes of their own.</figcaption></figure>
 
@@ -191,8 +191,9 @@
 
 <h2 id="games">How do you record a game on a Mac?</h2>
 <p>The <b>Game recording</b> switch in the recording window is new in 2.3. With it there is no countdown, no control bar and no camera bubble; only a red dot and the time stand in the top right corner of the screen. Press <span class="combo"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd></span> when something happens that you want to keep, and Kadraj marks that moment. Stop with <span class="combo"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>R</kbd></span>: the editor doesn’t open on top of the game, and the recording waits in the library.</p>
-<p>On the <b>Clip</b> tab of the editor, <b>Keep Only What Is Around Them</b> leaves the 20 seconds before and the 10 seconds after each mark and takes the rest out of the video; you can change both times. For a vertical short, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab. The video comes out at 1080 × 1920. Or don’t crop and set the background to <b>Blur</b>: the blurred picture of the recording itself fills the empty space. <a href="/en/horizontal-video-to-vertical">Making a horizontal video vertical</a> compares the two.</p>
-<p>Normally, <span class="combo"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd></span> minimizes windows. It belongs to Kadraj while a recording runs and goes back to its old job afterwards. A game recording doesn’t follow the mouse or the keys, so there are no automatic zooms. Make a short test before a long session.</p>
+<p>If you don’t want a long recording at all, version 2.5 has <b>Keep only the last seconds</b> below that switch. The game isn’t recorded from start to finish: Kadraj keeps the last 15 or 30 seconds, or 1 or 2 minutes, in memory. Each time you press <span class="combo"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd></span>, that moment goes to the library as a clip, and Kadraj goes on keeping.</p>
+<p>On the <b>Clip</b> tab of the editor, <b>Keep Only What Is Around Them</b> leaves the 20 seconds before and the 10 seconds after each mark and takes the rest out of the video; you can change both times. For a vertical short, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab. The video comes out at 1080 × 1920. Or don’t crop and set the background to <b>Blur</b>: the blurred picture of the recording itself fills the empty space. If you have a camera in it, <b>Face on Top, Game Below</b> on the <b>Camera</b> tab puts your face above the game. <a href="/en/horizontal-video-to-vertical">Making a horizontal video vertical</a> compares the ways.</p>
+<p>Normally, <span class="combo"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd></span> minimizes windows. It belongs to Kadraj while a recording runs or the last seconds are kept, and goes back to its old job afterwards. A game recording doesn’t follow the mouse or the keys, so there are no automatic zooms. Make a short test before a long session.</p>
 
 <h2 id="finished-videos">How do you edit a finished video in Kadraj?</h2>
 <p>Since version 2.4, Kadraj also opens videos it didn’t record; on a Mac these are MP4 and MOV files. In the library, click <b>Open Video…</b> (<span class="combo"><kbd>⌘</kbd> <kbd>O</kbd></span>) or drop the file on the library. The video is added as a recording of its own, and the file you opened isn’t touched. That way you can cut a screen recording made with QuickTime or a video from your phone, zoom into it and export it with subtitles.</p>
@@ -255,8 +256,9 @@
     <b>Guides</b>
     <ul>
       <li><a href="/en/open-source-screen-recorder">Open-source screen recorders</a></li>
-      <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
+      <li><a href="/en/how-to-clip-on-pc">Clip on PC</a></li>
       <li><a href="/en/screen-recording-for-youtube">Screen recording for YouTube</a></li>
+      <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
       <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
       <li><a href="/en/edit-videos-with-claude">Edit videos with Claude</a></li>
       <li><a href="/en/horizontal-video-to-vertical">Horizontal video to vertical</a></li>

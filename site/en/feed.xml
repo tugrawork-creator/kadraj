@@ -4,22 +4,14 @@
   <link href="https://kadraj.space/en/blog"/>
   <link rel="self" href="https://kadraj.space/en/feed.xml"/>
   <id>https://kadraj.space/en/blog</id>
-  <updated>2026-12-15T09:00:00+03:00</updated>
+  <updated>2026-12-16T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
-  <entry>
-    <title>How to make a screen recording for YouTube, and which settings to use</title>
-    <link href="https://kadraj.space/en/screen-recording-for-youtube"/>
-    <id>https://kadraj.space/en/screen-recording-for-youtube</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
-    <summary>Record your screen at 1080p and upload an H.264 MP4: YouTube recommends 8 Mbps at 30 fps and 12 at 60. Plus sound, readable text, camera and vertical Shorts.</summary>
-  </entry>
   <entry>
     <title>How to record gameplay on a Windows PC</title>
     <link href="https://kadraj.space/en/record-gameplay-on-pc"/>
     <id>https://kadraj.space/en/record-gameplay-on-pc</id>
     <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
+    <updated>2026-12-16T09:00:00+03:00</updated>
     <summary>Press Win + Alt + R inside the game and Windows starts recording. Display mode, frame rate, sound, how to measure the FPS you lose, and how many GB it takes.</summary>
   </entry>
   <entry>
@@ -27,16 +19,32 @@
     <link href="https://kadraj.space/en/open-source-screen-recorder"/>
     <id>https://kadraj.space/en/open-source-screen-recorder</id>
     <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
+    <updated>2026-12-16T09:00:00+03:00</updated>
     <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
+  </entry>
+  <entry>
+    <title>How to clip on PC</title>
+    <link href="https://kadraj.space/en/how-to-clip-on-pc"/>
+    <id>https://kadraj.space/en/how-to-clip-on-pc</id>
+    <published>2026-12-16T09:00:00+03:00</published>
+    <updated>2026-12-16T09:00:00+03:00</updated>
+    <summary>Win + Alt + G saves what just happened in your game, once background recording is on. Game Bar, the NVIDIA and AMD apps, Steam and Kadraj side by side.</summary>
   </entry>
   <entry>
     <title>How do you make a horizontal video vertical?</title>
     <link href="https://kadraj.space/en/horizontal-video-to-vertical"/>
     <id>https://kadraj.space/en/horizontal-video-to-vertical</id>
     <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
+    <updated>2026-12-16T09:00:00+03:00</updated>
     <summary>Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.</summary>
+  </entry>
+  <entry>
+    <title>How to make a screen recording for YouTube, and which settings to use</title>
+    <link href="https://kadraj.space/en/screen-recording-for-youtube"/>
+    <id>https://kadraj.space/en/screen-recording-for-youtube</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-15T09:00:00+03:00</updated>
+    <summary>Record your screen at 1080p and upload an H.264 MP4: YouTube recommends 8 Mbps at 30 fps and 12 at 60. Plus sound, readable text, camera and vertical Shorts.</summary>
   </entry>
   <entry>
     <title>Can Claude edit videos for you?</title>

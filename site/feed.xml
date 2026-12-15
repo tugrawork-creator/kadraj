@@ -4,22 +4,14 @@
   <link href="https://kadraj.space/blog"/>
   <link rel="self" href="https://kadraj.space/feed.xml"/>
   <id>https://kadraj.space/blog</id>
-  <updated>2026-12-15T09:00:00+03:00</updated>
+  <updated>2026-12-16T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
-  <entry>
-    <title>YouTube için ekran kaydı nasıl alınır, hangi ayarlarla yüklenir?</title>
-    <link href="https://kadraj.space/youtube-ekran-kaydi"/>
-    <id>https://kadraj.space/youtube-ekran-kaydi</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
-    <summary>YouTube için ekranını 1080p kaydet, MP4 olarak yükle: 30 karede 8, 60 karede 12 Mb/sn öneriliyor. Ses, okunaklı yazı, kamera ve Shorts için dikey video.</summary>
-  </entry>
   <entry>
     <title>Yatay video nasıl dikey yapılır?</title>
     <link href="https://kadraj.space/yatay-videoyu-dikey-yapma"/>
     <id>https://kadraj.space/yatay-videoyu-dikey-yapma</id>
     <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
+    <updated>2026-12-16T09:00:00+03:00</updated>
     <summary>Yatay videoyu 9:16 yapmanın iki yolu var: ortasını kırpmak ya da boşluğu bulanık görüntüyle doldurmak. Hangisi ne zaman, Windows ve Mac&#x27;te adım adım.</summary>
   </entry>
   <entry>
@@ -27,8 +19,24 @@
     <link href="https://kadraj.space/oyun-oynarken-ekran-kaydi"/>
     <id>https://kadraj.space/oyun-oynarken-ekran-kaydi</id>
     <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
+    <updated>2026-12-16T09:00:00+03:00</updated>
     <summary>Oyunun içindeyken Win + Alt + R&#x27;ye bas, Windows kaydı başlatır. Ekran modu, kare hızı, ses, FPS düşüşünü ölçme ve kaydın kaç GB tutacağı bu rehberde.</summary>
+  </entry>
+  <entry>
+    <title>Windows&#x27;ta son 30 saniye nasıl kaydedilir?</title>
+    <link href="https://kadraj.space/blog/son-30-saniyeyi-kaydetme"/>
+    <id>https://kadraj.space/blog/son-30-saniyeyi-kaydetme</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-16T09:00:00+03:00</updated>
+    <summary>Windows, oyunda az önce olanı Win + Alt + G ile klip olarak kaydeder. Önce Game Bar&#x27;da arka plan kaydını açman gerekir. Adımlar, süre ayarı ve klibin yeri.</summary>
+  </entry>
+  <entry>
+    <title>YouTube için ekran kaydı nasıl alınır, hangi ayarlarla yüklenir?</title>
+    <link href="https://kadraj.space/youtube-ekran-kaydi"/>
+    <id>https://kadraj.space/youtube-ekran-kaydi</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-15T09:00:00+03:00</updated>
+    <summary>YouTube için ekranını 1080p kaydet, MP4 olarak yükle: 30 karede 8, 60 karede 12 Mb/sn öneriliyor. Ses, okunaklı yazı, kamera ve Shorts için dikey video.</summary>
   </entry>
   <entry>
     <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
@@ -53,14 +61,6 @@
     <published>2026-12-14T09:00:00+03:00</published>
     <updated>2026-12-15T09:00:00+03:00</updated>
     <summary>Xbox Game Bar kaydetmiyorsa oyun çoğu zaman tam ekrandadır ya da Game Bar onu oyun olarak tanımamıştır. Microsoft&#x27;un çözümleri, belirtiye göre sıralı.</summary>
-  </entry>
-  <entry>
-    <title>Windows&#x27;ta son 30 saniye nasıl kaydedilir?</title>
-    <link href="https://kadraj.space/blog/son-30-saniyeyi-kaydetme"/>
-    <id>https://kadraj.space/blog/son-30-saniyeyi-kaydetme</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
-    <summary>Windows, oyunda az önce olanı Win + Alt + G ile klip olarak kaydeder. Önce Game Bar&#x27;da arka plan kaydını açman gerekir. Adımlar, süre ayarı ve klibin yeri.</summary>
   </entry>
   <entry>
     <title>Ekran kaydı kaç GB yer tutar?</title>

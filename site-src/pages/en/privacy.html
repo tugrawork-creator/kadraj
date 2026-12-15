@@ -7,7 +7,7 @@
  "h1": "Privacy",
  "crumb": "Privacy",
  "og_alt": "On the left the Kadraj icon and name, the words “Free screen recorder for Mac and Windows” and a photo of its developer, Tuğra Avcı. On the right the Kadraj editor: a recording of a sample desktop and the timeline.",
- "date": "2026-12-14", "changed": "2026-12-15"
+ "date": "2026-12-14", "changed": "2026-12-16"
 }
 -->
 <p class="answer">The recordings you make with Kadraj stay on your computer. The app never sends them anywhere by itself and collects no usage data. There are two exceptions, and you start both. If you have speech transcribed with your own Wiro account, the sound goes to wiro.ai, and if you ask for YouTube suggestions, the text of the video does. If you connect Kadraj to your own Claude, the text of your recordings and pictures of the moments it looks at go to Claude. Your video files never go anywhere. This website has no accounts and no forms, sets no cookies, and counts visits without them. Below is exactly what the app and the website do on the internet.</p>
@@ -16,16 +16,17 @@
 <p>Tuğra Avcı runs Kadraj and kadraj.space alone and is the data controller. What you send to Wiro never reaches Tuğra Avcı; it is <a href="#wiro-responsible">processed in your own Wiro account</a>. The way to get in touch is <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>.</p>
 
 <h2 id="app">What does the Kadraj app send?</h2>
-<p>These are all the places Kadraj 2.4.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, and a file address below <code>wiro.ai</code> to download the finished text. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
+<p>These are all the places Kadraj 2.5.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, and a file address below <code>wiro.ai</code> to download the finished text. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
 <p>The only network request Kadraj makes by itself is to ask GitHub, at most once a day, whether there is a new version. The request carries the name “Kadraj” and neither your version nor your system. Mac versions before 2.3 add your preferred languages to it, too. As with every request on the internet, GitHub sees your IP address.</p>
 <p>You can turn it off: <b>Check for Updates Automatically</b>, in the Kadraj menu on the Mac and in the ••• menu of the library on Windows.</p>
 <p>If something unexpected goes wrong on Windows, the details are written to <code>%LOCALAPPDATA%\Kadraj\log.txt</code> on your computer. That file isn’t sent anywhere either.</p>
+<p>Looking for your camera inside of a picture happens on your computer as well. While only the last seconds of a game are kept, they stay in memory, and nothing is written to the disk until you press the shortcut for a clip.</p>
 
 <h3 id="wiro">What goes to Wiro, and when?</h3>
 <p>On Windows only wiro.ai can transcribe speech; on a Mac it does so if you choose <b>Wiro</b>. It also writes the suggestions for a YouTube title, description and chapters. For that you need a Wiro account of your own and its API key, and you pay Wiro. Kadraj has no account there and takes no share. The sound passes through no other server: it goes straight from your computer to Wiro.</p>
 <p>No request goes to Wiro until you press a button. Opening Kadraj or the <b>Text</b> tab sends nothing either. Except for the download of the result file, every request goes to <code>https://api.wiro.ai/v1/</code>:</p>
 <div class="scroll"><table>
-  <caption>What Kadraj 2.4.0 sends to Wiro</caption>
+  <caption>What Kadraj 2.5.0 sends to Wiro</caption>
   <thead><tr><th scope="col">When</th><th scope="col">What goes</th><th scope="col">What comes back</th></tr></thead>
   <tbody>
     <tr><th scope="row"><b>Connect</b></th><td>Two questions: <code>Wallet/List</code> and <code>SpendLimit/List</code></td><td>Your balance and what your key is allowed to do</td></tr>
