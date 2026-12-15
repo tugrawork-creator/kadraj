@@ -25,6 +25,7 @@ import UniformTypeIdentifiers
 ///   Kadraj --claude-extension <out.mcpb>              writes the extension for the Claude app, prints the command for Claude Code
 ///   Kadraj --film <video> <library>                   puts a video into that library that was not recorded with Kadraj
 ///   Kadraj --selftest-films <folder> <video>...       the same with the queue of the library window, see FilmTest
+///   Kadraj --face-test <folder>                       the face above, the game below, see FaceTest
 enum DevTools {
     /// Returns true if a dev command was handled (app should exit).
     static func handleCommandLine() -> Bool {
@@ -112,6 +113,10 @@ enum DevTools {
             let url = fileURL(folder)
             let films = rest.dropFirst().prefix { !$0.hasPrefix("-") }.map { fileURL($0) }   // what follows is for macOS
             code = runBlocking { await FilmTest.run(in: url, films: films) }
+        case "--face-test":
+            guard let folder = rest.first else { return usageError() }
+            let url = fileURL(folder)
+            code = runBlocking { await FaceTest.run(in: url) }
         case "--help", "--yardim":
             print(usage)
             return true
@@ -146,6 +151,7 @@ enum DevTools {
       Kadraj --claude-extension <çıktı.mcpb>              Claude uygulamasının uzantısını yazar, Claude Code komutunu yazdırır
       Kadraj --film <video> <kütüphane>                   Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
       Kadraj --selftest-films <klasör> <video>...         aynısını kütüphanenin sırasıyla sınar (KADRAJ_LIBRARY gerekli)
+      Kadraj --face-test <klasör>                         "yüz üstte, oyun altta" düzenini ve kameranın bulunmasını sınar
     (*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey
         gitmez.
     """

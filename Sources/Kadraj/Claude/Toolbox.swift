@@ -162,8 +162,18 @@ final class Toolbox: @unchecked Sendable {
             computer = hearing.begin(r.folder.appendingPathComponent(p.screen.file), duration: p.duration)
         }
         try await Hearing.wait(for: [microphone, computer].compactMap { $0 }, progress)
+        // Once is enough: who reads a part has read all of it before.
+        let camera = isPart ? nil : await Self.cameraInside(r)
         return [Self.words(Digest.write(p, r.events, original: r.note?.original, from: from, to: to, isPart: isPart,
-                                        microphone: microphone, computer: computer))]
+                                        microphone: microphone, computer: computer, camera: camera))]
+    }
+
+    /// Where a film from elsewhere seems to have a camera in its picture, as streams do. nil: nowhere, or that is known
+    /// already.
+    private static func cameraInside(_ r: Recording) async -> CGRect? {
+        guard r.project.screen.isFilm, !r.project.hasCameraVideo else { return nil }
+        return await FaceFinder.find(in: r.folder.appendingPathComponent(r.project.screen.file),
+                                     at: FaceFinder.moments(in: r.project))
     }
 
     /// nil: there is none.
@@ -192,7 +202,7 @@ final class Toolbox: @unchecked Sendable {
         let isVideo = view == 2
         if view == 1, !p.hasCameraVideo {
             a.complain("view", p.screen.isCamera ? "this recording is one of the camera alone: use \"screen\""
-                : "there is no camera picture in this recording")
+                : "there is no camera picture in this recording. If a face is seen in it, use \"screen\" with area")
         }
         var times = a.times("times", p.duration, Sheet.most) ?? []
         let from = a.time("from", p.duration) ?? 0, to = a.time("to", p.duration) ?? p.duration

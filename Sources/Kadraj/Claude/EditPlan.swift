@@ -39,8 +39,10 @@ final class EditPlan {
         // The shape first: it decides on which side of the screen there is room for a camera.
         readShape()
         readFrame()
+        readFace()
         readCamera()
         readCameraParts()
+        readFill(before)
         try await readClips(voice)
         readZooms()
         readPointer()
@@ -97,11 +99,39 @@ final class EditPlan {
         project.style = style
     }
 
+    /// Last of what belongs to the picture: how much room there is depends on all the rest.
+    private func readFill(_ before: Project) {
+        guard wanted.flag("fill") == true else { return }
+        guard Arrangement.placeAspect(project) != nil else {
+            notes.append("fill changes nothing here: a video with the shape \"as recorded\" has the shape of what is seen of the recording.")
+            return
+        }
+        // What filled the old place is cut anew for this one, and not cut once more.
+        Arrangement.keepFilled(&project, before: before)
+        project.crop = Arrangement.cropToCanvas(project) ?? project.crop
+    }
+
     // MARK: - The camera
+
+    /// Where the face is in a recording that shows it together with everything else.
+    private func readFace() {
+        guard let area = wanted.object("face")?.rectangle(EditorViewModel.smallestCrop) else { return }
+        if project.hasCameraFilm {
+            wanted.complain("face", "the camera has a picture of its own in this recording, camera says how it is seen")
+        } else if project.screen.isCamera {
+            wanted.complain("face", "this recording is one of the camera alone")
+        } else {
+            project.face = area
+            if !project.cameraStyle.visible, !wanted.has("camera"), !wanted.has("camera_parts") {
+                notes.append("The face counts as the camera now, but the camera is hidden. Say with camera how it is seen.")
+            }
+        }
+    }
 
     private func hasCamera(_ field: String) -> Bool {
         if project.hasCameraVideo { return true }
-        wanted.complain(field, "there is no camera picture in this recording")
+        wanted.complain(field, "there is no camera picture in this recording" + (project.screen.isCamera ? ""
+            : ". If a face is seen in the recording itself, say with face where"))
         return false
     }
 
@@ -114,6 +144,9 @@ final class EditPlan {
         readPlacement(camera, &style)
         if let shape = camera.choice("shape", ["circle", "rounded", "square"]) { style.shape = CameraShape.allCases[shape] }
         style.mirror = camera.flag("mirrored") ?? style.mirror
+        if project.isFaceInFilm, camera.has("mirrored") {
+            notes.append("The face is a part of the recording and is never mirrored, so mirrored changes nothing.")
+        }
         style.transition = camera.number("transition", 0, 2) ?? style.transition
         project.cameraStyle = style
     }

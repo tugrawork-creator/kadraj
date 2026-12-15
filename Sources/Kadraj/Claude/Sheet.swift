@@ -87,9 +87,9 @@ enum Sheet {
         var p = plain(p)
         p.cameraStyle.visible = true
         p.cameraStyle.layout = .camera
-        p.masks = []
-        var aspect = 16.0 / 9
-        if let camera = p.camera, camera.pixelHeight > 0 { aspect = Double(camera.pixelWidth) / Double(camera.pixelHeight) }
+        // A camera with a film of its own has nothing to do with what is covered on the screen.
+        if !p.isFaceInFilm { p.masks = [] }
+        let aspect = p.cameraAspect
         var nearest = Double.infinity
         for shape in AspectRatio.allCases {
             guard let ratio = shape.ratio else { continue }

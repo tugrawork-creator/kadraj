@@ -1201,6 +1201,7 @@ final class EditorViewModel {
             || installed.masks != latest.masks
             || installed.layouts != latest.layouts
             || installed.crop != latest.crop
+            || installed.face != latest.face
         let videoChanged = styleChanged || textChanged
         if videoChanged {
             let (videoComposition, _) = CompositionBuilder.makeVideoComposition(
@@ -1336,7 +1337,9 @@ final class EditorViewModel {
 
     /// Clips sorted, inside 0...duration, non-overlapping, speeds clamped; zooms, masks and layouts clamped to
     /// 0...duration with a minimum length, scale / focus / place clamped, sorted (layouts as they lie above each other);
-    /// a crop of everything is none. Never leaves the project without a clip.
+    /// a crop of everything is none, and one that filled its place goes on filling it. Never leaves the project without
+    /// a clip.
+    /// - fallback: the project before the change
     nonisolated static func normalized(_ input: Project, fallback: Project) -> Project {
         var p = input
         let duration = max(p.duration.isFinite ? p.duration : 0, 0)
@@ -1394,12 +1397,14 @@ final class EditorViewModel {
         }
         p.layouts = LayoutTimeline.inOrder(layouts)
 
+        func tidy(_ area: CGRect) -> CGRect {
+            let width = max(area.width, smallestCrop), height = max(area.height, smallestCrop)
+            return CGRect(x: min(area.minX, 1 - width), y: min(area.minY, 1 - height), width: width, height: height)
+        }
+        if let face = p.face { p.face = CropArea(tidy(Project.area(of: face))) }
+        Arrangement.keepFilled(&p, before: fallback)
         if p.crop != nil {
-            var area = p.shownArea
-            area.size.width = max(area.width, smallestCrop)
-            area.size.height = max(area.height, smallestCrop)
-            area.origin.x = min(area.minX, 1 - area.width)
-            area.origin.y = min(area.minY, 1 - area.height)
+            let area = tidy(p.shownArea)
             p.crop = area.width > 0.9995 && area.height > 0.9995 ? nil : CropArea(area)
         }
 

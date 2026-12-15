@@ -75,7 +75,7 @@ enum Digest {
         if p.screen.isCamera { kind = "camera alone" }
         if p.screen.isFilm { kind = "ready video" }
         var parts = ["\(kind) \(p.screen.pixelWidth)x\(p.screen.pixelHeight)"]
-        if p.hasCameraVideo { parts.append("camera") }
+        if p.hasCameraVideo { parts.append(p.isFaceInFilm ? "face inside of the picture" : "camera") }
         if p.hasMicAudio { parts.append(p.screen.isFilm ? "sound" : "microphone") }
         if p.screen.hasSystemAudio { parts.append("sound of the computer") }
         parts.append(hasText ? "text of what is said" : "no text")
@@ -87,8 +87,9 @@ enum Digest {
     /// - isPart: only a part was asked for
     /// - microphone: nil: there is none
     /// - computer: its sound; nil: there is none
+    /// - camera: where a camera seems to be inside of the picture; nil: nobody has looked, or there is none
     static func write(_ p: Project, _ events: RecordingEvents, original: UUID?, from: Double, to: Double, isPart: Bool,
-                      microphone: Listening?, computer: Listening?) -> String {
+                      microphone: Listening?, computer: Listening?, camera: CGRect? = nil) -> String {
         var b = card(p, original: original, hasText: events.spoken != nil) + "\n"
         if events.isTextBusy { b += "Its text cannot be read at the moment, another program has the file.\n" }
         var lines: [Line] = [], hints: [String] = []
@@ -108,6 +109,10 @@ enum Digest {
         if !both.isEmpty {
             let times = both.map { say($0.time, 1) }.joined(separator: ", ")
             hints.append("Both get louder together at: \(times). Mostly something happens there.")
+        }
+        if let camera {
+            hints.append("A camera seems to be a part of the picture, with a face that stays in its place: \(sides(camera)). "
+                + "For a vertical clip with the face above, give that to face.")
         }
         if events.spoken == nil {
             let missing = p.hasMicAudio ? "T\(noText.dropFirst()) " : ""
@@ -361,12 +366,20 @@ enum Digest {
         return ", covers x \(across(under.minX))-\(across(under.maxX)), y \(down(under.maxY))-\(down(under.minY)) of the recording"
     }
 
+    private static func sides(_ area: CGRect) -> String {
+        let left = say(Double(area.minX), 3), top = say(Double(area.minY), 3)
+        return "left \(left), top \(top), right \(say(Double(area.maxX), 3)), bottom \(say(Double(area.maxY), 3))"
+    }
+
+    private static func size(_ area: CGRect?) -> Double { area.map { Double($0.width * $0.height) } ?? 0 }
+
     /// The whole edit, with the same words as the fields of edit_recording.
     static func edit(_ p: Project, _ events: RecordingEvents) -> String {
         let canvas = CompositionBuilder.renderSize(for: p, longSide: 1920)
         let shape = EditPlan.shapes[AspectRatio.allCases.firstIndex(of: p.style.aspect) ?? 0]
         var b = "Video: \(say(p.outputDuration, 1)) s, shape \(shape) (\(Int(canvas.width))x\(Int(canvas.height)))\n"
         b += kept(p)
+        if p.isFaceInFilm { b += "face: \(sides(p.faceArea)) of the recording counts as the camera\n" }
         if p.hasCameraVideo {
             let style = p.cameraStyle
             let form = style.shape == .roundedRect ? "rounded" : name(style.shape.rawValue)
@@ -384,17 +397,20 @@ enum Digest {
             b += "  \(say(zoom.start))-\(say(zoom.end)) scale \(say(zoom.scale))\(focus)\(isAuto)\n"
         }
         if p.crop != nil {
-            let crop = p.shownArea
-            let left = say(Double(crop.minX), 3), top = say(Double(crop.minY), 3)
-            let right = say(Double(crop.maxX), 3), bottom = say(Double(crop.maxY), 3)
-            b += "crop: left \(left), top \(top), right \(right), bottom \(bottom)\n"
+            b += "crop: \(sides(p.shownArea))"
+            b += (Arrangement.isFilled(p) ? ", which fills its place in the video" : "") + "\n"
         }
         let margin = say(p.style.padding, 3), radius = say(p.style.cornerRadius, 0)
         let background = p.style.background.kind == .video ? "blur" : name(p.style.background.kind.rawValue)
         b += "frame: margin \(margin), corner_radius \(radius), background \(background)\n"
-        let screen = Arrangement.screenRect(p, canvas)
-        let filled = Double(screen.width * screen.height) / Double(canvas.width * canvas.height)
-        if filled < 0.6 { b += "  The recording fills only \(say(filled * 100, 0)) % of the picture.\n" }
+        let main = Arrangement(project: p, placement: p.cameraStyle, canvas: canvas)
+        let seen = main.kind == .split ? size(main.screen) + size(main.camera)
+            : main.kind == .camera ? size(main.camera) : size(main.screen)
+        let filled = seen / Double(canvas.width * canvas.height)
+        if filled < 0.6 {
+            b += "  " + (main.kind == .split ? "Recording and camera fill" : "The recording fills")
+            b += " only \(say(filled * 100, 0)) % of the picture.\n"
+        }
         if p.screen.hasPointer {
             b += "pointer: " + (p.cursorStyle.visible ? "visible, size \(say(p.cursorStyle.size))" : "not visible") + "\n"
         }

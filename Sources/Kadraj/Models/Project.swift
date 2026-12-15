@@ -714,6 +714,9 @@ struct Project: Codable, Identifiable, Hashable {
     var layouts: [LayoutSegment] = []
     /// nil = the whole recording
     var crop: CropArea?
+    /// Where the face is in a film that already has the camera in its picture, as streams do. It takes the place of a
+    /// camera that has a film of its own. nil: there is none, or nobody has said where.
+    var face: CropArea?
     var style = StyleSettings()
     var cameraStyle = CameraStyle()
     var cursorStyle = CursorStyle()
@@ -746,19 +749,40 @@ struct Project: Codable, Identifiable, Hashable {
         self.zooms = []
     }
 
-    var hasCameraVideo: Bool { camera?.hasVideo == true }
+    /// The camera can be shown: it has a film of its own, or its place in the film of the screen is known.
+    var hasCameraVideo: Bool { hasCameraFilm || face != nil }
+    var hasCameraFilm: Bool { camera?.hasVideo == true }
+    /// The camera is a part of the screen's film.
+    var isFaceInFilm: Bool { face != nil && !hasCameraFilm }
     var hasMicAudio: Bool { camera?.hasAudio == true }
     var outputDuration: Double { clips.reduce(0) { $0 + $1.outputDuration } }
     var timeMap: TimeMap { TimeMap(clips: clips) }
 
     /// The shown part of the recording in fractions of it; all of it when the crop is missing, damaged or tiny.
-    var shownArea: CGRect {
+    var shownArea: CGRect { Self.area(of: crop) }
+
+    /// The part of its film that is the camera: all of it, or the face in a film that shows both.
+    var faceArea: CGRect { isFaceInFilm ? Self.area(of: face) : CropArea.everything }
+
+    static func area(of crop: CropArea?) -> CGRect {
         guard let crop, (crop.x + crop.y + crop.width + crop.height).isFinite, crop.width > 0, crop.height > 0 else {
             return CropArea.everything
         }
         let area = CGRect(x: crop.x, y: crop.y, width: crop.width, height: crop.height)
             .intersection(CropArea.everything)
         return area.width < 0.01 || area.height < 0.01 ? CropArea.everything : area
+    }
+
+    /// Width / height of what the camera shows
+    var cameraAspect: Double {
+        let size: CGSize
+        if isFaceInFilm {
+            size = CGSize(width: CGFloat(screen.pixelWidth) * faceArea.width,
+                          height: CGFloat(screen.pixelHeight) * faceArea.height)
+        } else {
+            size = camera?.pixelSize ?? .zero
+        }
+        return size.width > 0 && size.height > 0 ? Double(size.width / size.height) : 16.0 / 9
     }
 
     /// Size of the shown part in pixels of the recording; zero when the size of the recording is not known.
@@ -796,6 +820,7 @@ extension Project {
         masks = c.elements(.masks)
         layouts = c.elements(.layouts)
         crop = try? c.decodeIfPresent(CropArea.self, forKey: .crop)
+        face = try? c.decodeIfPresent(CropArea.self, forKey: .face)
         style = c.value(.style, or: style)
         cameraStyle = c.value(.cameraStyle, or: cameraStyle)
         cursorStyle = c.value(.cursorStyle, or: cursorStyle)

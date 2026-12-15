@@ -152,6 +152,17 @@ jobs:
           cp -R "$RUNNER_TEMP/claude/pictures" check/claude
           exit "$STATUS"
 
+      # The face above, the game below: the layout, a face inside of a film, and finding it.
+      - name: Draw the face above the game
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: |
+          STATUS=0
+          build/Kadraj.app/Contents/MacOS/Kadraj --face-test "$RUNNER_TEMP/face" || STATUS=$?
+          mkdir -p check/face
+          cp "$RUNNER_TEMP"/face/*.png check/face/
+          exit "$STATUS"
+
       # Videos that Kadraj has not recorded: turned, cut, in pieces, broken. Then the queue of the library, with a video on
       # another disk, from where it really has to be copied.
       - name: Videos from elsewhere

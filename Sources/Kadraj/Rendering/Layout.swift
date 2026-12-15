@@ -199,23 +199,102 @@ struct Arrangement: Equatable {
         follow(&project, wasWide: wasWide)
     }
 
-    /// The largest part of what is shown now that has the shape of the canvas, around its middle. nil: the canvas takes
-    /// its shape from the recording, or what is shown has that shape already.
-    static func cropToCanvas(_ project: Project) -> CropArea? {
-        guard let ratio = project.style.aspect.ratio, let own = project.shownAspect,
-              abs(own - ratio) >= ratio * 0.01 else { return nil }
-        let shown = project.shownArea
-        let x = Double(shown.minX), y = Double(shown.minY), width = Double(shown.width), height = Double(shown.height)
-        // Narrower than now, or lower.
-        let w = own > ratio ? width * ratio / own : width, h = own > ratio ? height : height * own / ratio
-        return CropArea(x: x + (width - w) / 2, y: y + (height - h) / 2, width: w, height: h)
-    }
-
     /// With the aspect ratio "Auto", what is left of the recording makes the shape of the picture.
     static func setCrop(_ project: inout Project, _ crop: CropArea?) {
         let wasWide = isWide(project)
         project.crop = crop
         follow(&project, wasWide: wasWide)
+    }
+
+    // MARK: Filling the place of the screen
+
+    /// Width / height of the place that the screen gets: the canvas, or what a camera beside it leaves. nil: the canvas
+    /// takes its shape from the recording, so there is nothing to be filled.
+    static func placeAspect(_ project: Project) -> Double? {
+        guard let canvas = project.style.aspect.ratio else { return nil }
+        let main = project.cameraStyle
+        guard project.hasCameraVideo, main.kind == .split else { return canvas }
+        // The size doesn't matter, only the shape.
+        let size = CGSize(width: canvas * 1000, height: 1000)
+        let room = measure(project, main.side, size)
+        let share = main.share.isFinite ? min(max(main.share, shares.lowerBound), shares.upperBound) : 0.3
+        let length = Double(room.rest) * (1 - share)
+        let depth = Double((main.side.isBeside ? size.height : size.width) - 2 * room.padding)
+        guard length > 0, depth > 0 else { return canvas }
+        return main.side.isBeside ? length / depth : depth / length
+    }
+
+    /// Width / height of a part of the recording. nil: nobody knows how large it is.
+    private static func aspect(_ project: Project, of part: CGRect) -> Double? {
+        let width = Double(project.screen.pixelWidth) * Double(part.width)
+        let height = Double(project.screen.pixelHeight) * Double(part.height)
+        return width > 0 && height > 0 ? width / height : nil
+    }
+
+    /// The largest piece of a part of the recording that has this shape, around its middle.
+    static func largest(_ project: Project, in part: CGRect, aspect: Double) -> CGRect {
+        guard let own = Self.aspect(project, of: part) else { return part }
+        // Narrower than the part, or lower.
+        let w = own > aspect ? part.width * CGFloat(aspect / own) : part.width
+        let h = own > aspect ? part.height : part.height * CGFloat(own / aspect)
+        return CGRect(x: part.minX + (part.width - w) / 2, y: part.minY + (part.height - h) / 2, width: w, height: h)
+    }
+
+    private static func has(_ project: Project, _ part: CGRect, aspect: Double) -> Bool {
+        guard let own = Self.aspect(project, of: part) else { return false }
+        return abs(own - aspect) < aspect * 0.01
+    }
+
+    /// The largest part of what is shown now that fills the place of the screen, around its middle. nil: the canvas takes
+    /// its shape from the recording, or what is shown has that shape already.
+    static func cropToCanvas(_ project: Project) -> CropArea? {
+        let shown = project.shownArea
+        guard let place = placeAspect(project), aspect(project, of: shown) != nil,
+              !has(project, shown, aspect: place) else { return nil }
+        return CropArea(largest(project, in: shown, aspect: place))
+    }
+
+    /// The recording was cut to the shape of its place, so that nothing is left free beside it.
+    static func isFilled(_ project: Project) -> Bool {
+        guard project.crop != nil, let place = placeAspect(project) else { return false }
+        return has(project, project.shownArea, aspect: place)
+    }
+
+    /// A recording that filled its place goes on doing so when that gets another shape: because the camera gets more of
+    /// it, or the canvas is turned. The middle stays where it was, and how much is enlarged, too.
+    /// - before: the project before the change
+    static func keepFilled(_ project: inout Project, before: Project) {
+        guard let was = placeAspect(before), let place = placeAspect(project), abs(was - place) >= 1e-9,
+              project.crop != nil, project.crop == before.crop, isFilled(before) else { return }
+        let now = project.shownArea, next = largest(project, in: CropArea.everything, aspect: place)
+        let part = min(1, now.width / largest(project, in: CropArea.everything, aspect: was).width)
+        let w = next.width * part, h = next.height * part
+        let x = min(max(now.midX - w / 2, 0), 1 - w), y = min(max(now.midY - h / 2, 0), 1 - h)
+        project.crop = CropArea(CGRect(x: x, y: y, width: w, height: h))
+    }
+
+    // MARK: The face above, the game below
+
+    /// An upright video for phones: above it the camera, below it the game or whatever else was recorded, and nothing
+    /// around them.
+    static func stack(_ project: inout Project) {
+        let before = project
+        setAspect(&project, .portrait9x16)
+        project.style.padding = 0
+        project.style.cornerRadius = 0
+        project.cameraStyle.kind = .split
+        project.cameraStyle.side = .top
+        // As high as the camera's picture is when it is as wide as the video, but within what suits both.
+        project.cameraStyle.share = min(max(9.0 / 16 / project.cameraAspect, 0.35), 0.45)
+        keepFilled(&project, before: before)
+        project.crop = cropToCanvas(project) ?? project.crop
+    }
+
+    /// It looks like that already. How much of it the camera gets is a matter of taste.
+    static func isStacked(_ project: Project) -> Bool {
+        let camera = project.cameraStyle
+        return project.hasCameraVideo && project.style.aspect == .portrait9x16 && project.style.padding == 0
+            && camera.kind == .split && camera.side == .top && cropToCanvas(project) == nil
     }
 }
 

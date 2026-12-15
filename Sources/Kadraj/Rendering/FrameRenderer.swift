@@ -19,6 +19,8 @@ final class FrameRenderer {
     private let layoutInfo: CanvasLayout
     private let style: StyleSettings
     private let cameraStyle: CameraStyle
+    /// The camera is a part of the recording: there (see `Project.faceArea`). nil: it has a film of its own, or none.
+    private let face: CGRect?
     private let cursorStyle: CursorStyle
     private let keys: KeyOverlay?
     private let subtitles: SubtitleOverlay?
@@ -38,6 +40,7 @@ final class FrameRenderer {
         self.layoutInfo = layout
         self.style = project.style
         self.cameraStyle = project.cameraStyle
+        self.face = project.isFaceInFilm ? project.faceArea : nil
         self.cursorStyle = project.cursorStyle
 
         var captureWidth = context.events.captureWidth
@@ -70,7 +73,8 @@ final class FrameRenderer {
 
     // MARK: - Rendering
 
-    /// screen/camera: the decoded source frames (nil if unavailable).
+    /// screen/camera: the decoded source frames (nil if unavailable). Without a camera's own film the face may be in
+    /// that of the screen.
     /// sourceTime: SOURCE seconds for this frame.
     /// Returns an image whose extent is exactly CGRect(origin: .zero, size: context.renderSize).
     func render(screen: CIImage?, camera: CIImage?, sourceTime: Double) -> CIImage {
@@ -80,7 +84,7 @@ final class FrameRenderer {
         let t = sourceTime.isFinite ? sourceTime : 0
         let frames = resolveFrames(screen: screen, camera: camera)
         let pose = context.pose(at: t)
-        let hidden = hiddenAreas(of: frames.screen, at: t)
+        let hidden = hiddenAreas(of: frames.screen, shown: context.shownArea, at: t)
 
         // 1) Background + shadows (static, cached, unless the recording itself is the background). The zoom is applied
         //    per layer, so that everything stays sharp.
@@ -157,8 +161,9 @@ final class FrameRenderer {
 
         // 4) Camera (never zoomed).
         if let place = pose.camera {
-            let picture = frames.camera.flatMap { Self.isUsable($0.extent) ? $0 : nil }
-            out = drawCamera(picture, place, isStill: pose.still != nil, over: out)
+            let film = face != nil ? frames.screen : frames.camera
+            let picture = film.flatMap { Self.isUsable($0.extent) ? $0 : nil }
+            out = drawCamera(picture, place, isStill: pose.still != nil, at: t, over: out)
         }
 
         // 5) The pressed shortcut, and above everything what is being said (neither is ever zoomed).
@@ -242,11 +247,12 @@ final class FrameRenderer {
         }
     }
 
-    private func hiddenAreas(of frame: CIImage?, at time: Double) -> [HiddenArea] {
+    /// - shown: the part of the frame that is seen, in fractions of it (TOP-LEFT origin)
+    private func hiddenAreas(of frame: CIImage?, shown: CGRect, at time: Double) -> [HiddenArea] {
         guard let frame, Self.isUsable(frame.extent) else { return [] }
         return context.project.masks.compactMap { mask in
             guard time >= mask.start, time < mask.end else { return nil }
-            return HiddenArea(mask, of: frame, shown: context.shownArea)
+            return HiddenArea(mask, of: frame, shown: shown)
         }
     }
 
@@ -380,7 +386,8 @@ final class FrameRenderer {
     // MARK: - Camera
 
     /// - frame: nil if there is no picture of it
-    private func drawCamera(_ frame: CIImage?, _ place: Pose.Camera, isStill: Bool, over background: CIImage) -> CIImage {
+    private func drawCamera(_ frame: CIImage?, _ place: Pose.Camera, isStill: Bool, at time: Double,
+                            over background: CIImage) -> CIImage {
         // Without a picture a bubble is left out, but a place of its own beside the screen must not stay empty.
         if frame == nil && place.framing == 0 { return background }
         var out = background
@@ -402,17 +409,32 @@ final class FrameRenderer {
             out = drawn.composited(over: out)
         }
 
-        let picture: CIImage
+        var picture: CIImage
         if let frame {
             // The middle of the picture, as much of it as its place has room for.
-            let ext = frame.extent
+            let ext = face.map { Self.part($0, of: frame.extent) } ?? frame.extent
             let k = max(rect.width / ext.width, rect.height / ext.height)
+            // A camera shows its own user as a mirror does. In a film everybody has seen the face as it is.
             let transform = CGAffineTransform(translationX: -ext.midX, y: -ext.midY)
-                .concatenating(CGAffineTransform(scaleX: cameraStyle.mirror ? -k : k, y: k))
+                .concatenating(CGAffineTransform(scaleX: cameraStyle.mirror && face == nil ? -k : k, y: k))
                 .concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY))
-            picture = frame.clampedToExtent()
+            var seen = frame
+            var hidden: [HiddenArea] = []
+            if face != nil {
+                // Nothing of the game beside it gets into its edges, and what is covered in the film stays covered here.
+                let w = rect.width / k, h = rect.height / k
+                let used = CGRect(x: ext.midX - w / 2, y: ext.midY - h / 2, width: w, height: h)
+                seen = frame.cropped(to: used.integral.intersection(frame.extent))
+                let all = frame.extent
+                hidden = hiddenAreas(of: frame, shown: CGRect(x: (used.minX - all.minX) / all.width,
+                                                              y: (all.maxY - used.maxY) / all.height,
+                                                              width: used.width / all.width,
+                                                              height: used.height / all.height), at: time)
+            }
+            picture = seen.clampedToExtent()
                 .transformed(by: transform, highQualityDownsample: true)
                 .cropped(to: rect)
+            for area in hidden { picture = hide(area, screen: rect, in: picture) }
         } else {
             picture = CIImage(color: CIColor(red: 0.1, green: 0.1, blue: 0.11)).cropped(to: rect)
         }

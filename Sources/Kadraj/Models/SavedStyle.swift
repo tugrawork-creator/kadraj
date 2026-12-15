@@ -15,6 +15,8 @@ struct SavedStyle: Codable, Identifiable, Hashable {
     var subtitles: SubtitleStyle?
     /// Whether the video that looked like this had a wide picture. nil: nobody has written it down.
     var isWide: Bool?
+    /// The recording was cut so that nothing is left free beside it, which is a part of what it looked like.
+    var isFilled = false
 }
 
 extension SavedStyle {
@@ -28,13 +30,15 @@ extension SavedStyle {
         zoomSettings = c.value(.zoomSettings, or: zoomSettings)
         subtitles = try? c.decodeIfPresent(SubtitleStyle.self, forKey: .subtitles)
         isWide = try? c.decodeIfPresent(Bool.self, forKey: .isWide)
+        isFilled = c.value(.isFilled, or: isFilled)
     }
 
     /// What a project looks like right now.
     init(of project: Project, name: String) {
         self.init(name: name, style: project.style, cameraStyle: project.cameraStyle, cursorStyle: project.cursorStyle,
                   keyStyle: project.keyStyle, zoomSettings: project.zoomSettings,
-                  subtitles: project.subtitles.visible ? project.subtitles : nil, isWide: Arrangement.isWide(project))
+                  subtitles: project.subtitles.visible ? project.subtitles : nil, isWide: Arrangement.isWide(project),
+                  isFilled: Arrangement.isFilled(project))
         // Off because there was no camera (see apply), which must not hide the camera of other recordings.
         if !project.hasCameraVideo { cameraStyle.visible = true }
     }
@@ -50,6 +54,7 @@ extension SavedStyle {
         project.zoomSettings = zoomSettings
         if let subtitles { project.subtitles = subtitles }
         if !project.hasCameraVideo { project.cameraStyle.visible = false }
+        if isFilled { project.crop = Arrangement.cropToCanvas(project) ?? project.crop }
     }
 
     /// For a project that has the rest of this style already. With the aspect ratio "Auto" its picture may have another
