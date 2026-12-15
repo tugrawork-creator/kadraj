@@ -95,9 +95,9 @@ html:not(.js) .stage video{display:none}
 .stage .pp .play,.stage.paused .pp .pause{display:none}
 .stage.paused .pp .play{display:block}
 .caption{margin-top:14px;text-align:center;font-size:13.5px;color:var(--dim);text-wrap:balance}
-.caption a,.faq a,.article a:not(.btn,.tile),footer p a{text-decoration:underline;text-decoration-color:rgba(255,255,255,.25);text-underline-offset:3px}
+.caption a,.faq a,.tile p a,.article a:not(.btn,.tile),footer p a{text-decoration:underline;text-decoration-color:rgba(255,255,255,.25);text-underline-offset:3px}
 .caption a{color:var(--muted)}
-.caption a:hover,.faq a:hover{color:var(--ink)}
+.caption a:hover,.faq a:hover,.tile p a:hover{color:var(--ink)}
 
 /* ---------- Sections ---------- */
 section{padding:150px 0 0;scroll-margin-top:-60px}
