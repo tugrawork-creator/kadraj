@@ -180,6 +180,15 @@ namespace Kadraj.App
             CropOverlay frame = editor.Preview.CropFrame;
             Check(m.IsCropping && !m.IsChoosingFace && Button(editor, "Boşluksuz") is System.Windows.Controls.Primitives.ToggleButton && frame.Ratio.HasValue && !Says(editor.Preview, hint), "çerçeve oyunun yerinin biçiminde");
             Shoot(editor, "face-game");
+            double wide = editor.Width;
+            editor.Width = editor.MinWidth;
+            Wait(300);
+            FrameworkElement bar = editor.Preview.CropBar, clock = editor.Preview.Clock;
+            Check(bar.TranslatePoint(new Point(), editor).X > clock.TranslatePoint(new Point(clock.ActualWidth, 0), editor).X && bar.TranslatePoint(new Point(bar.ActualWidth, 0), editor).X < editor.Inspector.TranslatePoint(new Point(), editor).X,
+                "dar pencerede düğmeler süreyi örtmüyor");
+            Shoot(editor, "face-game-narrow");
+            editor.Width = wide;
+            Wait(300);
             double ratio = frame.Ratio.Value;
             frame.Area = new Grip { X = -1, Y = -1 }.DragInShape(frame.Area, 0.1, 0.1, EditorModel.SmallestCrop, ratio);
             frame.Area = new Grip { IsBody = true }.DragInShape(frame.Area, 0.2, 0, EditorModel.SmallestCrop, ratio);

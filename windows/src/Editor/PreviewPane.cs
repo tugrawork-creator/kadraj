@@ -28,7 +28,7 @@ namespace Kadraj.Editor
         readonly MaskOverlay mask;
         readonly CropOverlay crop;
         readonly Border loading, issue, zoomHint, faceHint, cropBar;
-        Border playback, canvas;
+        Border playback, canvas, clock;
         readonly TextBlock issueText, zoomText, faceText, cropText, time, total, size;
         readonly Button zoomButton, play;
         readonly ToggleButton filling;
@@ -96,7 +96,6 @@ namespace Kadraj.Editor
                 Ui.Button(Text.Get("Sıfırla"), ResetFrame), Ui.Button(Text.Get("Vazgeç"), CancelCrop),
                 Ui.Button(Text.Get("Tamam"), ApplyCrop, "AccentButton")), 20, new Thickness(14, 5, 5, 5));
             cropBar.VerticalAlignment = VerticalAlignment.Center;
-            SetRow(cropBar, 1);
             crop.Changed += delegate
             {
                 cropText.Text = Pixels(crop.Area);
@@ -113,7 +112,17 @@ namespace Kadraj.Editor
             transport = Transport();
             SetRow(transport, 1);
             Children.Add(transport);
-            Children.Add(cropBar);
+            // In the middle, but in a narrow window it moves aside for the time.
+            Grid below = new Grid { Margin = new Thickness(6, 0, 6, 0) };
+            ColumnDefinition beside = new ColumnDefinition();
+            below.ColumnDefinitions.Add(beside);
+            below.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            below.ColumnDefinitions.Add(new ColumnDefinition());
+            clock.SizeChanged += delegate { beside.MinWidth = clock.ActualWidth + 8; };
+            Grid.SetColumn(cropBar, 1);
+            below.Children.Add(cropBar);
+            SetRow(below, 1);
+            Children.Add(below);
 
             model.Changed += Update;
             model.StateChanged += Update;
@@ -143,8 +152,8 @@ namespace Kadraj.Editor
         UIElement Transport()
         {
             Grid g = new Grid { Margin = new Thickness(6, 0, 6, 2) };
-            Border left = Capsule(Ui.Row(5, time, Ui.Text("/", 12.5, null, Theme.Text3), total), 30, 13);
-            left.HorizontalAlignment = HorizontalAlignment.Left;
+            clock = Capsule(Ui.Row(5, time, Ui.Text("/", 12.5, null, Theme.Text3), total), 30, 13);
+            clock.HorizontalAlignment = HorizontalAlignment.Left;
             canvas = Capsule(size, 30, 13);
             canvas.HorizontalAlignment = HorizontalAlignment.Right;
             canvas.ToolTip = Text.Get("Dışa aktarma çözünürlüğü ve en-boy oranı");
@@ -155,7 +164,7 @@ namespace Kadraj.Editor
                 Ui.IconButton(Glyph.ChevronRight, Text.Get("Sonraki kare (→)"), delegate { model.StepBy(1); }),
                 Ui.IconButton(Glyph.Next, Text.Get("Sona git (End)"), delegate { model.Seek(model.Duration); })), 46, 9);
             playback.HorizontalAlignment = HorizontalAlignment.Center;
-            g.Children.Add(left);
+            g.Children.Add(clock);
             g.Children.Add(canvas);
             g.Children.Add(playback);
             return g;
@@ -294,6 +303,8 @@ namespace Kadraj.Editor
 
         /// <summary>For the automatic tests.</summary>
         public CropOverlay CropFrame { get { return crop; } }
+        public FrameworkElement CropBar { get { return cropBar; } }
+        public FrameworkElement Clock { get { return clock; } }
 
         /// <summary>Gives the picture all the room there is, on whole pixels of the display.</summary>
         sealed class Stage : Panel
