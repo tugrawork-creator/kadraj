@@ -413,6 +413,7 @@ final class FaceTest {
             let found = await FaceFinder.find(in: film, at: moments)
             let spent = Int(Date().timeIntervalSince(begin) * 1000)
             check(common(found, stream.place) > 0.92, "filmin \(name) yarısında: \(say(place: found)), \(spent) ms")
+            await searchAgain(film, moments, stream.place)
         }
         let moments = FaceFinder.moments(in: p)
         let given = Task { () -> CGRect? in
@@ -422,6 +423,31 @@ final class FaceTest {
         given.cancel()
         let nothing = await given.value
         check(nothing == nil, "vazgeçilince aranmıyor")
+    }
+
+    /// macOS does not know the face in every picture. Told of a single one, it has to get to the camera as well.
+    private func searchAgain(_ film: URL, _ moments: [Double], _ camera: CGRect) async {
+        func isThere(_ face: CGRect, in shot: FaceShot) -> Bool {
+            camera.contains(CGPoint(x: face.midX / CGFloat(shot.width), y: face.midY / CGFloat(shot.height)))
+        }
+        func seen(_ shots: [FaceShot]) -> Int {
+            shots.filter { shot in shot.faces.contains { isThere($0, in: shot) } }.count
+        }
+        var shots = await FaceFinder.take(from: film, at: moments)
+        FaceFinder.recognize(&shots)
+        let before = seen(shots)
+        guard let one = shots.firstIndex(where: { shot in shot.faces.contains { isThere($0, in: shot) } }) else {
+            check(false, "yüz hiçbir görüntüde tanınmadı")
+            return
+        }
+        for i in shots.indices {
+            let shot = shots[i]
+            shots[i].faces = i == one ? shot.faces.filter { isThere($0, in: shot) } : []
+        }
+        FaceFinder.lookAgain(&shots)
+        let found = FaceFinder.locate(shots)
+        check(common(found, camera) > 0.92, "yüz tek görüntüde tanınınca da bulunuyor: \(say(place: found)), "
+              + "yüz görülen görüntü \(seen(shots))/\(shots.count) (önce \(before))")
     }
 
     // MARK: - The editor

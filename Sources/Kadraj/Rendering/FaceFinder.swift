@@ -50,6 +50,14 @@ enum FaceFinder {
     /// Where the camera seems to be, in fractions of the film (origin TOP-LEFT). nil: there is none, or the task was
     /// cancelled.
     static func find(in film: URL, at moments: [Double]) async -> CGRect? {
+        var shots = await take(from: film, at: moments)
+        guard !shots.isEmpty else { return nil }
+        recognize(&shots)
+        return Task.isCancelled ? nil : locate(shots)
+    }
+
+    /// The pictures of the film at these moments. None if the task was cancelled.
+    static func take(from film: URL, at moments: [Double]) async -> [FaceShot] {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: film))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: longSide, height: longSide)
@@ -62,15 +70,13 @@ enum FaceFinder {
 
         var shots: [FaceShot] = []
         for moment in moments {
-            guard !Task.isCancelled else { return nil }
+            guard !Task.isCancelled else { return [] }
             let time = CMTime(seconds: moment, preferredTimescale: 60_000)
             guard let picture = try? await generator.image(at: time).image, let shot = FaceShot(picture) else { continue }
             if let first = shots.first, first.width != shot.width || first.height != shot.height { continue }
             shots.append(shot)
         }
-        guard !shots.isEmpty else { return nil }
-        recognize(&shots)
-        return Task.isCancelled ? nil : locate(shots)
+        return shots
     }
 
     // MARK: - Faces in single pictures
@@ -81,7 +87,7 @@ enum FaceFinder {
             guard !Task.isCancelled else { return }
             look(at: CGRect(x: 0, y: 0, width: shots[i].width, height: shots[i].height), of: &shots[i])
         }
-        if let found = steady(shots), Double(found.shots.count) >= Double(shots.count) * 0.7 { return }
+        if isSure(shots) { return }
         // Every picture is made small before it is looked at, and then a small camera has no face any more, however many
         // pixels the film has. So the parts of the picture are looked at as well.
         for i in shots.indices {
@@ -92,12 +98,55 @@ enum FaceFinder {
                      of: &shots[i])
             }
         }
+        if !isSure(shots) { lookAgain(&shots) }
     }
 
-    private static func look(at part: CGRect, of shot: inout FaceShot) {
-        let isWhole = part.width >= CGFloat(shot.width)
-        guard let picture = isWhole ? shot.picture : shot.picture.cropping(to: part),
-              let found = try? faces(in: picture) else { return }
+    /// The same face is in most of the pictures.
+    private static func isSure(_ shots: [FaceShot]) -> Bool {
+        guard let found = steady(shots) else { return false }
+        return Double(found.shots.count) >= Double(shots.count) * 0.7
+    }
+
+    /// Looks from close by wherever a face has been seen, be it in a single picture. Which ones the system knows changes
+    /// with their size and with how the head is turned. The few pictures in which it sees one can look all the same, so
+    /// whether it is alive shows only when the others have been looked at from close by, too.
+    static func lookAgain(_ shots: inout [FaceShot]) {
+        var places: [(face: CGRect, count: Int)] = []
+        for shot in shots {
+            for face in shot.faces where face.width <= CGFloat(shot.width) * widestFace {
+                if places.contains(where: { isSame(face, as: $0.face) }) { continue }
+                let count = shots.filter { other in other.faces.contains { isSame($0, as: face) } }.count
+                places.append((face: face, count: count))
+            }
+        }
+        // What was seen more rarely than four others is most likely no face at all.
+        places.sort { $0.count > $1.count }
+        for place in places.prefix(4) {
+            for i in shots.indices {
+                guard !Task.isCancelled else { return }
+                lookCloser(at: place.face, of: &shots[i])
+            }
+        }
+    }
+
+    /// Looks only around this place (pixels), unless the picture has its face there already.
+    private static func lookCloser(at place: CGRect, of shot: inout FaceShot) {
+        let whole = CGRect(x: 0, y: 0, width: shot.width, height: shot.height), room = place.width * 1.5
+        let around = place.insetBy(dx: -room, dy: -room).intersection(whole).integral
+        guard around.width > 8, around.height > 8 else { return }
+        let scales: [CGFloat] = [2, 1]
+        for scale in scales {
+            if shot.faces.contains(where: { isSame($0, as: place) }) { return }
+            look(at: around, of: &shot, scale: scale)
+        }
+    }
+
+    /// Shows the system a part of a picture (pixels), enlarged by a factor.
+    private static func look(at part: CGRect, of shot: inout FaceShot, scale: CGFloat = 1) {
+        let isWhole = part.width >= CGFloat(shot.width) && part.height >= CGFloat(shot.height)
+        guard var picture = isWhole ? shot.picture : shot.picture.cropping(to: part) else { return }
+        if scale != 1, let larger = enlarged(picture, by: scale) { picture = larger }
+        guard let found = try? faces(in: picture) else { return }
         for face in found {
             let box = CGRect(x: part.minX + face.minX * part.width, y: part.minY + face.minY * part.height,
                              width: face.width * part.width, height: face.height * part.height)
@@ -105,6 +154,16 @@ enum FaceFinder {
             if box.width < box.height * 0.55 { continue }
             shot.faces.append(box)
         }
+    }
+
+    private static func enlarged(_ picture: CGImage, by scale: CGFloat) -> CGImage? {
+        let width = Int(CGFloat(picture.width) * scale), height = Int(CGFloat(picture.height) * scale)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
     }
 
     /// In fractions of the picture, origin TOP-LEFT
