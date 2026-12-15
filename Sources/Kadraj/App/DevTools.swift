@@ -3,6 +3,7 @@ import Foundation
 import AppKit
 import SwiftUI
 import AVFoundation
+import VideoToolbox
 import Carbon.HIToolbox
 import CoreGraphics
 import CoreImage
@@ -260,12 +261,47 @@ enum DevTools {
             log("Ses: " + (project.hasMicAudio ? "var" : "yok"))
             log("Dosya: \(screen.file), " + (copied.value == nil ? "paylaşıldı" : "kopyalandı"))
             if let note = film.note { log("Not: " + note) }
+            let colors = await colorsOf(file)
+            log("Renkler: " + colors)
             log("Geçen süre: \(Int(Date().timeIntervalSince(started) * 1000)) ms")
             return 0
         } catch {
             log("Açılamadı: " + error.localizedDescription)
             return error is FilmProblem ? 3 : 1
         }
+    }
+
+    /// What a Mac makes of the colours of a film, for film_test: whether its file says that the numbers go from 0 to 255,
+    /// and which kind of picture the decoder hands over by itself.
+    private static func colorsOf(_ file: URL) async -> String {
+        let asset = AVURLAsset(url: file)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let format = try? await track.load(.formatDescriptions).first else { return "?" }
+        let labels = CMFormatDescriptionGetExtensions(format) as? [String: Any] ?? [:]
+        var told = FilmRange.isFull(labels) ? "dosya tam aralık diyor" : "dosya tam aralık demiyor"
+        told += ", FullRangeVideo " + String(describing: labels[kCMFormatDescriptionExtension_FullRangeVideo as String])
+        told += ", ISO " + String(labels[kCMFormatDescriptionExtension_VerbatimISOSampleEntry as String] != nil)
+        told += ", QT " + String(labels[kCMFormatDescriptionExtension_VerbatimSampleDescription as String] != nil)
+        guard let reader = try? AVAssetReader(asset: asset) else { return told }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        guard reader.canAdd(output) else { return told }
+        reader.add(output)
+        guard reader.startReading(), let sample = output.copyNextSampleBuffer() else { return told }
+        reader.cancelReading()
+        var made: VTDecompressionSession?
+        let status = VTDecompressionSessionCreate(allocator: nil, formatDescription: format, decoderSpecification: nil,
+                                                  imageBufferAttributes: nil, outputCallback: nil,
+                                                  decompressionSessionOut: &made)
+        guard status == 0, let session = made else { return told + ", çözücü yok (\(status))" }
+        let kind = BlockingResult()
+        _ = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { _, _, picture, _, _ in
+            if let picture { kind.set(Int32(bitPattern: CVPixelBufferGetPixelFormatType(picture))) }
+        }
+        _ = VTDecompressionSessionWaitForAsynchronousFrames(session)
+        VTDecompressionSessionInvalidate(session)
+        guard let value = kind.value else { return told + ", çözücü resim vermedi" }
+        let code = UInt32(bitPattern: value)
+        return told + ", çözücü " + String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: code >> $0) }, as: UTF8.self)
     }
 
     // MARK: - --frame

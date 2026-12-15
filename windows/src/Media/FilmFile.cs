@@ -39,6 +39,10 @@ namespace Kadraj.Media
             // A film in pieces can be used as far as it goes.
             if (isMp4 && (!info.HasIndex || info.IsCut && !film.IsInPieces)) throw new UserException(Text.Get("Video dosyası eksik. Kopyalanması ya da indirilmesi yarım kalmış olabilir."));
             if (isMp4 && info.Codec == "") throw new UserException(Text.Get("Bu dosyada görüntü yok."));
+            if (isMp4 && info.HasOtherSpeed)
+                throw new UserException(Text.Get("Bu videonun bir bölümünün hızı değiştirilmiş; Kadraj böyle videoları açamıyor. Videoyu başka bir programda dışa aktarıp yeniden dene."));
+            // Real films have a few parts. The same number as in FilmImport.swift on a Mac.
+            if (isMp4 && (info.VideoParts.Count > MostParts || info.AudioParts.Count > MostParts)) throw new UserException(Broken);
             try
             {
                 // The file may open and still be broken: being able to decode a picture is the real test.
@@ -92,6 +96,8 @@ namespace Kadraj.Media
         const string Mp4 = ".mp4", QuickTime = ".mov", Matroska = ".mkv";
 
         static string AnotherKind { get { return Text.Get("Kadraj MP4, MOV ve MKV dosyalarını açabiliyor; bu dosya onlardan biri değil."); } }
+
+        const int MostParts = 10000;
 
         public static string Broken { get { return Text.Get("Videonun görüntüsü okunamıyor. Dosya bozuk olabilir."); } }
 

@@ -160,7 +160,9 @@ Sound: where it jumps at a cut, it goes down and up again within 5 ms on either 
 ## Videos from elsewhere
 `FilmQueue` takes them one after the other, and `FilmImport` makes a recording of each, all at once or not at all. Being
 able to decode a picture is the real test of a file, not its name. The file itself is only read. Kadraj has a film of its
-own, so that nothing changes in the library when the file does: a clone that takes no room, or a copy.
+own: on a Mac a clone that takes no room, or a copy, so that nothing changes in the library when the file does. On Windows
+it is a copy, or for a file of a gigabyte or more on the same disk a second name of the same file (a hard link), into which
+whatever a program writes over the file goes, too (see `windows/ARCHITECTURE.md`).
 
 Both apps have to show the same of such a film, however it was made. This is the order of things:
 - **Parts.** Phones and other programs cut without encoding again: a list says which parts of the file are the film, in
@@ -169,9 +171,14 @@ Both apps have to show the same of such a film, however it was made. This is the
   one; the sound is silent.
 - **Colors.** The numbers in the file are shown as they are, whatever tone curve its labels name. Most programs do that,
   and by the book a video would come out paler than it went in. What has to be known is how colors were made into numbers,
-  the matrix and the range. What the file says counts more than what its pictures say. If nobody says anything, up to 576
-  lines are BT.601 and more are BT.709. Neither macOS nor every Windows passes on everything that the file says: the Mac
-  looks for the range itself (`CompositionBuilder.saysFullRange`), and Windows for all of it (`Mp4Info`).
+  the matrix and the range. For the matrix, what the file says counts more than what its pictures say; if nobody says
+  anything, HDR is BT.2020, up to 576 lines are BT.601 and more are BT.709. For the range, 0 to 255 counts if either says
+  so: a 0 is also written by programs that do not know. Neither macOS nor every Windows passes on everything that the file
+  says, so Windows reads all of it itself (`Mp4Info`). macOS goes by the pictures for the range: where only the file says
+  0 to 255, the decoder hands over its pictures as they are (`KadrajNumbersCompositor`), and `FilmRange` undoes what Core
+  Image takes them for.
+- **Speed.** A list of parts may also say that a part is shown faster or slower than it was recorded, or stands still.
+  Windows cannot do that with the sound, so both apps refuse such a film, as they refuse one of more than 10,000 parts.
 - **HDR**, HLG as phones record it and PQ, becomes an ordinary picture. White paper (203 nits) stays nearly white, and what
   is brighter is squeezed in above it. The formula is there twice and has to stay the same: `FilmLight`, and `FromHdr` in
   `Shaders.hlsl`. A color table would be simpler, but one with 64 steps is off by up to 10 of 255. Here such films are
@@ -263,7 +270,9 @@ same names, the same numbers and, letter by letter, the same answers.
   same films, which take no room twice, and with `claude.json` beside `project.json` (`original`: what it was made from,
   `print`: of the project as Claude left it, `areas`: the masks that are Claude's, as Claude left them). As soon as the user
   changes a version or has it open, it is theirs, and the next correction goes into a new one. If they change something
-  while Claude listens to the recording, the edit begins anew with that.
+  while Claude listens to the recording, the edit begins anew with that, and so it does if they do it in the moment that it
+  is written: the new `project.json` is ready before the old one is looked at for the last time, and takes its place right
+  after that (`Versions.change`, on Windows `Files.WriteIfStill`), and `claude.json` only follows then.
 - Masks of the user always stay, also in the pictures that Claude gets, and so does one of Claude's that the user has changed.
   No tool deletes or records anything, and an export never replaces a file, not even one that appears while it runs. So
   whatever somebody writes into a recording to mislead Claude, nothing can get lost.

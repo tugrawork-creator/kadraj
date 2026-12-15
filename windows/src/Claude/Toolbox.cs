@@ -235,60 +235,64 @@ namespace Kadraj.Claude
         {
             lock (writing)
             {
-                ProjectStore store;
-                Recording r;
-                Project edited;
-                EditPlan plan;
-                List<Guid> masks, own;
                 // Asked for here already: what nobody has asked for when the plan is made counts as a mistake.
                 bool wantsNew = a.Flag("new_version") ?? false;
-                do
+                while (true)
                 {
+                    ProjectStore store;
+                    Recording r;
+                    Project edited;
+                    EditPlan plan;
+                    List<Guid> masks, own;
+                    do
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        store = Open();
+                        r = Find(store, a);
+                        edited = Json.Copy(r.Project);
+                        plan = new EditPlan(edited, r.Events, a);
+                        own = r.Note == null ? new List<Guid>() : r.Note.AreasIn(r.Project);
+                        masks = plan.Apply(own, () => Voice(r, progress, cancel));
+                        // Listening takes a while. If the user has changed or renamed the recording meanwhile, this begins
+                        // anew with what they have made of it; what was heard is remembered.
+                    }
+                    while (TextIn(r.Folder) != r.Text);
+                    bool isNew = wantsNew || r.Note == null;
+                    if (a.Has("hide") && r.Note != null && r.Note.Areas.Exists(x => !own.Contains(x.Id) && r.Project.Masks.Exists(m => m.Id == x.Id)))
+                        plan.Notes.Add("The user has changed an area that you had hidden. It stays hidden as they left it; hide does not replace it any more.");
+                    if (!isNew && Versions.PrintOf(r.Project) != r.Note.Print)
+                    {
+                        isNew = true;
+                        plan.Notes.Add("The user has changed this version since. It stays as they left it, and your changes went into a new one that begins with theirs.");
+                    }
+                    else if (!isNew && Versions.IsOpen(r.Project))
+                    {
+                        isNew = true;
+                        plan.Notes.Add("The user has this version open in Kadraj. Your changes went into a new one, so that nothing gets lost.");
+                    }
                     cancel.ThrowIfCancellationRequested();
-                    store = Open();
-                    r = Find(store, a);
-                    edited = Json.Copy(r.Project);
-                    plan = new EditPlan(edited, r.Events, a);
-                    own = r.Note == null ? new List<Guid>() : r.Note.AreasIn(r.Project);
-                    masks = plan.Apply(own, () => Voice(r, progress, cancel));
-                    // Listening takes a while. If the user has changed or renamed the recording meanwhile, this begins anew with
-                    // what they have made of it; what was heard is remembered.
-                }
-                while (TextIn(r.Folder) != r.Text);
-                bool isNew = wantsNew || r.Note == null;
-                if (a.Has("hide") && r.Note != null && r.Note.Areas.Exists(x => !own.Contains(x.Id) && r.Project.Masks.Exists(m => m.Id == x.Id)))
-                    plan.Notes.Add("The user has changed an area that you had hidden. It stays hidden as they left it; hide does not replace it any more.");
-                if (!isNew && Versions.PrintOf(r.Project) != r.Note.Print)
-                {
-                    isNew = true;
-                    plan.Notes.Add("The user has changed this version since. It stays as they left it, and your changes went into a new one that begins with theirs.");
-                }
-                else if (!isNew && Versions.IsOpen(r.Project))
-                {
-                    isNew = true;
-                    plan.Notes.Add("The user has this version open in Kadraj. Your changes went into a new one, so that nothing gets lost.");
-                }
-                cancel.ThrowIfCancellationRequested();
 
-                VersionNote note = new VersionNote { Original = r.Original ?? r.Project.Id, Areas = edited.Masks.FindAll(m => masks.Contains(m.Id)) };
-                string folder = r.Folder;
-                if (isNew)
-                {
-                    edited.Id = Guid.NewGuid();
-                    edited.CreatedAt = Timestamp.Now;
-                    bool isNamed = a.Has("name");
-                    edited.Name = Versions.FreeName(store, isNamed || r.Note != null ? edited.Name : edited.Name + " (Claude)");
-                    folder = Versions.Make(store, r.Folder, edited, note);
-                }
-                else Versions.Change(folder, edited, note);
-                Versions.DrawThumbnail(edited, r.Events, folder);
+                    VersionNote note = new VersionNote { Original = r.Original ?? r.Project.Id, Areas = edited.Masks.FindAll(m => masks.Contains(m.Id)) };
+                    string folder = r.Folder;
+                    if (isNew)
+                    {
+                        edited.Id = Guid.NewGuid();
+                        edited.CreatedAt = Timestamp.Now;
+                        bool isNamed = a.Has("name");
+                        edited.Name = Versions.FreeName(store, isNamed || r.Note != null ? edited.Name : edited.Name + " (Claude)");
+                        folder = Versions.Make(store, r.Folder, edited, note);
+                    }
+                    // The user has changed it in this very moment: once more, with what they have made of it.
+                    else if (!Versions.Change(folder, edited, note, r.Text)) continue;
+                    Versions.DrawThumbnail(edited, r.Events, folder);
 
-                StringBuilder b = new StringBuilder();
-                b.Append(isNew ? "Made a new version" : "Changed the version").Append(" \"" + edited.Name + "\", id " + Digest.IdOf(edited.Id) + ". It is in the user's Kadraj library. ");
-                b.Append("The recording " + Digest.IdOf(note.Original) + " is as it was.\n\n").Append(Digest.Edit(edited, r.Events));
-                if (plan.Notes.Count > 0) b.Append("\nPlease note:\n- ").Append(string.Join("\n- ", plan.Notes)).Append('\n');
-                b.Append("\nCheck it with look, view \"video\", before you tell the user that it is done.");
-                return new List<object> { Words(b.ToString()) };
+                    StringBuilder b = new StringBuilder();
+                    b.Append(isNew ? "Made a new version" : "Changed the version").Append(" \"" + edited.Name + "\", id " + Digest.IdOf(edited.Id) + ". It is in the user's Kadraj library. ");
+                    b.Append("The recording " + Digest.IdOf(note.Original) + " is as it was.\n\n").Append(Digest.Edit(edited, r.Events));
+                    if (plan.Notes.Count > 0) b.Append("\nPlease note:\n- ").Append(string.Join("\n- ", plan.Notes)).Append('\n');
+                    b.Append("\nCheck it with look, view \"video\", before you tell the user that it is done.");
+                    return new List<object> { Words(b.ToString()) };
+                }
             }
         }
 

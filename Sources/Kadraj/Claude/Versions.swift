@@ -155,26 +155,57 @@ enum Versions {
         }
     }
 
-    /// Writes a version again that Claude has made before. false: somebody has it open, so nothing was written.
-    static func change(_ folder: URL, to edited: Project, _ note: VersionNote) throws -> Bool {
-        guard let lock = openAlone(folder) else { return false }
+    /// What became of a change
+    enum Outcome { case written, open, changed }
+
+    /// Writes a version again that Claude has made before, unless somebody has it open, or has changed it since it was
+    /// read (old): then nothing is written.
+    static func change(_ folder: URL, to edited: Project, _ note: VersionNote, ifStill old: Data?) throws -> Outcome {
+        guard let lock = openAlone(folder) else { return .open }
         defer { if lock >= 0 { close(lock) } }
         do {
-            try write(edited, note, to: folder)
+            let (project, written) = try prepared(edited, note)
+            // The note only after it: if somebody comes in between, nothing has been written.
+            guard try replace(project, in: folder, ifStill: old) else { return .changed }
+            try written.save(to: folder)
+            return .written
         } catch {
             throw ToolProblem("The version could not be written: " + error.localizedDescription)
         }
-        return true
     }
 
     private static func write(_ edited: Project, _ note: VersionNote, to folder: URL) throws {
-        // As it will be read again: what is out of range is put right then.
+        let (project, written) = try prepared(edited, note)
+        try written.save(to: folder)
+        try ProjectStore.write(project, to: folder)
+    }
+
+    /// As it will be read again: what is out of range is put right then. The note is made to say what it is.
+    private static func prepared(_ edited: Project, _ note: VersionNote) throws -> (Project, VersionNote) {
         let project = try JSONDecoder().decode(Project.self, from: ProjectStore.text(of: edited))
         var note = note
         note.print = print(of: project)
         note.areas = project.masks.filter { mask in note.areas.contains { $0.id == mask.id } }
-        try note.save(to: folder)
-        try ProjectStore.write(project, to: folder)
+        return (project, note)
+    }
+
+    /// Writes project.json unless it is no longer what was read (old): false then, and nothing is written. What takes time
+    /// comes first, so that hardly a moment is left in which somebody could put another one in its place unseen.
+    private static func replace(_ project: Project, in folder: URL, ifStill old: Data?) throws -> Bool {
+        let place = folder.appendingPathComponent(Project.fileName)
+        let ready = folder.appendingPathComponent("." + Project.fileName + ".claude")
+        try ProjectStore.text(of: project).write(to: ready)
+        guard (try? Data(contentsOf: place)) == old else {
+            try? FileManager.default.removeItem(at: ready)
+            return false
+        }
+        // In a single step, as .atomic does it
+        guard Darwin.rename(ready.path, place.path) == 0 else {
+            let failure = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            try? FileManager.default.removeItem(at: ready)
+            throw failure
+        }
+        return true
     }
 
     /// The library shows what was made of the recording, not the recording.

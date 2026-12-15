@@ -93,6 +93,12 @@ def changed(film, change):
     return with_index(film, moov)
 
 
+def as_quicktime(film):
+    """The same film as a QuickTime movie, as MOV files are."""
+    assert film[4:8] == b"ftyp"
+    return film[:8] + b"qt  " + film[12:]
+
+
 def all_of(*changes):
     def change(moov):
         for one in changes:
@@ -196,9 +202,9 @@ def of_full_range(said):
     return out
 
 
-def cut(*kept):
+def cut(*kept, rate=1 << 16):
     """Cut without encoding again: everything is still in the file, and it says which parts are to be shown (from, to).
-    From None on there is nothing for a while."""
+    From None on there is nothing for a while. rate: how fast the parts are shown; 1 << 16 is as they were recorded."""
     def change(moov):
         header = find(moov, b"mvhd")
         scale = number(header, 12)
@@ -211,7 +217,7 @@ def cut(*kept):
             for part in [p for p in trak if p[0] == b"edts"]:
                 first = number(find(part[1], b"elst"), 12)
                 trak.remove(part)
-            entries = [struct.pack(">IiHH", length, -1 if begin is None else first + int(begin * each), 1, 0) for (begin, _), length in zip(kept, lengths)]
+            entries = [struct.pack(">IiI", length, -1 if begin is None else first + int(begin * each), rate) for (begin, _), length in zip(kept, lengths)]
             trak.insert(1, [b"edts", [[b"elst", struct.pack(">II", 0, len(entries)) + b"".join(entries)]]])
     return change
 
@@ -602,13 +608,23 @@ def test_labels(plain):
             ("says BT.2020", (9, 14, 9), SAME),
             ("says full range", (1, 1, 1, True), SAME),
             ("says full range inside", None, SAME),
+            ("says full range twice", (1, 1, 1, True), SAME),
+            ("says full range in a MOV", (1, 1, 1, True), SAME),
             ("says HLG", (9, 18, 9), 2 * SAME),
+            ("says HLG in BT.709", (1, 18, 1), 2 * SAME),
             ("says PQ", (9, 16, 9), 2 * SAME)]:
-        change, is_inside = said_of_pictures(b"colr", None) if label is None else labelled(*label), name.endswith("inside")
+        change, is_inside = said_of_pictures(b"colr", None) if label is None else labelled(*label), name.endswith(("inside", "twice"))
         if is_inside:
             change = all_of(change, labelled_inside)
-        project, said = film(name + ".mp4", changed(plain, change))
-        if not is_film(name + ".mp4", project, said):
+        content, file = changed(plain, change), name + ".mp4"
+        if name.endswith("MOV"):
+            content, file = as_quicktime(content), name + ".mov"
+        project, said = film(file, content)
+        # What a Mac tells of it
+        for line in said.splitlines():
+            if line.startswith("Renkler: "):
+                print("         %s: %s" % (name, line))
+        if not is_film(file, project, said):
             continue
         seen = [shot(project, s) for s in moments]
         _, curve, matrix, *is_full = label or (1, 1, 1, is_inside)
@@ -688,7 +704,8 @@ def test_files(plain):
             ("no index.mp4", plain[:at + 4] + b"free" + plain[at + 8:], "Video dosyası eksik"),
             ("cut off.mp4", plain[:len(plain) // 2], "Video dosyası eksik"),
             ("photo.heic", box(b"ftyp", b"heic" + bytes(4) + b"mif1heic") + box(b"meta", bytes(400)) + box(b"mdat", bytes(4000)), "bu dosya onlardan biri değil"),
-            ("sound only.mp4", changed(plain, lambda moov: moov.remove(next(p for p in moov if p[1] is track(moov, b"vide")))), "Bu dosyada görüntü yok")]:
+            ("sound only.mp4", changed(plain, lambda moov: moov.remove(next(p for p in moov if p[1] is track(moov, b"vide")))), "Bu dosyada görüntü yok"),
+            ("slowed.mp4", changed(plain, cut((0, 4), rate=1 << 15)), "hızı değiştirilmiş")]:
         project, said = film(name, content)
         check("%s: %s" % (name, said.strip()[:120]), project is None and words in said, said)
     code, said = run("--film", folder / "films" / "nothing.mp4", folder / "library")

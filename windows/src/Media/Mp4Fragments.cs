@@ -62,6 +62,8 @@ namespace Kadraj.Media
         /// <summary>Sample is no key picture</summary>
         const uint NotKey = 0x10000;
         const long LargestIndex = 256 << 20;
+        /// <summary>Of one track. At 60 pictures a second that is more than three days, and the tables take half a gigabyte.</summary>
+        const long MostSamples = 20000000;
 
         readonly FileStream file;
         readonly List<Track> tracks = new List<Track>();
@@ -251,7 +253,7 @@ namespace Kadraj.Media
                 else if (type == "stco" || type == "co64") places = Numbers(body, end, perPlace = type == "co64" ? 2 : 1);
             });
             if (count == 0) return;
-            if (lengths == null || groups == null || places == null || count > length) throw new InvalidDataException("Tables of the index");
+            if (lengths == null || groups == null || places == null || count > length || count > MostSamples) throw new InvalidDataException("Tables of the index");
             Runs lasts = new Runs(lengths), later = new Runs(delays);
             t.First = 0;
             for (int i = 0, group = 0; i * perPlace < places.Length && !t.IsOver; i++)
@@ -340,8 +342,8 @@ namespace Kadraj.Media
             if ((flags & 1) != 0) { place = from + (int)UInt(d, at); at += 4; }
             if ((flags & 4) != 0) { firstFlags = UInt(d, at); at += 4; }
             long sample = place;
-            // No file has more samples than bytes.
-            if (place < 0 || count > length - t.Sizes.Count) throw new InvalidDataException("Samples of a piece");
+            // No file has more samples than bytes. Samples without bytes count as well: they would fill the memory.
+            if (place < 0 || count > length - t.Sizes.Count || t.Sizes.Count + (long)count > MostSamples) throw new InvalidDataException("Samples of a piece");
             if (t.First < 0) t.First = 0;
             for (uint i = 0; i < count; i++)
             {

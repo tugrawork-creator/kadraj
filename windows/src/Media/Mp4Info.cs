@@ -36,6 +36,8 @@ namespace Kadraj.Media
         public bool IsCut;
         /// <summary>The index is spread over the whole file, as programs write it that fear a crash.</summary>
         public bool IsFragmented;
+        /// <summary>A part of the picture or of the sound is shown faster or slower than it was recorded, or stands still.</summary>
+        public bool HasOtherSpeed { get { return picture != null && picture.HasOtherSpeed || sound != null && sound.HasOtherSpeed; } }
 
         /// <summary>Size of the picture as it is stored; 0 = unknown.</summary>
         public int Width, Height;
@@ -134,6 +136,8 @@ namespace Kadraj.Media
             public double Scale = 1, Length;
             public int Width, Height, Turn, Matrix, Curve;
             public bool IsMirrored, IsFullRange;
+            /// <summary>A part of it is shown faster or slower than it was recorded, or stands still.</summary>
+            public bool HasOtherSpeed;
             /// <summary>How long each entry of the edit list lasts (units of the movie), and where it begins in the track; -1 = it is empty</summary>
             public readonly List<KeyValuePair<long, long>> Edits = new List<KeyValuePair<long, long>>();
         }
@@ -269,9 +273,12 @@ namespace Kadraj.Media
                     case "elst":
                         int entry = body + 8, width = wide ? 20 : 12;
                         for (long i = Math.Min(UInt(body + 4), (bodyEnd - entry) / width); i > 0; i--, entry += width)
-                            track.Edits.Add(new KeyValuePair<long, long>(
-                                Math.Max(0, wide ? UInt(entry) << 32 | UInt(entry + 4) : UInt(entry)),
-                                Math.Max(-1, wide ? UInt(entry + 8) << 32 | UInt(entry + 12) : (int)UInt(entry + 4))));
+                        {
+                            long media = Math.Max(-1, wide ? UInt(entry + 8) << 32 | UInt(entry + 12) : (int)UInt(entry + 4));
+                            track.Edits.Add(new KeyValuePair<long, long>(Math.Max(0, wide ? UInt(entry) << 32 | UInt(entry + 4) : UInt(entry)), media));
+                            // 1 << 16 is the speed at which it was recorded.
+                            if (media >= 0 && UInt(entry + (wide ? 16 : 8)) != 1 << 16) track.HasOtherSpeed = true;
+                        }
                         break;
                 }
                 at = bodyEnd;

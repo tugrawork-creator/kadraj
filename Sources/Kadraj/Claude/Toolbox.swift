@@ -285,9 +285,17 @@ final class Toolbox: @unchecked Sendable {
         let note = VersionNote(original: r.note?.original ?? r.project.id,
                                areas: edited.masks.filter { masks.contains($0.id) })
         var folder = r.folder
-        if !isNew, try !Versions.change(folder, to: edited, note) {
-            isNew = true
-            plan.notes.append("The user has this version open in Kadraj. Your changes went into a new one, so that nothing gets lost.")
+        if !isNew {
+            switch try Versions.change(folder, to: edited, note, ifStill: r.text) {
+            case .written:
+                break
+            case .open:
+                isNew = true
+                plan.notes.append("The user has this version open in Kadraj. Your changes went into a new one, so that nothing gets lost.")
+            case .changed:
+                // In this very moment. Once more, with what they have made of it.
+                return try await change(a, progress)
+            }
         }
         if isNew {
             edited.id = UUID()

@@ -101,7 +101,7 @@ namespace Kadraj.Export
         /// <param name="mayReplace">Otherwise the file gets another name if there is one like it when it is finished.</param>
         public static string Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel, bool mayReplace = true)
         {
-            Validate(project, folder, destination);
+            Validate(project, folder, destination, mayReplace);
             if (mayReplace && IsHeld(destination)) throw new UserException(Text.Get("Aynı adlı dosya başka bir programda açık, belki bir oynatıcıda. Orada kapat ya da başka bir ad seç."));
             string temporary = Path.Combine(Path.GetDirectoryName(destination), "~" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".kadraj-tmp");
             Desktop.KeepAwake(true, false);
@@ -299,7 +299,8 @@ namespace Kadraj.Export
             return (int)Math.Min(Math.Max(Math.Ceiling(duration * fps - 1e-6), 1), 1e8);
         }
 
-        static void Validate(Project project, string folder, string destination)
+        /// <param name="mayReplace">Otherwise what has the same name stays, and Place finds another one.</param>
+        static void Validate(Project project, string folder, string destination, bool mayReplace)
         {
             if (project.OutputDuration <= 0.01) throw new UserException(Text.Get("Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."));
             if (!File.Exists(Path.Combine(folder, project.Screen.File)))
@@ -307,8 +308,8 @@ namespace Kadraj.Export
             string own = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
             if (Path.GetFullPath(destination).StartsWith(own, StringComparison.OrdinalIgnoreCase))
                 throw new UserException(Text.Get("Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç."));
-            if (Directory.Exists(destination)) throw new UserException(Text.Get("Bu adda bir klasör var. Başka bir ad seç."));
-            if (File.Exists(destination) && (File.GetAttributes(destination) & FileAttributes.ReadOnly) != 0)
+            if (mayReplace && Directory.Exists(destination)) throw new UserException(Text.Get("Bu adda bir klasör var. Başka bir ad seç."));
+            if (mayReplace && File.Exists(destination) && (File.GetAttributes(destination) & FileAttributes.ReadOnly) != 0)
                 throw new UserException(Text.Get("Aynı adlı dosya kilitli, üzerine yazılamıyor. Başka bir ad seç."));
             if (!Directory.Exists(Path.GetDirectoryName(destination))) throw new UserException(Text.Get("Hedef klasör bulunamadı."));
         }

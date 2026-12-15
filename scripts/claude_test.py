@@ -391,18 +391,27 @@ def test_editing():
     text, short, _ = edit(mute, cut_pauses=0.8)
     check("cuts the pauses, which it hears", len(project_of("versions", short)["clips"]) == 3 and "Pauses: " in text, text)
 
-    # Hearing takes a moment. The user does something in the meantime: before it, during it or just after it.
+    # Hearing takes a moment. The user does something in the meantime: before it, during it or just after it. Each time
+    # with a film of its own, or it was heard already.
     lost = []
     for i in range(8):
-        _, theirs, _ = edit(mute, shape="1:1")
+        fresh, place = put("versions", "Yazısız %d" % i, ["transcript.json"])
+        moment = 1e9 + 1000 * i
+        os.utime(place / project_of("versions", fresh)["camera"]["file"], (moment, moment))
+        _, theirs, _ = edit(fresh, shape="1:1")
         padding = 0.2 + i / 100
-        listening = k.send("tools/call", {"name": "edit_recording", "arguments": {"recording": theirs, "cut_pauses": 0.5 + i / 100}})
+        listening = k.send("tools/call", {"name": "edit_recording", "arguments": {"recording": theirs, "cut_pauses": 0.8 + i / 100}})
         time.sleep(0.02 * i)
         change(theirs, lambda p: p["style"].update(padding=padding))
-        k.wait(listening)
-        if abs(project_of("versions", theirs)["style"]["padding"] - padding) > 1e-9:
+        answer = k.wait(listening)
+        result = answer.get("result") if answer else None
+        said = "\n".join(c["text"] for c in result["content"] if c["type"] == "text") if result else str(answer)
+        if not result or result["isError"] or "Pauses: " not in said:
+            lost.append("%d: %s" % (i, said[:300]))
+        elif abs(project_of("versions", theirs)["style"]["padding"] - padding) > 1e-9:
             lost.append("after %d ms" % (20 * i))
         shutil.rmtree(place_of("versions", theirs))
+        shutil.rmtree(place)
     check("nothing is lost of what the user does at the same time", not lost, lost)
 
     there = {p.name for p in (folder / "versions").iterdir()}
@@ -437,9 +446,10 @@ def test_exporting(number):
     k = Kadraj()
 
     def export(**wanted):
-        """Goes on asking until the file is there: without a graphics card that takes longer than one answer."""
-        text = "Not finished yet"
-        while "Not finished yet" in text:
+        """Goes on asking until the file is there: without a graphics card that takes longer than one answer. Not for ever:
+        then the check after it fails, with what it said last."""
+        text, end = "Not finished yet", time.time() + 360
+        while "Not finished yet" in text and time.time() < end:
             text, _, _ = k.use("export_video", recording=number, **wanted)
         return text
     text = export(name="Deneme", height=720, fps=30)

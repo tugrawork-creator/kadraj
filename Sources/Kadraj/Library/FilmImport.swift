@@ -26,6 +26,9 @@ enum FilmImport {
     private static let reserve: Int64 = 1 << 30
     /// The film is copied in parts of this size (bytes).
     private static let portion = 8 << 20
+    /// A film with more parts is taken for broken: real ones have a few, and each costs the composition something. The same
+    /// number as in FilmFile.cs on Windows.
+    private static let mostParts = 10_000
 
     /// - id: of the new recording
     /// - copied: 0 ... 1, on any thread; not called if nothing has to be copied
@@ -185,19 +188,25 @@ enum FilmImport {
         guard let (turn, rate) = try? await video.load(.preferredTransform, .nominalFrameRate),
               let (formats, isDecodable) = try? await video.load(.formatDescriptions, .isDecodable),
               let format = formats.first, let parts = try? await video.parts(),
-              let first = parts.first, let last = parts.last else { throw FilmProblem.broken }
+              let first = parts.first, let last = parts.last, parts.count <= mostParts else { throw FilmProblem.broken }
         let code = CMFormatDescriptionGetMediaSubType(format)
         guard isDecodable else { throw unknownFormat(code) }
 
         let sounds = tracks.filter { $0.mediaType == .audio }
+        for track in [video] + sounds.prefix(1) {
+            if (try? await track.hasOtherSpeed()) == true {
+                throw FilmProblem(String(localized: "Bu videonun bir bölümünün hızı değiştirilmiş; Kadraj böyle videoları açamıyor. Videoyu başka bir programda dışa aktarıp yeniden dene."))
+            }
+        }
         var duration = last.end.seconds, hasSound = false, soundTracks = 0
         for sound in sounds {
             if await !isSpatialTwin(sound) { soundTracks += 1 }
         }
         // macOS keeps quiet about a sound that it does not know in a video, for example MP3.
         if sounds.isEmpty, boxes.speaksOfSound { soundTracks = 1 }
-        if let sound = sounds.first, let heard = try? await sound.parts(), let end = heard.last?.end,
-           canHear(sound, in: heard, of: asset) {
+        let heard = try? await sounds.first?.parts()
+        if let heard, heard.count > mostParts { throw FilmProblem.broken }
+        if let sound = sounds.first, let heard, let end = heard.last?.end, canHear(sound, in: heard, of: asset) {
             hasSound = true
             duration = max(duration, end.seconds)
         }

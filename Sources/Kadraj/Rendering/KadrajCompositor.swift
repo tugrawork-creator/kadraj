@@ -155,6 +155,18 @@ class KadrajCompositor: NSObject, AVVideoCompositing {
     }
 }
 
+/// For films whose file alone says that their numbers go from 0 to 255. The decoder may hand the pictures over as they are,
+/// and FilmRange sees by their kind what it took them for.
+final class KadrajNumbersCompositor: KadrajCompositor {
+    override var sourcePixelBufferAttributes: [String : any Sendable]? {
+        let kinds = [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                     kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange]
+        return [kCVPixelBufferPixelFormatTypeKey as String: kinds.map { Int($0) },
+                kCVPixelBufferIOSurfacePropertiesKey as String: [String: Int](),
+                kCVPixelBufferMetalCompatibilityKey as String: true]
+    }
+}
+
 /// For films in HDR. With 8 bits their dark parts would get steps.
 final class KadrajDeepCompositor: KadrajCompositor {
     override var sourcePixelBufferAttributes: [String : any Sendable]? {

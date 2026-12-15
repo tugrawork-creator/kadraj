@@ -553,6 +553,7 @@
 "macOS bu videonun biçimini açamıyor. Videoyu başka bir programda H.264'e çevirip yeniden dene." = "macOS can't open the format of this video. Convert the video to H.264 with another program and try again.";
 "Bu Mac %@ videolarını açamıyor. Videoyu başka bir programda H.264'e çevirip yeniden dene." = "This Mac can't open %@ videos. Convert the video to H.264 with another program and try again.";
 "Bu video kopyalanmaya karşı korunuyor; Kadraj onu açamıyor." = "This video is protected against copying; Kadraj can't open it.";
+"Bu videonun bir bölümünün hızı değiştirilmiş; Kadraj böyle videoları açamıyor. Videoyu başka bir programda dışa aktarıp yeniden dene." = "Part of this video plays at a changed speed; Kadraj can't open such videos. Export the video with another program and try again.";
 "Bu Mac videonun sesini açamıyor; görüntüsü sessiz olarak eklendi." = "This Mac can't open the sound of the video; the picture was added without sound.";
 "Bu kayıttaki video bir MKV dosyası. Onu yalnızca Windows için Kadraj açabiliyor." = "The video of this recording is an MKV file. Only Kadraj for Windows can open it.";
 "Video kütüphaneye alınamadı." = "The video could not be added to the library.";

@@ -61,7 +61,7 @@ enum CompositionBuilder {
             guard let (turn, formats, isDecodable) = try? await screenVideo.load(.preferredTransform, .formatDescriptions, .isDecodable),
                   let format = formats.first else { throw FilmProblem.broken }
             guard isDecodable else { throw FilmImport.unknownFormat(CMFormatDescriptionGetMediaSubType(format)) }
-            film = FilmView(size: project.screen.pixelSize, transform: turn, light: FilmLight(of: format))
+            film = FilmView(size: project.screen.pixelSize, transform: turn, light: FilmLight(of: format), range: FilmRange(of: format))
         } else {
             systemAudio = (try? await screenAsset.loadTracks(withMediaType: .audio))?.first
         }
@@ -117,8 +117,8 @@ enum CompositionBuilder {
 
         /// Where a file has nothing there is nothing, but the picture of a film stands still until it goes on: often the
         /// sound begins a little earlier, or is a little longer.
-        /// - moment: of the recording
-        func fill(_ place: CMTimeRange, from moment: CMTime, of source: RangeSource) {
+        /// - last: the part of the recording that ended before; nil: none did
+        func fill(_ place: CMTimeRange, after last: CMTimeRange?, of source: RangeSource) {
             let track = source.compositionTrack
             guard project.screen.isFilm, track.trackID == screenTrackID else {
                 track.insertEmptyTimeRange(place)
@@ -126,7 +126,6 @@ enum CompositionBuilder {
             }
             // That is the shortest part of it, played as slowly as it takes: the end of what came before, or the very
             // beginning if nothing did.
-            let last = source.parts.last { $0.end <= moment }
             let length = CMTimeMinimum(glimpse, (last ?? source.parts[0]).duration)
             let start = last.map { $0.end - length } ?? source.parts[0].start
             do {
@@ -145,12 +144,16 @@ enum CompositionBuilder {
             for source in sources {
                 /// So far the track is ready (of the recording).
                 var ready = start
-                for available in source.parts {
+                // The parts are in order; a film may have many of them, and a project many pieces.
+                let first = Self.firstPart(endingAfter: start, in: source.parts)
+                var previous = first > 0 ? source.parts[first - 1] : nil
+                for available in source.parts[first...] {
+                    if available.start >= end { break }
                     let part = piece.source.intersection(available)
                     if !part.isValid || part.isEmpty || part.duration.seconds <= 0 { continue }
                     let place = CMTimeRange(start: cursor + (part.start - start), duration: part.duration)
                     if part.start > ready {
-                        fill(CMTimeRange(start: cursor + (ready - start), end: place.start), from: ready, of: source)
+                        fill(CMTimeRange(start: cursor + (ready - start), end: place.start), after: previous, of: source)
                     }
                     do {
                         try source.compositionTrack.insertTimeRange(part, of: source.sourceTrack, at: place.start)
@@ -162,9 +165,10 @@ enum CompositionBuilder {
                         source.compositionTrack.insertEmptyTimeRange(place)
                     }
                     ready = part.end
+                    previous = available
                 }
                 if end > ready {
-                    fill(CMTimeRange(start: cursor + (ready - start), duration: end - ready), from: ready, of: source)
+                    fill(CMTimeRange(start: cursor + (ready - start), duration: end - ready), after: previous, of: source)
                 }
             }
 
@@ -207,7 +211,9 @@ enum CompositionBuilder {
         let renderer = FrameRenderer(context: context)
 
         let videoComposition = AVMutableVideoComposition()
-        videoComposition.customVideoCompositorClass = film?.light == nil ? KadrajCompositor.self : KadrajDeepCompositor.self
+        let compositor: KadrajCompositor.Type = film?.light != nil ? KadrajDeepCompositor.self
+            : film?.range != nil ? KadrajNumbersCompositor.self : KadrajCompositor.self
+        videoComposition.customVideoCompositorClass = compositor
         videoComposition.renderSize = size
         let rate = min(max(fps, 1), 240)
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(rate))
@@ -343,7 +349,6 @@ enum CompositionBuilder {
                 labels[matrix] = isHDR ? kCMFormatDescriptionYCbCrMatrix_ITU_R_2020
                     : size.height <= 576 ? kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 : kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2
             }
-            if saysFullRange(labels) { labels[kCMFormatDescriptionExtension_FullRangeVideo as String] = true }
             // A color profile would be followed before the labels. Windows does not follow it either.
             labels[kCMFormatDescriptionExtension_ICCProfile as String] = nil
             // The same once more, as it is in the file.
@@ -364,13 +369,14 @@ enum CompositionBuilder {
         }
     }
 
-    /// Whether the numbers go from 0 to 255, not only from 16 to 235. MP4 files can say it outside of the pictures, and
-    /// macOS does not pass that on.
-    private static func saysFullRange(_ labels: [String: Any]) -> Bool {
-        guard let entry = labels[kCMFormatDescriptionExtension_VerbatimISOSampleEntry as String] as? Data,
-              let label = entry.range(of: Data("colrnclx".utf8)) else { return false }
-        // Behind three numbers of two bytes each
-        return (entry[label.upperBound...].dropFirst(6).first ?? 0) >= 128
+    /// The index of the first part that ends after the moment, or the count of them if none does. They are in order.
+    private static func firstPart(endingAfter moment: CMTime, in parts: [CMTimeRange]) -> Int {
+        var low = 0, high = parts.count
+        while low < high {
+            let middle = (low + high) / 2
+            if parts[middle].end <= moment { low = middle + 1 } else { high = middle }
+        }
+        return low
     }
 
     private static func even(_ value: Double) -> Double {
@@ -404,5 +410,16 @@ extension AVAssetTrack {
         }
         if parts.isEmpty, range.isValid, range.duration.seconds > 0 { return [range] }
         return parts
+    }
+
+    /// Whether a part of it is shown faster or slower than it was recorded, or stands still. Windows cannot show that.
+    func hasOtherSpeed() async throws -> Bool {
+        let segments = try await load(.segments)
+        for segment in segments where !segment.isEmpty {
+            let shown = segment.timeMapping.target.duration.seconds, taken = segment.timeMapping.source.duration.seconds
+            // Both are rounded, each to its own steps.
+            if shown > 0, !(abs(taken - shown) <= 0.01 + shown / 1000) { return true }
+        }
+        return false
     }
 }

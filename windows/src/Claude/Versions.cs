@@ -140,12 +140,17 @@ namespace Kadraj.Claude
             }
         }
 
-        /// <summary>Writes a version again that Claude has made before.</summary>
-        public static void Change(string folder, Project edited, VersionNote note)
+        /// <summary>Writes a version again that Claude has made before. False if its project.json is no longer the old
+        /// text, because somebody has changed it since: then nothing is written.</summary>
+        public static bool Change(string folder, Project edited, VersionNote note, string old)
         {
             try
             {
-                Write(folder, edited, note);
+                edited = Prepared(edited, note);
+                // The note only after it: if somebody comes in between, nothing has been written.
+                if (!Files.WriteIfStill(Path.Combine(folder, Project.FileName), edited.ToText(), old)) return false;
+                note.Save(folder);
+                return true;
             }
             catch (IOException e)
             {
@@ -159,14 +164,21 @@ namespace Kadraj.Claude
 
         static void Write(string folder, Project edited, VersionNote note)
         {
-            // As it will be read again: numbers may lose their last digit on the way.
+            edited = Prepared(edited, note);
+            note.Save(folder);
+            Exception problem = ProjectStore.Write(edited, folder);
+            if (problem != null) throw problem;
+        }
+
+        /// <summary>As it will be read again: numbers may lose their last digit on the way. The note is made to say what it
+        /// is.</summary>
+        static Project Prepared(Project edited, VersionNote note)
+        {
             List<Guid> own = note.Areas.ConvertAll(delegate(Mask m) { return m.Id; });
             edited = Project.FromText(edited.ToText());
             note.Print = PrintOf(edited);
             note.Areas = edited.Masks.FindAll(delegate(Mask m) { return own.Contains(m.Id); });
-            note.Save(folder);
-            Exception problem = ProjectStore.Write(edited, folder);
-            if (problem != null) throw problem;
+            return edited;
         }
 
         /// <summary>The library shows what was made of the recording, not the recording.</summary>

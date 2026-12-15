@@ -731,6 +731,52 @@ namespace Kadraj.Models
             Move(temporary, path);
         }
 
+        /// <summary>As WriteSafely, unless the file no longer has the old text, as File.ReadAllText reads it: then nothing
+        /// is written, and the answer is false. What takes time comes first, and the file is looked at again right before
+        /// each try, so that hardly a moment is left in which somebody could put another one in its place unseen.</summary>
+        public static bool WriteIfStill(string path, string text, string old)
+        {
+            const uint replace = 1, copyAllowed = 2, writeThrough = 8;
+            const int denied = 5, inUse = 32, pause = 30;
+            // Not the name that WriteSafely uses: an editor may be saving the same file.
+            string temporary = path + ".claude";
+            byte[] data = new System.Text.UTF8Encoding(false).GetBytes(text);
+            using (FileStream f = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                f.Write(data, 0, data.Length);
+                f.Flush(true);
+            }
+            for (int patience = 300; TextOf(path) == old; patience -= pause)
+            {
+                if (MoveFileEx(temporary, path, replace | copyAllowed | writeThrough)) return true;
+                int error = Marshal.GetLastWin32Error();
+                // Somebody is reading it, and may write it next.
+                if (patience > 0 && (error == denied || error == inUse))
+                {
+                    System.Threading.Thread.Sleep(pause);
+                    continue;
+                }
+                File.Delete(temporary);
+                string message = new System.ComponentModel.Win32Exception(error).Message;
+                if (error == denied) throw new UnauthorizedAccessException(message);
+                throw new IOException(message);
+            }
+            File.Delete(temporary);
+            return false;
+        }
+
+        /// <summary>As File.ReadAllText; null if it cannot be read.</summary>
+        static string TextOf(string path)
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
         /// <summary>Puts a file in its final place, where it may replace an older one, in a single step.</summary>
         /// <param name="patience">Milliseconds. A virus scanner or a backup may be looking at the old file, but not for long.</param>
         /// <param name="mayReplace">Otherwise an IOException says that there is such a file.</param>

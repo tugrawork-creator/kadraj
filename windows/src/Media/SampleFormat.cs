@@ -98,10 +98,11 @@ namespace Kadraj.Media
                 Width = width;
                 Height = height;
             }
-            // What the file says counts more than what the pictures themselves say, and both kinds of HDR are BT.2020.
+            // What the file says counts more than what the pictures themselves say. If nobody says it, both kinds of HDR are
+            // BT.2020: what a decoder tells of HDR is a guess. The same as CompositionBuilder.relabel on a Mac.
             uint way = looks.Matrix;
-            if (way == 0 && type.GetUINT32(MF.YuvMatrix, out value) >= 0) way = value;
-            matrix.Bt2020 = looks.IsHdr || way == 4 || way == 5;
+            if (way == 0 && !looks.IsHdr && type.GetUINT32(MF.YuvMatrix, out value) >= 0) way = value;
+            matrix.Bt2020 = way == 0 ? looks.IsHdr : way == 4 || way == 5;
             matrix.Bt601 = !matrix.Bt2020 && (way == 0 ? codedHeight <= 576 : way == 2);
             // That it is not so is also written by programs that do not know.
             matrix.FullRange = looks.IsFullRange || type.GetUINT32(MF.NominalRange, out value) >= 0 && value == 1;
