@@ -3,7 +3,9 @@
 # and the same file as dist/Kadraj-<version>-macos-arm64.zip.
 # Usage: scripts/release.sh <version> [--allow-dirty]
 #   KADRAJ_SIGN_IDENTITY   a "Developer ID Application: ..." certificate to sign with (default: ad-hoc)
-#   KADRAJ_NOTARY_PROFILE  notarise too, with this profile of "xcrun notarytool store-credentials"
+#   KADRAJ_NOTARY_PROFILE  have Apple notarise it too, with this profile of "xcrun notarytool store-credentials"
+#   KADRAJ_NOTARY_KEY      or with this key of App Store Connect (a .p8 file), its ID in KADRAJ_NOTARY_KEY_ID and the
+#                          issuer in KADRAJ_NOTARY_ISSUER (a personal key has none)
 # It only builds, checks and packs. Tagging and uploading are left to you.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,7 +44,18 @@ $CHANGES"
 fi
 PLIST_VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)"
 [ "$PLIST_VERSION" = "$VERSION" ] || fail "Resources/Info.plist says $PLIST_VERSION, not $VERSION"
-if [ -n "${KADRAJ_NOTARY_PROFILE:-}" ] && [ -z "${KADRAJ_SIGN_IDENTITY:-}" ]; then
+NOTARISE=0
+if [ -n "${KADRAJ_NOTARY_PROFILE:-}" ]; then
+  NOTARISE=1
+  NOTARY=(--keychain-profile "$KADRAJ_NOTARY_PROFILE")
+elif [ -n "${KADRAJ_NOTARY_KEY:-}" ]; then
+  NOTARISE=1
+  [ -s "$KADRAJ_NOTARY_KEY" ] || fail "KADRAJ_NOTARY_KEY: there is no such file, or it is empty"
+  [ -n "${KADRAJ_NOTARY_KEY_ID:-}" ] || fail "KADRAJ_NOTARY_KEY needs KADRAJ_NOTARY_KEY_ID too"
+  NOTARY=(--key "$KADRAJ_NOTARY_KEY" --key-id "$KADRAJ_NOTARY_KEY_ID")
+  [ -z "${KADRAJ_NOTARY_ISSUER:-}" ] || NOTARY+=(--issuer "$KADRAJ_NOTARY_ISSUER")
+fi
+if [ "$NOTARISE" = 1 ] && [ -z "${KADRAJ_SIGN_IDENTITY:-}" ]; then
   fail "Apple notarises only apps signed with a Developer ID: set KADRAJ_SIGN_IDENTITY too"
 fi
 
@@ -68,12 +81,20 @@ HARDENED='flags=0x[0-9a-f]+\([a-z,]*runtime'
 [[ "$SIGNATURE" =~ $HARDENED ]] || fail "the hardened runtime is off"
 [ "$("$BINARY" --version)" = "$VERSION" ] || fail "the app does not start"
 
-if [ -n "${KADRAJ_NOTARY_PROFILE:-}" ]; then
+if [ "$NOTARISE" = 1 ]; then
   echo "==> notarising (this takes some minutes)"
   pack "$WORK/notarise.zip"
-  xcrun notarytool submit "$WORK/notarise.zip" --keychain-profile "$KADRAJ_NOTARY_PROFILE" --wait
+  # It also ends without an error when Apple has refused the app, so the answer counts.
+  xcrun notarytool submit "$WORK/notarise.zip" "${NOTARY[@]}" --wait --timeout 25m --output-format plist \
+    > "$WORK/notary.plist" || { cat "$WORK/notary.plist" >&2; fail "Apple did not take the app"; }
+  SUBMISSION="$(plutil -extract id raw "$WORK/notary.plist")"
+  ANSWER="$(plutil -extract status raw "$WORK/notary.plist")"
+  echo "Apple: $ANSWER"
+  if [ "$ANSWER" != "Accepted" ]; then
+    xcrun notarytool log "$SUBMISSION" "${NOTARY[@]}" >&2 || true
+    fail "Apple did not notarise the app"
+  fi
   xcrun stapler staple "$APP"
-  spctl --assess --type execute --verbose "$APP"
 fi
 
 echo "==> packing"
@@ -90,6 +111,11 @@ $STRAY"
       fail "what Claude has to know ($FILE) is not in the zip"
   done
   codesign --verify --deep --strict "$COPY/Kadraj.app" || fail "the signature does not survive packing"
+  if [ "$NOTARISE" = 1 ]; then
+    # What macOS asks before it opens an app from the Internet for the first time, here also without the Internet.
+    xcrun stapler validate "$COPY/Kadraj.app" || fail "Apple's ticket does not survive packing"
+    spctl --assess --type execute --verbose=2 "$COPY/Kadraj.app" || fail "macOS would not open the app"
+  fi
 done
 
 cp "$WORK/Kadraj.zip" "dist/Kadraj-macos-arm64.zip"

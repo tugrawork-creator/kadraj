@@ -3,6 +3,14 @@
 # publishing are done by hand, with the zips of both in one release.
 #   gh workflow run release.yml && gh run watch
 #   gh run download <run> --pattern "Kadraj-release-*"
+#
+# With an Apple developer account in the repository's secrets, the Mac app is signed with it and notarised by Apple, so
+# that macOS opens it without a warning. Without them it is signed ad-hoc, and the README says how to open it.
+#   APPLE_CERTIFICATE           the certificate "Developer ID Application" with its private key, a .p12 file in base64
+#   APPLE_CERTIFICATE_PASSWORD  the password of that file
+#   APPLE_API_KEY               a team key of App Store Connect with the role Developer, the text of its .p8 file
+#   APPLE_API_KEY_ID            the ID of that key
+#   APPLE_API_ISSUER            the issuer ID above the list of keys
 name: Release
 
 on:
@@ -15,16 +23,64 @@ jobs:
   mac:
     name: macOS
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
+      # Into a keychain of its own that goes with this machine. Only this step sees the secrets.
+      - name: Take the certificate, if there is one
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEY: ${{ secrets.APPLE_API_KEY }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -z "$CERTIFICATE$PASSWORD$KEY$KEY_ID$ISSUER" ]; then
+            echo "::notice::There is no Apple certificate in the secrets: the Mac app is signed ad-hoc and not notarised."
+            exit 0
+          fi
+          # Half of them would make an app that nobody can open without the warning, and nobody would notice.
+          for NAME in CERTIFICATE PASSWORD KEY KEY_ID ISSUER; do
+            [ -n "${!NAME}" ] || { echo "::error::Among the secrets for Apple, $NAME is missing"; exit 1; }
+          done
+          umask 077
+          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+          LOCK="$(openssl rand -hex 24)"
+          security create-keychain -p "$LOCK" "$KEYCHAIN"
+          security set-keychain-settings -lut 7200 "$KEYCHAIN"
+          security unlock-keychain -p "$LOCK" "$KEYCHAIN"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -f pkcs12 -P "$PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          # The certificate that stands between this one and Apple's root.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/between.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/between.cer" -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$LOCK" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" |
+            sed -n 's/^.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)"
+          [ -n "$IDENTITY" ] || { echo "::error::The certificate is no valid Developer ID Application"; exit 1; }
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/notary.p8"
+          {
+            echo "KADRAJ_SIGN_IDENTITY=$IDENTITY"
+            echo "KADRAJ_NOTARY_KEY=$RUNNER_TEMP/notary.p8"
+            echo "KADRAJ_NOTARY_KEY_ID=$KEY_ID"
+            echo "KADRAJ_NOTARY_ISSUER=$ISSUER"
+          } >> "$GITHUB_ENV"
+
       - name: Build, check and pack
         run: |
           swift --version
           scripts/release.sh "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+
+      - name: Put the certificate away
+        if: ${{ always() }}
+        run: |
+          rm -f "$RUNNER_TEMP/notary.p8"
+          [ ! -e "$RUNNER_TEMP/release.keychain-db" ] || security delete-keychain "$RUNNER_TEMP/release.keychain-db"
 
       # build.yml tests an app with the developer's tools. This is the one that people get: it has to stay open, and
       # started like the recording test of build.yml it must not record anything.

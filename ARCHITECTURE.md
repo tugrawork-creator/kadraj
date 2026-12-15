@@ -22,7 +22,10 @@ A feature belongs into both: whoever changes a rule or a constant here changes i
 - Signing is ad-hoc unless `KADRAJ_SIGN_IDENTITY` names a Developer ID. Ad-hoc means every rebuild is a "new app" to
   macOS privacy (TCC): Screen Recording permission has to be granted again after each `build.sh`. Finish building
   before asking for the permission.
-- `scripts/release.sh <version>` builds, checks and zips a release into `dist/`.
+- `scripts/release.sh <version>` builds, checks and zips a release into `dist/`. `release.yml` runs it on GitHub. With
+  the certificate and the key of an Apple developer account in the repository's secrets (their names are at the top of
+  the file) it signs the app with the Developer ID and lets Apple notarise it. People then open Kadraj without a
+  warning, and the permissions stay when they update. Without the secrets the app is signed ad-hoc.
 
 ## GitHub workflows
 - **Build** (Mac) and **Windows** build the apps and let them test themselves: real recordings, the editor, the export,
