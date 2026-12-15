@@ -165,7 +165,7 @@ namespace Kadraj.App
             Coordinator.RecorderWanted += OpenRecorder;
             Coordinator.ClipFailed += delegate(string problem)
             {
-                if (tray != null) tray.Tell(Text.Get("Klip kaydedilemedi"), problem + " " + Text.Get("Son saniyeler saklanmaya devam ediyor."));
+                if (tray != null) tray.Tell(Text.Get("Klip kaydedilemedi"), Coordinator.IsKeeping ? problem + " " + Text.Get("Son saniyeler saklanmaya devam ediyor.") : problem);
             };
             Coordinator.KeepingEnded += OnKeepingEnded;
             app.SessionEnding += delegate
