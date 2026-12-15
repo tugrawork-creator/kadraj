@@ -59,6 +59,7 @@ namespace Kadraj.App
             t.Discarded();
             t.Crashed("");
             t.Game(camera);
+            t.Kept(camera);
             t.Alone(camera, true);
             t.AloneUnplugged(shortCamera);
             t.Crashed("alone");
@@ -254,6 +255,113 @@ namespace Kadraj.App
             Check(events.Cursor.Count == 0 && events.Clicks.Count == 0 && events.Keys.Count == 0 && events.CaptureWidth == 640, "imleç ve tuşlar izlenmedi; events.json yalnızca boyutu taşıyor");
             Project read = new ProjectStore(store.Root).Projects.Find(delegate(Project other) { return other.Id == p.Id; });
             Check(read != null && read.Screen.Game, "kütüphaneden okununca da oyun kaydı");
+        }
+
+        /// <summary>Only the last seconds wait in memory: two clips of them while the recording goes on.</summary>
+        void Kept(string cameraFile)
+        {
+            const int length = 3;
+            Console.WriteLine("Yalnızca son " + length + " saniye, iki klip");
+            TestWindow window = TestWindow.Open(0);
+            SoundOutput output = Tone();
+            bool audible = output.WaitUntilOpen(2000);
+            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = true, Game = true, Replay = length, MicrophoneId = SoundCapture.LoopbackId };
+            RecordingSession s = new RecordingSession(Guid.NewGuid(), o, null, new CameraCapture("file:" + cameraFile, CameraFps));
+            s.WaitForDevices(3000);
+            List<string> before = store.Folders();
+            string told = null;
+            Guid early = Guid.NewGuid();
+            string earlyFolder = store.MakeFolder(early);
+            try
+            {
+                s.SaveLast(early, earlyFolder, s.Clock.Position(RecordingClock.Now));
+            }
+            catch (UserException e)
+            {
+                told = e.Message;
+            }
+            Check(told != null && !Directory.Exists(earlyFolder), "başlamadan klip yok, klasör de kalmadı: " + told);
+            s.Begin();
+            Wait(s, 4.5);
+            Check(store.Folders().Count == before.Count, "kendiliğinden diske bir şey yazılmadı");
+            RecordingStatus status = s.Poll();
+            Check(status.Kept > length - 0.2 && status.Kept <= length && (status.Warning == null || !audible), "saklanan " + status.Kept.ToString("0.0") + " sn, uyarı yok " + status.Warning);
+            string[] folders = new string[2];
+            RecordingClip first = Clip(s, out folders[0]);
+            Wait(s, 6.5);
+            RecordingClip second = Clip(s, out folders[1]);
+            status = s.Poll();
+            Check(status.Camera == DeviceState.On && status.Kept > length - 0.2 && !s.HasFailed, "saklama sürüyor");
+            Stopwatch clock = Stopwatch.StartNew();
+            s.Discard();
+            Console.WriteLine("  bitti: " + clock.ElapsedMilliseconds + " ms");
+            output.Dispose();
+            window.End();
+            if (first == null || second == null) return;
+
+            bool undecided;
+            Check(RecordingRecovery.Find(store.Folders(), out undecided).Count == 0 && undecided, "kaydedilirken yarım kalmış sayılmıyor");
+            Exception problem = store.Save(first.Project);
+            first.Close(problem == null);
+            // The other one could not be saved: it has to be found again, as after a crash.
+            second.Close(false);
+            List<UnfinishedRecording> found = RecordingRecovery.Find(store.Folders(), out undecided);
+            Check(problem == null && found.Count == 1 && found[0].Folder == folders[1], "kaydedilemeyen klip kurtarılacaklar arasında");
+            Project saved = second.Project, recovered = found.Count == 1 ? RecordingRecovery.Recover(found[0], store.Root) : saved;
+            Check(Math.Abs(recovered.Duration - saved.Duration) < 0.1 && recovered.Screen.Game && recovered.HasCameraVideo, "kurtarıldı, süre " + recovered.Duration.ToString("0.000") + " / " + saved.Duration.ToString("0.000"));
+
+            double[] taken = new double[2];
+            for (int i = 0; i < 2; i++)
+            {
+                Project p = i == 0 ? first.Project : saved;
+                string name = (i + 1) + ". klip: ";
+                Check(p.Duration >= length && p.Duration < length + 1.06, name + p.Duration.ToString("0.000") + " sn");
+                Check(p.Name.StartsWith(Text.IsTurkish ? "Klip " : "Clip ") && p.Screen.Game && p.Screen.Kind == "window" && p.Style.Padding == 0 && p.Zooms.Count == 0, name + p.Name);
+                Check(p.HasCameraVideo && (p.HasMicAudio && p.Screen.HasSystemAudio || !audible), name + "kamera ve ses projede");
+                List<string> names = new List<string>();
+                foreach (string f in Directory.GetFiles(folders[i])) names.Add(Path.GetFileName(f).ToLowerInvariant());
+                names.Sort(StringComparer.Ordinal);
+                Check(string.Join(" ", names) == "camera.mov events.json project.json screen.mov thumbnail.jpg", name + string.Join(" ", names));
+                taken[i] = Films(folders[i], p.Duration, name);
+            }
+            Check(taken[1] - taken[0] > 1.5 && taken[1] - taken[0] < 4.5, "ikinci klip sonraki saniyelerden: " + (taken[1] - taken[0]).ToString("0.00") + " sn sonra başlıyor");
+            Project read = new ProjectStore(store.Root).Projects.Find(delegate(Project other) { return other.Id == first.Project.Id; });
+            Check(read != null && read.Name == first.Project.Name && new ProjectStore(store.Root).EventsOf(read).CaptureWidth == 640, "klip kütüphaneden okundu");
+        }
+
+        RecordingClip Clip(RecordingSession s, out string path)
+        {
+            Guid id = Guid.NewGuid();
+            path = store.MakeFolder(id);
+            Stopwatch clock = Stopwatch.StartNew();
+            try
+            {
+                RecordingClip c = s.SaveLast(id, path, s.Clock.Position(RecordingClock.Now));
+                Console.WriteLine("  klip: " + clock.ElapsedMilliseconds + " ms");
+                return c;
+            }
+            catch (UserException e)
+            {
+                Check(false, "klip: " + e.Message);
+                return null;
+            }
+        }
+
+        /// <summary>Both films of a clip are as long as it is. Returns when the first picture of the camera was "taken".</summary>
+        double Films(string path, double duration, string name)
+        {
+            using (Gpu gpu = new Gpu())
+            using (VideoReader screen = new VideoReader(gpu, Path.Combine(path, "screen.mov")))
+            using (VideoReader face = new VideoReader(gpu, Path.Combine(path, "camera.mov")))
+            using (Resampler resampler = new Resampler(gpu))
+            using (Surface canvas = gpu.CreateCanvas(CameraWidth, CameraHeight))
+            {
+                double allowed = weak ? 0.2 : 0.1;
+                Check(Math.Abs(screen.Duration - duration) < allowed && Math.Abs(face.Duration - duration) < allowed,
+                    name + "filmler " + screen.Duration.ToString("0.000") + " ve " + face.Duration.ToString("0.000") + " sn");
+                resampler.Draw(face.At(0), canvas);
+                return MediaTest.NumberIn(gpu.ReadPixels(canvas), CameraWidth, CameraHeight) / (double)CameraFps;
+            }
         }
 
         // ------------------------------------------------------------------ The camera alone

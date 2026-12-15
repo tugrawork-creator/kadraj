@@ -426,6 +426,26 @@ namespace Kadraj.Interop
             return GetDiskFreeSpaceEx(folder, out available, out total, out free) ? (long)Math.Min(available, long.MaxValue) : -1;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct MemoryInfo
+        {
+            public uint Size, Load;
+            public ulong Total, Available, TotalPages, AvailablePages, TotalSpace, AvailableSpace, AvailableMore;
+        }
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        static extern bool GlobalMemoryStatusEx(ref MemoryInfo info);
+
+        /// <summary>The memory of this computer in bytes, used or not; -1 = unknown.</summary>
+        public static long Memory
+        {
+            get
+            {
+                MemoryInfo info = new MemoryInfo { Size = (uint)Marshal.SizeOf(typeof(MemoryInfo)) };
+                return GlobalMemoryStatusEx(ref info) ? (long)info.Total : -1;
+            }
+        }
+
         /// <summary>OneDrive or another cloud keeps this file or folder in step.</summary>
         public static bool IsInCloud(string path)
         {

@@ -424,11 +424,18 @@ namespace Kadraj.Recorder
         readonly Ellipse dot = new Ellipse { Width = 8, Height = 8, Fill = Theme.Record, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock clock = Ui.Text("00:00", 12.5, FontWeights.SemiBold), markCount = Ui.Text("", 12.5, FontWeights.SemiBold);
         readonly Stack marks;
+        /// <summary>While the last seconds are kept: what the sign says for a moment, and until when.</summary>
+        string news;
+        long newsUntil;
+        int clips;
+        bool hasFailed;
 
-        public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(150, 40, source)
+        public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(260, 40, source)
         {
-            marks = Ui.Row(3, Ui.Icon(Glyph.Flag, 11, Theme.Orange), markCount);
+            marks = Ui.Row(3, Ui.Icon(coordinator.IsKeeping ? Glyph.Film : Glyph.Flag, 11, Theme.Orange), markCount);
             this.coordinator = coordinator;
+            // Nobody can look it up in the middle of a game.
+            if (coordinator.IsKeeping && HotKeys.CanMark) Say(Text.Format("Klip: %@", HotKeys.MarkName), 6);
             IsHitTestVisible = false;
             clock.FontFamily = Theme.Display;
             System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
@@ -455,16 +462,27 @@ namespace Kadraj.Recorder
             return new Desktop.PointI(Area.Right - width - edge, Area.Top + edge);
         }
 
+        void Say(string text, double seconds)
+        {
+            news = text;
+            newsUntil = RecordingClock.Now + (long)(seconds * RecordingClock.Second);
+        }
+
         void Update()
         {
             RecordingStatus s = coordinator.Status;
-            string text = Format.Clock(s.Elapsed);
+            if (s.Clips != clips) Say(Text.Get("Klip kaydedildi"), 2.5);
+            else if (s.ClipFailed && !hasFailed) Say(Text.Get("Klip kaydedilemedi"), 5);
+            clips = s.Clips;
+            hasFailed = s.ClipFailed;
+            string text = news != null && RecordingClock.Now < newsUntil ? news : coordinator.IsKeeping ? Format.Last(s.Kept) : Format.Clock(s.Elapsed);
             if (clock.Text != text) clock.Text = text;
             // It waits, or something is wrong: the colour says so without a word.
             dot.Fill = s.IsPaused || s.Warning != null ? Theme.Warning : Theme.Record;
-            // The only answer to the shortcut that marks a moment.
-            Ui.Show(marks, s.Marks > 0);
-            if (markCount.Text != s.Marks.ToString()) markCount.Text = s.Marks.ToString();
+            // The only answer to the shortcut that marks a moment or makes a clip.
+            int count = Math.Max(s.Marks, s.Clips);
+            Ui.Show(marks, count > 0);
+            if (markCount.Text != count.ToString()) markCount.Text = count.ToString();
         }
     }
 

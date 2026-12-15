@@ -163,6 +163,11 @@ namespace Kadraj.App
             Coordinator.Finished += OnFinished;
             Coordinator.Failed += OnFailed;
             Coordinator.RecorderWanted += OpenRecorder;
+            Coordinator.ClipFailed += delegate(string problem)
+            {
+                if (tray != null) tray.Tell(Text.Get("Klip kaydedilemedi"), problem + " " + Text.Get("Son saniyeler saklanmaya devam ediyor."));
+            };
+            Coordinator.KeepingEnded += OnKeepingEnded;
             app.SessionEnding += delegate
             {
                 // This first: it needs the network, and goes on while the rest is done.
@@ -176,6 +181,8 @@ namespace Kadraj.App
             {
                 // Nothing but a still picture would be recorded while the computer sleeps.
                 if (e.Mode == PowerModes.Suspend) app.Dispatcher.Invoke((Action)delegate { if (!Coordinator.IsPaused) Coordinator.TogglePause(); });
+                // A recording waits until the user wants it to go on. The last seconds are kept on and on.
+                if (e.Mode == PowerModes.Resume) app.Dispatcher.BeginInvoke((Action)delegate { if (Coordinator.IsKeeping && Coordinator.IsPaused) Coordinator.TogglePause(); });
             };
             app.DispatcherUnhandledException += delegate(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
             {
@@ -214,6 +221,7 @@ namespace Kadraj.App
             if (Coordinator.IsBusy) return;
             if (recorder == null)
             {
+                if (hotKeys != null) hotKeys.LookForMark();
                 recorder = new RecorderWindow();
                 recorder.Closed += delegate { recorder = null; };
             }
@@ -335,8 +343,10 @@ namespace Kadraj.App
                     if (w is KadrajWindow && !(w is Dialog) && w.IsVisible) hidden.Add(w);
                 foreach (Window w in hidden) w.Hide();
             }
-            if (hotKeys != null) hotKeys.ListenWhileRecording(Coordinator.Phase == RecordingPhase.Recording);
+            if (hotKeys != null) hotKeys.ListenWhileRecording(Coordinator.Phase == RecordingPhase.Recording, !Coordinator.IsKeeping);
             if (tray != null) tray.Update();
+            if (tray != null && Coordinator.IsKeeping && !HotKeys.CanMark)
+                tray.Tell(Text.Get("Klip tuşu başka bir programda"), Text.Get("Klipleri görev çubuğundaki Kadraj simgesinin menüsünden kaydedebilirsin."));
             if (isBusy) return;
             ShowWindows();
             if (recorder != null) recorder.ResumePreview();
@@ -373,6 +383,16 @@ namespace Kadraj.App
             await Task.Delay(600);          // the editor is open by then
             EditorWindow editor;
             if (session == mine) Dialog.Tell(editors.TryGetValue(result.Project.Id, out editor) ? editor : null, title, text);
+        }
+
+        static void OnKeepingEnded(int clips, string reason)
+        {
+            // As after a recording: the window that began it has done its duty.
+            if (recorder != null && clips > 0) recorder.Close();
+            if (tray == null || clips == 0 && reason == null) return;
+            string made = clips > 0 ? Text.Format("%lld klip kütüphanede", clips) : null;
+            if (reason == null) tray.Tell(made, Text.Get("Kütüphaneyi açmak için buraya tıkla."));
+            else tray.Tell(Text.Get("Son saniyeler artık saklanmıyor"), made != null ? reason + " " + made + "." : reason);
         }
 
         static void OnFailed(string message)

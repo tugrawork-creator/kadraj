@@ -7,8 +7,8 @@ using Kadraj.Interop;
 namespace Kadraj.App
 {
     /// <summary>
-    /// The shortcuts that work in every program: Ctrl+Alt+R records and stops, Ctrl+Alt+P pauses, Ctrl+Alt+M marks a moment.
-    /// The overlay of NVIDIA has that last one for its microphone, so another letter may take its place.
+    /// The shortcuts that work in every program: Ctrl+Alt+R records and stops, Ctrl+Alt+P pauses, Ctrl+Alt+M marks a moment or
+    /// saves the last seconds. The overlay of NVIDIA has that last one for its microphone, so another letter may take its place.
     /// </summary>
     sealed class HotKeys : IDisposable
     {
@@ -45,18 +45,24 @@ namespace Kadraj.App
             window = new HwndSource(new HwndSourceParameters("Kadraj") { ParentWindow = Desktop.MessageOnly, WindowStyle = 0 });
             window.AddHook(Procedure);
             IsAvailable = Desktop.RegisterHotKey(window.Handle, Record, Control | Alt | NoRepeat, 'R');
-            // Only to know its name: it is said before a recording begins.
+            LookForMark();
+        }
+
+        /// <summary>Only to know its name, which is said before a recording begins. Not while one is running.</summary>
+        public void LookForMark()
+        {
             TakeMark();
             Desktop.UnregisterHotKey(window.Handle, Mark);
         }
 
         /// <summary>The other shortcuts are only taken while something is recorded.</summary>
-        public void ListenWhileRecording(bool on)
+        /// <param name="pausing">Whether this recording can wait</param>
+        public void ListenWhileRecording(bool on, bool pausing = true)
         {
             Desktop.UnregisterHotKey(window.Handle, Pause);
             Desktop.UnregisterHotKey(window.Handle, Mark);
             if (!on) return;
-            Desktop.RegisterHotKey(window.Handle, Pause, Control | Alt | NoRepeat, 'P');
+            if (pausing) Desktop.RegisterHotKey(window.Handle, Pause, Control | Alt | NoRepeat, 'P');
             TakeMark();
         }
 

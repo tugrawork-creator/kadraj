@@ -66,6 +66,13 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
 - A recording of the camera alone has no `ScreenRecorder`: the camera's film is written as `screen.mov` (`kind`
   "camera") and the microphone, if there is one, alone as `camera.mov`. So everything that works on a recording works on
   it, and older versions can open it. The recording ends by itself when its camera is gone.
+- Of a game only the last seconds can be kept (`RecordingOptions.Replay`). Then there is no folder and nothing is written:
+  `MovieFile` gets a `Keeping` instead of a path and puts the encoded pictures and sounds into rings in memory (`Backlog`),
+  together at most a gigabyte or an eighth of what the computer has. The first picture of every whole second is a key
+  picture, in every film, so all films of a clip can begin at the same moment. `RecordingSession.SaveLast` writes the films
+  of a clip while the recording goes on. Each one has its own folder and `recording.json`, like any other recording.
+- The shortcut that marks a moment or saves a clip is Ctrl+Alt+M, or K or J if another program has it (`HotKeys.MarkName`):
+  the overlay of NVIDIA switches the microphone with it.
 - Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.
   AltGr types letters, Alt with the number pad types characters; both are left out. Nothing else of the keyboard is kept.
 - `CaptureSource.Bounds` is as old as the list it was taken from. Whatever needs the place of a display or window now
@@ -175,10 +182,12 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
+`--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
 which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`,
-`--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-edit <dir>` (edits the recording
+`--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-game <dir> <camera video>` (the
+same for games: what is on top of them, and their clips), `--ui-edit <dir>` (edits the recording
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
 while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, settings or the installation of
 the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.

@@ -42,7 +42,9 @@ namespace Kadraj.Recorder
         readonly TextBlock noWindows = Ui.Note(Text.Get("Kaydedilebilecek açık pencere bulunamadı."), 13);
         readonly TextBlock cameraNote = Ui.Note("", 13);
         readonly TextBlock gameNote, stopHint;
-        readonly FrameworkElement countdown, shortcuts;
+        readonly FrameworkElement countdown, shortcuts, replay, replayLength;
+        /// <summary>Seconds of a game that can be kept.</summary>
+        static readonly int[] Lengths = { 15, 30, 60, 120 };
         /// <summary>What a recording of the camera alone has no use for.</summary>
         readonly List<FrameworkElement> forScreens = new List<FrameworkElement>();
         readonly CameraPreviewCircle preview;
@@ -104,9 +106,21 @@ namespace Kadraj.Recorder
                 Settings.Game = on;
                 ShowMode();
             }, Glyph.Game));
-            gameNote = Ui.Note(HotKeys.IsAvailable
-                ? Text.Format("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı %@ ile durdur; sonra kütüphanede bekler.", HotKeys.RecordName)
-                : Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı görev çubuğundaki Kadraj simgesinden durdur; sonra kütüphanede bekler."), 12);
+            replay = Ui.Switch(Text.Get("Yalnızca son saniyeleri sakla"), Settings.Replay, delegate(bool on)
+            {
+                Settings.Replay = on;
+                ShowMode();
+            }, Glyph.History);
+            string[] names = Array.ConvertAll(Lengths, delegate(int seconds) { return Format.Roughly(seconds); });
+            Segments length = new Segments(names, Math.Max(0, Array.IndexOf(Lengths, Settings.ReplayLength)));
+            length.Width = 236;
+            length.Changed += delegate(int i)
+            {
+                Settings.ReplayLength = Lengths[i];
+                ShowMode();
+            };
+            replayLength = Ui.Row(16, Ui.Stretch(Ui.Margin(Ui.Text(Text.Get("Saklanacak süre")), 26, 0, 0, 0)), length);
+            gameNote = Ui.Note("", 12);
 
             start = Ui.Button("", Start, "RecordButton", Glyph.Record);
             start.Height = 44;
@@ -123,7 +137,7 @@ namespace Kadraj.Recorder
                 Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow, cameraNote),
                 Ui.Card(Text.Get("Kamera ve Ses"), Glyph.Camera, devices),
                 Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders,
-                    Ui.Row(16, Ui.Stretch(countdown), fps), shortcuts, game, gameNote),
+                    Ui.Row(16, Ui.Stretch(countdown), fps), shortcuts, game, replay, replayLength, gameNote),
                 Ui.Margin(Ui.Column(9, start, hint), 4, 4, 4, 0));
             Root.Children.Add(Ui.Margin(all, 20, 16, 20, 20));
             // The whole background moves the window.
@@ -181,6 +195,9 @@ namespace Kadraj.Recorder
 
         /// <summary>A screen or a window is recorded as games are, see RecordingOptions.</summary>
         bool IsGame { get { return !IsCameraOnly && Settings.Game; } }
+
+        /// <summary>Of the game only the last seconds are kept, see RecordingOptions.Replay.</summary>
+        bool IsKeeping { get { return IsGame && Settings.Replay; } }
 
         FrameworkElement ForScreens(FrameworkElement element)
         {
@@ -253,11 +270,25 @@ namespace Kadraj.Recorder
             foreach (FrameworkElement e in forScreens) Ui.Show(e, !IsCameraOnly);
             // A game has no countdown in front of it, and nobody listens to its keys.
             Ui.Show(gameNote, IsGame);
+            gameNote.Text = IsKeeping ? KeepingNote() : HotKeys.IsAvailable
+                ? Text.Format("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı %@ ile durdur; sonra kütüphanede bekler.", HotKeys.RecordName)
+                : Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı görev çubuğundaki Kadraj simgesinden durdur; sonra kütüphanede bekler.");
+            Ui.Show(replay, IsGame);
+            Ui.Show(replayLength, IsKeeping);
             // It speaks of a bar that a game does not get; the note above says how that one is stopped.
             Ui.Show(stopHint, !IsGame);
             Ui.Show(shortcuts, !IsCameraOnly && !IsGame);
             Ui.Show(countdown, !IsGame);
+            SetStartTitle();
             UpdateButton();
+        }
+
+        static string KeepingNote()
+        {
+            string length = Format.Roughly(Settings.ReplayLength);
+            return HotKeys.IsAvailable
+                ? Text.Format("Oyun baştan sona kaydedilmez: son %@ bellekte bekler, sen istemeden diske bir şey yazılmaz. %@ o anı klip olarak kütüphaneye kaydeder, saklama sürer. Bitirmek için %@.", length, HotKeys.MarkName, HotKeys.RecordName)
+                : Text.Format("Oyun baştan sona kaydedilmez: son %@ bellekte bekler, sen istemeden diske bir şey yazılmaz. %@ o anı klip olarak kütüphaneye kaydeder, saklama sürer. Bitirmek için görev çubuğundaki Kadraj simgesini kullan.", length, HotKeys.MarkName);
         }
 
         CaptureSource ChosenDisplay
@@ -412,7 +443,7 @@ namespace Kadraj.Recorder
 
         void SetStartTitle()
         {
-            Ui.SetContent(start, isStarting ? Text.Get("Hazırlanıyor…") : Text.Get("Kaydı Başlat"), Glyph.Record);
+            Ui.SetContent(start, isStarting ? Text.Get("Hazırlanıyor…") : IsKeeping ? Text.Get("Saklamaya Başla") : Text.Get("Kaydı Başlat"), IsKeeping ? Glyph.History : Glyph.Record);
         }
 
         async void Start()
@@ -427,7 +458,7 @@ namespace Kadraj.Recorder
             RecordingOptions o = new RecordingOptions
             {
                 Source = source, CameraOnly = cameraOnly, CameraName = Settings.CameraName.Length > 0 ? Settings.CameraName : Text.Get("Kamera"),
-                Game = IsGame, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
+                Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
                 Fps = Settings.Fps,
                 CameraId = Settings.CameraId.Length > 0 ? Settings.CameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
             };

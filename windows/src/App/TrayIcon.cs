@@ -71,7 +71,8 @@ namespace Kadraj.App
             string text = "Kadraj";
             if (Coordinator.Phase == RecordingPhase.Recording)
             {
-                text = "Kadraj – " + Format.Clock(Coordinator.Status.Elapsed) + (Coordinator.IsPaused ? " (" + Text.Get("duraklatıldı") + ")" : "");
+                text = "Kadraj – " + (Coordinator.IsKeeping ? Format.Last(Coordinator.Status.Kept) : Format.Clock(Coordinator.Status.Elapsed))
+                    + (Coordinator.IsPaused ? " (" + Text.Get("duraklatıldı") + ")" : "");
                 Icon now = Coordinator.IsPaused ? paused : recording;
                 if (icon.Icon != now) icon.Icon = now;
             }
@@ -91,6 +92,12 @@ namespace Kadraj.App
             switch (Coordinator.Phase)
             {
                 case RecordingPhase.Recording:
+                    if (Coordinator.IsKeeping)
+                    {
+                        menu.Items.Add(Ui.MenuItem(Text.Get("Klip Kaydet"), Coordinator.Mark, Glyph.Save, HotKeys.CanMark ? HotKeys.MarkName : null));
+                        menu.Items.Add(Ui.MenuItem(Text.Get("Saklamayı Bitir"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, HotKeys.IsAvailable ? HotKeys.RecordName : null));
+                        break;
+                    }
                     menu.Items.Add(Ui.MenuItem(Text.Get("Kaydı Durdur"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, HotKeys.IsAvailable ? HotKeys.RecordName : null));
                     menu.Items.Add(Ui.MenuItem(Coordinator.IsPaused ? Text.Get("Devam et") : Text.Get("Duraklat"), Coordinator.TogglePause,
                         Coordinator.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.PauseName));

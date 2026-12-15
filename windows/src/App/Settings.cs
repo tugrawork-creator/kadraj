@@ -20,6 +20,9 @@ namespace Kadraj.App
         public bool CameraOnly;
         /// <summary>Screens and windows are recorded as games are, see RecordingOptions.</summary>
         public bool Game;
+        /// <summary>Of a game only the last seconds are kept, until the user wants to have them; and how many.</summary>
+        public bool Replay;
+        public int ReplayLength = 30;
         /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>
         public bool DidPickDefaults;
 

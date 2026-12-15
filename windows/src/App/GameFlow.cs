@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls.Primitives;
@@ -110,11 +111,74 @@ namespace Kadraj.App
             Reaches(RecordingPhase.Idle);
             Wait(1000);
             Check(store.Projects.Count == before + 2 && Open<EditorWindow>() == null && questions.Count == 0, "ikinci kayıt da kütüphanede, düzenleyici açılmadı");
-            window.End();
+            LastSeconds(window, library, questions);
             library.Close();
-            Settings.Shared.Game = false;
+            Settings.Shared.Game = Settings.Shared.Replay = false;
             Wait(300);
             return Finish();
+        }
+
+        /// <summary>Not the whole game, only its last seconds: clips while it goes on, then the window of the game closes.</summary>
+        static void LastSeconds(TestWindow window, LibraryWindow library, List<string> questions)
+        {
+            Console.WriteLine("Yalnızca son saniyeler");
+            ProjectStore store = ProjectStore.Shared;
+            int before = store.Projects.Count, made = -1;
+            string failed = null, reason = "";
+            Coordinator.ClipFailed += delegate(string problem) { failed = problem; };
+            Coordinator.KeepingEnded += delegate(int clips, string why)
+            {
+                made = clips;
+                reason = why;
+            };
+            KadrajApp.OpenRecorder();
+            RecorderWindow recorder = Open<RecorderWindow>();
+            Press(Button(recorder, "Pencere"));
+            recorder.Refresh();
+            Wait(900);
+            Press(Button(recorder, "Yalnızca son saniyeleri sakla"));
+            Press(Button(recorder, Format.Roughly(15)));
+            Check(Settings.Shared.Replay && Settings.Shared.ReplayLength == 15 && Has(recorder, "Saklamaya Başla") && !Has(recorder, "Kaydı Başlat"), "anahtar ve süre seçildi, düğme değişti");
+            Shoot(recorder, "replay-recorder");
+            Check(WaitFor(delegate { return Button(recorder, "Saklamaya Başla").IsEnabled; }, 5000), "saklama başlatılabilir");
+            Wait(1200);
+            Press(Button(recorder, "Saklamaya Başla"));
+            if (!Reaches(RecordingPhase.Recording)) return;
+            Wait(600);
+            int folders = Directory.GetDirectories(store.Root).Length;
+            RecordingSignWindow sign = Open<RecordingSignWindow>();
+            Check(Coordinator.IsKeeping && sign != null && Open<CountdownWindow>() == null && Open<ControlBarWindow>() == null && !library.IsVisible, "yalnızca küçük işaret var");
+            if (sign != null) Shoot(sign, "replay-hint", 3);
+            Wait(6500);
+            Check(Directory.GetDirectories(store.Root).Length == folders && store.Projects.Count == before, "istenmeden diske bir şey yazılmadı");
+            if (sign != null) Shoot(sign, "replay-sign", 3);
+            Coordinator.Mark();             // the shortcut
+            Coordinator.Mark();             // pressed twice in a hurry: still one clip
+            Check(WaitFor(delegate { return Coordinator.Status.Clips == 1; }, 10000), "ilk klip kaydedildi " + failed);
+            Wait(300);
+            if (sign != null) Shoot(sign, "replay-saved", 3);
+            Check(Coordinator.IsKeeping && store.Projects.Count == before + 1, "kütüphanede bir klip var, saklama sürüyor");
+            Wait(2500);
+            Coordinator.Mark();
+            Check(WaitFor(delegate { return Coordinator.Status.Clips == 2; }, 10000), "ikinci klip kaydedildi " + failed);
+            Coordinator.Toggle();           // the shortcut
+            Reaches(RecordingPhase.Idle);
+            Wait(1000);
+            Check(made == 2 && reason == null && store.Projects.Count == before + 2 && failed == null, "bitti: " + made + " klip, " + (store.Projects.Count - before) + " yeni kayıt " + reason);
+            Check(Open<EditorWindow>() == null && Open<RecorderWindow>() == null && Open<RecordingSignWindow>() == null && library.IsVisible && !library.IsActive && questions.Count == 0, "hiçbir pencere öne gelmedi");
+            Project p = store.Projects[0];
+            Check(p.Name.StartsWith("Klip ") && p.Screen.Game && p.HasCameraVideo && p.Duration > 8 && p.Duration <= 16.1, p.Name + ", " + p.Duration.ToString("0.00") + " sn");
+            Check(Directory.GetFiles(store.FolderOf(p), "*.json").Length == 2, "kayıt günlüğü silindi");
+
+            Console.WriteLine("Saklarken oyun kapanıyor");
+            Coordinator.Toggle();
+            Reaches(RecordingPhase.Recording);
+            Wait(2500);
+            Coordinator.Mark();
+            window.End();                   // while the clip is being saved
+            Reaches(RecordingPhase.Idle);
+            Wait(1000);
+            Check(made == 1 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 3, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
         }
     }
 }

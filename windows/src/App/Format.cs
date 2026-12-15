@@ -38,6 +38,12 @@ namespace Kadraj.App
             return s == 0 ? Text.Format("%lld dk", m) : Text.Format("%lld dk %lld sn", m, s);
         }
 
+        /// <summary>What is kept of a game: "Son 30 sn", "Son 2 dk"</summary>
+        public static string Last(double seconds)
+        {
+            return Text.Format("Son %@", Roughly(seconds));
+        }
+
         /// <summary>"34 MB", "1,2 GB"</summary>
         public static string Bytes(long bytes)
         {

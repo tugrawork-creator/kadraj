@@ -70,7 +70,7 @@ namespace Kadraj.Capture
                 if (current == null || current.Filled + data.Length > current.Bytes.Length)
                 {
                     Block full = current;
-                    current = free.Count > 0 && data.Length <= blockSize ? free.Pop() : new Block(Math.Max(blockSize, data.Length));
+                    current = Room(data.Length);
                     if (full != null && full.Users == 0) Recycle(full);
                 }
                 Buffer.BlockCopy(data, 0, current.Bytes, current.Filled, data.Length);
@@ -82,6 +82,22 @@ namespace Kadraj.Capture
                 while (keys.Count > 0 && (keys.Peek() <= time - length || bytes > most)) DropUntil(keys.Dequeue());
                 // Without any key piece in it, it would grow for ever.
                 if (bytes > most && pieces.Count > 1) DropUntil(long.MaxValue);
+            }
+        }
+
+        Block Room(int size)
+        {
+            if (free.Count > 0 && size <= blockSize) return free.Pop();
+            try
+            {
+                return new Block(Math.Max(blockSize, size));
+            }
+            catch (OutOfMemoryException)
+            {
+                // A large game needs all there is. Better fewer seconds than none: the oldest make room.
+                while (free.Count == 0 && keys.Count > 0) DropUntil(keys.Dequeue());
+                if (free.Count == 0 || size > blockSize) throw;
+                return free.Pop();
             }
         }
 

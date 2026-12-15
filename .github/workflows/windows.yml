@@ -89,11 +89,12 @@ jobs:
 
       - name: Encoders, files and readers
         if: ${{ !cancelled() }}
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           mkdir -p check
           "$BIN" --backgrounds check/backgrounds.png
           "$BIN" --media-test "$RUNNER_TEMP/media"
+          "$BIN" --replay-test "$RUNNER_TEMP/replay"
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
 

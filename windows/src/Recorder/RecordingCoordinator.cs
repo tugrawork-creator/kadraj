@@ -35,6 +35,10 @@ namespace Kadraj.Recorder
         readonly RecordingOverlays overlays = new RecordingOverlays();
         RecordingSession session;
         bool wantsToCancel, sourceIsGone;
+        /// <summary>The clip that is being saved, see Mark. Never fails.</summary>
+        Task saving = Task.FromResult(0);
+        int clips;
+        bool clipFailed;
 
         public RecordingPhase Phase { get; private set; }
         public RecordingStatus Status { get; private set; }
@@ -50,6 +54,10 @@ namespace Kadraj.Recorder
         public event Action<string> Failed;
         /// <summary>The shortcut was pressed, but nothing is chosen yet.</summary>
         public event Action RecorderWanted;
+        /// <summary>Why there is no clip of the last seconds. They are still being kept.</summary>
+        public event Action<string> ClipFailed;
+        /// <summary>The last seconds are not kept any more: how many clips were made, and why it ended if the user did not want it.</summary>
+        public event Action<int, string> KeepingEnded;
 
         RecordingCoordinator()
         {
@@ -58,6 +66,8 @@ namespace Kadraj.Recorder
 
         public bool IsBusy { get { return Phase != RecordingPhase.Idle; } }
         public bool IsPaused { get { return Status.IsPaused; } }
+        /// <summary>Not all of the game is recorded: its last seconds wait in memory until the user wants to have them.</summary>
+        public bool IsKeeping { get { return Phase == RecordingPhase.Recording && session != null && session.IsKeeping; } }
 
         void SetPhase(RecordingPhase phase)
         {
@@ -94,7 +104,8 @@ namespace Kadraj.Recorder
                 return;
             }
             LastOptions = options.Copy();
-            wantsToCancel = sourceIsGone = false;
+            wantsToCancel = sourceIsGone = clipFailed = false;
+            clips = 0;
             SetStatus(new RecordingStatus());
             SetPhase(RecordingPhase.Preparing);
 
@@ -116,7 +127,7 @@ namespace Kadraj.Recorder
                 if (!wantsToCancel)
                 {
                     Guid id = Guid.NewGuid();
-                    string folder = MakeFolder(id);
+                    string folder = o.Replay > 0 ? null : MakeFolder(id);
                     CameraCapture camera = running;
                     running = null;
                     try
@@ -125,7 +136,7 @@ namespace Kadraj.Recorder
                     }
                     finally
                     {
-                        if (session == null) RecordingFolder.RemoveFolder(folder);
+                        if (session == null && folder != null) RecordingFolder.RemoveFolder(folder);
                     }
                 }
             }
@@ -176,7 +187,8 @@ namespace Kadraj.Recorder
 
             RecordingSession begun = session;
             await Task.Run(delegate { begun.Begin(); });
-            Desktop.KeepAwake(true);
+            // Keeping the last seconds is something that may be forgotten: the computer may go to sleep over it.
+            if (!begun.IsKeeping) Desktop.KeepAwake(true);
             SetPhase(RecordingPhase.Recording);
             if (o.Game) overlays.ShowSign(this, o.Source);
             else overlays.ShowBar(this, o.Source);
@@ -216,7 +228,7 @@ namespace Kadraj.Recorder
                 sourceIsGone = true;
                 if (Phase == RecordingPhase.Countdown) overlays.CancelCountdown();
                 if (Phase != RecordingPhase.Recording) return;
-                string reason = s.HasFailed ? null : LastOptions.CameraOnly ? Text.Get("Kameranın bağlantısı kesildi.")
+                string reason = s.HasFailed ? s.IsKeeping ? Text.Get("Ekran kaydı kesildi.") : null : LastOptions.CameraOnly ? Text.Get("Kameranın bağlantısı kesildi.")
                     : LastOptions.Source.IsWindow ? Text.Get("Kaydedilen pencere kapandı.") : Text.Get("Kaydedilen ekranın bağlantısı kesildi.");
                 Task stopping = Stop(reason);
             });
@@ -231,6 +243,8 @@ namespace Kadraj.Recorder
                 RecordingStatus status = await Task.Run(delegate { return s.Poll(); });
                 if (session != s || Phase != RecordingPhase.Recording) return;
                 status.IsPaused = s.Clock.IsPaused;
+                status.Clips = clips;
+                status.ClipFailed = clipFailed;
                 SetStatus(status);
                 if (s.IsSpaceCritical)
                 {
@@ -241,12 +255,56 @@ namespace Kadraj.Recorder
             }
         }
 
-        /// <summary>The shortcut for a moment worth finding again: notes where the recording is now.</summary>
+        /// <summary>
+        /// The shortcut for a moment worth finding again: notes where the recording is now. When only the last seconds are
+        /// kept, it makes a clip of them.
+        /// </summary>
         public void Mark()
         {
-            if (Phase != RecordingPhase.Recording || session == null || !session.Mark()) return;
+            if (Phase != RecordingPhase.Recording || session == null) return;
+            if (session.IsKeeping)
+            {
+                // While one is being saved, another press would only bring the same once more.
+                if (saving.IsCompleted) saving = SaveClip(session, session.Clock.Position(RecordingClock.Now));
+                return;
+            }
+            if (!session.Mark()) return;
             Status.Marks = session.MarkCount;
             SetStatus(Status);
+        }
+
+        async Task SaveClip(RecordingSession s, long until)
+        {
+            string problem = null;
+            RecordingClip clip = null;
+            Status.ClipFailed = clipFailed = false;     // another try
+            SetStatus(Status);
+            try
+            {
+                CheckSpace();
+                Guid id = Guid.NewGuid();
+                string folder = MakeFolder(id);
+                clip = await Task.Run(delegate { return s.SaveLast(id, folder, until); });
+                Exception notSaved = ProjectStore.Shared.Save(clip.Project);
+                if (notSaved != null)
+                {
+                    problem = RecordingRecovery.NotSaved(notSaved);
+                    ProjectStore.Shared.Reload();
+                }
+            }
+            catch (Exception e)
+            {
+                if (!(e is UserException)) CrashLog.Write(e);
+                problem = UserException.Describe(e, Text.Get("Klip kaydedilemedi."));
+            }
+            if (clip != null) await CleanUp(delegate { clip.Close(problem == null); });
+            if (problem == null) clips++;
+            clipFailed = problem != null;
+            Status.Clips = clips;
+            Status.ClipFailed = clipFailed;
+            if (session == s && Phase == RecordingPhase.Recording) SetStatus(Status);
+            Action<string> failed = ClipFailed;
+            if (clipFailed && failed != null) failed(problem);
         }
 
         public void TogglePause()
@@ -267,6 +325,17 @@ namespace Kadraj.Recorder
             if (Phase != RecordingPhase.Recording || session == null) return;
             RecordingSession s = session;
             SetPhase(RecordingPhase.Finishing);
+            if (s.IsKeeping)
+            {
+                await overlays.Hide();
+                await saving;
+                await CleanUp(s.Discard);
+                session = null;
+                SetPhase(RecordingPhase.Idle);
+                Action<int, string> ended = KeepingEnded;
+                if (ended != null) ended(clips, reason);
+                return;
+            }
             Desktop.KeepAwake(false);
             Task<RecordingResult> finishing = Task.Run(delegate { return s.Finish(); });
             await overlays.Hide();
@@ -378,6 +447,11 @@ namespace Kadraj.Recorder
             session = null;
             Task.Run(delegate
             {
+                if (s.IsKeeping)
+                {
+                    s.Discard();
+                    return;
+                }
                 RecordingResult r = s.Finish();
                 s.Close(r.Project != null && ProjectStore.Write(r.Project, s.Folder) == null);
             }).Wait(4000);

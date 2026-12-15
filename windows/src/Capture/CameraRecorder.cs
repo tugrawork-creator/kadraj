@@ -37,9 +37,9 @@ namespace Kadraj.Capture
             {
                 Width = camera.Width & ~1;
                 Height = camera.Height & ~1;
-                int fps = (int)Math.Round(Math.Max(15, Math.Min(60, camera.Fps)));
+                int fps = FpsOf(camera);
                 video = new VideoSettings { Codec = VideoCodec.H264, Width = Width, Height = Height, Fps = fps, KeyframeInterval = fps };
-                video.BitRate = Width * (double)Height * Math.Sqrt(fps / 30.0) * 6;
+                video.BitRate = BitRateOf(camera);
                 latest = camera.Gpu.CreateCanvas(Width, Height);
                 resampler = new Resampler(camera.Gpu);
             }
@@ -54,6 +54,17 @@ namespace Kadraj.Capture
                 Dispose();
                 throw;
             }
+        }
+
+        static int FpsOf(CameraCapture camera)
+        {
+            return (int)Math.Round(Math.Max(15, Math.Min(60, camera.Fps)));
+        }
+
+        /// <summary>For the pictures of this camera: bits per second.</summary>
+        public static double BitRateOf(CameraCapture camera)
+        {
+            return (camera.Width & ~1) * (double)(camera.Height & ~1) * Math.Sqrt(FpsOf(camera) / 30.0) * 6;
         }
 
         public SoundCapture Microphone { get { return microphone; } }

@@ -23,6 +23,11 @@ namespace Kadraj.Recorder
         /// alone, and afterwards no window comes to the front by itself.
         /// </summary>
         public bool Game;
+        /// <summary>
+        /// Seconds; 0 = an ordinary recording. Otherwise nothing is written: so much of the game waits in memory until the
+        /// user wants to have it, see RecordingSession.SaveLast. Only together with Game.
+        /// </summary>
+        public int Replay;
         /// <summary>null = without</summary>
         public string CameraId, MicrophoneId;
         /// <summary>What the camera is called, for a recording of it alone.</summary>
@@ -58,6 +63,11 @@ namespace Kadraj.Recorder
         public int Marks;
         /// <summary>Seconds</summary>
         public double Elapsed;
+        /// <summary>While only the last seconds are kept: how many there are by now.</summary>
+        public double Kept;
+        /// <summary>How many clips were made of them, and whether the last one could not be saved.</summary>
+        public int Clips;
+        public bool ClipFailed;
         /// <summary>The loudest sample of the microphone since the last status, 0 ... 1.</summary>
         public float Peak;
 
@@ -66,6 +76,7 @@ namespace Kadraj.Recorder
         {
             get
             {
+                if (ClipFailed) return Text.Get("Klip kaydedilemedi");
                 if (DiskLow) return Text.Get("Diskte yer azalıyor");
                 bool camera = Camera == DeviceState.Lost, microphone = Microphone == DeviceState.Lost;
                 if (camera && microphone) return CameraFileFailed ? Text.Get("Kamera ve sesin artık kaydedilmiyor") : Text.Get("Kamera ve mikrofon yanıt vermiyor");
@@ -100,6 +111,26 @@ namespace Kadraj.Recorder
         public bool CameraMissing, SoundMissing, CameraCut, SoundCut;
     }
 
+    /// <summary>The last seconds of a game as a recording of their own, see RecordingSession.SaveLast.</summary>
+    sealed class RecordingClip
+    {
+        /// <summary>Still has to be saved.</summary>
+        public readonly Project Project;
+        readonly RecordingJournal journal;
+
+        public RecordingClip(Project project, RecordingJournal journal)
+        {
+            Project = project;
+            this.journal = journal;
+        }
+
+        /// <summary>The project has been saved (or not): lets go of the folder.</summary>
+        public void Close(bool saved)
+        {
+            journal.Close(saved);
+        }
+    }
+
     /// <summary>
     /// One recording, from the opened devices to the finished project. Knows nothing of windows and buttons. MTA threads.
     /// </summary>
@@ -111,6 +142,7 @@ namespace Kadraj.Recorder
 
         public readonly Guid Id;
         public readonly Timestamp CreatedAt = Timestamp.Now;
+        /// <summary>null: only the last seconds are kept, and every clip of them gets a folder of its own.</summary>
         public readonly string Folder;
         public readonly RecordingClock Clock = new RecordingClock();
 
@@ -127,6 +159,8 @@ namespace Kadraj.Recorder
         /// <summary>The recorded area in points, as the tracker of the mouse counts them.</summary>
         readonly double pointWidth, pointHeight;
         readonly object sync = new object();
+        /// <summary>Held while a clip is being saved: what it reads must not go away.</summary>
+        readonly object clipSync = new object();
         InputTracker input;
         RecordingJournal journal;
         RecordingStatus status = new RecordingStatus();
@@ -137,7 +171,7 @@ namespace Kadraj.Recorder
         Action filmEnded;
 
         /// <summary>Opens everything; the recording does not begin yet. Throws UserException.</summary>
-        /// <param name="folder">Exists and is empty</param>
+        /// <param name="folder">Exists and is empty. null when only the last seconds are kept (options.Replay)</param>
         /// <param name="camera">Already running; belongs to this recording from now on. null = without</param>
         public RecordingSession(Guid id, RecordingOptions options, string folder, CameraCapture camera)
         {
@@ -171,11 +205,14 @@ namespace Kadraj.Recorder
                 options.Source.Locate(ref area);
                 pointWidth = area.Width / scale;
                 pointHeight = area.Height / scale;
+                Keeping screenShare = null, cameraShare = null;
+                if (IsKeeping) Divide(options.Replay, camera, out screenShare, out cameraShare);
                 try
                 {
                     gpu = new Gpu();
                     // Nobody follows the mouse in a game, so its film takes the pointer as the game shows it.
-                    screen = new ScreenRecorder(gpu, options.Source, options.Fps, options.SystemAudio, Path.Combine(folder, RecordingFolder.ScreenFile), Clock, options.Game);
+                    screen = new ScreenRecorder(gpu, options.Source, options.Fps, options.SystemAudio, IsKeeping ? null : Path.Combine(folder, RecordingFolder.ScreenFile), Clock,
+                        options.Game, screenShare);
                 }
                 catch (Exception e)
                 {
@@ -185,7 +222,7 @@ namespace Kadraj.Recorder
                 {
                     try
                     {
-                        cameraFile = new CameraRecorder(camera, options.MicrophoneId, Path.Combine(folder, RecordingFolder.CameraFile), Clock);
+                        cameraFile = new CameraRecorder(camera, options.MicrophoneId, IsKeeping ? null : Path.Combine(folder, RecordingFolder.CameraFile), Clock, cameraShare);
                     }
                     catch (Exception e)
                     {
@@ -199,6 +236,17 @@ namespace Kadraj.Recorder
                 Dispose();
                 throw;
             }
+        }
+
+        /// <summary>Who gets how much memory for the last seconds. The camera gets what it needs, the screen the rest.</summary>
+        static void Divide(int seconds, CameraCapture camera, out Keeping screenShare, out Keeping cameraShare)
+        {
+            // Two minutes in 4K. A game must not go short of memory because of it.
+            long all = 1L << 30, memory = Desktop.Memory;
+            if (memory > 0) all = Math.Min(all, memory / 8);
+            long face = camera != null ? Math.Min(all / 4, (long)(CameraRecorder.BitRateOf(camera) / 8 * (seconds + 3) * 1.2)) : 0;
+            screenShare = new Keeping { Length = seconds * Second, Most = all - face };
+            cameraShare = new Keeping { Length = seconds * Second, Most = face };
         }
 
         static void CheckSource(CaptureSource s)
@@ -218,6 +266,8 @@ namespace Kadraj.Recorder
 
         public CameraCapture Camera { get { return camera; } }
         public bool HasCamera { get { return camera != null; } }
+        /// <summary>Nothing is written; the last seconds wait in memory for SaveLast.</summary>
+        public bool IsKeeping { get { return options.Replay > 0; } }
         /// <summary>The recording ended because its file could not be written, not because the source is gone.</summary>
         public bool HasFailed { get { return screen != null ? screen.Failure != null : film.Failure != null; } }
 
@@ -237,10 +287,11 @@ namespace Kadraj.Recorder
             if (cameraFile != null) cameraFile.Begin();
             // A game keeps its mouse and its keys to itself: nobody listens to them, which also costs nothing.
             if (screen != null && !options.Game) input = new InputTracker(options.Source, delegate { return screen.Content; }, options.Shortcuts, Clock);
+            if (IsKeeping) return;
             journal = new RecordingJournal(Folder);
             try
             {
-                journal.Begin(Marker(), Events);
+                journal.Begin(Marker(Id, CreatedAt), Events);
             }
             catch (IOException) { }                     // a recording without a net is still a recording
             catch (UnauthorizedAccessException) { }
@@ -268,20 +319,20 @@ namespace Kadraj.Recorder
 
         public int MarkCount { get { lock (marks) return marks.Count; } }
 
-        RecordingMarker Marker()
+        RecordingMarker Marker(Guid id, Timestamp createdAt)
         {
             if (film != null)
             {
                 return new RecordingMarker
                 {
-                    Id = Id, CreatedAt = CreatedAt, Kind = ScreenSource.CameraKind, Title = options.CameraName, Scale = 1,
+                    Id = id, CreatedAt = createdAt, Kind = ScreenSource.CameraKind, Title = options.CameraName, Scale = 1,
                     PixelWidth = film.Width, PixelHeight = film.Height, PointWidth = film.Width, PointHeight = film.Height, Microphone = options.MicrophoneId != null
                 };
             }
             CaptureSource s = options.Source;
             return new RecordingMarker
             {
-                Id = Id, CreatedAt = CreatedAt, Kind = s.IsWindow ? "window" : "display", Title = s.Title, Scale = scale,
+                Id = id, CreatedAt = createdAt, Kind = s.IsWindow ? "window" : "display", Title = s.Title, Scale = scale,
                 PixelWidth = screen.Width, PixelHeight = screen.Height,
                 PointWidth = input != null ? input.Width : pointWidth, PointHeight = input != null ? input.Height : pointHeight,
                 SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null, Game = options.Game
@@ -322,7 +373,8 @@ namespace Kadraj.Recorder
                         s.Peak = s.Microphone == DeviceState.On ? m.TakePeak() : 0;
                     }
                 }
-                if (RecordingClock.Now - lastSpaceCheck > 5 * Second)
+                if (IsKeeping) s.Kept = Math.Min(options.Replay, screen.Kept / (double)Second);
+                else if (RecordingClock.Now - lastSpaceCheck > 5 * Second)
                 {
                     lastSpaceCheck = RecordingClock.Now;
                     long free = Desktop.FreeSpace(Folder);
@@ -335,6 +387,76 @@ namespace Kadraj.Recorder
 
         /// <summary>The recording has to be stopped now, while there is still room to save it.</summary>
         public bool IsSpaceCritical { get { return spaceIsCritical; } }
+
+        // ------------------------------------------------------------------ The last seconds
+
+        /// <summary>
+        /// Makes a recording of its own of what is kept in memory, while this one goes on. Takes a moment. Throws
+        /// UserException; then the folder is gone again.
+        /// </summary>
+        /// <param name="folder">Exists and is empty</param>
+        /// <param name="until">Where the clip ends: the moment in which the user asked for it</param>
+        public RecordingClip SaveLast(Guid id, string folder, long until)
+        {
+            Timestamp now = Timestamp.Now;
+            RecordingJournal own = new RecordingJournal(folder);
+            try
+            {
+                lock (clipSync)
+                {
+                    long from = ended ? -1 : screen.BeginningFor(until - options.Replay * Second);
+                    if (from >= 0 && cameraFile != null) from = Math.Max(from, cameraFile.EarliestSound);
+                    if (from < 0 || until - from < Second / 2) throw new UserException(Text.Get("Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene."));
+                    RecordingEvents events = Events();
+                    try
+                    {
+                        own.Begin(Marker(id, now), delegate { return events; });
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+
+                    bool hasFace = false;
+                    string screenPath = Path.Combine(folder, RecordingFolder.ScreenFile), cameraPath = Path.Combine(folder, RecordingFolder.CameraFile);
+                    Task<Exception> first = Attempt(delegate { screen.Save(screenPath, from, until); });
+                    Task<Exception> second = cameraFile != null ? Attempt(delegate { hasFace = cameraFile.Save(cameraPath, from, until); }) : Task.FromResult<Exception>(null);
+                    if (!Task.WaitAll(new Task[] { first, second }, ClosingLimit)) throw new UserException(Text.Get("Disk zamanında yanıt vermedi."));
+                    if (first.Result != null || second.Result != null) throw new IOException((first.Result ?? second.Result).Message, first.Result ?? second.Result);
+
+                    CameraSource recorded = null;
+                    if (cameraFile != null && (hasFace || cameraFile.HasSound))
+                        recorded = new CameraSource { HasVideo = hasFace, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
+                    else RecordingFolder.Remove(cameraPath);
+                    Project p = RecordingRebuilder.MakeProject(id, now, (until - from) / (double)Second, ScreenSourceOf(), recorded, events);
+                    // Two of them can easily fall into the same minute.
+                    p.Name = Text.Format("Klip %@", now.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture));
+                    own.Finish(events);
+                    WriteThumbnailAside(folder);
+                    return new RecordingClip(p, own);
+                }
+            }
+            catch (Exception e)
+            {
+                own.Close(false);
+                RecordingFolder.RemoveFolder(folder);
+                if (e is UserException) throw;
+                throw new UserException(UserException.Describe(e, Text.Get("Klip kaydedilemedi.")));
+            }
+        }
+
+        /// <summary>While the recording goes on and somebody is playing: with a device of its own, and after everybody else.</summary>
+        static void WriteThumbnailAside(string folder)
+        {
+            ThreadPriority before = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+            try
+            {
+                using (Gpu own = new Gpu()) WriteThumbnail(own, folder);
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = before;
+            }
+        }
 
         // ------------------------------------------------------------------ End
 
@@ -368,19 +490,12 @@ namespace Kadraj.Recorder
             {
                 RecordingRebuilder.Trim(events, duration);
                 journal.Finish(events);
-                ScreenSource source = film != null
-                    ? new ScreenSource { PixelWidth = film.Width, PixelHeight = film.Height, Scale = 1, Kind = ScreenSource.CameraKind, Title = options.CameraName, HasSystemAudio = false }
-                    : new ScreenSource
-                    {
-                        PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? "window" : "display",
-                        Title = options.Source.Title, HasSystemAudio = options.SystemAudio, Game = options.Game
-                    };
                 CameraSource recorded = null;
                 if (cameraProblem != null || cameraFile != null && cameraFile.Failure != null) recorded = Rescued();
                 else if (cameraFile != null && (cameraFile.HasPictures || cameraFile.HasSound))
                     recorded = new CameraSource { HasVideo = cameraFile.HasPictures, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
-                result.Project = RecordingRebuilder.MakeProject(Id, CreatedAt, duration, source, recorded, events);
-                WriteThumbnail();
+                result.Project = RecordingRebuilder.MakeProject(Id, CreatedAt, duration, ScreenSourceOf(), recorded, events);
+                WriteThumbnail(gpu, Folder);
             }
             else
             {
@@ -389,7 +504,7 @@ namespace Kadraj.Recorder
                 ReleaseFiles();
                 try
                 {
-                    result.Project = RecordingRebuilder.Rebuild(Folder, Id, Marker(), events);
+                    result.Project = RecordingRebuilder.Rebuild(Folder, Id, Marker(Id, CreatedAt), events);
                 }
                 catch (UserException e)
                 {
@@ -407,6 +522,17 @@ namespace Kadraj.Recorder
             }
             Judge(result, devices);
             return result;
+        }
+
+        ScreenSource ScreenSourceOf()
+        {
+            if (film != null)
+                return new ScreenSource { PixelWidth = film.Width, PixelHeight = film.Height, Scale = 1, Kind = ScreenSource.CameraKind, Title = options.CameraName, HasSystemAudio = false };
+            return new ScreenSource
+            {
+                PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? "window" : "display",
+                Title = options.Source.Title, HasSystemAudio = options.SystemAudio, Game = options.Game
+            };
         }
 
         /// <summary>Tells what is missing compared to what was chosen.</summary>
@@ -427,12 +553,12 @@ namespace Kadraj.Recorder
             return RecordingRebuilder.CameraSourceOf(gpu, Folder);
         }
 
-        void WriteThumbnail()
+        static void WriteThumbnail(Gpu gpu, string folder)
         {
             try
             {
-                using (Media.VideoReader r = new Media.VideoReader(gpu, Path.Combine(Folder, RecordingFolder.ScreenFile)))
-                    RecordingRebuilder.WriteThumbnail(gpu, r, Folder);
+                using (Media.VideoReader r = new Media.VideoReader(gpu, Path.Combine(folder, RecordingFolder.ScreenFile)))
+                    RecordingRebuilder.WriteThumbnail(gpu, r, folder);
             }
             catch (Exception e)
             {
@@ -484,14 +610,15 @@ namespace Kadraj.Recorder
 
         /// <summary>
         /// Throws the recording away: closes the files properly, because the recycle bin should hold something that can
-        /// be used, and moves them there. Before the beginning there is nothing worth keeping.
+        /// be used, and moves them there. Before the beginning there is nothing worth keeping, and of the last seconds in
+        /// memory the user has what they wanted.
         /// </summary>
         public void Discard()
         {
-            if (!Clock.HasStarted)
+            if (!Clock.HasStarted || IsKeeping)
             {
                 Dispose();
-                RecordingFolder.RemoveFolder(Folder);
+                if (Folder != null) RecordingFolder.RemoveFolder(Folder);
                 return;
             }
             Clock.Stop(RecordingClock.Now);
@@ -509,12 +636,16 @@ namespace Kadraj.Recorder
         public void Dispose()
         {
             lock (sync) ended = true;
-            if (input != null) input.Dispose();
-            if (cameraFile != null) cameraFile.Dispose();
-            if (film != null) film.Dispose();
-            if (camera != null) camera.Dispose();
-            if (screen != null) screen.Dispose();
-            if (gpu != null) gpu.Dispose();
+            // A clip that is being saved is completed first.
+            lock (clipSync)
+            {
+                if (input != null) input.Dispose();
+                if (cameraFile != null) cameraFile.Dispose();
+                if (film != null) film.Dispose();
+                if (camera != null) camera.Dispose();
+                if (screen != null) screen.Dispose();
+                if (gpu != null) gpu.Dispose();
+            }
         }
 
         /// <summary>Ends with a full stop, so that another sentence can follow.</summary>
