@@ -74,7 +74,7 @@ namespace Kadraj.Capture
                     }
                     return;
                 }
-                writer = Mp4Writer.Recording(path);
+                writer = Mp4Writer.Recording(path, true);
                 if (video != null)
                 {
                     pictureTrack = writer.AddVideo(video.Codec, video.Width, video.Height);
@@ -313,11 +313,11 @@ namespace Kadraj.Capture
 
         /// <summary>
         /// What was seen and heard until a moment is still on its way for a while: waits until it is kept, but no longer than
-        /// one and a half seconds.
+        /// three seconds. A graphics card that is asleep or has too much to do can take more than one of them.
         /// </summary>
         public void WaitFor(long position, RecordingClock clock)
         {
-            for (long limit = RecordingClock.Now + 3 * Second / 2; RecordingClock.Now < limit; Thread.Sleep(10))
+            for (long limit = RecordingClock.Now + 3 * Second; RecordingClock.Now < limit; Thread.Sleep(10))
             {
                 bool isComplete = pictures == null || keptPictures.Newest >= position;
                 lock (soundSync)

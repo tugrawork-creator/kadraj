@@ -474,7 +474,10 @@ namespace Kadraj.Recorder
                     ProjectStore.Shared.Reload();
                 }
             }
-            await CleanUp(delegate { s.Close(problem == null); });
+            Task cleaning = CleanUp(delegate { s.Close(problem == null); });
+            // It has to wait for the files. If the disk hangs, the user should hear of that now and not when it is over.
+            if (problem == null) await cleaning;
+            else await Task.WhenAny(cleaning, Task.Delay(3000));
             session = null;
             if (problem != null)
             {

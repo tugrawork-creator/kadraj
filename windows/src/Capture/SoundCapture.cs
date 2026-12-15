@@ -181,7 +181,8 @@ namespace Kadraj.Capture
                 IAudioClient c = (IAudioClient)client;
                 WaveFormat format = CoreAudio.Format(Channels);
                 uint flags = CoreAudio.EventCallback | CoreAudio.AutoConvert | CoreAudio.GoodQuality | (computer ? CoreAudio.Loopback : 0);
-                hr = c.Initialize(0, flags, 2000000, 0, ref format, IntPtr.Zero);
+                // Read every few milliseconds. But when this computer has no time for that, so much of it waits without getting lost.
+                hr = c.Initialize(0, flags, RecordingClock.Second, 0, ref format, IntPtr.Zero);
                 if (hr < 0) return hr;
                 hr = c.SetEventHandle(filled.SafeWaitHandle.DangerousGetHandle());
                 if (hr >= 0) hr = c.GetService(typeof(IAudioCaptureClient).GUID, out capture);

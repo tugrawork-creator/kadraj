@@ -85,6 +85,7 @@ namespace Kadraj.App
             }
             t.Alone(camera, false);
             t.AloneUnplugged(shortCamera);
+            t.SlowDisk(camera);
             t.Crashed("alone-quiet");
             Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
             return t.problems == 0 ? 0 : 1;
@@ -424,6 +425,30 @@ namespace Kadraj.App
         }
 
         // ------------------------------------------------------------------ Trouble
+
+        /// <summary>A disk that needs longer for the end than Kadraj waits for one that hangs. But it does not hang.</summary>
+        void SlowDisk(string cameraFile)
+        {
+            Console.WriteLine("Disk çok yavaş");
+            int limit = RecordingSession.ClosingLimit;
+            RecordingSession.ClosingLimit = 1200;
+            DiskQueue.Hindrance = delegate { Thread.Sleep(900); };
+            try
+            {
+                RecordingSession s = OpenAlone(cameraFile, false);
+                s.Begin();
+                Wait(s, 4);
+                Stopwatch clock = Stopwatch.StartNew();
+                Project p = Save(s);
+                Check(clock.ElapsedMilliseconds > 2 * RecordingSession.ClosingLimit && p != null && last.Reason == null && Math.Abs(p.Duration - length) < 0.2,
+                    "bitmesi uzun sürdü, kayıt tam: " + (p != null ? p.Duration.ToString("0.000") : last.Reason));
+            }
+            finally
+            {
+                DiskQueue.Hindrance = delegate { };
+                RecordingSession.ClosingLimit = limit;
+            }
+        }
 
         void Unplugged(string cameraFile)
         {

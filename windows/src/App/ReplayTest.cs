@@ -12,8 +12,8 @@ namespace Kadraj.App
 {
     /// <summary>
     /// --replay-test: feeds numbered pictures and a known noise into memory, as a running recording does, makes movies of
-    /// the last seconds in between, and looks whether every picture and every sample is where it was. Nothing is seen
-    /// or heard of it.
+    /// the last seconds in between, and looks whether every picture and every sample is where it was. The same for an
+    /// ordinary recording whose disk has no time for it. Nothing is seen or heard of it.
     /// </summary>
     sealed class ReplayTest
     {
@@ -40,6 +40,8 @@ namespace Kadraj.App
                 t.Memory();
                 t.Clips();
                 t.Scarce();
+                t.BusyDisk();
+                t.FullDisk();
                 t.Footprint();
                 Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
                 return t.problems == 0 ? 0 : 1;
@@ -227,6 +229,8 @@ namespace Kadraj.App
             public readonly List<KeyValuePair<long, int>> Shown = new List<KeyValuePair<long, int>>();
             public Exception Failure;
             public int Lost;
+            /// <summary>How long a piece of sound had to wait at most, in milliseconds.</summary>
+            public long Held;
         }
 
         /// <summary>The same for the same sample, and like no other part of itself.</summary>
@@ -312,7 +316,9 @@ namespace Kadraj.App
                     if (t < f.QuietFrom || t >= f.QuietTo)
                     {
                         for (int i = 0; i < packet; i++) for (int c = 0; c < f.Channels; c++) samples[i * f.Channels + c] = Noise(nextSound + i);
+                        Stopwatch held = Stopwatch.StartNew();
                         f.File.WriteSound(samples, 0, packet, nextSound * Second / Rate, false);
+                        f.Held = Math.Max(f.Held, held.ElapsedMilliseconds);
                     }
                     nextSound += packet;
                     continue;
@@ -326,10 +332,13 @@ namespace Kadraj.App
             }
         }
 
+        /// <param name="keeping">null = an ordinary recording, with a file</param>
         Film Open(string name, int width, int height, int fps, int channels, Keeping keeping)
         {
             VideoSettings video = width == 0 ? null : new VideoSettings { Codec = VideoCodec.H264, Width = width, Height = height, Fps = fps, Quality = 75, BitRate = 4e6, KeyframeInterval = fps };
-            return new Film { Name = name, Width = width, Height = height, Fps = fps, Channels = channels, File = new MovieFile(null, gpu, video, channels, 192000, keeping) };
+            Film f = new Film { Name = name, Width = width, Height = height, Fps = fps, Channels = channels };
+            f.File = new MovieFile(keeping == null ? PathOf(f, 0) : null, gpu, video, channels, 192000, keeping);
+            return f;
         }
 
         static void WaitUntil(RecordingClock clock, double seconds)
@@ -444,6 +453,89 @@ namespace Kadraj.App
                 Check(from > 0 && until - from > Second && from == first, (i + 1) + ". klip: kalan " + ((until - from) / 1e7).ToString("0.000") + " sn, " + new FileInfo(PathOf(screen, i + 1)).Length / 1000 + " KB"
                     + (from == first ? "" : "; basıldığında " + ((until - first) / 1e7).ToString("0.000") + " sn vardı"));
                 foreach (Film f in films) Compare(f, PathOf(f, i + 1), from, until);
+            }
+        }
+
+        /// <summary>
+        /// A hard disk while a game loads from it: at first it does not answer for more than two seconds, and then it is slow.
+        /// Neither the pictures nor the sound may wait for that.
+        /// </summary>
+        void BusyDisk()
+        {
+            Console.WriteLine("Disk meşgul");
+            Film screen = Open("mesgul", 640, 360, 60, 2, null), camera = Open("mesgul-kamera", 320, 240, 24, 1, null);
+            Film[] films = { screen, camera };
+            RecordingClock clock = new RecordingClock();
+            DiskQueue.Hindrance = delegate
+            {
+                double t = clock.Position(RecordingClock.Now) / (double)Second;
+                if (t > 1.6 && t < 4.2) Thread.Sleep((int)((4.2 - t) * 1000));
+                else if (t > 4.2) Thread.Sleep(150);
+            };
+            try
+            {
+                clock.Start(RecordingClock.Now);
+                List<Task> feeding = new List<Task>();
+                foreach (Film f in films) Feed(f, clock, feeding);
+                WaitUntil(clock, 7);
+                clock.Stop(RecordingClock.Now);
+                Task.WaitAll(feeding.ToArray());
+                long length = clock.Position(long.MaxValue);
+                Stopwatch ending = Stopwatch.StartNew();
+                foreach (Film f in films) f.File.Finish(length);
+                Console.WriteLine("  bitmesi " + ending.ElapsedMilliseconds + " ms");
+                foreach (Film f in films)
+                {
+                    if (f.Failure != null) Check(false, f.Name + ": " + f.Failure);
+                    f.File.Dispose();
+                    Check(f.Lost < 12 && f.Held < 400, f.Name + ": " + f.Shown.Count + " kare, yetişmeyen " + f.Lost + ", ses en çok " + f.Held + " ms bekledi");
+                    Compare(f, PathOf(f, 0), 0, length);
+                }
+            }
+            finally
+            {
+                DiskQueue.Hindrance = delegate { };
+            }
+        }
+
+        /// <summary>A disk that takes nothing more: the recording hears of it soon, and what is on the disk by then can be rescued.</summary>
+        void FullDisk()
+        {
+            Console.WriteLine("Disk dolu");
+            Film film = Open("dolu", 640, 360, 60, 2, null);
+            RecordingClock clock = new RecordingClock();
+            DiskQueue.Hindrance = delegate
+            {
+                if (clock.Position(RecordingClock.Now) > 3 * Second) throw new IOException("yer yok", unchecked((int)0x80070070));
+            };
+            try
+            {
+                clock.Start(RecordingClock.Now);
+                List<Task> feeding = new List<Task>();
+                Feed(film, clock, feeding);
+                Task all = Task.WhenAll(feeding);
+                WaitUntil(clock, 4.5);
+                bool isOver = all.Wait(0);
+                clock.Stop(RecordingClock.Now);
+                all.Wait();
+                Exception end = null;
+                try
+                {
+                    film.File.Finish(clock.Position(long.MaxValue));
+                }
+                catch (IOException e)
+                {
+                    end = e;
+                }
+                film.File.Dispose();
+                Check(isOver && film.Failure is IOException && film.Failure.Message == "yer yok" && end != null && end.Message == "yer yok",
+                    "kayıt bunu hemen öğreniyor, ve neden olduğunu: " + (film.Failure ?? end ?? new Exception("hata yok")).Message);
+                double rescued = Mp4Writer.Recover(PathOf(film, 0));
+                Check(rescued > 2 && rescued < 3.2, "kurtarılan süre " + rescued.ToString("0.000") + " sn");
+            }
+            finally
+            {
+                DiskQueue.Hindrance = delegate { };
             }
         }
 

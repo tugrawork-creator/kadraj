@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace Kadraj.Media
 {
@@ -35,6 +36,16 @@ namespace Kadraj.Media
         /// <summary>Samples of one track are written together for this long (100 ns units).</summary>
         const long ChunkLength = 5000000;
         const int ChunkBytes = 4 << 20;
+        /// <summary>At most this much of a recording is only in the memory of Windows, and not on the disk for good.</summary>
+        const long UnsafeBytes = 64 << 20;
+
+        static int progress;
+
+        /// <summary>
+        /// Another number whenever a disk has taken something of a recording, whichever it is: a slow one shows by that that
+        /// it is worth waiting for.
+        /// </summary>
+        public static int Progress { get { return Volatile.Read(ref progress); } }
 
         public sealed class Track
         {
@@ -56,17 +67,22 @@ namespace Kadraj.Media
             internal uint Scale { get { return IsVideo ? VideoScale : (uint)SampleRate; } }
         }
 
-        readonly FileStream file;
+        readonly FileStream file, index;
         readonly string indexPath;
-        readonly BinaryWriter index;
+        /// <summary>Writes into both of them while a recording is running; null = whoever calls does that.</summary>
+        readonly DiskQueue queue;
         readonly List<Track> tracks = new List<Track>();
         readonly long reserved, dataStart;
+        /// <summary>Where the next chunk begins.</summary>
+        long dataEnd;
+        /// <summary>When everything before safeEnd had reached the disk.</summary>
         DateTime lastFlush = DateTime.UtcNow;
+        long safeEnd;
         bool finished;
         /// <summary>The picture that is just being written.</summary>
         byte[] ready;
 
-        Mp4Writer(string path, long reserve, bool recoverable)
+        Mp4Writer(string path, long reserve, bool recoverable, bool live)
         {
             file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
             Box head = new Box();
@@ -80,19 +96,26 @@ namespace Kadraj.Media
             head.UInt(1).Text("mdat").Long(16);
             byte[] bytes = head.ToArray();
             file.Write(bytes, 0, bytes.Length);
-            dataStart = file.Position;
+            dataStart = dataEnd = file.Position;
             if (!recoverable) return;
             indexPath = IndexPath(path);
-            index = new BinaryWriter(new FileStream(indexPath, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 14));
-            index.Write(IndexMark);
-            index.Write(dataStart);
-            index.Flush();
+            index = new FileStream(indexPath, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 14);
+            WriteToIndex(Entry(delegate(BinaryWriter w)
+            {
+                w.Write(IndexMark);
+                w.Write(dataStart);
+            }));
+            if (live) queue = new DiskQueue(delegate(byte[] data, int length) { file.Write(data, 0, length); }, WriteToIndex);
         }
 
         /// <summary>For recordings: can be recovered if it never gets finished.</summary>
-        public static Mp4Writer Recording(string path)
+        /// <param name="live">
+        /// What comes cannot wait for the disk, see DiskQueue. Not for what is in memory already: the queue would only make
+        /// another copy of it.
+        /// </param>
+        public static Mp4Writer Recording(string path, bool live = false)
         {
-            return new Mp4Writer(path, 0, true);
+            return new Mp4Writer(path, 0, true, live);
         }
 
         /// <summary>For exports: leaves room for a table of contents at the front.</summary>
@@ -100,7 +123,7 @@ namespace Kadraj.Media
         {
             double frames = Math.Ceiling(duration * fps) + 2, chunks = Math.Ceiling(duration * 2.2) + 4;
             double size = 1600 + frames * 4 + frames / keyframeInterval * 4 + chunks * 20 + (withSound ? duration * 48000 / 1024 * 4 + 64 + chunks * 20 : 0);
-            return new Mp4Writer(path, (long)Math.Min(size * 1.02, 200 << 20), false);
+            return new Mp4Writer(path, (long)Math.Min(size * 1.02, 200 << 20), false, false);
         }
 
         /// <param name="configuration">Contents of the avcC or hvcC box; null = it comes with the first key picture</param>
@@ -176,36 +199,67 @@ namespace Kadraj.Media
         void WriteChunk(Track t)
         {
             if (t.WaitingCount == 0) return;
-            long offset = file.Position;
-            t.ChunkOffsets.Add(offset);
-            t.ChunkCounts.Add(t.WaitingCount);
-            file.Write(t.Waiting.GetBuffer(), 0, (int)t.Waiting.Length);
-            t.Waiting.SetLength(0);
-            int count = t.WaitingCount;
-            t.WaitingCount = 0;
-            if (index == null) return;
-
-            file.Flush();
-            index.Write('C');
-            index.Write(t.Number);
-            index.Write(offset);
-            index.Write(count);
-            int nextKey = t.Keys.Count;
-            while (nextKey > 0 && t.Keys[nextKey - 1] > t.Times.Count - count) nextKey--;
-            for (int i = t.Times.Count - count; i < t.Times.Count; i++)
+            int count = t.WaitingCount, length = (int)t.Waiting.Length;
+            byte[] entry = index == null ? null : Entry(delegate(BinaryWriter w)
             {
-                bool key = nextKey < t.Keys.Count && t.Keys[nextKey] == i + 1;
-                if (key) nextKey++;
-                index.Write(t.Sizes[i]);
-                index.Write(t.Times[i]);
-                index.Write(key);
+                w.Write('C');
+                w.Write(t.Number);
+                w.Write(dataEnd);
+                w.Write(count);
+                int nextKey = t.Keys.Count;
+                while (nextKey > 0 && t.Keys[nextKey - 1] > t.Times.Count - count) nextKey--;
+                for (int i = t.Times.Count - count; i < t.Times.Count; i++)
+                {
+                    bool key = nextKey < t.Keys.Count && t.Keys[nextKey] == i + 1;
+                    if (key) nextKey++;
+                    w.Write(t.Sizes[i]);
+                    w.Write(t.Times[i]);
+                    w.Write(key);
+                }
+            });
+            Put(t.Waiting.GetBuffer(), length, entry);
+            t.ChunkOffsets.Add(dataEnd);
+            t.ChunkCounts.Add(count);
+            dataEnd += length;
+            t.Waiting.SetLength(0);
+            t.WaitingCount = 0;
+        }
+
+        static byte[] Entry(Action<BinaryWriter> write)
+        {
+            MemoryStream s = new MemoryStream();
+            write(new BinaryWriter(s));
+            return s.ToArray();
+        }
+
+        /// <param name="entry">For the index; null = nothing</param>
+        void Put(byte[] data, int length, byte[] entry)
+        {
+            if (queue != null)
+            {
+                queue.Add(data, length, entry);
+                return;
             }
+            if (length > 0) file.Write(data, 0, length);
+            if (entry != null) WriteToIndex(entry);
+        }
+
+        void WriteToIndex(byte[] entry)
+        {
+            // Never before the film has what it is about.
+            file.Flush();
+            index.Write(entry, 0, entry.Length);
             index.Flush();
-            // Past the caches of Windows now and then, for the case that the power fails.
-            if ((DateTime.UtcNow - lastFlush).TotalSeconds < 10) return;
-            lastFlush = DateTime.UtcNow;
-            file.Flush(true);
-            ((FileStream)index.BaseStream).Flush(true);
+            // Past the caches of Windows now and then: for the case that the power fails, and because a slow disk would
+            // otherwise have everything to do at the very end, without a sign of life.
+            if ((DateTime.UtcNow - lastFlush).TotalSeconds >= 10 || file.Position - safeEnd >= UnsafeBytes)
+            {
+                lastFlush = DateTime.UtcNow;
+                safeEnd = file.Position;
+                file.Flush(true);
+                index.Flush(true);
+            }
+            Interlocked.Increment(ref progress);
         }
 
         // ------------------------------------------------------------------ End
@@ -214,7 +268,8 @@ namespace Kadraj.Media
         public void Finish(double duration)
         {
             foreach (Track t in tracks) WriteChunk(t);
-            WriteContents(file, tracks, dataStart, file.Position, reserved, duration);
+            if (queue != null) queue.Close();
+            WriteContents(file, tracks, dataStart, dataEnd, reserved, duration);
             file.Flush(true);
             finished = true;
             Dispose();
@@ -235,6 +290,11 @@ namespace Kadraj.Media
                 finished = true;
             }
             // On a full disk the last bytes fail once more. What matters is that both files are closed.
+            try
+            {
+                if (queue != null) queue.Close();
+            }
+            catch (IOException) { }
             try
             {
                 if (index != null) index.Dispose();
@@ -391,18 +451,20 @@ namespace Kadraj.Media
         void WriteTrackToIndex(Track t)
         {
             if (index == null) return;
-            index.Write('T');
-            index.Write(t.Number);
-            index.Write(t.IsVideo);
-            index.Write((int)t.Codec);
-            index.Write(t.Width);
-            index.Write(t.Height);
-            index.Write(t.Channels);
-            index.Write(t.SampleRate);
-            index.Write(t.Priming);
-            index.Write(t.Configuration.Length);
-            index.Write(t.Configuration);
-            index.Flush();
+            Put(null, 0, Entry(delegate(BinaryWriter w)
+            {
+                w.Write('T');
+                w.Write(t.Number);
+                w.Write(t.IsVideo);
+                w.Write((int)t.Codec);
+                w.Write(t.Width);
+                w.Write(t.Height);
+                w.Write(t.Channels);
+                w.Write(t.SampleRate);
+                w.Write(t.Priming);
+                w.Write(t.Configuration.Length);
+                w.Write(t.Configuration);
+            }));
         }
 
         /// <summary>

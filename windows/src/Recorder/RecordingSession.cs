@@ -137,8 +137,11 @@ namespace Kadraj.Recorder
     sealed class RecordingSession : IDisposable
     {
         const long Second = RecordingClock.Second, LostAfter = 3 * Second;
-        /// <summary>Longest wait for the files to be closed: a disk that hangs must not block Kadraj forever.</summary>
-        const int ClosingLimit = 60000;
+        /// <summary>
+        /// The longest wait for a disk that does not take anything, in milliseconds: one that hangs must not block Kadraj
+        /// forever. The automatic tests have less patience.
+        /// </summary>
+        internal static int ClosingLimit = 60000;
 
         public readonly Guid Id;
         public readonly Timestamp CreatedAt = Timestamp.Now;
@@ -450,7 +453,7 @@ namespace Kadraj.Recorder
                     string screenPath = Path.Combine(folder, RecordingFolder.ScreenFile), cameraPath = Path.Combine(folder, RecordingFolder.CameraFile);
                     Task<Exception> first = Attempt(delegate { screen.Save(screenPath, from, until); });
                     Task<Exception> second = cameraFile != null ? Attempt(delegate { hasFace = cameraFile.Save(cameraPath, from, until); }) : Task.FromResult<Exception>(null);
-                    if (!Task.WaitAll(new Task[] { first, second }, ClosingLimit)) throw new UserException(Text.Get("Disk zamanında yanıt vermedi."));
+                    if (!AreDone(first, second)) throw new UserException(Text.Get("Disk zamanında yanıt vermedi."));
                     if (first.Result != null || second.Result != null) throw new IOException((first.Result ?? second.Result).Message, first.Result ?? second.Result);
 
                     CameraSource recorded = null;
@@ -602,12 +605,26 @@ namespace Kadraj.Recorder
             }
         }
 
-        /// <summary>Closes both files at the same time. False if that takes too long.</summary>
+        /// <summary>Waits for both, and for a slow disk as long as it takes. False if the disk hangs.</summary>
+        static bool AreDone(Task first, Task second)
+        {
+            Task[] both = { first, second };
+            int before;
+            do
+            {
+                before = Media.Mp4Writer.Progress;
+                if (Task.WaitAll(both, ClosingLimit)) return true;
+            }
+            while (Media.Mp4Writer.Progress != before);
+            return false;
+        }
+
+        /// <summary>Closes both files at the same time. False if the disk hangs.</summary>
         bool CloseFiles(out Exception screenProblem, out Exception cameraProblem)
         {
             Task<Exception> first = Attempt(screen != null ? (Action)screen.Finish : film.Finish);
             Task<Exception> second = cameraFile != null ? Attempt(cameraFile.Finish) : Task.FromResult<Exception>(null);
-            bool inTime = Task.WaitAll(new Task[] { first, second }, ClosingLimit);
+            bool inTime = AreDone(first, second);
             screenProblem = inTime ? first.Result : null;
             cameraProblem = inTime ? second.Result : null;
             return inTime;

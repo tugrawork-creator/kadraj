@@ -95,7 +95,7 @@ namespace Kadraj.App
   Kadraj --backgrounds <çıktı.png>                       tüm arka planları tek görselde çizer
   Kadraj --claude-extension <çıktı.mcpb>                 Claude uygulamasının uzantısını yazar, Claude Code komutunu gösterir
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
-  Kadraj --replay-test <klasör>                          son saniyelerin bellekten kaydedilmesini sınar (görünmez, sessiz)
+  Kadraj --replay-test <klasör>                          son saniyelerin bellekten, sonra da meşgul bir diske kaydedilmesini sınar (görünmez, sessiz)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır

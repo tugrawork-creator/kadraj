@@ -83,6 +83,10 @@ Nothing that was recorded may get lost. `Mp4Writer` keeps a small index file bes
 project of it; the library offers that for every folder with a `screen.mov` but no `project.json`. If a file is in use or
 the disk is full, recovering stops with a message and deletes nothing, so that it can be tried again.
 
+A disk can be busy for seconds, for example with a game that loads. Neither the encoder nor the sound waits for that: a
+thread of its own writes (`DiskQueue`), and what it has not got to yet lies in memory, at most 200 MB for each film. The
+end of a recording waits for a slow disk as long as that takes anything (`Mp4Writer.Progress`), but not for one that hangs.
+
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
 Windows would delete it at once without a word (the flag `FOF_WANTNUKEWARNING` helps only in the second case). Kadraj
 finds out before it asks and says so in the question.

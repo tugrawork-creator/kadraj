@@ -10,6 +10,7 @@ using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Export;
 using Kadraj.Library;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Recorder;
 using Kadraj.Rendering;
@@ -135,9 +136,11 @@ namespace Kadraj.App
             Console.WriteLine("Ekran uyuyup uyanmış");
             ProjectStore store = ProjectStore.Shared;
             CaptureSource real = CaptureSource.Displays()[0];
+            // Windows counts the upper half of such a number up before it gives the lower one away again.
+            IntPtr old = new IntPtr(real.Handle.ToInt64() + 0x20000);
             Func<string, string, CaptureSource> without = delegate(string title, string device)
             {
-                return new CaptureSource { Handle = new IntPtr(0x7FFF0001), Title = title, Device = device, Bounds = real.Bounds };
+                return new CaptureSource { Handle = old, Title = title, Device = device, Bounds = real.Bounds };
             };
             CaptureSource asleep = without(real.Title, real.Device), moved = without(real.Title, @"\\.\DISPLAY98"), gone = without("Yok", real.Device);
             CaptureSource found = asleep.Again();
@@ -213,6 +216,50 @@ namespace Kadraj.App
                 RecordingOverlays.Appears = usual;
             }
             return record(camera(real), true, "sonraki kayıt yine olağan");
+        }
+
+        /// <summary>A disk that does not answer any more: Kadraj says so instead of waiting for it, and nothing is lost.</summary>
+        static void HangingDisk(List<string> questions)
+        {
+            Console.WriteLine("Disk yanıt vermiyor");
+            ProjectStore store = ProjectStore.Shared;
+            int limit = RecordingSession.ClosingLimit, before = store.Projects.Count;
+            System.Threading.ManualResetEvent awake = new System.Threading.ManualResetEvent(false);
+            RecordingSession.ClosingLimit = 1500;
+            try
+            {
+                questions.Clear();
+                System.Threading.Tasks.Task t = Coordinator.Start(Coordinator.LastOptions.Copy(), null);
+                if (!Reaches(RecordingPhase.Recording)) return;
+                Wait(1500);
+                DiskQueue.Hindrance = delegate { awake.WaitOne(); };
+                Wait(1500);
+                double length = Coordinator.Status.Elapsed;
+                t = Coordinator.Stop();
+                if (!Reaches(RecordingPhase.Idle, 8000)) return;
+                WaitFor(delegate { return questions.Count > 0; }, 1000);
+                Check(questions.Count == 1 && questions[0] == Text.Get("Kayıt kaydedilemedi") && store.Projects.Count == before, "beklemeden söylüyor: " + string.Join(", ", questions));
+                bool isOpen;
+                Check(RecordingRecovery.Find(store.Folders(), out isOpen).Count == 0 && isOpen, "kayıt hâlâ açık, kurtarılacaklar arasında değil");
+                awake.Set();
+                List<UnfinishedRecording> found = null;
+                WaitFor(delegate
+                {
+                    found = RecordingRecovery.Find(store.Folders(), out isOpen);
+                    return found.Count > 0;
+                }, 10000);
+                Check(found.Count == 1, "disk uyanınca kurtarılabiliyor");
+                if (found.Count != 1) return;
+                Project p = System.Threading.Tasks.Task.Run(delegate { return RecordingRecovery.Recover(found[0], store.Root); }).Result;
+                store.Reload();
+                Check(store.Projects.Count == before + 1 && p.Screen.IsCamera && Math.Abs(p.Duration - length) < 0.6, "tamamı: " + p.Duration.ToString("0.00") + " / " + length.ToString("0.00"));
+            }
+            finally
+            {
+                awake.Set();
+                DiskQueue.Hindrance = delegate { };
+                RecordingSession.ClosingLimit = limit;
+            }
         }
 
         /// <summary>Whether all of a button of the recorder can be seen, and the taskbar covers none of it.</summary>
@@ -472,6 +519,7 @@ namespace Kadraj.App
             recorder = Open<RecorderWindow>();
             if (recorder != null) recorder.Close();
             if (!OtherDisplays(shortFilm, questions)) return 1;
+            HangingDisk(questions);
             library.Close();
             Wait(300);
             Console.WriteLine("Kayıt klasörü: " + place);

@@ -348,7 +348,7 @@ namespace Kadraj.App
             string path = Path.Combine(folder, "yarim.mp4"), name;
             double seconds;
             const int count = 130;
-            using (Mp4Writer file = Mp4Writer.Recording(path)) Encode(file, VideoCodec.H264, 1280, 720, count, true, out name, out seconds);
+            using (Mp4Writer file = Mp4Writer.Recording(path, true)) Encode(file, VideoCodec.H264, 1280, 720, count, true, out name, out seconds);
             Console.WriteLine("Yarım kalan kayıt");
             using (FileStream s = new FileStream(Mp4Writer.IndexPath(path), FileMode.Open)) s.SetLength(s.Length - 700);
             double length = Mp4Writer.Recover(path);
