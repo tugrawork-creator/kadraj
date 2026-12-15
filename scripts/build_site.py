@@ -6,8 +6,8 @@
     python3 scripts/build_site.py --drafts   also makes the pages with "draft": true, to look at them; do not commit the result
 
 Vercel serves site/ as it is, so whoever changes a text runs this and commits both. How to write a page: site-src/README.md.
-The two home pages are written by hand. Only their menu, guide cards, the card about the maker, the footer and the version
-come from here.
+The two home pages are written by hand. Only their menu, guide cards, the card about the maker, the end of the page and the
+version come from here.
 """
 import html
 import json
@@ -28,6 +28,7 @@ NAME = "Tuğra Avcı"
 LINKEDIN = "https://www.linkedin.com/in/tugravci/"
 X = "https://x.com/growthtugra"
 OWN = "https://tugravci.com"
+SET = "/assets/set/"  # the pictures and films of the toy film set
 CLOCK = "T09:00:00+03:00"  # pages carry a day, search engines want a time
 RELEASED = "2026-12-15"  # the day on which the pages got the version in Info.plist: the home and product pages
 
@@ -39,7 +40,13 @@ MONTHS = {
 T = {
     "tr": {
         "home": "/", "blog": "/blog", "maker": "/tugra-avci", "privacy": "/gizlilik", "windows": "/windows", "mac": "/mac", "feed": "/feed.xml",
-        "menu": "Ana menü", "features": ("Özellikler", "ozellikler"), "install": ("Kurulum", "kurulum"), "source": ("Açık kaynak", "acik-kaynak"),
+        "features": "/ozellikler", "claude": "/claude-ile-video-duzenleme", "gamers": "/oyuncular", "install": "kurulum",
+        "menu": "Ana menü", "open": "Menüyü aç, kapat", "product": "Ürün", "by_claude": "Claude ile kurgu", "for_gamers": "Oyuncular", "resources": "Rehberler",
+        "panel": (("/ozellikler#kayit", "kayit", "Kayıt", "Ekran, kamera, mikrofon, sistem sesi"), ("/claude-ile-video-duzenleme", "claude", "Claude ile kurgu", "Yaz, kendi Claude'un kurgulasın"),
+                  ("/oyuncular", "oyun", "Oyun klipleri", "Az önce olan, tek tuşla klip"), ("/ozellikler#dikey", "dikey", "Dikey video", "Shorts, Reels ve TikTok için"),
+                  ("/windows", "window", "Windows için Kadraj", "Windows 10 ve 11, 0,8 MB"), ("/mac", "laptop", "Mac için Kadraj", "Apple çipli Mac'ler, 3,7 MB")),
+        "all_features": "Bütün özellikler", "play": "Canlandırmayı oynat", "pause": "Canlandırmayı duraklat",
+        "end": "Kaydet. Düzenle. Paylaş.",
         "other": ("English", "en"), "download": "İndir", "locale": "tr_TR",
         "what": "Kadraj (kadraj.space), Mac ve Windows için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır.",
         "made": 'Kadraj\'ı <a href="/tugra-avci">Tuğra Avcı</a> geliştiriyor ({links}).',
@@ -47,18 +54,24 @@ T = {
         "about": "Growth lideri ve topluluk kurucusu. SaaS ve yapay zekâ ekosisteminin gelişmesine odaklanıyor, Kadraj'ı da açık kaynak olarak geliştiriyor.",
         "job": "Growth lideri", "guides": "Rehberler", "links": "Bağlantılar", "all": "Tüm yazılar", "for_windows": "Windows için Kadraj", "for_mac": "Mac için Kadraj",
         "releases": "Sürümler", "issues": "Sorun bildir", "privacy_name": "Gizlilik", "licence": "MIT lisansı", "counts": "Bu site, ziyaretleri çerezsiz sayar",
-        "owners": "Ürün adları ve markalar sahiplerine aittir. Kadraj bağımsız bir projedir; Apple, Microsoft, Google, OBS Project ya da burada adı geçen başka bir şirket veya projeyle bağlantısı yoktur, onların onayını taşımaz.",
+        "owners": "Ürün adları ve markalar sahiplerine aittir. Kadraj bağımsız bir projedir; Apple, Microsoft, Google, Anthropic, OBS Project ya da burada adı geçen başka bir şirket veya projeyle bağlantısı yoktur, onların onayını taşımaz.",
         "byline": '<a href="/tugra-avci"><b>Tuğra Avcı</b></a>, Kadraj\'ın geliştiricisi',
         "note": "Kadraj ücretsiz ve açık kaynaklıdır; bu sayfadaki diğer yollar da işini görür.", "checked": "Son kontrol",
         "toc": "Bu sayfada", "read": "Oku ›", "next": "Bunlar da var", "sources": "kaynaklar",
-        "get": "Kadraj'ı dene.", "get_text": "Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.",
+        "all_text": "Boyut hesabı, otomatik zoom, Game Bar ve diğerleri", "for_gamers_long": "Oyuncular için Kadraj", "get": "Kadraj'ı dene.", "get_text": "Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.",
         "get_mac": "Mac için indir", "get_win": "Windows için indir", "mac_needs": "Apple çipli Mac, macOS 26 ve üstü, 3,7 MB", "win_needs": "Windows 10 ve 11, 64 bit, 0,8 MB",
         "warning": "İlk açılışta sistem uyarı verir, böyle açılır", "code": "Kaynak kodu", "for_others": {"windows": "Mac'in mi var?", "mac": "Windows mu kullanıyorsun?"}, "feed_title": "Kadraj blogu",
         "lost": ("Böyle bir sayfa yok.", "Adres değişmiş ya da yanlış yazılmış olabilir. Buradan devam et:", "Ana sayfa"),
     },
     "en": {
         "home": "/en", "blog": "/en/blog", "maker": "/en/tugra-avci", "privacy": "/en/privacy", "windows": "/en/windows", "mac": "/en/mac", "feed": "/en/feed.xml",
-        "menu": "Main menu", "features": ("Features", "features"), "install": ("Install", "install"), "source": ("Open source", "open-source"),
+        "features": "/en/features", "claude": "/en/edit-videos-with-claude", "gamers": "/en/gamers", "install": "install",
+        "menu": "Main menu", "open": "Open or close the menu", "product": "Product", "by_claude": "Edit with Claude", "for_gamers": "For gamers", "resources": "Guides",
+        "panel": (("/en/features#record", "kayit", "Record", "Screen, camera, microphone, system sound"), ("/en/edit-videos-with-claude", "claude", "Edit with Claude", "Say what you want, your Claude edits"),
+                  ("/en/gamers", "oyun", "Game clips", "Keep what just happened with one key"), ("/en/features#vertical", "dikey", "Vertical video", "For Shorts, Reels and TikTok"),
+                  ("/en/windows", "window", "Kadraj for Windows", "Windows 10 and 11, 0.8 MB"), ("/en/mac", "laptop", "Kadraj for Mac", "Apple silicon Macs, 3.7 MB")),
+        "all_features": "All features", "play": "Play the animation", "pause": "Pause the animation",
+        "end": "Record. Edit. Share.",
         "other": ("Türkçe", "tr"), "download": "Download", "locale": "en_US",
         "what": "Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows.",
         "made": 'Made by <a href="/en/tugra-avci">Tuğra Avcı</a> ({links}).',
@@ -66,11 +79,11 @@ T = {
         "about": "Growth leader and community founder, working to help the SaaS and AI ecosystem grow. Kadraj is Tuğra’s open-source project.",
         "job": "Growth leader", "guides": "Guides", "links": "Links", "all": "All posts", "for_windows": "Kadraj for Windows", "for_mac": "Kadraj for Mac",
         "releases": "Releases", "issues": "Report an issue", "privacy_name": "Privacy", "licence": "MIT license", "counts": "This site counts visits without cookies",
-        "owners": "Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, the OBS Project or any other company or project named here.",
+        "owners": "Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, Anthropic, the OBS Project or any other company or project named here.",
         "byline": 'By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj',
         "note": "Kadraj is free and open source; the other ways on this page get the job done, too.", "checked": "Last checked",
         "toc": "On this page", "read": "Read ›", "next": "Read next", "sources": "sources",
-        "get": "Try Kadraj.", "get_text": "Free and open source. No account needed to record, no watermark, no time limit.",
+        "all_text": "File sizes, automatic zoom, checksums and more", "for_gamers_long": "Kadraj for gamers", "get": "Try Kadraj.", "get_text": "Free and open source. No account needed to record, no watermark, no time limit.",
         "get_mac": "Download for Mac", "get_win": "Download for Windows", "mac_needs": "Apple silicon, macOS 26 or later, 3.7 MB", "win_needs": "Windows 10 and 11, 64-bit, 0.8 MB",
         "warning": "Your system shows a warning the first time you open Kadraj. Here’s what to do", "code": "Source code", "for_others": {"windows": "On a Mac?", "mac": "On Windows?"}, "feed_title": "Kadraj blog",
         "lost": ("There’s no such page.", "The address may have changed or been mistyped. Go on from here:", "Home page"),
@@ -138,45 +151,80 @@ def version():
 
 # ---------- What all pages share ----------
 
-def menu(lang, path, other):
+ICONS = {
+    "window": '<path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/>',
+    "laptop": '<path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/>',
+}
+
+
+def menu(lang, path, other, pages):
     t = T[lang]
-    home = "" if path == t["home"] else t["home"]
-    link = lambda key: f'  <a class="link" href="{home}#{t[key][1]}">{t[key][0]}</a>\n'
-    here = ' aria-current="page"' if path == t["blog"] else ""
-    return f'''<nav aria-label="{t["menu"]}"><div class="bar lg dark">
-  <a class="brand" href="{"#top" if path == t["home"] else t["home"]}"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
-{link("features")}{link("install")}  <a class="link" href="{t["blog"]}"{here}>Blog</a>
-{link("source")}  <a class="link lang" href="{other}" hreflang="{t["other"][1]}" lang="{t["other"][1]}">{t["other"][0]}</a>
-  <a class="btn primary small" id="get" href="{home}#{t["install"][1]}">{t["download"]}</a>
+    here = lambda address: ' aria-current="page"' if address == path else ""
+    picture = lambda name: f'<i><svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[name]}</svg></i>' if name in ICONS else f'<img src="{SET}{name}-small.webp" width="54" height="54" loading="lazy" alt="">'
+    panel = "".join(f'      <a href="{a}"{here(a)}>{picture(p)}<b>{name}</b><span>{text}</span></a>\n' for a, p, name, text in t["panel"])
+    guides = "".join(f'      <a href="{p.path}"{here(p.path)}><b>{p.crumb}</b><span>{p.card}</span></a>\n' for p in [p for p in pages if p.lang == lang and p.kind == "guide"][:5])
+    return f'''<nav aria-label="{t["menu"]}"><div class="bar">
+  <a class="brand" href="{"#top" if path == t["home"] else t["home"]}"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
+  <div class="links" id="links">
+    <details class="drop"><summary>{t["product"]}</summary><div class="panel">
+{panel}      <a class="row" href="{t["features"]}"{here(t["features"])}><b>{t["all_features"]}</b></a>
+    </div></details>
+    <a class="link" href="{t["claude"]}"{here(t["claude"])}>{t["by_claude"]}</a>
+    <a class="link" href="{t["gamers"]}"{here(t["gamers"])}>{t["for_gamers"]}</a>
+    <details class="drop"><summary>{t["resources"]}</summary><div class="panel texts">
+{guides}      <a href="{t["blog"]}"{here(t["blog"])}><b>{t["all"]}</b><span>{t["all_text"]}</span></a>
+    </div></details>
+    <a class="link lang" href="{other}" hreflang="{t["other"][1]}" lang="{t["other"][1]}">{t["other"][0]}</a>
+  </div>
+  <a class="btn get" id="get" href="{"" if path == t["home"] else t["home"]}#{t["install"]}">{t["download"]}</a>
+  <button class="burger" type="button" aria-label="{t["open"]}" aria-expanded="false" aria-controls="links"><span></span></button>
 </div></nav>'''
 
 
-def maker(lang, size, reveal=""):
+def maker(lang, size):
     t = T[lang]
-    return f'''<div class="tile maker{reveal}">
+    return f'''<div class="maker">
     <div>
       <p class="kicker">{t["by"]}</p>
       <h2>{NAME}</h2>
       <p>{t["about"]}</p>
-      <div class="cta"><a class="btn primary small" rel="me" href="{LINKEDIN}">LinkedIn</a><a class="btn soft small" rel="me" href="{X}">X: @growthtugra</a><a class="btn soft small" href="{t["maker"]}">{t["more_about"]}</a></div>
+      <div class="cta"><a class="btn small" rel="me" href="{LINKEDIN}">LinkedIn</a><a class="btn soft small" rel="me" href="{X}">X: @growthtugra</a><a class="btn soft small" href="{t["maker"]}">{t["more_about"]}</a></div>
     </div>
     <img class="bubble" src="/assets/tugra-avci.webp" width="{size}" height="{size}" loading="lazy" alt="{t["portrait"]}">
   </div>'''
 
 
-def footer(lang, path, other, pages, owners=False):
+def buttons(lang):
     t = T[lang]
-    guides = "".join(f'      <li><a href="{p.path}">{p.crumb}</a></li>\n' for p in pages if p.lang == lang and p.kind == "guide")
-    links = [(t["blog"], "Blog"), (t["windows"], t["for_windows"]), (t["mac"], t["for_mac"]), (REPO, "GitHub"), (REPO + "/releases", t["releases"]), (REPO + "/issues", t["issues"]), (t["privacy"], t["privacy_name"])]
-    links = "".join(f'      <li><a href="{a}">{n}</a></li>\n' for a, n in links)
+    return f'''<div class="cta">
+      <a class="btn get mac" href="{DOWNLOAD}Kadraj-macos-arm64.zip" download>{t["get_mac"]}</a>
+      <a class="btn get win" href="{DOWNLOAD}Kadraj-windows-x64.zip" download>{t["get_win"]}</a>
+    </div>'''
+
+
+def needs(lang):
+    t = T[lang]
+    return f'<p class="meta"><span class="only-mac">{t["mac_needs"]}<i> · </i></span><span class="only-win">{t["win_needs"]}<i> · </i></span><a href="{t["home"]}#{t["install"]}">{t["warning"]}</a></p>'
+
+
+def footer(lang, path, other, pages):
+    t = T[lang]
+    rows = lambda links: "".join(f'      <li><a href="{a}">{n}</a></li>\n' for a, n in links)
+    product = rows([(t["features"], t["all_features"]), (t["claude"], t["by_claude"]), (t["gamers"], t["for_gamers_long"]), (t["windows"], t["for_windows"]), (t["mac"], t["for_mac"])])
+    guides = rows((p.path, p.crumb) for p in pages if p.lang == lang and p.kind == "guide")
+    links = rows([(t["blog"], "Blog"), (REPO, "GitHub"), (REPO + "/releases", t["releases"]), (REPO + "/issues", t["issues"]), (t["privacy"], t["privacy_name"])])
     ways = f'<a rel="me" href="{LINKEDIN}">LinkedIn</a>, <a rel="me" href="{X}">X</a>'
-    line = f'\n  <p class="small">{t["owners"]}</p>' if owners else ""
     number = f"Kadraj {version()}" if path == t["home"] else "Kadraj"
     return f'''<footer class="wrap">
   <div>
-    <b>Kadraj</b>
+    <a class="brand" href="{t["home"]}"><img src="/assets/icon-48.webp" width="30" height="30" loading="lazy" alt="">Kadraj</a>
     <p>{t["what"]}</p>
     <p>{t["made"].format(links=ways)}</p>
+  </div>
+  <div>
+    <b>{t["product"]}</b>
+    <ul>
+{product}    </ul>
   </div>
   <div>
     <b>{t["guides"]}</b>
@@ -189,8 +237,48 @@ def footer(lang, path, other, pages, owners=False):
 {links}      <li><a href="{other}" hreflang="{t["other"][1]}" lang="{t["other"][1]}">{t["other"][0]}</a></li>
     </ul>
   </div>
-  <p class="small">{number} · {t["licence"]} · <a href="{t["privacy"]}">{t["counts"]}</a></p>{line}
+  <p class="small">{number} · {t["licence"]} · <a href="{t["privacy"]}">{t["counts"]}</a></p>
+  <p class="small">{t["owners"]}</p>
 </footer>'''
+
+
+def end(lang, path, other, pages, final=True):
+    """The footer over a pit of toys; before it, on pages without a download at their end, the two buttons."""
+    t = T[lang]
+    last = f'''  <div class="final wrap">
+    <p class="say">{t["end"]}</p>
+    {buttons(lang)}
+  </div>
+''' if final else ""
+    return f'''<div class="pit">
+  <picture><source type="image/avif" srcset="{SET}pit-1440.avif 1440w, {SET}pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="{SET}pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+{last}{footer(lang, path, other, pages)}
+</div>'''
+
+
+def scene(name, alt, lang):
+    """A corner of the film set that moves: a picture, and a film that site.js plays while it is on screen."""
+    t = T[lang]
+    return f'''<div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="{SET}{name}.avif"><img src="{SET}{name}.webp" width="1080" height="900" fetchpriority="high" alt="{quoted(alt)}"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="{SET}{name}-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="{SET}{name}.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="{t["play"]}" data-pause="{t["pause"]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>'''
+
+
+def cover(page, answer, lower):
+    """The coloured top of a page: what it is about, the download and a corner of the film set."""
+    return f'''<header class="cover {page.tone}">
+  <div class="wrap">
+    <div class="words">
+      <p class="crumbs"><a href="{T[page.lang]["home"]}">Kadraj</a></p>
+      <h1>{page.h1}</h1>
+      {answer}
+      {lower}
+    </div>
+    {scene(page.scene, page.alt, page.lang)}
+  </div>
+</header>'''
 
 
 def card(page, extra=""):
@@ -203,11 +291,8 @@ def get(lang):
     return f'''<div class="get-it">
     <h2>{t["get"]}</h2>
     <p>{t["get_text"]}</p>
-    <div class="cta">
-      <a class="btn get mac" href="{DOWNLOAD}Kadraj-macos-arm64.zip" download>{t["get_mac"]}</a>
-      <a class="btn get win" href="{DOWNLOAD}Kadraj-windows-x64.zip" download>{t["get_win"]}</a>
-    </div>
-    <p class="meta"><span class="only-mac">{t["mac_needs"]}<i> · </i></span><span class="only-win">{t["win_needs"]}<i> · </i></span><a href="{t["home"]}#{t["install"][1]}">{t["warning"]}</a></p>
+    {buttons(lang)}
+    {needs(lang)}
   </div>'''
 
 
@@ -215,8 +300,8 @@ def download(page):
     """The button of a page about one system."""
     t, mac = T[page.lang], page.system == "mac"
     file, name, needs = ("Kadraj-macos-arm64.zip", t["get_mac"], t["mac_needs"]) if mac else ("Kadraj-windows-x64.zip", t["get_win"], t["win_needs"])
-    return f'''<div class="cta left"><a class="btn primary" href="{DOWNLOAD}{file}" download>{name}</a><a class="btn soft" href="{REPO}">{t["code"]}</a></div>
-<p class="meta left">Kadraj {version()} · {needs} · <a href="{t["windows" if mac else "mac"]}">{t["for_others"][page.system]}</a></p>'''
+    return f'''<div class="cta"><a class="btn get" href="{DOWNLOAD}{file}" download>{name}</a><a class="btn soft" href="{REPO}">{t["code"]}</a></div>
+      <p class="meta">Kadraj {version()} · {needs} · <a href="{t["windows" if mac else "mac"]}">{t["for_others"][page.system]}</a></p>'''
 
 
 # ---------- Structured data: only what can also be read on the page ----------
@@ -316,11 +401,12 @@ def script(page):
 
 
 def shared_head(lang):
-    return f'''<meta name="theme-color" content="#000000">
+    return f'''<meta name="theme-color" content="#f7f4ef">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="{T[lang]["feed_title"]}" href="{T[lang]["feed"]}">
+<link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/site.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
@@ -393,7 +479,7 @@ def article(page, pages):
 
   {get(page.lang)}
 
-  {maker(page.lang, 112)}
+  {maker(page.lang, 118)}
 
   <h2>{t["next"]}</h2>
   <div class="more">
@@ -403,20 +489,32 @@ def article(page, pages):
 
 
 def other_page(page, pages):
-    """Everything that is neither a guide nor a post. {date}, {download}, {maker}, {guides} and {posts} in the text stand for parts made here."""
+    """Everything that is neither a guide nor a post. {date}, {maker}, {guides} and {posts} in the text stand for parts made here."""
     t = T[page.lang]
     texts = [p for p in pages if p.lang == page.lang and p.kind in ("guide", "post")]
     everything = page.kind == "profile"  # there only the titles, also those of the guides
     posts = "".join(f'    <li><a href="{p.path}"><time datetime="{p.date}">{day(p.lang, p.date)}</time><b>{p.crumb}</b>{"" if everything else f"<span>{p.card}</span>"}</a></li>\n' for p in texts if p.kind == "post" or everything)
     parts = {
-        "{date}": f'<time datetime="{page.changed}">{day(page.lang, page.changed)}</time>', "{download}": download(page) if page.kind == "product" else "", "{maker}": maker(page.lang, 112),
+        "{date}": f'<time datetime="{page.changed}">{day(page.lang, page.changed)}</time>', "{maker}": maker(page.lang, 118),
         "{guides}": '<div class="more">\n' + "".join(f"    {card(p)}\n" for p in texts if p.kind == "guide") + "  </div>",
         "{posts}": f'<ul class="posts">\n{posts}  </ul>',
     }
-    # On a product page the first picture is the largest thing in the first view, on the page about the maker it is in view
-    body = keys(pictures(page.body, {"product": ' fetchpriority="high"', "profile": ""}.get(page.kind)))
+    body = keys(pictures(page.body, {"profile": ""}.get(page.kind)))  # on the page about the maker the first picture is in view
     for name, part in parts.items():
         body = body.replace(name, part)
+    if page.kind in ("landing", "product"):  # the first paragraph and the download stand on the cover, the rest on a sheet below it
+        answer = re.match(r'<p class="answer">.*?</p>', body, re.S)[0]
+        rest = body[len(answer):].strip()
+        if page.kind == "product":
+            rest = f'<section class="wrap">\n<div class="article">\n{rest}\n</div>\n</section>'
+        lower = download(page) if page.kind == "product" else f"{buttons(page.lang)}\n      {needs(page.lang)}"
+        return f'''<main id="top">
+{cover(page, answer, lower)}
+
+<div class="sheet">
+{rest}
+</div>
+</main>'''
     return f'''<main id="top">
 <article class="article">
   <p class="crumbs"><a href="{t["home"]}">Kadraj</a></p>
@@ -428,8 +526,9 @@ def other_page(page, pages):
 
 def whole(page, pages):
     other = page.twin or T[T[page.lang]["other"][1]]["home"]
-    main = article(page, pages) if page.kind in ("guide", "post") else other_page(page, pages)
-    return f"{head(page)}\n\n{menu(page.lang, page.path, other)}\n\n{main}\n\n{footer(page.lang, page.path, other, pages, owners=True)}\n\n</body>\n</html>\n"
+    text = page.kind in ("guide", "post")
+    main = article(page, pages) if text else other_page(page, pages)
+    return f"{head(page)}\n\n{menu(page.lang, page.path, other, pages)}\n\n{main}\n\n{end(page.lang, page.path, other, pages, not text)}\n\n</body>\n</html>\n"
 
 
 def lost(pages):
@@ -440,7 +539,7 @@ def lost(pages):
         return f'''  <section class="article" lang="{lang}">
     <h1>{t["lost"][0]}</h1>
     <p>{t["lost"][1]}</p>
-    <div class="cta"><a class="btn primary small" href="{t["home"]}">{t["lost"][2]}</a></div>
+    <div class="cta"><a class="btn small" href="{t["home"]}">{t["lost"][2]}</a></div>
     <ul>
 {links}      <li><a href="{t["blog"]}">{t["all"]}</a></li>
     </ul>
@@ -456,14 +555,14 @@ def lost(pages):
 </head>
 <body>
 
-{menu("tr", "/404", "/en")}
+{menu("tr", "/404", "/en", pages)}
 
 <main id="top" class="lost">
 {part("tr")}
 {part("en")}
 </main>
 
-{footer("tr", "/404", "/en", pages)}
+{end("tr", "/404", "/en", pages)}
 
 </body>
 </html>
@@ -475,12 +574,13 @@ def home(lang, pages):
     t = T[lang]
     file = OUT / ("index.html" if lang == "tr" else "en/index.html")
     text = file.read_text(encoding="utf-8")
-    guides = "".join(f'    {card(p, " t2 reveal")}\n' for p in pages if p.lang == lang and p.kind == "guide" and getattr(p, "order", 99) <= 3)
+    guides = "".join(f'    {card(p, " t2")}\n' for p in pages if p.lang == lang and p.kind == "guide" and getattr(p, "order", 99) <= 3)
+    other = T[t["other"][1]]["home"]
     for pattern, new in (
-        (r'<nav aria-label=.*?</nav>', menu(lang, t["home"], T[t["other"][1]]["home"])),
-        (r'<div class="tile maker reveal">.*?<img class="bubble"[^>]*>\n  </div>', maker(lang, 210, " reveal")),
+        (r'<nav aria-label=.*?</nav>', menu(lang, t["home"], other, pages)),
+        (r'(?<=class="wrap">\n  )<div class="maker">.*?</div>(?=\n</section>)', maker(lang, 230)),
         (r'<div class="bento guides">\n.*?  </div>', f'<div class="bento guides">\n{guides}  </div>'),
-        (r'<footer class="wrap">.*?</footer>', footer(lang, t["home"], T[t["other"][1]]["home"], pages)),
+        (r'<div class="pit">.*?</div>(?=\n\n</body>)', end(lang, t["home"], other, pages)),
         (r'"softwareVersion": "[^"]*"', f'"softwareVersion": "{version()}"'),
     ):
         text, count = re.subn(pattern, lambda _: new, text, flags=re.S)

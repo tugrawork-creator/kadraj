@@ -8,30 +8,130 @@ addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ---- the video: plays while on screen, stays still if the visitor paused it ---- */
-  const stage = $('stage'), pp = $('pp');
-  if (stage) {
-    const take = stage.querySelector(os === 'win' ? 'video.s-win' : 'video.s-mac'); // the other one is never loaded
-    let held = reduce || navigator.connection?.saveData === true;
+  /* ---- films: play while they are on screen, stay still if the visitor paused them ---- */
+  const still = reduce || navigator.connection?.saveData === true;
+  const film = (box, take, button) => {
+    let held = still;
     const play = () => take.play().catch(() => {});
     const sync = () => {
-      stage.classList.toggle('paused', take.paused);
-      pp.setAttribute('aria-label', take.paused ? pp.dataset.play : pp.dataset.pause);
+      box.classList.toggle('paused', take.paused);
+      button.setAttribute('aria-label', take.paused ? button.dataset.play : button.dataset.pause);
     };
-    take.addEventListener('playing', () => stage.classList.add('on'), { once: true }); // until then the still is shown
+    take.addEventListener('playing', () => box.classList.add('on'), { once: true }); // until then the still is shown
     take.addEventListener('play', sync);
     take.addEventListener('pause', sync);
-    pp.hidden = false;
-    pp.addEventListener('click', () => { held = !take.paused; held ? take.pause() : play(); });
+    button.hidden = false;
+    button.addEventListener('click', () => { held = !take.paused; held ? take.pause() : play(); });
     sync();
-    /* the page itself comes first, then the video */
-    const watch = () => new IntersectionObserver(es => { if (!es.at(-1).isIntersecting) take.pause(); else if (!held) play(); }, { threshold: .1 }).observe(stage);
+    /* the page itself comes first, then the films */
+    const watch = () => new IntersectionObserver(es => { if (!es.at(-1).isIntersecting) take.pause(); else if (!held) play(); }, { threshold: .15 }).observe(box);
     document.readyState === 'complete' ? watch() : addEventListener('load', watch);
+  };
+  const stage = $('stage');
+  if (stage) film(stage, stage.querySelector(os === 'win' ? 'video.s-win' : 'video.s-mac'), $('pp')); // the other one is never loaded
+  document.querySelectorAll('[data-loop]').forEach(box => film(box, box.querySelector('video'), box.querySelector('.pp')));
+
+  /* ---- the menu ---- */
+  const nav = document.querySelector('body > nav'), drops = [...document.querySelectorAll('.drop')], burger = nav?.querySelector('.burger');
+  const wide = matchMedia('(min-width: 861px)'), mouse = matchMedia('(hover: hover)');
+  const shut = but => drops.forEach(d => { if (d !== but) d.open = false; });
+  drops.forEach(d => {
+    let later;
+    d.addEventListener('toggle', () => { if (d.open && wide.matches) shut(d); });
+    d.addEventListener('pointerenter', e => { if (wide.matches && mouse.matches && e.pointerType === 'mouse') { clearTimeout(later); d.open = true; } });
+    d.addEventListener('pointerleave', e => { if (wide.matches && mouse.matches && e.pointerType === 'mouse') later = setTimeout(() => { d.open = false; }, 220); });
+    d.querySelector('summary').addEventListener('click', e => { if (wide.matches && mouse.matches && e.detail) e.preventDefault(); }); // the mouse has opened it already
+  });
+  const menu = open => { nav.classList.toggle('open', open); burger.setAttribute('aria-expanded', open); if (!open) shut(); };
+  burger?.addEventListener('click', () => menu(!nav.classList.contains('open')));
+  addEventListener('click', e => { if (!nav?.contains(e.target) || e.target.closest('.panel a, .link')) { shut(); if (nav?.classList.contains('open')) menu(false); } });
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const open = drops.find(d => d.open);
+    if (open) { open.open = false; open.querySelector('summary').focus(); } else if (nav?.classList.contains('open')) { menu(false); burger.focus(); }
+  });
+
+  /* ---- the film set: the picture moves in the way Kadraj zooms ---- */
+  const hero = $('set');
+  if (hero) {
+    const view = hero.querySelector('.view'), set = hero.querySelector('.set'), frame = hero.querySelector('.frame');
+    const hold = hero.querySelector('.hold'), front = hero.querySelector('.front'), steps = [...hero.querySelectorAll('.go')];
+    const places = [null, [.10, .185, .395, .665], [.335, .145, .64, .67], [.615, .255, .945, .70]]; // left, top, right, bottom in parts of the picture
+    const between = (v, a, b) => Math.min(Math.max(v, a), b), STAY = [2600, 4600, 4600, 4600];
+    let at = 0, timer, held = still, seen = true;
+    const place = () => {
+      const w = view.clientWidth, h = view.clientHeight, W = set.offsetWidth, H = set.offsetHeight, phone = w <= 860;
+      let z = 1, x = (w - W) / 2, y = (h - H) * (phone ? 0 : .6);
+      if (at) {
+        const [a, b, c, d] = places[at], pw = (c - a) * W, ph = (d - b) * H, room = phone ? h * .8 : h * .63;
+        z = phone ? Math.min(w * .84 / pw, room / ph) : between(Math.min(w * .52 / pw, room / ph), 1.05, 1.7);
+        x = between(w * (phone ? .5 : [0, .6, .56, .54][at]) - (a + c) / 2 * W * z, w - W * z, 0);
+        y = between((phone ? h * .47 : 92 + ph * z / 2) - (b + d) / 2 * H * z, h - H * z, 0);
+        const m = phone ? 10 : 18, s = (k, v) => frame.style.setProperty(k, v + 'px');
+        const top = Math.max(y + b * H * z - m, phone ? 78 : 88), end = y + d * H * z + m;
+        s('--fx', x + a * W * z - m); s('--fy', top); s('--fw', pw * z + 2 * m);
+        s('--fh', (phone ? end : Math.min(end, front.offsetTop - 14)) - top); // the words stay free
+      }
+      set.style.setProperty('--z', z); set.style.setProperty('--tx', x + 'px'); set.style.setProperty('--ty', y + 'px');
+    };
+    const show = n => {
+      at = n; hero.dataset.at = n; place(); clearTimeout(timer);
+      const run = !held && seen && !document.hidden;
+      steps.forEach(b => { const on = +b.dataset.at === n; b.setAttribute('aria-pressed', on); b.style.setProperty('--stay', STAY[n] + 'ms'); b.classList.toggle('run', on && run); });
+      if (run) timer = setTimeout(show, STAY[n], (n + 1) % 4);
+    };
+    const keep = on => { held = on; hero.classList.toggle('held', held); hold.setAttribute('aria-label', held ? hold.dataset.play : hold.dataset.pause); };
+    hold.addEventListener('click', () => { keep(!held); show(held ? at : (at + 1) % 4); });
+    steps.forEach(b => b.addEventListener('click', () => { keep(true); show(at === +b.dataset.at ? 0 : +b.dataset.at); }));
+    keep(still);
+    hero.classList.add('still'); place(); hero.classList.add('ready');
+    requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.remove('still')));
+    new ResizeObserver(() => { hero.classList.add('still'); place(); requestAnimationFrame(() => hero.classList.remove('still')); }).observe(view);
+    new IntersectionObserver(es => { const now = es.at(-1).intersectionRatio > .35; if (now !== seen) { seen = now; show(at); } }, { threshold: [0, .35, .7] }).observe(hero);
+    document.addEventListener('visibilitychange', () => show(at));
+    const picture = set.querySelector('img');
+    picture.complete ? show(0) : picture.addEventListener('load', () => show(0), { once: true });
+  }
+
+  /* ---- what shall Claude do? ---- */
+  const ask = $('ask');
+  if (ask) {
+    const wishes = [...ask.querySelectorAll('li')];
+    let turn, touched = still;
+    const choose = n => { ask.dataset.now = n; wishes.forEach((li, i) => { li.classList.toggle('on', i === n); li.firstElementChild.setAttribute('aria-expanded', i === n); }); };
+    wishes.forEach((li, i) => li.firstElementChild.addEventListener('click', () => { touched = true; clearInterval(turn); choose(i); }));
+    choose(0);
+    new IntersectionObserver(es => { // shows all four once, until somebody chooses
+      clearInterval(turn);
+      if (es.at(-1).isIntersecting && !touched) turn = setInterval(() => { const n = +ask.dataset.now + 1; if (n > 3) { touched = true; clearInterval(turn); choose(0); } else choose(n); }, 4200);
+    }, { threshold: .5 }).observe(ask);
+  }
+
+  /* ---- the last seconds: press the key ---- */
+  const buffer = $('buffer');
+  if (buffer) {
+    const out = buffer.querySelector('output'), clips = buffer.querySelector('.clips'), sizes = [...buffer.querySelectorAll('[data-s]')];
+    let seconds = 30, count = 0;
+    const set = b => {
+      seconds = +b.dataset.s; sizes.forEach(s => s.setAttribute('aria-pressed', s === b));
+      buffer.querySelector('.keep').style.setProperty('--k', b.dataset.w); out.textContent = buffer.dataset.keeps.replace('{s}', b.textContent);
+    };
+    sizes.forEach(b => b.addEventListener('click', () => set(b)));
+    set(sizes[1]);
+    const snap = () => {
+      buffer.classList.remove('snap'); void buffer.offsetWidth; buffer.classList.add('snap');
+      const b = document.createElement('b'), length = sizes.find(s => +s.dataset.s === seconds).textContent;
+      b.textContent = buffer.dataset.clip.replace('{n}', ++count).replace('{s}', length);
+      out.textContent = buffer.dataset.saved.replace('{n}', count);
+      clips.append(b); while (clips.children.length > 4) clips.firstChild.remove();
+    };
+    buffer.querySelector('.snap-now').addEventListener('click', snap);
+    addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); snap(); } }); // the real shortcut works here, too
   }
 
   /* ---- the button in the menu ---- */
   const download = os && document.querySelector('.get.' + os);
-  if (download) { $('get').href = download.href; $('get').download = ''; }
+  if (download && $('get')) { $('get').href = download.href; $('get').download = ''; }
 
   /* ---- after the click on a download: how to get past the warning of the first start ---- */
   const turkish = document.documentElement.lang === 'tr';
@@ -107,13 +207,6 @@ addEventListener('DOMContentLoaded', () => {
     mesh('#3a1fd0','#e0267d','#0a9bd1','#1b1466','#1a1050'), mesh('#ff6b3d','#5a0f0f','#d98a1f','#2a0808','#3a0d0d'),
     'linear-gradient(135deg,#5ad1e6,#1f6fd1)', 'linear-gradient(135deg,#ff7a8a,#ffc3a0)',
   ].forEach(bg => { const b = document.createElement('b'); b.style.background = bg; swatches.appendChild(b); });
-
-  /* ---- glass highlight follows the pointer ---- */
-  document.querySelectorAll('.lg').forEach(el => el.addEventListener('pointermove', e => {
-    const r = el.getBoundingClientRect();
-    el.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
-    el.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
-  }));
 
   /* ---- reveal on scroll ---- */
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });

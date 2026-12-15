@@ -3,10 +3,12 @@
 
     python scripts/og_pictures.py           makes the pictures that are missing in site/assets/og
     python scripts/og_pictures.py --all     makes all of them again, also the two of the home pages
-    python scripts/og_pictures.py /mac      only these pages (in Git Bash write //mac, //en/mac)
+    python scripts/og_pictures.py /mac      only these pages (in Git Bash write //mac, //en/mac); / and /en are the home pages
 
-Needs Pillow and numpy (pip install pillow numpy) and a Windows PC, because the words are set in Segoe UI. The words come
-from "og_title" of each text in site-src/pages. Afterwards run scripts/build_site.py: it puts the new addresses on the pages.
+Needs Pillow and numpy (pip install pillow numpy) and a Windows PC, because the words of guides and posts are set in Segoe UI.
+Pages with a "scene", and the home pages, get their toys from site/assets/set and their words in Manrope, like the site.
+The words come from "og_title" of each text in site-src/pages. Afterwards run scripts/build_site.py: it puts the new addresses
+on the pages.
 """
 import sys
 
@@ -19,9 +21,10 @@ SIZE = WIDTH, HEIGHT = 1200, 630
 FONT = r"C:\Windows\Fonts\SegUIVar.ttf"
 SIDE = 72
 HOME = {
-    "tr": ("og.jpg", "editor-beside.webp", "Mac ve Windows için ücretsiz ekran kaydı programı", "Kadraj'ın geliştiricisi"),
-    "en": ("og-en.jpg", "editor-beside-en.webp", "Free screen recorder for Mac and Windows", "Developer of Kadraj"),
+    "tr": ("og.jpg", "Ekranını kaydet, kurguyu Claude'a bırak.", "Mac ve Windows için ücretsiz ekran kaydı programı", "Kadraj'ın geliştiricisi"),
+    "en": ("og-en.jpg", "Record your screen, let Claude edit.", "Free screen recorder for Mac and Windows", "Developer of Kadraj"),
 }
+TONES = {"blue": "#0a2c58", "orange": "#4a1d08", "violet": "#2c1268", "mint": "#053d2c"}  # the words on each ground, as in site.css
 # From left to right. White words stand on the left, so every row starts dark.
 COLORS = {
     "guide": "#0b1fb8 #14064d #7a1bd0 #e0267d #ff7a3d",
@@ -146,38 +149,115 @@ def of_page(page):
     return canvas
 
 
+class Manrope:
+    """The typeface of the site. It comes in two files, and Turkish needs both."""
+    FILES = [OUT / "assets" / "fonts" / f"manrope-{part}.woff2" for part in ("latin", "latin-ext")]
+
+    def __init__(self, size, weight=800, tight=-.05):
+        self.faces = [ImageFont.truetype(str(file), size) for file in self.FILES]
+        for face in self.faces:
+            face.set_variation_by_axes([weight])
+        self.size, self.tight = size, size * tight
+
+    def face(self, letter):
+        return self.faces[0x100 <= ord(letter) <= 0x2ba and letter not in "ıŒœ"]
+
+    def steps(self, text):
+        for letter, after in zip(text, text[1:] + " "):
+            face = self.face(letter)
+            together = face is self.face(after)
+            yield letter, face, (face.getlength(letter + after) - face.getlength(after) if together else face.getlength(letter)) + self.tight
+
+    def getlength(self, text):
+        return sum(step for _, _, step in self.steps(text))
+
+    def write(self, draw, x, y, text, color):
+        """y is the line the letters stand on."""
+        for letter, face, step in self.steps(text):
+            draw.text((x, y), letter, font=face, fill=color, anchor="ls")
+            x += step
+
+
+def toys(scene):
+    """The set on the right; its colors run on to the left, as beside the pictures on the site."""
+    picture = Image.open(OUT / "assets" / "set" / f"{scene}.webp").convert("RGB")
+    picture = picture.resize((round(picture.width * HEIGHT / picture.height), HEIGHT), Image.LANCZOS)
+    pixels = numpy.asarray(picture).astype(float)
+    edge = numpy.median(pixels[:, 24:48], axis=1)
+    rows = numpy.arange(HEIGHT)
+    if scene in ("oyun", "claude"):  # the film strip leaves the picture here
+        free = (rows < HEIGHT * .5) | (rows > HEIGHT * .88)
+        edge = numpy.stack([numpy.interp(rows, rows[free], edge[free, c]) for c in range(3)], 1)
+    soft = numpy.ones(61) / 61
+    edge = numpy.stack([numpy.convolve(numpy.pad(edge[:, c], 30, "edge"), soft, "valid") for c in range(3)], 1)
+    ground = numpy.repeat(edge[:, None], WIDTH, 1)
+    left = WIDTH - picture.width + 64
+    part = pixels[:, :WIDTH - left]
+    fade = numpy.clip(numpy.arange(part.shape[1]) / 90, 0, 1)[None, :, None]
+    ground[:, left:] = ground[:, left:] * (1 - fade) + part * fade
+    return Image.fromarray(numpy.clip(ground + .5, 0, 255).astype("uint8"))
+
+
+def signed(canvas, color, role, left=SIDE):
+    draw = ImageDraw.Draw(canvas)
+    bubble(canvas, 68, left + 4, HEIGHT - 124, 4)
+    Manrope(27, 800, -.03).write(draw, left + 94, HEIGHT - 95, NAME, color)
+    Manrope(21, 600, -.015).write(draw, left + 94, HEIGHT - 66, role, color)
+
+
+def logo(canvas, color, left=SIDE, top=54):
+    icon = Image.open(OUT / "assets" / "icon-240.webp").convert("RGBA").resize((60, 60), Image.LANCZOS)
+    canvas.paste(icon, (left, top), icon)
+    Manrope(35, 800, -.045).write(ImageDraw.Draw(canvas), left + 74, top + 42, "Kadraj", color)
+
+
+def headline(canvas, text, left, top, width, height, sizes, color, rows=5):
+    """As large as the box allows, standing on its bottom edge. Returns where it begins."""
+    for size in sizes:
+        face = Manrope(size)
+        broken, step = lines(text, face, width), round(size * 1.02)
+        if broken and len(broken) <= rows and len(broken) * step <= height:
+            break
+    y = top + height - (len(broken) - 1) * step - round(size * .22)
+    for number, row in enumerate(broken):
+        face.write(ImageDraw.Draw(canvas), left, y + number * step, row, color)
+    return y - round(size * .74)
+
+
+def of_scene(page):
+    canvas, color = toys(page.scene), TONES[page.tone]
+    logo(canvas, color)
+    headline(canvas, page.og_title, SIDE, 150, 500, 310, range(84, 46, -2), color)
+    signed(canvas, color, HOME[page.lang][3])
+    return canvas
+
+
 def of_home(lang):
-    file, editor, line, role = HOME[lang]
-    canvas = background("guide")
-    shot = Image.open(OUT / "assets" / editor).convert("RGB")
-    wide = 860
-    shot = shot.resize((wide, round(shot.height * wide / shot.width)), Image.LANCZOS)
-    mask = Image.new("L", (shot.width * 2, shot.height * 2))
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width + 60, mask.height + 60), 40, fill=255)
-    x, y = 640, 92
-    shadow = Image.new("L", SIZE)
-    ImageDraw.Draw(shadow).rounded_rectangle((x - 6, y + 20, x + wide, y + shot.height), 24, fill=170)
-    canvas.paste((0, 0, 0), mask=shadow.filter(ImageFilter.GaussianBlur(34)))
-    canvas.paste(shot, (x, y), mask.resize(shot.size, Image.LANCZOS))
-    icon = Image.open(OUT / "assets" / "icon-240.webp").convert("RGBA").resize((92, 92), Image.LANCZOS)
-    canvas.paste(icon, (SIDE, 62), icon)
-    words(canvas, "Kadraj", (SIDE, 168, 520, 104), (104,), rows=1)
-    words(canvas, line, (SIDE, 282, 500, 130), (40,), 600)
-    foot(canvas, role, "")
+    file, text, line, role = HOME[lang]
+    picture = Image.open(OUT / "assets" / "set" / "hero-1920.webp").convert("RGB")
+    picture = picture.resize((1330, round(picture.height * 1330 / picture.width)), Image.LANCZOS)
+    canvas = picture.crop((50, picture.height - HEIGHT, 50 + WIDTH, picture.height))  # the toys stand on top, the words below them
+    dark = numpy.clip((numpy.arange(HEIGHT) / HEIGHT - .5) / .16, 0, 1) * .86
+    dark = Image.fromarray(numpy.repeat((dark * 255).astype("uint8")[:, None], WIDTH, 1))
+    canvas.paste((58, 34, 122), mask=dark)
+    logo(canvas, "white", 858, 414)
+    above = headline(canvas, text, SIDE, 432, 720, 150, range(76, 40, -2), "white", 2)
+    Manrope(23, 700, -.015).write(ImageDraw.Draw(canvas), SIDE, above - 16, line, "white")
+    signed(canvas, "white", role, 850)
     return OUT / "assets" / file, canvas
 
 
 def main():
     wanted = ["/" + a.lstrip("/") for a in sys.argv[1:] if not a.startswith("--")]
-    unknown = set(wanted) - {page.path for page in load()}
+    unknown = set(wanted) - {page.path for page in load()} - {"/", "/en"}
     if unknown:
         sys.exit(f"No such page: {', '.join(sorted(unknown))} (Git Bash turns /mac into a folder, write //mac there)")
     everything = "--all" in sys.argv
-    made = [of_home(lang) for lang in HOME] if everything else []
+    made = [of_home(lang) for lang, path in (("tr", "/"), ("en", "/en")) if everything or path in wanted]
     for page in load():
         file = OUT / "assets" / "og" / (page.path.strip("/").replace("/", "-") + ".jpg")
         if page.path in wanted or not wanted and hasattr(page, "og_title") and (everything or not file.exists()):
-            made.append((file, of_page(page)))
+            made.append((file, (of_scene if hasattr(page, "scene") else of_page)(page)))
     for file, picture in made:
         file.parent.mkdir(exist_ok=True)
         picture.save(file, quality=86, optimize=True, progressive=True)

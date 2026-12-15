@@ -11,7 +11,7 @@
 <link rel="alternate" hreflang="tr" href="https://kadraj.space/claude-ile-video-duzenleme">
 <link rel="alternate" hreflang="en" href="https://kadraj.space/en/edit-videos-with-claude">
 <link rel="alternate" hreflang="x-default" href="https://kadraj.space/en/edit-videos-with-claude">
-<meta property="og:type" content="article">
+<meta property="og:type" content="website">
 <meta property="og:site_name" content="Kadraj">
 <meta property="og:locale" content="tr_TR">
 <meta property="og:locale:alternate" content="en_US">
@@ -22,15 +22,16 @@
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Renkli bir gradyan üzerinde “Claude ile video düzenleme” başlığı ve Tuğra Avcı adı">
+<meta property="og:image:alt" content="Turuncu bir zeminde oyuncak bir makas, film şeridi ve konuşma balonu; yanında “Ne istediğini yaz, Claude kurgulasın” yazısı, Kadraj ikonu ve Tuğra Avcı'nın adı">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://kadraj.space/assets/og/claude-ile-video-duzenleme.jpg">
 <meta name="twitter:creator" content="@growthtugra">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#f7f4ef">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="Kadraj blogu" href="/feed.xml">
+<link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/site.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
@@ -41,9 +42,9 @@
  "@context": "https://schema.org",
  "@graph": [
   {
-   "@type": "Article",
-   "@id": "https://kadraj.space/claude-ile-video-duzenleme#article",
-   "headline": "Claude ile video nasıl düzenlenir?",
+   "@type": "WebPage",
+   "@id": "https://kadraj.space/claude-ile-video-duzenleme",
+   "name": "Claude ile video düzenleme: ne istediğini yaz, kurgulasın",
    "url": "https://kadraj.space/claude-ile-video-duzenleme",
    "inLanguage": "tr",
    "description": "Kadraj'ı kendi Claude'una bağla, “son kaydımı bir dakikaya indir” yaz. Claude keser, kamerayı yerleştirir, altyazı ekler. Asıl videon olduğu gibi kalır.",
@@ -53,15 +54,7 @@
    "publisher": {
     "@id": "https://kadraj.space/#org"
    },
-   "mainEntityOfPage": "https://kadraj.space/claude-ile-video-duzenleme",
-   "image": [
-    "https://kadraj.space/assets/og/claude-ile-video-duzenleme.jpg"
-   ],
-   "datePublished": "2026-12-15T09:00:00+03:00",
-   "dateModified": "2026-12-15T09:00:00+03:00",
-   "author": {
-    "@id": "https://kadraj.space/#tugra-avci"
-   }
+   "dateModified": "2026-12-15T09:00:00+03:00"
   },
   {
    "@type": "BreadcrumbList",
@@ -75,12 +68,6 @@
     {
      "@type": "ListItem",
      "position": 2,
-     "name": "Blog",
-     "item": "https://kadraj.space/blog"
-    },
-    {
-     "@type": "ListItem",
-     "position": 3,
      "name": "Claude ile video düzenleme",
      "item": "https://kadraj.space/claude-ile-video-duzenleme"
     }
@@ -136,72 +123,108 @@
 </head>
 <body>
 
-<nav aria-label="Ana menü"><div class="bar lg dark">
-  <a class="brand" href="/"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
-  <a class="link" href="/#ozellikler">Özellikler</a>
-  <a class="link" href="/#kurulum">Kurulum</a>
-  <a class="link" href="/blog">Blog</a>
-  <a class="link" href="/#acik-kaynak">Açık kaynak</a>
-  <a class="link lang" href="/en/edit-videos-with-claude" hreflang="en" lang="en">English</a>
-  <a class="btn primary small" id="get" href="/#kurulum">İndir</a>
+<nav aria-label="Ana menü"><div class="bar">
+  <a class="brand" href="/"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
+  <div class="links" id="links">
+    <details class="drop"><summary>Ürün</summary><div class="panel">
+      <a href="/ozellikler#kayit"><img src="/assets/set/kayit-small.webp" width="54" height="54" loading="lazy" alt=""><b>Kayıt</b><span>Ekran, kamera, mikrofon, sistem sesi</span></a>
+      <a href="/claude-ile-video-duzenleme" aria-current="page"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Claude ile kurgu</b><span>Yaz, kendi Claude'un kurgulasın</span></a>
+      <a href="/oyuncular"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Oyun klipleri</b><span>Az önce olan, tek tuşla klip</span></a>
+      <a href="/ozellikler#dikey"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Dikey video</b><span>Shorts, Reels ve TikTok için</span></a>
+      <a href="/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Windows için Kadraj</b><span>Windows 10 ve 11, 0,8 MB</span></a>
+      <a href="/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Mac için Kadraj</b><span>Apple çipli Mac'ler, 3,7 MB</span></a>
+      <a class="row" href="/ozellikler"><b>Bütün özellikler</b></a>
+    </div></details>
+    <a class="link" href="/claude-ile-video-duzenleme" aria-current="page">Claude ile kurgu</a>
+    <a class="link" href="/oyuncular">Oyuncular</a>
+    <details class="drop"><summary>Rehberler</summary><div class="panel texts">
+      <a href="/ekran-kaydi-alma"><b>Ekran kaydı alma</b><span>Windows 11, Windows 10 ve Mac'te, sistemin kendi araçlarıyla adım adım.</span></a>
+      <a href="/mac-sesli-ekran-kaydi"><b>Mac'te sesli ekran kaydı</b><span>Bilgisayarın sesi kayda neden girmez, hangi macOS'te nasıl girer.</span></a>
+      <a href="/youtube-ekran-kaydi"><b>YouTube için ekran kaydı</b><span>Çözünürlük, kare hızı, bit hızı, ses ve Shorts için dikey video.</span></a>
+      <a href="/oyun-oynarken-ekran-kaydi"><b>Oyun oynarken ekran kaydı</b><span>Windows'ta oyunu kaydetmek: ayarlar, kısayollar, FPS'e etkisi ve diskte tuttuğu yer.</span></a>
+      <a href="/yatay-videoyu-dikey-yapma"><b>Yatay videoyu dikey yapma</b><span>Kırpmak mı, boşluğu doldurmak mı? Shorts, Reels ve TikTok için 9:16 video.</span></a>
+      <a href="/blog"><b>Tüm yazılar</b><span>Boyut hesabı, otomatik zoom, Game Bar ve diğerleri</span></a>
+    </div></details>
+    <a class="link lang" href="/en/edit-videos-with-claude" hreflang="en" lang="en">English</a>
+  </div>
+  <a class="btn get" id="get" href="/#kurulum">İndir</a>
+  <button class="burger" type="button" aria-label="Menüyü aç, kapat" aria-expanded="false" aria-controls="links"><span></span></button>
 </div></nav>
 
 <main id="top">
-<article class="article">
-  <p class="crumbs"><a href="/">Kadraj</a> › <a href="/blog">Blog</a></p>
-  <h1>Claude ile video nasıl düzenlenir?</h1>
-  <p class="answer">Claude ile video düzenlemek için Kadraj'ı kendi Claude'una bir kez bağlarsın, sonra ne istediğini yazarsın: “son kaydımı bir dakikaya indir” gibi. Claude, yazıya döktüysen konuşmanı okur, önemli anların resimlerine bakar, gereksiz yerleri keser, kamerayı ve zoom'ları yerleştirir. Kurgusu ayrı bir kayıt olarak gelir, asıl videon değişmez. Kadraj ücretsizdir, Claude için kendi hesabın gerekir.</p>
-  <div class="byline">
-    <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
-    <p><a href="/tugra-avci"><b>Tuğra Avcı</b></a>, Kadraj'ın geliştiricisi · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj ücretsiz ve açık kaynaklıdır; Claude'u yapan Anthropic ile bir bağı yoktur. Son kontrol: <time datetime="2026-12-15">15 Aralık 2026</time>.</p>
+<header class="cover orange">
+  <div class="wrap">
+    <div class="words">
+      <p class="crumbs"><a href="/">Kadraj</a></p>
+      <h1><small>Claude ile video düzenleme</small> Ne istediğini yaz, Claude kurgulasın.</h1>
+      <p class="answer">Kadraj'ı kendi Claude'una bir kez bağlarsın, sonra bir arkadaşına anlatır gibi yazarsın: “son kaydımı bir dakikaya indir”. Claude konuşmanın metnini okur, önemli anların resimlerine bakar, gereksizi keser, kamerayı ve zoom'ları yerleştirir. Kurgusu ayrı bir kayıttır, asıl videona dokunmaz. Kadraj ücretsizdir; Claude için kendi hesabın gerekir.</p>
+      <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
+    </div>
+      <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 0,8 MB<i> · </i></span><a href="/#kurulum">İlk açılışta sistem uyarı verir, böyle açılır</a></p>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/claude.avif"><img src="/assets/set/claude.webp" width="1080" height="900" fetchpriority="high" alt="Oyuncak bir makas film şeridini parçalara ayırıyor; arkasındaki turuncu konuşma balonunda üç nokta zıplıyor"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/claude-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/claude.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
   </div>
-  <nav class="toc" aria-label="Bu sayfada">
-    <b>Bu sayfada</b>
-    <ul>
-      <li><a href="#nasil-calisir">Claude video editleyebilir mi?</a></li>
-      <li><a href="#baglama">Kadraj Claude'a nasıl bağlanır?</a></li>
-      <li><a href="#ne-yazmali">Claude'a ne yazmalısın?</a></li>
-      <li><a href="#hazir-video">Claude hazır bir videoyu da düzenler mi?</a></li>
-      <li><a href="#sinirlar">Claude neleri değiştirebilir, neleri değiştiremez?</a></li>
-      <li><a href="#kontrol">Kurguyu nasıl kontrol eder, düzeltirsin?</a></li>
-      <li><a href="#gizlilik">Claude'a kaydından neler gider?</a></li>
-      <li><a href="#ucret">Claude ile kurgu ücretli mi?</a></li>
-      <li><a href="#sorunlar">Claude Kadraj'ı görmüyorsa ne yapmalısın?</a></li>
-    </ul>
-  </nav>
+</header>
 
-<h2 id="nasil-calisir">Claude video editleyebilir mi?</h2>
-<p>Evet, elinde bir düzenleyici varsa: Claude, bilgisayarındaki Kadraj'ın düzenleyicisini bir araç gibi kullanır. İkisi birbiriyle <a href="https://modelcontextprotocol.io">MCP</a> üzerinden konuşur; bu, yapay zekâ uygulamalarının başka programları kullanabilmesi için açık bir standarttır. Claude'un elinde beş araç olur:</p>
-<ul>
-<li>Kütüphanendeki kayıtları ve hazır videoları listeler.</li>
-<li>Bir kaydı saniye saniye okur: ne söylediğini, nereye tıkladığını, kaydettirdiysen hangi kısayollara bastığını, hangi anı işaretlediğini ve sesin nerede yükseldiğini.</li>
-<li>Seçtiği anların resimlerine bakar: bir seferde en çok 16 ana ya da küçük yazıları okumak için büyütülmüş tek bir ana.</li>
-<li>Kaydın bir kopyasını kurgular.</li>
-<li>İstersen videoyu dosya olarak dışa aktarır.</li>
-</ul>
-<p>Claude videoyu baştan sona izlemez ve sesini duymaz. Ne söylendiğini yalnızca metinden bilir. Konuştuğun bir kaydı bu yüzden önce düzenleyicideki <b>Yazı</b> sekmesinde yazıya dök: metin varsa Claude cümlelerin arasından keser. Metin yoksa sessiz yerlerden keser, cümlenin yarım kalıp kalmadığını bilemez.</p>
+<div class="sheet">
+<section class="wrap" id="dene">
+  <h2>Bir cümle yeter. <em>Gerisini o yapar.</em></h2>
+  <div class="ask" id="ask" data-now="0">
+    <div class="left">
+      <ul>
+        <li class="on"><button type="button">Bu tanıtımı bir dakikaya sığdır.</button><p>Kaydı okur, önemli anları tutar, aradaki beklemeleri atar. Tıkladığın yerlere zoom koyar.</p></li>
+        <li><button type="button">Telefonda izlenecek, dikey olsun.</button><p>En boy oranını 9:16 yapar, kameranı üste alır, ekranı altına yerleştirir.</p></li>
+        <li><button type="button">Uzun sustuğum yerler gitsin.</button><p>Sesin kesildiği yerleri bulur, konuşmanın ritmini bozmadan kısaltır.</p></li>
+        <li><button type="button">E-posta adresim görünmesin.</button><p>Seçtiği anların resimlerinde onu arar, göründüğü bölümde üstünü kapatır. Baktığı anların arasında kalanı kaçırabilir; videoyu paylaşmadan sen de izle.</p></li>
+      </ul>
+      <p>Buradaki çizim, her cümlenin zaman çizelgesinde neyi değiştirdiğini gösteren bir örnektir.</p>
+    </div>
+    <div class="mini" aria-hidden="true">
+      <div class="screen"><div class="canvas"><div class="win"><b></b><b></b><b></b><b></b><b></b><b></b><div class="veil"></div></div><div class="face"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 100c2-25 18-35 38-35s36 10 38 35z" fill="#ffc22e"/><circle cx="50" cy="44" r="21" fill="#ffc7a0"/><path d="M27 42c-1-17 10-27 23-27s24 10 23 27c-6-9-13-13-23-13s-17 4-23 13z" fill="#2a2233"/><circle cx="42" cy="46" r="2.7" fill="#2a2233"/><circle cx="58" cy="46" r="2.7" fill="#2a2233"/><path d="M42 54c4 5 12 5 16 0" fill="none" stroke="#2a2233" stroke-width="2.7" stroke-linecap="round"/></svg></div></div></div>
+      <div class="line">
+        <div class="row"><i></i><i class="a"></i><i class="b"></i><i></i><i class="a b"></i><i class="a"></i><i></i><i class="a b"></i><i></i><s></s></div>
+        <div class="fx zoom"><u style="--l:3%;--w:11%"></u><u style="--l:20%;--w:14%"></u></div>
+        <div class="fx cam"><u style="--l:0%;--w:100%"></u><u style="--l:30%;--w:26%"></u></div>
+        <div class="fx veils"><u style="--l:38%;--w:31%"></u></div>
+      </div>
+    </div>
+  </div>
+</section>
 
-<h2 id="baglama">Kadraj Claude'a nasıl bağlanır?</h2>
-<p>Kadraj'ı Claude'a Kadraj'ın kendi menüsünden bir kez bağlarsın; Kadraj 2.4 ya da daha yenisi gerekir. Claude, Kadraj'ı her seferinde aynı yerde arar. Bu yüzden Kadraj Windows'ta kurulu olmalı, Mac'te Uygulamalar klasöründe durmalı.</p>
+<section class="wrap" id="baglama">
+  <h2>Bir kez bağla, <em>sonra hep yaz.</em></h2>
+  <p class="under">Bağlantı Kadraj'ın kendi menüsünden kurulur; Kadraj 2.4 ya da daha yenisi gerekir. Claude onu hep aynı yerde arar: Windows'ta kurulu olmalı, Mac'te Uygulamalar klasöründe durmalı.</p>
+  <ol class="steps" id="claude-uygulamasi">
+    <li class="step"><h3>Claude'a Bağla'yı seç</h3><p>Windows'ta kütüphanedeki <b>•••</b> menüsünü, Mac'te ekranın üstündeki <b>Kadraj</b> menüsünü aç. <b>Claude'a Bağla…</b>'ya, sonra <b>Claude Uygulaması</b>'na bas.</p></li>
+    <li class="step"><h3>Uzantıyı onayla</h3><p>Claude'un açtığı kurulum penceresinde onay ver. Kadraj “Uzantıyı Claude'a bırak” derse <b>Klasörü Aç</b>'a bas, seçili <code>Kadraj.mcpb</code> dosyasını Claude penceresinin üstüne sürükle.</p></li>
+    <li class="step"><h3>Yeni sohbette yaz</h3><p>Yeni bir sohbet aç ve ne istediğini söyle. Claude bitirince kurgusu Kadraj'ın kütüphanesinde durur.</p></li>
+  </ol>
+  <div class="two top after text">
+    <div>
+      <h3>Claude dosyayı almazsa</h3>
+      <p>Claude'un ayarlarında <b>Desktop app</b> bölümünü aç ve <b>Extensions</b>'ın yanındaki <b>Manage</b>'e tıkla; menüde ayrı bir <b>Extensions</b> satırı varsa doğrudan onu aç. Dosyayı <a href="https://claude.com/docs/connectors/custom/add-unlisted#install-a-local-connector-in-the-desktop-app">o sayfaya sürükle</a>, <b>Install</b>'a tıkla ve onayla.</p>
+    </div>
+    <div>
+      <h3 id="claude-code">Claude Code kullanıyorsan</h3>
+      <ol>
+      <li>Aynı menüden <b>Claude'a Bağla…</b>'yı, sonra <b>Claude Code</b>'u seç. Kadraj bir komut kopyalar.</li>
+      <li>Komutu terminale yapıştır ve çalıştır. Terminalin <code>claude</code> komutunu tanımıyorsa, örneğin Claude Code'u yalnızca Claude uygulamasının içinde kullanıyorsan, onun yerine <b>Claude Uygulaması</b>'nı seç.</li>
+      <li>Claude Code'da yeni bir oturum aç ve ne istediğini yaz.</li>
+      </ol>
+      <p>Komuttaki <code><span class="combo">--scope</span> user</code> bağlantıyı <a href="https://code.claude.com/docs/en/mcp">bütün projelerinde geçerli</a> yapar. Kaldırmak istersen şunu çalıştır:</p>
+      <pre><code>claude mcp remove kadraj -s user</code></pre>
+    </div>
+  </div>
+</section>
 
-<h3 id="claude-uygulamasi">Claude uygulaması</h3>
-<ol>
-<li>Windows'ta Kadraj kütüphanesindeki <b>•••</b> menüsünü, Mac'te ekranın üstündeki <b>Kadraj</b> menüsünü aç.</li>
-<li><b>Claude'a Bağla…</b>'yı, sonra <b>Claude Uygulaması</b>'nı seç. Kadraj bir uzantı hazırlar: <code>Kadraj.mcpb</code>.</li>
-<li>Claude kurulum penceresini açarsa onayla. Onun yerine Kadraj “Uzantıyı Claude'a bırak” derse <b>Klasörü Aç</b>'a bas ve seçili dosyayı Claude penceresinin üstüne sürükle.</li>
-<li>Yeni bir sohbet aç ve ne istediğini yaz.</li>
-</ol>
-<p>Claude dosyayı almazsa ayarlarında <b>Desktop app</b> bölümünü aç ve <b>Extensions</b>'ın yanındaki <b>Manage</b>'e tıkla; menüde ayrı bir <b>Extensions</b> satırı varsa doğrudan onu aç. Dosyayı <a href="https://claude.com/docs/connectors/custom/add-unlisted#install-a-local-connector-in-the-desktop-app">o sayfaya sürükle</a>, <b>Install</b>'a tıkla ve onayla.</p>
-
-<h3 id="claude-code">Claude Code</h3>
-<ol>
-<li>Aynı menüden <b>Claude'a Bağla…</b>'yı, sonra <b>Claude Code</b>'u seç. Kadraj bir komut kopyalar.</li>
-<li>Komutu terminale yapıştır ve çalıştır. Terminalin <code>claude</code> komutunu tanımıyorsa, örneğin Claude Code'u yalnızca Claude uygulamasının içinde kullanıyorsan, onun yerine <b>Claude Uygulaması</b>'nı seç.</li>
-<li>Claude Code'da yeni bir oturum aç ve ne istediğini yaz.</li>
-</ol>
-<p>Komuttaki <code><span class="combo">--scope</span> user</code> bağlantıyı <a href="https://code.claude.com/docs/en/mcp">bütün projelerinde geçerli</a> yapar. Kaldırmak istersen şunu çalıştır:</p>
-<pre><code>claude mcp remove kadraj -s user</code></pre>
-
+<section class="wrap">
+<div class="article">
 <h2 id="ne-yazmali">Claude'a ne yazmalısın?</h2>
 <p>Claude'a ne istediğini bir arkadaşına anlatır gibi yaz: video ne kadar sürsün, nerede izlenecek, hangi an önemli. Birkaç örnek:</p>
 <div class="scroll"><table>
@@ -217,6 +240,17 @@
 </tbody>
 </table></div>
 <p>Sonucu gördükten sonra düzeltme iste: “kamerayı sağ üste al” ya da “sonu biraz kısalt”. Claude aynı kurguyu değiştirir, baştan başlamaz. Kurgu o sırada Kadraj'da açıksa düzeltmeyi yeni bir kopyaya yapar; aynısının değişmesini istiyorsan önce penceresini kapat.</p>
+
+<h2 id="nasil-calisir">Claude video editleyebilir mi?</h2>
+<p>Evet, elinde bir düzenleyici varsa: Claude, bilgisayarındaki Kadraj'ın düzenleyicisini bir araç gibi kullanır. İkisi birbiriyle <a href="https://modelcontextprotocol.io">MCP</a> üzerinden konuşur; bu, yapay zekâ uygulamalarının başka programları kullanabilmesi için açık bir standarttır. Claude'un elinde beş araç olur:</p>
+<ul>
+<li>Kütüphanendeki kayıtları ve hazır videoları listeler.</li>
+<li>Bir kaydı saniye saniye okur: ne söylediğini, nereye tıkladığını, kaydettirdiysen hangi kısayollara bastığını, hangi anı işaretlediğini ve sesin nerede yükseldiğini.</li>
+<li>Seçtiği anların resimlerine bakar: bir seferde en çok 16 ana ya da küçük yazıları okumak için büyütülmüş tek bir ana.</li>
+<li>Kaydın bir kopyasını kurgular.</li>
+<li>İstersen videoyu dosya olarak dışa aktarır.</li>
+</ul>
+<p>Claude videoyu baştan sona izlemez ve sesini duymaz. Ne söylendiğini yalnızca metinden bilir. Konuştuğun bir kaydı bu yüzden önce düzenleyicideki <b>Yazı</b> sekmesinde yazıya dök: metin varsa Claude cümlelerin arasından keser. Metin yoksa sessiz yerlerden keser, cümlenin yarım kalıp kalmadığını bilemez.</p>
 
 <h2 id="hazir-video">Claude hazır bir videoyu da düzenler mi?</h2>
 <p>Evet, Kadraj'ın kütüphanesine aldığın videoyu düzenler: telefonunla çektiğin bir videoyu, bir oyun klibini, başka bir programın kaydını. Kütüphanede <b>Video Aç…</b>'a bas ya da dosyayı kütüphanenin üstüne bırak. MP4 ve MOV açılır, Windows'ta MKV de. Sonra Claude'a “son açtığım videodan 30 saniyelik bir özet çıkar” yaz.</p>
@@ -268,40 +302,36 @@
 <li><a href="https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings">Anthropic Privacy Center: How do I change my model improvement privacy settings?</a> (İngilizce), 14 Aralık 2026'da okundu</li>
 <li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.4.0/Resources/claude/tools.json">Kadraj'ın kaynak kodu: Claude'un araçları ve sınırları</a></li>
 </ul>
+<p class="fine">Kadraj bağımsız bir projedir, Claude'u yapan Anthropic ile bir bağı yoktur. Son güncelleme: <time datetime="2026-12-15">15 Aralık 2026</time>.</p>
+</div>
+</section>
+</div>
+</main>
 
-  <div class="get-it">
-    <h2>Kadraj'ı dene.</h2>
-    <p>Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.</p>
+<div class="pit">
+  <picture><source type="image/avif" srcset="/assets/set/pit-1440.avif 1440w, /assets/set/pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="/assets/set/pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+  <div class="final wrap">
+    <p class="say">Kaydet. Düzenle. Paylaş.</p>
     <div class="cta">
       <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
       <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
     </div>
-    <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 0,8 MB<i> · </i></span><a href="/#kurulum">İlk açılışta sistem uyarı verir, böyle açılır</a></p>
   </div>
-
-  <div class="tile maker">
-    <div>
-      <p class="kicker">Kadraj'ı yapan</p>
-      <h2>Tuğra Avcı</h2>
-      <p>Growth lideri ve topluluk kurucusu. SaaS ve yapay zekâ ekosisteminin gelişmesine odaklanıyor, Kadraj'ı da açık kaynak olarak geliştiriyor.</p>
-      <div class="cta"><a class="btn primary small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/tugra-avci">Hakkında</a></div>
-    </div>
-    <img class="bubble" src="/assets/tugra-avci.webp" width="112" height="112" loading="lazy" alt="Tuğra Avcı, Kadraj'ın kamera balonunda">
-  </div>
-
-  <h2>Bunlar da var</h2>
-  <div class="more">
-    <a class="tile guide" href="/yatay-videoyu-dikey-yapma"><div><h3>Yatay videoyu dikey yapma</h3><p>Kırpmak mı, boşluğu doldurmak mı? Shorts, Reels ve TikTok için 9:16 video.</p></div><span class="go">Oku ›</span></a>
-    <a class="tile guide" href="/ekran-kaydi-alma"><div><h3>Ekran kaydı alma</h3><p>Windows 11, Windows 10 ve Mac'te, sistemin kendi araçlarıyla adım adım.</p></div><span class="go">Oku ›</span></a>
-  </div>
-</article>
-</main>
-
 <footer class="wrap">
   <div>
-    <b>Kadraj</b>
+    <a class="brand" href="/"><img src="/assets/icon-48.webp" width="30" height="30" loading="lazy" alt="">Kadraj</a>
     <p>Kadraj (kadraj.space), Mac ve Windows için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır.</p>
     <p>Kadraj'ı <a href="/tugra-avci">Tuğra Avcı</a> geliştiriyor (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Ürün</b>
+    <ul>
+      <li><a href="/ozellikler">Bütün özellikler</a></li>
+      <li><a href="/claude-ile-video-duzenleme">Claude ile kurgu</a></li>
+      <li><a href="/oyuncular">Oyuncular için Kadraj</a></li>
+      <li><a href="/windows">Windows için Kadraj</a></li>
+      <li><a href="/mac">Mac için Kadraj</a></li>
+    </ul>
   </div>
   <div>
     <b>Rehberler</b>
@@ -310,7 +340,6 @@
       <li><a href="/mac-sesli-ekran-kaydi">Mac'te sesli ekran kaydı</a></li>
       <li><a href="/youtube-ekran-kaydi">YouTube için ekran kaydı</a></li>
       <li><a href="/oyun-oynarken-ekran-kaydi">Oyun oynarken ekran kaydı</a></li>
-      <li><a href="/claude-ile-video-duzenleme">Claude ile video düzenleme</a></li>
       <li><a href="/yatay-videoyu-dikey-yapma">Yatay videoyu dikey yapma</a></li>
     </ul>
   </div>
@@ -318,8 +347,6 @@
     <b>Bağlantılar</b>
     <ul>
       <li><a href="/blog">Blog</a></li>
-      <li><a href="/windows">Windows için Kadraj</a></li>
-      <li><a href="/mac">Mac için Kadraj</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Sürümler</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Sorun bildir</a></li>
@@ -328,8 +355,9 @@
     </ul>
   </div>
   <p class="small">Kadraj · MIT lisansı · <a href="/gizlilik">Bu site, ziyaretleri çerezsiz sayar</a></p>
-  <p class="small">Ürün adları ve markalar sahiplerine aittir. Kadraj bağımsız bir projedir; Apple, Microsoft, Google, OBS Project ya da burada adı geçen başka bir şirket veya projeyle bağlantısı yoktur, onların onayını taşımaz.</p>
+  <p class="small">Ürün adları ve markalar sahiplerine aittir. Kadraj bağımsız bir projedir; Apple, Microsoft, Google, Anthropic, OBS Project ya da burada adı geçen başka bir şirket veya projeyle bağlantısı yoktur, onların onayını taşımaz.</p>
 </footer>
+</div>
 
 </body>
 </html>

@@ -26,11 +26,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://kadraj.space/assets/og/mac.jpg">
 <meta name="twitter:creator" content="@growthtugra">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#f7f4ef">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="Kadraj blogu" href="/feed.xml">
+<link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/site.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
@@ -151,26 +152,56 @@
 </head>
 <body>
 
-<nav aria-label="Ana menü"><div class="bar lg dark">
-  <a class="brand" href="/"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
-  <a class="link" href="/#ozellikler">Özellikler</a>
-  <a class="link" href="/#kurulum">Kurulum</a>
-  <a class="link" href="/blog">Blog</a>
-  <a class="link" href="/#acik-kaynak">Açık kaynak</a>
-  <a class="link lang" href="/en/mac" hreflang="en" lang="en">English</a>
-  <a class="btn primary small" id="get" href="/#kurulum">İndir</a>
+<nav aria-label="Ana menü"><div class="bar">
+  <a class="brand" href="/"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
+  <div class="links" id="links">
+    <details class="drop"><summary>Ürün</summary><div class="panel">
+      <a href="/ozellikler#kayit"><img src="/assets/set/kayit-small.webp" width="54" height="54" loading="lazy" alt=""><b>Kayıt</b><span>Ekran, kamera, mikrofon, sistem sesi</span></a>
+      <a href="/claude-ile-video-duzenleme"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Claude ile kurgu</b><span>Yaz, kendi Claude'un kurgulasın</span></a>
+      <a href="/oyuncular"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Oyun klipleri</b><span>Az önce olan, tek tuşla klip</span></a>
+      <a href="/ozellikler#dikey"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Dikey video</b><span>Shorts, Reels ve TikTok için</span></a>
+      <a href="/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Windows için Kadraj</b><span>Windows 10 ve 11, 0,8 MB</span></a>
+      <a href="/mac" aria-current="page"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Mac için Kadraj</b><span>Apple çipli Mac'ler, 3,7 MB</span></a>
+      <a class="row" href="/ozellikler"><b>Bütün özellikler</b></a>
+    </div></details>
+    <a class="link" href="/claude-ile-video-duzenleme">Claude ile kurgu</a>
+    <a class="link" href="/oyuncular">Oyuncular</a>
+    <details class="drop"><summary>Rehberler</summary><div class="panel texts">
+      <a href="/ekran-kaydi-alma"><b>Ekran kaydı alma</b><span>Windows 11, Windows 10 ve Mac'te, sistemin kendi araçlarıyla adım adım.</span></a>
+      <a href="/mac-sesli-ekran-kaydi"><b>Mac'te sesli ekran kaydı</b><span>Bilgisayarın sesi kayda neden girmez, hangi macOS'te nasıl girer.</span></a>
+      <a href="/youtube-ekran-kaydi"><b>YouTube için ekran kaydı</b><span>Çözünürlük, kare hızı, bit hızı, ses ve Shorts için dikey video.</span></a>
+      <a href="/oyun-oynarken-ekran-kaydi"><b>Oyun oynarken ekran kaydı</b><span>Windows'ta oyunu kaydetmek: ayarlar, kısayollar, FPS'e etkisi ve diskte tuttuğu yer.</span></a>
+      <a href="/yatay-videoyu-dikey-yapma"><b>Yatay videoyu dikey yapma</b><span>Kırpmak mı, boşluğu doldurmak mı? Shorts, Reels ve TikTok için 9:16 video.</span></a>
+      <a href="/blog"><b>Tüm yazılar</b><span>Boyut hesabı, otomatik zoom, Game Bar ve diğerleri</span></a>
+    </div></details>
+    <a class="link lang" href="/en/mac" hreflang="en" lang="en">English</a>
+  </div>
+  <a class="btn get" id="get" href="/#kurulum">İndir</a>
+  <button class="burger" type="button" aria-label="Menüyü aç, kapat" aria-expanded="false" aria-controls="links"><span></span></button>
 </div></nav>
 
 <main id="top">
-<article class="article">
-  <p class="crumbs"><a href="/">Kadraj</a></p>
-  <h1>Mac için ücretsiz ekran kaydı programı</h1>
-<p class="answer">Kadraj, Apple çipli Mac'ler için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır. Ekranı ya da tek bir pencereyi, kamerayı, mikrofonu ve Mac'in kendi sesini birlikte kaydeder, bunun için ek ses sürücüsü istemez. Kaydı ya da hazır bir videoyu aynı uygulamada düzenleyip MP4 ya da GIF olarak dışa aktarırsın. macOS 26 ya da üstü gerekir.</p>
+<header class="cover blue">
+  <div class="wrap">
+    <div class="words">
+      <p class="crumbs"><a href="/">Kadraj</a></p>
+      <h1>Mac için ücretsiz ekran kaydı programı</h1>
+      <p class="answer">Kadraj, Apple çipli Mac'ler için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır. Ekranı ya da tek bir pencereyi, kamerayı, mikrofonu ve Mac'in kendi sesini birlikte kaydeder, bunun için ek ses sürücüsü istemez. Kaydı ya da hazır bir videoyu aynı uygulamada düzenleyip MP4 ya da GIF olarak dışa aktarırsın. macOS 26 ya da üstü gerekir.</p>
+      <div class="cta"><a class="btn get" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a><a class="btn soft" href="https://github.com/tugrawork-creator/kadraj">Kaynak kodu</a></div>
+      <p class="meta">Kadraj 2.5.0 · Apple çipli Mac, macOS 26 ve üstü, 3,7 MB · <a href="/windows">Windows mu kullanıyorsun?</a></p>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" fetchpriority="high" alt="Oyuncak bir ekran: imleç bir düğmeye tıklıyor, pencere büyüyor, üstteki kamera ona bakıyor; yanda bir mikrofon duruyor"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </div>
+</header>
 
-<div class="cta left"><a class="btn primary" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a><a class="btn soft" href="https://github.com/tugrawork-creator/kadraj">Kaynak kodu</a></div>
-<p class="meta left">Kadraj 2.5.0 · Apple çipli Mac, macOS 26 ve üstü, 3,7 MB · <a href="/windows">Windows mu kullanıyorsun?</a></p>
-
-<figure><img src="/assets/editor-mac-sound.webp" alt="Mac'te Kadraj düzenleyicisi: solda kamera balonuyla bir örnek kayıt ve zoom parçalarının durduğu zaman çizelgesi, sağda Ses sekmesinde sistem sesi ve mikrofon için ayrı ses düzeyi ayarları" width="1024" height="676" fetchpriority="high"><figcaption>Mac'teki düzenleyici, Ses sekmesi: bilgisayarın sesi ve mikrofon ayrı ayrı ayarlanır.</figcaption></figure>
+<div class="sheet">
+<section class="wrap">
+<div class="article">
+<figure><img src="/assets/editor-mac-sound.webp" alt="Mac'te Kadraj düzenleyicisi: solda kamera balonuyla bir örnek kayıt ve zoom parçalarının durduğu zaman çizelgesi, sağda Ses sekmesinde sistem sesi ve mikrofon için ayrı ses düzeyi ayarları" width="1024" height="676" loading="lazy"><figcaption>Mac'teki düzenleyici, Ses sekmesi: bilgisayarın sesi ve mikrofon ayrı ayrı ayarlanır.</figcaption></figure>
 
 <h2 id="hangi-mac">Kadraj hangi Mac'lerde çalışır?</h2>
 <p>Kadraj, macOS 26 ya da üstü yüklü, Apple çipli Mac'lerde çalışır. Elma menüsü › <b>Bu Mac Hakkında</b>'yı aç: Çip satırı “Apple” ile başlamalı, örneğin Apple M1 ya da Apple A18 Pro. Intel işlemcili Mac'lerde çalışmaz.</p>
@@ -206,7 +237,7 @@
 <p>Altyazı için dört hazır stil var: <b>Klasik</b>, <b>Sade</b>, <b>Vurgulu</b>, <b>Canlı</b>. <b>Videoda göster</b> altyazıyı görüntüye gömer, o an söylenen sözü de vurgulayabilir. YouTube'a ayrı yüklemek için <b>Altyazıyı Kaydet…</b> bir <code>.srt</code> dosyası çıkarır; <b>Dışa aktarırken de kaydet</b> açıkken her MP4'ün yanına bir tane konur. <b>YouTube</b> bölümündeki başlık, açıklama ve bölüm önerileri Mac'te de Wiro hesabı ister, çünkü onları yazmak için metin Wiro'ya gider.</p>
 
 <h2 id="claude">Kaydı Claude'a kurgulatabilir misin?</h2>
-<p>Evet, kendi Claude hesabınla. Kadraj menüsünden <b>Claude'a Bağla…</b>'yı seçip bir kez bağlarsın, sonra ne istediğini yazarsın: “sustuğum yerleri kes, selam verirken kamerayı büyüt” gibi. Claude kurgusunu kütüphanene ayrı bir kayıt olarak koyar, asıl kayda dokunmaz. Kadraj'ın Uygulamalar klasöründe durması gerekir. Bağlamanın adımları <a href="/claude-ile-video-duzenleme">Claude ile video düzenleme</a> rehberinde.</p>
+<p>Evet, kendi Claude hesabınla. Kadraj menüsünden <b>Claude'a Bağla…</b>'yı seçip bir kez bağlarsın, sonra ne istediğini yazarsın: “sustuğum yerleri kes, selam verirken kamerayı büyüt” gibi. Claude kurgusunu kütüphanene ayrı bir kayıt olarak koyar, asıl kayda dokunmaz. Kadraj'ın Uygulamalar klasöründe durması gerekir. Bağlamanın adımları <a href="/claude-ile-video-duzenleme">Claude ile video düzenleme</a> sayfasında.</p>
 
 <h2 id="kisayollar">Kadraj'ın Mac'te hangi kısayolları var?</h2>
 <p>Kayıt, duraklatma ve işaret kısayolları her uygulamada çalışır, tek harfli olanlar yalnızca düzenleyicide.</p>
@@ -234,23 +265,44 @@
 <h2 id="sinirlar">Kadraj neleri yapmaz?</h2>
 <p>Kadraj canlı yayın yapmaz, iki videoyu birleştirmez, müzik eklemez ve aynı anda tek ekran ya da tek pencere kaydeder. Ekranı göstermeden yalnızca kendini çekmek için kaynak olarak <b>Kamera</b>'yı seç; bu seçenek ekran kaydı izni istemez. Kadraj'la aldığın kayıtlarda yalnızca mikrofona söylenenler yazıya dökülür, bilgisayarın sesindeki konuşma metne girmez; hazır bir videoda ise videonun kendi sesi dökülür. Saatler süren bir kayıttan önce kendi Mac'inde kısa bir deneme yap.</p>
 
-<div class="tile maker">
+<div class="maker">
     <div>
       <p class="kicker">Kadraj'ı yapan</p>
       <h2>Tuğra Avcı</h2>
       <p>Growth lideri ve topluluk kurucusu. SaaS ve yapay zekâ ekosisteminin gelişmesine odaklanıyor, Kadraj'ı da açık kaynak olarak geliştiriyor.</p>
-      <div class="cta"><a class="btn primary small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/tugra-avci">Hakkında</a></div>
+      <div class="cta"><a class="btn small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/tugra-avci">Hakkında</a></div>
     </div>
-    <img class="bubble" src="/assets/tugra-avci.webp" width="112" height="112" loading="lazy" alt="Tuğra Avcı, Kadraj'ın kamera balonunda">
+    <img class="bubble" src="/assets/tugra-avci.webp" width="118" height="118" loading="lazy" alt="Tuğra Avcı, Kadraj'ın kamera balonunda">
   </div>
-</article>
+</div>
+</section>
+</div>
 </main>
 
+<div class="pit">
+  <picture><source type="image/avif" srcset="/assets/set/pit-1440.avif 1440w, /assets/set/pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="/assets/set/pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+  <div class="final wrap">
+    <p class="say">Kaydet. Düzenle. Paylaş.</p>
+    <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
+    </div>
+  </div>
 <footer class="wrap">
   <div>
-    <b>Kadraj</b>
+    <a class="brand" href="/"><img src="/assets/icon-48.webp" width="30" height="30" loading="lazy" alt="">Kadraj</a>
     <p>Kadraj (kadraj.space), Mac ve Windows için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır.</p>
     <p>Kadraj'ı <a href="/tugra-avci">Tuğra Avcı</a> geliştiriyor (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Ürün</b>
+    <ul>
+      <li><a href="/ozellikler">Bütün özellikler</a></li>
+      <li><a href="/claude-ile-video-duzenleme">Claude ile kurgu</a></li>
+      <li><a href="/oyuncular">Oyuncular için Kadraj</a></li>
+      <li><a href="/windows">Windows için Kadraj</a></li>
+      <li><a href="/mac">Mac için Kadraj</a></li>
+    </ul>
   </div>
   <div>
     <b>Rehberler</b>
@@ -259,7 +311,6 @@
       <li><a href="/mac-sesli-ekran-kaydi">Mac'te sesli ekran kaydı</a></li>
       <li><a href="/youtube-ekran-kaydi">YouTube için ekran kaydı</a></li>
       <li><a href="/oyun-oynarken-ekran-kaydi">Oyun oynarken ekran kaydı</a></li>
-      <li><a href="/claude-ile-video-duzenleme">Claude ile video düzenleme</a></li>
       <li><a href="/yatay-videoyu-dikey-yapma">Yatay videoyu dikey yapma</a></li>
     </ul>
   </div>
@@ -267,8 +318,6 @@
     <b>Bağlantılar</b>
     <ul>
       <li><a href="/blog">Blog</a></li>
-      <li><a href="/windows">Windows için Kadraj</a></li>
-      <li><a href="/mac">Mac için Kadraj</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Sürümler</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Sorun bildir</a></li>
@@ -277,8 +326,9 @@
     </ul>
   </div>
   <p class="small">Kadraj · MIT lisansı · <a href="/gizlilik">Bu site, ziyaretleri çerezsiz sayar</a></p>
-  <p class="small">Ürün adları ve markalar sahiplerine aittir. Kadraj bağımsız bir projedir; Apple, Microsoft, Google, OBS Project ya da burada adı geçen başka bir şirket veya projeyle bağlantısı yoktur, onların onayını taşımaz.</p>
+  <p class="small">Ürün adları ve markalar sahiplerine aittir. Kadraj bağımsız bir projedir; Apple, Microsoft, Google, Anthropic, OBS Project ya da burada adı geçen başka bir şirket veya projeyle bağlantısı yoktur, onların onayını taşımaz.</p>
 </footer>
+</div>
 
 </body>
 </html>

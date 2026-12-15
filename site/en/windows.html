@@ -26,11 +26,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://kadraj.space/assets/og/en-windows.jpg">
 <meta name="twitter:creator" content="@growthtugra">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#f7f4ef">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="Kadraj blog" href="/en/feed.xml">
+<link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/site.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
@@ -151,26 +152,56 @@
 </head>
 <body>
 
-<nav aria-label="Main menu"><div class="bar lg dark">
-  <a class="brand" href="/en"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
-  <a class="link" href="/en#features">Features</a>
-  <a class="link" href="/en#install">Install</a>
-  <a class="link" href="/en/blog">Blog</a>
-  <a class="link" href="/en#open-source">Open source</a>
-  <a class="link lang" href="/windows" hreflang="tr" lang="tr">Türkçe</a>
-  <a class="btn primary small" id="get" href="/en#install">Download</a>
+<nav aria-label="Main menu"><div class="bar">
+  <a class="brand" href="/en"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
+  <div class="links" id="links">
+    <details class="drop"><summary>Product</summary><div class="panel">
+      <a href="/en/features#record"><img src="/assets/set/kayit-small.webp" width="54" height="54" loading="lazy" alt=""><b>Record</b><span>Screen, camera, microphone, system sound</span></a>
+      <a href="/en/edit-videos-with-claude"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Edit with Claude</b><span>Say what you want, your Claude edits</span></a>
+      <a href="/en/gamers"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Game clips</b><span>Keep what just happened with one key</span></a>
+      <a href="/en/features#vertical"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Vertical video</b><span>For Shorts, Reels and TikTok</span></a>
+      <a href="/en/windows" aria-current="page"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 0.8 MB</span></a>
+      <a href="/en/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Kadraj for Mac</b><span>Apple silicon Macs, 3.7 MB</span></a>
+      <a class="row" href="/en/features"><b>All features</b></a>
+    </div></details>
+    <a class="link" href="/en/edit-videos-with-claude">Edit with Claude</a>
+    <a class="link" href="/en/gamers">For gamers</a>
+    <details class="drop"><summary>Guides</summary><div class="panel texts">
+      <a href="/en/open-source-screen-recorder"><b>Open-source screen recorders</b><span>What each one does and where it runs, checked in its own documentation.</span></a>
+      <a href="/en/how-to-clip-on-pc"><b>Clip on PC</b><span>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</span></a>
+      <a href="/en/screen-recording-for-youtube"><b>Screen recording for YouTube</b><span>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</span></a>
+      <a href="/en/mac-screen-recording-with-audio"><b>Mac screen recording with audio</b><span>Why the computer’s sound goes missing, and how to get it on each version of macOS.</span></a>
+      <a href="/en/record-gameplay-on-pc"><b>Record gameplay on PC</b><span>Record a game on Windows: settings, shortcuts, the effect on FPS, and disk space.</span></a>
+      <a href="/en/blog"><b>All posts</b><span>File sizes, automatic zoom, checksums and more</span></a>
+    </div></details>
+    <a class="link lang" href="/windows" hreflang="tr" lang="tr">Türkçe</a>
+  </div>
+  <a class="btn get" id="get" href="/en#install">Download</a>
+  <button class="burger" type="button" aria-label="Open or close the menu" aria-expanded="false" aria-controls="links"><span></span></button>
 </div></nav>
 
 <main id="top">
-<article class="article">
-  <p class="crumbs"><a href="/en">Kadraj</a></p>
-  <h1>Free screen recorder for Windows 11 and 10</h1>
-<p class="answer">Kadraj is a free, open-source screen recorder for Windows 11 and Windows 10. It records the screen or a single window, the camera, the microphone and the computer’s sound together. You edit the recording, or a video you already have, in the same app and export it as MP4 or GIF. It needs no account to record, adds no watermark, and also runs without being installed.</p>
+<header class="cover blue">
+  <div class="wrap">
+    <div class="words">
+      <p class="crumbs"><a href="/en">Kadraj</a></p>
+      <h1>Free screen recorder for Windows 11 and 10</h1>
+      <p class="answer">Kadraj is a free, open-source screen recorder for Windows 11 and Windows 10. It records the screen or a single window, the camera, the microphone and the computer’s sound together. You edit the recording, or a video you already have, in the same app and export it as MP4 or GIF. It needs no account to record, adds no watermark, and also runs without being installed.</p>
+      <div class="cta"><a class="btn get" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a><a class="btn soft" href="https://github.com/tugrawork-creator/kadraj">Source code</a></div>
+      <p class="meta">Kadraj 2.5.0 · Windows 10 and 11, 64-bit, 0.8 MB · <a href="/en/mac">On a Mac?</a></p>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" fetchpriority="high" alt="A toy screen: the cursor clicks a button, the window grows, and the camera on top looks at it; a microphone stands beside it"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </div>
+</header>
 
-<div class="cta left"><a class="btn primary" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a><a class="btn soft" href="https://github.com/tugrawork-creator/kadraj">Source code</a></div>
-<p class="meta left">Kadraj 2.5.0 · Windows 10 and 11, 64-bit, 0.8 MB · <a href="/en/mac">On a Mac?</a></p>
-
-<figure><img src="/assets/editor-beside-en.webp" alt="The Kadraj editor on Windows: the recorded screen on a pink and orange background, the camera picture with a drawn face to its right; camera settings on the right, and below a timeline with zooms and layouts" width="1600" height="1029" fetchpriority="high"><figcaption>The editor opens when you stop recording. The purple blocks are zooms, the pink ones are parts where the camera changes its place.</figcaption></figure>
+<div class="sheet">
+<section class="wrap">
+<div class="article">
+<figure><img src="/assets/editor-beside-en.webp" alt="The Kadraj editor on Windows: the recorded screen on a pink and orange background, the camera picture with a drawn face to its right; camera settings on the right, and below a timeline with zooms and layouts" width="1600" height="1029" loading="lazy"><figcaption>The editor opens when you stop recording. The purple blocks are zooms, the pink ones are parts where the camera changes its place.</figcaption></figure>
 
 <h2 id="which-windows">Which versions of Windows does Kadraj run on?</h2>
 <p>Kadraj runs on 64-bit PCs with Windows 11, or with Windows 10 version 2004 or later. To see your version, press <span class="combo"><kbd>Win</kbd> + <kbd>R</kbd></span>, type <code>winver</code> and press Enter.</p>
@@ -230,7 +261,7 @@
 <p>Under <b>Subtitles</b> there are four styles: <b>Classic</b>, <b>Plain</b>, <b>Highlighted</b> and <b>Lively</b>. With <b>Show in the video</b> on, the subtitles become part of the picture, with the spoken word highlighted if you like. <b>Save Subtitles…</b> writes a separate <code>.srt</code> file, and with <b>Save it with every export</b> on, one is put beside each MP4 you export. The <b>YouTube</b> section suggests a title, a description and chapters from the text; for these the text goes to Wiro, too.</p>
 
 <h2 id="claude">Can Claude edit the video for you?</h2>
-<p>Yes. Connect Kadraj to your own Claude and write “cut my last recording down to one minute”. Claude reads the transcript, looks at pictures of the moments it picks, cuts, and places the camera and the zooms. Its edit arrives in your library as a separate recording, and yours doesn’t change. You need a Claude account of your own, and Kadraj has to be installed. The steps and some examples are in <a href="/en/edit-videos-with-claude">the guide to editing videos with Claude</a>.</p>
+<p>Yes. Connect Kadraj to your own Claude and write “cut my last recording down to one minute”. Claude reads the transcript, looks at pictures of the moments it picks, cuts, and places the camera and the zooms. Its edit arrives in your library as a separate recording, and yours doesn’t change. You need a Claude account of your own, and Kadraj has to be installed. The steps and some examples are in <a href="/en/edit-videos-with-claude">the page about editing videos with Claude</a>.</p>
 
 <h2 id="shortcuts">Which shortcuts does Kadraj have on Windows?</h2>
 <p>The shortcuts for recording, pausing and marking work in every program, <span class="combo"><kbd>Ctrl</kbd> + <kbd>O</kbd></span> in the library, the others in the editor. If another program already uses <span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd></span>, stop the recording from the bar on the screen.</p>
@@ -265,23 +296,44 @@
 <h2 id="limits">What does Kadraj not do?</h2>
 <p>Kadraj doesn’t stream, doesn’t join two videos and doesn’t add music. It records one screen or one window at a time. On Windows only wiro.ai transcribes speech; there is no free, offline way. In recordings made with Kadraj, only what is said into the microphone gets into the text; in a finished video, its own sound is transcribed.</p>
 
-<div class="tile maker">
+<div class="maker">
     <div>
       <p class="kicker">Made by</p>
       <h2>Tuğra Avcı</h2>
       <p>Growth leader and community founder, working to help the SaaS and AI ecosystem grow. Kadraj is Tuğra’s open-source project.</p>
-      <div class="cta"><a class="btn primary small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/en/tugra-avci">About</a></div>
+      <div class="cta"><a class="btn small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/en/tugra-avci">About</a></div>
     </div>
-    <img class="bubble" src="/assets/tugra-avci.webp" width="112" height="112" loading="lazy" alt="Tuğra Avcı in Kadraj’s camera bubble">
+    <img class="bubble" src="/assets/tugra-avci.webp" width="118" height="118" loading="lazy" alt="Tuğra Avcı in Kadraj’s camera bubble">
   </div>
-</article>
+</div>
+</section>
+</div>
 </main>
 
+<div class="pit">
+  <picture><source type="image/avif" srcset="/assets/set/pit-1440.avif 1440w, /assets/set/pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="/assets/set/pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+  <div class="final wrap">
+    <p class="say">Record. Edit. Share.</p>
+    <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
+    </div>
+  </div>
 <footer class="wrap">
   <div>
-    <b>Kadraj</b>
+    <a class="brand" href="/en"><img src="/assets/icon-48.webp" width="30" height="30" loading="lazy" alt="">Kadraj</a>
     <p>Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows.</p>
     <p>Made by <a href="/en/tugra-avci">Tuğra Avcı</a> (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Product</b>
+    <ul>
+      <li><a href="/en/features">All features</a></li>
+      <li><a href="/en/edit-videos-with-claude">Edit with Claude</a></li>
+      <li><a href="/en/gamers">Kadraj for gamers</a></li>
+      <li><a href="/en/windows">Kadraj for Windows</a></li>
+      <li><a href="/en/mac">Kadraj for Mac</a></li>
+    </ul>
   </div>
   <div>
     <b>Guides</b>
@@ -291,7 +343,6 @@
       <li><a href="/en/screen-recording-for-youtube">Screen recording for YouTube</a></li>
       <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
       <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
-      <li><a href="/en/edit-videos-with-claude">Edit videos with Claude</a></li>
       <li><a href="/en/horizontal-video-to-vertical">Horizontal video to vertical</a></li>
     </ul>
   </div>
@@ -299,8 +350,6 @@
     <b>Links</b>
     <ul>
       <li><a href="/en/blog">Blog</a></li>
-      <li><a href="/en/windows">Kadraj for Windows</a></li>
-      <li><a href="/en/mac">Kadraj for Mac</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Releases</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Report an issue</a></li>
@@ -309,8 +358,9 @@
     </ul>
   </div>
   <p class="small">Kadraj · MIT license · <a href="/en/privacy">This site counts visits without cookies</a></p>
-  <p class="small">Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, the OBS Project or any other company or project named here.</p>
+  <p class="small">Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, Anthropic, the OBS Project or any other company or project named here.</p>
 </footer>
+</div>
 
 </body>
 </html>

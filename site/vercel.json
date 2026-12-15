@@ -12,7 +12,7 @@
   ],
   "headers": [
     {
-      "source": "/assets/(.*)\\.(mp4|webp|jpg|png)",
+      "source": "/assets/(.*)\\.(mp4|webp|avif|jpg|png|woff2)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
     }
   ]

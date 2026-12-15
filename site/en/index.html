@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kadraj: free, open-source screen recorder for Mac and Windows</title>
-<meta name="description" content="Kadraj records screen, camera and sound together and lets you edit in the same app: automatic zoom, cuts, camera layouts. Free, no watermark, open source.">
+<meta name="description" content="Kadraj records your screen, camera and sound together. Edit it yourself, or let Claude do it. Free for Mac and Windows, no watermark, open source.">
 <meta name="author" content="Tuğra Avcı">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://kadraj.space/en">
@@ -17,20 +17,21 @@
 <meta property="og:locale:alternate" content="tr_TR">
 <meta property="og:url" content="https://kadraj.space/en">
 <meta property="og:title" content="Kadraj: free, open-source screen recorder for Mac and Windows">
-<meta property="og:description" content="Record. Edit. Share. All in one app, free and open source.">
+<meta property="og:description" content="Record your screen, let Claude edit. Free and open source.">
 <meta property="og:image" content="https://kadraj.space/assets/og-en.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="On the left the Kadraj icon and name, the words “Free screen recorder for Mac and Windows” and a photo of its developer, Tuğra Avcı. On the right the Kadraj editor: a recording of a sample desktop and the timeline.">
+<meta property="og:image:alt" content="A row of toys: a screen with a camera, a microphone, scissors cutting a film strip, a speech bubble, a gamepad and a phone. Below them the words “Record your screen, let Claude edit.”, the Kadraj icon and a photo of its developer, Tuğra Avcı.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://kadraj.space/assets/og-en.jpg">
 <meta name="twitter:creator" content="@growthtugra">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#f7f4ef">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="Kadraj blog" href="/en/feed.xml">
+<link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/site.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
@@ -122,33 +123,80 @@
 </head>
 <body>
 
-<nav aria-label="Main menu"><div class="bar lg dark">
-  <a class="brand" href="#top"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
-  <a class="link" href="#features">Features</a>
-  <a class="link" href="#install">Install</a>
-  <a class="link" href="/en/blog">Blog</a>
-  <a class="link" href="#open-source">Open source</a>
-  <a class="link lang" href="/" hreflang="tr" lang="tr">Türkçe</a>
-  <a class="btn primary small" id="get" href="#install">Download</a>
+<nav aria-label="Main menu"><div class="bar">
+  <a class="brand" href="#top"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
+  <div class="links" id="links">
+    <details class="drop"><summary>Product</summary><div class="panel">
+      <a href="/en/features#record"><img src="/assets/set/kayit-small.webp" width="54" height="54" loading="lazy" alt=""><b>Record</b><span>Screen, camera, microphone, system sound</span></a>
+      <a href="/en/edit-videos-with-claude"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Edit with Claude</b><span>Say what you want, your Claude edits</span></a>
+      <a href="/en/gamers"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Game clips</b><span>Keep what just happened with one key</span></a>
+      <a href="/en/features#vertical"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Vertical video</b><span>For Shorts, Reels and TikTok</span></a>
+      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 0.8 MB</span></a>
+      <a href="/en/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Kadraj for Mac</b><span>Apple silicon Macs, 3.7 MB</span></a>
+      <a class="row" href="/en/features"><b>All features</b></a>
+    </div></details>
+    <a class="link" href="/en/edit-videos-with-claude">Edit with Claude</a>
+    <a class="link" href="/en/gamers">For gamers</a>
+    <details class="drop"><summary>Guides</summary><div class="panel texts">
+      <a href="/en/open-source-screen-recorder"><b>Open-source screen recorders</b><span>What each one does and where it runs, checked in its own documentation.</span></a>
+      <a href="/en/how-to-clip-on-pc"><b>Clip on PC</b><span>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</span></a>
+      <a href="/en/screen-recording-for-youtube"><b>Screen recording for YouTube</b><span>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</span></a>
+      <a href="/en/mac-screen-recording-with-audio"><b>Mac screen recording with audio</b><span>Why the computer’s sound goes missing, and how to get it on each version of macOS.</span></a>
+      <a href="/en/record-gameplay-on-pc"><b>Record gameplay on PC</b><span>Record a game on Windows: settings, shortcuts, the effect on FPS, and disk space.</span></a>
+      <a href="/en/blog"><b>All posts</b><span>File sizes, automatic zoom, checksums and more</span></a>
+    </div></details>
+    <a class="link lang" href="/" hreflang="tr" lang="tr">Türkçe</a>
+  </div>
+  <a class="btn get" id="get" href="#install">Download</a>
+  <button class="burger" type="button" aria-label="Open or close the menu" aria-expanded="false" aria-controls="links"><span></span></button>
 </div></nav>
 
 <main id="top">
-<header class="hero wrap">
-  <h1 class="eyebrow"><i></i>Free, open-source screen recorder for Mac and Windows</h1>
-  <p class="slogan"><span>Record.</span> <span>Edit.</span> <span class="g">Share.</span></p>
-  <p class="lead">Kadraj records your screen, camera and sound together and takes care of the zoom, the cursor and the background. No watermark, and no account needed to record.</p>
-  <div class="cta">
-    <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
-    <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
-    <a class="btn ghost" href="https://github.com/tugrawork-creator/kadraj">Source code ›</a>
+<header class="hero" id="set" data-at="0">
+  <div class="view">
+    <div class="set"><picture>
+      <source type="image/avif" srcset="/assets/set/hero-1280.avif 1280w, /assets/set/hero-1920.avif 1920w, /assets/set/hero-2560.avif 2560w, /assets/set/hero-3840.avif 3840w" sizes="(max-width: 860px) 150vw, max(100vw, 178svh)">
+      <img src="/assets/set/hero-1920.webp" srcset="/assets/set/hero-1280.webp 1280w, /assets/set/hero-1920.webp 1920w, /assets/set/hero-2560.webp 2560w" sizes="(max-width: 860px) 150vw, max(100vw, 178svh)" width="3840" height="2160" fetchpriority="high" alt="A small film set made of toys: big scissors cut the film strip that comes out of a screen with a camera and a microphone, a speech bubble stands next to them, and the strip leads to an upright phone with a face above and a game below. The setting sun behind them is a record button.">
+    </picture></div>
+    <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   </div>
-  <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 0.8 MB<i> · </i></span><span>Free and open source<i> · </i><span>English and Turkish</span></span></p>
-  <p class="meta"><a href="#install">Your system shows a warning the first time you open Kadraj. Here’s what to do</a></p>
-  <p class="meta by"><img class="bubble" src="/assets/tugra-avci-96.webp" width="30" height="30" alt=""><span>Made by <a href="#maker"><b>Tuğra Avcı</b></a> · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a></span></p>
+  <div class="front wrap">
+    <div class="steps3" role="group" aria-label="Three steps with Kadraj">
+      <button class="hold" type="button" data-play="Start the tour" data-pause="Pause the tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+      <button class="go" type="button" data-at="1" aria-pressed="false">Record</button>
+      <button class="go" type="button" data-at="2" aria-pressed="false">Edit</button>
+      <button class="go" type="button" data-at="3" aria-pressed="false">Share</button>
+    </div>
+    <h1><small>Free, open-source screen recorder for Mac and Windows</small> <b>Record your screen. Let Claude edit.</b></h1>
+    <div>
+      <p class="lead">Kadraj records your screen, camera and sound together. Say what you want, and your own Claude cuts, zooms and places the camera.</p>
+      <div class="cta">
+        <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
+        <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
+      </div>
+      <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 0.8 MB<i> · </i></span><a href="#install">What to do about the first warning</a></p>
+    </div>
+  </div>
+</header>
 
-  <div class="stagewrap">
-    <div class="stage" id="stage">
-      <img class="s-mac" src="/assets/demo-mac.webp" srcset="/assets/demo-mac-960.webp 960w, /assets/demo-mac.webp 1920w" sizes="(max-width: 1124px) calc(100vw - 44px), 1080px" width="1920" height="1246" loading="lazy" alt="A frame of a recording made with Kadraj on a Mac: a browser window on a pink and orange gradient, and Tuğra Avcı in the camera bubble at the bottom right">
+<div class="sheet">
+
+<section class="wrap" aria-label="Kadraj in short">
+  <ul class="facts">
+    <li><i></i><span><b>Free</b>No trial, no paid version</span></li>
+    <li><i></i><span><b>No watermark</b>No time limit either</span></li>
+    <li><i></i><span><b>No account</b>Download, open, record</span></li>
+    <li><i></i><span><b>Open source</b>On GitHub, MIT licensed</span></li>
+    <li><i></i><span><b>0.8 MB</b>On Windows; 3.7 MB on a Mac</span></li>
+    <li><i></i><span><b>4K, 60 fps</b>If your recording is that large</span></li>
+  </ul>
+</section>
+
+<section class="wrap" id="features">
+  <h2>Hit stop. <em>Your first cut is ready.</em></h2>
+  <p class="under">It opens with zooms where you clicked, a smoother cursor and a background behind it. Change what you don’t like; every step can be undone.</p>
+  <div class="stage" id="stage">
+      <img class="s-mac" src="/assets/demo-mac.webp" srcset="/assets/demo-mac-960.webp 960w, /assets/demo-mac.webp 1920w" sizes="(max-width: 1248px) calc(100vw - 48px), 1200px" width="1920" height="1246" loading="lazy" alt="A frame of a recording made with Kadraj on a Mac: a browser window on a pink and orange gradient, and Tuğra Avcı in the camera bubble at the bottom right">
       <video class="s-mac" width="1920" height="1246" muted loop playsinline preload="none" aria-label="Sample recording made with Kadraj on a Mac, 12 seconds, silent: the view zooms in when the search box is clicked">
         <source media="(max-width: 700px)" src="/assets/demo-mac-960.mp4" type='video/mp4; codecs="avc1.640028"'>
         <source src="/assets/demo-mac-av1.mp4" type='video/mp4; codecs="av01.0.12M.10"'>
@@ -161,186 +209,144 @@
       </video>
       <button class="pp" id="pp" type="button" hidden aria-label="Play video" data-play="Play video" data-pause="Pause video"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M7 4.5h3.4v15H7zM13.6 4.5H17v15h-3.4z"/><path class="play" d="M8 4.8v14.4c0 .8.9 1.3 1.6.8l10.6-7.2c.6-.4.6-1.2 0-1.6L9.6 4c-.7-.5-1.6 0-1.6.8z"/></svg></button>
     </div>
-    <p class="caption">Recorded and edited with Kadraj; personal details in the browser were covered afterward. On camera: <a href="#maker">Tuğra Avcı</a>, who makes it.<noscript> <a href="/assets/demo-mac.mp4">Play video</a></noscript></p>
-  </div>
-</header>
+  <p class="caption">Recorded and edited with Kadraj; personal details in the browser were covered afterward. On camera: <a href="#maker">Tuğra Avcı</a>, who makes it.<noscript> <a href="/assets/demo-mac.mp4">Play video</a></noscript></p>
+</section>
 
-<section id="features" class="wrap">
-  <p class="kicker reveal">Features</p>
-  <h2 class="reveal">Hit stop. <em>Your first cut is ready.</em></h2>
-  <div class="bento">
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><div class="trio">
-        <b style="--a:#4aa8ff;--b:#3b5bff"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16.5V20"/></svg></b><i>+</i>
-        <b style="--a:#c58bff;--b:#7a4dff"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5L21 7.5v9l-5.5-3"/></svg></b><i>+</i>
-        <b style="--a:#ff8ab3;--b:#ff4d6d"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/></svg></b>
-      </div></div>
-      <h3><span>Screen, camera, mic.</span> <span>All at once.</span></h3>
-      <p>Record one screen or one window, with system audio. The camera bubble stays put while the view zooms in.</p>
+<section class="wrap" id="claude">
+  <p class="kicker">Edit with Claude</p>
+  <h2>What should it do? <em>Write it, and Claude edits.</em></h2>
+  <div class="ask" id="ask" data-now="0">
+    <div class="left">
+      <ul>
+        <li class="on"><button type="button">Cut my last recording down to one minute.</button><p>Claude reads what you said, looks at pictures of the important moments and cuts the rest. It places the zooms, too.</p></li>
+        <li><button type="button">Make it vertical for phones, with my face on top.</button><p>The video turns into 9:16, with your camera above and the screen below.</p></li>
+        <li><button type="button">Cut the parts where I say nothing.</button><p>It finds the pauses and takes the long ones out of the video.</p></li>
+        <li><button type="button">Cover my address wherever it shows.</button><p>It looks at pictures of the recording and covers that area for as long as it is visible. It can miss a moment it didn’t look at, so watch the video before you share it.</p></li>
+      </ul>
+      <p>The edit arrives in your library as a separate recording; the original doesn’t change. You need a Claude account of your own. The drawing is an example.</p>
+      <div class="cta"><a class="btn" href="/en/edit-videos-with-claude">Connect Claude</a></div>
     </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><span class="big c1">2×</span></div>
-      <h3>Automatic zoom</h3>
-      <p>Zooms in wherever you click. Add, move or delete zooms by hand if you like.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><div class="curs"><svg viewBox="0 0 200 110"><path d="M10 92C52 92 58 24 104 26s50 60 88 46" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2" stroke-dasharray="3 7" stroke-linecap="round"/><circle cx="104" cy="26" r="15" fill="rgba(10,132,255,.2)" stroke="#0a84ff" stroke-width="2"/><path d="M186 66v23l6.2-5.8 4 8.8 3.9-1.7-4-8.8 8.5-.4z" fill="#fff"/></svg></div></div>
-      <h3>Smooth cursor</h3>
-      <p>Shaky movements even out, and clicks show up as ripples.</p>
-    </div>
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><div class="views"><b></b><b class="side"></b><b class="tall"></b><b class="full"></b></div></div>
-      <h3>The camera where you want it</h3>
-      <p>Drag the bubble, put the camera beside the screen or fill the picture with it. Every part can have its own layout.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><svg class="pic" viewBox="0 0 220 130" style="width:min(210px,80%)"><path d="M18 84v26a14 14 0 0 0 14 14h156a14 14 0 0 0 14-14V84" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><g transform="rotate(-6 110 52)"><rect x="62" y="12" width="96" height="66" rx="11" fill="#2b2f45" stroke="rgba(255,255,255,.3)" stroke-width="2"/><path d="M101 32l22 13-22 13z" fill="#fff"/></g><path d="M110 90v22m-9-9 9 9 9-9" fill="none" stroke="#5ee6a0" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-      <h3>Open a finished video</h3>
-      <p>Edit a video from your phone or another program, too. The file itself stays as it is.</p>
-    </div>
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><svg class="pic" viewBox="0 0 420 180" style="width:min(340px,78%)"><defs><linearGradient id="g24" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a4dff"/><stop offset="1" stop-color="#4aa8ff"/></linearGradient></defs><path d="M118 10h276a18 18 0 0 1 18 18v28a18 18 0 0 1-18 18H118a18 18 0 0 1-18-18V28a18 18 0 0 1 18-18z" fill="url(#g24)"/><path d="M392 62c4 12 10 18 20 22-16 2-30-4-36-12z" fill="#4aa8ff"/><text x="256" y="48" text-anchor="middle" fill="#fff" font-size="17" font-weight="600" font-family="inherit">Cut my last recording to a minute</text><g><rect x="8" y="112" width="404" height="20" rx="7" fill="rgba(255,255,255,.1)"/><rect x="30" y="112" width="58" height="20" rx="7" fill="#0a84ff"/><rect x="142" y="112" width="84" height="20" rx="7" fill="#0a84ff"/><rect x="318" y="112" width="46" height="20" rx="7" fill="#0a84ff"/></g><g fill="rgba(255,255,255,.62)" font-size="13" font-weight="600" font-family="inherit"><text x="8" y="160">12:40</text><text x="412" y="160" text-anchor="end">1:00</text></g></svg></div>
-      <h3>Let Claude edit</h3>
-      <p>Connect your own Claude account and write what you want: it cuts, places the camera and leaves its edit as a separate recording. <a href="/en/edit-videos-with-claude">How to connect it</a></p>
-    </div>
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><svg class="pic" viewBox="0 0 420 180" style="width:min(300px,66%)"><defs><linearGradient id="g23" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25306b"/><stop offset=".62" stop-color="#8a4a86"/><stop offset="1" stop-color="#e0875f"/></linearGradient><clipPath id="c23"><rect width="420" height="180" rx="16"/></clipPath></defs><g clip-path="url(#c23)"><rect width="420" height="180" fill="url(#g23)"/><circle cx="118" cy="104" r="30" fill="#ffd9a0" opacity=".85"/><path d="M0 142l70-40 52 26 66-52 74 58 60-34 98 46v34H0z" fill="#1b1d3d" opacity=".75"/><path d="M0 164l96-18 84 12 98-20 142 22v20H0z" fill="#0d0e1f"/><path d="M203 90h14M210 83v14" stroke="#fff" stroke-width="1.6" opacity=".7"/><rect x="18" y="154" width="92" height="7" rx="3.5" fill="#fff" opacity=".18"/><rect x="18" y="154" width="64" height="7" rx="3.5" fill="#5ee6a0"/></g><g transform="translate(326 14)"><rect width="80" height="27" rx="13.5" fill="rgba(0,0,0,.62)"/><circle cx="17" cy="13.5" r="5" fill="#ff453a"/><text x="30" y="18.4" fill="#fff" font-size="14" font-weight="600" font-family="inherit">12:47</text></g></svg></div>
-      <h3>Game recording</h3>
-      <p>Only a small sign stays on top of the game. When you stop, the editor doesn’t open over it; the recording waits in the library.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><svg class="pic" viewBox="0 0 220 96" style="width:min(220px,84%)"><rect x="4" y="46" width="212" height="34" rx="9" fill="rgba(255,255,255,.09)"/><rect x="38" y="46" width="46" height="34" rx="9" fill="#0a84ff"/><rect x="136" y="46" width="46" height="34" rx="9" fill="#0a84ff"/><g stroke="#ff9f0a" stroke-width="2.4" stroke-linecap="round" fill="#ff9f0a"><path d="M68 80V18"/><path d="M68 18h20l-6 7 6 7H68z"/><path d="M166 80V18"/><path d="M166 18h20l-6 7 6 7h-20z"/></g></svg></div>
-      <h3>Mark the moment</h3>
-      <p>Press a shortcut when something good happens. Later, keep only what’s around your marks.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><svg class="pic" viewBox="0 0 220 130" style="width:min(220px,84%)"><defs><linearGradient id="g25" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25306b"/><stop offset=".62" stop-color="#8a4a86"/><stop offset="1" stop-color="#e0875f"/></linearGradient><linearGradient id="h25" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b6ea8"/><stop offset="1" stop-color="#5b4b9a"/></linearGradient><clipPath id="c25"><rect x="136" y="3" width="70" height="124" rx="11"/></clipPath><clipPath id="d25"><rect x="6" y="37" width="96" height="54" rx="8"/></clipPath><clipPath id="e25"><rect x="10" y="69" width="30" height="18" rx="3"/></clipPath></defs><g clip-path="url(#d25)" opacity=".8"><rect x="6" y="37" width="96" height="54" fill="url(#g25)"/><circle cx="44" cy="66" r="8" fill="#ffd9a0" opacity=".85"/><path d="M6 78l20-12 18 8 22-16 22 17 14-9v25H6z" fill="#1b1d3d" opacity=".75"/><path d="M6 85l34-5 30 4 32-4v11H6z" fill="#0d0e1f"/></g><g clip-path="url(#e25)"><rect x="10" y="69" width="30" height="18" fill="url(#h25)"/><circle cx="25" cy="76" r="4" fill="#f2c9a5"/><path d="M15 88c1-6 5-8 10-8s9 2 10 8z" fill="#f5f5f7"/></g><rect x="10" y="69" width="30" height="18" rx="3" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M111 64h14m-5-5.500 5.500 5.500-5.500 5.500" fill="none" stroke="#5ee6a0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g clip-path="url(#c25)"><rect x="136" y="3" width="70" height="46" fill="url(#h25)"/><circle cx="171" cy="21" r="10" fill="#f2c9a5"/><path d="M146 50c2-14 12-18 25-18s23 4 25 18z" fill="#f5f5f7"/><rect x="136" y="49" width="70" height="78" fill="url(#g25)"/><circle cx="158" cy="92" r="12" fill="#ffd9a0" opacity=".85"/><path d="M136 110l14-11 14 8 20-19 22 21v18h-70z" fill="#1b1d3d" opacity=".75"/><path d="M136 119l24-6 24 4 22-5v15h-70z" fill="#0d0e1f"/><path d="M167 84h8M171 80v8" stroke="#fff" stroke-width="1.300" opacity=".8"/></g></svg></div>
-      <h3>Face on top, game below</h3>
-      <p>A vertical video with one button: your camera above, the middle of the game below. If the camera is part of the picture, Kadraj looks for it.</p>
-    </div>
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><svg class="pic" viewBox="0 0 420 180" style="width:min(340px,78%)"><defs><linearGradient id="k25" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient></defs><rect x="8" y="62" width="260" height="36" rx="9" fill="url(#k25)"/><rect x="272" y="62" width="140" height="36" rx="9" fill="#0a84ff"/><path d="M272 48v-8h140v8" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="342" y="28" text-anchor="middle" fill="#fff" font-size="16" font-weight="600" font-family="inherit">last 30 seconds</text><circle cx="412" cy="80" r="6" fill="#ff453a" stroke="#1c1c1e" stroke-width="2.500"/><path d="M342 104v14m-6-6 6 6 6-6" fill="none" stroke="#5ee6a0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g fill="#2b2f45" stroke="rgba(255,255,255,.3)" stroke-width="1.600"><rect x="136" y="128" width="72" height="42" rx="8" opacity=".55"/><rect x="221" y="128" width="72" height="42" rx="8" opacity=".78"/><rect x="306" y="128" width="72" height="42" rx="8"/></g><g fill="#fff"><path d="M167 141l14 8-14 8z" opacity=".55"/><path d="M252 141l14 8-14 8z" opacity=".78"/><path d="M337 141l14 8-14 8z"/></g></svg></div>
-      <h3>Clip what just happened</h3>
-      <p>Kadraj keeps the last 15 seconds to 2 minutes of the game in memory and writes nothing to the disk. Press a shortcut when something good happens, and that moment is in the library as a clip. <a href="/en/windows#clips">How to turn it on</a></p>
-    </div>
-    <div class="tile t4 roomy reveal">
-      <div class="art" aria-hidden="true"><div class="said" aria-hidden="true"><p>Hello, <s>um</s> today I’ll show you <s>you know</s> the new version.</p><p><s>One second, wrong window.</s></p><p>First we record the screen.</p></div></div>
-      <h3>Delete a sentence, cut the video</h3>
-      <p>What you say is written down. A sentence you delete from the text leaves the video, too. Kadraj also finds filler words and long pauses: pick what has to go and cut it all at once. On a Mac, macOS can transcribe for free; on Windows it takes an account of your own at wiro.ai, and you pay Wiro for it.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><div class="spoken" aria-hidden="true">Subtitles are <b>ready</b></div></div>
-      <h3>Subtitles</h3>
-      <p>Four styles, with the spoken word highlighted if you like. In the picture, or as an .srt file for YouTube.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><svg class="hide" viewBox="0 0 200 110"><g fill="rgba(255,255,255,.16)"><rect x="46" y="18" width="74" height="9" rx="4.5"/><rect x="46" y="84" width="96" height="9" rx="4.5"/></g><path fill="#5ee6c4" opacity=".46" d="M46 43h12v12h-12z"/><path fill="#ff8ab3" opacity=".80" d="M58 43h12v12h-12z"/><path fill="#5ee6c4" opacity=".31" d="M70 43h12v12h-12z"/><path fill="#8e8e93" opacity=".79" d="M82 43h12v12h-12z"/><path fill="#c58bff" opacity=".71" d="M94 43h12v12h-12z"/><path fill="#7aa2ff" opacity=".87" d="M106 43h12v12h-12z"/><path fill="#c58bff" opacity=".37" d="M118 43h12v12h-12z"/><path fill="#ff8ab3" opacity=".60" d="M130 43h12v12h-12z"/><path fill="#c58bff" opacity=".54" d="M142 43h12v12h-12z"/><path fill="#5ee6c4" opacity=".36" d="M46 55h12v12h-12z"/><path fill="#5ee6c4" opacity=".45" d="M58 55h12v12h-12z"/><path fill="#7aa2ff" opacity=".76" d="M70 55h12v12h-12z"/><path fill="#c58bff" opacity=".56" d="M82 55h12v12h-12z"/><path fill="#ff8ab3" opacity=".41" d="M94 55h12v12h-12z"/><path fill="#8e8e93" opacity=".40" d="M106 55h12v12h-12z"/><path fill="#7aa2ff" opacity=".38" d="M118 55h12v12h-12z"/><path fill="#5ee6c4" opacity=".69" d="M130 55h12v12h-12z"/><path fill="#8e8e93" opacity=".38" d="M142 55h12v12h-12z"/><rect x="41" y="38" width="118" height="34" rx="4" fill="none" stroke="#fff" stroke-width="1.5"/><g fill="#fff"><circle cx="41" cy="38" r="3.5"/><circle cx="159" cy="38" r="3.5"/><circle cx="41" cy="72" r="3.5"/><circle cx="159" cy="72" r="3.5"/></g></svg></div>
-      <h3>Keep secrets secret</h3>
-      <p>Blur, pixelate or cover an area. For passwords, choose <b>Solid</b>: what it covers is gone from the exported video for good.</p>
-    </div>
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><svg class="wave" viewBox="0 0 480 96"><defs><linearGradient id="sound" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="480" y2="0"><stop stop-color="#5ee6c4"/><stop offset="1" stop-color="#4aa8ff"/></linearGradient></defs><path d="M4 40.9v14.1M10 37.2v21.7M16 31.4v33.1M22 37.8v20.4M28 37.2v21.6M34 34.3v27.5M40 38.7v18.6M46 35.7v24.6M52 37.0v22.0M58 29.9v36.2M64 36.5v23.1M70 29.3v37.5M76 32.5v31.0M82 14.6v66.8M88 20.4v55.2M94 37.6v20.8M100 29.5v36.9M106 29.9v36.2M112 27.6v40.8M118 24.5v47.0M124 33.1v29.8M130 38.5v19.0M136 34.9v26.2M244 39.9v16.2M250 38.8v18.4M256 40.3v15.4M262 40.9v14.2M268 32.4v31.1M274 31.8v32.5M280 26.2v43.5M286 33.6v28.9M292 34.9v26.2M298 38.6v18.9M304 36.2v23.5M310 38.7v18.7M316 38.3v19.5M322 25.5v45.0M328 24.7v46.5M334 28.7v38.6M418 39.5v17.0M424 40.4v15.1M430 40.6v14.8M436 40.0v16.0M442 40.8v14.5M448 30.7v34.6M454 35.7v24.6M460 32.6v30.7M466 39.5v17.0M472 31.8v32.3" stroke="url(#sound)" stroke-width="3" stroke-linecap="round"/><path d="M154 46.5v3M160 46.5v3M166 46.5v3M172 46.5v3M178 46.5v3M184 46.5v3M190 46.5v3M196 46.5v3M202 46.5v3M208 46.5v3M214 46.5v3M220 46.5v3M226 46.5v3M352 46.5v3M358 46.5v3M364 46.5v3M370 46.5v3M376 46.5v3M382 46.5v3M388 46.5v3M394 46.5v3M400 46.5v3M406 46.5v3" stroke="rgba(255,255,255,.28)" stroke-width="3" stroke-linecap="round"/><g fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.4)" stroke-dasharray="4 5"><rect x="147" y="14" width="88" height="68" rx="12"/><rect x="343" y="14" width="68" height="68" rx="12"/></g><g fill="#fff" font-size="17" font-weight="600" text-anchor="middle"><text x="191" y="38">4×</text><text x="377" y="38">4×</text></g></svg></div>
-      <h3>No more dead air</h3>
-      <p>Kadraj finds the parts where nothing moves and there is no sound. Speed them all up or cut them, in one go.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><svg class="pic" viewBox="0 0 220 130" style="width:min(210px,80%)"><rect x="3" y="3" width="214" height="124" rx="16" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.2)" stroke-width="2"/><circle cx="110" cy="52" r="23" fill="#ffd2ae"/><path d="M62 127c0-28 20-44 48-44s48 16 48 44z" fill="#7aa2ff"/><path d="M87 50c0-18 10-27 23-27s23 9 23 27c-6-7-12-12-23-12s-17 5-23 12z" fill="#3b2f2a"/></svg></div>
-      <h3>Camera only</h3>
-      <p>Film yourself without showing the screen. Kadraj finds your silent parts by the sound of the microphone.</p>
-    </div>
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><svg class="pic" viewBox="0 0 420 180" style="width:min(340px,74%)"><rect x="10" y="32" width="206" height="116" rx="12" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.18)" stroke-width="2"/><rect x="80" y="32" width="66" height="116" fill="rgba(10,132,255,.3)" stroke="#0a84ff" stroke-width="2.4"/><path d="M238 90h42m-12-11 12 11-12 11" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="306" y="10" width="90" height="160" rx="14" fill="#0a84ff"/><text x="351" y="87" text-anchor="middle" fill="#fff" font-size="17" font-weight="700" font-family="inherit">1080</text><text x="351" y="109" text-anchor="middle" fill="rgba(255,255,255,.8)" font-size="15" font-weight="600" font-family="inherit">× 1920</text></svg></div>
-      <h3>Vertical shorts</h3>
-      <p>Choose 9:16, then crop to the canvas in one click or fill the empty space with a blurred picture. The video comes out at 1080 × 1920 for Shorts, Reels and TikTok.</p>
-    </div>
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><div class="swatches" id="swatches"></div></div>
-      <h3>42 backgrounds</h3>
-      <p>Mesh, pastel, dark and classic gradients, a color, your own picture or the recording itself, blurred. With controls for film grain, padding, rounded corners and shadow.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><div class="cut"><b style="flex:3"></b><b class="x" style="flex:1.2"></b><b style="flex:2"></b><b class="x" style="flex:.8"></b><b style="flex:2.4"></b></div></div>
-      <h3>Quick edits</h3>
-      <p>Split, cut, crop, speed up. Every step can be undone.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><div class="looks"><b></b><b></b><b></b></div></div>
-      <h3>Styles</h3>
-      <p>Save a look you like and apply it to the next recording with one click.</p>
-    </div>
-    <div class="tile t4 reveal">
-      <div class="art" aria-hidden="true"><div class="pressed"><kbd class="k-mac">⇧</kbd><kbd class="k-mac">⌘</kbd><kbd class="k-win">Ctrl</kbd><kbd class="k-win">Shift</kbd><kbd>K</kbd></div></div>
-      <h3>Shortcuts on screen</h3>
-      <p>Turn on “Record keyboard shortcuts” before you record, and the shortcuts you press show up as key caps, so viewers can follow along. Ordinary typing doesn’t.</p>
-    </div>
-    <div class="tile t4 reveal" style="background:linear-gradient(160deg,#3b2f8f,#7a3fb0 55%,#c0527a)">
-      <div class="art" aria-hidden="true"><div class="keys"><kbd class="lg k-mac">⌥</kbd><kbd class="lg k-mac">⌘</kbd><kbd class="lg k-win">Ctrl</kbd><kbd class="lg k-win">Alt</kbd><kbd class="lg">R</kbd></div></div>
-      <h3>One shortcut</h3>
-      <p style="color:rgba(255,255,255,.78)">Stop a recording from anywhere, then start the next one with the same settings. To pause, press P instead of R.</p>
-    </div>
-    <div class="tile t2 reveal">
-      <div class="art" aria-hidden="true"><span class="big c2">4K</span></div>
-      <h3>MP4 and GIF</h3>
-      <p>H.264 or HEVC, up to 60 fps, and up to 4K if your recording is that large. Or straight to GIF.</p>
+    <div class="mini" aria-hidden="true">
+      <div class="screen"><div class="canvas"><div class="win"><b></b><b></b><b></b><b></b><b></b><b></b><div class="veil"></div></div><div class="face"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 100c2-25 18-35 38-35s36 10 38 35z" fill="#ffc22e"/><circle cx="50" cy="44" r="21" fill="#ffc7a0"/><path d="M27 42c-1-17 10-27 23-27s24 10 23 27c-6-9-13-13-23-13s-17 4-23 13z" fill="#2a2233"/><circle cx="42" cy="46" r="2.7" fill="#2a2233"/><circle cx="58" cy="46" r="2.7" fill="#2a2233"/><path d="M42 54c4 5 12 5 16 0" fill="none" stroke="#2a2233" stroke-width="2.7" stroke-linecap="round"/></svg></div></div></div>
+      <div class="line">
+        <div class="row"><i></i><i class="a"></i><i class="b"></i><i></i><i class="a b"></i><i class="a"></i><i></i><i class="a b"></i><i></i><s></s></div>
+        <div class="fx zoom"><u style="--l:3%;--w:11%"></u><u style="--l:20%;--w:14%"></u></div>
+        <div class="fx cam"><u style="--l:0%;--w:100%"></u><u style="--l:30%;--w:26%"></u></div>
+        <div class="fx veils"><u style="--l:38%;--w:31%"></u></div>
+      </div>
     </div>
   </div>
 </section>
 
+<section class="wrap" aria-label="What you can do with Kadraj">
+  <div class="stack">
+  <article class="card blue" style="--i:0">
+    <div class="words">
+      <p class="pill">Record</p>
+      <h3>Screen, camera, microphone. <em>All at once.</em></h3>
+      <p>Take a whole screen, a single window or just your camera, with the computer’s sound. Each part is kept separately, so you can adjust them one by one later.</p>
+      <a class="btn" href="/en/features">All features</a>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" loading="lazy" alt="A toy screen: the cursor clicks a button, the camera on top looks at it, and a microphone stands beside it"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </article>
+  <article class="card orange" style="--i:1">
+    <div class="words">
+      <p class="pill">Edit</p>
+      <h3>Delete the sentence, <em>cut the video.</em></h3>
+      <p>What you say is written down, and a sentence you take out of the text leaves the video. Kadraj finds filler words and long pauses, and the same text becomes your subtitles.</p>
+      <a class="btn" href="/en/features#text">Editing by text</a>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/claude.avif"><img src="/assets/set/claude.webp" width="1080" height="900" loading="lazy" alt="Toy scissors cut a film strip, the piece they cut off slides to the right, and a speech bubble stands next to them"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/claude-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/claude.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </article>
+  <article class="card violet" style="--i:2">
+    <div class="words">
+      <p class="pill">For gamers</p>
+      <h3>What just happened <em>is now a clip.</em></h3>
+      <p>Kadraj holds the last seconds of your game in memory. When something good happens, press one shortcut and that moment is in your library.</p>
+      <a class="btn" href="/en/gamers">Kadraj for gamers</a>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/oyun.avif"><img src="/assets/set/oyun.webp" width="1080" height="900" loading="lazy" alt="The red button of a toy gamepad is pressed, an arrow above it turns back around the number 30, and the film strip rewinds"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/oyun-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/oyun.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </article>
+  <article class="card mint" style="--i:3">
+    <div class="words">
+      <p class="pill">Vertical video</p>
+      <h3>Your face on top, <em>the game below.</em></h3>
+      <p>One button turns a wide recording into an upright one for Shorts, Reels and TikTok. If your camera is already part of the picture, Kadraj looks for it.</p>
+      <a class="btn" href="/en/horizontal-video-to-vertical">From wide to vertical</a>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/dikey.avif"><img src="/assets/set/dikey.webp" width="1080" height="900" loading="lazy" alt="A toy phone turns from lying to standing; the face in its corner moves to the top and grows, the game stays below"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/dikey-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/dikey.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </article>
+  </div>
+</section>
+
 <section id="install" class="wrap">
-  <p class="kicker reveal">Install</p>
-  <h2 class="reveal">Ready in three steps.</h2>
-  <div class="switch lg dark reveal" role="tablist" aria-label="Operating system">
+  <p class="kicker">Install</p>
+  <h2>Ready in three steps.</h2>
+  <div class="switch" role="tablist" aria-label="Operating system">
     <button type="button" role="tab" id="tab-mac" aria-controls="on-mac" aria-selected="true">Mac</button>
     <button type="button" role="tab" id="tab-win" aria-controls="on-win" aria-selected="false" tabindex="-1">Windows</button>
   </div>
   <div id="on-mac" role="tabpanel" aria-labelledby="tab-mac">
     <h3 class="system">Mac</h3>
     <ol class="steps">
-      <li class="step reveal"><h4>Download and drag</h4><p>Unzip the file and drag <code>Kadraj.app</code> to your Applications folder.</p></li>
-      <li class="step reveal"><h4>Allow the first launch</h4><p>Open Kadraj once. In the “Not Opened” warning, click <b>Done</b>, not Move to Trash. Then go to System Settings › Privacy &amp; Security, scroll to the bottom and click <b>Open Anyway</b>. Click <b>Open Anyway</b> in the second warning too, then enter your Mac password.</p></li>
-      <li class="step reveal"><h4>Turn on recording</h4><p>Allow Screen &amp; System Audio Recording, then restart Kadraj.</p></li>
+      <li class="step"><h4>Download and drag</h4><p>Unzip the file and drag <code>Kadraj.app</code> to your Applications folder.</p></li>
+      <li class="step"><h4>Allow the first launch</h4><p>Open Kadraj once and click <b>Done</b> in the “Not Opened” warning. Then go to System Settings › Privacy &amp; Security, scroll to the bottom and click <b>Open Anyway</b>. Choose the same in the second warning and enter your Mac password.</p></li>
+      <li class="step"><h4>Turn on recording</h4><p>Allow Screen &amp; System Audio Recording, then restart Kadraj.</p></li>
     </ol>
-    <p class="fine reveal">Kadraj isn’t notarized by Apple, so macOS blocks the first launch; the “Open Anyway” button only appears after that first try. If you prefer Terminal: <code>xattr -dr com.apple.quarantine /Applications/Kadraj.app</code></p>
-    <p class="fine reveal">To update, quit Kadraj first (menu bar icon › Quit Kadraj), then move the new Kadraj over the old one. macOS blocks the first launch of every new version, so repeat step 2. If recording doesn’t work even though permission appears to be on, remove Kadraj from the Screen &amp; System Audio Recording list with the minus (−) button, then add it again.</p>
+    <p class="fine">Kadraj isn’t notarized by Apple, so macOS blocks the first launch of every new version; the “Open Anyway” button only appears after that try. If you prefer Terminal: <code>xattr -dr com.apple.quarantine /Applications/Kadraj.app</code></p>
+    <p class="fine">To update, quit Kadraj from its menu bar icon, then move the new one over the old one. More on <a href="/en/mac">Kadraj for Mac</a>.</p>
   </div>
   <div id="on-win" role="tabpanel" aria-labelledby="tab-win">
     <h3 class="system">Windows</h3>
     <ol class="steps">
-      <li class="step reveal"><h4>Download and open</h4><p>Unzip the file and start the <code>Kadraj.exe</code> inside.</p></li>
-      <li class="step reveal"><h4>Allow the first launch</h4><p>If Windows says that it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</p></li>
-      <li class="step reveal"><h4>Click Install</h4><p>Kadraj adds itself to the Start menu and doesn’t need administrator rights. You can use it without installing, too.</p></li>
+      <li class="step"><h4>Download and open</h4><p>Unzip the file and start the <code>Kadraj.exe</code> inside.</p></li>
+      <li class="step"><h4>Allow the first launch</h4><p>If Windows says that it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</p></li>
+      <li class="step"><h4>Click Install</h4><p>Kadraj adds itself to the Start menu and doesn’t need administrator rights. You can use it without installing, too.</p></li>
     </ol>
-    <p class="fine reveal">Kadraj isn’t signed with a paid certificate, which is why Windows shows a warning. If Smart App Control is on, Windows may block Kadraj: it stops unsigned apps it can’t confirm as safe, and there’s no way to allow just one. On Windows 10 you need version 2004 or later.</p>
-    <p class="fine reveal">To update, open the new <code>Kadraj.exe</code>; it takes the place of the old one. To remove Kadraj, go to Settings › Apps › Installed apps. Your recordings stay in <code>Videos\Kadraj</code>.</p>
+    <p class="fine">Kadraj isn’t signed with a paid certificate, which is why Windows shows a warning. If Smart App Control is on, it may block Kadraj, and there’s no way to allow just one app. On Windows 10 you need version 2004 or later.</p>
+    <p class="fine">To update, open the new <code>Kadraj.exe</code>; it takes the place of the old one. More on <a href="/en/windows">Kadraj for Windows</a>.</p>
   </div>
 </section>
 
 <section id="open-source" class="wrap">
-  <p class="kicker reveal">Open source</p>
-  <h2 class="reveal"><span>No account.</span> <span>No subscription.</span> <em>All out in the open.</em></h2>
+  <p class="kicker">Open source</p>
+  <h2>Your recordings stay yours. <em>The code is everyone’s.</em></h2>
   <div class="oss">
-    <div class="tile reveal">
+    <div class="tile">
       <ul>
-        <li>MIT licensed</li>
-        <li>Mac: Swift, SwiftUI, ScreenCaptureKit, AVFoundation</li>
-        <li>Windows: C#, WPF, Direct3D 11, Media Foundation</li>
-        <li>No third-party dependencies</li>
-        <li>Your recordings stay on your computer: <code>~/Movies/Kadraj</code>, on Windows <code>Videos\Kadraj</code>. Copy a recording’s folder to the same place on the other system, and you can edit it there (recordings from a Mac are HEVC; if Windows can’t open one, you need the paid “HEVC Video Extensions” from the Microsoft Store)</li>
-        <li>Writing down what you say is free on the Mac and works offline once macOS has the files for your language. On Windows, and on the Mac if you like, wiro.ai does it: with an account of your own there, and you pay Wiro, not Kadraj. As of December 14, 2026, an hour of speech costs about $0.15, and Wiro takes at least $20 at a time. The microphone sound of the parts still in the video and the names you type in go there, and the text if you want suggestions for YouTube; never the picture, and nothing before you press the button</li>
-        <li>The app collects no data. At most once a day it checks GitHub for a new version. You can turn that off with <b>Check for Updates Automatically</b>: in the Kadraj menu on the Mac, in the ••• menu of the library on Windows</li>
+        <li><b>Recordings stay on your computer.</b> In <code>~/Movies/Kadraj</code> on a Mac, in <code>Videos\Kadraj</code> on Windows.</li>
+        <li><b>The app collects no data.</b> At most once a day it asks GitHub for a newer version, and you can turn that off.</li>
+        <li><b>It runs on what your system brings along.</b> Swift and ScreenCaptureKit on the Mac, C# and Direct3D 11 on Windows. No third-party dependencies.</li>
+        <li><b>MIT licensed.</b> Read it, change it, build your own.</li>
       </ul>
-      <div class="cta" style="justify-content:flex-start;margin-top:22px"><a class="btn primary small" href="https://github.com/tugrawork-creator/kadraj">View on GitHub</a><a class="btn ghost small" href="https://github.com/tugrawork-creator/kadraj/issues">Report an issue ›</a></div>
+      <div class="cta"><a class="btn small" href="https://github.com/tugrawork-creator/kadraj">View on GitHub</a><a class="btn soft small" href="/en/privacy">What goes where?</a></div>
     </div>
-    <div class="tile build reveal">
+    <div class="tile build">
       <div>
-        <p class="kicker" style="font-size:15px">Build it on a Mac · No Xcode needed</p>
+        <p class="kicker">Build it on a Mac, no Xcode needed</p>
 <pre><b>$ </b>git clone https://github.com/tugrawork-creator/kadraj.git
 <b>$ </b>cd kadraj
 <b>$ </b>./build.sh
 <b>$ </b>open build/Kadraj.app</pre>
       </div>
       <div>
-        <p class="kicker" style="font-size:15px">Build it on Windows · Nothing to install</p>
+        <p class="kicker">Build it on Windows, nothing to install</p>
 <pre><b>&gt; </b>git clone https://github.com/tugrawork-creator/kadraj.git
 <b>&gt; </b>cd kadraj
 <b>&gt; </b>windows\build.cmd
@@ -351,64 +357,74 @@
 </section>
 
 <section id="maker" class="wrap">
-  <div class="tile maker reveal">
+  <div class="maker">
     <div>
       <p class="kicker">Made by</p>
       <h2>Tuğra Avcı</h2>
       <p>Growth leader and community founder, working to help the SaaS and AI ecosystem grow. Kadraj is Tuğra’s open-source project.</p>
-      <div class="cta"><a class="btn primary small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/en/tugra-avci">About</a></div>
+      <div class="cta"><a class="btn small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/en/tugra-avci">About</a></div>
     </div>
-    <img class="bubble" src="/assets/tugra-avci.webp" width="210" height="210" loading="lazy" alt="Tuğra Avcı in Kadraj’s camera bubble">
+    <img class="bubble" src="/assets/tugra-avci.webp" width="230" height="230" loading="lazy" alt="Tuğra Avcı in Kadraj’s camera bubble">
   </div>
 </section>
 
 <section id="guides" class="wrap">
-  <p class="kicker reveal">Guides</p>
-  <h2 class="reveal">Screen recording, <em>step by step.</em></h2>
+  <p class="kicker">Guides</p>
+  <h2>Useful <em>even without Kadraj.</em></h2>
   <div class="bento guides">
-    <a class="tile guide t2 reveal" href="/en/open-source-screen-recorder"><div><h3>Open-source screen recorders</h3><p>What each one does and where it runs, checked in its own documentation.</p></div><span class="go">Read ›</span></a>
-    <a class="tile guide t2 reveal" href="/en/how-to-clip-on-pc"><div><h3>Clip on PC</h3><p>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</p></div><span class="go">Read ›</span></a>
-    <a class="tile guide t2 reveal" href="/en/screen-recording-for-youtube"><div><h3>Screen recording for YouTube</h3><p>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide t2" href="/en/open-source-screen-recorder"><div><h3>Open-source screen recorders</h3><p>What each one does and where it runs, checked in its own documentation.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide t2" href="/en/how-to-clip-on-pc"><div><h3>Clip on PC</h3><p>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide t2" href="/en/screen-recording-for-youtube"><div><h3>Screen recording for YouTube</h3><p>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</p></div><span class="go">Read ›</span></a>
   </div>
-  <p class="all reveal"><a href="/en/blog">All posts ›</a></p>
+  <p class="all"><a href="/en/blog">All posts ›</a></p>
 </section>
 
 <section id="questions" class="wrap">
-  <p class="kicker reveal">Questions</p>
-  <h2 class="reveal">Short questions, <em>short answers.</em></h2>
+  <p class="kicker">Questions</p>
+  <h2>Short questions, <em>short answers.</em></h2>
   <div class="faq">
-    <div class="reveal"><h3>What is Kadraj?</h3><p>Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows. It records the screen, the camera, the microphone and the computer’s sound together; you edit the recording in the same app and export it as MP4 or GIF.</p></div>
-    <div class="reveal"><h3>Who makes Kadraj?</h3><p>Kadraj is made by <a href="/en/tugra-avci">Tuğra Avcı</a>, a growth leader and community founder who works on helping the SaaS and AI ecosystem grow. Send questions and ideas to Tuğra on <a href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> or <a href="https://x.com/growthtugra">X</a>, and bugs to <a href="https://github.com/tugrawork-creator/kadraj/issues">GitHub</a>.</p></div>
-    <div class="reveal"><h3>Is Kadraj free?</h3><p>Yes. Recording, editing and exporting with Kadraj are free. There is no trial period, no paid version and no Kadraj account. On a Mac, macOS can transcribe speech for free; on Windows wiro.ai does it, and you pay Wiro from your own account there. Kadraj takes no share. Suggestions for YouTube need a Wiro account on both systems. The source code is on <a href="https://github.com/tugrawork-creator/kadraj">GitHub</a> under the MIT license.</p></div>
-    <div class="reveal"><h3>Is there a watermark or a time limit?</h3><p>No. Kadraj adds no watermark and sets no time limit; your free disk space does. At 1080p and 60 fps, the calculated guide value for the screen alone is 110 MB a minute on Windows and 75 MB on a Mac, nearly twice that with the camera on. On Windows, what happens on the screen decides the real size: far less when little moves, more when the picture never stops changing. Below 500 MB of free space, Kadraj stops and saves the recording.</p></div>
-    <div class="reveal"><h3>Does it record the computer’s sound?</h3><p>Yes. Kadraj records system audio and the microphone together and needs no extra audio driver. In the editor you set the volume of each or mute one of them; the exported video has both in one audio track.</p></div>
-    <div class="reveal"><h3>Which computers does it run on?</h3><p>Kadraj runs on Macs with Apple silicon and macOS 26 or later, and on <span class="combo">64-bit</span> PCs with Windows 11 or Windows 10 version 2004 or later. It does not run on Intel Macs or on Linux.</p></div>
-    <div class="reveal"><h3>Why does my Mac or Windows show a warning?</h3><p>Kadraj isn’t notarized by Apple and has no paid signing certificate for Windows, so macOS blocks the first launch and Windows may show a warning. The downloads are built on GitHub’s machines from the public code, and the <span class="combo">SHA-256</span> checksum of each file is on the <a href="https://github.com/tugrawork-creator/kadraj/releases">release page</a>. How to get past the warning is under <a href="#install">Install</a>.</p></div>
-    <div class="reveal"><h3>Are my recordings sent anywhere?</h3><p>Not unless you ask. Your recordings stay on your computer. The only thing Kadraj asks the internet by itself, at most once a day, is whether GitHub has a newer version, and you can turn that off. If you have wiro.ai transcribe your speech, the microphone sound of the parts still in the video goes there when you press the button, never the picture. When the Mac transcribes by itself, the sound stays on your Mac. If you connect Kadraj to your own Claude, the text of your recordings and pictures of the moments it looks at go to Claude; your video files don’t. Details are on the <a href="/en/privacy">privacy page</a>.</p></div>
-    <div class="reveal"><h3>Can it edit videos made with other programs?</h3><p>Yes. Since version 2.4 it opens MP4 and MOV files, on Windows MKV, too. Click <b>Open Video…</b> in the library or drop the file on it; the file you open doesn’t change.</p></div>
-    <div class="reveal"><h3>Can Claude edit the video for me?</h3><p>Yes. You connect Kadraj to your own Claude and write what you want. Claude adds its edit to your library as a separate recording, and yours doesn’t change. The steps are in <a href="/en/edit-videos-with-claude">the guide to editing videos with Claude</a>.</p></div>
-    <div class="reveal"><h3>What does Kadraj not do?</h3><p>Kadraj doesn’t stream, doesn’t join two videos, and records one screen or one window at a time. On Windows, transcribing speech needs your own account at wiro.ai.</p></div>
-    <div class="reveal"><h3>Are there other apps called Kadraj?</h3><p>Yes. This Kadraj has one website, kadraj.space, and its source code is at <a href="https://github.com/tugrawork-creator/kadraj">github.com/tugrawork-creator/kadraj</a>. This Kadraj has no sign-up and never asks you to create a Kadraj account.</p></div>
+    <details><summary><h3>What is Kadraj?</h3></summary><p>Kadraj (kadraj.space) is a free, open-source screen recorder for Mac and Windows with an editor inside. It takes the screen, the camera, the microphone and the computer’s sound together. You edit the result yourself or have Claude do it, then export an MP4 or a GIF.</p></details>
+    <details><summary><h3>Who makes Kadraj?</h3></summary><p><a href="/en/tugra-avci">Tuğra Avcı</a> does: a growth leader and community founder who works on helping the SaaS and AI ecosystem grow. Questions and ideas reach Tuğra on <a href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> and <a href="https://x.com/growthtugra">X</a>, bugs belong on <a href="https://github.com/tugrawork-creator/kadraj/issues">GitHub</a>.</p></details>
+    <details><summary><h3>Is Kadraj free?</h3></summary><p>Yes. Recording, editing and exporting are free, with no trial period, no paid version and no Kadraj account. A Mac can transcribe speech for free by itself; on Windows wiro.ai does it, and you pay Wiro from your own account there. Kadraj takes no share. The source code is on <a href="https://github.com/tugrawork-creator/kadraj">GitHub</a> under the MIT license.</p></details>
+    <details><summary><h3>Can Claude edit the video for me?</h3></summary><p>Yes. You connect Kadraj to your own Claude once and write what you want. Its edit lands in your library as a separate recording, and yours doesn’t change. <a href="/en/edit-videos-with-claude">Editing videos with Claude</a> has the steps.</p></details>
+    <details><summary><h3>Is there a watermark or a time limit?</h3></summary><p>No. Kadraj adds no watermark and sets no time limit; your free disk space does. At 1080p and 60 fps, the calculated guide value for the screen alone is 110 MB a minute on Windows and 75 MB on a Mac, nearly twice that with the camera on. A screen that hardly moves takes far less. Below 500 MB of free space, Kadraj stops and saves the recording.</p></details>
+    <details><summary><h3>Does it record the computer’s sound?</h3></summary><p>Yes. System audio and the microphone are recorded together, without an extra audio driver. In the editor you set the volume of each or mute one of them; the exported video has both in one audio track.</p></details>
+    <details><summary><h3>Which computers does it run on?</h3></summary><p>Macs with Apple silicon and macOS 26 or later, and <span class="combo">64-bit</span> PCs with Windows 11 or Windows 10 version 2004 or later. It does not run on Intel Macs or on Linux.</p></details>
+    <details><summary><h3>Why does my Mac or Windows show a warning?</h3></summary><p>Kadraj isn’t notarized by Apple and has no paid signing certificate for Windows. That is why macOS blocks the first launch and Windows may show a warning. The downloads are built on GitHub’s machines from the public code, and the <span class="combo">SHA-256</span> checksum of each file is on the <a href="https://github.com/tugrawork-creator/kadraj/releases">release page</a>. <a href="#install">Install</a> tells you how to get past the warning.</p></details>
+    <details><summary><h3>Are my recordings sent anywhere?</h3></summary><p>Not unless you ask. If you have wiro.ai transcribe your speech, the microphone sound of the parts still in the video goes there when you press the button, never the picture. When the Mac transcribes by itself, the sound stays on your Mac. If you connect Kadraj to your own Claude, the text of your recordings and pictures of the moments it looks at go to Claude; your video files don’t. The <a href="/en/privacy">privacy page</a> has the details.</p></details>
+    <details><summary><h3>Can it edit videos made with other programs?</h3></summary><p>Yes. It opens MP4 and MOV files, on Windows MKV, too. Click <b>Open Video…</b> in the library or drop the file on it; the file you open doesn’t change.</p></details>
+    <details><summary><h3>What does Kadraj not do?</h3></summary><p>It doesn’t stream, doesn’t join two videos, and records one screen or one window at a time. On Windows, transcribing speech needs your own account at wiro.ai.</p></details>
+    <details><summary><h3>Are there other apps called Kadraj?</h3></summary><p>Yes. This one has a single website, kadraj.space, and its source code is at <a href="https://github.com/tugrawork-creator/kadraj">github.com/tugrawork-creator/kadraj</a>. It has no sign-up and never asks you to create a Kadraj account.</p></details>
   </div>
 </section>
 
-<section class="final wrap">
-  <img class="reveal" src="/assets/icon-240.webp" width="120" height="120" loading="lazy" alt="Kadraj app icon">
-  <h2 class="reveal">Make your first recording.</h2>
-  <div class="cta reveal">
-    <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
-    <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
-    <a class="btn ghost" href="https://github.com/tugrawork-creator/kadraj/releases">All releases ›</a>
-  </div>
-</section>
-
+</div>
 </main>
 
+<div class="pit">
+  <picture><source type="image/avif" srcset="/assets/set/pit-1440.avif 1440w, /assets/set/pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="/assets/set/pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+  <div class="final wrap">
+    <p class="say">Record. Edit. Share.</p>
+    <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
+    </div>
+  </div>
 <footer class="wrap">
   <div>
-    <b>Kadraj</b>
+    <a class="brand" href="/en"><img src="/assets/icon-48.webp" width="30" height="30" loading="lazy" alt="">Kadraj</a>
     <p>Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows.</p>
     <p>Made by <a href="/en/tugra-avci">Tuğra Avcı</a> (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Product</b>
+    <ul>
+      <li><a href="/en/features">All features</a></li>
+      <li><a href="/en/edit-videos-with-claude">Edit with Claude</a></li>
+      <li><a href="/en/gamers">Kadraj for gamers</a></li>
+      <li><a href="/en/windows">Kadraj for Windows</a></li>
+      <li><a href="/en/mac">Kadraj for Mac</a></li>
+    </ul>
   </div>
   <div>
     <b>Guides</b>
@@ -418,7 +434,6 @@
       <li><a href="/en/screen-recording-for-youtube">Screen recording for YouTube</a></li>
       <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
       <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
-      <li><a href="/en/edit-videos-with-claude">Edit videos with Claude</a></li>
       <li><a href="/en/horizontal-video-to-vertical">Horizontal video to vertical</a></li>
     </ul>
   </div>
@@ -426,8 +441,6 @@
     <b>Links</b>
     <ul>
       <li><a href="/en/blog">Blog</a></li>
-      <li><a href="/en/windows">Kadraj for Windows</a></li>
-      <li><a href="/en/mac">Kadraj for Mac</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Releases</a></li>
       <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Report an issue</a></li>
@@ -436,7 +449,9 @@
     </ul>
   </div>
   <p class="small">Kadraj 2.5.0 · MIT license · <a href="/en/privacy">This site counts visits without cookies</a></p>
+  <p class="small">Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, Anthropic, the OBS Project or any other company or project named here.</p>
 </footer>
+</div>
 
 </body>
 </html>

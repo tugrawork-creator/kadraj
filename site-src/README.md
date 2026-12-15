@@ -24,7 +24,7 @@ The comment at the top says what the page is, then comes its text in HTML.
 
 | | |
 |---|---|
-| `kind` | `guide` (a lasting how-to), `post` (blog), `product`, `profile`, `hub` (the list), `page` |
+| `kind` | `guide` (a lasting how-to), `post` (blog), `landing` (a page with a colored cover and free sections), `product`, `profile`, `hub` (the list), `page` |
 | `twin` | the address of the same page in the other language, or `null` |
 | `title`, `description` | for search results: 45 to 62 and 120 to 158 characters |
 | `h1`, `crumb`, `card` | the heading, the short name for menus and lists, one sentence for the lists |
@@ -32,6 +32,7 @@ The comment at the top says what the page is, then comes its text in HTML.
 | `date`, `changed` | first published; last time somebody checked or changed the facts (leave it out until then) |
 | `order` | guides only: their place in the lists |
 | `system` | products only, and needed there: `mac` or `windows` |
+| `tone`, `scene`, `alt` | landings and products: the color of the cover (`blue`, `orange`, `violet`, `mint`), the film beside the heading (`kayit`, `claude`, `oyun`, `dikey` in `site/assets/set`) and what it shows |
 | `related` | optional: addresses of the two pages shown at the end |
 | `by`, `note` | optional: another byline, another sentence below it |
 | `script` | optional: a script in `site/assets` that only this page needs |
@@ -39,8 +40,25 @@ The comment at the top says what the page is, then comes its text in HTML.
 
 A guide or a post begins with `<p class="answer">`: the complete answer in two to four sentences. Headings are questions
 or name the thing (`<h2 id="…">`), the last one is the list of sources. Pictures are `.webp` files and need only `src`
-and `alt`; the script adds the size. Except in guides and posts, `{download}`, `{guides}`, `{posts}`, `{maker}` and
-`{date}` stand for parts that the script makes.
+and `alt`; the script adds the size. Except in guides and posts, `{guides}`, `{posts}`, `{maker}` and `{date}`
+stand for parts that the script makes.
+
+Landings and products begin with `<p class="answer">`, too: it goes on the cover, with the download buttons below it.
+
+## The toys
+
+The pictures and films in `site/assets/set` are drawn by this project itself. Each scene in `toys/` is a formula that says how
+far every point is from the nearest thing; a small path tracer follows the light through it on the graphics card, in a Chrome
+without a window.
+
+```bash
+python site-src/toys/render.py hero look w=960 h=540 spp=60     # a quick look, as look/hero.png
+python site-src/toys/render.py oyun                             # the film as it is on the site, about ten minutes
+python site-src/toys/render.py --encode oyun                    # writes its files into site/assets/set (Pillow, ffmpeg)
+```
+
+`kayit`, `claude`, `oyun` and `dikey` are films of four seconds that run in a circle, `hero` is the opening picture, `pit` the
+ground under every page. Things that appear in several scenes are in `toys.glsl`.
 
 ## What belongs here
 

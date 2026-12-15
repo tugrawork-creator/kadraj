@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>render</title>
+<canvas id="c"></canvas>
+<script>
+// A small path tracer for scenes made of distance functions. Opened by render.py, which also takes the pictures.
+const q = new URLSearchParams(location.search), num = (k, d) => +(q.get(k) ?? d);
+const say = t => fetch('/say', {method: 'POST', body: String(t)});
+addEventListener('error', e => say('ERROR ' + e.message).then(() => fetch('/done', {method: 'POST'})));
+addEventListener('unhandledrejection', e => say('ERROR ' + e.reason).then(() => fetch('/done', {method: 'POST'})));
+const W = num('w', 800), H = num('h', 500), SPP = num('spp', 64), FRAMES = num('frames', 1), FROM = num('from', 0), TO = num('to', FRAMES), REST = num('rest', 0);
+const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+const colours = s => s.replace(/hex\(([0-9A-Fa-f]{6})\)/g, (_, h) => `vec3(${[0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16)).toFixed(5)).join(',')})`);
+
+(async () => {
+  const text = async f => (await (await fetch(f)).text()).replace(/\r/g, '');
+  const common = await text('common.glsl'), scene = (await text(q.get('scene') + '.glsl')).replace('#include cove', await text('cove.inc')), toys = await text('toys.glsl');
+  const gl = c.getContext('webgl2', {preserveDrawingBuffer: true, alpha: true, premultipliedAlpha: false, powerPreference: 'high-performance'});
+  if (!gl) throw 'no WebGL2';
+  if (!gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('EXT_float_blend')) throw 'no float blending';
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  say(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown GPU');
+  c.width = W; c.height = H;
+  const shader = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(s), line = +(/\d+:(\d+)/.exec(log) || [])[1], lines = src.split('\n');
+      throw log.slice(0, 900) + '\n' + lines.slice(Math.max(0, line - 3), line + 2).join('\n');
+    }
+    return s;
+  };
+  const program = (v, f) => {
+    const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, v)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw gl.getProgramInfoLog(p);
+    return p;
+  };
+  const vs = `#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
+  const defines = (q.get('def') || '').split('|').filter(Boolean).map(d => '#define ' + d.replace('=', ' ') + '\n').join('');
+  let t0 = performance.now();
+  const trace = program(vs, colours('#version 300 es\n' + defines + common.replace('//SCENE', toys + '\n' + scene)));
+  const show = program(vs, `#version 300 es
+precision highp float; uniform sampler2D t; uniform float n, e, vib; out vec4 o;
+vec3 shoulder(vec3 x){const float a=.62; return mix(x,a+(1.-a)*tanh((x-a)/(1.-a)),step(a,x));}
+void main(){vec4 s=texelFetch(t,ivec2(gl_FragCoord.xy),0)/n; vec3 c=s.rgb*e; float al=clamp(s.a,0.,1.);
+ float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,vib),0.); c=shoulder(c);
+ c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)); o=vec4(c,al);}`);
+  say('compiled in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, W, H);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindVertexArray(gl.createVertexArray());
+  const u = n => gl.getUniformLocation(trace, n);
+  const uS = u('uSample'), uT = u('uTime'), uR = u('uRes'), uO = u('uOff');
+  const FW = num('fw', W), FH = num('fh', H), OX = num('ox', 0), OY = FH - H - num('oy', 0); // a part of a larger picture
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const synced = async () => { const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); while (gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED) await wait(1); gl.deleteSync(f); };
+  const TILE = num('tile', 400);
+  for (let frame = FROM; frame < TO; frame++) {
+    t0 = performance.now();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(trace); gl.uniform2f(uR, FW, FH); gl.uniform2f(uO, OX, FW === W && FH === H ? 0 : OY); gl.uniform1f(uT, frame / FRAMES); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.SCISSOR_TEST);
+    for (let s = 0; s < SPP; s++) {
+      gl.uniform1i(uS, s);
+      for (let y = 0; y < H; y += TILE) for (let x = 0; x < W; x += TILE) { gl.scissor(x, y, TILE, TILE); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      if (s % 2 === 1) { await synced(); if (REST) await wait(REST); }
+    }
+    await synced();
+    if (gl.isContextLost()) throw 'the graphics card gave up';
+    gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(show); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(gl.getUniformLocation(show, 't'), 0); gl.uniform1f(gl.getUniformLocation(show, 'n'), SPP); gl.uniform1f(gl.getUniformLocation(show, 'e'), num('e', 1)); gl.uniform1f(gl.getUniformLocation(show, 'vib'), num('vib', 1.08));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const name = FRAMES > 1 ? `${q.get('out')}-${String(frame).padStart(3, '0')}.png` : `${q.get('out')}.png`;
+    await fetch('/save/' + name, {method: 'POST', body: blob});
+    say(`${name} ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  }
+  await fetch('/done', {method: 'POST'});
+})();
+</script>
