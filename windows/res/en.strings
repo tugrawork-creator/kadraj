@@ -50,6 +50,8 @@
 "Claude, Kadraj'ı her seferinde aynı yerde arar. Yönetici izni gerekmez. Kurulunca bu menüden yeniden bağla." = "Claude looks for Kadraj in the same place every time. It needs no administrator. Once it is installed, connect it from this menu again.";
 "Komut kopyalanamadı" = "The command could not be copied";
 "Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene." = "Another program is using the clipboard. Try again in a moment.";
+"Kurulumu Claude'da onayla" = "Confirm the installation in Claude";
+"Claude birazdan Kadraj'ın sayfasını açar. Orada “Install” düğmesine bas, çıkan soruyu da onayla. Sayfa gelmezse klasörü aç ve Kadraj.mcpb dosyasını Claude penceresinin üstüne sürükle. Kurulunca yeni bir sohbette ne istediğini yaz." = "Claude opens the page of Kadraj in a moment. Press “Install” there and confirm the question that follows. If the page does not come, open the folder and drag Kadraj.mcpb onto the Claude window. Once it is installed, write what you want in a new chat.";
 
 /* Recorder */
 "Ctrl+C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez." = "Shortcuts such as Ctrl+C can be shown in the video. The text you type is never recorded.";

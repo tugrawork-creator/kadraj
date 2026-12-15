@@ -216,6 +216,7 @@ namespace Kadraj.App
             ShootDialog("claude-setup", delegate { Introduction.Begin(library); });
             ShootDialog("claude-choice", delegate { Introduction.Choose(library); });
             ShootDialog("claude-app", delegate { Introduction.GiveExtension(library); });
+            ShootDialog("claude-confirm", delegate { Introduction.WantsFolder(library); });
             ShootDialog("claude-code", delegate { Introduction.GiveCommand(library); });
 
             List<string> asked = new List<string>();

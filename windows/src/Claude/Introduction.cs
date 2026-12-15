@@ -59,13 +59,34 @@ namespace Kadraj.Claude
                 Dialog.Tell(owner, Text.Get("Uzantı hazırlanamadı"), e.Message);
                 return;
             }
-            if (IsKnown(Ending) && OpenWithClaude(file)) return;
+            if (OpenWithClaude(file))
+            {
+                if (WantsFolder(owner)) ProjectStore.Reveal(file);
+                return;
+            }
             if (Dialog.Ask(owner, Text.Get("Uzantıyı Claude'a bırak"),
                 Text.Get("Açılacak klasörde Kadraj.mcpb dosyası seçili olacak. Onu Claude penceresinin üstüne sürükle ve kurulumu onayla. Claude dosyayı almazsa önce onun ayarlarında Uzantılar sayfasını aç, sonra oraya sürükle. Kurulunca yeni bir sohbette ne istediğini yaz."),
                 new[] { Text.Get("Klasörü Aç"), Text.Get("Vazgeç") }) == 0) ProjectStore.Reveal(file);
         }
 
-        /// <summary>Whether a program opens such files. The Claude app from the Microsoft Store does not register them.</summary>
+        /// <summary>Claude has been opened with the extension: what there is to do. Whether the user would rather drag it there.</summary>
+        public static bool WantsFolder(Window owner)
+        {
+            return Dialog.Ask(owner, Text.Get("Kurulumu Claude'da onayla"),
+                Text.Get("Claude birazdan Kadraj'ın sayfasını açar. Orada “Install” düğmesine bas, çıkan soruyu da onayla. Sayfa gelmezse klasörü aç ve Kadraj.mcpb dosyasını Claude penceresinin üstüne sürükle. Kurulunca yeni bir sohbette ne istediğini yaz."),
+                new[] { Text.Get("Tamam"), Text.Get("Klasörü Aç") }) == 1;
+        }
+
+        /// <summary>
+        /// The Claude app from the Microsoft Store. It does not say that it opens such files, but when it is started with one,
+        /// it shows the extension and asks whether to install it.
+        /// </summary>
+        static string StoreApp
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\claude-desktop.exe"); }
+        }
+
+        /// <summary>Whether a program opens such files.</summary>
         static bool IsKnown(string ending)
         {
             using (RegistryKey k = Registry.ClassesRoot.OpenSubKey(ending)) return k != null && !string.IsNullOrEmpty(k.GetValue(null) as string);
@@ -73,10 +94,12 @@ namespace Kadraj.Claude
 
         static bool OpenWithClaude(string file)
         {
+            string app = StoreApp;
+            bool isFromStore = File.Exists(app);
+            if (!isFromStore && !IsKnown(Ending)) return false;
             try
             {
-                Process.Start(file);
-                return true;
+                using (isFromStore ? Process.Start(new ProcessStartInfo(app, "\"" + file + "\"") { UseShellExecute = false }) : Process.Start(file)) return true;
             }
             catch (System.ComponentModel.Win32Exception)
             {
