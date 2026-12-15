@@ -343,6 +343,7 @@ enum CompositionBuilder {
                 labels[matrix] = isHDR ? kCMFormatDescriptionYCbCrMatrix_ITU_R_2020
                     : size.height <= 576 ? kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 : kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2
             }
+            if saysFullRange(labels) { labels[kCMFormatDescriptionExtension_FullRangeVideo as String] = true }
             // The same once more, as it is in the file.
             labels[kCMFormatDescriptionExtension_VerbatimSampleDescription as String] = nil
             labels[kCMFormatDescriptionExtension_VerbatimISOSampleEntry as String] = nil
@@ -359,6 +360,15 @@ enum CompositionBuilder {
                                            formatDescriptionOut: &changed)
             if let changed { track.replaceFormatDescription(format, with: changed) }
         }
+    }
+
+    /// Whether the numbers go from 0 to 255, not only from 16 to 235. MP4 files can say it outside of the pictures, and
+    /// macOS does not pass that on.
+    private static func saysFullRange(_ labels: [String: Any]) -> Bool {
+        guard let entry = labels[kCMFormatDescriptionExtension_VerbatimISOSampleEntry as String] as? Data,
+              let label = entry.range(of: Data("colrnclx".utf8)) else { return false }
+        // Behind three numbers of two bytes each
+        return (entry[label.upperBound...].dropFirst(6).first ?? 0) >= 128
     }
 
     private static func even(_ value: Double) -> Double {

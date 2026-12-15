@@ -22,8 +22,9 @@ namespace Kadraj.Media
     }
 
     /// <summary>
-    /// What Windows does not tell about MP4 and MOV files: the exact size of the picture, how it has to be turned, which
-    /// parts of each track belong to the film ("edit lists", which Macs write), and whether the file is whole.
+    /// What Windows does not tell about MP4 and MOV files, or not every Windows: the exact size of the picture, how it has
+    /// to be turned, what its colors mean, which parts of each track belong to the film ("edit lists", which Macs write),
+    /// and whether the file is whole.
     /// </summary>
     sealed class Mp4Info
     {
@@ -45,6 +46,10 @@ namespace Kadraj.Media
         /// <summary>See Looks</summary>
         public int Turn;
         public bool IsMirrored;
+        /// <summary>How colors were made into numbers and light into steps, as the standard counts the ways (ISO/IEC 23091-2);
+        /// 0 = the file does not say. Windows 10 does not pass it on.</summary>
+        public int Matrix, Curve;
+        public bool IsFullRange;
         /// <summary>Of the first track of this kind, in the order of the film; at least one</summary>
         public List<FilmPart> VideoParts = new List<FilmPart> { FilmPart.All }, AudioParts = new List<FilmPart> { FilmPart.All };
         public int SoundTracks;
@@ -127,8 +132,8 @@ namespace Kadraj.Media
             public string Kind = "", Codec = "";
             public int Profile;
             public double Scale = 1, Length;
-            public int Width, Height, Turn;
-            public bool IsMirrored;
+            public int Width, Height, Turn, Matrix, Curve;
+            public bool IsMirrored, IsFullRange;
             /// <summary>How long each entry of the edit list lasts (units of the movie), and where it begins in the track; -1 = it is empty</summary>
             public readonly List<KeyValuePair<long, long>> Edits = new List<KeyValuePair<long, long>>();
         }
@@ -253,6 +258,14 @@ namespace Kadraj.Media
                     case "avcC":
                         if (bodyEnd - body > 1) track.Profile = d[body + 1];
                         break;
+                    case "colr":
+                        // Called nclx in MP4 and nclc in MOV. Whole color profiles are kept in such a place as well.
+                        string kind = bodyEnd - body < 10 ? "" : Encoding.ASCII.GetString(d, body, 4);
+                        if (kind != "nclx" && kind != "nclc") break;
+                        track.Curve = d[body + 6] << 8 | d[body + 7];
+                        track.Matrix = d[body + 8] << 8 | d[body + 9];
+                        track.IsFullRange = kind == "nclx" && bodyEnd - body > 10 && d[body + 10] >= 128;
+                        break;
                     case "elst":
                         int entry = body + 8, width = wide ? 20 : 12;
                         for (long i = Math.Min(UInt(body + 4), (bodyEnd - entry) / width); i > 0; i--, entry += width)
@@ -279,6 +292,9 @@ namespace Kadraj.Media
             Height = t.Height;
             Turn = t.Turn;
             IsMirrored = t.IsMirrored;
+            Matrix = t.Matrix;
+            Curve = t.Curve;
+            IsFullRange = t.IsFullRange;
         }
 
         /// <summary>The matrix takes x to a * x + c * y and y to b * x + d * y. Only quarter turns and mirrors occur in films.</summary>

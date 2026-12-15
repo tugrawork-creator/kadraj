@@ -98,7 +98,8 @@ finds out before it asks and says so in the question.
 - Of such films Windows does only half. It reports that a picture has to be turned, that its pixels are not square and
   that it is HDR, but does nothing about it; the shaders do (`Shaders.hlsl`). What it says about colors comes from two
   places: the type of the stream has what the file says, the type that the decoder gives has what the pictures say
-  (`SampleFormat`). Sound with more than two channels is mixed here (`AudioReader`), because Windows makes nothing of it or
+  (`SampleFormat`). Windows 10 and Server 2022 leave the first one out, so `Mp4Info` reads it from MP4 and MOV files
+  itself. Sound with more than two channels is mixed here (`AudioReader`), because Windows makes nothing of it or
   too little. Films that are written in pieces have no length: `Mp4Fragments.Complete` gives our copy an index.
 - `Mp4Info` and `Mp4Fragments` read files of strangers: sizes are compared before anything is added to them, boxes in boxes
   are followed 16 deep, and what an index promises is only believed as far as the file goes.

@@ -196,9 +196,10 @@ enum FilmImport {
         }
         // macOS keeps quiet about a sound that it does not know in a video, for example MP3.
         if sounds.isEmpty, boxes.speaksOfSound { soundTracks = 1 }
-        if let sound = sounds.first, let heard = try? await sound.load(.timeRange), canHear(sound, in: heard, of: asset) {
+        if let sound = sounds.first, let heard = try? await sound.parts(), let end = heard.last?.end,
+           canHear(sound, in: heard, of: asset) {
             hasSound = true
-            duration = max(duration, heard.end.seconds)
+            duration = max(duration, end.seconds)
         }
         guard duration > 0, duration <= Project.longestDuration else { throw FilmProblem.broken }
 
@@ -221,9 +222,10 @@ enum FilmImport {
         return letters(CMFormatDescriptionGetMediaSubType(format)) == "apac"
     }
 
-    /// Reads a bit from the middle.
-    private static func canHear(_ sound: AVAssetTrack, in range: CMTimeRange, of asset: AVAsset) -> Bool {
-        guard range.duration.seconds > 0, let reader = try? AVAssetReader(asset: asset) else { return false }
+    /// Reads a bit from the middle of its longest part. Between the parts there is nothing to read.
+    private static func canHear(_ sound: AVAssetTrack, in parts: [CMTimeRange], of asset: AVAsset) -> Bool {
+        guard let range = parts.max(by: { $0.duration < $1.duration }), range.duration.seconds > 0,
+              let reader = try? AVAssetReader(asset: asset) else { return false }
         let output = AVAssetReaderTrackOutput(track: sound, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
         guard reader.canAdd(output) else { return false }
         reader.add(output)

@@ -136,6 +136,66 @@ def labelled(primaries, curve, matrix, is_full=False):
     return said_of_pictures(b"colr", b"nclx" + struct.pack(">HHHB", primaries, curve, matrix, is_full << 7))
 
 
+def labelled_inside(moov):
+    """Says of the numbers that they go from 0 to 255, but only among what every H.264 picture needs: so do many phones."""
+    content = find(track(moov, b"vide"), b"mdia", b"minf", b"stbl", b"stsd")[1]
+    at = content.index(b"avcC")
+    content = content[at + 4:at - 4 + number([None, content[at - 4:at]], 0)]
+    end = 8 + struct.unpack(">H", content[6:8])[0]
+    said = of_full_range(content[8:end])
+    said_of_pictures(b"avcC", content[:6] + struct.pack(">H", len(said)) + said + content[end:])(moov)
+
+
+def of_full_range(said):
+    """See "7.3.2.1.1 Sequence parameter set data syntax" of H.264. Most of it has no fixed length."""
+    bits, zeros, at = "", 0, 8
+    for byte in said:
+        # A 3 behind two zeros says nothing.
+        if zeros < 2 or byte != 3:
+            bits += "{:08b}".format(byte)
+        zeros = 0 if byte else zeros + 1
+
+    def take(count=1):
+        nonlocal at
+        at += count
+        return int(bits[at - count:at], 2)
+
+    def counted():
+        nonlocal at
+        wide = bits.index("1", at) - at
+        at += wide
+        return take(wide + 1) - 1
+    if take(8) >= 100:
+        take(16), counted(), counted(), counted(), counted(), take(2)
+    else:
+        take(16), counted()
+    counted()
+    if counted() == 0:
+        counted()
+    counted(), take(), counted(), counted()
+    if take() == 0:
+        take()
+    take()
+    if take():
+        counted(), counted(), counted(), counted()
+    if take() == 0:
+        raise ValueError("The pictures of the sample say nothing about how to show them.")
+    if take() and take(8) == 255:
+        take(32)
+    if take():
+        take()
+    bits = bits[:at + 3] + "1" + bits[at + 4:] if take() else bits[:at - 1] + "110110" + bits[at:]
+    bits = bits[:bits.rindex("1") + 1]
+    bits += "0" * (-len(bits) % 8)
+    out, zeros = b"", 0
+    for byte in (int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)):
+        if zeros == 2 and byte <= 3:
+            out, zeros = out + b"\3", 0
+        out += bytes([byte])
+        zeros = 0 if byte else zeros + 1
+    return out
+
+
 def cut(*kept):
     """Cut without encoding again: everything is still in the file, and it says which parts are to be shown (from, to).
     From None on there is nothing for a while."""
@@ -541,14 +601,17 @@ def test_labels(plain):
             ("says BT.601", (6, 6, 6), SAME),
             ("says BT.2020", (9, 14, 9), SAME),
             ("says full range", (1, 1, 1, True), SAME),
+            ("says full range inside", None, SAME),
             ("says HLG", (9, 18, 9), 2 * SAME),
             ("says PQ", (9, 16, 9), 2 * SAME)]:
-        change = said_of_pictures(b"colr", None) if label is None else labelled(*label)
+        change, is_inside = said_of_pictures(b"colr", None) if label is None else labelled(*label), name.endswith("inside")
+        if is_inside:
+            change = all_of(change, labelled_inside)
         project, said = film(name + ".mp4", changed(plain, change))
         if not is_film(name + ".mp4", project, said):
             continue
         seen = [shot(project, s) for s in moments]
-        _, curve, matrix, *is_full = label or (1, 1, 1)
+        _, curve, matrix, *is_full = label or (1, 1, 1, is_inside)
         off = max(difference(a, read_as(b, matrix, curve, any(is_full))) for a, b in zip(seen, plainly))
         check("%s: the right colours (%.2f)" % (name, off), off < limit)
         # Only its beginning, that is enough and takes less time.

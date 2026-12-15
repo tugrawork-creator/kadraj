@@ -38,11 +38,21 @@ namespace Kadraj.Media
             else if (native.GetUINT32(MF.Rotation, out value) >= 0) Turn = (int)(value / 90 % 4);
             if (native.GetUINT32(MF.Transfer, out value) >= 0) Light = value == MF.TransferHlg ? 1 : value == MF.TransferPq ? 2 : 0;
             if (native.GetUINT32(MF.YuvMatrix, out value) >= 0) Matrix = value;
-            IsFullRange = native.GetUINT32(MF.NominalRange, out value) >= 0 && value == 1;
+            IsFullRange = info.IsFullRange || native.GetUINT32(MF.NominalRange, out value) >= 0 && value == 1;
+            // 2 = the one who wrote the file did not know.
+            if (info.Curve > 0 && info.Curve != 2) Light = info.Curve == 18 ? 1 : info.Curve == 16 ? 2 : 0;
+            if (info.Matrix > 0 && info.Matrix != 2) Matrix = Counted(info.Matrix);
             ulong ratio;
             if (native.GetUINT64(MF.PixelAspect, out ratio) < 0) return;
             double aspect = (ratio >> 32) / (double)(ratio & 0xFFFFFFFF);
             if (aspect > 0.2 && aspect < 5) PixelAspect = IsLying ? 1 / aspect : aspect;
+        }
+
+        /// <summary>The standard counts the ways differently from Windows: BT.709 and BT.2020 are 1, 9 and 10 there, and the rest
+        /// are BT.601 or so close to it that nobody sees a difference.</summary>
+        static uint Counted(int matrix)
+        {
+            return matrix == 1 ? 1u : matrix == 9 || matrix == 10 ? 4u : matrix == 7 ? 3u : matrix >= 4 && matrix <= 6 ? 2u : 0;
         }
     }
 

@@ -437,18 +437,18 @@ def test_exporting(number):
     k = Kadraj()
 
     def export(**wanted):
-        """Goes on asking until the file is there."""
+        """Goes on asking until the file is there: without a graphics card that takes longer than one answer."""
         text = "Not finished yet"
         while "Not finished yet" in text:
             text, _, _ = k.use("export_video", recording=number, **wanted)
         return text
-    text, _, is_error = k.use("export_video", recording=number, name="Deneme", height=720, fps=30)
+    text = export(name="Deneme", height=720, fps=30)
     file = videos / "Deneme.mp4"
-    check("writes the file", not is_error and str(file) in text and file.exists() and file.stat().st_size > 50000, text)
+    check("writes the file", str(file) in text and file.exists() and file.stat().st_size > 50000, text)
     written = file.stat().st_mtime_ns if file.exists() else 0
-    again, _, _ = k.use("export_video", recording=number, name="Deneme", height=720, fps=30)
+    again = export(name="Deneme", height=720, fps=30)
     check("the same once more: the same file", again == text and file.stat().st_mtime_ns == written, again)
-    other, _, _ = k.use("export_video", recording=number, name="Deneme", height=720, fps=60)
+    other = export(name="Deneme", height=720, fps=60)
     check("another one gets a name of its own", "Deneme (2).mp4" in other and file.stat().st_mtime_ns == written, other)
     there = {f.name for f in videos.iterdir()}
     a = k.send("tools/call", {"name": "export_video", "arguments": {"recording": number, "name": "Yarım", "height": 2160}})

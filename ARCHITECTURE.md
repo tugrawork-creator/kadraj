@@ -168,7 +168,8 @@ Both apps have to show the same of such a film, however it was made. This is the
 - **Colors.** The numbers in the file are shown as they are, whatever tone curve its labels name. Most programs do that,
   and by the book a video would come out paler than it went in. What has to be known is how colors were made into numbers,
   the matrix and the range. What the file says counts more than what its pictures say. If nobody says anything, up to 576
-  lines are BT.601 and more are BT.709.
+  lines are BT.601 and more are BT.709. Neither macOS nor every Windows passes on everything that the file says: the Mac
+  looks for the range itself (`CompositionBuilder.saysFullRange`), and Windows for all of it (`Mp4Info`).
 - **HDR**, HLG as phones record it and PQ, becomes an ordinary picture. White paper (203 nits) stays nearly white, and what
   is brighter is squeezed in above it. The formula is there twice and has to stay the same: `FilmLight`, and `FromHdr` in
   `Shaders.hlsl`. A color table would be simpler, but one with 64 steps is off by up to 10 of 255. Here such films are
