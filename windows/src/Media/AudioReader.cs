@@ -33,6 +33,8 @@ namespace Kadraj.Media
         float[] block = new float[0];
         long blockStart;
         int blockFrames;
+        /// <summary>The next block is the first one after a jump: nothing before it says where it belongs but its own time.</summary>
+        bool hasJumped;
 
         /// <summary>1 = mono: both sides carry the same.</summary>
         public int SourceChannels { get; private set; }
@@ -204,6 +206,7 @@ namespace Kadraj.Media
             // A decoder needs a moment to swing in.
             start = end = Math.Max(0, position - 4096);
             blockFrames = 0;
+            hasJumped = true;
             ended = start >= over;
             if (ended) return;
             // Files refuse positions behind their end. Extend goes on from there.
@@ -218,7 +221,8 @@ namespace Kadraj.Media
             if (blockFrames == 0 && !ended) Decode();
             if (blockFrames == 0) return false;
             // Rounded times must not tear the sound apart.
-            if (Math.Abs(blockStart - end) < 100) blockStart = end;
+            if (!hasJumped && Math.Abs(blockStart - end) < 100) blockStart = end;
+            hasJumped = false;
             int drop = (int)Math.Min(blockFrames, Math.Max(0, end - blockStart));
             int count = blockStart > end ? (int)Math.Min(blockStart - end, until - end) : blockFrames - drop;
             if (end - start + count > Capacity)

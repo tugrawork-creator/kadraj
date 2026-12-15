@@ -411,6 +411,16 @@ namespace Kadraj.App
                         worst = Math.Max(worst, Math.Abs(shift));
                     }
                     Check(worst <= 2, "atlayarak:" + places);
+                    // Wherever in a block of the encoder a jump ends, the sound is the one of the first reading, to the sample.
+                    double difference = 0;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        float[] part = new float[2500 * 2];
+                        int from = clicks[i % 2 == 0 ? 1 : 3] - 100 - i * 19;
+                        reader.Read(from, part, 0, 2500);
+                        for (int k = 0; k < part.Length; k++) difference = Math.Max(difference, Math.Abs(part[k] - all[from * 2 + k]));
+                    }
+                    Check(difference < 0.01, "60 atlamada aynı ses, en büyük fark " + difference.ToString("0.0000"));
                 }
             }
         }
