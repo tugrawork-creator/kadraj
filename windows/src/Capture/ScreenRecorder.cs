@@ -76,7 +76,8 @@ namespace Kadraj.Capture
         readonly bool withPointer;
 
         /// <summary>Begins to watch. The recording itself begins with the clock.</summary>
-        public ScreenRecorder(Gpu gpu, CaptureSource source, int fps, bool withSound, string path, RecordingClock clock, bool withPointer = false)
+        /// <param name="keeping">Instead of a file: how much is kept in memory, see Save</param>
+        public ScreenRecorder(Gpu gpu, CaptureSource source, int fps, bool withSound, string path, RecordingClock clock, bool withPointer = false, Keeping keeping = null)
         {
             this.gpu = gpu;
             this.source = source;
@@ -112,7 +113,7 @@ namespace Kadraj.Capture
 
                 VideoSettings video = new VideoSettings { Codec = VideoCodec.H264, Width = Width, Height = Height, Fps = fps, Quality = 75, KeyframeInterval = fps };
                 video.BitRate = Math.Min(80e6, Width * (double)Height * fps * 0.12);
-                file = new MovieFile(path, gpu, video, withSound ? 2 : 0, 192000);
+                file = new MovieFile(path, gpu, video, withSound ? 2 : 0, 192000, keeping);
 
                 if (withSound) sound = SoundCapture.Computer(OnSound);
             }
@@ -444,6 +445,23 @@ namespace Kadraj.Capture
         {
             lock (firstPicture) content = area;
         }
+
+        // ------------------------------------------------------------------ Kept in memory
+
+        /// <summary>See MovieFile.BeginningFor.</summary>
+        public long BeginningFor(long moment)
+        {
+            return file.BeginningFor(moment);
+        }
+
+        /// <summary>See MovieFile.Save.</summary>
+        public bool Save(string path, long from, long until)
+        {
+            return file.Save(path, from, until, clock);
+        }
+
+        /// <summary>How much is kept right now (100 ns units).</summary>
+        public long Kept { get { return file.Kept; } }
 
         // ------------------------------------------------------------------ End
 

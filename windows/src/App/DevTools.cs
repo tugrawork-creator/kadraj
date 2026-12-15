@@ -43,6 +43,7 @@ namespace Kadraj.App
                         Console.WriteLine(Kadraj.Claude.Introduction.CommandLine);
                         return 0;
                     case "--media-test": return MediaTest.Run(a[1]);
+                    case "--replay-test": return ReplayTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
                     case "--film": return OpenFilm(a[1], a[2]);
@@ -93,6 +94,7 @@ namespace Kadraj.App
   Kadraj --backgrounds <çıktı.png>                       tüm arka planları tek görselde çizer
   Kadraj --claude-extension <çıktı.mcpb>                 Claude uygulamasının uzantısını yazar, Claude Code komutunu gösterir
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
+  Kadraj --replay-test <klasör>                          son saniyelerin bellekten kaydedilmesini sınar (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır

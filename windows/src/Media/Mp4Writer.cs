@@ -96,9 +96,10 @@ namespace Kadraj.Media
             return new Mp4Writer(path, (long)Math.Min(size * 1.02, 200 << 20), false);
         }
 
-        public Track AddVideo(VideoCodec codec, int width, int height)
+        /// <param name="configuration">Contents of the avcC or hvcC box; null = it comes with the first key picture</param>
+        public Track AddVideo(VideoCodec codec, int width, int height, byte[] configuration = null)
         {
-            return Add(new Track { IsVideo = true, Codec = codec, Width = width, Height = height });
+            return Add(new Track { IsVideo = true, Codec = codec, Width = width, Height = height, Configuration = configuration });
         }
 
         /// <param name="configuration">AudioSpecificConfig</param>
@@ -130,25 +131,40 @@ namespace Kadraj.Media
                 t.Configuration = configuration;
                 WriteTrackToIndex(t);
             }
-            Append(t, data, (p.Time * t.Scale + 5000000) / 10000000, key);
+            Append(t, data, 0, data.Length, TimeOf(t, p.Time), key);
+        }
+
+        static long TimeOf(Track t, long time)
+        {
+            return (time * t.Scale + 5000000) / 10000000;
         }
 
         /// <summary>One block of 1024 samples; time counts the sound itself, without the encoder's own beginning.</summary>
         public void WriteAudio(Track t, byte[] data, long firstSample)
         {
-            Append(t, data, firstSample, true);
+            Append(t, data, 0, data.Length, firstSample, true);
         }
 
-        void Append(Track t, byte[] data, long time, bool key)
+        /// <summary>
+        /// A picture (after Bitstream.ToLengthPrefixed; the track knows its configuration) or a block of sound that lies
+        /// somewhere among others.
+        /// </summary>
+        /// <param name="time">100 ns units for pictures, the number of the first sample for sound</param>
+        public void WriteReady(Track t, byte[] bytes, int offset, int length, long time, bool key)
+        {
+            Append(t, bytes, offset, length, t.IsVideo ? TimeOf(t, time) : time, key);
+        }
+
+        void Append(Track t, byte[] data, int offset, int length, long time, bool key)
         {
             int count = t.Times.Count;
             if (count > 0 && time <= t.Times[count - 1]) time = t.Times[count - 1] + 1;
             long first = t.WaitingCount > 0 ? t.Times[count - t.WaitingCount] : time;
-            if (t.WaitingCount > 0 && ((time - first) * 10000000 / t.Scale >= ChunkLength || t.Waiting.Length + data.Length > ChunkBytes)) WriteChunk(t);
-            t.Sizes.Add((uint)data.Length);
+            if (t.WaitingCount > 0 && ((time - first) * 10000000 / t.Scale >= ChunkLength || t.Waiting.Length + length > ChunkBytes)) WriteChunk(t);
+            t.Sizes.Add((uint)length);
             t.Times.Add(time);
             if (key && t.IsVideo) t.Keys.Add(t.Times.Count);
-            t.Waiting.Write(data, 0, data.Length);
+            t.Waiting.Write(data, offset, length);
             t.WaitingCount++;
         }
 

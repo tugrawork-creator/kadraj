@@ -29,6 +29,8 @@ namespace Kadraj.Media
         /// <summary>Only for encoders that work in main memory.</summary>
         internal Planes Planes;
         internal long Time;
+        /// <summary>It shall be possible to show this one without those before it.</summary>
+        internal bool IsKey;
     }
 
     /// <summary>Luma and chroma as two ordinary textures with copies that the processor can read.</summary>
@@ -81,6 +83,8 @@ namespace Kadraj.Media
         readonly Thread worker;
 
         IMFTransform transform;
+        /// <summary>The settings of the encoder; null if it has none.</summary>
+        ICodecAPI control;
         IMFMediaEventGenerator events;
         IMFVideoSampleAllocatorEx allocator;
         TransformOutputInfo outputInfo;
@@ -228,19 +232,19 @@ namespace Kadraj.Media
             }
 
             // Not every encoder knows every setting; what is missing is no reason to give up.
-            ICodecAPI codec = transform as ICodecAPI;
-            if (codec != null)
+            control = transform as ICodecAPI;
+            if (control != null)
             {
-                Set(codec, MF.RateControl, settings.Quality > 0 ? 3u : 1u);
-                if (settings.Quality > 0) Set(codec, MF.Quality, (uint)settings.Quality);
+                Set(MF.RateControl, settings.Quality > 0 ? 3u : 1u);
+                if (settings.Quality > 0) Set(MF.Quality, (uint)settings.Quality);
                 else
                 {
-                    Set(codec, MF.MeanBitrate, (uint)settings.BitRate);
-                    Set(codec, MF.MaxBitrate, (uint)Math.Min(settings.BitRate * 2, uint.MaxValue));
+                    Set(MF.MeanBitrate, (uint)settings.BitRate);
+                    Set(MF.MaxBitrate, (uint)Math.Min(settings.BitRate * 2, uint.MaxValue));
                 }
-                Set(codec, MF.GopSize, (uint)settings.KeyframeInterval);
-                Set(codec, MF.BFrames, 0);
-                if (!hardware) Set(codec, MF.QualityVsSpeed, 50);
+                Set(MF.GopSize, (uint)settings.KeyframeInterval);
+                Set(MF.BFrames, 0);
+                if (!hardware) Set(MF.QualityVsSpeed, 50);
             }
 
             IMFMediaType compressed = MF.MediaType(MF.Video, settings.Codec == VideoCodec.H264 ? MF.H264 : MF.Hevc);
@@ -280,10 +284,16 @@ namespace Kadraj.Media
             MF.Check(transform.ProcessMessage(MF.MessageStartOfStream, IntPtr.Zero));
         }
 
-        static void Set(ICodecAPI codec, Guid key, uint value)
+        void Set(Guid key, uint value)
         {
             PropVariant v = PropVariant.FromUInt(value);
-            codec.SetValue(key, ref v);
+            control.SetValue(key, ref v);
+        }
+
+        /// <summary>To be called right before a picture goes in: it counts for the next one.</summary>
+        void AskForKey(EncoderFrame f)
+        {
+            if (f.IsKey && control != null) Set(MF.ForceKeyframe, 1);
         }
 
         void Describe(IMFMediaType t)
@@ -376,9 +386,14 @@ namespace Kadraj.Media
         }
 
         /// <summary>Takes a drawn picture. Times (100 ns units) have to grow.</summary>
-        public void Encode(EncoderFrame f, long time)
+        /// <param name="asKey">
+        /// The film shall be able to begin with this picture. Encoders that don't know this wish go on as usual, with a key
+        /// picture after KeyframeInterval at the latest.
+        /// </param>
+        public void Encode(EncoderFrame f, long time, bool asKey = false)
         {
             f.Time = time;
+            f.IsKey = asKey;
             if (f.Planes == null)
             {
                 D3D.Release(ref f.Luma);
@@ -476,6 +491,7 @@ namespace Kadraj.Media
                 MF.Free(transform);
             }
             transform = null;
+            control = null;
             events = null;
             if (allocator != null) MF.Free(allocator);
             allocator = null;
@@ -553,6 +569,7 @@ namespace Kadraj.Media
             {
                 EncoderFrame f = waiting.Dequeue();
                 requests--;
+                AskForKey(f);
                 int hr = transform.ProcessInput(0, f.Sample, 0);
                 MF.Free(f.Sample);
                 f.Sample = null;
@@ -577,6 +594,7 @@ namespace Kadraj.Media
                 Return(f);
                 try
                 {
+                    AskForKey(f);
                     int hr = transform.ProcessInput(0, sample, 0);
                     if (hr == MF.NotAccepting)
                     {

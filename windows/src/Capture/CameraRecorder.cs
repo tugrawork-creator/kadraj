@@ -26,7 +26,8 @@ namespace Kadraj.Capture
 
         /// <param name="camera">null = only sound. Stays the property of the caller.</param>
         /// <param name="microphoneId">null = only pictures</param>
-        public CameraRecorder(CameraCapture camera, string microphoneId, string path, RecordingClock clock)
+        /// <param name="keeping">Instead of a file: how much is kept in memory, see Save</param>
+        public CameraRecorder(CameraCapture camera, string microphoneId, string path, RecordingClock clock, Keeping keeping = null)
         {
             this.camera = camera;
             this.clock = clock;
@@ -44,7 +45,7 @@ namespace Kadraj.Capture
             }
             try
             {
-                file = new MovieFile(path, camera != null ? camera.Gpu : null, video, channels, channels == 1 ? 128000 : 192000);
+                file = new MovieFile(path, camera != null ? camera.Gpu : null, video, channels, channels == 1 ? 128000 : 192000, keeping);
                 if (microphoneId != null) microphone = SoundCapture.Microphone(microphoneId, channels, OnSound);
                 if (camera != null) camera.SetRecorder(this);
             }
@@ -129,6 +130,15 @@ namespace Kadraj.Capture
             position = last < 0 ? 0 : Math.Max(position, last + 1);
             file.WritePicture(f, position);
             last = position;
+        }
+
+        /// <summary>See MovieFile.EarliestSound.</summary>
+        public long EarliestSound { get { return file.EarliestSound; } }
+
+        /// <summary>See MovieFile.Save.</summary>
+        public bool Save(string path, long from, long until)
+        {
+            return file.Save(path, from, until, clock);
         }
 
         /// <summary>Call regularly while recording.</summary>
