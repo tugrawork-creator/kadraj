@@ -332,11 +332,11 @@ final class EditPlan {
         guard let sound = wanted.object("sound") else { return }
         var audio = project.audio
         // What is switched off keeps its volume, for whoever switches it on again.
-        if let microphone = sound.number("microphone", 0, 2) {
+        if let microphone = sound.number("microphone", 0, AudioSettings.loudest) {
             audio.micMuted = microphone <= 0
             if microphone > 0 { audio.micVolume = microphone }
         }
-        if let computer = sound.number("computer", 0, 2) {
+        if let computer = sound.number("computer", 0, AudioSettings.loudest) {
             audio.systemMuted = computer <= 0
             if computer > 0 { audio.systemVolume = computer }
             if project.screen.isFilm {

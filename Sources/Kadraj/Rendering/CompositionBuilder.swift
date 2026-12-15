@@ -248,7 +248,7 @@ enum CompositionBuilder {
             case micAudioTrackID: volume = audio.micMuted ? 0 : audio.micVolume
             default: volume = 1
             }
-            let level = Float(volume.isFinite ? min(max(volume, 0), 2) : 1)
+            let level = Float(volume.isFinite ? min(max(volume, 0), AudioSettings.loudest) : 1)
             let p = AVMutableAudioMixInputParameters(track: track)
             p.trackID = track.trackID
             p.setVolume(level, at: .zero)

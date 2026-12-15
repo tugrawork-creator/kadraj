@@ -362,6 +362,12 @@ def test_editing():
     text, _, _ = edit(upright, camera={"share": 0.5}, fill=True)
     wider = project_of("versions", upright)["crop"]
     check("fills it again with more of the recording", wider["width"] > crop["width"] + 0.05 and wider["height"] > 0.999, text)
+    text, raised, _ = edit(number, sound={"computer": 4, "microphone": 0})
+    sound = project_of("versions", raised)["audio"]
+    check("raises the sound of the computer and switches the microphone off", sound["systemVolume"] == 4 and not sound["systemMuted"] and sound["micMuted"]
+          and "sound: microphone off, computer 4\n" in text + "\n", text)
+    text, _, is_error = edit(number, sound={"computer": 4.5})
+    check("not louder than that", is_error and "computer" in text, text)
     text, whole, _ = edit(number, fill=True)
     check("says that there is nothing to fill", "fill changes nothing" in text and not project_of("versions", whole).get("crop"), text)
 

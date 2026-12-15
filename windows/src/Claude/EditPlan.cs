@@ -335,7 +335,8 @@ namespace Kadraj.Claude
             Arguments sound = wanted.Object("sound");
             if (sound == null) return;
             AudioSettings audio = project.Audio;
-            double? microphone = sound.Number("microphone", 0, 2), computer = sound.Number("computer", 0, 2);
+            const double most = AudioSettings.Loudest;
+            double? microphone = sound.Number("microphone", 0, most), computer = sound.Number("computer", 0, most);
             if (microphone.HasValue) SetVolume(microphone.Value, ref audio.MicVolume, ref audio.MicMuted);
             if (computer.HasValue) SetVolume(computer.Value, ref audio.SystemVolume, ref audio.SystemMuted);
             if (computer.HasValue && project.Screen.IsFilm) Notes.Add("This is a ready video with one sound, which microphone sets. computer changes nothing.");

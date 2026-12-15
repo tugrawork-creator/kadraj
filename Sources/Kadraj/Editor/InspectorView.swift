@@ -1315,8 +1315,9 @@ private struct InsAudioTab: View {
                        _ mute: WritableKeyPath<Project, Bool>, _ mutes: LocalizedStringResource, isMuted: Bool) -> some View {
         Group {
             InsSliderRow("Ses düzeyi", value: insBinding(viewModel, volume, setsVolume),
-                         range: 0...2, step: 0.01, commitOnRelease: true,
-                         minLabel: InsFormat.percent(0), maxLabel: InsFormat.percent(2), format: InsFormat.percent)
+                         range: 0...AudioSettings.loudest, step: 0.01, commitOnRelease: true,
+                         minLabel: InsFormat.percent(0), maxLabel: InsFormat.percent(AudioSettings.loudest),
+                         format: InsFormat.percent)
                 .disabled(isMuted)
             InsToggleRow("Sessize al", isOn: insBinding(viewModel, mute, mutes))
         }

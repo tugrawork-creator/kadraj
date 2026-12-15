@@ -49,7 +49,7 @@ final class ExporterMovieWriter: @unchecked Sendable {
         var lanes: [Lane] = []
         /// False if this is not possible here (going on anyway would raise an Objective-C exception).
         func addLane(_ type: AVMediaType, from output: AVAssetReaderOutput, settings: [String: Any]) -> Bool {
-            output.alwaysCopiesSampleData = false
+            output.alwaysCopiesSampleData = type == .audio   // Only a copy may be changed: see limit(_:)
             guard reader.canAdd(output), writer.canApply(outputSettings: settings, forMediaType: type) else { return false }
             let input = AVAssetWriterInput(mediaType: type, outputSettings: settings)
             input.expectsMediaDataInRealTime = false
@@ -178,11 +178,37 @@ final class ExporterMovieWriter: @unchecked Sendable {
                     reported = fraction
                     progress(fraction)
                 }
+                if lane.input.mediaType == .audio { Self.limit(sample) }
                 return lane.input.append(sample)
             }
         }
         // Otherwise the writer would wait for more of this track and hold the other one back.
         if writer.status == .writing { lane.input.markAsFinished() }
+    }
+
+    /// Two loud sources together, or one that was raised, can go over the top: bends the loudest parts instead of cutting
+    /// them off. The same curve as on Windows (AudioMix.cs).
+    private static func limit(_ sample: CMSampleBuffer) {
+        guard let data = CMSampleBufferGetDataBuffer(sample) else { return }
+        let knee: Float = 0.85
+        let length = CMBlockBufferGetDataLength(data)
+        var offset = 0
+        while offset < length {
+            var available = 0
+            var start: UnsafeMutablePointer<CChar>?
+            guard CMBlockBufferGetDataPointer(data, atOffset: offset, lengthAtOffsetOut: &available, totalLengthOut: nil,
+                                              dataPointerOut: &start) == kCMBlockBufferNoErr,
+                  let start, available >= 4 else { return }
+            let count = available / 4
+            start.withMemoryRebound(to: Float.self, capacity: count) { values in
+                for i in 0..<count where abs(values[i]) > knee {
+                    let over = (abs(values[i]) - knee) / (1 - knee)
+                    let bent = knee + (1 - knee) * (1 - 1 / (1 + over))
+                    values[i] = values[i] < 0 ? -bent : bent
+                }
+            }
+            offset += count * 4
+        }
     }
 
     private var areLanesAtWork: Bool { lanesAtWork.withLock { $0 > 0 } }

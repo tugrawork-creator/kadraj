@@ -691,7 +691,7 @@ namespace Kadraj.Editor
 
         Stack Volume(string action, Func<Project, double> get, Action<Project, double> set)
         {
-            return Slider(Text.Get("Ses düzeyi"), action, 0, 2, 0.01, Percent, get, set, 1, Percent(0), Percent(2));
+            return Slider(Text.Get("Ses düzeyi"), action, 0, AudioSettings.Loudest, 0.01, Percent, get, set, 1, Percent(0), Percent(AudioSettings.Loudest));
         }
     }
 }

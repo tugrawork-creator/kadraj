@@ -554,8 +554,11 @@ extension ZoomSettings {
 }
 
 struct AudioSettings: Codable, Hashable {
-    var systemVolume: Double = 1   // 0 ... 2
-    var micVolume: Double = 1      // 0 ... 2
+    /// As loud as a sound can be made: 12 dB more. A game is often that much quieter than the voice of who plays it.
+    static let loudest = 4.0
+
+    var systemVolume: Double = 1   // 0 ... loudest; 1 = as recorded
+    var micVolume: Double = 1      // 0 ... loudest
     var systemMuted: Bool = false
     var micMuted: Bool = false
 }

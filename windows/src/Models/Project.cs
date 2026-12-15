@@ -359,7 +359,9 @@ namespace Kadraj.Models
 
     sealed class AudioSettings : Model
     {
-        /// <summary>0 ... 2</summary>
+        /// <summary>As loud as a sound can be made: 12 dB more. A game is often that much quieter than the voice of who plays it.</summary>
+        public const double Loudest = 4;
+        /// <summary>0 ... Loudest; 1 = as recorded.</summary>
         public double SystemVolume = 1, MicVolume = 1;
         public bool SystemMuted, MicMuted;
     }

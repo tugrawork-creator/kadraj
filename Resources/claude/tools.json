@@ -224,10 +224,10 @@
         },
         "sound": {
           "type": "object",
-          "description": "1 = as recorded, 0 = off, 2 = twice as loud (6 dB more). The one sound of a ready video is set with microphone.",
+          "description": "1 = as recorded, 0 = off, 2 = 6 dB more, 4 = 12 dB more. The one sound of a ready video is set with microphone.",
           "properties": {
-            "microphone": { "type": "number", "minimum": 0, "maximum": 2 },
-            "computer": { "type": "number", "minimum": 0, "maximum": 2 }
+            "microphone": { "type": "number", "minimum": 0, "maximum": 4 },
+            "computer": { "type": "number", "minimum": 0, "maximum": 4 }
           },
           "additionalProperties": false
         }

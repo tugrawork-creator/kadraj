@@ -69,7 +69,7 @@ namespace Kadraj.Media
             foreach (Source s in sources)
             {
                 double volume = s.IsMicrophone ? (a.MicMuted ? 0 : a.MicVolume) : a.SystemMuted ? 0 : a.SystemVolume;
-                s.Target = (float)Math.Max(0, Math.Min(2, volume));
+                s.Target = (float)Math.Max(0, Math.Min(AudioSettings.Loudest, volume));
             }
         }
 
@@ -163,7 +163,10 @@ namespace Kadraj.Media
             piece[frame * 2 + 1] *= k;
         }
 
-        /// <summary>Two loud sources together can go over the top: bends the loudest parts instead of cutting them off.</summary>
+        /// <summary>
+        /// Two loud sources together, or one that was raised, can go over the top: bends the loudest parts instead of cutting
+        /// them off.
+        /// </summary>
         static float Limit(float v)
         {
             const float knee = 0.85f;

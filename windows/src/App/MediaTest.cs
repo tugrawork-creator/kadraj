@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Kadraj.Media;
 using Kadraj.Models;
@@ -18,8 +19,7 @@ namespace Kadraj.App
         readonly string folder;
         readonly Gpu gpu;
         readonly FrameRenderer renderer;
-        /// <summary>60 pictures a second instead of irregular times.</summary>
-        /// <summary>Pictures per second; 0 = with gaps, as a recording has them</summary>
+        /// <summary>Pictures per second; 0 = with gaps, as a recording has them.</summary>
         int even;
         int problems;
 
@@ -38,6 +38,7 @@ namespace Kadraj.App
                 Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
                 MediaTest t = new MediaTest(folder, gpu);
                 t.Sound();
+                t.Levels();
                 t.Pictures(VideoCodec.H264, 1280, 720, 150);
                 t.Pictures(VideoCodec.H264, 1920, 1080, 150);
                 t.Pictures(VideoCodec.H264, 3840, 2160, 90);
@@ -423,6 +424,85 @@ namespace Kadraj.App
                     Check(difference < 0.01, "60 atlamada aynı ses, en büyük fark " + difference.ToString("0.0000"));
                 }
             }
+        }
+
+        /// <summary>The two sounds of a recording together: a quiet game that is raised beside a voice, and a voice raised too far.</summary>
+        void Levels()
+        {
+            Console.WriteLine("Ses düzeyleri");
+            Project p = Project.New("Ses", 3, new ScreenSource { File = Tone("oyun.mp4", 440, 0.03), PixelWidth = 1280, PixelHeight = 720, HasSystemAudio = true },
+                new CameraSource { File = Tone("konusma.mp4", 880, 0.4), HasVideo = false, HasAudio = true });
+            Mixed(p, 0.03, 0.4);
+            p.Audio.SystemVolume = AudioSettings.Loudest;
+            Mixed(p, 0.12, 0.4);
+            // From a damaged project.
+            p.Audio.SystemVolume = 900;
+            Mixed(p, 0.12, 0.4);
+            p.Audio.SystemMuted = true;
+            Mixed(p, 0, 0.4);
+            // 1.6 would be over the top: what comes out is bent, and nowhere cut off.
+            p.Audio.MicVolume = AudioSettings.Loudest;
+            float[] loud = Mix(p);
+            double top = loud.Max(v => Math.Abs((double)v));
+            Check(top > 0.95 && top < 1, "çok yükseltilen ses sınırın altında kalıyor: en yüksek " + top.ToString("0.000"));
+        }
+
+        void Mixed(Project p, double game, double voice)
+        {
+            float[] sound = Mix(p);
+            double g = Strength(sound, 440), v = Strength(sound, 880);
+            Check(Math.Abs(g - game) < 0.004 && Math.Abs(v - voice) < 0.02, "oyun " + g.ToString("0.000") + " (beklenen " + game.ToString("0.000") + "), mikrofon " + v.ToString("0.000"));
+        }
+
+        /// <summary>Two seconds out of the middle.</summary>
+        float[] Mix(Project p)
+        {
+            using (AudioMix mix = new AudioMix(p, folder))
+            {
+                float[] sound = new float[96000 * 2];
+                mix.Seek(24000);
+                for (int at = 0; at < 96000; at += 960)
+                {
+                    float[] part = new float[960 * 2];
+                    mix.Read(part, 960);
+                    Array.Copy(part, 0, sound, at * 2, part.Length);
+                }
+                return sound;
+            }
+        }
+
+        /// <summary>The amplitude of a tone in the left channel.</summary>
+        static double Strength(float[] stereo, double pitch)
+        {
+            double sine = 0, cosine = 0;
+            int count = stereo.Length / 2;
+            for (int i = 0; i < count; i++)
+            {
+                double angle = 2 * Math.PI * pitch * i / 48000;
+                sine += stereo[i * 2] * Math.Sin(angle);
+                cosine += stereo[i * 2] * Math.Cos(angle);
+            }
+            return 2 * Math.Sqrt(sine * sine + cosine * cosine) / count;
+        }
+
+        /// <summary>A file of three seconds with nothing but one tone in it.</summary>
+        string Tone(string name, double pitch, double amplitude)
+        {
+            const int frames = 48000 * 3;
+            float[] samples = new float[frames];
+            for (int i = 0; i < frames; i++) samples[i] = (float)(amplitude * Math.Sin(2 * Math.PI * pitch * i / 48000));
+            using (Mp4Writer file = Mp4Writer.Export(Path.Combine(folder, name), 3, 60, 60, true))
+            {
+                Mp4Writer.Track track = null;
+                using (AudioEncoder encoder = new AudioEncoder(1, 128000, delegate(byte[] data, long first) { file.WriteAudio(track, data, first); }))
+                {
+                    track = file.AddAudio(AudioEncoder.Rate, 1, encoder.Configuration, AudioEncoder.Priming);
+                    encoder.Write(samples, frames);
+                    encoder.Finish();
+                }
+                file.Finish(3);
+            }
+            return name;
         }
 
         /// <summary>How far the click that should begin at this frame has moved.</summary>

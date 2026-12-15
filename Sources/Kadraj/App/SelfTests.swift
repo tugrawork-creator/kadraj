@@ -239,9 +239,9 @@ extension DevTools {
         return found
     }
 
-    /// How strong a tone is in the sound of a film (its amplitude if it were there all the time), and how long that lasts.
-    private static func loudness(of pitch: Double, in asset: AVAsset) async throws -> (amplitude: Double, seconds: Double) {
-        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return (0, 0) }
+    /// The sound of a film, one sample after another.
+    private static func samples(in asset: AVAsset) async throws -> [Float] {
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return [] }
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
@@ -249,7 +249,7 @@ extension DevTools {
         ])
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? failure(72, "Filmin sesi okunamadı.") }
-        var sine = 0.0, cosine = 0.0, count = 0
+        var all: [Float] = []
         while let sample = output.copyNextSampleBuffer() {
             guard let data = CMSampleBufferGetDataBuffer(sample) else { continue }
             var values = [Float](repeating: 0, count: CMBlockBufferGetDataLength(data) / 4)
@@ -257,16 +257,23 @@ extension DevTools {
             let status = values.withUnsafeMutableBytes { bytes in
                 CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: bytes.count, destination: bytes.baseAddress!)
             }
-            guard status == kCMBlockBufferNoErr else { continue }
-            for value in values {
-                let angle = 2 * Double.pi * pitch * Double(count) / 48_000
-                sine += Double(value) * sin(angle)
-                cosine += Double(value) * cos(angle)
-                count += 1
-            }
+            if status == kCMBlockBufferNoErr { all += values }
         }
-        guard count > 0 else { return (0, 0) }
-        return (2 * (sine * sine + cosine * cosine).squareRoot() / Double(count), Double(count) / 48_000)
+        return all
+    }
+
+    /// How strong a tone is in the sound of a film (its amplitude if it were there all the time), and how long that lasts.
+    private static func loudness(of pitch: Double, in asset: AVAsset) async throws -> (amplitude: Double, seconds: Double) {
+        let values = try await samples(in: asset)
+        guard !values.isEmpty else { return (0, 0) }
+        var sine = 0.0, cosine = 0.0
+        for (i, value) in values.enumerated() {
+            let angle = 2 * Double.pi * pitch * Double(i) / 48_000
+            sine += Double(value) * sin(angle)
+            cosine += Double(value) * cos(angle)
+        }
+        let count = Double(values.count)
+        return (2 * (sine * sine + cosine * cosine).squareRoot() / count, count / 48_000)
     }
 
     // MARK: - The camera alone
@@ -651,28 +658,10 @@ extension DevTools {
 
     /// How loud the sound of a film is on average (root mean square), and how long it lasts.
     private static func level(in asset: AVAsset) async throws -> (level: Double, seconds: Double) {
-        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return (0, 0) }
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false,
-        ])
-        reader.add(output)
-        guard reader.startReading() else { throw reader.error ?? failure(72, "Filmin sesi okunamadı.") }
-        var squares = 0.0, count = 0
-        while let sample = output.copyNextSampleBuffer() {
-            guard let data = CMSampleBufferGetDataBuffer(sample) else { continue }
-            var values = [Float](repeating: 0, count: CMBlockBufferGetDataLength(data) / 4)
-            guard !values.isEmpty else { continue }
-            let status = values.withUnsafeMutableBytes { bytes in
-                CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: bytes.count, destination: bytes.baseAddress!)
-            }
-            guard status == kCMBlockBufferNoErr else { continue }
-            for value in values { squares += Double(value) * Double(value) }
-            count += values.count
-        }
-        guard count > 0 else { return (0, 0) }
-        return ((squares / Double(count)).squareRoot(), Double(count) / 48_000)
+        let values = try await samples(in: asset)
+        guard !values.isEmpty else { return (0, 0) }
+        let squares = values.reduce(0.0) { $0 + Double($1) * Double($1) }, count = Double(values.count)
+        return ((squares / count).squareRoot(), count / 48_000)
     }
 
     // MARK: - Shortcuts
@@ -897,6 +886,59 @@ extension DevTools {
                              label: "boş ses", audio: { sound(at: $0) }) { ctx, _, _ in
             ctx.clear(CGRect(x: 0, y: 0, width: 320, height: 240))
         }
+    }
+
+    // MARK: - Sound
+
+    /// The two sounds of a recording in an exported film: a quiet game that is raised beside a voice, and a voice raised
+    /// too far. The same on Windows.
+    @MainActor
+    static func testSoundLevels(in folder: URL, _ check: Check) async throws {
+        let names = ["duzey-oyun.mov", "duzey-konusma.mov", "duzey-video.mp4"]
+        let files = names.map { folder.appendingPathComponent($0) }
+        defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
+        for (file, tone) in zip(files, [(pitch: 440.0, amplitude: 0.03), (pitch: 880.0, amplitude: 0.4)]) {
+            try await writeMovie(url: file, width: 320, height: 240, fps: 5, duration: 3, bitrate: 200_000, label: "ses",
+                                 audio: { Float(sin($0 * 2 * Double.pi * tone.pitch) * tone.amplitude) }) { ctx, _, _ in
+                ctx.clear(CGRect(x: 0, y: 0, width: 320, height: 240))
+            }
+        }
+        var project = Project(name: "Ses", duration: 3,
+                              screen: ScreenSource(file: names[0], pixelWidth: 320, pixelHeight: 240, scale: 1,
+                                                   kind: "display", title: "Ses", hasSystemAudio: true),
+                              camera: CameraSource(file: names[1], hasVideo: false, hasAudio: true,
+                                                   pixelWidth: 0, pixelHeight: 0))
+
+        /// How strong the game and the voice are in the film, and its loudest sample.
+        func exported() async throws -> (game: Double, voice: Double, top: Float) {
+            try? FileManager.default.removeItem(at: files[2])
+            let events = RecordingEvents(captureWidth: 320, captureHeight: 240)
+            let built = try await CompositionBuilder.build(project: project, events: events, folder: folder,
+                                                           renderSize: CGSize(width: 320, height: 240), fps: 30)
+            guard let writer = await ExporterMovieWriter(built: built, codec: .h264, fps: 30, to: files[2],
+                                                         cancelFlag: ExporterCancelFlag()),
+                  case .finished = await writer.write(progress: { _ in }) else {
+                throw failure(73, "Ses düzeyi sınaması: film yazılamadı.")
+            }
+            let film = AVURLAsset(url: files[2])
+            let game = try await loudness(of: 440, in: film).amplitude, voice = try await loudness(of: 880, in: film).amplitude
+            return (game, voice, try await samples(in: film).map { abs($0) }.max() ?? 0)
+        }
+        func isAbout(_ value: Double, _ expected: Double) -> Bool { abs(value - expected) < expected * 0.1 }
+
+        let plain = try await exported()
+        check(isAbout(plain.game, 0.03) && isAbout(plain.voice, 0.4),
+              String(format: "kaydedildiği gibi: oyun %.3f, mikrofon %.3f", plain.game, plain.voice))
+        project.audio.systemVolume = AudioSettings.loudest
+        let raised = try await exported()
+        check(isAbout(raised.game, 0.12) && isAbout(raised.voice, 0.4),
+              String(format: "oyunun sesi 4 kat: oyun %.3f, mikrofon %.3f", raised.game, raised.voice))
+        project.audio.systemMuted = true
+        project.audio.micVolume = AudioSettings.loudest
+        let loud = try await exported()
+        // 1.6 would be over the top. The encoder may go a little beyond what it was given.
+        check(loud.game < 0.002 && loud.top > 0.9 && loud.top < 1.05,
+              String(format: "çok yükseltilen ses sınırın altında kalıyor: en yüksek %.3f", loud.top))
     }
 
     // MARK: - Cuts
