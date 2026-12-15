@@ -428,8 +428,12 @@ namespace Kadraj.App
             Check(m.Time == stopped, "kafa yerinde");
 
             // A picture that was under way when it paused must not be shown any more: it would jump ahead and back again.
-            double ahead = 0;
-            Action<int, double> watch = delegate(int run, double time) { if (!m.IsPlaying) ahead = Math.Max(ahead, time - m.Time); };
+            double ahead = 0, seen = -1;
+            Action<int, double> watch = delegate(int run, double time)
+            {
+                seen = time;
+                if (!m.IsPlaying) ahead = Math.Max(ahead, time - m.Time);
+            };
             w.Player.Shown += watch;
             for (int i = 0; i < 12; i++)
             {
@@ -437,7 +441,9 @@ namespace Kadraj.App
                 m.Play();
                 Wait(80 + 5 * i);
                 m.Pause();
-                Wait(50);
+                // Until the picture of the playhead is there. A slow machine would show it after the next jump, and that is none.
+                seen = -1;
+                WaitFor(() => seen == m.Time, 3000);
             }
             w.Player.Shown -= watch;
             Check(ahead <= 0, "duraklatınca görüntü sıçramıyor" + (ahead > 0 ? ", " + (ahead * 1000).ToString("0") + " ms ileri gitti" : ""));
