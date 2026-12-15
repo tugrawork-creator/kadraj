@@ -26,6 +26,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 - Ya da ekran olmadan yalnızca kamera: kayıt sırasında kendini büyük görürsün
 - **Oyun kaydı**: oyunun üstünde yalnızca küçük bir kayıt işareti durur, fare ve tuşlar izlenmez, kayıt sen isteyene
   kadar kütüphanede bekler
+- **Klip**: oyunun yalnızca son 15 ile 120 saniyesini sakla, güzel bir şey olunca tek kısayolla kaydet (⌥⌘M, Windows'ta
+  Ctrl+Alt+M). O ana kadar diske hiçbir şey yazılmaz
 - Duraklat, sürdür; aralar videoda yer almaz
 - Kaydederken **bir anı işaretle** (⌥⌘M, Windows'ta Ctrl+Alt+M), düzenleyicide yeniden bul: işaretten işarete geç ya da
   yalnızca çevrelerini tut
@@ -62,6 +64,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 - **Kamera** görüntünün istediğin yerinde bir balon olur, ekranın yanına, üstüne ya da altına geçer ya da tek başına
   görünür. Videonun her bölümü başka türlü olabilir; birinden ötekine yumuşakça geçilir
+- **Yüz üstte, oyun altta**: tek düğmeyle oyundan Shorts, Reels ya da TikTok için dikey klip çıkar. Kameran
+  yayınlardaki gibi zaten görüntünün içindeyse Kadraj onu arar
 - 42 gradyan arka plan (mesh, pastel, koyu, klasik), düz renk, görsel ya da **kaydın kendisi, büyütülmüş ve bulanık**:
   yatay bir kaydın dikey videoda boş bıraktığı yerleri doldurur. Film greni, kenar boşluğu, yuvarlak köşe, gölge, farklı
   en-boy oranları

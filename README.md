@@ -26,6 +26,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - Or the camera alone, without the screen: while it records you see yourself large
 - **Game recording**: only a small sign stands on top of the game, nothing follows the mouse or the keys, and the
   recording waits in the library until you want it
+- **Clips**: keep only the last 15 to 120 seconds of a game and save them with one shortcut when something good happens
+  (⌥⌘M, on Windows Ctrl+Alt+M). Until then nothing is written to the disk
 - Pause and resume; the breaks are not in the video
 - **Mark a moment** while you record (⌥⌘M, on Windows Ctrl+Alt+M) and find it again in the editor: go from mark to
   mark, or keep only what is around them
@@ -63,6 +65,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 - **Camera** as a bubble anywhere in the picture, beside the screen (left, right, above or below) or all alone. Each part
   of the video can have its own layout, with a smooth transition from one to the next
+- **Your face above, the game below**: one button turns a game into an upright clip for Shorts, Reels or TikTok. Where
+  your camera is in the picture already, as in a stream, Kadraj looks for it
 - 42 gradient backgrounds (mesh, pastel, dark, classic), a color, a picture or **the recording itself, enlarged and
   blurred**, which fills what a wide recording leaves empty in an upright video. Film grain, padding, rounded corners,
   shadow, several aspect ratios
