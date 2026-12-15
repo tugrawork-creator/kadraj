@@ -12,7 +12,7 @@ namespace Kadraj.Rendering
     sealed class FrameRenderer : IDisposable
     {
         // Slots of the intermediate surfaces; every mask has one more.
-        const int ScreenRows = 0, CameraRows = 1, BlurFrom = 2, BlurTo = 3, MaskRows = 4, FirstMask = 5;
+        const int ScreenRows = 0, CameraRows = 1, BlurFrom = 2, BlurTo = 3, MaskRows = 4, WholeCamera = 5, FirstMask = 6;
 
         readonly Gpu gpu;
         readonly KeyOverlay keys;
@@ -55,6 +55,7 @@ namespace Kadraj.Rendering
                 Surface background = isFilled ? null : pose.Still != null ? BaseLayer(scene, pose.Still) : Plain(scene);
 
                 // What needs targets of its own comes first.
+                Surface fading = null;
                 Resampling picture = new Resampling(), face = new Resampling();
                 Area shown = new Area(), frame = new Area();
                 List<MaskLayer> masks = null, faceMasks = null;
@@ -84,6 +85,7 @@ namespace Kadraj.Rendering
                     if (isFaceInFilm)
                         faceMasks = Masks(scene, camera, new Area(source.Left / camera.VisibleWidth, source.Top / camera.VisibleHeight, source.Right / camera.VisibleWidth, source.Bottom / camera.VisibleHeight),
                             pose.Camera, time, FirstMask + (masks != null ? masks.Count : 0));
+                    if (faceMasks != null && face.IsVisible && pose.CameraOpacity < 0.999) fading = Covered(scene, pose, face, faceMasks);
                 }
 
                 gpu.Begin(target.Target, target.Width, target.Height);
@@ -108,7 +110,7 @@ namespace Kadraj.Rendering
                 }
                 if (masks != null) foreach (MaskLayer m in masks) DrawMask(m, m.Place, frame, radius, scene.Width, scene.Height);
                 if (pose.HasScreen) Pointer(scene, pose, frame, radius, time);
-                if (pose.HasCamera) CameraPicture(scene, pose, face, faceMasks);
+                if (pose.HasCamera) CameraPicture(scene, pose, face, faceMasks, fading);
                 keys.Draw(scene, time);
                 subtitles.Draw(scene, time);
                 gpu.End();
@@ -530,18 +532,49 @@ namespace Kadraj.Rendering
 
         // ------------------------------------------------------------------ Camera
 
-        void CameraPicture(Scene scene, Pose pose, Resampling picture, List<MaskLayer> masks)
+        static double RadiusOf(Pose pose)
+        {
+            return Math.Min(pose.CameraRadius, Math.Min(pose.Camera.Width, pose.Camera.Height) / 2);
+        }
+
+        /// <summary>
+        /// The camera and what covers parts of it, on a canvas of their own and as if it did not fade. They have to fade as
+        /// one picture: a mask that is half there would show what it hides.
+        /// </summary>
+        Surface Covered(Scene scene, Pose pose, Resampling picture, List<MaskLayer> masks)
+        {
+            Surface whole = resampler.Exactly(WholeCamera, scene.Width, scene.Height);
+            gpu.Begin(whole.Target, scene.Width, scene.Height);
+            Constants c = NewConstants(scene);
+            c.Quad = new Float4(0, 0, scene.Width, scene.Height);
+            gpu.Draw("Solid", ref c, false);
+            double radius = RadiusOf(pose);
+            resampler.Columns(ref c, picture, CameraRows, radius);
+            foreach (MaskLayer m in masks) DrawMask(m, m.Place, pose.Camera, radius, scene.Width, scene.Height);
+            return whole;
+        }
+
+        /// <param name="fading">See Covered; null while it does not fade, or has no masks</param>
+        void CameraPicture(Scene scene, Pose pose, Resampling picture, List<MaskLayer> masks, Surface fading)
         {
             // Without a picture a bubble is left out, but a place of its own beside the screen must not stay empty.
             if (!picture.IsVisible && pose.Framing == 0) return;
             CameraStyle style = scene.Project.CameraStyle;
             Area place = pose.Camera;
-            double radius = Math.Min(pose.CameraRadius, Math.Min(place.Width, place.Height) / 2), opacity = pose.CameraOpacity;
+            double radius = RadiusOf(pose), opacity = pose.CameraOpacity;
             // Over the screen it has a shadow of its own.
             double own = pose.Framing < 0 ? 0 : (1 - pose.Framing) * opacity;
             if (style.Shadow && own > 0) DrawShadow(scene, place.Offset(0, place.Width * 0.022), radius, Math.Max(2, place.Width * 0.045), 0.42 * own);
             Constants c = NewConstants(scene);
-            if (picture.IsVisible) resampler.Columns(ref c, picture, CameraRows, radius, opacity);
+            if (fading != null)
+            {
+                Cover(scene, ref c, place);
+                c.A = new Float4(1.0 / scene.Width, 1.0 / scene.Height, 0, 0);
+                c.B = new Float4(opacity, 0, 0, 0);
+                gpu.Draw("Copy", ref c, true, fading.View);
+                masks = null;
+            }
+            else if (picture.IsVisible) resampler.Columns(ref c, picture, CameraRows, radius, opacity);
             else
             {
                 Cover(scene, ref c, place);

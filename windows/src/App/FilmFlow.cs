@@ -161,6 +161,12 @@ namespace Kadraj.App
             Shoot(editor, "face-frame");
             Press(Button(editor, "Vazgeç"));
             Check(!m.IsCropping && Json.Same(before, m.Project), "vazgeçince bir şey değişmiyor");
+            // The menu of the shapes is there while the recording is being cropped, too.
+            m.IsCropping = true;
+            editor.Preview.CropFrame.Area = new Area(0.3, 0.1, 0.9, 0.8);
+            m.StackFace();
+            Check(m.IsChoosingFace && Json.Same(usual, editor.Preview.CropFrame.Area), "kırpma çerçevesi açıkken istenince yüzünkiyle başlıyor");
+            Press(Button(editor, "Vazgeç"));
 
             Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
             Area face = new Area(0.02, 0.66, 0.27, 0.98);
@@ -196,6 +202,7 @@ namespace Kadraj.App
             Wait(500);
             Check(Arrangement.IsStacked(m.Project) && m.Project.Crop.Width < stacked.Crop.Width - 0.05 && m.Project.Crop.X > stacked.Crop.X + 0.1, "küçültülüp yana alındı, boşluk yok");
             Shoot(editor, "face-game-moved");
+            Keep(editor);
             Press(Button(editor.Inspector, "Oyunun Görünen Yerini Seç"));
             Wait(100);
             Press(Button(editor, "Boşluksuz"));
@@ -225,30 +232,60 @@ namespace Kadraj.App
             Check(Json.Same(before, m.Project), "hepsi geri alınıyor");
         }
 
+        /// <summary>Somebody has chosen what is shown of the game. It stays chosen, whatever happens to its place in the video.</summary>
+        static void Keep(EditorWindow editor)
+        {
+            EditorModel m = editor.Model;
+            Project chosen = m.Project;
+            Area own = Scene.CropOf(chosen);
+            Action undo = delegate
+            {
+                while (!Json.Same(chosen, m.Project) && m.CanUndo) m.Undo();
+            };
+            foreach (double share in new[] { 0.6, 0.45, 0.65, chosen.CameraStyle.Share }) m.Update("Pay", p => p.CameraStyle.Share = share, false);
+            Check(Near(own, Scene.CropOf(m.Project)), "kameranın payı gidip gelince seçilen yer kaymıyor");
+            m.SetAspect(AspectRatio.Landscape16x9);
+            m.SetAspect(AspectRatio.Square);
+            m.SetAspect(AspectRatio.Portrait9x16);
+            Check(Near(own, Scene.CropOf(m.Project)) && Arrangement.IsStacked(m.Project), "video çevrilip geri gelince de");
+            undo();
+
+            CropOverlay frame = editor.Preview.CropFrame;
+            Press(Button(editor.Inspector, "Oyunun Görünen Yerini Seç"));
+            Wait(100);
+            m.SetAspect(AspectRatio.Square);
+            Wait(100);
+            ScreenSource film = m.Project.Screen;
+            double shape = frame.Area.Width * film.PixelWidth / (frame.Area.Height * film.PixelHeight);
+            Check(m.IsCropping && frame.Ratio.HasValue && Near(shape, Arrangement.PlaceAspect(m.Project).Value) && Near(frame.Ratio.Value, frame.Area.Width / frame.Area.Height), "açık çerçeve videonun yeni biçimine uyuyor");
+            Press(Button(editor, "Tamam"));
+            Check(Arrangement.IsFilled(m.Project), "onaylanınca yine boşluk yok");
+            m.IsCropping = true;
+            m.SetAspect(AspectRatio.Auto);
+            Wait(100);
+            Check(m.IsCropping && !frame.Ratio.HasValue && !Has(editor, "Boşluksuz"), "dolduracak yer kalmayınca çerçeve serbest");
+            m.StackFace();
+            Check(!m.IsCropping && Arrangement.IsStacked(m.Project), "çerçeve açıkken dizilince kapanıyor");
+            undo();
+            Check(Json.Same(chosen, m.Project), "hepsi geri alındı");
+            Wait(300);
+        }
+
+        static bool Near(Area a, Area b)
+        {
+            return Near(a.Left, b.Left) && Near(a.Top, b.Top) && Near(a.Right, b.Right) && Near(a.Bottom, b.Bottom);
+        }
+
         /// <summary>A stream, in which somebody is seen who plays: the frame goes there by itself.</summary>
         static void FindFace(LibraryWindow library)
         {
             bool knowsFaces = FaceFinder.IsAvailable;
             Console.WriteLine("Kamerayı kendisi bulmak" + (knowsFaces ? "" : " (bu Windows yüz tanımıyor)"));
-            string path = Path.Combine(folder, "yayın.mp4");
             StreamPictures stream = new StreamPictures { Width = 1280, Height = 720, Seed = 2, Camera = new System.Drawing.Rectangle(24, 508, 320, 180) };
-            byte[][] pictures = Enumerable.Range(0, 12).Select(n => stream.Draw(n)).ToArray();
-            // Encoders do not work on the thread of the interface.
-            new Job<string>("Film", delegate(System.Threading.CancellationToken cancel, Action<int, double> progress)
-            {
-                using (Gpu gpu = new Gpu()) FaceTest.Write(gpu, path, stream.Width, stream.Height, 180, n => pictures[n / 15]);
-                return path;
-            }, delegate(string written, Exception problem) { Check(problem == null, "bir yayın çizildi " + problem); }).Wait(60000);
-            FilmQueue.Shared.Add(new[] { path });
-            WaitFor(delegate { return FilmQueue.Shared.Current == null; }, 60000);
-            Wait(1500);
-            EditorWindow editor = Open<EditorWindow>();
-            Check(editor != null, "yayın açıldı");
+            EditorWindow editor = OpenStream("yayın", stream);
             if (editor == null) return;
             EditorModel m = editor.Model;
             CropOverlay frame = editor.Preview.CropFrame;
-            editor.Inspector.Tab = InspectorTab.Camera;
-            Wait(150);
             Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
             Wait(60);
             Shoot(editor, "face-looking");
@@ -278,6 +315,58 @@ namespace Kadraj.App
             }
             editor.Close();
             Wait(400);
+
+            // This one is found just where the frame waits for it: going there has to come to an end.
+            stream = new StreamPictures { Width = 1280, Height = 720, Seed = 2, Camera = new System.Drawing.Rectangle(0, 501, 387, 219) };
+            editor = OpenStream("köşede", stream);
+            if (editor == null) return;
+            m = editor.Model;
+            frame = editor.Preview.CropFrame;
+            Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
+            usual = frame.Area;
+            bool isOver = WaitFor(delegate { return !m.IsLookingForFace; }, 30000);
+            if (knowsFaces)
+                Check(isOver && m.FoundFace.HasValue && Json.Same(frame.Area, m.FoundFace.Value) && Says(editor.Preview, Text.Get("Kameran bulundu; çerçeve tam oturmadıysa düzelt")),
+                    "kamera çerçevenin beklediği köşede de bulunuyor" + (Json.Same(frame.Area, usual) ? ", piksel piksel aynı yerde" : ""));
+            Press(Button(editor, "Vazgeç"));
+
+            // Whoever closes the window may delete the film at once, although it was still being looked through.
+            Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
+            string film = Path.Combine(m.Folder, m.Project.Screen.File);
+            bool wasLooking = m.IsLookingForFace;
+            editor.Close();
+            string issue = "";
+            try
+            {
+                using (new FileStream(film, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+            }
+            catch (IOException e)
+            {
+                issue = e.Message;
+            }
+            Check(wasLooking && !m.IsLookingForFace && issue.Length == 0, "ararken kapatılınca film hemen serbest " + issue);
+            Wait(400);
+        }
+
+        /// <summary>Draws a film, puts it into the library and opens it, with the page of the camera in front.</summary>
+        static EditorWindow OpenStream(string name, StreamPictures stream)
+        {
+            string path = Path.Combine(folder, name + ".mp4");
+            byte[][] pictures = Enumerable.Range(0, 12).Select(n => stream.Draw(n)).ToArray();
+            // Encoders do not work on the thread of the interface.
+            new Job<string>("Film", delegate(System.Threading.CancellationToken cancel, Action<int, double> progress)
+            {
+                using (Gpu gpu = new Gpu()) FaceTest.Write(gpu, path, stream.Width, stream.Height, 180, n => pictures[n / 15]);
+                return path;
+            }, delegate(string written, Exception problem) { Check(problem == null, "bir yayın çizildi " + problem); }).Wait(60000);
+            FilmQueue.Shared.Add(new[] { path });
+            WaitFor(delegate { return FilmQueue.Shared.Current == null; }, 60000);
+            Wait(1500);
+            EditorWindow editor = Open<EditorWindow>();
+            Check(editor != null && editor.Model.Project.Name == name, "yayın açıldı: " + name);
+            if (editor != null) editor.Inspector.Tab = InspectorTab.Camera;
+            Wait(150);
+            return editor;
         }
 
         static bool Says(DependencyObject root, string text)

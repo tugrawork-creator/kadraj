@@ -50,7 +50,7 @@ namespace Kadraj.Editor
         sealed class Step
         {
             public string Name;
-            public Project Project;
+            public Project Project, Chosen;
         }
 
         public readonly string Folder;
@@ -69,6 +69,8 @@ namespace Kadraj.Editor
         Part? selection;
         PreviewPlayer player;
         int run;
+        /// <summary>The project in which somebody has chosen what is shown of the recording, see Arrangement.KeepFilled.</summary>
+        Project chosen;
 
         public Project Project { get; private set; }
         public TimeMap Map { get; private set; }
@@ -95,6 +97,7 @@ namespace Kadraj.Editor
             Speech = new Transcription(this);
             Project = Json.Copy(project);
             Normalize(Project, project);
+            chosen = Project;
             Map = Project.TimeMap;
             Shown = Project;
             saving.Tick += delegate { SaveNow(); };
@@ -184,15 +187,17 @@ namespace Kadraj.Editor
             Project old = Project, next = Json.Copy(old);
             change(next);
             MarkChangedZooms(next, old);
-            Normalize(next, old);
+            bool isChosen = !Json.Same(next.Crop, old.Crop);
+            Normalize(next, old, chosen);
             if (Json.Same(next, old)) return;
             long now = RecordingClock.Now;
             bool continues = together && name == lastName && past.Count > 0 && (isDragging || now - lastChange < Together * 1e7);
             if (!continues)
             {
-                past.Add(new Step { Name = name, Project = old });
+                past.Add(new Step { Name = name, Project = old, Chosen = chosen });
                 if (past.Count > UndoLevels) past.RemoveAt(0);
             }
+            if (isChosen || !Arrangement.IsFilled(chosen)) chosen = next;
             future.Clear();
             lastName = together ? name : null;
             lastChange = now;
@@ -241,8 +246,9 @@ namespace Kadraj.Editor
             if (from.Count == 0 || IsDeleted) return;
             Step step = from[from.Count - 1];
             from.RemoveAt(from.Count - 1);
-            Step back = new Step { Name = step.Name, Project = Project };
+            Step back = new Step { Name = step.Name, Project = Project, Chosen = chosen };
             to.Add(back);
+            chosen = step.Chosen;
             lastName = null;
             Project next = step.Project;
             if (next.Name != Project.Name && step.Name != RenameTitle)
@@ -286,7 +292,8 @@ namespace Kadraj.Editor
         }
 
         /// <summary>Puts everything in order: nothing overlaps or lies outside of the recording, no clip is empty, and one is left.</summary>
-        public static void Normalize(Project p, Project old)
+        /// <param name="chosen">See Arrangement.KeepFilled</param>
+        public static void Normalize(Project p, Project old, Project chosen = null)
         {
             double duration = Maths.IsFinite(p.Duration) ? Math.Max(0, p.Duration) : 0;
             List<Clip> sorted = new List<Clip>(p.Clips), clips = new List<Clip>();
@@ -328,7 +335,7 @@ namespace Kadraj.Editor
             p.Layouts = LayoutTimeline.InOrder(p.Layouts);
 
             if (p.Face != null) p.Face = Tidy(p.Face);
-            Arrangement.KeepFilled(p, old);
+            Arrangement.KeepFilled(p, old, chosen);
             if (p.Crop != null)
             {
                 p.Crop = Tidy(p.Crop);
@@ -1018,6 +1025,8 @@ namespace Kadraj.Editor
         /// </summary>
         public void StackFace()
         {
+            // A frame that is open may be for something else.
+            IsCropping = false;
             if (Project.Screen.IsCamera) Beep();
             else if (!Project.HasCameraVideo) IsChoosingFace = true;
             else Update(StackTitle, Arrangement.Stack, false);
@@ -1049,9 +1058,14 @@ namespace Kadraj.Editor
             });
         }
 
-        public void StopLooking()
+        /// <param name="isClosing">It returns only when the film is closed: then its folder may go.</param>
+        public void StopLooking(bool isClosing = false)
         {
-            if (looking != null) looking.Cancel();
+            if (looking != null)
+            {
+                looking.Cancel();
+                if (isClosing) looking.Wait(5000);
+            }
             looking = null;
             FoundFace = null;
         }

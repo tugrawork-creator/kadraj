@@ -297,18 +297,35 @@ namespace Kadraj.Rendering
         }
 
         /// <summary>
+        /// What fills a place of another shape instead of this part of the recording: its middle stays where it was, unless
+        /// there is an edge, and how much is enlarged, too.
+        /// </summary>
+        /// <param name="was">The shape of the place that the part fills now</param>
+        public static Area Reshaped(Project project, Area part, double was, double place)
+        {
+            Area next = Largest(project, Area.Unit, place);
+            double much = Math.Min(1, part.Width / Largest(project, Area.Unit, was).Width), w = next.Width * much, h = next.Height * much;
+            double x = Maths.Clamp(part.CenterX - w / 2, 0, 1 - w), y = Maths.Clamp(part.CenterY - h / 2, 0, 1 - h);
+            return new Area(x, y, x + w, y + h);
+        }
+
+        /// <summary>
         /// A recording that filled its place goes on doing so when that gets another shape: because the camera gets more of
-        /// it, or the canvas is turned. The middle stays where it was, and how much is enlarged, too.
+        /// it, or the canvas is turned.
         /// </summary>
         /// <param name="before">The project before the change</param>
-        public static void KeepFilled(Project project, Project before)
+        /// <param name="chosen">
+        /// The one in which somebody chose what is shown, if that of "before" was only made from it for another place. Going on
+        /// from there, the middle would move away from an edge with every step, and once everything is shown it is forgotten.
+        /// </param>
+        public static void KeepFilled(Project project, Project before, Project chosen = null)
         {
+            if (chosen == null) chosen = before;
             double? was = PlaceAspect(before), place = PlaceAspect(project);
-            if (was == null || place == null || Math.Abs(was.Value - place.Value) < 1e-9 || project.Crop == null || !Json.Same(project.Crop, before.Crop) || !IsFilled(before)) return;
-            Area now = Scene.CropOf(project), next = Largest(project, Area.Unit, place.Value);
-            double part = Math.Min(1, now.Width / Largest(project, Area.Unit, was.Value).Width), w = next.Width * part, h = next.Height * part;
-            double x = Maths.Clamp(now.CenterX - w / 2, 0, 1 - w), y = Maths.Clamp(now.CenterY - h / 2, 0, 1 - h);
-            project.Crop = new Crop { X = x, Y = y, Width = w, Height = h, Extra = project.Crop.Extra };
+            if (place == null || was != null && Math.Abs(was.Value - place.Value) < 1e-9 || !Json.Same(project.Crop, before.Crop) || !IsFilled(chosen)) return;
+            Crop crop = Reshaped(project, Scene.CropOf(chosen), PlaceAspect(chosen).Value, place.Value).ToCrop();
+            crop.Extra = chosen.Crop.Extra;
+            project.Crop = crop;
         }
 
         // ------------------------------------------------------------------ The face above, the game below

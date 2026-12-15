@@ -44,7 +44,7 @@ extension SavedStyle {
     }
 
     func apply(to project: inout Project) {
-        let wasWide = Arrangement.isWide(project)
+        let before = project, wasWide = Arrangement.isWide(project)
         project.style = style
         // The parts of the video that have layouts of their own keep them.
         Arrangement.follow(&project, wasWide: wasWide)
@@ -54,7 +54,10 @@ extension SavedStyle {
         project.zoomSettings = zoomSettings
         if let subtitles { project.subtitles = subtitles }
         if !project.hasCameraVideo { project.cameraStyle.visible = false }
-        if isFilled { project.crop = Arrangement.cropToCanvas(project) ?? project.crop }
+        guard isFilled else { return }
+        // What filled its place before is not cut once more, but anew.
+        Arrangement.keepFilled(&project, before: before)
+        project.crop = Arrangement.cropToCanvas(project) ?? project.crop
     }
 
     /// For a project that has the rest of this style already. With the aspect ratio "Auto" its picture may have another

@@ -260,17 +260,29 @@ struct Arrangement: Equatable {
         return has(project, project.shownArea, aspect: place)
     }
 
+    /// What fills a place of another shape instead of this part of the recording: its middle stays where it was, unless
+    /// there is an edge, and how much is enlarged, too.
+    /// - was: the shape of the place that the part fills now
+    static func reshaped(_ project: Project, _ part: CGRect, from was: Double, to place: Double) -> CGRect {
+        let next = largest(project, in: CropArea.everything, aspect: place)
+        let much = min(1, part.width / largest(project, in: CropArea.everything, aspect: was).width)
+        let w = next.width * much, h = next.height * much
+        let x = min(max(part.midX - w / 2, 0), 1 - w), y = min(max(part.midY - h / 2, 0), 1 - h)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
     /// A recording that filled its place goes on doing so when that gets another shape: because the camera gets more of
-    /// it, or the canvas is turned. The middle stays where it was, and how much is enlarged, too.
+    /// it, or the canvas is turned.
     /// - before: the project before the change
-    static func keepFilled(_ project: inout Project, before: Project) {
-        guard let was = placeAspect(before), let place = placeAspect(project), abs(was - place) >= 1e-9,
-              project.crop != nil, project.crop == before.crop, isFilled(before) else { return }
-        let now = project.shownArea, next = largest(project, in: CropArea.everything, aspect: place)
-        let part = min(1, now.width / largest(project, in: CropArea.everything, aspect: was).width)
-        let w = next.width * part, h = next.height * part
-        let x = min(max(now.midX - w / 2, 0), 1 - w), y = min(max(now.midY - h / 2, 0), 1 - h)
-        project.crop = CropArea(CGRect(x: x, y: y, width: w, height: h))
+    /// - chosen: the one in which somebody chose what is shown, if that of `before` was only made from it for another
+    ///   place. Going on from there, the middle would move away from an edge with every step, and once everything is shown
+    ///   it is forgotten.
+    static func keepFilled(_ project: inout Project, before: Project, chosen: Project? = nil) {
+        let chosen = chosen ?? before
+        guard let place = placeAspect(project), project.crop == before.crop, isFilled(chosen),
+              let own = placeAspect(chosen) else { return }
+        if let was = placeAspect(before), abs(was - place) < 1e-9 { return }
+        project.crop = CropArea(reshaped(project, chosen.shownArea, from: own, to: place))
     }
 
     // MARK: The face above, the game below

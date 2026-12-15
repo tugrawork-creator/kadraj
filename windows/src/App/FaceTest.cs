@@ -32,6 +32,11 @@ namespace Kadraj.App
             return Math.Abs(a - b) <= tolerance;
         }
 
+        static bool IsSame(Crop a, Crop b)
+        {
+            return a != null && b != null && Near(a.X, b.X) && Near(a.Y, b.Y) && Near(a.Width, b.Width) && Near(a.Height, b.Height);
+        }
+
         static string Say(Crop c)
         {
             return c == null ? "tamamı" : c.X.ToString("0.0000") + " " + c.Y.ToString("0.0000") + " " + c.Width.ToString("0.0000") + " " + c.Height.ToString("0.0000");
@@ -107,6 +112,17 @@ namespace Kadraj.App
             Change(p, x => x.CameraStyle.Visible = false);
             Check(Arrangement.IsFilled(p) && Near(p.Crop.Width, 0.31640625), "kamera kapanınca oyun tuvalin tamamını dolduruyor: " + Say(p.Crop));
 
+            // A wide video shows everything, so nothing is left of what was chosen; whoever turns back wants it again.
+            Project chosen = Json.Copy(p);
+            chosen.Crop = new Crop { X = 0.65, Y = 0, Width = p.Crop.Width, Height = 1 };
+            Project wide = Json.Copy(chosen);
+            Arrangement.SetAspect(wide, AspectRatio.Landscape16x9);
+            EditorModel.Normalize(wide, chosen, chosen);
+            Project back = Json.Copy(wide);
+            Arrangement.SetAspect(back, AspectRatio.Portrait9x16);
+            EditorModel.Normalize(back, wide, chosen);
+            Check(wide.Crop == null && IsSame(chosen.Crop, back.Crop), "yataya çevirip geri dönünce seçilen yer yine orada: " + Say(back.Crop));
+
             // A part that the user has chosen stays the middle, and as large as it was.
             p = WithCamera(1280, 720);
             Change(p, Arrangement.Stack);
@@ -135,6 +151,15 @@ namespace Kadraj.App
             Project next = WithCamera(1280, 720);
             Change(next, look.ApplyTo);
             Check(look.IsFilled && Arrangement.IsStacked(next) && Json.Same(next.Crop, p.Crop), "kaydedilen stil yeni kaydı da aynı diziyor");
+            Project again = Json.Copy(next);
+            Change(again, look.ApplyTo);
+            next = WithCamera(1280, 720);
+            next.CameraStyle.Visible = false;
+            Change(next, x => Arrangement.SetAspect(x, AspectRatio.Portrait9x16));
+            Change(next, x => x.Crop = Arrangement.CropToCanvas(x));
+            double narrow = next.Crop.Width;
+            Change(next, look.ApplyTo);
+            Check(Json.Same(again.Crop, p.Crop) && narrow < 0.32 && IsSame(next.Crop, p.Crop), "aynı stil bir daha uygulanınca ya da dar bir kırpmanın üstüne gelince daha fazla kırpmıyor: " + Say(next.Crop));
             Check(!SavedStyle.Of(WithCamera(1280, 720), "Düz").IsFilled, "kırpılmamış kaydın stilinde kırpma yok");
         }
 
@@ -248,11 +273,11 @@ namespace Kadraj.App
         /// <summary>All of an area, except for where the edges of the film's colours have become soft.</summary>
         const double All = 0.96;
 
-        static byte[] Draw(Project p, string folder, double longSide, out int width, out int height, string name)
+        static byte[] Draw(Project p, string folder, double longSide, out int width, out int height, string name, double time = 1)
         {
             using (Painter painter = new Painter(p, new RecordingEvents(), folder, longSide))
             {
-                System.Windows.Media.Imaging.BitmapSource picture = painter.At(1);
+                System.Windows.Media.Imaging.BitmapSource picture = painter.At(time);
                 Pictures.Save(picture, Path.Combine(folder, name + ".png"));
                 width = picture.PixelWidth;
                 height = picture.PixelHeight;
@@ -302,12 +327,50 @@ namespace Kadraj.App
             pixels = Draw(p, folder, 960, out width, out height, "bubble");
             Area bubble = new Arrangement(p, p.CameraStyle, width, height).Camera.Value;
             Check(Part(pixels, width, new Area(bubble.Left, bubble.Top, bubble.CenterX, bubble.Bottom), Red) > All && Part(pixels, width, new Area(bubble.CenterX, bubble.Top, bubble.Right, bubble.Bottom), Yellow) > All, "köşede balon olarak");
+            Fading(p, folder, bubble);
             p.Face = null;
             pixels = Draw(p, folder, 960, out width, out height, "none");
             Check(!p.HasCameraVideo && Part(pixels, width, bubble, Red) == 0, "yüzün yeri kaldırılınca kamera da yok");
         }
 
-        // ------------------------------------------------------------------ Finding the camera
+        /// <summary>
+        /// While a camera fades, what covers a part of it does too, as one picture with it: a cover that stays would lie there
+        /// without a camera, and one that fades by itself would let through what it hides.
+        /// </summary>
+        static void Fading(Project p, string folder, Area bubble)
+        {
+            p = Json.Copy(p);
+            Change(p, x =>
+            {
+                x.Masks.Add(new Mask { Start = 0, End = 2, X = 0.06, Y = 0.7, Width = 0.08, Height = 0.3, Kind = MaskKind.Cover });
+                x.Layouts.Add(new LayoutPart { Start = 1, End = 2, Layout = LayoutKind.Screen });
+                x.CameraStyle.Transition = 0.6;
+            });
+            const double half = 1.3;
+            int width, height;
+            byte[] before = Draw(p, folder, 960, out width, out height, "fade-before", 0.5), pixels = Draw(p, folder, 960, out width, out height, "fade-half", half), after = Draw(p, folder, 960, out width, out height, "fade-after", 1.8);
+            double opacity = new Scene(p, new RecordingEvents(), width, height).PoseAt(half).CameraOpacity;
+            int x0 = (int)bubble.CenterX, y0 = (int)bubble.CenterY;
+            double worst = 0;
+            for (int y = y0 - 20; y < y0 + 20; y++)
+                for (int x = x0 - 20; x < x0 + 20; x++)
+                    for (int i = (y * width + x) * 4, k = 0; k < 3; k++)
+                        worst = Math.Max(worst, Math.Abs(pixels[i + k] - Mixed(after[i + k], before[i + k], opacity)));
+            Check(opacity > 0.2 && opacity < 0.8 && worst <= 4, "kamera solarken üstündeki kapatma da onunla soluyor (" + opacity.ToString("0.00") + ", en çok " + worst.ToString("0.0") + " fark)");
+        }
+
+        /// <summary>What is seen of one value (sRGB) through another: light is mixed, not its numbers.</summary>
+        static double Mixed(byte below, byte above, double opacity)
+        {
+            double light = Light(below) * (1 - opacity) + Light(above) * opacity;
+            return 255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * Math.Pow(light, 1 / 2.4) - 0.055);
+        }
+
+        static double Light(byte value)
+        {
+            double v = value / 255.0;
+            return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
 
         // ------------------------------------------------------------------ Finding the camera
 

@@ -124,6 +124,8 @@ final class EditorViewModel {
     private var undoRevision = 0
     /// See `marked`.
     private var markedRange: ItemRange?
+    /// The project in which somebody has chosen what is shown of the recording, see `Arrangement.keepFilled`.
+    @ObservationIgnored private var chosen: Project
     /// Counts the texts that have come in: a correction only means something in the text that it was made for.
     @ObservationIgnored private var textRevision = 0
 
@@ -171,7 +173,9 @@ final class EditorViewModel {
     init(project: Project, store: ProjectStore? = nil) {
         let store = store ?? ProjectStore.shared
         self.store = store
-        self.project = Self.normalized(project, fallback: project)
+        let tidy = Self.normalized(project, fallback: project)
+        self.project = tidy
+        self.chosen = tidy
         let folder = store.folder(for: project), events = store.events(for: project)
         self.folder = folder
         self.events = events
@@ -341,6 +345,7 @@ final class EditorViewModel {
         let latest = Self.normalized(saved, fallback: saved)
         guard latest != project else { return }
         project = latest
+        chosen = latest
         currentTime = clampOutput(currentTime)
         validateSelection()
         requestPreviewSync()
@@ -356,9 +361,11 @@ final class EditorViewModel {
         var candidate = old
         change(&candidate)
         Self.markChangedZooms(in: &candidate, comparedTo: old)
-        candidate = Self.normalized(candidate, fallback: old)
+        let isChosen = candidate.crop != old.crop
+        candidate = Self.normalized(candidate, fallback: old, chosen: chosen)
         guard candidate != old else { return }
         registerUndo(restoring: old, actionName: String(localized: actionName), coalesce: coalesce)
+        if isChosen || !Arrangement.isFilled(chosen) { chosen = candidate }
         commit(candidate, previous: old)
     }
 
@@ -807,6 +814,18 @@ final class EditorViewModel {
         cropFrame = frame
     }
 
+    /// The video or its camera has got another shape while the frame is open: if it fills its place, it goes on doing so.
+    /// - old: the project before that
+    private func followPlace(_ old: Project) {
+        guard let cropFrame, cropRatio != nil, let was = Arrangement.placeAspect(old) else { return }
+        guard let place = Arrangement.placeAspect(project) else {
+            cropRatio = nil
+            return
+        }
+        guard abs(was - place) >= 1e-9 else { return }
+        setFrame(Arrangement.reshaped(project, cropFrame, from: was, to: place), isFilling: true)
+    }
+
     /// Where the frame is as long as nobody touches it.
     private var untouchedFrame: CGRect {
         if isChoosingFace { return foundFace ?? Self.usualFace }
@@ -1130,7 +1149,10 @@ final class EditorViewModel {
         // It still belongs to the old text, and goes over to the new one like all the others.
         finishCorrecting()
         // Somebody may have opened the recording again since this window was closed, changed it and closed it, too.
-        if isClosed, let newest = store.project(id: project.id) { project = newest }
+        if isClosed, let newest = store.project(id: project.id) {
+            project = newest
+            chosen = newest
+        }
         // Or Claude has changed its version, and the store has not heard of it. `saveNow` lets go of it again.
         if isClosed { holdVersion() }
         var transcript = made
@@ -1157,10 +1179,10 @@ final class EditorViewModel {
             lastUndoTimestamp = now
             return
         }
-        let text = textRevision
+        let text = textRevision, oldChosen = chosen
         undoManager.beginUndoGrouping()
         undoManager.registerUndo(withTarget: self) { target in
-            target.restoreSnapshot(old, text: text, actionName: actionName)
+            target.restoreSnapshot(old, chosen: oldChosen, text: text, actionName: actionName)
         }
         undoManager.setActionName(actionName)
         undoManager.endUndoGrouping()
@@ -1170,13 +1192,15 @@ final class EditorViewModel {
     }
 
     /// Runs inside UndoManager.undo()/redo(): registers the symmetric step, then applies the snapshot.
+    /// - oldChosen: what `chosen` was then
     /// - text: the `textRevision` that the snapshot was made under
-    private func restoreSnapshot(_ snapshot: Project, text: Int, actionName: String) {
-        let current = project, currentText = textRevision
+    private func restoreSnapshot(_ snapshot: Project, chosen oldChosen: Project, text: Int, actionName: String) {
+        let current = project, currentChosen = chosen, currentText = textRevision
         undoManager.registerUndo(withTarget: self) { target in
-            target.restoreSnapshot(current, text: currentText, actionName: actionName)
+            target.restoreSnapshot(current, chosen: currentChosen, text: currentText, actionName: actionName)
         }
         undoManager.setActionName(actionName)
+        chosen = oldChosen
         var restored = snapshot
         // Whoever goes back does not go back to the words of an old text.
         if text != textRevision, let spoken = events.spoken {
@@ -1194,6 +1218,7 @@ final class EditorViewModel {
         } else {
             project = newProject
         }
+        followPlace(old)
         validateSelection()
         scheduleSave()
         requestPreviewSync()
@@ -1485,7 +1510,8 @@ final class EditorViewModel {
     /// a crop of everything is none, and one that filled its place goes on filling it. Never leaves the project without
     /// a clip.
     /// - fallback: the project before the change
-    nonisolated static func normalized(_ input: Project, fallback: Project) -> Project {
+    /// - chosen: see `Arrangement.keepFilled`
+    nonisolated static func normalized(_ input: Project, fallback: Project, chosen: Project? = nil) -> Project {
         var p = input
         let duration = max(p.duration.isFinite ? p.duration : 0, 0)
 
@@ -1547,7 +1573,7 @@ final class EditorViewModel {
             return CGRect(x: min(area.minX, 1 - width), y: min(area.minY, 1 - height), width: width, height: height)
         }
         if let face = p.face { p.face = CropArea(tidy(Project.area(of: face))) }
-        Arrangement.keepFilled(&p, before: fallback)
+        Arrangement.keepFilled(&p, before: fallback, chosen: chosen)
         if p.crop != nil {
             let area = tidy(p.shownArea)
             p.crop = area.width > 0.9995 && area.height > 0.9995 ? nil : CropArea(area)

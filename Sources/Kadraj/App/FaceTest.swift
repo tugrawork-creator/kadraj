@@ -60,6 +60,11 @@ final class FaceTest {
 
     private func say(place: CGRect?) -> String { place.map { say(CropArea($0)) } ?? "yok" }
 
+    private func isSame(_ a: CropArea?, _ b: CropArea?) -> Bool {
+        guard let a, let b else { return false }
+        return near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height)
+    }
+
     private func withCamera(_ width: Int, _ height: Int) -> Project {
         var p = Project(name: "Deneme", duration: 4,
                         screen: ScreenSource(pixelWidth: 1920, pixelHeight: 1080, scale: 1, kind: "display", title: "Deneme",
@@ -131,6 +136,18 @@ final class FaceTest {
         check(Arrangement.isFilled(p) && near(p.crop?.width ?? 1, 0.31640625),
               "kamera kapanınca oyun tuvalin tamamını dolduruyor: \(say(p.crop))")
 
+        // A wide video shows everything, so nothing is left of what was chosen; whoever turns back wants it again.
+        var picked = p
+        picked.crop = CropArea(x: 0.65, y: 0, width: p.crop?.width ?? 1, height: 1)
+        var wide = picked
+        Arrangement.setAspect(&wide, .landscape16x9)
+        wide = EditorViewModel.normalized(wide, fallback: picked, chosen: picked)
+        var back = wide
+        Arrangement.setAspect(&back, .portrait9x16)
+        back = EditorViewModel.normalized(back, fallback: wide, chosen: picked)
+        check(wide.crop == nil && isSame(picked.crop, back.crop),
+              "yataya çevirip geri dönünce seçilen yer yine orada: \(say(back.crop))")
+
         // A part that the user has chosen stays the middle, and as large as it was.
         p = withCamera(1280, 720)
         change(&p, Arrangement.stack)
@@ -163,6 +180,16 @@ final class FaceTest {
         var next = withCamera(1280, 720)
         change(&next) { look.apply(to: &$0) }
         check(look.isFilled && Arrangement.isStacked(next) && next.crop == p.crop, "kaydedilen stil yeni kaydı da aynı diziyor")
+        var again = next
+        change(&again) { look.apply(to: &$0) }
+        next = withCamera(1280, 720)
+        next.cameraStyle.visible = false
+        change(&next) { Arrangement.setAspect(&$0, .portrait9x16) }
+        change(&next) { $0.crop = Arrangement.cropToCanvas($0) }
+        let narrow = next.crop?.width ?? 1
+        change(&next) { look.apply(to: &$0) }
+        check(again.crop == p.crop && narrow < 0.32 && isSame(next.crop, p.crop),
+              "aynı stil bir daha uygulanınca ya da dar bir kırpmanın üstüne gelince daha fazla kırpmıyor: \(say(next.crop))")
         check(!SavedStyle(of: withCamera(1280, 720), name: "Düz").isFilled, "kırpılmamış kaydın stilinde kırpma yok")
     }
 
@@ -547,6 +574,7 @@ final class FaceTest {
         let moved = vm.project.shownArea, was = stacked.shownArea
         check(Arrangement.isStacked(vm.project) && moved.width < was.width - 0.05 && moved.minX > was.minX + 0.1,
               "küçültülüp yana alındı, boşluk yok: \(say(vm.project.crop))")
+        keep(vm)
         vm.beginCropping()
         vm.fillWithFrame(false)
         vm.resetFrame()
@@ -576,6 +604,40 @@ final class FaceTest {
         vm.play()
         check(!vm.isCropping && !vm.isLookingForFace, "oynatınca çerçeve kapanıyor")
         vm.willClose()
+    }
+
+    /// Somebody has chosen what is shown of the game. It stays chosen, whatever happens to its place in the video.
+    private func keep(_ vm: EditorViewModel) {
+        let chosen = vm.project
+        func undo() {
+            while vm.project != chosen, vm.canUndo { vm.undo() }
+        }
+        for share in [0.6, 0.45, 0.65, chosen.cameraStyle.share] {
+            vm.update("Görünümü Düzenle", coalesce: false) { $0.cameraStyle.share = share }
+        }
+        check(isSame(chosen.crop, vm.project.crop), "kameranın payı gidip gelince seçilen yer kaymıyor")
+        vm.setAspect(.landscape16x9)
+        vm.setAspect(.square)
+        vm.setAspect(.portrait9x16)
+        check(isSame(chosen.crop, vm.project.crop) && Arrangement.isStacked(vm.project), "video çevrilip geri gelince de")
+        undo()
+
+        vm.beginCropping()
+        vm.setAspect(.square)
+        let frame = vm.cropFrame ?? CropArea.everything, film = vm.project.screen
+        let width = Double(frame.width) * Double(film.pixelWidth), height = Double(frame.height) * Double(film.pixelHeight)
+        let place = Arrangement.placeAspect(vm.project) ?? 0, ratio = vm.cropRatio ?? 0
+        check(vm.isCropping && near(width / height, place) && near(ratio, Double(frame.width / frame.height)),
+              "açık çerçeve videonun yeni biçimine uyuyor: \(say(place: frame))")
+        vm.applyCrop()
+        check(Arrangement.isFilled(vm.project), "onaylanınca yine boşluk yok")
+        vm.beginCropping()
+        vm.setAspect(.auto)
+        check(vm.isCropping && vm.cropRatio == nil && !vm.canFrameFill, "dolduracak yer kalmayınca çerçeve serbest")
+        vm.stackFace()
+        check(!vm.isCropping && Arrangement.isStacked(vm.project), "çerçeve açıkken dizilince kapanıyor")
+        undo()
+        check(vm.project == chosen, "hepsi geri alındı")
     }
 
     // MARK: - Claude

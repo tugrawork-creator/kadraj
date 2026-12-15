@@ -41,7 +41,7 @@ enum FaceFinder {
     /// So much is left out beside a line that was found: there the pixels of both sides are mixed.
     private static let seam = 2.0
     /// What is looked at from close by is so many times as wide and as high as the face in it, the likeliest first.
-    private static let closerSizes: [CGFloat] = [8, 12, 5, 16, 3]
+    private static let closerSizes: [CGFloat] = [5, 12, 4, 16, 8]
 
     /// When to look: spread over what is left of the recording (SOURCE seconds).
     static func moments(in project: Project) -> [Double] {

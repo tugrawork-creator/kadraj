@@ -42,6 +42,7 @@ namespace Kadraj.Models
 
         public void ApplyTo(Project p)
         {
+            Project before = Json.Copy(p);
             bool wasWide = Arrangement.IsWide(p);
             p.Style = Json.Copy(Style);
             // The parts of the video that have layouts of their own keep them.
@@ -52,7 +53,10 @@ namespace Kadraj.Models
             p.ZoomSettings = Json.Copy(ZoomSettings);
             if (Subtitles != null) p.Subtitles = Json.Copy(Subtitles);
             if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
-            if (IsFilled) p.Crop = Arrangement.CropToCanvas(p) ?? p.Crop;
+            if (!IsFilled) return;
+            // What filled its place before is not cut once more, but anew.
+            Arrangement.KeepFilled(p, before);
+            p.Crop = Arrangement.CropToCanvas(p) ?? p.Crop;
         }
 
         /// <summary>

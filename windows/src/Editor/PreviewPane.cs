@@ -201,7 +201,11 @@ namespace Kadraj.Editor
             Ui.Show(playback, !model.IsCropping);
             Ui.Show(canvas, !model.IsCropping);
             if (model.IsCropping && !wasCropping) BeginFrame();
-            else UpdateFace();
+            else if (model.IsCropping)
+            {
+                FollowPlace();
+                UpdateFace();
+            }
             wasCropping = model.IsCropping;
 
             ((TextBlock)play.Content).Text = model.IsPlaying ? Glyph.Pause : Glyph.Play;
@@ -235,15 +239,35 @@ namespace Kadraj.Editor
         /// <summary>Where the face is in most streams, for a start.</summary>
         static readonly Area UsualFace = new Area(0, 0.7, 0.3, 1);
 
+        /// <summary>Width / height of the place in the video that the frame is for. Null: nothing has to be filled.</summary>
+        double? framePlace;
+
+        double? PlaceOfFrame()
+        {
+            return model.IsChoosingFace ? null : Arrangement.PlaceAspect(model.Project);
+        }
+
         void BeginFrame()
         {
-            double? place = model.IsChoosingFace ? null : Arrangement.PlaceAspect(model.Project);
-            Ui.Show(filling, place.HasValue);
-            filling.IsChecked = place.HasValue && Arrangement.IsFilled(model.Project);
+            framePlace = PlaceOfFrame();
+            Ui.Show(filling, framePlace.HasValue);
+            filling.IsChecked = framePlace.HasValue && Arrangement.IsFilled(model.Project);
             crop.Ratio = null;
             if (!model.IsChoosingFace) KeepShape(filling.IsChecked == true, Scene.CropOf(model.Project));
             else if (model.Project.IsFaceInFilm) crop.Area = Scene.FaceOf(model.Project);
             else ResetFrame();
+        }
+
+        /// <summary>The video or its camera has got another shape while the frame is open: if it fills its place, it goes on doing so.</summary>
+        void FollowPlace()
+        {
+            double? was = framePlace, place = PlaceOfFrame();
+            if (was == place) return;
+            framePlace = place;
+            bool isKept = crop.Ratio.HasValue && was.HasValue && place.HasValue;
+            Ui.Show(filling, place.HasValue);
+            filling.IsChecked = isKept;
+            KeepShape(isKept, isKept ? Arrangement.Reshaped(model.Project, crop.Area, was.Value, place.Value) : crop.Area);
         }
 
         /// <param name="isKept">The frame has the shape of the place that it is for, from now on.</param>
@@ -272,7 +296,8 @@ namespace Kadraj.Editor
             if (!model.IsChoosingFace) return;
             Area? found = model.FoundFace;
             bool isUntouched = Json.Same(crop.Area, UsualFace);
-            if (found.HasValue && isUntouched && !crop.IsMouseCaptured)
+            // The usual place may be just where it is.
+            if (found.HasValue && isUntouched && !crop.IsMouseCaptured && !Json.Same(crop.Area, found.Value))
             {
                 // Comes back here.
                 crop.Area = found.Value;
