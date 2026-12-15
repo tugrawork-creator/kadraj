@@ -133,6 +133,9 @@ something particular (linear light for blending, the film grain, how masks avera
 - The camera can also be a part of the film itself, as in a stream (`Project.Face`). Then that part of the same picture is
   drawn where the camera belongs: it is never mirrored, and what the user has covered in the film is covered in it as well.
   A film of a camera always wins. Older versions do not know the key and show no camera.
+- `FaceFinder` looks for that part: Windows knows faces in single pictures, and the one that stays in its place and moves
+  a little belongs to the player. Around it, the camera ends at straight lines that are there in all pictures and beyond
+  which everything keeps changing. The editor only puts its frame there, the user confirms it; Claude is told the place.
 - A part of the recording that fills its place in the video goes on filling it when the place gets another shape
   (`Arrangement.KeepFilled`, after every change in the editor). "The face above, the game below" (`Arrangement.Stack`) is
   nothing but that: upright, no margin, the camera on top, and the screen cut to the shape of what is left.

@@ -410,6 +410,7 @@ namespace Kadraj.Editor
             Player.Dispose();
             Model.Idle.Dispose();
             Model.Speech.Dispose();
+            Model.StopLooking();
             Inspector.TextPage.Stop();
         }
 

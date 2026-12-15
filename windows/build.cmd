@@ -15,7 +15,7 @@ if not exist build mkdir build
  /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll ^
  /r:UIAutomationTypes.dll /r:UIAutomationProvider.dll ^
  /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll ^
- /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd /r:Windows.Security.winmd ^
+ /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd /r:Windows.Security.winmd /r:Windows.Media.winmd /r:Windows.Storage.winmd ^
  /res:src\Rendering\Shaders.hlsl,Shaders.hlsl ^
  /res:src\Design\Styles.xaml,Styles.xaml ^
  /res:..\Resources\en.lproj\Localizable.strings,en.strings ^

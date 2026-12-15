@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Library;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
@@ -491,6 +493,7 @@ namespace Kadraj.Editor
         {
             if (Duration <= 0 || isPlaying || IsDeleted) return;
             isCropping = isChoosingFace = false;
+            StopLooking();
             if (Time >= Duration - 0.5 / StepRate) Time = 0;
             isPlaying = true;
             Sync(true);
@@ -978,6 +981,7 @@ namespace Kadraj.Editor
             if (isShown) Pause();
             isCropping = isShown;
             isChoosingFace = isFace;
+            StopLooking();
             Sync(false);
             Raise(StateChanged);
         }
@@ -1009,14 +1013,47 @@ namespace Kadraj.Editor
         public string StackTitle { get { return Text.Get(Project.Screen.HasPointer ? "Yüz Üstte, Ekran Altta" : "Yüz Üstte, Oyun Altta"); } }
 
         /// <summary>
-        /// An upright video with the camera above the screen. Where the face is in a film that shows both, only the user
-        /// knows: then that is asked first.
+        /// An upright video with the camera above the screen. Where the face is in a film that shows both, the user says:
+        /// then a frame comes first, which goes to the face by itself if one is found.
         /// </summary>
         public void StackFace()
         {
             if (Project.Screen.IsCamera) Beep();
             else if (!Project.HasCameraVideo) IsChoosingFace = true;
             else Update(StackTitle, Arrangement.Stack, false);
+        }
+
+        Job<Crop> looking;
+
+        public bool IsLookingForFace { get { return looking != null; } }
+        /// <summary>Where the camera seems to be in the recording, while the frame for it is open. Null: not found, or not yet.</summary>
+        public Area? FoundFace { get; private set; }
+
+        /// <summary>Looks for the camera in what is left of the recording.</summary>
+        public void LookForFace()
+        {
+            if (looking != null || IsDeleted) return;
+            string film = Path.Combine(Folder, Project.Screen.File);
+            List<double> moments = FaceFinder.Moments(Project);
+            looking = new Job<Crop>("Face", delegate(System.Threading.CancellationToken cancel, Action<int, double> progress)
+            {
+                Area? found = FaceFinder.Find(film, moments, cancel);
+                return found.HasValue ? found.Value.ToCrop() : null;
+            }, delegate(Crop found, Exception problem)
+            {
+                // Whatever went wrong: the user knows where it is.
+                if (problem != null) CrashLog.Write(problem);
+                looking = null;
+                if (found != null) FoundFace = Scene.AreaOf(found);
+                Raise(StateChanged);
+            });
+        }
+
+        public void StopLooking()
+        {
+            if (looking != null) looking.Cancel();
+            looking = null;
+            FoundFace = null;
         }
 
         /// <summary>The first time, everything else follows from it.</summary>

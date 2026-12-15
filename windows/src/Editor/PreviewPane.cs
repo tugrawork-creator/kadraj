@@ -29,7 +29,7 @@ namespace Kadraj.Editor
         readonly CropOverlay crop;
         readonly Border loading, issue, zoomHint, faceHint, cropBar;
         Border playback, canvas;
-        readonly TextBlock issueText, zoomText, cropText, time, total, size;
+        readonly TextBlock issueText, zoomText, faceText, cropText, time, total, size;
         readonly Button zoomButton, play;
         readonly ToggleButton filling;
         readonly UIElement transport;
@@ -78,7 +78,8 @@ namespace Kadraj.Editor
             zoomHint.Margin = new Thickness(0, 24, 0, 0);
             Children.Add(zoomHint);
 
-            faceHint = Pill(Ui.Text(Text.Get("Çerçeveyi, kameranın göründüğü yere getir"), 12.5, FontWeights.SemiBold), 17, new Thickness(14, 8, 14, 8));
+            faceText = Ui.Text("", 12.5, FontWeights.SemiBold);
+            faceHint = Pill(faceText, 17, new Thickness(14, 8, 14, 8));
             faceHint.VerticalAlignment = VerticalAlignment.Top;
             faceHint.Margin = new Thickness(0, 24, 0, 0);
             faceHint.IsHitTestVisible = false;
@@ -96,7 +97,11 @@ namespace Kadraj.Editor
                 Ui.Button(Text.Get("Tamam"), ApplyCrop, "AccentButton")), 20, new Thickness(14, 5, 5, 5));
             cropBar.VerticalAlignment = VerticalAlignment.Center;
             SetRow(cropBar, 1);
-            crop.Changed += delegate { cropText.Text = Pixels(crop.Area); };
+            crop.Changed += delegate
+            {
+                cropText.Text = Pixels(crop.Area);
+                UpdateFace();
+            };
 
             time = Ui.Text("", 12.5, FontWeights.SemiBold);
             total = Ui.Text("", 12.5, null, Theme.Text2);
@@ -187,6 +192,7 @@ namespace Kadraj.Editor
             Ui.Show(playback, !model.IsCropping);
             Ui.Show(canvas, !model.IsCropping);
             if (model.IsCropping && !wasCropping) BeginFrame();
+            else UpdateFace();
             wasCropping = model.IsCropping;
 
             ((TextBlock)play.Content).Text = model.IsPlaying ? Glyph.Pause : Glyph.Play;
@@ -242,8 +248,29 @@ namespace Kadraj.Editor
 
         void ResetFrame()
         {
-            if (model.IsChoosingFace) crop.Area = UsualFace;
-            else KeepShape(crop.Ratio.HasValue, Area.Unit);
+            if (!model.IsChoosingFace)
+            {
+                KeepShape(crop.Ratio.HasValue, Area.Unit);
+                return;
+            }
+            if (!model.FoundFace.HasValue) model.LookForFace();
+            crop.Area = model.FoundFace ?? UsualFace;
+        }
+
+        /// <summary>The frame goes to the camera that was found, unless the user has moved it already.</summary>
+        void UpdateFace()
+        {
+            if (!model.IsChoosingFace) return;
+            Area? found = model.FoundFace;
+            bool isUntouched = Json.Same(crop.Area, UsualFace);
+            if (found.HasValue && isUntouched && !crop.IsMouseCaptured)
+            {
+                // Comes back here.
+                crop.Area = found.Value;
+                return;
+            }
+            faceText.Text = Text.Get(isUntouched && model.IsLookingForFace ? "Kameran aranıyor…"
+                : found.HasValue && Json.Same(crop.Area, found.Value) ? "Kameran bulundu; çerçeve tam oturmadıysa düzelt" : "Çerçeveyi, kameranın göründüğü yere getir");
         }
 
         public void ApplyCrop()

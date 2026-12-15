@@ -45,6 +45,7 @@ namespace Kadraj.App
             {
                 Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
                 Drawn(gpu, folder);
+                Search(gpu, folder);
             }
             Plans();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
@@ -183,20 +184,40 @@ namespace Kadraj.App
 
         static void Write(Gpu gpu, string path)
         {
-            const int fps = 30, count = 60;
+            byte[] film = Film();
+            Write(gpu, path, Width, Height, 60, n => film);
+        }
+
+        internal static void Write(Gpu gpu, string path, int width, int height, int count, Func<int, byte[]> draw)
+        {
+            const int fps = 30;
             object gate = new object();
             using (Mp4Writer file = Mp4Writer.Export(path, count / (double)fps, fps, fps, false))
             {
-                Mp4Writer.Track track = file.AddVideo(VideoCodec.H264, Width, Height);
+                Mp4Writer.Track track = file.AddVideo(VideoCodec.H264, width, height);
                 using (FrameRenderer renderer = new FrameRenderer(gpu))
-                using (VideoEncoder video = new VideoEncoder(gpu, new VideoSettings { Codec = VideoCodec.H264, Width = Width, Height = Height, BitRate = 8e6 }, delegate(Packet p) { lock (gate) file.WriteVideo(track, p); }))
-                using (Surface picture = gpu.CreatePicture(Film(), Width, Height))
+                using (VideoEncoder video = new VideoEncoder(gpu, new VideoSettings { Codec = VideoCodec.H264, Width = width, Height = height, BitRate = 8e6 }, delegate(Packet p) { lock (gate) file.WriteVideo(track, p); }))
                 {
-                    for (int n = 0; n < count; n++)
+                    byte[] last = null;
+                    Surface picture = null;
+                    try
                     {
-                        EncoderFrame f = video.Rent(true);
-                        lock (gpu.Sync) FrameRenderer.ToNv12(gpu, picture, f.Luma, f.Chroma);
-                        video.Encode(f, n * 10000000L / fps);
+                        for (int n = 0; n < count; n++)
+                        {
+                            byte[] now = draw(n);
+                            if (now != last)
+                            {
+                                if (picture != null) picture.Dispose();
+                                picture = gpu.CreatePicture(last = now, width, height);
+                            }
+                            EncoderFrame f = video.Rent(true);
+                            lock (gpu.Sync) FrameRenderer.ToNv12(gpu, picture, f.Luma, f.Chroma);
+                            video.Encode(f, n * 10000000L / fps);
+                        }
+                    }
+                    finally
+                    {
+                        if (picture != null) picture.Dispose();
                     }
                     video.Finish();
                 }
@@ -283,6 +304,104 @@ namespace Kadraj.App
             p.Face = null;
             pixels = Draw(p, folder, 960, out width, out height, "none");
             Check(!p.HasCameraVideo && Part(pixels, width, bubble, Red) == 0, "yüzün yeri kaldırılınca kamera da yok");
+        }
+
+        // ------------------------------------------------------------------ Finding the camera
+
+        // ------------------------------------------------------------------ Finding the camera
+
+        /// <summary>How much two places have in common: 1 = they are the same.</summary>
+        static double Common(Area a, Area b)
+        {
+            Area both = a.Intersect(b);
+            double common = both.IsEmpty ? 0 : both.Width * both.Height;
+            return common / (a.Width * a.Height + b.Width * b.Height - common);
+        }
+
+        static byte[] Gray(byte[] p)
+        {
+            byte[] gray = new byte[p.Length / 4];
+            for (int i = 0; i < gray.Length; i++) gray[i] = (byte)(p[i * 4] * 19 + p[i * 4 + 1] * 183 + p[i * 4 + 2] * 54 >> 8);
+            return gray;
+        }
+
+        static List<FaceShot> Shots(StreamPictures stream, List<Area> faces)
+        {
+            List<FaceShot> shots = new List<FaceShot>();
+            for (int n = 0; n < 12; n++)
+            {
+                shots.Add(new FaceShot { Gray = Gray(stream.Draw(n)), Width = stream.Width, Height = stream.Height });
+                if (stream.HasCamera) faces.Add(stream.Face);
+            }
+            return shots;
+        }
+
+        static string Say(Area? a)
+        {
+            return a.HasValue ? Say(a.Value.ToCrop()) : "yok";
+        }
+
+        static System.Drawing.Rectangle Box(int x, int y, int width, int height)
+        {
+            return new System.Drawing.Rectangle(x, y, width, height);
+        }
+
+        static void Search(Gpu gpu, string folder)
+        {
+            // Not every Windows knows faces. The rules for what is around one can be tested all the same.
+            bool knowsFaces = FaceFinder.IsAvailable;
+            Console.WriteLine("Kamerayı kendisi bulmak" + (knowsFaces ? "" : " (bu Windows yüz tanımıyor)"));
+            Dictionary<string, StreamPictures> streams = new Dictionary<string, StreamPictures>
+            {
+                { "sol alt köşede", new StreamPictures { Seed = 1, Camera = Box(0, 810, 480, 270) } },
+                { "sağ üstte, oyunda da bir yüz var", new StreamPictures { Seed = 2, Camera = Box(1500, 40, 380, 285), HasOtherFace = true } },
+                { "çerçeveli", new StreamPictures { Seed = 5, Camera = Box(1540, 700, 340, 340), Border = 6 } },
+                { "küçük, oyunun kahramanı yanında duruyor", new StreamPictures { Seed = 4, Camera = Box(24, 900, 268, 150), HasPortrait = true } },
+                { "arka planı kesilmiş", new StreamPictures { Seed = 9, Camera = Box(1400, 640, 480, 420), IsCutOut = true } }
+            };
+            foreach (KeyValuePair<string, StreamPictures> s in streams)
+            {
+                List<Area> faces = new List<Area>();
+                List<FaceShot> shots = Shots(s.Value, faces);
+                // Without a border around it nobody can say where it ends.
+                double least = s.Value.IsCutOut ? 0.4 : 0.92;
+                for (int n = 0; n < shots.Count; n++) shots[n].Faces.Add(faces[n]);
+                Area? found = FaceFinder.Locate(shots);
+                Check(found.HasValue && Common(found.Value, s.Value.Place) > least, s.Key + ", yüzün yeri söylenince: " + Say(found));
+                if (!knowsFaces) continue;
+                foreach (FaceShot shot in shots) shot.Faces.Clear();
+                FaceFinder.Recognize(shots, System.Threading.CancellationToken.None);
+                found = FaceFinder.Locate(shots);
+                Check(found.HasValue && Common(found.Value, s.Value.Place) > least, s.Key + ": " + Say(found));
+            }
+            List<FaceShot> without = Shots(new StreamPictures { Seed = 3, HasCamera = false, HasOtherFace = true, HasPortrait = true }, null);
+            for (int n = 0; n < without.Count; n++) without[n].Faces.Add(new Area(900, 860, 1010, 990));
+            Check(!FaceFinder.Locate(without).HasValue, "hiç kıpırdamayan bir yüz kamera sayılmıyor");
+            if (!knowsFaces) return;
+            foreach (FaceShot shot in without) shot.Faces.Clear();
+            FaceFinder.Recognize(without, System.Threading.CancellationToken.None);
+            Check(!FaceFinder.Locate(without).HasValue, "kamera yoksa bulunmuyor");
+
+            // A film in which the camera changes its place. What counts is the part that is left of it.
+            StreamPictures first = new StreamPictures { Seed = 6, Width = Width, Height = Height, Camera = Box(0, 540, 320, 180) }, then = new StreamPictures { Seed = 6, Width = Width, Height = Height, Camera = Box(930, 20, 330, 220) };
+            string path = Path.Combine(folder, "yayın.mp4");
+            Dictionary<int, byte[]> drawn = new Dictionary<int, byte[]>();
+            Write(gpu, path, Width, Height, 240, delegate(int n)
+            {
+                int picture = n / 12;
+                if (!drawn.ContainsKey(picture)) drawn[picture] = (picture < 10 ? first : then).Draw(picture);
+                return drawn[picture];
+            });
+            Project p = Project.New("Yayın", 8, new ScreenSource { File = "yayın.mp4", PixelWidth = Width, PixelHeight = Height, Kind = ScreenSource.FilmKind }, null);
+            foreach (StreamPictures place in new[] { first, then })
+            {
+                p.Clips[0].SourceStart = place == first ? 0 : 4;
+                p.Clips[0].SourceEnd = p.Clips[0].SourceStart + 4;
+                System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+                Area? found = FaceFinder.Find(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None);
+                Check(found.HasValue && Common(found.Value, place.Place) > 0.92, "filmin " + (place == first ? "ilk" : "ikinci") + " yarısında: " + Say(found) + ", " + clock.ElapsedMilliseconds + " ms");
+            }
+            Check(!FaceFinder.Find(path, FaceFinder.Moments(p), new System.Threading.CancellationToken(true)).HasValue, "vazgeçilince aranmıyor");
         }
 
         // ------------------------------------------------------------------ Claude

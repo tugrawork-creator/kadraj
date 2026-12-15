@@ -93,7 +93,8 @@ namespace Kadraj.Claude
         /// <param name="isPart">Only a part was asked for.</param>
         /// <param name="microphone">Null: there is none</param>
         /// <param name="computer">Its sound. Null: there is none</param>
-        public static string Write(Project p, RecordingEvents events, Guid? original, double from, double to, bool isPart, Listening microphone, Listening computer)
+        /// <param name="camera">Where a camera seems to be inside of the picture; null: nobody has looked, or there is none</param>
+        public static string Write(Project p, RecordingEvents events, Guid? original, double from, double to, bool isPart, Listening microphone, Listening computer, Area? camera = null)
         {
             StringBuilder b = new StringBuilder();
             b.Append(Card(p, original, events.Spoken != null)).Append('\n');
@@ -110,6 +111,7 @@ namespace Kadraj.Claude
             List<Peak> loud = AddLoudness(hints, p.Screen.IsFilm ? "The sound of the video" : "The microphone", QuietVoice, microphone, from, to), others = AddLoudness(hints, "The sound of the computer", Quiet, computer, from, to);
             List<Peak> both = loud.FindAll(delegate(Peak a) { return others.Exists(delegate(Peak o) { return Math.Abs(o.Time - a.Time) < Together; }); });
             if (both.Count > 0) hints.Add("Both get louder together at: " + string.Join(", ", both.Select(b1 => Say(b1.Time, 1))) + ". Mostly something happens there.");
+            if (camera.HasValue) hints.Add("A camera seems to be a part of the picture, with a face that stays in its place: " + Sides(camera.Value) + ". For a vertical clip with the face above, give that to face.");
             if (events.Spoken == null) hints.Add((p.HasMicAudio ? "T" + NoText.Substring(1) + " " : "") + "Use look to see what happens.");
 
             b.Append("\nWHAT HAPPENS").Append(isPart ? " from " + Say(from) + " to " + Say(to) : "").Append(" (seconds of the recording; places x,y as fractions, 0,0 = top left)\n");

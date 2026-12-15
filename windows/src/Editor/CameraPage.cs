@@ -22,7 +22,7 @@ namespace Kadraj.Editor
             Func<bool> has = () => Project.HasCameraVideo, isPart = () => Model.SelectedLayout != null;
             Func<bool> hasBubble = () => has() && HasAny(LayoutKind.Bubble), hasFrame = () => hasBubble() || has() && HasAny(LayoutKind.Split);
             Add(
-                ShownWhile(() => !has(), Hint(Text.Get("Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse yerini göster: Kadraj onu kamera gibi kullanır."), Glyph.Video)),
+                ShownWhile(() => !has(), Hint(Text.Get("Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse Kadraj onu bulur ve kamera gibi kullanır."), Glyph.Video)),
                 Upright(),
                 ShownWhile(has, Card(() => Text.Get(isPart() ? "Seçili Görünüm" : "Ekran ve Kamera"), Glyph.Layout,
                     Kinds(),

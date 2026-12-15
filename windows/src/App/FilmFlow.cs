@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Library;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
@@ -88,6 +89,7 @@ namespace Kadraj.App
             MarkFace(editor);
             editor.Close();
             Wait(400);
+            FindFace(library);
 
             Console.WriteLine("Birkaç dosya birden");
             string wrong = Path.Combine(folder, "mektup.mp4"), missing = Path.Combine(folder, "yok.mp4");
@@ -152,9 +154,10 @@ namespace Kadraj.App
             Shoot(editor, "face-page");
             Project before = m.Project;
             Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
-            Wait(400);
             string hint = Text.Get("Çerçeveyi, kameranın göründüğü yere getir");
-            Check(m.IsChoosingFace && Says(editor.Preview, hint) && !Has(editor, "Boşluksuz"), "önce yeri soruluyor");
+            Check(m.IsChoosingFace && Says(editor.Preview, Text.Get("Kameran aranıyor…")) && !Has(editor, "Boşluksuz"), "önce kendisi arıyor");
+            Area usual = editor.Preview.CropFrame.Area;
+            Check(WaitFor(delegate { return !m.IsLookingForFace; }, 30000) && m.IsChoosingFace && Says(editor.Preview, hint) && Json.Same(usual, editor.Preview.CropFrame.Area), "bulamayınca yerini soruyor");
             Shoot(editor, "face-frame");
             Press(Button(editor, "Vazgeç"));
             Check(!m.IsCropping && Json.Same(before, m.Project), "vazgeçince bir şey değişmiyor");
@@ -162,7 +165,9 @@ namespace Kadraj.App
             Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
             Area face = new Area(0.02, 0.66, 0.27, 0.98);
             editor.Preview.CropFrame.Area = face;
+            Check(Says(editor.Preview, hint), "çerçeve elle taşınınca aradığını söylemiyor");
             Press(Button(editor, "Tamam"));
+            Check(!m.IsLookingForFace, "yer belli olunca aramıyor");
             Wait(700);
             Check(m.Project.IsFaceInFilm && Arrangement.IsStacked(m.Project) && !m.IsCropping && !Has(editor.Inspector, "Yüz Üstte, Oyun Altta"), "yer gösterilince gerisi kendiliğinden");
             Check(Has(editor.Inspector, "Kaldır") && Has(editor.Inspector, "Yerini Değiştir") && !Has(editor.Inspector, "Aynala"), "yeri değiştirilebiliyor; filmin içindeki yüz aynalanmıyor");
@@ -209,6 +214,61 @@ namespace Kadraj.App
             for (int i = 0; i < 4; i++) m.Undo();
             Wait(200);
             Check(Json.Same(before, m.Project), "hepsi geri alınıyor");
+        }
+
+        /// <summary>A stream, in which somebody is seen who plays: the frame goes there by itself.</summary>
+        static void FindFace(LibraryWindow library)
+        {
+            bool knowsFaces = FaceFinder.IsAvailable;
+            Console.WriteLine("Kamerayı kendisi bulmak" + (knowsFaces ? "" : " (bu Windows yüz tanımıyor)"));
+            string path = Path.Combine(folder, "yayın.mp4");
+            StreamPictures stream = new StreamPictures { Width = 1280, Height = 720, Seed = 2, Camera = new System.Drawing.Rectangle(24, 508, 320, 180) };
+            byte[][] pictures = Enumerable.Range(0, 12).Select(n => stream.Draw(n)).ToArray();
+            // Encoders do not work on the thread of the interface.
+            new Job<string>("Film", delegate(System.Threading.CancellationToken cancel, Action<int, double> progress)
+            {
+                using (Gpu gpu = new Gpu()) FaceTest.Write(gpu, path, stream.Width, stream.Height, 180, n => pictures[n / 15]);
+                return path;
+            }, delegate(string written, Exception problem) { Check(problem == null, "bir yayın çizildi " + problem); }).Wait(60000);
+            FilmQueue.Shared.Add(new[] { path });
+            WaitFor(delegate { return FilmQueue.Shared.Current == null; }, 60000);
+            Wait(1500);
+            EditorWindow editor = Open<EditorWindow>();
+            Check(editor != null, "yayın açıldı");
+            if (editor == null) return;
+            EditorModel m = editor.Model;
+            CropOverlay frame = editor.Preview.CropFrame;
+            editor.Inspector.Tab = InspectorTab.Camera;
+            Wait(150);
+            Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
+            Wait(60);
+            Shoot(editor, "face-looking");
+            Area usual = frame.Area, place = stream.Place;
+            Check(WaitFor(delegate { return !m.IsLookingForFace; }, 30000) && m.FoundFace.HasValue == knowsFaces, "arama bitti");
+            if (knowsFaces)
+            {
+                Check(Near(frame.Area.Left, place.Left, 0.01) && Near(frame.Area.Top, place.Top, 0.01) && Near(frame.Area.Right, place.Right, 0.01) && Near(frame.Area.Bottom, place.Bottom, 0.01)
+                    && Says(editor.Preview, Text.Get("Kameran bulundu; çerçeve tam oturmadıysa düzelt")), "çerçeve kendiliğinden kameranın üstünde");
+                Shoot(editor, "face-found");
+                frame.Area = new Area(0.5, 0.5, 0.8, 0.8);
+                Check(Says(editor.Preview, Text.Get("Çerçeveyi, kameranın göründüğü yere getir")), "elle taşınınca başka bir şey söylüyor");
+                Press(Button(editor, "Sıfırla"));
+                Check(Near(frame.Area.Left, place.Left, 0.01) && Near(frame.Area.Bottom, place.Bottom, 0.01), "sıfırlanınca bulduğu yere dönüyor");
+                Press(Button(editor, "Tamam"));
+                Wait(700);
+                Check(m.Project.IsFaceInFilm && Arrangement.IsStacked(m.Project) && Near(m.Project.Face.X, place.Left, 0.01), "tek onayla yüz üstte, oyun altta");
+                ShootPage(editor, "face-found-stacked");
+
+                Press(Button(editor.Inspector, "Yerini Değiştir"));
+                Wait(200);
+                Check(m.IsChoosingFace && !m.IsLookingForFace && Near(frame.Area.Left, m.Project.Face.X), "bilinen yer yeniden aranmıyor");
+                Press(Button(editor, "Sıfırla"));
+                Check(m.IsLookingForFace && Json.Same(frame.Area, usual), "sıfırlanınca yeniden arıyor");
+                Press(Button(editor, "Vazgeç"));
+                Check(!m.IsLookingForFace && !m.FoundFace.HasValue, "vazgeçilince arama da bitiyor");
+            }
+            editor.Close();
+            Wait(400);
         }
 
         static bool Says(DependencyObject root, string text)

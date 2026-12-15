@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using Kadraj.App;
 using Kadraj.Library;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
 using Kadraj.Speech;
@@ -152,7 +153,25 @@ namespace Kadraj.Claude
             a.Check();
             Listening microphone = Microphone(r), computer = p.Screen.HasSystemAudio ? hearing.Begin(Path.Combine(r.Folder, p.Screen.File), p.Duration) : null;
             Hearing.Wait(new[] { microphone, computer }.Where(l => l != null), progress, cancel);
-            return new List<object> { Words(Digest.Write(p, r.Events, r.Original, from, to, isPart, microphone, computer)) };
+            // Once is enough: who reads a part has read all of it before.
+            Area? camera = isPart ? null : CameraInside(r, cancel);
+            return new List<object> { Words(Digest.Write(p, r.Events, r.Original, from, to, isPart, microphone, computer, camera)) };
+        }
+
+        /// <summary>Where a film from elsewhere seems to have a camera in its picture, as streams do. Null: nowhere, or that is known already.</summary>
+        static Area? CameraInside(Recording r, CancellationToken cancel)
+        {
+            if (!r.Project.Screen.IsFilm || r.Project.HasCameraVideo) return null;
+            try
+            {
+                return FaceFinder.Find(Path.Combine(r.Folder, r.Project.Screen.File), FaceFinder.Moments(r.Project), cancel);
+            }
+            catch (Exception e)
+            {
+                // Everything else can be told without it.
+                CrashLog.Write(e);
+                return null;
+            }
         }
 
         /// <summary>Null: there is none.</summary>

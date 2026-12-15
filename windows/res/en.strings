@@ -179,7 +179,9 @@
 "Ekranın Görünen Yerini Seç" = "Choose What Is Seen of the Screen";
 "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, ekran altında, yanlarda boşluk yok." = "A 9:16 video for Shorts, Reels and TikTok: your face on top, the screen below it, and no empty space beside them.";
 "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, oyun altında, yanlarda boşluk yok." = "A 9:16 video for Shorts, Reels and TikTok: your face on top, the game below it, and no empty space beside them.";
-"Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse yerini göster: Kadraj onu kamera gibi kullanır." = "This recording has no camera picture of its own. If your face is inside the picture of the game, show where: Kadraj then uses it like a camera.";
+"Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse Kadraj onu bulur ve kamera gibi kullanır." = "This recording has no camera picture of its own. If your face is inside the picture of the game, Kadraj finds it and uses it like a camera.";
 "Çerçeveyi, kameranın göründüğü yere getir" = "Move the frame to where the camera is seen";
+"Kameran aranıyor…" = "Looking for your camera…";
+"Kameran bulundu; çerçeve tam oturmadıysa düzelt" = "Found your camera; adjust the frame if it does not fit";
 "Boşluksuz" = "No Gaps";
 "Çerçeve, görüntünün videodaki yerinin biçiminde kalır; yanında boşluk olmaz" = "The frame keeps the shape of the picture's place in the video, so that nothing stays empty beside it";
