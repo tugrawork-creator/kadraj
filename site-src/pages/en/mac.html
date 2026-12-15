@@ -12,7 +12,7 @@
  "date": "2026-12-14"
 }
 -->
-<p class="answer">Kadraj is a free, open-source screen recorder for Macs with Apple silicon. It records the screen or a single window, the camera, the microphone and the Mac’s own sound together, and needs no extra audio driver for that. You edit the recording in the same app and export it as MP4 or GIF. It needs macOS 26 or later.</p>
+<p class="answer">Kadraj is a free, open-source screen recorder for Macs with Apple silicon. It records the screen or a single window, the camera, the microphone and the Mac’s own sound together, and needs no extra audio driver for that. You edit the recording, or a video you already have, in the same app and export it as MP4 or GIF. It needs macOS 26 or later.</p>
 
 {download}
 
@@ -37,8 +37,12 @@
 
 <h2 id="games">How do you record a game on a Mac?</h2>
 <p>The <b>Game recording</b> switch in the recording window is new in 2.3. With it there is no countdown, no control bar and no camera bubble; only a red dot and the time stand in the top right corner of the screen. Press <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd> when something happens that you want to keep, and Kadraj marks that moment. Stop with <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>R</kbd>: the editor doesn’t open on top of the game, and the recording waits in the library.</p>
-<p>On the <b>Clip</b> tab of the editor, <b>Keep Only What Is Around Them</b> leaves the 20 seconds before and the 10 seconds after each mark and takes the rest out of the video; you can change both times. For a vertical short, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab. The video comes out at 1080 × 1920.</p>
+<p>On the <b>Clip</b> tab of the editor, <b>Keep Only What Is Around Them</b> leaves the 20 seconds before and the 10 seconds after each mark and takes the rest out of the video; you can change both times. For a vertical short, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab. The video comes out at 1080 × 1920. Or don’t crop and set the background to <b>Blur</b>: the blurred picture of the recording itself fills the empty space. <a href="/en/horizontal-video-to-vertical">Making a horizontal video vertical</a> compares the two.</p>
 <p>Normally, <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd> minimizes windows. It belongs to Kadraj while a recording runs and goes back to its old job afterwards. A game recording doesn’t follow the mouse or the keys, so there are no automatic zooms. Make a short test before a long session.</p>
+
+<h2 id="finished-videos">How do you edit a finished video in Kadraj?</h2>
+<p>Since version 2.4, Kadraj also opens videos it didn’t record; on a Mac these are MP4 and MOV files. In the library, click <b>Open Video…</b> (<kbd>⌘</kbd> <kbd>O</kbd>) or drop the file on the library. The video is added as a recording of its own, and the file you opened isn’t touched. That way you can cut a screen recording made with QuickTime or a video from your phone, zoom into it and export it with subtitles.</p>
+<p>These videos carry no information about clicks, so you add the zooms by hand. Kadraj doesn’t open MKV and WebM files on a Mac; convert them to MP4 with another program first.</p>
 
 <h2 id="text">How does Kadraj transcribe speech and add subtitles?</h2>
 <p>The <b>Text</b> tab is new in version 2.2. <b>Transcribe</b> turns what you said into the microphone into text. A word or a sentence you delete from the text is cut from the video as well, and <b>Restore</b> puts it back. <b>Clean Up</b> lists filler words such as “you know” and pauses of more than a second, and <b>Cut Selected</b> takes out the ones you picked in one go.</p>
@@ -46,20 +50,25 @@
 <p>If you choose <b>Wiro</b>, your own account at wiro.ai does the work and you pay Wiro for it; Kadraj has no tie to that company and takes no share. Kadraj shows what it will cost before anything is sent. What goes there is the microphone sound of the parts you kept in the video and the names you typed in, never the picture. Wiro also writes down “um” and “uh” and knows 39 languages. The <a href="/en/privacy#wiro">privacy page</a> has the costs and everything that is sent.</p>
 <p>For subtitles there are four ready-made styles: <b>Classic</b>, <b>Plain</b>, <b>Highlighted</b> and <b>Lively</b>. <b>Show in the video</b> puts the subtitles into the picture and can highlight the word being spoken. For YouTube, <b>Save Subtitles…</b> writes an <code>.srt</code> file, and with <b>Save it with every export</b> on, each MP4 gets one beside it. The title, description and chapter suggestions under <b>YouTube</b> need a Wiro account on a Mac, too, because the text goes to Wiro to write them.</p>
 
+<h2 id="claude">Can you have Claude edit the recording?</h2>
+<p>Yes, with your own Claude account. Choose <b>Connect to Claude…</b> in the Kadraj menu once, then write what you want, such as “cut the places where I stop talking, and make the camera big while I say hello”. Claude puts its edit into your library as a separate recording and leaves the original alone. Kadraj has to be in the Applications folder for this. The steps are in <a href="/en/edit-videos-with-claude">the guide to editing videos with Claude</a>.</p>
+
 <h2 id="shortcuts">Which shortcuts does Kadraj have on the Mac?</h2>
-<p>The shortcuts for recording and pausing work in every app, the single letters only in the editor.</p>
+<p>The shortcuts for recording, pausing and marking work in every app, the single letters only in the editor.</p>
 <div class="scroll"><table>
   <caption>Shortcuts of Kadraj on the Mac</caption>
   <thead><tr><th scope="col">Keys</th><th scope="col">What happens</th></tr></thead>
   <tbody>
     <tr><th scope="row"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>R</kbd></th><td>Starts and stops the recording</td></tr>
     <tr><th scope="row"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>P</kbd></th><td>Pauses and resumes the recording</td></tr>
+    <tr><th scope="row"><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>M</kbd></th><td>Marks the moment while recording</td></tr>
     <tr><th scope="row"><kbd>⌘</kbd> <kbd>N</kbd></th><td>Opens the window for a new recording</td></tr>
     <tr><th scope="row"><kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>L</kbd></th><td>Opens the library with your recordings</td></tr>
     <tr><th scope="row"><kbd>S</kbd></th><td>Splits the video at the playhead</td></tr>
     <tr><th scope="row"><kbd>Z</kbd> <kbd>M</kbd> <kbd>L</kbd></th><td>Adds a zoom, a mask, a layout</td></tr>
     <tr><th scope="row"><kbd>⌘</kbd> <kbd>Z</kbd></th><td>Undoes; <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>Z</kbd> redoes</td></tr>
     <tr><th scope="row"><kbd>⌘</kbd> <kbd>E</kbd></th><td>Opens the export window</td></tr>
+    <tr><th scope="row"><kbd>⌘</kbd> <kbd>O</kbd></th><td>Brings a finished video into the library</td></tr>
   </tbody>
 </table></div>
 
@@ -68,6 +77,6 @@
 <p>To remove it, move <code>Kadraj.app</code> to the Trash. If you connected Wiro, click <b>Disconnect</b> in the <b>Text</b> tab first; otherwise the key stays in your keychain. Your recordings stay in <code>~/Movies/Kadraj</code>. Copy the folder of a recording into <code>Videos\Kadraj</code> on a Windows PC, and you can go on editing it there; if Windows can’t show the picture, it needs the paid “HEVC Video Extensions” from the Microsoft Store.</p>
 
 <h2 id="limits">What does Kadraj not do?</h2>
-<p>Kadraj doesn’t stream, doesn’t open videos made with other programs, and records one screen or one window at a time. To film only yourself, choose <b>Camera</b> as the source; that needs no permission for screen recording. Only what is said into the microphone is transcribed; speech in the computer’s sound does not get into the text. Before a session of several hours, do a short test run on your own Mac.</p>
+<p>Kadraj doesn’t stream, doesn’t join two videos, doesn’t add music, and records one screen or one window at a time. To film only yourself, choose <b>Camera</b> as the source; that needs no permission for screen recording. In recordings made with Kadraj, only what is said into the microphone is transcribed; speech in the computer’s sound does not get into the text. In a finished video, its own sound is transcribed. Before a session of several hours, do a short test run on your own Mac.</p>
 
 {maker}

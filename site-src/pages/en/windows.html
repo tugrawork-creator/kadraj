@@ -12,7 +12,7 @@
  "date": "2026-12-14"
 }
 -->
-<p class="answer">Kadraj is a free, open-source screen recorder for Windows 11 and Windows 10. It records the screen or a single window, the camera, the microphone and the computer’s sound together. You edit the recording in the same app and export it as MP4 or GIF. It needs no account to record, adds no watermark, and also runs without being installed.</p>
+<p class="answer">Kadraj is a free, open-source screen recorder for Windows 11 and Windows 10. It records the screen or a single window, the camera, the microphone and the computer’s sound together. You edit the recording, or a video you already have, in the same app and export it as MP4 or GIF. It needs no account to record, adds no watermark, and also runs without being installed.</p>
 
 {download}
 
@@ -49,16 +49,28 @@
   <li>Stop with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>. The editor doesn’t open on top of the game; the recording waits in the library.</li>
   <li>Open it there and click <b>Keep Only What Is Around Them</b> on the <b>Clip</b> tab. The 20 seconds before and the 10 seconds after each mark stay, and the rest leaves the video. You can set both times to anything up to 60 seconds.</li>
 </ol>
-<p>For TikTok or Shorts, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab: the picture is cropped around its middle, and the video comes out at 1080 × 1920. If you selected a camera, it is recorded separately, and you choose its place in the editor.</p>
+<p>For TikTok or Shorts, set the aspect ratio to <b>9:16</b> and click <b>Crop to the Canvas</b> on the <b>Background</b> tab: the picture is cropped around its middle, and the video comes out at 1080 × 1920. To keep the whole game in view, don’t crop; set the background to <b>Blur</b> instead: the game’s own picture, enlarged and blurred, fills the empty space. <a href="/en/horizontal-video-to-vertical">Making a horizontal video vertical</a> shows when to use which. If you selected a camera, it is recorded separately, and you choose its place in the editor.</p>
 <p>In a game recording, Kadraj doesn’t follow the mouse or the keys and records the pointer as the game shows it. So there are no automatic zooms; you add them by hand. In a game that takes the whole keyboard for itself, the shortcuts may not reach Kadraj; stop from the icon beside the clock then. Exclusive fullscreen, HDR and games with anti-cheat software haven’t been tested, so make a short test before a long session.</p>
+
+<h2 id="finished-videos">How do you edit a video made with another program?</h2>
+<p>Since version 2.4, Kadraj also edits videos it didn’t record: a clip from Game Bar, a video from your phone, a recording from another program. On Windows it opens MP4, MOV and MKV files.</p>
+<ol>
+  <li>In the library, click <b>Open Video…</b> (<kbd>Ctrl</kbd> + <kbd>O</kbd>) or drop the file on the library. You can pick several videos at once.</li>
+  <li>The video appears in the library as a recording of its own. The file you opened stays as it is.</li>
+  <li>Open it and edit: cut, zoom in, blur an area, transcribe the speech and add subtitles, export.</li>
+</ol>
+<p>A finished video doesn’t say where somebody clicked. So there are no automatic zooms; you add them by hand. If the camera is part of the picture, you can’t move it either. If Windows can’t open a format by itself, Kadraj tells you what to do; HEVC needs the paid “HEVC Video Extensions” from the Microsoft Store.</p>
 
 <h2 id="text">How does Kadraj transcribe speech and add subtitles?</h2>
 <p>Version 2.2 adds the <b>Text</b> tab to the editor. What you said into the microphone becomes text. Select a word or a sentence in the text and press Delete: it is cut from the video, and <b>Restore</b> brings it back. <b>Clean Up</b> finds sounds like “um”, filler words such as “you know” and pauses longer than a second; <b>Cut Selected</b> removes the ones you pick in one step.</p>
 <p>On Windows only wiro.ai does the transcribing, so you need an account of your own there and an API key. You pay Wiro; Kadraj takes no share and has no tie to that company. As of December 14, 2026, an hour of speech costs about $0.15, and Wiro takes at least $20 at a time. Paste the key into the <b>Text</b> tab and click <b>Connect</b>; it is kept in Windows Credential Manager. Kadraj shows the estimated cost first and sends nothing from your recording until you click <b>Transcribe</b>. Only the microphone sound of the parts still in the video and the names you typed in go to Wiro, never the picture. The <b>Language</b> list has 39 languages, Turkish among them.</p>
 <p>Under <b>Subtitles</b> there are four styles: <b>Classic</b>, <b>Plain</b>, <b>Highlighted</b> and <b>Lively</b>. With <b>Show in the video</b> on, the subtitles become part of the picture, with the spoken word highlighted if you like. <b>Save Subtitles…</b> writes a separate <code>.srt</code> file, and with <b>Save it with every export</b> on, one is put beside each MP4 you export. The <b>YouTube</b> section suggests a title, a description and chapters from the text; for these the text goes to Wiro, too.</p>
 
+<h2 id="claude">Can Claude edit the video for you?</h2>
+<p>Yes. Connect Kadraj to your own Claude and write “cut my last recording down to one minute”. Claude reads the transcript, looks at pictures of the moments it picks, cuts, and places the camera and the zooms. Its edit arrives in your library as a separate recording, and yours doesn’t change. You need a Claude account of your own, and Kadraj has to be installed. The steps and some examples are in <a href="/en/edit-videos-with-claude">the guide to editing videos with Claude</a>.</p>
+
 <h2 id="shortcuts">Which shortcuts does Kadraj have on Windows?</h2>
-<p>The shortcuts for recording and pausing work in every program, the others only in the editor. If another program already uses <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>, stop the recording from the bar on the screen.</p>
+<p>The shortcuts for recording, pausing and marking work in every program, <kbd>Ctrl</kbd> + <kbd>O</kbd> in the library, the others in the editor. If another program already uses <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>, stop the recording from the bar on the screen.</p>
 <div class="scroll"><table>
   <caption>Shortcuts of Kadraj on Windows</caption>
   <thead><tr><th scope="col">Keys</th><th scope="col">What happens</th></tr></thead>
@@ -75,6 +87,7 @@
     <tr><th scope="row"><kbd>Delete</kbd></th><td>Deletes what is selected</td></tr>
     <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>Undoes; <kbd>Ctrl</kbd> + <kbd>Y</kbd> redoes</td></tr>
     <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>E</kbd></th><td>Opens the export window</td></tr>
+    <tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>O</kbd></th><td>Brings a finished video into the library</td></tr>
   </tbody>
 </table></div>
 
@@ -83,10 +96,10 @@
 <p>The code is written in C# and <a href="https://github.com/tugrawork-creator/kadraj/tree/main/windows">open on GitHub</a>. The compiler that comes with Windows is enough to build it yourself.</p>
 
 <h2 id="files">Where are the recordings, and how do you remove Kadraj?</h2>
-<p>Your recordings stay on your own computer, in <code>Videos\Kadraj</code>; nothing from them leaves it unless you ask. If you have the speech transcribed, the microphone sound of the parts still in the video goes to Wiro; the picture never does. If you back up your Videos folder to OneDrive, they go there, too. If you installed Kadraj, remove it under Settings › Apps › Installed apps; if you used it without installing, just delete <code>Kadraj.exe</code>. Uninstalling also deletes your Wiro key; if you used Kadraj without installing, click <b>Disconnect</b> in the <b>Text</b> tab first. The recordings stay where they are. To see how many gigabytes an hour takes, use the <a href="/en/blog/screen-recording-file-size">file size calculator</a>.</p>
+<p>Your recordings stay on your own computer, in <code>Videos\Kadraj</code>; nothing from them leaves it unless you ask. If you have the speech transcribed, the microphone sound of the parts still in the video goes to Wiro, the picture doesn’t. If you connect Kadraj to Claude, the text of your recordings and pictures of the moments it looks at <a href="/en/privacy#claude">go to Claude with your account</a>; your video files don’t. If you back up your Videos folder to OneDrive, they go there, too. If you installed Kadraj, remove it under Settings › Apps › Installed apps; if you used it without installing, just delete <code>Kadraj.exe</code>. Uninstalling also deletes your Wiro key; if you used Kadraj without installing, click <b>Disconnect</b> in the <b>Text</b> tab first. The recordings stay where they are. To see how many gigabytes an hour takes, use the <a href="/en/blog/screen-recording-file-size">file size calculator</a>.</p>
 <p>Kadraj tells you when there is a new version. Open the new <code>Kadraj.exe</code>, and it offers to replace the old one.</p>
 
 <h2 id="limits">What does Kadraj not do?</h2>
-<p>Kadraj doesn’t stream, can’t save the last 30 seconds after the fact, and doesn’t open videos made with other programs. It records one screen or one window at a time. On Windows only wiro.ai transcribes speech; there is no free, offline way. Only what is said into the microphone gets into the text.</p>
+<p>Kadraj doesn’t stream, can’t save the last 30 seconds after the fact, doesn’t join two videos and doesn’t add music. It records one screen or one window at a time. On Windows only wiro.ai transcribes speech; there is no free, offline way. In recordings made with Kadraj, only what is said into the microphone gets into the text; in a finished video, its own sound is transcribed.</p>
 
 {maker}

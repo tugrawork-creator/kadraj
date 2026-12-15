@@ -1,0 +1,97 @@
+<!--
+{
+ "kind": "guide",
+ "order": 6,
+ "twin": "/yatay-videoyu-dikey-yapma",
+ "title": "Make a horizontal video vertical, with or without cropping",
+ "description": "Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.",
+ "h1": "How do you make a horizontal video vertical?",
+ "crumb": "Horizontal video to vertical",
+ "og_title": "Make a horizontal video vertical",
+ "og_alt": "The title “Make a horizontal video vertical” on a colorful gradient, with the name Tuğra Avcı",
+ "date": "2026-12-15",
+ "card": "Crop it or fill the space? A 9:16 video for Shorts, Reels and TikTok.",
+ "related": ["/en/record-gameplay-on-pc", "/en/screen-recording-for-youtube"]
+}
+-->
+<p class="answer">To make a horizontal video vertical, set the aspect ratio to 9:16 and pick one of two ways. Crop it, and the middle third stays and fills the phone. Or don’t crop: everything stays but gets smaller, and a blurred copy of the video fills the space above and below. Crop if what matters is in the middle; fill if it’s spread out.</p>
+
+<h2 id="which">Should you crop the video or fill the space?</h2>
+<p>Crop if what people need to see is in the middle of the picture; fill the space if something matters at the edges, too. Both give you a video of the same size. What differs is how much of the picture people see.</p>
+<div class="scroll"><table>
+<caption>Two ways to turn a 16:9 video into 9:16</caption>
+<thead><tr><th scope="col"></th><th scope="col">Crop the middle</th><th scope="col">Fill the space</th></tr></thead>
+<tbody>
+<tr><th scope="row">What stays of the picture</th><td>About 32%</td><td>All of it</td></tr>
+<tr><th scope="row">Room it takes on a phone</th><td>The whole screen</td><td>About 32% of the height</td></tr>
+<tr><th scope="row">Good for</th><td>A talking face, the center of a game, a single object</td><td>Two people, a map and a score, a wide screen</td></tr>
+<tr><th scope="row">What it costs</th><td>The sides are gone, and small videos get softer</td><td>Small text can’t be read</td></tr>
+</tbody>
+</table></div>
+<p>The 32% come from the numbers: in a 1920 × 1080 video, a 9:16 area is 608 pixels wide, which is 31.6% of 1920. If you fill, the video shrinks to a width of 1080 and a height of 608 pixels, again 31.6% of the 1920 pixels of height.</p>
+<p>You can also combine them: show the whole picture throughout, and zoom in when it counts.</p>
+
+<h2 id="sharpness">How much sharpness does cropping cost?</h2>
+<p>The part you keep is enlarged to 1080 × 1920, so the smaller the source, the softer the result. A 4K video needs no enlarging and stays sharp even when you crop it.</p>
+<div class="scroll"><table>
+<caption>What is left after cropping, and how far it’s enlarged for 1080 × 1920</caption>
+<thead><tr><th scope="col">Horizontal video</th><th scope="col">What is left</th><th scope="col">Enlarged</th></tr></thead>
+<tbody>
+<tr><th scope="row">1280 × 720</th><td>405 × 720</td><td>2.67 times</td></tr>
+<tr><th scope="row">1920 × 1080</th><td>608 × 1080</td><td>1.78 times</td></tr>
+<tr><th scope="row">2560 × 1440</th><td>810 × 1440</td><td>1.33 times</td></tr>
+<tr><th scope="row">3840 × 2160</th><td>1215 × 2160</td><td>Not at all, it shrinks</td></tr>
+</tbody>
+</table></div>
+<p>So if you already know that a recording will end up vertical, record at the highest resolution your screen has. Filling the space enlarges nothing: a video that is 1920 pixels wide shrinks to 1080.</p>
+
+<h2 id="windows-mac">How do you do it with the tools of Windows and macOS?</h2>
+<p>On Windows, Microsoft’s Clipchamp sets a video to 9:16 and crops it; on a Mac, the Photos app crops videos. The help pages of Microsoft and Apple used here don’t describe a way to fill the space with a blurred picture.</p>
+<h3 id="clipchamp">Windows: Clipchamp</h3>
+<ol>
+  <li>Add the video to the timeline in Clipchamp. In the browser, Clipchamp asks for <a href="https://support.microsoft.com/en-us/clipchamp/how-to-create-and-access-a-clipchamp-account">a personal Microsoft account</a>.</li>
+  <li>Click the <a href="https://support.microsoft.com/en-us/clipchamp/how-to-change-the-aspect-ratio-of-a-video">size button</a> above the preview and choose <b>9:16</b>. The video gets smaller, with black bars above and below.</li>
+  <li>To remove the bars, click the clip, then the fill button: the picture is cropped until it fills the frame. The fit button brings the bars back.</li>
+  <li>If there are several clips, do the same for each one, then export.</li>
+</ol>
+<h3 id="photos">Mac: Photos</h3>
+<ol>
+  <li>Double-click the video in Photos, click <b>Edit</b>, then <b>Crop</b>.</li>
+  <li>Choose <b>Custom</b> in the sidebar and enter 9:16, or drag <a href="https://support.apple.com/en-gb/guide/photos/pht13f0918f0/mac">the selection rectangle</a> until an upright area is left.</li>
+  <li>Click <b>Done</b> and export the video.</li>
+</ol>
+
+<h2 id="kadraj">How do you make a video vertical with Kadraj?</h2>
+<p><a href="/en">Kadraj</a> does both, with the same steps on Windows and on a Mac. Since version 2.4 it opens not only its own recordings but finished videos as well: MP4 and MOV, on Windows MKV, too.</p>
+<ol>
+  <li>In the library, click <b>Open Video…</b> or drop the video on the library. If you recorded it with Kadraj, just open the recording.</li>
+  <li>Click the aspect ratio button at the top, which says <b>Auto</b>, and choose <b>9:16</b>.</li>
+  <li>Pick your way on the <b>Background</b> tab: click <b>Crop to the Canvas</b> to crop, or set the background to <b>Blur</b> to fill. The <b>Blur</b> slider below it sets how soft the filling is.</li>
+  <li>If something important is too small, move the playhead there and click <b>Add Zoom</b>.</li>
+  <li>Click <b>Export</b> and choose <b>1080p</b>. The video comes out at 1080 × 1920.</li>
+</ol>
+<figure><img src="/assets/upright-crop-fill.webp" alt="Two vertical versions of the same horizontal recording. On the left the middle is cropped, and the left half of the report in the window is gone. On the right the whole recording is smaller, with a blurred copy of it above and below."><figcaption>The same recording: <b>Crop to the Canvas</b> on the left, the <b>Blur</b> background on the right.</figcaption></figure>
+<p><b>Crop the Picture</b> moves the cropped area to the left or right. If you recorded your camera with Kadraj as well, there’s a third way: the <b>Stacked</b> style on the <b>Background</b> tab puts the screen on top and the camera below. <a href="/en/screen-recording-for-youtube#vertical-video">The YouTube guide</a> goes through it step by step.</p>
+
+<h2 id="games">How do you turn a gaming clip into a vertical video?</h2>
+<p>Look at where things are in the clip first. In most games the crosshair and your character are in the middle, while the map, the score and the health bar sit at the edges. If the action is in the middle, crop; if the score or the map tells the story, fill the space.</p>
+<ul>
+  <li>Shorten the clip: start a few seconds before the action and stop once the result is visible.</li>
+  <li>If cropping leaves something important outside, fill the space instead and put a zoom on that moment.</li>
+  <li>If you add text or subtitles, don’t put them at the very bottom. Shorts, Reels and TikTok draw the title over the lower edge and their buttons over the right one.</li>
+</ul>
+<p>No clip yet? Here’s <a href="/en/record-gameplay-on-pc">how to record gameplay on a PC</a>.</p>
+
+<h2 id="size">Which size and length does a Short need?</h2>
+<p>Use 1080 × 1920 pixels, which is 9:16. YouTube counts a square or vertical video of <a href="https://support.google.com/youtube/answer/15424877?hl=en">up to three minutes</a> as a Short; a 16:9 video doesn’t become one, however short it is.</p>
+<p>YouTube also advises you <a href="https://support.google.com/youtube/answer/6375112?hl=en">not to add black bars</a> to a video yourself. So instead of placing a horizontal video in an upright frame with black space around it, crop it or fill the space with the picture.</p>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+  <li><a href="https://support.microsoft.com/en-us/clipchamp/how-to-change-the-aspect-ratio-of-a-video">Microsoft Support: How to change the aspect ratio of a video</a> (Clipchamp), read on December 15, 2026</li>
+  <li><a href="https://support.microsoft.com/en-us/clipchamp/how-to-crop-videos-or-images-in-clipchamp">Microsoft Support: How to crop videos or images in Clipchamp</a>, read on December 15, 2026</li>
+  <li><a href="https://support.microsoft.com/en-us/clipchamp/how-to-create-and-access-a-clipchamp-account">Microsoft Support: How to create and access a Clipchamp account</a>, read on December 13, 2026</li>
+  <li><a href="https://support.apple.com/en-gb/guide/photos/pht13f0918f0/mac">Apple Support: Crop, extend, reframe and straighten photos and videos on Mac</a>, read on December 15, 2026</li>
+  <li><a href="https://support.google.com/youtube/answer/15424877?hl=en">YouTube Help: Understand three-minute YouTube Shorts</a>, read on December 15, 2026</li>
+  <li><a href="https://support.google.com/youtube/answer/6375112?hl=en">YouTube Help: Video resolution &amp; aspect ratios</a>, read on December 15, 2026</li>
+</ul>

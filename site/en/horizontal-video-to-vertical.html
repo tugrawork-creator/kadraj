@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make a horizontal video vertical, with or without cropping</title>
+<meta name="description" content="Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.">
+<meta name="author" content="Tuğra Avcı">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://kadraj.space/en/horizontal-video-to-vertical">
+<link rel="alternate" hreflang="tr" href="https://kadraj.space/yatay-videoyu-dikey-yapma">
+<link rel="alternate" hreflang="en" href="https://kadraj.space/en/horizontal-video-to-vertical">
+<link rel="alternate" hreflang="x-default" href="https://kadraj.space/en/horizontal-video-to-vertical">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kadraj">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="tr_TR">
+<meta property="og:url" content="https://kadraj.space/en/horizontal-video-to-vertical">
+<meta property="og:title" content="Make a horizontal video vertical, with or without cropping">
+<meta property="og:description" content="Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.">
+<meta property="og:image" content="https://kadraj.space/assets/og/en-horizontal-video-to-vertical.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The title “Make a horizontal video vertical” on a colorful gradient, with the name Tuğra Avcı">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kadraj.space/assets/og/en-horizontal-video-to-vertical.jpg">
+<meta name="twitter:creator" content="@growthtugra">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/atom+xml" title="Kadraj blog" href="/en/feed.xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/site.js"></script>
+<!-- Vercel Web Analytics: counts page views, sets no cookies -->
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "@id": "https://kadraj.space/en/horizontal-video-to-vertical#article",
+   "headline": "How do you make a horizontal video vertical?",
+   "url": "https://kadraj.space/en/horizontal-video-to-vertical",
+   "inLanguage": "en",
+   "description": "Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.",
+   "isPartOf": {
+    "@id": "https://kadraj.space/#site"
+   },
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   },
+   "mainEntityOfPage": "https://kadraj.space/en/horizontal-video-to-vertical",
+   "image": [
+    "https://kadraj.space/assets/og/en-horizontal-video-to-vertical.jpg",
+    "https://kadraj.space/assets/upright-crop-fill.webp"
+   ],
+   "datePublished": "2026-12-15T09:00:00+03:00",
+   "dateModified": "2026-12-15T09:00:00+03:00",
+   "author": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Kadraj",
+     "item": "https://kadraj.space/en"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://kadraj.space/en/blog"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Horizontal video to vertical",
+     "item": "https://kadraj.space/en/horizontal-video-to-vertical"
+    }
+   ]
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://kadraj.space/#site",
+   "url": "https://kadraj.space/",
+   "name": "Kadraj",
+   "alternateName": [
+    "Kadraj Ekran Kaydı",
+    "kadraj.space"
+   ],
+   "inLanguage": [
+    "tr",
+    "en"
+   ],
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   }
+  },
+  {
+   "@type": "Person",
+   "@id": "https://kadraj.space/#tugra-avci",
+   "name": "Tuğra Avcı",
+   "url": "https://kadraj.space/en/tugra-avci",
+   "jobTitle": "Growth leader",
+   "image": "https://kadraj.space/assets/tugra-avci.webp",
+   "sameAs": [
+    "https://www.linkedin.com/in/tugravci/",
+    "https://x.com/growthtugra",
+    "https://tugravci.com",
+    "https://github.com/tugrawork-creator"
+   ]
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://kadraj.space/#org",
+   "name": "Kadraj",
+   "url": "https://kadraj.space/",
+   "logo": "https://kadraj.space/assets/icon.png",
+   "founder": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   },
+   "sameAs": [
+    "https://github.com/tugrawork-creator/kadraj"
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<nav aria-label="Main menu"><div class="bar lg dark">
+  <a class="brand" href="/en"><img src="/assets/icon-48.webp" width="24" height="24" alt="">Kadraj</a>
+  <a class="link" href="/en#features">Features</a>
+  <a class="link" href="/en#install">Install</a>
+  <a class="link" href="/en/blog">Blog</a>
+  <a class="link" href="/en#open-source">Open source</a>
+  <a class="link lang" href="/yatay-videoyu-dikey-yapma" hreflang="tr" lang="tr">Türkçe</a>
+  <a class="btn primary small" id="get" href="/en#install">Download</a>
+</div></nav>
+
+<main id="top">
+<article class="article">
+  <p class="crumbs"><a href="/en">Kadraj</a> › <a href="/en/blog">Blog</a></p>
+  <h1>How do you make a horizontal video vertical?</h1>
+  <p class="answer">To make a horizontal video vertical, set the aspect ratio to 9:16 and pick one of two ways. Crop it, and the middle third stays and fills the phone. Or don’t crop: everything stays but gets smaller, and a blurred copy of the video fills the space above and below. Crop if what matters is in the middle; fill if it’s spread out.</p>
+  <div class="byline">
+    <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
+    <p>By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>Kadraj is free and open source; the other ways on this page get the job done, too. Last checked: <time datetime="2026-12-15">December 15, 2026</time>.</p>
+  </div>
+  <nav class="toc" aria-label="On this page">
+    <b>On this page</b>
+    <ul>
+      <li><a href="#which">Should you crop the video or fill the space?</a></li>
+      <li><a href="#sharpness">How much sharpness does cropping cost?</a></li>
+      <li><a href="#windows-mac">How do you do it with the tools of Windows and macOS?</a></li>
+      <li><a href="#kadraj">How do you make a video vertical with Kadraj?</a></li>
+      <li><a href="#games">How do you turn a gaming clip into a vertical video?</a></li>
+      <li><a href="#size">Which size and length does a Short need?</a></li>
+    </ul>
+  </nav>
+
+<h2 id="which">Should you crop the video or fill the space?</h2>
+<p>Crop if what people need to see is in the middle of the picture; fill the space if something matters at the edges, too. Both give you a video of the same size. What differs is how much of the picture people see.</p>
+<div class="scroll"><table>
+<caption>Two ways to turn a 16:9 video into 9:16</caption>
+<thead><tr><th scope="col"></th><th scope="col">Crop the middle</th><th scope="col">Fill the space</th></tr></thead>
+<tbody>
+<tr><th scope="row">What stays of the picture</th><td>About 32%</td><td>All of it</td></tr>
+<tr><th scope="row">Room it takes on a phone</th><td>The whole screen</td><td>About 32% of the height</td></tr>
+<tr><th scope="row">Good for</th><td>A talking face, the center of a game, a single object</td><td>Two people, a map and a score, a wide screen</td></tr>
+<tr><th scope="row">What it costs</th><td>The sides are gone, and small videos get softer</td><td>Small text can’t be read</td></tr>
+</tbody>
+</table></div>
+<p>The 32% come from the numbers: in a 1920 × 1080 video, a 9:16 area is 608 pixels wide, which is 31.6% of 1920. If you fill, the video shrinks to a width of 1080 and a height of 608 pixels, again 31.6% of the 1920 pixels of height.</p>
+<p>You can also combine them: show the whole picture throughout, and zoom in when it counts.</p>
+
+<h2 id="sharpness">How much sharpness does cropping cost?</h2>
+<p>The part you keep is enlarged to 1080 × 1920, so the smaller the source, the softer the result. A 4K video needs no enlarging and stays sharp even when you crop it.</p>
+<div class="scroll"><table>
+<caption>What is left after cropping, and how far it’s enlarged for 1080 × 1920</caption>
+<thead><tr><th scope="col">Horizontal video</th><th scope="col">What is left</th><th scope="col">Enlarged</th></tr></thead>
+<tbody>
+<tr><th scope="row">1280 × 720</th><td>405 × 720</td><td>2.67 times</td></tr>
+<tr><th scope="row">1920 × 1080</th><td>608 × 1080</td><td>1.78 times</td></tr>
+<tr><th scope="row">2560 × 1440</th><td>810 × 1440</td><td>1.33 times</td></tr>
+<tr><th scope="row">3840 × 2160</th><td>1215 × 2160</td><td>Not at all, it shrinks</td></tr>
+</tbody>
+</table></div>
+<p>So if you already know that a recording will end up vertical, record at the highest resolution your screen has. Filling the space enlarges nothing: a video that is 1920 pixels wide shrinks to 1080.</p>
+
+<h2 id="windows-mac">How do you do it with the tools of Windows and macOS?</h2>
+<p>On Windows, Microsoft’s Clipchamp sets a video to 9:16 and crops it; on a Mac, the Photos app crops videos. The help pages of Microsoft and Apple used here don’t describe a way to fill the space with a blurred picture.</p>
+<h3 id="clipchamp">Windows: Clipchamp</h3>
+<ol>
+  <li>Add the video to the timeline in Clipchamp. In the browser, Clipchamp asks for <a href="https://support.microsoft.com/en-us/clipchamp/how-to-create-and-access-a-clipchamp-account">a personal Microsoft account</a>.</li>
+  <li>Click the <a href="https://support.microsoft.com/en-us/clipchamp/how-to-change-the-aspect-ratio-of-a-video">size button</a> above the preview and choose <b>9:16</b>. The video gets smaller, with black bars above and below.</li>
+  <li>To remove the bars, click the clip, then the fill button: the picture is cropped until it fills the frame. The fit button brings the bars back.</li>
+  <li>If there are several clips, do the same for each one, then export.</li>
+</ol>
+<h3 id="photos">Mac: Photos</h3>
+<ol>
+  <li>Double-click the video in Photos, click <b>Edit</b>, then <b>Crop</b>.</li>
+  <li>Choose <b>Custom</b> in the sidebar and enter 9:16, or drag <a href="https://support.apple.com/en-gb/guide/photos/pht13f0918f0/mac">the selection rectangle</a> until an upright area is left.</li>
+  <li>Click <b>Done</b> and export the video.</li>
+</ol>
+
+<h2 id="kadraj">How do you make a video vertical with Kadraj?</h2>
+<p><a href="/en">Kadraj</a> does both, with the same steps on Windows and on a Mac. Since version 2.4 it opens not only its own recordings but finished videos as well: MP4 and MOV, on Windows MKV, too.</p>
+<ol>
+  <li>In the library, click <b>Open Video…</b> or drop the video on the library. If you recorded it with Kadraj, just open the recording.</li>
+  <li>Click the aspect ratio button at the top, which says <b>Auto</b>, and choose <b>9:16</b>.</li>
+  <li>Pick your way on the <b>Background</b> tab: click <b>Crop to the Canvas</b> to crop, or set the background to <b>Blur</b> to fill. The <b>Blur</b> slider below it sets how soft the filling is.</li>
+  <li>If something important is too small, move the playhead there and click <b>Add Zoom</b>.</li>
+  <li>Click <b>Export</b> and choose <b>1080p</b>. The video comes out at 1080 × 1920.</li>
+</ol>
+<figure><img src="/assets/upright-crop-fill.webp" alt="Two vertical versions of the same horizontal recording. On the left the middle is cropped, and the left half of the report in the window is gone. On the right the whole recording is smaller, with a blurred copy of it above and below." width="1344" height="1163" loading="lazy"><figcaption>The same recording: <b>Crop to the Canvas</b> on the left, the <b>Blur</b> background on the right.</figcaption></figure>
+<p><b>Crop the Picture</b> moves the cropped area to the left or right. If you recorded your camera with Kadraj as well, there’s a third way: the <b>Stacked</b> style on the <b>Background</b> tab puts the screen on top and the camera below. <a href="/en/screen-recording-for-youtube#vertical-video">The YouTube guide</a> goes through it step by step.</p>
+
+<h2 id="games">How do you turn a gaming clip into a vertical video?</h2>
+<p>Look at where things are in the clip first. In most games the crosshair and your character are in the middle, while the map, the score and the health bar sit at the edges. If the action is in the middle, crop; if the score or the map tells the story, fill the space.</p>
+<ul>
+  <li>Shorten the clip: start a few seconds before the action and stop once the result is visible.</li>
+  <li>If cropping leaves something important outside, fill the space instead and put a zoom on that moment.</li>
+  <li>If you add text or subtitles, don’t put them at the very bottom. Shorts, Reels and TikTok draw the title over the lower edge and their buttons over the right one.</li>
+</ul>
+<p>No clip yet? Here’s <a href="/en/record-gameplay-on-pc">how to record gameplay on a PC</a>.</p>
+
+<h2 id="size">Which size and length does a Short need?</h2>
+<p>Use 1080 × 1920 pixels, which is 9:16. YouTube counts a square or vertical video of <a href="https://support.google.com/youtube/answer/15424877?hl=en">up to three minutes</a> as a Short; a 16:9 video doesn’t become one, however short it is.</p>
+<p>YouTube also advises you <a href="https://support.google.com/youtube/answer/6375112?hl=en">not to add black bars</a> to a video yourself. So instead of placing a horizontal video in an upright frame with black space around it, crop it or fill the space with the picture.</p>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+  <li><a href="https://support.microsoft.com/en-us/clipchamp/how-to-change-the-aspect-ratio-of-a-video">Microsoft Support: How to change the aspect ratio of a video</a> (Clipchamp), read on December 15, 2026</li>
+  <li><a href="https://support.microsoft.com/en-us/clipchamp/how-to-crop-videos-or-images-in-clipchamp">Microsoft Support: How to crop videos or images in Clipchamp</a>, read on December 15, 2026</li>
+  <li><a href="https://support.microsoft.com/en-us/clipchamp/how-to-create-and-access-a-clipchamp-account">Microsoft Support: How to create and access a Clipchamp account</a>, read on December 13, 2026</li>
+  <li><a href="https://support.apple.com/en-gb/guide/photos/pht13f0918f0/mac">Apple Support: Crop, extend, reframe and straighten photos and videos on Mac</a>, read on December 15, 2026</li>
+  <li><a href="https://support.google.com/youtube/answer/15424877?hl=en">YouTube Help: Understand three-minute YouTube Shorts</a>, read on December 15, 2026</li>
+  <li><a href="https://support.google.com/youtube/answer/6375112?hl=en">YouTube Help: Video resolution &amp; aspect ratios</a>, read on December 15, 2026</li>
+</ul>
+
+  <div class="get-it">
+    <h2>Try Kadraj.</h2>
+    <p>Free and open source. No account needed to record, no watermark, no time limit.</p>
+    <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
+    </div>
+    <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.6 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 0.8 MB<i> · </i></span><a href="/en#install">Your system shows a warning the first time you open Kadraj. Here’s what to do</a></p>
+  </div>
+
+  <div class="tile maker">
+    <div>
+      <p class="kicker">Made by</p>
+      <h2>Tuğra Avcı</h2>
+      <p>Growth leader and community founder, working to help the SaaS and AI ecosystem grow. Kadraj is Tuğra’s open-source project.</p>
+      <div class="cta"><a class="btn primary small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/en/tugra-avci">About</a></div>
+    </div>
+    <img class="bubble" src="/assets/tugra-avci.webp" width="112" height="112" loading="lazy" alt="Tuğra Avcı in Kadraj’s camera bubble">
+  </div>
+
+  <h2>Read next</h2>
+  <div class="more">
+    <a class="tile guide" href="/en/record-gameplay-on-pc"><div><h3>Record gameplay on PC</h3><p>Record a game on Windows: settings, shortcuts, the effect on FPS, and disk space.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide" href="/en/screen-recording-for-youtube"><div><h3>Screen recording for YouTube</h3><p>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</p></div><span class="go">Read ›</span></a>
+  </div>
+</article>
+</main>
+
+<footer class="wrap">
+  <div>
+    <b>Kadraj</b>
+    <p>Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows.</p>
+    <p>Made by <a href="/en/tugra-avci">Tuğra Avcı</a> (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Guides</b>
+    <ul>
+      <li><a href="/en/open-source-screen-recorder">Open-source screen recorders</a></li>
+      <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
+      <li><a href="/en/screen-recording-for-youtube">Screen recording for YouTube</a></li>
+      <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
+      <li><a href="/en/edit-videos-with-claude">Edit videos with Claude</a></li>
+      <li><a href="/en/horizontal-video-to-vertical">Horizontal video to vertical</a></li>
+    </ul>
+  </div>
+  <div>
+    <b>Links</b>
+    <ul>
+      <li><a href="/en/blog">Blog</a></li>
+      <li><a href="/en/windows">Kadraj for Windows</a></li>
+      <li><a href="/en/mac">Kadraj for Mac</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Releases</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Report an issue</a></li>
+      <li><a href="/en/privacy">Privacy</a></li>
+      <li><a href="/yatay-videoyu-dikey-yapma" hreflang="tr" lang="tr">Türkçe</a></li>
+    </ul>
+  </div>
+  <p class="small">Kadraj · MIT license · <a href="/en/privacy">This site counts visits without cookies</a></p>
+  <p class="small">Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, the OBS Project or any other company or project named here.</p>
+</footer>
+
+</body>
+</html>

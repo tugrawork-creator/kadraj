@@ -1,0 +1,117 @@
+<!--
+{
+ "kind": "guide",
+ "order": 5,
+ "twin": "/claude-ile-video-duzenleme",
+ "title": "Claude video editing: let Claude edit your recordings",
+ "description": "Connect Kadraj to your own Claude and write what you want. Claude cuts the video, moves the camera and adds subtitles. Your original stays as it is.",
+ "h1": "Can Claude edit videos for you?",
+ "crumb": "Edit videos with Claude",
+ "og_title": "Edit videos with Claude",
+ "og_alt": "The title “Edit videos with Claude” on a colorful gradient, with the name Tuğra Avcı",
+ "date": "2026-12-15",
+ "card": "You write what you want; Claude cuts, places the camera and puts its edit in your library.",
+ "related": ["/en/horizontal-video-to-vertical", "/en/open-source-screen-recorder"],
+ "note": "Kadraj is free and open source, and has nothing to do with Anthropic, the company that makes Claude."
+}
+-->
+<p class="answer">Yes, Claude can edit videos if you give it an editor. Connect Kadraj to your own Claude, then write what you want, like “cut my last recording down to one minute”. Claude reads the transcript, if there is one, looks at key moments, cuts the rest and places the camera and zooms. Your original never changes. Kadraj is free; you need a Claude account.</p>
+
+<h2 id="how-it-works">How does editing a video with Claude work?</h2>
+<p>Claude uses the Kadraj editor on your computer as a tool. The two talk over <a href="https://modelcontextprotocol.io">MCP</a>, an open standard that lets AI apps use other programs. Claude gets five tools:</p>
+<ul>
+<li>It lists the recordings and finished videos in your library.</li>
+<li>It reads a recording second by second: what you say, where you click, which shortcuts you press if you chose to record them, which moments you marked and where the sound gets loud.</li>
+<li>It looks at pictures of moments it picks: at most 16 at a time, or a single one enlarged to read small text.</li>
+<li>It edits a copy of the recording.</li>
+<li>If you want a file, it exports the video.</li>
+</ul>
+<p>Claude doesn’t watch the video from start to finish, and it doesn’t hear the sound. It knows what is said only from the transcript. So if you talk in a recording, have it transcribed first, in the <b>Text</b> tab of the editor: with a transcript, Claude cuts between sentences. Without one, it cuts in the silent parts and can’t know whether a sentence stays whole.</p>
+
+<h2 id="connect">How do you connect Kadraj to Claude?</h2>
+<p>You connect Kadraj to Claude once, from Kadraj’s own menu; you need Kadraj 2.4 or later. Claude looks for Kadraj in the same place every time. So on Windows Kadraj has to be installed, and on a Mac it has to be in the Applications folder.</p>
+
+<h3 id="claude-app">The Claude app</h3>
+<ol>
+<li>On Windows, open the <b>•••</b> menu of the Kadraj library. On a Mac, open the <b>Kadraj</b> menu at the top of the screen.</li>
+<li>Choose <b>Connect to Claude…</b>, then <b>Claude App</b>. Kadraj makes an extension: <code>Kadraj.mcpb</code>.</li>
+<li>If Claude opens an installation window, confirm it. If Kadraj says “Drop the extension on Claude” instead, click <b>Open the Folder</b> and drag the selected file onto the Claude window.</li>
+<li>Start a new chat and write what you want.</li>
+</ol>
+<p>If Claude doesn’t take the file, open <b>Desktop app</b> in its settings and click <b>Manage</b> next to <b>Extensions</b>. If the menu has an <b>Extensions</b> row of its own, open that instead. <a href="https://claude.com/docs/connectors/custom/add-unlisted#install-a-local-connector-in-the-desktop-app">Drag the file onto that page</a>, click <b>Install</b> and confirm.</p>
+
+<h3 id="claude-code">Claude Code</h3>
+<ol>
+<li>In the same menu choose <b>Connect to Claude…</b>, then <b>Claude Code</b>. Kadraj copies a command.</li>
+<li>Paste the command into a terminal and run it. If your terminal doesn’t know the command <code>claude</code>, for example because you use Claude Code only inside the Claude app, choose <b>Claude App</b> instead.</li>
+<li>Start a new session in Claude Code and write what you want.</li>
+</ol>
+<p>The <code>--scope user</code> in the command makes the connection <a href="https://code.claude.com/docs/en/mcp">work in all your projects</a>. To remove it, run:</p>
+<pre><code>claude mcp remove kadraj -s user</code></pre>
+
+<h2 id="what-to-write">What should you write to Claude?</h2>
+<p>Tell Claude what you want the way you would tell a friend: how long the video should be, where people will watch it, which moment matters. Some examples:</p>
+<div class="scroll"><table>
+<caption>What you can write to Claude, by the result you want</caption>
+<thead><tr><th scope="col">What you want</th><th scope="col">Write to Claude</th><th scope="col">What Claude does</th></tr></thead>
+<tbody>
+<tr><th scope="row">A short summary</th><td>Cut my last recording down to one minute.</td><td>Picks the moments that matter and drops what is between them.</td></tr>
+<tr><th scope="row">A vertical video</th><td>Make a vertical video for phones from this recording.</td><td>Sets the aspect ratio to 9:16, then crops to what matters, puts the camera on top or fills the empty space with a blurred picture.</td></tr>
+<tr><th scope="row">Several short videos</th><td>Make a separate video of each moment I marked.</td><td>Makes several edits from the same recording.</td></tr>
+<tr><th scope="row">Smoother speech</th><td>Cut the places where I stop talking.</td><td>Finds the pauses and drops the long ones.</td></tr>
+<tr><th scope="row">The camera</th><td>Show my camera full screen while I say hello, then move it to a corner.</td><td>Enlarges the camera for that part, then moves it to a free corner.</td></tr>
+<tr><th scope="row">Privacy</th><td>Cover the places where my address can be read.</td><td>Looks at the pictures and covers that area for as long as it is there.</td></tr>
+</tbody>
+</table></div>
+<p>When you have seen the result, ask for corrections: “move the camera to the top right” or “make the end a little shorter”. Claude changes the same edit and doesn’t start over. If that edit is open in Kadraj at the time, the correction goes into a new copy; close its window first if you want the same one to change.</p>
+
+<h2 id="finished-videos">Can Claude edit a video you already have?</h2>
+<p>Yes, once the video is in the Kadraj library: something you filmed with your phone, a gaming clip, a recording from another program. Click <b>Open Video…</b> in the library or drop the file on it. MP4 and MOV open, on Windows MKV, too. Then write to Claude: “make a 30-second summary of the video I just opened”.</p>
+<p>A finished video has no clicks, no shortcuts and no separate camera. Claude knows it by its pictures, by where its sound gets loud and by its transcript, if you had one made. The file you opened doesn’t change. If you want a vertical video for phones from a horizontal one, the guide to <a href="/en/horizontal-video-to-vertical">making a horizontal video vertical</a> explains which way works when.</p>
+
+<h2 id="limits">What can Claude change, and what can’t it?</h2>
+<p>Claude can cut the recording, speed a part up or slow it down, move the camera, zoom in and crop. It can change the aspect ratio, the background, the look of the subtitles, the pointer and the volume, and it can blur or cover an area. With the tools Kadraj 2.4 gives it, it can’t do this:</p>
+<ul>
+<li>Add music, transition effects between cuts, or titles and other text of its own.</li>
+<li>Add subtitles to a recording that was not transcribed, or correct their words. You correct the words in the <b>Text</b> tab.</li>
+<li>Join two recordings, or change the order of the parts.</li>
+<li>Start the transcription of your speech. Only you can do that, with the <b>Transcribe</b> button.</li>
+<li>Start a recording, delete one, or change your recording or the video you opened.</li>
+</ul>
+
+<h2 id="check">How do you check and correct the edit?</h2>
+<p>To check Claude’s edit, open it in the Kadraj library, where it is a separate recording, and watch it from start to finish. The cuts, zooms and camera positions are on the timeline like your own, and you can change all of them by hand.</p>
+<ul>
+<li>Once you have changed an edit by hand, Claude leaves it alone. If you ask for another correction, it makes a new copy from what you left.</li>
+<li>A copy takes almost no room on the disk. On the NTFS disks of Windows and the APFS disks of a Mac, the video files are not written a second time.</li>
+<li>Watch the video yourself before you share it. Claude can’t cover a name or an address in a moment it didn’t look at.</li>
+</ul>
+
+<h2 id="privacy">What does Claude get from your recordings?</h2>
+<p>Claude gets the list of your recordings, the transcript, clicks, shortcuts and marks of the one it works on, where its sound gets loud, and pictures of the moments it looks at; a single one can be large enough to read small text. Kadraj doesn’t send them: the Claude program on your computer does, with your account. Your video and sound files don’t go to Claude. There is a more detailed list on the <a href="/en/privacy#claude">privacy page</a>.</p>
+<p>A picture shows whatever was on your screen at that moment. <a href="https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training">According to Anthropic</a>, the raw content that programs on your computer hand to Claude over MCP, as Kadraj does, is not used for training models. Your chats are, if you allow it. If you don’t want that, turn off <a href="https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings"><b>Help Improve our AI models</b></a> in Claude under Settings &gt; Privacy.</p>
+
+<h2 id="cost">Does editing with Claude cost anything?</h2>
+<p>Kadraj is free and charges nothing for the connection to Claude; you use Claude with your own account. Extensions in the Claude app work <a href="https://claude.com/pricing">on the free plan too</a>. Claude Code is not part of the free plan; it needs <a href="https://code.claude.com/docs/en/setup">a Claude subscription, a Console account or a supported cloud provider</a>.</p>
+<p>If you have your speech transcribed first, macOS can do that for free on a Mac. On Windows, wiro.ai does it in an account of your own, and you pay Wiro for it.</p>
+
+<h2 id="problems">What if Claude doesn’t see Kadraj?</h2>
+<p>If Claude doesn’t see Kadraj, start a new chat or session first: Claude Code <a href="https://code.claude.com/docs/en/claude-directory">reads its connections when a session starts</a>, so sessions that were open before don’t know about Kadraj. If that isn’t enough:</p>
+<ul>
+<li>If you have moved Kadraj, put it back: on Windows, install it again; on a Mac, drag it to the Applications folder. That is where Claude looks for it.</li>
+<li>If you use Claude Code, run <code>claude mcp get kadraj</code> in a terminal. If it says <b>Connected</b>, the connection works.</li>
+<li>If Claude says there are no recordings, check whether there are any in the Kadraj library.</li>
+</ul>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+<li><a href="https://claude.com/docs/connectors/custom/add-unlisted">Claude docs: Add a connector that isn’t in the directory</a>, read on December 14, 2026</li>
+<li><a href="https://claude.com/docs/connectors/building/mcpb">Claude docs: MCPB</a>, read on December 14, 2026</li>
+<li><a href="https://code.claude.com/docs/en/mcp">Claude Code docs: MCP</a>, read on December 14, 2026</li>
+<li><a href="https://code.claude.com/docs/en/setup">Claude Code docs: Setup</a>, read on December 14, 2026</li>
+<li><a href="https://code.claude.com/docs/en/claude-directory">Claude Code docs: Explore the .claude directory</a>, read on December 14, 2026</li>
+<li><a href="https://claude.com/pricing">Claude: Pricing</a>, read on December 14, 2026</li>
+<li><a href="https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training">Anthropic Privacy Center: Is my data used for model training?</a>, read on December 14, 2026</li>
+<li><a href="https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings">Anthropic Privacy Center: How do I change my model improvement privacy settings?</a>, read on December 14, 2026</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.4.0/Resources/claude/tools.json">Source code of Kadraj: the tools of Claude and their limits</a></li>
+</ul>

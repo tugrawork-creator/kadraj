@@ -3,20 +3,20 @@
  "kind": "page",
  "twin": "/en/privacy",
  "title": "Gizlilik: Kadraj ve kadraj.space hangi verileri işler?",
- "description": "Kadraj kayıtlarını kendiliğinden hiçbir yere göndermez. İnternete ne için çıktığı, Wiro'ya ne gittiği, sitenin çerezsiz ziyaret sayımı ve hakların burada.",
+ "description": "Kadraj kayıtlarını kendiliğinden hiçbir yere göndermez. İnternete ne için çıktığı, Wiro'ya ve Claude'a ne gittiği, çerezsiz ziyaret sayımı ve hakların burada.",
  "h1": "Gizlilik ve aydınlatma metni",
  "crumb": "Gizlilik",
  "og_alt": "Solda Kadraj'ın ikonu ve adı, “Mac ve Windows için ücretsiz ekran kaydı programı” yazısı ve geliştiricisi Tuğra Avcı'nın fotoğrafı. Sağda Kadraj'ın düzenleme ekranı: örnek bir masaüstü kaydı, zaman çizelgesi.",
  "date": "2026-12-14", "changed": "2026-12-15"
 }
 -->
-<p class="answer">Kadraj ile aldığın kayıtlar bilgisayarında kalır; uygulama onları kendiliğinden hiçbir yere göndermez, kullanım verisi de toplamaz. Tek istisnayı sen başlatırsın: konuşmayı kendi Wiro hesabınla yazıya döktürürsen mikrofon sesi, YouTube önerisi istersen videonun metni wiro.ai'ya gider. Görüntü hiçbir zaman gitmez. Bu site hesap açtırmaz, form doldurtmaz, çerez kullanmaz; ziyaretleri de çerezsiz sayar. Uygulamanın ve sitenin internette tam olarak ne yaptığı aşağıda yazıyor.</p>
+<p class="answer">Kadraj ile aldığın kayıtlar bilgisayarında kalır; uygulama onları kendiliğinden hiçbir yere göndermez, kullanım verisi de toplamaz. İki istisna var, ikisini de sen başlatırsın. Konuşmayı kendi Wiro hesabınla yazıya döktürürsen ses, YouTube önerisi istersen videonun metni wiro.ai'ya gider. Kadraj'ı kendi Claude'una bağlarsan kayıtlarının metni ve baktığı anların resimleri Claude'a gider. Video dosyaların hiçbir zaman gitmez. Bu site hesap açtırmaz, form doldurtmaz, çerez kullanmaz; ziyaretleri de çerezsiz sayar. Uygulamanın ve sitenin internette tam olarak ne yaptığı aşağıda yazıyor.</p>
 
 <h2 id="kim">Veri sorumlusu kim?</h2>
 <p>Kadraj'ı ve kadraj.space'i Tuğra Avcı tek başına yürütüyor; veri sorumlusu da Tuğra Avcı. Wiro'ya gönderdiklerin Tuğra Avcı'ya ulaşmaz; onlar <a href="#wiro-sorumlu">senin Wiro hesabında işlenir</a>. Ulaşmak için <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn'den</a> yazabilirsin.</p>
 
 <h2 id="uygulama">Kadraj uygulaması ne gönderir?</h2>
-<p>Kadraj 2.3.0'ın bağlanabildiği yerlerin hepsi şunlar: yeni sürümü sormak için <code>api.github.com</code>, senin isteğinle konuşmayı yazıya dökmek ya da YouTube önerisi yazdırmak için <code>api.wiro.ai</code>, hazır metni indirmek için de <code>wiro.ai</code> altındaki bir dosya adresi. Mac'te sürüm sorusu, GitHub başka bir adrese yönlendirirse oraya da gider; Windows'ta gitmez. Mac'te macOS, konuşma tanımanın dil dosyalarını Apple'dan indirebilir; bunu Kadraj değil sistem yapar. Uygulamada hesap, kullanım sayımı ya da hata raporu yoktur.</p>
+<p>Kadraj 2.4.0'ın bağlanabildiği yerlerin hepsi şunlar: yeni sürümü sormak için <code>api.github.com</code>, senin isteğinle konuşmayı yazıya dökmek ya da YouTube önerisi yazdırmak için <code>api.wiro.ai</code>, hazır metni indirmek için de <code>wiro.ai</code> altındaki bir dosya adresi. Mac'te sürüm sorusu, GitHub başka bir adrese yönlendirirse oraya da gider; Windows'ta gitmez. Mac'te macOS, konuşma tanımanın dil dosyalarını Apple'dan indirebilir; bunu Kadraj değil sistem yapar. Uygulamada hesap, kullanım sayımı ya da hata raporu yoktur.</p>
 <p>Kadraj'ın kendi başına yaptığı tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır. İstek kendini yalnızca “Kadraj” adıyla tanıtır; kullandığın sürüm ya da sistemin adı gitmez. 2.3'ten önceki Mac sürümleri isteğe dil tercihlerini de ekler. Her internet isteğinde olduğu gibi GitHub, IP adresini görür.</p>
 <p>Bunu kapatabilirsin: <b>Güncellemeleri Otomatik Denetle</b>, Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.</p>
 <p>Windows'ta beklenmedik bir hata olursa ayrıntısı bilgisayarındaki <code>%LOCALAPPDATA%\Kadraj\log.txt</code> dosyasına yazılır. Bu dosya da hiçbir yere gönderilmez.</p>
@@ -25,7 +25,7 @@
 <p>Konuşmayı Windows'ta yalnızca wiro.ai yazıya dökebilir; Mac'te <b>Wiro</b>'yu seçersen yine o döker. YouTube için başlık, açıklama ve bölüm önerilerini de o yazar. Bunun için kendi Wiro hesabın ve onun API anahtarı gerekir, ücretini Wiro'ya sen ödersin. Kadraj'ın orada hesabı yoktur, aradan pay almaz. Ses başka bir sunucuya uğramaz: bilgisayarından doğrudan Wiro'ya gider.</p>
 <p>Sen bir düğmeye basmadan Wiro'ya hiçbir istek gitmez. Kadraj'ı ya da <b>Yazı</b> sekmesini açmak da istek göndermez. Sonuç dosyasının indirilmesi dışında bütün istekler <code>https://api.wiro.ai/v1/</code> adresine gider:</p>
 <div class="scroll"><table>
-  <caption>Kadraj 2.3.0'ın Wiro'ya gönderdikleri</caption>
+  <caption>Kadraj 2.4.0'ın Wiro'ya gönderdikleri</caption>
   <thead><tr><th scope="col">Ne zaman</th><th scope="col">Ne gider</th><th scope="col">Ne gelir</th></tr></thead>
   <tbody>
     <tr><th scope="row"><b>Bağla</b></th><td>İki soru: <code>Wallet/List</code> ve <code>SpendLimit/List</code></td><td>Bakiyen ve anahtarının izin düzeyi</td></tr>
@@ -43,7 +43,7 @@
 <p>Bu istekleri gönderen kod açık: Mac'te <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.2.0/Sources/Kadraj/Speech/WiroClient.swift#L442">WiroClient.swift</a>, Windows'ta <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.2.0/windows/src/Speech/WiroClient.cs#L476">WiroClient.cs</a>.</p>
 
 <h3 id="wiro-ses">Hangi ses gider?</h3>
-<p>Yalnızca mikrofon kaydı gider. Bilgisayarın sesi, ekran görüntüsü ve kamera görüntüsü gitmez. Mikrofon sesinin de yalnızca videoda kalan bölümleri gider: kesip attığın yerlerin yerine en çok yarım saniyelik sessizlik konur. <b>Eksikleri Yazıya Dök</b> yalnızca henüz yazıya dökülmemiş bölümleri gönderir.</p>
+<p>Kadraj'la aldığın kayıtlardan yalnızca mikrofonun sesi gider. Bilgisayarın sesi, ekran görüntüsü ve kamera görüntüsü gitmez. Başka programla çekilmiş bir videoyu açtıysan onun tek bir sesi vardır, o gider; görüntüsü gitmez. Sesin de yalnızca videoda kalan bölümleri gider: kesip attığın yerlerin yerine en çok yarım saniyelik sessizlik konur. <b>Eksikleri Yazıya Dök</b> yalnızca henüz yazıya dökülmemiş bölümleri gönderir.</p>
 <p>Dosya tek kanallı bir AAC kaydıdır (48 kHz, 96 kbit/sn) ve adı hep <code>kadraj.m4a</code> olur. Kısık ses daha iyi anlaşılsın diye yükseltilir. Yaklaşık 58 dakikadan uzun konuşma birkaç dosyaya bölünür, dosyalar art arda gider. Kadraj dosyayı geçici klasöre yazar; gönderilince, en geç iş bitince siler.</p>
 <p><b>Özel adlar</b> alanı son yazdıklarını hatırlar. Boşaltmazsan sonraki yazıya dökmede yine giderler.</p>
 
@@ -76,6 +76,22 @@
 <h3 id="mac-tanima">Mac kendisi yazıya dökerse ne gider?</h3>
 <p>Mac'te <b>Bu Mac</b>'i seçersen yazıya dökmeyi macOS'in kendi konuşma tanıması yapar. Ücretsizdir, hesap istemez; ses Mac'inden çıkmaz ve Wiro'ya hiçbir şey gitmez. Kadraj bunun için macOS'in <code>DictationTranscriber</code> arayüzünü kullanır. <a href="https://developer.apple.com/documentation/speech/dictationtranscriber">Apple'ın belgesine göre</a> bu arayüz, sistemin dikte özelliğinin ve cihazda çalışacak biçimde ayarlanmış konuşma tanımanın kullandığı modelleri kullanır; tanınması için ağ gereken dilleri desteklemez.</p>
 <p>Seçtiğin dilin dosyaları Mac'inde yoksa macOS onları, sen <b>Yazıya Dök</b>'e bastıktan sonra Apple'ın sunucularından indirir. Dosyalar Mac'inde olsa da Kadraj her yazıya dökmede macOS'e bu dilin dosyalarını sorar; macOS o sırada Apple'a bağlanabilir. İndirmeyi Kadraj değil sistem yapar. <a href="https://developer.apple.com/documentation/speech/assetinventory">Apple'ın belgesine göre</a> bu dosyaları sistem saklar, kendisi günceller ve öbür uygulamalarla paylaşır. Her indirmede olduğu gibi Apple bu sırada IP adresini görür.</p>
+
+<h2 id="claude">Kadraj'ı Claude'a bağlarsan ne gider?</h2>
+<p>Kadraj'ı kendi Claude'una bağlarsan kaydını Claude kurgulayabilir. Sen bağlamadan Claude'a hiçbir şey gitmez. Kadraj bunun için internete çıkmaz: bilgisayarındaki Claude programı, yani Claude uygulaması ya da Claude Code, Kadraj'ı arka planda başlatır ve sorularını ona sorar. Aldığı cevapları senin hesabınla Anthropic'e gönderen, o Claude programıdır. Video ve ses dosyaların bu yolla gitmez; Claude metin ve resim alır.</p>
+<div class="scroll"><table>
+  <caption>Claude'un isteyebildikleri ve Kadraj'ın verdikleri</caption>
+  <thead><tr><th scope="col">Claude ne yapar</th><th scope="col">Kadraj ona ne verir</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Kayıtlarını listeler</th><td>Kütüphanendeki kayıtların adı, tarihi, süresi ve görüntü boyutu; kamera, mikrofon, bilgisayar sesi ve metin olup olmadığı, başka programdan açılan bir video olup olmadığı</td></tr>
+    <tr><th scope="row">Bir kaydı okur</th><td>Yazıya döktüysen konuşmanın metni ve zamanları; metin yoksa ne zaman konuşulduğu ve nerede susulduğu. Tıkladığın yerler, farenin iki saniye ya da daha uzun durduğu yerler, kayda giren klavye kısayolları, koyduğun işaretler, seslerin ne zaman yükseldiği, kaydın şimdiki kurgusu</td></tr>
+    <tr><th scope="row">Bir ana bakar</th><td>Ekranın, kameranın ya da kurgulanmış videonun o andaki resmi. Bir seferde en çok 16 an, uzun kenarı en çok 1568 piksel olan tek bir JPEG'de; tek bir an ya da ekranın küçük bir yeri de olabilir, o zaman küçük yazılar da okunur</td></tr>
+    <tr><th scope="row">Kurgular</th><td>Yaptığı kurgunun özeti: hangi parçaların kaldığı, kameranın ve zoom'ların yeri</td></tr>
+    <tr><th scope="row">Videoyu dışa aktarır</th><td>Dosyanın bilgisayarındaki yolu ve büyüklüğü. Yolda bilgisayardaki kullanıcı adın geçebilir</td></tr>
+  </tbody>
+</table></div>
+<p>Resimlerde o an ekranında ne varsa o da görünür: mesajlar, adlar, dosyalar. Bağlı kaldığı sürece Claude kütüphanendeki her kayda bakabilir; hangisine bakacağını ona yazdıkların belirler. Konuşmayı yazıya dökmeyi Claude başlatamaz, bunun için <b>Yazıya Dök</b> düğmesine senin basman gerekir.</p>
+<p>Claude'a gidenler senin Claude hesabında, Anthropic ile senin aranızdaki koşullarla işlenir (<a href="https://www.anthropic.com/legal/privacy">Anthropic'in gizlilik politikası</a>); Tuğra Avcı bu veriyi görmez ve saklamaz. Bağlantıyı kaldırmak için Claude uygulamasının ayarlarından Kadraj uzantısını kaldır ya da terminalde <code>claude mcp remove kadraj -s user</code> komutunu çalıştır.</p>
 
 <h2 id="site">kadraj.space ziyaretinde ne kaydedilir?</h2>
 <p>Ziyaretler Vercel Web Analytics ile sayılır: açılan sayfa, zaman, seni buraya getiren sayfanın adresi, bulunduğun ülke ve şehir, cihaz türü, sürümleriyle birlikte işletim sistemi ve tarayıcı. <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel'in açıklamasına göre</a> ziyaretçiler, tarayıcının gönderdiği istekten üretilen ve 24 saat sonra silinen bir kodla (hash) birbirinden ayırt edilir; kayıtlar IP adresine bağlanmaz. Vercel bu kayıtları en az 1 ay saklar, <a href="https://vercel.com/docs/analytics/limits-and-pricing">daha uzun da tutabilir</a>.</p>

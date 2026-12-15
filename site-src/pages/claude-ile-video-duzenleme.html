@@ -1,0 +1,117 @@
+<!--
+{
+ "kind": "guide",
+ "order": 5,
+ "twin": "/en/edit-videos-with-claude",
+ "title": "Claude ile video düzenleme: ne istediğini yaz, kurgulasın",
+ "description": "Kadraj'ı kendi Claude'una bağla, “son kaydımı bir dakikaya indir” yaz. Claude keser, kamerayı yerleştirir, altyazı ekler. Asıl videon olduğu gibi kalır.",
+ "h1": "Claude ile video nasıl düzenlenir?",
+ "crumb": "Claude ile video düzenleme",
+ "og_title": "Claude ile video düzenleme",
+ "og_alt": "Renkli bir gradyan üzerinde “Claude ile video düzenleme” başlığı ve Tuğra Avcı adı",
+ "date": "2026-12-15",
+ "card": "Ne istediğini yazarsın; Claude keser, kamerayı yerleştirir, kurguyu kütüphanene koyar.",
+ "related": ["/yatay-videoyu-dikey-yapma", "/ekran-kaydi-alma"],
+ "note": "Kadraj ücretsiz ve açık kaynaklıdır; Claude'u yapan Anthropic ile bir bağı yoktur."
+}
+-->
+<p class="answer">Claude ile video düzenlemek için Kadraj'ı kendi Claude'una bir kez bağlarsın, sonra ne istediğini yazarsın: “son kaydımı bir dakikaya indir” gibi. Claude, yazıya döktüysen konuşmanı okur, önemli anların resimlerine bakar, gereksiz yerleri keser, kamerayı ve zoom'ları yerleştirir. Kurgusu ayrı bir kayıt olarak gelir, asıl videon değişmez. Kadraj ücretsizdir, Claude için kendi hesabın gerekir.</p>
+
+<h2 id="nasil-calisir">Claude video editleyebilir mi?</h2>
+<p>Evet, elinde bir düzenleyici varsa: Claude, bilgisayarındaki Kadraj'ın düzenleyicisini bir araç gibi kullanır. İkisi birbiriyle <a href="https://modelcontextprotocol.io">MCP</a> üzerinden konuşur; bu, yapay zekâ uygulamalarının başka programları kullanabilmesi için açık bir standarttır. Claude'un elinde beş araç olur:</p>
+<ul>
+<li>Kütüphanendeki kayıtları ve hazır videoları listeler.</li>
+<li>Bir kaydı saniye saniye okur: ne söylediğini, nereye tıkladığını, kaydettirdiysen hangi kısayollara bastığını, hangi anı işaretlediğini ve sesin nerede yükseldiğini.</li>
+<li>Seçtiği anların resimlerine bakar: bir seferde en çok 16 ana ya da küçük yazıları okumak için büyütülmüş tek bir ana.</li>
+<li>Kaydın bir kopyasını kurgular.</li>
+<li>İstersen videoyu dosya olarak dışa aktarır.</li>
+</ul>
+<p>Claude videoyu baştan sona izlemez ve sesini duymaz. Ne söylendiğini yalnızca metinden bilir. Konuştuğun bir kaydı bu yüzden önce düzenleyicideki <b>Yazı</b> sekmesinde yazıya dök: metin varsa Claude cümlelerin arasından keser. Metin yoksa sessiz yerlerden keser, cümlenin yarım kalıp kalmadığını bilemez.</p>
+
+<h2 id="baglama">Kadraj Claude'a nasıl bağlanır?</h2>
+<p>Kadraj'ı Claude'a Kadraj'ın kendi menüsünden bir kez bağlarsın; Kadraj 2.4 ya da daha yenisi gerekir. Claude, Kadraj'ı her seferinde aynı yerde arar. Bu yüzden Kadraj Windows'ta kurulu olmalı, Mac'te Uygulamalar klasöründe durmalı.</p>
+
+<h3 id="claude-uygulamasi">Claude uygulaması</h3>
+<ol>
+<li>Windows'ta Kadraj kütüphanesindeki <b>•••</b> menüsünü, Mac'te ekranın üstündeki <b>Kadraj</b> menüsünü aç.</li>
+<li><b>Claude'a Bağla…</b>'yı, sonra <b>Claude Uygulaması</b>'nı seç. Kadraj bir uzantı hazırlar: <code>Kadraj.mcpb</code>.</li>
+<li>Claude kurulum penceresini açarsa onayla. Onun yerine Kadraj “Uzantıyı Claude'a bırak” derse <b>Klasörü Aç</b>'a bas ve seçili dosyayı Claude penceresinin üstüne sürükle.</li>
+<li>Yeni bir sohbet aç ve ne istediğini yaz.</li>
+</ol>
+<p>Claude dosyayı almazsa ayarlarında <b>Desktop app</b> bölümünü aç ve <b>Extensions</b>'ın yanındaki <b>Manage</b>'e tıkla; menüde ayrı bir <b>Extensions</b> satırı varsa doğrudan onu aç. Dosyayı <a href="https://claude.com/docs/connectors/custom/add-unlisted#install-a-local-connector-in-the-desktop-app">o sayfaya sürükle</a>, <b>Install</b>'a tıkla ve onayla.</p>
+
+<h3 id="claude-code">Claude Code</h3>
+<ol>
+<li>Aynı menüden <b>Claude'a Bağla…</b>'yı, sonra <b>Claude Code</b>'u seç. Kadraj bir komut kopyalar.</li>
+<li>Komutu terminale yapıştır ve çalıştır. Terminalin <code>claude</code> komutunu tanımıyorsa, örneğin Claude Code'u yalnızca Claude uygulamasının içinde kullanıyorsan, onun yerine <b>Claude Uygulaması</b>'nı seç.</li>
+<li>Claude Code'da yeni bir oturum aç ve ne istediğini yaz.</li>
+</ol>
+<p>Komuttaki <code>--scope user</code> bağlantıyı <a href="https://code.claude.com/docs/en/mcp">bütün projelerinde geçerli</a> yapar. Kaldırmak istersen şunu çalıştır:</p>
+<pre><code>claude mcp remove kadraj -s user</code></pre>
+
+<h2 id="ne-yazmali">Claude'a ne yazmalısın?</h2>
+<p>Claude'a ne istediğini bir arkadaşına anlatır gibi yaz: video ne kadar sürsün, nerede izlenecek, hangi an önemli. Birkaç örnek:</p>
+<div class="scroll"><table>
+<caption>İstediğin sonuca göre Claude'a yazabileceklerin</caption>
+<thead><tr><th scope="col">Ne istiyorsun?</th><th scope="col">Claude'a yaz</th><th scope="col">Claude ne yapar?</th></tr></thead>
+<tbody>
+<tr><th scope="row">Kısa özet</th><td>Son kaydımı bir dakikaya indir.</td><td>Önemli anları seçer, aralarını atar.</td></tr>
+<tr><th scope="row">Dikey video</th><td>Bu kayıttan telefon için dikey bir video yap.</td><td>Videoyu 9:16 yapar; önemli yeri kırpar, kamerayı üste alır ya da boşlukları bulanık görüntüyle doldurur.</td></tr>
+<tr><th scope="row">Birkaç kısa video</th><td>İşaretlediğim her andan ayrı bir video çıkar.</td><td>Aynı kayıttan birkaç ayrı kurgu yapar.</td></tr>
+<tr><th scope="row">Daha akıcı konuşma</th><td>Sustuğum yerleri kes.</td><td>Susmaları bulur, uzun olanları atar.</td></tr>
+<tr><th scope="row">Kamera</th><td>Selam verirken kameram tam ekran olsun, sonra köşeye geçsin.</td><td>O bölümde kamerayı büyütür, sonra boş bir köşeye alır.</td></tr>
+<tr><th scope="row">Gizlilik</th><td>Adresimin göründüğü yerleri ört.</td><td>Resimlere bakar, o alanı o süre boyunca kapatır.</td></tr>
+</tbody>
+</table></div>
+<p>Sonucu gördükten sonra düzeltme iste: “kamerayı sağ üste al” ya da “sonu biraz kısalt”. Claude aynı kurguyu değiştirir, baştan başlamaz. Kurgu o sırada Kadraj'da açıksa düzeltmeyi yeni bir kopyaya yapar; aynısının değişmesini istiyorsan önce penceresini kapat.</p>
+
+<h2 id="hazir-video">Claude hazır bir videoyu da düzenler mi?</h2>
+<p>Evet, Kadraj'ın kütüphanesine aldığın videoyu düzenler: telefonunla çektiğin bir videoyu, bir oyun klibini, başka bir programın kaydını. Kütüphanede <b>Video Aç…</b>'a bas ya da dosyayı kütüphanenin üstüne bırak. MP4 ve MOV açılır, Windows'ta MKV de. Sonra Claude'a “son açtığım videodan 30 saniyelik bir özet çıkar” yaz.</p>
+<p>Hazır bir videoda tıklamalar, kısayollar ve ayrı bir kamera görüntüsü yoktur. Claude onu resimlerinden, sesinin yükseldiği yerlerden ve yazıya döktüysen metninden tanır. Açtığın dosyanın kendisi değişmez. Yatay bir videodan telefon için dikey bir video istiyorsan hangi yolun ne zaman işe yaradığını <a href="/yatay-videoyu-dikey-yapma">yatay videoyu dikey yapma</a> rehberi anlatıyor.</p>
+
+<h2 id="sinirlar">Claude neleri değiştirebilir, neleri değiştiremez?</h2>
+<p>Claude kaydı kesebilir, bir bölümü hızlandırıp yavaşlatabilir, kamerayı taşıyabilir, yakınlaştırabilir, kırpabilir, en boy oranını, arka planı, altyazının görünümünü, imleci ve ses düzeyini değiştirebilir, bir alanı bulanıklaştırabilir ya da örtebilir. Kadraj 2.4'ün verdiği araçlarla şunları yapamaz:</p>
+<ul>
+<li>Müzik, kesmelerin arasına geçiş efekti ya da başlık gibi kendi yazısını ekleyemez.</li>
+<li>Yazıya dökülmemiş bir kayda altyazı ekleyemez, altyazının sözlerini de düzeltemez. Sözleri <b>Yazı</b> sekmesinde sen düzeltirsin.</li>
+<li>İki kaydı birleştiremez, parçaların sırasını değiştiremez.</li>
+<li>Konuşmanı yazıya dökmeyi başlatamaz. Bunun için <b>Yazıya Dök</b> düğmesine senin basman gerekir.</li>
+<li>Kayıt başlatamaz, kayıt silemez ve senin kaydını ya da açtığın videoyu değiştiremez.</li>
+</ul>
+
+<h2 id="kontrol">Kurguyu nasıl kontrol eder, düzeltirsin?</h2>
+<p>Claude'un kurgusunu Kadraj kütüphanesinde açıp baştan sona izleyerek kontrol edersin; kurgu orada ayrı bir kayıt olarak durur. Kesmeler, zoom'lar ve kamera zaman çizelgesinde kendi yaptıkların gibi görünür, hepsini elle değiştirebilirsin.</p>
+<ul>
+<li>Elle değiştirdiğin bir kurguya Claude bir daha dokunmaz. Yeni bir düzeltme istersen senin bıraktığın hâlden yeni bir kopya çıkarır.</li>
+<li>Kopya diskte neredeyse hiç yer kaplamaz. Windows'un NTFS ve Mac'in APFS disklerinde video dosyaları ikinci kez yazılmaz.</li>
+<li>Videoyu paylaşmadan önce kendin izle. Claude bakmadığı bir anda görünen adı ya da adresi örtemez.</li>
+</ul>
+
+<h2 id="gizlilik">Claude'a kaydından neler gider?</h2>
+<p>Claude'a kayıtlarının listesi, üstünde çalıştığı kaydın metni, tıklamaları, kısayolları ve işaretleri, sesinin nerede yükseldiği, bir de baktığı anların resimleri gider; tek bir anın resmi küçük yazıları okutacak kadar büyük olabilir. Bunları gönderen Kadraj değil, bilgisayarındaki Claude programıdır; senin hesabını kullanır. Video ve ses dosyaların Claude'a gitmez. Ayrıntılı liste <a href="/gizlilik#claude">gizlilik sayfasında</a>.</p>
+<p>Bir resimde o an ekranında ne varsa o da görünür. <a href="https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training">Anthropic'e göre</a> bilgisayarındaki programların Claude'a MCP üzerinden verdiği ham içerik model eğitiminde kullanılmaz; Kadraj da böyle bir programdır. Sohbetlerin ise izin verdiysen kullanılır. İstemiyorsan Claude'un ayarlarında <b>Privacy</b> bölümündeki <a href="https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings"><b>Help Improve our AI models</b></a> seçeneğini kapat.</p>
+
+<h2 id="ucret">Claude ile kurgu ücretli mi?</h2>
+<p>Kadraj ücretsizdir ve Claude bağlantısı için de para istemez; Claude'u kendi hesabınla kullanırsın. Claude uygulamasındaki uzantılar <a href="https://claude.com/pricing">ücretsiz planda da</a> çalışır. Claude Code ücretsiz planda yoktur; <a href="https://code.claude.com/docs/en/setup">bir Claude aboneliği, Console hesabı ya da desteklenen bir bulut sağlayıcısı</a> ister.</p>
+<p>Konuşmanı önce yazıya dökeceksen bunu Mac'te macOS ücretsiz yapabilir. Windows'ta wiro.ai yapar: orada kendi hesabın olmalı, ücretini Wiro'ya sen ödersin.</p>
+
+<h2 id="sorunlar">Claude Kadraj'ı görmüyorsa ne yapmalısın?</h2>
+<p>Claude Kadraj'ı görmüyorsa önce yeni bir sohbet ya da oturum aç: Claude Code bağlantıları <a href="https://code.claude.com/docs/en/claude-directory">oturum başlarken okur</a>, ondan önce açılmış oturumlar Kadraj'ı görmez. Yetmezse:</p>
+<ul>
+<li>Kadraj'ı başka bir yere taşıdıysan yerine geri koy: Windows'ta yeniden kur, Mac'te Uygulamalar klasörüne sürükle. Claude onu orada arar.</li>
+<li>Claude Code kullanıyorsan terminalde <code>claude mcp get kadraj</code> komutunu çalıştır. <b>Connected</b> yazıyorsa bağlantı kuruludur.</li>
+<li>Claude “kayıt yok” diyorsa Kadraj'ın kütüphanesinde kayıt olup olmadığına bak.</li>
+</ul>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+<li><a href="https://claude.com/docs/connectors/custom/add-unlisted">Claude belgeleri: Add a connector that isn’t in the directory</a> (İngilizce), 14 Aralık 2026'da okundu</li>
+<li><a href="https://claude.com/docs/connectors/building/mcpb">Claude belgeleri: MCPB</a> (İngilizce), 14 Aralık 2026'da okundu</li>
+<li><a href="https://code.claude.com/docs/en/mcp">Claude Code belgeleri: MCP</a> (İngilizce), 14 Aralık 2026'da okundu</li>
+<li><a href="https://code.claude.com/docs/en/setup">Claude Code belgeleri: Setup</a> (İngilizce), 14 Aralık 2026'da okundu</li>
+<li><a href="https://code.claude.com/docs/en/claude-directory">Claude Code belgeleri: Explore the .claude directory</a> (İngilizce), 14 Aralık 2026'da okundu</li>
+<li><a href="https://claude.com/pricing">Claude: Pricing</a> (İngilizce), 14 Aralık 2026'da okundu</li>
+<li><a href="https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training">Anthropic Privacy Center: Is my data used for model training?</a> (İngilizce), 14 Aralık 2026'da okundu</li>
+<li><a href="https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings">Anthropic Privacy Center: How do I change my model improvement privacy settings?</a> (İngilizce), 14 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj/blob/v2.4.0/Resources/claude/tools.json">Kadraj'ın kaynak kodu: Claude'un araçları ve sınırları</a></li>
+</ul>

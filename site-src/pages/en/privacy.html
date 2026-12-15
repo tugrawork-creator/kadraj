@@ -3,20 +3,20 @@
  "kind": "page",
  "twin": "/gizlilik",
  "title": "Privacy: what data Kadraj and kadraj.space process",
- "description": "Kadraj never sends your recordings anywhere by itself. This page lists when the app goes online, what goes to Wiro, cookie-free visit counts and your rights.",
+ "description": "Kadraj never sends your recordings anywhere by itself. This page lists when the app goes online, what goes to Wiro and Claude, visit counts and your rights.",
  "h1": "Privacy",
  "crumb": "Privacy",
  "og_alt": "On the left the Kadraj icon and name, the words “Free screen recorder for Mac and Windows” and a photo of its developer, Tuğra Avcı. On the right the Kadraj editor: a recording of a sample desktop and the timeline.",
  "date": "2026-12-14", "changed": "2026-12-15"
 }
 -->
-<p class="answer">The recordings you make with Kadraj stay on your computer. The app never sends them anywhere by itself and collects no usage data. The one exception is something you start: if you have speech transcribed with your own Wiro account, the microphone sound goes to wiro.ai, and if you ask for YouTube suggestions, the text of the video does. The picture never goes anywhere. This website has no accounts and no forms, sets no cookies, and counts visits without them. Below is exactly what the app and the website do on the internet.</p>
+<p class="answer">The recordings you make with Kadraj stay on your computer. The app never sends them anywhere by itself and collects no usage data. There are two exceptions, and you start both. If you have speech transcribed with your own Wiro account, the sound goes to wiro.ai, and if you ask for YouTube suggestions, the text of the video does. If you connect Kadraj to your own Claude, the text of your recordings and pictures of the moments it looks at go to Claude. Your video files never go anywhere. This website has no accounts and no forms, sets no cookies, and counts visits without them. Below is exactly what the app and the website do on the internet.</p>
 
 <h2 id="who">Who is responsible?</h2>
 <p>Tuğra Avcı runs Kadraj and kadraj.space alone and is the data controller. What you send to Wiro never reaches Tuğra Avcı; it is <a href="#wiro-responsible">processed in your own Wiro account</a>. The way to get in touch is <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>.</p>
 
 <h2 id="app">What does the Kadraj app send?</h2>
-<p>These are all the places Kadraj 2.3.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, and a file address below <code>wiro.ai</code> to download the finished text. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
+<p>These are all the places Kadraj 2.4.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, and a file address below <code>wiro.ai</code> to download the finished text. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
 <p>The only network request Kadraj makes by itself is to ask GitHub, at most once a day, whether there is a new version. The request carries the name “Kadraj” and neither your version nor your system. Mac versions before 2.3 add your preferred languages to it, too. As with every request on the internet, GitHub sees your IP address.</p>
 <p>You can turn it off: <b>Check for Updates Automatically</b>, in the Kadraj menu on the Mac and in the ••• menu of the library on Windows.</p>
 <p>If something unexpected goes wrong on Windows, the details are written to <code>%LOCALAPPDATA%\Kadraj\log.txt</code> on your computer. That file isn’t sent anywhere either.</p>
@@ -25,7 +25,7 @@
 <p>On Windows only wiro.ai can transcribe speech; on a Mac it does so if you choose <b>Wiro</b>. It also writes the suggestions for a YouTube title, description and chapters. For that you need a Wiro account of your own and its API key, and you pay Wiro. Kadraj has no account there and takes no share. The sound passes through no other server: it goes straight from your computer to Wiro.</p>
 <p>No request goes to Wiro until you press a button. Opening Kadraj or the <b>Text</b> tab sends nothing either. Except for the download of the result file, every request goes to <code>https://api.wiro.ai/v1/</code>:</p>
 <div class="scroll"><table>
-  <caption>What Kadraj 2.3.0 sends to Wiro</caption>
+  <caption>What Kadraj 2.4.0 sends to Wiro</caption>
   <thead><tr><th scope="col">When</th><th scope="col">What goes</th><th scope="col">What comes back</th></tr></thead>
   <tbody>
     <tr><th scope="row"><b>Connect</b></th><td>Two questions: <code>Wallet/List</code> and <code>SpendLimit/List</code></td><td>Your balance and what your key is allowed to do</td></tr>
@@ -43,7 +43,7 @@
 <p>The code that sends these requests is public: <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.2.0/Sources/Kadraj/Speech/WiroClient.swift#L442">WiroClient.swift</a> on the Mac, <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.2.0/windows/src/Speech/WiroClient.cs#L476">WiroClient.cs</a> on Windows.</p>
 
 <h3 id="wiro-sound">Which sound is sent?</h3>
-<p>Only the microphone recording. The computer’s sound, the picture of the screen and the picture of the camera are not sent. And of the microphone sound only the parts that are still in the video: where you cut something out, at most half a second of silence takes its place. <b>Transcribe What Is Missing</b> sends only the parts that have no text yet.</p>
+<p>From a recording made with Kadraj, only the microphone. The computer’s sound, the picture of the screen and the picture of the camera are not sent. A video you opened from another program has a single sound, so that one goes; its picture doesn’t. And of the sound only the parts that are still in the video: where you cut something out, at most half a second of silence takes its place. <b>Transcribe What Is Missing</b> sends only the parts that have no text yet.</p>
 <p>The file is a mono AAC recording (48 kHz, 96 kbit/s) and is always named <code>kadraj.m4a</code>. Quiet speech is made louder so that it is understood better. Speech longer than about 58 minutes is split into several files that are sent one after the other. Kadraj writes the file to the temporary folder and deletes it once it has been sent, or at the latest when the job ends.</p>
 <p>The <b>Names</b> field remembers what you typed last. Unless you clear it, the names go along with the next transcription, too.</p>
 
@@ -76,6 +76,22 @@
 <h3 id="mac-recognition">What is sent when the Mac transcribes by itself?</h3>
 <p>If you choose <b>This Mac</b>, the speech recognition of macOS does the transcription. It is free and needs no account; the sound never leaves your Mac and nothing goes to Wiro. Kadraj uses the <code>DictationTranscriber</code> API of macOS for it. <a href="https://developer.apple.com/documentation/speech/dictationtranscriber">According to Apple’s documentation</a>, it uses the same models as the system’s dictation, or as speech recognition that is set to work on the device, and does not support languages that can only be recognized over the network.</p>
 <p>If your Mac doesn’t have the files for the language you chose, macOS downloads them from Apple’s servers after you press <b>Transcribe</b>. Even if the files are there, Kadraj asks macOS for them at every transcription, and macOS may connect to Apple at that moment. The system does the download, not Kadraj. <a href="https://developer.apple.com/documentation/speech/assetinventory">According to Apple’s documentation</a>, the system keeps these files, updates them by itself and shares them with other apps. As with every download, Apple sees your IP address while this happens.</p>
+
+<h2 id="claude">What goes to Claude if you connect Kadraj to it?</h2>
+<p>If you connect Kadraj to your own Claude, Claude can edit your recordings. Nothing goes to Claude before you connect it. Kadraj doesn’t go online for this: the Claude program on your computer, which is the Claude app or Claude Code, starts Kadraj in the background and asks it questions. It is the Claude program that sends the answers to Anthropic, with your account. Your video and sound files don’t go this way; Claude gets text and pictures.</p>
+<div class="scroll"><table>
+  <caption>What Claude can ask for and what Kadraj gives it</caption>
+  <thead><tr><th scope="col">What Claude does</th><th scope="col">What Kadraj gives it</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Lists your recordings</th><td>Name, date, length and picture size of the recordings in your library; whether they have a camera, a microphone, computer sound and a transcript, and whether they were opened from another program</td></tr>
+    <tr><th scope="row">Reads a recording</th><td>The transcript and its times, if you had one made; if not, when somebody speaks and where the pauses are. Where you clicked, where the mouse rested for two seconds or more, the keyboard shortcuts that were recorded, the marks you set, when the sounds get loud, and how the recording is edited now</td></tr>
+    <tr><th scope="row">Looks at a moment</th><td>A picture of the screen, the camera or the edited video at that moment. At most 16 moments at a time, in one JPEG whose long side has at most 1568 pixels; it can also be a single moment or a small part of the screen, and then small text can be read</td></tr>
+    <tr><th scope="row">Edits</th><td>A summary of the edit it made: which parts stay, where the camera and the zooms are</td></tr>
+    <tr><th scope="row">Exports the video</th><td>The path of the file on your computer and its size. The path can contain your user name on the computer</td></tr>
+  </tbody>
+</table></div>
+<p>A picture shows whatever was on your screen at that moment: messages, names, files. As long as it is connected, Claude can look at every recording in your library; what you write to it decides which one it looks at. Claude can’t start a transcription; only you can, with the <b>Transcribe</b> button.</p>
+<p>What goes to Claude is processed in your Claude account, under the terms between you and Anthropic (<a href="https://www.anthropic.com/legal/privacy">Anthropic’s privacy policy</a>); Tuğra Avcı doesn’t see it and doesn’t keep it. To disconnect, remove the Kadraj extension in the settings of the Claude app, or run <code>claude mcp remove kadraj -s user</code> in a terminal.</p>
 
 <h2 id="site">What is recorded when you visit kadraj.space?</h2>
 <p>Visits are counted with Vercel Web Analytics: the page, the time, the address of the page that brought you here, your country and city, the type of device, and the operating system and browser with their versions. <a href="https://vercel.com/docs/analytics/privacy-policy">According to Vercel</a>, visitors are told apart by a hash made from the request, which is discarded after 24 hours, and the records are not tied to an IP address. Vercel keeps these records for at least one month and <a href="https://vercel.com/docs/analytics/limits-and-pricing">may keep them longer</a>.</p>
