@@ -47,6 +47,14 @@ namespace Kadraj.Media
         public static Area? Find(string path, IList<double> moments, CancellationToken cancel)
         {
             if (!IsAvailable) return null;
+            List<FaceShot> shots = Take(path, moments, cancel);
+            if (shots.Count > 0) Recognize(shots, cancel);
+            return cancel.IsCancellationRequested ? null : Locate(shots);
+        }
+
+        /// <summary>The pictures of a film at these moments, without any faces yet.</summary>
+        public static List<FaceShot> Take(string path, IList<double> moments, CancellationToken cancel)
+        {
             List<FaceShot> shots = new List<FaceShot>();
             using (Gpu gpu = new Gpu())
             using (VideoReader reader = new VideoReader(gpu, path))
@@ -57,15 +65,14 @@ namespace Kadraj.Media
                 using (Surface canvas = gpu.CreateCanvas(width, height))
                     foreach (double moment in moments)
                     {
-                        if (cancel.IsCancellationRequested) return null;
+                        if (cancel.IsCancellationRequested) break;
                         VideoPicture p = reader.At(moment);
                         if (p == null) continue;
                         resampler.Draw(p, canvas);
                         shots.Add(new FaceShot { Gray = Gray(gpu.ReadPixels(canvas)), Width = width, Height = height });
                     }
             }
-            if (shots.Count > 0) Recognize(shots, cancel);
-            return cancel.IsCancellationRequested ? null : Locate(shots);
+            return shots;
         }
 
         static byte[] Gray(byte[] bgra)

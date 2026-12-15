@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Kadraj.Claude;
 using Kadraj.Editor;
@@ -372,7 +373,7 @@ namespace Kadraj.App
                 foreach (FaceShot shot in shots) shot.Faces.Clear();
                 FaceFinder.Recognize(shots, System.Threading.CancellationToken.None);
                 found = FaceFinder.Locate(shots);
-                Check(found.HasValue && Common(found.Value, s.Value.Place) > least, s.Key + ": " + Say(found));
+                Check(found.HasValue && Common(found.Value, s.Value.Place) > least, s.Key + ": " + Say(found) + ", yüz görülen görüntü " + Seen(shots, s.Value.Place));
             }
             List<FaceShot> without = Shots(new StreamPictures { Seed = 3, HasCamera = false, HasOtherFace = true, HasPortrait = true }, null);
             for (int n = 0; n < without.Count; n++) without[n].Faces.Add(new Area(900, 860, 1010, 990));
@@ -400,8 +401,46 @@ namespace Kadraj.App
                 System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
                 Area? found = FaceFinder.Find(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None);
                 Check(found.HasValue && Common(found.Value, place.Place) > 0.92, "filmin " + (place == first ? "ilk" : "ikinci") + " yarısında: " + Say(found) + ", " + clock.ElapsedMilliseconds + " ms");
+                WhatHelps(FaceFinder.Take(path, FaceFinder.Moments(p), System.Threading.CancellationToken.None), place.Place);
             }
             Check(!FaceFinder.Find(path, FaceFinder.Moments(p), new System.Threading.CancellationToken(true)).HasValue, "vazgeçilince aranmıyor");
+        }
+
+        /// <summary>In how many pictures a face is seen where the camera is.</summary>
+        static string Seen(List<FaceShot> shots, Area camera)
+        {
+            int count = 0;
+            foreach (FaceShot s in shots)
+                if (s.Faces.Exists(f => f.CenterX / s.Width > camera.Left && f.CenterX / s.Width < camera.Right && f.CenterY / s.Height > camera.Top && f.CenterY / s.Height < camera.Bottom)) count++;
+            return count + "/" + shots.Count;
+        }
+
+        /// <summary>Older editions of Windows know fewer faces. In which size do they see them?</summary>
+        static void WhatHelps(List<FaceShot> shots, Area camera)
+        {
+            string told = "";
+            foreach (double scale in new[] { 0.5, 0.75, 1, 1.5, 2, 3 })
+            {
+                List<FaceShot> sized = shots.ConvertAll(s => Sized(s, scale));
+                FaceFinder.Recognize(sized, System.Threading.CancellationToken.None);
+                told += "  x" + scale.ToString("0.##", CultureInfo.InvariantCulture) + " " + Seen(sized, camera);
+            }
+            Console.WriteLine("         yüz görülen görüntüler, büyüklüğe göre:" + told);
+        }
+
+        static FaceShot Sized(FaceShot shot, double scale)
+        {
+            int width = (int)(shot.Width * scale), height = (int)(shot.Height * scale);
+            FaceShot sized = new FaceShot { Width = width, Height = height, Gray = new byte[width * height] };
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    double sx = Math.Max(0, (x + 0.5) / scale - 0.5), sy = Math.Max(0, (y + 0.5) / scale - 0.5);
+                    int left = (int)sx, top = (int)sy, right = Math.Min(shot.Width - 1, left + 1), bottom = Math.Min(shot.Height - 1, top + 1);
+                    double dx = sx - left, dy = sy - top;
+                    sized.Gray[y * width + x] = (byte)((shot.Gray[top * shot.Width + left] * (1 - dx) + shot.Gray[top * shot.Width + right] * dx) * (1 - dy) + (shot.Gray[bottom * shot.Width + left] * (1 - dx) + shot.Gray[bottom * shot.Width + right] * dx) * dy);
+                }
+            return sized;
         }
 
         // ------------------------------------------------------------------ Claude
