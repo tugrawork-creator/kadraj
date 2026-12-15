@@ -25,6 +25,12 @@ pack() {
   ditto -c -k --norsrc --noextattr --keepParent "$APP" "$1"
 }
 
+# What Apple said about the app ("id", "status"), or nothing: plutil writes its complaints where the value would be.
+answer() {
+  local VALUE
+  if VALUE="$(plutil -extract "$1" raw "$WORK/notary.plist" 2>/dev/null)"; then printf '%s' "$VALUE"; fi
+}
+
 VERSION=""
 ALLOW_DIRTY=0
 for ARGUMENT in "$@"; do
@@ -84,16 +90,23 @@ HARDENED='flags=0x[0-9a-f]+\([a-z,]*runtime'
 if [ "$NOTARISE" = 1 ]; then
   echo "==> notarising (this takes some minutes)"
   pack "$WORK/notarise.zip"
-  # It also ends without an error when Apple has refused the app, so the answer counts.
-  xcrun notarytool submit "$WORK/notarise.zip" "${NOTARY[@]}" --wait --timeout 25m --output-format plist \
-    > "$WORK/notary.plist" || { cat "$WORK/notary.plist" >&2; fail "Apple did not take the app"; }
-  SUBMISSION="$(plutil -extract id raw "$WORK/notary.plist")"
-  ANSWER="$(plutil -extract status raw "$WORK/notary.plist")"
-  echo "Apple: $ANSWER"
-  if [ "$ANSWER" != "Accepted" ]; then
-    xcrun notarytool log "$SUBMISSION" "${NOTARY[@]}" >&2 || true
-    fail "Apple did not notarise the app"
-  fi
+  # It also ends without an error when Apple has refused the app, and it may end with one when Apple is only slow, so what
+  # counts is the answer.
+  xcrun notarytool submit "$WORK/notarise.zip" "${NOTARY[@]}" --wait --timeout 100m --output-format plist \
+    > "$WORK/notary.plist" || true
+  SUBMISSION="$(answer id)"
+  ANSWER="$(answer status)"
+  echo "Apple: ${ANSWER:-no answer} (submission ${SUBMISSION:-none})"
+  case "$ANSWER" in
+    Accepted) ;;
+    Invalid | Rejected)
+      xcrun notarytool log "$SUBMISSION" "${NOTARY[@]}" >&2 || true
+      fail "Apple did not notarise the app" ;;
+    *)
+      cat "$WORK/notary.plist" >&2
+      [ -n "$SUBMISSION" ] || fail "Apple did not take the app"
+      fail "Apple has the app ($SUBMISSION) and is not done with it. It is usually quicker the next time: start again later" ;;
+  esac
   xcrun stapler staple "$APP"
 fi
 
