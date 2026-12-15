@@ -21,7 +21,7 @@ struct StreamPictures {
     var seed = 1
 
     /// The same numbers every time, so that every test finds the same.
-    private struct Dice {
+    struct Dice {
         var state: UInt64
 
         init(_ seed: Int) { state = UInt64(truncatingIfNeeded: seed) }

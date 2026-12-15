@@ -30,8 +30,11 @@ struct PreviewView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .top) {
-                PreviewZoomHint(viewModel: viewModel)
-                    .padding(.top, 22)
+                Group {
+                    PreviewZoomHint(viewModel: viewModel)
+                    PreviewFaceHint(viewModel: viewModel)
+                }
+                .padding(.top, 22)
             }
 
             PreviewTransportBar(viewModel: viewModel)
@@ -321,6 +324,35 @@ private struct PreviewZoomHint: View {
     }
 }
 
+/// What the user has to do with the frame for the face, and whether Kadraj is doing it.
+private struct PreviewFaceHint: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        if viewModel.isChoosingFace {
+            HStack(spacing: 8) {
+                switch viewModel.faceFrame {
+                case .search:
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Kameran aranıyor…")
+                case .confirmation:
+                    Label("Kameran bulundu; çerçeve tam oturmadıysa düzelt", systemImage: "checkmark.circle")
+                case .hand:
+                    Label("Çerçeveyi, kameranın göründüğü yere getir", systemImage: "person.crop.rectangle")
+                }
+            }
+            .font(.system(size: 12, weight: .medium))
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .glassCapsule()
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
+}
+
 // MARK: - Status
 
 private struct PreviewStatusOverlay: View {
@@ -360,6 +392,7 @@ private struct PreviewStatusOverlay: View {
 
 private struct PreviewTransportBar: View {
     let viewModel: EditorViewModel
+    @State private var clockWidth: CGFloat = 0
 
     var body: some View {
         let size = viewModel.previewRenderSize
@@ -369,6 +402,7 @@ private struct PreviewTransportBar: View {
                     .padding(.horizontal, 12)
                     .frame(height: 30)
                     .glassCapsule()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { clockWidth = $0 }
                 Spacer(minLength: 12)
                 if !viewModel.isCropping {
                     Text(verbatim: "\(Int(size.width))×\(Int(size.height)) · \(viewModel.project.style.aspect.title)")
@@ -381,8 +415,19 @@ private struct PreviewTransportBar: View {
                 }
             }
             if viewModel.isCropping {
-                // Not on the picture: there it would cover the edge of a frame.
-                PreviewCropBar(viewModel: viewModel)
+                // Not on the picture: there it would cover the edge of a frame. In the middle, but in a narrow window it
+                // moves aside for the time.
+                HStack(spacing: 0) {
+                    Color.clear
+                        .frame(width: clockWidth + 8, height: 1)
+                    Spacer(minLength: 0)
+                    PreviewCropBar(viewModel: viewModel)
+                        .fixedSize()
+                    Spacer(minLength: 0)
+                    Color.clear
+                        .frame(maxWidth: clockWidth + 8, maxHeight: 1)
+                        .layoutPriority(1)
+                }
             } else {
                 playback
             }

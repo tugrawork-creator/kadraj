@@ -6,8 +6,8 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// `--face-test <folder>`: the face above, the game below. First the rules, then a film that has a "camera" in its corner,
-/// as streams do, drawn and looked at pixel by pixel, the search for such a camera, and what Claude can do with it. The
-/// same answers as on Windows (FaceTest.cs).
+/// as streams do, drawn and looked at pixel by pixel, the search for such a camera, the editor with one, and what Claude
+/// can do with it. The same answers as on Windows (FaceTest.cs). It leaves a library with a stream behind, for pictures.
 @MainActor
 final class FaceTest {
     /// Where the film has its camera: red on the left, yellow on the right.
@@ -15,6 +15,13 @@ final class FaceTest {
     private static let width = 1280, height = 720
     /// All of an area, except for where the edges of the film's colours have become soft.
     private static let all = 0.96
+
+    /// A film in which the camera changes its place after four seconds.
+    private static let streamName = "yayın.mov"
+    private static let firstStream = StreamPictures(width: width, height: height,
+                                                    camera: CGRect(x: 0, y: 540, width: 320, height: 180), seed: 6)
+    private static let thenStream = StreamPictures(width: width, height: height,
+                                                   camera: CGRect(x: 930, y: 20, width: 330, height: 220), seed: 6)
 
     private let folder: URL
     private var failures = 0
@@ -24,8 +31,10 @@ final class FaceTest {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try test.rules()
+            test.frames()
             try await test.drawn()
             try await test.search()
+            try await test.editor()
             try await test.plans()
         } catch {
             test.check(false, "\(error)")
@@ -155,6 +164,39 @@ final class FaceTest {
         change(&next) { look.apply(to: &$0) }
         check(look.isFilled && Arrangement.isStacked(next) && next.crop == p.crop, "kaydedilen stil yeni kaydı da aynı diziyor")
         check(!SavedStyle(of: withCamera(1280, 720), name: "Düz").isFilled, "kırpılmamış kaydın stilinde kırpma yok")
+    }
+
+    // MARK: - The frame
+
+    /// Whatever the mouse does to a frame that keeps its shape: it stays inside, and the opposite edge stays where it is.
+    private func frames() {
+        DevTools.log("Biçimini koruyan çerçeve")
+        let ratio: CGFloat = 0.6, smallest = CGFloat(EditorViewModel.smallestCrop), tiny: CGFloat = 1e-9
+        let everything = CropArea.everything.insetBy(dx: -tiny, dy: -tiny)
+        var dice = StreamPictures.Dice(5)
+        func part() -> CGFloat { CGFloat(dice.roll(0, 1_000_000)) / 1_000_000 }
+        var isInside = true, isShaped = true, isHeld = true, isLarge = true
+        for _ in 0..<20_000 {
+            let w = 0.05 + part() * 0.5, h = w / ratio
+            guard h <= 1 else { continue }
+            let from = CGRect(x: part() * (1 - w), y: part() * (1 - h), width: w, height: h)
+            let x = dice.roll(-1, 2), y = dice.roll(-1, 2)
+            guard let grip = PreviewGrip(from, at: CGPoint(x: from.midX + CGFloat(x) * w / 2, y: from.midY + CGFloat(y) * h / 2),
+                                         reach: 0.01), grip.x == x, grip.y == y else {
+                check(false, "çerçevenin \(x), \(y) yeri tutulamadı")
+                return
+            }
+            let to = grip.drag(from, by: CGSize(width: part() * 2 - 1, height: part() * 2 - 1), smallest: smallest, ratio: ratio)
+            if !everything.contains(to) { isInside = false }
+            if abs(to.width / to.height - ratio) > 1e-6 { isShaped = false }
+            if x < 0, abs(to.maxX - from.maxX) > tiny { isHeld = false }
+            if x > 0, abs(to.minX - from.minX) > tiny { isHeld = false }
+            if y < 0, abs(to.maxY - from.maxY) > tiny { isHeld = false }
+            if y > 0, abs(to.minY - from.minY) > tiny { isHeld = false }
+            if min(to.width, to.height) < smallest - tiny { isLarge = false }
+        }
+        check(isInside && isShaped && isHeld && isLarge,
+              "20000 sürükleme: içeride \(isInside), biçimi aynı \(isShaped), karşı kenar yerinde \(isHeld), yeterince büyük \(isLarge)")
     }
 
     // MARK: - Pictures
@@ -357,19 +399,14 @@ final class FaceTest {
 
     /// A film in which the camera changes its place. What counts is the part that is left of it.
     private func searchFilm() async throws {
-        let size = CGSize(width: Self.width, height: Self.height)
-        func stream(_ camera: CGRect) -> StreamPictures {
-            StreamPictures(width: Self.width, height: Self.height, camera: camera, seed: 6)
-        }
-        let first = stream(CGRect(x: 0, y: 540, width: 320, height: 180))
-        let then = stream(CGRect(x: 930, y: 20, width: 330, height: 220))
+        let size = CGSize(width: Self.width, height: Self.height), first = Self.firstStream, then = Self.thenStream
         let pictures = (0..<20).compactMap { ($0 < 10 ? first : then).draw($0)?.picture }
-        let film = folder.appendingPathComponent("yayın.mov")
+        let film = folder.appendingPathComponent(Self.streamName)
         try await DevTools.writeMovie(url: film, width: Self.width, height: Self.height, fps: 30, duration: 8,
                                       bitrate: 8_000_000, label: "yayın", audio: nil) { g, number, _ in
             g.draw(pictures[min(number / 12, pictures.count - 1)], in: CGRect(origin: .zero, size: size))
         }
-        var p = self.film("yayın.mov", duration: 8)
+        var p = self.film(Self.streamName, duration: 8)
         for (name, stream, start) in [("ilk", first, 0.0), ("ikinci", then, 4.0)] {
             p.clips = [ClipSegment(sourceStart: start, sourceEnd: start + 4)]
             let begin = Date(), moments = FaceFinder.moments(in: p)
@@ -385,6 +422,106 @@ final class FaceTest {
         given.cancel()
         let nothing = await given.value
         check(nothing == nil, "vazgeçilince aranmıyor")
+    }
+
+    // MARK: - The editor
+
+    private func wait(_ seconds: Double, until isDone: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while !isDone() {
+            if Date() > end { return false }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return true
+    }
+
+    /// One click, a frame that goes to the camera by itself, one more click. Then everything that can be changed about it.
+    private func editor() async throws {
+        DevTools.log("Düzenleyicide")
+        var p = film(Self.streamName, duration: 8)
+        p.clips = [ClipSegment(sourceStart: 4, sourceEnd: 8)]
+        let store = ProjectStore(rootURL: folder.appendingPathComponent("library", isDirectory: true))
+        let home = try store.makeFolder(for: p.id)
+        try FileManager.default.copyItem(at: folder.appendingPathComponent(Self.streamName),
+                                         to: home.appendingPathComponent(Self.streamName))
+        if let problem = store.save(p, in: home) { throw problem }
+        let vm = EditorViewModel(project: p, store: store), place = Self.thenStream.place
+        await vm.load()
+        check(vm.loadError == nil && InsTab.all(for: vm.project).contains(.camera), "filmin de kamera sayfası var")
+        let before = vm.project
+        vm.stackFace()
+        check(vm.isChoosingFace && vm.faceFrame == .search && vm.cropFrame == EditorViewModel.usualFace && !vm.canFrameFill
+              && vm.isFrameUntouched, "önce kendisi arıyor")
+        check(vm.previewProject.style.background.kind == .none && vm.project == before, "önizlemede filmin tamamı")
+        let isDone = await wait(30) { !vm.isLookingForFace }
+        check(isDone && common(vm.cropFrame, place) > 0.92 && vm.faceFrame == .confirmation,
+              "çerçeve kendiliğinden kameranın üstünde: \(say(place: vm.cropFrame))")
+        if vm.foundFace == nil { vm.cropFrame = place }
+        let known = vm.cropFrame
+        vm.cancelCropping()
+        check(!vm.isCropping && !vm.isChoosingFace && vm.foundFace == nil && vm.project == before, "vazgeçince bir şey değişmiyor")
+
+        vm.stackFace()
+        vm.cropFrame = CGRect(x: 0.5, y: 0.5, width: 0.3, height: 0.3)
+        check(vm.faceFrame == .hand && !vm.isFrameUntouched, "elle taşınınca aradığını söylemiyor")
+        _ = await wait(30) { !vm.isLookingForFace }
+        check(vm.cropFrame == CGRect(x: 0.5, y: 0.5, width: 0.3, height: 0.3), "elle taşınan çerçeve yerinde kalıyor")
+        vm.resetFrame()
+        check(common(vm.cropFrame, place) > 0.92, "sıfırlanınca bulduğu yere dönüyor")
+        vm.cropFrame = known
+        vm.applyCrop()
+        check(vm.project.isFaceInFilm && Arrangement.isStacked(vm.project) && !vm.isCropping && !vm.isLookingForFace
+              && isFull(vm.project, 1080, 1920), "tek onayla yüz üstte, oyun altta")
+        let title = String(localized: "Yüz Üstte, Oyun Altta")
+        check(vm.undoActionTitle == String(localized: "Geri Al: \(title)"), "menü başlığı: \(vm.undoActionTitle)")
+        let stacked = vm.project
+        vm.undo()
+        check(vm.project == before, "tek adımda geri alınıyor")
+        vm.redo()
+        check(vm.project == stacked, "yineleniyor")
+
+        vm.beginCropping()
+        check(!vm.isChoosingFace && vm.canFrameFill && vm.cropRatio != nil
+              && common(vm.cropFrame, vm.project.shownArea) > 0.999, "çerçeve oyunun yerinin biçiminde")
+        if let ratio = vm.cropRatio, let frame = vm.cropFrame, let corner = PreviewGrip(frame, at: frame.origin, reach: 0.02),
+           let body = PreviewGrip(frame, at: CGPoint(x: frame.midX, y: frame.midY), reach: 0.02) {
+            let smallest = CGFloat(EditorViewModel.smallestCrop)
+            let smaller = corner.drag(frame, by: CGSize(width: 0.1, height: 0.1), smallest: smallest, ratio: CGFloat(ratio))
+            vm.cropFrame = body.drag(smaller, by: CGSize(width: 0.2, height: 0), smallest: smallest, ratio: CGFloat(ratio))
+            vm.applyCrop()
+        }
+        let moved = vm.project.shownArea, was = stacked.shownArea
+        check(Arrangement.isStacked(vm.project) && moved.width < was.width - 0.05 && moved.minX > was.minX + 0.1,
+              "küçültülüp yana alındı, boşluk yok: \(say(vm.project.crop))")
+        vm.beginCropping()
+        vm.fillWithFrame(false)
+        vm.resetFrame()
+        check(vm.cropRatio == nil && vm.cropFrame == CropArea.everything, "serbestken sıfırlanınca bütün görüntü")
+        vm.fillWithFrame(true)
+        vm.resetFrame()
+        check(vm.cropRatio != nil && near(Double(vm.cropFrame?.height ?? 0), 1) && (vm.cropFrame?.width ?? 1) < 0.9
+              && vm.isFrameUntouched, "boşluksuzken yerini dolduran en büyük bölüm")
+        vm.cancelCropping()
+
+        vm.chooseFace()
+        check(vm.isChoosingFace && !vm.isLookingForFace && vm.cropFrame == vm.project.faceArea, "bilinen yer yeniden aranmıyor")
+        vm.resetFrame()
+        check(vm.isLookingForFace && vm.cropFrame == EditorViewModel.usualFace, "sıfırlanınca yeniden arıyor")
+        vm.cancelCropping()
+        check(!vm.isLookingForFace && vm.foundFace == nil, "vazgeçilince arama da bitiyor")
+        vm.chooseFace()
+        vm.cropFrame = CGRect(x: 0.7, y: 0.02, width: 0.28, height: 0.28)
+        vm.applyCrop()
+        check(near(vm.project.face?.x ?? 0, 0.7) && Arrangement.isStacked(vm.project), "yeri değişti, düzen aynı kaldı")
+        vm.removeFace()
+        check(!vm.project.hasCameraVideo && !vm.project.cameraStyle.visible && Arrangement.isFilled(vm.project),
+              "kaldırılınca oyun tuvali tek başına dolduruyor")
+        while vm.canUndo { vm.undo() }
+        check(vm.project == before, "hepsi geri alınıyor")
+        vm.stackFace()
+        vm.play()
+        check(!vm.isCropping && !vm.isLookingForFace, "oynatınca çerçeve kapanıyor")
+        vm.willClose()
     }
 
     // MARK: - Claude

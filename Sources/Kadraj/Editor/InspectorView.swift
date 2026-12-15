@@ -57,8 +57,9 @@ struct InspectorView: View {
         #if KADRAJ_TOOLS
         .task {
             // Development aid: start in another tab (`--inspector=camera`), with something selected to show there,
-            // with a layout (`--inspector=layout`) or while cropping (`--inspector=crop`). The text has a page for each
-            // of its sections (`--inspector=text`, `subtitles`, `youtube`) and for the beginning (`transcribe`).
+            // with a layout (`--inspector=layout`) or while cropping (`--inspector=crop`). In a film that shows a camera,
+            // with the frame that has gone there (`face`), or with what becomes of it (`stacked`). The text has a page for
+            // each of its sections (`--inspector=text`, `subtitles`, `youtube`) and for the beginning (`transcribe`).
             guard let name = CommandLine.arguments.first(where: { $0.hasPrefix("--inspector=") })?.dropFirst(12)
             else { return }
             while viewModel.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
@@ -74,6 +75,12 @@ struct InspectorView: View {
             if name == "crop" {
                 viewModel.beginCropping()
                 viewModel.cropFrame = CGRect(x: 0.12, y: 0.1, width: 0.7, height: 0.75)
+            }
+            if name == "face" || name == "stacked" {
+                viewModel.inspectorTab = .camera
+                viewModel.stackFace()
+                while viewModel.isLookingForFace, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+                if name == "stacked" { viewModel.applyCrop() }
             }
             if name == "layout" {
                 if viewModel.project.layouts.isEmpty { viewModel.addLayout(atOutput: viewModel.outputDuration / 3) }
@@ -159,11 +166,11 @@ enum InsTab: String, CaseIterable, Identifiable {
 }
 
 extension InsTab {
-    /// What a camera has seen and a film have no second picture, and neither those nor a game have a pointer: the pages
-    /// would have nothing to set.
+    /// What a camera has seen has no second picture, and neither that nor a film or a game has a pointer: the pages would
+    /// have nothing to set.
     static func all(for project: Project) -> [InsTab] {
         allCases.filter { tab in
-            if tab == .camera { return !project.screen.isAlone }
+            if tab == .camera { return !project.screen.isCamera }
             if tab == .cursor { return project.screen.hasPointer }
             return true
         }

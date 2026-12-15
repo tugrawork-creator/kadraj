@@ -177,6 +177,12 @@ private struct EditorWorkspace: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+                if !viewModel.project.screen.isCamera {
+                    Divider()
+                    Toggle(isOn: Binding(get: { Arrangement.isStacked(viewModel.project) }, set: { _ in viewModel.stackFace() })) {
+                        Label(String(localized: viewModel.stackTitle), systemImage: "rectangle.split.1x2")
+                    }
+                }
             } label: {
                 Label(viewModel.project.style.aspect.title, systemImage: "aspectratio")
             }

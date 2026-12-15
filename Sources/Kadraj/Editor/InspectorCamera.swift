@@ -8,6 +8,11 @@ struct InsCameraTab: View {
     var body: some View {
         let project = viewModel.project
         VStack(alignment: .leading, spacing: 18) {
+            if !project.hasCameraVideo {
+                InsNote(systemImage: "video.slash",
+                        text: "Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse Kadraj onu bulur ve kamera gibi kullanır.")
+            }
+            InsUprightSection(viewModel: viewModel)
             if project.hasCameraVideo {
                 let kinds = Set([project.cameraStyle.kind] + project.layouts.map(\.kind))
                 InsArrangementSection(viewModel: viewModel)
@@ -18,11 +23,52 @@ struct InsCameraTab: View {
                 if kinds != [.screen] {
                     InsCameraPictureSection(viewModel: viewModel, hasFrame: kinds.contains(.bubble) || kinds.contains(.split))
                 }
-            } else {
-                InsNote(systemImage: "video.slash",
-                        text: "Bu kayıtta kamera görüntüsü yok. Kamera ayarları yalnızca kamerayla yapılmış kayıtlarda kullanılabilir.",
-                        tint: .orange)
             }
+        }
+    }
+}
+
+// MARK: - An upright clip
+
+/// The face above, the game below. In a film that shows both together, also where the face is.
+private struct InsUprightSection: View {
+    let viewModel: EditorViewModel
+
+    var body: some View {
+        let project = viewModel.project
+        let isStacked = Arrangement.isStacked(project), isGame = !project.screen.hasPointer
+        InsSection("Dikey Klip", systemImage: isGame ? "gamecontroller" : "rectangle.split.1x2") {
+            VStack(alignment: .leading, spacing: 8) {
+                if !isStacked {
+                    Button { viewModel.stackFace() } label: {
+                        Label(String(localized: viewModel.stackTitle), systemImage: "rectangle.split.1x2")
+                    }
+                }
+                if project.isFaceInFilm {
+                    let width = (project.faceArea.width * CGFloat(project.screen.pixelWidth)).rounded()
+                    let height = (project.faceArea.height * CGFloat(project.screen.pixelHeight)).rounded()
+                    InsInfoRow("Yüzün yeri", "\(Int(width)) × \(Int(height))")
+                    HStack(spacing: 6) {
+                        Button { viewModel.chooseFace() } label: {
+                            Label("Yerini Değiştir", systemImage: "crop")
+                        }
+                        Button { viewModel.removeFace() } label: {
+                            Label("Kaldır", systemImage: "xmark")
+                        }
+                        .fixedSize()
+                    }
+                }
+                if isStacked {
+                    Button { viewModel.beginCropping() } label: {
+                        Label(isGame ? "Oyunun Görünen Yerini Seç" : "Ekranın Görünen Yerini Seç", systemImage: "crop")
+                    }
+                }
+            }
+            .buttonStyle(InsActionButtonStyle())
+            .disabled(viewModel.isCropping)
+            InsFootnote(isGame
+                ? "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, oyun altında, yanlarda boşluk yok."
+                : "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, ekran altında, yanlarda boşluk yok.")
         }
     }
 }
@@ -279,8 +325,11 @@ private struct InsCameraPictureSection: View {
 
     var body: some View {
         InsSection("Kamera Görüntüsü", systemImage: "person.crop.rectangle") {
-            InsToggleRow("Aynala", subtitle: "Görüntüyü yatay olarak çevirir",
-                         isOn: insBinding(viewModel, \.cameraStyle.mirror, "Kamerayı aynala"))
+            // What is a part of the recording is seen the way it was recorded.
+            if viewModel.project.hasCameraFilm {
+                InsToggleRow("Aynala", subtitle: "Görüntüyü yatay olarak çevirir",
+                             isOn: insBinding(viewModel, \.cameraStyle.mirror, "Kamerayı aynala"))
+            }
             if hasFrame {
                 InsSliderRow("Çerçeve kalınlığı",
                              value: insBinding(viewModel, \.cameraStyle.borderWidth, "Kamera çerçeve kalınlığı"),

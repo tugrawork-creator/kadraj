@@ -118,19 +118,39 @@ struct PreviewGrip: Hashable {
         y = p.y < rect.minY + dy ? -1 : p.y > rect.maxY - dy ? 1 : 0
     }
 
+    private static func clamp(_ v: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { min(max(v, low), max(low, high)) }
+
     /// The rectangle (fractions) after moving the mouse by that much.
-    func drag(_ from: CGRect, by delta: CGSize, smallest: CGFloat) -> CGRect {
-        func clamp(_ v: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { min(max(v, low), max(low, high)) }
+    /// - ratio: width / height that it keeps, both of them fractions; nil = any shape
+    func drag(_ from: CGRect, by delta: CGSize, smallest: CGFloat, ratio: CGFloat? = nil) -> CGRect {
+        let clamp = Self.clamp
         if x == 0, y == 0 {
             return from.offsetBy(dx: clamp(delta.width, -from.minX, 1 - from.maxX),
                                  dy: clamp(delta.height, -from.minY, 1 - from.maxY))
         }
+        if let ratio { return drag(from, by: delta, smallest: smallest, keeping: ratio) }
         var left = from.minX, right = from.maxX, top = from.minY, bottom = from.maxY
         if x < 0 { left = clamp(left + delta.width, 0, right - smallest) }
         if x > 0 { right = clamp(right + delta.width, min(1, left + smallest), 1) }
         if y < 0 { top = clamp(top + delta.height, 0, bottom - smallest) }
         if y > 0 { bottom = clamp(bottom + delta.height, min(1, top + smallest), 1) }
         return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
+
+    private func drag(_ from: CGRect, by delta: CGSize, smallest: CGFloat, keeping ratio: CGFloat) -> CGRect {
+        let clamp = Self.clamp
+        // As large as the pulled edge wants it. A corner moves along the diagonal, so both directions count for half.
+        let wide: CGFloat = from.width + CGFloat(x) * delta.width
+        let high: CGFloat = (from.height + CGFloat(y) * delta.height) * ratio
+        let wanted: CGFloat = x == 0 ? high : y == 0 ? wide : (wide + high) / 2
+        // The opposite edge stays where it is. Without one it grows to both sides.
+        let across: CGFloat = x < 0 ? from.maxX : x > 0 ? 1 - from.minX : 1
+        let down: CGFloat = y < 0 ? from.maxY : y > 0 ? 1 - from.minY : 1
+        let most: CGFloat = min(across, down * ratio)
+        let width: CGFloat = clamp(wanted, min(most, smallest * max(1, ratio)), most), height: CGFloat = width / ratio
+        let left: CGFloat = x < 0 ? from.maxX - width : x > 0 ? from.minX : clamp(from.midX - width / 2, 0, 1 - width)
+        let top: CGFloat = y < 0 ? from.maxY - height : y > 0 ? from.minY : clamp(from.midY - height / 2, 0, 1 - height)
+        return CGRect(x: left, y: top, width: width, height: height)
     }
 
     var pointer: PointerStyle {
@@ -154,6 +174,8 @@ private struct PreviewRectangleGesture: ViewModifier {
     let rect: CGRect
     let reach: CGFloat
     let smallest: CGFloat
+    /// See `PreviewGrip.drag`.
+    var ratio: CGFloat?
     @Binding var isDragging: Bool
     /// The mouse takes it (true) or lets it go.
     var hold: (Bool) -> Void = { _ in }
@@ -183,7 +205,7 @@ private struct PreviewRectangleGesture: ViewModifier {
                         guard let drag, value.translation != .zero else { return }
                         let now = mapper.normalized(view: value.location)
                         change(drag.grip.drag(drag.rect, by: CGSize(width: now.x - drag.start.x, height: now.y - drag.start.y),
-                                              smallest: smallest))
+                                              smallest: smallest, ratio: ratio))
                     }
                     .onEnded { _ in
                         drag = nil
@@ -402,7 +424,8 @@ private struct PreviewMaskFrame: View {
 
 // MARK: - Crop
 
-/// Chooses the part of the recording that is kept. Nothing is changed before the user applies it.
+/// Chooses the part of the recording that is kept, or where the face is in it. Nothing is changed before the user applies
+/// it.
 struct PreviewCropEditor: View {
     let viewModel: EditorViewModel
     @State private var isDragging = false
@@ -425,11 +448,12 @@ struct PreviewCropEditor: View {
                 .frame(width: size.width, height: size.height)
                 .contentShape(Rectangle())
                 .modifier(PreviewRectangleGesture(mapper: mapper, rect: frame, reach: 12,
-                                                  smallest: EditorViewModel.smallestCrop, isDragging: $isDragging) {
-                    viewModel.cropFrame = $0
-                })
+                                                  smallest: EditorViewModel.smallestCrop,
+                                                  ratio: viewModel.cropRatio.map { CGFloat($0) }, isDragging: $isDragging,
+                                                  hold: { viewModel.holdFrame($0) },
+                                                  change: { viewModel.cropFrame = $0 }))
                 .accessibilityElement()
-                .accessibilityLabel(Text("Görünen bölüm"))
+                .accessibilityLabel(viewModel.isChoosingFace ? Text("Yüzün yeri") : Text("Görünen bölüm"))
             }
         }
     }
@@ -468,7 +492,7 @@ struct PreviewCropEditor: View {
     }
 }
 
-/// Size of the crop and what can be done with it, in the place of the buttons for playing.
+/// Size of the frame and what can be done with it, in the place of the buttons for playing.
 struct PreviewCropBar: View {
     let viewModel: EditorViewModel
 
@@ -482,8 +506,14 @@ struct PreviewCropBar: View {
                 Text(verbatim: "\(Int(width)) × \(Int(height))")
                     .monospacedDigit()
                     .frame(minWidth: 88, alignment: .leading)
-                Button("Sıfırla") { viewModel.cropFrame = CropArea.everything }
-                    .disabled(frame == CropArea.everything)
+                if viewModel.canFrameFill {
+                    Toggle("Boşluksuz", isOn: Binding(get: { viewModel.cropRatio != nil },
+                                                      set: { viewModel.fillWithFrame($0) }))
+                        .toggleStyle(.button)
+                        .help("Çerçeve, görüntünün videodaki yerinin biçiminde kalır; yanında boşluk olmaz")
+                }
+                Button("Sıfırla") { viewModel.resetFrame() }
+                    .disabled(viewModel.isFrameUntouched)
                 Button("Vazgeç") { viewModel.cancelCropping() }
                 Button("Tamam") { viewModel.applyCrop() }
                     .buttonStyle(.borderedProminent)

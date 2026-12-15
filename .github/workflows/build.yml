@@ -217,7 +217,7 @@ jobs:
             defaults write app.kadraj.studio AppleLanguages -array "$LANGUAGE"
             defaults write app.kadraj.studio ApplePersistenceIgnoreState -bool YES
             shoot() {
-              open -n build/Kadraj.app --args "${@:2}"
+              open -n build/Kadraj.app --env "KADRAJ_LIBRARY=${LIBRARY:-}" --args "${@:2}"
               sleep 7
               screencapture -x "check/$1-$LANGUAGE.png" || true
               pkill -x Kadraj || true
@@ -241,6 +241,11 @@ jobs:
             for TAB in background camera cursor zoom clip audio layout mask crop text subtitles youtube transcribe; do
               shoot "editor-$TAB" --open-editor "--inspector=$TAB"
             done
+            # A film that has its camera in the picture. The second one changes it.
+            rm -rf "$RUNNER_TEMP/streams"
+            cp -R "$RUNNER_TEMP/face/library" "$RUNNER_TEMP/streams"
+            LIBRARY="$RUNNER_TEMP/streams" shoot editor-face --open-editor --inspector=face
+            LIBRARY="$RUNNER_TEMP/streams" shoot editor-stacked --open-editor --inspector=stacked
             shoot library-drop --open-library --show-drop
             shoot library-films --open-library "--add-films=$RUNNER_TEMP/films/plain.mp4,$RUNNER_TEMP/sample/project.json"
             find "$HOME/Movies/Kadraj" -mindepth 1 -maxdepth 1 ! -name "$ID.kadraj" -exec rm -rf {} +

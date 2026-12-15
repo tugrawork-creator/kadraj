@@ -61,6 +61,16 @@ final class EditorViewModel {
     var cropFrame: CGRect? {
         didSet { if (cropFrame == nil) != (oldValue == nil) { previewModeMayHaveChanged() } }
     }
+    /// Width / height that the frame keeps, both of them fractions. nil: any shape.
+    private(set) var cropRatio: Double?
+    /// The frame is for the face, in a film that shows it together with everything else.
+    private(set) var isChoosingFace = false
+    /// Where the camera seems to be in the recording, while the frame for it is open. nil: not found, or not yet.
+    private(set) var foundFace: CGRect?
+    /// Looks for it.
+    private var looking: Task<CGRect?, Never>?
+    /// The mouse holds the frame.
+    @ObservationIgnored private var isFrameHeld = false
     var isLoading: Bool = true
     var loadError: String?
     /// Parts of the recording in which nothing happens.
@@ -103,6 +113,8 @@ final class EditorViewModel {
     /// Fractions of the recording
     nonisolated static let smallestMask = 0.01
     nonisolated static let smallestCrop = 0.05
+    /// Where the face is in most streams, for a start.
+    nonisolated static let usualFace = CGRect(x: 0, y: 0.7, width: 0.3, height: 0.3)
     nonisolated static let speedRange: ClosedRange<Double> = 0.25...4
     nonisolated static let zoomScaleRange: ClosedRange<Double> = 1.1...5
 
@@ -752,23 +764,73 @@ final class EditorViewModel {
     func beginCropping() {
         guard !isCropping, !isLoading, loadError == nil else { return }
         if isPlaying { pause() }
-        cropFrame = project.shownArea
+        setFrame(project.shownArea, isFilling: Arrangement.isFilled(project))
     }
 
+    /// Takes what is in the frame: as what is kept, or as the place of the face.
     func applyCrop() {
         guard let frame = cropFrame else { return }
-        cropFrame = nil
-        update("Görüntüyü Kırp", coalesce: false) { Arrangement.setCrop(&$0, CropArea(frame)) }
+        let isFace = isChoosingFace
+        cancelCropping()
+        if isFace {
+            setFace(frame)
+        } else {
+            update("Görüntüyü Kırp", coalesce: false) { Arrangement.setCrop(&$0, CropArea(frame)) }
+        }
     }
 
     func cancelCropping() {
-        if isCropping { cropFrame = nil }
+        guard isCropping else { return }
+        cropFrame = nil
+        cropRatio = nil
+        isChoosingFace = false
+        isFrameHeld = false
+        stopLooking()
     }
 
-    /// What is shown has another shape than the canvas, so there is room beside it.
+    /// The recording has a place in the video whose shape the frame can keep, so that nothing is left free beside it.
+    var canFrameFill: Bool { isCropping && !isChoosingFace && Arrangement.placeAspect(project) != nil }
+
+    /// The frame has the shape of that place from now on, or any shape again.
+    func fillWithFrame(_ isFilling: Bool) {
+        if let cropFrame { setFrame(cropFrame, isFilling: isFilling) }
+    }
+
+    private func setFrame(_ area: CGRect, isFilling: Bool) {
+        guard isFilling, let place = Arrangement.placeAspect(project) else {
+            cropRatio = nil
+            cropFrame = area
+            return
+        }
+        let frame = Arrangement.largest(project, in: area, aspect: place)
+        cropRatio = Double(frame.width / frame.height)
+        cropFrame = frame
+    }
+
+    /// Where the frame is as long as nobody touches it.
+    private var untouchedFrame: CGRect {
+        if isChoosingFace { return foundFace ?? Self.usualFace }
+        guard cropRatio != nil, let place = Arrangement.placeAspect(project) else { return CropArea.everything }
+        return Arrangement.largest(project, in: CropArea.everything, aspect: place)
+    }
+
+    var isFrameUntouched: Bool { cropFrame == untouchedFrame }
+
+    func resetFrame() {
+        if isChoosingFace, foundFace == nil { lookForFace() }
+        cropFrame = untouchedFrame
+    }
+
+    /// The mouse takes the frame (true) or lets it go.
+    func holdFrame(_ isHeld: Bool) {
+        isFrameHeld = isHeld
+        goToFoundFace()
+    }
+
+    /// What is shown has another shape than its place in the video, so there is room beside it.
     var canCropToCanvas: Bool { Arrangement.cropToCanvas(project) != nil }
 
-    /// Cuts what is shown to the shape of the canvas, around its middle.
+    /// Cuts what is shown to the shape of its place, around its middle.
     func cropToCanvas() {
         guard let crop = Arrangement.cropToCanvas(project) else { return }
         cancelCropping()
@@ -777,6 +839,87 @@ final class EditorViewModel {
 
     func removeCrop() {
         update("Görüntüyü Kırp", coalesce: false) { Arrangement.setCrop(&$0, nil) }
+    }
+
+    // MARK: - The face above, the game below
+
+    var stackTitle: LocalizedStringResource {
+        project.screen.hasPointer ? "Yüz Üstte, Ekran Altta" : "Yüz Üstte, Oyun Altta"
+    }
+
+    /// An upright video with the camera above the screen. Where the face is in a film that shows both, the user says: then
+    /// a frame comes first, which goes to the face by itself if one is found.
+    func stackFace() {
+        cancelCropping()
+        if project.screen.isCamera {
+            NSSound.beep()
+        } else if !project.hasCameraVideo {
+            chooseFace()
+        } else {
+            update(stackTitle, coalesce: false) { Arrangement.stack(&$0) }
+        }
+    }
+
+    /// Opens the frame for the place of the face.
+    func chooseFace() {
+        guard !isCropping, !isLoading, loadError == nil else { return }
+        if isPlaying { pause() }
+        isChoosingFace = true
+        if project.isFaceInFilm { cropFrame = project.faceArea } else { resetFrame() }
+    }
+
+    /// The first time, everything else follows from it.
+    private func setFace(_ area: CGRect) {
+        let isFirst = !project.hasCameraVideo
+        update(isFirst ? stackTitle : "Yüzün yeri", coalesce: false) {
+            $0.face = CropArea(area)
+            if isFirst { Arrangement.stack(&$0) }
+        }
+    }
+
+    func removeFace() {
+        update("Yüzün yeri", coalesce: false) {
+            $0.face = nil
+            if !$0.hasCameraVideo { $0.cameraStyle.visible = false }
+        }
+    }
+
+    var isLookingForFace: Bool { looking != nil }
+
+    /// What the frame for the face is waiting for.
+    enum FaceFrame { case search, confirmation, hand }
+
+    var faceFrame: FaceFrame {
+        if isLookingForFace, cropFrame == Self.usualFace { return .search }
+        return foundFace != nil && cropFrame == foundFace ? .confirmation : .hand
+    }
+
+    /// Looks for the camera in what is left of the recording.
+    private func lookForFace() {
+        guard looking == nil, !isDeleted else { return }
+        let film = folder.appendingPathComponent(project.screen.file), moments = FaceFinder.moments(in: project)
+        let search = Task.detached(priority: .userInitiated) { await FaceFinder.find(in: film, at: moments) }
+        looking = search
+        Task { [weak self] in
+            let found = await search.value
+            // Nobody waits for it any more, or already for another one.
+            guard let self, self.looking == search else { return }
+            self.looking = nil
+            self.foundFace = found
+            self.goToFoundFace()
+        }
+    }
+
+    private func stopLooking() {
+        looking?.cancel()
+        looking = nil
+        foundFace = nil
+    }
+
+    /// The frame goes to the camera that was found, unless the user has moved it already.
+    private func goToFoundFace() {
+        guard isChoosingFace, !isFrameHeld, let foundFace, cropFrame == Self.usualFace else { return }
+        cropFrame = foundFace
     }
 
     // MARK: - Idle parts
@@ -935,6 +1078,7 @@ final class EditorViewModel {
     func willClose() {
         isClosed = true
         pause()
+        stopLooking()
         speech.cancel()
         videoTextsWriter.cancel()
         if let error = saveEverything() { tellUnsaved(self, error) } else { versionLock = nil }
@@ -1144,6 +1288,7 @@ final class EditorViewModel {
         p.zooms.removeAll()
         guard isCropping else { return p }
         p.crop = nil
+        p.face = nil
         p.layouts.removeAll()
         p.cameraStyle.visible = false
         p.keyStyle.visible = false
