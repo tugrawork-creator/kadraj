@@ -24,7 +24,8 @@ struct FilmView {
     }
 
     func picture(in buffer: CVPixelBuffer) -> CIImage {
-        let whole = light?.ordinary(buffer) ?? CIImage(cvPixelBuffer: buffer, options: [.colorSpace: RenderContext.sRGB])
+        // Not told sRGB here, for the same reason as in KadrajCompositor: the labels say so.
+        let whole = light?.ordinary(buffer) ?? CIImage(cvPixelBuffer: buffer)
         // There may be more in it than is meant to be seen, for example 8 more lines below the 1080 of a camera.
         let clean = CVImageBufferGetCleanRect(buffer).intersection(whole.extent)
         let part = clean.isNull || clean.width < 1 || clean.height < 1 ? whole.extent : clean

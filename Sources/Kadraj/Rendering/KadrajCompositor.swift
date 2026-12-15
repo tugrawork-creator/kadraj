@@ -120,11 +120,14 @@ class KadrajCompositor: NSObject, AVVideoCompositing {
             throw Self.error(2, String(localized: "Çıktı karesi için bellek ayrılamadı."))
         }
 
+        // The color space comes from the labels, which say sRGB (CompositionBuilder.relabel). Given sRGB right here,
+        // Core Image would enlarge a picture in light instead of in numbers, and its edges would come out brighter than
+        // on Windows.
         let screen = request.sourceFrame(byTrackID: instruction.screenTrackID).map {
-            instruction.film?.picture(in: $0) ?? CIImage(cvPixelBuffer: $0, options: [.colorSpace: RenderContext.sRGB])
+            instruction.film?.picture(in: $0) ?? CIImage(cvPixelBuffer: $0)
         }
         let camera = instruction.cameraTrackID.flatMap { request.sourceFrame(byTrackID: $0) }.map {
-            CIImage(cvPixelBuffer: $0, options: [.colorSpace: RenderContext.sRGB])
+            CIImage(cvPixelBuffer: $0)
         }
 
         let renderer = instruction.renderer

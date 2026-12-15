@@ -123,7 +123,9 @@ show the picture washed out. `AVAssetExportSession` converts back to it, one mor
 What is read is never converted: the numbers of a screen recording are sRGB, although macOS labels them BT.709. Left alone,
 macOS converts them, but not everywhere: up to 2.3 an exported video was paler than its preview, except for its first
 picture. So all video tracks of a composition get the labels of what comes out (`CompositionBuilder.relabel`), and nobody
-has anything left to convert.
+has anything left to convert. The compositor takes the color space of a frame from those labels: given sRGB directly, Core
+Image enlarges a picture in light instead of in numbers, and the edges of an enlarged recording came out brighter than
+on Windows.
 
 Frame composition order: background (+ blur) -> screen shadow -> screen (cropped, aspect-fit in padded area, rounded
 corners) with its masks -> cursor + click ripples (drawn in screen space) -> **zoom** (scale whole scene around focus,

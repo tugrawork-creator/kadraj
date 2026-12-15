@@ -344,6 +344,8 @@ enum CompositionBuilder {
                     : size.height <= 576 ? kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 : kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2
             }
             if saysFullRange(labels) { labels[kCMFormatDescriptionExtension_FullRangeVideo as String] = true }
+            // A color profile would be followed before the labels. Windows does not follow it either.
+            labels[kCMFormatDescriptionExtension_ICCProfile as String] = nil
             // The same once more, as it is in the file.
             labels[kCMFormatDescriptionExtension_VerbatimSampleDescription as String] = nil
             labels[kCMFormatDescriptionExtension_VerbatimISOSampleEntry as String] = nil
