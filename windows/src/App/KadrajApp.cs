@@ -159,6 +159,13 @@ namespace Kadraj.App
             // So that "await" comes back to this thread, also in windows that are opened before the application runs.
             SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher));
             Theme.Install(app);
+            // A tooltip is a window of its own. While recording it must be in no recording, as the control bar is not.
+            EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler(delegate(object sender, RoutedEventArgs e)
+            {
+                if (!Coordinator.IsBusy) return;
+                System.Windows.Interop.HwndSource own = PresentationSource.FromVisual((System.Windows.Media.Visual)sender) as System.Windows.Interop.HwndSource;
+                if (own != null) Desktop.HideFromCapture(own.Handle);
+            }));
             Coordinator.PhaseChanged += OnPhase;
             Coordinator.Finished += OnFinished;
             Coordinator.Failed += OnFailed;

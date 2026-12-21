@@ -9,6 +9,17 @@ namespace Kadraj.App
         [STAThread]
         static int Main(string[] arguments)
         {
+            // Windows looks for some of its own DLLs next to the program first: a Kadraj started in Downloads must not load
+            // one that a web site left there. From here on, a DLL named without a folder comes from System32 only. (The few
+            // that Windows and .NET load before this line cannot be helped from inside the program.)
+            try
+            {
+                Kadraj.Interop.Desktop.SetDefaultDllDirectories(Kadraj.Interop.Desktop.SearchSystem32);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Windows 7 without its update: Requirements tells that this Windows is too old.
+            }
             bool isForClaude = arguments.Length > 0 && arguments[0] == McpServer.Command;
             if (!isForClaude && (arguments.Length == 0 || !arguments[0].StartsWith("--"))) return KadrajApp.Run(null);
             if (arguments[0] == Setup.StartedByCommand) return KadrajApp.Run(arguments.Length > 1 ? arguments[1] : null);

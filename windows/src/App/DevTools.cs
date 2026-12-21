@@ -43,6 +43,7 @@ namespace Kadraj.App
                         Console.WriteLine(Kadraj.Claude.Introduction.CommandLine);
                         return 0;
                     case "--live-zoom": return LiveTest.ZoomCheck();
+                    case "--live-evil": return LiveEvilTest.Run();
                     case "--quit-other":
                         // Asks the Kadraj that runs with the same library to quit, as an update does; not while it records.
                         Console.WriteLine(KadrajApp.QuitOther(10000) ? "kapandı" : "hâlâ açık");
@@ -110,6 +111,7 @@ namespace Kadraj.App
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı
+  Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
   Kadraj --capture-test <klasör> [ekran] [mouse] [pointer]  kendi penceresini kaydedip zamanları karşılaştırır

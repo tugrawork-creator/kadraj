@@ -115,6 +115,9 @@ namespace Kadraj.Recorder
                 return;
             }
             LastOptions = options.Copy();
+            // The shortcut and the tray start again with these, maybe a day later: never live then, nor is the key kept in
+            // memory. A stream begins only where the user chooses it.
+            LastOptions.Live = null;
             wantsToCancel = sourceIsGone = clipFailed = false;
             clips = 0;
             lastPress = long.MinValue / 2;
@@ -201,7 +204,7 @@ namespace Kadraj.Recorder
             if (!wantsToCancel && o.Countdown && !o.Game)
             {
                 SetPhase(RecordingPhase.Countdown);
-                if (!await overlays.Count(3, o.Source, o.CameraOnly)) wantsToCancel = true;
+                if (!await overlays.Count(3, o.Source, o.CameraOnly, o.Live != null)) wantsToCancel = true;
             }
             else if (!wantsToCancel)
             {

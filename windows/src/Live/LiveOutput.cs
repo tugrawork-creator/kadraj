@@ -290,7 +290,8 @@ namespace Kadraj.Live
                 if (refused.ClosedAfter == "publish" || refused.ClosedAfter == "createStream" || refused.ClosedAfter == "FCPublish" || refused.ClosedAfter == "releaseStream")
                     return Text.Get("Servis yayını kabul etmedi: yayın anahtarı yanlış ya da eskimiş olabilir. Anahtarı servisten yeniden kopyalayıp yapıştır.");
                 if (refused.ClosedAfter != null) return Text.Get("Servis bağlantıyı kapattı. Yayın adresi yanlış olabilir.");
-                return Text.Format("Servis yayını kabul etmedi: %@", refused.Message);
+                if (refused.IsBroken) return Text.Get("Sunucu bozuk veri gönderdi, bağlantı kesildi. Yayın adresi yanlış olabilir.");
+                return Text.Format("Servis yayını kabul etmedi: “%@”", refused.Message);
             }
             if (e is AuthenticationException) return Text.Get("Sunucunun güvenlik sertifikası doğrulanamadı. Yayın adresi yanlış olabilir.");
             SocketException socket = e as SocketException;

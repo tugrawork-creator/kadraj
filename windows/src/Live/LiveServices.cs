@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Kadraj.App;
 using Kadraj.Interop;
 
@@ -73,22 +74,98 @@ namespace Kadraj.Live
             return "Kadraj/live/" + service;
         }
 
+        /// <summary>
+        /// Whoever tries out Kadraj with other settings (like the tests) gets a store that ends with the program, as for the key
+        /// of wiro.ai: the keys of the user are neither read nor written nor taken away then.
+        /// </summary>
+        static bool IsTrial { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS")); } }
+        static readonly Dictionary<string, string> trial = new Dictionary<string, string>();
+
         /// <summary>The key kept for a service; null when there is none.</summary>
         public static string Key(string service)
         {
-            string key = Credentials.Read(Target(service));
+            string key;
+            if (IsTrial) trial.TryGetValue(Target(service), out key);
+            else key = Credentials.Read(Target(service));
             return string.IsNullOrEmpty(key) ? null : key;
         }
 
         /// <summary>Keeps a key in Windows' store of passwords, for this user on this computer. Throws Win32Exception.</summary>
         public static void SaveKey(string service, string key)
         {
-            Credentials.Write(Target(service), Name(service), key.Trim());
+            if (IsTrial) trial[Target(service)] = key.Trim();
+            else Credentials.Write(Target(service), Name(service), key.Trim());
         }
 
         public static bool ForgetKey(string service)
         {
-            return Credentials.Delete(Target(service));
+            if (!IsTrial) return Credentials.Delete(Target(service));
+            trial.Remove(Target(service));
+            return true;
+        }
+
+        /// <summary>
+        /// A key at the end of an address, and the address without it; null when there is none. A last part is taken for a key
+        /// when it is as long as keys are (YouTube's have 24 letters, Twitch's more than 40): "app/instance" of a server of
+        /// one's own is not one.
+        /// </summary>
+        public static string KeyAtEnd(string address, out string rest)
+        {
+            string key;
+            if (Split(address, out rest, out key) && key.Length >= 16) return key;
+            rest = address;
+            return null;
+        }
+
+        /// <summary>
+        /// Takes a key off the end of the address into Windows' store of passwords (see KeyAtEnd): the settings are a file that
+        /// any program of the user can read, and a streamer's screen is seen by many. True when it took one; throws
+        /// Win32Exception when the key cannot be kept, and then the address stays as it is.
+        /// </summary>
+        public static bool TakeKey(string service, ref string address)
+        {
+            string rest, key = KeyAtEnd(address, out rest);
+            if (key == null) return false;
+            SaveKey(service, key);
+            address = rest;
+            return true;
+        }
+
+        /// <summary>
+        /// An address without encryption to another computer: the key goes over the network as it is, readable for anybody on
+        /// the way. One to this computer stays on it.
+        /// </summary>
+        public static bool IsPlain(string address)
+        {
+            address = (address ?? "").Trim();
+            if (!address.StartsWith("rtmp://", StringComparison.OrdinalIgnoreCase)) return false;
+            try
+            {
+                string host = RtmpAddress.Parse(address).Host.Trim('[', ']');
+                return !(host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "::1" || host.StartsWith("127."));
+            }
+            catch (FormatException)
+            {
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// YouTube shows its address without encryption first. The same servers take the same key with encryption, on port 443
+        /// (a.rtmps.youtube.com and b.rtmps.youtube.com, as OBS Studio's list of services names them for one and the same key;
+        /// read on 21 December 2026). Kadraj takes the encrypted one.
+        /// </summary>
+        public static string Encrypted(string address)
+        {
+            const string plain = "rtmp://", youTube = ".rtmp.youtube.com";
+            if (!IsPlain(address)) return address;
+            string rest = address.Trim().Substring(plain.Length);
+            int slash = rest.IndexOf('/');
+            string authority = slash < 0 ? rest : rest.Substring(0, slash), path = slash < 0 ? "" : rest.Substring(slash);
+            int colon = authority.IndexOf(':');
+            string host = colon < 0 ? authority : authority.Substring(0, colon);
+            if (!host.EndsWith(youTube, StringComparison.OrdinalIgnoreCase)) return address;
+            return "rtmps://" + host.Substring(0, host.Length - youTube.Length) + ".rtmps.youtube.com" + path;
         }
 
         /// <summary>Some services give the address with the key at its end: both halves, or null when it is not one.</summary>

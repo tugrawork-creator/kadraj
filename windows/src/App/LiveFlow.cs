@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Interop;
@@ -14,9 +18,9 @@ namespace Kadraj.App
     static partial class UiTest
     {
         /// <summary>
-        /// "--ui-live": what can be seen of a stream: its card in the recorder and its sign in the control bar and on a game.
-        /// No key is written into the store of passwords, and nothing is started; with a key kept there the card shows that
-        /// instead of the field.
+        /// "--ui-live": what can be seen of a stream: its card in the recorder and its sign in the control bar and on a game,
+        /// and what becomes of a pasted address. With the settings of a test, keys stay in memory (LiveServices), never in
+        /// Windows' store of passwords; nothing is started.
         /// </summary>
         public static int LiveShots(string output)
         {
@@ -45,6 +49,63 @@ namespace Kadraj.App
             Check(told.Count == 1 && told[0] == Text.Get("Yayın adresi eksik"), "adressiz YouTube başlamadı: " + string.Join(", ", told));
             Check(!RecordingCoordinator.Shared.IsBusy, "kayıt da başlamadı");
 
+            // What is pasted reaches the settings only when the field is left: a key at its end goes to the store, and YouTube's
+            // server without encryption becomes the one with it.
+            TextBox address = (TextBox)Field(recorder, "liveAddress");
+            Action leave = delegate
+            {
+                address.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, address, null) { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
+                Wait(100);
+            };
+            const string youTubeKey = "abcd-efgh-ijkl-mnop-qrst";
+            address.Text = "rtmp://a.rtmp.youtube.com/live2/" + youTubeKey;
+            Wait(100);
+            Check(IsShown(recorder, "livePlainRow") && Settings.Shared.LiveYouTube.Length == 0, "yapıştırılan adres hemen ayarlara yazılmıyor, şifresiz olduğu söyleniyor");
+            Shoot(recorder, "recorder-live-plain");
+            leave();
+            Check(address.Text == "rtmps://a.rtmps.youtube.com/live2" && Settings.Shared.LiveYouTube == address.Text, "anahtar adresten ayrıldı, adres şifreli oldu: " + address.Text);
+            Check(LiveServices.Key(LiveServices.YouTube) == youTubeKey, "anahtar kasada");
+            Check(!IsShown(recorder, "livePlainRow") && IsShown(recorder, "liveKeptRow") && !IsShown(recorder, "liveKeyRow"), "uyarı gitti, anahtarın saklandığı görünüyor");
+            Shoot(recorder, "recorder-live-key-taken");
+            Settings.Shared.Save();
+            string kept = File.ReadAllText(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS"));
+            Check(!kept.Contains(youTubeKey) && kept.Contains("rtmps://a.rtmps.youtube.com/live2"), "ayar dosyasında anahtar yok");
+            address.Text = "rtmp://b.rtmp.youtube.com/live2?backup=1";
+            leave();
+            Check(Settings.Shared.LiveYouTube == "rtmps://b.rtmps.youtube.com/live2?backup=1" && LiveServices.Key(LiveServices.YouTube) == youTubeKey,
+                "yedek sunucu da şifreli, anahtar duruyor: " + Settings.Shared.LiveYouTube);
+
+            // Another service: a server in the house is warned about, one on this computer is not; a short last part stays.
+            Press(Button(recorder, "Diğer"));
+            Wait(200);
+            address.Text = "rtmp://192.168.1.5/live";
+            Wait(50);
+            Check(IsShown(recorder, "livePlainRow"), "ağdaki şifresiz sunucu için uyarı var");
+            address.Text = "rtmp://127.0.0.1/live";
+            Wait(50);
+            Check(!IsShown(recorder, "livePlainRow"), "bu bilgisayardaki sunucu için uyarı yok");
+            address.Text = "rtmp://server.example/live/test";
+            leave();
+            Check(Settings.Shared.LiveOther == "rtmp://server.example/live/test" && LiveServices.Key(LiveServices.Other) == null, "kısa son parça adreste kaldı");
+            address.Text = "rtmps://ingest.example.org/app/sk_abcdefghijklmnopqrstuvwxyz";
+            address.RaiseEvent(new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, address.Text), false, DataFormats.UnicodeText));
+            Wait(150);
+            Check(address.Text == "rtmps://ingest.example.org/app" && LiveServices.Key(LiveServices.Other) == "sk_abcdefghijklmnopqrstuvwxyz", "yapıştırınca anahtar hemen ayrılıyor: " + address.Text);
+            address.Text = "rtmps://other.example/app";
+            Press(Button(recorder, "YouTube"));
+            Wait(200);
+            Check(Settings.Shared.LiveOther == "rtmps://other.example/app" && address.Text == Settings.Shared.LiveYouTube, "servis değişince yazılan adres kendi servisinde kaldı");
+
+            string rest;
+            Check(LiveServices.KeyAtEnd("rtmps://ingest.global-contribute.live-video.net/app/live_123456789_abcdefghijklmnopqrstuvwxyz1234", out rest) == "live_123456789_abcdefghijklmnopqrstuvwxyz1234"
+                && rest == LiveServices.TwitchAddress, "Twitch anahtarı adresin sonundan ayrılıyor");
+            Check(LiveServices.KeyAtEnd(LiveServices.TwitchAddress, out rest) == null && rest == LiveServices.TwitchAddress, "anahtarsız adres olduğu gibi");
+            Check(LiveServices.Encrypted("rtmp://a.rtmp.youtube.com:1935/live2") == "rtmps://a.rtmps.youtube.com/live2"
+                && LiveServices.Encrypted("rtmp://a.rtmp.youtube.com.example.org/live2") == "rtmp://a.rtmp.youtube.com.example.org/live2"
+                && LiveServices.Encrypted("rtmp://live.twitch.tv/app") == "rtmp://live.twitch.tv/app", "yalnızca YouTube'un kendi sunucuları değişiyor");
+            Check(LiveServices.IsPlain("RTMP://example.org/app") && !LiveServices.IsPlain("rtmps://example.org/app") && !LiveServices.IsPlain("rtmp://localhost/live"),
+                "şifresiz adres tanınıyor");
+
             Press(Button(recorder, "Twitch"));
             Wait(300);
             Shoot(recorder, "recorder-live-twitch");
@@ -63,6 +124,26 @@ namespace Kadraj.App
             Shoot(recorder, "recorder-live-off");
             recorder.Close();
             Dialog.Robot = null;
+
+            // While a recording runs, a tooltip is in no recording, as the control bar is not.
+            FieldInfo phase = typeof(RecordingCoordinator).GetField("<Phase>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
+            Func<long> tipAffinity = delegate
+            {
+                ToolTip tip = new ToolTip { Content = "ipucu", Opacity = 0 };
+                tip.IsOpen = true;
+                Wait(300);
+                HwndSource own = PresentationSource.FromVisual(tip) as HwndSource;
+                uint affinity = 0;
+                bool read = own != null && Desktop.GetWindowDisplayAffinity(own.Handle, out affinity);
+                tip.IsOpen = false;
+                Wait(100);
+                return read ? (long)affinity : -1;
+            };
+            long idle = tipAffinity();
+            phase.SetValue(RecordingCoordinator.Shared, RecordingPhase.Recording);
+            long busy = tipAffinity();
+            phase.SetValue(RecordingCoordinator.Shared, RecordingPhase.Idle);
+            Check(idle == 0 && busy == 0x11, "ipucu yalnızca kayıt sürerken kayda girmiyor: " + idle + ", " + busy);
 
             // The signs, with statuses as a running stream gives them.
             MethodInfo set = typeof(RecordingCoordinator).GetMethod("SetStatus", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -104,6 +185,16 @@ namespace Kadraj.App
             bar.Close();
             sign.Close();
             return Finish();
+        }
+
+        static object Field(object o, string name)
+        {
+            return o.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(o);
+        }
+
+        static bool IsShown(object o, string name)
+        {
+            return ((UIElement)Field(o, name)).Visibility == Visibility.Visible;
         }
     }
 }

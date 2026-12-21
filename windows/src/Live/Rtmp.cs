@@ -54,8 +54,14 @@ namespace Kadraj.Live
         /// close it after "publish" when they do not know the key.
         /// </summary>
         public readonly string ClosedAfter;
+        /// <summary>The server sent what no server sends: a message nested too deep, a chunk of no size.</summary>
+        public readonly bool IsBroken;
 
-        public RtmpException(string message, string closedAfter = null) : base(message) { ClosedAfter = closedAfter; }
+        public RtmpException(string message, string closedAfter = null, bool isBroken = false) : base(message)
+        {
+            ClosedAfter = closedAfter;
+            IsBroken = isBroken;
+        }
     }
 
     /// <summary>
@@ -87,19 +93,28 @@ namespace Kadraj.Live
         readonly byte[] header = new byte[18];
         int streamId;
         Thread reader;
-        volatile bool closed, closedByServer;
+        volatile bool closed, closedByServer, brokenByServer;
         volatile string failure, lastCommand;
+        /// <summary>The key: what the server writes is shown to the user, and never with it.</summary>
+        string secret;
 
         // What the reader keeps of each chunk channel of the server.
-        sealed class Incoming { public int Length, Type, StreamId; public long Time, Delta; public MemoryStream Body; }
+        sealed class Incoming { public int Length, Type, StreamId, Have; public long Time, Delta; public MemoryStream Body = new MemoryStream(); public bool Skip; }
         readonly Dictionary<int, Incoming> incoming = new Dictionary<int, Incoming>();
+        /// <summary>
+        /// What a server sends to one who publishes is short, on a few channels. A server that sends more may want to fill the
+        /// memory of the computer that records: longer messages are read past, and more channels end the connection.
+        /// </summary>
+        const int LongestMessage = 64 * 1024, MostChannels = 64;
         int inChunk = 128;
         long received, acknowledged;
         int window = 2500000;
 
-        // Answers to commands, by transaction, while connecting.
+        // Answers to the client's own commands, by transaction, and the last statuses, while connecting.
         readonly Dictionary<double, List<object>> answers = new Dictionary<double, List<object>>();
         readonly List<List<object>> statuses = new List<List<object>>();
+        const int OwnTransactions = 16, KeptStatuses = 8;
+        bool isPublishing;
         readonly object answerGate = new object();
 
         public long BytesSent { get; private set; }
@@ -123,6 +138,7 @@ namespace Kadraj.Live
 
         void Open(RtmpAddress address, string key, int timeout)
         {
+            secret = key;
             tcp = new TcpClient();
             tcp.NoDelay = true;
             tcp.SendBufferSize = 1 << 20;
@@ -173,7 +189,13 @@ namespace Kadraj.Live
                     foreach (List<object> s in statuses)
                     {
                         string code = Code(s);
-                        if (code == "NetStream.Publish.Start") return;
+                        if (code == "NetStream.Publish.Start")
+                        {
+                            // From now on the statuses only matter when they end the stream (Handle).
+                            isPublishing = true;
+                            statuses.Clear();
+                            return;
+                        }
                         if (code.Contains("Error") || code.Contains("BadName") || code.Contains("Failed") || code.Contains("Rejected"))
                             throw new RtmpException(Description(s));
                     }
@@ -216,6 +238,24 @@ namespace Kadraj.Live
             }
             received += count;
             return b;
+        }
+
+        readonly byte[] scrap = new byte[16 * 1024];
+
+        /// <summary>Reads past what is not kept, a little at a time: the server says how much it is, up to 16 MB.</summary>
+        void Discard(int count)
+        {
+            while (count > 0)
+            {
+                int n = stream.Read(scrap, 0, Math.Min(count, scrap.Length));
+                if (n <= 0)
+                {
+                    closedByServer = true;
+                    throw new IOException("The service closed the connection");
+                }
+                count -= n;
+                received += n;
+            }
         }
 
         // ---- sending ----
@@ -315,6 +355,7 @@ namespace Kadraj.Live
                     List<object> a;
                     if (answers.TryGetValue(transaction, out a))
                     {
+                        answers.Remove(transaction);
                         if ((a[0] as string) == "_error") throw new RtmpException(Description(a));
                         return a;
                     }
@@ -388,7 +429,11 @@ namespace Kadraj.Live
                     if (channel == 0) channel = 64 + ReadExactly(1)[0];
                     else if (channel == 1) { byte[] b = ReadExactly(2); channel = 64 + b[0] + b[1] * 256; }
                     Incoming c;
-                    if (!incoming.TryGetValue(channel, out c)) incoming[channel] = c = new Incoming();
+                    if (!incoming.TryGetValue(channel, out c))
+                    {
+                        if (incoming.Count >= MostChannels) throw new InvalidDataException("More than " + MostChannels + " channels");
+                        incoming[channel] = c = new Incoming();
+                    }
                     long stamp = 0;
                     if (format < 3)
                     {
@@ -402,20 +447,24 @@ namespace Kadraj.Live
                         byte[] e = ReadExactly(4);
                         stamp = (long)((uint)(e[0] << 24 | e[1] << 16 | e[2] << 8 | e[3]));
                     }
-                    if (c.Body == null || c.Body.Length == 0)
+                    if (c.Have == 0)
                     {
                         if (format == 0) c.Time = stamp;
                         else if (format < 3) { c.Delta = stamp; c.Time += stamp; }
                         else c.Time += c.Delta;
-                        c.Body = new MemoryStream();
+                        c.Skip = c.Length > LongestMessage;
                     }
-                    int part = Math.Min(inChunk, c.Length - (int)c.Body.Length);
-                    c.Body.Write(ReadExactly(part), 0, part);
-                    if (c.Body.Length >= c.Length)
+                    int part = Math.Min(inChunk, c.Length - c.Have);
+                    if (part < 0) throw new InvalidDataException("A message shorter than what came of it");
+                    if (c.Skip) Discard(part);
+                    else c.Body.Write(ReadExactly(part), 0, part);
+                    c.Have += part;
+                    if (c.Have >= c.Length)
                     {
-                        byte[] message = c.Body.ToArray();
+                        byte[] message = c.Skip ? null : c.Body.ToArray();
                         c.Body.SetLength(0);
-                        Handle(c.Type, message);
+                        c.Have = 0;
+                        if (message != null) Handle(c.Type, message);
                     }
                     if (received - acknowledged >= window / 2)
                     {
@@ -426,7 +475,8 @@ namespace Kadraj.Live
             }
             catch (Exception e)
             {
-                if (!closed) Fail(closedByServer ? e.Message : "The connection was lost: " + e.Message);
+                if (e is InvalidDataException) brokenByServer = true;
+                if (!closed) Fail(closedByServer || brokenByServer ? e.Message : "The connection was lost: " + e.Message);
             }
         }
 
@@ -434,8 +484,17 @@ namespace Kadraj.Live
         {
             switch (type)
             {
-                case 1: inChunk = m[0] << 24 | m[1] << 16 | m[2] << 8 | m[3]; break;
-                case 5: window = m[0] << 24 | m[1] << 16 | m[2] << 8 | m[3]; break;
+                case 1:
+                    if (m.Length < 4) break;
+                    int size = m[0] << 24 | m[1] << 16 | m[2] << 8 | m[3];
+                    // No chunk is longer than a message can be; one of no size would never end one.
+                    if (size < 1 || size > 0xFFFFFF) throw new InvalidDataException("A chunk size of " + size);
+                    inChunk = size;
+                    break;
+                case 5:
+                    // An acknowledgement after every few bytes would only keep the line busy.
+                    if (m.Length >= 4) window = Math.Max(4096, m[0] << 24 | m[1] << 16 | m[2] << 8 | m[3]);
+                    break;
                 case 4:
                     // A ping request has to be answered, or some services end the stream.
                     if (m.Length >= 6 && m[0] == 0 && m[1] == 6)
@@ -446,8 +505,13 @@ namespace Kadraj.Live
                     string name = values.Count > 0 ? values[0] as string : null;
                     lock (answerGate)
                     {
-                        if ((name == "_result" || name == "_error") && values.Count > 1 && values[1] is double) answers[(double)values[1]] = values;
-                        else if (name == "onStatus") statuses.Add(values);
+                        if ((name == "_result" || name == "_error") && values.Count > 1 && values[1] is double && (double)values[1] >= 1 && (double)values[1] < OwnTransactions)
+                            answers[(double)values[1]] = values;
+                        else if (name == "onStatus" && !isPublishing)
+                        {
+                            statuses.Add(values);
+                            if (statuses.Count > KeptStatuses) statuses.RemoveAt(0);
+                        }
                         Monitor.PulseAll(answerGate);
                     }
                     if (name == "onStatus")
@@ -470,23 +534,46 @@ namespace Kadraj.Live
             return "";
         }
 
-        static string Description(List<object> status)
+        string Description(List<object> status)
         {
             foreach (object o in status)
             {
                 Dictionary<string, object> d = o as Dictionary<string, object>;
                 object text;
-                if (d != null && d.TryGetValue("description", out text) && text is string && ((string)text).Length > 0) return (string)text;
+                if (d != null && d.TryGetValue("description", out text) && text is string && Clean((string)text).Length > 0) return Clean((string)text);
             }
-            string code = Code(status);
+            string code = Clean(Code(status));
             return code.Length > 0 ? code : "The service refused the stream";
+        }
+
+        /// <summary>
+        /// What a server wrote, as it may be shown to the user: a server can write anything there. One line, no longer than a
+        /// sentence, and never with the key in it, which some servers repeat.
+        /// </summary>
+        string Clean(string text)
+        {
+            if (!string.IsNullOrEmpty(secret)) text = text.Replace(secret, "••••");
+            StringBuilder b = new StringBuilder();
+            foreach (char ch in text)
+            {
+                System.Globalization.UnicodeCategory kind = char.GetUnicodeCategory(ch);
+                bool space = char.IsWhiteSpace(ch) || kind == System.Globalization.UnicodeCategory.Control || kind == System.Globalization.UnicodeCategory.Format;
+                if (space && (b.Length == 0 || b[b.Length - 1] == ' ')) continue;
+                if (b.Length >= 160)
+                {
+                    b.Append('…');
+                    break;
+                }
+                b.Append(space ? ' ' : ch);
+            }
+            return b.ToString().Trim();
         }
 
         /// <summary>While connecting: what to throw now that the connection has ended.</summary>
         RtmpException Failed()
         {
             Step("ended after " + lastCommand + (closedByServer ? ", closed by the service" : "") + ": " + failure);
-            return new RtmpException(failure, closedByServer ? lastCommand : null);
+            return new RtmpException(failure, closedByServer ? lastCommand : null, brokenByServer);
         }
 
         void Fail(string why)
@@ -566,7 +653,7 @@ namespace Kadraj.Live
             int at = 0;
             try
             {
-                while (at < m.Length) values.Add(Read(m, ref at));
+                while (at < m.Length) values.Add(Read(m, ref at, 0));
             }
             catch (Exception)
             {
@@ -575,8 +662,13 @@ namespace Kadraj.Live
             return values;
         }
 
-        static object Read(byte[] m, ref int at)
+        /// <summary>Objects in objects: what services answer goes two or three deep. A server that nests deeper would end the
+        /// program: each level is a call, and a full stack cannot be caught.</summary>
+        const int Deepest = 16;
+
+        static object Read(byte[] m, ref int at, int depth)
         {
+            if (depth > Deepest) throw new InvalidDataException("AMF nested deeper than " + Deepest);
             byte type = m[at++];
             switch (type)
             {
@@ -588,9 +680,9 @@ namespace Kadraj.Live
                     return BitConverter.ToDouble(b, 0);
                 case 1: return m[at++] != 0;
                 case 2: return ReadString(m, ref at);
-                case 3: return ReadProperties(m, ref at);
+                case 3: return ReadProperties(m, ref at, depth + 1);
                 case 5: case 6: return null;
-                case 8: at += 4; return ReadProperties(m, ref at);
+                case 8: at += 4; return ReadProperties(m, ref at, depth + 1);
                 default: throw new FormatException("AMF type " + type);
             }
         }
@@ -604,14 +696,14 @@ namespace Kadraj.Live
             return s;
         }
 
-        static Dictionary<string, object> ReadProperties(byte[] m, ref int at)
+        static Dictionary<string, object> ReadProperties(byte[] m, ref int at, int depth)
         {
             Dictionary<string, object> d = new Dictionary<string, object>();
             while (at + 3 <= m.Length)
             {
                 if (m[at] == 0 && m[at + 1] == 0 && m[at + 2] == 9) { at += 3; break; }
                 string key = ReadString(m, ref at);
-                d[key] = Read(m, ref at);
+                d[key] = Read(m, ref at, depth);
             }
             return d;
         }

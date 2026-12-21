@@ -60,11 +60,12 @@ namespace Kadraj.Recorder
         // The stream
         readonly Border liveCard;
         readonly Segments liveService;
-        readonly Stack liveRows, liveAddressRow, liveKeyRow, liveKeptRow;
+        readonly Stack liveRows, liveAddressRow, liveKeyRow, liveKeptRow, livePlainRow;
         readonly TextBox liveAddress = new TextBox { MaxLength = 400 };
         readonly SecretField liveKey = new SecretField(Text.Get("Yayın anahtarı"), Text.Get("Yayın anahtarını yapıştır"));
         readonly TextBlock liveWhere = Ui.Note("", 12);
-        bool isShowingLive;
+        /// <summary>The service whose address is in the field; what is typed there is kept for it when the field is left.</summary>
+        string shownService;
         readonly DispatcherTimer deviceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.7) };
 
         List<CaptureSource> displays = new List<CaptureSource>(), windows = new List<CaptureSource>();
@@ -169,12 +170,21 @@ namespace Kadraj.Recorder
             liveAddress.TextChanged += delegate
             {
                 addressHint.Visibility = liveAddress.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-                if (!isShowingLive) LiveServices.SetAddress(Settings, Settings.LiveService, liveAddress.Text);
+                if (livePlainRow != null) Ui.Show(livePlainRow, LiveServices.IsPlain(liveAddress.Text));
             };
+            // Not with every letter: a key at the end of what is pasted must reach neither the settings nor the screen. When the
+            // field is left, and right after something is pasted (once it is in the field).
+            liveAddress.LostKeyboardFocus += delegate { KeepAddress(); };
+            DataObject.AddPastingHandler(liveAddress, delegate
+            {
+                Dispatcher.BeginInvoke(new Action(delegate { KeepAddress(); }), System.Windows.Threading.DispatcherPriority.Input);
+            });
             Grid addressField = new Grid();
             addressField.Children.Add(liveAddress);
             addressField.Children.Add(addressHint);
             liveAddressRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Globe, 14, Theme.Text2) }, Ui.Stretch(addressField));
+            livePlainRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Warning, 14, Theme.Orange) },
+                Ui.Stretch(Ui.Note(Text.Get("Bu adres şifresiz: yayın anahtarın aynı ağdaki biri tarafından görülebilir. Servis rtmps:// ile başlayan bir adres veriyorsa onu kullan."), 12)));
             liveKeyRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Lock, 14, Theme.Text2) }, Ui.Stretch(liveKey));
             liveKey.Entered += delegate { KeepKey(); };
             Button change = Ui.Button(Text.Get("Değiştir"), delegate
@@ -195,7 +205,7 @@ namespace Kadraj.Recorder
             liveKeptRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Lock, 14, Theme.Accent) },
                 Ui.Stretch(Ui.Text(Text.Get("Yayın anahtarı Windows'un kimlik kasasında saklı."), 12.5, null, Theme.Text2)), change, forget);
             FrameworkElement liveZoom = Ui.Switch(Text.Get("Tıkladığım yere yakınlaştır"), Settings.LiveZoom, delegate(bool on) { Settings.LiveZoom = on; }, Glyph.ZoomIn);
-            liveRows = Ui.Column(9, liveService, liveAddressRow, liveKeyRow, liveKeptRow, liveWhere, liveZoom,
+            liveRows = Ui.Column(9, liveService, liveAddressRow, livePlainRow, liveKeyRow, liveKeptRow, liveWhere, liveZoom,
                 Ui.Note(Text.Get("Yayın 1080p olarak gider; kayıt her zamanki gibi diske de yazılır, sonra düzenleyebilirsin."), 12));
             liveCard = Ui.Card(Text.Get("Canlı Yayın"), Glyph.Live, liveSwitch, liveRows);
 
@@ -226,6 +236,7 @@ namespace Kadraj.Recorder
             };
             Closed += delegate
             {
+                KeepAddress(true);
                 coordinator.PhaseChanged -= UpdateButton;
                 deviceTimer.Stop();
                 preview.CameraId = "";
@@ -411,18 +422,63 @@ namespace Kadraj.Recorder
         void ShowLive()
         {
             if (liveCard == null) return;
+            KeepAddress(true);
             Ui.Show(liveCard, CanStream);
             Ui.Show(liveRows, Settings.Live);
             string service = Settings.LiveService;
-            isShowingLive = true;
-            liveAddress.Text = LiveServices.NeedsAddress(service) ? LiveServices.Address(Settings, service) : "";
-            isShowingLive = false;
+            string address = LiveServices.NeedsAddress(service) ? LiveServices.Address(Settings, service) : "", stored = address;
+            // One kept before Kadraj took keys off addresses, or YouTube's without encryption.
+            try
+            {
+                LiveServices.TakeKey(service, ref address);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // It stays as it is; starting tells why.
+            }
+            address = LiveServices.Encrypted(address);
+            if (address != stored) LiveServices.SetAddress(Settings, service, address);
+            shownService = service;
+            liveAddress.Text = address;
             Ui.Show(liveAddressRow, LiveServices.NeedsAddress(service));
+            Ui.Show(livePlainRow, LiveServices.NeedsAddress(service) && LiveServices.IsPlain(address));
             bool kept = LiveServices.Key(service) != null;
             Ui.Show(liveKeptRow, kept);
             Ui.Show(liveKeyRow, !kept);
             liveKey.Value = "";
             liveWhere.Text = LiveServices.Where(service);
+        }
+
+        /// <summary>
+        /// Keeps the address in the field for the service it belongs to. A key at its end goes to Windows' store of passwords
+        /// instead (LiveServices.TakeKey), and YouTube's address without encryption becomes the one with it. False when the key
+        /// could not be kept (and after saying why, unless quiet): then the address is kept nowhere, for the key is in it.
+        /// </summary>
+        bool KeepAddress(bool quiet = false)
+        {
+            string service = shownService;
+            if (service == null || !LiveServices.NeedsAddress(service)) return true;
+            string address = liveAddress.Text.Trim(), typed = address;
+            bool tookKey;
+            try
+            {
+                tookKey = LiveServices.TakeKey(service, ref address);
+            }
+            catch (System.ComponentModel.Win32Exception e)
+            {
+                if (!quiet) Dialog.Tell(this, Text.Get("Yayın anahtarı saklanamadı"), e.Message);
+                return false;
+            }
+            address = LiveServices.Encrypted(address);
+            LiveServices.SetAddress(Settings, service, address);
+            if (address == typed) return true;
+            liveAddress.Text = address;
+            bool kept = LiveServices.Key(service) != null;
+            Ui.Show(liveKeptRow, kept);
+            Ui.Show(liveKeyRow, !kept);
+            liveWhere.Text = tookKey ? Text.Get("Adresin sonundaki yayın anahtarı ayrılıp Windows'un kimlik kasasına konuldu.")
+                : Text.Get("YouTube'un şifreli adresi kullanılıyor: yayın anahtarın ağda açık gitmez.");
+            return true;
         }
 
         /// <summary>Puts what was typed into Windows' store of passwords. False after telling why it could not.</summary>
@@ -446,7 +502,7 @@ namespace Kadraj.Recorder
         /// <summary>Where the recording is streamed to; null after telling the user what is missing.</summary>
         LiveTarget ChosenLive()
         {
-            if (!KeepKey()) return null;
+            if (!KeepKey() || !KeepAddress()) return null;
             string service = Settings.LiveService;
             string address = LiveServices.Address(Settings, service), key = LiveServices.Key(service), pastedAddress, pastedKey;
             // Some services give the address with the key at its end.

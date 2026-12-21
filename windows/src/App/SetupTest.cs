@@ -99,8 +99,10 @@ namespace Kadraj.App
             running = LoadLibraryExW(Setup.InstalledFile, IntPtr.Zero, 0x20);
             Hold(Setup.ShortcutFile);
             new Speech.WiroKey("deneme-anahtar", "").Save();
+            Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
             Check(Setup.Uninstall() == 0 && questions.Count == 1, "kaldırıldı: " + string.Join(", ", questions));
             Check(Speech.WiroKey.Load() == null, "Wiro anahtarı da silindi");
+            Check(Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) == null, "yayın anahtarı da silindi");
             FreeLibrary(running);
             Check(!Directory.Exists(Path.GetDirectoryName(Setup.InstalledFile)) && !File.Exists(Setup.ShortcutFile) && !File.Exists(Settings.FileName), "geride dosya kalmadı");
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(Setup.RegistryPath)) Check(key == null, "uygulama listesinden çıktı");

@@ -131,6 +131,12 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 
+        /// <summary>LOAD_LIBRARY_SEARCH_SYSTEM32: DLLs that are named without a folder come from System32 only.</summary>
+        public const uint SearchSystem32 = 0x800;
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        public static extern bool SetDefaultDllDirectories(uint flags);
+
         /// <summary>The window stays visible on the display, but is in no recording.</summary>
         public static void HideFromCapture(IntPtr window)
         {

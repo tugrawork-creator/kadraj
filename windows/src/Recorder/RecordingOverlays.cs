@@ -140,7 +140,8 @@ namespace Kadraj.Recorder
         /// <summary>Not in the middle of the display but below it: there the large picture of a camera stays free.</summary>
         readonly bool isLow;
 
-        public CountdownWindow(int seconds, CaptureSource source, bool isLow = false) : base(300, 320, source)
+        /// <param name="isLive">The recording is streamed as well: the countdown says so.</param>
+        public CountdownWindow(int seconds, CaptureSource source, bool isLow = false, bool isLive = false) : base(300, 320, source)
         {
             this.seconds = seconds;
             this.isLow = isLow;
@@ -150,7 +151,7 @@ namespace Kadraj.Recorder
             Button cancel = Pill(Text.Get("İptal"), null, Theme.Brush(0x2EFFFFFF), Cancel);
             cancel.HorizontalAlignment = HorizontalAlignment.Center;
             cancel.Padding = new Thickness(20, 0, 20, 0);
-            TextBlock note = Ui.Text(Text.Get("Kayıt başlıyor…"), 13, FontWeights.Medium, Theme.Text2);
+            TextBlock note = Ui.Text(isLive ? Text.Get("Kayıt ve yayın başlıyor…") : Text.Get("Kayıt başlıyor…"), 13, FontWeights.Medium, Theme.Text2);
             note.HorizontalAlignment = HorizontalAlignment.Center;
             Grid card = Smoke(Ui.Centered(Ui.Column(12, new Border { Height = 140, Child = number }, note, cancel)), 44, new Thickness(0));
             card.Width = 240;
@@ -637,10 +638,10 @@ namespace Kadraj.Recorder
         public static Action<Type> Appears = delegate { };
 
         /// <param name="isLow">Below the middle of the display, see CountdownWindow</param>
-        public Task<bool> Count(int seconds, CaptureSource source, bool isLow = false)
+        public Task<bool> Count(int seconds, CaptureSource source, bool isLow = false, bool isLive = false)
         {
             Appears(typeof(CountdownWindow));
-            countdown = new CountdownWindow(seconds, source, isLow);
+            countdown = new CountdownWindow(seconds, source, isLow, isLive);
             return countdown.Run();
         }
 
