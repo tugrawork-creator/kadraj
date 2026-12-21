@@ -45,7 +45,7 @@ T = {
         "panel": (("/ozellikler#kayit", "kayit", "Kayıt", "Ekran, kamera, mikrofon, sistem sesi"), ("/claude-ile-video-duzenleme", "claude", "Claude ile kurgu", "Yaz, kendi Claude'un kurgulasın"),
                   ("/oyuncular", "oyun", "Oyun klipleri", "Az önce olan, tek tuşla klip"), ("/ozellikler#dikey", "dikey", "Dikey video", "Shorts, Reels ve TikTok için"),
                   ("/windows", "window", "Windows için Kadraj", "Windows 10 ve 11, 0,8 MB"), ("/mac", "laptop", "Mac için Kadraj", "Apple çipli Mac'ler, 3,7 MB")),
-        "all_features": "Bütün özellikler", "play": "Canlandırmayı oynat", "pause": "Canlandırmayı duraklat",
+        "all_features": "Bütün özellikler", "compare": "Karşılaştır", "play": "Canlandırmayı oynat", "pause": "Canlandırmayı duraklat",
         "end": "Kaydet. Düzenle. Paylaş.",
         "other": ("English", "en"), "download": "İndir", "locale": "tr_TR",
         "what": "Kadraj (kadraj.space), Mac ve Windows için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır.",
@@ -70,7 +70,7 @@ T = {
         "panel": (("/en/features#record", "kayit", "Record", "Screen, camera, microphone, system sound"), ("/en/edit-videos-with-claude", "claude", "Edit with Claude", "Say what you want, your Claude edits"),
                   ("/en/gamers", "oyun", "Game clips", "Keep what just happened with one key"), ("/en/features#vertical", "dikey", "Vertical video", "For Shorts, Reels and TikTok"),
                   ("/en/windows", "window", "Kadraj for Windows", "Windows 10 and 11, 0.8 MB"), ("/en/mac", "laptop", "Kadraj for Mac", "Apple silicon Macs, 3.7 MB")),
-        "all_features": "All features", "play": "Play the animation", "pause": "Pause the animation",
+        "all_features": "All features", "compare": "Compare", "play": "Play the animation", "pause": "Pause the animation",
         "end": "Record. Edit. Share.",
         "other": ("Türkçe", "tr"), "download": "Download", "locale": "en_US",
         "what": "Kadraj (kadraj.space) is a free, open-source screen recorder with a built-in editor for Mac and Windows.",
@@ -157,12 +157,18 @@ ICONS = {
 }
 
 
+def compare(page):
+    """A page that sets Kadraj beside other programs: its own column in the footer, kept out of the guides."""
+    return getattr(page, "group", None) == "compare"
+
+
 def menu(lang, path, other, pages):
     t = T[lang]
     here = lambda address: ' aria-current="page"' if address == path else ""
     picture = lambda name: f'<i><svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[name]}</svg></i>' if name in ICONS else f'<img src="{SET}{name}-small.webp" width="54" height="54" loading="lazy" alt="">'
     panel = "".join(f'      <a href="{a}"{here(a)}>{picture(p)}<b>{name}</b><span>{text}</span></a>\n' for a, p, name, text in t["panel"])
-    guides = "".join(f'      <a href="{p.path}"{here(p.path)}><b>{p.crumb}</b><span>{p.card}</span></a>\n' for p in [p for p in pages if p.lang == lang and p.kind == "guide"][:5])
+    texts = [p for p in pages if p.lang == lang and p.kind == "guide" and not compare(p)][:4] + [p for p in pages if p.lang == lang and compare(p)][:1]
+    guides = "".join(f'      <a href="{p.path}"{here(p.path)}><b>{p.crumb}</b><span>{p.card}</span></a>\n' for p in texts)
     return f'''<nav aria-label="{t["menu"]}"><div class="bar">
   <a class="brand" href="{"#top" if path == t["home"] else t["home"]}"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
   <div class="links" id="links">
@@ -211,7 +217,8 @@ def footer(lang, path, other, pages):
     t = T[lang]
     rows = lambda links: "".join(f'      <li><a href="{a}">{n}</a></li>\n' for a, n in links)
     product = rows([(t["features"], t["all_features"]), (t["claude"], t["by_claude"]), (t["gamers"], t["for_gamers_long"]), (t["windows"], t["for_windows"]), (t["mac"], t["for_mac"])])
-    guides = rows((p.path, p.crumb) for p in pages if p.lang == lang and p.kind == "guide")
+    guides = rows((p.path, p.crumb) for p in pages if p.lang == lang and p.kind == "guide" and not compare(p))
+    others = rows((p.path, p.crumb) for p in pages if p.lang == lang and compare(p))
     links = rows([(t["blog"], "Blog"), (REPO, "GitHub"), (REPO + "/releases", t["releases"]), (REPO + "/issues", t["issues"]), (t["privacy"], t["privacy_name"])])
     ways = f'<a rel="me" href="{LINKEDIN}">LinkedIn</a>, <a rel="me" href="{X}">X</a>'
     number = f"Kadraj {version()}" if path == t["home"] else "Kadraj"
@@ -225,6 +232,11 @@ def footer(lang, path, other, pages):
     <b>{t["product"]}</b>
     <ul>
 {product}    </ul>
+  </div>
+  <div>
+    <b>{t["compare"]}</b>
+    <ul>
+{others}    </ul>
   </div>
   <div>
     <b>{t["guides"]}</b>

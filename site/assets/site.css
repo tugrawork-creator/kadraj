@@ -355,7 +355,7 @@ pre b{opacity:.5;font-weight:400;-webkit-user-select:none;user-select:none}
 .final .say{margin:0;font-size:clamp(38px,6.2vw,82px);line-height:1;letter-spacing:-.056em;font-weight:800;text-wrap:balance}
 .final .btn.get{background:#fff;color:var(--ink)}
 [data-os=mac] .final .get.win,[data-os=win] .final .get.mac{background:rgba(255,255,255,.14);color:#fff;box-shadow:none}
-footer{position:relative;z-index:1;padding:36px clamp(24px,3.4vw,44px) 26px;border-radius:38px;background:var(--paper);font-size:15px;line-height:1.5;display:grid;grid-template-columns:1.5fr 1.1fr 1.1fr 1fr;gap:30px 36px}
+footer{position:relative;z-index:1;padding:36px clamp(24px,3.4vw,44px) 26px;border-radius:38px;background:var(--paper);font-size:15px;line-height:1.5;display:grid;grid-template-columns:1.4fr 1fr 1fr 1.1fr .8fr;gap:30px 32px}
 footer>.small{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted);text-wrap:pretty}
 footer>.small:first-of-type{padding-top:20px;border-top:1px solid var(--hair)}
 footer>.small+.small{margin-top:-20px}

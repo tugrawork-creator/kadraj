@@ -1,0 +1,67 @@
+<!--
+{
+ "kind": "guide",
+ "group": "compare",
+ "order": 3,
+ "twin": "/kadraj-vs-obs",
+ "title": "Kadraj vs OBS Studio: which free recorder fits your video?",
+ "description": "OBS Studio streams and builds scenes; Kadraj records and edits with automatic zoom. Both are free and open source on Windows. What each does, from their own pages.",
+ "h1": "Kadraj vs OBS Studio",
+ "crumb": "Kadraj vs OBS",
+ "og_title": "Kadraj vs OBS Studio",
+ "og_alt": "The title Kadraj vs OBS Studio on a colorful gradient, with the name Tuğra Avcı",
+ "date": "2026-12-21",
+ "by": "By <a href=\"/en/tugra-avci\"><b>Tuğra Avcı</b></a>, the developer of Kadraj",
+ "note": "OBS Studio is described from obsproject.com and its source code, read on December 21, 2026; Kadraj from version 2.5.0.",
+ "card": "Streams and scenes, or a recording that comes out edited."
+}
+-->
+<p class="answer">OBS Studio is built for live streams and for recordings put together from many sources: scenes, transitions, a sound mixer and plugins. Kadraj is built for a recording that should look finished without another program: it opens in an editor with zooms on your clicks, a smooth cursor, a background and your camera already placed. Both are free and open source on Windows 10 and 11. Kadraj doesn’t stream; OBS doesn’t edit.</p>
+
+<h2 id="table">How do OBS Studio and Kadraj differ?</h2>
+<div class="scroll"><table>
+<caption>OBS Studio 33.0.3 and Kadraj 2.5.0</caption>
+<thead><tr><th scope="col"></th><th scope="col">OBS Studio</th><th scope="col">Kadraj</th></tr></thead>
+<tbody>
+<tr><th scope="row">Made for</th><td>Live streams and complex recordings</td><td>Tutorials, demos and game clips that come out edited</td></tr>
+<tr><th scope="row">Systems</th><td>Windows 10 and 11, macOS 13 or later, Linux</td><td>Windows 10 (2004 or later) and 11, Macs with Apple silicon</td></tr>
+<tr><th scope="row">License</th><td>GPL 2.0</td><td>MIT</td></tr>
+<tr><th scope="row">Live streaming</th><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">What it records</th><td>Scenes made of any number of sources</td><td>One screen or one window, the camera, the microphone and the system sound</td></tr>
+<tr><th scope="row">Editing after recording</th><td>None built in</td><td>Timeline: cut, speed up, hide, camera layouts, cut by text</td></tr>
+<tr><th scope="row">Automatic zoom</th><td>Only with a script from its community</td><td>Built in, from your clicks</td></tr>
+<tr><th scope="row">Last seconds as a clip</th><td>Replay Buffer, saved with a hotkey</td><td>15 seconds to 2 minutes, saved with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></td></tr>
+<tr><th scope="row">Extending it</th><td>Plugins, Lua and Python scripts, VST audio plugins</td><td>None; Claude can edit through its own connection</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="obs">What can OBS Studio do that Kadraj can’t?</h2>
+<p>OBS Studio sends your picture to streaming services as it happens. Kadraj only writes files. OBS also lets you build scenes from windows, cameras, capture cards, pictures, text and browser pages, switch between an unlimited number of them with transitions, and check a scene in Studio Mode before viewers see it. Its sound mixer has filters such as noise suppression and gain per source and accepts VST plugins; in its settings you can pick up to two desktop audio devices and three microphones. Plugins and Lua or Python scripts add what is missing, and it runs on Linux, where Kadraj doesn’t.</p>
+
+<h2 id="kadraj">What can Kadraj do that OBS Studio can’t?</h2>
+<p>When you stop recording in OBS, the file is the result. Kadraj opens the recording in its own editor instead, with the work of a first edit already done: a zoom on each click with an easy way in and out, an evened-out cursor, a background around the screen and the camera bubble in a corner. Screen, camera, microphone and system sound stay separate, so you can move the camera, fill the picture with it while you greet the viewer, or raise a quiet microphone up to four times. Delete a sentence from the text of what you said and the video loses it too; add subtitles in four styles; turn the video upright at 1080 × 1920 for Shorts. Your own Claude can make an edit of its own in a copy. The tools are explained on <a href="/en/features">all features</a>.</p>
+
+<h2 id="clips">Which one is better for game clips?</h2>
+<p>Both can keep the last moments in memory and save them when you press a key: in OBS this is the Replay Buffer, set up in the output settings with a hotkey of its own. In Kadraj you switch on “Keep only the last seconds” under Game recording, choose 15 seconds to 2 minutes, and every press of <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> puts a clip in the library, ready to cut or turn upright. Kadraj hasn’t been tried with exclusive full screen, HDR or anti-cheat games yet. More on <a href="/en/gamers">Kadraj for gamers</a>.</p>
+
+<h2 id="both">Can you use OBS Studio and Kadraj together?</h2>
+<p>Yes. Record or stream in OBS, then drop the MP4 or MKV file on Kadraj’s library and edit it there. The file itself isn’t changed. As OBS doesn’t note your clicks, Kadraj can’t place zooms by itself in such a video: you add them by hand on the timeline.</p>
+
+<h2 id="choose">Which one should you use?</h2>
+<ul>
+<li>You stream to Twitch, YouTube or Kick, or switch between scenes while recording: OBS Studio.</li>
+<li>You want a tutorial or a product demo that looks edited the moment you stop: Kadraj.</li>
+<li>You need several cameras, a capture card or sound from many devices: OBS Studio.</li>
+<li>You want subtitles, cuts by text and an upright version without another editor: Kadraj.</li>
+</ul>
+<p>For the other free recorders on Windows, see <a href="/en/free-screen-recorders-for-windows">free screen recorders for Windows, compared</a>.</p>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+<li><a href="https://obsproject.com/">OBS Project: OBS Studio</a>, read on December 21, 2026</li>
+<li><a href="https://obsproject.com/download">OBS Project: Download OBS Studio</a>, read on December 21, 2026</li>
+<li><a href="https://obsproject.com/kb/obs-studio-overview">OBS Project: OBS Studio Overview Guide</a>, read on December 21, 2026</li>
+<li><a href="https://github.com/obsproject/obs-studio">OBS Project: repository obsproject/obs-studio</a> (license GPL 2.0), read on December 21, 2026</li>
+<li><a href="https://obsproject.com/forum/resources/zoom-to-mouse.1823/">OBS Forums: OBS Lua - Zoom to Mouse</a>, read on December 13, 2026</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj">Kadraj’s source code</a></li>
+</ul>

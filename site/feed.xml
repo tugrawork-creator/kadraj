@@ -4,8 +4,32 @@
   <link href="https://kadraj.space/blog"/>
   <link rel="self" href="https://kadraj.space/feed.xml"/>
   <id>https://kadraj.space/blog</id>
-  <updated>2026-12-15T09:00:00+03:00</updated>
+  <updated>2026-12-21T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
+  <entry>
+    <title>Windows için ücretsiz ekran kaydı programları</title>
+    <link href="https://kadraj.space/ucretsiz-ekran-kaydi-programlari"/>
+    <id>https://kadraj.space/ucretsiz-ekran-kaydi-programlari</id>
+    <published>2026-12-21T09:00:00+03:00</published>
+    <updated>2026-12-21T09:00:00+03:00</updated>
+    <summary>Ekran Alıntısı Aracı, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam ve Kadraj: süre sınırı, filigran, kamera, kurgu ve canlı yayın, Aralık 2026.</summary>
+  </entry>
+  <entry>
+    <title>Kadraj ile OBS Studio karşılaştırması</title>
+    <link href="https://kadraj.space/kadraj-vs-obs"/>
+    <id>https://kadraj.space/kadraj-vs-obs</id>
+    <published>2026-12-21T09:00:00+03:00</published>
+    <updated>2026-12-21T09:00:00+03:00</updated>
+    <summary>OBS Studio canlı yayın yapar ve sahne kurar; Kadraj kaydeder ve otomatik zoom&#x27;la kurgular. İkisi de Windows&#x27;ta ücretsiz ve açık kaynak. Kendi sayfalarından farkları.</summary>
+  </entry>
+  <entry>
+    <title>Kadraj ile Bandicam karşılaştırması</title>
+    <link href="https://kadraj.space/kadraj-vs-bandicam"/>
+    <id>https://kadraj.space/kadraj-vs-bandicam</id>
+    <published>2026-12-21T09:00:00+03:00</published>
+    <updated>2026-12-21T09:00:00+03:00</updated>
+    <summary>Bandicam&#x27;ın ücretsiz sürümü 5 dakikada duruyor, düzenlenen videoya filigran koyuyor. Kadraj sınırsız ve filigransız kaydeder. Fiyat ve zoom farkları, Aralık 2026.</summary>
+  </entry>
   <entry>
     <title>YouTube için ekran kaydı nasıl alınır, hangi ayarlarla yüklenir?</title>
     <link href="https://kadraj.space/youtube-ekran-kaydi"/>

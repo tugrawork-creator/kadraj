@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kadraj mı OBS Studio mu? OBS alternatifi karşılaştırması</title>
+<meta name="description" content="OBS Studio canlı yayın yapar ve sahne kurar; Kadraj kaydeder ve otomatik zoom'la kurgular. İkisi de Windows'ta ücretsiz ve açık kaynak. Kendi sayfalarından farkları.">
+<meta name="author" content="Tuğra Avcı">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://kadraj.space/kadraj-vs-obs">
+<link rel="alternate" hreflang="tr" href="https://kadraj.space/kadraj-vs-obs">
+<link rel="alternate" hreflang="en" href="https://kadraj.space/en/kadraj-vs-obs">
+<link rel="alternate" hreflang="x-default" href="https://kadraj.space/en/kadraj-vs-obs">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kadraj">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:url" content="https://kadraj.space/kadraj-vs-obs">
+<meta property="og:title" content="Kadraj mı OBS Studio mu? OBS alternatifi karşılaştırması">
+<meta property="og:description" content="OBS Studio canlı yayın yapar ve sahne kurar; Kadraj kaydeder ve otomatik zoom'la kurgular. İkisi de Windows'ta ücretsiz ve açık kaynak. Kendi sayfalarından farkları.">
+<meta property="og:image" content="https://kadraj.space/assets/og/kadraj-vs-obs.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Renkli bir gradyan üstünde “Kadraj mı, OBS Studio mu?” başlığı ve Tuğra Avcı'nın adı">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kadraj.space/assets/og/kadraj-vs-obs.jpg">
+<meta name="twitter:creator" content="@growthtugra">
+<meta name="theme-color" content="#f7f4ef">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/atom+xml" title="Kadraj blogu" href="/feed.xml">
+<link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/site.js"></script>
+<!-- Vercel Web Analytics: counts page views, sets no cookies -->
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "@id": "https://kadraj.space/kadraj-vs-obs#article",
+   "headline": "Kadraj ile OBS Studio karşılaştırması",
+   "url": "https://kadraj.space/kadraj-vs-obs",
+   "inLanguage": "tr",
+   "description": "OBS Studio canlı yayın yapar ve sahne kurar; Kadraj kaydeder ve otomatik zoom'la kurgular. İkisi de Windows'ta ücretsiz ve açık kaynak. Kendi sayfalarından farkları.",
+   "isPartOf": {
+    "@id": "https://kadraj.space/#site"
+   },
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   },
+   "mainEntityOfPage": "https://kadraj.space/kadraj-vs-obs",
+   "image": [
+    "https://kadraj.space/assets/og/kadraj-vs-obs.jpg"
+   ],
+   "datePublished": "2026-12-21T09:00:00+03:00",
+   "dateModified": "2026-12-21T09:00:00+03:00",
+   "author": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Kadraj",
+     "item": "https://kadraj.space/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://kadraj.space/blog"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Kadraj ile OBS",
+     "item": "https://kadraj.space/kadraj-vs-obs"
+    }
+   ]
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://kadraj.space/#site",
+   "url": "https://kadraj.space/",
+   "name": "Kadraj",
+   "alternateName": [
+    "Kadraj Ekran Kaydı",
+    "kadraj.space"
+   ],
+   "inLanguage": [
+    "tr",
+    "en"
+   ],
+   "publisher": {
+    "@id": "https://kadraj.space/#org"
+   }
+  },
+  {
+   "@type": "Person",
+   "@id": "https://kadraj.space/#tugra-avci",
+   "name": "Tuğra Avcı",
+   "url": "https://kadraj.space/tugra-avci",
+   "jobTitle": "Growth lideri",
+   "image": "https://kadraj.space/assets/tugra-avci.webp",
+   "sameAs": [
+    "https://www.linkedin.com/in/tugravci/",
+    "https://x.com/growthtugra",
+    "https://tugravci.com",
+    "https://github.com/tugrawork-creator"
+   ]
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://kadraj.space/#org",
+   "name": "Kadraj",
+   "url": "https://kadraj.space/",
+   "logo": "https://kadraj.space/assets/icon.png",
+   "founder": {
+    "@id": "https://kadraj.space/#tugra-avci"
+   },
+   "sameAs": [
+    "https://github.com/tugrawork-creator/kadraj"
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<nav aria-label="Ana menü"><div class="bar">
+  <a class="brand" href="/"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
+  <div class="links" id="links">
+    <details class="drop"><summary>Ürün</summary><div class="panel">
+      <a href="/ozellikler#kayit"><img src="/assets/set/kayit-small.webp" width="54" height="54" loading="lazy" alt=""><b>Kayıt</b><span>Ekran, kamera, mikrofon, sistem sesi</span></a>
+      <a href="/claude-ile-video-duzenleme"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Claude ile kurgu</b><span>Yaz, kendi Claude'un kurgulasın</span></a>
+      <a href="/oyuncular"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Oyun klipleri</b><span>Az önce olan, tek tuşla klip</span></a>
+      <a href="/ozellikler#dikey"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Dikey video</b><span>Shorts, Reels ve TikTok için</span></a>
+      <a href="/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Windows için Kadraj</b><span>Windows 10 ve 11, 0,8 MB</span></a>
+      <a href="/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Mac için Kadraj</b><span>Apple çipli Mac'ler, 3,7 MB</span></a>
+      <a class="row" href="/ozellikler"><b>Bütün özellikler</b></a>
+    </div></details>
+    <a class="link" href="/claude-ile-video-duzenleme">Claude ile kurgu</a>
+    <a class="link" href="/oyuncular">Oyuncular</a>
+    <details class="drop"><summary>Rehberler</summary><div class="panel texts">
+      <a href="/ekran-kaydi-alma"><b>Ekran kaydı alma</b><span>Windows 11, Windows 10 ve Mac'te, sistemin kendi araçlarıyla adım adım.</span></a>
+      <a href="/mac-sesli-ekran-kaydi"><b>Mac'te sesli ekran kaydı</b><span>Bilgisayarın sesi kayda neden girmez, hangi macOS'te nasıl girer.</span></a>
+      <a href="/youtube-ekran-kaydi"><b>YouTube için ekran kaydı</b><span>Çözünürlük, kare hızı, bit hızı, ses ve Shorts için dikey video.</span></a>
+      <a href="/oyun-oynarken-ekran-kaydi"><b>Oyun oynarken ekran kaydı</b><span>Windows'ta oyunu kaydetmek: ayarlar, kısayollar, FPS'e etkisi ve diskte tuttuğu yer.</span></a>
+      <a href="/screen-studio-windows"><b>Windows için Screen Studio</b><span>Windows'ta otomatik zoom, yumuşak imleç ve arka plan; Screen Studio'dan farkları.</span></a>
+      <a href="/blog"><b>Tüm yazılar</b><span>Boyut hesabı, otomatik zoom, Game Bar ve diğerleri</span></a>
+    </div></details>
+    <a class="link lang" href="/en/kadraj-vs-obs" hreflang="en" lang="en">English</a>
+  </div>
+  <a class="btn get" id="get" href="/#kurulum">İndir</a>
+  <button class="burger" type="button" aria-label="Menüyü aç, kapat" aria-expanded="false" aria-controls="links"><span></span></button>
+</div></nav>
+
+<main id="top">
+<article class="article">
+  <p class="crumbs"><a href="/">Kadraj</a> › <a href="/blog">Blog</a></p>
+  <h1>Kadraj ile OBS Studio karşılaştırması</h1>
+  <p class="answer">OBS Studio canlı yayın ve birçok kaynaktan kurulan kayıtlar için yapılmıştır: sahneler, geçişler, ses karıştırıcı ve eklentiler. Kadraj ise başka bir programa gerek kalmadan bitmiş görünen bir kayıt içindir: kayıt, tıklamalarına konmuş zoom'lar, yumuşatılmış imleç, arka plan ve yerleşmiş kamerayla bir düzenleyicide açılır. İkisi de Windows 10 ve 11'de ücretsiz ve açık kaynaktır. Kadraj yayın yapmaz, OBS kurgu yapmaz.</p>
+  <div class="byline">
+    <img class="bubble" src="/assets/tugra-avci-96.webp" width="46" height="46" alt="">
+    <p><a href="/tugra-avci"><b>Tuğra Avcı</b></a>, Kadraj'ın geliştiricisi · <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> · <a rel="me" href="https://x.com/growthtugra">X</a><br>OBS Studio, obsproject.com'dan ve kaynak kodundan 21 Aralık 2026'da okunarak, Kadraj 2.5.0 sürümünden anlatıldı. Son kontrol: <time datetime="2026-12-21">21 Aralık 2026</time>.</p>
+  </div>
+  <nav class="toc" aria-label="Bu sayfada">
+    <b>Bu sayfada</b>
+    <ul>
+      <li><a href="#tablo">OBS Studio ile Kadraj nerede ayrılıyor?</a></li>
+      <li><a href="#obs">OBS Studio'nun yapıp Kadraj'ın yapamadıkları neler?</a></li>
+      <li><a href="#kadraj">Kadraj'ın yapıp OBS Studio'nun yapamadıkları neler?</a></li>
+      <li><a href="#klip">Oyun klibi için hangisi daha iyi?</a></li>
+      <li><a href="#birlikte">OBS Studio ile Kadraj birlikte kullanılır mı?</a></li>
+      <li><a href="#hangisi">Hangisini kullanmalısın?</a></li>
+    </ul>
+  </nav>
+
+<h2 id="tablo">OBS Studio ile Kadraj nerede ayrılıyor?</h2>
+<div class="scroll"><table>
+<caption>OBS Studio 33.0.3 ve Kadraj 2.5.0</caption>
+<thead><tr><th scope="col"></th><th scope="col">OBS Studio</th><th scope="col">Kadraj</th></tr></thead>
+<tbody>
+<tr><th scope="row">Ne için</th><td>Canlı yayın ve kalabalık kayıtlar</td><td>Kurgulanmış çıkan anlatım, tanıtım ve oyun klibi</td></tr>
+<tr><th scope="row">Sistem</th><td>Windows 10 ve 11, macOS 13 ve üstü, Linux</td><td>Windows 10 (2004 ve üstü) ve 11, Apple çipli Mac'ler</td></tr>
+<tr><th scope="row">Lisans</th><td>GPL 2.0</td><td>MIT</td></tr>
+<tr><th scope="row">Canlı yayın</th><td>Var</td><td>Yok</td></tr>
+<tr><th scope="row">Ne kaydeder</th><td>İstediğin kadar kaynaktan kurulan sahneler</td><td>Tek ekran ya da tek pencere, kamera, mikrofon ve sistem sesi</td></tr>
+<tr><th scope="row">Kayıttan sonra kurgu</th><td>Yerleşik değil</td><td>Zaman çizelgesi: kesme, hızlandırma, gizleme, kamera düzenleri, metinden kesme</td></tr>
+<tr><th scope="row">Otomatik zoom</th><td>Yalnızca topluluğun betiğiyle</td><td>Yerleşik, tıklamalardan</td></tr>
+<tr><th scope="row">Son saniyeleri klip yapma</th><td>Replay Buffer, kısayolla kaydedilir</td><td>15 saniyeden 2 dakikaya, <span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></span> ile</td></tr>
+<tr><th scope="row">Genişletme</th><td>Eklentiler, Lua ve Python betikleri, VST ses eklentileri</td><td>Yok; Claude kendi bağlantısıyla kurgulayabilir</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="obs">OBS Studio'nun yapıp Kadraj'ın yapamadıkları neler?</h2>
+<p>OBS Studio görüntünü o anda yayın servislerine gönderir; Kadraj yalnızca dosya yazar. OBS'te pencere, kamera, görüntü yakalama kartı, resim, yazı ve tarayıcı sayfalarından sahneler kurar, sınırsız sayıda sahne arasında geçişlerle dolaşır, Studio Modu'nda sahneyi izleyiciden önce görürsün. Ses karıştırıcısında her kaynağın kendi gürültü bastırma ve kazanç filtreleri vardır, VST eklentileri de çalışır; ayarlarda iki masaüstü ses aygıtı ve üç mikrofon seçebilirsin. Eksik kalanı eklentiler ile Lua ve Python betikleri tamamlar. OBS Linux'ta da çalışır, Kadraj çalışmaz.</p>
+
+<h2 id="kadraj">Kadraj'ın yapıp OBS Studio'nun yapamadıkları neler?</h2>
+<p>OBS'te kaydı durdurduğunda elindeki dosya sonuçtur. Kadraj ise kaydı kendi düzenleyicisinde, ilk kurgunun işi yapılmış olarak açar: her tıklamaya yumuşak girip çıkan bir zoom, düzeltilmiş bir imleç, ekranın çevresinde arka plan ve köşede kamera balonu. Ekran, kamera, mikrofon ve sistem sesi ayrı durur; kamerayı taşır, izleyiciyi selamlarken bütün resme yayar, kısık bir mikrofonu dört katına kadar açarsın. Söylediklerinin metninden bir cümleyi silersen video da onu kaybeder; dört stilde altyazı ekler, Shorts için videoyu 1080 × 1920 dikey çevirirsin. Kendi Claude'un da bir kopyada kendi kurgusunu yapabilir. Araçların hepsi <a href="/ozellikler">bütün özellikler</a> sayfasında.</p>
+
+<h2 id="klip">Oyun klibi için hangisi daha iyi?</h2>
+<p>İkisi de son anları bellekte tutup bir tuşla kaydedebilir. OBS'te buna Replay Buffer deniyor; çıkış ayarlarında açılır, kendi kısayolu Kısayollar bölümünde atanır. Kadraj'da Oyun kaydı'nın altındaki “Yalnızca son saniyeleri sakla”yı açar, 15 saniyeden 2 dakikaya bir süre seçersin; her <span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></span> kütüphaneye kesmeye ya da dikey çevirmeye hazır bir klip koyar. Kadraj tam ekran özel modda, HDR'de ve hile korumalı oyunlarda henüz denenmedi. Ayrıntılar <a href="/oyuncular">oyuncular için Kadraj</a> sayfasında.</p>
+
+<h2 id="birlikte">OBS Studio ile Kadraj birlikte kullanılır mı?</h2>
+<p>Evet. OBS'te kaydet ya da yayın yap, sonra MP4 veya MKV dosyasını Kadraj'ın kütüphanesine bırakıp orada düzenle. Dosyanın kendisi değişmez. OBS tıklamalarını not etmediği için Kadraj böyle bir videoya zoom'ları kendisi koyamaz; onları zaman çizelgesinde elle eklersin.</p>
+
+<h2 id="hangisi">Hangisini kullanmalısın?</h2>
+<ul>
+<li>Twitch, YouTube ya da Kick'te yayın açıyor, kayıt sırasında sahne değiştiriyorsan: OBS Studio.</li>
+<li>Durdurduğun anda kurgulanmış görünen bir anlatım ya da ürün tanıtımı istiyorsan: Kadraj.</li>
+<li>Birden çok kamera, görüntü yakalama kartı ya da birçok aygıttan ses gerekiyorsa: OBS Studio.</li>
+<li>Başka bir düzenleyici açmadan altyazı, metinden kesme ve dikey sürüm istiyorsan: Kadraj.</li>
+</ul>
+<p>Windows'taki öbür ücretsiz programlar için: <a href="/ucretsiz-ekran-kaydi-programlari">Windows için ücretsiz ekran kaydı programları</a>.</p>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+<li><a href="https://obsproject.com/">OBS Project: OBS Studio</a> (İngilizce), 21 Aralık 2026'da okundu</li>
+<li><a href="https://obsproject.com/download">OBS Project: Download OBS Studio</a> (İngilizce), 21 Aralık 2026'da okundu</li>
+<li><a href="https://obsproject.com/kb/obs-studio-overview">OBS Project: OBS Studio Overview Guide</a> (İngilizce), 21 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/obsproject/obs-studio">OBS Project: obsproject/obs-studio deposu</a> (lisans GPL 2.0), 21 Aralık 2026'da okundu</li>
+<li><a href="https://obsproject.com/forum/resources/zoom-to-mouse.1823/">OBS Forums: OBS Lua - Zoom to Mouse</a> (İngilizce), 13 Aralık 2026'da okundu</li>
+<li><a href="https://github.com/tugrawork-creator/kadraj">Kadraj'ın kaynak kodu</a></li>
+</ul>
+
+  <div class="get-it">
+    <h2>Kadraj'ı dene.</h2>
+    <p>Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.</p>
+    <div class="cta">
+      <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
+      <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
+    </div>
+    <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 0,8 MB<i> · </i></span><a href="/#kurulum">İlk açılışta sistem uyarı verir, böyle açılır</a></p>
+  </div>
+
+  <div class="maker">
+    <div>
+      <p class="kicker">Kadraj'ı yapan</p>
+      <h2>Tuğra Avcı</h2>
+      <p>Growth lideri ve topluluk kurucusu. SaaS ve yapay zekâ ekosisteminin gelişmesine odaklanıyor, Kadraj'ı da açık kaynak olarak geliştiriyor.</p>
+      <div class="cta"><a class="btn small" rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a><a class="btn soft small" rel="me" href="https://x.com/growthtugra">X: @growthtugra</a><a class="btn soft small" href="/tugra-avci">Hakkında</a></div>
+    </div>
+    <img class="bubble" src="/assets/tugra-avci.webp" width="118" height="118" loading="lazy" alt="Tuğra Avcı, Kadraj'ın kamera balonunda">
+  </div>
+
+  <h2>Bunlar da var</h2>
+  <div class="more">
+    <a class="tile guide" href="/ekran-kaydi-alma"><div><h3>Ekran kaydı alma</h3><p>Windows 11, Windows 10 ve Mac'te, sistemin kendi araçlarıyla adım adım.</p></div><span class="go">Oku ›</span></a>
+    <a class="tile guide" href="/ucretsiz-ekran-kaydi-programlari"><div><h3>Ücretsiz ekran kaydı programları</h3><p>Yedi program, sınırları ve hangisinin hangi işe yaradığı.</p></div><span class="go">Oku ›</span></a>
+  </div>
+</article>
+</main>
+
+<div class="pit">
+  <picture><source type="image/avif" srcset="/assets/set/pit-1440.avif 1440w, /assets/set/pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="/assets/set/pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+<footer class="wrap">
+  <div>
+    <a class="brand" href="/"><img src="/assets/icon-48.webp" width="30" height="30" loading="lazy" alt="">Kadraj</a>
+    <p>Kadraj (kadraj.space), Mac ve Windows için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır.</p>
+    <p>Kadraj'ı <a href="/tugra-avci">Tuğra Avcı</a> geliştiriyor (<a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>, <a rel="me" href="https://x.com/growthtugra">X</a>).</p>
+  </div>
+  <div>
+    <b>Ürün</b>
+    <ul>
+      <li><a href="/ozellikler">Bütün özellikler</a></li>
+      <li><a href="/claude-ile-video-duzenleme">Claude ile kurgu</a></li>
+      <li><a href="/oyuncular">Oyuncular için Kadraj</a></li>
+      <li><a href="/windows">Windows için Kadraj</a></li>
+      <li><a href="/mac">Mac için Kadraj</a></li>
+    </ul>
+  </div>
+  <div>
+    <b>Karşılaştır</b>
+    <ul>
+      <li><a href="/screen-studio-windows">Windows için Screen Studio</a></li>
+      <li><a href="/ucretsiz-ekran-kaydi-programlari">Ücretsiz ekran kaydı programları</a></li>
+      <li><a href="/kadraj-vs-obs">Kadraj ile OBS</a></li>
+      <li><a href="/kadraj-vs-bandicam">Kadraj ile Bandicam</a></li>
+    </ul>
+  </div>
+  <div>
+    <b>Rehberler</b>
+    <ul>
+      <li><a href="/ekran-kaydi-alma">Ekran kaydı alma</a></li>
+      <li><a href="/mac-sesli-ekran-kaydi">Mac'te sesli ekran kaydı</a></li>
+      <li><a href="/youtube-ekran-kaydi">YouTube için ekran kaydı</a></li>
+      <li><a href="/oyun-oynarken-ekran-kaydi">Oyun oynarken ekran kaydı</a></li>
+      <li><a href="/yatay-videoyu-dikey-yapma">Yatay videoyu dikey yapma</a></li>
+    </ul>
+  </div>
+  <div>
+    <b>Bağlantılar</b>
+    <ul>
+      <li><a href="/blog">Blog</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj">GitHub</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/releases">Sürümler</a></li>
+      <li><a href="https://github.com/tugrawork-creator/kadraj/issues">Sorun bildir</a></li>
+      <li><a href="/gizlilik">Gizlilik</a></li>
+      <li><a href="/en/kadraj-vs-obs" hreflang="en" lang="en">English</a></li>
+    </ul>
+  </div>
+  <p class="small">Kadraj · MIT lisansı · <a href="/gizlilik">Bu site, ziyaretleri çerezsiz sayar</a></p>
+  <p class="small">Ürün adları ve markalar sahiplerine aittir. Kadraj bağımsız bir projedir; Apple, Microsoft, Google, Anthropic, OBS Project ya da burada adı geçen başka bir şirket veya projeyle bağlantısı yoktur, onların onayını taşımaz.</p>
+</footer>
+</div>
+
+</body>
+</html>
