@@ -30,6 +30,8 @@ namespace Kadraj.App
         public string LiveService = "twitch";
         /// <summary>The addresses the user pasted; Twitch has one for everybody.</summary>
         public string LiveYouTube = "", LiveKick = "", LiveOther = "";
+        /// <summary>The stream zooms in where the user clicks.</summary>
+        public bool LiveZoom = true;
 
         // Export
         /// <summary>Where the last file went.</summary>

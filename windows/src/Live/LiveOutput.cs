@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
@@ -9,6 +12,8 @@ namespace Kadraj.Live
 {
     sealed class LiveSettings
     {
+        /// <summary>The stream zooms in where the user clicks, as the editor does after a recording.</summary>
+        public bool ZoomOnClick = true;
         public int Width, Height, Fps = 30, AudioBitRate = 160000, Channels = 2;
         public double VideoBitRate = 6e6;
     }
@@ -51,6 +56,8 @@ namespace Kadraj.Live
         long start = -1, lastVideoMs = -1;
         /// <summary>A stream that ends sooner than this after it began was probably not wanted by the service.</summary>
         const long QuickEnd = 5 * RecordingClock.Second;
+        /// <summary>A stream that could not begin for so long will not begin by waiting: the user should hear why.</summary>
+        const long GiveUp = 20 * RecordingClock.Second;
         bool stopping, droppingVideo = true;
         volatile bool wantsKey = true;
         volatile LiveState state = LiveState.Connecting;
@@ -59,6 +66,8 @@ namespace Kadraj.Live
 
         public int DroppedPictures { get; private set; }
         public int Reconnects { get; private set; }
+        /// <summary>The service took the stream at least once.</summary>
+        public bool Began { get; private set; }
         public long BytesSent { get { RtmpClient c = client; return sentBefore + (c != null ? c.BytesSent : 0); } }
         long sentBefore;
         /// <summary>How far the stream lags behind the encoders, ms.</summary>
@@ -146,7 +155,7 @@ namespace Kadraj.Live
         void Work()
         {
             int pause = 1000, quickEnds = 0;
-            long publishedAt = 0;
+            long publishedAt = 0, firstTry = RecordingClock.Now;
             while (true)
             {
                 lock (gate) if (stopping && queue.Count == 0) break;
@@ -189,6 +198,7 @@ namespace Kadraj.Live
                         if (audioConfiguration != null) client.SendAudioConfiguration(audioConfiguration, 0);
                         lock (gate) { droppingVideo = true; wantsKey = true; }
                         state = LiveState.Live;
+                        Began = true;
                         problem = null;
                         publishedAt = RecordingClock.Now;
                         if (quickEnds == 0) pause = 1000;
@@ -205,10 +215,18 @@ namespace Kadraj.Live
                     }
                     catch (Exception e)
                     {
-                        problem = e.Message;
+                        problem = Explain(e);
                         if (client != null) client.Dispose();
                         client = null;
-                        state = Reconnects == 0 && state == LiveState.Connecting ? LiveState.Connecting : LiveState.Reconnecting;
+                        // A certificate that is not right does not become right; an address that cannot be reached for a while
+                        // before the stream ever began is most likely wrong. Later the internet may only be gone for a moment.
+                        if (e is AuthenticationException || !Began && RecordingClock.Now - firstTry >= GiveUp)
+                        {
+                            state = LiveState.Failed;
+                            lock (gate) { stopping = true; queue.Clear(); }
+                            return;
+                        }
+                        state = Began ? LiveState.Reconnecting : LiveState.Connecting;
                         // While nobody can be reached, nothing waits: the pictures would only be old.
                         lock (gate)
                         {
@@ -260,6 +278,22 @@ namespace Kadraj.Live
                 client = null;
             }
             if (state != LiveState.Failed) state = LiveState.Ended;
+        }
+
+        /// <summary>Why a connection failed, in the words of the user rather than those of Windows.</summary>
+        static string Explain(Exception e)
+        {
+            if (e is IOException && e.InnerException != null) e = e.InnerException;
+            if (e is AuthenticationException) return Text.Get("Sunucunun güvenlik sertifikası doğrulanamadı. Yayın adresi yanlış olabilir.");
+            SocketException socket = e as SocketException;
+            SocketError code = socket != null ? socket.SocketErrorCode : SocketError.Success;
+            if (code == SocketError.HostNotFound || code == SocketError.NoData || code == SocketError.TryAgain)
+                return Text.Get("Yayın sunucusu bulunamadı. Adresi ve internet bağlantını kontrol et.");
+            if (code == SocketError.ConnectionRefused) return Text.Get("Yayın sunucusu bağlantıyı kabul etmedi. Adresi kontrol et.");
+            if (code == SocketError.NetworkUnreachable || code == SocketError.HostUnreachable || code == SocketError.NetworkDown)
+                return Text.Get("İnternete bağlanılamıyor.");
+            if (code == SocketError.TimedOut || e is TimeoutException) return Text.Get("Yayın sunucusu yanıt vermedi. İnternet bağlantını kontrol et.");
+            return e.Message;
         }
 
         /// <summary>Sends what waits (at most a few seconds) and ends the stream.</summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -19,6 +20,24 @@ namespace Kadraj.App
     /// </summary>
     static class LiveTest
     {
+        /// <summary>
+        /// KADRAJ_TEST_CERT names the certificate of a server on this computer (for RTMPS): the test trusts exactly that one,
+        /// and nothing else changes.
+        /// </summary>
+        public static void TrustTestServer()
+        {
+            string path = Environment.GetEnvironmentVariable("KADRAJ_TEST_CERT");
+            if (string.IsNullOrEmpty(path)) return;
+            string expected = new System.Security.Cryptography.X509Certificates.X509Certificate2(path).GetCertHashString();
+            RtmpClient.TestTrust = delegate(object sender, System.Security.Cryptography.X509Certificates.X509Certificate certificate,
+                System.Security.Cryptography.X509Certificates.X509Chain chain, System.Net.Security.SslPolicyErrors errors)
+            {
+                bool same = certificate != null && certificate.GetCertHashString() == expected;
+                Console.WriteLine("Sertifika: " + (same ? "deneme sunucusununki, kabul" : "tanınmıyor, ret") + " (" + errors + ")");
+                return same;
+            };
+        }
+
         public static int Run(string url, int seconds, string key)
         {
             const int width = 1280, height = 720, fps = 30;
@@ -111,7 +130,12 @@ namespace Kadraj.App
                 Exception problem = r.Project == null ? null : store.Save(r.Project);
                 s.Close(r.Project != null && problem == null);
                 Console.WriteLine("Kayıt bitti: " + ending.ElapsedMilliseconds + " ms, " + (r.Project != null ? r.Project.Duration.ToString("0.00") + " s, kamera " + r.Project.HasCameraVideo : "proje yok " + r.Reason));
-                if (!wasLive) { failures++; Console.WriteLine("HATA: yayın hiç başlamadı"); }
+                string title, text;
+                if (r.Project != null && RecordingAlerts.Describe(r, out title, out text)) Console.WriteLine("Kayıttan sonra: " + title + " / " + text);
+                // A stream nobody can reach must end in words for the user, and one that went well in silence.
+                bool unreachable = key == "yok";
+                if (unreachable ? r.LiveProblem == null || r.LiveBegan : r.LiveProblem != null) { failures++; Console.WriteLine("HATA: yayının sonucu " + r.LiveProblem); }
+                if (!wasLive && !unreachable) { failures++; Console.WriteLine("HATA: yayın hiç başlamadı"); }
                 if (r.Project == null || problem != null || Math.Abs(r.Project.Duration - length) > 0.3) { failures++; Console.WriteLine("HATA: kayıt " + problem + ", süre " + length.ToString("0.00")); }
                 if (s.Live != null) { failures++; Console.WriteLine("HATA: yayın kayıtla bitmedi"); }
             }
@@ -142,7 +166,9 @@ namespace Kadraj.App
                 Paint(pixels, width, height, 0);
                 Surface current;
                 lock (gpu.Sync) current = gpu.CreatePicture(pixels, width, height);
-                using (LiveSession live = new LiveSession(gpu, delegate { return current; }, width, height, null, null, null, look, settings, address, key))
+                Stopwatch mouseClock = Stopwatch.StartNew();
+                using (LiveSession live = new LiveSession(gpu, delegate { return current; }, width, height, null,
+                    delegate(double from) { return Mouse(from, mouseClock.Elapsed.TotalSeconds, width, height); }, null, look, settings, address, key))
                 {
                     float[] tone = new float[AudioEncoder.Rate / fps * 2];
                     long sample = 0;
@@ -176,6 +202,88 @@ namespace Kadraj.App
             }
             return failures;
         }
+
+        /// <summary>
+        /// --live-zoom: whether the zoom of a stream moves smoothly although it is computed again ten times a second from
+        /// what the mouse did so far; compared with the same zooms computed once over everything, as the editor would.
+        /// </summary>
+        public static int ZoomCheck()
+        {
+            const int fps = 30, width = 1280, height = 800;
+            const double seconds = 12;
+            Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1,
+                new ScreenSource { PixelWidth = width, PixelHeight = height, Scale = 1, Kind = "display", Title = "Deneme" }, null, new RecordingEvents());
+            LiveZooms zooms = new LiveZooms(look.ZoomSettings);
+            Scene scene = null;
+            double start = 0, lastScene = -1;
+            List<ZoomState> live = new List<ZoomState>();
+            for (int n = 0; n < seconds * fps; n++)
+            {
+                double now = n / (double)fps;
+                if (scene == null || now - lastScene >= 0.1 - 1e-9)
+                {
+                    start = Math.Max(0, now - 4);
+                    RecordingEvents piece = LiveSession.Rebase(Mouse(start, now, width, height), start);
+                    zooms.Follow(piece, start);
+                    scene = new Scene(LiveSession.Piece(look, now - start + 1, start, zooms), piece, 1920, 1080);
+                    lastScene = now;
+                }
+                live.Add(scene.Zoom.StateAt(now - start));
+            }
+            // The same clicks at once give the same zooms: the rule only looks at the order.
+            LiveZooms all = new LiveZooms(look.ZoomSettings);
+            RecordingEvents everything = Mouse(0, seconds + 1, width, height);
+            all.Follow(everything, 0);
+            Scene whole = new Scene(LiveSession.Piece(look, seconds + 1, 0, all), everything, 1920, 1080);
+            double scaleOff = 0, centerOff = 0, liveJerk = 0, wholeJerk = 0, most = 1;
+            for (int n = 0; n < live.Count; n++)
+            {
+                ZoomState w = whole.Zoom.StateAt(n / (double)fps);
+                scaleOff = Math.Max(scaleOff, Math.Abs(live[n].Scale - w.Scale));
+                Area a = Seen(live[n]), b = Seen(w);
+                centerOff = Math.Max(centerOff, Math.Max(Math.Abs(a.Left - b.Left), Math.Abs(a.Top - b.Top)));
+                most = Math.Max(most, live[n].Scale);
+                if (n < 2) continue;
+                // How suddenly the view changes its way: large where it jerks.
+                liveJerk = Math.Max(liveJerk, Jerk(live[n - 2], live[n - 1], live[n]));
+                wholeJerk = Math.Max(wholeJerk, Jerk(whole.Zoom.StateAt((n - 2) / (double)fps), whole.Zoom.StateAt((n - 1) / (double)fps), w));
+            }
+            Console.WriteLine(all.Count + " zoom, en büyük " + most.ToString("0.00") + "x; canlı ile tek seferlik arasında ölçek farkı " + scaleOff.ToString("0.000") +
+                ", merkez farkı " + centerOff.ToString("0.000") + "; sarsıntı canlı " + liveJerk.ToString("0.0000") + " / tek seferlik " + wholeJerk.ToString("0.0000"));
+            bool fine = all.Count == 2 && most > 1.9 && scaleOff < 0.01 && liveJerk < Math.Max(0.002, 2 * wholeJerk);
+            Console.WriteLine(fine ? "TÜMÜ GEÇTİ" : "SORUN");
+            return fine ? 0 : 1;
+        }
+
+        /// <summary>What can be seen of the screen, in fractions of it: where the center does not matter, it does not count.</summary>
+        static Area Seen(ZoomState z)
+        {
+            double size = 1 / Math.Max(1, z.Scale);
+            double left = Math.Max(0, Math.Min(1 - size, z.Center.X - size / 2)), top = Math.Max(0, Math.Min(1 - size, z.Center.Y - size / 2));
+            return new Area(left, top, left + size, top + size);
+        }
+
+        /// <summary>How suddenly the view changes its way, from three pictures in a row: large where it jerks.</summary>
+        static double Jerk(ZoomState a, ZoomState b, ZoomState c)
+        {
+            Area x = Seen(a), y = Seen(b), z = Seen(c);
+            return Math.Max(Math.Abs(x.Width - 2 * y.Width + z.Width), Math.Max(Math.Abs(x.Left - 2 * y.Left + z.Left), Math.Abs(x.Top - 2 * y.Top + z.Top)));
+        }
+
+        /// <summary>Clicks of the made-up mouse of RunScene, seconds of the stream: two close together, then one alone.</summary>
+        public static readonly double[] Clicks = { 2, 2.6, 8 };
+
+        /// <summary>A mouse that goes round, as InputTracker.SnapshotSince would tell it.</summary>
+        static RecordingEvents Mouse(double from, double now, int width, int height)
+        {
+            RecordingEvents e = new RecordingEvents { CaptureWidth = width, CaptureHeight = height };
+            for (double t = Math.Max(0, from - 0.2); t <= now; t += 0.01) e.Cursor.Add(new CursorSample { T = t, X = MouseX(t), Y = MouseY(t) });
+            foreach (double c in Clicks) if (c >= from && c <= now) e.Clicks.Add(new ClickEvent { T = c, X = MouseX(c), Y = MouseY(c) });
+            return e;
+        }
+
+        static double MouseX(double t) { return 0.5 + 0.3 * Math.Cos(t * 0.8); }
+        static double MouseY(double t) { return 0.5 + 0.25 * Math.Sin(t * 0.8); }
 
         /// <summary>Bars that move, and a square that runs across: dropped or doubled pictures are easy to see.</summary>
         static void Paint(byte[] p, int width, int height, int n)

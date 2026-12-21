@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using Kadraj.App;
@@ -28,7 +29,8 @@ namespace Kadraj.Live
         readonly Gpu gpu;
         /// <summary>The newest picture of the screen; called under gpu.Sync.</summary>
         readonly Func<Surface> latest;
-        readonly InputTracker input;
+        /// <summary>What the mouse did from a second of the recording on (InputTracker.SnapshotSince); null: no pointer.</summary>
+        readonly Func<double, RecordingEvents> mouse;
         readonly RecordingClock clock;
         readonly Project look;
         readonly LiveSettings settings;
@@ -42,6 +44,7 @@ namespace Kadraj.Live
         readonly Stopwatch time = new Stopwatch();
         readonly Thread pictures, sound;
         readonly object cameraGate = new object();
+        readonly LiveZooms zooms;
         CameraPreview cameraFeed;
         VideoPicture cameraPicture;
         Surface cameraUpload;
@@ -60,12 +63,13 @@ namespace Kadraj.Live
         /// <param name="latest">The newest picture of the screen (ScreenRecorder.Latest), called under gpu.Sync</param>
         /// <param name="clock">That of the recording, for the pointer; null: no pointer</param>
         /// <param name="look">The project a fresh recording gets, for its style; its duration does not count</param>
-        public LiveSession(Gpu gpu, Func<Surface> latest, int screenWidth, int screenHeight, CameraCapture camera, InputTracker input, RecordingClock clock,
+        public LiveSession(Gpu gpu, Func<Surface> latest, int screenWidth, int screenHeight, CameraCapture camera, Func<double, RecordingEvents> mouse, RecordingClock clock,
             Project look, LiveSettings settings, RtmpAddress address, string key)
         {
             this.gpu = gpu;
             this.latest = latest;
-            this.input = input;
+            this.mouse = mouse;
+            zooms = new LiveZooms(look.ZoomSettings);
             this.clock = clock;
             this.look = look;
             this.settings = settings;
@@ -144,7 +148,9 @@ namespace Kadraj.Live
                     if (scene == null || now - lastScene >= Second / 10)
                     {
                         start = Math.Max(0, seconds - Memory);
-                        scene = new Scene(SceneProject(seconds - start + 1), Events(start), settings.Width, settings.Height);
+                        RecordingEvents events = Events(start);
+                        if (settings.ZoomOnClick) zooms.Follow(events, start);
+                        scene = new Scene(SceneProject(seconds - start + 1, start), events, settings.Width, settings.Height);
                         lastScene = now;
                     }
 
@@ -205,21 +211,33 @@ namespace Kadraj.Live
             return cameraPicture != null;
         }
 
-        Project SceneProject(double duration)
+        Project SceneProject(double duration, double start)
+        {
+            return Piece(look, duration, start, zooms);
+        }
+
+        /// <summary>The project of a piece of the stream: the style of "look", and the zooms that reach into it.</summary>
+        /// <param name="start">Second of the recording where the piece begins</param>
+        public static Project Piece(Project look, double duration, double start, LiveZooms zooms)
         {
             Project p = Json.Copy(look);
             p.Duration = duration;
             p.Clips.Clear();
             p.Clips.Add(new Clip { SourceStart = 0, SourceEnd = duration });
             p.Zooms.Clear();
+            zooms.AddTo(p, start);
             return p;
         }
 
         /// <summary>The mouse of the last seconds, in times from the beginning of that piece.</summary>
         RecordingEvents Events(double start)
         {
-            if (input == null) return new RecordingEvents();
-            RecordingEvents e = input.SnapshotSince(start);
+            return mouse == null ? new RecordingEvents() : Rebase(mouse(start), start);
+        }
+
+        /// <summary>Times from the beginning of a piece that begins at "start", instead of from the beginning of the recording.</summary>
+        public static RecordingEvents Rebase(RecordingEvents e, double start)
+        {
             for (int i = 0; i < e.Cursor.Count; i++)
             {
                 CursorSample s = e.Cursor[i];
@@ -298,6 +316,51 @@ namespace Kadraj.Live
             if (screenPicture != null) screenPicture.Dispose();
             if (cameraPicture != null) cameraPicture.Dispose();
             if (cameraUpload != null) cameraUpload.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The zooms of a stream, in seconds of the recording. Nobody knows the next click, so a zoom begins with its click, not
+    /// before it as in the editor; and what has been sent cannot change, so a zoom only becomes longer while it has not
+    /// begun to go back.
+    /// </summary>
+    sealed class LiveZooms
+    {
+        /// <summary>After the last click of a zoom it stays so long; and it lasts at least so long.</summary>
+        const double Hold = 1.8, Shortest = 2;
+        readonly List<Zoom> zooms = new List<Zoom>();
+        readonly double transition, scale;
+        double lastClick = -1;
+
+        public LiveZooms(ZoomSettings settings)
+        {
+            transition = Maths.Sane(settings.TransitionDuration, 0.05, 5, 0.8);
+            scale = Maths.Sane(settings.DefaultScale, 1.1, 5, 2);
+        }
+
+        public int Count { get { return zooms.Count; } }
+
+        /// <summary>Takes the new clicks of a piece that begins at "start" (its times are from there) into the zooms.</summary>
+        public void Follow(RecordingEvents piece, double start)
+        {
+            foreach (ClickEvent c in piece.Clicks)
+            {
+                double t = c.T + start;
+                if (t <= lastClick) continue;
+                lastClick = t;
+                // Clicks beside the recorded area have nothing to zoom to.
+                if (c.Button != 0 || c.X < 0 || c.X > 1 || c.Y < 0 || c.Y > 1) continue;
+                Zoom last = zooms.Count > 0 ? zooms[zooms.Count - 1] : null;
+                if (last != null && t <= last.End - transition) last.End = Math.Max(last.End, t + Hold);
+                else zooms.Add(new Zoom { Start = t, End = t + Math.Max(Shortest, Hold), Scale = scale, IsAuto = true });
+            }
+            zooms.RemoveAll(delegate(Zoom z) { return z.End < start - 1; });
+        }
+
+        /// <summary>Puts them into the project of a piece that begins at "start".</summary>
+        public void AddTo(Project p, double start)
+        {
+            foreach (Zoom z in zooms) p.Zooms.Add(new Zoom { Start = z.Start - start, End = z.End - start, Scale = z.Scale, IsAuto = true });
         }
     }
 

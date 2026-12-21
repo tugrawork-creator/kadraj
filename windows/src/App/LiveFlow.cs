@@ -6,6 +6,7 @@ using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Interop;
 using Kadraj.Live;
+using Kadraj.Models;
 using Kadraj.Recorder;
 
 namespace Kadraj.App
@@ -67,19 +68,38 @@ namespace Kadraj.App
             MethodInfo set = typeof(RecordingCoordinator).GetMethod("SetStatus", BindingFlags.NonPublic | BindingFlags.Instance);
             ControlBarWindow bar = new ControlBarWindow(RecordingCoordinator.Shared, display);
             RecordingSignWindow sign = new RecordingSignWindow(RecordingCoordinator.Shared, display);
-            foreach (LiveState state in new[] { LiveState.Connecting, LiveState.Live, LiveState.Reconnecting, LiveState.Failed })
+            string wrongKey = Text.Get("Servis yayını her seferinde hemen kapattı. Yayın anahtarı yanlış ya da eskimiş olabilir.");
+            string unreachable = Text.Get("Yayın sunucusu bulunamadı. Adresi ve internet bağlantını kontrol et.");
+            LiveState[] states = { LiveState.Connecting, LiveState.Connecting, LiveState.Live, LiveState.Reconnecting, LiveState.Failed };
+            string[] problems = { null, unreachable, null, unreachable, wrongKey };
+            string[] names = { "connecting", "unreachable", "live", "reconnecting", "failed" };
+            FieldInfo warningRow = typeof(ControlBarWindow).GetField("warningRow", BindingFlags.NonPublic | BindingFlags.Instance);
+            for (int i = 0; i < states.Length; i++)
             {
                 RecordingStatus s = new RecordingStatus
                 {
-                    Elapsed = 754, Microphone = DeviceState.On, Peak = 0.3f, Live = state, LiveName = "Twitch", LiveRate = 5.8, LiveDropped = 3,
-                    LiveProblem = state == LiveState.Failed ? Text.Get("Servis yayını her seferinde hemen kapattı. Yayın anahtarı yanlış ya da eskimiş olabilir.") : null
+                    Elapsed = 754, Microphone = DeviceState.On, Peak = 0.3f, Live = states[i], LiveName = "Twitch", LiveRate = 5.8, LiveDropped = 3,
+                    LiveProblem = problems[i]
                 };
                 set.Invoke(RecordingCoordinator.Shared, new object[] { s });
-                string name = state.ToString().ToLowerInvariant();
-                Shoot(Laid((FrameworkElement)bar.Content), "bar-" + name);
-                Shoot(Laid((FrameworkElement)sign.Content), "sign-" + name);
-                Console.WriteLine("  " + name + ": " + (s.Warning ?? "uyarı yok"));
+                Shoot(Laid((FrameworkElement)bar.Content), "bar-" + names[i]);
+                Shoot(Laid((FrameworkElement)sign.Content), "sign-" + names[i]);
+                object tip = ((FrameworkElement)warningRow.GetValue(bar)).ToolTip;
+                Console.WriteLine("  " + names[i] + ": " + (s.Warning ?? "uyarı yok") + (tip != null ? " | " + tip : ""));
+                if (problems[i] != null)
+                    Check(tip != null && tip.ToString().Contains(problems[i]), names[i] + ": uyarının üstüne gelince sebebi görünüyor");
             }
+            Check(new RecordingStatus { Live = LiveState.Connecting, LiveProblem = unreachable }.Warning == Text.Get("Yayına bağlanılamıyor, yeniden deneniyor"),
+                "bağlanamayan yayın uyarısı");
+
+            // What the user hears when the recording is over.
+            string alertTitle, alertText;
+            Project p = new Project { Duration = 60 };
+            Check(RecordingAlerts.Describe(new RecordingResult { Project = p, LiveProblem = unreachable }, out alertTitle, out alertText) && alertTitle == Text.Get("Yayın başlamadı") &&
+                alertText.StartsWith(unreachable), "başlamayan yayın kayıttan sonra söyleniyor: " + alertText);
+            Check(RecordingAlerts.Describe(new RecordingResult { Project = p, LiveProblem = wrongKey, LiveBegan = true }, out alertTitle, out alertText) &&
+                alertTitle == Text.Get("Yayın yarıda kaldı"), "yarıda kalan yayın kayıttan sonra söyleniyor");
+            Check(!RecordingAlerts.Describe(new RecordingResult { Project = p }, out alertTitle, out alertText), "iyi giden yayından sonra uyarı yok");
             set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus() });
             bar.Close();
             sign.Close();

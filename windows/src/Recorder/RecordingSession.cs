@@ -92,6 +92,7 @@ namespace Kadraj.Recorder
                 if (DiskLow) return Text.Get("Diskte yer azalıyor");
                 if (Live == LiveState.Failed) return Text.Get("Yayın durdu, kayıt sürüyor");
                 if (Live == LiveState.Reconnecting) return Text.Get("Yayın bağlantısı koptu, yeniden deneniyor");
+                if (Live == LiveState.Connecting && LiveProblem != null) return Text.Get("Yayına bağlanılamıyor, yeniden deneniyor");
                 bool camera = Camera == DeviceState.Lost, microphone = Microphone == DeviceState.Lost;
                 if (camera && microphone) return CameraFileFailed ? Text.Get("Kamera ve sesin artık kaydedilmiyor") : Text.Get("Kamera ve mikrofon yanıt vermiyor");
                 if (camera) return CameraFileFailed ? Text.Get("Kamera artık kaydedilmiyor") : Text.Get("Kameradan görüntü gelmiyor");
@@ -123,6 +124,9 @@ namespace Kadraj.Recorder
         public bool IsKept;
         /// <summary>The chosen devices of which nothing is in the recording, or not all.</summary>
         public bool CameraMissing, SoundMissing, CameraCut, SoundCut;
+        /// <summary>Why the stream did not go on to the end, or did not begin (LiveBegan); null: it went well, or there was none.</summary>
+        public string LiveProblem;
+        public bool LiveBegan;
     }
 
     /// <summary>The last seconds of a game as a recording of their own, see RecordingSession.SaveLast.</summary>
@@ -316,7 +320,7 @@ namespace Kadraj.Recorder
                 CameraSource cameraLook = camera != null ? new CameraSource { HasVideo = true, HasAudio = false, PixelWidth = camera.Width, PixelHeight = camera.Height } : null;
                 Project look = RecordingRebuilder.MakeProject(Id, CreatedAt, 1, ScreenSourceOf(), cameraLook, new RecordingEvents());
                 ScreenRecorder s = screen;
-                live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, camera, input, Clock, look, target.Settings,
+                live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, camera, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
                     RtmpAddress.Parse(target.Url), target.Key);
                 screen.Listener = live.Mixer.Computer;
                 if (cameraFile != null) cameraFile.Listener = live.Mixer.Microphone;
@@ -586,8 +590,19 @@ namespace Kadraj.Recorder
         /// <summary>Ends the recording and makes a project of it. Takes a moment.</summary>
         public RecordingResult Finish()
         {
-            StopLive();
+            // The recording ends when the user says so; saying goodbye to a streaming service may take a moment longer.
             Clock.Stop(RecordingClock.Now);
+            string liveProblem = null;
+            bool liveBegan = false;
+            LiveSession l = live;
+            if (LiveFailure != null) liveProblem = LiveFailure;
+            else if (l != null)
+            {
+                LiveOutput o = l.Output;
+                liveBegan = o.Began;
+                if (o.State == LiveState.Failed || !o.Began) liveProblem = o.Problem ?? (o.Began ? null : Text.Get("Servise bağlanılamadı."));
+            }
+            StopLive();
             RecordingStatus devices;
             lock (sync)
             {
@@ -598,6 +613,8 @@ namespace Kadraj.Recorder
             if (input != null) input.Dispose();
             double duration = Clock.Position(long.MaxValue) / (double)Second;
             RecordingResult result = new RecordingResult();
+            result.LiveProblem = liveProblem;
+            result.LiveBegan = liveBegan;
             if (spaceIsCritical) result.Reason = Text.Get("Diskte yer azaldı.");
 
             Exception screenProblem, cameraProblem;

@@ -194,7 +194,8 @@ namespace Kadraj.Recorder
             }, "RoundButton");
             liveKeptRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Lock, 14, Theme.Accent) },
                 Ui.Stretch(Ui.Text(Text.Get("Yayın anahtarı Windows'un kimlik kasasında saklı."), 12.5, null, Theme.Text2)), change, forget);
-            liveRows = Ui.Column(9, liveService, liveAddressRow, liveKeyRow, liveKeptRow, liveWhere,
+            FrameworkElement liveZoom = Ui.Switch(Text.Get("Tıkladığım yere yakınlaştır"), Settings.LiveZoom, delegate(bool on) { Settings.LiveZoom = on; }, Glyph.ZoomIn);
+            liveRows = Ui.Column(9, liveService, liveAddressRow, liveKeyRow, liveKeptRow, liveWhere, liveZoom,
                 Ui.Note(Text.Get("Yayın 1080p olarak gider; kayıt her zamanki gibi diske de yazılır, sonra düzenleyebilirsin."), 12));
             liveCard = Ui.Card(Text.Get("Canlı Yayın"), Glyph.Live, liveSwitch, liveRows);
 
@@ -475,6 +476,7 @@ namespace Kadraj.Recorder
             }
             LiveTarget target = new LiveTarget { Url = address, Key = key, Name = LiveServices.Name(service) };
             target.Settings.Fps = Settings.Fps;
+            target.Settings.ZoomOnClick = Settings.LiveZoom;
             return target;
         }
 

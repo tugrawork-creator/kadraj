@@ -42,7 +42,9 @@ namespace Kadraj.App
                         Kadraj.Claude.Introduction.WriteExtension(a[1]);
                         Console.WriteLine(Kadraj.Claude.Introduction.CommandLine);
                         return 0;
+                    case "--live-zoom": return LiveTest.ZoomCheck();
                     case "--live-test":
+                        LiveTest.TrustTestServer();
                         if (Array.IndexOf(a, "session") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "session" ? a[3] : "test", Path.GetFullPath("livesession"));
                         if (Array.IndexOf(a, "scene") > 0) return LiveTest.RunScene(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "scene" ? a[3] : "test");
                         return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");

@@ -185,3 +185,17 @@
 "Yayın durdu, kayıt sürüyor" = "The stream stopped, the recording goes on";
 "Yayın bağlantısı koptu, yeniden deneniyor" = "The stream lost its connection, trying again";
 "Servis yayını her seferinde hemen kapattı. Yayın anahtarı yanlış ya da eskimiş olabilir." = "The service ended the stream right away each time. The stream key may be wrong or out of date.";
+"Tıkladığım yere yakınlaştır" = "Zoom in where I click";
+"%@ Mb/sn" = "%@ Mb/s";
+"Sunucunun güvenlik sertifikası doğrulanamadı. Yayın adresi yanlış olabilir." = "The server's security certificate could not be verified. The stream address may be wrong.";
+"Yayın sunucusu bulunamadı. Adresi ve internet bağlantını kontrol et." = "The streaming server was not found. Check the address and your internet connection.";
+"Yayın sunucusu bağlantıyı kabul etmedi. Adresi kontrol et." = "The streaming server refused the connection. Check the address.";
+"İnternete bağlanılamıyor." = "Can't reach the internet.";
+"Yayın sunucusu yanıt vermedi. İnternet bağlantını kontrol et." = "The streaming server didn't answer. Check your internet connection.";
+"Servise bağlanılamadı." = "Couldn't connect to the service.";
+"Yayına bağlanılamıyor, yeniden deneniyor" = "Can't connect the stream, trying again";
+"Yayın yarıda kaldı" = "The stream stopped early";
+"Yayın başlamadı" = "The stream didn't start";
+"%@ Kayıt tamam ve kütüphanende." = "%@ The recording is complete and in your library.";
+"%@ ile bağlantı kurulamadı, yeniden deneniyor. %@" = "Couldn't connect to %@, trying again. %@";
+"%@ ile bağlantı koptu, yeniden deneniyor. %@" = "Lost the connection to %@, trying again. %@";

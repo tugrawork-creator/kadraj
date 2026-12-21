@@ -61,6 +61,9 @@ namespace Kadraj.Live
     /// </summary>
     sealed class RtmpClient : IDisposable
     {
+        /// <summary>For the tests only: lets a stream go to a server on this computer that has a certificate of its own.</summary>
+        internal static RemoteCertificateValidationCallback TestTrust;
+
         const int OutChunk = 4096;
         const int CommandChannel = 3, AudioChannel = 4, DataChannel = 5, VideoChannel = 6;
 
@@ -117,7 +120,7 @@ namespace Kadraj.Live
             stream = tcp.GetStream();
             if (address.Secure)
             {
-                SslStream ssl = new SslStream(stream, false);
+                SslStream ssl = new SslStream(stream, false, TestTrust);
                 ssl.AuthenticateAsClient(address.Host, null, SslProtocols.Tls12, true);
                 stream = ssl;
             }

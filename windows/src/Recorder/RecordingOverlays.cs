@@ -324,6 +324,7 @@ namespace Kadraj.Recorder
         readonly LevelMeter meter = new LevelMeter();
         readonly TextBlock markCount = Ui.Text("", 13, FontWeights.SemiBold);
         readonly Border live = LiveBadge(11);
+        readonly TextBlock liveRate = Ui.Text("", 12.5, FontWeights.Medium, Theme.Text2);
         readonly Stack warningRow, normal, question, marks;
         readonly Button pause;
 
@@ -351,7 +352,10 @@ namespace Kadraj.Recorder
                 Pill(Text.Get("Vazgeç"), null, Theme.Brush(0x33FFFFFF), delegate { Ask(false); }));
             Ui.Show(question, false);
             Ui.Show(live, false);
-            Stack controls = Ui.Row(12, dot, clock, live, Ui.VerticalLine(22), normal, question);
+            Ui.Show(liveRate, false);
+            liveRate.MinWidth = 64;
+            System.Windows.Documents.Typography.SetNumeralAlignment(liveRate, FontNumeralAlignment.Tabular);
+            Stack controls = Ui.Row(12, dot, clock, Ui.Row(7, live, liveRate), Ui.VerticalLine(22), normal, question);
             controls.Height = 50;
             Grid pill = Smoke(Ui.Column(0, warningRow, controls), 25, new Thickness(18, 0, 12, 0));
             pill.HorizontalAlignment = HorizontalAlignment.Center;
@@ -411,7 +415,16 @@ namespace Kadraj.Recorder
             camera.ToolTip = s.Camera == DeviceState.On ? Text.Get("Kamera kaydediliyor") : Text.Get("Kamera kaydedilmiyor");
 
             ShowLive(live, s);
+            // How much goes out tells at a glance whether the stream flows.
+            Ui.Show(liveRate, s.Live == LiveState.Live);
+            string rate = Text.Format("%@ Mb/sn", s.LiveRate.ToString("0.0", Text.Culture));
+            if (s.Live == LiveState.Live && liveRate.Text != rate) liveRate.Text = rate;
+            liveRate.ToolTip = live.ToolTip;
             string problem = s.Warning ?? (s.IsPaused ? Text.Get("Duraklatıldı") : null);
+            // Why the stream has trouble is told by the badge; the warning about it tells the same.
+            bool aboutLive = s.Warning != null && !s.ClipFailed && !s.DiskLow && s.Live != null &&
+                (s.Live == LiveState.Failed || s.Live == LiveState.Reconnecting || s.Live == LiveState.Connecting && s.LiveProblem != null);
+            warningRow.ToolTip = aboutLive ? live.ToolTip : null;
             Ui.Show(warningRow, problem != null);
             if (problem == null) return;
             warning.Text = problem;
@@ -442,9 +455,13 @@ namespace Kadraj.Recorder
             string tip;
             switch (state)
             {
-                case LiveState.Connecting: tip = Text.Format("%@ ile bağlantı kuruluyor…", s.LiveName); break;
+                case LiveState.Connecting:
+                    tip = s.LiveProblem != null ? Text.Format("%@ ile bağlantı kurulamadı, yeniden deneniyor. %@", s.LiveName, s.LiveProblem) : Text.Format("%@ ile bağlantı kuruluyor…", s.LiveName);
+                    break;
                 case LiveState.Live: tip = Text.Format("%@ yayında: %@ Mb/sn, %@ kare gönderilemedi", s.LiveName, s.LiveRate.ToString("0.0", Text.Culture), s.LiveDropped.ToString(Text.Culture)); break;
-                case LiveState.Reconnecting: tip = Text.Format("%@ ile bağlantı koptu, yeniden deneniyor", s.LiveName); break;
+                case LiveState.Reconnecting:
+                    tip = s.LiveProblem != null ? Text.Format("%@ ile bağlantı koptu, yeniden deneniyor. %@", s.LiveName, s.LiveProblem) : Text.Format("%@ ile bağlantı koptu, yeniden deneniyor", s.LiveName);
+                    break;
                 default: tip = s.LiveProblem != null ? Text.Format("Yayın durdu: %@", s.LiveProblem) : Text.Get("Yayın durdu"); break;
             }
             if ((string)badge.ToolTip != tip) badge.ToolTip = tip;

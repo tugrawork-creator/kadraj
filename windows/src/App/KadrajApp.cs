@@ -419,6 +419,12 @@ namespace Kadraj.App
     /// <summary>What the user must know about a recording that is not quite what was wanted.</summary>
     static class RecordingAlerts
     {
+        static string Sentence(string s)
+        {
+            s = s.Trim();
+            return s.EndsWith(".") || s.EndsWith("!") || s.EndsWith("?") ? s : s + ".";
+        }
+
         public static bool Describe(RecordingResult r, out string title, out string text)
         {
             title = text = null;
@@ -427,6 +433,13 @@ namespace Kadraj.App
             {
                 title = Text.Get("Kayıt erken durdu");
                 text = Text.Format("%@ İlk %@ kaydedildi ve kütüphanende.", r.Reason, Format.Words(r.Project.Duration));
+                return true;
+            }
+            if (r.LiveProblem != null)
+            {
+                // The recording is fine; the stream is what has to be put right before the next one.
+                title = r.LiveBegan ? Text.Get("Yayın yarıda kaldı") : Text.Get("Yayın başlamadı");
+                text = Text.Format("%@ Kayıt tamam ve kütüphanende.", Sentence(r.LiveProblem));
                 return true;
             }
             if (r.CameraMissing && r.SoundMissing) { title = Text.Get("Kamera ve mikrofon kaydedilmedi"); text = Text.Get("İkisinden de bir şey alınamadı.") + rest; }
