@@ -116,6 +116,8 @@ namespace Kadraj.App
                 s.WaitForDevices(3000);
                 s.Begin();
                 if (s.LiveFailure != null) Console.WriteLine("Yayın başlamadı: " + s.LiveFailure);
+                // Each tenth of a second by the clock, not after it: a long test must not take longer than it says.
+                Stopwatch loop = Stopwatch.StartNew();
                 for (int n = 0; n < seconds * 10; n++)
                 {
                     // A pause from 3 to 6 seconds: the stream must show the pause picture then (checked on what arrived).
@@ -126,7 +128,8 @@ namespace Kadraj.App
                     if (n % 10 == 0)
                         Console.WriteLine(n / 10 + " s: " + st.Live + ", " + st.LiveRate.ToString("0.0") + " Mb/sn, " + st.LiveDropped + " kare gitmedi" +
                             (st.Warning != null ? ", uyarı: " + st.Warning : "") + (st.LiveProblem != null ? " (" + st.LiveProblem + ")" : ""));
-                    Thread.Sleep(100);
+                    long rest = (n + 1) * 100L - loop.ElapsedMilliseconds;
+                    if (rest > 0) Thread.Sleep((int)rest);
                 }
                 Stopwatch ending = Stopwatch.StartNew();
                 double length = s.Clock.Length / (double)RecordingClock.Second;
@@ -174,7 +177,13 @@ namespace Kadraj.App
                 using (LiveSession live = new LiveSession(gpu, delegate { return current; }, width, height, null,
                     delegate(double from) { return Mouse(from, mouseClock.Elapsed.TotalSeconds, width, height); }, null, look, settings, address, key))
                 {
-                    float[] tone = new float[AudioEncoder.Rate / fps * 2];
+                    // KADRAJ_TEST_SKEW: so many millionths faster the microphone runs, and slower the computer, as sound cards
+                    // with clocks of their own do.
+                    double skew = 0;
+                    string skewed = Environment.GetEnvironmentVariable("KADRAJ_TEST_SKEW");
+                    if (!string.IsNullOrEmpty(skewed)) skew = Math.Max(-10000, Math.Min(10000, double.Parse(skewed, System.Globalization.CultureInfo.InvariantCulture))) / 1e6;
+                    if (skew != 0) Console.WriteLine("Ses kartı saatleri: mikrofon " + (skew * 1e6).ToString("+0;-0") + ", bilgisayar " + (-skew * 1e6).ToString("+0;-0") + " milyonda");
+                    float[] tone = new float[(AudioEncoder.Rate / fps + 64) * 2];
                     long sample = 0;
                     // A microphone of its own: mono, 1000 Hz, in pieces of 10 ms that sometimes come late and then several at
                     // once, as Windows sends them. The computer plays 440 Hz; both have to arrive, mixed, without gaps.
@@ -186,7 +195,7 @@ namespace Kadraj.App
                         Stopwatch since = Stopwatch.StartNew();
                         for (int k = 0; !quiet.WaitOne(k % 7 == 3 ? 25 : 10); k++)
                         {
-                            long due = (long)(since.Elapsed.TotalSeconds * AudioEncoder.Rate);
+                            long due = (long)(since.Elapsed.TotalSeconds * AudioEncoder.Rate * (1 + skew));
                             while (said + piece.Length <= due)
                             {
                                 for (int i = 0; i < piece.Length; i++) piece[i] = (float)(0.1 * Math.Sin(2 * Math.PI * 1000 * (said + i) / AudioEncoder.Rate));
@@ -206,9 +215,10 @@ namespace Kadraj.App
                             current.Dispose();
                             current = next;
                         }
-                        for (int i = 0; i < tone.Length / 2; i++, sample++)
+                        int count = (int)((long)((n + 1) * (double)AudioEncoder.Rate / fps * (1 - skew)) - sample);
+                        for (int i = 0; i < count; i++, sample++)
                             tone[2 * i] = tone[2 * i + 1] = (float)(0.2 * Math.Sin(2 * Math.PI * 440 * sample / AudioEncoder.Rate));
-                        live.Mixer.Computer(tone, tone.Length / 2, 2, 0);
+                        live.Mixer.Computer(tone, count, 2, 0);
                         LiveOutput o = live.Output;
                         if (n % fps == 0)
                             Console.WriteLine(n / fps + " s: " + o.State + ", " + o.BytesSent / 1024 + " KB, " + o.Behind + " ms geride, " + o.DroppedPictures + " kare düştü, " + live.Skipped + " atlandı" +
@@ -219,6 +229,7 @@ namespace Kadraj.App
                     }
                     quiet.Set();
                     voice.Join(1000);
+                    Console.WriteLine("Akışın önünde: bilgisayar " + live.Mixer.ComputerAhead.ToString("0.0") + " ms, mikrofon " + live.Mixer.MicrophoneAhead.ToString("0.0") + " ms");
                     live.Finish();
                     LiveOutput end = live.Output;
                     Console.WriteLine("Bitti: " + end.State + ", " + end.BytesSent / 1024 + " KB, " + end.DroppedPictures + " kare düştü, " + live.Skipped + " atlandı");

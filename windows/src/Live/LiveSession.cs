@@ -386,41 +386,93 @@ namespace Kadraj.Live
 
     /// <summary>
     /// Mixes the computer's sound and the microphone for a stream. Each source writes where its sound belongs in the time
-    /// of the stream, as it arrives, one piece after the other; a source that comes back after a pause, or drifts away,
-    /// starts again where the stream is. What is read is cleared, so that a silent source stays silent.
+    /// of the stream, as it arrives, one piece after the other; a source that comes back after a pause starts again where
+    /// the stream is. What is read is cleared, so that a silent source stays silent.
     /// </summary>
     sealed class SoundMixer
     {
         const int Frames = AudioEncoder.Rate * 4;
+        /// <summary>
+        /// A sound card counts time by a clock of its own, a little faster or slower than the computer's: a tenth of a second
+        /// in a quarter of an hour is possible. A source further off than Near gives a piece one sample less or one more, at
+        /// most one in Spacing, spread over the whole piece: nobody hears that, unlike a jump of a tenth of a second or a
+        /// sample that is left out at once, which clicks.
+        /// </summary>
+        const int Near = AudioEncoder.Rate / 100, Spacing = AudioEncoder.Rate / 100;
         readonly float[] ring = new float[Frames * 2];
         readonly object gate = new object();
-        long computerAt = -1, microphoneAt = -1, read;
+        readonly Source computer = new Source(), microphone = new Source();
+        long read;
         /// <summary>Where the stream is, in samples; given with every Read.</summary>
         long streamNow;
 
+        sealed class Source
+        {
+            /// <summary>Where its next sample goes, in samples of the stream; -1: not known yet.</summary>
+            public long At = -1;
+            /// <summary>How far it is ahead of the stream, in samples, over about a second.</summary>
+            public double Ahead;
+            /// <summary>Samples since a piece was last made longer or shorter, up to Spacing: no more is saved up.</summary>
+            public int Since;
+        }
+
         public void Computer(float[] samples, int frames, int channels, long position)
         {
-            Add(samples, frames, channels, ref computerAt);
+            Add(samples, frames, channels, computer);
         }
 
         public void Microphone(float[] samples, int frames, int channels, long position)
         {
-            Add(samples, frames, channels, ref microphoneAt);
+            Add(samples, frames, channels, microphone);
         }
 
-        void Add(float[] samples, int frames, int channels, ref long at)
+        /// <summary>How far the computer's sound and the microphone are ahead of the stream, in milliseconds.</summary>
+        public double ComputerAhead { get { lock (gate) return computer.Ahead * 1000 / AudioEncoder.Rate; } }
+        public double MicrophoneAhead { get { lock (gate) return microphone.Ahead * 1000 / AudioEncoder.Rate; } }
+
+        void Add(float[] samples, int frames, int channels, Source s)
         {
             lock (gate)
             {
-                long here = streamNow;
                 // A piece arrives when it is over; it began this much before.
-                if (at < 0 || Math.Abs(at - (here - frames)) > AudioEncoder.Rate / 10) at = here - frames;
-                for (int i = 0; i < frames; i++, at++)
+                long ahead = s.At - (streamNow - frames);
+                if (s.At < 0 || Math.Abs(ahead) > AudioEncoder.Rate / 10)
                 {
-                    if (at < read) continue;   // too late: that part was sent already
-                    if (at >= read + Frames) break;
-                    int slot = (int)(at % Frames) * 2;
-                    float left = samples[i * channels], right = channels > 1 ? samples[i * channels + 1] : left;
+                    s.At = streamNow - frames;
+                    s.Ahead = 0;
+                }
+                else s.Ahead += (ahead - s.Ahead) * Math.Min(1, frames / (double)AudioEncoder.Rate);
+                s.Since = Math.Min(s.Since + frames, Spacing);
+                int more = 0;
+                if (Math.Abs(s.Ahead) > Near && s.Since >= Spacing && frames >= 64)
+                {
+                    int can = Math.Max(1, frames / Spacing), need = (int)Math.Ceiling(Math.Abs(s.Ahead) - Near);
+                    more = Math.Min(can, need) * (s.Ahead > 0 ? -1 : 1);
+                    s.Ahead += more;
+                    s.Since = 0;
+                }
+                // With "more", the piece is played a little faster or slower: its first and last sample stay where they are, so
+                // that it joins the next one without a step.
+                int count = frames + more;
+                double pace = more == 0 ? 1 : (frames - 1) / (double)(count - 1);
+                for (int j = 0; j < count; j++, s.At++)
+                {
+                    if (s.At < read || s.At >= read + Frames) continue;   // too late: that part was sent already
+                    float left, right;
+                    if (more == 0)
+                    {
+                        left = samples[j * channels];
+                        right = channels > 1 ? samples[j * channels + 1] : left;
+                    }
+                    else
+                    {
+                        double p = j * pace;
+                        int i = Math.Min((int)p, frames - 1), next = Math.Min(i + 1, frames - 1);
+                        float f = (float)(p - i);
+                        left = samples[i * channels] + (samples[next * channels] - samples[i * channels]) * f;
+                        right = channels > 1 ? samples[i * channels + 1] + (samples[next * channels + 1] - samples[i * channels + 1]) * f : left;
+                    }
+                    int slot = (int)(s.At % Frames) * 2;
                     ring[slot] += left;
                     ring[slot + 1] += right;
                 }
