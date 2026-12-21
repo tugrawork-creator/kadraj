@@ -7,12 +7,36 @@
   <updated>2026-12-21T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
   <entry>
+    <title>How to make a screen recording for YouTube, and which settings to use</title>
+    <link href="https://kadraj.space/en/screen-recording-for-youtube"/>
+    <id>https://kadraj.space/en/screen-recording-for-youtube</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-21T09:00:00+03:00</updated>
+    <summary>Record your screen at 1080p and upload an H.264 MP4: YouTube recommends 8 Mbps at 30 fps and 12 at 60. Plus sound, readable text, camera and vertical Shorts.</summary>
+  </entry>
+  <entry>
+    <title>How to record gameplay on a Windows PC</title>
+    <link href="https://kadraj.space/en/record-gameplay-on-pc"/>
+    <id>https://kadraj.space/en/record-gameplay-on-pc</id>
+    <published>2026-12-15T09:00:00+03:00</published>
+    <updated>2026-12-21T09:00:00+03:00</updated>
+    <summary>Press Win + Alt + R inside the game and Windows starts recording. Display mode, frame rate, sound, how to measure the FPS you lose, and how many GB it takes.</summary>
+  </entry>
+  <entry>
+    <title>Open-source screen recorders that zoom in by themselves</title>
+    <link href="https://kadraj.space/en/open-source-screen-recorder"/>
+    <id>https://kadraj.space/en/open-source-screen-recorder</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-21T09:00:00+03:00</updated>
+    <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
+  </entry>
+  <entry>
     <title>Kadraj vs OBS Studio</title>
     <link href="https://kadraj.space/en/kadraj-vs-obs"/>
     <id>https://kadraj.space/en/kadraj-vs-obs</id>
     <published>2026-12-21T09:00:00+03:00</published>
     <updated>2026-12-21T09:00:00+03:00</updated>
-    <summary>OBS Studio streams and builds scenes; Kadraj records and edits with automatic zoom. Both are free and open source on Windows. What each does, from their own pages.</summary>
+    <summary>OBS Studio builds scenes and streams them; Kadraj records, edits with automatic zoom and streams on Windows while it records. Both are free and open source.</summary>
   </entry>
   <entry>
     <title>Kadraj vs Bandicam</title>
@@ -29,30 +53,6 @@
     <published>2026-12-21T09:00:00+03:00</published>
     <updated>2026-12-21T09:00:00+03:00</updated>
     <summary>Snipping Tool, Xbox Game Bar, Clipchamp, OBS Studio, ShareX, Bandicam and Kadraj: time limits, watermarks, camera, editing and streaming, checked December 2026.</summary>
-  </entry>
-  <entry>
-    <title>How to make a screen recording for YouTube, and which settings to use</title>
-    <link href="https://kadraj.space/en/screen-recording-for-youtube"/>
-    <id>https://kadraj.space/en/screen-recording-for-youtube</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
-    <summary>Record your screen at 1080p and upload an H.264 MP4: YouTube recommends 8 Mbps at 30 fps and 12 at 60. Plus sound, readable text, camera and vertical Shorts.</summary>
-  </entry>
-  <entry>
-    <title>How to record gameplay on a Windows PC</title>
-    <link href="https://kadraj.space/en/record-gameplay-on-pc"/>
-    <id>https://kadraj.space/en/record-gameplay-on-pc</id>
-    <published>2026-12-15T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
-    <summary>Press Win + Alt + R inside the game and Windows starts recording. Display mode, frame rate, sound, how to measure the FPS you lose, and how many GB it takes.</summary>
-  </entry>
-  <entry>
-    <title>Open-source screen recorders that zoom in by themselves</title>
-    <link href="https://kadraj.space/en/open-source-screen-recorder"/>
-    <id>https://kadraj.space/en/open-source-screen-recorder</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
-    <summary>Cap, Capptivo, Kadraj, Native Screen, OpenScreen and Recordly zoom in on your clicks. Their licenses, systems and limits, checked in December 2026.</summary>
   </entry>
   <entry>
     <title>How to clip on PC</title>
