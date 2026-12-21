@@ -194,8 +194,18 @@ namespace Kadraj.App
             Wait(600);
             Shoot(recorder, "recorder-window");
             recorder.Close();
+            // A laptop whose taskbar leaves little room: what lies between the title and the button scrolls.
+            RecorderWindow.LowDisplay = 560;
+            KadrajApp.OpenRecorder();
+            recorder = Open<RecorderWindow>();
+            recorder.Refresh();
+            Wait(1200);
+            Shoot(recorder, "recorder-low");
+            recorder.Close();
+            RecorderWindow.LowDisplay = 0;
 
             Shoot(Laid(library.MenuFor(ProjectStore.Shared.Projects[0])), "menu-recording");
+            Shoot(Laid(library.BuildMenu(library)), "menu-library");
             Shoot(Laid(TrayIcon.BuildMenu()), "menu-tray");
             ShootDialog("dialog-message", delegate { Dialog.Tell(library, "Kamera ve mikrofon kaydedilmedi", "İkisinden de bir şey alınamadı. Kaydın geri kalanı tamam."); });
             ShootDialog("dialog-delete", delegate { library.Delete(ProjectStore.Shared.Projects[0]); });

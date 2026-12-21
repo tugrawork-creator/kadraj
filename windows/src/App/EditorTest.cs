@@ -127,9 +127,12 @@ namespace Kadraj.App
 
             LayoutShots(w);
 
-            m.Selection = new Part(PartKind.Zoom, m.Project.Zooms[1].Id);
+            // The second zoom of a real recording; the sample of --make-sample has only one.
+            if (m.Project.Zooms.Count == 0) m.AddZoom(8);
+            Guid zoom = m.Project.Zooms[Math.Min(1, m.Project.Zooms.Count - 1)].Id;
+            m.Selection = new Part(PartKind.Zoom, zoom);
             ShootPage(w, "zoom-auto");
-            m.UpdateZoom(m.Project.Zooms[1].Id, z => z.Focus = ZoomFocus.At(0.3, 0.35));
+            m.UpdateZoom(zoom, z => z.Focus = ZoomFocus.At(0.3, 0.35));
             ShootPage(w, "zoom-manual");
             Wait(400);
             Shoot(w, "editor-zoom");
