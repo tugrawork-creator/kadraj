@@ -97,17 +97,27 @@ namespace Kadraj.App
             };
             Func<RecorderWindow, ScrollViewer> middle = delegate(RecorderWindow w) { return All<ScrollViewer>(w).First(s => s.IsVisible && All<Segments>(s).Any()); };
 
-            // High enough for all of it, but not from where the window stands.
-            recorder = open(1000);
+            // High enough for all of it, but not from where the window stands. A stream opens the most options; keeping the
+            // last seconds adds some but hides the stream's card, so that window can be lower than before.
+            const double high = 1400;
+            recorder = open(high);
             double before = recorder.ActualHeight;
-            recorder.Top += 1000 - before - 20;
+            recorder.Top += high - before - 20;
             Wait(50);
             double top = recorder.Top;
+            const string stream = "Kaydederken canlı yayın yap";
+            Press(Button(recorder, stream));
+            Wait(200);
+            double streaming = recorder.ActualHeight;
+            Check(streaming > before + 20 && middle(recorder).ScrollableHeight < 1 && Near(top - recorder.Top, streaming - before - 20, 1.5) && IsInReach(recorder, "Kayda ve Yayına Başla"),
+                "seçenekler artınca pencere yukarı kayıyor: " + before.ToString("0") + " → " + streaming.ToString("0") + ", " + (top - recorder.Top).ToString("0") + " yukarı, "
+                + middle(recorder).ScrollableHeight.ToString("0") + " kaydırılıyor");
+            Press(Button(recorder, stream));
             foreach (string s in switches) Press(Button(recorder, s));
             Wait(200);
             double whole = recorder.ActualHeight;
-            Check(whole > before + 20 && middle(recorder).ScrollableHeight < 1 && Near(top - recorder.Top, whole - before - 20, 1.5) && IsInReach(recorder, "Saklamaya Başla"),
-                "seçenekler artınca pencere yukarı kayıyor: " + before.ToString("0") + " → " + whole.ToString("0") + ", " + (top - recorder.Top).ToString("0") + " yukarı");
+            Check(!Settings.Shared.Live && middle(recorder).ScrollableHeight < 1 && IsInReach(recorder, "Saklamaya Başla"),
+                "saklarken yayın kartı yok, pencere sığıyor: " + whole.ToString("0") + " yüksekliğinde");
 
             recorder = open(low);
             ScrollViewer cards = middle(recorder);
