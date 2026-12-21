@@ -19,6 +19,11 @@ namespace Kadraj.Media
         public int Quality;
         /// <summary>Most pictures from one key picture to the next.</summary>
         public int KeyframeInterval = 60;
+        /// <summary>
+        /// A constant bit rate, as live services want it: the average alone lets a still screen send almost nothing and
+        /// a busy one far more than the connection carries.
+        /// </summary>
+        public bool Constant;
     }
 
     /// <summary>A picture that is waiting to be drawn and encoded: targets for the luma and chroma plane.</summary>
@@ -237,12 +242,12 @@ namespace Kadraj.Media
             control = transform as ICodecAPI;
             if (control != null)
             {
-                Set(MF.RateControl, settings.Quality > 0 ? 3u : 1u);
+                Set(MF.RateControl, settings.Quality > 0 ? 3u : settings.Constant ? 0u : 1u);
                 if (settings.Quality > 0) Set(MF.Quality, (uint)settings.Quality);
                 else
                 {
                     Set(MF.MeanBitrate, (uint)settings.BitRate);
-                    Set(MF.MaxBitrate, (uint)Math.Min(settings.BitRate * 2, uint.MaxValue));
+                    Set(MF.MaxBitrate, (uint)Math.Min(settings.BitRate * (settings.Constant ? 1 : 2), uint.MaxValue));
                 }
                 Set(MF.GopSize, (uint)settings.KeyframeInterval);
                 Set(MF.BFrames, 0);

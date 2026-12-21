@@ -42,6 +42,7 @@ namespace Kadraj.App
                         Kadraj.Claude.Introduction.WriteExtension(a[1]);
                         Console.WriteLine(Kadraj.Claude.Introduction.CommandLine);
                         return 0;
+                    case "--live-test": return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--replay-test": return ReplayTest.Run(a[1]);
                     case "--face-test": return FaceTest.Run(a[1]);
@@ -98,6 +99,7 @@ namespace Kadraj.App
   Kadraj --replay-test <klasör>                          son saniyelerin bellekten, sonra da meşgul bir diske kaydedilmesini sınar (görünmez, sessiz)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
+  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar]    renkli bir deneme yayını gönderir (anahtar ekrana yazılmaz)
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
   Kadraj --capture-test <klasör> [ekran] [mouse] [pointer]  kendi penceresini kaydedip zamanları karşılaştırır
