@@ -431,13 +431,13 @@ namespace Kadraj.Recorder
             try
             {
                 LiveServices.TakeKey(service, ref address);
+                address = LiveServices.Encrypted(address);
+                if (address != stored) LiveServices.SetAddress(Settings, service, address);
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                // It stays as it is; starting tells why.
+                // The key could not be kept: the settings stay as they are, and starting tells why.
             }
-            address = LiveServices.Encrypted(address);
-            if (address != stored) LiveServices.SetAddress(Settings, service, address);
             shownService = service;
             liveAddress.Text = address;
             Ui.Show(liveAddressRow, LiveServices.NeedsAddress(service));
