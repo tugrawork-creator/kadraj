@@ -67,6 +67,15 @@ namespace Kadraj.Capture
 
         public readonly int Width, Height;
 
+        /// <summary>
+        /// Hears the sound of the computer as it goes into the film: samples (two channels), frames, position. On a thread
+        /// of the sound; a stream mixes it with the microphone.
+        /// </summary>
+        public Action<float[], int, int, long> Listener;
+
+        /// <summary>The newest picture, as large as the film. Read it under gpu.Sync; it changes whenever the screen does.</summary>
+        internal Surface Latest { get { return latest; } }
+
         /// <summary>The display was unplugged, the window closed, or the recording is not possible any more.</summary>
         public event Action Ended;
         /// <summary>Why it ended; null = the source is gone</summary>
@@ -158,6 +167,8 @@ namespace Kadraj.Capture
             long position = clock.Position(time, out starts);
             clock.Position(time + (long)frames * Second / 48000, out ends);
             if (!starts && !(position < 0 && ends) || Failure != null) return;
+            Action<float[], int, int, long> listener = Listener;
+            if (listener != null) listener(samples, frames, 2, position);
             try
             {
                 file.WriteSound(samples, 0, frames, position, jumped);

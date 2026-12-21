@@ -68,6 +68,8 @@ namespace Kadraj.Capture
         }
 
         public SoundCapture Microphone { get { return microphone; } }
+        /// <summary>Hears the microphone as it goes into the film: samples, frames, channels, position. On a thread of the sound.</summary>
+        public Action<float[], int, int, long> Listener;
         public bool HasPictures { get { return file.HasPictures; } }
         public bool HasSound { get { return file.HasSound; } }
         /// <summary>The loudest sample of the whole recording.</summary>
@@ -82,6 +84,8 @@ namespace Kadraj.Capture
             clock.Position(time + (long)frames * Second / AudioEncoder.Rate, out ends);
             if (!starts && !(position < 0 && ends)) return;
             for (int i = 0; i < frames * microphoneChannels; i++) if (Math.Abs(samples[i]) > Loudest) Loudest = Math.Abs(samples[i]);
+            Action<float[], int, int, long> listener = Listener;
+            if (listener != null) listener(samples, frames, microphoneChannels, position);
             if (failure != null) return;
             try
             {

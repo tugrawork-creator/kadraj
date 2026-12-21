@@ -61,6 +61,27 @@ namespace Kadraj.Capture
         }
 
         /// <summary>Everything so far. Any thread.</summary>
+        /// <summary>
+        /// What happened from this second of the recording on, and where the pointer was just before: what a stream draws,
+        /// without copying hours of samples many times a second.
+        /// </summary>
+        public RecordingEvents SnapshotSince(double from)
+        {
+            RecordingEvents e = new RecordingEvents { CaptureWidth = Width, CaptureHeight = Height };
+            lock (sync)
+            {
+                int i = cursor.Count;
+                while (i > 0 && cursor[i - 1].T >= from) i--;
+                for (i = Math.Max(0, i - 1); i < cursor.Count; i++) e.Cursor.Add(cursor[i]);
+                if (hasSkipped) e.Cursor.Add(skipped);
+                for (i = clicks.Count; i > 0 && clicks[i - 1].T >= from; i--) { }
+                for (; i < clicks.Count; i++) e.Clicks.Add(clicks[i]);
+                for (i = keys.Count; i > 0 && keys[i - 1].T >= from; i--) { }
+                for (; i < keys.Count; i++) e.Keys.Add(keys[i]);
+            }
+            return e;
+        }
+
         public RecordingEvents Snapshot()
         {
             RecordingEvents e = new RecordingEvents { CaptureWidth = Width, CaptureHeight = Height };

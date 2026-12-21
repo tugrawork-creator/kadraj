@@ -32,7 +32,8 @@ namespace Kadraj.Capture
 
         // What the pictures go to
         CameraRecorder recorder;
-        CameraPreview preview;
+        /// <summary>The bubble on the screen and, during a stream, the stream; replaced, never changed.</summary>
+        CameraPreview[] previews = new CameraPreview[0];
 
         public string Id { get; private set; }
         public int Width { get; private set; }
@@ -310,7 +311,7 @@ namespace Kadraj.Capture
                     picture.Time = 0;
                     started.Set();
                     if (recorder != null) recorder.OnPicture(picture, time);
-                    if (preview != null) preview.OnPicture(picture, now);
+                    foreach (CameraPreview p in previews) p.OnPicture(picture, now);
                 }
                 int hr = Request();
                 if (hr < 0) Fail(hr);
@@ -325,12 +326,22 @@ namespace Kadraj.Capture
 
         internal void SetPreview(CameraPreview p)
         {
-            lock (sync) preview = p;
+            lock (sync)
+            {
+                List<CameraPreview> list = new List<CameraPreview>(previews);
+                if (!list.Contains(p)) list.Add(p);
+                previews = list.ToArray();
+            }
         }
 
         internal void RemovePreview(CameraPreview p)
         {
-            lock (sync) if (preview == p) preview = null;
+            lock (sync)
+            {
+                List<CameraPreview> list = new List<CameraPreview>(previews);
+                list.Remove(p);
+                previews = list.ToArray();
+            }
         }
 
         // ------------------------------------------------------------------ End
@@ -342,7 +353,7 @@ namespace Kadraj.Capture
                 if (closed) return;
                 closed = true;
                 recorder = null;
-                preview = null;
+                previews = new CameraPreview[0];
             }
             if (reader != null)
             {

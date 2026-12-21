@@ -54,22 +54,33 @@ namespace Kadraj.Rendering
         /// <summary>P010: 10 bits, stored in 16, instead of 8</summary>
         public readonly bool IsWide;
 
+        /// <summary>Only with targets: what FrameRenderer.ToNv12 draws into.</summary>
+        public IntPtr LumaTarget, ChromaTarget;
+
         /// <param name="split">Two textures that are filled from main memory, instead of one for both planes</param>
-        public VideoPicture(Gpu gpu, int width, int height, bool split = false, bool wide = false)
+        /// <param name="targets">Split, and drawn into on the graphics card (a live picture of the screen)</param>
+        public VideoPicture(Gpu gpu, int width, int height, bool split = false, bool wide = false, bool targets = false)
         {
+            if (targets) split = true;
+            uint bind = targets ? D3D.BindShader | D3D.BindTarget : D3D.BindShader;
             Width = VisibleWidth = width;
             Height = VisibleHeight = height;
             IsWide = wide;
             uint luma = wide ? D3D.FormatR16 : D3D.FormatR8, chroma = wide ? D3D.FormatRg16 : D3D.FormatRg8;
-            TextureDesc d = new TextureDesc(width, height, split ? luma : wide ? D3D.FormatP010 : D3D.FormatNv12, D3D.BindShader);
+            TextureDesc d = new TextureDesc(width, height, split ? luma : wide ? D3D.FormatP010 : D3D.FormatNv12, bind);
             Texture = gpu.CreateTexture(ref d, IntPtr.Zero);
             Luma = gpu.CreateView(Texture, luma);
             if (split)
             {
-                d = new TextureDesc(width / 2, height / 2, chroma, D3D.BindShader);
+                d = new TextureDesc(width / 2, height / 2, chroma, bind);
                 ChromaTexture = gpu.CreateTexture(ref d, IntPtr.Zero);
             }
             Chroma = gpu.CreateView(split ? ChromaTexture : Texture, chroma);
+            if (targets)
+            {
+                LumaTarget = gpu.CreateTarget(Texture, luma);
+                ChromaTarget = gpu.CreateTarget(ChromaTexture, chroma);
+            }
         }
 
         /// <summary>Fills a split picture with rows from main memory.</summary>
@@ -84,6 +95,8 @@ namespace Kadraj.Rendering
 
         public void Dispose()
         {
+            D3D.Release(ref LumaTarget);
+            D3D.Release(ref ChromaTarget);
             D3D.Release(ref Luma);
             D3D.Release(ref Chroma);
             D3D.Release(ref ChromaTexture);

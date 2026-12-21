@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Threading;
 using Kadraj.Live;
 using Kadraj.Media;
+using Kadraj.Models;
+using Kadraj.Recorder;
 using Kadraj.Rendering;
 
 namespace Kadraj.App
@@ -63,6 +65,60 @@ namespace Kadraj.App
                 Console.WriteLine("Bitti: " + live.State + ", " + live.BytesSent / 1024 + " KB, " + live.DroppedPictures + " kare düştü, " + live.Reconnects + " kez yeniden bağlandı" +
                     (live.Problem != null ? " (" + live.Problem + ")" : ""));
                 if (live.State != LiveState.Ended) failures++;
+            }
+            return failures;
+        }
+
+        /// <summary>
+        /// The whole way of a stream without screen, camera or microphone: a painted "screen" goes through LiveSession,
+        /// which draws it with the style of a fresh recording (background, corners, shadow) and mixes a tone in.
+        /// </summary>
+        public static int RunScene(string url, int seconds, string key)
+        {
+            const int width = 1280, height = 800, fps = 30;
+            RtmpAddress address = RtmpAddress.Parse(url);
+            LiveSettings settings = new LiveSettings { Width = 1920, Height = 1080, Fps = fps, VideoBitRate = 6e6 };
+            Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, seconds,
+                new ScreenSource { PixelWidth = width, PixelHeight = height, Scale = 1, Kind = "display", Title = "Deneme" }, null, new RecordingEvents());
+            Console.WriteLine("Sahneli yayın: " + address.TcUrl + ", " + seconds + " s, " + settings.Width + "x" + settings.Height);
+            int failures = 0;
+            using (Gpu gpu = new Gpu())
+            {
+                byte[] pixels = new byte[width * height * 4];
+                Paint(pixels, width, height, 0);
+                Surface current;
+                lock (gpu.Sync) current = gpu.CreatePicture(pixels, width, height);
+                using (LiveSession live = new LiveSession(gpu, delegate { return current; }, width, height, null, null, null, look, settings, address, key))
+                {
+                    float[] tone = new float[AudioEncoder.Rate / fps * 2];
+                    long sample = 0;
+                    Stopwatch clock = Stopwatch.StartNew();
+                    for (int n = 0; n < seconds * fps; n++)
+                    {
+                        Paint(pixels, width, height, n);
+                        Surface next = gpu.CreatePicture(pixels, width, height);
+                        lock (gpu.Sync)
+                        {
+                            current.Dispose();
+                            current = next;
+                        }
+                        for (int i = 0; i < tone.Length / 2; i++, sample++)
+                            tone[2 * i] = tone[2 * i + 1] = (float)(0.2 * Math.Sin(2 * Math.PI * 440 * sample / AudioEncoder.Rate));
+                        live.Mixer.Computer(tone, tone.Length / 2, 2, 0);
+                        LiveOutput o = live.Output;
+                        if (n % fps == 0)
+                            Console.WriteLine(n / fps + " s: " + o.State + ", " + o.BytesSent / 1024 + " KB, " + o.Behind + " ms geride, " + o.DroppedPictures + " kare düştü, " + live.Skipped + " atlandı" +
+                                (o.Problem != null ? " (" + o.Problem + ")" : ""));
+                        if (o.State == LiveState.Failed) break;
+                        long wait = (n + 1) * 1000L / fps - clock.ElapsedMilliseconds;
+                        if (wait > 0) Thread.Sleep((int)wait);
+                    }
+                    live.Finish();
+                    LiveOutput end = live.Output;
+                    Console.WriteLine("Bitti: " + end.State + ", " + end.BytesSent / 1024 + " KB, " + end.DroppedPictures + " kare düştü, " + live.Skipped + " atlandı");
+                    if (end.State != LiveState.Ended) failures++;
+                }
+                lock (gpu.Sync) current.Dispose();
             }
             return failures;
         }
