@@ -206,7 +206,7 @@ namespace Kadraj.Live
                     catch (RtmpException e)
                     {
                         // The service said no: a wrong key, a stream it does not want. Asking again changes nothing.
-                        problem = e.Message;
+                        problem = Explain(e);
                         state = LiveState.Failed;
                         if (client != null) client.Dispose();
                         client = null;
@@ -284,6 +284,14 @@ namespace Kadraj.Live
         static string Explain(Exception e)
         {
             if (e is IOException && e.InnerException != null) e = e.InnerException;
+            RtmpException refused = e as RtmpException;
+            if (refused != null)
+            {
+                if (refused.ClosedAfter == "publish" || refused.ClosedAfter == "createStream" || refused.ClosedAfter == "FCPublish" || refused.ClosedAfter == "releaseStream")
+                    return Text.Get("Servis yayını kabul etmedi: yayın anahtarı yanlış ya da eskimiş olabilir. Anahtarı servisten yeniden kopyalayıp yapıştır.");
+                if (refused.ClosedAfter != null) return Text.Get("Servis bağlantıyı kapattı. Yayın adresi yanlış olabilir.");
+                return Text.Format("Servis yayını kabul etmedi: %@", refused.Message);
+            }
             if (e is AuthenticationException) return Text.Get("Sunucunun güvenlik sertifikası doğrulanamadı. Yayın adresi yanlış olabilir.");
             SocketException socket = e as SocketException;
             SocketError code = socket != null ? socket.SocketErrorCode : SocketError.Success;

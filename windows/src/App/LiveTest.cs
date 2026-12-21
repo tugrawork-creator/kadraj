@@ -26,6 +26,7 @@ namespace Kadraj.App
         /// </summary>
         public static void TrustTestServer()
         {
+            if (Environment.GetEnvironmentVariable("KADRAJ_RTMP_TRACE") == "1") RtmpClient.Trace = delegate(string s) { Console.WriteLine("  RTMP: " + s); };
             string path = Environment.GetEnvironmentVariable("KADRAJ_TEST_CERT");
             if (string.IsNullOrEmpty(path)) return;
             string expected = new System.Security.Cryptography.X509Certificates.X509Certificate2(path).GetCertHashString();
@@ -117,6 +118,9 @@ namespace Kadraj.App
                 if (s.LiveFailure != null) Console.WriteLine("Yayın başlamadı: " + s.LiveFailure);
                 for (int n = 0; n < seconds * 10; n++)
                 {
+                    // A pause from 3 to 6 seconds: the stream must show the pause picture then (checked on what arrived).
+                    if (seconds >= 8 && n == 30) { s.Clock.Pause(RecordingClock.Now); Console.WriteLine("duraklatıldı"); }
+                    if (seconds >= 8 && n == 60) { s.Clock.Resume(RecordingClock.Now); Console.WriteLine("devam ediyor"); }
                     RecordingStatus st = s.Poll();
                     if (st.Live == LiveState.Live) wasLive = true;
                     if (n % 10 == 0)
@@ -172,6 +176,26 @@ namespace Kadraj.App
                 {
                     float[] tone = new float[AudioEncoder.Rate / fps * 2];
                     long sample = 0;
+                    // A microphone of its own: mono, 1000 Hz, in pieces of 10 ms that sometimes come late and then several at
+                    // once, as Windows sends them. The computer plays 440 Hz; both have to arrive, mixed, without gaps.
+                    ManualResetEvent quiet = new ManualResetEvent(false);
+                    Thread voice = new Thread(delegate()
+                    {
+                        float[] piece = new float[480];
+                        long said = 0;
+                        Stopwatch since = Stopwatch.StartNew();
+                        for (int k = 0; !quiet.WaitOne(k % 7 == 3 ? 25 : 10); k++)
+                        {
+                            long due = (long)(since.Elapsed.TotalSeconds * AudioEncoder.Rate);
+                            while (said + piece.Length <= due)
+                            {
+                                for (int i = 0; i < piece.Length; i++) piece[i] = (float)(0.1 * Math.Sin(2 * Math.PI * 1000 * (said + i) / AudioEncoder.Rate));
+                                live.Mixer.Microphone(piece, piece.Length, 1, 0);
+                                said += piece.Length;
+                            }
+                        }
+                    }) { IsBackground = true, Name = "Test microphone" };
+                    voice.Start();
                     Stopwatch clock = Stopwatch.StartNew();
                     for (int n = 0; n < seconds * fps; n++)
                     {
@@ -193,6 +217,8 @@ namespace Kadraj.App
                         long wait = (n + 1) * 1000L / fps - clock.ElapsedMilliseconds;
                         if (wait > 0) Thread.Sleep((int)wait);
                     }
+                    quiet.Set();
+                    voice.Join(1000);
                     live.Finish();
                     LiveOutput end = live.Output;
                     Console.WriteLine("Bitti: " + end.State + ", " + end.BytesSent / 1024 + " KB, " + end.DroppedPictures + " kare düştü, " + live.Skipped + " atlandı");

@@ -43,6 +43,10 @@ namespace Kadraj.App
                         Console.WriteLine(Kadraj.Claude.Introduction.CommandLine);
                         return 0;
                     case "--live-zoom": return LiveTest.ZoomCheck();
+                    case "--quit-other":
+                        // Asks the Kadraj that runs with the same library to quit, as an update does; not while it records.
+                        Console.WriteLine(KadrajApp.QuitOther(10000) ? "kapandı" : "hâlâ açık");
+                        return 0;
                     case "--live-test":
                         LiveTest.TrustTestServer();
                         if (Array.IndexOf(a, "session") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "session" ? a[3] : "test", Path.GetFullPath("livesession"));

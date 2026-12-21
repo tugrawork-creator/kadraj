@@ -199,3 +199,8 @@
 "%@ Kayıt tamam ve kütüphanende." = "%@ The recording is complete and in your library.";
 "%@ ile bağlantı kurulamadı, yeniden deneniyor. %@" = "Couldn't connect to %@, trying again. %@";
 "%@ ile bağlantı koptu, yeniden deneniyor. %@" = "Lost the connection to %@, trying again. %@";
+"Servis yayını kabul etmedi: yayın anahtarı yanlış ya da eskimiş olabilir. Anahtarı servisten yeniden kopyalayıp yapıştır." = "The service didn't accept the stream: the stream key may be wrong or out of date. Copy it from the service again and paste it.";
+"Servis bağlantıyı kapattı. Yayın adresi yanlış olabilir." = "The service closed the connection. The stream address may be wrong.";
+"Servis yayını kabul etmedi: %@" = "The service didn't accept the stream: %@";
+"Kısa bir ara" = "Short break";
+"Birazdan devam ediyoruz" = "We'll be right back";

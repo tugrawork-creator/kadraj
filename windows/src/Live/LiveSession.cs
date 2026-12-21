@@ -47,6 +47,10 @@ namespace Kadraj.Live
         readonly LiveZooms zooms;
         CameraPreview cameraFeed;
         VideoPicture cameraPicture;
+        /// <summary>Shown instead of screen and camera while the recording is paused (LivePause).</summary>
+        readonly VideoPicture pausePicture;
+        readonly Surface pauseUpload;
+        readonly Scene pauseScene;
         Surface cameraUpload;
         byte[] cameraPixels;
         int cameraWidth, cameraHeight;
@@ -89,6 +93,15 @@ namespace Kadraj.Live
                 renderer = new FrameRenderer(gpu);
                 canvas = gpu.CreateCanvas(settings.Width, settings.Height);
                 screenPicture = new VideoPicture(gpu, screenWidth, screenHeight, targets: true);
+                // Made at once: when the user pauses, what comes next may be something nobody should see.
+                int pw = Math.Max(2, Math.Min(1920, screenWidth) & ~1), ph = Math.Max(2, (int)((long)pw * screenHeight / Math.Max(1, screenWidth)) & ~1);
+                pauseUpload = gpu.CreatePicture(LivePause.Paint(pw, ph), pw, ph);
+                pausePicture = new VideoPicture(gpu, pw, ph, targets: true);
+                lock (gpu.Sync) FrameRenderer.ToNv12(gpu, pauseUpload, pausePicture.LumaTarget, pausePicture.ChromaTarget);
+                pausePicture.Time = 0;
+                Project still = Piece(look, 2, 0, null);
+                still.CameraStyle.Visible = false;
+                pauseScene = new Scene(still, new RecordingEvents(), settings.Width, settings.Height);
                 if (camera != null) cameraFeed = new CameraPreview(camera, 720, OnCamera);
             }
             catch
@@ -145,7 +158,8 @@ namespace Kadraj.Live
                     if (next <= now) next = now + interval;
 
                     double seconds = clock != null ? Math.Max(0, clock.Position(RecordingClock.Now) / (double)Second) : now / (double)Second;
-                    if (scene == null || now - lastScene >= Second / 10)
+                    bool paused = clock != null && clock.IsPaused;
+                    if (!paused && (scene == null || now - lastScene >= Second / 10))
                     {
                         start = Math.Max(0, seconds - Memory);
                         RecordingEvents events = Events(start);
@@ -160,8 +174,12 @@ namespace Kadraj.Live
                         Skipped++;
                         continue;
                     }
-                    bool hasCamera = UpdatePictures();
-                    renderer.Draw(scene, screenPicture, hasCamera ? cameraPicture : null, Math.Min(seconds - start, scene.Project.Duration), canvas);
+                    if (paused) renderer.Draw(pauseScene, pausePicture, null, 1, canvas);
+                    else
+                    {
+                        bool hasCamera = UpdatePictures();
+                        renderer.Draw(scene, screenPicture, hasCamera ? cameraPicture : null, Math.Min(seconds - start, scene.Project.Duration), canvas);
+                    }
                     lock (gpu.Sync) FrameRenderer.ToNv12(gpu, canvas, f.Luma, f.Chroma);
                     bool key = output.WantsKey && now - lastKey >= Second;
                     if (key) lastKey = now;
@@ -225,7 +243,7 @@ namespace Kadraj.Live
             p.Clips.Clear();
             p.Clips.Add(new Clip { SourceStart = 0, SourceEnd = duration });
             p.Zooms.Clear();
-            zooms.AddTo(p, start);
+            if (zooms != null) zooms.AddTo(p, start);
             return p;
         }
 
@@ -316,6 +334,8 @@ namespace Kadraj.Live
             if (screenPicture != null) screenPicture.Dispose();
             if (cameraPicture != null) cameraPicture.Dispose();
             if (cameraUpload != null) cameraUpload.Dispose();
+            if (pausePicture != null) pausePicture.Dispose();
+            if (pauseUpload != null) pauseUpload.Dispose();
         }
     }
 

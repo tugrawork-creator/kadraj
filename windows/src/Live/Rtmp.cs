@@ -49,7 +49,13 @@ namespace Kadraj.Live
     /// <summary>Thrown when a service refuses or ends the stream; the message is the service's own.</summary>
     sealed class RtmpException : Exception
     {
-        public RtmpException(string message) : base(message) { }
+        /// <summary>
+        /// The service closed the connection without a word, after this command; null if it said why. Twitch and YouTube
+        /// close it after "publish" when they do not know the key.
+        /// </summary>
+        public readonly string ClosedAfter;
+
+        public RtmpException(string message, string closedAfter = null) : base(message) { ClosedAfter = closedAfter; }
     }
 
     /// <summary>
@@ -63,6 +69,14 @@ namespace Kadraj.Live
     {
         /// <summary>For the tests only: lets a stream go to a server on this computer that has a certificate of its own.</summary>
         internal static RemoteCertificateValidationCallback TestTrust;
+        /// <summary>For the tests only: hears each step of connecting.</summary>
+        internal static Action<string> Trace;
+
+        static void Step(string what)
+        {
+            Action<string> trace = Trace;
+            if (trace != null) trace(what);
+        }
 
         const int OutChunk = 4096;
         const int CommandChannel = 3, AudioChannel = 4, DataChannel = 5, VideoChannel = 6;
@@ -73,8 +87,8 @@ namespace Kadraj.Live
         readonly byte[] header = new byte[18];
         int streamId;
         Thread reader;
-        volatile bool closed;
-        volatile string failure;
+        volatile bool closed, closedByServer;
+        volatile string failure, lastCommand;
 
         // What the reader keeps of each chunk channel of the server.
         sealed class Incoming { public int Length, Type, StreamId; public long Time, Delta; public MemoryStream Body; }
@@ -123,9 +137,11 @@ namespace Kadraj.Live
                 SslStream ssl = new SslStream(stream, false, TestTrust);
                 ssl.AuthenticateAsClient(address.Host, null, SslProtocols.Tls12, true);
                 stream = ssl;
+                Step("TLS: " + ssl.SslProtocol + ", " + ssl.CipherAlgorithm + " " + ssl.CipherStrength + ", certificate " + (ssl.RemoteCertificate != null ? ssl.RemoteCertificate.Subject : "none"));
             }
 
             Handshake();
+            Step("RTMP handshake done");
             // The reader waits for the server as long as the stream lasts: a server that publishes says nothing for minutes.
             // A read that has begun keeps the limit it began with, so the limit goes before the reader starts; the answers
             // below have their own time, and on a timeout Dispose ends the read.
@@ -140,11 +156,14 @@ namespace Kadraj.Live
             connect["flashVer"] = "FMLE/3.0 (compatible; Kadraj)";
             connect["tcUrl"] = address.TcUrl;
             Answer(Command("connect", 1, connect), 1, timeout);
+            Step("connect accepted");
             Command("releaseStream", 2, null, key);
             Command("FCPublish", 3, null, key);
             List<object> created = Answer(Command("createStream", 4, null), 4, timeout);
             streamId = created.Count > 3 && created[3] is double ? (int)(double)created[3] : 1;
+            Step("createStream accepted, stream " + streamId);
             Command("publish", 5, null, key, "live");
+            Step("publish sent");
 
             DateTime until = DateTime.UtcNow.AddMilliseconds(timeout);
             while (true)
@@ -158,7 +177,7 @@ namespace Kadraj.Live
                         if (code.Contains("Error") || code.Contains("BadName") || code.Contains("Failed") || code.Contains("Rejected"))
                             throw new RtmpException(Description(s));
                     }
-                    if (failure != null) throw new RtmpException(failure);
+                    if (failure != null) throw Failed();
                     TimeSpan left = until - DateTime.UtcNow;
                     if (left <= TimeSpan.Zero) throw new TimeoutException("The service did not start the stream");
                     Monitor.Wait(answerGate, left);
@@ -188,7 +207,11 @@ namespace Kadraj.Live
             while (at < count)
             {
                 int n = stream.Read(b, at, count - at);
-                if (n <= 0) throw new IOException("The connection was closed");
+                if (n <= 0)
+                {
+                    closedByServer = true;
+                    throw new IOException("The service closed the connection");
+                }
                 at += n;
             }
             received += count;
@@ -271,6 +294,7 @@ namespace Kadraj.Live
 
         double Command(string name, double transaction, Dictionary<string, object> obj, params object[] args)
         {
+            lastCommand = name;
             MemoryStream m = new MemoryStream();
             Amf.Write(m, name);
             Amf.Write(m, transaction);
@@ -294,7 +318,7 @@ namespace Kadraj.Live
                         if ((a[0] as string) == "_error") throw new RtmpException(Description(a));
                         return a;
                     }
-                    if (failure != null) throw new RtmpException(failure);
+                    if (failure != null) throw Failed();
                     TimeSpan left = until - DateTime.UtcNow;
                     if (left <= TimeSpan.Zero) throw new TimeoutException("The service did not answer");
                     Monitor.Wait(answerGate, left);
@@ -402,7 +426,7 @@ namespace Kadraj.Live
             }
             catch (Exception e)
             {
-                if (!closed) Fail("The connection was closed: " + e.Message);
+                if (!closed) Fail(closedByServer ? e.Message : "The connection was lost: " + e.Message);
             }
         }
 
@@ -456,6 +480,13 @@ namespace Kadraj.Live
             }
             string code = Code(status);
             return code.Length > 0 ? code : "The service refused the stream";
+        }
+
+        /// <summary>While connecting: what to throw now that the connection has ended.</summary>
+        RtmpException Failed()
+        {
+            Step("ended after " + lastCommand + (closedByServer ? ", closed by the service" : "") + ": " + failure);
+            return new RtmpException(failure, closedByServer ? lastCommand : null);
         }
 
         void Fail(string why)
