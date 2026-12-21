@@ -43,6 +43,7 @@ namespace Kadraj.App
                         Console.WriteLine(Kadraj.Claude.Introduction.CommandLine);
                         return 0;
                     case "--live-test":
+                        if (Array.IndexOf(a, "session") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "session" ? a[3] : "test", Path.GetFullPath("livesession"));
                         if (Array.IndexOf(a, "scene") > 0) return LiveTest.RunScene(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "scene" ? a[3] : "test");
                         return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");
                     case "--media-test": return MediaTest.Run(a[1]);
@@ -102,7 +103,7 @@ namespace Kadraj.App
   Kadraj --replay-test <klasör>                          son saniyelerin bellekten, sonra da meşgul bir diske kaydedilmesini sınar (görünmez, sessiz)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
-  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene]  deneme yayını; scene: Kadraj'ın görünümüyle
+  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
   Kadraj --capture-test <klasör> [ekran] [mouse] [pointer]  kendi penceresini kaydedip zamanları karşılaştırır

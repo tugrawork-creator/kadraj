@@ -136,8 +136,9 @@ namespace Kadraj.Live
                         Thread.Sleep((int)Math.Max(1, (next - now) / 10000));
                         continue;
                     }
-                    // A computer that is too slow sends fewer pictures, not later ones.
-                    next = Math.Max(next + interval, now - interval);
+                    // A computer that is too slow sends fewer pictures, not later ones; nor several at once after a pause.
+                    next += interval;
+                    if (next <= now) next = now + interval;
 
                     double seconds = clock != null ? Math.Max(0, clock.Position(RecordingClock.Now) / (double)Second) : now / (double)Second;
                     if (scene == null || now - lastScene >= Second / 10)

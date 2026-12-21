@@ -48,7 +48,7 @@ namespace Kadraj.Live
         readonly object gate = new object();
         readonly Thread worker;
         byte[] videoConfiguration, audioConfiguration, converted = new byte[1 << 16];
-        long start = -1;
+        long start = -1, lastVideoMs = -1;
         /// <summary>A stream that ends sooner than this after it began was probably not wanted by the service.</summary>
         const long QuickEnd = 5 * RecordingClock.Second;
         bool stopping, droppingVideo = true;
@@ -91,7 +91,10 @@ namespace Kadraj.Live
             lock (gate)
             {
                 if (configuration != null) videoConfiguration = configuration;
-                Add(new Item { Video = true, Key = isKey || p.IsKey, Data = data, Length = length, Ms = Milliseconds(p.Time) });
+                // Services want the pictures in order, each one later than the one before.
+                long ms = Math.Max(Milliseconds(p.Time), lastVideoMs + 1);
+                lastVideoMs = ms;
+                Add(new Item { Video = true, Key = isKey || p.IsKey, Data = data, Length = length, Ms = ms });
             }
         }
 

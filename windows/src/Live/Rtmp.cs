@@ -123,6 +123,10 @@ namespace Kadraj.Live
             }
 
             Handshake();
+            // The reader waits for the server as long as the stream lasts: a server that publishes says nothing for minutes.
+            // A read that has begun keeps the limit it began with, so the limit goes before the reader starts; the answers
+            // below have their own time, and on a timeout Dispose ends the read.
+            tcp.ReceiveTimeout = 0;
             Send(2, 1, 0, 0, BigEndian(OutChunk));   // set chunk size
             reader = new Thread(Read) { IsBackground = true, Name = "RTMP" };
             reader.Start();
@@ -147,12 +151,7 @@ namespace Kadraj.Live
                     foreach (List<object> s in statuses)
                     {
                         string code = Code(s);
-                        if (code == "NetStream.Publish.Start")
-                        {
-                            // From now on the server may say nothing for minutes; only sending has a time limit.
-                            tcp.ReceiveTimeout = 0;
-                            return;
-                        }
+                        if (code == "NetStream.Publish.Start") return;
                         if (code.Contains("Error") || code.Contains("BadName") || code.Contains("Failed") || code.Contains("Rejected"))
                             throw new RtmpException(Description(s));
                     }

@@ -23,8 +23,29 @@ namespace Kadraj.App
         public Size Wanted;
         public IntPtr Window;
 
-        TestWindow(int display, bool isFramed)
+        /// <summary>
+        /// Nobody sees it: almost fully transparent, clicks go through it, and no button in the taskbar. Windows draws
+        /// nothing of a window beyond the edge of all displays, so it stays in its corner.
+        /// </summary>
+        readonly bool hidden;
+
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("56FDF342-FD6D-11d0-958A-006097C9A090"),
+         System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+        interface ITaskbarList
         {
+            void HrInit();
+            void AddTab(IntPtr window);
+            void DeleteTab(IntPtr window);
+            void ActivateTab(IntPtr window);
+            void SetActiveAlt(IntPtr window);
+        }
+
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
+        class TaskbarList { }
+
+        TestWindow(int display, bool isFramed, bool hidden)
+        {
+            this.hidden = hidden;
             FormBorderStyle = isFramed ? FormBorderStyle.Sizable : FormBorderStyle.None;
             // Windows 11 24H2 and Windows Server 2025 refuse windows that cannot be switched to.
             ShowInTaskbar = true;
@@ -34,6 +55,7 @@ namespace Kadraj.App
             ClientSize = Wanted = new Size(640, 360);
             // Windows 10 does not show what lies beyond the edge of the display. Up to 700 pixels are needed.
             Location = new Point(area.Right - 720, area.Bottom - 440);
+            if (hidden) Opacity = 1 / 255.0;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             Text = "Kadraj deneme penceresi";
         }
@@ -46,6 +68,7 @@ namespace Kadraj.App
             {
                 CreateParams p = base.CreateParams;
                 p.ExStyle |= (int)Desktop.NoActivate;
+                if (hidden) p.ExStyle |= 0x20;     // WS_EX_TRANSPARENT: clicks go to what lies below
                 return p;
             }
         }
@@ -64,13 +87,13 @@ namespace Kadraj.App
         /// <summary>On a thread of its own.</summary>
         /// <param name="display">0 = the main one</param>
         /// <param name="isFramed">With a title and edges, like most windows</param>
-        public static TestWindow Open(int display, bool isFramed = false)
+        public static TestWindow Open(int display, bool isFramed = false, bool hidden = false)
         {
             TestWindow window = null;
             ManualResetEvent made = new ManualResetEvent(false);
             Thread thread = new Thread(delegate()
             {
-                window = new TestWindow(display, isFramed);
+                window = new TestWindow(display, isFramed, hidden);
                 made.Set();
                 window.Loop();
             });
@@ -92,6 +115,12 @@ namespace Kadraj.App
         {
             Show();
             Window = Handle;
+            if (hidden)
+            {
+                ITaskbarList taskbar = (ITaskbarList)new TaskbarList();
+                taskbar.HrInit();
+                taskbar.DeleteTab(Handle);
+            }
             Refresh();
             ready.Set();
             IntPtr timer = Desktop.CreateExactTimer();
