@@ -25,6 +25,11 @@ namespace Kadraj.App
         public int ReplayLength = 30;
         /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>
         public bool DidPickDefaults;
+        /// <summary>A recording of the screen is streamed as well, to LiveService (see LiveServices). The keys are not here.</summary>
+        public bool Live;
+        public string LiveService = "twitch";
+        /// <summary>The addresses the user pasted; Twitch has one for everybody.</summary>
+        public string LiveYouTube = "", LiveKick = "", LiveOther = "";
 
         // Export
         /// <summary>Where the last file went.</summary>

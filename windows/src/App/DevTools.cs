@@ -65,6 +65,7 @@ namespace Kadraj.App
                     case "--text": return TextTools.Run(a[1], a[2]);
                     case "--ui-test": return UiTest.Flow(a[1], Path.GetFullPath(a[2]));
                     case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));
+                    case "--ui-live": return UiTest.LiveShots(a[1]);
                     case "--ui-editor": return UiTest.EditorShots(a[1]);
                     case "--ui-edit": return UiTest.EditFlow(a[1]);
                     case "--ui-idle": return UiTest.Idle(a[1]);

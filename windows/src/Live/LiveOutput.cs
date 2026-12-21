@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Kadraj.App;
+using Kadraj.Capture;
 using Kadraj.Media;
 
 namespace Kadraj.Live
@@ -9,6 +11,15 @@ namespace Kadraj.Live
     {
         public int Width, Height, Fps = 30, AudioBitRate = 160000, Channels = 2;
         public double VideoBitRate = 6e6;
+    }
+
+    /// <summary>Where a recording is streamed to. The key is a secret: it is never written into a file or a log.</summary>
+    sealed class LiveTarget
+    {
+        public string Url, Key;
+        /// <summary>Of the service, for the user.</summary>
+        public string Name = "";
+        public LiveSettings Settings = new LiveSettings { Width = 1920, Height = 1080, Fps = 30, VideoBitRate = 6e6 };
     }
 
     enum LiveState { Connecting, Live, Reconnecting, Ended, Failed }
@@ -38,6 +49,8 @@ namespace Kadraj.Live
         readonly Thread worker;
         byte[] videoConfiguration, audioConfiguration, converted = new byte[1 << 16];
         long start = -1;
+        /// <summary>A stream that ends sooner than this after it began was probably not wanted by the service.</summary>
+        const long QuickEnd = 5 * RecordingClock.Second;
         bool stopping, droppingVideo = true;
         volatile bool wantsKey = true;
         volatile LiveState state = LiveState.Connecting;
@@ -129,7 +142,8 @@ namespace Kadraj.Live
 
         void Work()
         {
-            int pause = 1000;
+            int pause = 1000, quickEnds = 0;
+            long publishedAt = 0;
             while (true)
             {
                 lock (gate) if (stopping && queue.Count == 0) break;
@@ -144,6 +158,25 @@ namespace Kadraj.Live
                         Reconnects++;
                         state = LiveState.Reconnecting;
                         lock (gate) { droppingVideo = true; wantsKey = true; }
+                        // Some services take a wrong key and close the connection right after: asking again and again
+                        // changes nothing, and they might count it against the user.
+                        if (RecordingClock.Now - publishedAt < QuickEnd)
+                        {
+                            if (++quickEnds >= 3)
+                            {
+                                problem = Text.Get("Servis yayını her seferinde hemen kapattı. Yayın anahtarı yanlış ya da eskimiş olabilir.");
+                                state = LiveState.Failed;
+                                lock (gate) { stopping = true; queue.Clear(); }
+                                return;
+                            }
+                            lock (gate)
+                            {
+                                if (stopping) break;
+                                Monitor.Wait(gate, pause);
+                            }
+                            pause = Math.Min(pause * 2, 15000);
+                        }
+                        else quickEnds = 0;
                     }
                     lock (gate) if (stopping) break;
                     try
@@ -154,7 +187,8 @@ namespace Kadraj.Live
                         lock (gate) { droppingVideo = true; wantsKey = true; }
                         state = LiveState.Live;
                         problem = null;
-                        pause = 1000;
+                        publishedAt = RecordingClock.Now;
+                        if (quickEnds == 0) pause = 1000;
                     }
                     catch (RtmpException e)
                     {

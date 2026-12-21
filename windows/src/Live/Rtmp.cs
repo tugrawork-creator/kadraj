@@ -34,7 +34,9 @@ namespace Kadraj.Live
             a.Port = a.Secure ? 443 : 1935;
             if (colon > 0)
             {
-                a.Port = int.Parse(authority.Substring(colon + 1));
+                int port;
+                if (!int.TryParse(authority.Substring(colon + 1), out port) || port < 1 || port > 65535) throw new FormatException("Not a port");
+                a.Port = port;
                 authority = authority.Substring(0, colon);
             }
             a.Host = authority;

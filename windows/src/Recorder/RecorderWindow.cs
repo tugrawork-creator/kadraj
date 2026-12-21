@@ -12,7 +12,9 @@ using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Design;
+using Kadraj.Editor;
 using Kadraj.Interop;
+using Kadraj.Live;
 using Microsoft.Win32;
 
 namespace Kadraj.Recorder
@@ -55,6 +57,14 @@ namespace Kadraj.Recorder
         readonly CameraPreviewCircle preview;
         readonly Stack cameraDenied, microphoneDenied;
         readonly Button start;
+        // The stream
+        readonly Border liveCard;
+        readonly Segments liveService;
+        readonly Stack liveRows, liveAddressRow, liveKeyRow, liveKeptRow;
+        readonly TextBox liveAddress = new TextBox { MaxLength = 400 };
+        readonly SecretField liveKey = new SecretField(Text.Get("Yayın anahtarı"), Text.Get("Yayın anahtarını yapıştır"));
+        readonly TextBlock liveWhere = Ui.Note("", 12);
+        bool isShowingLive;
         readonly DispatcherTimer deviceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.7) };
 
         List<CaptureSource> displays = new List<CaptureSource>(), windows = new List<CaptureSource>();
@@ -140,11 +150,60 @@ namespace Kadraj.Recorder
                 : Text.Get("Kaydı durdurmak için ekrandaki kontrol çubuğunu ya da görev çubuğundaki Kadraj simgesini kullan."), 11.5);
             hint.TextAlignment = TextAlignment.Center;
 
+            FrameworkElement liveSwitch = Ui.Switch(Text.Get("Kaydederken canlı yayın yap"), Settings.Live, delegate(bool on)
+            {
+                Settings.Live = on;
+                ShowLive();
+                SetStartTitle();
+            }, Glyph.Live);
+            liveService = new Segments(Array.ConvertAll(LiveServices.All, LiveServices.Name), Math.Max(0, Array.IndexOf(LiveServices.All, Settings.LiveService)));
+            liveService.Changed += delegate(int i)
+            {
+                Settings.LiveService = LiveServices.All[i];
+                ShowLive();
+            };
+            TextBlock addressHint = Ui.Text(Text.Get("Sunucu adresi (rtmp:// ya da rtmps://)"), 13, null, Theme.Text3);
+            addressHint.Margin = new Thickness(12, 0, 10, 0);
+            addressHint.IsHitTestVisible = false;
+            System.Windows.Automation.AutomationProperties.SetName(liveAddress, Text.Get("Sunucu adresi"));
+            liveAddress.TextChanged += delegate
+            {
+                addressHint.Visibility = liveAddress.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+                if (!isShowingLive) LiveServices.SetAddress(Settings, Settings.LiveService, liveAddress.Text);
+            };
+            Grid addressField = new Grid();
+            addressField.Children.Add(liveAddress);
+            addressField.Children.Add(addressHint);
+            liveAddressRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Globe, 14, Theme.Text2) }, Ui.Stretch(addressField));
+            liveKeyRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Lock, 14, Theme.Text2) }, Ui.Stretch(liveKey));
+            liveKey.Entered += delegate { KeepKey(); };
+            Button change = Ui.Button(Text.Get("Değiştir"), delegate
+            {
+                Ui.Show(liveKeptRow, false);
+                Ui.Show(liveKeyRow, true);
+                liveKey.Focus();
+            });
+            change.Height = 24;
+            change.FontSize = 12;
+            change.Padding = new Thickness(10, 0, 10, 0);
+            Look.SetRadius(change, new CornerRadius(12));
+            Button forget = Ui.IconButton(Glyph.Delete, Text.Get("Anahtarı bu bilgisayardan sil"), delegate
+            {
+                LiveServices.ForgetKey(Settings.LiveService);
+                ShowLive();
+            }, "RoundButton");
+            liveKeptRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Lock, 14, Theme.Accent) },
+                Ui.Stretch(Ui.Text(Text.Get("Yayın anahtarı Windows'un kimlik kasasında saklı."), 12.5, null, Theme.Text2)), change, forget);
+            liveRows = Ui.Column(9, liveService, liveAddressRow, liveKeyRow, liveKeptRow, liveWhere,
+                Ui.Note(Text.Get("Yayın 1080p olarak gider; kayıt her zamanki gibi diske de yazılır, sonra düzenleyebilirsin."), 12));
+            liveCard = Ui.Card(Text.Get("Canlı Yayın"), Glyph.Live, liveSwitch, liveRows);
+
             Stack cards = Ui.Column(12,
                 Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow, cameraNote),
                 Ui.Card(Text.Get("Kamera ve Ses"), Glyph.Camera, devices),
                 Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders,
-                    Ui.Row(16, Ui.Stretch(countdown), fps), shortcuts, game, replay, replayLength, gameNote));
+                    Ui.Row(16, Ui.Stretch(countdown), fps), shortcuts, game, replay, replayLength, gameNote),
+                liveCard);
             ScrollViewer middle = new ScrollViewer { Content = Ui.Margin(cards, 20, 0, 20, 0), Background = Brushes.Transparent };
             // Where the display is too low for all of it, what is between the title and the button scrolls.
             Stack all = Ui.Column(12, header, Ui.Stretch(middle), Ui.Margin(Ui.Column(9, start, hint), 24, 4, 24, 0));
@@ -339,8 +398,84 @@ namespace Kadraj.Recorder
             Ui.Show(stopHint, !IsGame);
             Ui.Show(shortcuts, !IsCameraOnly && !IsGame);
             Ui.Show(countdown, !IsGame);
+            ShowLive();
             SetStartTitle();
             UpdateButton();
+        }
+
+        /// <summary>Only a screen can be streamed, and not while only the last seconds are kept.</summary>
+        bool CanStream { get { return !IsCameraOnly && !IsKeeping; } }
+        bool IsStreaming { get { return CanStream && Settings.Live; } }
+
+        void ShowLive()
+        {
+            if (liveCard == null) return;
+            Ui.Show(liveCard, CanStream);
+            Ui.Show(liveRows, Settings.Live);
+            string service = Settings.LiveService;
+            isShowingLive = true;
+            liveAddress.Text = LiveServices.NeedsAddress(service) ? LiveServices.Address(Settings, service) : "";
+            isShowingLive = false;
+            Ui.Show(liveAddressRow, LiveServices.NeedsAddress(service));
+            bool kept = LiveServices.Key(service) != null;
+            Ui.Show(liveKeptRow, kept);
+            Ui.Show(liveKeyRow, !kept);
+            liveKey.Value = "";
+            liveWhere.Text = LiveServices.Where(service);
+        }
+
+        /// <summary>Puts what was typed into Windows' store of passwords. False after telling why it could not.</summary>
+        bool KeepKey()
+        {
+            string key = liveKey.Value.Trim();
+            if (key.Length == 0) return true;
+            try
+            {
+                LiveServices.SaveKey(Settings.LiveService, key);
+            }
+            catch (System.ComponentModel.Win32Exception e)
+            {
+                Dialog.Tell(this, Text.Get("Yayın anahtarı saklanamadı"), e.Message);
+                return false;
+            }
+            ShowLive();
+            return true;
+        }
+
+        /// <summary>Where the recording is streamed to; null after telling the user what is missing.</summary>
+        LiveTarget ChosenLive()
+        {
+            if (!KeepKey()) return null;
+            string service = Settings.LiveService;
+            string address = LiveServices.Address(Settings, service), key = LiveServices.Key(service), pastedAddress, pastedKey;
+            // Some services give the address with the key at its end.
+            if (key == null && LiveServices.Split(address, out pastedAddress, out pastedKey))
+            {
+                address = pastedAddress;
+                key = pastedKey;
+            }
+            if (string.IsNullOrEmpty(address))
+            {
+                Dialog.Tell(this, Text.Get("Yayın adresi eksik"), LiveServices.Where(service));
+                return null;
+            }
+            try
+            {
+                RtmpAddress.Parse(address);
+            }
+            catch (FormatException)
+            {
+                Dialog.Tell(this, Text.Get("Bu bir yayın adresi değil"), Text.Get("Adres rtmp:// ya da rtmps:// ile başlamalı.") + "\n\n" + LiveServices.Where(service));
+                return null;
+            }
+            if (key == null)
+            {
+                Dialog.Tell(this, Text.Get("Yayın anahtarı eksik"), LiveServices.Where(service));
+                return null;
+            }
+            LiveTarget target = new LiveTarget { Url = address, Key = key, Name = LiveServices.Name(service) };
+            target.Settings.Fps = Settings.Fps;
+            return target;
         }
 
         static string KeepingNote()
@@ -503,7 +638,8 @@ namespace Kadraj.Recorder
 
         void SetStartTitle()
         {
-            Ui.SetContent(start, isStarting ? Text.Get("Hazırlanıyor…") : IsKeeping ? Text.Get("Saklamaya Başla") : Text.Get("Kaydı Başlat"), IsKeeping ? Glyph.History : Glyph.Record);
+            Ui.SetContent(start, isStarting ? Text.Get("Hazırlanıyor…") : IsKeeping ? Text.Get("Saklamaya Başla") : IsStreaming ? Text.Get("Kayda ve Yayına Başla") : Text.Get("Kaydı Başlat"),
+                IsKeeping ? Glyph.History : IsStreaming ? Glyph.Live : Glyph.Record);
         }
 
         async void Start()
@@ -511,6 +647,8 @@ namespace Kadraj.Recorder
             CaptureSource source = Chosen;
             bool cameraOnly = IsCameraOnly;
             if (isStarting || coordinator.IsBusy || source == null || cameraOnly && !HasCamera) return;
+            LiveTarget live = null;
+            if (IsStreaming && (live = ChosenLive()) == null) return;
             isStarting = true;
             SetStartTitle();
             UpdateButton();
@@ -519,7 +657,7 @@ namespace Kadraj.Recorder
             {
                 Source = source, CameraOnly = cameraOnly, CameraName = Settings.CameraName.Length > 0 ? Settings.CameraName : Text.Get("Kamera"),
                 Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
-                Fps = Settings.Fps,
+                Fps = Settings.Fps, Live = live,
                 CameraId = Settings.CameraId.Length > 0 ? Settings.CameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
             };
             CameraCapture running = await preview.Give();

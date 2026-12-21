@@ -14,6 +14,7 @@ using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Design;
+using Kadraj.Live;
 using Kadraj.Interop;
 using Kadraj.Rendering;
 
@@ -322,6 +323,7 @@ namespace Kadraj.Recorder
         readonly TextBlock microphone = Ui.Icon(Glyph.Microphone, 15), camera = Ui.Icon(Glyph.Video, 15);
         readonly LevelMeter meter = new LevelMeter();
         readonly TextBlock markCount = Ui.Text("", 13, FontWeights.SemiBold);
+        readonly Border live = LiveBadge(11);
         readonly Stack warningRow, normal, question, marks;
         readonly Button pause;
 
@@ -348,7 +350,8 @@ namespace Kadraj.Recorder
                 Pill(Text.Get("Sil"), Glyph.Delete, Theme.Record, delegate { Task t = coordinator.Cancel(); }),
                 Pill(Text.Get("Vazgeç"), null, Theme.Brush(0x33FFFFFF), delegate { Ask(false); }));
             Ui.Show(question, false);
-            Stack controls = Ui.Row(12, dot, clock, Ui.VerticalLine(22), normal, question);
+            Ui.Show(live, false);
+            Stack controls = Ui.Row(12, dot, clock, live, Ui.VerticalLine(22), normal, question);
             controls.Height = 50;
             Grid pill = Smoke(Ui.Column(0, warningRow, controls), 25, new Thickness(18, 0, 12, 0));
             pill.HorizontalAlignment = HorizontalAlignment.Center;
@@ -407,6 +410,7 @@ namespace Kadraj.Recorder
             if (markCount.Text != s.Marks.ToString()) markCount.Text = s.Marks.ToString();
             camera.ToolTip = s.Camera == DeviceState.On ? Text.Get("Kamera kaydediliyor") : Text.Get("Kamera kaydedilmiyor");
 
+            ShowLive(live, s);
             string problem = s.Warning ?? (s.IsPaused ? Text.Get("Duraklatıldı") : null);
             Ui.Show(warningRow, problem != null);
             if (problem == null) return;
@@ -417,6 +421,33 @@ namespace Kadraj.Recorder
         static Brush Tint(DeviceState state)
         {
             return state == DeviceState.On ? Theme.Text : state == DeviceState.Lost ? Theme.Warning : Theme.Text3;
+        }
+
+        /// <summary>"LIVE" on red; on yellow while it connects, grey when it has stopped.</summary>
+        public static Border LiveBadge(double size)
+        {
+            return new Border
+            {
+                CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 1, 6, 1), VerticalAlignment = VerticalAlignment.Center,
+                Child = Ui.Text(Text.Get("CANLI"), size, FontWeights.Bold), Background = Theme.Record
+            };
+        }
+
+        public static void ShowLive(Border badge, RecordingStatus s)
+        {
+            Ui.Show(badge, s.Live != null);
+            if (s.Live == null) return;
+            LiveState state = s.Live.Value;
+            badge.Background = state == LiveState.Live ? Theme.Record : state == LiveState.Failed || state == LiveState.Ended ? Theme.Brush(0x45FFFFFF) : Theme.Brush(0xFFB8860B);
+            string tip;
+            switch (state)
+            {
+                case LiveState.Connecting: tip = Text.Format("%@ ile bağlantı kuruluyor…", s.LiveName); break;
+                case LiveState.Live: tip = Text.Format("%@ yayında: %@ Mb/sn, %@ kare gönderilemedi", s.LiveName, s.LiveRate.ToString("0.0", Text.Culture), s.LiveDropped.ToString(Text.Culture)); break;
+                case LiveState.Reconnecting: tip = Text.Format("%@ ile bağlantı koptu, yeniden deneniyor", s.LiveName); break;
+                default: tip = s.LiveProblem != null ? Text.Format("Yayın durdu: %@", s.LiveProblem) : Text.Get("Yayın durdu"); break;
+            }
+            if ((string)badge.ToolTip != tip) badge.ToolTip = tip;
         }
     }
 
@@ -430,6 +461,7 @@ namespace Kadraj.Recorder
         readonly Ellipse dot = new Ellipse { Width = 8, Height = 8, Fill = Theme.Record, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock clock = Ui.Text("00:00", 12.5, FontWeights.SemiBold), markCount = Ui.Text("", 12.5, FontWeights.SemiBold);
         readonly Stack marks;
+        readonly Border live = ControlBarWindow.LiveBadge(9.5);
         /// <summary>While the last seconds are kept: what the sign says for a moment, and until when.</summary>
         string news;
         long newsUntil;
@@ -448,7 +480,7 @@ namespace Kadraj.Recorder
             Content = new Border
             {
                 Background = Theme.Brush(0xB3101016), CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 0, 10, 0), Height = 22,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Row(6, dot, clock, marks)
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Row(6, dot, clock, live, marks)
             };
             coordinator.StatusChanged += Update;
             Closed += delegate { coordinator.StatusChanged -= Update; };
@@ -489,6 +521,7 @@ namespace Kadraj.Recorder
             // It waits, or something is wrong: the colour says so without a word.
             dot.Fill = s.IsPaused || s.Warning != null ? Theme.Warning : Theme.Record;
             // The only answer to the shortcut that marks a moment or makes a clip.
+            ControlBarWindow.ShowLive(live, s);
             int count = Math.Max(s.Marks, s.Clips);
             Ui.Show(marks, count > 0);
             if (markCount.Text != count.ToString()) markCount.Text = count.ToString();

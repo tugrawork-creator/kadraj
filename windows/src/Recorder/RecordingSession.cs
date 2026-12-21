@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Interop;
+using Kadraj.Live;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
@@ -36,6 +37,8 @@ namespace Kadraj.Recorder
         /// <summary>Notes keyboard shortcuts, to show them in the video.</summary>
         public bool Shortcuts;
         public int Fps = 60;
+        /// <summary>null = not streamed. A stream is also a recording, as always.</summary>
+        public LiveTarget Live;
 
         public RecordingOptions Copy()
         {
@@ -70,6 +73,15 @@ namespace Kadraj.Recorder
         public bool IsSaving, ClipFailed;
         /// <summary>The loudest sample of the microphone since the last status, 0 ... 1.</summary>
         public float Peak;
+        /// <summary>null: not streamed. Failed also when the stream could not begin.</summary>
+        public LiveState? Live;
+        /// <summary>Of the service, for the user.</summary>
+        public string LiveName = "";
+        /// <summary>Megabits a second, lately; and how many pictures did not go out in time.</summary>
+        public double LiveRate;
+        public int LiveDropped;
+        /// <summary>What the service said, or why the stream could not begin.</summary>
+        public string LiveProblem;
 
         /// <summary>One short line; null = all is well.</summary>
         public string Warning
@@ -78,6 +90,8 @@ namespace Kadraj.Recorder
             {
                 if (ClipFailed) return Text.Get("Klip kaydedilemedi");
                 if (DiskLow) return Text.Get("Diskte yer azalıyor");
+                if (Live == LiveState.Failed) return Text.Get("Yayın durdu, kayıt sürüyor");
+                if (Live == LiveState.Reconnecting) return Text.Get("Yayın bağlantısı koptu, yeniden deneniyor");
                 bool camera = Camera == DeviceState.Lost, microphone = Microphone == DeviceState.Lost;
                 if (camera && microphone) return CameraFileFailed ? Text.Get("Kamera ve sesin artık kaydedilmiyor") : Text.Get("Kamera ve mikrofon yanıt vermiyor");
                 if (camera) return CameraFileFailed ? Text.Get("Kamera artık kaydedilmiyor") : Text.Get("Kameradan görüntü gelmiyor");
@@ -282,6 +296,50 @@ namespace Kadraj.Recorder
             if (cameraFile != null && cameraFile.Microphone != null) cameraFile.Microphone.WaitUntilOpen((int)Math.Max(0, (until - RecordingClock.Now) / 10000));
         }
 
+        // ------------------------------------------------------------------ Stream
+
+        LiveSession live;
+        long liveCounted, liveCountedAt;
+        double liveRate;
+
+        /// <summary>The running stream, null without one. Its Output tells how it goes.</summary>
+        public LiveSession Live { get { return live; } }
+        /// <summary>Why the stream could not begin; the recording goes on without it.</summary>
+        public string LiveFailure { get; private set; }
+
+        void StartLive()
+        {
+            LiveTarget target = options.Live;
+            if (target == null || screen == null) return;
+            try
+            {
+                CameraSource cameraLook = camera != null ? new CameraSource { HasVideo = true, HasAudio = false, PixelWidth = camera.Width, PixelHeight = camera.Height } : null;
+                Project look = RecordingRebuilder.MakeProject(Id, CreatedAt, 1, ScreenSourceOf(), cameraLook, new RecordingEvents());
+                ScreenRecorder s = screen;
+                live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, camera, input, Clock, look, target.Settings,
+                    RtmpAddress.Parse(target.Url), target.Key);
+                screen.Listener = live.Mixer.Computer;
+                if (cameraFile != null) cameraFile.Listener = live.Mixer.Microphone;
+            }
+            catch (Exception e)
+            {
+                LiveFailure = e.Message;
+                CrashLog.Write(e);
+                if (live != null) live.Dispose();
+                live = null;
+            }
+        }
+
+        void StopLive()
+        {
+            LiveSession l = live;
+            if (l == null) return;
+            live = null;
+            if (screen != null) screen.Listener = null;
+            if (cameraFile != null) cameraFile.Listener = null;
+            l.Dispose();
+        }
+
         /// <summary>From this moment on everything is recorded.</summary>
         public void Begin()
         {
@@ -290,6 +348,7 @@ namespace Kadraj.Recorder
             if (cameraFile != null) cameraFile.Begin();
             // A game keeps its mouse and its keys to itself: nobody listens to them, which also costs nothing.
             if (screen != null && !options.Game) input = new InputTracker(options.Source, delegate { return screen.Content; }, options.Shortcuts, Clock);
+            StartLive();
             if (IsKeeping) return;
             journal = new RecordingJournal(Folder);
             try
@@ -374,6 +433,31 @@ namespace Kadraj.Recorder
                     {
                         s.Microphone = s.CameraFileFailed || m.Failure != 0 || m.Quiet > LostAfter ? DeviceState.Lost : DeviceState.On;
                         s.Peak = s.Microphone == DeviceState.On ? m.TakePeak() : 0;
+                    }
+                }
+                LiveSession l = live;
+                if (l != null || LiveFailure != null)
+                {
+                    s.LiveName = options.Live.Name;
+                    if (l == null)
+                    {
+                        s.Live = LiveState.Failed;
+                        s.LiveProblem = LiveFailure;
+                    }
+                    else
+                    {
+                        LiveOutput o = l.Output;
+                        s.Live = o.State;
+                        s.LiveProblem = o.Problem;
+                        s.LiveDropped = o.DroppedPictures + l.Skipped;
+                        long now = RecordingClock.Now, sent = o.BytesSent;
+                        if (now - liveCountedAt >= Second)
+                        {
+                            liveRate = liveCountedAt == 0 ? 0 : (sent - liveCounted) * 8.0 / ((now - liveCountedAt) / (double)Second) / 1e6;
+                            liveCounted = sent;
+                            liveCountedAt = now;
+                        }
+                        s.LiveRate = liveRate;
                     }
                 }
                 if (IsKeeping) s.Kept = Math.Min(options.Replay, screen.Kept / (double)Second);
@@ -502,6 +586,7 @@ namespace Kadraj.Recorder
         /// <summary>Ends the recording and makes a project of it. Takes a moment.</summary>
         public RecordingResult Finish()
         {
+            StopLive();
             Clock.Stop(RecordingClock.Now);
             RecordingStatus devices;
             lock (sync)
@@ -674,6 +759,7 @@ namespace Kadraj.Recorder
                 if (Folder != null) RecordingFolder.RemoveFolder(Folder);
                 return;
             }
+            StopLive();
             Clock.Stop(RecordingClock.Now);
             lock (sync) ended = true;
             RecordingEvents events = Events();
@@ -692,6 +778,7 @@ namespace Kadraj.Recorder
             // A clip that is being saved is completed first.
             lock (clipSync)
             {
+                StopLive();
                 if (input != null) input.Dispose();
                 if (cameraFile != null) cameraFile.Dispose();
                 if (film != null) film.Dispose();

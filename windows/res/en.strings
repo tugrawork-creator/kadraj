@@ -154,3 +154,34 @@
 "Klip tuşu başka bir programda" = "Another program has the clip shortcut";
 "Klipleri görev çubuğundaki Kadraj simgesinin menüsünden kaydedebilirsin." = "You can save clips from the menu of the Kadraj icon in the taskbar.";
 "Kütüphaneyi açmak için buraya tıkla." = "Click here to open the library.";
+
+/* Streaming */
+"Kaydederken canlı yayın yap" = "Stream while recording";
+"Canlı Yayın" = "Live Stream";
+"Kayda ve Yayına Başla" = "Start Recording and Stream";
+"Sunucu adresi" = "Server address";
+"Sunucu adresi (rtmp:// ya da rtmps://)" = "Server address (rtmp:// or rtmps://)";
+"Yayın anahtarı" = "Stream key";
+"Yayın anahtarını yapıştır" = "Paste your stream key";
+"Değiştir" = "Change";
+"Anahtarı bu bilgisayardan sil" = "Remove the key from this computer";
+"Yayın anahtarı Windows'un kimlik kasasında saklı." = "The stream key is kept in Windows Credential Manager.";
+"Yayın 1080p olarak gider; kayıt her zamanki gibi diske de yazılır, sonra düzenleyebilirsin." = "The stream goes out in 1080p; the recording is saved to disk as always, so you can edit it later.";
+"Yayın anahtarını Twitch'in yayın ayarlarından kopyala. Kadraj, Twitch'in her yer için önerdiği sunucuya bağlanır." = "Copy your stream key from Twitch's stream settings. Kadraj connects to the server Twitch recommends for anywhere.";
+"Yayın URL'sini ve yayın anahtarını YouTube Studio'nun canlı yayın sayfasından kopyala." = "Copy the stream URL and stream key from the live streaming page of YouTube Studio.";
+"Sunucu adresini ve yayın anahtarını Kick'in yayın ayarlarından kopyala." = "Copy the server address and stream key from Kick's stream settings.";
+"Servisin verdiği rtmp:// ya da rtmps:// adresini ve yayın anahtarını yapıştır." = "Paste the rtmp:// or rtmps:// address and the stream key your service gives you.";
+"Yayın anahtarı saklanamadı" = "The stream key could not be saved";
+"Yayın adresi eksik" = "The stream address is missing";
+"Bu bir yayın adresi değil" = "This is not a stream address";
+"Adres rtmp:// ya da rtmps:// ile başlamalı." = "The address has to begin with rtmp:// or rtmps://.";
+"Yayın anahtarı eksik" = "The stream key is missing";
+"CANLI" = "LIVE";
+"%@ ile bağlantı kuruluyor…" = "Connecting to %@…";
+"%@ yayında: %@ Mb/sn, %@ kare gönderilemedi" = "Live on %@: %@ Mb/s, %@ frames could not be sent";
+"%@ ile bağlantı koptu, yeniden deneniyor" = "Lost the connection to %@, trying again";
+"Yayın durdu: %@" = "The stream stopped: %@";
+"Yayın durdu" = "The stream stopped";
+"Yayın durdu, kayıt sürüyor" = "The stream stopped, the recording goes on";
+"Yayın bağlantısı koptu, yeniden deneniyor" = "The stream lost its connection, trying again";
+"Servis yayını her seferinde hemen kapattı. Yayın anahtarı yanlış ya da eskimiş olabilir." = "The service ended the stream right away each time. The stream key may be wrong or out of date.";

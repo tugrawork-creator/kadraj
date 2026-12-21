@@ -124,6 +124,12 @@ namespace Kadraj.Live
             {
                 while (!stopping)
                 {
+                    if (output.State == LiveState.Failed)
+                    {
+                        // Nobody would see it: the recording goes on, the graphics card rests.
+                        Thread.Sleep(250);
+                        continue;
+                    }
                     long now = StreamTime;
                     if (now < next)
                     {
