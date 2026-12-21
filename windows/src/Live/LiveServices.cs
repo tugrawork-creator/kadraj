@@ -25,7 +25,8 @@ namespace Kadraj.Live
                 case Twitch: return "Twitch";
                 case YouTube: return "YouTube";
                 case Kick: return "Kick";
-                default: return Text.Get("Diğer");
+                // Not "Diğer": in English that is "More", the tip of the "..." buttons.
+                default: return Text.Get("Özel");
             }
         }
 

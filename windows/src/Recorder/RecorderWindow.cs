@@ -113,7 +113,9 @@ namespace Kadraj.Recorder
             Segments fps = new Segments(new[] { "30 fps", "60 fps" }, Settings.Fps == 30 ? 0 : 1);
             fps.Width = 150;
             fps.Changed += delegate(int i) { Settings.Fps = i == 0 ? 30 : 60; };
-            ForScreens(fps);
+            // A row of its own: every switch of the card ends at the same edge.
+            FrameworkElement frameRate = ForScreens(Ui.Row(16, Ui.Stretch(Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Film, 14, Theme.Text2) },
+                Ui.Text(Text.Get("Kare hızı")))), fps));
             shortcuts = Ui.Switch(Text.Get("Klavye kısayollarını kaydet"), Settings.Shortcuts, delegate(bool on) { Settings.Shortcuts = on; }, Glyph.Keyboard);
             shortcuts.ToolTip = Text.Get("Ctrl+C gibi kısayollar videoda gösterilebilir. Yazdığın metinler hiçbir zaman kaydedilmez.");
             countdown = Ui.Switch(Text.Get("3 sn geri sayım"), Settings.Countdown, delegate(bool on) { Settings.Countdown = on; }, Glyph.Timer);
@@ -151,12 +153,14 @@ namespace Kadraj.Recorder
                 : Text.Get("Kaydı durdurmak için ekrandaki kontrol çubuğunu ya da görev çubuğundaki Kadraj simgesini kullan."), 11.5);
             hint.TextAlignment = TextAlignment.Center;
 
-            FrameworkElement liveSwitch = Ui.Switch(Text.Get("Kaydederken canlı yayın yap"), Settings.Live, delegate(bool on)
+            ToggleButton liveSwitch = Ui.Switch(Text.Get("Kaydederken canlı yayın yap"), Settings.Live, delegate(bool on)
             {
                 Settings.Live = on;
                 ShowLive();
                 SetStartTitle();
-            }, Glyph.Live);
+            });
+            // It is the heading of its card, which is this one row while it is off. Its name says what it does.
+            liveSwitch.Content = Ui.Heading(Text.Get("Canlı Yayın"), Glyph.Live);
             liveService = new Segments(Array.ConvertAll(LiveServices.All, LiveServices.Name), Math.Max(0, Array.IndexOf(LiveServices.All, Settings.LiveService)));
             liveService.Changed += delegate(int i)
             {
@@ -203,17 +207,16 @@ namespace Kadraj.Recorder
                 ShowLive();
             }, "RoundButton");
             liveKeptRow = Ui.Row(8, new Border { Width = 18, Child = Ui.Icon(Glyph.Lock, 14, Theme.Accent) },
-                Ui.Stretch(Ui.Text(Text.Get("Yayın anahtarı Windows'un kimlik kasasında saklı."), 12.5, null, Theme.Text2)), change, forget);
-            FrameworkElement liveZoom = Ui.Switch(Text.Get("Tıkladığım yere yakınlaştır"), Settings.LiveZoom, delegate(bool on) { Settings.LiveZoom = on; }, Glyph.ZoomIn);
+                Ui.Stretch(Ui.Note(Text.Get("Yayın anahtarı Windows'un kimlik kasasında saklı."), 12.5)), change, forget);
+            FrameworkElement liveZoom = Ui.Switch(Text.Get("Tıkladığın yere yakınlaştır"), Settings.LiveZoom, delegate(bool on) { Settings.LiveZoom = on; }, Glyph.ZoomIn);
             liveRows = Ui.Column(9, liveService, liveAddressRow, livePlainRow, liveKeyRow, liveKeptRow, liveWhere, liveZoom,
                 Ui.Note(Text.Get("Yayın 1080p olarak gider; kayıt her zamanki gibi diske de yazılır, sonra düzenleyebilirsin."), 12));
-            liveCard = Ui.Card(Text.Get("Canlı Yayın"), Glyph.Live, liveSwitch, liveRows);
+            liveCard = Ui.Glass(Ui.Column(12, liveSwitch, liveRows));
 
             Stack cards = Ui.Column(12,
                 Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow, cameraNote),
                 Ui.Card(Text.Get("Kamera ve Ses"), Glyph.Camera, devices),
-                Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders,
-                    Ui.Row(16, Ui.Stretch(countdown), fps), shortcuts, game, replay, replayLength, gameNote),
+                Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders, frameRate, countdown, shortcuts, game, replay, replayLength, gameNote),
                 liveCard);
             ScrollViewer middle = new ScrollViewer { Content = Ui.Margin(cards, 20, 0, 20, 0), Background = Brushes.Transparent };
             // Where the display is too low for all of it, what is between the title and the button scrolls.
@@ -516,9 +519,10 @@ namespace Kadraj.Recorder
                 Dialog.Tell(this, Text.Get("Yayın adresi eksik"), LiveServices.Where(service));
                 return null;
             }
+            RtmpAddress server;
             try
             {
-                RtmpAddress.Parse(address);
+                server = RtmpAddress.Parse(address);
             }
             catch (FormatException)
             {
@@ -530,7 +534,8 @@ namespace Kadraj.Recorder
                 Dialog.Tell(this, Text.Get("Yayın anahtarı eksik"), LiveServices.Where(service));
                 return null;
             }
-            LiveTarget target = new LiveTarget { Url = address, Key = key, Name = LiveServices.Name(service) };
+            // The bar says where it streams to: another service by its server, not by the name of its button.
+            LiveTarget target = new LiveTarget { Url = address, Key = key, Name = service == LiveServices.Other ? server.Host : LiveServices.Name(service) };
             target.Settings.Fps = Settings.Fps;
             target.Settings.ZoomOnClick = Settings.LiveZoom;
             return target;

@@ -193,6 +193,15 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(600);
             Shoot(recorder, "recorder-window");
+            // The options of a game, and the camera alone.
+            Press(Button(recorder, "Oyun kaydı"));
+            Wait(300);
+            Shoot(recorder, "recorder-game");
+            Press(Button(recorder, "Oyun kaydı"));
+            Press(Button(recorder, "Kamera"));
+            Wait(300);
+            Shoot(recorder, "recorder-camera");
+            Press(Button(recorder, "Tüm Ekran"));
             recorder.Close();
             // A laptop whose taskbar leaves little room: what lies between the title and the button scrolls.
             RecorderWindow.LowDisplay = 560;

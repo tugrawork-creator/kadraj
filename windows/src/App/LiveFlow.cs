@@ -76,7 +76,7 @@ namespace Kadraj.App
                 "yedek sunucu da şifreli, anahtar duruyor: " + Settings.Shared.LiveYouTube);
 
             // Another service: a server in the house is warned about, one on this computer is not; a short last part stays.
-            Press(Button(recorder, "Diğer"));
+            Press(Button(recorder, "Özel"));
             Wait(200);
             address.Text = "rtmp://192.168.1.5/live";
             Wait(50);

@@ -344,10 +344,16 @@ namespace Kadraj.Design
             };
         }
 
+        /// <summary>The heading of a panel.</summary>
+        public static Stack Heading(string title, string glyph)
+        {
+            return Row(7, Icon(glyph, 13, Theme.Text2), Text(title, 12.5, FontWeights.SemiBold, Theme.Text2));
+        }
+
         /// <summary>A panel with a heading.</summary>
         public static Border Card(string title, string glyph, params UIElement[] content)
         {
-            Stack all = Column(12, Row(7, Icon(glyph, 13, Theme.Text2), Text(title, 12.5, FontWeights.SemiBold, Theme.Text2)));
+            Stack all = Column(12, Heading(title, glyph));
             foreach (UIElement e in content) if (e != null) all.Children.Add(e);
             return Glass(all);
         }

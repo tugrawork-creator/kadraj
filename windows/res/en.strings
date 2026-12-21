@@ -158,6 +158,7 @@
 /* Streaming */
 "Kaydederken canlı yayın yap" = "Stream while recording";
 "Canlı Yayın" = "Live Stream";
+"Özel" = "Custom";
 "Kayda ve Yayına Başla" = "Start Recording and Stream";
 "Sunucu adresi" = "Server address";
 "Sunucu adresi (rtmp:// ya da rtmps://)" = "Server address (rtmp:// or rtmps://)";
@@ -185,7 +186,7 @@
 "Yayın durdu, kayıt sürüyor" = "The stream stopped, the recording goes on";
 "Yayın bağlantısı koptu, yeniden deneniyor" = "The stream lost its connection, trying again";
 "Servis yayını her seferinde hemen kapattı. Yayın anahtarı yanlış ya da eskimiş olabilir." = "The service ended the stream right away each time. The stream key may be wrong or out of date.";
-"Tıkladığım yere yakınlaştır" = "Zoom in where I click";
+"Tıkladığın yere yakınlaştır" = "Zoom in where you click";
 "%@ Mb/sn" = "%@ Mb/s";
 "Sunucunun güvenlik sertifikası doğrulanamadı. Yayın adresi yanlış olabilir." = "The server's security certificate could not be verified. The stream address may be wrong.";
 "Yayın sunucusu bulunamadı. Adresi ve internet bağlantını kontrol et." = "The streaming server was not found. Check the address and your internet connection.";
