@@ -5,28 +5,28 @@
  "order": 3,
  "twin": "/en/kadraj-vs-obs",
  "title": "Kadraj mı OBS Studio mu? OBS alternatifi karşılaştırması",
- "description": "OBS Studio canlı yayın yapar ve sahne kurar; Kadraj kaydeder ve otomatik zoom'la kurgular. İkisi de Windows'ta ücretsiz ve açık kaynak. Kendi sayfalarından farkları.",
+ "description": "OBS Studio sahne kurar ve yayınlar; Kadraj kaydeder, otomatik zoom'la kurgular, Windows'ta kaydederken yayın da yapar. İkisi de ücretsiz ve açık kaynak.",
  "h1": "Kadraj ile OBS Studio karşılaştırması",
  "crumb": "Kadraj ile OBS",
  "og_title": "Kadraj mı, OBS Studio mu?",
  "og_alt": "Renkli bir gradyan üstünde “Kadraj mı, OBS Studio mu?” başlığı ve Tuğra Avcı'nın adı",
- "date": "2026-12-21",
+ "date": "2026-12-21", "changed": "2026-12-21",
  "by": "<a href=\"/tugra-avci\"><b>Tuğra Avcı</b></a>, Kadraj'ın geliştiricisi",
- "note": "OBS Studio, obsproject.com'dan ve kaynak kodundan 21 Aralık 2026'da okunarak, Kadraj 2.5.0 sürümünden anlatıldı.",
- "card": "Canlı yayın ve sahneler mi, kurgulanmış çıkan bir kayıt mı?"
+ "note": "OBS Studio, obsproject.com'dan ve kaynak kodundan 21 Aralık 2026'da okunarak, Kadraj 2.6.0 sürümünden anlatıldı.",
+ "card": "Sahneler ve eklentiler mi, kurgulanmış çıkan bir kayıt mı?"
 }
 -->
-<p class="answer">OBS Studio canlı yayın ve birçok kaynaktan kurulan kayıtlar için yapılmıştır: sahneler, geçişler, ses karıştırıcı ve eklentiler. Kadraj ise başka bir programa gerek kalmadan bitmiş görünen bir kayıt içindir: kayıt, tıklamalarına konmuş zoom'lar, yumuşatılmış imleç, arka plan ve yerleşmiş kamerayla bir düzenleyicide açılır. İkisi de Windows 10 ve 11'de ücretsiz ve açık kaynaktır. Kadraj yayın yapmaz, OBS kurgu yapmaz.</p>
+<p class="answer">OBS Studio canlı yayın ve birçok kaynaktan kurulan kayıtlar için yapılmıştır: sahneler, geçişler, ses karıştırıcı ve eklentiler. Kadraj ise başka bir programa gerek kalmadan bitmiş görünen bir kayıt içindir: kayıt, tıklamalarına konmuş zoom'lar, yumuşatılmış imleç, arka plan ve yerleşmiş kamerayla bir düzenleyicide açılır. İkisi de Windows 10 ve 11'de ücretsiz, açık kaynaktır ve canlı yayın yapar: OBS kurduğun sahneleri, Kadraj kaydettiği ekranı ve kameranı gönderir. OBS kurgu yapmaz.</p>
 
 <h2 id="tablo">OBS Studio ile Kadraj nerede ayrılıyor?</h2>
 <div class="scroll"><table>
-<caption>OBS Studio 33.0.3 ve Kadraj 2.5.0</caption>
+<caption>OBS Studio 33.0.3 ve Kadraj 2.6.0</caption>
 <thead><tr><th scope="col"></th><th scope="col">OBS Studio</th><th scope="col">Kadraj</th></tr></thead>
 <tbody>
 <tr><th scope="row">Ne için</th><td>Canlı yayın ve kalabalık kayıtlar</td><td>Kurgulanmış çıkan anlatım, tanıtım ve oyun klibi</td></tr>
 <tr><th scope="row">Sistem</th><td>Windows 10 ve 11, macOS 13 ve üstü, Linux</td><td>Windows 10 (2004 ve üstü) ve 11, Apple çipli Mac'ler</td></tr>
 <tr><th scope="row">Lisans</th><td>GPL 2.0</td><td>MIT</td></tr>
-<tr><th scope="row">Canlı yayın</th><td>Var</td><td>Yok</td></tr>
+<tr><th scope="row">Canlı yayın</th><td>Var, sahnelerle</td><td>Windows'ta, kayıt sürerken: ekran ya da pencere ve kamera, 1080p</td></tr>
 <tr><th scope="row">Ne kaydeder</th><td>İstediğin kadar kaynaktan kurulan sahneler</td><td>Tek ekran ya da tek pencere, kamera, mikrofon ve sistem sesi</td></tr>
 <tr><th scope="row">Kayıttan sonra kurgu</th><td>Yerleşik değil</td><td>Zaman çizelgesi: kesme, hızlandırma, gizleme, kamera düzenleri, metinden kesme</td></tr>
 <tr><th scope="row">Otomatik zoom</th><td>Yalnızca topluluğun betiğiyle</td><td>Yerleşik, tıklamalardan</td></tr>
@@ -36,10 +36,10 @@
 </table></div>
 
 <h2 id="obs">OBS Studio'nun yapıp Kadraj'ın yapamadıkları neler?</h2>
-<p>OBS Studio görüntünü o anda yayın servislerine gönderir; Kadraj yalnızca dosya yazar. OBS'te pencere, kamera, görüntü yakalama kartı, resim, yazı ve tarayıcı sayfalarından sahneler kurar, sınırsız sayıda sahne arasında geçişlerle dolaşır, Studio Modu'nda sahneyi izleyiciden önce görürsün. Ses karıştırıcısında her kaynağın kendi gürültü bastırma ve kazanç filtreleri vardır, VST eklentileri de çalışır; ayarlarda iki masaüstü ses aygıtı ve üç mikrofon seçebilirsin. Eksik kalanı eklentiler ile Lua ve Python betikleri tamamlar. OBS Linux'ta da çalışır, Kadraj çalışmaz.</p>
+<p>Yayında OBS çok daha esnektir: Kadraj tek bir görünümü gönderir (kaydettiğin ekran ya da pencere, kameran ve tıklamalarına yakınlaşma; 1080p, saniyede 30 kare) ve Mac'te yayın yapmaz. OBS'te pencere, kamera, görüntü yakalama kartı, resim, yazı ve tarayıcı sayfalarından sahneler kurar, sınırsız sayıda sahne arasında geçişlerle dolaşır, Studio Modu'nda sahneyi izleyiciden önce görürsün. Ses karıştırıcısında her kaynağın kendi gürültü bastırma ve kazanç filtreleri vardır, VST eklentileri de çalışır; ayarlarda iki masaüstü ses aygıtı ve üç mikrofon seçebilirsin. Eksik kalanı eklentiler ile Lua ve Python betikleri tamamlar. OBS Linux'ta da çalışır, Kadraj çalışmaz.</p>
 
 <h2 id="kadraj">Kadraj'ın yapıp OBS Studio'nun yapamadıkları neler?</h2>
-<p>OBS'te kaydı durdurduğunda elindeki dosya sonuçtur. Kadraj ise kaydı kendi düzenleyicisinde, ilk kurgunun işi yapılmış olarak açar: her tıklamaya yumuşak girip çıkan bir zoom, düzeltilmiş bir imleç, ekranın çevresinde arka plan ve köşede kamera balonu. Ekran, kamera, mikrofon ve sistem sesi ayrı durur; kamerayı taşır, izleyiciyi selamlarken bütün resme yayar, kısık bir mikrofonu dört katına kadar açarsın. Söylediklerinin metninden bir cümleyi silersen video da onu kaybeder; dört stilde altyazı ekler, Shorts için videoyu 1080 × 1920 dikey çevirirsin. Kendi Claude'un da bir kopyada kendi kurgusunu yapabilir. Araçların hepsi <a href="/ozellikler">bütün özellikler</a> sayfasında.</p>
+<p>OBS'te kaydı durdurduğunda elindeki dosya sonuçtur. Kadraj ise kaydı kendi düzenleyicisinde, ilk kurgunun işi yapılmış olarak açar: her tıklamaya yumuşak girip çıkan bir zoom, düzeltilmiş bir imleç, ekranın çevresinde arka plan ve köşede kamera balonu. Ekran, kamera, mikrofon ve sistem sesi ayrı durur; kamerayı taşır, izleyiciyi selamlarken bütün resme yayar, kısık bir mikrofonu dört katına kadar açarsın. Söylediklerinin metninden bir cümleyi silersen video da onu kaybeder; dört stilde altyazı ekler, Shorts için videoyu 1080 × 1920 dikey çevirirsin. Kendi Claude'un da bir kopyada kendi kurgusunu yapabilir. Yayın yaptığında da kayıt aynı biçimde, parçaları ayrı olarak düzenleyicide açılır: yayından bir klip ya da dikey bir video çıkarmak için başka programa gerek kalmaz. Araçların hepsi <a href="/ozellikler">bütün özellikler</a> sayfasında.</p>
 
 <h2 id="klip">Oyun klibi için hangisi daha iyi?</h2>
 <p>İkisi de son anları bellekte tutup bir tuşla kaydedebilir. OBS'te buna Replay Buffer deniyor; çıkış ayarlarında açılır, kendi kısayolu Kısayollar bölümünde atanır. Kadraj'da Oyun kaydı'nın altındaki “Yalnızca son saniyeleri sakla”yı açar, 15 saniyeden 2 dakikaya bir süre seçersin; her <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> kütüphaneye kesmeye ya da dikey çevirmeye hazır bir klip koyar. Kadraj tam ekran özel modda, HDR'de ve hile korumalı oyunlarda henüz denenmedi. Ayrıntılar <a href="/oyuncular">oyuncular için Kadraj</a> sayfasında.</p>
@@ -49,7 +49,8 @@
 
 <h2 id="hangisi">Hangisini kullanmalısın?</h2>
 <ul>
-<li>Twitch, YouTube ya da Kick'te yayın açıyor, kayıt sırasında sahne değiştiriyorsan: OBS Studio.</li>
+<li>Yayında sahne değiştiriyor, uyarı ya da sohbet gösteriyorsan: OBS Studio.</li>
+<li>Ekranını ve kameranı sahne kurmadan yayınlamak, sonra da kaydı kurgulamak istiyorsan: Kadraj.</li>
 <li>Durdurduğun anda kurgulanmış görünen bir anlatım ya da ürün tanıtımı istiyorsan: Kadraj.</li>
 <li>Birden çok kamera, görüntü yakalama kartı ya da birçok aygıttan ses gerekiyorsa: OBS Studio.</li>
 <li>Başka bir düzenleyici açmadan altyazı, metinden kesme ve dikey sürüm istiyorsan: Kadraj.</li>

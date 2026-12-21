@@ -7,12 +7,12 @@
  "alt": "Oyuncak bir ekran: imleç bir düğmeye tıklıyor, pencere büyüyor, üstteki kamera ona bakıyor; yanda bir mikrofon duruyor",
  "twin": "/en/windows",
  "title": "Windows için ücretsiz ekran kaydı programı: Kadraj",
- "description": "Kadraj ile Windows 11 ve 10'da ekranı, kamerayı, mikrofonu ve bilgisayarın sesini birlikte kaydet, aynı uygulamada düzenle. Ücretsiz, filigransız, 1 MB altı.",
+ "description": "Kadraj ile Windows 11 ve 10'da ekranı, kamerayı ve sesi birlikte kaydet, istersen kaydederken Twitch ya da YouTube'a yayın yap, sonra düzenle. Ücretsiz, 1 MB altı.",
  "h1": "Windows için ücretsiz ekran kaydı programı",
  "crumb": "Windows için Kadraj",
  "og_title": "Windows için ücretsiz ekran kaydı programı",
  "og_alt": "Renkli bir gradyan üzerinde “Windows için ücretsiz ekran kaydı programı” yazısı, Kadraj ikonu ve Tuğra Avcı adı",
- "date": "2026-12-14"
+ "date": "2026-12-14", "changed": "2026-12-21"
 }
 -->
 <p class="answer">Kadraj, Windows 11 ve Windows 10 için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır. Ekranı ya da tek bir pencereyi, kamerayı, mikrofonu ve bilgisayarın sesini birlikte kaydeder. Oyunlar için ayrı bir kipi vardır. Kaydı ya da hazır bir videoyu aynı uygulamada düzenleyip MP4 ya da GIF olarak dışa aktarırsın. Kayıt için hesap istemez, filigran koymaz, kurmadan da çalışır.</p>
@@ -63,6 +63,16 @@
 </ol>
 <p>Klibi öbür kayıtların gibi düzenlersin: oyun, kameran, mikrofonun ve oyunun sesi ayrı ayrı durur. Saklanan bölüm bilgisayarının belleğinin en çok sekizde birini kaplar, 1 GB'ı da hiç geçmez. Çok büyük bir ekranda bu yüzden seçtiğin süreden kısa olabilir.</p>
 
+<h2 id="canli-yayin">Windows'ta kaydederken canlı yayın nasıl yapılır?</h2>
+<p>2.6 sürümüyle Kadraj kaydederken aynı anda Twitch, YouTube, Kick ya da <code>rtmp://</code> veya <code>rtmps://</code> adresi veren başka bir servise yayın yapar. Yayına giden görüntü kayıttakiyle aynıdır: arka plan, köşede kameran ve tıkladığın yere yakınlaşma. Kayıt her zamanki gibi diske de yazılır; yayından sonra onu düzenlersin.</p>
+<ol>
+  <li><b>Yeni Kayıt</b>'ta <b>Kaydederken canlı yayın yap</b>'ı aç ve servisi seç.</li>
+  <li>Yayın anahtarını servisin yayın ayarlarından kopyalayıp yapıştır. YouTube, Kick ve öbür servislerde sunucu adresini de yapıştırırsın; Twitch'in adresini Kadraj bilir.</li>
+  <li><b>Kayda ve Yayına Başla</b>'ya bas. Kayıt çubuğunda <b>CANLI</b> yazar, yayının hızı da görünür.</li>
+</ol>
+<p>Yayın 1080p, saniyede 30 kare ve yaklaşık 6 Mb/sn ile gider; internetinin yükleme hızı bunun üstünde olmalı. Bağlantı koparsa Kadraj yeniden bağlanmayı dener, kayıt hiç durmaz. Kaydı duraklatınca yayında “Kısa bir ara” kartı görünür ve ses kesilir. Yayın anahtarın Windows'un kimlik kasasında durur; ayar dosyasına, ekrana ya da kayda yazılmaz. Şifresiz bir <code>rtmp://</code> adresinde Kadraj uyarır, YouTube'un şifresiz adresini de kendisi şifreli olana çevirir. Neyin nereye gittiği <a href="/gizlilik#yayin">gizlilik sayfasında</a>.</p>
+<p>Yayın yalnızca bu pencereden başlar; kısayol ve görev çubuğu menüsündeki <b>Son Ayarlarla Hemen Kaydet</b> yayına çıkmaz. Yalnızca kamera kaydında ve <b>Yalnızca son saniyeleri sakla</b> açıkken yayın yapılmaz. Sahne, geçiş, tarayıcı kaynağı (uyarılar, sohbet) ve aynı anda birden çok servise yayın yok; bunlar gerekiyorsa <a href="/kadraj-vs-obs">OBS Studio</a> daha uygun. Mac'te canlı yayın yok.</p>
+
 <h2 id="hazir-video">Başka programla çekilmiş bir video nasıl düzenlenir?</h2>
 <p>Kadraj 2.4'ten beri kendi çekmediği videoları da düzenler: Game Bar'ın klibini, telefonunun videosunu, başka bir programın kaydını. Windows'ta MP4, MOV ve MKV dosyalarını açar.</p>
 <ol>
@@ -108,10 +118,10 @@
 <p>Kod C# ile yazıldı, <a href="https://github.com/tugrawork-creator/kadraj/tree/main/windows">GitHub'da açık duruyor</a>. Kendin derlemek istersen Windows'un içindeki derleyici yeter, kurman gereken bir şey yok.</p>
 
 <h2 id="dosyalar">Kayıtlar nerede durur, Kadraj nasıl kaldırılır?</h2>
-<p>Kayıtların bilgisayarında, <code>Videolar\Kadraj</code> klasöründe durur; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz. Konuşmayı yazıya döktürürsen videoda kalan bölümlerin mikrofon sesi Wiro'ya gider, görüntü gitmez. Kadraj'ı Claude'a bağlarsan kayıtlarının metni ve baktığı anların resimleri <a href="/gizlilik#claude">senin hesabınla Claude'a gider</a>, video dosyaların gitmez. Videolar klasörünü OneDrive'a yedekliyorsan kayıtların oraya da yüklenir. Kadraj'ı kurduysan Ayarlar › Uygulamalar › Yüklü uygulamalar listesinden kaldırırsın, kurmadan kullandıysan <code>Kadraj.exe</code>'yi silmen yeter. Ayarlar'dan kaldırınca Wiro anahtarın da silinir; kurmadan kullandıysan dosyayı silmeden önce <b>Yazı</b> sekmesinde <b>Bağlantıyı Kaldır</b>'a bas. Kayıtların yerinde kalır. Bir saatlik kaydın kaç GB tutacağını <a href="/blog/ekran-kaydi-boyutu">boyut hesabından</a> çıkarabilirsin.</p>
+<p>Kayıtların bilgisayarında, <code>Videolar\Kadraj</code> klasöründe durur; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz. Konuşmayı yazıya döktürürsen videoda kalan bölümlerin mikrofon sesi Wiro'ya gider, görüntü gitmez. Kadraj'ı Claude'a bağlarsan kayıtlarının metni ve baktığı anların resimleri <a href="/gizlilik#claude">senin hesabınla Claude'a gider</a>, video dosyaların gitmez. Canlı yayın açarsan kaydın görüntüsü ve sesi o anda seçtiğin yayın servisine de gider. Videolar klasörünü OneDrive'a yedekliyorsan kayıtların oraya da yüklenir. Kadraj'ı kurduysan Ayarlar › Uygulamalar › Yüklü uygulamalar listesinden kaldırırsın, kurmadan kullandıysan <code>Kadraj.exe</code>'yi silmen yeter. Ayarlar'dan kaldırınca Wiro anahtarın ve yayın anahtarların da silinir; kurmadan kullandıysan dosyayı silmeden önce <b>Yazı</b> sekmesinde <b>Bağlantıyı Kaldır</b>'a, <b>Canlı Yayın</b> kartında <b>Anahtarı bu bilgisayardan sil</b>'e bas. Kayıtların yerinde kalır. Bir saatlik kaydın kaç GB tutacağını <a href="/blog/ekran-kaydi-boyutu">boyut hesabından</a> çıkarabilirsin.</p>
 <p>Yeni sürüm çıkınca Kadraj haber verir. Yeni <code>Kadraj.exe</code>'yi açman yeter, eskisinin yerine geçmeyi önerir.</p>
 
 <h2 id="sinirlar">Kadraj neleri yapmaz?</h2>
-<p>Kadraj canlı yayın yapmaz, iki videoyu birleştirmez, müzik eklemez. Aynı anda tek ekran ya da tek pencere kaydeder. Windows'ta konuşmayı yalnızca wiro.ai yazıya döker; ücretsiz, internetsiz bir yol yok. Kadraj'la aldığın kayıtlarda yalnızca mikrofona söylenenler metne girer; hazır bir videoda videonun kendi sesi yazıya dökülür.</p>
+<p>Kadraj iki videoyu birleştirmez, müzik eklemez. Aynı anda tek ekran ya da tek pencere kaydeder ve yayına da onu gönderir: yayında sahne, geçiş ve tarayıcı kaynağı yok, aynı anda tek servise yayın yapar. Windows'ta konuşmayı yalnızca wiro.ai yazıya döker; ücretsiz, internetsiz bir yol yok. Kadraj'la aldığın kayıtlarda yalnızca mikrofona söylenenler metne girer; hazır bir videoda videonun kendi sesi yazıya dökülür.</p>
 
 {maker}

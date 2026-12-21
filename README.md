@@ -11,7 +11,7 @@ recording in the same app: automatic zooms that follow the cursor, a smoothed cu
 ripples, gradient backgrounds, the camera as a bubble or beside the screen, subtitles, and a text of what you
 say: delete a sentence from it and the video is cut. Export to MP4 or GIF.
 
-There are two native apps with the same features and the same project files. The Mac app is written in Swift
+There are two native apps with the same project files and the same features, except that only the Windows app streams. The Mac app is written in Swift
 with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
 Windows app is written in C# on top of what Windows brings along: WPF, Direct3D 11 and Media Foundation.
 Neither has third-party dependencies. The interface is in English and Turkish.
@@ -28,6 +28,9 @@ Neither has third-party dependencies. The interface is in English and Turkish.
   recording waits in the library until you want it
 - **Clips**: keep only the last 15 to 120 seconds of a game and save them with one shortcut when something good happens
   (⌥⌘M, on Windows Ctrl+Alt+M). Until then nothing is written to the disk
+- **Live streaming** on Windows: while you record, stream to Twitch, YouTube, Kick or any other RTMP address with the
+  look of the recording. The recording is saved as always; if the stream drops, it goes on. The stream key stays in
+  Windows Credential Manager
 - Pause and resume; the breaks are not in the video
 - **Mark a moment** while you record (⌥⌘M, on Windows Ctrl+Alt+M) and find it again in the editor: go from mark to
   mark, or keep only what is around them

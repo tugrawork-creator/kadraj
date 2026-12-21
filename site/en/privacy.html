@@ -54,7 +54,7 @@
    "publisher": {
     "@id": "https://kadraj.space/#org"
    },
-   "dateModified": "2026-12-15T09:00:00+03:00"
+   "dateModified": "2026-12-21T09:00:00+03:00"
   },
   {
    "@type": "BreadcrumbList",
@@ -131,7 +131,7 @@
       <a href="/en/edit-videos-with-claude"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Edit with Claude</b><span>Say what you want, your Claude edits</span></a>
       <a href="/en/gamers"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Game clips</b><span>Keep what just happened with one key</span></a>
       <a href="/en/features#vertical"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Vertical video</b><span>For Shorts, Reels and TikTok</span></a>
-      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 0.8 MB</span></a>
+      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 0.9 MB</span></a>
       <a href="/en/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Kadraj for Mac</b><span>Apple silicon Macs, 3.7 MB</span></a>
       <a class="row" href="/en/features"><b>All features</b></a>
     </div></details>
@@ -161,7 +161,7 @@
 <p>Tuğra Avcı runs Kadraj and kadraj.space alone and is the data controller. What you send to Wiro never reaches Tuğra Avcı; it is <a href="#wiro-responsible">processed in your own Wiro account</a>. The way to get in touch is <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>.</p>
 
 <h2 id="app">What does the Kadraj app send?</h2>
-<p>These are all the places Kadraj 2.5.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, and a file address below <code>wiro.ai</code> to download the finished text. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
+<p>These are all the places Kadraj 2.6.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, a file address below <code>wiro.ai</code> to download the finished text, and, if you stream on Windows, the <a href="#streaming">streaming server</a> of the service you chose. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
 <p>The only network request Kadraj makes by itself is to ask GitHub, at most once a day, whether there is a new version. The request carries the name “Kadraj” and neither your version nor your system. Mac versions before 2.3 add your preferred languages to it, too. As with every request on the internet, GitHub sees your IP address.</p>
 <p>You can turn it off: <b>Check for Updates Automatically</b>, in the Kadraj menu on the Mac and in the ••• menu of the library on Windows.</p>
 <p>If something unexpected goes wrong on Windows, the details are written to <code>%LOCALAPPDATA%\<wbr>Kadraj\<wbr>log.txt</code> on your computer. That file isn’t sent anywhere either.</p>
@@ -171,7 +171,7 @@
 <p>On Windows only wiro.ai can transcribe speech; on a Mac it does so if you choose <b>Wiro</b>. It also writes the suggestions for a YouTube title, description and chapters. For that you need a Wiro account of your own and its API key, and you pay Wiro. Kadraj has no account there and takes no share. The sound passes through no other server: it goes straight from your computer to Wiro.</p>
 <p>No request goes to Wiro until you press a button. Opening Kadraj or the <b>Text</b> tab sends nothing either. Except for the download of the result file, every request goes to <code>https://<wbr>api.wiro.ai/<wbr>v1/</code>:</p>
 <div class="scroll"><table>
-  <caption>What Kadraj 2.5.0 sends to Wiro</caption>
+  <caption>What Kadraj 2.6.0 sends to Wiro</caption>
   <thead><tr><th scope="col">When</th><th scope="col">What goes</th><th scope="col">What comes back</th></tr></thead>
   <tbody>
     <tr><th scope="row"><b>Connect</b></th><td>Two questions: <code>Wallet/<wbr>List</code> and <code>SpendLimit/<wbr>List</code></td><td>Your balance and what your key is allowed to do</td></tr>
@@ -223,6 +223,10 @@
 <p>If you choose <b>This Mac</b>, the speech recognition of macOS does the transcription. It is free and needs no account; the sound never leaves your Mac and nothing goes to Wiro. Kadraj uses the <code>DictationTranscriber</code> API of macOS for it. <a href="https://developer.apple.com/documentation/speech/dictationtranscriber">According to Apple’s documentation</a>, it uses the same models as the system’s dictation, or as speech recognition that is set to work on the device, and does not support languages that can only be recognized over the network.</p>
 <p>If your Mac doesn’t have the files for the language you chose, macOS downloads them from Apple’s servers after you press <b>Transcribe</b>. Even if the files are there, Kadraj asks macOS for them at every transcription, and macOS may connect to Apple at that moment. The system does the download, not Kadraj. <a href="https://developer.apple.com/documentation/speech/assetinventory">According to Apple’s documentation</a>, the system keeps these files, updates them by itself and shares them with other apps. As with every download, Apple sees your IP address while this happens.</p>
 
+<h2 id="streaming">What goes out if you stream?</h2>
+<p>If you turn on <b>Stream while recording</b> on Windows, the picture and sound go to the streaming server of the service you chose while you record: the picture of the recording (the screen or window, your camera, the background), your microphone and the computer’s sound. Whatever is open on your screen, messages, names and files included, is seen in the stream too. For Twitch, the server is the one Twitch recommends, <code><span class="combo">ingest.global-contribute.live-video.net</span></code>; for other services, it is the address you paste. The stream doesn’t pass through Tuğra Avcı; Kadraj has no server in between. What goes to the stream is handled by that service under the terms of your account there, and the service decides whether the stream is kept. While you pause the recording, the stream only shows a “Short break” card and no sound. As with any connection, the streaming server sees your IP address.</p>
+<p>Your stream key is kept in Windows’ password vault (Credential Manager) under the name of the service, such as <code>Kadraj/<wbr>live/<wbr>twitch</code>. It is never written to the settings file, the recording or the screen; the settings file keeps the server address and your choices, not the key. If you paste a key at the end of an address, Kadraj takes it off and puts it in the vault. The key only goes to that streaming server, inside the connection. With an <code>rtmps://</code> address the connection is encrypted: Twitch’s address is, and Kadraj switches YouTube’s unencrypted address to its encrypted one. With any other unencrypted <code>rtmp://</code> address, the key and the picture travel the network in the clear; Kadraj warns you about this. To delete the key, click <b>Remove the key from this computer</b> on the <b>Live Stream</b> card. Uninstalling Kadraj from Settings deletes the keys too; if you used it without installing, deleting the file doesn’t.</p>
+
 <h2 id="claude">What goes to Claude if you connect Kadraj to it?</h2>
 <p>If you connect Kadraj to your own Claude, Claude can edit your recordings. Nothing goes to Claude before you connect it. Kadraj doesn’t go online for this: the Claude program on your computer, which is the Claude app or Claude Code, starts Kadraj in the background and asks it questions. It is the Claude program that sends the answers to Anthropic, with your account. Your video and sound files don’t go this way; Claude gets text and pictures.</p>
 <div class="scroll"><table>
@@ -253,7 +257,7 @@
 <p>If the GDPR applies to you, the legal basis is Article 6(1)(f). You can ask for access, correction, deletion or restriction, and you can complain to the data protection authority of your country. Vercel <a href="https://vercel.com/legal/privacy-notice">states</a> that it is certified under the EU-U.S. Data Privacy Framework.</p>
 <p><b>You can object to this processing at any time</b>, for reasons that have to do with your own situation (Article 21 GDPR).</p>
 
-<p class="fine">Last updated: <time datetime="2026-12-15">December 15, 2026</time></p>
+<p class="fine">Last updated: <time datetime="2026-12-21">December 21, 2026</time></p>
 </article>
 </main>
 

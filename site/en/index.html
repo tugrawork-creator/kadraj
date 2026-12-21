@@ -99,7 +99,7 @@
    "applicationCategory": "MultimediaApplication",
    "applicationSubCategory": "Screen recorder",
    "operatingSystem": "macOS 26 or later (Apple silicon), Windows 11, Windows 10 version 2004 or later (64-bit)",
-   "softwareVersion": "2.5.0",
+   "softwareVersion": "2.6.0",
    "downloadUrl": "https://github.com/tugrawork-creator/kadraj/releases/latest",
    "license": "https://github.com/tugrawork-creator/kadraj/blob/main/LICENSE",
    "sameAs": "https://github.com/tugrawork-creator/kadraj",
@@ -131,7 +131,7 @@
       <a href="/en/edit-videos-with-claude"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Edit with Claude</b><span>Say what you want, your Claude edits</span></a>
       <a href="/en/gamers"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Game clips</b><span>Keep what just happened with one key</span></a>
       <a href="/en/features#vertical"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Vertical video</b><span>For Shorts, Reels and TikTok</span></a>
-      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 0.8 MB</span></a>
+      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 0.9 MB</span></a>
       <a href="/en/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Kadraj for Mac</b><span>Apple silicon Macs, 3.7 MB</span></a>
       <a class="row" href="/en/features"><b>All features</b></a>
     </div></details>
@@ -174,7 +174,7 @@
         <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
         <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
       </div>
-      <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 0.8 MB<i> · </i></span><a href="#install">What to do about the first warning</a></p>
+      <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 0.9 MB<i> · </i></span><a href="#install">What to do about the first warning</a></p>
     </div>
   </div>
 </header>
@@ -187,7 +187,7 @@
     <li><i></i><span><b>No watermark</b>No time limit either</span></li>
     <li><i></i><span><b>No account</b>Download, open, record</span></li>
     <li><i></i><span><b>Open source</b>On GitHub, MIT licensed</span></li>
-    <li><i></i><span><b>0.8 MB</b>On Windows; 3.7 MB on a Mac</span></li>
+    <li><i></i><span><b>0.9 MB</b>On Windows; 3.7 MB on a Mac</span></li>
     <li><i></i><span><b>4K, 60 fps</b>If your recording is that large</span></li>
   </ul>
 </section>
@@ -375,7 +375,7 @@
     <a class="tile guide t2" href="/en/open-source-screen-recorder"><div><h3>Open-source screen recorders</h3><p>What each one does and where it runs, checked in its own documentation.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/free-screen-recorders-for-windows"><div><h3>Free recorders for Windows</h3><p>Seven programs, their limits, and which one fits which job.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/how-to-clip-on-pc"><div><h3>Clip on PC</h3><p>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</p></div><span class="go">Read ›</span></a>
-    <a class="tile guide t2" href="/en/kadraj-vs-obs"><div><h3>Kadraj vs OBS</h3><p>Streams and scenes, or a recording that comes out edited.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide t2" href="/en/kadraj-vs-obs"><div><h3>Kadraj vs OBS</h3><p>Scenes and plugins, or a recording that comes out edited.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/screen-recording-for-youtube"><div><h3>Screen recording for YouTube</h3><p>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</p></div><span class="go">Read ›</span></a>
   </div>
   <p class="all"><a href="/en/blog">All posts ›</a></p>
@@ -395,7 +395,8 @@
     <details><summary><h3>Why does my Mac or Windows show a warning?</h3></summary><p>Kadraj isn’t notarized by Apple and has no paid signing certificate for Windows. That is why macOS blocks the first launch and Windows may show a warning. The downloads are built on GitHub’s machines from the public code, and the <span class="combo">SHA-256</span> checksum of each file is on the <a href="https://github.com/tugrawork-creator/kadraj/releases">release page</a>. <a href="#install">Install</a> tells you how to get past the warning.</p></details>
     <details><summary><h3>Are my recordings sent anywhere?</h3></summary><p>Not unless you ask. If you have wiro.ai transcribe your speech, the microphone sound of the parts still in the video goes there when you press the button, never the picture. When the Mac transcribes by itself, the sound stays on your Mac. If you connect Kadraj to your own Claude, the text of your recordings and pictures of the moments it looks at go to Claude; your video files don’t. The <a href="/en/privacy">privacy page</a> has the details.</p></details>
     <details><summary><h3>Can it edit videos made with other programs?</h3></summary><p>Yes. It opens MP4 and MOV files, on Windows MKV, too. Click <b>Open Video…</b> in the library or drop the file on it; the file you open doesn’t change.</p></details>
-    <details><summary><h3>What does Kadraj not do?</h3></summary><p>It doesn’t stream, doesn’t join two videos, and records one screen or one window at a time. On Windows, transcribing speech needs your own account at wiro.ai.</p></details>
+    <details><summary><h3>Can it stream?</h3></summary><p>On Windows, yes: while it records, it streams to Twitch, YouTube, Kick or any other RTMP address with the look of the recording, and the recording is saved to disk too. <a href="/en/windows#streaming">How to start</a>. On a Mac, it doesn’t stream.</p></details>
+    <details><summary><h3>What does Kadraj not do?</h3></summary><p>It doesn’t join two videos, and it records one screen or one window at a time. It streams only on Windows, while it records, without scenes or transitions. On Windows, transcribing speech needs your own account at wiro.ai.</p></details>
     <details><summary><h3>Are there other apps called Kadraj?</h3></summary><p>Yes. This one has a single website, kadraj.space, and its source code is at <a href="https://github.com/tugrawork-creator/kadraj">github.com/tugrawork-creator/kadraj</a>. It has no sign-up and never asks you to create a Kadraj account.</p></details>
   </div>
 </section>
@@ -459,7 +460,7 @@
       <li><a href="/" hreflang="tr" lang="tr">Türkçe</a></li>
     </ul>
   </div>
-  <p class="small">Kadraj 2.5.0 · MIT license · <a href="/en/privacy">This site counts visits without cookies</a></p>
+  <p class="small">Kadraj 2.6.0 · MIT license · <a href="/en/privacy">This site counts visits without cookies</a></p>
   <p class="small">Product names and trademarks belong to their owners. Kadraj is an independent project, not affiliated with or endorsed by Apple, Microsoft, Google, Anthropic, the OBS Project or any other company or project named here.</p>
 </footer>
 </div>

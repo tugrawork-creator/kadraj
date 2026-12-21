@@ -11,7 +11,7 @@ düzenlemeni sağlar: imleci takip eden otomatik zoom'lar, yumuşatılmış imle
 gradyan arka planlar, balon olarak ya da ekranın yanında kamera, altyazılar ve söylediklerinin metni: metinden bir
 cümleyi sildiğinde video da kesilir. MP4 ya da GIF olarak dışa aktarır.
 
-Özellikleri ve proje dosyaları aynı olan iki yerel uygulama var. Mac uygulaması Swift ile, SwiftUI,
+Proje dosyaları ve özellikleri aynı olan iki yerel uygulama var; yalnızca canlı yayını Windows uygulaması yapar. Mac uygulaması Swift ile, SwiftUI,
 ScreenCaptureKit ve AVFoundation üzerine yazıldı ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Windows
 uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direct3D 11 ve Media Foundation.
 İkisinin de üçüncü taraf bağımlılığı yok. Arayüz Türkçe ve İngilizce.
@@ -28,6 +28,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
   kadar kütüphanede bekler
 - **Klip**: oyunun yalnızca son 15 ile 120 saniyesini sakla, güzel bir şey olunca tek kısayolla kaydet (⌥⌘M, Windows'ta
   Ctrl+Alt+M). O ana kadar diske hiçbir şey yazılmaz
+- Windows'ta **canlı yayın**: kaydederken Twitch, YouTube, Kick ya da başka bir RTMP adresine kayıttaki görünümle yayın
+  yap. Kayıt her zamanki gibi kaydedilir; yayın koparsa kayıt sürer. Yayın anahtarı Windows'un kimlik kasasında durur
 - Duraklat, sürdür; aralar videoda yer almaz
 - Kaydederken **bir anı işaretle** (⌥⌘M, Windows'ta Ctrl+Alt+M), düzenleyicide yeniden bul: işaretten işarete geç ya da
   yalnızca çevrelerini tut
