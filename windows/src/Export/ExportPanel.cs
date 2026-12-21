@@ -133,7 +133,8 @@ namespace Kadraj.Export
             footer.Children.Clear();
             Stack row = Ui.Row(8);
             row.HorizontalAlignment = HorizontalAlignment.Right;
-            foreach (Button b in buttons) row.Children.Add(b);
+            // Given with the main one last, shown in Windows' order, as Dialog shows its buttons: the main one first.
+            for (int i = buttons.Length - 1; i >= 0; i--) row.Children.Add(buttons[i]);
             if (left != null)
             {
                 ((FrameworkElement)left).HorizontalAlignment = HorizontalAlignment.Left;

@@ -101,7 +101,10 @@ namespace Kadraj.App
                     menu.Items.Add(Ui.MenuItem(Text.Get("Kaydı Durdur"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, HotKeys.IsAvailable ? HotKeys.RecordName : null));
                     menu.Items.Add(Ui.MenuItem(Coordinator.IsPaused ? Text.Get("Devam et") : Text.Get("Duraklat"), Coordinator.TogglePause,
                         Coordinator.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.PauseName));
-                    menu.Items.Add(Ui.MenuItem(Text.Get("Kaydı İptal Et ve Sil…"), KadrajApp.AskToDiscard, Glyph.Delete));
+                    MenuItem discard = Ui.MenuItem(Text.Get("Kaydı İptal Et ve Sil…"), KadrajApp.AskToDiscard, Glyph.Delete);
+                    // Red, as deleting is in the library's menus.
+                    Look.SetIsDangerous(discard, true);
+                    menu.Items.Add(discard);
                     break;
                 case RecordingPhase.Preparing:
                 case RecordingPhase.Countdown:

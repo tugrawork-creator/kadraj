@@ -93,8 +93,8 @@ namespace Kadraj.Editor
             filling.Click += delegate { KeepShape(filling.IsChecked == true, crop.Area); };
             // In the place of the buttons for playing: on the picture it would cover the edge of a frame.
             cropBar = Pill(Ui.Row(6, Ui.Icon(Glyph.Crop, 14), Ui.Margin(cropText, 2, 0, 8, 0), filling,
-                Ui.Button(Text.Get("Sıfırla"), ResetFrame), Ui.Button(Text.Get("Vazgeç"), CancelCrop),
-                Ui.Button(Text.Get("Tamam"), ApplyCrop, "AccentButton")), 20, new Thickness(14, 5, 5, 5));
+                Ui.Button(Text.Get("Sıfırla"), ResetFrame), Ui.Button(Text.Get("Tamam"), ApplyCrop, "AccentButton"),
+                Ui.Button(Text.Get("Vazgeç"), CancelCrop)), 20, new Thickness(14, 5, 5, 5));
             cropBar.VerticalAlignment = VerticalAlignment.Center;
             crop.Changed += delegate
             {
