@@ -163,6 +163,7 @@ namespace Kadraj.Recorder
                 if (marker != null) marker.Dispose();
                 marker = null;
                 if (!deleteMarker) return;
+                ProgramSound.RemoveLeftovers(folder);
                 RecordingFolder.Remove(Path.Combine(folder, HiddenFile));
                 RecordingFolder.Remove(Path.Combine(folder, RecordingMarker.FileName));
             }
@@ -212,6 +213,7 @@ namespace Kadraj.Recorder
         {
             Remove(Mp4Writer.IndexPath(Path.Combine(folder, ScreenFile)));
             Remove(Mp4Writer.IndexPath(Path.Combine(folder, CameraFile)));
+            ProgramSound.RemoveLeftovers(folder);
             Remove(Path.Combine(folder, RecordingJournal.HiddenFile));
             Remove(Path.Combine(folder, RecordingMarker.FileName));
         }
@@ -302,8 +304,32 @@ namespace Kadraj.Recorder
                 catch (UnauthorizedAccessException) { }
 
                 Timestamp created = marker != null ? marker.CreatedAt : Timestamp.From(Directory.GetCreationTimeUtc(folder));
-                return MakeProject(id, created, duration, screen, CameraSourceOf(gpu, folder), events, marker != null ? marker.Character : null);
+                Project p = MakeProject(id, created, duration, screen, CameraSourceOf(gpu, folder), events, marker != null ? marker.Character : null);
+                p.Sounds = SoundsOf(folder);
+                return p;
             }
+        }
+
+        /// <summary>What can be played of the programs' own sounds.</summary>
+        static List<ProgramSound> SoundsOf(string folder)
+        {
+            List<ProgramSound> all = ProgramSound.Load(folder);
+            all.RemoveAll(delegate(ProgramSound s)
+            {
+                string path = Path.Combine(folder, s.File);
+                try
+                {
+                    Mp4Writer.Recover(path);
+                    using (AudioReader r = AudioReader.Open(path)) return r == null;
+                }
+                catch (Exception e)
+                {
+                    // The film has it, too.
+                    if (!IsUnplayable(e)) throw;
+                    return true;
+                }
+            });
+            return ProgramSound.Worth(folder, all);
         }
 
         /// <summary>

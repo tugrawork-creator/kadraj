@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Kadraj.App;
 using Kadraj.Models;
 
 namespace Kadraj.Media
 {
     /// <summary>
-    /// The sound of the edited video: system sound and microphone, cut, sped up (at the same pitch) and mixed. Stereo,
-    /// 48 kHz. MTA threads, one at a time; the volumes may change at any moment.
+    /// The sound of the edited video: system sound and microphone, cut, sped up (at the same pitch) and mixed. When one of the
+    /// programs is to be louder or quieter than it was, their own sounds take the place of the system sound. Stereo, 48 kHz.
+    /// MTA threads, one at a time; the volumes may change at any moment.
     /// </summary>
     sealed class AudioMix : IDisposable
     {
@@ -15,7 +17,12 @@ namespace Kadraj.Media
         /// <summary>Frames over which the sound fades at a cut, so that it does not click.</summary>
         const int Fade = 144;
 
+        readonly string folder;
+        /// <summary>For the list, and for what is read.</summary>
+        readonly object sync = new object();
         readonly List<Source> sources = new List<Source>();
+        /// <summary>They are only opened when they are needed.</summary>
+        bool hasPrograms;
         TimeMap.Entry[] entries = new TimeMap.Entry[0];
         long[] starts = new long[1];
         int entry;
@@ -27,16 +34,21 @@ namespace Kadraj.Media
             public AudioReader Reader;
             public TimeStretch Stretch;
             public bool IsMicrophone;
+            /// <summary>Which program this is, by its place in the project; -1: none</summary>
+            public int Program = -1;
+            /// <summary>Frames of the recording before it begins</summary>
+            public double Offset;
             public volatile float Target;
             public float Volume = -1;
         }
 
         public AudioMix(Project project, string folder)
         {
+            this.folder = folder;
             // A video from elsewhere has its one sound in the same file, and that comes as the second.
             if (!project.Screen.IsFilm) AddSource(Path.Combine(folder, project.Screen.File), false);
             if (project.HasMicAudio) AddSource(Path.Combine(folder, project.Camera.File), true);
-            SetVolumes(project.Audio);
+            SetVolumes(project);
             SetClips(project.TimeMap);
         }
 
@@ -44,6 +56,31 @@ namespace Kadraj.Media
         {
             AudioReader reader = AudioReader.Open(path);
             if (reader != null) sources.Add(new Source { Reader = reader, Stretch = new TimeStretch(reader), IsMicrophone = isMicrophone });
+        }
+
+        void AddPrograms(Project p)
+        {
+            hasPrograms = true;
+            List<Source> all = new List<Source>();
+            for (int i = 0; i < p.Sounds.Count; i++)
+            {
+                AudioReader reader = null;
+                try
+                {
+                    reader = AudioReader.Open(Path.Combine(folder, p.Sounds[i].File));
+                }
+                catch (Exception e)
+                {
+                    // One damaged file must not cost the others their sound.
+                    CrashLog.Write(e);
+                }
+                if (reader != null) all.Add(new Source { Reader = reader, Stretch = new TimeStretch(reader), Program = i, Offset = p.Sounds[i].Start * Rate, Volume = 0 });
+            }
+            lock (sync)
+            {
+                foreach (Source s in all) StartEntry(s);
+                sources.AddRange(all);
+            }
         }
 
         public void Dispose()
@@ -64,11 +101,21 @@ namespace Kadraj.Media
         /// <summary>Length of the edited video in frames.</summary>
         public long Length { get { return starts[starts.Length - 1]; } }
 
-        public void SetVolumes(AudioSettings a)
+        public void SetVolumes(Project p)
         {
+            AudioSettings a = p.Audio;
+            bool isOwn = p.HasOwnMix;
+            if (isOwn && !hasPrograms) AddPrograms(p);
+            // If none of their files is there any more, the film's sound is better than none.
+            isOwn &= sources.Exists(s => s.Program >= 0);
             foreach (Source s in sources)
             {
-                double volume = s.IsMicrophone ? (a.MicMuted ? 0 : a.MicVolume) : a.SystemMuted ? 0 : a.SystemVolume;
+                double volume = s.IsMicrophone ? (a.MicMuted ? 0 : a.MicVolume) : a.SystemMuted || isOwn != s.Program >= 0 ? 0 : a.SystemVolume;
+                if (s.Program >= 0 && volume > 0)
+                {
+                    ProgramSound own = s.Program < p.Sounds.Count ? p.Sounds[s.Program] : null;
+                    volume = own == null || own.Muted ? 0 : volume * Math.Max(0, own.Volume);
+                }
                 s.Target = (float)Math.Max(0, Math.Min(AudioSettings.Loudest, volume));
             }
         }
@@ -76,32 +123,49 @@ namespace Kadraj.Media
         /// <summary>New cuts. Call Seek afterwards.</summary>
         public void SetClips(TimeMap map)
         {
+            lock (sync) SetEntries(map);
+            Seek(0);
+        }
+
+        void SetEntries(TimeMap map)
+        {
             entries = map.Entries;
             starts = new long[entries.Length + 1];
             for (int i = 0; i < entries.Length; i++) starts[i + 1] = (long)Math.Round(entries[i].OutputEnd * Rate);
-            Seek(0);
         }
 
         /// <param name="frame">Place in the edited video, frames</param>
         public void Seek(long frame)
         {
-            position = Math.Max(0, frame);
-            entry = 0;
-            while (entry < entries.Length && position >= starts[entry + 1]) entry++;
-            StartEntry();
-            foreach (Source s in sources) s.Volume = -1;
+            lock (sync)
+            {
+                position = Math.Max(0, frame);
+                entry = 0;
+                while (entry < entries.Length && position >= starts[entry + 1]) entry++;
+                StartEntry();
+                foreach (Source s in sources) s.Volume = -1;
+            }
         }
 
         void StartEntry()
         {
+            foreach (Source s in sources) StartEntry(s);
+        }
+
+        void StartEntry(Source s)
+        {
             if (entry >= entries.Length) return;
             Clip clip = entries[entry].Clip;
-            double from = clip.SourceStart * Rate + (position - starts[entry]) * clip.Speed;
-            foreach (Source s in sources) s.Stretch.Start(from, clip.Speed);
+            s.Stretch.Start(clip.SourceStart * Rate + (position - starts[entry]) * clip.Speed - s.Offset, clip.Speed);
         }
 
         /// <summary>The next frames; silence after the end.</summary>
         public void Read(float[] buffer, int frames)
+        {
+            lock (sync) ReadNext(buffer, frames);
+        }
+
+        void ReadNext(float[] buffer, int frames)
         {
             Array.Clear(buffer, 0, frames * 2);
             int done = 0;

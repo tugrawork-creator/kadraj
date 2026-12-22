@@ -55,6 +55,8 @@ namespace Kadraj.App
                     case "--live-zoom": return LiveTest.ZoomCheck();
                     case "--live-evil": return LiveEvilTest.Run();
                     case "--chat-test": return ChatTest.Run();
+                    case "--sounds-test": return SoundsTest.Run(a[1]);
+                    case "--sounds-play": return SoundsTest.Play(Number(a[1]), Number(a[2]));
                     case "--chat-read": return ChatTest.Read(a[1], a.Length > 2 ? (int)Number(a[2]) : 15);
                     case "--quit-other":
                         // Asks the Kadraj that runs with the same library to quit, as an update does; not while it records.
@@ -115,6 +117,7 @@ namespace Kadraj.App
                     case "--ui-idle": return UiTest.Idle(a[1]);
                     case "--ui-text": return UiTest.Speak(a[1]);
                     case "--ui-setup": return UiTest.SetUp(a[1]);
+                    case "--ui-sounds": return UiTest.SoundsFlow(a[1]);
                     case "--ui-camera": return UiTest.CameraFlow(a[1]);
                     case "--ui-claude": return UiTest.Introduce(a[1]);
                     case "--ui-game": return UiTest.GameFlow(a[1], Path.GetFullPath(a[2]));

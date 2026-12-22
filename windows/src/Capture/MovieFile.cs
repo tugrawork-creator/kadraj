@@ -316,7 +316,8 @@ namespace Kadraj.Capture
         /// What was seen and heard until a moment is still on its way for a while: waits until it is kept, but no longer than
         /// three seconds. A graphics card that is asleep or has too much to do can take more than one of them.
         /// </summary>
-        public void WaitFor(long position, RecordingClock clock)
+        /// <param name="start">When this movie began, of the recording that the clock belongs to</param>
+        public void WaitFor(long position, RecordingClock clock, long start = 0)
         {
             for (long limit = RecordingClock.Now + 3 * Second; RecordingClock.Now < limit; Thread.Sleep(10))
             {
@@ -329,7 +330,7 @@ namespace Kadraj.Capture
                         continue;
                     }
                     // Windows sends no sound while nothing plays: what has not come by now will not come any more.
-                    if (RecordingClock.Now - lastSound > 3 * Second / 10) Silence(Frames(clock.Position(RecordingClock.Now) - Second / 10) - soundFrames);
+                    if (RecordingClock.Now - lastSound > 3 * Second / 10) Silence(Frames(clock.Position(RecordingClock.Now) - start - Second / 10) - soundFrames);
                 }
                 if (isComplete && keptSound.Newest >= Frames(position)) return;
             }

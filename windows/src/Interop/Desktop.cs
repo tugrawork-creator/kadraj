@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -296,6 +297,46 @@ namespace Kadraj.Interop
             uint id;
             GetWindowThreadProcessId(window, out id);
             return id;
+        }
+
+        public struct ProcessEntry
+        {
+            public uint Parent;
+            /// <summary>Of its file, in small letters</summary>
+            public string Name;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct ProcessEntry32
+        {
+            public uint Size, Usage, Process;
+            public IntPtr Heap;
+            public uint Module, Threads, Parent;
+            public int Priority;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File;
+        }
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint process);
+        [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern bool Process32First(IntPtr snapshot, ref ProcessEntry32 entry);
+        [DllImport("kernel32.dll", EntryPoint = "Process32NextW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern bool Process32Next(IntPtr snapshot, ref ProcessEntry32 entry);
+
+        /// <summary>All processes there are now, and who has started them. That one may be gone, and its number belong to another by now.</summary>
+        public static Dictionary<uint, ProcessEntry> Processes()
+        {
+            const uint processes = 2;
+            Dictionary<uint, ProcessEntry> all = new Dictionary<uint, ProcessEntry>();
+            IntPtr snapshot = CreateToolhelp32Snapshot(processes, 0);
+            if (snapshot == new IntPtr(-1)) return all;
+            ProcessEntry32 e = new ProcessEntry32();
+            e.Size = (uint)Marshal.SizeOf(typeof(ProcessEntry32));
+            for (bool any = Process32First(snapshot, ref e); any; any = Process32Next(snapshot, ref e))
+                all[e.Process] = new ProcessEntry { Parent = e.Parent, Name = (e.File ?? "").ToLowerInvariant() };
+            CloseHandle(snapshot);
+            return all;
         }
 
         /// <summary>The program file of a process; null if Windows does not tell.</summary>

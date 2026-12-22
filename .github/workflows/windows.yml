@@ -103,6 +103,7 @@ jobs:
           "$BIN" --ui-idle check/idle
           "$BIN" --live-evil
           "$BIN" --chat-test
+          "$BIN" --sounds-test check/sounds
 
       # Nothing of this goes to wiro.ai: a script of ours answers in its place.
       - name: Speech and text
@@ -220,6 +221,7 @@ jobs:
           failed=0
           "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           "$BIN" --ui-camera check/camera || failed=1
+          "$BIN" --ui-sounds check/ui-sounds || failed=1
           "$BIN" --ui-game check/game "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           "$BIN" --ui-replay check/replay || failed=1
           "$BIN" --ui-setup check/setup || failed=1

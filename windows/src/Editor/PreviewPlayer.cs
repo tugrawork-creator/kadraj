@@ -336,7 +336,7 @@ namespace Kadraj.Editor
             {
                 if (mixed == null || !Json.Same(mixed.Clips, w.Project.Clips)) mix.SetClips(w.Project.TimeMap);
                 mixed = w.Project;
-                mix.SetVolumes(w.Project.Audio);
+                mix.SetVolumes(w.Project);
                 Sound();
             }
             watch.Restart();
@@ -380,7 +380,7 @@ namespace Kadraj.Editor
             IsSlow = gpu.IsSoftware;
             if (renderer == null) renderer = new FrameRenderer(gpu) { IsPatient = false };
             if (screen == null) screen = Open(w.Project.Screen.File);
-            if (mix != null) mix.SetVolumes(w.Project.Audio);
+            if (mix != null) mix.SetVolumes(w.Project);
 
             int width, height;
             CanvasIn(w.Project, w.Width, w.Height, gpu.IsSoftware ? SoftwareSide : LargestSide, out width, out height);

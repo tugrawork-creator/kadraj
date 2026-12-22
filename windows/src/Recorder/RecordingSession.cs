@@ -46,6 +46,8 @@ namespace Kadraj.Recorder
         /// </summary>
         public CharacterStyle Character;
         public bool SystemAudio = true, Countdown = true;
+        /// <summary>What each program plays is also kept by itself, see ProgramSounds. Only together with SystemAudio.</summary>
+        public bool SeparateSounds;
         /// <summary>Notes keyboard shortcuts, to show them in the video.</summary>
         public bool Shortcuts;
         public int Fps = 60;
@@ -269,6 +271,11 @@ namespace Kadraj.Recorder
         bool spaceIsCritical, ended, cameraIsGone;
         Action filmEnded;
 
+        /// <summary>null: there is only the sound of all of them together.</summary>
+        readonly ProgramSounds programs;
+        /// <summary>For tests: which programs are listened to</summary>
+        internal static Func<List<ProgramSounds.Program>> Listened;
+
         /// <summary>Opens everything; the recording does not begin yet. Throws UserException.</summary>
         /// <param name="folder">Exists and is empty. null when only the last seconds are kept (options.Replay)</param>
         /// <param name="camera">Already running; belongs to this recording from now on. null = without</param>
@@ -330,6 +337,7 @@ namespace Kadraj.Recorder
                         throw new UserException(UserException.Describe(e, Text.Get("Kamera veya mikrofon başlatılamadı.")));
                     }
                 }
+                if (options.SeparateSounds && (options.SystemAudio || Listened != null)) programs = new ProgramSounds(folder, Clock, IsKeeping ? new Keeping { Length = options.Replay * Second } : null, Listened);
                 if (!screen.WaitForPicture(5000)) throw new UserException(Text.Get("Ekrandan hiç görüntü alınamadı. Tekrar dene."));
             }
             catch
@@ -640,12 +648,14 @@ namespace Kadraj.Recorder
         {
             screen.Hold();
             if (cameraFile != null) cameraFile.Hold();
+            if (programs != null) programs.Hold();
         }
 
         public void LetGo()
         {
             screen.LetGo();
             if (cameraFile != null) cameraFile.LetGo();
+            if (programs != null) programs.LetGo();
         }
 
         /// <summary>Where a clip begins that ends at a moment. Throws UserException when there is too little for one.</summary>
@@ -727,6 +737,7 @@ namespace Kadraj.Recorder
                         recorded = new CameraSource { HasVideo = hasFace, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
                     else RecordingFolder.Remove(cameraPath);
                     Project p = RecordingRebuilder.MakeProject(id, time, (until - from) / (double)Second, ScreenSourceOf(), recorded, events, options.Character);
+                    if (programs != null) p.Sounds = programs.Save(folder, from, until);
                     // Two of them can easily fall into the same minute.
                     string when = time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture);
                     p.Name = reaction != null ? Text.Format("Tepki %@", when) : Text.Format("Klip %@", when);
@@ -801,6 +812,8 @@ namespace Kadraj.Recorder
             result.LiveGoesOn = liveGoesOn;
             if (spaceIsCritical) result.Reason = Text.Get("Diskte yer azaldı.");
 
+            List<ProgramSound> sounds = new List<ProgramSound>();
+            Task<Exception> separate = programs != null ? Attempt(delegate { sounds = programs.Finish(); }) : Task.FromResult<Exception>(null);
             Exception screenProblem, cameraProblem;
             if (!CloseFiles(out screenProblem, out cameraProblem))
             {
@@ -820,12 +833,14 @@ namespace Kadraj.Recorder
                 else if (cameraFile != null && (cameraFile.HasPictures || cameraFile.HasSound))
                     recorded = new CameraSource { HasVideo = cameraFile.HasPictures, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
                 result.Project = RecordingRebuilder.MakeProject(Id, CreatedAt, duration, ScreenSourceOf(), recorded, events, options.Character);
+                if (separate.Wait(5000) && separate.Result == null) result.Project.Sounds = sounds;
                 WriteThumbnail(gpu, Folder, events.Hidden);
             }
             else
             {
                 result.Reason = Sentence(UserException.Describe(screenProblem, Text.Get("Kayıt dosyası kaydedilemedi.")));
                 journal.Finish(events);
+                separate.Wait(5000);
                 ReleaseFiles();
                 try
                 {
@@ -935,6 +950,7 @@ namespace Kadraj.Recorder
 
         void ReleaseFiles()
         {
+            if (programs != null) programs.Dispose();
             if (cameraFile != null) cameraFile.Dispose();
             if (film != null) film.Dispose();
             if (screen != null) screen.Dispose();
@@ -967,6 +983,7 @@ namespace Kadraj.Recorder
             RecordingEvents events = Events();
             if (input != null) input.Dispose();
             Exception a, b;
+            if (programs != null) Attempt(delegate { programs.Finish(); }).Wait(5000);
             CloseFiles(out a, out b);
             journal.Finish(events);
             Close(false);
@@ -982,6 +999,7 @@ namespace Kadraj.Recorder
             {
                 StopLive();
                 if (input != null) input.Dispose();
+                if (programs != null) programs.Dispose();
                 if (cameraFile != null) cameraFile.Dispose();
                 if (film != null) film.Dispose();
                 if (camera != null) camera.Dispose();

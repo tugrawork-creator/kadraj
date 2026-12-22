@@ -552,10 +552,36 @@ namespace Kadraj.Editor
                 Section(Text.Get("Bilgisayar Sesi"),
                     ShownWhile(() => !Project.Screen.HasSystemAudio, Small(Text.Get("Bu kayıtta bilgisayar sesi yok."))),
                     ShownWhile(() => Project.Screen.HasSystemAudio, One(Text.Get("Bilgisayar sesi düzeyi"), Text.Get("Bilgisayar sesini kapat"), p => p.Audio.SystemVolume, (p, v) => p.Audio.SystemVolume = v,
-                        p => p.Audio.SystemMuted, (p, v) => p.Audio.SystemMuted = v))),
+                        p => p.Audio.SystemMuted, (p, v) => p.Audio.SystemMuted = v)),
+                    ShownWhile(() => Project.Screen.HasSystemAudio && Project.Sounds.Count > 0, Programs())),
                 Section(Text.Get("Mikrofon"),
                     ShownWhile(() => !Project.HasMicAudio, Small(Text.Get("Bu kayıtta mikrofon sesi yok."))),
                     ShownWhile(() => Project.HasMicAudio, One(Text.Get("Mikrofon düzeyi"), Text.Get("Mikrofonu kapat"), p => p.Audio.MicVolume, (p, v) => p.Audio.MicVolume = v, p => p.Audio.MicMuted, (p, v) => p.Audio.MicMuted = v))));
+        }
+
+        /// <summary>What each program has played, in one line: whether it is heard, and how loud. Their number never changes.</summary>
+        FrameworkElement Programs()
+        {
+            Stack rows = Ui.Column(8, Ui.Margin(Ui.Text(Text.Get("Programlar"), 13.5, FontWeights.Bold), 0, 6, 0, 0));
+            for (int i = 0; i < Project.Sounds.Count; i++) rows.Children.Add(Program(i));
+            rows.Children.Add(ShownWhile(() => !Project.HasOwnMix, Small(Text.Get("İstemediğini kapat ya da kıs: müziği çıkar, oyunu bırak."))));
+            rows.Children.Add(ShownWhile(() => Project.HasOwnMix, Small(Text.Get("Şimdi her program kendi sesiyle çalıyor. Windows'un kendi uyarı sesleri duyulmaz."))));
+            return UsableWhile(() => !Project.Audio.SystemMuted, rows);
+        }
+
+        FrameworkElement Program(int index)
+        {
+            string name = Project.Sounds[index].Name;
+            if (name.Length == 0) name = Text.Get("Bir program");
+            Button mute = Ui.IconButton(Glyph.Speaker, "", delegate { Change(Text.Format("%@ sesi", name), p => p.Sounds[index].Muted = !p.Sounds[index].Muted, false); });
+            OnUpdate(delegate
+            {
+                bool isMuted = Project.Sounds[index].Muted;
+                ((TextBlock)mute.Content).Text = isMuted ? Glyph.Muted : Glyph.Speaker;
+                Ui.Tip(mute, Text.Format(isMuted ? "%@ sesini aç" : "%@ sesini kapat", name));
+            });
+            return Ui.Row(8, mute, Ui.Stretch(UsableWhile(() => !Project.Sounds[index].Muted, Slider(name, Text.Format("%@ sesinin düzeyi", name), 0, AudioSettings.Loudest, 0.01, Percent,
+                p => p.Sounds[index].Volume, (p, v) => p.Sounds[index].Volume = v, 1))));
         }
 
         /// <summary>One sound: how loud it is, and whether it is heard at all.</summary>

@@ -84,6 +84,7 @@ namespace Kadraj.Claude
             screen.Remove("clip");
             screen.Remove("live");
             if (p.Export.SizeLimit == 0) export.Remove("sizeLimit");
+            if (p.Sounds.Count == 0) all.Remove("sounds");
             using (SHA256 sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(Json.Write(all))));
         }
 
@@ -144,6 +145,7 @@ namespace Kadraj.Claude
                 Share(folder, unfinished, edited.Screen.File, note != null);
                 // Picture and sound of a video from elsewhere are in one file.
                 if (edited.Camera != null && edited.Camera.File != edited.Screen.File) Share(folder, unfinished, edited.Camera.File, note != null);
+                foreach (ProgramSound s in edited.Sounds) if (File.Exists(Path.Combine(folder, s.File))) Share(folder, unfinished, s.File, note != null);
                 foreach (string name in Copied)
                 {
                     string file = Path.Combine(folder, name);

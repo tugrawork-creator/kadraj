@@ -472,7 +472,7 @@ namespace Kadraj.App
         }
 
         /// <summary>The amplitude of a tone in the left channel.</summary>
-        static double Strength(float[] stereo, double pitch)
+        internal static double Strength(float[] stereo, double pitch)
         {
             double sine = 0, cosine = 0;
             int count = stereo.Length / 2;

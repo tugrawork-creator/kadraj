@@ -267,6 +267,21 @@ network.
   show the cat instead, and the Mac app, which has no characters yet, the camera. `--character <dir> <name>` draws only the new
   one.
 
+## The sound of each program
+The film of the screen has the sound of the computer as it was heard, and that never changes. Beside it `ProgramSounds` writes
+what each program has played into a file of its own (`sound-1.m4a` …), so that the music can be taken out of a game later.
+- Every half second it asks Windows who has opened the sound device, and listens to those (`SoundCapture.OfProgram`, process
+  loopback). A program often plays from a process of its own, so what belongs together is found by the name of the file, up to
+  the first process. A launcher whose game plays, too, is left out: one would hear the game twice.
+- A file begins with the first sound of its program, at a block of sound (`ProgramSound.Start`). Whoever is silent gets none, and
+  if only one program was heard, its file goes again: the film has the same.
+- Nothing here may disturb the recording. If Windows does not want to, there is only the film's sound. `sounds.json` says whose
+  the files are while the recording runs, so they survive a crash; project.json has them afterwards (`Project.Sounds`).
+- `AudioMix` plays the film's sound as long as no program was changed. Then their own files take its place, all of them. Missing
+  there: the alert sounds of Windows, and programs that play on another device than the one Windows uses by default.
+- `--sounds-test <dir>` tries it with files that stand for programs, and with two processes of ours that play a tone which
+  nobody can hear. `--ui-sounds <dir>` is about the page in the editor.
+
 ## What a stream may show
 With a shield (`LiveSettings.Shield`) viewers only see the windows of programs that the user has allowed. It is a rule about
 who may be seen, not a list of what is dangerous: a program that nobody has thought of stays hidden.

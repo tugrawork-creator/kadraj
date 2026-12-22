@@ -831,7 +831,7 @@ namespace Kadraj.Recorder
             {
                 Source = source, CameraOnly = IsCameraOnly, CameraName = CameraName.Length > 0 ? CameraName : Text.Get("Kamera"),
                 Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, Reactions = IsKeeping && Settings.Reactions, SystemAudio = !IsCameraOnly && Settings.SystemAudio,
-                Countdown = Settings.Countdown || byShortcut, Shortcuts = !IsCameraOnly && !IsGame && Settings.Shortcuts, Fps = Settings.Fps, Live = target, Chat = target != null ? chat.Chosen() : null,
+                SeparateSounds = Settings.SeparateSounds, Countdown = Settings.Countdown || byShortcut, Shortcuts = !IsCameraOnly && !IsGame && Settings.Shortcuts, Fps = Settings.Fps, Live = target, Chat = target != null ? chat.Chosen() : null,
                 CameraId = cameraId.Length > 0 ? cameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null, Character = Character
             };
         }

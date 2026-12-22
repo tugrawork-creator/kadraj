@@ -575,6 +575,14 @@
 "%@ yayını durdu, %@ sürüyor" = "%@ stopped, still live on %@";
 "%@ yayınına bağlanılamıyor, yeniden deneniyor" = "Cannot reach %@, trying again";
 "Yayın her servise ulaşmadı" = "The stream did not reach every service";
+"Programlar" = "Programs";
+"Bir program" = "A program";
+"%@ sesi" = "Sound of %@";
+"%@ sesini aç" = "Turn on the sound of %@";
+"%@ sesini kapat" = "Turn off the sound of %@";
+"%@ sesinin düzeyi" = "Volume of %@";
+"İstemediğini kapat ya da kıs: müziği çıkar, oyunu bırak." = "Turn off or down what you do not want: take out the music, keep the game.";
+"Şimdi her program kendi sesiyle çalıyor. Windows'un kendi uyarı sesleri duyulmaz." = "Every program now plays its own sound. The alert sounds of Windows are not heard.";
 "Twitch Sohbeti" = "Twitch Chat";
 "Twitch sohbetini göster" = "Show the Twitch chat";
 "Twitch kanalının adı" = "Name of your Twitch channel";

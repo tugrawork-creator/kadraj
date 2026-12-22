@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Kadraj.Interop
 {
@@ -75,6 +76,109 @@ namespace Kadraj.Interop
             return name;
         }
 
+        // ------------------------------------------------------------------ The sound of one program
+
+        /// <summary>Windows says that it is done, on any thread.</summary>
+        sealed class Activation : IActivateAudioInterfaceCompletionHandler, IAgileObject
+        {
+            public readonly ManualResetEvent Done = new ManualResetEvent(false);
+            public int Result = -1;
+            public object Client;
+
+            public int ActivateCompleted(IActivateAudioInterfaceAsyncOperation operation)
+            {
+                int hr = operation.GetActivateResult(out Result, out Client);
+                if (hr < 0) Result = hr;
+                Done.Set();
+                return 0;
+            }
+        }
+
+        [DllImport("Mmdevapi.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern int ActivateAudioInterfaceAsync([MarshalAs(UnmanagedType.LPWStr)] string device, [MarshalAs(UnmanagedType.LPStruct)] Guid iid, IntPtr parameters,
+            IActivateAudioInterfaceCompletionHandler handler, out IActivateAudioInterfaceAsyncOperation operation);
+
+        /// <summary>Opens what a process and those it has started play. MTA threads. Error of Windows below 0.</summary>
+        public static int ActivateProgram(uint process, out object client)
+        {
+            const short blob = 65;
+            const int processLoopback = 1, includeTree = 0, size = 12;
+            client = null;
+            // PROPVARIANT with a BLOB, and behind it the AUDIOCLIENT_ACTIVATION_PARAMS
+            int head = 8 + 2 * IntPtr.Size;
+            IntPtr memory = Marshal.AllocCoTaskMem(head + size);
+            IActivateAudioInterfaceAsyncOperation operation = null;
+            try
+            {
+                for (int i = 0; i < head + size; i++) Marshal.WriteByte(memory, i, 0);
+                Marshal.WriteInt16(memory, 0, blob);
+                Marshal.WriteInt32(memory, 8, size);
+                Marshal.WriteIntPtr(memory, 8 + IntPtr.Size, IntPtr.Add(memory, head));
+                Marshal.WriteInt32(memory, head, processLoopback);
+                Marshal.WriteInt32(memory, head + 4, (int)process);
+                Marshal.WriteInt32(memory, head + 8, includeTree);
+                Activation done = new Activation();
+                int hr = ActivateAudioInterfaceAsync("VAD\\Process_Loopback", typeof(IAudioClient).GUID, memory, done, out operation);
+                if (hr < 0) return hr;
+                if (!done.Done.WaitOne(5000))
+                {
+                    // Windows may still read it.
+                    memory = IntPtr.Zero;
+                    return unchecked((int)0x800705B4);
+                }
+                client = done.Client;
+                return done.Result < 0 ? done.Result : client is IAudioClient ? 0 : -1;
+            }
+            finally
+            {
+                MF.Free(operation);
+                if (memory != IntPtr.Zero) Marshal.FreeCoTaskMem(memory);
+            }
+        }
+
+        /// <summary>The processes that have opened the device Windows plays on by default, whether or not they play now. MTA threads.</summary>
+        public static List<uint> PlayingProcesses()
+        {
+            List<uint> result = new List<uint>();
+            ForSessions((process, session) => { if (!result.Contains(process)) result.Add(process); });
+            return result;
+        }
+
+        internal static void ForSessions(Action<uint, IAudioSessionControl2> action)
+        {
+            IMMDeviceEnumerator all = Enumerator();
+            IMMDevice device = null;
+            object manager = null;
+            IAudioSessionEnumerator sessions = null;
+            try
+            {
+                if (all.GetDefaultAudioEndpoint(Render, 0, out device) < 0) return;
+                if (device.Activate(typeof(IAudioSessionManager2).GUID, 23, IntPtr.Zero, out manager) < 0) return;
+                int count;
+                if (((IAudioSessionManager2)manager).GetSessionEnumerator(out sessions) < 0 || sessions.GetCount(out count) < 0) return;
+                for (int i = 0; i < count; i++)
+                {
+                    object session;
+                    if (sessions.GetSession(i, out session) < 0) continue;
+                    IAudioSessionControl2 s = session as IAudioSessionControl2;
+                    int state;
+                    uint process;
+                    const int expired = 2;
+                    // The sounds of Windows itself come from no program.
+                    if (s != null && s.GetState(out state) >= 0 && state != expired && s.IsSystemSoundsSession() != 0 && s.GetProcessId(out process) >= 0 && process != 0)
+                        action(process, s);
+                    MF.Free(session);
+                }
+            }
+            finally
+            {
+                MF.Free(sessions);
+                MF.Free(manager);
+                MF.Free(device);
+                MF.Free(all);
+            }
+        }
+
         [DllImport("avrt.dll", EntryPoint = "AvSetMmThreadCharacteristicsW", ExactSpelling = true, CharSet = CharSet.Unicode)]
         static extern IntPtr AvSetMmThreadCharacteristics(string task, ref uint index);
 
@@ -147,6 +251,49 @@ namespace Kadraj.Interop
         [PreserveSig] int Reset();
         [PreserveSig] int SetEventHandle(IntPtr handle);
         [PreserveSig] int GetService([MarshalAs(UnmanagedType.LPStruct)] Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object value);
+    }
+
+    [ComImport, Guid("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAgileObject
+    {
+    }
+
+    [ComImport, Guid("41d949ab-9862-444a-80f6-c261334da5eb"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IActivateAudioInterfaceCompletionHandler
+    {
+        [PreserveSig] int ActivateCompleted(IActivateAudioInterfaceAsyncOperation operation);
+    }
+
+    [ComImport, Guid("72a22d78-cde4-431d-b8cc-843a71199b6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IActivateAudioInterfaceAsyncOperation
+    {
+        [PreserveSig] int GetActivateResult(out int result, [MarshalAs(UnmanagedType.IUnknown)] out object value);
+    }
+
+    [ComImport, Guid("77aa99a0-1bd6-484f-8bc7-2c654c9a9b6f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioSessionManager2
+    {
+        void _VtblGap1_2();
+        [PreserveSig] int GetSessionEnumerator([MarshalAs(UnmanagedType.Interface)] out IAudioSessionEnumerator sessions);
+    }
+
+    [ComImport, Guid("e2f5bb11-0570-40ca-acdd-3aa01277dee8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioSessionEnumerator
+    {
+        [PreserveSig] int GetCount(out int count);
+        [PreserveSig] int GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object session);
+    }
+
+    [ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioSessionControl2
+    {
+        [PreserveSig] int GetState(out int state);
+        void _VtblGap1_10();
+        [PreserveSig] int GetProcessId(out uint process);
+        /// <summary>0: yes, 1: no</summary>
+        [PreserveSig] int IsSystemSoundsSession();
+        /// <summary>1: Windows does not make it quieter while somebody is on the phone.</summary>
+        [PreserveSig] int SetDuckingPreference(int optOut);
     }
 
     [ComImport, Guid("c8adbd64-e71e-48a0-a4de-185c395cd317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

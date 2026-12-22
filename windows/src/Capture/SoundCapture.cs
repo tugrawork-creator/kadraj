@@ -28,6 +28,8 @@ namespace Kadraj.Capture
         public const string LoopbackId = "loopback";
 
         readonly string id;
+        /// <summary>The process whose sound this is, together with those it has started; 0: a device</summary>
+        readonly uint program;
         readonly Receiver receiver;
         readonly Thread thread;
         readonly ManualResetEvent stop = new ManualResetEvent(false), opened = new ManualResetEvent(false);
@@ -39,9 +41,10 @@ namespace Kadraj.Capture
 
         public int Channels { get; private set; }
 
-        SoundCapture(string id, int channels, Receiver receiver)
+        SoundCapture(string id, int channels, Receiver receiver, uint program = 0)
         {
             this.id = id;
+            this.program = program;
             this.receiver = receiver;
             Channels = channels;
             lastArrival = RecordingClock.Now;
@@ -56,6 +59,15 @@ namespace Kadraj.Capture
         public static SoundCapture Computer(Receiver receiver)
         {
             return new SoundCapture(null, 2, receiver);
+        }
+
+        /// <summary>
+        /// What one program plays, on whatever device, together with those it has started. Silence while it is silent. Windows can
+        /// do that from version 2004 on; before, and when the process may not be listened to, there is a Failure.
+        /// </summary>
+        public static SoundCapture OfProgram(uint process, Receiver receiver)
+        {
+            return new SoundCapture("program", 2, receiver, process);
         }
 
         /// <param name="channels">See <see cref="ChannelsOf"/></param>
@@ -172,12 +184,17 @@ namespace Kadraj.Capture
             object client = null, capture = null;
             try
             {
-                bool computer = id == null || id == LoopbackId;
-                int hr = computer ? all.GetDefaultAudioEndpoint(CoreAudio.Render, 0, out device) : all.GetDevice(id, out device);
-                if (hr < 0) return hr;
-                string current;
-                device.GetId(out current);
-                hr = device.Activate(typeof(IAudioClient).GUID, 23, IntPtr.Zero, out client);
+                bool computer = id == null || id == LoopbackId || program != 0;
+                int hr;
+                string current = null;
+                if (program != 0) hr = CoreAudio.ActivateProgram(program, out client);
+                else
+                {
+                    hr = computer ? all.GetDefaultAudioEndpoint(CoreAudio.Render, 0, out device) : all.GetDevice(id, out device);
+                    if (hr < 0) return hr;
+                    device.GetId(out current);
+                    hr = device.Activate(typeof(IAudioClient).GUID, 23, IntPtr.Zero, out client);
+                }
                 if (hr < 0) return hr;
                 IAudioClient c = (IAudioClient)client;
                 WaveFormat format = CoreAudio.Format(Channels);

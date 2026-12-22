@@ -21,6 +21,8 @@ namespace Kadraj.App
         /// <summary>Who stood in for the camera when it was switched off. Empty: it was the camera itself.</summary>
         public string LastCharacter = "";
         public bool SystemAudio = true, Countdown = true, Shortcuts;
+        /// <summary>What each program plays is also recorded by itself.</summary>
+        public bool SeparateSounds = true;
         public int Fps = 60;
         /// <summary>Who stands in for the camera in new recordings, as Cast.Write says it; empty: nobody. The camera keeps its settings.</summary>
         public string Character = "";

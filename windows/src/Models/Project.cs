@@ -521,6 +521,78 @@ namespace Kadraj.Models
         public int PixelWidth, PixelHeight;
     }
 
+    /// <summary>What one program has played while the screen was recorded, in a file of its own.</summary>
+    sealed class ProgramSound : Model
+    {
+        /// <summary>So many are played at once.</summary>
+        public const int Most = 12;
+        /// <summary>Whose the sounds of a running recording are, until project.json says it.</summary>
+        const string ListName = "sounds.json";
+
+        [Required] public string File = "";
+        /// <summary>Of the program</summary>
+        public string Name = "";
+        /// <summary>Second of the recording in which the file begins: before, the program was silent.</summary>
+        public double Start;
+        /// <summary>0 ... AudioSettings.Loudest; 1 = as recorded.</summary>
+        public double Volume = 1;
+        public bool Muted;
+
+        sealed class Listing : Model
+        {
+            public List<ProgramSound> Sounds = new List<ProgramSound>();
+        }
+
+        public static void Save(string folder, List<ProgramSound> all)
+        {
+            System.IO.File.WriteAllText(Path.Combine(folder, ListName), Json.Write(Json.From(new Listing { Sounds = all })));
+        }
+
+        /// <summary>Those of a recording that was cut off.</summary>
+        public static List<ProgramSound> Load(string folder)
+        {
+            try
+            {
+                string path = Path.Combine(folder, ListName);
+                if (System.IO.File.Exists(path)) return Json.To<Listing>(Json.Parse(System.IO.File.ReadAllText(path))).Sounds.FindAll(s => Project.IsFileName(s.File));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (FormatException) { }
+            return new List<ProgramSound>();
+        }
+
+        /// <summary>A single program is what the film has anyway: its file goes. Then the list is no longer needed.</summary>
+        public static List<ProgramSound> Worth(string folder, List<ProgramSound> all)
+        {
+            if (all.Count == 1) Remove(folder, all[0]);
+            return all.Count > 1 ? all : new List<ProgramSound>();
+        }
+
+        public static void Remove(string folder, ProgramSound s)
+        {
+            Delete(Path.Combine(folder, s.File));
+            Delete(Path.Combine(folder, s.File) + ".index");
+        }
+
+        /// <summary>What only an unfinished recording needs.</summary>
+        public static void RemoveLeftovers(string folder)
+        {
+            foreach (ProgramSound s in Load(folder)) Delete(Path.Combine(folder, s.File) + ".index");
+            Delete(Path.Combine(folder, ListName));
+        }
+
+        static void Delete(string path)
+        {
+            try
+            {
+                System.IO.File.Delete(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
     sealed class Project : Model
     {
         public const string FileName = "project.json", EventsFileName = "events.json", TranscriptFileName = "transcript.json", ThumbnailFileName = "thumbnail.jpg";
@@ -536,6 +608,11 @@ namespace Kadraj.Models
         [Required] public double Duration;
         [Required] public ScreenSource Screen = new ScreenSource();
         public CameraSource Camera;
+        /// <summary>
+        /// What each program has played, if that is known. The sound of the screen's film has all of them together, and that is
+        /// what one hears as long as none of them was changed.
+        /// </summary>
+        public List<ProgramSound> Sounds = new List<ProgramSound>();
         public List<Clip> Clips = new List<Clip>();
         public List<Zoom> Zooms = new List<Zoom>();
         public List<Mask> Masks = new List<Mask>();
@@ -586,6 +663,8 @@ namespace Kadraj.Models
         public bool HasOwnCharacter { get { return Character != null && Character.Own != null; } }
         /// <summary>The camera that one sees is a part of the screen's film.</summary>
         public bool IsFaceInFilm { get { return Face != null && !HasCameraFilm && Character == null; } }
+        /// <summary>One of the programs is louder, quieter or not heard at all: then their own sounds are played.</summary>
+        public bool HasOwnMix { get { return Sounds.Exists(s => s.Muted || s.Volume != 1); } }
         public bool HasMicAudio { get { return Camera != null && Camera.HasAudio; } }
         public TimeMap TimeMap { get { return new TimeMap(Clips); } }
 
@@ -621,6 +700,8 @@ namespace Kadraj.Models
             }
             if (p == null || !IsTime(p.Duration) || !IsFileName(p.Screen.File)) return null;
             if (p.Camera != null && !IsFileName(p.Camera.File)) return null;
+            p.Sounds.RemoveAll(s => !IsFileName(s.File) || !IsTime(s.Start));
+            if (p.Sounds.Count > ProgramSound.Most) p.Sounds.RemoveRange(ProgramSound.Most, p.Sounds.Count - ProgramSound.Most);
             bool any = false;
             foreach (Clip c in p.Clips)
             {

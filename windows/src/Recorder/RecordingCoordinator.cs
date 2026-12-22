@@ -660,6 +660,7 @@ namespace Kadraj.Recorder
             else
             {
                 o.SystemAudio = chosen.SystemAudio;
+                o.SeparateSounds = chosen.SeparateSounds;
                 o.Character = Cast.Read(chosen.Character);
                 // As in the recorder: whoever has put somebody in their own place is not seen, also when that one is gone.
                 if (chosen.Character.Length > 0) camera = "";
