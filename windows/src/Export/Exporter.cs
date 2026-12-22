@@ -18,6 +18,8 @@ namespace Kadraj.Export
     static class Exporter
     {
         public const int GifFps = 15;
+        /// <summary>The folder in that of a recording for videos of it that are to be sent, see ChatCopy.</summary>
+        public const string ShareFolder = "share";
         const double GifLongSide = 960;
         /// <summary>Exports are never larger than the recording, except that tiny ones may still grow to this.</summary>
         const double SmallestLimit = 1280;
@@ -34,9 +36,16 @@ namespace Kadraj.Export
             return q == ExportQuality.Hd720 ? 1280 : q == ExportQuality.Fhd1080 ? 1920 : q == ExportQuality.Qhd1440 ? 2560 : 3840;
         }
 
+        /// <summary>The file has to fit into something, see ExportSettings.SizeLimit.</summary>
+        public static bool IsLimited(Project p)
+        {
+            return p.Export.SizeLimit > 0 && p.Export.Format != ExportFormat.Gif;
+        }
+
+        /// <summary>With a limit it is the most, and may get less.</summary>
         public static double LongSide(Project p)
         {
-            double wanted = LongSideOf(p.Export.Quality);
+            double wanted = IsLimited(p) ? Fit.MostLongSide : LongSideOf(p.Export.Quality);
             if (p.Export.Format == ExportFormat.Gif) wanted = Math.Min(wanted, GifLongSide);
             Area crop = Scene.CropOf(p);
             double source = Math.Max(p.Screen.PixelWidth * crop.Width, p.Screen.PixelHeight * crop.Height);
@@ -83,7 +92,13 @@ namespace Kadraj.Export
             double duration = Math.Max(0, p.OutputDuration);
             if (p.Export.Format == ExportFormat.Gif) return width * (double)height * 0.1 * duration * GifFps;
             bool hasSound = p.Screen.HasSystemAudio && !p.Audio.SystemMuted || p.HasMicAudio && !p.Audio.MicMuted;
-            return (BitRate(width, height, fps, p.Export.Format == ExportFormat.Mp4HEVC ? VideoCodec.Hevc : VideoCodec.H264) * 0.75 + (hasSound ? 192000 : 0)) / 8 * duration;
+            double usual = (BitRate(width, height, fps, CodecOf(p)) * 0.75 + (hasSound ? 192000 : 0)) / 8 * duration;
+            return IsLimited(p) ? Math.Min(usual, p.Export.SizeLimit * Megabyte) : usual;
+        }
+
+        static VideoCodec CodecOf(Project p)
+        {
+            return p.Export.Format == ExportFormat.Mp4HEVC ? VideoCodec.Hevc : VideoCodec.H264;
         }
 
         /// <summary>GIFs count in 1/100 s: 7, 7, 6, 7, 7, 6 ... keeps them exactly in time.</summary>
@@ -99,7 +114,8 @@ namespace Kadraj.Export
         /// after a cancel.
         /// </summary>
         /// <param name="mayReplace">Otherwise the file gets another name if there is one like it when it is finished.</param>
-        public static string Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel, bool mayReplace = true)
+        /// <param name="sized">Width, height and pictures per second of the video, as soon as they are known; with a limit more than once</param>
+        public static string Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel, bool mayReplace = true, Action<int, int, int> sized = null)
         {
             Validate(project, folder, destination, mayReplace);
             if (mayReplace && IsHeld(destination)) throw new UserException(Text.Get("Aynı adlı dosya başka bir programda açık, belki bir oynatıcıda. Orada kapat ya da başka bir ad seç."));
@@ -110,7 +126,8 @@ namespace Kadraj.Export
                 try
                 {
                     if (project.Export.Format == ExportFormat.Gif) WriteGif(project, events, folder, temporary, progress, cancel);
-                    else WriteMovie(project, events, folder, temporary, progress, cancel);
+                    else if (IsLimited(project)) WriteWithin(project, events, folder, temporary, progress, cancel, sized);
+                    else WriteMovie(project, events, folder, temporary, null, progress, cancel, sized);
                 }
                 catch (UnauthorizedAccessException)
                 {
@@ -192,20 +209,150 @@ namespace Kadraj.Export
             return File.Exists(path) || Directory.Exists(path);
         }
 
-        static void WriteMovie(Project project, RecordingEvents events, string folder, string path, Action<double> progress, CancellationToken cancel)
+        /// <summary>As those count who allow the least: for others it is 1 048 576.</summary>
+        public const long Megabyte = 1000000;
+
+        /// <summary>Writes the film until it is not larger than allowed, see Fit.</summary>
+        static void WriteWithin(Project project, RecordingEvents events, string folder, string path, Action<double> progress, CancellationToken cancel, Action<int, int, int> sized)
         {
-            int width, height, fps = Fps(project);
+            Fit fit;
+            using (AudioMix sound = new AudioMix(project, folder)) fit = new Fit(project.Export.SizeLimit * Megabyte, project.OutputDuration, sound.HasSound, LongSide(project), Fps(project));
+            double low, high, begin = 0.04;
+            Try(project, events, folder, cancel, out low, out high);
+            fit.Begin(low, high);
+            while (true)
+            {
+                // Mostly the first attempt is the last one.
+                double from = begin, share = (0.99 - from) * 0.7;
+                bool wasGivenUp;
+                double pictures = WriteMovie(project, events, folder, path, fit, delegate(double done) { progress(from + share * done); }, cancel, sized, out wasGivenUp);
+                if (fit.IsDone(new FileInfo(path).Length, pictures, wasGivenUp)) return;
+                begin += share;
+            }
+        }
+
+        /// <summary>So long is a piece that is written to see how much there is to see (seconds), and so many there are at least and at most.</summary>
+        const double PieceLength = 0.4;
+        const int FewestPieces = 6, MostPieces = 24;
+        /// <summary>After so many milliseconds the fewest have to be enough.</summary>
+        const int TrialTime = 2500;
+
+        /// <summary>How many bits per second the pictures need in full size, with Fit.Low and Fit.High: from short pieces that nobody keeps.</summary>
+        static void Try(Project project, RecordingEvents events, string folder, CancellationToken cancel, out double low, out double high)
+        {
+            int width, height, fps = Fps(project), length = (int)Math.Round(PieceLength * fps), pieces = 0;
             Scene.CanvasSize(project, LongSide(project), out width, out height);
-            double duration = project.OutputDuration;
+            double free = Math.Max(0, project.OutputDuration - PieceLength);
+            int wanted = Math.Max(FewestPieces, (int)Math.Min(free / 3, MostPieces));
+            Sum a = new Sum(length), b = new Sum(length);
+            Func<int, VideoSettings> with = quality => new VideoSettings { Codec = CodecOf(project), Width = width, Height = height, Fps = fps, KeyframeInterval = length, Quality = quality };
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            using (Source source = new Source(project, events, folder, width, height))
+            using (VideoEncoder first = Encoder(source.Gpu, with(Fit.Low), a.Add))
+            using (VideoEncoder second = Encoder(source.Gpu, with(Fit.High), b.Add))
+            {
+                for (; pieces < wanted && (pieces < FewestPieces || clock.ElapsedMilliseconds < TrialTime); pieces++)
+                {
+                    // In this order they are spread evenly over the video, however many there will be.
+                    double begin = free * ((pieces + 0.5) * 0.6180339887 % 1);
+                    for (int i = 0; i < length; i++)
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        source.Draw(begin + i / (double)fps);
+                        double time = (pieces * length + i) / (double)fps;
+                        Encode(source, first, time, i == 0);
+                        Encode(source, second, time, i == 0);
+                    }
+                }
+                first.Finish();
+                second.Finish();
+            }
+            low = a.Rate(fps);
+            high = b.Rate(fps);
+        }
+
+        /// <summary>Adds up the bytes of short pieces that begin with a key picture each.</summary>
+        sealed class Sum
+        {
+            readonly int length;
+            double keys, others;
+            int number;
+
+            public Sum(int length)
+            {
+                this.length = length;
+            }
+
+            public void Add(Packet p)
+            {
+                if (number++ % length == 0) keys += p.Length;
+                else others += p.Length;
+            }
+
+            /// <summary>Bits per second of a film like this</summary>
+            public double Rate(int fps)
+            {
+                double pieces = Math.Max(number / (double)length, 1);
+                return (keys / pieces / KeySeconds + others / (pieces * (length - 1)) * fps) * 8;
+            }
+        }
+
+        /// <summary>Hands the picture that was just drawn to the encoder.</summary>
+        static void Encode(Source source, VideoEncoder encoder, double time, bool asKey = false)
+        {
+            EncoderFrame f = encoder.Rent(true);
+            try
+            {
+                FrameRenderer.ToNv12(source.Gpu, source.Canvas, f.Luma, f.Chroma);
+            }
+            catch
+            {
+                encoder.Return(f);
+                throw;
+            }
+            encoder.Encode(f, (long)Math.Round(time * 1e7), asKey);
+        }
+
+        /// <summary>Seconds from one key picture to the next in a file that has to be small. Usually it is one.</summary>
+        const int KeySeconds = 2;
+
+        static void WriteMovie(Project project, RecordingEvents events, string folder, string path, Fit fit, Action<double> progress, CancellationToken cancel, Action<int, int, int> sized)
+        {
+            bool wasGivenUp;
+            WriteMovie(project, events, folder, path, fit, progress, cancel, sized, out wasGivenUp);
+        }
+
+        /// <returns>Bytes of the pictures; if it was given up because the file got too large: about what they would have been</returns>
+        /// <param name="fit">How it has to be; null = as the user has chosen it</param>
+        static double WriteMovie(Project project, RecordingEvents events, string folder, string path, Fit fit, Action<double> progress, CancellationToken cancel, Action<int, int, int> sized, out bool wasGivenUp)
+        {
+            int width, height, fps = fit != null ? fit.Fps : Fps(project);
+            Scene.CanvasSize(project, fit != null ? fit.LongSide : LongSide(project), out width, out height);
+            if (sized != null) sized(width, height, fps);
+            double duration = project.OutputDuration, pictures = 0;
             int count = FrameCount(duration, fps);
+            wasGivenUp = false;
             using (Source source = new Source(project, events, folder, width, height))
             using (AudioMix sound = new AudioMix(project, folder))
             {
-                VideoSettings settings = new VideoSettings { Codec = project.Export.Format == ExportFormat.Mp4HEVC ? VideoCodec.Hevc : VideoCodec.H264, Width = width, Height = height, Fps = fps, KeyframeInterval = fps };
+                VideoSettings settings = new VideoSettings { Codec = CodecOf(project), Width = width, Height = height, Fps = fps, KeyframeInterval = fps };
+                if (fit != null)
+                {
+                    settings.KeyframeInterval = KeySeconds * fps;
+                    settings.Quality = fit.Quality;
+                    settings.BitRate = fit.BitRate;
+                }
                 object gate = new object();
                 Mp4Writer.Track picture = null, voice = null;
-                using (Mp4Writer file = Mp4Writer.Export(path, duration, fps, fps, sound.HasSound))
-                using (VideoEncoder encoder = Encoder(source.Gpu, settings, delegate(Packet p) { lock (gate) file.WriteVideo(picture, p); }))
+                using (Mp4Writer file = Mp4Writer.Export(path, duration, fps, settings.KeyframeInterval, sound.HasSound))
+                using (VideoEncoder encoder = Encoder(source.Gpu, settings, delegate(Packet p)
+                {
+                    lock (gate)
+                    {
+                        file.WriteVideo(picture, p);
+                        pictures += p.Length;
+                    }
+                }))
                 {
                     picture = file.AddVideo(settings.Codec, width, height);
                     AudioEncoder audio = null;
@@ -216,7 +363,7 @@ namespace Kadraj.Export
                         float[] buffer = new float[AudioMix.Rate / 4 * 2];
                         if (sound.HasSound)
                         {
-                            audio = new AudioEncoder(channels, channels == 1 ? 128000 : 192000, delegate(byte[] data, long first) { lock (gate) file.WriteAudio(voice, data, first); });
+                            audio = new AudioEncoder(channels, fit != null ? fit.SoundRate : channels == 1 ? 128000 : 192000, delegate(byte[] data, long first) { lock (gate) file.WriteAudio(voice, data, first); });
                             voice = file.AddAudio(AudioEncoder.Rate, channels, audio.Configuration, AudioEncoder.Priming);
                         }
                         for (int i = 0; i < count; i++)
@@ -231,19 +378,13 @@ namespace Kadraj.Export
                                 audio.Write(buffer, frames);
                                 soundDone += frames;
                             }
-                            EncoderFrame f = encoder.Rent(true);
-                            try
-                            {
-                                source.Draw(i / (double)fps);
-                                FrameRenderer.ToNv12(source.Gpu, source.Canvas, f.Luma, f.Chroma);
-                            }
-                            catch
-                            {
-                                encoder.Return(f);
-                                throw;
-                            }
-                            encoder.Encode(f, (long)Math.Round(i * 1e7 / fps));
+                            source.Draw(i / (double)fps);
+                            Encode(source, encoder, i / (double)fps);
                             progress((i + 1) / (double)count * 0.99);
+                            if (fit == null) continue;
+                            // A little too much is worth knowing exactly; far too much is not worth waiting for.
+                            lock (gate) wasGivenUp = pictures > fit.Most * 1.3;
+                            if (wasGivenUp) return pictures * count / (i + 1);
                         }
                         encoder.Finish();
                         if (audio != null) audio.Finish();
@@ -255,14 +396,16 @@ namespace Kadraj.Export
                     }
                 }
             }
+            return pictures;
         }
 
         /// <summary>Changes the settings to H.264 if this computer cannot write HEVC, or not in this size.</summary>
         static VideoEncoder Encoder(Gpu gpu, VideoSettings settings, Action<Packet> output)
         {
+            bool isUsual = settings.BitRate == 0 && settings.Quality == 0;
             while (true)
             {
-                settings.BitRate = BitRate(settings.Width, settings.Height, settings.Fps, settings.Codec);
+                if (isUsual) settings.BitRate = BitRate(settings.Width, settings.Height, settings.Fps, settings.Codec);
                 try
                 {
                     return new VideoEncoder(gpu, settings, output);
@@ -305,8 +448,8 @@ namespace Kadraj.Export
             if (project.OutputDuration <= 0.01) throw new UserException(Text.Get("Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."));
             if (!File.Exists(Path.Combine(folder, project.Screen.File)))
                 throw new UserException(Text.Format("Ekran kaydı dosyası (%@) bulunamadı. Proje klasörü taşınmış ya da silinmiş olabilir.", project.Screen.File));
-            string own = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
-            if (Path.GetFullPath(destination).StartsWith(own, StringComparison.OrdinalIgnoreCase))
+            string own = Path.GetFullPath(folder).TrimEnd('\\') + "\\", whole = Path.GetFullPath(destination);
+            if (whole.StartsWith(own, StringComparison.OrdinalIgnoreCase) && !Path.GetDirectoryName(whole).Equals(own + ShareFolder, StringComparison.OrdinalIgnoreCase))
                 throw new UserException(Text.Get("Bu dosya projenin kendi dosyası, üzerine yazılamaz. Başka bir ad seç."));
             if (mayReplace && Directory.Exists(destination)) throw new UserException(Text.Get("Bu adda bir klasör var. Başka bir ad seç."));
             if (mayReplace && File.Exists(destination) && (File.GetAttributes(destination) & FileAttributes.ReadOnly) != 0)

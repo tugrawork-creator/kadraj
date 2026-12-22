@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Export;
 using Kadraj.Models;
 
 namespace Kadraj.Library
@@ -57,7 +58,8 @@ namespace Kadraj.Library
         readonly TextBlock bare = Ui.Icon("", 34, Theme.Text3), chipSign = Ui.Icon("", 14, Theme.Ink), chipName = Ui.Text("", 13.5, FontWeights.Bold, Theme.Ink);
         readonly Stack parts;
         readonly Marking corners;
-        bool isSelected;
+        readonly ChatButton chat;
+        bool isSelected, isOver, fitsChat, isChatBusy;
         string file, loaded;
 
         public Project Project { get; private set; }
@@ -66,6 +68,8 @@ namespace Kadraj.Library
         public event Action Opened;
         /// <summary>The button with the three dots was pressed.</summary>
         public event Action<FrameworkElement> Asked;
+        /// <summary>It is wanted in a chat.</summary>
+        public event Action Wanted;
         public event Action PictureChanged;
 
         public LibraryCard(bool isLarge = false)
@@ -99,7 +103,9 @@ namespace Kadraj.Library
                 Height = 26, CornerRadius = new CornerRadius(9), Padding = new Thickness(9, 0, 9, 1), Margin = chip.Margin, Child = length,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom
             };
-            foreach (UIElement e in new UIElement[] { ground, bare, haze, picture, chip, Theme.Paint(plate, Border.BackgroundProperty, Theme.Ground) }) top.Children.Add(e);
+            chat = new ChatButton(isLarge) { Margin = chip.Margin, Focusable = isLarge };
+            chat.Click += delegate { if (Wanted != null) Wanted(); };
+            foreach (UIElement e in new UIElement[] { ground, bare, haze, picture, chip, Theme.Paint(plate, Border.BackgroundProperty, Theme.Ground), chat }) top.Children.Add(e);
             Children.Add(top);
 
             // The words
@@ -136,10 +142,17 @@ namespace Kadraj.Library
                 top.Children.Insert(4, over);
                 MouseEnter += delegate
                 {
+                    isOver = true;
                     Ui.Show(over, true);
                     Motion.From(over, OpacityProperty, 0, 0.14);
+                    ShowChatButton();
                 };
-                MouseLeave += delegate { Ui.Show(over, false); };
+                MouseLeave += delegate
+                {
+                    isOver = false;
+                    Ui.Show(over, false);
+                    ShowChatButton();
+                };
             }
 
             Border rim = Theme.Paint(new Border { CornerRadius = new CornerRadius(r), BorderThickness = new Thickness(1), IsHitTestVisible = false }, Border.BorderBrushProperty, Theme.Rim);
@@ -185,6 +198,22 @@ namespace Kadraj.Library
             if (file == path) return;
             file = path;
             Forget();
+        }
+
+        /// <summary>What becomes of the copy for a chat, if it is this recording that is being copied.</summary>
+        /// <param name="limit">Megabytes; what is too long for them has no button</param>
+        public void ShowChat(ChatButton.Condition condition, double progress, int limit)
+        {
+            fitsChat = Project != null && !Fit.IsTooLong(limit * Exporter.Megabyte, Project.OutputDuration);
+            isChatBusy = condition != ChatButton.Condition.Rests;
+            chat.Say(condition, progress, limit);
+            ShowChatButton();
+        }
+
+        /// <summary>On the large card it is always there, on the others with the mouse, or as long as there is something to say.</summary>
+        void ShowChatButton()
+        {
+            Ui.Show(chat, isChatBusy || fitsChat && (parts != null || isOver));
         }
 
         /// <summary>What was recorded beside the picture: a sign and a word for each. Never empty.</summary>

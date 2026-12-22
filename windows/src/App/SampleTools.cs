@@ -31,8 +31,8 @@ namespace Kadraj.App
             using (Gpu gpu = new Gpu())
             {
                 // The computer is quiet, and louder for a moment.
-                WriteFilm(gpu, Path.Combine(folder, p.Screen.File), 1280, 720, delegate(double t) { return Math.Sin(t * 1400) * (t > 7.5 && t < 8 ? 0.05 : 0.004); });
-                WriteFilm(gpu, Path.Combine(folder, p.Camera.File), 640, 480, delegate(double t) { return Voice(text, t); });
+                WriteFilm(gpu, Path.Combine(folder, p.Screen.File), 1280, 720, Length, n => MediaTest.Picture(n, 1280, 720), delegate(double t) { return Math.Sin(t * 1400) * (t > 7.5 && t < 8 ? 0.05 : 0.004); });
+                WriteFilm(gpu, Path.Combine(folder, p.Camera.File), 640, 480, Length, n => MediaTest.Picture(n, 640, 480), delegate(double t) { return Voice(text, t); });
             }
             Events().Save(Path.Combine(folder, Project.EventsFileName));
             Files.WriteSafely(Path.Combine(folder, Project.TranscriptFileName), Json.Write(Json.From(text)));
@@ -82,10 +82,10 @@ namespace Kadraj.App
         }
 
         /// <param name="sound">How far the membrane is out at a moment, -1 ... 1</param>
-        static void WriteFilm(Gpu gpu, string path, int width, int height, Func<double, double> sound)
+        public static void WriteFilm(Gpu gpu, string path, int width, int height, double length, Func<int, byte[]> pixels, Func<double, double> sound)
         {
             object gate = new object();
-            using (Mp4Writer file = Mp4Writer.Export(path, Length, Fps, Fps, true))
+            using (Mp4Writer file = Mp4Writer.Export(path, length, Fps, Fps, true))
             {
                 Mp4Writer.Track picture = file.AddVideo(VideoCodec.H264, width, height), voice = null;
                 VideoSettings settings = new VideoSettings { Codec = VideoCodec.H264, Width = width, Height = height, BitRate = width * height * 4.0, Quality = 70 };
@@ -95,11 +95,11 @@ namespace Kadraj.App
                 {
                     voice = file.AddAudio(AudioEncoder.Rate, 1, audio.Configuration, AudioEncoder.Priming);
                     float[] samples = new float[AudioEncoder.Rate / Fps];
-                    for (int n = 0; n < Length * Fps; n++)
+                    for (int n = 0; n < length * Fps; n++)
                     {
                         for (int i = 0; i < samples.Length; i++) samples[i] = (float)sound(n / (double)Fps + i / (double)AudioEncoder.Rate);
                         audio.Write(samples, samples.Length);
-                        using (Surface drawn = gpu.CreatePicture(MediaTest.Picture(n, width, height), width, height))
+                        using (Surface drawn = gpu.CreatePicture(pixels(n), width, height))
                         {
                             EncoderFrame f = video.Rent(true);
                             lock (gpu.Sync) FrameRenderer.ToNv12(gpu, drawn, f.Luma, f.Chroma);
@@ -109,7 +109,7 @@ namespace Kadraj.App
                     video.Finish();
                     audio.Finish();
                 }
-                file.Finish(Length);
+                file.Finish(length);
             }
         }
     }

@@ -569,15 +569,17 @@ namespace Kadraj.Editor
             Ui.Explain(keep, Text.Get("Her işaretin öncesini ve sonrasını tutar, gerisini videodan çıkarır; kaydın kendisi değişmez"));
             Action show = delegate
             {
-                int all = Model.Events.Marks.Count, inVideo = Model.Marks.Count;
+                int all = Model.Events.Moments.Count, inVideo = Model.Marks.Count;
                 found.Text = inVideo == all ? Text.Format("%lld işaret", all) : Text.Format("%lld işaret, %lld tanesi videoda", all, inVideo);
                 left.Text = Format.Clock(Model.DurationAroundMarks);
                 previous.IsEnabled = next.IsEnabled = inVideo > 0;
                 keep.IsEnabled = Model.CanKeepAroundMarks;
             };
             OnUpdate(show);
-            return ShownWhile(() => Model.Events.Marks.Count > 0, Section(Text.Get("İşaretler"),
-                Small(Text.Format("Kaydederken %@ ile işaretlediğin anlar. Zaman çizelgesinde bayrakla dururlar; Page Up ve Page Down tuşlarıyla aralarında gezersin.", HotKeys.MarkName)),
+            return ShownWhile(() => Model.Events.Moments.Count > 0, Section(Text.Get("İşaretler"),
+                Small(Model.Events.Reactions.Count == 0
+                    ? Text.Format("Kaydederken %@ ile işaretlediğin anlar. Zaman çizelgesinde bayrakla dururlar; Page Up ve Page Down tuşlarıyla aralarında gezersin.", HotKeys.MarkName)
+                    : Text.Get("Sesinin yükseldiği an. Zaman çizelgesinde bayrakla durur; Page Up ve Page Down tuşlarıyla oraya gidersin.")),
                 Ui.Row(8, Ui.Text(Text.Get("Kayıtta"), 12.5, null, Theme.Text2), Ui.Spacer(), found),
                 Ui.Row(7, Ui.Stretch(previous), Ui.Stretch(next)),
                 Divider(),

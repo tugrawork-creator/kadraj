@@ -209,6 +209,9 @@
 
 /* Games */
 "Kayıt kütüphanede" = "The recording is in the library";
+"Bağırınca kendiliğinden klip al" = "Make a clip when I shout";
+"Tepki %@" = "Reaction %@";
+"Sesinin yükseldiği an. Zaman çizelgesinde bayrakla durur; Page Up ve Page Down tuşlarıyla oraya gidersin." = "The moment you got loud. It stands in the timeline as a flag; Page Up and Page Down take you there.";
 "Son saniyeler saklanmaya devam ediyor." = "The last seconds are still being kept.";
 "Disk zamanında yanıt vermedi." = "The disk did not answer in time.";
 "Klip tuşu başka bir programda" = "Another program has the clip shortcut";
@@ -219,13 +222,17 @@
 "Oyunun tamamı" = "The whole game";
 "Yalnızca son saniyeler" = "Only the last seconds";
 "Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez." = "Only a small sign stands on top of the game; the keys you press are not watched.";
-"Son %@ bellekte bekler; %@ o anı klip olarak saklar." = "The last %@ stay in memory; %@ saves that moment as a clip.";
+"Son %@ bellekte bekler" = "The last %@ stay in memory";
+"%@ o anı klip olarak saklar" = "%@ saves the moment as a clip";
+"Yalnızca sesinin yüksekliğine bakar" = "It only checks how loud you are";
+"Önce mikrofonu aç" = "Turn the microphone on first";
+"Sesin her zamankinden çok yükselince o an klip olur. Kadraj ne dediğine bakmaz, yalnızca ne kadar yüksek söylediğine." = "When you get much louder than usual, that moment becomes a clip. Kadraj doesn't look at what you say, only at how loud it is.";
+"Klip: bağır ya da %@" = "Clip: shout or %@";
 "Oyunun penceresi artık açık değil" = "The game's window is no longer open";
 "Yukarıdan başka bir pencere ya da ekran seç." = "Choose another window or screen above.";
 "oyunda geri sayım yok" = "no countdown in games";
 "Oyunu örtmez" = "Never covers the game";
 "Klipte %@ olacak." = "A clip will contain %@.";
-"%@ klibi saklar" = "%@ saves a clip";
 "%@ bitirir" = "%@ ends it";
 "Görev çubuğundaki Kadraj simgesi bitirir" = "The Kadraj icon in the taskbar ends it";
 "Durdurmak için %@" = "%@ to stop";
@@ -300,3 +307,25 @@
 "BAĞLANIYOR" = "CONNECTING";
 "YAYIN DURDU" = "OFF AIR";
 "Yayın durdu, kayıt duraklatıldı" = "The stream stopped, the recording is paused";
+
+/* Small enough for a chat */
+"Discord için Kopyala (%lld MB)" = "Copy for Discord (%lld MB)";
+"Başka Boyutta Kopyala" = "Copy in Another Size";
+"Discord için Kopyala" = "Copy for Discord";
+"Hazırlanıyor: %@" = "Preparing: %@";
+"Panoda" = "On the clipboard";
+"Videoyu %lld MB'a sığdırıp panoya koyar; sohbete Ctrl+V ile yapıştırırsın." = "Fits the video into %lld MB and puts it on the clipboard. Paste it into the chat with Ctrl+V.";
+"Discord, ücretsiz" = "Discord, free";
+"“%@” Discord için hazırlanıyor" = "Preparing “%@” for Discord";
+"%lld MB'a sığdırılıyor: %@" = "Fitting it into %lld MB: %@";
+"“%@” panoda" = "“%@” is on the clipboard";
+"Discord'da sohbeti aç, Ctrl+V ile yapıştır." = "Open the chat in Discord and paste it with Ctrl+V.";
+"“%@” hazır" = "“%@” is ready";
+"“%@” hazırlanamadı" = "“%@” could not be prepared";
+"Video hazırlanamadı." = "The video could not be prepared.";
+"Dosya boyutu" = "File size";
+"Sınırsız" = "No limit";
+"en fazla %@" = "up to %@";
+"Kadraj klibe bakar, bu boyuta sığan en iyi çözünürlüğü seçer." = "Kadraj looks at the clip and picks the best resolution that fits.";
+"Bu video %@'a sığmayacak kadar uzun. En fazla %@ olabilir: kısalt ya da daha büyük bir sınır seç." = "This video is too long for %@. It can last up to %@: shorten it or choose a larger limit.";
+"Bu video %@'a sığdırılamadı. Kısaltıp yeniden dene." = "This video could not be made to fit %@. Shorten it and try again.";

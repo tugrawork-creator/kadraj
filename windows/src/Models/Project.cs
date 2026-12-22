@@ -376,6 +376,11 @@ namespace Kadraj.Models
         public ExportQuality Quality = ExportQuality.Fhd1080;
         /// <summary>30 or 60 (GIF always uses 15).</summary>
         public int Fps = 60;
+        /// <summary>
+        /// The file may have at most so many megabytes, as chat programs want it. Kadraj then chooses the size of the picture
+        /// itself. 0 = no matter; a GIF does not care.
+        /// </summary>
+        public int SizeLimit;
         /// <summary>The subtitles also as a file of their own (.srt) beside the video.</summary>
         public bool SubtitleFile;
     }
@@ -691,10 +696,24 @@ namespace Kadraj.Models
         public List<KeyPress> Keys = new List<KeyPress>();
         /// <summary>The moments that the user marked while recording, to find them again when editing.</summary>
         public List<double> Marks = new List<double>();
+        /// <summary>The moments in which the user got loud, where Kadraj has listened for that while recording.</summary>
+        public List<double> Reactions = new List<double>();
         /// <summary>What is said; null if nobody had it written down. It has a file of its own and may come later.</summary>
         [Transient] public volatile SpokenText Spoken;
         /// <summary>There is a text, but its file could not be opened.</summary>
         [Transient] public bool IsTextBusy;
+
+        /// <summary>What there is to find again: the marks and the reactions, in order.</summary>
+        public List<double> Moments
+        {
+            get
+            {
+                List<double> all = new List<double>(Marks);
+                all.AddRange(Reactions);
+                all.Sort();
+                return all;
+            }
+        }
 
         /// <summary>Everything that the folder of a recording has besides the project.</summary>
         public static RecordingEvents Of(Project p, string folder)

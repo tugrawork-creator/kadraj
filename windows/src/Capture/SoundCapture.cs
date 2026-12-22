@@ -116,7 +116,7 @@ namespace Kadraj.Capture
         /// <summary>1 for microphones with one channel, 2 for all others. MTA threads.</summary>
         public static int ChannelsOf(string id)
         {
-            if (id == LoopbackId) return 2;
+            if (id == LoopbackId || PretendDevice.FileOf(id) != null) return 2;
             IMMDeviceEnumerator all = CoreAudio.Enumerator();
             IMMDevice device = null;
             object client = null;
@@ -144,7 +144,8 @@ namespace Kadraj.Capture
                 int result;
                 try
                 {
-                    result = Listen();
+                    string voice = PretendDevice.FileOf(id);
+                    result = voice != null ? Play(voice) : Listen();
                 }
                 catch (Exception e)
                 {
@@ -244,6 +245,26 @@ namespace Kadraj.Capture
                 Interlocked.Exchange(ref lastArrival, now);
                 if (loudest > peak) peak = loudest;
                 receiver(samples, (int)frames, time, (flags & CoreAudio.FlagDiscontinuity) != 0);
+            }
+        }
+
+        int Play(string file)
+        {
+            const int frames = 480;
+            using (Media.AudioReader reader = Media.AudioReader.Open(file))
+            {
+                if (reader == null) return CoreAudio.DeviceInvalidated;
+                opened.Set();
+                long began = RecordingClock.Now;
+                for (long at = 0; ; at += frames)
+                {
+                    long time = began + at * RecordingClock.Second / 48000, early = time + frames * RecordingClock.Second / 48000 - RecordingClock.Now;
+                    if (stop.WaitOne((int)Math.Max(0, early / 10000))) return 0;
+                    reader.Read(at, samples, 0, frames);
+                    for (int i = 0; i < frames * 2; i++) if (Math.Abs(samples[i]) > peak) peak = Math.Abs(samples[i]);
+                    Interlocked.Exchange(ref lastArrival, RecordingClock.Now);
+                    receiver(samples, frames, time, false);
+                }
             }
         }
 

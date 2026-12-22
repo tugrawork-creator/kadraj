@@ -95,6 +95,7 @@ jobs:
           "$BIN" --backgrounds check/backgrounds.png
           "$BIN" --media-test "$RUNNER_TEMP/media"
           "$BIN" --replay-test "$RUNNER_TEMP/replay"
+          "$BIN" --reaction-test
           "$BIN" --face-test check/face
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
@@ -141,6 +142,16 @@ jobs:
           "$BIN" --ui-films check/films "$RUNNER_TEMP/film/plain.mp4" "$films/right.mp4" "$films/two.mp4" "$films/cut off.mp4" || failed=1
           exit ${failed:-0}
 
+      # So many megabytes and not more, with the encoder alone and then from the library to the clipboard.
+      - name: Small enough for a chat
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          failed=0
+          "$BIN" --fit-test "$RUNNER_TEMP/fit" || failed=1
+          "$BIN" --ui-chat check/chat || failed=1
+          exit $failed
+
       - name: Record a window
         if: ${{ !cancelled() }}
         timeout-minutes: 5
@@ -154,12 +165,13 @@ jobs:
       # that the session test made.
       - name: Use the interface
         if: ${{ !cancelled() }}
-        timeout-minutes: 5
+        timeout-minutes: 7
         run: |
           failed=0
           "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           "$BIN" --ui-camera check/camera || failed=1
           "$BIN" --ui-game check/game "$RUNNER_TEMP/session/kamera.mp4" || failed=1
+          "$BIN" --ui-replay check/replay || failed=1
           "$BIN" --ui-setup check/setup || failed=1
           "$BIN" --ui-library check/library || failed=1
           KADRAJ_LIBRARY="$RUNNER_TEMP/session/Kadraj" "$BIN" --ui-shots check/shots "$RUNNER_TEMP/session/kamera.mp4" || failed=1

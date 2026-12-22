@@ -645,14 +645,14 @@ namespace Kadraj.Editor
         /// <summary>How much around a marked moment stays when the rest is cut (seconds of the recording). No part of the project.</summary>
         public double BeforeMark = 20, AfterMark = 10;
 
-        /// <summary>The moments that were marked while recording and are still in the video, as seconds of the video, in order.</summary>
+        /// <summary>The moments that were marked while recording, by hand or by a shout, and are still in the video, as seconds of the video, in order.</summary>
         public List<double> Marks
         {
             get
             {
                 List<double> found = new List<double>();
                 TimeMap map = Map;
-                foreach (double t in Events.Marks)
+                foreach (double t in Events.Moments)
                 {
                     double? at = map.OutputTime(t);
                     if (at.HasValue) found.Add(at.Value);
@@ -682,9 +682,8 @@ namespace Kadraj.Editor
         /// <summary>What of the recording is not near a marked moment; null if nothing is marked.</summary>
         List<IdlePart> RestBesideMarks()
         {
-            List<double> marks = new List<double>(Events.Marks);
+            List<double> marks = Events.Moments;
             if (marks.Count == 0) return null;
-            marks.Sort();
             List<IdlePart> rest = new List<IdlePart>();
             double kept = 0;        // up to here everything is decided
             foreach (double t in marks)

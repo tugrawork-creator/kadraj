@@ -237,7 +237,7 @@ namespace Kadraj.Editor
         // ------------------------------------------------------------------ The frame of what is kept, or of the face
 
         /// <summary>Where the face is in most streams, for a start.</summary>
-        static readonly Area UsualFace = new Area(0, 0.7, 0.3, 1);
+        public static readonly Area UsualFace = new Area(0, 0.7, 0.3, 1);
 
         /// <summary>Width / height of the place in the video that the frame is for. Null: nothing has to be filled.</summary>
         double? framePlace;

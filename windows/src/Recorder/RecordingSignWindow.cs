@@ -31,7 +31,8 @@ namespace Kadraj.Recorder
             marks = Ui.Row(4, Ui.Icon(coordinator.IsKeeping ? Glyph.Film : Glyph.Flag, 12, Theme.Orange), markCount);
             this.coordinator = coordinator;
             // Nobody can look it up in the middle of a game.
-            if (coordinator.IsKeeping && HotKeys.CanMark) Say(Text.Format("Klip: %@", HotKeys.MarkName), 6);
+            RecordingOptions o = coordinator.LastOptions;
+            if (coordinator.IsKeeping && HotKeys.CanMark) Say(Text.Format(o != null && o.Reactions && o.MicrophoneId != null ? "Klip: bağır ya da %@" : "Klip: %@", HotKeys.MarkName), 6);
             else if (!coordinator.IsKeeping && HotKeys.IsAvailable) Say(Text.Format("Durdurmak için %@", HotKeys.RecordName), 6);
             IsHitTestVisible = false;
             System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);

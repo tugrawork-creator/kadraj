@@ -37,6 +37,8 @@ namespace Kadraj.Recorder
         {
             public long Until;
             public Timestamp Time;
+            /// <summary>null: the user has asked for it.</summary>
+            public Reaction Reaction;
         }
 
         readonly RecordingOverlays overlays = new RecordingOverlays();
@@ -125,6 +127,7 @@ namespace Kadraj.Recorder
             SetPhase(RecordingPhase.Preparing);
 
             RecordingOptions o = options.Copy();
+            o.Voice = Settings.Shared.VoiceIn(o.MicrophoneId);
             string problem = null;
             try
             {
@@ -176,6 +179,7 @@ namespace Kadraj.Recorder
 
             RecordingSession own = session;
             session.Ended += delegate { OnEnded(own); };
+            session.Reacted += delegate(Reaction r) { OnReacted(own, r); };
             try
             {
                 await Lead(o);
@@ -339,18 +343,28 @@ namespace Kadraj.Recorder
             SetStatus(Status);
         }
 
+        /// <summary>The user got loud, and it is over again. Any thread.</summary>
+        void OnReacted(RecordingSession s, Reaction reaction)
+        {
+            overlays.Dispatcher.BeginInvoke((Action)delegate
+            {
+                if (session == s && IsKeeping) AskForClip(s, reaction);
+            });
+        }
+
         /// <summary>
         /// A clip of the last seconds until now. While another one is being saved it waits for its turn, and nothing of it
         /// gets lost by that: what is kept now stays in memory until then.
         /// </summary>
-        void AskForClip(RecordingSession s)
+        void AskForClip(RecordingSession s, Reaction reaction = null)
         {
             long now = s.Clock.Position(RecordingClock.Now);
             bool isHurried = now - lastPress < RecordingClock.Second;
             lastPress = now;
-            if (isHurried) return;          // pressed twice to be sure: that is one clip
+            if (isHurried) return;          // pressed twice to be sure, or while shouting: that is one clip
             s.Hold();
-            wanted.Enqueue(new ClipOrder { Until = now, Time = Timestamp.Now });
+            if (reaction == null) s.NoteClip(now);
+            wanted.Enqueue(new ClipOrder { Until = reaction != null ? reaction.Until : now, Time = Timestamp.Now, Reaction = reaction });
             if (!isSaving) saving = SaveClips(s);
         }
 
@@ -400,7 +414,7 @@ namespace Kadraj.Recorder
                 clip = await Task.Run(delegate
                 {
                     CheckSpace();
-                    return s.SaveLast(id, MakeFolder(folder), order.Until, order.Time);
+                    return s.SaveLast(id, MakeFolder(folder), order.Until, order.Time, order.Reaction);
                 });
                 Exception notSaved = ProjectStore.Shared.Save(clip.Project);
                 if (notSaved != null)
@@ -445,6 +459,7 @@ namespace Kadraj.Recorder
             {
                 await overlays.Hide();
                 await saving;
+                Settings.Shared.KeepVoice(LastOptions.MicrophoneId, s.Voice);
                 await CleanUp(s.Discard);
                 session = null;
                 SetPhase(RecordingPhase.Idle);

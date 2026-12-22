@@ -508,6 +508,7 @@ namespace Kadraj.Recorder
             else microphoneCard.Say(devicesListed && microphones.Count == 0 ? Text.Get("Bulunamadı") : Text.Get("Kapalı"));
             lastHeard = DateTime.UtcNow;
             ShowMicrophone();
+            finder.HasMicrophone = microphone.Length > 0;
 
             computerCard.Power.IsChecked = Settings.SystemAudio;
             computerCard.Say(Settings.SystemAudio ? Text.Get("Oyun, müzik, video") : Text.Get("Kapalı"));
@@ -589,8 +590,8 @@ namespace Kadraj.Recorder
 
             string stop = HotKeys.RecordName;
             if (devicesListed && missing != null) hint.Text = missing;
-            else if (IsKeeping)
-                Ui.Emphasize(hint, Text.Format("%@ klibi saklar", HotKeys.MarkName) + "\n" + (HotKeys.IsAvailable ? Text.Format("%@ bitirir", stop) : Text.Get("Görev çubuğundaki Kadraj simgesi bitirir")), HotKeys.MarkName, stop);
+            else if (IsKeeping)     // what makes a clip stands below the viewfinder
+                Ui.Emphasize(hint, HotKeys.IsAvailable ? Text.Format("%@ bitirir", stop) : Text.Get("Görev çubuğundaki Kadraj simgesi bitirir"), stop);
             else if (HotKeys.IsAvailable) Ui.Emphasize(hint, Text.Format("%@ başlatır ve durdurur", stop), stop);
             else hint.Text = IsGame ? Text.Get("Görev çubuğundaki Kadraj simgesi durdurur") : Text.Get("Ekrandaki kontrol çubuğu durdurur");
         }
@@ -625,7 +626,7 @@ namespace Kadraj.Recorder
             RecordingOptions o = new RecordingOptions
             {
                 Source = source, CameraOnly = cameraOnly, CameraName = CameraName.Length > 0 ? CameraName : Text.Get("Kamera"),
-                Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
+                Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, Reactions = IsKeeping && Settings.Reactions, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
                 Fps = Settings.Fps, Live = target,
                 CameraId = cameraId.Length > 0 ? cameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
             };

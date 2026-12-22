@@ -329,6 +329,7 @@ namespace Kadraj.Claude
             p.Export.Quality = height < 0 ? ExportQuality.Fhd1080 : (ExportQuality)height;
             p.Export.Fps = fps == 0 ? 30 : 60;
             p.Export.Format = format == 1 ? ExportFormat.Gif : ExportFormat.Mp4H264;
+            p.Export.SizeLimit = 0;
             return new List<object> { Words(exports.Run(p, r.Events, r.Folder, name, progress, cancel)) };
         }
     }

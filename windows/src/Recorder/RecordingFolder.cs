@@ -358,6 +358,7 @@ namespace Kadraj.Recorder
             e.Clicks.RemoveAll(delegate(ClickEvent c) { return c.T > duration; });
             e.Keys.RemoveAll(delegate(KeyPress k) { return k.T > duration; });
             e.Marks.RemoveAll(delegate(double t) { return t > duration; });
+            e.Reactions.RemoveAll(delegate(double t) { return t > duration; });
         }
 
         /// <summary>thumbnail.jpg: the picture after a second. The library shows the newest one large. False if the video has no picture.</summary>

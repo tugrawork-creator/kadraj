@@ -15,6 +15,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Export;
 using Kadraj.Models;
 using Kadraj.Recorder;
 
@@ -32,6 +33,7 @@ namespace Kadraj.Library
 
         static ProjectStore Store { get { return ProjectStore.Shared; } }
         static FilmQueue Films { get { return FilmQueue.Shared; } }
+        static ChatCopy Chat { get { return ChatCopy.Shared; } }
 
         readonly LitGround ground = new LitGround();
         readonly Showcase showcase = new Showcase(new NextPlace(KadrajApp.OpenRecorder));
@@ -44,7 +46,8 @@ namespace Kadraj.Library
         readonly Grid shown = new Grid();
         readonly FrameworkElement empty, target = new DropTarget(), searchBox, record;
         readonly TextBlock filmTitle = Ui.Text("", 14.5, FontWeights.Bold), filmState = Ui.Note("", 13.5);
-        readonly Border filmNotice;
+        readonly TextBlock chatTitle = Ui.Text("", 14.5, FontWeights.Bold), chatState = Ui.Note("", 13.5);
+        readonly Border filmNotice, chatNotice;
         readonly TextBlock subtitle = Ui.Text("", 14, null, Theme.Text2), nothingFound;
         readonly TextBox search = new TextBox();
         readonly DispatcherTimer settling;
@@ -126,6 +129,7 @@ namespace Kadraj.Library
             nothingFound = Ui.Centered(Ui.Text("", 16, null, Theme.Text2));
             empty = new EmptyLibrary(KadrajApp.OpenRecorder, ChooseFilms);
             filmNotice = Notice(Glyph.Film, filmTitle, filmState, new Spinner(16), Ui.Button(Text.Get("Vazgeç"), Films.Cancel));
+            chatNotice = Notice(Glyph.Copy, chatTitle, chatState, new Spinner(16), Ui.Button(Text.Get("Vazgeç"), Chat.Cancel));
             foreach (UIElement e in new UIElement[] { scroller, nothingFound, empty }) shown.Children.Add(e);
             Grid content = new Grid();
             content.Children.Add(shown);
@@ -156,6 +160,7 @@ namespace Kadraj.Library
             UpdateChecker.Shared.Changed += ShowNotices;
             Films.Changed += FollowFilms;
             Films.Opened += Open;
+            Chat.Changed += FollowChat;
             Closed += delegate
             {
                 settling.Stop();
@@ -164,6 +169,7 @@ namespace Kadraj.Library
                 UpdateChecker.Shared.Changed -= ShowNotices;
                 Films.Changed -= FollowFilms;
                 Films.Opened -= Open;
+                Chat.Changed -= FollowChat;
             };
             Activated += delegate { Refresh(); };
             PreviewKeyDown += OnKey;
@@ -178,7 +184,7 @@ namespace Kadraj.Library
             PreviewDrop += OnDrop;
             ShowCards();
             FollowFilms();
-            ShowNotices();
+            FollowChat();
         }
 
         // ------------------------------------------------------------------ Recordings
@@ -234,6 +240,7 @@ namespace Kadraj.Library
                     others.Add(card);
                 }
                 card.Show(p, Store.FolderOf(p));
+                ShowChatOn(card);
             }
             showcase.Show(first, others);
             if (selected != null && !showcase.Holds(selected)) Select(null);
@@ -324,6 +331,7 @@ namespace Kadraj.Library
         {
             card.Opened += delegate { Open(card.Project); };
             card.Asked += delegate(FrameworkElement at) { OpenMenu(card, at, PlacementMode.Bottom); };
+            card.Wanted += delegate { CopyForChat(card.Project, Settings.Shared.ChatLimit); };
             card.GotKeyboardFocus += delegate { Select(card); };
             card.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
@@ -353,6 +361,16 @@ namespace Kadraj.Library
         {
             ContextMenu menu = new ContextMenu();
             menu.Items.Add(Ui.MenuItem(Text.Get("Düzenle"), delegate { Open(p); }, Glyph.Edit, "Enter"));
+            menu.Items.Add(ChatItem(p, Text.Format("Discord için Kopyala (%lld MB)", Settings.Shared.ChatLimit), Settings.Shared.ChatLimit, Glyph.Copy, "Ctrl+C"));
+            MenuItem sizes = new MenuItem { Header = Text.Get("Başka Boyutta Kopyala") };
+            foreach (int limit in ChatCopy.Limits)
+            {
+                MenuItem size = ChatItem(p, limit + " MB" + (limit == 20 ? " · " + Text.Get("Discord, ücretsiz") : limit == 50 ? " · Discord Nitro Basic" : ""), limit, null, null);
+                size.IsChecked = limit == Settings.Shared.ChatLimit;
+                sizes.Items.Add(size);
+            }
+            menu.Items.Add(sizes);
+            menu.Items.Add(new Separator());
             menu.Items.Add(Ui.MenuItem(Text.Get("Yeniden Adlandır…"), delegate { Rename(p); }, Glyph.Letters, "F2"));
             menu.Items.Add(Ui.MenuItem(Text.Get("Dosya Gezgini'nde Göster"), delegate { ProjectStore.Reveal(Store.FolderOf(p)); }, Glyph.Folder));
             menu.Items.Add(new Separator());
@@ -360,6 +378,14 @@ namespace Kadraj.Library
             Look.SetIsDangerous(delete, true);
             menu.Items.Add(delete);
             return menu;
+        }
+
+        MenuItem ChatItem(Project p, string title, int limit, string glyph, string keys)
+        {
+            MenuItem item = Ui.MenuItem(title, delegate { CopyForChat(p, limit); }, glyph, keys);
+            long most = limit * Exporter.Megabyte;
+            item.IsEnabled = !Fit.IsTooLong(most, p.OutputDuration);
+            return item.IsEnabled ? item : Ui.Explain(item, Fit.WhyTooLong(most));
         }
 
         void Select(LibraryCard card)
@@ -384,6 +410,7 @@ namespace Kadraj.Library
             else if (search.IsKeyboardFocused || selected == null || !selected.IsKeyboardFocused) return;
             else if (e.Key == Key.Enter) Open(selected.Project);
             else if (e.Key == Key.F2) Rename(selected.Project);
+            else if (control && e.Key == Key.C) CopyForChat(selected.Project, Settings.Shared.ChatLimit);
             else if (e.Key == Key.Delete) Delete(selected.Project);
             else if (e.Key == Key.Apps || e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) OpenMenu(selected, selected, PlacementMode.Center);
             else return;
@@ -445,6 +472,59 @@ namespace Kadraj.Library
                 if (notices.Children.Contains(filmNotice)) return;
             }
             ShowNotices();
+        }
+
+        // ------------------------------------------------------------------ For a chat
+
+        /// <param name="limit">Megabytes; the next one gets as many.</param>
+        public void CopyForChat(Project p, int limit)
+        {
+            bool isNew = Settings.Shared.ChatLimit != limit;
+            if (isNew)
+            {
+                Settings.Shared.ChatLimit = limit;
+                Settings.Shared.Save();
+            }
+            Chat.Start(p, limit);
+            if (isNew) ShowChatOnAll();
+        }
+
+        void ShowChatOnAll()
+        {
+            ShowChatOn(large);
+            foreach (LibraryCard card in cards.Values) ShowChatOn(card);
+        }
+
+        static void ShowChatOn(LibraryCard card)
+        {
+            bool isIt = card.Project != null && card.Project.Id == Chat.Id;
+            card.ShowChat(isIt && Chat.IsRunning ? ChatButton.Condition.Works : isIt && Chat.Ready != null && Chat.IsCopied ? ChatButton.Condition.IsReady : ChatButton.Condition.Rests, Chat.Progress, Settings.Shared.ChatLimit);
+        }
+
+        void FollowChat()
+        {
+            ShowChatOnAll();
+            if (Chat.IsRunning)
+            {
+                chatTitle.Text = Text.Format("“%@” Discord için hazırlanıyor", Chat.Name);
+                chatState.Text = Text.Format("%lld MB'a sığdırılıyor: %@", Chat.Limit, Text.Percent(Math.Floor(Chat.Progress * 100) / 100));
+                if (notices.Children.Contains(chatNotice)) return;
+            }
+            // Whoever does something else meanwhile wants to know that it can be pasted now.
+            else if ((Chat.Ready != null || Chat.Problem != null) && notices.Children.Contains(chatNotice) && !IsActive && !IsTest) Interop.Desktop.Flash(Handle);
+            ShowNotices();
+        }
+
+        Border ChatNews()
+        {
+            Button done = Ui.Button(Text.Get("Tamam"), Chat.Forget);
+            if (Chat.Problem != null) return Notice(Glyph.Warning, Text.Format("“%@” hazırlanamadı", Chat.Name), Chat.Problem, done);
+            ChatVideo made = Chat.Ready;
+            Button show = Ui.Button(Text.Get("Klasörde Göster"), delegate { ProjectStore.Reveal(Chat.Path); });
+            if (!Chat.IsCopied)
+                return Notice(Glyph.Copy, Text.Format("“%@” hazır", Chat.Name), Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."), Ui.Button(Text.Get("Kopyala"), Chat.CopyAgain, "AccentButton"), show, done);
+            return Notice(Glyph.Check, Text.Format("“%@” panoda", Chat.Name),
+                Text.Get("Discord'da sohbeti aç, Ctrl+V ile yapıştır.") + " " + Format.FileSize(made.Bytes) + " · " + made.Width + " × " + made.Height + " · " + made.Fps + " fps", show, done);
         }
 
         // ------------------------------------------------------------------ What one can do with them
@@ -545,6 +625,9 @@ namespace Kadraj.Library
             if (Films.Current != null) notices.Children.Add(filmNotice);
             else if (Films.News != null) notices.Children.Add(Notice(Glyph.Film, Films.NewsTitle, Films.News, Ui.Button(Text.Get("Tamam"), Films.Forget)));
 
+            if (Chat.IsRunning) notices.Children.Add(chatNotice);
+            else if (Chat.Ready != null || Chat.Problem != null) notices.Children.Add(ChatNews());
+
             string version = UpdateChecker.Shared.AvailableVersion;
             if (version != null)
                 notices.Children.Add(Notice(Glyph.Download, Text.Format("Kadraj %@ çıktı", version), Text.Get("Yeni sürümü indirme sayfasından alabilirsin."),
@@ -578,7 +661,8 @@ namespace Kadraj.Library
 
         static Border Notice(string glyph, TextBlock title, TextBlock detail, params UIElement[] actions)
         {
-            Border sign = Theme.Paint(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Child = Ui.Icon(glyph, 18) }, Border.BackgroundProperty, Theme.Fill);
+            TextBlock icon = Ui.Icon(glyph, 18, glyph == Glyph.Check ? Theme.Good : glyph == Glyph.Warning ? Theme.Warning : null);
+            Border sign = Theme.Paint(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Child = icon }, Border.BackgroundProperty, Theme.Fill);
             Stack row = Ui.Row(12, Ui.Middle(sign), Ui.Stretch(Ui.Middle(Ui.Column(1, title, detail))));
             foreach (UIElement e in actions) row.Children.Add(Ui.Middle((FrameworkElement)e));
             Border b = Ui.Panel(row, 16, 0);

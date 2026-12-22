@@ -26,6 +26,7 @@ namespace Kadraj.App
             StreamWriter output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
             output.AutoFlush = true;
             Console.SetOut(output);
+            PretendDevice.IsAllowed = true;
             try
             {
                 switch (a[0])
@@ -55,6 +56,9 @@ namespace Kadraj.App
                         return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--replay-test": return ReplayTest.Run(a[1]);
+                    case "--reaction-test": return ReactionTest.Run();
+                    case "--reactions": return ReactionTest.Listen(a[1], a.Length > 2 ? Number(a[2]) : 30);
+                    case "--fit-test": return FitTest.Run(a[1]);
                     case "--face-test": return FaceTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
@@ -83,6 +87,8 @@ namespace Kadraj.App
                     case "--ui-camera": return UiTest.CameraFlow(a[1]);
                     case "--ui-claude": return UiTest.Introduce(a[1]);
                     case "--ui-game": return UiTest.GameFlow(a[1], Path.GetFullPath(a[2]));
+                    case "--ui-replay": return UiTest.ReplayShots(a[1]);
+                    case "--ui-chat": return UiTest.ChatFlow(a[1]);
                     case "--ui-films": return UiTest.FilmFlow(a[1], a.Skip(2).ToArray());
                     default:
                         Console.WriteLine(Usage);
@@ -100,7 +106,7 @@ namespace Kadraj.App
   Kadraj --make-sample <klasör>                          12 sn'lik yapma bir kayıt üretir
   Kadraj --frame <proje-klasörü> <saniye> <çıktı.png> [uzun-kenar]  tek kare çizer (çıktı zamanı; yoksa 1920 px)
   Kadraj --timeline <proje-klasörü> [adım-sn]            zoom / imleç zaman çizelgesini yazdırır
-  Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60]
+  Kadraj --export <proje-klasörü> <çıktı> [mp4|hevc|gif] [720|1080|1440|2160] [30|60] [20mb]
   Kadraj --cancel-test <proje-klasörü> [sayı]            dışa aktarmayı başlatıp her seferinde başka bir anda durdurur
   Kadraj --compare <a.png> <b.png>                       iki görüntünün farkını ölçer
   Kadraj --json <proje.json> <çıktı.json>                projeyi okuyup yeniden yazar
@@ -109,6 +115,9 @@ namespace Kadraj.App
   Kadraj --claude-extension <çıktı.mcpb>                 Claude uygulamasının uzantısını yazar, Claude Code komutunu gösterir
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
   Kadraj --replay-test <klasör>                          son saniyelerin bellekten, sonra da meşgul bir diske kaydedilmesini sınar (görünmez, sessiz)
+  Kadraj --reaction-test                                 bağırışı konuşmadan, masaya vurmaktan ve hoparlörden gelen oyundan ayırmayı sınar (görünmez, sessiz)
+  Kadraj --reactions <proje-klasörü> [klip-sn]           bir kayıtta sesin nerede yükseldiğini yazar
+  Kadraj --fit-test <klasör>                             videoları bir dosya boyutuna sığdırmayı sınar (görünmez, sessiz)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı
@@ -130,6 +139,8 @@ namespace Kadraj.App
   Kadraj --ui-setup <klasör>                             Kadraj'ı o klasöre kurar, günceller ve kaldırır
   Kadraj --ui-camera <klasör>                            yalnızca kamerayla kaydı arayüzden dener (görünmez, sessiz)
   Kadraj --ui-game <klasör> <video>                      kendi penceresini oyun kaydı olarak kaydeder (pencere açar)
+  Kadraj --ui-replay <klasör>                            son saniyeleri saklamanın seçeneklerini gösterir (görünmez, sessiz)
+  Kadraj --ui-chat <klasör>                              bir kaydı Discord'a sığdırıp panoya koymayı dener (görünmez, sessiz; panoya dokunmaz)
   Kadraj --ui-films <klasör> <video>...                  hazır videoları kütüphaneye bırakır, düzenler ve siler (görünmez, sessiz)
   Kadraj --ui-claude <klasör>                            Claude'a bağlanma yolunu menüden dener (görünmez)
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)
@@ -283,12 +294,20 @@ namespace Kadraj.App
                     case "2160": p.Export.Quality = ExportQuality.Uhd2160; break;
                     case "30": p.Export.Fps = 30; break;
                     case "60": p.Export.Fps = 60; break;
-                    default: Console.WriteLine(Usage); return 2;
+                    default:
+                        int limit;
+                        if (!a[i].EndsWith("mb") || !int.TryParse(a[i].Substring(0, a[i].Length - 2), out limit))
+                        {
+                            Console.WriteLine(Usage);
+                            return 2;
+                        }
+                        p.Export.SizeLimit = limit;
+                        break;
                 }
             }
             Stopwatch clock = Stopwatch.StartNew();
             string path = Path.GetFullPath(a[2]);
-            path = Exporter.Run(p, events, a[1], path, delegate { }, CancellationToken.None);
+            path = Exporter.Run(p, events, a[1], path, delegate { }, CancellationToken.None, true, (width, height, fps) => Console.WriteLine(width + "x" + height + ", " + fps + " fps, " + Print(clock.Elapsed.TotalSeconds) + " sn"));
             Console.WriteLine("Dışa aktarıldı: " + path + ", " + Print(p.OutputDuration) + " sn video, " + Print(clock.Elapsed.TotalSeconds) + " sn sürdü, "
                 + Print(new FileInfo(path).Length / 1e6) + " MB");
             return 0;

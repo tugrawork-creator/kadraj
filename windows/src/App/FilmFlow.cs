@@ -292,7 +292,7 @@ namespace Kadraj.App
             Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
             Wait(60);
             Shoot(editor, "face-looking");
-            Area usual = frame.Area, place = stream.Place;
+            Area place = stream.Place;
             Check(WaitFor(delegate { return !m.IsLookingForFace; }, 30000) && m.FoundFace.HasValue == knowsFaces, "arama bitti");
             if (knowsFaces)
             {
@@ -312,7 +312,9 @@ namespace Kadraj.App
                 Wait(200);
                 Check(m.IsChoosingFace && !m.IsLookingForFace && Near(frame.Area.Left, m.Project.Face.X), "bilinen yer yeniden aranmıyor");
                 Press(Button(editor, "Sıfırla"));
-                Check(m.IsLookingForFace && Json.Same(frame.Area, usual), "sıfırlanınca yeniden arıyor");
+                // A quick computer has found it again before anybody can look.
+                bool isAgain = !m.IsLookingForFace;
+                Check(isAgain ? m.FoundFace.HasValue && Near(frame.Area.Left, place.Left, 0.01) : Json.Same(frame.Area, PreviewPane.UsualFace), "sıfırlanınca yeniden arıyor" + (isAgain ? ", buldu bile" : ""));
                 Press(Button(editor, "Vazgeç"));
                 Check(!m.IsLookingForFace && !m.FoundFace.HasValue, "vazgeçilince arama da bitiyor");
             }
@@ -326,7 +328,7 @@ namespace Kadraj.App
             m = editor.Model;
             frame = editor.Preview.CropFrame;
             Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
-            usual = frame.Area;
+            Area usual = frame.Area;
             bool isOver = WaitFor(delegate { return !m.IsLookingForFace; }, 30000);
             if (knowsFaces)
                 Check(isOver && m.FoundFace.HasValue && Json.Same(frame.Area, m.FoundFace.Value) && Says(editor.Preview, Text.Get("Kameran bulundu; çerçeve tam oturmadıysa düzelt")),

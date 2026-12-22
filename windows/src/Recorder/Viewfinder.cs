@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -125,6 +127,8 @@ namespace Kadraj.Recorder
     {
         public const double Wide = 752, High = 482;
         const double Edge = 16;
+        /// <summary>Of each of the two columns below a game.</summary>
+        const double KeepWide = 366, LengthsWide = 342;
         /// <summary>Seconds of a game that can be kept.</summary>
         static readonly int[] Lengths = { 15, 30, 60, 120 };
 
@@ -142,6 +146,10 @@ namespace Kadraj.Recorder
         readonly Stack gameOptions;
         readonly Segments lengths;
         readonly TextBlock gameNote = Ui.Text("", 14, null, Theme.Text2);
+        /// <summary>The two ways to a clip: with a shortcut, and with a shout.</summary>
+        readonly Stack ways;
+        readonly TextBlock keyTitle = Ui.Text("", 14), keyNote = Ui.Text("", 13, null, Theme.Text2), shoutNote = Ui.Text("", 13, null, Theme.Text2);
+        readonly ToggleButton shout;
         // When there is nothing to see
         readonly Stack message;
         readonly TextBlock messageSign = Ui.Icon("", 34, Theme.Text2), messageTitle = Ui.Text("", 17, FontWeights.Bold), messageNote = Ui.Note("", 14);
@@ -194,9 +202,9 @@ namespace Kadraj.Recorder
 
             Settings settings = Settings.Shared;
             Segments keep = new Segments(new[] { Text.Get("Oyunun tamamı"), Text.Get("Yalnızca son saniyeler") }, settings.Replay ? 1 : 0);
-            keep.Width = 366;
+            keep.Width = KeepWide;
             lengths = new Segments(Array.ConvertAll(Lengths, delegate(int seconds) { return Format.Roughly(seconds); }), Math.Max(0, Array.IndexOf(Lengths, settings.ReplayLength)));
-            lengths.Width = 342;
+            lengths.Width = LengthsWide;
             keep.Height = lengths.Height = 44;
             keep.Changed += delegate(int i)
             {
@@ -210,10 +218,26 @@ namespace Kadraj.Recorder
                 ShowKeeping();
                 if (KeepingChanged != null) KeepingChanged();
             };
+            string shoutTitle = Text.Get("Bağırınca kendiliğinden klip al");
+            shout = Ui.Switch(shoutTitle, settings.Reactions, delegate(bool on) { settings.Reactions = on; });
+            shout.Content = Way(Glyph.Microphone, Ui.Text(shoutTitle, 14, FontWeights.Bold), null);
+            shout.Width = LengthsWide - 6;
+            shout.HorizontalAlignment = HorizontalAlignment.Left;
+            // Not a part of the switch: it has to be read also when that is off limits.
+            Grid shouting = new Grid { Width = LengthsWide };
+            shouting.Children.Add(shout);
+            shouting.Children.Add(Way("", null, shoutNote));
+            FrameworkElement pressing = Way(Glyph.Keyboard, keyTitle, keyNote);
+            pressing.Width = KeepWide;
+            ways = Ui.Row(12, pressing, shouting);
+            Grid below = new Grid { Height = WayHigh };
+            below.Children.Add(Ui.Centered(gameNote));
+            below.Children.Add(ways);
             Stack choices = Ui.Row(12, keep, lengths);
-            choices.HorizontalAlignment = gameNote.HorizontalAlignment = HorizontalAlignment.Center;
-            gameOptions = Ui.Column(9, choices, gameNote);
-            Ui.At(gameOptions, Edge, 384, Wide - 2 * Edge);
+            choices.HorizontalAlignment = HorizontalAlignment.Center;
+            gameOptions = Ui.Column(11, choices, below);
+            Ui.At(gameOptions, Edge, 370, Wide - 2 * Edge);
+            HasMicrophone = false;
 
             openSettings = Ui.Button(Text.Get("Ayarları Aç"), delegate { RecordingDevices.OpenSettings(false); });
             openSettings.HorizontalAlignment = HorizontalAlignment.Center;
@@ -268,12 +292,39 @@ namespace Kadraj.Recorder
             return source != null && s.IsWindow == source.IsWindow && s.Handle == source.Handle && s.Device == source.Device;
         }
 
+        const double WayHigh = 40;
+
+        /// <summary>A sign, what it is and what it means, below the text of the choice above. What is null stays free.</summary>
+        static Grid Way(string glyph, TextBlock title, TextBlock note)
+        {
+            Grid g = new Grid { Height = WayHigh, HorizontalAlignment = HorizontalAlignment.Stretch };
+            g.Children.Add(Ui.At(Ui.Icon(glyph, 18, Theme.Text2), 13, 11));
+            if (title != null) g.Children.Add(Ui.At(title, 44, 1));
+            if (note != null) g.Children.Add(Ui.At(note, 44, 21));
+            g.IsHitTestVisible = title != null;
+            return g;
+        }
+
         void ShowKeeping()
         {
             Settings settings = Settings.Shared;
             Ui.Show(lengths, settings.Replay);
-            if (settings.Replay) Ui.Emphasize(gameNote, Text.Format("Son %@ bellekte bekler; %@ o anı klip olarak saklar.", Format.Roughly(settings.ReplayLength), HotKeys.MarkName), HotKeys.MarkName);
-            else gameNote.Text = Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez.");
+            Ui.Show(ways, settings.Replay);
+            Ui.Show(gameNote, !settings.Replay);
+            gameNote.Text = Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez.");
+            Ui.Emphasize(keyTitle, Text.Format("%@ o anı klip olarak saklar", HotKeys.MarkName), HotKeys.MarkName);
+            keyNote.Text = Text.Format("Son %@ bellekte bekler", Format.Roughly(settings.ReplayLength));
+        }
+
+        /// <summary>Without a microphone nobody can be heard shouting.</summary>
+        public bool HasMicrophone
+        {
+            set
+            {
+                shout.IsEnabled = value;
+                shoutNote.Text = value ? Text.Get("Yalnızca sesinin yüksekliğine bakar") : Text.Get("Önce mikrofonu aç");
+                Ui.Explain(shout, value ? Text.Get("Sesin her zamankinden çok yükselince o an klip olur. Kadraj ne dediğine bakmaz, yalnızca ne kadar yüksek söylediğine.") : shoutNote.Text);
+            }
         }
 
         /// <param name="moves">Something else was chosen: the corners travel there</param>
@@ -282,7 +333,7 @@ namespace Kadraj.Recorder
             bool isGallery = kind == RecordingKind.Window, isCamera = kind == RecordingKind.Camera, isGame = kind == RecordingKind.Game;
             Ui.Show(gallery, isGallery);
             Ui.Show(gameOptions, isGame);
-            Rect room = new Rect(Edge, Edge, Wide - 2 * Edge, isGame ? 350 : High - 2 * Edge);
+            Rect room = new Rect(Edge, Edge, Wide - 2 * Edge, isGame ? 336 : High - 2 * Edge);
             BitmapSource now = isGallery || isCamera ? null : views.Of(source);
             // Then only the card of the camera shows it, quite small.
             if (isGame) camera.Picture.Rows = Rows(80);

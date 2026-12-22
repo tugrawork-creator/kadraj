@@ -519,6 +519,17 @@ namespace Kadraj.App
             System.Threading.Tasks.Task starting = Coordinator.Start(o, null);
             Reaches(RecordingPhase.Idle);
             Check(questions.Count == 1 && questions[0] == Text.Get("Kamera bağlı değil") && store.Projects.Count == before + 2, "kamerasız devam edilemiyor: " + string.Join(", ", questions));
+            // This film is there, but whoever does not test gets no film for a camera, and no file for a microphone.
+            o = Coordinator.LastOptions.Copy();
+            o.CameraId = "file:" + shortFilm;
+            questions.Clear();
+            PretendDevice.IsAllowed = false;
+            starting = Coordinator.Start(o, null);
+            Reaches(RecordingPhase.Idle);
+            Check(questions.Count == 1 && questions[0] == Text.Get("Kamera bağlı değil") && store.Projects.Count == before + 2, "deneme dışında dosyadan kamera olmuyor: " + string.Join(", ", questions));
+            int channels = System.Threading.Tasks.Task.Run(() => SoundCapture.ChannelsOf("file:" + shortFilm)).Result;
+            PretendDevice.IsAllowed = true;
+            Check(channels == 1 && System.Threading.Tasks.Task.Run(() => SoundCapture.ChannelsOf("file:" + shortFilm)).Result == 2, "mikrofon da olmuyor");
             recorder = Open<RecorderWindow>();
             if (recorder != null) recorder.Close();
             if (!OtherDisplays(shortFilm, questions)) return 1;
