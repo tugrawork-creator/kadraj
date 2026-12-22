@@ -267,7 +267,7 @@ namespace Kadraj.Models
     }
 
     /// <summary>The characters that there are, see Cast.</summary>
-    enum CharacterKind { Cat }
+    enum CharacterKind { Cat, Fox, Robot, Frog, Ghost, Skull }
 
     /// <summary>
     /// A character in place of the camera. It speaks with the voice of the recording and looks at what the mouse does. Nothing

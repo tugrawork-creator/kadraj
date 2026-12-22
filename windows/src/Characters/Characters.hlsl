@@ -153,15 +153,18 @@ void PaintEye(inout Stuff s, inout float3 n, float2 p, float pixel)
     s.fuzz *= 1 - in_;
 
     // The upper lid has a dark edge, thicker outside, which ends in a point on both sides.
-    float edge = abs(u.y - lerp(up, low, saturate((low - up + 0.12) * 4))) * r.y / sqrt(1 + 2.2 * u.x * u.x * (1 - seen));
-    float thick = lerp(0.006, 0.0125, saturate(u.x * 0.5 + 0.5)) * lerp(1.5, 1, seen) * sqrt(saturate((1.03 - abs(u.x)) * 3.5));
-    float line_ = Mask(edge - thick, pixel) * step(abs(u.x), 1.03);
+    float below = saturate((low - up + 0.12) * 4), arch = lerp(lerp(-1, 1, open), lerp(-1, 0.95, smile), below);
+    float slope = arch * r.y / r.x * u.x / sqrt(max(1 - u.x * u.x, 0.02));
+    float edge = abs(u.y - lerp(up, low, below)) * r.y / sqrt(1 + slope * slope);
+    float thick = lerp(0.006, 0.0125, saturate(u.x * 0.5 + 0.5)) * lerp(1.5, 1, seen) * sqrt(saturate(1 - u.x * u.x * u.x * u.x));
+    float line_ = Mask(edge - thick, pixel) * saturate((1 - abs(u.x)) * r.x / pixel);
     s.color = lerp(s.color, Colors[Dark].rgb * 0.22, line_);
     s.glow *= 1 - line_;
 }
 
 /// The mouth: closed it is a line with a bow in the middle; it opens downwards.
-void PaintMouth(inout Stuff s, float2 p, float pixel, float fangs)
+/// smile: how much lower its middle is than its corners.
+void PaintMouth(inout Stuff s, float2 p, float pixel, float fangs, float smile)
 {
     float wide = MouthPlace.y * lerp(0.62, 1.22, Voice.y * 0.5 + 0.5), open = Voice.x * MouthPlace.w;
     float u = p.x / wide, a = abs(u);
@@ -170,7 +173,7 @@ void PaintMouth(inout Stuff s, float2 p, float pixel, float fangs)
     float flat_ = saturate(1 - 0.75 * smoothstep(0.05, 0.6, Voice.x)) * lerp(1, 0.25, saturate(-Voice.y) * saturate(Voice.x * 4));
     if (a > 1.5) return;
     float round_ = sqrt(max(1 - u * u, 0));
-    float up = MouthPlace.x - MouthPlace.z * (1 - bow * bow) * flat_ + Voice.w * 0.045 * a * a + open * 0.22 * (round_ - 0.35) * saturate(-Voice.y);
+    float up = MouthPlace.x - (MouthPlace.z * (1 - bow * bow) + smile * (1 - a * a)) * flat_ + Voice.w * 0.045 * a * a + open * 0.22 * (round_ - 0.35) * saturate(-Voice.y);
     float low = up - open * lerp(pow(round_, 0.75), round_ * 1.1, saturate(-Voice.y));
     float slope = 1 / sqrt(1 + 4 * open * open * u * u / (wide * wide));
 
@@ -185,7 +188,7 @@ void PaintMouth(inout Stuff s, float2 p, float pixel, float fangs)
         c = lerp(c, Colors[Tongue].rgb * lerp(0.75, 1.1, saturate(-tongue / 0.03)), Mask(tongue, pixel));
         // Teeth: a row for s and f, two fangs always
         float row = max(up - 0.026 - 0.012 * Voice.z - p.y, abs(p.x) - wide * 0.72);
-        c = lerp(c, Colors[Teeth].rgb * 0.92, Mask(row, pixel) * saturate(Voice.z * 2));
+        c = lerp(c, Colors[Teeth].rgb * 0.92, Mask(row, pixel) * saturate(Voice.z * 2) * fangs);
         float2 f = float2(abs(p.x) - wide * 0.56, up - p.y);
         float fang = max(abs(f.x) - 0.0155 * (1 - f.y / 0.034), f.y - 0.032);
         c = lerp(c, Colors[Teeth].rgb, Mask(fang * 0.8, pixel) * fangs * smoothstep(0.022, 0.055, open));
@@ -194,10 +197,10 @@ void PaintMouth(inout Stuff s, float2 p, float pixel, float fangs)
         s.fuzz *= 1 - inside;
     }
     // The lower lip, and where the teeth meet
-    float lip = min(abs((low - p.y) * slope) - 0.0042, lerp(1, abs(p.y - lerp(up, low, 0.55)) - 0.0028, step(0.5, Voice.z)));
+    float lip = min(abs((low - p.y) * slope) - 0.0042, lerp(1, abs(p.y - lerp(up, low, 0.55)) - 0.0028, step(0.5, Voice.z * fangs)));
     s.color = lerp(s.color, Colors[Dark].rgb * 0.30, Mask(lip, pixel) * step(a, 1) * smoothstep(0.012, 0.03, open) * 0.75);
     // The line itself; at its ends it goes a little into the cheeks.
-    float edge = abs(p.y - up) / sqrt(1 + pow(4 * MouthPlace.z * flat_ / wide * bow, 2)) * step(a, 1);
+    float edge = abs(p.y - up) / sqrt(1 + pow((2 * smile * a - 4 * MouthPlace.z * bow) * flat_ / wide, 2)) * step(a, 1);
     float ends = length(p - float2(sign(p.x) * wide, MouthPlace.x + Voice.w * 0.045));
     float line_ = (a > 1 ? ends : edge) - 0.0085;
     s.color = lerp(s.color, Colors[Dark].rgb * 0.30, Mask(line_, pixel) * 0.92);
@@ -220,8 +223,144 @@ void PaintCat(inout Stuff s, inout float3 n, float3 p, float pixel)
     s.color = lerp(s.color, Colors[Nose].rgb, blush * 0.45);
     float lip = Stroke(p.xy, float2(0, -0.135), float2(0, MouthPlace.x), 0.0075, 0.0075);
     s.color = lerp(s.color, Colors[Dark].rgb * 0.30, Mask(lip, pixel) * 0.85);
-    PaintMouth(s, p.xy, pixel, 1);
+    PaintMouth(s, p.xy, pixel, 1, 0);
     PaintEye(s, n, p.xy, pixel);
+}
+
+void PaintFox(inout Stuff s, inout float3 n, float3 p, float pixel)
+{
+    float2 m = float2(abs(p.x), p.y);
+    // White below the eyes; the red goes down to the nose between them, narrower and narrower.
+    float top = -0.082 + 0.052 * exp(-pow((m.x - 0.125) / 0.062, 2)) - 0.11 * smoothstep(0.30, 0.56, m.x);
+    float pale = max(p.y - top, 0.040 + max(p.y + 0.125, -0.1) * 0.52 - m.x);
+    s.color = lerp(s.color, Colors[Pale].rgb, Mask(pale, max(pixel, 0.026)));
+    if (p.z < 0) return;
+    float blush = saturate(1 - length((m - float2(0.335, -0.150)) / float2(0.10, 0.058)));
+    s.color = lerp(s.color, Colors[Tongue].rgb, blush * 0.38);
+    float lip = Stroke(p.xy, float2(0, -0.135), float2(0, MouthPlace.x), 0.0075, 0.0075);
+    s.color = lerp(s.color, Colors[Dark].rgb * 0.30, Mask(lip, pixel) * 0.85);
+    PaintMouth(s, p.xy, pixel, 1, 0);
+    PaintEye(s, n, p.xy, pixel);
+}
+
+void PaintFrog(inout Stuff s, inout float3 n, float3 p, float pixel)
+{
+    float2 m = float2(abs(p.x), p.y);
+    // The lower half is pale; the line between them runs beside the mouth.
+    float below = p.y - (MouthPlace.x - 0.035 + 0.10 * smoothstep(0.24, 0.50, m.x));
+    s.color = lerp(s.color, Colors[Pale].rgb, Mask(below, 0.045));
+    float spots = min(min(Oval(p.xy - float2(-0.055, 0.215), float2(0.052, 0.036)), Oval(p.xy - float2(0.070, 0.255), float2(0.036, 0.026))), Oval(p.xy - float2(0.025, 0.150), float2(0.026, 0.018)));
+    spots = min(spots, min(Oval(p.xy - float2(0.470, 0.060), float2(0.030, 0.052)), Oval(p.xy - float2(-0.485, 0.030), float2(0.026, 0.040))));
+    s.color = lerp(s.color, Colors[Dark].rgb, Mask(spots, max(pixel, 0.010)) * 0.75);
+    float nose = Oval(Turned(m - float2(0.052, 0.022), 0.5), float2(0.016, 0.010));
+    s.color = lerp(s.color, Colors[Dark].rgb * 0.35, Mask(nose, pixel));
+    float blush = saturate(1 - length((m - float2(0.385, -0.045)) / float2(0.095, 0.060)));
+    s.color = lerp(s.color, Colors[Nose].rgb, blush * 0.55);
+    PaintMouth(s, p.xy, pixel, 0, 0.075);
+    PaintEye(s, n, p.xy, pixel);
+}
+
+void PaintGhost(inout Stuff s, inout float3 n, float3 p, float pixel)
+{
+    float2 m = float2(abs(p.x), p.y);
+    s.color = lerp(s.color, Colors[Pale].rgb, 0.55 * smoothstep(0.10, -0.48, p.y));
+    float blush = saturate(1 - length((m - float2(0.305, -0.115)) / float2(0.095, 0.058)));
+    s.color = lerp(s.color, Colors[Nose].rgb, blush * 0.75);
+    PaintMouth(s, p.xy, pixel, 0, 0.022);
+    PaintEye(s, n, p.xy, pixel);
+}
+
+// ---------------------------------------------------------------------------------------------- Faces of light
+
+float Panel(float2 p, float2 half_, float radius)
+{
+    float2 q = abs(p) - half_ + radius;
+    return length(max(q, 0)) + min(max(q.x, q.y), 0) - radius;
+}
+
+/// A bow like an eye that laughs
+float Bow(float2 p, float radius, float thick)
+{
+    p.x = abs(p.x);
+    const float2 end = float2(0.9320, 0.3624);
+    return (end.y * p.x > end.x * p.y ? length(p - end * radius) : abs(length(p) - radius)) - thick;
+}
+
+/// An eye made of light: high as a pill, as a line when it is closed, as a bow when it laughs.
+float LightEye(float2 p, float2 r)
+{
+    float side = p.x < 0 ? -1 : 1, open = side < 0 ? Lids.x : Lids.y;
+    float2 q = p - float2(side * EyePlace.x, EyePlace.y) - Look.xy * float2(0.036, 0.026);
+    r *= 1 + 0.20 * Lids.w;
+    // The lid comes from above.
+    float high = lerp(0.012, r.y, open);
+    float pill = Panel(q - float2(0, (high - r.y) * 0.62), float2(lerp(r.x * 1.12, r.x, open), high), min(r.x, high));
+    return lerp(pill, Bow(q + float2(0, r.x * 0.9), r.x * 1.15, 0.0165), smoothstep(0.25, 0.75, Lids.z));
+}
+
+void Shine(inout Stuff s, float shape, float3 color, float pixel, float much)
+{
+    float core = Mask(shape, pixel), hot = smoothstep(-0.002, -0.034, shape);
+    s.glow += (lerp(color, float3(1, 1, 1), 0.04 + 0.34 * hot) * lerp(0.86, 1.05, hot) * core + color * 0.30 * exp(-max(shape, 0) / 0.026) * (1 - core)) * much;
+}
+
+/// One bar of the robot's mouth; it has seven.
+float Bar(float2 p, float at, float apart)
+{
+    at = clamp(at, -3, 3);
+    float t = at / 3;
+    float high = Voice.x * MouthPlace.w * (1 - 0.60 * t * t) * (0.78 + 0.22 * sin(at * 2.4 + Voice.x * 7 + Voice.y * 4)) + 0.014 * Voice.z * frac(at * 0.5 + 0.5) * 2;
+    float middle = MouthPlace.x + (MouthPlace.z + 0.030 * Voice.w) * t * t - 0.030 * Voice.x;
+    return length(float2(p.x - at * apart, max(abs(p.y - middle) - high, 0))) - 0.0145;
+}
+
+void PaintRobot(inout Stuff s, inout float3 n, float3 p, float pixel)
+{
+    // A stripe over the head
+    float stripe = abs(p.x) - 0.060;
+    s.color = lerp(s.color, Colors[Shell].rgb, Mask(stripe, pixel) * step(0.2, p.y));
+    s.color *= 1 - 0.55 * Mask(abs(stripe) - 0.004, pixel) * step(0.2, p.y);
+
+    // The display lies in a groove.
+    float edge = Panel(p.xy, float2(0.430, 0.275), 0.165), inside = Mask(edge, pixel);
+    s.color *= 1 - 0.72 * Mask(abs(edge - 0.010) - 0.011, max(pixel, 0.004));
+    float3 round_ = normalize(float3(p.x * 0.95, p.y * 1.45, 1));
+    n = normalize(lerp(n, round_, inside * 0.7));
+    s.color = lerp(s.color, float3(0.006, 0.007, 0.013), inside);
+    s.gloss = lerp(s.gloss, 1.0, inside);
+
+    float3 led = Colors[Iris].rgb;
+    Stuff light = s;
+    light.glow = 0;
+    Shine(light, LightEye(p.xy, EyePlace.zw), led, pixel, 1);
+    // The mouth is seven bars. They are dots when it is closed, and rise with the voice.
+    float apart = MouthPlace.y * lerp(0.84, 1.18, Voice.y * 0.5 + 0.5);
+    Shine(light, min(Bar(p.xy, floor(p.x / apart), apart), Bar(p.xy, floor(p.x / apart) + 1, apart)), led, pixel, 1);
+    // Warm cheeks: three little strokes
+    float2 m = float2(abs(p.x) - 0.300, p.y + 0.085);
+    float cheek = min(min(Stroke(m, float2(-0.036, -0.014), float2(-0.024, 0.014), 0.006, 0.006), Stroke(m, float2(-0.006, -0.014), float2(0.006, 0.014), 0.006, 0.006)), Stroke(m, float2(0.024, -0.014), float2(0.036, 0.014), 0.006, 0.006));
+    Shine(light, cheek, Colors[Nose].rgb, pixel, 0.75);
+    // The lights lie in rows, seen from nearby only.
+    float row = abs(frac(p.y / 0.0125) - 0.5);
+    light.glow *= 1 - 0.34 * smoothstep(0.24, 0.42, row) * saturate(1.2 - pixel / 0.0045);
+    s.glow += light.glow * inside;
+}
+
+void PaintSkull(inout Stuff s, inout float3 n, float3 p, float pixel)
+{
+    float2 m = float2(abs(p.x), p.y);
+    float socket = Oval(m - EyePlace.xy, EyePlace.zw);
+    s.color = lerp(s.color, Colors[Dark].rgb * 0.5, Mask(socket + 0.004, 0.030));
+    float nose = Stroke(m, float2(0.012, -0.090), float2(0.036, -0.152), 0.020, 0.032);
+    s.color = lerp(s.color, Colors[Dark].rgb * 0.5, Mask(nose, 0.012));
+    // A crack on the forehead
+    float crack = min(min(Stroke(p.xy, float2(0.215, 0.440), float2(0.185, 0.345), 0.010, 0.006), Stroke(p.xy, float2(0.185, 0.345), float2(0.235, 0.290), 0.006, 0.005)), min(Stroke(p.xy, float2(0.235, 0.290), float2(0.205, 0.225), 0.005, 0.002), Stroke(p.xy, float2(0.185, 0.345), float2(0.130, 0.315), 0.005, 0.001)));
+    s.color = lerp(s.color, Colors[Dark].rgb, Mask(crack, pixel) * 0.8);
+    // Lights look out of the sockets.
+    Stuff light = s;
+    light.glow = 0;
+    Shine(light, LightEye(p.xy, float2(0.054, 0.062)), Colors[Iris].rgb, pixel, 1);
+    s.glow += light.glow * Mask(socket, 0.02);
 }
 
 // ---------------------------------------------------------------------------------------------- Light
@@ -322,8 +461,10 @@ void PaintChest(inout Stuff s, float3 p, float pixel)
     float mark = Mask(frame, pixel);
     s.color = lerp(s.color, Colors[Print].rgb, mark * 0.92);
     float dot_ = Mask(length(q) - 0.026, pixel);
-    s.color = lerp(s.color, float3(0.95, 0.06, 0.08), dot_);
-    s.glow += float3(0.9, 0.05, 0.07) * dot_ * 0.35;
+    float3 red = float3(0.95, 0.06, 0.08);
+    if (distance(Colors[Cloth].rgb, red) < 0.42) red = Colors[Print].rgb;
+    s.color = lerp(s.color, red, dot_);
+    s.glow += red * dot_ * 0.33;
 }
 
 float4 Cat(Spot v) : SV_Target
@@ -340,6 +481,104 @@ float4 Cat(Spot v) : SV_Target
     {
         float hollow = Stick(float3(abs(v.rest.x), v.rest.yz), EarFrom, EarTo);
         s.color = lerp(s.color, Colors[Nose].rgb * 0.9, saturate(0.5 - (hollow - 0.012) / 0.02) * step(0, v.rest.z + 0.02));
+    }
+    return Finish(s, v, n, to);
+}
+
+float4 Fox(Spot v) : SV_Target
+{
+    float3 n = normalize(v.normal), to = normalize(Eye.xyz - v.world);
+    Stuff s = Plain(v);
+    float pixel = max(length(fwidth(v.rest.xy)) * 0.75, 0.0005);
+    if (v.stuff == Skin && v.rest.z > -0.2) PaintFox(s, n, v.rest, pixel);
+    if (v.stuff == Cloth) PaintChest(s, v.rest, pixel);
+    // White on the chest, and dark socks
+    if (v.stuff == Paw) s.color = lerp(s.color, v.rest.z < 0.35 ? Colors[Pale].rgb : Colors[Dark].rgb, v.rest.z < 0.35 ? smoothstep(0.24, 0.12, abs(v.rest.x)) : 1);
+    if (v.stuff == Ear)
+    {
+        s.color = lerp(s.color, Colors[Dark].rgb, smoothstep(0.50, 0.60, v.rest.y));
+        float hollow = Stick(float3(abs(v.rest.x), v.rest.yz), EarFrom, EarTo);
+        s.color = lerp(s.color, Colors[Pale].rgb, saturate(0.5 - (hollow - 0.012) / 0.02) * step(0, v.rest.z + 0.02) * smoothstep(0.62, 0.50, v.rest.y));
+    }
+    return Finish(s, v, n, to);
+}
+
+float4 Robot(Spot v) : SV_Target
+{
+    float3 n = normalize(v.normal), to = normalize(Eye.xyz - v.world);
+    Stuff s = Plain(v);
+    float pixel = max(length(fwidth(v.rest.xy)) * 0.75, 0.0005);
+    if (v.stuff == Skin || v.stuff == Paw)
+    {
+        s.gloss = 0.62;
+        s.fuzz = 0;
+    }
+    if (v.stuff == Skin && v.rest.z > 0) PaintRobot(s, n, v.rest, pixel);
+    if (v.stuff == Cloth) PaintChest(s, v.rest, pixel);
+    if (v.stuff == Paw && v.rest.z < 0.35)
+    {
+        // The neck is a hose.
+        float ring = sin(v.rest.y * 95);
+        s.color = Colors[Dark].rgb * (0.75 + 0.35 * ring);
+        s.gloss = 0.25;
+        n = normalize(n + float3(0, 0.55 * cos(v.rest.y * 95), 0));
+    }
+    return Finish(s, v, n, to);
+}
+
+float4 Frog(Spot v) : SV_Target
+{
+    float3 n = normalize(v.normal), to = normalize(Eye.xyz - v.world);
+    Stuff s = Plain(v);
+    float pixel = max(length(fwidth(v.rest.xy)) * 0.75, 0.0005);
+    if (v.stuff == Skin || v.stuff == Paw)
+    {
+        s.gloss = 0.34;
+        s.fuzz = 0;
+    }
+    if (v.stuff == Skin && v.rest.z > 0) PaintFrog(s, n, v.rest, pixel);
+    if (v.stuff == Cloth) PaintChest(s, v.rest, pixel);
+    if (v.stuff == Paw) s.color = lerp(s.color, Colors[Pale].rgb, v.rest.z < 0.35 ? smoothstep(0.24, 0.14, abs(v.rest.x)) : 0.65 * smoothstep(0.04, 0.0, length(v.rest.xyz - float3(sign(v.rest.x) * clamp(abs(v.rest.x), 0.262, 0.497), -1.260, 0.725)) - 0.05));
+    return Finish(s, v, n, to);
+}
+
+float4 Ghost(Spot v) : SV_Target
+{
+    float3 n = normalize(v.normal), to = normalize(Eye.xyz - v.world);
+    Stuff s = Plain(v);
+    float pixel = max(length(fwidth(v.rest.xy)) * 0.75, 0.0005);
+    if (v.stuff == Skin || v.stuff == Paw) s.fuzz = 0.9;
+    if (v.stuff == Skin && v.rest.z > 0) PaintGhost(s, n, v.rest, pixel);
+    if (v.stuff == Cloth) PaintChest(s, v.rest, pixel);
+    if (v.stuff == Paw) s.color = lerp(s.color, Colors[Pale].rgb, 0.45 * smoothstep(-1.20, -1.33, v.rest.y));
+    // Light goes through it.
+    if (v.stuff == Skin || v.stuff == Paw) s.glow += s.color * 0.10;
+    // The lower, the less it is there.
+    return Finish(s, v, n, to) * (v.stuff == Skin ? smoothstep(-0.50, -0.20, v.rest.y) : 1);
+}
+
+float4 Skull(Spot v) : SV_Target
+{
+    float3 n = normalize(v.normal), to = normalize(Eye.xyz - v.world);
+    Stuff s = Plain(v);
+    float pixel = max(length(fwidth(v.rest.xy)) * 0.75, 0.0005);
+    if (v.stuff == Skin || v.stuff == Teeth)
+    {
+        s.gloss = 0.22;
+        s.fuzz = 0;
+    }
+    if (v.stuff == Skin && v.rest.z > 0) PaintSkull(s, n, v.rest, pixel);
+    if (v.stuff == Teeth) s.color = Colors[Pale].rgb;
+    if (v.stuff == Inside) s.color = Colors[Dark].rgb * 0.4;
+    if (v.stuff == Cloth) PaintChest(s, v.rest, pixel);
+    if (v.stuff == Paw)
+    {
+        // Gloves with the bones of a hand on them, thicker at their ends
+        float3 q = float3(abs(v.rest.x), v.rest.yz);
+        float along = q.z - 0.9 * (q.y + 1.20), finger = clamp(round((q.x - 0.378) / 0.062), -1, 1), beside = abs(q.x - 0.378 - finger * lerp(0.052, 0.080, saturate((along - 0.60) / 0.16)));
+        float part = abs(frac((along - 0.555) / 0.105) - 0.5) * 2;
+        float bone = max(beside - 0.0125 - 0.010 * smoothstep(0.45, 0.80, part), (part - 0.86) * 0.05);
+        s.color = lerp(Colors[Dark].rgb, Colors[Skin].rgb, v.rest.z < 0.35 ? 0 : Mask(bone, max(pixel, 0.006)));
     }
     return Finish(s, v, n, to);
 }

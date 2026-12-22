@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Kadraj.App;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -44,7 +46,9 @@ namespace Kadraj.Characters
         const int Patience = 8000;
         const int MostSheets = 4, MostFailures = 3;
 
-        static readonly Queue<Order> orders = new Queue<Order>();
+        static readonly List<Order> orders = new List<Order>();
+        /// <summary>Those who are being made ready for the first time. True: that is over, with or without luck.</summary>
+        static readonly Dictionary<Figure, bool> made = new Dictionary<Figure, bool>();
         static bool isOpen;
         static int failures;
 
@@ -53,8 +57,8 @@ namespace Kadraj.Characters
             lock (orders)
             {
                 if (failures > MostFailures) return;
-                orders.Enqueue(order);
-                Monitor.Pulse(orders);
+                orders.Add(order);
+                Monitor.PulseAll(orders);
                 if (isOpen) return;
                 isOpen = true;
             }
@@ -82,13 +86,14 @@ namespace Kadraj.Characters
                 Order order;
                 lock (orders)
                 {
-                    if (orders.Count == 0) Monitor.Wait(orders, Patience);
-                    if (orders.Count == 0)
+                    order = Next();
+                    if (order == null)
                     {
+                        // Nobody wants anything, or only those who are not ready yet.
+                        if (Monitor.Wait(orders, Patience) || orders.Count > 0) continue;
                         isOpen = false;
                         break;
                     }
-                    order = orders.Dequeue();
                 }
                 byte[] pixels = null;
                 try
@@ -108,6 +113,45 @@ namespace Kadraj.Characters
                 order.Done(pixels);
             }
             close();
+        }
+
+        /// <summary>What can be drawn now. Whoever is wanted for the first time is made ready elsewhere, so that the others go on moving.</summary>
+        static Order Next()
+        {
+            foreach (Figure each in orders.Select(o => o.Who.Kind).Distinct().OrderBy(k => k).Select(Cast.Of))
+            {
+                Figure figure = each;
+                if (figure.IsReady || made.ContainsKey(figure)) continue;
+                made[figure] = false;
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        figure.GetReady();
+                    }
+                    catch
+                    {
+                        // Drawing it tries that again, and says what is wrong.
+                    }
+                    lock (orders)
+                    {
+                        made[figure] = true;
+                        Monitor.PulseAll(orders);
+                    }
+                });
+            }
+            Order next = orders.Find(o =>
+            {
+                Figure figure = Cast.Of(o.Who.Kind);
+                bool isOver;
+                return figure.IsReady || made.TryGetValue(figure, out isOver) && isOver;
+            });
+            if (next != null)
+            {
+                orders.Remove(next);
+                made.Remove(Cast.Of(next.Who.Kind));
+            }
+            return next;
         }
 
         static byte[] Draw(Gpu gpu, CharacterPainter painter, List<Sheet> sheets, Order o)

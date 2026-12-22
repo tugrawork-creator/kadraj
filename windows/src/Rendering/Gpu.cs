@@ -416,16 +416,22 @@ namespace Kadraj.Rendering
 
         /// <summary>Makes something out of one of the program's shaders.</summary>
         /// <param name="file">See Resources</param>
-        public unsafe IntPtr Compile(string file, string entry, string target, Func<IntPtr, IntPtr, IntPtr> create)
+        public static unsafe IntPtr Compile(string file, string entry, string target, Func<IntPtr, IntPtr, IntPtr> create)
+        {
+            byte[] bytes = Translated(file, entry, target);
+            fixed (byte* p = bytes) return create((IntPtr)p, (IntPtr)bytes.Length);
+        }
+
+        /// <summary>One of the program's shaders as graphics cards want it. The first time that takes a moment.</summary>
+        public static byte[] Translated(string file, string entry, string target)
         {
             string key = file + " " + entry + " " + target;
             Lazy<byte[]> code;
             lock (translated)
                 if (!translated.TryGetValue(key, out code)) translated[key] = code = new Lazy<byte[]>(() => Translate(file, entry, target));
-            byte[] bytes;
             try
             {
-                bytes = code.Value;
+                return code.Value;
             }
             catch
             {
@@ -433,7 +439,6 @@ namespace Kadraj.Rendering
                 lock (translated) translated.Remove(key);
                 throw;
             }
-            fixed (byte* p = bytes) return create((IntPtr)p, (IntPtr)bytes.Length);
         }
 
         static byte[] Translate(string file, string entry, string target)

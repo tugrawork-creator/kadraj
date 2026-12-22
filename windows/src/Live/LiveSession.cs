@@ -63,6 +63,11 @@ namespace Kadraj.Live
         public SoundMixer Mixer { get { return mixer; } }
         /// <summary>Who stands in for the camera; the microphone goes to its Hear as well. Null: nobody.</summary>
         public LiveCharacter Character { get; private set; }
+        /// <summary>
+        /// Who that is. Until they are ready, which takes a moment the first time, only their card is seen: the recording uses the
+        /// same graphics card and would stand still meanwhile.
+        /// </summary>
+        readonly Figure figure;
         /// <summary>Pictures the graphics card could not take in time.</summary>
         public int Skipped { get; private set; }
 
@@ -84,6 +89,8 @@ namespace Kadraj.Live
             {
                 Character = new LiveCharacter(look.Screen.HasPointer);
                 mixer.VoiceDelay = LiveCharacter.Late;
+                figure = Cast.Of(look.Character.Kind);
+                figure.StartGettingReady();
             }
             try
             {
@@ -172,7 +179,7 @@ namespace Kadraj.Live
                     {
                         start = Math.Max(0, seconds - Memory);
                         events = Events(start);
-                        events.Motion = Character;
+                        if (Character != null && figure.IsReady) events.Motion = Character;
                         if (settings.ZoomOnClick) zooms.Follow(events, start);
                         scene = new Scene(SceneProject(seconds - start + 1, start), events, settings.Width, settings.Height);
                         lastScene = now;

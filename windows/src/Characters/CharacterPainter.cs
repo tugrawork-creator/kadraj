@@ -47,14 +47,14 @@ namespace Kadraj.Characters
             this.gpu = gpu;
         }
 
-        /// <summary>How long it took to make the triangles of the last new figure (ms), and how many there are: for the tests.</summary>
+        /// <summary>How long it took to get the last new figure ready (ms), and how many triangles it has: for the tests.</summary>
         public double BuildTime { get; private set; }
         public int Triangles { get; private set; }
 
         unsafe void Prepare()
         {
             if (numbers != IntPtr.Zero) return;
-            vertexShader = gpu.Compile("Characters.hlsl", "FigureVertex", "vs_4_0", (code, length) =>
+            vertexShader = Gpu.Compile(Figure.ShaderFile, Figure.VertexShader, "vs_4_0", (code, length) =>
             {
                 InputElement[] elements =
                 {
@@ -107,15 +107,15 @@ namespace Kadraj.Characters
             Body b;
             if (bodies.TryGetValue(figure, out b)) return b;
             System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-            float[] points;
-            int[] corners;
-            figure.Triangles(out points, out corners);
+            figure.GetReady();
             BuildTime = watch.Elapsed.TotalMilliseconds;
+            float[] points = figure.Points;
+            int[] corners = figure.Corners;
             Triangles = corners.Length / 3;
             b = new Body { Count = corners.Length };
             b.Points = gpu.CreateBuffer(points, points.Length * 4, D3D.BindVertex);
             b.Corners = gpu.CreateBuffer(corners, corners.Length * 4, D3D.BindIndex);
-            b.Shader = gpu.Compile("Characters.hlsl", figure.Shader, "ps_4_0", (code, length) => gpu.Device.CreatePixelShader(code, length, IntPtr.Zero));
+            b.Shader = Gpu.Compile(Figure.ShaderFile, figure.Shader, "ps_4_0", (code, length) => gpu.Device.CreatePixelShader(code, length, IntPtr.Zero));
             return bodies[figure] = b;
         }
 
@@ -262,8 +262,9 @@ namespace Kadraj.Characters
             Placement rightEar = head.After(Placement.Around(ear, 0, 0.10 * p.RightEar, 0.30 * p.RightEar));
             Placement leftArm = whole.After(Placement.Around(new Vec3(-f.Elbow.X, f.Elbow.Y, f.Elbow.Z), 0, -0.36 * p.LeftPaw, 0));
             Placement rightArm = whole.After(Placement.Around(f.Elbow, 0, -0.36 * p.RightPaw, 0));
+            Placement jaw = head.After(Placement.Around(f.Hinge, 0, f.JawTurn * p.Open, 0));
             int at = 0;
-            foreach (Placement b in new[] { chest, head, leftEar, rightEar, leftArm, rightArm })
+            foreach (Placement b in new[] { chest, head, leftEar, rightEar, leftArm, rightArm, jaw })
             {
                 Row(n.Bones, ref at, b.X, b.Move.X);
                 Row(n.Bones, ref at, b.Y, b.Move.Y);

@@ -31,9 +31,10 @@ What both share (the model, times and coordinates, what a frame is made of) is d
   seconds before.
 - `Highlights/` — the best moments of a recording: `RecordingPulse` (how lively it is), `ScreenWords`, `HighlightFinder`,
   `HighlightClips` (what becomes of them), `HighlightNotes` (`highlights.json`), and their window (`HighlightsWindow`).
-- `Characters/` — somebody in place of the camera: `Figure` (what they look like), `CharacterPainter` (draws them), `VoiceEar`
-  and `VoiceScale` (what the mouth does), `CharacterMind` (everything else they do), `CharacterMotion` and `LiveCharacter`
-  (all of that for a recording and for a stream), `CharacterView` (one of them in a window).
+- `Characters/` — somebody in place of the camera: `Figure` and `Figures` (what they look like), `Cast` (who there is),
+  `CharacterPainter` (draws them), `VoiceEar` and `VoiceScale` (what the mouth does), `CharacterMind` (everything else they
+  do), `CharacterMotion` and `LiveCharacter` (all of that for a recording and for a stream), `CharacterView` (one of them in a
+  window).
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -200,15 +201,22 @@ it. A film of the camera is not even opened then. What there is of it is all in 
   the same character. `RecordedMotion` has the poses of all of a recording; the preview, the video and Claude's pictures ask it.
 - A stream does not know what comes, so there the mouth is later (`LiveCharacter.Late`), and the voice waits for it in the
   mixer (`SoundMixer.VoiceDelay`). `--character-test` measures it.
-- Bodies are formulas that say how far away their surface is (`Solids`). `SolidMesh` makes triangles of them, once for each
-  figure and in less than a second. Eyes, mouth and fur are painted onto them by the shader (`Characters.hlsl`). A figure is
-  drawn with multisampling as large as it is in the video, transparent around it, and laid over its card pixel by pixel.
-- `CharacterView` shows one in a window: a thread that ends when nobody looks (`CharacterStudio`) draws it. It never listens
-  itself; whoever has a microphone open tells it how loud that is.
+- Bodies are formulas that say how far away their surface is (`Solids`). `SolidMesh` makes triangles of them and finds out how
+  much light gets to each corner; `SolidGrid` and `SolidGroup` make that quick. Eyes, mouth and fur are painted onto them by
+  the shader (`Characters.hlsl`). A figure is drawn with multisampling as large as it is in the video, transparent around it,
+  and laid over its card pixel by pixel.
+- `Figure.GetReady` makes the triangles and translates the shaders, side by side, once for the whole program and with the lowest
+  priority (`Quietly`): a game may be running. It takes a part of a second, so it is never called on the interface's thread. A
+  stream does not wait for it either and shows the empty card until then: it shares its graphics card with the recording.
+- `CharacterView` shows one in a window: a thread that ends when nobody looks (`CharacterStudio`) draws it, and goes on with
+  the others while somebody is made ready for the first time. It never listens itself; whoever has a microphone open tells it
+  how loud that is.
 - In the recorder it is chosen in the list of the cameras (`DeviceCard`, `Settings.Character`), below a line. Then no camera is
   opened. In the viewfinder it moves with the level of the microphone card, and in the bubble on the desktop with the status of
   the recording. The camera alone has no place for it: there the camera counts, whatever is chosen.
-- A new figure needs a class (`Figure`), a shader, a value in `CharacterKind` and a name in `Cast`. Older versions show the cat.
+- A new figure needs a class in `Figures`, a shader, a value at the end of `CharacterKind` and a name in `Cast`; everything else
+  goes through `Cast.All`. A jaw can be a bone of its own (`JawTurn`); all others open a painted mouth. Older versions of Kadraj
+  show the cat instead. `--character <dir> <name>` draws only the new one.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
@@ -374,8 +382,8 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 `Kadraj.exe --help` lists the commands. Most of them need no window:
 `--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`,
 `--reactions <project> [seconds]` (where in a recording the user got loud enough for a clip), `--highlights <project>` (its best
-moments; nothing is changed), `--character <dir>` (all characters and their poses), `--character-voice <dir> <sound>` (how one
-of them says something).
+moments; nothing is changed), `--character <dir> [name]` (all characters or one, and their poses), `--character-voice <dir>
+<sound>` (how one of them says something).
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),

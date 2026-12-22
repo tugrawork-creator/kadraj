@@ -4,8 +4,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Kadraj.Characters;
+using Kadraj.Live;
 using Kadraj.Models;
+using Kadraj.Recorder;
 using Kadraj.Rendering;
 
 namespace Kadraj.App
@@ -56,7 +59,8 @@ namespace Kadraj.App
             }
         }
 
-        public static int Show(string folder)
+        /// <param name="only">The name of one of them; null = all</param>
+        public static int Show(string folder, string only)
         {
             Directory.CreateDirectory(folder);
             using (Gpu gpu = new Gpu())
@@ -66,6 +70,7 @@ namespace Kadraj.App
                 foreach (Figure f in All)
                 {
                     string name = f.GetType().Name.Replace("Figure", "").ToLowerInvariant();
+                    if (only != null && name != only) continue;
                     const int w = 1000, h = 1120;
                     Area card = new Area(70, 190, 930, 1050);
                     Stopwatch clock = Stopwatch.StartNew();
@@ -417,6 +422,56 @@ namespace Kadraj.App
             }
         }
 
+        /// <summary>
+        /// Making somebody ready takes a moment the first time. A stream goes on without them meanwhile: the recording uses the
+        /// same graphics card and must not stand still. And the threads that did the work are afterwards what they were before.
+        /// </summary>
+        static void CheckReady()
+        {
+            Console.WriteLine("İlk kez");
+            const int width = 640, height = 360;
+            CharacterKind kind = Cast.All.First(k => !Cast.Of(k).IsReady);
+            Figure figure = Cast.Of(kind);
+            Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1, new ScreenSource { PixelWidth = width, PixelHeight = height, Scale = 1 }, null, new RecordingEvents(),
+                new CharacterStyle { Kind = kind });
+            LiveSettings settings = new LiveSettings { Width = width, Height = height, VideoBitRate = 1e6 };
+            int drawn = 0;
+            using (ManualResetEvent go = new ManualResetEvent(false))
+            using (Gpu gpu = new Gpu())
+            using (Surface screen = gpu.CreatePicture(new byte[width * height * 4], width, height))
+            {
+                Figure.Delay = () => go.WaitOne(30000);
+                // Nobody is at home at this address. The pictures are made nevertheless.
+                using (LiveSession live = new LiveSession(gpu, delegate
+                {
+                    Interlocked.Increment(ref drawn);
+                    return screen;
+                }, width, height, null, null, null, look, settings, RtmpAddress.Parse("rtmp://127.0.0.1:9/live"), "test"))
+                {
+                    bool goesOn = SpinWait.SpinUntil(() => drawn > 5, 20000);
+                    Check(goesOn && !figure.IsReady, "yayın hazırlanan karakteri beklemiyor");
+                    bool isFree = Monitor.TryEnter(gpu.Sync, 5000);
+                    if (isFree) Monitor.Exit(gpu.Sync);
+                    Check(isFree, "ekran kartı kayda açık");
+                    go.Set();
+                    Check(SpinWait.SpinUntil(() => figure.IsReady, 30000), "sonra hazır oluyor");
+                    int before = drawn;
+                    Check(SpinWait.SpinUntil(() => drawn > before + 5, 20000), "yayın onunla sürüyor");
+                }
+                Figure.Delay = null;
+            }
+            ThreadPriority own = Thread.CurrentThread.Priority;
+            foreach (Figure f in All) f.StartGettingReady();
+            foreach (Figure f in All) f.GetReady();
+            Task<ThreadPriority>[] others = Enumerable.Range(0, 4 * Environment.ProcessorCount).Select(i => Task.Run(delegate
+            {
+                Thread.Sleep(5);
+                return Thread.CurrentThread.Priority;
+            })).ToArray();
+            Check(All.All(f => f.IsReady && f.Points.Length > 0 && f.Corners.Length > 0), "hepsi hazır, aynı anda birkaç kişi isterken de");
+            Check(Thread.CurrentThread.Priority == own && others.All(t => t.Result == ThreadPriority.Normal), "çalışan iş parçacıkları eski önceliğinde");
+        }
+
         static void CheckPictures()
         {
             Console.WriteLine("Resimler");
@@ -481,6 +536,7 @@ namespace Kadraj.App
             CheckPaws();
             CheckChoice();
             CheckRescue();
+            CheckReady();
             CheckPictures();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             Console.WriteLine(Say("{0:0.0} sn", clock.Elapsed.TotalSeconds));

@@ -152,6 +152,10 @@ namespace Kadraj.App
                 if (character && (r.Project == null || r.Project.Character == null || !r.Project.CameraStyle.Visible)) { failures++; Console.WriteLine("HATA: karakter kayda geçmedi"); }
                 if (r.Project != null && !r.Project.HasMicAudio) { failures++; Console.WriteLine("HATA: kayıtta mikrofon yok"); }
                 if (s.Live != null) { failures++; Console.WriteLine("HATA: yayın kayıtla bitmedi"); }
+                // Both use the same graphics card. What the stream needs for its first pictures must not stop the recording.
+                double gap = r.Project == null ? 0 : LongestGap(Path.Combine(store.FolderOf(r.Project), RecordingFolder.ScreenFile), 2.8);
+                if (gap > 0.25) failures++;
+                Console.WriteLine((gap > 0.25 ? "HATA: " : "") + "kaydın başında en uzun ara " + Math.Round(gap * 1000) + " ms");
             }
             finally
             {
@@ -159,6 +163,22 @@ namespace Kadraj.App
             }
             Console.WriteLine(failures == 0 ? "TÜMÜ GEÇTİ" : failures + " SORUN");
             return failures;
+        }
+
+        /// <summary>The longest time between two pictures of a film in its first seconds. The test window never stands still.</summary>
+        static double LongestGap(string path, double until)
+        {
+            double last = 0, longest = 0;
+            using (Gpu gpu = new Gpu())
+            using (VideoReader reader = new VideoReader(gpu, path))
+                for (double t = 0; t < until; t += 0.01)
+                {
+                    VideoPicture picture = reader.At(t);
+                    if (picture == null || picture.Time <= last) continue;
+                    longest = Math.Max(longest, picture.Time - last);
+                    last = picture.Time;
+                }
+            return Math.Max(longest, until - last);
         }
 
         /// <summary>

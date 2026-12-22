@@ -62,6 +62,17 @@ namespace Kadraj.Characters
             };
         }
 
+        /// <summary>Between an egg and a box: flat in the middle of its sides, and nowhere an edge.</summary>
+        public static Solid Pebble(double x, double y, double z, double rx, double ry, double rz)
+        {
+            return p =>
+            {
+                double a = (p.X - x) / rx, b = (p.Y - y) / ry, c = (p.Z - z) / rz, aa = a * a, bb = b * b, cc = c * c, sum = aa * aa + bb * bb + cc * cc;
+                double d = aa * a / rx, e = bb * b / ry, f = cc * c / rz, g = Math.Sqrt(d * d + e * e + f * f), k = Math.Sqrt(Math.Sqrt(sum));
+                return g < 1e-12 ? -Math.Min(rx, Math.Min(ry, rz)) : (k - 1) * sum / (k * g);
+            };
+        }
+
         /// <summary>From one end to the other, round, with another thickness at each end.</summary>
         public static Solid Stick(Vec3 from, Vec3 to, double thick, double thin)
         {
