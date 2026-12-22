@@ -17,7 +17,7 @@ namespace Kadraj.App
     /// Screenshots without anybody seeing it: what is chosen on made-up displays, and pictures of a window that is invisible.
     /// The display, the clipboard and the pictures of the user are left alone.
     /// </summary>
-    static class ShotTest
+    static partial class ShotTest
     {
         static int problems;
 
@@ -34,6 +34,7 @@ namespace Kadraj.App
             CheckFiles();
             CheckClipboard();
             CheckKeys();
+            CheckEditing();
             CheckTaking();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             return problems == 0 ? 0 : 1;

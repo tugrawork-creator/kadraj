@@ -27,7 +27,7 @@ this file covers what is different here.
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
 - `Shots/` — screenshots: `ShotTaker` leads, `ShotCamera` takes them, `DesktopNow` and `ShotRules` know what is meant,
-  `ShotPicker` lets the user choose, `ShotStore` has the files.
+  `ShotPicker` lets the user choose, `ShotStore` has the files. `ShotWindow` is for drawing on them.
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -110,6 +110,18 @@ clipboard -> `ShotStore` (the file) -> `ShotCardWindow`, or in a game only `Shot
   (`HotKeys.WritesSomething`): in Czech nobody could write "[" any more.
 - The clipboard gets a PNG and a bitmap without transparency. The files lie in `Pictures\Kadraj`, named after the program
   and the time, never after the title of a window. Kadraj keeps no list of them.
+
+Drawing on one: `ShotWindow` with `ShotStage` (the picture, mouse and letters), `ShotToolbar` and `ShotBackground`, all of
+them around one `ShotModel`. As in the editor each change makes a new `ShotEdit`, and undo goes back to the old one.
+- A `ShotEdit` is only what was done: marks in pixels of the screenshot, the shown part, the background. The screenshot itself
+  never changes, neither in memory nor its file; what was made of it gets a file of its own beside it.
+- `ShotPainter` (MTA, with a `Gpu` of its own) makes what lies below the marks. The background is that of the videos:
+  `FrameRenderer.Draw` lays any picture on it. The pixels of the screenshot come back exactly as they were, but for the round
+  corners. `ShotMarks` draws the marks on top, on the stage and in the finished picture with the same code.
+- Hiding (`ShotHiding`) comes before everything else. Squares or a blur of a sharp picture can be tried out: which text leads
+  to exactly these colors? So only the averages of large pieces are taken from the original, several letters in each, and even
+  those are moved by chance. The finer pattern is nothing but chance. `--shot-test` lets a guesser loose on it.
+- What was copied counts as kept: the window only asks when something would be lost.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
@@ -240,7 +252,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
 `--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is; silent) and
-`--ui-screenshot <dir>` (from the shortcut to the file, on a made-up desktop with two displays; nothing can be seen),
+`--ui-screenshot <dir>` (from the shortcut to the file and to what is drawn on it, on a made-up desktop with two displays;
+nothing can be seen),
 `--own-windows <dir>` (what is shown beside a recording is in no picture and does not get in the way of the mouse; opens windows
 and clicks, only on GitHub's machines),
 `--ui-replay <dir>` (what can be chosen for the last seconds; nothing can be seen),

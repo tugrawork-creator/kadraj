@@ -30,6 +30,7 @@ namespace Kadraj.App
         static LibraryWindow library;
         static RecorderWindow recorder;
         static readonly Dictionary<Guid, EditorWindow> editors = new Dictionary<Guid, EditorWindow>();
+        static readonly List<ShotWindow> shots = new List<ShotWindow>();
         static TrayIcon tray;
         static HotKeys hotKeys;
         /// <summary>Hidden while something is recorded.</summary>
@@ -195,6 +196,7 @@ namespace Kadraj.App
                 ChatCopy.Shared.Cancel();
                 Coordinator.FinishInAHurry();
                 foreach (EditorWindow e in editors.Values) e.SaveNow();
+                foreach (ShotWindow w in shots) w.SaveInAHurry();
                 Job.WaitForAll(3000);
             };
             SystemEvents.PowerModeChanged += delegate(object sender, PowerModeChangedEventArgs e)
@@ -265,10 +267,56 @@ namespace Kadraj.App
             editor.Reveal();
         }
 
+        /// <summary>Kadraj opens no windows into a recording. Whoever only keeps the last seconds is not making a film.</summary>
+        public static bool CanOpenShots { get { return !Coordinator.IsBusy || Coordinator.IsKeeping; } }
+
+        /// <summary>A screenshot to draw on.</summary>
+        /// <param name="name">Of its file, without folder and ending</param>
+        public static void OpenShot(Shot shot, string name)
+        {
+            if (!CanOpenShots || IsShotOpen(name)) return;
+            ShotWindow window = new ShotWindow(shot, name);
+            shots.Add(window);
+            window.Closed += delegate
+            {
+                shots.Remove(window);
+                TellAboutTray();
+            };
+            window.Reveal();
+        }
+
+        /// <summary>One that lies in the folder of the screenshots.</summary>
+        public static async void OpenShot(string path)
+        {
+            string name = Path.GetFileNameWithoutExtension(path), problem = null;
+            if (!CanOpenShots || IsShotOpen(name)) return;
+            Shot shot = null;
+            try
+            {
+                shot = await Task.Run(delegate { return ShotStore.Open(path); });
+            }
+            catch (Exception e)
+            {
+                if (!(e is UserException)) CrashLog.Write(e);
+                problem = UserException.Describe(e, Text.Get("Dosya açılamıyor; silinmiş ya da bozulmuş olabilir."));
+            }
+            if (problem != null) Dialog.Tell(ActiveWindow, Text.Get("Görüntü açılamadı"), problem);
+            else OpenShot(shot, name);
+        }
+
+        /// <summary>Brings its window to the front if there is one: what is drawn there is not to be begun a second time.</summary>
+        static bool IsShotOpen(string name)
+        {
+            ShotWindow window = shots.Find(w => w.Title.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (window == null) return false;
+            window.Reveal();
+            return true;
+        }
+
         /// <summary>The first time the last window is closed: Kadraj is still there.</summary>
         static void TellAboutTray()
         {
-            if (tray == null || isQuitting || Settings.Shared.ToldAboutTray || library != null || recorder != null || editors.Count > 0 || Coordinator.IsBusy) return;
+            if (tray == null || isQuitting || Settings.Shared.ToldAboutTray || library != null || recorder != null || editors.Count > 0 || shots.Count > 0 || Coordinator.IsBusy) return;
             Settings.Shared.ToldAboutTray = true;
             Settings.Shared.Save();
             tray.Tell(Text.Get("Kadraj burada bekliyor"), HotKeys.IsAvailable
@@ -362,12 +410,12 @@ namespace Kadraj.App
             isQuitting = true;
             if (Coordinator.Phase == RecordingPhase.Recording) await Coordinator.Stop();
             else if (Coordinator.Phase != RecordingPhase.Finishing) await Coordinator.Cancel();
-            while (Coordinator.IsBusy) await Task.Delay(100);
-            foreach (EditorWindow e in new List<EditorWindow>(editors.Values))
+            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking)) await Task.Delay(100);
+            foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(shots).ToList())
             {
-                e.Close();
-                if (!e.IsVisible) continue;
-                isQuitting = false;         // an export shall go on, or something could not be saved
+                w.Close();
+                if (!w.IsVisible) continue;
+                isQuitting = false;         // an export shall go on, or something is not saved yet
                 return;
             }
             FilmQueue.Shared.Cancel();

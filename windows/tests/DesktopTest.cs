@@ -557,12 +557,12 @@ static class DesktopTest
         Check(IsThawed() && GetForegroundWindow() == front, "belge yine önde");
 
         Console.WriteLine("Köşedeki kart");
-        AutomationElement show = FindAnywhere("Klasörde Göster", 5);
-        Check(show != null && GetForegroundWindow() == front, "kart göründü, öne geçmedi");
-        if (show != null)
+        AutomationElement edit = FindAnywhere("Düzenle", 5);
+        Check(edit != null && GetForegroundWindow() == front, "kart göründü, öne geçmedi");
+        if (edit != null)
         {
             // Its picture, just above the button, can be dragged into any program.
-            Rectangle r = Bounds(show);
+            Rectangle r = Bounds(edit);
             Move(new Point(r.Left + 60, r.Top - 50), 0.3);
             mouse_event(2, 0, 0, 0, IntPtr.Zero);
             Move(new Point(r.Left + 40, r.Top - 90), 0.3);
@@ -578,9 +578,10 @@ static class DesktopTest
             if (delete != null)
             {
                 Click(delete);
-                Check(Until(delegate { return Taken().Count == 0; }, 5) && Until(delegate { return FindAnywhere("Klasörde Göster", 0) == null; }, 3), "karttan silindi");
+                Check(Until(delegate { return Taken().Count == 0; }, 5) && Until(delegate { return FindAnywhere("Düzenle", 0) == null; }, 3), "karttan silindi");
             }
         }
+        EditTaken(document, lamp);
 
         Console.WriteLine("Vazgeçmek, pencere, bütün ekran");
         int count = Taken().Count;
@@ -648,6 +649,81 @@ static class DesktopTest
             game.End();
         }
         Shot("oyundan-sonra");
+    }
+
+    /// <summary>From the card into the window for editing: an arrow, a text, copied and saved.</summary>
+    static void EditTaken(Document document, Point lamp)
+    {
+        Console.WriteLine("Ekran görüntüsünü düzenlemek");
+        document.BringUp();
+        int count = Taken().Count;
+        if (!Freeze()) return;
+        Move(new Point(lamp.X - 150, lamp.Y - 120), 0.3);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        Move(new Point(lamp.X + 149, lamp.Y + 119), 0.5);
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        using (Bitmap plain = Newest(count, 300, 240, "düzenlenecek alan"))
+        {
+            if (plain.Width != 300) return;
+            string file = Taken().Last(), name = Path.GetFileNameWithoutExtension(file);
+            byte[] original = File.ReadAllBytes(file);
+            AutomationElement edit = FindAnywhere("Düzenle", 5);
+            if (edit != null) Click(edit);
+            AutomationElement window = edit == null ? null : Window(name, 8);
+            Check(window != null && Until(delegate { return GetForegroundWindow() == new IntPtr(window.Current.NativeWindowHandle); }, 3), "karttan düzenleme penceresi açıldı, öne geldi");
+            if (window == null) return;
+            Thread.Sleep(500);
+            // The picture is in the middle of what the panel on the right leaves.
+            Rectangle r = Bounds(window);
+            Point middle = new Point(r.Left + (r.Width - 310) / 2, r.Top + 48 + (r.Height - 118) / 2);
+            Move(new Point(middle.X + 100, middle.Y + 60), 0.3);
+            mouse_event(2, 0, 0, 0, IntPtr.Zero);
+            Move(new Point(middle.X - 60, middle.Y - 40), 0.5);
+            mouse_event(4, 0, 0, 0, IntPtr.Zero);
+            Thread.Sleep(200);
+            Keys(Control, 'C');
+            int arrow = 0;
+            Until(delegate { return (arrow = Drawn(plain)) > 200; }, 5);
+            Check(arrow > 200, "fareyle ok çizildi, Ctrl+C ile panoda: " + arrow + " piksel");
+            Keys('3');
+            Move(new Point(middle.X - 100, middle.Y + 70), 0.3);
+            Press();
+            Thread.Sleep(300);
+            Type("gg");
+            Thread.Sleep(200);
+            Shot("goruntu-duzenleme");
+            Keys(0x1B);
+            Keys(Control, 'C');
+            int both = 0;
+            Until(delegate { return (both = Drawn(plain)) > arrow + 100; }, 5);
+            Check(both > arrow + 100, "tıklanan yere yazı yazıldı: " + both + " piksel");
+            Keys(Control, 'S');
+            string edited = Path.Combine(screenshots, name + " (düzenlendi).png");
+            Check(Until(delegate { return File.Exists(edited); }, 8), "Ctrl+S: yanına kaydedildi");
+            Check(File.ReadAllBytes(file).SequenceEqual(original), "ekran görüntüsünün kendisi değişmedi");
+            Thread.Sleep(500);
+            Keys(Alt, 0x73);        // Alt+F4
+            Check(Until(delegate { return Window(name, 0) == null; }, 4), "kaydedilmişken sormadan kapandı");
+        }
+        document.BringUp();
+    }
+
+    /// <summary>In how many pixels the picture on the clipboard differs from this one; 0 if it has another size</summary>
+    static int Drawn(Bitmap plain)
+    {
+        using (MemoryStream png = Clipboard.GetData("PNG") as MemoryStream)
+        {
+            if (png == null) return 0;
+            using (Bitmap now = new Bitmap(png))
+            {
+                if (now.Size != plain.Size) return 0;
+                int count = 0;
+                for (int y = 0; y < now.Height; y++)
+                    for (int x = 0; x < now.Width; x++)
+                        if (now.GetPixel(x, y).ToArgb() != plain.GetPixel(x, y).ToArgb()) count++;
+                return count;
+            }
+        }
     }
 
     /// <summary>Covers the whole display without a frame and shows the milliseconds since its beginning as sixteen bars.</summary>

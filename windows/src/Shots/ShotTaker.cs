@@ -157,10 +157,17 @@ namespace Kadraj.Shots
             {
                 problem = e.Message;
             }
-            if (game == null) Show(new ShotCardWindow(small, path, isCopied, problem, shot.Source));
+            Action edit = game != null || !KadrajApp.CanOpenShots ? null : EditorFor(shot, path != null ? System.IO.Path.GetFileNameWithoutExtension(path) : name);
+            if (game == null) Show(new ShotCardWindow(small, path, isCopied, problem, shot.Source, edit));
             else Show(new ShotSignWindow(isCopied ? Text.Get("Görüntü panoda") : path != null ? Text.Get("Görüntü kaydedildi") : Text.Get("Ekran görüntüsü alınamadı"), isCopied || path != null, game, IsSignThere));
             Action<string> saved = Saved;
             if (path != null && saved != null) saved(path);
+        }
+
+        /// <summary>Holds nothing but the picture, as long as the card is there.</summary>
+        static Action EditorFor(Shot shot, string name)
+        {
+            return delegate { KadrajApp.OpenShot(shot, name); };
         }
 
         /// <summary>Whether the sign of a recording is in the corner already.</summary>

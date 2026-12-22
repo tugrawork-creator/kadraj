@@ -19,7 +19,7 @@ namespace Kadraj.Shots
 {
     /// <summary>
     /// What became of a screenshot: a small card in the lower right corner of its display. It goes by itself, does not take the
-    /// focus and is in no recording. The picture can be dragged from it into any program.
+    /// focus and is in no recording. The picture can be dragged from it into any program, and a click opens it for editing.
     /// </summary>
     sealed class ShotCardWindow : OverlayWindow
     {
@@ -32,8 +32,14 @@ namespace Kadraj.Shots
         bool isDragging;
 
         /// <param name="path">null: it could not be saved, for this reason.</param>
-        public ShotCardWindow(BitmapSource small, string path, bool isCopied, string problem, CaptureSource display) : base(Side + 2 * Room, 100, display)
+        /// <param name="edit">Opens it for that; null = not now</param>
+        public ShotCardWindow(BitmapSource small, string path, bool isCopied, string problem, CaptureSource display, Action edit = null) : base(Side + 2 * Room, 100, display)
         {
+            Action open = edit == null ? (Action)null : delegate
+            {
+                Close();
+                edit();
+            };
             this.path = path;
             double high = Math.Round(Math.Max(56, Math.Min(170, Inner * small.PixelHeight / small.PixelWidth)));
             bool isLarge = small.PixelWidth >= Inner || small.PixelHeight >= high;
@@ -47,13 +53,18 @@ namespace Kadraj.Shots
                 }
             };
             RenderOptions.SetBitmapScalingMode(picture.Child, BitmapScalingMode.HighQuality);
-            if (path != null)
+            if (path != null || open != null)
             {
                 picture.Cursor = Cursors.Hand;
-                picture.ToolTip = Text.Get("Başka bir programa sürükleyebilirsin");
+                picture.ToolTip = open == null ? Text.Get("Başka bir programa sürükleyebilirsin") : path == null ? Text.Get("Düzenle") : Text.Get("Düzenlemek için tıkla. Başka bir programa da sürükleyebilirsin.");
                 picture.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) { pressed = e.GetPosition(this); };
-                picture.MouseLeftButtonUp += delegate { pressed = null; };
-                picture.MouseMove += delegate(object sender, MouseEventArgs e) { DragFrom(picture, e); };
+                picture.MouseLeftButtonUp += delegate
+                {
+                    bool isClick = pressed != null;
+                    pressed = null;
+                    if (isClick && open != null) open();
+                };
+                if (path != null) picture.MouseMove += delegate(object sender, MouseEventArgs e) { DragFrom(picture, e); };
             }
 
             string news = isCopied ? Text.Get("Panoya kopyalandı") : path != null ? Text.Get("Kaydedildi") : Text.Get("Ekran görüntüsü kaydedilemedi.");
@@ -63,16 +74,15 @@ namespace Kadraj.Shots
             Stack column = Ui.Column(10, title, picture);
             if (problem != null) column.Children.Add(Ui.Note(problem));
             else if (isCopied) title.ToolTip = Text.Get("Ctrl+V ile yapıştır");
-            if (path != null)
+            Action show = delegate
             {
-                Button show = Pill(Text.Get("Klasörde Göster"), Glyph.Folder, Theme.FillOver, delegate
-                {
-                    ProjectStore.Reveal(path);
-                    Close();
-                });
-                Button delete = Small(Glyph.Delete, Text.Get("Geri Dönüşüm Kutusu'na taşı"), Delete);
-                column.Children.Add(Ui.Row(8, show, Ui.Spacer(), delete));
-            }
+                ProjectStore.Reveal(path);
+                Close();
+            };
+            Stack below = Ui.Row(4, open != null ? Pill(Text.Get("Düzenle"), Glyph.Edit, Theme.FillOver, open) : path != null ? Pill(Text.Get("Klasörde Göster"), Glyph.Folder, Theme.FillOver, show) : null, Ui.Spacer());
+            if (path != null && open != null) below.Children.Add(Small(Glyph.Folder, Text.Get("Klasörde Göster"), show));
+            if (path != null) below.Children.Add(Small(Glyph.Delete, Text.Get("Geri Dönüşüm Kutusu'na taşı"), Delete));
+            if (path != null || open != null) column.Children.Add(below);
             Grid card = Smoke(column, 16, new Thickness(12, 8, 12, 12));
             card.Width = Side;
             card.Margin = new Thickness(Room);

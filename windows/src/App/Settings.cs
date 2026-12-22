@@ -5,6 +5,7 @@ using System.Windows;
 using Kadraj.Capture;
 using Kadraj.Interop;
 using Kadraj.Models;
+using Kadraj.Shots;
 
 namespace Kadraj.App
 {
@@ -48,6 +49,8 @@ namespace Kadraj.App
 
         /// <summary>The shortcut for screenshots, one of HotKeys.ShotChoices</summary>
         public string ShotKey = "";
+        /// <summary>What the last one was drawn on with, and what it lay on</summary>
+        public ShotHabits ShotHabits = new ShotHabits();
 
         // Speech. The key for wiro.ai is not here but where Windows keeps passwords.
         /// <summary>"tr" ..., "auto"; empty: nothing chosen yet</summary>
