@@ -226,6 +226,8 @@ namespace Kadraj.App
             bool[] screen;
             int size;
             public volatile bool Learns;
+            /// <summary>Pictures from which that is known, and those that were covered meanwhile</summary>
+            public int Learned, Covered;
             /// <summary>From here on the other program may be seen (RecordingClock).</summary>
             public long Allowed = long.MaxValue;
             int kept;
@@ -245,6 +247,15 @@ namespace Kadraj.App
                 byte[] p = gpu.ReadPixels(canvas);
                 bool learns = Learns;
                 if (screen == null) screen = Enumerable.Repeat(true, p.Length / 4).ToArray();
+                if (learns)
+                {
+                    // On a busy machine Windows may not be asked for a moment, and then everything is covered: that teaches nothing.
+                    int game = 0;
+                    for (int i = 0; i < p.Length; i += 4) if (p[i + 1] > 100 && p[i + 2] < 60 && p[i] < 60) game++;
+                    learns = game > p.Length / 4 / 3;
+                    if (learns) Learned++;
+                    else Covered++;
+                }
                 Sent s = new Sent { Moment = moment };
                 Box box = new Box(canvas.Width, canvas.Height);
                 int green = 0, all = 0;
@@ -386,7 +397,7 @@ namespace Kadraj.App
                 Console.WriteLine(Say("      {0}: {1} resim, {2} açık (en çok {3} nokta), {4} kart", steps[i], here.Count, here.Count(Viewer.IsLeak), here.Select(p => Math.Max(p.Strange, p.Other)).DefaultIfEmpty(0).Max(), here.Count(p => p.Game <= 0.2)));
             }
             foreach (Sent p in leaks.Take(12)) Console.WriteLine(Say("      {0:0.000} s: {1} yabancı, {2} onun, oyun %{3:0}, {4}", (p.Moment - began[0]) / 1e7, p.Strange, p.Other, 100 * p.Game, p.Where));
-            Check(viewer.Share > 0.5, Say("ekran, yayının %{0:0} kadarı", 100 * viewer.Share));
+            Check(viewer.Share > 0.5 && viewer.Learned > 5 && viewer.Learned > viewer.Covered, Say("ekran, yayının %{0:0} kadarı; {1} resimden, {2} resim kapalıydı", 100 * viewer.Share, viewer.Learned, viewer.Covered));
             Check(before.Count > 100 && leaks.Count == 0, Say("izin verilene kadar {0} resmin {1} tanesinde ondan bir iz var", before.Count, leaks.Count));
             Func<string, Sent[]> during2 = delegate(string name)
             {

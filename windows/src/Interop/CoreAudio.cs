@@ -44,6 +44,19 @@ namespace Kadraj.Interop
             return f;
         }
 
+        public static string DefaultId()
+        {
+            IMMDeviceEnumerator all = Enumerator();
+            try
+            {
+                return DefaultId(all, Render);
+            }
+            finally
+            {
+                MF.Free(all);
+            }
+        }
+
         /// <summary>The identification of the device that Windows uses by default; null = there is none.</summary>
         public static string DefaultId(IMMDeviceEnumerator all, int flow)
         {
@@ -77,6 +90,24 @@ namespace Kadraj.Interop
             if ((ushort)Marshal.ReadInt16(format, 0) == 0xFFFE && Marshal.ReadInt16(format, 16) >= 22) mask = (uint)Marshal.ReadInt32(format, 20);
             Marshal.FreeCoTaskMem(format);
             return channels;
+        }
+
+        /// <summary>Those of the device that Windows plays on by default. The sound of a program does not say itself how many it has.</summary>
+        public static int DefaultChannels(IMMDeviceEnumerator all, out uint mask)
+        {
+            mask = 0;
+            IMMDevice device = null;
+            object client = null;
+            try
+            {
+                if (all.GetDefaultAudioEndpoint(Render, 0, out device) < 0 || device.Activate(typeof(IAudioClient).GUID, 23, IntPtr.Zero, out client) < 0) return 2;
+                return Channels((IAudioClient)client, out mask);
+            }
+            finally
+            {
+                MF.Free(client);
+                MF.Free(device);
+            }
         }
 
         public static string NameOf(IMMDevice device)

@@ -57,6 +57,8 @@ namespace Kadraj.Capture
         readonly Thread thread;
         /// <summary>Windows cannot do it, or did not want to several times.</summary>
         int failures;
+        /// <summary>What Windows plays on.</summary>
+        string device;
         /// <summary>Guarded by voices</summary>
         int holds;
         volatile bool isOver;
@@ -103,6 +105,14 @@ namespace Kadraj.Capture
         void Tend()
         {
             if (failures >= 3) return;
+            // Another device may have other channels, see Surround: begin again, in the same files.
+            string current = CoreAudio.DefaultId();
+            if (current != device)
+            {
+                foreach (Ear e in ears) e.Capture.Dispose();
+                ears.Clear();
+                device = current;
+            }
             List<Program> now = who();
             for (int i = ears.Count - 1; i >= 0; i--)
             {

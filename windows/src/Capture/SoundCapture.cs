@@ -202,7 +202,7 @@ namespace Kadraj.Capture
                 if (hr < 0) return hr;
                 IAudioClient c = (IAudioClient)client;
                 uint mask;
-                int channels = CoreAudio.Channels(c, out mask);
+                int channels = program != 0 ? CoreAudio.DefaultChannels(all, out mask) : CoreAudio.Channels(c, out mask);
                 surround = computer && !wantsTwo ? Surround.Of(channels, mask) : null;
                 WaveFormat format = surround != null ? CoreAudio.Format(surround.Channels, surround.Mask) : CoreAudio.Format(Channels);
                 uint flags = CoreAudio.EventCallback | CoreAudio.AutoConvert | CoreAudio.GoodQuality | (computer ? CoreAudio.Loopback : 0);

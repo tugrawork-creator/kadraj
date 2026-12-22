@@ -151,7 +151,7 @@ namespace Kadraj.App
                     CheckWindow(ui, camera, display, "kayıt çubuğu", "bar", false, () => new ControlBarWindow(RecordingCoordinator.Shared, display), 200 * 50);
                     CheckWindow(ui, camera, display, "oyundaki işaret", "sign", true, () => new RecordingSignWindow(RecordingCoordinator.Shared, display), 50 * 20);
                     using (ChatTest.Pretend(":tmi.twitch.tv ROOMSTATE #ornek_kanal", "@display-name=Deneme :a!a@a PRIVMSG #ornek_kanal :bunu yalnızca yayıncı görür", "@display-name=Örnek;color=#FF69B4 :b!b@b PRIVMSG #ornek_kanal :izleyici görmez"))
-                        CheckWindow(ui, camera, display, "sohbet", "chat", true, () => new ChatWindow(new ChatOptions { Channel = "ornek_kanal" }, new Kadraj.Live.TwitchChat("ornek_kanal"), () => false, display), 340 * 50);
+                        CheckWindow(ui, camera, display, "sohbet", "chat", true, () => new ChatWindow(new ChatOptions { Channel = "ornek_kanal" }, new Kadraj.Live.TwitchChat("ornek_kanal"), () => false, display), 340 * 50, w => ((ChatWindow)w).Room.Messages.Count == 2);
                 }
             }
             ui.InvokeShutdown();
@@ -161,7 +161,7 @@ namespace Kadraj.App
 
         /// <param name="isOnlySeen">Clicks go through it.</param>
         /// <param name="least">So many pixels of it are to be seen at least</param>
-        static void CheckWindow(Dispatcher ui, ShotCamera camera, CaptureSource display, string name, string file, bool isOnlySeen, Func<OverlayWindow> open, int least)
+        static void CheckWindow(Dispatcher ui, ShotCamera camera, CaptureSource display, string name, string file, bool isOnlySeen, Func<OverlayWindow> open, int least, Func<OverlayWindow, bool> isReady = null)
         {
             OverlayWindow window = null;
             IntPtr handle = IntPtr.Zero;
@@ -178,6 +178,11 @@ namespace Kadraj.App
                 handle = new WindowInteropHelper(window).Handle;
             });
             Thread.Sleep(500);
+            for (int i = 0; isReady != null && i < 100; i++)
+            {
+                if ((bool)ui.Invoke((Func<bool>)(() => isReady(window)))) break;
+                Thread.Sleep(100);
+            }
             // A chat grows until all that was said stands in it.
             double high = -1, was = -2;
             for (int i = 0; i < 20 && high != was; i++)
