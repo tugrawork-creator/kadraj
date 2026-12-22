@@ -259,7 +259,9 @@ namespace Kadraj.App
 
             Console.WriteLine("Yayın masası");
             tell(new ShieldStatus { Texts = 3, Glasses = new[] { "c:\\programs\\made-up\\overlay.exe" } });
-            Desktop.PointI above = new Desktop.PointI(1280, 1400);
+            // The button of the bar, on whatever display this runs.
+            RectI area = (RectI)Field(bar, "Area");
+            Desktop.PointI above = new Desktop.PointI(area.Left + area.Width / 2, area.Bottom - 40);
             DeskWindow panel = new DeskWindow(c, display, above);
             ShieldList list = (ShieldList)Field(panel, "list");
             WaitFor(() => list.All != null, 3000);
@@ -281,7 +283,7 @@ namespace Kadraj.App
             Check(((TextBlock)Field(panel, "news")).Text.Split('\n')[0] == Text.Format("Şu an %lld özel yazı kapalı.", 3), "kaç yazının kapalı olduğu yazıyor");
             object place = typeof(DeskWindow).GetMethod("Position", Inner).Invoke(panel, new object[] { 400, 500 });
             Desktop.PointI at = (Desktop.PointI)place;
-            Check(at.X == 1080 && at.Y > 850 && at.Y + 500 < 1440, "düğmenin üstünde duruyor: " + at.X + ", " + at.Y);
+            Check(at.X == above.X - 200 && at.Y + 500 > area.Bottom - 80 && at.Y + 500 < area.Bottom, "düğmenin üstünde duruyor: " + at.X + ", " + at.Y);
             HearChosen(c, stream, bar, sign, panel, delegate
             {
                 tell(new ShieldStatus());

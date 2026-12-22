@@ -228,12 +228,12 @@ namespace Kadraj.Recorder
 
         // ------------------------------------------------------------------ Several services at once
 
-        /// <summary>The services that get the stream as well, in the order of the buttons.</summary>
         public static bool GoesTo(string service)
         {
             return Settings.LiveService == service || Also().Contains(service);
         }
 
+        /// <summary>The services that get the stream as well, in the order of the buttons.</summary>
         static string[] Also()
         {
             if (LiveServices.TargetOf(Settings, Settings.LiveService) == null) return new string[0];
