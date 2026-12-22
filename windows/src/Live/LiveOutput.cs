@@ -19,6 +19,10 @@ namespace Kadraj.Live
         /// <summary>So far the stream is behind the screen (seconds, at most LongestDelay). What happens meanwhile is known before a picture is sent.</summary>
         public double Delay;
         public const double LongestDelay = 3;
+        /// <summary>The camera comes forward and goes back by itself, see LiveDirector. The stream is a second behind the screen for it.</summary>
+        public bool Directs;
+        /// <summary>What is known about the user's voice from earlier, for the director</summary>
+        public VoiceLevel Voice;
         /// <summary>What a stream may show; null: everything. With it the stream is as far behind the screen as the shield needs (StreamShield.Delay).</summary>
         public ShieldRules Shield;
         /// <summary>What the viewers hear; null: everything that is recorded.</summary>

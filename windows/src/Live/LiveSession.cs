@@ -5,6 +5,7 @@ using System.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Characters;
+using Kadraj.Direction;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -90,6 +91,8 @@ namespace Kadraj.Live
         readonly Figure figure;
         /// <summary>Pictures the graphics card could not take in time.</summary>
         public int Skipped { get; private set; }
+        /// <summary>Chooses the look from moment to moment; the computer's sound and the microphone go to it as well. Null: the user's look stays.</summary>
+        public LiveDirector Director { get; private set; }
         /// <summary>Lets only through what the user has allowed; null: everything goes out.</summary>
         public StreamShield Shield { get; private set; }
 
@@ -108,7 +111,9 @@ namespace Kadraj.Live
             this.latest = latest;
             this.times = times;
             this.mouse = mouse;
-            delay = (long)(Maths.Sane(settings.Delay, shield != null ? shield.Delay : 0, LiveSettings.LongestDelay, shield != null ? shield.Delay : 0) * Second);
+            if (settings.Directs && DirectorRules.CanDirect(look)) Director = new LiveDirector(look, settings.Voice, mouse != null, settings.Sounds);
+            double least = Math.Max(shield != null ? shield.Delay : 0, Director != null ? LiveDirector.Behind : 0);
+            delay = (long)(Maths.Sane(settings.Delay, least, LiveSettings.LongestDelay, least) * Second);
             zooms = new LiveZooms(look.ZoomSettings, delay / (double)Second);
             mixer.Sounds = settings.Sounds;
             this.clock = clock;
@@ -254,9 +259,12 @@ namespace Kadraj.Live
                         // What is covered is nothing to look at more closely.
                         double begins = start, shows = seconds;
                         if (settings.ZoomOnClick) zooms.Follow(events, start, c => Shield != null && Shield.IsHidden(c.X, c.Y, moment + (long)((begins + c.T - shows) * Second)));
+                        if (Director != null) Director.Follow(events, start, seconds);
                         if (away) events = new RecordingEvents();
                         if (Character != null && figure.IsReady) events.Motion = Character;
-                        scene = new Scene(Piece(look, seconds - start + 1, start, away ? null : zooms), events, settings.Width, settings.Height);
+                        Project piece = Piece(look, seconds - start + 1, start, away ? null : zooms);
+                        if (Director != null) Director.AddTo(piece, start, piece.Duration);
+                        scene = new Scene(piece, events, settings.Width, settings.Height);
                         lastScene = now;
                     }
 

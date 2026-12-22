@@ -252,6 +252,8 @@ namespace Kadraj.Models
         public double Size = 0.24;
         public ScreenCorner Corner = ScreenCorner.BottomRight;
         public BubblePlace Place;
+        /// <summary>Chosen by the director (directing again replaces only these).</summary>
+        public bool IsAuto;
 
         public override void WasRead()
         {

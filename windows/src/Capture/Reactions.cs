@@ -1,5 +1,6 @@
 using System;
 using Kadraj.App;
+using Kadraj.Direction;
 
 namespace Kadraj.Capture
 {
@@ -34,7 +35,7 @@ namespace Kadraj.Capture
         public const double Step = 0.05;
 
         /// <summary>How often each level was there. What is long ago counts less and less.</summary>
-        sealed class Levels
+        internal sealed class Levels
         {
             const int Lowest = -90;
             readonly double[] counts = new double[131];
@@ -111,6 +112,12 @@ namespace Kadraj.Capture
         double heard;
         double echoed, top, raise;
         bool isLoud, isTaken;
+
+        /// <summary>Somebody spoke in the last step.</summary>
+        public bool IsSpeaking { get { return IsVoice(last); } }
+        /// <summary>The first step of a shout that may still go on, and its last loud one so far; -1: there is none.</summary>
+        public long LoudFrom { get { return isLoud ? start : -1; } }
+        public long LoudUntil { get { return isLoud ? lastLoud : -1; } }
 
         /// <summary>For the tools: what it goes by at the moment (dB).</summary>
         public double Floor { get; private set; }
@@ -377,6 +384,8 @@ namespace Kadraj.Capture
 
         /// <summary>On a thread of the sound.</summary>
         public event Action<Reaction> Reacted;
+        /// <summary>Every step that was heard, right after it was judged. On a thread of the sound, which waits: only for taking notes.</summary>
+        public Action<HeardStep> Judged;
 
         public ReactionListener(double kept, VoiceLevel voice)
         {
@@ -425,6 +434,8 @@ namespace Kadraj.Capture
                         // Loudspeakers without a wire take their time, and a room echoes.
                         for (long i = next - 6; i <= next + 1; i++) played = Math.Max(played, computer.At(i) ?? 0);
                         found = rules.Next(next, voice.Value, played) ?? found;
+                        if (Judged != null)
+                            Judged(new HeardStep { At = next, Speaks = rules.IsSpeaking, LoudFrom = rules.LoudFrom, LoudUntil = rules.LoudUntil, Computer = computer.At(next) ?? 0 });
                     }
                 }
                 Action<Reaction> reacted = Reacted;

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Characters;
+using Kadraj.Direction;
 using Kadraj.Interop;
 using Kadraj.Live;
 using Kadraj.Models;
@@ -403,7 +404,7 @@ namespace Kadraj.Recorder
         public event Action<Reaction> Reacted;
 
         /// <summary>How loud the user speaks, as far as that was heard now.</summary>
-        public VoiceLevel Voice { get { return reactions != null ? reactions.Voice : new VoiceLevel(); } }
+        public VoiceLevel Voice { get { return reactions != null ? reactions.Voice : directedVoice; } }
 
         void ListenForReactions()
         {
@@ -427,6 +428,9 @@ namespace Kadraj.Recorder
         // ------------------------------------------------------------------ Stream
 
         LiveSession live;
+        /// <summary>The looks that the director has chosen for streams that are over (seconds of the recording), and how loud the user spoke.</summary>
+        readonly List<LayoutPart> directed = new List<LayoutPart>();
+        VoiceLevel directedVoice;
         /// <summary>What its shield has hidden; null: it has none.</summary>
         ShieldNotes hidden;
         long liveCounted, liveCountedAt;
@@ -449,6 +453,9 @@ namespace Kadraj.Recorder
                 CameraSource cameraLook = seen != null ? new CameraSource { HasVideo = true, HasAudio = false, PixelWidth = seen.Width, PixelHeight = seen.Height } : null;
                 Project look = RecordingRebuilder.MakeProject(Id, CreatedAt, 1, ScreenSourceOf(), cameraLook, new RecordingEvents(), options.Character);
                 ScreenRecorder s = screen;
+                // Without a voice there is nobody to direct.
+                target.Settings.Directs &= options.MicrophoneId != null;
+                target.Settings.Voice = options.Voice;
                 // A single window has nobody over it in the picture. What stands in it may be private nevertheless; a game is left in peace.
                 bool isWindow = options.Source.IsWindow;
                 if (target.Settings.Shield != null && (!isWindow || target.Settings.Shield.ReadsTexts && !options.Game))
@@ -468,6 +475,11 @@ namespace Kadraj.Recorder
                 screen.Listener += live.Mixer.Computer;
                 if (cameraFile != null) cameraFile.Listener += live.Mixer.Microphone;
                 if (cameraFile != null && live.Character != null) cameraFile.Listener += live.Hear;
+                if (live.Director != null)
+                {
+                    screen.Listener += live.Director.HearComputer;
+                    if (cameraFile != null) cameraFile.Listener += live.Director.HearMicrophone;
+                }
                 if (programs != null && target.Settings.Sounds != null) programs.Listener = HearProgram;
             }
             catch (Exception e)
@@ -514,7 +526,32 @@ namespace Kadraj.Recorder
             if (screen != null) screen.Listener -= l.Mixer.Computer;
             if (cameraFile != null) cameraFile.Listener -= l.Mixer.Microphone;
             if (cameraFile != null && l.Character != null) cameraFile.Listener -= l.Hear;
+            if (l.Director != null)
+            {
+                if (screen != null) screen.Listener -= l.Director.HearComputer;
+                if (cameraFile != null) cameraFile.Listener -= l.Director.HearMicrophone;
+                lock (directed) directed.AddRange(l.Director.Parts());
+                directedVoice = l.Director.Voice;
+            }
             l.Dispose();
+        }
+
+        /// <summary>The recording, or a piece of it, looks as the stream did: what the director has chosen becomes parts of the video.</summary>
+        /// <param name="from">Second of the recording where the piece begins</param>
+        void Direct(Project p, double from)
+        {
+            if (!DirectorRules.CanDirect(p)) return;
+            List<LayoutPart> parts = new List<LayoutPart>();
+            LiveSession l = live;
+            lock (directed) parts.AddRange(directed);
+            if (l != null && l.Director != null) parts.AddRange(l.Director.Parts());
+            // Shorter than that it would only flash (EditorModel.ShortestLayout).
+            foreach (LayoutPart part in parts)
+            {
+                part.Start = Math.Max(part.Start, from);
+                part.End = Math.Min(part.End, from + p.Duration);
+            }
+            LiveDirector.Give(parts.Where(part => part.End - part.Start >= 0.3), p, from);
         }
 
         /// <summary>From this moment on everything is recorded.</summary>
@@ -776,6 +813,7 @@ namespace Kadraj.Recorder
                         recorded = new CameraSource { HasVideo = hasFace, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
                     else RecordingFolder.Remove(cameraPath);
                     Project p = RecordingRebuilder.MakeProject(id, time, (until - from) / (double)Second, ScreenSourceOf(), recorded, events, options.Character);
+                    Direct(p, from / (double)Second);
                     if (programs != null) p.Sounds = programs.Save(folder, from, until);
                     // Two of them can easily fall into the same minute.
                     string when = time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture);
@@ -859,6 +897,7 @@ namespace Kadraj.Recorder
                 else if (cameraFile != null && (cameraFile.HasPictures || cameraFile.HasSound))
                     recorded = new CameraSource { HasVideo = cameraFile.HasPictures, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
                 result.Project = RecordingRebuilder.MakeProject(Id, CreatedAt, duration, ScreenSourceOf(), recorded, events, options.Character);
+                Direct(result.Project, 0);
                 if (separate.Wait(5000) && separate.Result == null) result.Project.Sounds = sounds;
                 WriteThumbnail(gpu, Folder, events.Hidden);
             }
