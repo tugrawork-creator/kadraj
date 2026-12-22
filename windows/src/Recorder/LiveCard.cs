@@ -37,6 +37,7 @@ namespace Kadraj.Recorder
         /// <summary>What has just been done with something that was pasted.</summary>
         string news;
         string forbidden;
+        bool isKeeping;
 
         /// <summary>It was switched on or off, or goes somewhere else.</summary>
         public event Action Changed;
@@ -149,6 +150,17 @@ namespace Kadraj.Recorder
             }
         }
 
+        /// <summary>Only the last seconds are kept beside the stream.</summary>
+        public bool IsKeeping
+        {
+            set
+            {
+                if (isKeeping == value) return;
+                isKeeping = value;
+                Describe();
+            }
+        }
+
         public bool IsOn { get { return forbidden == null && Settings.Live; } }
 
         void Switch(bool on)
@@ -171,7 +183,7 @@ namespace Kadraj.Recorder
         protected override void Describe()
         {
             string name = LiveServices.Name(Settings.LiveService);
-            Second.Text = forbidden ?? (!Settings.Live ? "Twitch, YouTube, Kick" : IsOpen ? Text.Get("Kayıt diske de yazılır")
+            Second.Text = forbidden ?? (!Settings.Live ? "Twitch, YouTube, Kick" : IsOpen ? isKeeping ? Text.Get("Diske yalnızca kliplerin yazılır") : Text.Get("Kayıt diske de yazılır")
                 : Also().Length > 0 ? string.Join(" + ", new[] { Settings.LiveService }.Concat(Also()).Select(LiveServices.Name))
                 : LiveServices.Key(Settings.LiveService) != null ? Text.Format("%@ · anahtar kayıtlı", name) : Text.Format("%@ · anahtar eksik", name));
             // It can be opened again.

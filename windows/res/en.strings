@@ -566,7 +566,11 @@
 "Kayıt diske de yazılır" = "Also saved to disk";
 "Yalnızca canlı yayında" = "Only in the live stream";
 "Yalnızca kamerada kullanılamaz" = "Not with the camera alone";
-"Son saniyeler saklanırken kullanılamaz" = "Not while only the last seconds are kept";
+"Diske yalnızca kliplerin yazılır" = "Only your clips are saved to disk";
+"Yayında ve kliplerde %@ olacak." = "The stream and your clips will contain %@.";
+"Yayına Başla" = "Start Streaming";
+"Yayını ve Saklamayı Bitir" = "Stop Streaming and Keeping";
+"Yayın durdu, son anlar saklanıyor" = "The stream stopped, the last moments are still kept";
 "Başka bir yayın servisi ya da kendi sunucun" = "Another streaming service, or a server of your own";
 "%@ · anahtar kayıtlı" = "%@ · key saved";
 "%@ · anahtar eksik" = "%@ · key missing";
@@ -612,7 +616,7 @@
 "Yetkililer" = "Moderators";
 "Aboneler" = "Subscribers";
 "Herkes" = "Everybody";
-"Biri sohbete !klip yazınca o an kaydında işaretlenir, en fazla 30 saniyede bir. Yetkililer: sen, moderatörlerin ve VIP'lerin." = "When somebody types !clip in the chat, that moment is marked in your recording, at most once in 30 seconds. Moderators: you, your moderators and your VIPs.";
+"Biri sohbete !klip yazınca o an kaydında işaretlenir ya da klip olur, en fazla 30 saniyede bir. Yetkililer: sen, moderatörlerin ve VIP'lerin." = "When somebody types !clip in the chat, that moment is marked in your recording or becomes a clip, at most once in 30 seconds. Moderators: you, your moderators and your VIPs.";
 "Sen görürsün, izleyicin görmez. Oyun “kenarlıksız pencere” kipinde olmalı." = "You see it, your viewers do not. The game has to run in “borderless window” mode.";
 "Bu bir kanal adı değil" = "This is not a channel name";
 "Kanal adını yaz" = "Type the channel name";

@@ -65,7 +65,7 @@ namespace Kadraj.Recorder
             clips.SelectionChanged += delegate { if (clips.SelectedIndex >= 0) Settings.ChatClips = ChatOptions.Clippers[clips.SelectedIndex]; };
             AutomationProperties.SetName(clips, Text.Get("!klip yazabilenler"));
             Stack who = Ui.Row(8, Ui.Stretch(Ui.Middle(Ui.Text(Text.Get("!klip yazabilenler"), 14.5, FontWeights.Bold))), clips);
-            Ui.Explain(who, Text.Get("Biri sohbete !klip yazınca o an kaydında işaretlenir, en fazla 30 saniyede bir. Yetkililer: sen, moderatörlerin ve VIP'lerin."));
+            Ui.Explain(who, Text.Get("Biri sohbete !klip yazınca o an kaydında işaretlenir ya da klip olur, en fazla 30 saniyede bir. Yetkililer: sen, moderatörlerin ve VIP'lerin."));
 
             note.LineHeight = 18;
             rows.Children.Add(name);

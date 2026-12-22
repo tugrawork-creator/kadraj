@@ -296,6 +296,9 @@ there is one (`Settings.LiveDesk`, off once the user has closed it there).
   that is new is heard about half a second late.
 - If Windows cannot tell the programs apart, a program that was left out must not be heard by mistake: viewers get nothing of the
   computer's sound, and the bar says so. The user can let all of it be heard again.
+- A stream goes together with a recording, or with only its last seconds (`RecordingOptions.Replay`): then nothing but clips is
+  written to the disk. When the user ends it, the stream is over within a moment (`RecordingSession.EndLive`), also if a clip is
+  still waiting for the disk.
 - Programs that were left out are remembered (`Settings.LiveQuiet`). The microphone is not: every stream begins with it.
 
 ## What a stream may show

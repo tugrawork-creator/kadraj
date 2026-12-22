@@ -381,10 +381,11 @@ namespace Kadraj.Recorder
             ShowSource();
         }
 
-        /// <summary>Only a screen can be streamed, and not while only the last seconds are kept.</summary>
+        /// <summary>Only a screen can be streamed.</summary>
         void ShowLive()
         {
-            live.Forbidden = IsCameraOnly ? Text.Get("Yalnızca kamerada kullanılamaz") : IsKeeping ? Text.Get("Son saniyeler saklanırken kullanılamaz") : null;
+            live.Forbidden = IsCameraOnly ? Text.Get("Yalnızca kamerada kullanılamaz") : null;
+            live.IsKeeping = IsKeeping;
             ShowStreaming();
         }
 
@@ -743,7 +744,7 @@ namespace Kadraj.Recorder
             else if (IsCameraOnly && !HasCamera) missing = cameras.Count > 0 ? Text.Get("Önce bir kamera seç") : Text.Get("Önce bir kamera bağla");
             start.IsWorking = isStarting || coordinator.IsBusy;
             start.IsEnabled = !start.IsWorking && missing == null;
-            start.Title = isStarting ? Text.Get("Hazırlanıyor…") : IsKeeping ? Text.Get("Son Anları Sakla") : IsStreaming ? Text.Get("Kayda ve Yayına Başla") : Text.Get("Kaydı Başlat");
+            start.Title = isStarting ? Text.Get("Hazırlanıyor…") : IsKeeping ? IsStreaming ? Text.Get("Yayına Başla") : Text.Get("Son Anları Sakla") : IsStreaming ? Text.Get("Kayda ve Yayına Başla") : Text.Get("Kaydı Başlat");
             sentence.Text = devicesListed && missing == null ? Sentence() : "";
 
             string stop = HotKeys.RecordName;
@@ -767,7 +768,7 @@ namespace Kadraj.Recorder
             if (hasSound) parts.Add(Text.Get("bilgisayar sesi"));
             string all = parts[0];
             for (int i = 1; i < parts.Count; i++) all = i == parts.Count - 1 ? Text.Format("%@ ve %@", all, parts[i]) : all + ", " + parts[i];
-            all = IsKeeping ? Text.Format("Klipte %@ olacak.", all) : IsStreaming ? Text.Format("%@ kaydedilecek ve yayınlanacak.", all) : Text.Format("%@ kaydedilecek.", all);
+            all = IsKeeping ? Text.Format(IsStreaming ? "Yayında ve kliplerde %@ olacak." : "Klipte %@ olacak.", all) : IsStreaming ? Text.Format("%@ kaydedilecek ve yayınlanacak.", all) : Text.Format("%@ kaydedilecek.", all);
             string silent = null;
             if (!isOn) silent = hasSound ? Text.Get("Mikrofon kapalı.") : Text.Get("Ses kaydedilmez.");
             else if (saidMicrophone == DeviceProblem.NoPermission) silent = Text.Get("Mikrofon izni yok") + ".";

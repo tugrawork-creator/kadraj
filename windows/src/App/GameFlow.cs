@@ -221,10 +221,10 @@ namespace Kadraj.App
             int before = store.Projects.Count, made = -1;
             string failed = null, reason = "";
             Coordinator.ClipFailed += delegate(string problem) { failed = problem; };
-            Coordinator.KeepingEnded += delegate(int clips, string why)
+            Coordinator.KeepingEnded += delegate(int clips, RecordingResult end)
             {
                 made = clips;
-                reason = why;
+                reason = end.Reason;
             };
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();

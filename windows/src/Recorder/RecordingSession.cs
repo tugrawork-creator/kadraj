@@ -84,6 +84,8 @@ namespace Kadraj.Recorder
         public double Elapsed;
         /// <summary>While only the last seconds are kept: how many there are by now.</summary>
         public double Kept;
+        /// <summary>Only the last seconds are kept.</summary>
+        public bool IsKeeping;
         /// <summary>How many clips were made of them, whether one is being saved, and whether the last one could not be.</summary>
         public int Clips;
         public bool IsSaving, ClipFailed;
@@ -126,7 +128,7 @@ namespace Kadraj.Recorder
         {
             get
             {
-                if (Live == LiveState.Failed) return Text.Get("Yayın durdu, kayıt sürüyor");
+                if (Live == LiveState.Failed) return IsKeeping ? Text.Get("Yayın durdu, son anlar saklanıyor") : Text.Get("Yayın durdu, kayıt sürüyor");
                 if (Live == LiveState.Reconnecting) return Text.Get("Yayın bağlantısı koptu, yeniden deneniyor");
                 if (Live == LiveState.Connecting && LiveProblem != null) return Text.Get("Yayına bağlanılamıyor, yeniden deneniyor");
                 if (Live != LiveState.Live || LiveParts.Length < 2) return null;
@@ -487,6 +489,22 @@ namespace Kadraj.Recorder
             l.Mixer.Program(who, key, samples, frames);
         }
 
+        /// <summary>The stream is over, and this is how it went (the parts about it). What is recorded or kept goes on. Takes a moment.</summary>
+        public RecordingResult EndLive()
+        {
+            RecordingResult result = new RecordingResult { LiveProblem = LiveFailure };
+            LiveSession l = live;
+            if (l != null)
+            {
+                LiveOutputs o = l.Output;
+                result.LiveBegan = o.Began;
+                result.LiveProblem = o.Failure;
+                result.LiveGoesOn = o.GoesOn;
+            }
+            StopLive();
+            return result;
+        }
+
         void StopLive()
         {
             LiveSession l = live;
@@ -582,7 +600,7 @@ namespace Kadraj.Recorder
             {
                 if (ended) return status;
                 if (screen != null) screen.Tend();
-                RecordingStatus s = new RecordingStatus { Elapsed = Clock.Length / (double)Second, DiskLow = status.DiskLow, Marks = MarkCount };
+                RecordingStatus s = new RecordingStatus { Elapsed = Clock.Length / (double)Second, DiskLow = status.DiskLow, Marks = MarkCount, IsKeeping = IsKeeping };
                 if (film != null)
                 {
                     bool isLost = film.Failure != null || camera.Failure != 0 || camera.Quiet > LostAfter;
@@ -763,6 +781,8 @@ namespace Kadraj.Recorder
                     string when = time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture);
                     p.Name = reaction != null ? Text.Format("Tepki %@", when) : Text.Format("Klip %@", when);
                     p.Screen.Clip = true;
+                    LiveSession l = live;
+                    p.Screen.Live = l != null && l.Output.Began;
                     own.Finish(events);
                     WriteThumbnailAside(folder, events.Hidden);
                     return new RecordingClip(p, own);
@@ -804,20 +824,9 @@ namespace Kadraj.Recorder
         {
             // The recording ends when the user says so; saying goodbye to a streaming service may take a moment longer.
             Clock.Stop(RecordingClock.Now);
-            string liveProblem = null;
-            bool liveBegan = false, liveGoesOn = false;
-            LiveSession l = live;
-            if (LiveFailure != null) liveProblem = LiveFailure;
-            else if (l != null)
-            {
-                LiveOutputs o = l.Output;
-                liveBegan = o.Began;
-                liveProblem = o.Failure;
-                liveGoesOn = o.GoesOn;
-                // The shield looks at everything that gets into the film.
-                if (l.Shield != null && screen != null) screen.WaitForLast(1000);
-            }
-            StopLive();
+            // The shield looks at everything that gets into the film.
+            if (live != null && live.Shield != null && screen != null) screen.WaitForLast(1000);
+            RecordingResult result = EndLive();
             RecordingStatus devices;
             lock (sync)
             {
@@ -827,10 +836,6 @@ namespace Kadraj.Recorder
             RecordingEvents events = Events();
             if (input != null) input.Dispose();
             double duration = Clock.Position(long.MaxValue) / (double)Second;
-            RecordingResult result = new RecordingResult();
-            result.LiveProblem = liveProblem;
-            result.LiveBegan = liveBegan;
-            result.LiveGoesOn = liveGoesOn;
             if (spaceIsCritical) result.Reason = Text.Get("Diskte yer azaldı.");
 
             List<ProgramSound> sounds = new List<ProgramSound>();
@@ -881,7 +886,7 @@ namespace Kadraj.Recorder
                     return result;
                 }
             }
-            result.Project.Screen.Live = liveBegan;
+            result.Project.Screen.Live = result.LiveBegan;
             Judge(result, devices);
             return result;
         }

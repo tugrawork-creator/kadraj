@@ -625,19 +625,24 @@ namespace Kadraj.App
             if (session == mine) Dialog.Tell(editors.TryGetValue(result.Project.Id, out editor) ? editor : null, title, text);
         }
 
-        static void OnKeepingEnded(int clips, string reason)
+        static void OnKeepingEnded(int clips, RecordingResult end)
         {
+            string reason = end.Reason;
             // As after a recording: the window that began it has done its duty.
-            if (recorder != null && clips > 0) recorder.Close();
+            if (recorder != null && (clips > 0 || end.LiveBegan)) recorder.Close();
             if (tray == null) return;
-            if (clips == 0 && reason == null)
+            if (clips == 0 && reason == null && end.LiveProblem == null)
             {
+                // The stream was what it was about.
+                if (end.LiveBegan) return;
                 // Whoever looks for a clip now did not find the key for it.
                 if (!isQuitting && HotKeys.CanMark) tray.Tell(Text.Get("Hiç klip almadın"), Text.Format("Bir anı klip yapmak için hemen ardından %@ tuşlarına bas.", HotKeys.MarkName));
                 return;
             }
             string made = clips > 0 ? Text.Format("%lld klip kütüphanede", clips) : null;
-            if (reason == null) tray.Tell(made, Text.Get("Kütüphaneyi açmak için buraya tıkla."));
+            if (reason == null && end.LiveProblem != null)
+                tray.Tell(RecordingAlerts.OfStream(end), RecordingAlerts.Sentence(end.LiveProblem) + (made != null ? " " + made + "." : ""));
+            else if (reason == null) tray.Tell(made, Text.Get("Kütüphaneyi açmak için buraya tıkla."));
             else tray.Tell(Text.Get("Son saniyeler artık saklanmıyor"), made != null ? reason + " " + made + "." : reason);
         }
 
@@ -665,10 +670,16 @@ namespace Kadraj.App
     /// <summary>What the user must know about a recording that is not quite what was wanted.</summary>
     static class RecordingAlerts
     {
-        static string Sentence(string s)
+        public static string Sentence(string s)
         {
             s = s.Trim();
             return s.EndsWith(".") || s.EndsWith("!") || s.EndsWith("?") ? s : s + ".";
+        }
+
+        /// <summary>What happened to the stream, as a title.</summary>
+        public static string OfStream(RecordingResult r)
+        {
+            return r.LiveGoesOn ? Text.Get("Yayın her servise ulaşmadı") : r.LiveBegan ? Text.Get("Yayın yarıda kaldı") : Text.Get("Yayın başlamadı");
         }
 
         public static bool Describe(RecordingResult r, out string title, out string text)
@@ -684,7 +695,7 @@ namespace Kadraj.App
             if (r.LiveProblem != null)
             {
                 // The recording is fine; the stream is what has to be put right before the next one.
-                title = r.LiveGoesOn ? Text.Get("Yayın her servise ulaşmadı") : r.LiveBegan ? Text.Get("Yayın yarıda kaldı") : Text.Get("Yayın başlamadı");
+                title = OfStream(r);
                 text = Text.Format("%@ Kayıt tamam ve kütüphanende.", Sentence(r.LiveProblem));
                 return true;
             }

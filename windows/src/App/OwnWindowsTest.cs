@@ -222,7 +222,8 @@ namespace Kadraj.App
                 SetCursorPos(display.Bounds.Width / 2, display.Bounds.Height / 3);
                 Thread.Sleep(400);
                 int later = Differing(before, Look(camera, display), place);
-                Check(under == (OverlayWindow.UsesGlass ? 0 : later) && Math.Abs(later - all) < all / 4, name + ": imleç üstündeyken " + under + ", gidince " + later);
+                // It may have more to say by now, as a chat that lost its connection: what counts is that it is back.
+                Check(under == (OverlayWindow.UsesGlass ? 0 : later) && later > all * 3 / 4, name + ": imleç üstündeyken " + under + ", gidince " + later);
             }
             ui.Invoke((Action)delegate { window.Close(); });
             Thread.Sleep(150);

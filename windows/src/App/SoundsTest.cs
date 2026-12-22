@@ -13,6 +13,7 @@ using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Recorder;
 using Kadraj.Rendering;
+using Kadraj.Shield;
 
 namespace Kadraj.App
 {
@@ -44,6 +45,7 @@ namespace Kadraj.App
             Recorded();
             Turned();
             Streamed();
+            StreamedAndKept();
             Real();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             return problems == 0 ? 0 : 1;
@@ -506,6 +508,63 @@ namespace Kadraj.App
                 RecordingSession.Listened = null;
                 window.End();
             }
+        }
+
+        /// <summary>Viewers, but no long recording: only the last seconds are kept, and a clip can be made of them, also when the stream is just over.</summary>
+        static void StreamedAndKept()
+        {
+            Console.WriteLine("Yayın sürerken yalnızca son saniyeler");
+            ProjectStore store = new ProjectStore(Path.Combine(folder, "library"));
+            Pretend(Tone("l.m4a", 440, 0.2, 0, 20, 20), Tone("m.m4a", 880, 0.2, 0, 20, 20));
+            RecordingSession.Listened = () => List("1|Oyun", "2|Müzik");
+            TestWindow window = TestWindow.Open(0, false, !ShotTest.IsOnGitHub);
+            try
+            {
+                LiveTarget nobody = LiveTarget.Nobody;
+                nobody.Settings.Sounds = new LiveSounds(new[] { new LiveSounds.Heard { Key = "müzik", Name = "Müzik" } });
+                nobody.Settings.Shield = new ShieldRules(null) { ReadsTexts = true };
+                RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = false, SeparateSounds = true, Fps = 30, Replay = 3, Live = nobody };
+                RecordingSession s = new RecordingSession(Guid.NewGuid(), o, null, null);
+                s.WaitForDevices(3000);
+                s.Begin();
+                Check(s.Live != null && s.Live.Shield != null, "yayın kalkanla başladı " + s.LiveFailure);
+                int drawn = 0;
+                if (s.Live != null) s.Live.Drawn = delegate { Interlocked.Increment(ref drawn); };
+                int before = Directory.GetDirectories(store.Root).Length;
+                Wait(s, 4);
+                Check(Directory.GetDirectories(store.Root).Length == before, "diske bir şey yazılmıyor");
+                RecordingStatus status = s.Poll();
+                Check(status.IsKeeping && status.Kept >= 2.9 && status.Live != null, "son saniyeler saklanıyor: " + status.Kept.ToString("0.0"));
+                Clip(s, store, "yayın sürerken klip");
+                int sent = drawn;
+                Wait(s, s.Clock.Position(RecordingClock.Now) / (double)RecordingClock.Second + 0.5);
+                Check(drawn > sent + 5 && s.Live != null, "klipten sonra yayın sürüyor: " + (drawn - sent) + " görüntü");
+                Stopwatch time = Stopwatch.StartNew();
+                RecordingResult end = s.EndLive();
+                Check(s.Live == null && !end.LiveBegan && time.ElapsedMilliseconds < 4000, "yayın bitiyor, saklama sürüyor: " + time.ElapsedMilliseconds + " ms");
+                Clip(s, store, "yayın biter bitmez klip");
+                s.Discard();
+            }
+            finally
+            {
+                RecordingSession.Listened = null;
+                window.End();
+            }
+        }
+
+        static void Clip(RecordingSession s, ProjectStore store, string what)
+        {
+            Guid id = Guid.NewGuid();
+            Stopwatch time = Stopwatch.StartNew();
+            s.Hold();
+            RecordingClip clip = s.SaveLast(id, store.MakeFolder(id), s.Clock.Position(RecordingClock.Now), Timestamp.Now);
+            s.LetGo();
+            Exception problem = store.Save(clip.Project);
+            clip.Close(problem == null);
+            Check(problem == null && clip.Project.Duration > 2 && clip.Project.Sounds.Count == 2 && time.ElapsedMilliseconds < 8000,
+                what + ": " + clip.Project.Duration.ToString("0.0") + " sn, " + clip.Project.Sounds.Count + " program, " + time.ElapsedMilliseconds + " ms " + problem);
+            string music = clip.Project.Sounds.Where(p => p.Name == "Müzik").Select(p => p.File).FirstOrDefault();
+            Check(music != null && Strength(Path.Combine(store.FolderOf(clip.Project), music), 880, 0.5, 1.5) > 0.15, "yayından çıkarılan müzik klipte duyuluyor");
         }
 
         static double Mean(byte[] bgra)

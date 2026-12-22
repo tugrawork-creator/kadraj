@@ -70,7 +70,7 @@ namespace Kadraj.App
                     menu.Items.Add(line.Item);
                     menu.Items.Add(new Separator());
                     if (isKeeping) menu.Items.Add(Ui.MenuItem(Text.Get("Klip Kaydet"), Coordinator.Mark, Glyph.Save, HotKeys.CanMark ? HotKeys.MarkName : null));
-                    menu.Items.Add(Ui.MenuItem(isKeeping ? Text.Get("Saklamayı Bitir") : Text.Get("Durdur"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, recordKeys));
+                    menu.Items.Add(Ui.MenuItem(isKeeping ? Coordinator.HasDesk ? Text.Get("Yayını ve Saklamayı Bitir") : Text.Get("Saklamayı Bitir") : Text.Get("Durdur"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, recordKeys));
                     if (!isKeeping) menu.Items.Add(Ui.MenuItem(status.IsPaused ? Text.Get("Devam Et") : Text.Get("Duraklat"), Coordinator.TogglePause, status.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.CanPause ? HotKeys.PauseName : null));
                     if (Coordinator.HasDesk) menu.Items.Add(Ui.MenuItem(Text.Get("Yayın Masası…"), delegate { Coordinator.ToggleDesk(); }, Glyph.Live));
                     menu.Items.Add(KadrajApp.ShotItem());

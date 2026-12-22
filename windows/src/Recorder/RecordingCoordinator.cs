@@ -77,7 +77,7 @@ namespace Kadraj.Recorder
         /// <summary>Why there is no clip of the last seconds. They are still being kept.</summary>
         public event Action<string> ClipFailed;
         /// <summary>The last seconds are not kept any more: how many clips were made, and why it ended if the user did not want it.</summary>
-        public event Action<int, string> KeepingEnded;
+        public event Action<int, RecordingResult> KeepingEnded;
 
         RecordingCoordinator()
         {
@@ -292,8 +292,8 @@ namespace Kadraj.Recorder
 
             RecordingSession begun = session;
             await Task.Run(delegate { begun.Begin(); });
-            // Keeping the last seconds is something that may be forgotten: the computer may go to sleep over it.
-            if (!begun.IsKeeping) Desktop.KeepAwake(true);
+            // Keeping the last seconds is something that may be forgotten: the computer may go to sleep over it. Not with viewers.
+            if (!begun.IsKeeping || o.Live != null) Desktop.KeepAwake(true);
             SetPhase(RecordingPhase.Recording);
             await Show(delegate
             {
@@ -555,19 +555,27 @@ namespace Kadraj.Recorder
             if (Phase != RecordingPhase.Recording || session == null) return;
             RecordingSession s = session;
             SetPhase(RecordingPhase.Finishing);
+            Desktop.KeepAwake(false);
             if (s.IsKeeping)
             {
                 await overlays.Hide();
+                RecordingResult end = new RecordingResult();
+                if (stream != null)
+                {
+                    // The last clip needs to know what the shield has covered. But viewers must not wait for a disk.
+                    await Task.WhenAny(saving, Task.Delay(1500));
+                    await CleanUp(delegate { end = s.EndLive(); });
+                }
+                end.Reason = reason;
                 await saving;
                 Settings.Shared.KeepVoice(LastOptions.MicrophoneId, s.Voice);
                 await CleanUp(s.Discard);
                 session = null;
                 SetPhase(RecordingPhase.Idle);
-                Action<int, string> ended = KeepingEnded;
-                if (ended != null) ended(clips, reason);
+                Action<int, RecordingResult> ended = KeepingEnded;
+                if (ended != null) ended(clips, end);
                 return;
             }
-            Desktop.KeepAwake(false);
             Task<RecordingResult> finishing = Task.Run(delegate { return s.Finish(); });
             await overlays.Hide();
             RecordingResult result = null;

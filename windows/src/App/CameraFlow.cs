@@ -354,10 +354,20 @@ namespace Kadraj.App
             Check(Settings.Shared.Game && !has(recorder, "3 saniye geri sayım") && !has(recorder, "Klavye kısayollarını kaydet") && has(recorder, "60 fps") && All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
                 "seçilince geri sayım ve kısayol seçenekleri gidiyor, ne olacağı yazıyor");
             Shoot(recorder, "game-kind");
-            // What cannot be: a stream of the last seconds.
+            // Without the long recording, but with viewers.
             Press(Button(recorder, "Yalnızca son saniyeler"));
             Wait(100);
-            Check(!Button(recorder, "Kaydederken canlı yayın yap").IsEnabled && has(recorder, "Son Anları Sakla") && Says(recorder, Text.Get("Son saniyeler saklanırken kullanılamaz")), "saklarken yayın yapılamıyor, nedeni yazıyor");
+            Check(has(recorder, "Son Anları Sakla") && Button(recorder, "Kaydederken canlı yayın yap").IsEnabled, "yalnızca son anlar saklanıyor, yayın da seçilebiliyor");
+            Settings.Shared.Live = true;
+            ((LiveCard)Field(recorder, "live")).Forbidden = null;
+            typeof(RecorderWindow).GetMethod("ShowStreaming", Inner).Invoke(recorder, null);
+            typeof(RecorderWindow).GetMethod("ShowStart", Inner).Invoke(recorder, null);
+            Wait(200);
+            Check(has(recorder, "Yayına Başla") && !has(recorder, "Son Anları Sakla") && !has(recorder, "Kayda ve Yayına Başla"), "yayınla birlikte düğme bunu söylüyor");
+            Shoot(recorder, "game-keeping-live");
+            Settings.Shared.Live = false;
+            ((LiveCard)Field(recorder, "live")).Forbidden = null;
+            typeof(RecorderWindow).GetMethod("ShowStreaming", Inner).Invoke(recorder, null);
             Press(Button(recorder, "Oyunun tamamı"));
             Press(Button(recorder, "Ekran"));
             Wait(100);
