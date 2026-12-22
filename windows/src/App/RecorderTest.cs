@@ -53,19 +53,29 @@ namespace Kadraj.App
             RecorderWindow.Denies = delegate { return true; };
             recorder.Refresh();
             Wait(300);
-            Check(Says(microphone, Text.Get("İzin yok")) && Says(camera, Text.Get("İzin yok")), "Windows'un izin vermediği söyleniyor");
+            Check(Says(microphone, Text.Get("İzin kapalı")) && Says(camera, Text.Get("İzin kapalı")), "Windows'un izin vermediği söyleniyor");
             Check(!isRecorded("mikrofon") && !isRecorded("kamera") && said()[1].Contains(Text.Get("Mikrofon izni yok")), "izin yoksa kapalı demiyor: " + string.Join(".", said()));
+            List<string> near = new List<string>();
+            foreach (DeviceCard card in new[] { camera, microphone, (DeviceCard)Field(recorder, "computerCard") })
+            {
+                // The switch as one sees it, and some air beside it.
+                Rect power = new Rect(card.ActualWidth - 14 - 46 - 7, 14, 46 + 7, 28);
+                foreach (TextBlock t in All<TextBlock>(card))
+                    if (t.IsVisible && !t.IsDescendantOf(card.Power) && new Rect(t.TranslatePoint(new Point(), card), t.RenderSize).IntersectsWith(power)) near.Add(t.Text);
+            }
+            Check(near.Count == 0, "yazılar düğmelere değmiyor " + string.Join(", ", near));
             foreach (DeviceCard card in new[] { camera, microphone })
             {
-                ButtonBase open = Button(card, "Ayarları Aç");
+                ButtonBase open = Button(card, "Windows Ayarları");
                 Point end = open.TranslatePoint(new Point(open.ActualWidth, open.ActualHeight), card);
-                Check(end.X <= card.ActualWidth - 10 && end.Y <= card.ActualHeight - 2 && open.ActualWidth >= open.DesiredSize.Width - 4.5, "\"Ayarları Aç\" karta sığıyor: " + end.X.ToString("0") + " / " + card.ActualWidth.ToString("0"));
+                Check(end.X <= card.ActualWidth - 10 && end.Y <= card.ActualHeight - 6 && open.ActualWidth >= open.DesiredSize.Width - 0.5 && IsShown(card, "alarm"),
+                    "\"Windows Ayarları\" karta sığıyor: " + end.X.ToString("0") + " / " + card.ActualWidth.ToString("0") + ", " + end.Y.ToString("0") + " / " + card.ActualHeight.ToString("0"));
             }
             Shoot(recorder, "recorder-forbidden");
             RecorderWindow.Denies = delegate { return false; };
             recorder.Refresh();
             Wait(300);
-            Check(((UIElement)Field(microphone, "picker")).IsVisible && !Says(microphone, Text.Get("İzin yok")), "izin verilince mikrofonun adı geri geliyor");
+            Check(((UIElement)Field(microphone, "picker")).IsVisible && !Says(microphone, Text.Get("İzin kapalı")), "izin verilince mikrofonun adı geri geliyor");
 
             SoundLevels.Pretended = delegate(string id) { return id == null ? 0.02f : -1; };
             Wait(300);
@@ -139,6 +149,18 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(300);
             Check(chosen() == null && Says(recorder, Text.Get("Önce bir pencere seç")), "seçilen kapanınca yerine başkası konmuyor");
+            windows.Clear();
+            recorder.Refresh();
+            Wait(300);
+            Check(chosen() == null && Says(recorder, Text.Get("Önce bir pencere aç")), "hiç pencere yokken seç demiyor");
+            System.Reflection.FieldInfo game = typeof(RecorderWindow).GetField("gameWindow", Inner);
+            Press(Button(recorder, "Oyun"));
+            game.SetValue(recorder, new IntPtr(1));
+            recorder.Refresh();
+            Wait(300);
+            Check(chosen() == null && Says(recorder, Text.Get("Önce bir kaynak seç")), "kapanan oyunun yerine ekran da seçilebilir");
+            game.SetValue(recorder, IntPtr.Zero);
+            Press(Button(recorder, "Pencere"));
 
             // The corners stand around the picture of the chosen one, however many there are.
             Viewfinder finder = (Viewfinder)Field(recorder, "finder");

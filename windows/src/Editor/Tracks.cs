@@ -348,7 +348,8 @@ namespace Kadraj.Editor
             double? mark = isInRuler && !isOnPlayhead ? MarkAt(p) : null;
             Cursor = edge != Edge.None || isOnPlayhead ? Cursors.SizeWE : mark.HasValue ? Cursors.Hand : null;
             ToolTip = b != null ? Describe(b, edge) + DescribeIdle(b, edge, p.X)
-                : mark.HasValue ? Text.Format("İşaretlediğin an · %@", Format.Timecode(mark.Value)) + "\n" + Text.Get("Oraya gitmek için tıkla. Page Up ve Page Down işaretler arasında gezer.")
+                : mark.HasValue ? Text.Format(model.Events.Reactions.Count == 0 ? "İşaretlediğin an · %@" : "Sesinin yükseldiği an · %@", Format.Timecode(mark.Value))
+                    + "\n" + Text.Get("Oraya gitmek için tıkla. Page Up ve Page Down işaretler arasında gezer.")
                 : isInRuler ? Text.Get("Oynatma konumunu değiştirmek için tıkla veya sürükle") : null;
             if (changes) InvalidateVisual();
         }

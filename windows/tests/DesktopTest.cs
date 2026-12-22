@@ -269,7 +269,7 @@ static class DesktopTest
         double paused = Now;
         Keys(Control, Alt, 'P');
         Thread.Sleep(600);
-        Check(FindAnywhere("Devam et", 2) != null, "kısayolla duraklatıldı");
+        Check(FindAnywhere("Devam Et", 2) != null, "kısayolla duraklatıldı");
         Move(document.Place(Green), 0.4);
         Press();
         Thread.Sleep(500);

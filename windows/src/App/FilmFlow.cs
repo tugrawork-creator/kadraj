@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Library;

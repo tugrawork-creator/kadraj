@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -56,14 +57,16 @@ namespace Kadraj.Shots
                 DragOut.From(picture, delegate { return path; }, open);
             }
 
-            bool isGood = isCopied || path != null;
-            string news = isCopied ? Text.Get("Panoya kopyalandı") : path != null ? Text.Get("Kaydedildi") : Text.Get("Ekran görüntüsü kaydedilemedi.");
+            // Whoever only glances at it has to see that one half is missing: the next thing that is copied takes its place.
+            bool isGood = isCopied && path != null;
+            string lost = Text.Get("Ekran görüntüsü kaydedilemedi.");
+            string news = isGood ? Text.Get("Panoya kopyalandı") : isCopied ? Text.Get("Kopyalandı, ama kaydedilemedi") : path != null ? Text.Get("Kaydedildi, ama kopyalanamadı") : lost;
             TextBlock what = Ui.Text(news, 15, FontWeights.Bold);
             Stack words = Ui.Column(0, what);
-            if (isCopied && problem == null) words.Children.Add(Ui.Text(Text.Get("Ctrl+V ile yapıştır"), 13, null, Theme.Text2));
+            if (isCopied) words.Children.Add(Ui.Text(Text.Get("Ctrl+V ile yapıştır"), 13, null, Theme.Text2));
             Border mark = Theme.Paint(new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = Ui.Icon(isGood ? Glyph.Check : Glyph.Warning, 15, isGood ? Theme.Good : Theme.Warning) }, Border.BackgroundProperty, Theme.Fill);
             Stack column = Ui.Column(12, Ui.Row(11, Ui.Middle(mark), Ui.Stretch(Ui.Middle(words)), Ui.Middle(Small(Glyph.Close, Text.Get("Kapat"), Close, "IconButton"))), picture);
-            if (problem != null) column.Children.Add(Ui.Note(problem));
+            if (problem != null) column.Children.Add(Ui.Tip(Ui.Note(Reason(problem, lost)), problem));
             Stack below = Ui.Row(8);
             if (open != null) below.Children.Add(Large(Text.Get("Düzenle"), Glyph.Edit, open));
             if (path != null)
@@ -99,6 +102,17 @@ namespace Kadraj.Shots
                 Restart(Seconds);
                 Motion.From(card, OpacityProperty, 0, 0.16);
             };
+        }
+
+        /// <summary>
+        /// Why, without what stands above already, and of a long path only the last name. The name of a file that was only there
+        /// until the picture was complete says nothing; its folder does.
+        /// </summary>
+        public static string Reason(string problem, string lost)
+        {
+            string why = problem.StartsWith(lost, StringComparison.Ordinal) ? problem.Substring(lost.Length).Trim() : problem;
+            why = Regex.Replace(why, @"\\[0-9a-f]{32}\.tmp\b", "");
+            return Regex.Replace(why.Length > 0 ? why : problem, @"(?:[A-Za-z]:\\|\\\\)(?:[^\\/"":<>|*?\r\n]*\\)*(?=[^\\""'\s])", "");
         }
 
         static Button Large(string title, string glyph, Action action)

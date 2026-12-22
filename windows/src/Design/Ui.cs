@@ -138,56 +138,6 @@ namespace Kadraj.Design
         }
     }
 
-    /// <summary>As many equal columns as fit, like the grid of recordings.</summary>
-    sealed class AdaptiveGrid : Panel
-    {
-        readonly double narrowest, widest, spacing;
-
-        public AdaptiveGrid(double narrowest, double widest, double spacing)
-        {
-            this.narrowest = narrowest;
-            this.widest = widest;
-            this.spacing = spacing;
-        }
-
-        public int Columns { get; private set; }
-
-        double ColumnWidth(double available)
-        {
-            if (double.IsInfinity(available)) available = narrowest;
-            Columns = Math.Max(1, (int)((available + spacing) / (narrowest + spacing)));
-            return Math.Max(0, Math.Min(widest, (available - spacing * (Columns - 1)) / Columns));
-        }
-
-        protected override Size MeasureOverride(Size available)
-        {
-            double width = ColumnWidth(available.Width), height = 0, row = 0;
-            for (int i = 0; i < InternalChildren.Count; i++)
-            {
-                InternalChildren[i].Measure(new Size(width, double.PositiveInfinity));
-                row = Math.Max(row, InternalChildren[i].DesiredSize.Height);
-                if (i % Columns != Columns - 1 && i != InternalChildren.Count - 1) continue;
-                height += row + (height > 0 ? spacing : 0);
-                row = 0;
-            }
-            return new Size(double.IsInfinity(available.Width) ? width : available.Width, height);
-        }
-
-        protected override Size ArrangeOverride(Size final)
-        {
-            double width = ColumnWidth(final.Width), y = 0;
-            for (int first = 0; first < InternalChildren.Count; first += Columns)
-            {
-                int end = Math.Min(first + Columns, InternalChildren.Count);
-                double row = 0;
-                for (int i = first; i < end; i++) row = Math.Max(row, InternalChildren[i].DesiredSize.Height);
-                for (int i = first; i < end; i++) InternalChildren[i].Arrange(new Rect((i - first) * (width + spacing), y, width, row));
-                y += row + spacing;
-            }
-            return final;
-        }
-    }
-
     /// <summary>Short words for building an interface in code.</summary>
     static class Ui
     {
@@ -221,6 +171,31 @@ namespace Kadraj.Design
         {
             element.SetValue(Stack.GivesWayProperty, order);
             return element;
+        }
+
+        /// <summary>
+        /// How wide something would like to be, with all that was just changed inside of it. Until the next layout only the
+        /// nearest parent of that knows about it, and the others repeat what they said last.
+        /// </summary>
+        public static double WidthOf(UIElement element)
+        {
+            AskAgain(element);
+            element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return element.DesiredSize.Width;
+        }
+
+        /// <summary>Whoever has something new inside will measure again. Whether this one has.</summary>
+        static bool AskAgain(UIElement element)
+        {
+            if (element.Visibility == Visibility.Collapsed) return false;
+            bool hasNews = !element.IsMeasureValid;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            {
+                UIElement child = VisualTreeHelper.GetChild(element, i) as UIElement;
+                if (child != null) hasNews |= AskAgain(child);
+            }
+            if (hasNews) element.InvalidateMeasure();
+            return hasNews;
         }
 
         public static UIElement Spacer()
@@ -343,16 +318,16 @@ namespace Kadraj.Design
         public static void SetContent(Button b, string title, string glyph)
         {
             AutomationProperties.SetName(b, title);
-            TextBlock t = Text(title, b.FontSize);
+            TextBlock t = AsButton(Text(title));
+            b.Content = glyph == null ? (object)t : Row(7, AsButton(Icon(glyph)), t);
+        }
+
+        /// <summary>In the colour and as large as the letters of the button that it stands in, also if those change later.</summary>
+        static TextBlock AsButton(TextBlock t)
+        {
             t.ClearValue(TextBlock.ForegroundProperty);
-            if (glyph == null)
-            {
-                b.Content = t;
-                return;
-            }
-            TextBlock icon = Icon(glyph, 13);
-            icon.ClearValue(TextBlock.ForegroundProperty);
-            b.Content = Row(7, icon, t);
+            t.ClearValue(TextBlock.FontSizeProperty);
+            return t;
         }
 
         /// <summary>A button with nothing but a sign; the tip tells what it does.</summary>

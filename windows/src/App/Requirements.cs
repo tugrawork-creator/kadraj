@@ -57,7 +57,7 @@ namespace Kadraj.App
         public static bool WantsMediaFoundation()
         {
             KadrajApp.Create();
-            return Dialog.Present(null, Text.Get("Windows'un video parçaları eksik"), Welcome.AboutMedia, new[] { Text.Get("Ayarları Aç"), Text.Get("Kapat") }) == 0;
+            return Dialog.Present(null, Text.Get("Windows'un video parçaları eksik"), Welcome.AboutMedia, new[] { Text.Get("Windows Ayarları"), Text.Get("Kapat") }) == 0;
         }
     }
 }

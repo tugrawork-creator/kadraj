@@ -241,7 +241,7 @@ namespace Kadraj.Recorder
             Ui.At(gameOptions, Edge, 370, Wide - 2 * Edge);
             HasMicrophone = false;
 
-            openSettings = Ui.Button(Text.Get("Ayarları Aç"), delegate { RecordingDevices.OpenSettings(false); });
+            openSettings = Ui.Button(Text.Get("Windows Ayarları"), delegate { RecordingDevices.OpenSettings(false); });
             openSettings.HorizontalAlignment = HorizontalAlignment.Center;
             messageTitle.HorizontalAlignment = HorizontalAlignment.Center;
             messageNote.TextAlignment = TextAlignment.Center;

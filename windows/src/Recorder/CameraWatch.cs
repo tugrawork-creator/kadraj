@@ -193,6 +193,7 @@ namespace Kadraj.Recorder
             }
             CameraCapture c = camera;
             camera = null;
+            settled = null;
             openId = "";
             if (c != null) await Task.Run((Action)Picture.Dispose);
             Update();
@@ -271,12 +272,8 @@ namespace Kadraj.Recorder
                 if (opened != null) WatchFor(opened);
             }
             isWorking = false;
-            if (settled != null)
-            {
-                TaskCompletionSource<bool> s = settled;
-                settled = null;
-                s.SetResult(true);
-            }
+            // Not forgotten here: until Give has taken the camera, nobody may close it.
+            if (settled != null) settled.TrySetResult(true);
             if (changed) Update();
         }
 

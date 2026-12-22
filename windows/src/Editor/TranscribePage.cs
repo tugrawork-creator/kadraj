@@ -27,7 +27,7 @@ namespace Kadraj.Editor
             }
         }
 
-        readonly ComboBox language = new ComboBox();
+        readonly Picker language = new Picker();
         readonly TextBox terms = new TextBox { MaxLength = 1000 };
 
         bool isCompleting, isOffering;

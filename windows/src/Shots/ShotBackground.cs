@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media.Imaging;
 using Kadraj.App;
+using Kadraj.Capture;
 using Kadraj.Editor;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -22,8 +23,11 @@ namespace Kadraj.Shots
         /// <summary>What the small pictures were made of</summary>
         Shot ownOf;
         bool isRenewing;
-        /// <summary>What the controls show</summary>
-        ShotEdit shown;
+        /// <summary>What the controls show, and what they have made last</summary>
+        ShotEdit shown, made;
+        /// <summary>The control that made it, if it can go on with that, and when</summary>
+        string last;
+        long lastChange;
 
         public ShotBackground(ShotModel model)
         {
@@ -36,7 +40,7 @@ namespace Kadraj.Shots
                 Interop.RectI part = model.Edit.PartOf(width, height);
                 own.Show(new Area(part.Left / (double)width, part.Top / (double)height, part.Right / (double)width, part.Bottom / (double)height));
             });
-            parts = new BackgroundParts(this, own, () => model.Edit.Style, (action, change, together) => Choose(change));
+            parts = new BackgroundParts(this, own, () => model.Edit.Style, Choose);
             Func<bool> has = () => model.Edit.HasBackground;
             Add(
                 Section(Text.Get("Arka Plan"),
@@ -60,6 +64,7 @@ namespace Kadraj.Shots
         protected override void EndDrag()
         {
             model.EndDrag();
+            last = null;
         }
 
         /// <summary>The screenshot lies on something of this kind.</summary>
@@ -100,13 +105,20 @@ namespace Kadraj.Shots
             if (!isSame) Expire();
         }
 
-        void Choose(Action<StyleSettings> change)
+        /// <param name="together">A slider that is moved on with the keys is one step back, not a hundred.</param>
+        void Choose(string action, Action<StyleSettings> change, bool together)
         {
+            ShotEdit before = model.Edit;
+            long now = RecordingClock.Now;
             model.Update(e =>
             {
                 e.HasBackground = true;
                 change(e.Style);
-            });
+            }, together && action == last && before == made && now - lastChange < EditorModel.Together * 1e7);
+            if (model.Edit == before) return;
+            last = together ? action : null;
+            made = model.Edit;
+            lastChange = now;
         }
 
         /// <summary>Whatever one chooses here, a background is wanted; only the first one takes it away.</summary>
@@ -121,7 +133,7 @@ namespace Kadraj.Shots
                 {
                     // The last picture may still be there; otherwise the user looks for one.
                     if (kind == BackgroundKind.Image && !parts.HasPhoto) parts.ChoosePhoto();
-                    else Choose(s => s.Background.Kind = kind);
+                    else Choose(null, s => s.Background.Kind = kind, false);
                 }));
             }
             return grid;

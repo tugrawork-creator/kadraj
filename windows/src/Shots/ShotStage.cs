@@ -86,6 +86,8 @@ namespace Kadraj.Shots
         // What the mouse holds
         Holding holding;
         bool hasMoved, isNewText;
+        /// <summary>Nobody has written anything here yet: how one gets a second line is told meanwhile.</summary>
+        bool isFirstText;
         Point pressed;
         Vec start;
         Grip grip;
@@ -209,6 +211,13 @@ namespace Kadraj.Shots
             }
         }
 
+        /// <summary>On a display with another scale the picture has other pixels to lie on.</summary>
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            Dispatcher.BeginInvoke(new Action(Follow));
+        }
+
         ShotLayout Wished()
         {
             if (model.IsCropping) return new ShotLayout(new ShotEdit(), model.Shot.Width, model.Shot.Height);
@@ -237,15 +246,19 @@ namespace Kadraj.Shots
         void Explain()
         {
             ShotTool tool = model.Tool;
-            Ui.Show(hint, !model.IsKnown(tool) && holding == Holding.Nothing && !IsWriting && model.Selected == null);
-            hintText.Text = tool == ShotTool.Arrow ? Text.Get("Göstermek istediğin yere doğru sürükle")
+            Ui.Show(hint, IsWriting ? isFirstText : !model.IsKnown(tool) && holding == Holding.Nothing && model.Selected == null);
+            hintText.Text = IsWriting ? Text.Get("Enter bitirir, Shift+Enter yeni satır açar")
+                : tool == ShotTool.Arrow ? Text.Get("Göstermek istediğin yere doğru sürükle")
                 : tool == ShotTool.Frame ? Text.Get("Öne çıkarmak istediğin yerin üstünde sürükle")
                 : tool == ShotTool.Text ? Text.Get("Yazmak istediğin yere tıkla")
                 : tool == ShotTool.Hide ? Text.Get("Görünmesini istemediğin yerin üstünde sürükle")
                 : Text.Get("Köşelerden çek ya da kalacak yeri çiz");
-            // Above the picture if there is room for it, otherwise on its upper edge.
-            double free = origin.Y - Finder.HintHeight;
-            hint.Margin = new Thickness(0, free >= 12 ? Math.Round(free / 2) : origin.Y + Finder.HintAir, 0, 0);
+            // Above the picture if there is room for it, otherwise on its upper edge, or on the lower one if somebody writes just there.
+            double free = origin.Y - Finder.HintHeight, top = origin.Y + Finder.HintAir;
+            if (free >= 12) top = Math.Round(free / 2);
+            else if (IsWriting && System.Windows.Controls.Canvas.GetTop(field) < top + Finder.HintHeight + Finder.HintAir)
+                top = origin.Y + layout.Height * scale - Finder.HintAir - Finder.HintHeight;
+            hint.Margin = new Thickness(0, top, 0, 0);
         }
 
         /// <summary>For the automatic tests: what is explained right now; null: nothing</summary>
@@ -622,6 +635,7 @@ namespace Kadraj.Shots
             }
             // Whoever clicks beside a text has finished it, and does not want another one yet.
             if (wasWriting || !Canvas.Contains(start.X, start.Y)) return;
+            isFirstText |= !model.IsKnown(ShotTool.Text);
             ShotMark text = model.NewMark(MarkKind.Text);
             Rect place = ShotMarks.PlaceOf(text, model.Unit);
             text.X1 = Math.Round(start.X - ShotMarks.Inset(text, model.Unit).X);
@@ -857,6 +871,7 @@ namespace Kadraj.Shots
             field.Visibility = Visibility.Collapsed;
             if (text.Length > 0)
             {
+                isFirstText = false;
                 model.UpdateSelected(m => m.Text = text);
                 model.EndDrag();
             }

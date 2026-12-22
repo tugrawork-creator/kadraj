@@ -233,7 +233,9 @@ its page along. `IdleRules` has the rules of `IdleParts.swift`.
 ## Interface
 WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which is read when the program starts. Windows
 draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Everything can be used with the keyboard and has a
-name for screen readers (`Ui.Tip`).
+name for screen readers (`Ui.Tip`). The keys of the editors work wherever one is, but whoever has gone to a control with the
+Tab key uses that with them: `KadrajWindow.IsForControl` says whose a key is. Lists are `Picker`s, which give the keyboard
+back when something was chosen with the mouse.
 
 The idea of the look is the viewfinder. What holds it together:
 - **Four corners** (`Design/Corners.cs`). Red ones stand only around what is recorded, white ones mark what is chosen among

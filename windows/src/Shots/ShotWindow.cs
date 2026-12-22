@@ -36,8 +36,6 @@ namespace Kadraj.Shots
         /// <summary>The finished picture is on its way to the clipboard or into a file.</summary>
         public bool IsWorking { get; private set; }
         readonly List<Wish> wishes = new List<Wish>();
-        /// <summary>The key that moved the focus belongs to whoever has it; the mouse only clicks.</summary>
-        bool isFocusFromKeys;
         /// <summary>Closed while something is on its way: as soon as that has arrived.</summary>
         bool closesLater;
 
@@ -123,7 +121,6 @@ namespace Kadraj.Shots
             Update();
             ShowFile();
             PreviewKeyDown += delegate(object sender, KeyEventArgs e) { e.Handled = React(e.Key, Keyboard.Modifiers, e.IsRepeat); };
-            GotKeyboardFocus += delegate { isFocusFromKeys = InputManager.Current.MostRecentInputDevice is KeyboardDevice; };
             PreviewMouseDown += delegate { StopWriting(); };
             Loaded += delegate { Focus(); };
             Closed += delegate { stage.Close(); };
@@ -139,7 +136,7 @@ namespace Kadraj.Shots
         void ShowFile()
         {
             Ui.Show(show, file != null);
-            if (file != null) Ui.Explain(show, System.IO.Path.GetFileName(file.Path));
+            if (file != null) Ui.Explain(show, Text.Get("Klasörde Göster") + "\n" + System.IO.Path.GetFileName(file.Path));
             bar.UpdateLayout();             // it reckons with the widths of now
             bar.MakeRoom();
         }
@@ -232,8 +229,7 @@ namespace Kadraj.Shots
             {
                 int step = modifiers == ModifierKeys.Shift ? 10 : 1;
                 if (stage.Nudge(key == Key.Left ? -step : key == Key.Right ? step : 0, key == Key.Up ? -step : key == Key.Down ? step : 0, isHeld)) return true;
-                if (model.Before == null || key == Key.Up || key == Key.Down) return false;
-                model.MoveBy(key == Key.Left ? -step : step, isHeld);
+                return moments != null && moments.React(key, modifiers, isHeld);
             }
             else if (modifiers != ModifierKeys.None) return false;
             else if (key >= Key.D1 && key <= Key.D5) Rail.Choose((ShotTool)(key - Key.D1));
@@ -251,10 +247,7 @@ namespace Kadraj.Shots
                         model.ApplyCrop();
                         break;
                     case Key.Home:
-                    case Key.End:
-                        if (model.Before == null) return false;
-                        model.GoBack(key == Key.Home ? model.Before.Length : 0);
-                        break;
+                    case Key.End: return moments != null && moments.React(key, modifiers, isHeld);
                     case Key.Escape:
                         if (model.IsCropping) model.CancelCrop();
                         else if (model.Selected != null) model.SelectedIndex = -1;
@@ -263,13 +256,6 @@ namespace Kadraj.Shots
                     default: return false;
                 }
             return true;
-        }
-
-        /// <summary>Somebody who goes from control to control with the Tab key wants to use them with the keys.</summary>
-        bool IsForControl(Key key)
-        {
-            if (!isFocusFromKeys || !(Keyboard.FocusedElement is Control) || Keyboard.FocusedElement == this) return false;
-            return key == Key.Space || key == Key.Enter || key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down;
         }
 
         // ------------------------------------------------------------------ The finished picture

@@ -282,7 +282,7 @@ namespace Kadraj.Recorder
             Ui.Show(paused, isPaused);
             Theme.Paint(clock, TextBlock.ForegroundProperty, isPaused ? Theme.Text2 : Theme.Text);
             pause.Sign.Text = isPaused ? Glyph.Play : Glyph.Pause;
-            pause.Name.Text = isPaused ? Text.Get("Devam et") : Text.Get("Duraklat");
+            pause.Name.Text = isPaused ? Text.Get("Devam Et") : Text.Get("Duraklat");
             AutomationProperties.SetName(pauseButton, pause.Name.Text);
             Explained(pauseButton, isPaused ? Text.Get("Kayıt kaldığı yerden sürer") : Text.Get("Kaydı durdurmadan ara verir"), HotKeys.CanPause ? HotKeys.PauseName : null);
             Theme.Paint(pauseButton, BackgroundProperty, isPaused ? Theme.Accent : Theme.Fill);

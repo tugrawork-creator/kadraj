@@ -120,6 +120,7 @@ namespace Kadraj.App
             stage.Press(stage.Seen(1120, 520));
             stage.Release();
             Check(stage.IsWriting && model.Edit.Marks.Count == 3, "tıklanan yere yazılıyor");
+            Check(stage.Hint == Text.Get("Enter bitirir, Shift+Enter yeni satır açar"), "ilk yazıda yeni satırın nasıl açıldığı yazıyor: " + stage.Hint);
             stage.Field.Text = "Şifreyi değiştir!";
             Wait(60);
             Shoot(window, "shot-edit-writing");
@@ -134,6 +135,7 @@ namespace Kadraj.App
             Check(model.Edit.Marks.Count == 3 && model.Edit.Marks[2].Text == "Şifreyi değiştir!", "ve yineleniyor");
             stage.Press(stage.Seen(300, 700));
             stage.Release();
+            Check(stage.IsWriting && stage.Hint == null, "sonrakilerde yazmıyor");
             stage.EndWriting();
             Check(model.Edit.Marks.Count == 3, "boş yazı geride kalmıyor");
 
@@ -228,6 +230,7 @@ namespace Kadraj.App
             Sized(window, 1600, 1000);
             Shoot(window, "shot-edit-gradient-large");
             Sized(window, 1240, 800);
+            CheckKeysBeside(window, arrow);
             Point seen = stage.Seen(350, 290);
             // The background is drawn as it will be in the file, and the marks lie where they were drawn.
             Save(window);
@@ -265,12 +268,18 @@ namespace Kadraj.App
             Sized(window, 1000, 560);
             Shoot(window, "shot-edit-crop-small");
             Sized(window, 1240, 800);
+            ShotEdit uncut = model.Edit;
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(!model.IsCropping && model.Edit == uncut && model.Edit.Marks.Count == marks, "kırparken Ctrl+Z yalnızca kırpmayı bırakıyor, çizilenler duruyor");
+            window.React(Keys.D5, ModifierKeys.None);
             window.React(Keys.Escape, ModifierKeys.None);
             Check(!model.IsCropping && model.Edit.CropWidth == 0 && model.Tool == ShotTool.Arrow, "Esc: vazgeçildi");
             window.React(Keys.D5, ModifierKeys.None);
             Drag(stage, 280, 40, 1240, 620);
+            KadrajWindow.RobotFocus = All<ValueSlider>(beside).First();
             window.React(Keys.Enter, ModifierKeys.None);
-            Check(!model.IsCropping && model.Edit.CropWidth == 960 && model.Edit.CropHeight == 580, "Enter: kırpıldı");
+            KadrajWindow.RobotFocus = null;
+            Check(!model.IsCropping && model.Edit.CropWidth == 960 && model.Edit.CropHeight == 580, "Enter: kırpıldı, klavye bir sürgüdeyken de");
             Check(model.Edit.Marks.Count == marks - 1 && model.Edit.Marks.All(m => m.Id != outside) && model.Edit.Marks.Any(m => m.Id == hidden.Id), "dışarıda kalan işaret gitti, öbürleri duruyor");
             ShotMark moved = model.Edit.Marks.FirstOrDefault(m => m.Id == heading.Id);
             Check(moved != null && moved.X1 == heading.X1 - 40 && moved.Y1 == heading.Y1 + 40, "resmin üstündeki işaret kırpılınca da üstünde");
@@ -328,6 +337,7 @@ namespace Kadraj.App
             Wait(100);
             window.Close();
             Check(!window.IsVisible && asked.Count == 0, "bakıp kapatınca soru yok");
+            CheckHintBeside();
             KadrajApp.OpenShot(PretendedChat(900, 500), "Sohbet 2026-12-22 21.20.00 (düzenlendi)");
             window = Open<ShotWindow>();
             Wait(100);
@@ -340,6 +350,73 @@ namespace Kadraj.App
             Check(asked.Count == 1 && !window.IsVisible, "Kaydetme: kapandı");
             CheckShotFile(window.File);
             Dialog.Robot = (title, buttons) => 0;
+        }
+
+        /// <summary>
+        /// Somebody has gone to a slider with the Tab key: the arrows are for that, not for the mark that is still chosen. And
+        /// however long such a key is held, it is one step to undo.
+        /// </summary>
+        static void CheckKeysBeside(ShotWindow window, ShotMark arrow)
+        {
+            ShotModel model = window.Model;
+            ShotEdit before = model.Edit;
+            model.SelectedIndex = model.Edit.Marks.FindIndex(m => m.Id == arrow.Id);
+            double x = model.Selected.X1;
+            ValueSlider slider = All<ValueSlider>(window.Beside).First(s => s.IsVisible);
+            KadrajWindow.RobotFocus = slider;
+            Check(!window.React(Keys.Right, ModifierKeys.None) && model.Selected.X1 == x, "sürgüdeyken ok tuşu işareti oynatmıyor");
+            double from = slider.Value;
+            Action press = delegate
+            {
+                slider.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(slider), 0, from > slider.Low + 6 ? Keys.Left : Keys.Right) { RoutedEvent = Keyboard.KeyDownEvent });
+            };
+            for (int i = 0; i < 6; i++) press();
+            bool isElsewhere = Math.Abs(slider.Value - from) > 1e-6 && model.Edit != before;
+            KadrajWindow.RobotFocus = null;
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(isElsewhere && model.Edit == before && IsNear(slider.Value, from, 1e-6), "basılı tutulan tuş tek adımda geri alınıyor");
+            press();
+            ShotEdit first = model.Edit;
+            Wait(700);
+            press();
+            bool isAnother = model.Edit != first;
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(isAnother && model.Edit == first && first != before, "biraz sonra basılan tuş ayrı adım");
+            window.React(Keys.Z, ModifierKeys.Control);
+            model.SelectedIndex = model.Edit.Marks.FindIndex(m => m.Id == arrow.Id);
+            Check(window.React(Keys.Right, ModifierKeys.None) && model.Selected.X1 == x + 1, "sürgüden çıkınca yine işareti oynatıyor");
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(model.Edit == before, "geri alındı");
+        }
+
+        /// <summary>Beside a picture as high as the window there is no room for a hint, and it must not lie on what is being written.</summary>
+        static void CheckHintBeside()
+        {
+            ShotHabits habits = Settings.Shared.ShotHabits;
+            Settings.Shared.ShotHabits = new ShotHabits();
+            KadrajApp.OpenShot(PretendedChat(900, 1500), "Uzun sohbet");
+            ShotWindow window = Open<ShotWindow>();
+            Wait(200);
+            ShotStage stage = window.Stage;
+            FrameworkElement hint = (FrameworkElement)Field(stage, "hint");
+            window.React(Keys.D3, ModifierKeys.None);
+            double upper = hint.TranslatePoint(new Point(), stage).Y;
+            foreach (int y in new[] { 60, 1300 })
+            {
+                stage.Press(stage.Seen(300, y));
+                stage.Release();
+                stage.Field.Text = "Uzun bir başlık yazılıyor";
+                Wait(60);
+                Rect written = stage.Field.TransformToVisual(stage).TransformBounds(new Rect(stage.Field.RenderSize)), said = hint.TransformToVisual(stage).TransformBounds(new Rect(hint.RenderSize));
+                Check(stage.IsWriting && stage.Hint != null && !written.IntersectsWith(said) && said.Top >= 0 && said.Bottom <= stage.ActualHeight && (y == 60 ? said.Top > upper : said.Top == upper),
+                    "ipucu yazılanın üstünde durmuyor: " + written.Top.ToString("0") + "–" + written.Bottom.ToString("0") + ", " + said.Top.ToString("0") + "–" + said.Bottom.ToString("0"));
+                if (y == 60) Shoot(window, "shot-edit-writing-above");
+                window.React(Keys.Escape, ModifierKeys.None);
+                stage.Field.Text = "";
+                stage.EndWriting();
+            }
+            window.Close();
+            Settings.Shared.ShotHabits = habits;
         }
 
         /// <summary>One that was saved some time ago, a picture that is not ours, and something that is none.</summary>

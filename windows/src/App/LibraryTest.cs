@@ -91,6 +91,11 @@ namespace Kadraj.App
             Drag(library, DragDrop.PreviewDragLeaveEvent, Dragged(folder));
             Sized(library, 800, 480);
             Shoot(library, "library-small");
+            foreach (double width in new double[] { 800, 879, 880, 999, 1000, 1080 })
+            {
+                Sized(library, width, 720);
+                CheckBar(library, "Yeni Kayıt");
+            }
             Sized(library, 1720, 980);
             Shoot(library, "library-wide");
             Sized(library, 1080, 720);
@@ -145,6 +150,14 @@ namespace Kadraj.App
             Shelf(library);
             library.Close();
             return Finish();
+        }
+
+        /// <summary>However narrow the window is, one can read what one looks for, and begins something new with one press.</summary>
+        static void CheckBar(LibraryWindow library, string action)
+        {
+            TextBox search = (TextBox)Field(library, "search");
+            double room = search.ActualWidth - search.Padding.Left - search.Padding.Right;
+            Check(search.IsVisible && room >= 90 && Has(library, action), library.ActualWidth + " genişlikte aramaya " + Math.Round(room) + " nokta kalıyor, “" + Text.Get(action) + "” duruyor");
         }
 
         /// <summary>What is chosen, what is looked for and what the keys do while recordings come and go.</summary>

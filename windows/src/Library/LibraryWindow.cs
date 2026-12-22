@@ -58,6 +58,9 @@ namespace Kadraj.Library
         readonly Button inAllSorts;
         readonly Stack nothing;
         readonly TextBox search = new TextBox();
+        /// <summary>The title bar, and what stands in it on both sides of the search.</summary>
+        readonly Grid bar;
+        readonly FrameworkElement atLeft, atRight;
         readonly DispatcherTimer settling;
         readonly Dictionary<Guid, LibraryCard> cards = new Dictionary<Guid, LibraryCard>();
         readonly LibraryCard large = new LibraryCard(true);
@@ -87,6 +90,7 @@ namespace Kadraj.Library
             Look.SetRadius(search, new CornerRadius(22));
             search.Height = 44;
             search.Padding = new Thickness(42, 0, 14, 0);
+            Look.SetPlaceholder(search, Text.Get("Ara"));
             search.TextChanged += delegate
             {
                 ShowCards();
@@ -113,12 +117,14 @@ namespace Kadraj.Library
                 b.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) { ((Button)sender).ToolTip = takeShot + (HotKeys.ShotName != null ? " (" + HotKeys.ShotName + ")" : ""); };
             Button more = InBar(Ui.IconButton(Glyph.More, Text.Get("Diğer"), null, "RoundButton", 16), Text.Get("Diğer"));
             more.Click += delegate { OpenMenu(more); };
-            Grid bar = new Grid { Margin = new Thickness(26, 0, CaptionWidth + 20, 0) };
+            bar = new Grid { Margin = new Thickness(26, 0, CaptionWidth + 20, 0) };
             // The field for the search is the first to give way in a narrow window.
             GridLength[] widths = { GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(1000, GridUnitType.Star), GridLength.Auto };
             foreach (GridLength width in widths) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
             bar.ColumnDefinitions[2].MaxWidth = 268;
-            FrameworkElement[] inBar = { Ui.Row(14, new Mark(24), Clickable(pages)), null, searchBox, Ui.Row(0, smallShot, smallRecord, record, shot, more) };
+            atLeft = Ui.Row(14, new Mark(24), Clickable(pages));
+            atRight = Ui.Row(0, smallShot, smallRecord, record, shot, more);
+            FrameworkElement[] inBar = { atLeft, null, searchBox, atRight };
             for (int i = 0; i < inBar.Length; i++)
             {
                 if (inBar[i] == null) continue;
@@ -256,7 +262,6 @@ namespace Kadraj.Library
             Ui.Show(shown, !IsOnShots);
             Ui.Show(shots, IsOnShots);
             string hint = IsOnShots ? Text.Get("Görüntülerde ara") : Text.Get("Kayıtlarda ara");
-            Look.SetPlaceholder(search, hint);
             AutomationProperties.SetName(search, hint);
             Ui.Explain(search, hint + " (Ctrl+F)");
             // What one is looking for stays the same.
@@ -269,18 +274,30 @@ namespace Kadraj.Library
         void FitBar()
         {
             int recordings = Store.Projects.Count;
-            bool isWide = ActualWidth >= 1000;
+            bool isWide = ActualWidth >= 1000, hasAny = IsOnShots ? shots.Count > 0 : recordings > 0;
             pages.HasSigns = ActualWidth >= 880;
             pages.Count(0, isWide && recordings > 0 ? recordings : (int?)null);
             pages.Count(1, isWide && shots.Count > 0 ? shots.Count : (int?)null);
-            // An empty page has a large button in its middle.
-            Ui.Show(record, !IsOnShots && recordings > 0);
-            Ui.Show(shot, IsOnShots && shots.Count > 0);
-            Ui.Show(smallShot, !IsOnShots && isWide);
-            Ui.Show(smallRecord, IsOnShots && isWide);
-            Ui.Show(searchBox, IsOnShots ? shots.Count > 0 : recordings > 0);
             Ui.SetContent(shot, ActualWidth >= 1080 ? Text.Get("Ekran Görüntüsü Al") : Text.Get("Görüntü Al"), Glyph.Shot);
             AutomationProperties.SetName(shot, AutomationProperties.GetName(smallShot));
+            // An empty page has a large button in its middle.
+            Ui.Show(record, hasAny && !IsOnShots);
+            Ui.Show(shot, hasAny && IsOnShots);
+            Ui.Show(smallShot, isWide && !IsOnShots);
+            Ui.Show(smallRecord, isWide && IsOnShots);
+            Ui.Show(searchBox, hasAny);
+            // Too little to read what is looked for: the pages are known by their words, and the button by its sign.
+            if (!hasAny || RoomForSearch() >= 150) return;
+            pages.HasSigns = false;
+            if (RoomForSearch() >= 150) return;
+            Ui.Show(IsOnShots ? shot : record, false);
+            Ui.Show(IsOnShots ? smallShot : smallRecord, true);
+        }
+
+        /// <summary>How wide the field for the search would be with what stands beside it now.</summary>
+        double RoomForSearch()
+        {
+            return ActualWidth - bar.Margin.Left - bar.Margin.Right - searchBox.Margin.Left - Ui.WidthOf(atLeft) - Ui.WidthOf(atRight);
         }
 
         void TakeShot()
@@ -830,9 +847,11 @@ namespace Kadraj.Library
             {
                 UnfinishedRecording newest = unfinished[0];
                 string described = Format.Date(newest.Date) + " · " + Format.Bytes(newest.Bytes);
+                Button discard = Ui.Button(Text.Get("Sil"), delegate { Discard(newest, described); });
+                Theme.Paint(discard, ForegroundProperty, Theme.Danger);
                 UIElement[] actions = isRecovering
                     ? new UIElement[] { Ui.Middle(new Spinner(16)), Ui.Text(Text.Get("Kurtarılıyor…"), 13.5, null, Theme.Text2) }
-                    : new UIElement[] { Ui.Button(Text.Get("Kurtar"), delegate { Recover(newest); }, "AccentButton"), Ui.Button(Text.Get("Sil"), delegate { Discard(newest, described); }) };
+                    : new UIElement[] { Ui.Button(Text.Get("Kurtar"), delegate { Recover(newest); }, "AccentButton"), discard };
                 notices.Children.Add(Notice(Glyph.Film, unfinished.Count == 1 ? Text.Get("Yarım kalan bir kayıt var") : Text.Format("Yarım kalan %lld kayıt var", unfinished.Count),
                     unfinished.Count == 1 ? described : Text.Format("En yenisi: %@", described), actions));
             }

@@ -52,7 +52,7 @@ namespace Kadraj.Editor
                 if (Model.Speech.Spoken == null) return;
                 List<Suggestions.Line> lines = Suggestions.LinesOf(Project, Model.Speech.Spoken);
                 ask.IsEnabled = lines.Count > 0;
-                string cost = Format.Dollars(Suggestions.CostOf(lines)).Replace(' ', '\u00A0');
+                string cost = Format.Dollars(Suggestions.CostOf(lines));
                 Ui.Emphasize(note, lines.Count == 0 ? Text.Get("Videoda söz kalmadı.")
                     : Text.Format("Önerileri Wiro üzerinden bir OpenAI modeli yazar. Bunun için videonun metni Wiro'ya gider ve oradaki iş kaydında kalır. En yüksek tutarı: %@, kendi Wiro hesabından.", cost), cost);
             });

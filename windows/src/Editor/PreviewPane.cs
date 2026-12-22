@@ -218,15 +218,20 @@ namespace Kadraj.Editor
         void PlaceHints()
         {
             Rect? frame = focus.FrameIn(screen.RenderSize);
+            // What a camera has seen has no pointer to follow, and then no button.
+            bool hasButton = zoomButton.Visibility == Visibility.Visible;
             Ui.Show(zoomText, true);
-            zoomHint.Padding = new Thickness(18, 0, 3, 0);
+            zoomHint.Padding = new Thickness(18, 0, hasButton ? 3 : 18, 0);
             zoomHint.InvalidateMeasure();
             zoomHint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            if (frame.HasValue && zoomHint.DesiredSize.Width > screen.ActualWidth - 2 * HintAir)
+            bool isOver = frame.HasValue && zoomHint.DesiredSize.Width > screen.ActualWidth - 2 * HintAir;
+            if (isOver)
             {
                 Ui.Show(zoomText, false);
                 zoomHint.Padding = new Thickness(3, 0, 3, 0);
             }
+            zoomHint.Opacity = isOver && !hasButton ? 0 : 1;
+            zoomHint.IsHitTestVisible = hasButton;          // what is only read lets the clicks through to the video
             Place(zoomHint, frame);
             Place(frameHint, model.IsChoosingFace ? crop.FrameIn(screen.RenderSize) : (Rect?)null);
             // A problem is told at the other edge.

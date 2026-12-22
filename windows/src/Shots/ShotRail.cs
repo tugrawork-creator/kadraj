@@ -27,7 +27,7 @@ namespace Kadraj.Shots
             string[] names = { Text.Get("Ok"), Text.Get("Çerçeve"), Text.Get("Yazı"), Text.Get("Gizle"), Text.Get("Kırpma") };
             string[] tips = { Text.Get("Ok çiz"), Text.Get("Çerçeve çiz"), Text.Get("Yazı yaz"), Text.Get("Bir yeri okunmaz yap"), Text.Get("Görüntüyü Kırp") };
             string group = System.Guid.NewGuid().ToString();
-            StackPanel all = new StackPanel { Margin = new Thickness(8, 7, 8, 7) };
+            StackPanel all = new StackPanel { Margin = new Thickness(6, 3, 6, 3) };
             buttons = new RadioButton[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
@@ -38,7 +38,7 @@ namespace Kadraj.Shots
                     Style = Theme.Style("Tab"), GroupName = group, Height = ButtonHeight, Margin = new Thickness(0, Between / 2, 0, Between / 2), Content = Ui.Column(5, Sign(tool), name)
                 };
                 AutomationProperties.SetName(b, names[i]);
-                Ui.Explain(b, tips[i] + " (" + (i + 1) + ")");
+                Ui.Explain(b, tips[i] + " (" + (i + 1) + ")" + (tool == ShotTool.Text ? "\n" + Text.Get("Enter bitirir, Shift+Enter yeni satır açar") : ""));
                 KeyboardNavigation.SetAcceptsReturn(b, true);
                 b.Checked += delegate { if (!isFollowing) Choose(tool); };
                 all.Children.Add(b);

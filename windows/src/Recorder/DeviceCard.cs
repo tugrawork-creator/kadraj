@@ -79,10 +79,10 @@ namespace Kadraj.Recorder
 
         public readonly ToggleButton Power;
         public readonly LevelSteps Levels = new LevelSteps();
-        readonly ComboBox picker = new ComboBox { Style = Theme.Style("InlinePicker"), ItemTemplate = (DataTemplate)Theme.Styles["Trimmed"] };
+        readonly Picker picker = new Picker(true);
         readonly TextBlock word = Ui.Text("", 13.5, null, Theme.Text2), status = Ui.Text("", 13);
         readonly Ellipse dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock warning = Ui.Icon(Glyph.Warning, 13, Theme.Warning);
+        readonly TextBlock warning = Ui.Icon(Glyph.Warning, 13, Theme.Warning), alarm = Ui.Icon(Glyph.Warning, 13, Theme.Warning);
         readonly Button settings;
         readonly Stack report;
         readonly double left;
@@ -118,16 +118,16 @@ namespace Kadraj.Recorder
                 if (o != null) picker.ToolTip = o.Name;
                 if (!isFilling && o != null && Picked != null) Picked(o.Id);
             };
-            settings = Ui.Button(Text.Get("Ayarları Aç"), delegate { RecordingDevices.OpenSettings(isMicrophone); });
-            settings.Height = 24;
-            settings.FontSize = 13;
+            settings = Ui.Button(Text.Get("Windows Ayarları"), delegate { RecordingDevices.OpenSettings(isMicrophone); });
+            settings.Height = 22;
+            settings.FontSize = 12.5;
             settings.Padding = new Thickness(10, 0, 10, 0);
-            settings.Margin = new Thickness(4, 0, 0, 0);
-            Look.SetRadius(settings, new CornerRadius(12));
+            Look.SetRadius(settings, new CornerRadius(11));
             report = Ui.Row(7, dot, warning, status, settings);
 
-            foreach (UIElement e in new UIElement[] { back, sign, heading, word, picker, report, Levels, Power }) Children.Add(e);
+            foreach (UIElement e in new UIElement[] { back, sign, heading, alarm, word, picker, report, Levels, Power }) Children.Add(e);
             Ui.At(heading, left, 11);
+            Ui.At(alarm, left, 35);
             Ui.At(word, left, 32, double.NaN, 20);
             Ui.At(picker, left, 22);
             Ui.At(report, left, 49, double.NaN, 24);
@@ -163,7 +163,9 @@ namespace Kadraj.Recorder
         {
             word.Text = forbidden ?? said ?? "";
             word.FontWeight = forbidden != null ? FontWeights.Bold : FontWeights.Normal;
+            word.Margin = new Thickness(forbidden != null ? left + 20 : left, 32, 0, 0);
             Theme.Paint(word, TextBlock.ForegroundProperty, forbidden != null ? Theme.Text : Theme.Text2);
+            Ui.Show(alarm, forbidden != null);
             Ui.Show(word, forbidden != null || said != null);
             Ui.Show(picker, forbidden == null && said == null);
         }
@@ -211,13 +213,13 @@ namespace Kadraj.Recorder
             status.FontWeight = isProblem ? FontWeights.Bold : FontWeights.Normal;
             Theme.Paint(status, TextBlock.ForegroundProperty, isProblem ? Theme.Text : Theme.Text2);
             Theme.Paint(dot, Shape.FillProperty, condition == Condition.Works ? Theme.Good : Theme.Text3);
-            Ui.Show(warning, isProblem);
-            Ui.Show(dot, !isProblem);
-            // Beside the button there is no room for the word.
+            // Then the word stands in the second line, for below it is the button that helps.
             bool isForbidden = condition == Condition.IsForbidden;
+            Ui.Show(warning, isProblem && !isForbidden);
+            Ui.Show(dot, !isProblem);
             Ui.Show(status, !isForbidden);
             Ui.Show(settings, isForbidden);
-            report.Margin = new Thickness(left, isForbidden ? 52 : 49, 0, 0);
+            report.Margin = new Thickness(left, isForbidden ? 50 : 49, 0, 0);
             forbidden = isForbidden ? text : null;
             ShowSecond();
         }

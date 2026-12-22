@@ -28,6 +28,9 @@ namespace Kadraj.App
             Shoot(library, "library-shots-empty");
             Sized(library, 800, 500);
             Shoot(library, "library-shots-empty-small");
+            FrameworkElement start = Button(library, "Ekran Görüntüsü Al");
+            Rect large = start.TransformToAncestor(library).TransformBounds(new Rect(start.RenderSize));
+            Check(large.Height > 50, "küçük pencerede de düğme büyük kalıyor: " + large.Height.ToString("0"));
             Sized(library, 1080, 720);
 
             List<BitmapSource> games = PaintedSources.Displays().Select(s => PaintedSources.Paint(s, 1920)).ToList(), windows = PaintedSources.Windows(8).Select(s => PaintedSources.Paint(s, 1280)).ToList();
@@ -105,6 +108,7 @@ namespace Kadraj.App
             {
                 Sized(library, width, width < 1000 ? 560 : 900);
                 CheckRows(library, width);
+                CheckBar(library, "Ekran görüntüsü al");
                 Shoot(library, "library-shots-" + width);
             }
             Sized(library, 1080, 720);

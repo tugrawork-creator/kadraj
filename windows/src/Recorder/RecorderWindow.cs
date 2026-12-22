@@ -114,9 +114,9 @@ namespace Kadraj.Recorder
             face = Ui.At(new CameraFace(camera), 12, 14, 52, 52);
             cameraCard = new DeviceCard(face, 74, Text.Get("Kamera"), Text.Get("Kamerayı kaydet"), false, SwitchCamera);
             cameraCard.Picked += PickCamera;
-            microphoneCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Microphone, 21), 17, 16), 52, Text.Get("Mikrofon"), Text.Get("Mikrofonu kaydet"), true, SwitchMicrophone);
+            microphoneCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Microphone, 21), 16, 16), 48, Text.Get("Mikrofon"), Text.Get("Mikrofonu kaydet"), true, SwitchMicrophone);
             microphoneCard.Picked += PickMicrophone;
-            computerCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Speaker, 21), 17, 16), 52, Text.Get("Bilgisayar sesi"), Text.Get("Bilgisayar sesini kaydet"), false, delegate(bool on)
+            computerCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Speaker, 21), 16, 16), 48, Text.Get("Bilgisayar sesi"), Text.Get("Bilgisayar sesini kaydet"), false, delegate(bool on)
             {
                 Settings.SystemAudio = on;
                 ShowDevices();
@@ -572,7 +572,7 @@ namespace Kadraj.Recorder
                 case CameraState.Off: cameraCard.Rest(false); break;
                 case CameraState.Missing:
                 case CameraState.NotConnected: cameraCard.Report(DeviceCard.Condition.Fails, Text.Get("Bağlı değil")); break;
-                case CameraState.NoPermission: cameraCard.Report(DeviceCard.Condition.IsForbidden, Text.Get("İzin yok")); break;
+                case CameraState.NoPermission: cameraCard.Report(DeviceCard.Condition.IsForbidden, Text.Get("İzin kapalı")); break;
                 case CameraState.Busy: cameraCard.Report(DeviceCard.Condition.Fails, Text.Get("Açılamadı")); break;
                 case CameraState.Paused: cameraCard.Report(DeviceCard.Condition.Waits, Text.Get("Duraklatıldı")); break;
                 case CameraState.Opening: cameraCard.Report(DeviceCard.Condition.Waits, Text.Get("Açılıyor…")); break;
@@ -588,7 +588,7 @@ namespace Kadraj.Recorder
             DeviceProblem problem = shownMicrophone = MicrophoneProblem;
             if (Settings.MicrophoneId.Length == 0) microphoneCard.Rest(false);
             else if (problem == DeviceProblem.NotConnected) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Bağlı değil"));
-            else if (problem == DeviceProblem.NoPermission) microphoneCard.Report(DeviceCard.Condition.IsForbidden, Text.Get("İzin yok"));
+            else if (problem == DeviceProblem.NoPermission) microphoneCard.Report(DeviceCard.Condition.IsForbidden, Text.Get("İzin kapalı"));
             else if (problem == DeviceProblem.Busy) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Açılamadı"));
             // Even a quiet room is heard. Nothing at all means that it is muted, at the headset for example.
             else if ((DateTime.UtcNow - lastHeard).TotalSeconds > 4) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Hiç ses gelmiyor"));
@@ -632,17 +632,19 @@ namespace Kadraj.Recorder
         void ShowStart()
         {
             CaptureSource source = Chosen;
-            string missing = source == null ? Kind == RecordingKind.Window || IsGame ? Text.Get("Önce bir pencere seç") : Text.Get("Ekran bulunamadı.")
-                : IsCameraOnly && !HasCamera ? Text.Get("Önce bir kamera seç") : null;
+            // Where there is no window, none can be chosen. A game that is gone leaves at least the display to choose.
+            string missing = null;
+            if (source == null)
+                missing = IsGame ? Text.Get("Önce bir kaynak seç") : Kind != RecordingKind.Window ? Text.Get("Ekran bulunamadı.")
+                    : windows.Count > 0 ? Text.Get("Önce bir pencere seç") : Text.Get("Önce bir pencere aç");
+            else if (IsCameraOnly && !HasCamera) missing = cameras.Count > 0 ? Text.Get("Önce bir kamera seç") : Text.Get("Önce bir kamera bağla");
             start.IsWorking = isStarting || coordinator.IsBusy;
             start.IsEnabled = !start.IsWorking && missing == null;
-            start.Title = isStarting ? Text.Get("Hazırlanıyor…") : IsKeeping ? Text.Get("Saklamaya Başla") : IsStreaming ? Text.Get("Kayda ve Yayına Başla") : Text.Get("Kaydı Başlat");
+            start.Title = isStarting ? Text.Get("Hazırlanıyor…") : IsKeeping ? Text.Get("Son Anları Sakla") : IsStreaming ? Text.Get("Kayda ve Yayına Başla") : Text.Get("Kaydı Başlat");
             sentence.Text = devicesListed && missing == null ? Sentence() : "";
 
             string stop = HotKeys.RecordName;
             if (devicesListed && missing != null) hint.Text = missing;
-            else if (IsKeeping)     // what makes a clip stands below the viewfinder
-                Ui.Emphasize(hint, HotKeys.IsAvailable ? Text.Format("%@ bitirir", stop) : Text.Get("Görev çubuğundaki Kadraj simgesi bitirir"), stop);
             else if (HotKeys.IsAvailable) Ui.Emphasize(hint, Text.Format(IsStreaming ? "Durdurmak için %@" : "%@ başlatır ve durdurur", stop), stop);
             else hint.Text = IsGame ? Text.Get("Görev çubuğundaki Kadraj simgesi durdurur") : Text.Get("Ekrandaki kontrol çubuğu durdurur");
         }

@@ -71,7 +71,7 @@ namespace Kadraj.App
                     menu.Items.Add(new Separator());
                     if (isKeeping) menu.Items.Add(Ui.MenuItem(Text.Get("Klip Kaydet"), Coordinator.Mark, Glyph.Save, HotKeys.CanMark ? HotKeys.MarkName : null));
                     menu.Items.Add(Ui.MenuItem(isKeeping ? Text.Get("Saklamayı Bitir") : Text.Get("Durdur"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, recordKeys));
-                    if (!isKeeping) menu.Items.Add(Ui.MenuItem(status.IsPaused ? Text.Get("Devam et") : Text.Get("Duraklat"), Coordinator.TogglePause, status.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.CanPause ? HotKeys.PauseName : null));
+                    if (!isKeeping) menu.Items.Add(Ui.MenuItem(status.IsPaused ? Text.Get("Devam Et") : Text.Get("Duraklat"), Coordinator.TogglePause, status.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.CanPause ? HotKeys.PauseName : null));
                     menu.Items.Add(KadrajApp.ShotItem());
                     if (isKeeping) break;
                     MenuItem discard = Ui.MenuItem(Text.Get("Kaydı İptal Et ve Sil…"), KadrajApp.AskToDiscard, Glyph.Delete);

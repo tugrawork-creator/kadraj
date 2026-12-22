@@ -306,11 +306,11 @@ namespace Kadraj.Library
             start.Height = 58;
             start.FontSize = 18;
             start.Padding = new Thickness(26, 0, 30, 0);
+            start.Resources.MergedDictionaries.Add(Theme.Glass);        // it lies on the drawing, which is always dark
             Look.SetRadius(start, new CornerRadius(29));
             Grid lit = new Grid { Width = 432, Height = 243 };
             lit.Children.Add(new Border { CornerRadius = new CornerRadius(5), Background = Theme.Gradient(0xFF2E2A5C, 0xFF6A3A78, 0xFFB5586A) });
             lit.Children.Add(new Marking(9, 6, 46) { Margin = new Thickness(-7), Color = Theme.Accent });
-            lit.Children.Add(Ui.Centered(start));
             Grid stage = new Grid { Width = 640, Height = 428 };
             stage.Resources.MergedDictionaries.Add(Theme.Glass);
             stage.Children.Add(Theme.Paint(new Border { CornerRadius = new CornerRadius(26) }, Border.BackgroundProperty, Theme.Ground));
@@ -326,7 +326,9 @@ namespace Kadraj.Library
             VerticalAlignment = VerticalAlignment.Center;
             RowDefinitions.Add(new RowDefinition());
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            // In a small window the drawing is smaller, but not the button.
             Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly, Child = stage });
+            Children.Add(Ui.Centered(start));
             Stack words = Ui.Margin(Ui.Column(2, title, text), 0, 20, 0, 0);
             SetRow(words, 1);
             Children.Add(words);

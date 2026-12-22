@@ -12,7 +12,7 @@
 "duraklatıldı" = "paused";
 "Kaydediliyor" = "Recording";
 "saklanıyor" = "being kept";
-"Devam et" = "Resume";
+"Devam Et" = "Resume";
 "Son Ayarlarla Hemen Kaydet" = "Record Now with the Last Settings";
 "Simge durumuna küçült" = "Minimize";
 "Ekranı kapla" = "Maximize";
@@ -33,7 +33,8 @@
 "Sıradaki kaydın" = "Your next recording";
 "Başlatmak için tıkla" = "Click to start";
 "Kaydettiklerin burada durur." = "What you record is kept here.";
-"%@ her yerden kayıt penceresini açar." = "%@ opens the recorder from anywhere.";
+"Kayıt için istediğin an %@ tuşlarına bas." = "Press %@ whenever you want to record.";
+"Ara" = "Search";
 "“%@” için sonuç yok" = "No results for “%@”";
 "“%@” için %@ türünde sonuç yok" = "No results for “%@” under %@";
 "Bütün Türlerde Göster (%lld)" = "Show in All Kinds (%lld)";
@@ -95,7 +96,8 @@
 "Bütün kayıtların burada. Resim, en son kaydındır." = "All your recordings are here. The picture is your latest one.";
 "Kamerayı kaydet" = "Record the camera";
 "Mikrofonu kaydet" = "Record the microphone";
-"Bilgisayar sesi" = "Computer sound";
+"Bilgisayar sesi" = "Computer Sound";
+"İzin kapalı" = "Access off";
 "Bilgisayar sesini kaydet" = "Record the computer sound";
 "Oyun, müzik, video" = "Games and music";
 "Kapalı" = "Off";
@@ -110,12 +112,16 @@
 "Windows, programların kamerayı kullanmasına izin vermiyor." = "Windows does not let programs use the camera.";
 "Başka bir program onu kullanıyor olabilir." = "Another program may be using it.";
 "Ayarlar" = "Settings";
+"Windows Ayarları" = "Windows Settings";
 "Saniyedeki görüntü sayısı. 60 daha akıcı görünür." = "Pictures per second. 60 looks smoother.";
-"3 saniye geri sayım" = "3 second countdown";
+"3 saniye geri sayım" = "3-second countdown";
 "Ctrl+C gibi; yazdıkların kaydedilmez." = "Such as Ctrl+C; what you type is not recorded.";
 "geri sayım yok" = "no countdown";
 "Önce bir pencere seç" = "Choose a window first";
 "Önce bir kamera seç" = "Choose a camera first";
+"Önce bir pencere aç" = "Open a window first";
+"Önce bir kaynak seç" = "Choose what to record first";
+"Önce bir kamera bağla" = "Connect a camera first";
 "%@ başlatır ve durdurur" = "%@ starts and stops";
 "Ekrandaki kontrol çubuğu durdurur" = "The control bar on the screen stops it";
 "Görev çubuğundaki Kadraj simgesi durdurur" = "The Kadraj icon in the taskbar stops it";
@@ -168,6 +174,7 @@
 "Daha çok ayrıntı görünsün (Ctrl ve fare tekerleği)" = "Show more detail (Ctrl and mouse wheel)";
 "İşaret" = "Mark";
 "İşaretlediğin an · %@" = "The moment you marked · %@";
+"Sesinin yükseldiği an · %@" = "The moment you got loud · %@";
 "Oraya gitmek için tıkla. Page Up ve Page Down işaretler arasında gezer." = "Click to go there. Page Up and Page Down take you from one mark to the next.";
 "Hareketsiz" = "Idle";
 "Sessiz" = "Silent";
@@ -394,8 +401,7 @@
 "oyunda geri sayım yok" = "no countdown in games";
 "Oyunu örtmez" = "Never covers the game";
 "Klipte %@ olacak." = "A clip will contain %@.";
-"%@ bitirir" = "%@ ends it";
-"Görev çubuğundaki Kadraj simgesi bitirir" = "The Kadraj icon in the taskbar ends it";
+"Son Anları Sakla" = "Keep Last Moments";
 "Durdurmak için %@" = "%@ to stop";
 
 /* Streaming */
@@ -448,7 +454,7 @@
 "Birazdan devam ediyoruz" = "We'll be right back";
 "Adresin sonundaki yayın anahtarı ayrılıp Windows'un kimlik kasasına konuldu." = "The stream key at the end of the address was moved to Windows Credential Manager.";
 "YouTube'un şifreli adresi kullanılıyor: yayın anahtarın ağda açık gitmez." = "Using YouTube's encrypted address, so your stream key doesn't travel in the clear.";
-"Kayıt diske de yazılır" = "The recording is saved to disk, too";
+"Kayıt diske de yazılır" = "Also saved to disk";
 "Yalnızca canlı yayında" = "Only in the live stream";
 "Yalnızca kamerada kullanılamaz" = "Not with the camera alone";
 "Son saniyeler saklanırken kullanılamaz" = "Not while only the last seconds are kept";
@@ -459,12 +465,12 @@
 "Anahtar kayıtlı" = "Key saved";
 "Windows'un kimlik kasasında saklı." = "Kept in Windows Credential Manager.";
 "Yayın anahtarı, yayını senin kanalına bağlayan gizli şifredir. Kimseyle paylaşma." = "The stream key is the secret password that connects the stream to your channel. Don't share it with anyone.";
-"Anahtar, yayını kanalına bağlayan gizli şifre." = "The key is the secret password that connects the stream to your channel.";
-"Adresi ve gizli anahtarı yayın servisin verir." = "Your streaming service gives you the address and the secret key.";
-"Adresi ve gizli anahtarı %@ verir." = "%@ gives you the address and the secret key.";
+"Anahtar, yayını kanalına bağlayan gizli şifre." = "The secret key links the stream to your channel.";
+"Adresi ve gizli anahtarı yayın servisin verir." = "Your service gives you both.";
+"Adresi ve gizli anahtarı %@ verir." = "%@ gives you both.";
 "Anahtarı %@'te Göster" = "Show the Key on %@";
 "YouTube Studio'yu Aç" = "Open YouTube Studio";
-"Şifresiz adres: anahtarın ağda görülebilir. Servis veriyorsa rtmps:// ile başlayanı kullan." = "This address isn't encrypted: your key can be seen on the network. If the service has one that begins with rtmps://, use that.";
+"Şifresiz adres: anahtarın ağda görülebilir. Servis veriyorsa rtmps:// ile başlayanı kullan." = "Not encrypted: your key can be seen on the network. Use an rtmps:// address if you can.";
 "BAĞLANIYOR" = "CONNECTING";
 "YAYIN DURDU" = "OFF AIR";
 "Yayın durdu, kayıt duraklatıldı" = "The stream stopped, the recording is paused";
@@ -508,6 +514,8 @@
 "Bütün ekran" = "Whole display";
 "Ekran Görüntüsü" = "Screenshot";
 "Panoya kopyalandı" = "Copied to the clipboard";
+"Kopyalandı, ama kaydedilemedi" = "Copied, but not saved";
+"Kaydedildi, ama kopyalanamadı" = "Saved, but not copied";
 "Ctrl+V ile yapıştır" = "Paste it with Ctrl+V";
 "Kaydedildi" = "Saved";
 "Geri Dönüşüm Kutusu'na taşı" = "Move to the Recycle Bin";
@@ -522,7 +530,7 @@
 "Görüntüler" = "Screenshots";
 "Aldığın ekran görüntüleri" = "The screenshots you have taken";
 "Görüntülerde ara" = "Search screenshots";
-"Görüntü Al" = "Take One";
+"Görüntü Al" = "Screenshot";
 "Görüntülerin Klasörünü Aç" = "Open the Screenshots Folder";
 "Sıradaki görüntün" = "Your next screenshot";
 "Almak için tıkla" = "Click to take it";
@@ -533,7 +541,7 @@
 "Bu görüntünün bulunduğu yerde Geri Dönüşüm Kutusu yok. Silersen geri alamazsın." = "There is no Recycle Bin where this screenshot is stored. If you delete it, you can't get it back.";
 "Görüntü silinemedi" = "Couldn't delete the screenshot";
 "Dosyayı başka bir program kullanıyor olabilir." = "Another program may be using the file.";
-"Henüz ekran görüntüsü yok" = "No screenshots yet";
+"Henüz ekran görüntüsü yok" = "No Screenshots Yet";
 "Aldığın görüntü panoya kopyalanır, bir eşi de burada durur." = "What you take goes to the clipboard, and a copy stays here.";
 "%@ her yerden çalışır." = "%@ works anywhere.";
 "Ekranın, bir pencerenin ya da seçtiğin alanın resmini al" = "Take a picture of the screen, a window or the area you choose";
@@ -554,6 +562,7 @@
 "Göstermek istediğin yere doğru sürükle" = "Drag towards what you want to point at";
 "Öne çıkarmak istediğin yerin üstünde sürükle" = "Drag over what should stand out";
 "Yazmak istediğin yere tıkla" = "Click where you want to write";
+"Enter bitirir, Shift+Enter yeni satır açar" = "Enter finishes, Shift+Enter starts a new line";
 "Görünmesini istemediğin yerin üstünde sürükle" = "Drag over what nobody should see";
 "Köşelerden çek ya da kalacak yeri çiz" = "Pull the corners, or draw the part that stays";
 "Nasıl gizlensin" = "How to hide it";

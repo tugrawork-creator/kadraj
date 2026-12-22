@@ -302,13 +302,13 @@
   <Style x:Key="Tab" TargetType="RadioButton">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
     <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontSize" Value="12.5"/>
     <Setter Property="FontWeight" Value="Bold"/>
     <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="Back" Background="Transparent" CornerRadius="14" Width="80">
+          <Border x:Name="Back" Background="Transparent" CornerRadius="14" Width="84">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>

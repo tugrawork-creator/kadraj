@@ -75,7 +75,7 @@ namespace Kadraj.Editor
         Stack Styles()
         {
             UniformGrid grid = Tile.Table(3, true);
-            ComboBox standard = new ComboBox { Style = Theme.Style("InlinePicker") };
+            Picker standard = new Picker(true) { HorizontalAlignment = HorizontalAlignment.Right };
             TextBlock note = Small(Text.Get("Kendi stilini değiştirmek ya da silmek için üstüne sağ tıkla."));
             List<SavedStyle> all = new List<SavedStyle>();
             List<Tile> tiles = new List<Tile>();
@@ -126,7 +126,7 @@ namespace Kadraj.Editor
                 build();
             };
             Unloaded += delegate { SavedStyles.Shared.Changed -= build; };
-            return Section(Text.Get("Stiller"), grid, Ui.Row(8, Ui.Text(Text.Get("Yeni kayıtlarda"), 14, null, Theme.Text2), Ui.Spacer(), standard), note);
+            return Section(Text.Get("Stiller"), grid, Ui.Row(8, Ui.Text(Text.Get("Yeni kayıtlarda"), 14, null, Theme.Text2), Ui.Stretch(standard)), note);
         }
 
         Tile TileOf(SavedStyle s)

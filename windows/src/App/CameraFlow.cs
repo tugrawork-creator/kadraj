@@ -317,7 +317,7 @@ namespace Kadraj.App
             // What cannot be: a stream of the last seconds.
             Press(Button(recorder, "Yalnızca son saniyeler"));
             Wait(100);
-            Check(!Button(recorder, "Kaydederken canlı yayın yap").IsEnabled && has(recorder, "Saklamaya Başla") && Says(recorder, Text.Get("Son saniyeler saklanırken kullanılamaz")), "saklarken yayın yapılamıyor, nedeni yazıyor");
+            Check(!Button(recorder, "Kaydederken canlı yayın yap").IsEnabled && has(recorder, "Son Anları Sakla") && Says(recorder, Text.Get("Son saniyeler saklanırken kullanılamaz")), "saklarken yayın yapılamıyor, nedeni yazıyor");
             Press(Button(recorder, "Oyunun tamamı"));
             Press(Button(recorder, "Ekran"));
             Wait(100);
@@ -331,11 +331,25 @@ namespace Kadraj.App
             recorder.Refresh();
             Press(Button(recorder, "Yalnızca Kamera"));
             Wait(400);
-            Check(!Button(recorder, "Kaydı Başlat").IsEnabled && Says(recorder, Text.Get("Önce bir kamera seç")) && Says(recorder, Text.Get("Bir kamera bağla; Kadraj onu kendiliğinden görür.")), "kamerasız başlatılamıyor, nedeni yazıyor");
+            Check(!Button(recorder, "Kaydı Başlat").IsEnabled && Says(recorder, Text.Get("Önce bir kamera bağla")) && Says(recorder, Text.Get("Bir kamera bağla; Kadraj onu kendiliğinden görür.")), "kamerasız başlatılamıyor, nedeni yazıyor");
             Shoot(recorder, "camera-none");
             RecorderWindow.CameraList = devices;
             recorder.Refresh();
             Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "kamera bağlanınca başlatılabiliyor");
+            // Whoever is quicker than the camera: the recording gets the one that is just opening, whatever happens to the window meanwhile.
+            CameraWatch watch = (CameraWatch)Field(recorder, "camera");
+            Func<bool> rests = delegate { return !(bool)Field(watch, "isWorking"); };
+            WaitFor(delegate { return watch.State == CameraState.Showing; }, 8000);
+            watch.Choose("", false);
+            WaitFor(rests, 5000);
+            watch.Choose("file:" + film, false);
+            Check(!rests(), "kamera açılıyor");
+            System.Threading.Tasks.Task<CameraCapture> given = watch.Give();
+            watch.Update();
+            Check(WaitFor(delegate { return given.IsCompleted; }, 10000) && given.Result != null && given.Result.Width == width, "daha açılırken başlayan kayıt da kamerayı alıyor");
+            if (given.Result != null) System.Threading.Tasks.Task.Run((Action)given.Result.Dispose).Wait();
+            watch.Resume();
+            Check(WaitFor(delegate { return watch.State == CameraState.Showing; }, 8000), "kayıt bırakınca görüntü geri geliyor");
             Press(Button(recorder, "Ayarlar"));
             Wait(400);
             Check(!has(recorder, "Bilgisayar sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, "Kamerayı kaydet") && has(recorder, "3 saniye geri sayım"),
@@ -376,7 +390,7 @@ namespace Kadraj.App
             Check(Math.Abs(Coordinator.Status.Elapsed - paused) < 0.02, "süre duruyor");
             Coordinator.Mark();
             Check(Coordinator.Status.Marks == 1, "duraklatılmışken işaret konmuyor");
-            Press(Button(bar, "Devam et"));
+            Press(Button(bar, "Devam Et"));
             Wait(2600);
             Coordinator.Mark();
             Check(Coordinator.Status.Marks == 2, "ikinci an işaretlendi");
@@ -407,6 +421,9 @@ namespace Kadraj.App
             Check(m.Project.Zooms.Count == 1 && m.Project.Zooms[0].Focus.Manual && m.Project.Zooms[0].Focus.Y < 0.5, "yeni zoom yüzün olduğu yere bakıyor");
             Wait(900);
             Shoot(editor, "camera-zoom");
+            PreviewPane pane = All<PreviewPane>(editor).Single();
+            Border told = (Border)Field(pane, "zoomHint");
+            Check(told.IsVisible && !IsShown(pane, "zoomButton") && told.Padding.Left == told.Padding.Right, "imleci olmayan kayıtta yazının iki yanı eşit");
             m.Undo();
             Check(m.Project.Zooms.Count == 0, "geri alındı");
             Console.WriteLine("İşaretler");

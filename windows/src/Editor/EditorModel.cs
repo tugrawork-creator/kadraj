@@ -45,7 +45,7 @@ namespace Kadraj.Editor
         public const double NewZoomLength = 2, NewMaskLength = 3, NewLayoutLength = 4;
         const int UndoLevels = 200;
         /// <summary>Edits of the same name that follow each other faster than this are one step of undo.</summary>
-        const double Together = 0.6;
+        public const double Together = 0.6;
 
         sealed class Step
         {

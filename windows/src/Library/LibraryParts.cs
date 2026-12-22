@@ -259,7 +259,7 @@ namespace Kadraj.Library
             TextBlock title = Ui.Text(Text.Get("Henüz kayıt yok"), 26, FontWeights.ExtraBold), text = Ui.Note("", 15);
             title.HorizontalAlignment = HorizontalAlignment.Center;
             text.TextAlignment = TextAlignment.Center;
-            string hint = Text.Get("Kaydettiklerin burada durur.") + (HotKeys.IsAvailable ? " " + Text.Format("%@ her yerden kayıt penceresini açar.", HotKeys.RecordName) : "");
+            string hint = Text.Get("Kaydettiklerin burada durur.") + (HotKeys.IsAvailable ? " " + Text.Format("Kayıt için istediğin an %@ tuşlarına bas.", HotKeys.RecordName) : "");
             Ui.Emphasize(text, hint, HotKeys.RecordName);
             Button film = Ui.Button(Text.Get("Video Aç…"), open, "Button", Glyph.Film);
             film.Height = 44;

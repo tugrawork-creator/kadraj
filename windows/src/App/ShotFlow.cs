@@ -221,7 +221,12 @@ namespace Kadraj.App
             Check(WaitFor(() => Ui.Copied != null, 10000), "kaydedilemese de panoda");
             Wait(300);
             card = Open<ShotCardWindow>();
-            Check(card != null && saved == null && All<TextBlock>(card).Any(t => t.Text.StartsWith(Text.Get("Ekran görüntüsü kaydedilemedi."))) && !Has(card, "Klasörde Göster") && Has(card, "Düzenle"), "nedeni yazıyor");
+            string lost = Text.Get("Ekran görüntüsü kaydedilemedi.");
+            TextBlock why = card == null ? null : All<TextBlock>(card).FirstOrDefault(t => t.ToolTip is string && ((string)t.ToolTip).StartsWith(lost));
+            Check(card != null && saved == null && Says(card, Text.Get("Kopyalandı, ama kaydedilemedi")) && Says(card, Text.Get("Ctrl+V ile yapıştır")) && !Has(card, "Klasörde Göster") && Has(card, "Düzenle"), "yarısının eksik olduğu ilk bakışta görülüyor");
+            Check(why != null && why.Text.Length > 10 && !why.Text.StartsWith(lost) && !why.Text.Contains(":\\"), "nedeni yazıyor, uzun yol yalnızca ipucunda: " + (why == null ? "yok" : why.Text));
+            Check(ShotCardWindow.Reason("x 'C:\\Users\\O'Brien\\a b\\c.png' y", "z") == "x 'c.png' y" && ShotCardWindow.Reason("'C:\\a\\b' > \"D:\\c\\d\"", "z") == "'b' > \"d\"" && ShotCardWindow.Reason("\\\\ev\\k\\r.png", "z") == "r.png"
+                && ShotCardWindow.Reason("z 'C:\\a\\Kadraj\\0f8fad5bd9cb469fa16570867728950e.tmp' x", "z") == "'Kadraj' x" && ShotCardWindow.Reason("z", "z") == "z" && ShotCardWindow.Reason("z C:\\ dolu", "z") == "C:\\ dolu", "yoldan yalnızca ad kalıyor");
             if (card != null) Shoot(card, "shot-card-problem", 2);
             Environment.SetEnvironmentVariable("KADRAJ_SHOTS", place);
             ShotTaker.RobotCamera = delegate { throw new UserException("Yapma sorun"); };

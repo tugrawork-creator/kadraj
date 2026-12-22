@@ -467,11 +467,16 @@ namespace Kadraj.Editor
             model.Seek(model.Map.NearestOutputTime(spoken.Items[range.First].From));
         }
 
-        /// <summary>A sentence goes out of the video, or comes back if it is out already. It stays marked.</summary>
+        /// <summary>
+        /// A sentence goes out of the video, or comes back if none of its words are in it any more: a pause behind them may still
+        /// be there. It stays marked.
+        /// </summary>
         public void CutAll(ItemRange sentence)
         {
+            bool isGone = TimeOf(sentence.First, sentence.Last).Length == 0;
             Choose(sentence);
-            model.CutMarked();
+            if (isGone) model.RestoreMarked();
+            else model.CutMarked();
         }
 
         /// <summary>The middle of an item, for the tests; it has to be visible.</summary>

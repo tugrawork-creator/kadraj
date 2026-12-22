@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -24,6 +25,8 @@ namespace Kadraj.Design
         /// <summary>For the automatic tests: windows open beyond the edge of the desktop and leave the focus where it is.</summary>
         public static bool IsTest;
         public const int Beyond = -20000;
+        /// <summary>For the automatic tests, whose windows never have the focus: as if the Tab key had led there</summary>
+        public static DependencyObject RobotFocus;
 
         readonly Border frame = new Border();
         readonly Grid inner = new Grid();
@@ -31,6 +34,8 @@ namespace Kadraj.Design
         readonly ResourceDictionary always;
         readonly WindowChrome chrome;
         readonly double titleHeight;
+        /// <summary>The key that moved the focus belongs to whoever has it; the mouse only clicks.</summary>
+        bool isFocusFromKeys;
         /// <summary>Everything, also behind the title bar.</summary>
         protected readonly Grid Root = new Grid();
         protected readonly Grid TitleBar = new Grid { VerticalAlignment = VerticalAlignment.Top };
@@ -87,11 +92,40 @@ namespace Kadraj.Design
             TitleBar.Children.Add(buttons);
             Content = frame;
             StateChanged += delegate { FitToState(); };
+            GotKeyboardFocus += delegate { isFocusFromKeys = InputManager.Current.MostRecentInputDevice is KeyboardDevice; };
+            // Most of what can be clicked leaves the focus where it is, but whoever clicks goes on with the mouse.
+            PreviewMouseDown += delegate { isFocusFromKeys = false; };
             if (!IsTest) return;
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = Beyond;
             Top = 0;
             ShowActivated = ShowInTaskbar = false;
+        }
+
+        /// <summary>
+        /// This key is not for the window. Somebody who goes from control to control with the Tab key wants to use them with
+        /// the keys, and a menu or a palette that is open above the window has all of them for itself.
+        /// </summary>
+        protected bool IsForControl(Key key)
+        {
+            DependencyObject focused = RobotFocus ?? Keyboard.FocusedElement as DependencyObject;
+            if (focused == null || focused == this) return false;
+            if (GetWindow(focused) != this) return true;
+            if (!isFocusFromKeys && RobotFocus == null) return false;
+            switch (key)
+            {
+                case Key.Space:
+                case Key.Enter: return focused is ButtonBase || focused is ComboBox;        // nothing else can be pressed
+                case Key.Left:
+                case Key.Right:
+                case Key.Up:
+                case Key.Down:
+                case Key.Home:
+                case Key.End: return true;
+                case Key.PageUp:
+                case Key.PageDown: return focused is ValueSlider;
+                default: return false;
+            }
         }
 
         /// <summary>The room the buttons of the window take at the right end of the title bar.</summary>

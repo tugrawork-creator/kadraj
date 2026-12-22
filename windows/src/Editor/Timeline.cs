@@ -230,6 +230,7 @@ namespace Kadraj.Editor
             menu.Items.Add(Ui.MenuItem(Text.Get("Yeniden Oluştur"), model.RenewAutoZooms, Glyph.Refresh));
             MenuItem none = Ui.MenuItem(Text.Get("Tümünü Kaldır"), model.RemoveAllZooms, Glyph.Delete);
             none.IsEnabled = model.Project.Zooms.Count > 0;
+            Look.SetIsDangerous(none, true);
             menu.Items.Add(none);
             return menu;
         }

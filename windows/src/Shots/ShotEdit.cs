@@ -304,12 +304,14 @@ namespace Kadraj.Shots
             Tell();
         }
 
-        public bool CanUndo { get { return past.Count > 0; } }
+        public bool CanUndo { get { return IsCropping || past.Count > 0; } }
         public bool CanRedo { get { return future.Count > 0; } }
 
+        /// <summary>While the shown part is being chosen, that is what was done last: only the choosing ends.</summary>
         public void Undo()
         {
-            Step(past, future);
+            if (!IsCropping) Step(past, future);
+            else if (!isDragging) CancelCrop();
         }
 
         public void Redo()

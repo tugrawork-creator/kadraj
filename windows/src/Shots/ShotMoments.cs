@@ -65,6 +65,29 @@ namespace Kadraj.Shots
             return Ui.Middle(b);
         }
 
+        /// <summary>From picture to picture, with Shift by ten of them. True if the key means something here.</summary>
+        public bool React(Key key, ModifierKeys modifiers, bool isHeld)
+        {
+            if (modifiers != ModifierKeys.None && modifiers != ModifierKeys.Shift) return false;
+            int step = modifiers == ModifierKeys.Shift ? 10 : 1;
+            switch (key)
+            {
+                case Key.Left: model.MoveBy(-step, isHeld); break;
+                case Key.Right: model.MoveBy(step, isHeld); break;
+                case Key.Home: model.GoBack(model.Before.Length); break;
+                case Key.End: model.GoBack(0); break;
+                default: return false;
+            }
+            return true;
+        }
+
+        /// <summary>For whoever came here with the Tab key. Otherwise the window has seen the key before.</summary>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (!e.Handled) e.Handled = React(e.Key, Keyboard.Modifiers, e.IsRepeat);
+        }
+
         void Update()
         {
             double back = model.Edit.Back;

@@ -426,7 +426,7 @@ namespace Kadraj.App
             double paused = Coordinator.Status.Elapsed;
             Wait(800);
             Check(Math.Abs(Coordinator.Status.Elapsed - paused) < 0.02, "süre duruyor");
-            Press(Button(bar, "Devam et"));
+            Press(Button(bar, "Devam Et"));
             Press(Button(bar, "Kaydı sil"));
             Wait(200);
             Shoot(bar, "bar-question", 2);

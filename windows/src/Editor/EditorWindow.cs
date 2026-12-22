@@ -28,8 +28,7 @@ namespace Kadraj.Editor
         readonly ToolButton library, undo, redo, aspect;
         readonly Button share;
         readonly Rectangle aspectSign;
-        /// <summary>The key that moved the focus belongs to whoever has it; the mouse only clicks.</summary>
-        bool isFocusFromKeys, isClosing;
+        bool isClosing;
 
         public EditorModel Model { get; private set; }
         public PreviewPlayer Player { get; private set; }
@@ -109,7 +108,6 @@ namespace Kadraj.Editor
             UpdateState();
 
             PreviewKeyDown += OnKey;
-            GotKeyboardFocus += delegate { isFocusFromKeys = InputManager.Current.MostRecentInputDevice is KeyboardDevice; };
             PreviewMouseDown += delegate
             {
                 // Whoever clicks elsewhere has finished writing, also if what was clicked does not take the focus.
@@ -346,13 +344,6 @@ namespace Kadraj.Editor
                     default: return false;
                 }
             return true;
-        }
-
-        /// <summary>Somebody who goes from control to control with the Tab key wants to use them with the keys.</summary>
-        bool IsForControl(Key key)
-        {
-            if (!isFocusFromKeys || !(Keyboard.FocusedElement is Control) || Keyboard.FocusedElement == this) return false;
-            return key == Key.Space || key == Key.Enter || key == Key.Left || key == Key.Right || key == Key.Home || key == Key.End;
         }
 
         // ------------------------------------------------------------------ Saving and closing
