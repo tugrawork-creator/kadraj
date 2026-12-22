@@ -518,9 +518,12 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(600);
             Check(!Button(recorder, "Kaydı Başlat").IsEnabled && Says(recorder, Text.Get("Bağlı değil")), "seçilen kamera bağlı değil: başlatılamıyor");
-            ComboBox cameras = All<ComboBox>(recorder).First(b => b.IsVisible && TextOf(b) == Text.Get("Kamera"));
-            cameras.SelectedIndex = cameras.Items.Count - 1;
-            Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "yeni kamera seçildi");
+            CameraPicker cameras = All<CameraPicker>(recorder).Single();
+            OpenUnseen(cameras);
+            string offered = string.Join(", ", All<RadioButton>(cameras.Board).Where(r => r.IsVisible).Select(r => r.Content + (r.IsChecked == true ? " (seçili)" : "")));
+            Check(offered == "Web kamerası (seçili), Kısa kamera" && !All<Tile>(cameras.Board).Any(t => t.IsVisible), "listede ikisi de var, karakterler burada yok: " + offered);
+            Press(All<RadioButton>(cameras.Board).Last());
+            Check(!cameras.IsOpen && WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "yeni kamera seçildi");
             questions.Clear();
             Press(Button(recorder, "Kaydı Başlat"));
             if (!Reaches(RecordingPhase.Recording)) return 1;
