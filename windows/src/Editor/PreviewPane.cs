@@ -142,7 +142,7 @@ namespace Kadraj.Editor
 
         static Border Capsule(UIElement content, double height, double side)
         {
-            Border b = Ui.Glass(content, height / 2, 0);
+            Border b = Ui.Panel(content, height / 2, 0);
             b.Height = height;
             b.Padding = new Thickness(side, 0, side, 0);
             b.VerticalAlignment = VerticalAlignment.Center;

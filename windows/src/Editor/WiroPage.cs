@@ -18,11 +18,17 @@ namespace Kadraj.Editor
 
         public event Action Entered;
 
-        public SecretField(string name, string placeholder)
+        /// <param name="isLarge">With a lock in it, for a field that stands by itself</param>
+        public SecretField(string name, string placeholder, bool isLarge = false)
         {
-            TextBlock hint = Ui.Text(placeholder, 13, null, Theme.Text3);
-            hint.Margin = new Thickness(12, 0, 10, 0);
+            TextBlock hint = Ui.Text(placeholder, 14, null, Theme.Text3);
+            hint.Margin = new Thickness(isLarge ? 43 : 14, 0, 10, 0);
             hint.IsHitTestVisible = false;
+            if (isLarge)
+            {
+                box.Height = 44;
+                box.Padding = new Thickness(40, 0, 11, 0);
+            }
             AutomationProperties.SetName(box, name);
             box.PasswordChanged += delegate { hint.Visibility = box.Password.Length == 0 ? Visibility.Visible : Visibility.Hidden; };
             box.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
@@ -33,6 +39,11 @@ namespace Kadraj.Editor
             };
             Children.Add(box);
             Children.Add(hint);
+            if (!isLarge) return;
+            TextBlock sign = Ui.Margin(Ui.Icon(Glyph.Lock, 16, Theme.Text2), 15, 0, 0, 0);
+            sign.HorizontalAlignment = HorizontalAlignment.Left;
+            sign.IsHitTestVisible = false;
+            Children.Add(sign);
         }
 
         public string Value

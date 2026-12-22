@@ -13,12 +13,12 @@ namespace Kadraj.Design
         /// <param name="scale">Pixels per point of the display</param>
         public static FormattedText Label(string text, double size, bool isBold, Brush color, double scale)
         {
-            return new FormattedText(text, App.Text.Culture, FlowDirection.LeftToRight, isBold ? SemiBold : Regular, size, color, null, TextFormattingMode.Display, scale);
+            return new FormattedText(text, App.Text.Culture, FlowDirection.LeftToRight, isBold ? SemiBold : Regular, size, color, null, TextFormattingMode.Ideal, scale);
         }
 
         public static FormattedText Sign(string glyph, double size, Brush color, double scale)
         {
-            return new FormattedText(glyph, App.Text.Culture, FlowDirection.LeftToRight, Signs, size, color, null, TextFormattingMode.Display, scale);
+            return new FormattedText(glyph, App.Text.Culture, FlowDirection.LeftToRight, Signs, size, color, null, TextFormattingMode.Ideal, scale);
         }
 
         public static Pen Line(uint color, double width, double dash = 0)

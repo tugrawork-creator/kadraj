@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
@@ -201,6 +202,17 @@ namespace Kadraj.Design
             return element;
         }
 
+        /// <summary>At a fixed place in a Grid. Without a size it keeps its own.</summary>
+        public static T At<T>(T element, double x, double y, double width = double.NaN, double height = double.NaN) where T : FrameworkElement
+        {
+            element.HorizontalAlignment = HorizontalAlignment.Left;
+            element.VerticalAlignment = VerticalAlignment.Top;
+            element.Margin = new Thickness(x, y, 0, 0);
+            if (!double.IsNaN(width)) element.Width = width;
+            if (!double.IsNaN(height)) element.Height = height;
+            return element;
+        }
+
         public static void Show(UIElement element, bool visible)
         {
             element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -208,16 +220,39 @@ namespace Kadraj.Design
 
         // ------------------------------------------------------------------ Text
 
-        public static TextBlock Text(string text, double size = 13, FontWeight? weight = null, Brush color = null)
+        public static TextBlock Text(string text, double size = 14, FontWeight? weight = null, Brush color = null)
         {
-            TextBlock t = new TextBlock { Text = text, FontSize = size, Foreground = color ?? Theme.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            TextBlock t = new TextBlock { Text = text, FontSize = size, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             if (weight.HasValue) t.FontWeight = weight.Value;
-            if (size >= 18) t.FontFamily = Theme.Display;
-            return t;
+            return Theme.Paint(t, TextBlock.ForegroundProperty, color ?? Theme.Text);
+        }
+
+        /// <summary>Sets a text in which some words are stronger, like the names of keys.</summary>
+        public static void Emphasize(TextBlock block, string text, params string[] strong)
+        {
+            block.Inlines.Clear();
+            for (int at = 0; at < text.Length; )
+            {
+                int next = text.Length;
+                string found = null;
+                foreach (string s in strong)
+                {
+                    int i = string.IsNullOrEmpty(s) ? -1 : text.IndexOf(s, at, StringComparison.Ordinal);
+                    if (i < 0 || i >= next) continue;
+                    next = i;
+                    found = s;
+                }
+                if (next > at) block.Inlines.Add(new Run(text.Substring(at, next - at)));
+                if (found == null) return;
+                Run r = new Run(found) { FontWeight = FontWeights.Bold };
+                r.SetResourceReference(TextElement.ForegroundProperty, "Text");
+                block.Inlines.Add(r);
+                at = next + found.Length;
+            }
         }
 
         /// <summary>Several lines, quieter.</summary>
-        public static TextBlock Note(string text, double size = 12)
+        public static TextBlock Note(string text, double size = 13)
         {
             TextBlock t = Text(text, size, null, Theme.Text2);
             t.TextWrapping = TextWrapping.Wrap;
@@ -227,11 +262,11 @@ namespace Kadraj.Design
 
         public static TextBlock Icon(string glyph, double size = 15, Brush color = null)
         {
-            return new TextBlock
+            TextBlock t = new TextBlock
             {
-                Text = glyph, FontFamily = Theme.Icons, FontSize = size, Foreground = color ?? Theme.Text,
-                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
+                Text = glyph, FontFamily = Theme.Icons, FontSize = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
             };
+            return Theme.Paint(t, TextBlock.ForegroundProperty, color ?? Theme.Text);
         }
 
         // ------------------------------------------------------------------ Controls
@@ -248,7 +283,6 @@ namespace Kadraj.Design
         {
             AutomationProperties.SetName(b, title);
             TextBlock t = Text(title, b.FontSize);
-            t.Foreground = null;
             t.ClearValue(TextBlock.ForegroundProperty);
             if (glyph == null)
             {
@@ -319,7 +353,7 @@ namespace Kadraj.Design
                 Content = glyph == null ? (object)t : Row(8, new Border { Width = 18, Child = Icon(glyph, 14, Theme.Text2) }, t)
             };
             AutomationProperties.SetName(b, title);
-            b.Click += delegate { changed(b.IsChecked == true); };
+            if (changed != null) b.Click += delegate { changed(b.IsChecked == true); };
             return b;
         }
 
@@ -334,14 +368,12 @@ namespace Kadraj.Design
 
         // ------------------------------------------------------------------ Surfaces
 
-        /// <summary>A panel of smoked glass.</summary>
-        public static Border Glass(UIElement content, double radius = Theme.CardRadius, double padding = 16)
+        /// <summary>A panel on the ground of the window.</summary>
+        public static Border Panel(UIElement content, double radius = Theme.CardRadius, double padding = 16)
         {
-            return new Border
-            {
-                Background = Theme.Glass, BorderBrush = Theme.Rim, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(radius),
-                Padding = new Thickness(padding), Child = content
-            };
+            Border b = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(radius), Padding = new Thickness(padding), Child = content };
+            Theme.Paint(b, Border.BackgroundProperty, Theme.Card);
+            return Theme.Paint(b, Border.BorderBrushProperty, Theme.Rim);
         }
 
         /// <summary>The heading of a panel.</summary>
@@ -355,12 +387,12 @@ namespace Kadraj.Design
         {
             Stack all = Column(12, Heading(title, glyph));
             foreach (UIElement e in content) if (e != null) all.Children.Add(e);
-            return Glass(all);
+            return Panel(all);
         }
 
         public static Rectangle VerticalLine(double height)
         {
-            return new Rectangle { Width = 1, Height = height, Fill = Theme.Line, VerticalAlignment = VerticalAlignment.Center };
+            return Theme.Paint(new Rectangle { Width = 1, Height = height, VerticalAlignment = VerticalAlignment.Center }, Shape.FillProperty, Theme.Line);
         }
 
         // ------------------------------------------------------------------ Motion
@@ -424,9 +456,9 @@ namespace Kadraj.Design
         /// <param name="names">Texts; or signs with a tip: "glyph|tip"</param>
         public Segments(string[] names, int selected)
         {
-            Background = Theme.Brush(0x17FFFFFF);
-            CornerRadius = new CornerRadius(9);
-            Padding = new Thickness(2);
+            Theme.Paint(this, BackgroundProperty, Theme.Fill);
+            CornerRadius = new CornerRadius(12);
+            Padding = new Thickness(3);
             Child = grid;
             string group = Guid.NewGuid().ToString();
             for (int i = 0; i < names.Length; i++)
@@ -466,6 +498,12 @@ namespace Kadraj.Design
         {
             ((RadioButton)grid.Children[index]).IsEnabled = enabled;
         }
+
+        /// <summary>More about one of the values.</summary>
+        public void Explain(int index, string text)
+        {
+            Ui.Explain((RadioButton)grid.Children[index], text);
+        }
     }
 
     /// <summary>Turns as long as something takes.</summary>
@@ -475,15 +513,16 @@ namespace Kadraj.Design
         {
             Width = Height = size;
             double line = Math.Max(1.5, size / 9);
-            Ellipse ring = new Ellipse { Stroke = Theme.Brush(0x33FFFFFF), StrokeThickness = line };
+            Ellipse ring = Theme.Paint(new Ellipse { StrokeThickness = line }, Shape.StrokeProperty, Theme.FillStrong);
             double r = (size - line) / 2, c = size / 2;
             PathFigure figure = new PathFigure { StartPoint = new Point(c, line / 2) };
             figure.Segments.Add(new ArcSegment(new Point(size - line / 2, c), new Size(r, r), 0, false, SweepDirection.Clockwise, true));
             Path arc = new Path
             {
-                Stroke = Theme.Text, StrokeThickness = line, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                StrokeThickness = line, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
                 Data = new PathGeometry(new[] { figure }), RenderTransform = new RotateTransform(0, c, c)
             };
+            Theme.Paint(arc, Shape.StrokeProperty, Theme.Text);
             Children.Add(ring);
             Children.Add(arc);
             IsVisibleChanged += delegate

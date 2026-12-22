@@ -1,0 +1,420 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Kadraj.App;
+using Kadraj.Capture;
+using Kadraj.Design;
+
+namespace Kadraj.Recorder
+{
+    /// <summary>A picture with round corners. A new one appears over the old one.</summary>
+    sealed class FadingPicture : Grid
+    {
+        readonly double radius;
+        BitmapSource source;
+        Border shown;
+
+        public FadingPicture(double radius)
+        {
+            this.radius = radius;
+            IsHitTestVisible = false;
+        }
+
+        public BitmapSource Source
+        {
+            get { return source; }
+            set
+            {
+                if (source == value) return;
+                source = value;
+                Border old = shown;
+                shown = null;
+                Action gone = delegate { if (old != null) Children.Remove(old); };
+                if (value == null)
+                {
+                    gone();
+                    return;
+                }
+                ImageBrush brush = new ImageBrush(value) { Stretch = Stretch.UniformToFill };
+                RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
+                shown = new Border { Background = brush, CornerRadius = new CornerRadius(radius) };
+                Children.Add(shown);
+                if (old != null) Motion.From(shown, OpacityProperty, 0, 0.16, gone);
+            }
+        }
+    }
+
+    /// <summary>The corners around what will be recorded. When that becomes something else, they travel there.</summary>
+    sealed class CornerFrame : FrameworkElement
+    {
+        struct Shape
+        {
+            public Rect Place;
+            public double Arm, Thickness, Radius;
+        }
+
+        static readonly DependencyProperty WayProperty = DependencyProperty.Register("Way", typeof(double), typeof(CornerFrame), new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
+        Shape from, to;
+        bool isShown;
+
+        public CornerFrame()
+        {
+            IsHitTestVisible = false;
+        }
+
+        /// <param name="picture">What they stand around; empty = nothing, then they are gone</param>
+        /// <param name="isSmall">Around one of several pictures</param>
+        /// <param name="moves">Whether they travel: not while the picture itself moves</param>
+        /// <param name="focuses">There is something else in the same place: they grip it anew</param>
+        public void Go(Rect picture, bool isSmall, bool moves, bool focuses)
+        {
+            if (picture.IsEmpty)
+            {
+                isShown = false;
+                InvalidateVisual();
+                return;
+            }
+            Shape next = new Shape { Thickness = isSmall ? 7 : 10, Arm = isSmall ? 28 : 53, Radius = isSmall ? 9.5 : 17 };
+            next.Place = Rect.Inflate(picture, isSmall ? 2.5 : 3, isSmall ? 2.5 : 3);
+            bool isSame = isShown && next.Place == to.Place && next.Arm == to.Arm;
+            if (isSame && !focuses) return;
+            from = isShown ? Now : next;
+            if (isSame) from.Place = Rect.Inflate(next.Place, 14, 14);
+            to = next;
+            if (isShown && moves) Motion.Run(this, WayProperty, 0.26);
+            else
+            {
+                BeginAnimation(WayProperty, null);
+                from = to;
+            }
+            isShown = true;
+            InvalidateVisual();
+        }
+
+        Shape Now
+        {
+            get
+            {
+                double k = (double)GetValue(WayProperty);
+                return new Shape
+                {
+                    Place = Motion.Between(from.Place, to.Place, k), Arm = Motion.Between(from.Arm, to.Arm, k),
+                    Thickness = Motion.Between(from.Thickness, to.Thickness, k), Radius = Motion.Between(from.Radius, to.Radius, k)
+                };
+            }
+        }
+
+        protected override void OnRender(DrawingContext d)
+        {
+            if (!isShown) return;
+            Shape s = Now;
+            Corners.Draw(d, s.Place, Corners.UpperLeft(Math.Min(s.Arm, Math.Min(s.Place.Width, s.Place.Height) / 2.4), s.Radius), Corners.Pen(Theme.Record, s.Thickness));
+        }
+    }
+
+    /// <summary>
+    /// Shows what will be recorded: the display or the window as it looks now, the camera where the video will have it, or
+    /// the camera alone. The corners stand around what is in the recording, and nowhere else.
+    /// </summary>
+    sealed class Viewfinder : Grid
+    {
+        public const double Wide = 752, High = 482;
+        const double Edge = 16;
+        /// <summary>Seconds of a game that can be kept.</summary>
+        static readonly int[] Lengths = { 15, 30, 60, 120 };
+
+        readonly SourceViews views;
+        readonly CameraWatch camera;
+        readonly TextBlock waiting = Ui.Icon(Glyph.Display, 40, Theme.Text3);
+        readonly FadingPicture picture = new FadingPicture(13);
+        readonly CameraView whole;
+        readonly Grid bubble = new Grid { IsHitTestVisible = false };
+        readonly FrameworkElement bubbleSign;
+        readonly Ellipse shade = new Ellipse { Fill = Theme.Brush(0x47000000) }, ring;
+        readonly WindowGallery gallery = new WindowGallery();
+        readonly CornerFrame corners = new CornerFrame();
+        // The game
+        readonly Stack gameOptions;
+        readonly Segments lengths;
+        readonly TextBlock gameNote = Ui.Text("", 14, null, Theme.Text2);
+        // When there is nothing to see
+        readonly Stack message;
+        readonly TextBlock messageSign = Ui.Icon("", 34, Theme.Text2), messageTitle = Ui.Text("", 17, FontWeights.Bold), messageNote = Ui.Note("", 14);
+        readonly Button openSettings;
+        readonly Spinner spinner = Ui.Centered(new Spinner(28));
+
+        RecordingKind kind;
+        CaptureSource source;
+        List<CaptureSource> windows = new List<CaptureSource>();
+        bool isListed, hasCameras;
+        string shownKey;
+        BitmapSource snapshot;
+        readonly DispatcherTimer snapshotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.6) };
+
+        /// <summary>The user has chosen this window.</summary>
+        public event Action<CaptureSource> Picked;
+        public event Action Reload;
+        /// <summary>The whole game or only the last seconds, and how many.</summary>
+        public event Action KeepingChanged;
+        /// <summary>The window takes its light from this picture, which is here in the viewfinder; null: none.</summary>
+        public event Action<BitmapSource, Rect> Lit;
+
+        /// <summary>Where the picture of what is recorded stands; empty when there is none.</summary>
+        public Rect Place { get; private set; }
+
+        public Viewfinder(SourceViews views, CameraWatch camera)
+        {
+            this.views = views;
+            this.camera = camera;
+            Resources.MergedDictionaries.Add(Theme.Glass);
+            Place = Rect.Empty;
+
+            Border glass = new Border { CornerRadius = new CornerRadius(24) };
+            Theme.Paint(glass, Border.BackgroundProperty, Theme.Ground);
+
+            whole = new CameraView(camera.Picture) { Corner = 13 };
+            ring = Theme.Paint(new Ellipse(), Shape.StrokeProperty, Theme.Text);
+            CameraView face = new CameraView(camera.Picture);
+            Grid none = new Grid();
+            none.Children.Add(Theme.Paint(new Ellipse(), Shape.FillProperty, Theme.FillOver));
+            Viewbox sign = new Viewbox { Child = Ui.Icon(Glyph.Video, 20), Margin = new Thickness(0) };
+            none.Children.Add(sign);
+            bubbleSign = none;
+            none.SizeChanged += delegate { sign.Margin = new Thickness(none.ActualWidth * 0.32); };
+            foreach (UIElement e in new UIElement[] { shade, none, face, ring }) bubble.Children.Add(e);
+
+            gallery.Picked += delegate(CaptureSource s) { if (Picked != null) Picked(s); };
+            gallery.Reload += delegate { if (Reload != null) Reload(); };
+            gallery.Scrolled += delegate { if (kind == RecordingKind.Window) PlaceChosen(false); };
+
+            Settings settings = Settings.Shared;
+            Segments keep = new Segments(new[] { Text.Get("Oyunun tamamı"), Text.Get("Yalnızca son saniyeler") }, settings.Replay ? 1 : 0);
+            keep.Width = 366;
+            lengths = new Segments(Array.ConvertAll(Lengths, delegate(int seconds) { return Format.Roughly(seconds); }), Math.Max(0, Array.IndexOf(Lengths, settings.ReplayLength)));
+            lengths.Width = 342;
+            keep.Height = lengths.Height = 44;
+            keep.Changed += delegate(int i)
+            {
+                settings.Replay = i == 1;
+                ShowKeeping();
+                if (KeepingChanged != null) KeepingChanged();
+            };
+            lengths.Changed += delegate(int i)
+            {
+                settings.ReplayLength = Lengths[i];
+                ShowKeeping();
+                if (KeepingChanged != null) KeepingChanged();
+            };
+            Stack choices = Ui.Row(12, keep, lengths);
+            choices.HorizontalAlignment = gameNote.HorizontalAlignment = HorizontalAlignment.Center;
+            gameOptions = Ui.Column(9, choices, gameNote);
+            Ui.At(gameOptions, Edge, 384, Wide - 2 * Edge);
+
+            openSettings = Ui.Button(Text.Get("Ayarları Aç"), delegate { RecordingDevices.OpenSettings(false); });
+            openSettings.HorizontalAlignment = HorizontalAlignment.Center;
+            messageTitle.HorizontalAlignment = HorizontalAlignment.Center;
+            messageNote.TextAlignment = TextAlignment.Center;
+            message = Ui.Centered(Ui.Column(8, messageSign, Ui.Margin(messageTitle, 0, 6, 0, 0), messageNote, Ui.Margin(openSettings, 0, 8, 0, 0)));
+            message.MaxWidth = 420;
+
+            waiting.IsHitTestVisible = false;
+            foreach (UIElement e in new UIElement[] { glass, waiting, picture, whole, message, spinner, gallery, bubble, corners, gameOptions }) Children.Add(e);
+
+            views.Arrived += delegate(CaptureSource s)
+            {
+                gallery.Show(s, views.Of(s));
+                if (kind == RecordingKind.Window || IsSource(s)) Lay(false);
+            };
+            camera.Changed += delegate { Lay(false); };
+            // The first pictures of a camera are often dark.
+            snapshotTimer.Tick += delegate
+            {
+                snapshotTimer.Stop();
+                if (kind != RecordingKind.Camera || camera.Picture.Bitmap == null) return;
+                snapshot = new WriteableBitmap(camera.Picture.Bitmap);
+                snapshot.Freeze();
+                Shine();
+            };
+            ShowKeeping();
+        }
+
+        /// <summary>A picture as large as the room allows, in the middle of it.</summary>
+        public static Rect Fit(Rect room, double proportion)
+        {
+            double w = Math.Min(room.Width, room.Height * proportion), h = w / proportion;
+            return new Rect(room.X + (room.Width - w) / 2, room.Y + (room.Height - h) / 2, w, h);
+        }
+
+        /// <param name="source">What is recorded; null when nothing is chosen</param>
+        /// <param name="isListed">False as long as it is not known what there is</param>
+        public void Show(RecordingKind kind, CaptureSource source, List<CaptureSource> windows, bool hasCameras, bool isListed)
+        {
+            this.kind = kind;
+            this.source = source;
+            this.windows = windows;
+            this.hasCameras = hasCameras;
+            this.isListed = isListed;
+            if (kind != RecordingKind.Camera) snapshot = null;
+            Lay(true);
+        }
+
+        bool IsSource(CaptureSource s)
+        {
+            return source != null && s.IsWindow == source.IsWindow && s.Handle == source.Handle && s.Device == source.Device;
+        }
+
+        void ShowKeeping()
+        {
+            Settings settings = Settings.Shared;
+            Ui.Show(lengths, settings.Replay);
+            if (settings.Replay) Ui.Emphasize(gameNote, Text.Format("Son %@ bellekte bekler; %@ o anı klip olarak saklar.", Format.Roughly(settings.ReplayLength), HotKeys.MarkName), HotKeys.MarkName);
+            else gameNote.Text = Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez.");
+        }
+
+        /// <param name="moves">Something else was chosen: the corners travel there</param>
+        void Lay(bool moves)
+        {
+            bool isGallery = kind == RecordingKind.Window, isCamera = kind == RecordingKind.Camera, isGame = kind == RecordingKind.Game;
+            Ui.Show(gallery, isGallery);
+            Ui.Show(gameOptions, isGame);
+            Rect room = new Rect(Edge, Edge, Wide - 2 * Edge, isGame ? 350 : High - 2 * Edge);
+            BitmapSource now = isGallery || isCamera ? null : views.Of(source);
+            // Then only the card of the camera shows it, quite small.
+            if (isGame) camera.Picture.Rows = Rows(80);
+
+            if (isGallery) gallery.Fill(windows, source, views.Of);
+            else if (isCamera)
+            {
+                CameraState state = camera.State;
+                bool comes = state == CameraState.Showing || state == CameraState.Opening || state == CameraState.Paused || !isListed || state == CameraState.Off && hasCameras;
+                Place = !comes ? Rect.Empty : Fit(room, camera.Height > 0 ? camera.Width / (double)camera.Height : 16 / 9.0);
+                if (!comes) snapshot = null;
+                camera.Picture.Rows = Rows(comes ? Place.Height : 80);
+            }
+            else if (now != null) Place = Fit(room, now.PixelWidth / (double)now.PixelHeight);
+            else if (source != null && source.Bounds.Width > 0 && source.Bounds.Height > 0) Place = Fit(room, source.Bounds.Width / (double)source.Bounds.Height);
+            else Place = source != null || !isListed ? Fit(room, 1.6) : Rect.Empty;
+
+            picture.Source = now;
+            bool isLive = isCamera && camera.State == CameraState.Showing;
+            Ui.Show(whole, isLive);
+            Ui.Show(waiting, !isGallery && !isCamera && now == null && source != null);
+            if (isGallery) PlaceChosen(moves);
+            else
+            {
+                if (!Place.IsEmpty)
+                {
+                    foreach (FrameworkElement e in new FrameworkElement[] { picture, whole }) Ui.At(e, Place.X, Place.Y, Place.Width, Place.Height);
+                    Ui.At(waiting, Place.X, Place.Y + Place.Height / 2 - 20, Place.Width);
+                    waiting.TextAlignment = TextAlignment.Center;
+                }
+                corners.Clip = null;
+                string key = source == null ? "" : source.IsWindow ? source.Handle.ToString() : source.Device;
+                corners.Go(Place, false, moves, moves && shownKey != null && shownKey != key);
+                shownKey = key;
+            }
+            ShowBubble();
+            ShowMessage();
+            Shine();
+        }
+
+        void PlaceChosen(bool moves)
+        {
+            Place = gallery.Chosen;
+            shownKey = null;
+            corners.Clip = gallery.Scrolls ? new RectangleGeometry(WindowGallery.Window) : null;
+            corners.Go(Place, true, moves, false);
+            ShowBubble();
+        }
+
+        int Rows(double height)
+        {
+            return (int)Math.Min(720, Math.Ceiling(height * VisualTreeHelper.GetDpi(this).DpiScaleY));
+        }
+
+        /// <summary>As in a new video: in the lower right corner. Nothing covers a game while it is played, so there is none.</summary>
+        void ShowBubble()
+        {
+            bool on = !Place.IsEmpty && (kind == RecordingKind.Screen || kind == RecordingKind.Window) && camera.State != CameraState.Off && camera.State != CameraState.Missing;
+            Ui.Show(bubble, on);
+            if (!on) return;
+            bool isSmall = kind == RecordingKind.Window;
+            double shorter = Math.Min(Place.Width, Place.Height), side = Math.Max(isSmall ? 34 : 64, shorter * 0.245), edge = isSmall ? 7 : shorter * 0.04;
+            Ui.At(bubble, Place.Right - edge - side, Place.Bottom - edge - side, side, side);
+            shade.Margin = new Thickness(-side * 0.04, -side * 0.02, -side * 0.04, -side * 0.06);
+            ring.StrokeThickness = isSmall ? 2 : 2.5;
+            ring.Margin = new Thickness(-1);
+            bubble.Clip = isSmall && gallery.Scrolls ? new RectangleGeometry(new Rect(-10, WindowGallery.Window.Top - bubble.Margin.Top, side + 20, WindowGallery.Window.Height)) : null;
+            Ui.Show(bubbleSign, camera.State != CameraState.Showing);
+            camera.Picture.Rows = Rows(Math.Max(side, 52));
+        }
+
+        void Say(string glyph, string title, string note, bool settings = false)
+        {
+            messageSign.Text = glyph;
+            messageTitle.Text = title;
+            messageNote.Text = note ?? "";
+            Ui.Show(messageNote, note != null);
+            Ui.Show(openSettings, settings);
+            Ui.Show(message, true);
+        }
+
+        void ShowMessage()
+        {
+            Ui.Show(message, false);
+            Ui.Show(spinner, false);
+            if (!isListed) return;
+            if (kind == RecordingKind.Window)
+            {
+                if (windows.Count == 0) Say(Glyph.Window, Text.Get("Kaydedilebilecek açık pencere bulunamadı."), Text.Get("Kaydetmek istediğin programı aç. Simge durumundaki pencereler burada görünmez."));
+                return;
+            }
+            if (kind != RecordingKind.Camera)
+            {
+                if (source != null) return;
+                if (kind == RecordingKind.Game) Say(Glyph.Game, Text.Get("Oyunun penceresi artık açık değil"), Text.Get("Yukarıdan başka bir pencere ya da ekran seç."));
+                else Say(Glyph.Display, Text.Get("Ekran bulunamadı."), null);
+                return;
+            }
+            switch (camera.State)
+            {
+                case CameraState.Off:
+                    if (hasCameras) Ui.Show(spinner, true);
+                    else Say(Glyph.Video, Text.Get("Kamera bulunamadı"), Text.Get("Bir kamera bağla; Kadraj onu kendiliğinden görür."));
+                    break;
+                case CameraState.Missing:
+                case CameraState.NotConnected:
+                    Say(Glyph.Video, Text.Get("Kamera bağlı değil"), Text.Get("Kamerayı bağla ya da aşağıdan başka bir kamera seç."));
+                    break;
+                case CameraState.NoPermission:
+                    Say(Glyph.Lock, Text.Get("Kamera izni yok"), Text.Get("Windows, programların kamerayı kullanmasına izin vermiyor."), true);
+                    break;
+                case CameraState.Busy:
+                    Say(Glyph.Video, Text.Get("Kamera açılamadı"), Text.Get("Başka bir program onu kullanıyor olabilir."));
+                    break;
+                case CameraState.Paused:
+                    Say(Glyph.Pause, Text.Get("Kamera duraklatıldı"), Text.Get("Pencereye dönünce yeniden açılır"));
+                    break;
+                case CameraState.Opening:
+                    Ui.Show(spinner, true);
+                    break;
+            }
+        }
+
+        void Shine()
+        {
+            if (Lit == null) return;
+            if (kind == RecordingKind.Camera)
+            {
+                if (snapshot == null && camera.State == CameraState.Showing && !snapshotTimer.IsEnabled) snapshotTimer.Start();
+                Lit(snapshot, Place);
+            }
+            else Lit(views.Of(source), kind == RecordingKind.Window ? new Rect(Edge, Edge, Wide - 2 * Edge, High - 2 * Edge) : Place);
+        }
+    }
+}

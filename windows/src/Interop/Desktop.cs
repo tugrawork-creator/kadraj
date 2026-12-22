@@ -143,6 +143,12 @@ namespace Kadraj.Interop
             SetWindowDisplayAffinity(window, 0x11);
         }
 
+        /// <summary>From now on it is in recordings and screenshots again.</summary>
+        public static void ShowToCapture(IntPtr window)
+        {
+            SetWindowDisplayAffinity(window, 0);
+        }
+
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
 

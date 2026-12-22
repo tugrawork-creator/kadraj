@@ -51,11 +51,12 @@ namespace Kadraj.App
             Wait(400);
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();
-            Press(Button(recorder, "Pencere"));
+            Press(Button(recorder, "Oyun"));
+            Press(Button(recorder, "Ayarlar"));
             recorder.Refresh();
             Wait(900);
-            Press(Button(recorder, "Oyun kaydı"));
-            Check(Settings.Shared.Game && !Has(recorder, "3 sn geri sayım") && !Has(recorder, "Klavye kısayollarını kaydet"), "anahtar açıldı; geri sayım ve kısayol seçenekleri gizlendi");
+            ChooseGame(recorder);
+            Check(Settings.Shared.Game && Has(recorder, "60 fps") && !Has(recorder, "3 saniye geri sayım") && !Has(recorder, "Klavye kısayollarını kaydet"), "tür seçildi; geri sayım ve kısayol seçenekleri gizlendi");
             Shoot(recorder, "game-recorder");
             Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "kayıt başlatılabilir");
             Wait(1200);
@@ -118,6 +119,14 @@ namespace Kadraj.App
             return Finish();
         }
 
+        /// <summary>The window among the sources above the viewfinder: the last of them.</summary>
+        static void ChooseGame(RecorderWindow recorder)
+        {
+            System.Windows.Controls.ItemCollection sources = recorder.BuildSources().Items;
+            ((System.Windows.Controls.MenuItem)sources[sources.Count - 1]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+            Wait(100);
+        }
+
         /// <summary>Not the whole game, only its last seconds: clips while it goes on, then the window of the game closes.</summary>
         static void LastSeconds(TestWindow window, LibraryWindow library, List<string> questions)
         {
@@ -133,12 +142,12 @@ namespace Kadraj.App
             };
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();
-            Press(Button(recorder, "Pencere"));
             recorder.Refresh();
             Wait(900);
-            Press(Button(recorder, "Yalnızca son saniyeleri sakla"));
+            ChooseGame(recorder);
+            Press(Button(recorder, "Yalnızca son saniyeler"));
             Press(Button(recorder, Format.Roughly(15)));
-            Check(Settings.Shared.Replay && Settings.Shared.ReplayLength == 15 && Has(recorder, "Saklamaya Başla") && !Has(recorder, "Kaydı Başlat"), "anahtar ve süre seçildi, düğme değişti");
+            Check(Settings.Shared.Replay && Settings.Shared.ReplayLength == 15 && Has(recorder, "Saklamaya Başla") && !Has(recorder, "Kaydı Başlat"), "tür ve süre seçildi, düğme değişti");
             Check(IsInReach(recorder, "Saklamaya Başla"), "düğme ekranda, pencere " + recorder.ActualHeight.ToString("0") + " yüksekliğinde");
             Shoot(recorder, "replay-recorder");
             Check(WaitFor(delegate { return Button(recorder, "Saklamaya Başla").IsEnabled; }, 5000), "saklama başlatılabilir");

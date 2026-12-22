@@ -15,107 +15,8 @@ using Kadraj.Rendering;
 
 namespace Kadraj.Design
 {
-    /// <summary>The dark, softly coloured field the glass panels float on.</summary>
-    sealed class AmbientBackdrop : Grid
-    {
-        readonly double strength;
-
-        /// <param name="strength">0 = only the stage, 1 = full colour in the corners</param>
-        public AmbientBackdrop(Color[] palette, double strength)
-        {
-            this.strength = strength;
-            IsHitTestVisible = false;
-            Background = Theme.Brush(Theme.Stage);
-            Children.Add(Picture(palette));
-        }
-
-        /// <summary>Fills what there is, but does not ask for anything: windows take the height of their content.</summary>
-        protected override Size MeasureOverride(Size available)
-        {
-            base.MeasureOverride(available);
-            return new Size();
-        }
-
-        /// <summary>Up to four colours: upper left, upper right, lower right, lower left. Fewer are repeated.</summary>
-        public void Change(Color[] palette)
-        {
-            Image next = Picture(palette);
-            Image last = (Image)Children[Children.Count - 1];
-            next.Opacity = 0;
-            Children.Add(next);
-            Ui.Fade(next, 1, 0.7, delegate { Children.Remove(last); });
-        }
-
-        Image Picture(Color[] palette)
-        {
-            Image i = new Image { Source = Draw(palette, strength), Stretch = Stretch.Fill };
-            RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.Linear);
-            return i;
-        }
-
-        static double[] Mix(double[] a, double[] b, double t)
-        {
-            return new[] { a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t };
-        }
-
-        static double[] Values(Color c)
-        {
-            return new double[] { c.R, c.G, c.B };
-        }
-
-        /// <summary>Three times three colours with soft passages, and a trace of noise, so that no bands show.</summary>
-        static BitmapSource Draw(Color[] palette, double strength)
-        {
-            const int w = 480, h = 300;
-            if (palette == null || palette.Length == 0) palette = Theme.Brand;
-            double[] stage = Values(Theme.Stage);
-            double[][] corner = new double[4][];
-            for (int i = 0; i < 4; i++) corner[i] = Values(palette[i % palette.Length]);
-            double[] tl = Mix(stage, corner[0], strength), tr = Mix(stage, corner[1], strength * 0.85),
-                br = Mix(stage, corner[2], strength), bl = Mix(stage, corner[3], strength * 0.8);
-            double[][] node =
-            {
-                tl, Mix(Mix(tl, tr, 0.5), stage, 0.55), tr,
-                Mix(Mix(tl, bl, 0.5), stage, 0.5), Mix(stage, corner[0], strength * 0.1), Mix(Mix(tr, br, 0.5), stage, 0.35),
-                bl, Mix(Mix(bl, br, 0.5), stage, 0.4), br
-            };
-            byte[] pixels = new byte[w * h * 4];
-            Random random = new Random(1);
-            for (int y = 0; y < h; y++)
-            {
-                int row;
-                double ty = Position(y / (h - 1.0), out row);
-                for (int x = 0; x < w; x++)
-                {
-                    int column;
-                    double tx = Position(x / (w - 1.0), out column);
-                    double[] a = node[row * 3 + column], b = node[row * 3 + column + 1], c = node[row * 3 + column + 3], d = node[row * 3 + column + 4];
-                    double noise = (random.NextDouble() - random.NextDouble()) * 1.4;
-                    int at = (y * w + x) * 4;
-                    for (int k = 0; k < 3; k++)
-                    {
-                        double top = a[k] + (b[k] - a[k]) * tx, bottom = c[k] + (d[k] - c[k]) * tx;
-                        pixels[at + 2 - k] = (byte)Math.Max(0, Math.Min(255, top + (bottom - top) * ty + noise + 0.5));
-                    }
-                }
-            }
-            BitmapSource s = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, pixels, w * 4);
-            s.Freeze();
-            return s;
-        }
-
-        /// <summary>Between which two of three nodes, and how far.</summary>
-        static double Position(double t, out int node)
-        {
-            const double middle = 0.46;
-            node = t < middle ? 0 : 1;
-            double s = node == 0 ? t / middle : (t - middle) / (1 - middle);
-            return s * s * (3 - 2 * s);
-        }
-    }
-
     /// <summary>
-    /// A window of Kadraj: the backdrop reaches into the title bar, and with it whatever the window puts there. Windows
+    /// A window of Kadraj: its ground reaches into the title bar, and with it whatever the window puts there. Windows
     /// still draws the frame and the shadow, and offers its layouts over the button that maximizes.
     /// </summary>
     class KadrajWindow : Window
@@ -127,38 +28,45 @@ namespace Kadraj.Design
         public const int Beyond = -20000;
 
         readonly Border frame = new Border();
+        readonly Grid inner = new Grid();
         readonly Button maximize;
-        protected readonly AmbientBackdrop Backdrop;
+        readonly ResourceDictionary always;
+        readonly WindowChrome chrome;
+        readonly double titleHeight;
         /// <summary>Everything, also behind the title bar.</summary>
         protected readonly Grid Root = new Grid();
-        protected readonly Grid TitleBar = new Grid { Height = TitleHeight, VerticalAlignment = VerticalAlignment.Top };
+        protected readonly Grid TitleBar = new Grid { VerticalAlignment = VerticalAlignment.Top };
 
         /// <param name="kind">CanResize, CanMinimize or NoResize</param>
-        public KadrajWindow(string title, ResizeMode kind, double glow)
+        /// <param name="always">The colours of the window whatever Windows is set to, or null</param>
+        public KadrajWindow(string title, ResizeMode kind, ResourceDictionary always = null, double titleHeight = TitleHeight)
         {
+            this.always = always;
+            this.titleHeight = titleHeight;
+            Theme.Follow();
+            Resources.MergedDictionaries.Add(Theme.Colors(always));
+            Theme.Changed += OnTheme;
+            Closed += delegate { Theme.Changed -= OnTheme; };
             Title = title;
             ResizeMode = kind;
-            Background = Theme.Brush(Theme.Stage);
-            Foreground = Theme.Text;
+            Theme.Paint(this, BackgroundProperty, Theme.Ground);
+            Theme.Paint(this, ForegroundProperty, Theme.Text);
             FontFamily = Theme.Font;
-            FontSize = 13;
+            FontSize = 14;
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
-            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            // Manrope is drawn for smooth edges: forced onto whole points its letters would stand unevenly.
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Icon = AppIcon(32);
             // The whole window belongs to us; what is left of the glass gives it the shadow of Windows.
-            WindowChrome.SetWindowChrome(this, new WindowChrome
+            WindowChrome.SetWindowChrome(this, chrome = new WindowChrome
             {
-                CaptionHeight = TitleHeight, GlassFrameThickness = new Thickness(-1), UseAeroCaptionButtons = false,
+                CaptionHeight = titleHeight, GlassFrameThickness = new Thickness(-1), UseAeroCaptionButtons = false,
                 ResizeBorderThickness = new Thickness(kind == ResizeMode.CanResize ? 6 : 0), CornerRadius = new CornerRadius(0)
             });
 
-            Backdrop = new AmbientBackdrop(Theme.Brand, glow);
-            Grid all = new Grid();
-            all.Children.Add(Backdrop);
-            all.Children.Add(frame);
-            Grid inner = new Grid();
+            TitleBar.Height = titleHeight;
             frame.Child = inner;
             inner.Children.Add(Root);
             inner.Children.Add(TitleBar);
@@ -175,7 +83,7 @@ namespace Kadraj.Design
             buttons.Children.Add(close);
             CaptionWidth = buttons.Children.Count * 46;
             TitleBar.Children.Add(buttons);
-            Content = all;
+            Content = frame;
             StateChanged += delegate { FitToState(); };
             if (!IsTest) return;
             WindowStartupLocation = WindowStartupLocation.Manual;
@@ -187,9 +95,16 @@ namespace Kadraj.Design
         /// <summary>The room the buttons of the window take at the right end of the title bar.</summary>
         protected double CaptionWidth { get; private set; }
 
-        static Button CaptionButton(string glyph, string tip, Action action)
+        /// <summary>Everything in the window is that much larger or smaller.</summary>
+        protected void Zoom(double factor)
         {
-            Button b = new Button { Style = Theme.Style("CaptionButton"), Content = glyph, Height = 40 };
+            inner.LayoutTransform = factor == 1 ? Transform.Identity : new ScaleTransform(factor, factor);
+            chrome.CaptionHeight = titleHeight * factor;
+        }
+
+        Button CaptionButton(string glyph, string tip, Action action)
+        {
+            Button b = new Button { Style = Theme.Style("CaptionButton"), Content = glyph, Height = titleHeight > TitleHeight ? titleHeight : 44 };
             System.Windows.Automation.AutomationProperties.SetName(b, tip);
             WindowChrome.SetIsHitTestVisibleInChrome(b, true);
             b.Click += delegate { action(); };
@@ -229,17 +144,14 @@ namespace Kadraj.Design
 
         // ------------------------------------------------------------------ What Windows wants to know
 
-        const int HitTest = 0x84, NcMouseMove = 0xA0, NcMouseLeave = 0x2A2, NcButtonDown = 0xA1, NcButtonUp = 0xA2, NcDoubleClick = 0xA3, MaximizeButton = 9;
+        const int SettingChange = 0x1A, HitTest = 0x84, NcMouseMove = 0xA0, NcMouseLeave = 0x2A2, NcButtonDown = 0xA1, NcButtonUp = 0xA2, NcDoubleClick = 0xA3, MaximizeButton = 9;
 
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
             HwndSource source = HwndSource.FromHwnd(Handle);
-            source.CompositionTarget.BackgroundColor = Theme.Stage;
             source.AddHook(Procedure);
-            int yes = 1;
-            const uint darkMode = 20;
-            Desktop.DwmSetWindowAttribute(Handle, darkMode, ref yes, 4);
+            ColorFrame();
             if (SizeToContent != SizeToContent.Manual)
             {
                 // Otherwise the size is wrong by the frame that we have taken away.
@@ -249,8 +161,27 @@ namespace Kadraj.Design
             }
         }
 
+        void OnTheme()
+        {
+            Resources.MergedDictionaries[0] = Theme.Colors(always);
+            ColorFrame();
+        }
+
+        /// <summary>What Windows draws of the window: the line around it, and the ground before we have drawn ours.</summary>
+        void ColorFrame()
+        {
+            HwndSource source = HwndSource.FromHwnd(Handle);
+            if (source == null) return;
+            ResourceDictionary colors = Theme.Colors(always);
+            source.CompositionTarget.BackgroundColor = ((SolidColorBrush)colors["Ground"]).Color;
+            int isDark = colors == Theme.Day ? 0 : 1;
+            const uint darkMode = 20;
+            Desktop.DwmSetWindowAttribute(Handle, darkMode, ref isDark, 4);
+        }
+
         IntPtr Procedure(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
         {
+            if (message == SettingChange && l != IntPtr.Zero && Marshal.PtrToStringUni(l) == "ImmersiveColorSet") Theme.Follow();
             if (maximize == null) return IntPtr.Zero;
             switch (message)
             {
@@ -315,7 +246,7 @@ namespace Kadraj.Design
         int answer;
         readonly int cancel;
 
-        Dialog(string title, string text, UIElement content, string[] buttons, int cancel, int dangerous) : base(title, ResizeMode.NoResize, 0.34)
+        Dialog(string title, string text, UIElement content, string[] buttons, int cancel, int dangerous) : base(title, ResizeMode.NoResize)
         {
             this.cancel = answer = cancel;
             Width = 420;

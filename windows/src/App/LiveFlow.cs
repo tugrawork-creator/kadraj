@@ -4,8 +4,10 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Interop;
@@ -29,6 +31,7 @@ namespace Kadraj.App
             RecorderWindow.MicrophoneList = delegate { return new List<CaptureDevice> { new CaptureDevice { Id = "other", Name = "Mikrofon (USB Audio)" } }; };
             CaptureSource display = new CaptureSource { Device = "1", Title = "Dahili Ekran", Bounds = new RectI { Right = 2560, Bottom = 1600 }, IsPrimary = true };
             RecorderWindow.DisplayList = delegate { return new List<CaptureSource> { display }; };
+            SourceViews.Painter = PaintedSources.Paint;
             RecorderWindow.WindowList = delegate { return new List<CaptureSource>(); };
             Settings.Shared.Live = true;
             Settings.Shared.LiveService = LiveServices.YouTube;
@@ -37,6 +40,11 @@ namespace Kadraj.App
             RecorderWindow recorder = Open<RecorderWindow>();
             recorder.Refresh();
             Wait(1500);
+            Shoot(recorder, "recorder-live-closed");
+            LiveCard card = (LiveCard)Field(recorder, "live");
+            Press(Button(recorder, "Canlı Yayın"));
+            Wait(400);
+            Check(card.IsOpen, "kart açıldı");
             Shoot(recorder, "recorder-live-youtube");
             List<string> told = new List<string>();
             Dialog.Robot = delegate(string title, string[] buttons)
@@ -51,7 +59,8 @@ namespace Kadraj.App
 
             // What is pasted reaches the settings only when the field is left: a key at its end goes to the store, and YouTube's
             // server without encryption becomes the one with it.
-            TextBox address = (TextBox)Field(recorder, "liveAddress");
+            TextBox address = (TextBox)Field(card, "address");
+            Func<bool> isWarned = delegate { return Says(card, Text.Get("Şifresiz adres: anahtarın ağda görülebilir. Servis veriyorsa rtmps:// ile başlayanı kullan.")); };
             Action leave = delegate
             {
                 address.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, address, null) { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
@@ -60,12 +69,12 @@ namespace Kadraj.App
             const string youTubeKey = "abcd-efgh-ijkl-mnop-qrst";
             address.Text = "rtmp://a.rtmp.youtube.com/live2/" + youTubeKey;
             Wait(100);
-            Check(IsShown(recorder, "livePlainRow") && Settings.Shared.LiveYouTube.Length == 0, "yapıştırılan adres hemen ayarlara yazılmıyor, şifresiz olduğu söyleniyor");
+            Check(isWarned() && Settings.Shared.LiveYouTube.Length == 0, "yapıştırılan adres hemen ayarlara yazılmıyor, şifresiz olduğu söyleniyor");
             Shoot(recorder, "recorder-live-plain");
             leave();
             Check(address.Text == "rtmps://a.rtmps.youtube.com/live2" && Settings.Shared.LiveYouTube == address.Text, "anahtar adresten ayrıldı, adres şifreli oldu: " + address.Text);
             Check(LiveServices.Key(LiveServices.YouTube) == youTubeKey, "anahtar kasada");
-            Check(!IsShown(recorder, "livePlainRow") && IsShown(recorder, "liveKeptRow") && !IsShown(recorder, "liveKeyRow"), "uyarı gitti, anahtarın saklandığı görünüyor");
+            Check(!isWarned() && IsShown(card, "keptRow") && !IsShown(card, "key") && !IsShown(card, "page"), "uyarı gitti, anahtarın saklandığı görünüyor");
             Shoot(recorder, "recorder-live-key-taken");
             Settings.Shared.Save();
             string kept = File.ReadAllText(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS"));
@@ -80,10 +89,10 @@ namespace Kadraj.App
             Wait(200);
             address.Text = "rtmp://192.168.1.5/live";
             Wait(50);
-            Check(IsShown(recorder, "livePlainRow"), "ağdaki şifresiz sunucu için uyarı var");
+            Check(isWarned(), "ağdaki şifresiz sunucu için uyarı var");
             address.Text = "rtmp://127.0.0.1/live";
             Wait(50);
-            Check(!IsShown(recorder, "livePlainRow"), "bu bilgisayardaki sunucu için uyarı yok");
+            Check(!isWarned(), "bu bilgisayardaki sunucu için uyarı yok");
             address.Text = "rtmp://server.example/live/test";
             leave();
             Check(Settings.Shared.LiveOther == "rtmp://server.example/live/test" && LiveServices.Key(LiveServices.Other) == null, "kısa son parça adreste kaldı");
@@ -163,7 +172,7 @@ namespace Kadraj.App
                     LiveProblem = problems[i]
                 };
                 set.Invoke(RecordingCoordinator.Shared, new object[] { s });
-                Shoot(Laid((FrameworkElement)bar.Content), "bar-" + names[i]);
+                ShootFloating(bar, "bar-" + names[i]);
                 Shoot(Laid((FrameworkElement)sign.Content), "sign-" + names[i]);
                 object tip = ((FrameworkElement)warningRow.GetValue(bar)).ToolTip;
                 Console.WriteLine("  " + names[i] + ": " + (s.Warning ?? "uyarı yok") + (tip != null ? " | " + tip : ""));
@@ -172,6 +181,31 @@ namespace Kadraj.App
             }
             Check(new RecordingStatus { Live = LiveState.Connecting, LiveProblem = unreachable }.Warning == Text.Get("Yayına bağlanılamıyor, yeniden deneniyor"),
                 "bağlanamayan yayın uyarısı");
+
+            // The same bar without a stream, while it waits, and when it asks. And how all of it stands on a display.
+            RecordingStatus plain = new RecordingStatus { Elapsed = 3725, Microphone = DeviceState.On, Camera = DeviceState.On, Peak = 0.1f, Marks = 2 };
+            set.Invoke(RecordingCoordinator.Shared, new object[] { plain });
+            ShootFloating(bar, "bar-plain");
+            Shoot(Laid((FrameworkElement)sign.Content), "sign-plain");
+            plain.Camera = DeviceState.Lost;
+            plain.Microphone = DeviceState.Off;
+            set.Invoke(RecordingCoordinator.Shared, new object[] { plain });
+            ShootFloating(bar, "bar-camera-lost");
+            plain.Camera = DeviceState.On;
+            plain.IsPaused = true;
+            plain.Live = LiveState.Failed;
+            plain.LiveProblem = wrongKey;
+            set.Invoke(RecordingCoordinator.Shared, new object[] { plain });
+            ShootFloating(bar, "bar-paused");
+            Shoot(Laid((FrameworkElement)sign.Content), "sign-paused");
+            Check(((TextBlock)Field(bar, "warning")).Text == Text.Get("Yayın durdu, kayıt duraklatıldı"), "duraklatılmış kayıt için \"kayıt sürüyor\" demiyor");
+            set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus { Elapsed = 754, Microphone = DeviceState.On, Camera = DeviceState.On, Peak = 0.1f, Marks = 2, Live = LiveState.Live, LiveName = "Twitch", LiveRate = 5.8 } });
+            ShootScene(bar, "scene-recording", true, false);
+            typeof(ControlBarWindow).GetMethod("Ask", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(bar, new object[] { true });
+            ShootFloating(bar, "bar-question");
+            CountdownWindow countdown = new CountdownWindow(3, display, false, true);
+            ShootScene(countdown, "scene-countdown", true, true);
+            countdown.Close();
 
             // What the user hears when the recording is over.
             string alertTitle, alertText;
@@ -185,6 +219,37 @@ namespace Kadraj.App
             bar.Close();
             sign.Close();
             return Finish();
+        }
+
+        /// <summary>What a window without a frame shows, with the room that its shadow takes.</summary>
+        static void ShootFloating(OverlayWindow window, string name)
+        {
+            ShootScene(window, name, false, false);
+        }
+
+        /// <param name="isOnDisplay">With the desktop on which it floats</param>
+        /// <param name="isFramed">With the corners around that</param>
+        static void ShootScene(OverlayWindow window, string name, bool isOnDisplay, bool isFramed)
+        {
+            Grid scene = new Grid { Width = isOnDisplay ? 1280 : window.Width, Height = isOnDisplay ? 800 : window.Height, Background = Theme.Brush(0xFF5F6B73) };
+            scene.Resources.MergedDictionaries.Add(Theme.Glass);
+            TextElement.SetFontFamily(scene, Theme.Font);
+            TextOptions.SetTextFormattingMode(scene, TextFormattingMode.Ideal);
+            if (isOnDisplay) scene.Children.Add(new Image { Source = PaintedSources.Paint(PaintedSources.Displays()[0], 2560), Stretch = Stretch.Fill });
+            for (int i = 0; isFramed && i < 4; i++)
+                scene.Children.Add(new RecordingFrame.Mark
+                {
+                    Right = i % 2 == 1, Low = i >= 2, Width = RecordingFrame.Side, Height = RecordingFrame.Side,
+                    HorizontalAlignment = i % 2 == 1 ? HorizontalAlignment.Right : HorizontalAlignment.Left, VerticalAlignment = i >= 2 ? VerticalAlignment.Bottom : VerticalAlignment.Top
+                });
+            object content = window.Content;
+            window.Content = null;
+            ContentControl all = new ContentControl { Content = content, Width = window.Width, Height = window.Height, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+            if (window is ControlBarWindow) all.VerticalAlignment = VerticalAlignment.Bottom;
+            scene.Children.Add(all);
+            Shoot(Laid(scene), name, isOnDisplay ? 2 : 1);
+            all.Content = null;
+            window.Content = content;
         }
 
         static object Field(object o, string name)

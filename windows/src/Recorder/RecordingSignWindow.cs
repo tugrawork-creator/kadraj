@@ -1,0 +1,91 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Shapes;
+using Kadraj.App;
+using Kadraj.Capture;
+using Kadraj.Design;
+using Kadraj.Interop;
+
+namespace Kadraj.Recorder
+{
+    /// <summary>
+    /// All that Kadraj shows while a game is recorded: a small sign in the upper right corner. Clicks go through it, and it
+    /// is not in the picture.
+    /// </summary>
+    sealed class RecordingSignWindow : OverlayWindow
+    {
+        readonly RecordingCoordinator coordinator;
+        readonly Ellipse dot = Ui.Middle(Theme.Paint(new Ellipse { Width = 9, Height = 9 }, Shape.FillProperty, Theme.Record));
+        readonly TextBlock clock = Ui.Text("00:00", 13.5, FontWeights.Bold), markCount = Ui.Text("", 13.5, FontWeights.Bold);
+        readonly Stack marks;
+        readonly LiveBadge live = new LiveBadge(10.5, 18);
+        /// <summary>What the sign says for a moment instead of the time, and until when.</summary>
+        string news;
+        long newsUntil;
+        int clips;
+        bool wasSaving, hasFailed, wasFine = true;
+
+        public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(360, 44, source)
+        {
+            marks = Ui.Row(4, Ui.Icon(coordinator.IsKeeping ? Glyph.Film : Glyph.Flag, 12, Theme.Orange), markCount);
+            this.coordinator = coordinator;
+            // Nobody can look it up in the middle of a game.
+            if (coordinator.IsKeeping && HotKeys.CanMark) Say(Text.Format("Klip: %@", HotKeys.MarkName), 6);
+            else if (!coordinator.IsKeeping && HotKeys.IsAvailable) Say(Text.Format("Durdurmak için %@", HotKeys.RecordName), 6);
+            IsHitTestVisible = false;
+            System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
+            Border sign = new Border
+            {
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 0, 11, 1), Height = 28, Background = Theme.Brush(0xE009080B),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Row(8, dot, clock, live, marks)
+            };
+            Content = sign;
+            coordinator.StatusChanged += Update;
+            Closed += delegate { coordinator.StatusChanged -= Update; };
+            Update();
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            long style = Desktop.GetWindowLongPtr(Handle, Desktop.ExStyle).ToInt64();
+            Desktop.SetWindowLongPtr(Handle, Desktop.ExStyle, new IntPtr(style | Desktop.Transparent));
+        }
+
+        protected override Desktop.PointI Position(int width, int height)
+        {
+            int edge = (int)(10 * Scale);
+            return new Desktop.PointI(Area.Right - width - edge, Area.Top + edge);
+        }
+
+        void Say(string text, double seconds)
+        {
+            news = text;
+            newsUntil = RecordingClock.Now + (long)(seconds * RecordingClock.Second);
+        }
+
+        void Update()
+        {
+            RecordingStatus s = coordinator.Status;
+            if (s.Clips != clips) Say(Text.Get("Klip kaydedildi"), 2.5);
+            else if (s.ClipFailed && !hasFailed) Say(Text.Get("Klip kaydedilemedi"), 5);
+            else if (s.IsSaving && !wasSaving) news = null;     // the shortcut gets its answer at once
+            clips = s.Clips;
+            wasSaving = s.IsSaving;
+            hasFailed = s.ClipFailed;
+            string text = news != null && RecordingClock.Now < newsUntil ? news : s.IsSaving ? Text.Get("Klip kaydediliyor…")
+                : coordinator.IsKeeping ? Format.Last(s.Kept) : Format.Clock(s.Elapsed);
+            if (clock.Text != text) clock.Text = text;
+            // It waits, or something is wrong: the colour says so without a word.
+            bool isFine = !s.IsPaused && s.Warning == null;
+            if (isFine != wasFine) Theme.Paint(dot, Shape.FillProperty, isFine ? Theme.Record : Theme.Warning);
+            wasFine = isFine;
+            live.Show(s);
+            // The only answer to the shortcut that marks a moment or makes a clip.
+            int count = Math.Max(s.Marks, s.Clips);
+            Ui.Show(marks, count > 0);
+            if (markCount.Text != count.ToString()) markCount.Text = count.ToString();
+        }
+    }
+}

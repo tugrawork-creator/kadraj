@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using Kadraj.Rendering;
+using Microsoft.Win32;
 
 namespace Kadraj.Design
 {
@@ -32,37 +36,158 @@ namespace Kadraj.Design
     }
 
     /// <summary>
-    /// The colours and fonts of Kadraj. The rule every window follows is that of the Mac version: the content (video,
-    /// thumbnails) lies on a dark stage with a soft glow of colour; the controls float above it on panels of smoked glass.
+    /// The colours and fonts of Kadraj. Its windows are light or dark as Windows is set for programs. Where pictures are
+    /// looked at it is always dark: the viewfinder of the recorder and what floats over a recording are of black glass, and
+    /// the editor has neutral greys that do not colour what one sees.
     /// </summary>
     static class Theme
     {
         public static ResourceDictionary Styles { get; private set; }
 
-        public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI");
+        /// <summary>
+        /// Manrope, the font of kadraj.space, is inside the program (build.cmd). It has the letters of Europe west of Greece;
+        /// names of files and windows in other scripts come from the fonts of Windows.
+        /// </summary>
+        public static readonly FontFamily Font = Embedded("./fonts/#Manrope, Segoe UI Variable Text, Segoe UI");
         /// <summary>For large text.</summary>
-        public static readonly FontFamily Display = new FontFamily("Segoe UI Variable Display, Segoe UI");
+        public static readonly FontFamily Display = Font;
         public static readonly FontFamily Icons = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
 
-        /// <summary>The stage everything fades into.</summary>
-        public static readonly Color Stage = Color.FromRgb(9, 9, 14);
-        /// <summary>Where no project gives the colours: library and recorder.</summary>
-        public static readonly Color[] Brand = { Hex(0x5B3DF5), Hex(0xC2399B), Hex(0x1F6FEB), Hex(0xFF6F61) };
+        /// <summary>The colours by name. A window has one of these among its resources, and so may a part of it.</summary>
+        public static readonly ResourceDictionary Day = new ResourceDictionary(), Night = new ResourceDictionary(), Glass = new ResourceDictionary(), Studio = new ResourceDictionary();
+        static readonly Dictionary<Brush, string> names = new Dictionary<Brush, string>();
 
-        public static readonly Brush Text = Brush(0xFFF4F5FA), Text2 = Brush(0xA8F4F5FA), Text3 = Brush(0x70F4F5FA);
-        public static readonly Brush Accent = Brush(0xFF2F86FF), Record = Brush(0xFFFF454F), Warning = Brush(0xFFFFD257), Orange = Brush(0xFFFFA94D);
-        public static readonly Brush Fill = Brush(0x14FFFFFF), FillOver = Brush(0x24FFFFFF), Line = Brush(0x26FFFFFF);
-        public static readonly Brush Glass = Brush(0x17FFFFFF);
-        /// <summary>The lit rim of a glass panel.</summary>
-        public static readonly Brush Rim = Gradient(0x3DFFFFFF, 0x14FFFFFF, 0x24FFFFFF);
+        /// <summary>What Windows is set to for programs. For the tests KADRAJ_THEME says it: light or dark.</summary>
+        public static bool IsLight { get; private set; }
+        /// <summary>The user has gone from light to dark, or back.</summary>
+        public static event Action Changed;
 
-        public const double PanelRadius = 18, CardRadius = 14, Gap = 10;
+        // Each of these is the colour for the dark. What Paint gives to an element takes on that of the place it stands in.
+        // In this order: by day, at night, on glass, in the editor.
+
+        /// <summary>What everything lies on, what lies on it, and the edge of that.</summary>
+        public static readonly Brush Ground = Named("Ground", 0xFFE9E8EE, 0xFF17151B, 0xFF09080B, 0xFF141414), Card = Named("Card", 0xCCFFFFFF, 0x13FFFFFF, 0xFF1F1C23, 0xFF1F1F1F),
+            Rim = Named("Rim", 0x1A17151B, 0x1AFFFFFF, 0x1AFFFFFF, 0x14FFFFFF);
+        public static readonly Brush Text = Named("Text", 0xFF17151B, 0xFFF6F4F8, 0xFFF6F4F8, 0xFFF3F3F3), Text2 = Named("Text2", 0xFF575262, 0xFFC9C4D1, 0xFFB5AFBE, 0xFFB2B2B2),
+            Text3 = Named("Text3", 0xFF6A6576, 0xFF9A94A6, 0xFF9A94A6, 0xFF949494);
+        /// <summary>Behind what can be pressed or chosen from; with the mouse over it; and tracks and handles.</summary>
+        public static readonly Brush Fill = Named("Fill", 0x1317151B, 0x14FFFFFF, 0xFF1F1C23, 0x14FFFFFF), FillOver = Named("FillOver", 0x2417151B, 0x26FFFFFF, 0xFF35313B, 0x26FFFFFF),
+            FillStrong = Named("FillStrong", 0x4017151B, 0x40FFFFFF, 0xFF4A4552, 0x40FFFFFF);
+        public static readonly Brush Line = Named("Line", 0x1A17151B, 0x1AFFFFFF, 0x24FFFFFF, 0x17FFFFFF);
+        /// <summary>Where something is typed.</summary>
+        public static readonly Brush Field = Named("Field", 0xFFFFFFFF, 0xFF26232C, 0xFF1F1C23, 0xFF111111), FieldEdge = Named("FieldEdge", 0xFF827D8C, 0xFF827C8D, 0xFF827C8D, 0xFF6E6E6E);
+        /// <summary>What is chosen, and what is written on it.</summary>
+        public static readonly Brush Accent = Named("Accent", 0xFF17151B, 0xFFF6F4F8, 0xFFF6F4F8, 0xFFF3F3F3), OnAccent = Named("OnAccent", 0xFFFFFFFF, 0xFF17151B, 0xFF17151B, 0xFF141414);
+        /// <summary>A switch that is on, and one that is off with its edge. And whatever says: works.</summary>
+        public static readonly Brush On = Named("On", 0xFF118152, 0xFF1F9D66, 0xFF1F9D66, 0xFF1F9D66), Off = Named("Off", 0xFF8B8696, 0xFF5B5666, 0xFF5B5666, 0xFF4E4E4E),
+            OffEdge = Named("OffEdge", 0xFF7A7587, 0xFF918B9D, 0xFF918B9D, 0xFF868686), Knob = Named("Knob", 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF),
+            Good = Named("Good", 0xFF118152, 0xFF3ECF8E, 0xFF3ECF8E, 0xFF3ECF8E), Silent = Named("Silent", 0x2617151B, 0x2BFFFFFF, 0x2BFFFFFF, 0x2BFFFFFF);
+        /// <summary>Only what records or streams is red. White letters on it would be too faint: they are of ink.</summary>
+        public static readonly Brush Record = Named("Record", 0xFFFF4A35, 0xFFFF4A35, 0xFFFF4A35, 0xFFFF4A35), OnRecord = Named("OnRecord", 0xFF1C0705, 0xFF1C0705, 0xFF1C0705, 0xFF1C0705);
+        public static readonly Brush Warning = Named("Warning", 0xFF8A5A00, 0xFFFFC23D, 0xFFFFC23D, 0xFFFFC23D), Orange = Named("Orange", 0xFFA64400, 0xFFFFA94D, 0xFFFFA94D, 0xFFFFA94D),
+            Danger = Named("Danger", 0xFFB8230F, 0xFFFF8A7A, 0xFFFF8A7A, 0xFFFF8A7A);
+        /// <summary>
+        /// The editor: where the video is looked at, and the lanes of the timeline. Zooms, layouts and masks have a colour of
+        /// their own everywhere: in their lane, and on the button that adds one. What is written on them is of ink.
+        /// </summary>
+        public static readonly Brush Well = Brush(0xFF0B0B0B), Lane = Brush(0xFF181818), Zoom = Brush(0xFF8CCBFF), Layout = Brush(0xFFFFD36E), Mask = Brush(0xFF93E2AB), Ink = Brush(0xFF141414);
+        /// <summary>Lies over what the mouse is on. And the ring around what has the keyboard.</summary>
+        public static readonly Brush Veil = Named("Veil", 0xFF17151B, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF), Focus = Named("Focus", 0xFF4A2FD0, 0xFFB9A6FF, 0xFFB9A6FF, 0xFFB9A6FF);
+        /// <summary>Menus and lists that open.</summary>
+        public static readonly Brush Menu = Named("Menu", 0xFFFFFFFF, 0xFF2A2730, 0xFF2A2730, 0xFF2B2B2B);
+
+        public const double PanelRadius = 20, CardRadius = 18, Gap = 10;
+
+        static Brush Named(string name, uint byDay, uint atNight, uint onGlass, uint inStudio)
+        {
+            Brush b = Brush(atNight);
+            Day.Add(name, Brush(byDay));
+            Night.Add(name, b);
+            Glass.Add(name, Brush(onGlass));
+            Studio.Add(name, Brush(inStudio));
+            names.Add(b, name);
+            return b;
+        }
+
+        /// <summary>One of the colours above for an element, as it is where the element stands; or any other brush.</summary>
+        public static T Paint<T>(T element, DependencyProperty property, Brush color) where T : FrameworkElement
+        {
+            string name;
+            if (color != null && names.TryGetValue(color, out name)) element.SetResourceReference(property, name);
+            else element.SetValue(property, color);
+            return element;
+        }
+
+        static FontFamily Embedded(string names)
+        {
+            // Addresses that begin with "pack:" are known only once this class has been used, or an Application exists.
+            string scheme = System.IO.Packaging.PackUriHelper.UriSchemePack;
+            return new FontFamily(new Uri(scheme + "://application:,,,/"), names);
+        }
 
         /// <summary>Reads the styles of the controls. On the thread of the interface.</summary>
         public static void Install(Application app)
         {
             Styles = (ResourceDictionary)XamlReader.Load(Resources.Open("Styles.xaml"));
+            Day.Add("Shadow", Shadow(0.16));
+            foreach (ResourceDictionary dark in new[] { Night, Glass, Studio }) dark.Add("Shadow", Shadow(0.5));
+            IsLight = IsWindowsLight();
+            // For what belongs to no window of ours: the menu of the icon beside the clock.
+            app.Resources.MergedDictionaries.Add(Colors(null));
             app.Resources.MergedDictionaries.Add(Styles);
+            // Menus and tips are windows of their own: they take the colours of the one they were opened in.
+            EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler(delegate(object sender, RoutedEventArgs e)
+            {
+                ContextMenu menu = (ContextMenu)sender;
+                Borrow(menu, menu.PlacementTarget);
+            }));
+            EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler(delegate(object sender, RoutedEventArgs e)
+            {
+                ToolTip tip = (ToolTip)sender;
+                Borrow(tip, tip.PlacementTarget);
+            }));
+        }
+
+        static void Borrow(FrameworkElement element, UIElement target)
+        {
+            Window window = target != null ? Window.GetWindow(target) : null;
+            if (window == null || window.Resources.MergedDictionaries.Count == 0) return;
+            ResourceDictionary colors = window.Resources.MergedDictionaries[0];
+            if (element.Resources.MergedDictionaries.Contains(colors)) return;
+            element.Resources.MergedDictionaries.Clear();
+            element.Resources.MergedDictionaries.Add(colors);
+        }
+
+        static Effect Shadow(double opacity)
+        {
+            DropShadowEffect e = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = opacity, Color = System.Windows.Media.Colors.Black };
+            e.Freeze();
+            return e;
+        }
+
+        /// <param name="always">These, whatever Windows is set to; or null</param>
+        public static ResourceDictionary Colors(ResourceDictionary always)
+        {
+            return always ?? (IsLight ? Day : Night);
+        }
+
+        /// <summary>Looks what Windows is set to. When a window opens, and when Windows says that something has changed.</summary>
+        public static void Follow()
+        {
+            bool isLight = IsWindowsLight();
+            if (isLight == IsLight || Application.Current == null) return;
+            IsLight = isLight;
+            Application.Current.Resources.MergedDictionaries[0] = Colors(null);
+            if (Changed != null) Changed();
+        }
+
+        static bool IsWindowsLight()
+        {
+            string wanted = Environment.GetEnvironmentVariable("KADRAJ_THEME");
+            if (KadrajWindow.IsTest || !string.IsNullOrEmpty(wanted)) return wanted == "light";
+            // Not there before Windows 10 1607, and until somebody has chosen: light, as Windows is then.
+            object value = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", null);
+            return !(value is int) || (int)value != 0;
         }
 
         public static Style Style(string name)
@@ -104,7 +229,7 @@ namespace Kadraj.Design
     static class Glyph
     {
         public const string Record = "\uE7C8", Search = "\uE721", More = "\uE712", Add = "\uE710", Close = "\uE711", Check = "\uE73E",
-            Delete = "\uE74D", Edit = "\uE70F", Folder = "\uE8B7", Open = "\uE8E5", Play = "\uF5B0", Pause = "\uF8AE", Stop = "\uE978",
+            Delete = "\uE74D", Edit = "\uE70F", Folder = "\uE8B7", Open = "\uE8E5", Outside = "\uE8A7", Play = "\uF5B0", Pause = "\uF8AE", Stop = "\uE978",
             Microphone = "\uE720", MicrophoneOff = "\uF781", Video = "\uE714", VideoOff = "\uE714", Camera = "\uE8B8", Speaker = "\uE767",
             Muted = "\uE74F", Refresh = "\uE72C", Download = "\uE896", Warning = "\uE7BA", Info = "\uE946", Display = "\uE7F4", Window = "\uE737",
             Film = "\uE8B2", Timer = "\uE916", Cut = "\uE8C6", Undo = "\uE7A7", Redo = "\uE7A6", Zoom = "\uE71E", ZoomIn = "\uE8A3",
@@ -113,7 +238,7 @@ namespace Kadraj.Design
             Settings = "\uE713", ChevronDown = "\uE70D", ChevronUp = "\uE70E", ChevronLeft = "\uE76B", ChevronRight = "\uE76C", Minimize = "\uE921",
             Maximize = "\uE922", Restore = "\uE923", CloseWindow = "\uE8BB", Library = "\uE8F1", Wand = "\uF4A5",
             Lightning = "\uE945", Question = "\uE897", Sliders = "\uE9E9", Back = "\uE72B", Pin = "\uE718", Globe = "\uE774", Exit = "\uE7E8",
-            Layout = "\uE90D", Letters = "\uE8D2", Game = "\uE7FC", Flag = "\uE7C1", History = "\uE81C", Live = "\uE93E";
+            Layout = "\uE90D", Letters = "\uE8D2", Game = "\uE7FC", Flag = "\uE7C1", History = "\uE81C", Live = "\uEC05";
 
         /// <summary>An eye that is crossed out. Not every Windows 10 has it; there the eye is open.</summary>
         public static readonly string Hide = Exists("\uED1A") ? "\uED1A" : "\uE7B3";

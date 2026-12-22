@@ -185,25 +185,51 @@ namespace Kadraj.App
             RecorderWindow recorder = Open<RecorderWindow>();
             recorder.Refresh();
             Wait(2500);
-            Shoot(recorder, "recorder");
+            Shoot(recorder, "recorder", 2);
             foreach (ComboBox box in All<ComboBox>(recorder).Where(b => b.IsVisible).ToList()) ShootList(box, "list-" + box.Items.Count);
+            Shoot(Laid(recorder.BuildSources()), "menu-displays");
             if (Environment.GetEnvironmentVariable("KADRAJ_DUMP") != null) Dump(recorder, 9);
+            Press(Button(recorder, "Ayarlar"));
+            Wait(400);
+            Shoot(recorder, "recorder-options");
+            Press(Button(recorder, "Ayarlar"));
+            // The other kinds of recordings, one after the other.
             Press(Button(recorder, "Pencere"));
+            Wait(900);
+            Shoot(recorder, "recorder-window");
+            Settings.Shared.CameraId = Settings.Shared.MicrophoneId = "";
+            RecorderWindow.WindowList = delegate { return PaintedSources.Windows(8); };
+            recorder.Refresh();
+            Wait(1200);
+            Shoot(recorder, "recorder-windows");
+            RecorderWindow.WindowList = delegate { return new List<CaptureSource>(); };
+            recorder.Refresh();
+            Wait(600);
+            Shoot(recorder, "recorder-window-none");
+            Pretend(video);
+            Press(Button(recorder, "Oyun"));
+            Press(Button(recorder, "Kamerayı kaydet"));
+            Press(Button(recorder, "Mikrofonu kaydet"));
+            recorder.Refresh();
+            Wait(1500);
+            Shoot(recorder, "recorder-game");
+            Shoot(Laid(recorder.BuildSources()), "menu-sources");
+            Press(Button(recorder, "Yalnızca son saniyeler"));
+            Wait(400);
+            Shoot(recorder, "recorder-game-keeping");
+            Press(Button(recorder, "Oyunun tamamı"));
+            Press(Button(recorder, "Yalnızca Kamera"));
+            Wait(1500);
+            Shoot(recorder, "recorder-camera");
+            RecorderWindow.CameraList = delegate { return new List<CaptureDevice>(); };
             Settings.Shared.CameraId = "";
             recorder.Refresh();
             Wait(600);
-            Shoot(recorder, "recorder-window");
-            // The options of a game, and the camera alone.
-            Press(Button(recorder, "Oyun kaydı"));
-            Wait(300);
-            Shoot(recorder, "recorder-game");
-            Press(Button(recorder, "Oyun kaydı"));
-            Press(Button(recorder, "Kamera"));
-            Wait(300);
-            Shoot(recorder, "recorder-camera");
-            Press(Button(recorder, "Tüm Ekran"));
+            Shoot(recorder, "recorder-camera-none");
+            Pretend(video);
+            Press(Button(recorder, "Ekran"));
             recorder.Close();
-            // A laptop whose taskbar leaves little room: what lies between the title and the button scrolls.
+            // A laptop whose taskbar leaves little room: then everything is smaller.
             RecorderWindow.LowDisplay = 560;
             KadrajApp.OpenRecorder();
             recorder = Open<RecorderWindow>();
@@ -372,7 +398,7 @@ namespace Kadraj.App
             Wait(800);
             Check(Math.Abs(Coordinator.Status.Elapsed - paused) < 0.02, "süre duruyor");
             Press(Button(bar, "Devam et"));
-            Press(Button(bar, "Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı"));
+            Press(Button(bar, "Kaydı sil"));
             Wait(200);
             Shoot(bar, "bar-question", 2);
             Press(Button(bar, "Vazgeç"));
@@ -411,7 +437,7 @@ namespace Kadraj.App
             Reaches(RecordingPhase.Recording);
             Wait(800);
             bar = Open<ControlBarWindow>();
-            Press(Button(bar, "Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı"));
+            Press(Button(bar, "Kaydı sil"));
             Press(Button(bar, "Sil"));
             Reaches(RecordingPhase.Idle);
             Wait(300);
@@ -468,22 +494,11 @@ namespace Kadraj.App
             {
                 return new List<CaptureDevice> { new CaptureDevice { Id = SoundCapture.LoopbackId, Name = "Mikrofon (USB Audio)" }, new CaptureDevice { Id = "other", Name = "Kulaklıklı Mikrofon (Bluetooth)" } };
             };
-            RecorderWindow.DisplayList = delegate
-            {
-                return new List<CaptureSource>
-                {
-                    new CaptureSource { Device = "1", Title = "Dahili Ekran", Bounds = new RectI { Right = 2560, Bottom = 1600 }, IsPrimary = true },
-                    new CaptureSource { Device = "2", Title = "DELL U2723QE", Bounds = new RectI { Left = 2560, Right = 2560 + 3840, Bottom = 2160 } }
-                };
-            };
-            RecorderWindow.WindowList = delegate
-            {
-                return new List<CaptureSource>
-                {
-                    new CaptureSource { IsWindow = true, Handle = new IntPtr(1), Program = "Hesap Makinesi", Title = "Hesap Makinesi" },
-                    new CaptureSource { IsWindow = true, Handle = new IntPtr(2), Program = "Not Defteri", Title = "Alışveriş listesi.txt" }
-                };
-            };
+            RecorderWindow.DisplayList = PaintedSources.Displays;
+            RecorderWindow.WindowList = delegate { return PaintedSources.Windows(4); };
+            SourceViews.Painter = PaintedSources.Paint;
+            // Somebody speaks, and music plays quietly.
+            SoundLevels.Pretended = delegate(string microphone) { return microphone == null ? 0.02f : 0.2f; };
         }
 
         /// <summary>All signs with their names: a wrong number shows at once.</summary>
@@ -491,7 +506,7 @@ namespace Kadraj.App
         {
             foreach (string font in new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
             {
-                UniformGrid grid = new UniformGrid { Columns = 10, Background = Theme.Brush(Theme.Stage), Width = 1100 };
+                UniformGrid grid = new UniformGrid { Columns = 10, Background = Theme.Ground, Width = 1100 };
                 foreach (System.Reflection.FieldInfo f in typeof(Glyph).GetFields())
                 {
                     TextBlock sign = Ui.Icon((string)f.GetValue(null), 26);

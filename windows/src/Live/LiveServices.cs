@@ -36,6 +36,21 @@ namespace Kadraj.Live
             return service != Twitch;
         }
 
+        /// <summary>
+        /// The page on which a service shows its users their key, and the address where there is one; null = not known. Those
+        /// that the services name themselves, or that OBS Studio leads to (checked on 22 December 2026).
+        /// </summary>
+        public static string Page(string service)
+        {
+            switch (service)
+            {
+                case Twitch: return "https://dashboard.twitch.tv/settings/stream";
+                case YouTube: return "https://www.youtube.com/live_dashboard";
+                case Kick: return "https://dashboard.kick.com/stream";
+                default: return null;
+            }
+        }
+
         /// <summary>Where the user finds what has to be pasted.</summary>
         public static string Where(string service)
         {

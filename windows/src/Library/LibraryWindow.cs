@@ -43,7 +43,7 @@ namespace Kadraj.Library
         bool isRecovering, isScanning, isDragWanted;
         string problemTitle, problemDetail;
 
-        public LibraryWindow() : base("Kadraj", ResizeMode.CanResize, 0.44)
+        public LibraryWindow() : base("Kadraj", ResizeMode.CanResize)
         {
             MinWidth = 720;
             MinHeight = 480;
@@ -290,10 +290,12 @@ namespace Kadraj.Library
         static FrameworkElement DropTarget()
         {
             Grid g = new Grid { Margin = new Thickness(16, 4, 16, 16), IsHitTestVisible = false };
-            g.Children.Add(new System.Windows.Shapes.Rectangle
+            System.Windows.Shapes.Rectangle area = new System.Windows.Shapes.Rectangle
             {
-                RadiusX = 22, RadiusY = 22, Fill = Theme.Brush(0xF4141420), Stroke = Theme.Accent, StrokeThickness = 2, StrokeDashArray = new DoubleCollection(new double[] { 5, 4 })
-            });
+                RadiusX = 22, RadiusY = 22, StrokeThickness = 2, StrokeDashArray = new DoubleCollection(new double[] { 5, 4 })
+            };
+            Theme.Paint(area, System.Windows.Shapes.Shape.FillProperty, Theme.Ground);
+            g.Children.Add(Theme.Paint(area, System.Windows.Shapes.Shape.StrokeProperty, Theme.Accent));
             TextBlock text = Ui.Text(Text.Get("Videoyu buraya bırak"), 20, FontWeights.SemiBold), sign = Ui.Icon(Glyph.Film, 40);
             text.HorizontalAlignment = sign.HorizontalAlignment = HorizontalAlignment.Center;
             g.Children.Add(Ui.Centered(Ui.Column(14, sign, text)));
@@ -434,7 +436,7 @@ namespace Kadraj.Library
         {
             Stack row = Ui.Row(8, new Border { Width = 34, Child = Ui.Icon(glyph, 18, Theme.Text2) }, Ui.Stretch(Ui.Middle(Ui.Column(1, title, detail))));
             foreach (UIElement e in actions) row.Children.Add(Ui.Middle((FrameworkElement)e));
-            Border b = Ui.Glass(row, Theme.CardRadius, 0);
+            Border b = Ui.Panel(row, Theme.CardRadius, 0);
             b.Padding = new Thickness(12, 10, 14, 10);
             return b;
         }
@@ -509,7 +511,7 @@ namespace Kadraj.Library
                 keys.HorizontalAlignment = HorizontalAlignment.Center;
                 all.Children.Add(keys);
             }
-            Border card = Ui.Centered(Ui.Glass(all, 28, 40));
+            Border card = Ui.Centered(Ui.Panel(all, 28, 40));
             card.MaxWidth = 560;
             card.Margin = new Thickness(24);
             return card;
@@ -605,7 +607,9 @@ namespace Kadraj.Library
             Ui.Show(film, false);
         }
 
-        static BitmapSource Thumbnail(string file)
+        /// <summary>The picture of a recording, or null. On any thread.</summary>
+        /// <param name="width">In pixels</param>
+        public static BitmapSource Thumbnail(string file, int width = 720)
         {
             try
             {
@@ -613,7 +617,7 @@ namespace Kadraj.Library
                 b.BeginInit();
                 b.StreamSource = new MemoryStream(File.ReadAllBytes(file));
                 b.CacheOption = BitmapCacheOption.OnLoad;
-                b.DecodePixelWidth = 720;
+                b.DecodePixelWidth = width;
                 b.EndInit();
                 b.Freeze();
                 return b;

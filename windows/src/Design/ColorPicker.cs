@@ -154,11 +154,11 @@ namespace Kadraj.Design
             popup.PlacementTarget = this;
             popup.Child = new Border
             {
-                Margin = new Thickness(12, 2, 14, 18), Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Theme.Brush(0xFA1C1C27),
+                Margin = new Thickness(12, 2, 14, 18), Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Theme.Menu,
                 BorderBrush = Theme.Line, BorderThickness = new Thickness(1), Child = content, UseLayoutRounding = true,
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 5, Direction = 270, Opacity = 0.5 }
             };
-            TextOptions.SetTextFormattingMode(popup.Child, TextFormattingMode.Display);
+            TextOptions.SetTextFormattingMode(popup.Child, TextFormattingMode.Ideal);
             Update();
         }
 
