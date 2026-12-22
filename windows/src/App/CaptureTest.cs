@@ -300,6 +300,62 @@ namespace Kadraj.App
         }
 
         /// <summary>The window keeps its shape in the middle of the picture, whatever size it gets.</summary>
+        /// <summary>
+        /// "--capture-lost": what a recording does if the programs of Windows that take its pictures crash. Only on the machines of
+        /// GitHub: it stops them.
+        /// </summary>
+        public static int Lost(string folder)
+        {
+            if (!ShotTest.IsOnGitHub) return 1;
+            Directory.CreateDirectory(folder);
+            int problems = 0;
+            foreach (string which in new[] { "CaptureService", "dwm" })
+            {
+                Console.WriteLine("Kayıt sırasında " + which + " çöküyor");
+                string path = Path.Combine(folder, which + ".mov");
+                TestWindow window = TestWindow.Open(0);
+                using (Gpu gpu = new Gpu())
+                {
+                    CaptureTest test = new CaptureTest(gpu);
+                    CaptureSource source = CaptureSource.Window(window.Window);
+                    RecordingClock clock = new RecordingClock();
+                    using (ScreenRecorder recorder = new ScreenRecorder(gpu, source, 60, false, path, clock))
+                    {
+                        recorder.WaitForPicture(3000);
+                        clock.Start(RecordingClock.Now);
+                        Thread.Sleep(1500);
+                        string stop = which == "dwm" ? "Stop-Process -Name dwm -Force"
+                            : "Get-CimInstance Win32_Service | Where-Object { $_.Name -like 'CaptureService*' -and $_.ProcessId -gt 0 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }";
+                        using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell", "-NoProfile -Command \"" + stop + "\"") { UseShellExecute = false })) p.WaitForExit();
+                        double stopped = clock.Position(RecordingClock.Now) / 1e7, back = -1;
+                        // The new size is only known if there are new pictures.
+                        window.Wanted = new Size(400, 360);
+                        for (int i = 0; i < 300 && back < 0; i++)
+                        {
+                            Thread.Sleep(100);
+                            recorder.Tend();
+                            if (recorder.Content.Width < 0.7) back = clock.Position(RecordingClock.Now) / 1e7;
+                        }
+                        Thread.Sleep(1000);
+                        clock.Stop(RecordingClock.Now);
+                        recorder.Finish();
+                        string says = back < 0 ? "30 saniyede dönmedi" : (back - stopped).ToString("0.0") + " sn sonra döndü";
+                        // Windows Server 2022 shows no window any more after that, neither old nor new ones.
+                        bool isOld = Environment.OSVersion.Version.Build < 22000;
+                        if (which == "dwm" && isOld) Console.WriteLine("  (" + says + ")");
+                        else test.Check(back > 0, "görüntü kendiliğinden geri geliyor: " + says);
+                        test.Check(recorder.Failure == null, "kayıt hatasız " + recorder.Failure);
+                    }
+                    double length = clock.Position(long.MaxValue) / 1e7;
+                    using (VideoReader reader = new VideoReader(gpu, path)) test.Check(Math.Abs(reader.Duration - length) < 0.1, "film duruyor: " + reader.Duration.ToString("0.0") + " / " + length.ToString("0.0") + " sn");
+                    problems += test.problems;
+                }
+                window.End();
+            }
+            Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
+            return problems;
+        }
+
         void Resize(TestWindow window, Size size, ScreenRecorder recorder, RecordingClock clock)
         {
             window.Wanted = size;
@@ -367,6 +423,7 @@ namespace Kadraj.App
                 double last = -1;
                 int unreadable = 0;
                 string odd = "", paused = "", broken = "";
+                long sketched = -1;
                 double still = 0;
                 for (double t = 0; t < length; t += 0.002)
                 {
@@ -379,7 +436,13 @@ namespace Kadraj.App
                     renderer.Draw(scene, picture, null, t, canvas);
                     byte[] pixels = gpu.ReadPixels(canvas);
                     bool settled = (phase.Start == 0 || last * 1e7 > phase.Start + Settling) && (last * 1e7 < pullStart || last * 1e7 > pullEnd + Settling);
-                    if (!HasColours(pixels, width, height, settled ? phase.Content.Width : 0)) broken += " " + last.ToString("0.000");
+                    if (!HasColours(pixels, width, height, settled ? phase.Content.Width : 0))
+                    {
+                        // What one sees there says more than when it was.
+                        if (phase.Start != sketched) Console.WriteLine("  bozuk kare " + last.ToString("0.000") + ", yeri " + Print(phase.Content) + ":" + Sketch(pixels, width, height));
+                        sketched = phase.Start;
+                        broken += " " + last.ToString("0.000");
+                    }
                     if (!settled) continue;
                     int ms = Read(pixels, width, height, phase.Content);
                     long drawn = origin + ms * 10000L;
@@ -432,6 +495,23 @@ namespace Kadraj.App
             }
             if (share == 0) return orange > width * 0.15;
             return Math.Abs(orange - width * share / 2) < width * 0.02 && Math.Abs(blue - width * share / 2) < width * 0.02;
+        }
+
+        /// <summary>A picture in a few letters: black, white, orange, blue (mavi), anything else.</summary>
+        static string Sketch(byte[] pixels, int width, int height)
+        {
+            const int columns = 64, rows = 12;
+            string all = "";
+            for (int r = 0; r < rows; r++)
+            {
+                all += "\n    ";
+                for (int c = 0; c < columns; c++)
+                {
+                    int at = ((2 * r + 1) * height / (2 * rows) * width + (2 * c + 1) * width / (2 * columns)) * 4, blue = pixels[at], green = pixels[at + 1], red = pixels[at + 2];
+                    all += red + green + blue < 60 ? '.' : red + green + blue > 700 ? 'B' : red > 200 && blue < 80 ? 'T' : blue > 140 && red < 110 ? 'M' : '?';
+                }
+            }
+            return all;
         }
 
         static int Read(byte[] pixels, int width, int height, Area content)

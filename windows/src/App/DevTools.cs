@@ -34,7 +34,7 @@ namespace Kadraj.App
             if (apart.HasValue) return apart.Value;
             StreamWriter output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
             output.AutoFlush = true;
-            Console.SetOut(output);
+            Console.SetOut(a[0].StartsWith("--ui-") ? (TextWriter)new Watchdog(output, 120000) : output);
             PretendDevice.IsAllowed = true;
             try
             {
@@ -98,6 +98,7 @@ namespace Kadraj.App
                     case "--camera-test": return SessionTest.RunAlone(a[1]);
                     case "--devices": return ListDevices();
                     case "--capture-check": return CaptureCheck.Run();
+                    case "--capture-lost": return CaptureTest.Lost(a[1]);
                     case "--capture-sizes": return CaptureCheck.Resized();
                     case "--speech-test": return SpeechTest.Run(a[1]);
                     case "--text": return TextTools.Run(a[1], a[2]);
@@ -180,6 +181,7 @@ namespace Kadraj.App
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
   Kadraj --capture-test <klasör> [ekran] [mouse] [pointer]  kendi penceresini kaydedip zamanları karşılaştırır
+  Kadraj --capture-lost <klasör>                         kayıt sürerken Windows'un yakalama programları çökerse ne olduğunu sınar (yalnızca GitHub'da)
   Kadraj --capture-check                                 bu Windows'un neleri kaydettirdiğini yazar
   Kadraj --capture-sizes                                 boyutu değişen bir pencereden ne geldiğini yazar
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar

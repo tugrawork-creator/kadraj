@@ -130,6 +130,10 @@ namespace Kadraj.Design
         /// <summary>Reads the styles of the controls. On the thread of the interface.</summary>
         public static void Install(Application app)
         {
+            // What explains a control stays as long as the mouse does. For the newest WPF that means 2^31 - 1 milliseconds, and
+            // with that its own arithmetic overflows: if any other timer happens to be a little late at that moment, all
+            // timers of the program wait for the end of these 24 days.
+            ToolTipService.ShowDurationProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(60 * 60 * 1000));
             Styles = (ResourceDictionary)XamlReader.Load(Resources.Open("Styles.xaml"));
             Styles.Add("Font", Font);
             Day.Add("Shadow", Shadow(0.16));

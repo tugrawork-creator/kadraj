@@ -547,6 +547,7 @@ namespace Kadraj.App
             Check(recorder.IsVisible && !picker.IsOpen && focused() == "seçici", "Esc yalnızca panoyu kapatıyor, basılı tutulunca da: " + focused());
 
             KnowsHeldKeys(recorder);
+            TipsStopNoTimers();
 
             Press(card.Power);
             Button(card, "Karakter Seç").Focus();
@@ -580,6 +581,23 @@ namespace Kadraj.App
             Wait(400);
             Check(begins == "pano" && !picker.IsOpen && focused() != "seçici", "fareyle seçenin tuşları seçicide kalmıyor: " + begins + ", " + focused());
             start.IsDefault = true;
+        }
+
+        /// <summary>A timer for what explains a control begins while another one is late. See Theme.</summary>
+        static void TipsStopNoTimers()
+        {
+            int ticks = 0;
+            DispatcherTimer often = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) }, tip = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ToolTipService.GetShowDuration(Ui.Button("", delegate { }))) };
+            often.Tick += delegate { ticks++; };
+            often.Start();
+            System.Threading.Thread.Sleep(60);
+            tip.Start();
+            DispatcherFrame frame = new DispatcherFrame();
+            // This one does not need the timers of the window.
+            using (new System.Threading.Timer(delegate { frame.Continue = false; }, null, 500, -1)) Dispatcher.PushFrame(frame);
+            often.Stop();
+            tip.Stop();
+            Check(ticks > 5, "bir ipucu açılınca pencerenin zamanlayıcıları durmuyor: " + ticks);
         }
 
         /// <summary>A key goes down twice, and what Windows says about the second time is whether somebody has let go of it meanwhile.</summary>
