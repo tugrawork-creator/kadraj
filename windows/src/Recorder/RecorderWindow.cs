@@ -236,13 +236,11 @@ namespace Kadraj.Recorder
 
         void Shine(BitmapSource picture, Rect place)
         {
+            if (!place.IsEmpty) place.Offset(Edge, 64);
             if (picture == shining && place == shiningFrom) return;
             shining = picture;
             shiningFrom = place;
-            if (!place.IsEmpty) shiningFrom.Offset(Edge, 64);
-            Rect from = shiningFrom;
-            shiningFrom = place;
-            ground.Take(picture, from);
+            ground.Take(picture, place);
         }
 
         // ------------------------------------------------------------------ What can be recorded

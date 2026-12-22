@@ -19,6 +19,19 @@
 
 /* Library */
 "Yeni bir ekran kaydı başlat (Ctrl+N)" = "Start a new screen recording (Ctrl+N)";
+"Bugün %@" = "Today %@";
+"Dün %@" = "Yesterday %@";
+"Yayın" = "Stream";
+"Video" = "Video";
+"Hepsi" = "All";
+"Düzenle" = "Edit";
+"Kaydın seçenekleri" = "Options for the recording";
+"sesli" = "with sound";
+"sessiz" = "no sound";
+"Sıradaki kaydın" = "Your next recording";
+"Başlatmak için tıkla" = "Click to start";
+"Kaydettiklerin burada durur." = "What you record is kept here.";
+"%@ her yerden kaydı başlatır." = "%@ starts a recording from anywhere.";
 "“%@” için sonuç yok" = "No results for “%@”";
 "Dosya Gezgini'nde Göster" = "Show in File Explorer";
 "Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin." = "The recording's files move to the Recycle Bin, where you can get them back.";
@@ -35,6 +48,7 @@
 "Bu kaydın videosu yarım kalmış ve açılamıyor. İstersen Geri Dönüşüm Kutusu'na taşıyabilirsin." = "The video of this recording is incomplete and can't be opened. You can move it to the Recycle Bin.";
 
 /* Library: videos that Kadraj has not recorded */
+"Kadraj kütüphaneye bir kopyasını alır; dosyan olduğu gibi kalır." = "Kadraj takes a copy into the library; your file stays as it is.";
 "Video Aç" = "Open Video";
 "Videolar" = "Videos";
 "Hazır bir videoyu buraya sürükleyip de bırakabilirsin (Ctrl+O)" = "You can also drag a finished video here (Ctrl+O)";

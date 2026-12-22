@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
-using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Kadraj.App;
 using Kadraj.Design;
@@ -19,95 +21,151 @@ using Kadraj.Recorder;
 namespace Kadraj.Library
 {
     /// <summary>
-    /// The main window. The recordings are the content: a grid of cards on the stage. What one acts with lies in the
-    /// title bar.
+    /// The main window. The recordings are the content: the newest one large, the others around it. What one acts with lies
+    /// in the title bar.
     /// </summary>
     sealed class LibraryWindow : KadrajWindow
     {
+        const double Head = 72, Edge = 24;
+        /// <summary>From that many recordings on one can choose the kind one wants to see.</summary>
+        const int Many = 12;
+
         static ProjectStore Store { get { return ProjectStore.Shared; } }
         static FilmQueue Films { get { return FilmQueue.Shared; } }
 
-        readonly AdaptiveGrid grid = new AdaptiveGrid(240, 360, 12);
+        readonly LitGround ground = new LitGround();
+        readonly Showcase showcase = new Showcase(new NextPlace(KadrajApp.OpenRecorder));
         readonly ScrollViewer scroller;
-        readonly Stack notices = Ui.Column(8);
-        readonly Border empty;
-        readonly FrameworkElement target = DropTarget();
-        readonly TextBlock filmTitle = Ui.Text("", 13.5, FontWeights.SemiBold), filmState = Ui.Note("", 12.5);
+        readonly Stack notices = Ui.Column(10);
+        readonly WrapPanel sorts = new WrapPanel();
+        readonly Dictionary<RecordingSort, RadioButton> sortChips = new Dictionary<RecordingSort, RadioButton>();
+        readonly RadioButton allSorts;
+        /// <summary>The recordings, or what is said when there are none.</summary>
+        readonly Grid shown = new Grid();
+        readonly FrameworkElement empty, target = new DropTarget(), searchBox, record;
+        readonly TextBlock filmTitle = Ui.Text("", 14.5, FontWeights.Bold), filmState = Ui.Note("", 13.5);
         readonly Border filmNotice;
-        readonly TextBlock subtitle = Ui.Text("", 12.5, null, Theme.Text2), nothingFound;
+        readonly TextBlock subtitle = Ui.Text("", 14, null, Theme.Text2), nothingFound;
         readonly TextBox search = new TextBox();
+        readonly DispatcherTimer settling;
         readonly Dictionary<Guid, LibraryCard> cards = new Dictionary<Guid, LibraryCard>();
+        readonly LibraryCard large = new LibraryCard(true);
 
         LibraryCard selected;
+        RecordingSort sort;
+        double newest = double.PositiveInfinity;
         List<UnfinishedRecording> unfinished = new List<UnfinishedRecording>();
-        bool isRecovering, isScanning, isDragWanted;
+        bool isRecovering, isScanning, isDragWanted, willWatch, isWhole;
         string problemTitle, problemDetail;
 
-        public LibraryWindow() : base("Kadraj", ResizeMode.CanResize)
+        public LibraryWindow() : base("Kadraj", ResizeMode.CanResize, null, Head)
         {
             MinWidth = 720;
             MinHeight = 480;
             Settings.Shared.Place(this, "library", 1080, 720);
 
             // Title bar
-            Image icon = new Image { Source = AppIcon(40), Width = 20, Height = 20 };
-            RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
             Look.SetPlaceholder(search, Text.Get("Kayıtlarda ara"));
-            Look.SetRadius(search, new CornerRadius(15));
-            search.Padding = new Thickness(32, 0, 8, 0);
+            Look.SetRadius(search, new CornerRadius(22));
+            search.Height = 44;
+            search.Padding = new Thickness(42, 0, 14, 0);
             search.TextChanged += delegate { ShowCards(); };
-            Grid searchBox = new Grid { Width = 220, Height = 30 };
-            searchBox.Children.Add(search);
-            TextBlock lens = Ui.Icon(Glyph.Search, 13, Theme.Text2);
+            TextBlock lens = Ui.Icon(Glyph.Search, 15, Theme.Text2);
             lens.HorizontalAlignment = HorizontalAlignment.Left;
-            lens.Margin = new Thickness(12, 0, 0, 0);
+            lens.Margin = new Thickness(17, 0, 0, 0);
             lens.IsHitTestVisible = false;
-            searchBox.Children.Add(lens);
-            Button record = Ui.Button(Text.Get("Yeni Kayıt"), KadrajApp.OpenRecorder, "RecordButton", Glyph.Record);
-            record.ToolTip = Text.Get("Yeni bir ekran kaydı başlat (Ctrl+N)");
-            Button more = Ui.IconButton(Glyph.More, Text.Get("Diğer"), null, "RoundButton");
+            Grid field = new Grid { VerticalAlignment = VerticalAlignment.Center };
+            field.Children.Add(search);
+            field.Children.Add(lens);
+            field.Margin = new Thickness(18, 0, 0, 0);
+            searchBox = Clickable(field);
+            Button recordButton = Ui.Button(Text.Get("Yeni Kayıt"), KadrajApp.OpenRecorder, "RecordButton", Glyph.Record);
+            recordButton.Height = 44;
+            recordButton.FontSize = 15;
+            recordButton.Padding = new Thickness(18, 0, 20, 0);
+            recordButton.Margin = new Thickness(10, 0, 0, 0);
+            Look.SetRadius(recordButton, new CornerRadius(22));
+            Ui.Explain(recordButton, Text.Get("Yeni bir ekran kaydı başlat (Ctrl+N)"));
+            record = Clickable(recordButton);
+            Button more = Ui.IconButton(Glyph.More, Text.Get("Diğer"), null, "RoundButton", 16);
+            more.Width = more.Height = 44;
+            more.Margin = new Thickness(10, 0, 0, 0);
+            Look.SetRadius(more, new CornerRadius(22));
             more.Click += delegate { OpenMenu(more); };
-            Stack bar = Ui.Row(10, icon, Ui.Text("Kadraj", 14, FontWeights.SemiBold), subtitle, Ui.Spacer(), Clickable(searchBox), Clickable(record), Clickable(more));
-            bar.Margin = new Thickness(16, 0, CaptionWidth + 12, 0);
-            foreach (FrameworkElement e in bar.Children) e.VerticalAlignment = VerticalAlignment.Center;
+            TextBlock heading = Ui.Text(Text.Get("Kütüphane"), 19, FontWeights.ExtraBold);
+            Grid bar = new Grid { Margin = new Thickness(26, 0, CaptionWidth + 20, 0) };
+            // The field for the search is the first to give way in a narrow window.
+            GridLength[] widths = { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(1000, GridUnitType.Star), GridLength.Auto, GridLength.Auto };
+            foreach (GridLength width in widths) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+            bar.ColumnDefinitions[3].MaxWidth = 268;
+            FrameworkElement[] inBar = { Ui.Row(12, new Mark(24), heading), Ui.Margin(subtitle, 12, 2, 0, 0), null, searchBox, record, Clickable(more) };
+            for (int i = 0; i < inBar.Length; i++)
+            {
+                if (inBar[i] == null) continue;
+                inBar[i].VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(inBar[i], i);
+                bar.Children.Add(inBar[i]);
+            }
             TitleBar.Children.Insert(0, bar);
 
+            // Which kind
+            allSorts = Chip(Text.Get("Hepsi"), null);
+            sorts.Children.Add(allSorts);
+            foreach (RecordingSort s in RecordingSort.All) sorts.Children.Add(sortChips[s] = Chip(s.Name, s));
+
             // Content
-            grid.Margin = new Thickness(16, 4, 16, 24);
-            scroller = new ScrollViewer { Content = grid, Background = Brushes.Transparent };
-            KeyboardNavigation.SetDirectionalNavigation(grid, KeyboardNavigationMode.Contained);
+            // A new window is just high enough for nine recordings.
+            showcase.Margin = new Thickness(Edge, 8, Edge, 18);
+            showcase.Placed += WatchSoon;
+            scroller = new ScrollViewer { Content = showcase, Background = Brushes.Transparent };
+            scroller.ScrollChanged += delegate { WatchSoon(); };
+            KeyboardNavigation.SetDirectionalNavigation(showcase, KeyboardNavigationMode.Contained);
             scroller.MouseLeftButtonDown += delegate { Select(null); };
-            nothingFound = Ui.Centered(Ui.Text("", 15, null, Theme.Text2));
-            empty = EmptyState();
+            Connect(large);
+            large.PictureChanged += Shine;
+            nothingFound = Ui.Centered(Ui.Text("", 16, null, Theme.Text2));
+            empty = new EmptyLibrary(KadrajApp.OpenRecorder, ChooseFilms);
             filmNotice = Notice(Glyph.Film, filmTitle, filmState, new Spinner(16), Ui.Button(Text.Get("Vazgeç"), Films.Cancel));
+            foreach (UIElement e in new UIElement[] { scroller, nothingFound, empty }) shown.Children.Add(e);
             Grid content = new Grid();
-            content.Children.Add(scroller);
-            content.Children.Add(nothingFound);
-            content.Children.Add(empty);
+            content.Children.Add(shown);
             content.Children.Add(target);
-            notices.Margin = new Thickness(16, 4, 16, 6);
-            DockPanel all = new DockPanel { Margin = new Thickness(0, TitleHeight, 0, 0) };
-            DockPanel.SetDock(notices, Dock.Top);
-            all.Children.Add(notices);
+            notices.Margin = new Thickness(Edge, 4, Edge, 6);
+            sorts.Margin = new Thickness(Edge, 2, Edge - 8, -2);
+            DockPanel all = new DockPanel { Margin = new Thickness(0, Head, 0, 0) };
+            foreach (UIElement e in new UIElement[] { notices, sorts })
+            {
+                DockPanel.SetDock(e, Dock.Top);
+                all.Children.Add(e);
+            }
             all.Children.Add(content);
+            Root.Children.Add(ground);
             Root.Children.Add(all);
 
+            settling = new DispatcherTimer(TimeSpan.FromSeconds(0.25), DispatcherPriority.Background, delegate { Shine(); }, Dispatcher) { IsEnabled = false };
+            SizeChanged += delegate { Ui.Show(subtitle, ActualWidth >= 860); };
+            // Also when a notice comes or goes: everything below it moves.
+            scroller.SizeChanged += delegate
+            {
+                settling.Stop();
+                settling.Start();
+            };
+            Action themeChanged = delegate { Shine(); };
+            Theme.Changed += themeChanged;
             Store.Changed += ShowCards;
             UpdateChecker.Shared.Changed += ShowNotices;
             Films.Changed += FollowFilms;
             Films.Opened += Open;
             Closed += delegate
             {
+                settling.Stop();
+                Theme.Changed -= themeChanged;
                 Store.Changed -= ShowCards;
                 UpdateChecker.Shared.Changed -= ShowNotices;
                 Films.Changed -= FollowFilms;
                 Films.Opened -= Open;
             };
-            Activated += delegate
-            {
-                Store.Reload();
-                Scan();
-            };
+            Activated += delegate { Refresh(); };
             PreviewKeyDown += OnKey;
             AllowDrop = true;
             PreviewDragEnter += delegate(object sender, DragEventArgs e)
@@ -116,7 +174,7 @@ namespace Kadraj.Library
                 OnDrag(e);
             };
             PreviewDragOver += delegate(object sender, DragEventArgs e) { OnDrag(e); };
-            PreviewDragLeave += delegate { Ui.Show(target, false); };
+            PreviewDragLeave += delegate { ShowTarget(false); };
             PreviewDrop += OnDrop;
             ShowCards();
             FollowFilms();
@@ -125,58 +183,147 @@ namespace Kadraj.Library
 
         // ------------------------------------------------------------------ Recordings
 
-        void ShowCards()
+        public void Refresh()
         {
-            string query = search.Text.Trim();
-            CompareOptions how = new CompareOptions();
-            List<Project> visible = query.Length == 0 ? Store.Projects
-                : Store.Projects.FindAll(delegate(Project p) { return how.Contains(p.Name, query); });
-
-            HashSet<Guid> known = new HashSet<Guid>();
-            foreach (Project p in Store.Projects) known.Add(p.Id);
-            foreach (Guid id in new List<Guid>(cards.Keys)) if (!known.Contains(id)) cards.Remove(id);
-
-            List<UIElement> wanted = new List<UIElement>();
-            foreach (Project p in visible)
-            {
-                LibraryCard card;
-                if (!cards.TryGetValue(p.Id, out card))
-                {
-                    card = cards[p.Id] = new LibraryCard();
-                    Connect(card);
-                }
-                card.Show(p, Store.FolderOf(p));
-                wanted.Add(card);
-            }
-            bool same = wanted.Count == grid.Children.Count;
-            for (int i = 0; same && i < wanted.Count; i++) same = grid.Children[i] == wanted[i];
-            if (!same)
-            {
-                grid.Children.Clear();
-                foreach (UIElement e in wanted) grid.Children.Add(e);
-            }
-            if (selected != null && !grid.Children.Contains(selected)) Select(null);
-
-            int count = Store.Projects.Count;
-            subtitle.Text = count == 0 ? "" : Text.Format("%lld kayıt", count);
-            Ui.Show(empty, count == 0);
-            Ui.Show(scroller, visible.Count > 0);
-            Ui.Show(nothingFound, count > 0 && visible.Count == 0);
-            nothingFound.Text = Text.Format("“%@” için sonuç yok", query);
+            Store.Reload();
+            Scan();
         }
 
-        /// <summary>Searching does not care about capital letters and, in Turkish, about i and ı.</summary>
-        sealed class CompareOptions
+        public void Seek(string name)
         {
-            public bool Contains(string text, string part)
+            search.Text = name;
+        }
+
+        void ShowCards()
+        {
+            List<Project> all = Store.Projects;
+            double latest = all.Count > 0 ? all[0].CreatedAt.Seconds : 0;
+            bool hasCome = latest > newest;
+            newest = latest;
+            if (hasCome)
             {
-                return Text.Culture.CompareInfo.IndexOf(text, part, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+                // Whatever one was looking for: what has just been recorded has to be seen.
+                sort = null;
+                search.Text = "";
             }
+
+            string query = search.Text.Trim(), wanted = Plain(query);
+            ShowSorts(all);
+            List<Project> visible = query.Length == 0 && sort == null ? all : all.FindAll(delegate(Project p)
+            {
+                return (sort == null || RecordingSort.Of(p) == sort) && Plain(p.Name).Contains(wanted);
+            });
+
+            HashSet<Guid> known = new HashSet<Guid>();
+            foreach (Project p in all) known.Add(p.Id);
+            foreach (Guid id in new List<Guid>(cards.Keys)) if (!known.Contains(id)) cards.Remove(id);
+
+            // Who looks for something gets all of them in the same size.
+            LibraryCard first = visible == all && all.Count > 0 ? large : null;
+            List<LibraryCard> others = new List<LibraryCard>();
+            foreach (Project p in visible)
+            {
+                LibraryCard card = first != null && p == visible[0] ? large : null;
+                if (card == null)
+                {
+                    if (!cards.TryGetValue(p.Id, out card))
+                    {
+                        card = cards[p.Id] = new LibraryCard();
+                        Connect(card);
+                    }
+                    others.Add(card);
+                }
+                card.Show(p, Store.FolderOf(p));
+            }
+            showcase.Show(first, others);
+            if (selected != null && !showcase.Holds(selected)) Select(null);
+
+            subtitle.Text = all.Count == 0 ? "" : Text.Format("%lld kayıt", all.Count);
+            Ui.Show(empty, all.Count == 0);
+            Ui.Show(searchBox, all.Count > 0);
+            Ui.Show(record, all.Count > 0);
+            Ui.Show(scroller, visible.Count > 0);
+            Ui.Show(nothingFound, all.Count > 0 && visible.Count == 0);
+            nothingFound.Text = Text.Format("“%@” için sonuç yok", query);
+            if (isWhole != (first != null))
+            {
+                isWhole = first != null;
+                Shine();
+            }
+            WatchSoon();
+        }
+
+        RadioButton Chip(string name, RecordingSort of)
+        {
+            TextBlock title = Ui.Text(name, 13);
+            title.ClearValue(TextBlock.ForegroundProperty);
+            Ellipse dot = of == null ? null : new Ellipse { Width = 10, Height = 10, Fill = of.Color, VerticalAlignment = VerticalAlignment.Center };
+            RadioButton b = new RadioButton { Style = Theme.Style("Chip"), Margin = new Thickness(0, 0, 8, 8), Content = dot == null ? (object)title : Ui.Row(8, dot, title) };
+            AutomationProperties.SetName(b, name);
+            b.Checked += delegate
+            {
+                if (sort == of) return;
+                sort = of;
+                ShowCards();
+                scroller.ScrollToTop();
+            };
+            return b;
+        }
+
+        /// <summary>Only the kinds that there are, and only if there is something to choose from.</summary>
+        void ShowSorts(List<Project> all)
+        {
+            HashSet<RecordingSort> found = new HashSet<RecordingSort>();
+            foreach (Project p in all) found.Add(RecordingSort.Of(p));
+            bool isUseful = all.Count >= Many && found.Count > 1;
+            if (!isUseful || sort != null && !found.Contains(sort)) sort = null;
+            Ui.Show(sorts, isUseful);
+            allSorts.IsChecked = sort == null;
+            foreach (KeyValuePair<RecordingSort, RadioButton> chip in sortChips)
+            {
+                Ui.Show(chip.Value, found.Contains(chip.Key));
+                chip.Value.IsChecked = chip.Key == sort;
+            }
+        }
+
+        /// <summary>The large picture throws its light on the window.</summary>
+        void Shine()
+        {
+            settling.Stop();
+            Rect place = showcase.LargePlace;
+            Point at = showcase.TranslatePoint(place.TopLeft, ground);
+            ground.Take(isWhole ? large.Picture : null, new Rect(at.X, at.Y + scroller.VerticalOffset, place.Width, Math.Max(1, place.Height - LibraryCard.LargeWords)));
+        }
+
+        void WatchSoon()
+        {
+            if (willWatch) return;
+            willWatch = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (Action)delegate
+            {
+                willWatch = false;
+                showcase.Watch(scroller.VerticalOffset, Math.Max(1, scroller.ViewportHeight));
+            });
+        }
+
+        /// <summary>Searching does not care about capital letters and accents: "ruzgar" finds "Rüzgâr".</summary>
+        static string Plain(string name)
+        {
+            StringBuilder plain = new StringBuilder();
+            string apart = name.ToLower(Text.Culture);
+            try
+            {
+                apart = apart.Normalize(NormalizationForm.FormD);
+            }
+            catch (ArgumentException) { }       // half a character, from a file with a strange name
+            foreach (char c in apart) if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) plain.Append(c == 'ı' ? 'i' : c);
+            return plain.ToString();
         }
 
         void Connect(LibraryCard card)
         {
             card.Opened += delegate { Open(card.Project); };
+            card.Asked += delegate(FrameworkElement at) { OpenMenu(card, at, PlacementMode.Bottom); };
             card.GotKeyboardFocus += delegate { Select(card); };
             card.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
@@ -189,18 +336,24 @@ namespace Kadraj.Library
             {
                 e.Handled = true;
                 card.Focus();
-                Select(card);
-                ContextMenu menu = MenuFor(card.Project);
-                menu.PlacementTarget = card;
-                menu.IsOpen = true;
+                OpenMenu(card, card, PlacementMode.MousePoint);
             };
+        }
+
+        void OpenMenu(LibraryCard card, FrameworkElement at, PlacementMode where)
+        {
+            Select(card);
+            ContextMenu menu = MenuFor(card.Project);
+            menu.PlacementTarget = at;
+            menu.Placement = where;
+            menu.IsOpen = true;
         }
 
         public ContextMenu MenuFor(Project p)
         {
             ContextMenu menu = new ContextMenu();
-            menu.Items.Add(Ui.MenuItem(Text.Get("Aç"), delegate { Open(p); }, Glyph.Open, "Enter"));
-            menu.Items.Add(Ui.MenuItem(Text.Get("Yeniden Adlandır…"), delegate { Rename(p); }, Glyph.Edit, "F2"));
+            menu.Items.Add(Ui.MenuItem(Text.Get("Düzenle"), delegate { Open(p); }, Glyph.Edit, "Enter"));
+            menu.Items.Add(Ui.MenuItem(Text.Get("Yeniden Adlandır…"), delegate { Rename(p); }, Glyph.Letters, "F2"));
             menu.Items.Add(Ui.MenuItem(Text.Get("Dosya Gezgini'nde Göster"), delegate { ProjectStore.Reveal(Store.FolderOf(p)); }, Glyph.Folder));
             menu.Items.Add(new Separator());
             MenuItem delete = Ui.MenuItem(Text.Get("Sil…"), delegate { Delete(p); }, Glyph.Delete, "Delete");
@@ -232,6 +385,7 @@ namespace Kadraj.Library
             else if (e.Key == Key.Enter) Open(selected.Project);
             else if (e.Key == Key.F2) Rename(selected.Project);
             else if (e.Key == Key.Delete) Delete(selected.Project);
+            else if (e.Key == Key.Apps || e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) OpenMenu(selected, selected, PlacementMode.Center);
             else return;
             e.Handled = true;
         }
@@ -257,15 +411,21 @@ namespace Kadraj.Library
 
         void OnDrag(DragEventArgs e)
         {
-            Ui.Show(target, isDragWanted);
+            ShowTarget(isDragWanted);
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;       // a text for the search
             e.Effects = isDragWanted ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         }
 
+        void ShowTarget(bool isWanted)
+        {
+            Ui.Show(target, isWanted);
+            shown.Visibility = isWanted ? Visibility.Hidden : Visibility.Visible;
+        }
+
         void OnDrop(object sender, DragEventArgs e)
         {
-            Ui.Show(target, false);
+            ShowTarget(false);
             List<string> files = FilesIn(e.Data);
             if (files.Count == 0) return;
             e.Handled = true;
@@ -285,22 +445,6 @@ namespace Kadraj.Library
                 if (notices.Children.Contains(filmNotice)) return;
             }
             ShowNotices();
-        }
-
-        static FrameworkElement DropTarget()
-        {
-            Grid g = new Grid { Margin = new Thickness(16, 4, 16, 16), IsHitTestVisible = false };
-            System.Windows.Shapes.Rectangle area = new System.Windows.Shapes.Rectangle
-            {
-                RadiusX = 22, RadiusY = 22, StrokeThickness = 2, StrokeDashArray = new DoubleCollection(new double[] { 5, 4 })
-            };
-            Theme.Paint(area, System.Windows.Shapes.Shape.FillProperty, Theme.Ground);
-            g.Children.Add(Theme.Paint(area, System.Windows.Shapes.Shape.StrokeProperty, Theme.Accent));
-            TextBlock text = Ui.Text(Text.Get("Videoyu buraya bırak"), 20, FontWeights.SemiBold), sign = Ui.Icon(Glyph.Film, 40);
-            text.HorizontalAlignment = sign.HorizontalAlignment = HorizontalAlignment.Center;
-            g.Children.Add(Ui.Centered(Ui.Column(14, sign, text)));
-            Ui.Show(g, false);
-            return g;
         }
 
         // ------------------------------------------------------------------ What one can do with them
@@ -411,7 +555,7 @@ namespace Kadraj.Library
                 UnfinishedRecording newest = unfinished[0];
                 string described = Format.Date(newest.Date) + " · " + Format.Bytes(newest.Bytes);
                 UIElement[] actions = isRecovering
-                    ? new UIElement[] { Ui.Middle(new Spinner(16)), Ui.Text(Text.Get("Kurtarılıyor…"), 13, null, Theme.Text2) }
+                    ? new UIElement[] { Ui.Middle(new Spinner(16)), Ui.Text(Text.Get("Kurtarılıyor…"), 13.5, null, Theme.Text2) }
                     : new UIElement[] { Ui.Button(Text.Get("Kurtar"), delegate { Recover(newest); }, "AccentButton"), Ui.Button(Text.Get("Sil"), delegate { Discard(newest, described); }) };
                 notices.Children.Add(Notice(Glyph.Film, unfinished.Count == 1 ? Text.Get("Yarım kalan bir kayıt var") : Text.Format("Yarım kalan %lld kayıt var", unfinished.Count),
                     unfinished.Count == 1 ? described : Text.Format("En yenisi: %@", described), actions));
@@ -429,15 +573,16 @@ namespace Kadraj.Library
 
         static Border Notice(string glyph, string title, string detail, params UIElement[] actions)
         {
-            return Notice(glyph, Ui.Text(title, 13.5, FontWeights.SemiBold), Ui.Note(detail, 12.5), actions);
+            return Notice(glyph, Ui.Text(title, 14.5, FontWeights.Bold), Ui.Note(detail, 13.5), actions);
         }
 
         static Border Notice(string glyph, TextBlock title, TextBlock detail, params UIElement[] actions)
         {
-            Stack row = Ui.Row(8, new Border { Width = 34, Child = Ui.Icon(glyph, 18, Theme.Text2) }, Ui.Stretch(Ui.Middle(Ui.Column(1, title, detail))));
+            Border sign = Theme.Paint(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Child = Ui.Icon(glyph, 18) }, Border.BackgroundProperty, Theme.Fill);
+            Stack row = Ui.Row(12, Ui.Middle(sign), Ui.Stretch(Ui.Middle(Ui.Column(1, title, detail))));
             foreach (UIElement e in actions) row.Children.Add(Ui.Middle((FrameworkElement)e));
-            Border b = Ui.Panel(row, Theme.CardRadius, 0);
-            b.Padding = new Thickness(12, 10, 14, 10);
+            Border b = Ui.Panel(row, 16, 0);
+            b.Padding = new Thickness(14, 11, 14, 11);
             return b;
         }
 
@@ -473,225 +618,6 @@ namespace Kadraj.Library
             if (!AskToDelete(Text.Get("Yarım kalan kayıt silinsin mi?"), described + "\n\n", r.Folder, out isForGood)) return;
             if (!ProjectStore.Remove(r.Folder, isForGood)) ReportKept(isForGood);
             Scan();
-        }
-
-        // ------------------------------------------------------------------ Nothing there yet
-
-        Border EmptyState()
-        {
-            Image icon = new Image { Source = AppIcon(256), Width = 104, Height = 104, HorizontalAlignment = HorizontalAlignment.Center };
-            RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
-            TextBlock title = Ui.Text(Text.Get("Henüz kayıt yok"), 24, FontWeights.Bold);
-            title.HorizontalAlignment = HorizontalAlignment.Center;
-            TextBlock text = Ui.Note(Text.Get("Ekranını, kameranı ve mikrofonunu aynı anda kaydet; ardından otomatik zoom, kesme ve arka planlarla düzenleyip MP4 ya da GIF olarak dışa aktar."), 14);
-            text.TextAlignment = TextAlignment.Center;
-            Button record = Ui.Button(Text.Get("İlk Kaydını Başlat"), KadrajApp.OpenRecorder, "RecordButton", Glyph.Record);
-            Button film = Ui.Button(Text.Get("Video Aç…"), ChooseFilms, "Button", Glyph.Film);
-            film.ToolTip = Text.Get("Hazır bir videoyu buraya sürükleyip de bırakabilirsin (Ctrl+O)");
-            foreach (Button b in new[] { record, film })
-            {
-                b.Height = 42;
-                b.FontSize = 15;
-                b.Padding = new Thickness(24, 0, 24, 0);
-                Look.SetRadius(b, new CornerRadius(21));
-            }
-            Stack begin = Ui.Row(10, record, film);
-            begin.HorizontalAlignment = HorizontalAlignment.Center;
-            Stack all = Ui.Column(20, icon, Ui.Column(8, title, text), begin);
-            if (HotKeys.IsAvailable)
-            {
-                Stack keys = Ui.Row(5);
-                foreach (string key in HotKeys.RecordKeys)
-                    keys.Children.Add(new Border
-                    {
-                        MinWidth = 24, Height = 24, CornerRadius = new CornerRadius(6), Background = Theme.Fill, BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
-                        Padding = new Thickness(7, 0, 7, 0), Child = Ui.Centered(Ui.Text(key, 12, FontWeights.SemiBold))
-                    });
-                keys.Children.Add(Ui.Margin(Ui.Text(Text.Get("ile istediğin an başlat ve durdur"), 13, null, Theme.Text2), 4, 0, 0, 0));
-                keys.HorizontalAlignment = HorizontalAlignment.Center;
-                all.Children.Add(keys);
-            }
-            Border card = Ui.Centered(Ui.Panel(all, 28, 40));
-            card.MaxWidth = 560;
-            card.Margin = new Thickness(24);
-            return card;
-        }
-    }
-
-    /// <summary>One recording: a still picture, its name, and what is in it.</summary>
-    sealed class LibraryCard : Border
-    {
-        readonly Border picture;
-        readonly TextBlock name = Ui.Text("", 14, FontWeights.SemiBold), date = Ui.Text("", 12, null, Theme.Text2), length = Ui.Text("", 12, FontWeights.SemiBold);
-        readonly TextBlock opened, camera, microphone, speaker, film = Ui.Icon(Glyph.Film, 30, Theme.Text3);
-        readonly Button play;
-        bool isSelected;
-        string loaded;
-
-        public Project Project { get; private set; }
-        public event Action Opened;
-
-        public LibraryCard()
-        {
-            CornerRadius = new CornerRadius(18);
-            Padding = new Thickness(8);
-            BorderThickness = new Thickness(1);
-            Background = Brushes.Transparent;
-            BorderBrush = Brushes.Transparent;
-            Focusable = true;
-            FocusVisualStyle = null;
-            Cursor = Cursors.Hand;
-
-            opened = Sign(Glyph.Open, Text.Get("Sonradan açılan video"));
-            camera = Sign(Glyph.Video, Text.Get("Kamera kaydı var"));
-            microphone = Sign(Glyph.Microphone, Text.Get("Mikrofon kaydı var"));
-            speaker = Sign(Glyph.Speaker, Text.Get("Sistem sesi var"));
-            play = Ui.IconButton(Glyph.Play, Text.Get("Düzenleyicide aç"), delegate { if (Opened != null) Opened(); }, "RoundButton", 20);
-            play.Width = play.Height = 54;
-            play.Focusable = false;
-            play.Background = Theme.Brush(0xB8181822);
-            play.BorderBrush = Theme.Brush(0x4DFFFFFF);
-            Look.SetRadius(play, new CornerRadius(27));
-            Ui.Centered(play);
-            Ui.Show(play, false);
-
-            picture = new Border { CornerRadius = new CornerRadius(12), Background = Brushes.Black };
-            Border rim = new Border { CornerRadius = new CornerRadius(12), BorderBrush = Theme.Brush(0x24FFFFFF), BorderThickness = new Thickness(1) };
-            Border badge = new Border
-            {
-                Background = Theme.Brush(0xB3101018), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(8), Child = length,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom
-            };
-            Grid top = new Grid();
-            top.Children.Add(picture);
-            top.Children.Add(film);
-            top.Children.Add(rim);
-            top.Children.Add(badge);
-            top.Children.Add(play);
-            Child = Ui.Column(9, new AspectBox(16.0 / 10, top),
-                Ui.Margin(Ui.Column(2, name, Ui.Row(7, date, opened, camera, microphone, speaker)), 6, 0, 6, 3));
-
-            MouseEnter += delegate { Look_(); };
-            MouseLeave += delegate { Look_(); };
-        }
-
-        static TextBlock Sign(string glyph, string tip)
-        {
-            return Ui.Tip(Ui.Icon(glyph, 12, Theme.Text2), tip);
-        }
-
-        public void Show(Project p, string folder)
-        {
-            Project = p;
-            name.Text = p.Name;
-            name.ToolTip = p.Name;
-            date.Text = Format.Date(p.CreatedAt);
-            length.Text = Format.Clock(p.OutputDuration);
-            Ui.Show(camera, p.HasCameraVideo || p.Screen.IsCamera);
-            Ui.Show(opened, p.Screen.IsFilm);
-            Ui.Show(microphone, p.HasMicAudio && !p.Screen.IsFilm);
-            Ui.Show(speaker, p.Screen.HasSystemAudio);
-            string file = Path.Combine(folder, Project.ThumbnailFileName);
-            if (loaded == file) return;
-            loaded = file;
-            Load(file);
-        }
-
-        async void Load(string file)
-        {
-            BitmapSource b = await Task.Run(delegate { return Thumbnail(file); });
-            if (loaded != file || b == null) return;
-            ImageBrush brush = new ImageBrush(b) { Stretch = Stretch.UniformToFill };
-            RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
-            picture.Background = brush;
-            Ui.Show(film, false);
-        }
-
-        /// <summary>The picture of a recording, or null. On any thread.</summary>
-        /// <param name="width">In pixels</param>
-        public static BitmapSource Thumbnail(string file, int width = 720)
-        {
-            try
-            {
-                BitmapImage b = new BitmapImage();
-                b.BeginInit();
-                b.StreamSource = new MemoryStream(File.ReadAllBytes(file));
-                b.CacheOption = BitmapCacheOption.OnLoad;
-                b.DecodePixelWidth = width;
-                b.EndInit();
-                b.Freeze();
-                return b;
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            catch (NotSupportedException) { }
-            catch (FileFormatException) { }
-            return null;
-        }
-
-        public bool IsSelected
-        {
-            get { return isSelected; }
-            set
-            {
-                isSelected = value;
-                Look_();
-            }
-        }
-
-        void Look_()
-        {
-            Background = isSelected ? Theme.Brush(0x3D2F86FF) : IsMouseOver ? Theme.Brush(0x14FFFFFF) : Brushes.Transparent;
-            BorderBrush = isSelected ? Theme.Brush(0xC02F86FF) : IsMouseOver ? Theme.Brush(0x24FFFFFF) : Brushes.Transparent;
-            Ui.Show(play, IsMouseOver);
-        }
-
-        // For screen readers: an item that can be opened.
-        protected override AutomationPeer OnCreateAutomationPeer()
-        {
-            return new Peer(this);
-        }
-
-        sealed class Peer : FrameworkElementAutomationPeer, System.Windows.Automation.Provider.IInvokeProvider
-        {
-            public Peer(LibraryCard card) : base(card) { }
-
-            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.ListItem; }
-            protected override string GetNameCore() { return ((LibraryCard)Owner).name.Text; }
-            protected override bool IsControlElementCore() { return true; }
-            public override object GetPattern(PatternInterface pattern) { return pattern == PatternInterface.Invoke ? this : base.GetPattern(pattern); }
-
-            public void Invoke()
-            {
-                LibraryCard card = (LibraryCard)Owner;
-                card.Dispatcher.BeginInvoke((Action)delegate { if (card.Opened != null) card.Opened(); });
-            }
-        }
-    }
-
-    /// <summary>As high as its width demands.</summary>
-    sealed class AspectBox : Decorator
-    {
-        readonly double ratio;
-
-        public AspectBox(double ratio, UIElement child)
-        {
-            this.ratio = ratio;
-            Child = child;
-        }
-
-        protected override Size MeasureOverride(Size available)
-        {
-            double w = double.IsInfinity(available.Width) ? 240 : available.Width;
-            Size s = new Size(w, Math.Round(w / ratio));
-            Child.Measure(s);
-            return s;
-        }
-
-        protected override Size ArrangeOverride(Size final)
-        {
-            Child.Arrange(new Rect(final));
-            return final;
         }
     }
 }

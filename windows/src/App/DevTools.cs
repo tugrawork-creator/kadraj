@@ -74,6 +74,7 @@ namespace Kadraj.App
                     case "--ui-test": return UiTest.Flow(a[1], Path.GetFullPath(a[2]));
                     case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));
                     case "--ui-live": return UiTest.LiveShots(a[1]);
+                    case "--ui-library": return UiTest.Library(a[1]);
                     case "--ui-editor": return UiTest.EditorShots(a[1]);
                     case "--ui-edit": return UiTest.EditFlow(a[1]);
                     case "--ui-idle": return UiTest.Idle(a[1]);
@@ -122,6 +123,7 @@ namespace Kadraj.App
   Kadraj --recycle-test <klasör>                         silinenlerin nereye gittiğini sınar
   Kadraj --ui-test <klasör> <video>                      pencerelerin düğmeleriyle baştan sona kayıtlar yapar
   Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker
+  Kadraj --ui-library <boş-klasör>                       kütüphaneyi uydurma kayıtlarla doldurup resmini çeker (görünmez, sessiz)
   Kadraj --ui-editor <klasör>                            içindeki kütüphanenin ilk kaydını düzenleyicide açıp resmini çeker
   Kadraj --ui-edit <klasör>                              o kaydı baştan sona düzenler, dışa aktarır ve siler
   Kadraj --ui-idle <klasör>                              hareketsiz bölümlerin bulunmasını sınar

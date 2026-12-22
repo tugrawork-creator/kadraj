@@ -161,6 +161,7 @@ jobs:
           "$BIN" --ui-camera check/camera || failed=1
           "$BIN" --ui-game check/game "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           "$BIN" --ui-setup check/setup || failed=1
+          "$BIN" --ui-library check/library || failed=1
           KADRAJ_LIBRARY="$RUNNER_TEMP/session/Kadraj" "$BIN" --ui-shots check/shots "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           exit $failed
 

@@ -42,6 +42,39 @@ namespace Kadraj.Design
         }
     }
 
+    /// <summary>Four corners around something, as in the viewfinder: white around what is chosen, faint around what the mouse is on.</summary>
+    sealed class Marking : FrameworkElement
+    {
+        static readonly DependencyProperty ColorProperty = DependencyProperty.Register("Color", typeof(Brush), typeof(Marking), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        readonly Geometry corner;
+        readonly double thickness;
+
+        /// <param name="arm">How far each corner reaches along the edges, at least</param>
+        public Marking(double radius, double thickness = 2.5, double arm = 10)
+        {
+            this.thickness = thickness;
+            corner = Corners.UpperLeft(System.Math.Max(arm, radius + 2), radius);
+            IsHitTestVisible = false;
+        }
+
+        /// <summary>Null: there are none.</summary>
+        public Brush Color
+        {
+            set
+            {
+                if (value == null) SetValue(ColorProperty, null);
+                else Theme.Paint(this, ColorProperty, value);
+            }
+        }
+
+        protected override void OnRender(DrawingContext d)
+        {
+            Brush color = (Brush)GetValue(ColorProperty);
+            if (color == null || ActualWidth <= thickness || ActualHeight <= thickness) return;
+            Corners.Draw(d, new Rect(thickness / 2, thickness / 2, ActualWidth - thickness, ActualHeight - thickness), corner, new Pen(color, thickness));
+        }
+    }
+
     /// <summary>The sign of Kadraj in a title bar: the corners in the colour of the text, and what is recorded between them.</summary>
     sealed class Mark : FrameworkElement
     {

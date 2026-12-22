@@ -551,6 +551,7 @@ namespace Kadraj.Recorder
                     Project p = RecordingRebuilder.MakeProject(id, time, (until - from) / (double)Second, ScreenSourceOf(), recorded, events);
                     // Two of them can easily fall into the same minute.
                     p.Name = Text.Format("Klip %@", time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture));
+                    p.Screen.Clip = true;
                     own.Finish(events);
                     WriteThumbnailAside(folder);
                     return new RecordingClip(p, own);
@@ -661,6 +662,7 @@ namespace Kadraj.Recorder
                     return result;
                 }
             }
+            result.Project.Screen.Live = liveBegan;
             Judge(result, devices);
             return result;
         }
@@ -671,7 +673,7 @@ namespace Kadraj.Recorder
                 return new ScreenSource { PixelWidth = film.Width, PixelHeight = film.Height, Scale = 1, Kind = ScreenSource.CameraKind, Title = options.CameraName, HasSystemAudio = false };
             return new ScreenSource
             {
-                PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? "window" : "display",
+                PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? ScreenSource.WindowKind : "display",
                 Title = options.Source.Title, HasSystemAudio = options.SystemAudio, Game = options.Game
             };
         }

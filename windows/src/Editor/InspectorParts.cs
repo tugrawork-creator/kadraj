@@ -9,37 +9,6 @@ using Kadraj.Design;
 
 namespace Kadraj.Editor
 {
-    /// <summary>Four corners around a picture, as in the viewfinder: white around the chosen one, faint around the one under the mouse.</summary>
-    sealed class Marking : FrameworkElement
-    {
-        const double Thickness = 2.5, Arm = 10;
-        static readonly DependencyProperty ColorProperty = DependencyProperty.Register("Color", typeof(Brush), typeof(Marking), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-        readonly Geometry corner;
-
-        public Marking(double radius)
-        {
-            corner = Corners.UpperLeft(Math.Max(Arm, radius + 2), radius);
-            IsHitTestVisible = false;
-        }
-
-        /// <summary>Null: there are none.</summary>
-        public Brush Color
-        {
-            set
-            {
-                if (value == null) SetValue(ColorProperty, null);
-                else Theme.Paint(this, ColorProperty, value);
-            }
-        }
-
-        protected override void OnRender(DrawingContext d)
-        {
-            Brush color = (Brush)GetValue(ColorProperty);
-            if (color == null || ActualWidth <= Thickness || ActualHeight <= Thickness) return;
-            Corners.Draw(d, new Rect(Thickness / 2, Thickness / 2, ActualWidth - Thickness, ActualHeight - Thickness), corner, new Pen(color, Thickness));
-        }
-    }
-
     /// <summary>A small picture, colour or shape that can be chosen, with or without its name below.</summary>
     sealed class Tile : Button
     {

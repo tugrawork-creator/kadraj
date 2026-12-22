@@ -127,6 +127,17 @@ namespace Kadraj.App
             return Number(value, unit == 0 || value >= 99.95 ? "0" : value >= 9.995 ? "0.#" : "0.##") + " " + units[unit];
         }
 
+        /// <summary>As one says it: "Bugün 14:32", "Dün 22:10", "18 Ara 21:00", "18 Ara 2025"</summary>
+        public static string When(Timestamp t)
+        {
+            DateTime local = t.Local, today = DateTime.Today;
+            string time = local.ToString("t", Text.Culture);
+            if (local.Date == today) return Text.Format("Bugün %@", time);
+            if (local.Date == today.AddDays(-1)) return Text.Format("Dün %@", time);
+            if (local.Year == today.Year) return local.ToString(Text.IsTurkish ? "d MMM" : "MMM d", Text.Culture) + " " + time;
+            return local.ToString(Text.IsTurkish ? "d MMM yyyy" : "MMM d, yyyy", Text.Culture);
+        }
+
         /// <summary>"12 Ara 2026 19:46"</summary>
         public static string Date(Timestamp t)
         {

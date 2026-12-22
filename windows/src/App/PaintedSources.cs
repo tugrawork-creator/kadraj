@@ -41,6 +41,36 @@ namespace Kadraj.App
             return all;
         }
 
+        /// <summary>Somebody in front of a camera.</summary>
+        public static BitmapSource Portrait(int width, int height)
+        {
+            DrawingVisual visual = new DrawingVisual();
+            using (DrawingContext d = visual.RenderOpen())
+            {
+                double w = Fit(d, new Rect(0, 0, width, height)), c = w / 2;
+                Box(d, 0xE6C8A2, 0, 0, w, 800);
+                Box(d, 0xBFE0EC, c - 560, 40, 300, 420);
+                Box(d, 0xF4F1EB, c - 418, 40, 16, 420);
+                Box(d, 0xB98B62, c + 280, 300, 300, 18);
+                uint[] books = { 0xE4703A, 0x2B66D9, 0x37A089 };
+                for (int i = 0; i < 3; i++) Box(d, books[i], c + 316 + i * 58, 150 + i * 24, 46, 150 - i * 24);
+                d.DrawRoundedRectangle(Brush(0x6D3F28), null, new Rect(c - 160, 130, 320, 440), 150, 150);
+                d.DrawRoundedRectangle(Brush(0x2D6F62), null, new Rect(c - 270, 580, 540, 400), 170, 170);
+                Box(d, 0xDBA57C, c - 56, 470, 112, 150, 50);
+                d.DrawRoundedRectangle(Brush(0xF0C19A), null, new Rect(c - 112, 190, 224, 320), 110, 110);
+                Shape(d, 0x6D3F28, string.Format(CultureInfo.InvariantCulture, "M{0},330 C{0},200 {1},160 {2},160 S{3},220 {3},330 C{4},250 {1},270 {0},330Z", c - 118, c - 60, c, c + 118, c + 70));
+                foreach (int side in new[] { -1, 1 }) d.DrawEllipse(Brush(0x3A2318), null, new Point(c + side * 44, 356), 11, 11);
+                d.DrawGeometry(null, new Pen(Brush(0x9A4A3A), 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
+                    Geometry.Parse(string.Format(CultureInfo.InvariantCulture, "M{0},430 C{1},456 {2},456 {3},430", c - 34, c - 14, c + 14, c + 34)));
+                d.Pop();
+            }
+            RenderTargetBitmap b = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            b.Render(visual);
+            BitmapSource result = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0);
+            result.Freeze();
+            return result;
+        }
+
         /// <summary>For SourceViews.Painter.</summary>
         public static BitmapSource Paint(CaptureSource source, int longest)
         {

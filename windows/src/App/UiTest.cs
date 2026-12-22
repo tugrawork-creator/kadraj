@@ -372,7 +372,7 @@ namespace Kadraj.App
             LibraryWindow library = Open<LibraryWindow>();
             Wait(500);
             Shoot(library, "empty");
-            Press(Button(library, "Yeni Kayıt"));
+            Press(Button(library, "İlk Kaydını Başlat"));
             RecorderWindow recorder = Open<RecorderWindow>();
             Check(recorder != null, "kayıt penceresi açıldı");
             Press(Button(recorder, "Pencere"));

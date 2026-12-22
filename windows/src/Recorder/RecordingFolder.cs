@@ -360,12 +360,12 @@ namespace Kadraj.Recorder
             e.Marks.RemoveAll(delegate(double t) { return t > duration; });
         }
 
-        /// <summary>thumbnail.jpg: the picture after a second, at most 640 pixels. False if the video has no picture.</summary>
+        /// <summary>thumbnail.jpg: the picture after a second. The library shows the newest one large. False if the video has no picture.</summary>
         public static bool WriteThumbnail(Gpu gpu, VideoReader reader, string folder)
         {
             VideoPicture picture = reader.At(Math.Min(1, reader.Duration / 2));
             if (picture == null) return false;
-            double shown = picture.VisibleWidth * reader.PixelAspect, k = Math.Min(1, 640 / Math.Max(shown, picture.VisibleHeight));
+            double shown = picture.VisibleWidth * reader.PixelAspect, k = Math.Min(1, 1280 / Math.Max(shown, picture.VisibleHeight));
             int width = Math.Max(2, (int)Math.Round(shown * k)), height = Math.Max(2, (int)Math.Round(picture.VisibleHeight * k));
             using (Surface canvas = gpu.CreateCanvas(width, height))
             using (Resampler resampler = new Resampler(gpu))

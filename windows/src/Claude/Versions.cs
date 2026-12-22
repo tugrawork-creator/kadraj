@@ -186,7 +186,7 @@ namespace Kadraj.Claude
         {
             try
             {
-                using (Painter painter = new Painter(p, events, folder, 640))
+                using (Painter painter = new Painter(p, events, folder, 1280))
                     Pictures.Save(painter.At(p.TimeMap.SourceTime(p.OutputDuration * 0.3)), Path.Combine(folder, Project.ThumbnailFileName));
             }
             catch (Exception e)
