@@ -161,6 +161,7 @@ namespace Kadraj.Library
             FocusVisualStyle = Theme.Style("RoundedFocus");
             Cursor = Cursors.Hand;
             Border ground = new Border { CornerRadius = new CornerRadius(16), Background = Brushes.Transparent };
+            Look.SetRadius(this, ground.CornerRadius);
             Marking corners = new Marking(14.5, 3, 26) { Color = Theme.FillStrong };
             TextBlock title = Ui.Text(name, 15, FontWeights.Bold), text = Ui.Text(hint, 13, null, Theme.Text2);
             sign.HorizontalAlignment = title.HorizontalAlignment = text.HorizontalAlignment = HorizontalAlignment.Center;

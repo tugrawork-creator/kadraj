@@ -355,6 +355,7 @@ namespace Kadraj.App
             Check(!has(recorder, "Bilgisayar sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, "Kamerayı kaydet") && has(recorder, "3 saniye geri sayım"),
                 "ekrana ait seçenekler gizlendi, geri sayım duruyor");
             Check(Settings.Shared.CameraOnly && Settings.Shared.CameraId.Length == 0, "tür hatırlanıyor; öteki türlerde kamera kapalı kalacak");
+            RingsAreWhole(recorder, recorder, "ayarlar açıkken");
             Wait(2200);
             Shoot(recorder, "camera-chosen");
 

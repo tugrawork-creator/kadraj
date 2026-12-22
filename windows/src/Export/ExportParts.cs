@@ -100,6 +100,7 @@ namespace Kadraj.Export
         {
             Style = Theme.Style("BareChoice");
             FocusVisualStyle = Theme.Style("RoundedFocus");
+            Look.SetRadius(this, back.CornerRadius);
             GroupName = "ExportFormat";
             Cursor = Cursors.Hand;
             TextBlock title = Ui.Text(words, 14, FontWeights.Bold), below = Ui.Text(name, 13);

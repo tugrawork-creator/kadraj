@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
@@ -147,6 +148,20 @@ namespace Kadraj.Design
                 ToolTip tip = (ToolTip)sender;
                 Borrow(tip, tip.PlacementTarget);
             }));
+            EventManager.RegisterClassHandler(typeof(ScrollContentPresenter), FrameworkElement.RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler(GiveRoom));
+        }
+
+        /// <summary>
+        /// Whatever gets the keyboard where something scrolls comes into view with some room around it: its ring is not cut off, and
+        /// one sees that it goes on there. Not with the mouse: nothing moves away from under it.
+        /// </summary>
+        static void GiveRoom(object sender, RequestBringIntoViewEventArgs e)
+        {
+            const double room = 12;
+            FrameworkElement wanted = e.TargetObject as FrameworkElement;
+            if (wanted == null || !wanted.IsKeyboardFocused || !e.TargetRect.IsEmpty || !(InputManager.Current.MostRecentInputDevice is KeyboardDevice)) return;
+            e.Handled = true;
+            wanted.BringIntoView(new Rect(-room, -room, wanted.ActualWidth + 2 * room, wanted.ActualHeight + 2 * room));
         }
 
         static void Borrow(FrameworkElement element, UIElement target)

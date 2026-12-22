@@ -45,6 +45,7 @@ namespace Kadraj.Recorder
             row.Children.Add(sign);
             row.Children.Add(Ui.Margin(Ui.Middle(Ui.Column(0, name, Second)), 52, 9, isPart ? 44 : 70, 9));
             header = new Button { Style = Theme.Style("BareButton"), Content = row, Cursor = Cursors.Hand, FocusVisualStyle = Theme.Style("RoundedFocus") };
+            Look.SetRadius(header, CornerRadius);
             header.Click += delegate { OnHeader(); };
             header.MouseEnter += delegate { Ui.Fade(over, 1, 0.1); };
             header.MouseLeave += delegate { Ui.Fade(over, 0, 0.15); };
@@ -130,6 +131,7 @@ namespace Kadraj.Recorder
             more.LineHeight = 17;
             b.Content = note == null ? (object)name : Ui.Column(1, name, more);
             b.Height = note == null ? 44 : 58;
+            b.FocusVisualStyle = Theme.Style("LineSwitchFocus");
             return b;
         }
 

@@ -118,6 +118,7 @@ namespace Kadraj.App
             Press(Button(recorder, "Twitch"));
             Wait(300);
             Shoot(recorder, "recorder-live-twitch");
+            RingsAreWhole(recorder, recorder, "kayıt penceresi");
             Check(Settings.Shared.LiveService == LiveServices.Twitch, "Twitch seçildi");
             told.Clear();
             if (LiveServices.Key(LiveServices.Twitch) == null)

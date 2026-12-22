@@ -52,13 +52,13 @@ namespace Kadraj.Export
         /// <summary>The title bar of the editor stays in front of everything: the sheet keeps out of its way.</summary>
         const double TitleBar = 60;
         /// <summary>Around what scrolls, so that the ring of what has the keyboard is not cut off.</summary>
-        const double RingRoom = 4;
+        const double RingRoom = 4, SideRoom = 8;
         static Task<int> hevc;
 
         readonly EditorModel model;
         readonly VideoPicture picture = new VideoPicture();
         /// <summary>What stands beside the picture.</summary>
-        readonly Border page = new Border { Margin = new Thickness(RingRoom, RingRoom, BarRoom, RingRoom) };
+        readonly Border page = new Border { Margin = new Thickness(SideRoom, RingRoom, BarRoom, RingRoom) };
         readonly Figure size = new Figure(Text.Get("Çözünürlük")), length = new Figure(Text.Get("Süre")), bytes = new Figure("");
         readonly Stack figures, buttons = Ui.Row(10);
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -137,7 +137,7 @@ namespace Kadraj.Export
                 Ui.Margin(limitRow, 0, 18, 0, 0), Ui.Margin(limitNote, 0, 7, 0, 0), Ui.Margin(qualityRow, 0, 18, 0, 0),
                 Ui.Margin(qualityNote, 0, 7, 0, 0), Ui.Margin(fpsRow, 0, 12, 0, 0), Ui.Margin(subtitles, 0, 14, 0, 0), Ui.Margin(loop, 0, 16, 0, 0));
 
-            ScrollViewer scroller = new ScrollViewer { Content = page, Focusable = false, Margin = new Thickness(Gap - RingRoom, -RingRoom, -BarRoom, -RingRoom) };
+            ScrollViewer scroller = new ScrollViewer { Content = page, Focusable = false, Margin = new Thickness(Gap - SideRoom, -RingRoom, -BarRoom, -RingRoom) };
             Grid body = new Grid();
             body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PictureWidth) });
             body.ColumnDefinitions.Add(new ColumnDefinition());

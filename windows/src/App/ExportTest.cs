@@ -20,6 +20,7 @@ namespace Kadraj.App
             Wait(700);
             // The smallest window that the editor can have: all of it has to be there.
             Shoot(w, "export-small");
+            RingsAreWhole(w, w.Export, "dışa aktarma");
             ShootPages(w, file, "export-small-");
             w.Width = 1400;
             w.Height = 900;

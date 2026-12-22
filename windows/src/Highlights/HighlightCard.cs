@@ -176,7 +176,7 @@ namespace Kadraj.Highlights
                 s.Setters.Add(new Setter(WidthProperty, 44.0));
                 s.Setters.Add(new Setter(HeightProperty, 44.0));
                 s.Setters.Add(new Setter(CursorProperty, Cursors.Hand));
-                s.Setters.Add(new Setter(FocusVisualStyleProperty, Theme.Style("CapsuleFocus")));
+                s.Setters.Add(new Setter(FocusVisualStyleProperty, Theme.Style("CircleFocus")));
                 s.Seal();
                 return tickStyle = s;
             }

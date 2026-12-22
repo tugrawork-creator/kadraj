@@ -116,6 +116,7 @@ namespace Kadraj.App
             Check(w.Cards.Count == w.Model.Moments.Count && IsDrawn(w), "kartların ve filmin resimleri geldi");
             Check(w.Cards.Select((c, i) => AutomationProperties.GetName(c.Circle).StartsWith(i + 1 + ". ") && AutomationProperties.GetItemStatus(c) == (i == 0 ? Text.Get("Seçili") : "")).All(x => x), "dairelerin adı anın adı: " + AutomationProperties.GetName(w.Cards[0].Circle));
             Shoot(w, "highlights");
+            RingsAreWhole(w, w, "en iyi anlar");
 
             Console.WriteLine("Bakmak");
             Highlight second = w.Model.Moments[1];

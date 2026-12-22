@@ -11,7 +11,7 @@
     <Setter Property="Control.Template">
       <Setter.Value>
         <ControlTemplate>
-          <Rectangle Margin="-3" RadiusX="40" RadiusY="40" Stroke="{DynamicResource Focus}" StrokeThickness="2"/>
+          <k:FocusRing Margin="-3" Stroke="{DynamicResource Focus}"/>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -21,7 +21,51 @@
     <Setter Property="Control.Template">
       <Setter.Value>
         <ControlTemplate>
-          <Rectangle Margin="-2" RadiusX="11" RadiusY="11" Stroke="{DynamicResource Focus}" StrokeThickness="2"/>
+          <k:FocusRing Margin="-2" Radius="11" Stroke="{DynamicResource Focus}"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A switch has its words at its left end, without any room before them. -->
+  <Style x:Key="SwitchFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <k:FocusRing Margin="-8,-4,-4,-4" Radius="11" Stroke="{DynamicResource Focus}"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- One that is as high as the line it stands in -->
+  <Style x:Key="LineSwitchFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <k:FocusRing Margin="-8,0,-4,0" Radius="11" Stroke="{DynamicResource Focus}"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- One without words: they stand somewhere else -->
+  <Style x:Key="BareSwitchFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <k:FocusRing Margin="9,-3,-3,-3" Stroke="{DynamicResource Focus}"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A circle that can be chosen is smaller than where it can be hit. -->
+  <Style x:Key="CircleFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <k:FocusRing Margin="4" Stroke="{DynamicResource Focus}"/>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -205,7 +249,7 @@
     <Setter Property="OverridesDefaultStyle" Value="True"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     <Setter Property="FontSize" Value="14"/>
-    <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SwitchFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToggleButton">
@@ -259,6 +303,11 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+    <Style.Triggers>
+      <Trigger Property="Content" Value="{x:Null}">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource BareSwitchFocus}"/>
+      </Trigger>
+    </Style.Triggers>
   </Style>
 
   <!-- One of several: the parts of a segmented control, and the rows of a short list -->
@@ -323,6 +372,7 @@
   <!-- A page of the panel in the editor: its sign and below that its name. -->
   <Style x:Key="Tab" TargetType="RadioButton">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="k:Look.Radius" Value="14"/>
     <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
     <Setter Property="FontSize" Value="12.5"/>
     <Setter Property="FontWeight" Value="Bold"/>
@@ -330,7 +380,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="Back" Background="Transparent" CornerRadius="14" Width="84">
+          <Border x:Name="Back" Background="Transparent" CornerRadius="{TemplateBinding k:Look.Radius}" Width="84">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -350,6 +400,7 @@
   <!-- Beside a picture: what is chosen must not be brighter than the main button of the window. It has corners, see ShapeRail. -->
   <Style x:Key="QuietTab" TargetType="RadioButton">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="k:Look.Radius" Value="14"/>
     <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
     <Setter Property="FontSize" Value="12.5"/>
     <Setter Property="FontWeight" Value="Bold"/>
@@ -357,7 +408,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="Back" Background="Transparent" CornerRadius="14" Width="84">
+          <Border x:Name="Back" Background="Transparent" CornerRadius="{TemplateBinding k:Look.Radius}" Width="84">
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>
@@ -379,13 +430,14 @@
 
   <Style x:Key="Choice" TargetType="RadioButton">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="k:Look.Radius" Value="12"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     <Setter Property="FontSize" Value="14"/>
     <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="Back" Background="{DynamicResource Fill}" CornerRadius="12" Padding="13,0" MinHeight="44">
+          <Border x:Name="Back" Background="{DynamicResource Fill}" CornerRadius="{TemplateBinding k:Look.Radius}" Padding="13,0" MinHeight="44">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>

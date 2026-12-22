@@ -349,6 +349,9 @@ The idea of the look is the viewfinder. What holds it together:
 - A window that gets narrow loses words, never a way. The tools in a title bar give up theirs group by group (`HeadBar.Give`)
   and keep their signs and their tips; in a row what only explains goes (`Ui.GivesWay`).
 - A list or a set of pictures is one stop for the Tab key, and the arrows go on inside of it.
+- The ring around what has the keyboard (`FocusRing`) has the corners of what it surrounds: it takes them from `Look.Radius`, and
+  without that both of its ends are round. Where something scrolls, what gets the keyboard comes into view with some room around
+  it (`Theme.GiveRoom`). `UiTest.RingsAreWhole` goes through a window with the Tab key and finds the rings that something cuts off.
 
 Before a recording Kadraj looks and listens only while somebody can see that it does: the camera (`CameraWatch`) and the
 microphone (`SoundLevels`) are on while the recorder is in sight and the window in use, and nothing of either is kept. As long

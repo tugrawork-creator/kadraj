@@ -638,6 +638,7 @@ namespace Kadraj.App
             {
                 w.Inspector.Tab = tab;
                 ShootPage(w, tab.ToString().ToLowerInvariant());
+                RingsAreWhole(w, w.Inspector.Page, tab + " sayfası");
             }
             TextShots(w);
             EditorModel m = w.Model;

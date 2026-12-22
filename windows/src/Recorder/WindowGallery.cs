@@ -37,7 +37,9 @@ namespace Kadraj.Recorder
                 this.width = width;
                 this.height = height;
                 Style = Theme.Style("BareChoice");
-                FocusVisualStyle = Theme.Style("RoundedFocus");
+                // As around a button: a little away from the name of the chosen one.
+                FocusVisualStyle = Theme.Style("CapsuleFocus");
+                Kadraj.Design.Look.SetRadius(this, back.CornerRadius);
                 GroupName = "Window";
                 Cursor = Cursors.Hand;
                 back.Height = height;
