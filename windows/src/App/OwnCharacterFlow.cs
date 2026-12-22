@@ -99,6 +99,8 @@ namespace Kadraj.App
             };
             Func<bool> areDrawn = () => WaitFor(() => All<CharacterView>(board).Concat(All<CharacterView>(recorder)).All(v => !v.IsVisible || v.Character == null || v.HasPicture), 15000);
             Func<string> cut = delegate { return string.Join(", ", All<TextBlock>(board).Concat(All<TextBlock>(card)).Where(t => t.IsVisible && IsCut(t)).Select(t => t.Text)); };
+            // The board comes back from the windows of others as soon as there is nothing else to do.
+            Func<bool> isBack = () => WaitFor(() => picker.IsOpen, 2000);
             string word = Text.Get("Kendi Resmin"), web = settings.CameraId = "file:yok.mp4", swap = "Susarken ve konuşurken görünen resimlerin yerini değiştirir";
             speak(0.5f);
             foreach (string last in new[] { "cat", "" })
@@ -129,12 +131,12 @@ namespace Kadraj.App
             OpenUnseen(picker);
             PictureFiles.Robot = new[] { broken };
             Press(tile(word));
-            Check(WaitFor(() => said != "", 10000) && heard() == Text.Get("Karakter eklenemedi") + "|" && picker.IsOpen && settings.Character == "", "bozuk dosyayı söylerken pano çekiliyor, sonra geri geliyor");
+            Check(WaitFor(() => said != "", 10000) && heard() == Text.Get("Karakter eklenemedi") + "|" && isBack() && settings.Character == "", "bozuk dosyayı söylerken pano çekiliyor, sonra geri geliyor");
             PictureFiles.Robot = new[] { speaks, quiet };
             Press(tile(word));
             Check(WaitFor(() => has(OwnFace.Quiet), 10000) && has(OwnFace.Speaking) && !chosen().HasCard, "eklendi: " + settings.Character);
             Guid id = chosen().Own.Id;
-            Check(picker.IsOpen && Has(board, "Susarken") && !Has(board, "Kedi") && Says(board, "Mavi") && Says(board, Text.Get("Konuşup deneyebilirsin")), "panonun ikinci sayfasında hangi resim ne zaman görünecek, yazıyor");
+            Check(isBack() && Has(board, "Susarken") && !Has(board, "Kedi") && Says(board, "Mavi") && Says(board, Text.Get("Konuşup deneyebilirsin")), "panonun ikinci sayfasında hangi resim ne zaman görünecek, yazıyor");
             areDrawn();
             CharacterView actor = All<CharacterView>(board).Single(v => v.IsVisible), large = All<CharacterView>((Viewfinder)Field(recorder, "finder")).First();
             Check(WaitFor(() => actor.Pose.Speaks > 0.5 && large.Pose.Speaks > 0.5, 4000), "orada ve vizörde sesle konuşuyor");
@@ -150,7 +152,7 @@ namespace Kadraj.App
 
             PictureFiles.Robot = new[] { blinks };
             Press(Named(board, Text.Get("Göz kırparken") + ": " + Text.Get("Susarken")));
-            Check(WaitFor(() => has(OwnFace.Blinking), 10000) && picker.IsOpen && Has(board, "Susarken"), "resim eklenince aynı sayfada kalıyor");
+            Check(WaitFor(() => has(OwnFace.Blinking), 10000) && isBack() && Has(board, "Susarken"), "resim eklenince aynı sayfada kalıyor");
             Press(Button(board, "Aynala"));
             Check(chosen().Own.IsFlipped && ((ToggleButton)Button(board, "Aynala")).IsChecked == true, "aynalanıyor");
             Press(Button(board, "Aynala"));
@@ -158,7 +160,7 @@ namespace Kadraj.App
             Press(Button(board, "Geri"));
             Check(picker.IsOpen && Has(board, "Kedi") && !Has(board, "Susarken") && tile("Mavi").IsChosen && !tile(Text.Get("Kedi")).IsChosen, "geri dönünce herkes yine orada");
             Choose(tile("Mavi").ContextMenu, "Yeniden Adlandır…");
-            Check(tile("Derin Mavi") != null && Says(card, "Derin Mavi") && picker.IsOpen && heard() == Text.Get("Karakterin Adı") + "|" && cut() == "", "yeni adı her yerde " + cut());
+            Check(tile("Derin Mavi") != null && Says(card, "Derin Mavi") && isBack() && heard() == Text.Get("Karakterin Adı") + "|" && cut() == "", "yeni adı her yerde " + cut());
             ContextMenu menu = tile("Derin Mavi").ContextMenu;
             Theme.Borrow(menu, tile("Derin Mavi"));
             Check(menu.Resources.MergedDictionaries.Contains(recorder.Resources.MergedDictionaries[0]), "menüsü pencerenin renklerinde");
@@ -276,7 +278,7 @@ namespace Kadraj.App
             // Whoever wanted somebody else to be seen is not seen when that one is gone.
             Choose(tile("Duvar").ContextMenu, "Listemden Kaldır…");
             o = wanted();
-            Check(heard().EndsWith(Text.Format("“%@” listenden kaldırılsın mı?", "Duvar") + "|") && OwnCharacters.Find(wall) == null && tile("Duvar") == null && picker.IsOpen, "listeden kalktı");
+            Check(heard().EndsWith(Text.Format("“%@” listenden kaldırılsın mı?", "Duvar") + "|") && OwnCharacters.Find(wall) == null && tile("Duvar") == null && isBack(), "listeden kalktı");
             Check(o.Character == null && o.CameraId == null && settings.CameraId == web && ((CameraWatch)Field(recorder, "camera")).State == CameraState.Off && Says(card, Text.Get("Kapalı")) && card.Power.IsChecked == false,
                 "yerine geçen gidince kamera kendiliğinden açılmıyor");
             picker.Close();
