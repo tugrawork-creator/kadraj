@@ -295,3 +295,11 @@
 "Görüntü hazırlanamadı." = "Couldn't prepare the screenshot.";
 "Arka plan çizilemedi." = "Couldn't draw the background.";
 "Görüntü bu arka plan için çok büyük. Kenar boşluğunu azalt." = "The screenshot is too large for this background. Reduce the padding.";
+
+/* The seconds before a screenshot */
+"Geç mi bastın?" = "Too late?";
+"Geri gidip doğru kareyi seç" = "Go back and pick the right frame";
+"%@ sn önce" = "%@ s earlier";
+"Çekildiği an" = "As taken";
+"Çekilmeden önceki saniyeler" = "The seconds before it was taken";
+"Geçmişteki kare açılamadı" = "Couldn't open the earlier frame";

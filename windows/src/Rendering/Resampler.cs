@@ -178,8 +178,14 @@ namespace Kadraj.Rendering
         /// <summary>Fills a canvas with a whole picture. Takes the lock itself.</summary>
         public void Draw(VideoPicture picture, Surface canvas)
         {
-            Area source = new Area(0, 0, picture.VisibleWidth, picture.VisibleHeight), all = new Area(0, 0, canvas.Width, canvas.Height);
-            Resampling r = new Resampling(source, all, false, canvas.Width, canvas.Height);
+            Draw(picture, new Area(0, 0, picture.VisibleWidth, picture.VisibleHeight), canvas);
+        }
+
+        /// <summary>The same with a part of a picture.</summary>
+        /// <param name="source">In its pixels</param>
+        public void Draw(VideoPicture picture, Area source, Surface canvas)
+        {
+            Resampling r = new Resampling(source, new Area(0, 0, canvas.Width, canvas.Height), false, canvas.Width, canvas.Height);
             lock (gpu.Sync)
             {
                 Rows(r, picture, 0);

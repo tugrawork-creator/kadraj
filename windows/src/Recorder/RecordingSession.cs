@@ -153,6 +153,33 @@ namespace Kadraj.Recorder
         }
     }
 
+    /// <summary>What was seen until a moment, as a film without sound, see RecordingSession.SavePast.</summary>
+    sealed class PastFilm
+    {
+        public string Path;
+        /// <summary>Seconds</summary>
+        public double Length;
+        /// <summary>Of its pictures</summary>
+        public int Width, Height;
+        /// <summary>What was recorded: where that is on the desktop (pixels), and where it lies in the pictures (fractions).</summary>
+        public RectI Bounds;
+        public Area Content;
+
+        /// <summary>Where a part of the desktop is seen in the pictures. Empty if some of it is not, or if that cannot be told.</summary>
+        public Area PlaceOf(RectI part)
+        {
+            const int most = 2;
+            if (Bounds.Width <= 0 || Bounds.Height <= 0 || part.Width <= 0 || part.Height <= 0) return new Area();
+            if (part.Left < Bounds.Left - most || part.Top < Bounds.Top - most || part.Right > Bounds.Right + most || part.Bottom > Bounds.Bottom + most) return new Area();
+            // As wide as it is high, or else its size is another one by now.
+            double x = Content.Width * Width / Bounds.Width, y = Content.Height * Height / Bounds.Height;
+            if (Math.Abs(x - y) * Math.Max(Bounds.Width, Bounds.Height) > most) return new Area();
+            Area place = new Area((part.Left - Bounds.Left) / (double)Bounds.Width, (part.Top - Bounds.Top) / (double)Bounds.Height,
+                (part.Right - Bounds.Left) / (double)Bounds.Width, (part.Bottom - Bounds.Top) / (double)Bounds.Height).Intersect(Area.Unit);
+            return new Area(Content.Left + place.Left * Content.Width, Content.Top + place.Top * Content.Height, Content.Left + place.Right * Content.Width, Content.Top + place.Bottom * Content.Height);
+        }
+    }
+
     /// <summary>
     /// One recording, from the opened devices to the finished project. Knows nothing of windows and buttons. MTA threads.
     /// </summary>
@@ -542,6 +569,27 @@ namespace Kadraj.Recorder
             if (from >= 0 && cameraFile != null) from = Math.Max(from, cameraFile.EarliestSound);
             if (from < 0 || until - from < Second / 2) throw new UserException(Text.Get("Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene."));
             return from;
+        }
+
+        /// <summary>
+        /// What was seen until a moment, for a screenshot that was taken a little too late: a film without sound. Takes a
+        /// moment; see Hold. Null if there is nothing.
+        /// </summary>
+        /// <param name="seconds">At least so many of them, if there are as many</param>
+        public PastFilm SavePast(string path, double seconds, long until)
+        {
+            RectI place = options.Source.Bounds;
+            options.Source.Locate(ref place);
+            lock (clipSync)
+            {
+                if (ended || !IsKeeping) return null;
+                screen.WaitFor(until);
+                long from = screen.BeginningFor(until - (long)(seconds * Second));
+                if (from < 0 || until - from < Second / 2) return null;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                if (!screen.Save(path, from, until, true)) return null;
+                return new PastFilm { Path = path, Length = (until - from) / (double)Second, Width = screen.Width, Height = screen.Height, Bounds = place, Content = screen.Content };
+            }
         }
 
         /// <summary>

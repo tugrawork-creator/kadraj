@@ -313,26 +313,36 @@ namespace Kadraj.Rendering
         /// <summary>Copies a canvas into ordinary memory: rows of sRGB BGRA bytes.</summary>
         public byte[] ReadPixels(Surface canvas)
         {
-            TextureDesc d = new TextureDesc(canvas.Width, canvas.Height, D3D.FormatBgra8Typeless, 0);
-            d.Usage = D3D.UsageStaging;
-            d.CpuAccess = D3D.CpuRead;
-            byte[] pixels = new byte[canvas.Width * canvas.Height * 4];
-            IntPtr staging = CreateTexture(ref d, IntPtr.Zero);
+            IntPtr staging = CreateStaging(canvas.Width, canvas.Height);
             try
             {
-                lock (Sync)
-                {
-                    Context.CopyResource(staging, canvas.Texture);
-                    MappedSubresource m;
-                    MF.Check(Context.Map(staging, 0, D3D.MapRead, 0, out m));
-                    for (int y = 0; y < canvas.Height; y++)
-                        Marshal.Copy(IntPtr.Add(m.Data, (int)m.RowPitch * y), pixels, y * canvas.Width * 4, canvas.Width * 4);
-                    Context.Unmap(staging, 0);
-                }
+                return ReadPixels(canvas, staging);
             }
             finally
             {
                 Marshal.Release(staging);
+            }
+        }
+
+        /// <summary>The way out of the graphics card for canvases of this size. Whoever needs many of them keeps it: the card gives memory back late.</summary>
+        public IntPtr CreateStaging(int width, int height)
+        {
+            TextureDesc d = new TextureDesc(width, height, D3D.FormatBgra8Typeless, 0) { Usage = D3D.UsageStaging, CpuAccess = D3D.CpuRead };
+            return CreateTexture(ref d, IntPtr.Zero);
+        }
+
+        /// <param name="staging">From CreateStaging, in the size of the canvas</param>
+        public byte[] ReadPixels(Surface canvas, IntPtr staging)
+        {
+            byte[] pixels = new byte[canvas.Width * canvas.Height * 4];
+            lock (Sync)
+            {
+                Context.CopyResource(staging, canvas.Texture);
+                MappedSubresource m;
+                MF.Check(Context.Map(staging, 0, D3D.MapRead, 0, out m));
+                for (int y = 0; y < canvas.Height; y++)
+                    Marshal.Copy(IntPtr.Add(m.Data, (int)m.RowPitch * y), pixels, y * canvas.Width * 4, canvas.Width * 4);
+                Context.Unmap(staging, 0);
             }
             return pixels;
         }

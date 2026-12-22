@@ -268,13 +268,14 @@ namespace Kadraj.Capture
 
         /// <summary>Makes a movie of what is kept, while the recording goes on. See WaitFor first.</summary>
         /// <param name="from">See BeginningFor; the same for every movie of a recording</param>
+        /// <param name="isSilent">Only the pictures</param>
         /// <returns>Whether there are pictures in it</returns>
-        public bool Save(string path, long from, long until)
+        public bool Save(string path, long from, long until, bool isSilent = false)
         {
             long block = (Frames(from) + Block / 2) / Block * Block;
             List<Backlog.Piece> p = keptPictures != null ? keptPictures.Take(from, until) : new List<Backlog.Piece>();
             // Decoders only give a block once they have its successor.
-            List<Backlog.Piece> s = keptSound != null ? keptSound.Take(block, Frames(until) + Block) : new List<Backlog.Piece>();
+            List<Backlog.Piece> s = keptSound != null && !isSilent ? keptSound.Take(block, Frames(until) + Block) : new List<Backlog.Piece>();
             try
             {
                 using (Mp4Writer file = Mp4Writer.Recording(path))

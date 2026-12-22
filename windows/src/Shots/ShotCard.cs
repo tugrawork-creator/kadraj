@@ -146,6 +146,7 @@ namespace Kadraj.Shots
                 // A drive without a bin. It is not for this card to delete something for good.
                 ProjectStore.Reveal(path);
             }
+            else ShotPast.Forget(path);
             Close();
         }
     }

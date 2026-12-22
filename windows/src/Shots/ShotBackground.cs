@@ -23,14 +23,19 @@ namespace Kadraj.Shots
 
         readonly ShotModel model;
         readonly List<Action> updates = new List<Action>();
-        readonly BitmapSource small;
+        /// <summary>The picture in small, and so small that nothing can be told from it any more: enlarged it is blurred by itself.</summary>
+        readonly ImageBrush small = new ImageBrush { Stretch = Stretch.Fill }, blurred = new ImageBrush { Stretch = Stretch.UniformToFill };
+        Shot smallOf;
+        bool isRenewing;
         /// <summary>What the controls show</summary>
         ShotEdit shown;
 
         public ShotBackground(ShotModel model)
         {
             this.model = model;
-            small = ShotStore.Small(model.Shot, 160, 160);
+            smallOf = model.Shot;
+            small.ImageSource = ShotStore.Small(smallOf, 160, 160);
+            blurred.ImageSource = ShotStore.Small(smallOf, 7, 7);
             Style = (Style)Theme.Styles[typeof(ScrollViewer)];
             Focusable = false;
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -55,10 +60,28 @@ namespace Kadraj.Shots
 
         void Update()
         {
+            if (smallOf != model.Shot && !isRenewing) Renew();
             // Not with every step of a mark that is moved.
             if (shown != null && shown.HasBackground == model.Edit.HasBackground && (shown == model.Edit || Json.Same(shown.Style, model.Edit.Style))) return;
             shown = model.Edit;
             foreach (Action a in updates) a();
+        }
+
+        /// <summary>The picture is from another moment now. The small ones follow when nobody is looking for it any more.</summary>
+        async void Renew()
+        {
+            isRenewing = true;
+            while (smallOf != model.Shot && IsLoaded)
+            {
+                await Task.Delay(250);
+                if (model.IsDragging) continue;
+                Shot shot = model.Shot;
+                BitmapSource[] next = await Task.Run(() => new[] { ShotStore.Small(shot, 160, 160), ShotStore.Small(shot, 7, 7) });
+                small.ImageSource = next[0];
+                blurred.ImageSource = next[1];
+                smallOf = shot;
+            }
+            isRenewing = false;
         }
 
         T ShownWhile<T>(Func<bool> isWanted, T element) where T : UIElement
@@ -83,9 +106,7 @@ namespace Kadraj.Shots
         {
             UniformGrid grid = new UniformGrid { Columns = 4, Margin = new Thickness(-3, 0, -3, 0) };
             grid.Children.Add(Kind(Text.Get("Yok"), Theme.Fill, null, () => !model.Edit.HasBackground, () => model.Update(e => e.HasBackground = false)));
-            // So few pixels that nothing can be told from them any more: enlarged they are blurred by themselves.
-            ImageBrush self = new ImageBrush(ShotStore.Small(model.Shot, 7, 7)) { Stretch = Stretch.UniformToFill };
-            grid.Children.Add(Kind(Titles.Of(BackgroundKind.Video), self, null, () => model.Edit.HasBackground && Chosen.Kind == BackgroundKind.Video, () => Choose(b => b.Kind = BackgroundKind.Video)));
+            grid.Children.Add(Kind(Titles.Of(BackgroundKind.Video), blurred, null, () => model.Edit.HasBackground && Chosen.Kind == BackgroundKind.Video, () => Choose(b => b.Kind = BackgroundKind.Video)));
             Border color = null;
             grid.Children.Add(Kind(Text.Get("Renk"), null, b => color = b, () => model.Edit.HasBackground && Chosen.Kind == BackgroundKind.Solid, () => Choose(b => b.Kind = BackgroundKind.Solid)));
             updates.Add(delegate { color.Background = Theme.Brush(ColorWell.ToColor(Chosen.Solid)); });
@@ -108,8 +129,8 @@ namespace Kadraj.Shots
             Border back = new Border { Height = 46, CornerRadius = new CornerRadius(8), Background = behind, BorderBrush = Theme.Brush(0x29FFFFFF), BorderThickness = new Thickness(0.5) };
             if (behind is ImageBrush) RenderOptions.SetBitmapScalingMode(back, BitmapScalingMode.Linear);
             if (keep != null) keep(back);
-            double k = Math.Min(36.0 / small.PixelWidth, 26.0 / small.PixelHeight);
-            Border front = new Border { Width = Math.Max(3, small.PixelWidth * k), Height = Math.Max(3, small.PixelHeight * k), CornerRadius = new CornerRadius(2.5), Background = new ImageBrush(small) { Stretch = Stretch.Fill } };
+            double k = Math.Min(36.0 / model.Shot.Width, 26.0 / model.Shot.Height);
+            Border front = new Border { Width = Math.Max(3, model.Shot.Width * k), Height = Math.Max(3, model.Shot.Height * k), CornerRadius = new CornerRadius(2.5), Background = small };
             RenderOptions.SetBitmapScalingMode(front, BitmapScalingMode.HighQuality);
             back.Child = Ui.Centered(front);
             TextBlock name = Ui.Text(title, 11.5, null, Theme.Text2);

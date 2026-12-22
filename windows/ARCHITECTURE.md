@@ -27,7 +27,8 @@ this file covers what is different here.
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
 - `Shots/` — screenshots: `ShotTaker` leads, `ShotCamera` takes them, `DesktopNow` and `ShotRules` know what is meant,
-  `ShotPicker` lets the user choose, `ShotStore` has the files. `ShotWindow` is for drawing on them.
+  `ShotPicker` lets the user choose, `ShotStore` has the files. `ShotWindow` is for drawing on them, `ShotPast` has the
+  seconds before.
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -122,6 +123,17 @@ them around one `ShotModel`. As in the editor each change makes a new `ShotEdit`
   to exactly these colors? So only the averages of large pieces are taken from the original, several letters in each, and even
   those are moved by chance. The finer pattern is nothing but chance. `--shot-test` lets a guesser loose on it.
 - What was copied counts as kept: the window only asks when something would be lost.
+
+Pressed too late: while the last seconds of a game are kept in memory, each screenshot also gets the five seconds before it
+(`RecordingSession.SavePast` -> `ShotPast` -> `ShotMoments`, the strip in the window).
+- It is a small film without sound, from the pieces that are there already: nothing is encoded again, so it takes some
+  milliseconds. It is saved from the moment of the press, before the user chooses, and goes again if nothing comes of it.
+- It lies in `%LOCALAPPDATA%\Kadraj\moments` under the name of the screenshot, never among the pictures of the user, and goes
+  after a week, with its screenshot, or when all of them take more than 1 GB. Whoever deletes a screenshot calls `ShotPast.Forget`.
+- `PastFilm.PlaceOf` knows where the screenshot lies in the film. If some of it was not filmed there is no strip.
+- Another moment is another picture below the same marks (`ShotEdit.Back`, `ShotModel.Shot`), and undo brings the old one back.
+- While somebody looks for the right one, 2560 x 1440 is 15 MB for each picture. So there is one surface, one way out of the
+  graphics card and one bitmap for all of them, and the rest is given back when the marker rests: beside it runs a game.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
@@ -251,7 +263,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
-`--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is; silent) and
+`--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is, and whether those from
+before it belong to their moments; silent) and
 `--ui-screenshot <dir>` (from the shortcut to the file and to what is drawn on it, on a made-up desktop with two displays;
 nothing can be seen),
 `--own-windows <dir>` (what is shown beside a recording is in no picture and does not get in the way of the mouse; opens windows

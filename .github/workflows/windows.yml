@@ -155,7 +155,7 @@ jobs:
       # What is meant, what lands on the clipboard and in the folder, on a made-up desktop. The real one is used below.
       - name: Screenshots
         if: ${{ !cancelled() }}
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
           failed=0
           "$BIN" --own-windows check/own-windows || failed=1
