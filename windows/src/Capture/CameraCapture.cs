@@ -15,8 +15,6 @@ namespace Kadraj.Capture
     sealed class CameraCapture : IDisposable
     {
         const int LongestSide = 1920;
-        /// <summary>For tests: "file:C:\video.mp4" plays a video as if it were a camera, which is unplugged at the end.</summary>
-        const string FilePrefix = "file:";
 
         readonly Gpu gpu;
         readonly Callback callback;
@@ -106,7 +104,8 @@ namespace Kadraj.Capture
 
         void Open(int fps)
         {
-            if (Id.StartsWith(FilePrefix)) source = OpenFile(Id.Substring(FilePrefix.Length));
+            string film = PretendDevice.FileOf(Id);
+            if (film != null) source = OpenFile(film);
             else foreach (IMFActivate a in Find())
             {
                 string link;
@@ -248,7 +247,7 @@ namespace Kadraj.Capture
             {
                 try
                 {
-                    if (camera.Id.StartsWith(FilePrefix) && sample != null) camera.Wait(time);
+                    if (sample != null && PretendDevice.FileOf(camera.Id) != null) camera.Wait(time);
                     camera.Take(status, flags, sample);
                 }
                 catch (Exception e)

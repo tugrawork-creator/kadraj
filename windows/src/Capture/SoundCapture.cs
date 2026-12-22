@@ -26,8 +26,6 @@ namespace Kadraj.Capture
 
         /// <summary>For tests: what the computer plays, as if it were a microphone.</summary>
         public const string LoopbackId = "loopback";
-        /// <summary>For tests: "file:C:\voice.wav" is the sound of a file, as if somebody said it. Afterwards there is silence.</summary>
-        const string FilePrefix = "file:";
 
         readonly string id;
         readonly Receiver receiver;
@@ -115,15 +113,10 @@ namespace Kadraj.Capture
             return result;
         }
 
-        static bool IsFile(string id)
-        {
-            return id != null && id.StartsWith(FilePrefix, StringComparison.Ordinal);
-        }
-
         /// <summary>1 for microphones with one channel, 2 for all others. MTA threads.</summary>
         public static int ChannelsOf(string id)
         {
-            if (id == LoopbackId || IsFile(id)) return 2;
+            if (id == LoopbackId || PretendDevice.FileOf(id) != null) return 2;
             IMMDeviceEnumerator all = CoreAudio.Enumerator();
             IMMDevice device = null;
             object client = null;
@@ -151,7 +144,8 @@ namespace Kadraj.Capture
                 int result;
                 try
                 {
-                    result = IsFile(id) ? Play(id.Substring(FilePrefix.Length)) : Listen();
+                    string voice = PretendDevice.FileOf(id);
+                    result = voice != null ? Play(voice) : Listen();
                 }
                 catch (Exception e)
                 {

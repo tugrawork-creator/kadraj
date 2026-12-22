@@ -26,6 +26,7 @@ namespace Kadraj.App
             StreamWriter output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
             output.AutoFlush = true;
             Console.SetOut(output);
+            PretendDevice.IsAllowed = true;
             try
             {
                 switch (a[0])
