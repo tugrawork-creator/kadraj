@@ -13,6 +13,7 @@ on:
       - "windows/src/Speech/**"
       - "scripts/compat_frames.py"
       - "scripts/compat_text.py"
+      - "scripts/compat_without_character.py"
       - "scripts/compare_timelines.py"
       - ".github/workflows/compatibility.yml"
   workflow_dispatch:
@@ -55,6 +56,8 @@ jobs:
           for PROJECT in session/Kadraj/*.kadraj; do
             N=$((N + 1))
             cp -R "$PROJECT" "from-windows/project-$N.kadraj"
+            # A Mac opens a recording with a character, but shows the camera in its place. So that is compared.
+            python scripts/compat_without_character.py "$PROJECT/project.json"
             LENGTH="$(grep -o '"duration" *: *[0-9.]*' "$PROJECT/project.json" | head -1 | grep -o '[0-9.]*$')"
             for T in $MOMENTS; do
               # A slow machine begins late, and then a recording is shorter. Its last moments are all the same one.

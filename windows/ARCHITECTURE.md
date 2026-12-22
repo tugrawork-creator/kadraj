@@ -198,7 +198,8 @@ it. A film of the camera is not even opened then. What there is of it is all in 
   how loud that is.
 - A new figure needs a class in `Figures`, a shader, a value at the end of `CharacterKind` and a name in `Cast`; everything else
   goes through `Cast.All`. A jaw can be a bone of its own (`JawTurn`); all others open a painted mouth. Older versions of Kadraj
-  show the cat instead. `--character <dir> <name>` draws only the new one.
+  show the cat instead, and the Mac app, which has no characters yet, the camera. `--character <dir> <name>` draws only the new
+  one.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
