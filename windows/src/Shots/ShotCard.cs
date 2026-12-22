@@ -17,19 +17,25 @@ namespace Kadraj.Shots
 {
     /// <summary>
     /// What became of a screenshot: a small card in the lower right corner of its display. It goes by itself, does not take the
-    /// focus and is in no recording. The picture can be dragged from it into any program.
+    /// focus and is in no recording. The picture can be dragged from it into any program, and a click opens it for editing.
     /// </summary>
     sealed class ShotCardWindow : OverlayWindow
     {
         /// <summary>For the shadow; the width of the card; that of the picture in it</summary>
-        const double Room = 22, Side = 328, Edge = 14, Inner = Side - 2 * Edge - 2;
+        const double Room = 22, Side = 360, Edge = 14, Inner = Side - 2 * Edge - 2;
         const double Seconds = 6;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Seconds) };
         readonly string path;
 
         /// <param name="path">null: it could not be saved, for this reason.</param>
-        public ShotCardWindow(BitmapSource small, string path, bool isCopied, string problem, CaptureSource display) : base(Side + 2 * Room, 100, display)
+        /// <param name="edit">Opens it for that; null = not now</param>
+        public ShotCardWindow(BitmapSource small, string path, bool isCopied, string problem, CaptureSource display, Action edit = null) : base(Side + 2 * Room, 100, display)
         {
+            Action open = edit == null ? (Action)null : delegate
+            {
+                Close();
+                edit();
+            };
             this.path = path;
             double high = Math.Round(Math.Max(60, Math.Min(188, Inner * small.PixelHeight / small.PixelWidth)));
             bool isLarge = small.PixelWidth >= Inner || small.PixelHeight >= high;
@@ -41,17 +47,13 @@ namespace Kadraj.Shots
             picture.Children.Add(shown);
             picture.Children.Add(Theme.Paint(new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1) }, Border.BorderBrushProperty, Theme.Rim));
             picture.Children.Add(corners);
-            if (path != null)
+            if (path != null || open != null)
             {
                 picture.Cursor = Cursors.Hand;
-                picture.ToolTip = Text.Get("Kütüphanede görmek için tıkla, başka bir programa bırakmak için sürükle");
+                picture.ToolTip = open == null ? Text.Get("Başka bir programa sürükleyebilirsin") : path == null ? Text.Get("Düzenle") : Text.Get("Düzenlemek için tıkla. Başka bir programa da sürükleyebilirsin.");
                 picture.MouseEnter += delegate { corners.Color = Theme.Accent; };
                 picture.MouseLeave += delegate { corners.Color = null; };
-                DragOut.From(picture, delegate { return path; }, delegate
-                {
-                    Close();
-                    KadrajApp.ShowShot(path);
-                });
+                DragOut.From(picture, delegate { return path; }, open);
             }
 
             bool isGood = isCopied || path != null;
@@ -62,23 +64,26 @@ namespace Kadraj.Shots
             Border mark = Theme.Paint(new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = Ui.Icon(isGood ? Glyph.Check : Glyph.Warning, 15, isGood ? Theme.Good : Theme.Warning) }, Border.BackgroundProperty, Theme.Fill);
             Stack column = Ui.Column(12, Ui.Row(11, Ui.Middle(mark), Ui.Stretch(Ui.Middle(words)), Ui.Middle(Small(Glyph.Close, Text.Get("Kapat"), Close, "IconButton"))), picture);
             if (problem != null) column.Children.Add(Ui.Note(problem));
+            Stack below = Ui.Row(8);
+            if (open != null) below.Children.Add(Large(Text.Get("Düzenle"), Glyph.Edit, open));
             if (path != null)
             {
-                Button show = Ui.Button(Text.Get("Klasörde Göster"), delegate
+                below.Children.Add(Large(Text.Get("Klasörde Göster"), Glyph.Folder, delegate
                 {
                     ProjectStore.Reveal(path);
                     Close();
-                }, "Button", Glyph.Folder);
-                show.Height = 36;
-                show.Focusable = false;
-                Look.SetRadius(show, new CornerRadius(18));
-                column.Children.Add(Ui.Row(8, show, Ui.Spacer(), Small(Glyph.Delete, Text.Get("Geri Dönüşüm Kutusu'na taşı"), Delete, "RoundButton")));
+                }));
+                below.Children.Add(Ui.Spacer());
+                below.Children.Add(Small(Glyph.Delete, Text.Get("Geri Dönüşüm Kutusu'na taşı"), Delete, "RoundButton"));
             }
+            if (below.Children.Count > 0) column.Children.Add(below);
             Grid card = Plate(column, new Thickness(Edge, 12, Edge, Edge));
             card.Width = Side;
             card.Margin = new Thickness(Room);
             card.VerticalAlignment = VerticalAlignment.Bottom;
             Content = card;
+            Corner = 20;
+            Shade = Room;
             card.Measure(new Size(Side + 2 * Room, double.PositiveInfinity));
             Height = Math.Ceiling(card.DesiredSize.Height);
 
@@ -94,6 +99,16 @@ namespace Kadraj.Shots
                 Restart(Seconds);
                 Motion.From(card, OpacityProperty, 0, 0.16);
             };
+        }
+
+        static Button Large(string title, string glyph, Action action)
+        {
+            Button b = Ui.Button(title, action, "Button", glyph);
+            b.Height = 36;
+            b.Padding = new Thickness(14, 0, 15, 0);
+            b.Focusable = false;
+            Look.SetRadius(b, new CornerRadius(18));
+            return b;
         }
 
         static Button Small(string glyph, string tip, Action action, string style)
@@ -140,6 +155,8 @@ namespace Kadraj.Shots
         {
             this.isLower = isLower;
             IsHitTestVisible = false;
+            IsOnlySeen = true;
+            Corner = 10;
             Content = new Border
             {
                 // As the sign of a recording
@@ -151,13 +168,6 @@ namespace Kadraj.Shots
             timer.Tick += delegate { Close(); };
             Loaded += delegate { timer.Start(); };
             Closed += delegate { timer.Stop(); };
-        }
-
-        protected override void OnSourceInitialized(EventArgs e)
-        {
-            base.OnSourceInitialized(e);
-            long style = Desktop.GetWindowLongPtr(Handle, Desktop.ExStyle).ToInt64();
-            Desktop.SetWindowLongPtr(Handle, Desktop.ExStyle, new IntPtr(style | Desktop.Transparent));
         }
 
         protected override Desktop.PointI Position(int width, int height)

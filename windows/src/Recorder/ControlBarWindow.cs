@@ -185,6 +185,8 @@ namespace Kadraj.Recorder
             all.Margin = new Thickness(Room, 0, Room, Room);
             all.MouseLeftButtonDown += delegate { DragMove(); };
             Content = all;
+            Corner = Radius;
+            Shade = Room;
 
             coordinator.StatusChanged += Update;
             Closed += delegate { coordinator.StatusChanged -= Update; };

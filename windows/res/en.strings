@@ -537,4 +537,36 @@
 "Aldığın görüntü panoya kopyalanır, bir eşi de burada durur." = "What you take goes to the clipboard, and a copy stays here.";
 "%@ her yerden çalışır." = "%@ works anywhere.";
 "Ekranın, bir pencerenin ya da seçtiğin alanın resmini al" = "Take a picture of the screen, a window or the area you choose";
-"Kütüphanede görmek için tıkla, başka bir programa bırakmak için sürükle" = "Click to see it in the library, or drag it into another program";
+"Başka bir programa sürükleyebilirsin" = "You can drag it into another program";
+
+/* Editing a screenshot */
+"Düzenle" = "Edit";
+"Düzenlemek için tıkla. Başka bir programa da sürükleyebilirsin." = "Click to edit it. You can also drag it into another program.";
+"Ok çiz" = "Draw an arrow";
+"Çerçeve çiz" = "Draw a frame";
+"Yazı yaz" = "Write a text";
+"Gizle" = "Hide a part";
+"Nasıl gizlensin" = "How to hide it";
+"Kırmızı" = "Red";
+"Sarı" = "Yellow";
+"Yeşil" = "Green";
+"Mavi" = "Blue";
+"Beyaz" = "White";
+"Siyah" = "Black";
+"İnce" = "Thin";
+"Normal" = "Normal";
+"Kalın" = "Thick";
+"Çok kalın" = "Very thick";
+"Uygula" = "Apply";
+"Bitmiş hâlini panoya kopyalar (Ctrl+C)" = "Copies the finished picture to the clipboard (Ctrl+C)";
+"Ekran görüntülerinin klasörüne yeni bir dosya olarak kaydeder (Ctrl+S)" = "Saves it as a new file in the folder of your screenshots (Ctrl+S)";
+"düzenlendi" = "edited";
+"Değişiklikler kaydedilsin mi?" = "Save your changes?";
+"Kaydetmezsen yaptıkların kaybolur. Ekran görüntüsünün kendisi değişmez." = "If you don't save, what you did will be lost. The screenshot itself stays as it is.";
+"Kaydetme" = "Don't Save";
+"Görüntü açılamadı" = "Couldn't open the screenshot";
+"Bu görüntü düzenlemek için çok büyük." = "This picture is too large to be edited.";
+"Görüntü kaydedilemedi" = "Couldn't save the screenshot";
+"Görüntü hazırlanamadı." = "Couldn't prepare the screenshot.";
+"Arka plan çizilemedi." = "Couldn't draw the background.";
+"Görüntü bu arka plan için çok büyük. Kenar boşluğunu azalt." = "The screenshot is too large for this background. Reduce the padding.";

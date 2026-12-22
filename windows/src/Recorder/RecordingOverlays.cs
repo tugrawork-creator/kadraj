@@ -23,14 +23,27 @@ namespace Kadraj.Recorder
     /// </summary>
     class OverlayWindow : Window
     {
+        /// <summary>
+        /// WPF's own way to a transparent window is the better one, but some versions of Windows show such windows in every
+        /// recording. There it is a window that Windows draws as glass, and it is cut to what can be seen of it.
+        /// </summary>
+        public static bool UsesGlass = !Desktop.CanHideLayered;
+
         protected RectI Area;
         protected double Scale = 1;
+        /// <summary>Of the content, for glass: the radius of its corners, and how far its shadow reaches</summary>
+        protected double Corner, Shade = 1;
+        /// <summary>Clicks go through all of it.</summary>
+        protected bool IsOnlySeen;
+        readonly bool isGlass = UsesGlass;
+        RectI cut;
+        DispatcherTimer away;
 
         /// <param name="source">What is recorded: the window appears on the same display.</param>
         protected OverlayWindow(double width, double height, CaptureSource source)
         {
             WindowStyle = WindowStyle.None;
-            AllowsTransparency = true;
+            AllowsTransparency = !isGlass;
             Background = Brushes.Transparent;
             Foreground = Theme.Text;
             FontFamily = Theme.Font;
@@ -69,16 +82,68 @@ namespace Kadraj.Recorder
         {
             base.OnSourceInitialized(e);
             long style = Desktop.GetWindowLongPtr(Handle, Desktop.ExStyle).ToInt64();
-            Desktop.SetWindowLongPtr(Handle, Desktop.ExStyle, new IntPtr(style | Desktop.NoActivate | Desktop.ToolWindow));
-            Desktop.HideFromCapture(Handle);
-            HwndSource.FromHwnd(Handle).AddHook(delegate(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
+            Desktop.SetWindowLongPtr(Handle, Desktop.ExStyle, new IntPtr(style | Desktop.NoActivate | Desktop.ToolWindow | (IsOnlySeen && !isGlass ? Desktop.Transparent : 0)));
+            HwndSource source = HwndSource.FromHwnd(Handle);
+            if (isGlass)
             {
-                const int mouseActivate = 0x21, doNotActivate = 3;
+                source.CompositionTarget.BackgroundColor = Colors.Transparent;
+                Desktop.MakeGlass(Handle);
+                LayoutUpdated += delegate { Cut(); };
+            }
+            Desktop.HideFromCapture(Handle);
+            source.AddHook(delegate(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
+            {
+                const int mouseActivate = 0x21, doNotActivate = 3, hitTest = 0x84;
+                if (message == hitTest && isGlass && IsOnlySeen) MakeWay();
                 if (message != mouseActivate) return IntPtr.Zero;
                 handled = true;
                 return new IntPtr(doNotActivate);
             });
             Place();
+        }
+
+        // ------------------------------------------------------------------ Only for glass
+
+        /// <summary>Glass takes the clicks on all of the window, so there must not be more of it than can be seen.</summary>
+        void Cut()
+        {
+            FrameworkElement content = Content as FrameworkElement;
+            if (content == null || !content.IsArrangeValid || Handle == IntPtr.Zero) return;
+            Rect r = content.TransformToAncestor(this).TransformBounds(new Rect(content.RenderSize));
+            r.Inflate(Shade, Shade);
+            r.Intersect(new Rect(0, 0, ActualWidth, ActualHeight));
+            // Not that of the display on which it appeared: somebody may have moved it to another one.
+            double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            RectI next = r.IsEmpty || away != null ? new RectI() : new RectI((int)Math.Floor(r.Left * scale), (int)Math.Floor(r.Top * scale), (int)Math.Ceiling(r.Right * scale), (int)Math.Ceiling(r.Bottom * scale));
+            if (next.Left == cut.Left && next.Top == cut.Top && next.Right == cut.Right && next.Bottom == cut.Bottom) return;
+            cut = next;
+            Desktop.CutTo(Handle, cut, (int)Math.Round((Corner + Shade) * scale));
+        }
+
+        /// <summary>Glass lets no clicks through. A window that is only to be seen goes away while the pointer is where it was.</summary>
+        void MakeWay()
+        {
+            if (away != null || cut.Width == 0) return;
+            RectI window, place = cut;
+            Desktop.GetWindowRect(Handle, out window);
+            place = new RectI(window.Left + place.Left, window.Top + place.Top, window.Left + place.Right, window.Top + place.Bottom);
+            away = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            away.Tick += delegate
+            {
+                Desktop.PointI p;
+                if (Desktop.GetCursorPos(out p) && p.X >= place.Left && p.X < place.Right && p.Y >= place.Top && p.Y < place.Bottom) return;
+                away.Stop();
+                away = null;
+                Cut();
+            };
+            away.Start();
+            Cut();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            if (away != null) away.Stop();
+            base.OnClosed(e);
         }
 
         /// <summary>Upper left corner on the desktop, in pixels.</summary>
@@ -128,6 +193,8 @@ namespace Kadraj.Recorder
             all.Cursor = Cursors.SizeAll;
             all.MouseLeftButtonDown += delegate { DragMove(); };
             Content = all;
+            Corner = Side / 2;
+            Shade = Room;
         }
 
         protected override Desktop.PointI Position(int width, int height)
@@ -143,7 +210,7 @@ namespace Kadraj.Recorder
     /// </summary>
     sealed class CameraStageWindow : OverlayWindow
     {
-        const double Room = 20, Corner = 18;
+        const double Room = 20, Round = 18;
 
         /// <param name="proportions">Width of the camera's pictures by their height</param>
         public CameraStageWindow(CameraView view, double proportions, CaptureSource source) : base(100, 100, source)
@@ -153,15 +220,16 @@ namespace Kadraj.Recorder
             Width = width + 2 * Room;
             Height = height + 2 * Room;
             PictureHeight = (int)Math.Min(720, Math.Ceiling(height * Scale));
-            view.Corner = Corner;
+            view.Corner = Corner = Round;
+            Shade = Room;
             Grid all = new Grid { Width = width, Height = height };
             all.Children.Add(new Border
             {
-                Background = Brushes.Black, CornerRadius = new CornerRadius(Corner),
+                Background = Brushes.Black, CornerRadius = new CornerRadius(Round),
                 Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = 0.45, Color = Colors.Black }
             });
             all.Children.Add(view);
-            all.Children.Add(new Border { BorderBrush = Theme.Brush(0xFFF6F4F8), BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(Corner) });
+            all.Children.Add(new Border { BorderBrush = Theme.Brush(0xFFF6F4F8), BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(Round) });
             all.Cursor = Cursors.SizeAll;
             all.MouseLeftButtonDown += delegate { DragMove(); };
             Content = all;

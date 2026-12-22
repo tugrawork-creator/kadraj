@@ -90,6 +90,8 @@ namespace Kadraj.Recorder
             pill.Height = 54;
             pill.HorizontalAlignment = HorizontalAlignment.Center;
             Content = Ui.Centered(Ui.Column(18, disc, pill));
+            Corner = 20;
+            Shade = 25;
             timer.Tick += delegate { Tick(); };
         }
 

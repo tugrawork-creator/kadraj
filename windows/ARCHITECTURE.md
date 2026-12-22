@@ -27,7 +27,7 @@ What both share (the model, times and coordinates, what a frame is made of) is d
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
 - `Shots/` — screenshots: `ShotTaker` leads, `ShotCamera` takes them, `DesktopNow` and `ShotRules` know what is meant,
-  `ShotPicker` lets the user choose, `ShotStore` has the files.
+  `ShotPicker` lets the user choose, `ShotStore` has the files. `ShotWindow` is for drawing on them.
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -113,6 +113,18 @@ clipboard -> `ShotStore` (the file) -> `ShotCardWindow`, or in a game only `Shot
   (`ShotsPage`) shows whatever PNG lies in the folder. `ShotShelf` reads what is on it and when that was from the name, and the
   size from the first bytes of the file, and leaves files alone that are only in the cloud. `ShotRows` puts the pictures into
   rows, each in its own proportions; only those near the visible part are in memory.
+
+Drawing on one: `ShotWindow` with `ShotStage` (the picture, mouse and letters), `ShotToolbar` and `ShotBackground`, all of
+them around one `ShotModel`. As in the editor each change makes a new `ShotEdit`, and undo goes back to the old one.
+- A `ShotEdit` is only what was done: marks in pixels of the screenshot, the shown part, the background. The screenshot itself
+  never changes, neither in memory nor its file; what was made of it gets a file of its own beside it.
+- `ShotPainter` (MTA, with a `Gpu` of its own) makes what lies below the marks. The background is that of the videos:
+  `FrameRenderer.Draw` lays any picture on it. The pixels of the screenshot come back exactly as they were, but for the round
+  corners. `ShotMarks` draws the marks on top, on the stage and in the finished picture with the same code.
+- Hiding (`ShotHiding`) comes before everything else. Squares or a blur of a sharp picture can be tried out: which text leads
+  to exactly these colors? So only the averages of large pieces are taken from the original, several letters in each, and even
+  those are moved by chance. The finer pattern is nothing but chance. `--shot-test` lets a guesser loose on it.
+- What was copied counts as kept: the window only asks when something would be lost.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
@@ -221,6 +233,12 @@ The idea of the look is the viewfinder. What holds it together:
   chat on the picture of a recording (`ChatButton`, only if it is short enough), "Kopyala" on a screenshot. A menu may repeat it,
   but it is not the only way. Pictures can be dragged into other programs (`DragOut`).
 
+What Kadraj shows beside a recording (`OverlayWindow`: the bar, the camera, the signs, the card of a screenshot) is in no
+picture. Windows Server 2022 refuses that for windows that WPF makes transparent, and Windows 10 is so close to it that it
+probably does, too (`Desktop.CanHideLayered`). There these windows are glass, which Windows makes transparent itself. Glass
+does not let clicks through, so it is cut to what can be seen of it, and a sign goes away while the pointer is on it. Tooltips
+cannot be glass: there are none while something is recorded. `--own-windows` looks at all of that on GitHub's machines.
+
 Things that cost time once: in a `Window`, `Resources` and `Text` are members of WPF, so write `Rendering.Resources` and
 `App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from
 `MeasureOverride`; `ShowDialog` disables every window of the thread; menus and tips are windows of their own and get neither
@@ -260,7 +278,10 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
 `--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is; silent) and
-`--ui-screenshot <dir>` (from the shortcut to the file, on a made-up desktop with two displays; nothing can be seen),
+`--ui-screenshot <dir>` (from the shortcut to the file and to what is drawn on it, on a made-up desktop with two displays;
+nothing can be seen),
+`--own-windows <dir>` (what is shown beside a recording is in no picture and does not get in the way of the mouse; opens windows
+and clicks, only on GitHub's machines),
 `--ui-replay <dir>` (what can be chosen for the last seconds; nothing can be seen),
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
@@ -287,4 +308,5 @@ Server 2022, the nearest relative of Windows 10 that GitHub has.
 
 Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_THEME=light|dark`, `KADRAJ_LIBRARY=<folder>`,
 `KADRAJ_SETTINGS=<file>`, `KADRAJ_SHOTS=<folder>` (screenshots), `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software
-rendering), `KADRAJ_SOFTWARE_ENCODER=1`, `KADRAJ_HDR=1` (captures as from an HDR display).
+rendering), `KADRAJ_SOFTWARE_ENCODER=1`, `KADRAJ_HDR=1` (captures as from an HDR display), `KADRAJ_GLASS=1` (as if Windows
+did not hide transparent windows).

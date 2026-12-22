@@ -111,7 +111,22 @@ namespace Kadraj.App
             if (card == null) return Finish();
             Wait(300);
             Shoot(card, "shot-card", 2);
-            Check(Says(card, Text.Get("Panoya kopyalandı")) && Has(card, "Klasörde Göster"), "ne olduğu yazıyor");
+            Check(Says(card, Text.Get("Panoya kopyalandı")) && Has(card, "Klasörde Göster") && Has(card, "Düzenle"), "ne olduğu yazıyor");
+            Press(Button(card, "Düzenle"));
+            ShotWindow editor = Open<ShotWindow>();
+            Check(editor != null && editor.IsVisible && editor.Title == Path.GetFileNameWithoutExtension(saved) && Open<ShotCardWindow>() == null, "Düzenle: penceresi açıldı, kart gitti");
+            if (editor != null)
+            {
+                Check(editor.Model.Shot.Width == 401 && editor.Model.Shot.Height == 241, "içinde o resim var");
+                editor.Close();
+            }
+            File.Delete(saved);
+            saved = null;
+            picker = OpenPicker(taker);
+            picker.Press(new Desktop.PointI(1000, 600));
+            picker.Release(new Desktop.PointI(1000, 600));
+            card = WaitFor(() => saved != null && Open<ShotCardWindow>() != null, 10000) ? Open<ShotCardWindow>() : null;
+            if (card == null) return Finish();
             Press(Button(card, "Geri Dönüşüm Kutusu'na taşı"));
             Check(!File.Exists(saved) && Open<ShotCardWindow>() == null, "silindi, kart kapandı");
 
@@ -188,6 +203,8 @@ namespace Kadraj.App
             Wait(3000);
             Console.WriteLine("         önce " + (before >> 20) + " MB, en çok " + (most >> 20) + " MB, 3 sn sonra " + (OwnMemory >> 20) + " MB");
 
+            CheckShotWindow();
+
             Console.WriteLine("Olmayınca");
             now.Game = null;
             now.GameDisplay = null;
@@ -202,7 +219,7 @@ namespace Kadraj.App
             Check(WaitFor(() => Ui.Copied != null, 10000), "kaydedilemese de panoda");
             Wait(300);
             card = Open<ShotCardWindow>();
-            Check(card != null && saved == null && All<TextBlock>(card).Any(t => t.Text.StartsWith(Text.Get("Ekran görüntüsü kaydedilemedi."))) && !Has(card, "Klasörde Göster"), "nedeni yazıyor");
+            Check(card != null && saved == null && All<TextBlock>(card).Any(t => t.Text.StartsWith(Text.Get("Ekran görüntüsü kaydedilemedi."))) && !Has(card, "Klasörde Göster") && Has(card, "Düzenle"), "nedeni yazıyor");
             if (card != null) Shoot(card, "shot-card-problem", 2);
             Environment.SetEnvironmentVariable("KADRAJ_SHOTS", place);
             ShotTaker.RobotCamera = delegate { throw new UserException("Yapma sorun"); };

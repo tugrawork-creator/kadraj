@@ -60,6 +60,7 @@ namespace Kadraj.App
                     case "--reactions": return ReactionTest.Listen(a[1], a.Length > 2 ? Number(a[2]) : 30);
                     case "--fit-test": return FitTest.Run(a[1]);
                     case "--shot-test": return ShotTest.Run();
+                    case "--own-windows": return OwnWindowsTest.Run(a[1]);
                     case "--face-test": return FaceTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
@@ -121,6 +122,7 @@ namespace Kadraj.App
   Kadraj --reactions <proje-klasörü> [klip-sn]           bir kayıtta sesin nerede yükseldiğini yazar
   Kadraj --fit-test <klasör>                             videoları bir dosya boyutuna sığdırmayı sınar (görünmez, sessiz)
   Kadraj --shot-test                                     ekran görüntüsünün kurallarını, dosyasını, panosunu ve hızını sınar (görünmez, sessiz)
+  Kadraj --own-windows <klasör>                          kayıt çubuğunun, kartın ve işaretin hiçbir resme girmediğini sınar (pencere açıp tıklar: yalnızca GitHub'da)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı

@@ -155,10 +155,74 @@ namespace Kadraj.Interop
         [DllImport("kernel32.dll", ExactSpelling = true)]
         public static extern bool SetDefaultDllDirectories(uint flags);
 
-        /// <summary>The window stays visible on the display, but is in no recording.</summary>
-        public static void HideFromCapture(IntPtr window)
+        /// <summary>The window stays visible on the display, but is in no recording. False: Windows refuses that.</summary>
+        public static bool HideFromCapture(IntPtr window)
         {
-            SetWindowDisplayAffinity(window, 0x11);
+            return SetWindowDisplayAffinity(window, 0x11);
+        }
+
+        static readonly Lazy<bool> canHideLayered = new Lazy<bool>(delegate
+        {
+            if (Environment.GetEnvironmentVariable("KADRAJ_GLASS") == "1") return false;
+            // Never shown. Windows gives the same answer as for one that is.
+            const uint layered = 0x80000, toolWindow = 0x80, popup = 0x80000000;
+            IntPtr window = CreateWindowExW(layered | toolWindow, "Static", "", popup, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            if (window == IntPtr.Zero) return true;
+            bool can = HideFromCapture(window);
+            DestroyWindow(window);
+            return can;
+        });
+
+        /// <summary>
+        /// Whether that is also possible with windows that WPF makes transparent (AllowsTransparency), tooltips and menus among
+        /// them. Windows Server 2022 refuses it, and being that close to it Windows 10 probably does as well.
+        /// </summary>
+        public static bool CanHideLayered { get { return canHideLayered.Value; } }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        static extern IntPtr CreateWindowExW(uint exStyle, string kind, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr data);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct BlurBehind
+        {
+            public uint Flags;
+            public int Enable;
+            public IntPtr Region;
+            public int OnMaximized;
+        }
+
+        [DllImport("dwmapi.dll", ExactSpelling = true)]
+        static extern int DwmEnableBlurBehindWindow(IntPtr window, ref BlurBehind blur);
+
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        static extern bool DeleteObject(IntPtr item);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern int SetWindowRgn(IntPtr window, IntPtr region, bool redraw);
+
+        /// <summary>What is below shines through where the window draws nothing, though it is not a layered one.</summary>
+        public static void MakeGlass(IntPtr window)
+        {
+            // Asked to blur what lies behind no part of the window, Windows blurs nothing, but respects its transparency.
+            const uint enable = 1, blurRegion = 2;
+            IntPtr nothing = CreateRectRgn(0, 0, -1, -1);
+            BlurBehind b = new BlurBehind { Flags = enable | blurRegion, Enable = 1, Region = nothing };
+            DwmEnableBlurBehindWindow(window, ref b);
+            DeleteObject(nothing);
+        }
+
+        /// <summary>The window is only there, or nowhere; everywhere else clicks go to what is below. In pixels of the window.</summary>
+        public static void CutTo(IntPtr window, RectI area, int corner)
+        {
+            // The right and lower edge of a round one do not belong to it. Windows keeps the region.
+            bool isNowhere = area.Width <= 0 || area.Height <= 0;
+            SetWindowRgn(window, isNowhere ? CreateRectRgn(0, 0, 0, 0) : CreateRoundRectRgn(area.Left, area.Top, area.Right + 1, area.Bottom + 1, 2 * corner, 2 * corner), true);
         }
 
         /// <summary>From now on it is in recordings and screenshots again.</summary>

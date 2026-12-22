@@ -36,16 +36,10 @@ namespace Kadraj.Recorder
                 low = corner >= 2;
                 Content = new Mark { Right = right, Low = low };
                 IsHitTestVisible = false;
+                IsOnlySeen = true;
             }
 
             public double PixelsPerPoint { get { return Scale; } }
-
-            protected override void OnSourceInitialized(EventArgs e)
-            {
-                base.OnSourceInitialized(e);
-                long style = Desktop.GetWindowLongPtr(Handle, Desktop.ExStyle).ToInt64();
-                Desktop.SetWindowLongPtr(Handle, Desktop.ExStyle, new IntPtr(style | Desktop.Transparent));
-            }
 
             /// <summary>Puts it into its corner of the rectangle.</summary>
             public void Put(RectI around)

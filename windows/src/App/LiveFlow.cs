@@ -149,11 +149,21 @@ namespace Kadraj.App
                 Wait(100);
                 return read ? (long)affinity : -1;
             };
+            // What somebody causes who keeps the pointer on a button
+            Func<bool> comes = delegate
+            {
+                ToolTipEventArgs e = (ToolTipEventArgs)Activator.CreateInstance(typeof(ToolTipEventArgs), BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { true }, null);
+                new Button().RaiseEvent(e);
+                return !e.Handled;
+            };
             long idle = tipAffinity();
+            bool comesIdle = comes();
             phase.SetValue(RecordingCoordinator.Shared, RecordingPhase.Recording);
             long busy = tipAffinity();
+            bool comesBusy = comes();
             phase.SetValue(RecordingCoordinator.Shared, RecordingPhase.Idle);
             Check(idle == 0 && busy == 0x11, "ipucu yalnızca kayıt sürerken kayda girmiyor: " + idle + ", " + busy);
+            Check(comesIdle && comesBusy == Desktop.CanHideLayered, "Windows gizleyemiyorsa kayıt sürerken ipucu hiç çıkmıyor: " + comesBusy);
 
             // The signs, with statuses as a running stream gives them.
             MethodInfo set = typeof(RecordingCoordinator).GetMethod("SetStatus", BindingFlags.NonPublic | BindingFlags.Instance);

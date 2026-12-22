@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Kadraj.Design;
+using Kadraj.Editor;
+using Kadraj.Interop;
+using Kadraj.Models;
+using Kadraj.Shots;
+using Keys = System.Windows.Input.Key;
+
+namespace Kadraj.App
+{
+    static partial class UiTest
+    {
+        /// <summary>A chat on a made-up display, with something in it that nobody else should read.</summary>
+        static Shot PretendedChat(int width, int height)
+        {
+            DrawingVisual v = new DrawingVisual();
+            using (DrawingContext d = v.RenderOpen())
+            {
+                d.DrawRectangle(new SolidColorBrush(Color.FromRgb(49, 51, 56)), null, new Rect(0, 0, width, height));
+                d.DrawRectangle(new SolidColorBrush(Color.FromRgb(43, 45, 49)), null, new Rect(0, 0, 260, height));
+                string[] lines =
+                {
+                    "Deniz: Bu akşam oynuyor muyuz?", "Ada: Evet, saat dokuzda. Sunucu adresi 10.20.30.40", "Deniz: Şifre neydi?", "Ada: kirmizi-balon-7291", "Deniz: Tamam, geliyorum",
+                    "Ada: Dünkü maçın son dakikası efsaneydi", "Deniz: Klibini aldım, atıyorum", "Ada: Bir de skor tablosunun ekran görüntüsü olsa"
+                };
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    double y = 60 + i * 78;
+                    d.DrawEllipse(new SolidColorBrush(i % 2 == 0 ? Color.FromRgb(88, 101, 242) : Color.FromRgb(235, 69, 158)), null, new Point(316, y + 14), 20, 20);
+                    d.DrawText(new FormattedText(lines[i], System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 22, new SolidColorBrush(Color.FromRgb(219, 222, 225)), null,
+                        TextFormattingMode.Ideal, 1), new Point(354, y));
+                }
+            }
+            RenderTargetBitmap b = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            b.Render(v);
+            byte[] pixels = new byte[width * height * 4];
+            b.CopyPixels(pixels, width * 4, 0);
+            RectI bounds = new RectI(0, 0, width, height);
+            return new Shot { Pixels = pixels, Width = width, Height = height, Bounds = bounds, Source = new Capture.CaptureSource { Title = "Yapma", Device = "", Bounds = bounds } };
+        }
+
+        static void Drag(ShotStage stage, double x1, double y1, double x2, double y2, bool isStraight = false)
+        {
+            Point from = stage.Seen(x1, y1), to = stage.Seen(x2, y2);
+            stage.Press(from);
+            stage.Move(new Point((from.X + to.X) / 2, (from.Y + to.Y) / 2), isStraight);
+            stage.Move(to, isStraight);
+            stage.Release();
+            Wait(10);
+        }
+
+        static bool IsNear(double a, double b, double most = 1.5)
+        {
+            return Math.Abs(a - b) <= most;
+        }
+
+        static Shot OpenShotFile(string path)
+        {
+            BitmapSource b = Kadraj.Rendering.Pictures.Open(path, 20000);
+            byte[] pixels = new byte[b.PixelWidth * b.PixelHeight * 4];
+            new FormatConvertedBitmap(b, PixelFormats.Bgra32, null, 0).CopyPixels(pixels, b.PixelWidth * 4, 0);
+            return new Shot { Width = b.PixelWidth, Height = b.PixelHeight, Pixels = pixels };
+        }
+
+        /// <summary>How many pixels are not the same, transparency aside; -1 = another size</summary>
+        static int Differing(Shot a, Shot b)
+        {
+            if (a.Width != b.Width || a.Height != b.Height) return -1;
+            int count = 0;
+            for (int i = 0; i < a.Pixels.Length; i += 4) if (a.Pixels[i] != b.Pixels[i] || a.Pixels[i + 1] != b.Pixels[i + 1] || a.Pixels[i + 2] != b.Pixels[i + 2]) count++;
+            return count;
+        }
+
+        /// <summary>The window in which screenshots are edited, with everything that mouse and keys do there. The mouse is only pretended.</summary>
+        static void CheckShotWindow()
+        {
+            Console.WriteLine("Düzenleme penceresi");
+            foreach (string f in ShotFiles) File.Delete(f);
+            Settings.Shared.ShotHabits = new ShotHabits();
+            Shot chat = PretendedChat(1600, 760);
+            byte[] original = (byte[])chat.Pixels.Clone();
+            KadrajApp.OpenShot(chat, "Sohbet 2026-12-22 21.14.05");
+            ShotWindow window = Open<ShotWindow>();
+            Check(window != null && window.IsVisible, "açıldı");
+            if (window == null) return;
+            Wait(300);
+            ShotModel model = window.Model;
+            ShotStage stage = window.Stage;
+            Shoot(window, "shot-edit-empty");
+            Check(!model.HasNews && !model.CanUndo, "başta değişiklik yok");
+
+            // An arrow, a frame, a text
+            Drag(stage, 1100, 500, 720, 232);
+            ShotMark arrow = model.Selected;
+            Check(model.Edit.Marks.Count == 1 && arrow != null && arrow.Kind == MarkKind.Arrow && IsNear(arrow.X1, 1100) && IsNear(arrow.Y2, 232), "ok çizildi");
+            Check(window.React(Keys.D2, ModifierKeys.None) && model.Tool == ShotTool.Frame && model.Selected == null, "2 tuşu: çerçeve");
+            Press(window.Tools.ColorTile(1));
+            Drag(stage, 340, 430, 830, 510);
+            Check(model.Edit.Marks.Count == 2 && model.Selected.Kind == MarkKind.Frame && Json.Same(model.Selected.Color, ShotMark.Colors[1]), "sarı çerçeve");
+            window.React(Keys.D3, ModifierKeys.None);
+            Press(window.Tools.ColorTile(0));
+            stage.Press(stage.Seen(1120, 520));
+            stage.Release();
+            Check(stage.IsWriting && model.Edit.Marks.Count == 3, "tıklanan yere yazılıyor");
+            stage.Field.Text = "Şifreyi değiştir!";
+            Wait(60);
+            Shoot(window, "shot-edit-writing");
+            Press(window.Tools.SizeTile(2));
+            Check(stage.IsWriting && model.Selected.Size == ShotMark.Sizes[2], "yazarken boyutu değişiyor, yazı sürüyor");
+            Check(!window.React(Keys.D1, ModifierKeys.None) && model.Tool == ShotTool.Text, "yazarken harfler harf olarak kalıyor");
+            stage.EndWriting();
+            Check(!stage.IsWriting && model.Selected.Text == "Şifreyi değiştir!" && !stage.Field.IsKeyboardFocused, "yazı yerinde, klavye yeniden pencerenin");
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(model.Edit.Marks.Count == 2, "yazının tamamı tek adımda geri alınıyor");
+            window.React(Keys.Y, ModifierKeys.Control);
+            Check(model.Edit.Marks.Count == 3 && model.Edit.Marks[2].Text == "Şifreyi değiştir!", "ve yineleniyor");
+            stage.Press(stage.Seen(300, 700));
+            stage.Release();
+            stage.EndWriting();
+            Check(model.Edit.Marks.Count == 3, "boş yazı geride kalmıyor");
+
+            // Hiding
+            window.React(Keys.D4, ModifierKeys.None);
+            Drag(stage, 350, 290, 640, 330);
+            ShotMark hidden = model.Selected;
+            Check(hidden != null && hidden.Kind == MarkKind.Hide, "şifre gizlendi");
+            Wait(100);
+            Shoot(window, "shot-edit-hidden");
+
+            // Taking hold of something: it is moved, by the mouse and by the keys.
+            window.React(Keys.D1, ModifierKeys.None);
+            stage.Press(stage.Seen(910, 366));
+            Check(model.Selected != null && model.Selected.Kind == MarkKind.Arrow, "ok üstüne basınca seçiliyor");
+            stage.Move(stage.Seen(960, 416));
+            stage.Release();
+            Check(IsNear(model.Selected.X1, 1150, 3) && IsNear(model.Selected.Y1, 550, 3), "sürükleyince taşınıyor");
+            double x = model.Selected.X1;
+            window.React(Keys.Right, ModifierKeys.None);
+            window.React(Keys.Right, ModifierKeys.None, true);
+            window.React(Keys.Right, ModifierKeys.Shift, true);
+            Check(model.Selected.X1 == x + 12, "ok tuşları: 1 ve 10 piksel");
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(model.Edit.Marks[0].X1 == x, "basılı tutulan tuş tek adım");
+            stage.Press(stage.Seen(200, 600));
+            stage.Move(stage.Seen(400, 700));
+            Check(window.React(Keys.Escape, ModifierKeys.None) && model.Edit.Marks.Count == 4 && !stage.IsHolding, "çizerken Esc: hiç çizilmemiş gibi");
+            stage.Release();
+            window.React(Keys.Escape, ModifierKeys.None);
+            Check(!window.React(Keys.Escape, ModifierKeys.None) && window.IsVisible, "Esc pencereyi kapatmıyor");
+
+            Console.WriteLine("Kopyalamak, kaydetmek");
+            Ui.Copied = null;
+            Check(window.React(Keys.C, ModifierKeys.Control) && WaitFor(() => Ui.Copied != null, 10000) && Ui.Copied == "1600x760", "Ctrl+C: " + Ui.Copied);
+            Check(WaitFor(() => Has(window, "Kopyalandı"), 1000), "düğme söylüyor");
+            Check(!model.HasNews && ShotFiles.Length == 0, "panodaki kaybolacak bir şey değil, dosya da oluşmadı");
+            window.Save();
+            Check(WaitFor(() => window.File != null, 10000) && Path.GetFileName(window.File) == "Sohbet 2026-12-22 21.14.05 (" + Text.Get("düzenlendi") + ").png", "kaydedildi: " + Path.GetFileName(window.File));
+            Check(WaitFor(() => Has(window, "Kaydedildi") && Has(window, "Klasörde Göster"), 1000), "düğme söylüyor, klasörü de açılabiliyor");
+            string path = window.File;
+            Shot first = OpenShotFile(path);
+            Check(first.Width == 1600 && first.Height == 760 && Differing(first, chat) > 10000, "dosyada çizilenler var");
+            Check(original.SequenceEqual(chat.Pixels), "ekran görüntüsünün kendisi değişmedi");
+            Check(WaitFor(() => Has(window, "Kopyala") && Has(window, "Kaydet"), 3000), "düğmeler eski hâline döndü");
+            window.React(Keys.D1, ModifierKeys.None);
+            Drag(stage, 1300, 100, 1200, 200);
+            Check(model.HasNews, "yeni bir şey var");
+            Save(window);
+            Check(window.File == path && ShotFiles.Length == 1 && Differing(OpenShotFile(path), first) > 100, "yeniden kaydedince aynı dosya yenileniyor");
+            // Somebody else has done something with it: that is not to be lost.
+            File.WriteAllText(path, "başkasının");
+            Drag(stage, 1300, 300, 1200, 400);
+            Save(window);
+            Check(window.File != path && File.ReadAllText(path) == "başkasının" && ShotFiles.Length == 2, "başkası değiştirdiyse yanına: " + Path.GetFileName(window.File));
+            using (File.Open(window.File, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                string open = window.File;
+                Drag(stage, 1300, 500, 1200, 600);
+                Save(window);
+                Check(window.File != open && ShotFiles.Length == 3, "başka bir programda açıksa da: " + Path.GetFileName(window.File));
+            }
+
+            Console.WriteLine("Arka plan");
+            ShotBackground beside = window.Beside;
+            Press(Button(beside, "Bulanık"));
+            Check(model.Edit.HasBackground && model.Edit.Style.Background.Kind == BackgroundKind.Video, "resmin kendisi");
+            Check(WaitFor(() => stage.IsPainted, 5000), "arka plan çizildi");
+            Wait(100);
+            Shoot(window, "shot-edit-itself");
+            foreach (string kind in new[] { "Renk", "Yok" }) Press(Button(beside, kind));
+            Check(!model.Edit.HasBackground, "Yok: yalnızca resim");
+            Press(All<Tile>(beside).First(t => t.IsVisible && System.Windows.Automation.AutomationProperties.GetName(t) == Kadraj.Rendering.Backgrounds.At(model.Edit.Style.Background.GradientIndex).Name));
+            Check(WaitFor(() => stage.IsPainted, 5000) && model.Edit.Style.Background.Kind == BackgroundKind.Gradient, "gradyan");
+            Wait(200);
+            Shoot(window, "shot-edit-gradient");
+            Point seen = stage.Seen(350, 290);
+            // The background is drawn as it will be in the file, and the marks lie where they were drawn.
+            Save(window);
+            Shot framed = OpenShotFile(window.File);
+            ShotLayout layout = model.Layout;
+            Check(framed.Width == layout.Width && framed.Height == layout.Height && layout.Left > 20, "dosya arka planla: " + framed.Width + "x" + framed.Height);
+            ShotEdit bare = Json.Copy(model.Edit);
+            bare.HasBackground = false;
+            Shot marked = Task.Run(() => stage.Painter.Finish(chat, bare)).Result;
+            ShotMarks.Paint(marked, bare, new ShotLayout(bare, chat.Width, chat.Height), model.Unit);
+            int inset = (int)layout.Radius + 2, wrong = 0;
+            for (int py = 0; py < marked.Height; py++)
+                for (int px = inset; px < marked.Width - inset; px++)
+                {
+                    int i = (py * marked.Width + px) * 4, k = ((py + layout.Top) * framed.Width + px + layout.Left) * 4;
+                    if (Math.Abs(marked.Pixels[i] - framed.Pixels[k]) + Math.Abs(marked.Pixels[i + 1] - framed.Pixels[k + 1]) + Math.Abs(marked.Pixels[i + 2] - framed.Pixels[k + 2]) > 6) wrong++;
+                }
+            Check(wrong == 0, "resmin kendisi arka planda da piksel piksel aynı: " + wrong);
+
+            Console.WriteLine("Kırpmak");
+            Drag(stage, 600, -45, 700, -45);
+            ShotMark heading = model.Edit.Marks.Last();
+            Check(IsNear(heading.X1, 600, 2) && IsNear(heading.Y1, -45, 2), "arka planın üstüne de çiziliyor");
+            Drag(stage, 1500, 300, 1400, 400);
+            Guid outside = model.Edit.Marks.Last().Id;
+            int marks = model.Edit.Marks.Count;
+            Press(Button(beside, "Yok"));
+            window.React(Keys.D5, ModifierKeys.None);
+            Check(model.IsCropping, "5 tuşu: kırpma");
+            Drag(stage, 280, 40, 1240, 620);
+            Check(Same(model.Cropping, new RectI(280, 40, 1240, 620)), "çizilen parça: " + model.Cropping.Width + "x" + model.Cropping.Height);
+            Drag(stage, 1240, 330, 1300, 330);
+            Check(IsNear(model.Cropping.Right, 1300, 2) && model.Cropping.Left == 280, "kenarından büyüyor");
+            Shoot(window, "shot-edit-crop");
+            window.React(Keys.Escape, ModifierKeys.None);
+            Check(!model.IsCropping && model.Edit.CropWidth == 0 && model.Tool == ShotTool.Arrow, "Esc: vazgeçildi");
+            window.React(Keys.D5, ModifierKeys.None);
+            Drag(stage, 280, 40, 1240, 620);
+            window.React(Keys.Enter, ModifierKeys.None);
+            Check(!model.IsCropping && model.Edit.CropWidth == 960 && model.Edit.CropHeight == 580, "Enter: kırpıldı");
+            Check(model.Edit.Marks.Count == marks - 1 && model.Edit.Marks.All(m => m.Id != outside) && model.Edit.Marks.Any(m => m.Id == hidden.Id), "dışarıda kalan işaret gitti, öbürleri duruyor");
+            ShotMark moved = model.Edit.Marks.FirstOrDefault(m => m.Id == heading.Id);
+            Check(moved != null && moved.X1 == heading.X1 - 40 && moved.Y1 == heading.Y1 + 40, "resmin üstündeki işaret kırpılınca da üstünde");
+            Wait(50);
+            Shoot(window, "shot-edit-cropped");
+            Ui.Copied = null;
+            window.Copy();
+            Check(WaitFor(() => Ui.Copied != null, 10000) && Ui.Copied == "960x580", "panoda kırpılmışı: " + Ui.Copied);
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(model.Edit.CropWidth == 0 && model.Edit.Marks.Count == marks, "geri alınca hepsi yerinde");
+
+            Console.WriteLine("Kapatmak");
+            List<string> asked = new List<string>();
+            int answer = 2;
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                asked.Add(title);
+                return answer;
+            };
+            Drag(stage, 1350, 100, 1450, 200);
+            window.Close();
+            Check(asked.Count == 1 && window.IsVisible, "değişiklik varken soruyor, Vazgeç: açık kalıyor");
+            int files = ShotFiles.Length;
+            answer = 0;
+            window.Close();
+            Check(asked.Count == 2 && !window.IsVisible && Open<ShotWindow>() == null, "Kaydet: kapandı");
+            Check(File.Exists(window.File) && ShotFiles.Length <= files + 1 && !ShotFiles.Any(f => f.EndsWith(".tmp")), "kaydedildi, yarım dosya yok");
+            Check(Json.Same(Settings.Shared.ShotHabits.Color, ShotMark.Colors[0]) && Settings.Load().ShotHabits.Size == ShotMark.Sizes[2], "renk ve boyut sonraki için hatırlanıyor");
+
+            // The next one: as the last one was, without a background. Closed at once: no question. Copied and closed: neither.
+            asked.Clear();
+            KadrajApp.OpenShot(PretendedChat(900, 500), "Sohbet 2026-12-22 21.20.00 (düzenlendi)");
+            window = Open<ShotWindow>();
+            Wait(200);
+            Check(!window.Model.Edit.HasBackground && window.Model.Size == ShotMark.Sizes[2], "sonraki pencere aynı boyutla, arka plansız");
+            Drag(window.Stage, 100, 100, 300, 300);
+            Ui.Copied = null;
+            window.Copy();
+            window.Close();         // right after it, and once more because nothing seems to happen
+            window.Close();
+            Check(window.IsWorking && window.IsVisible && asked.Count == 0, "kopyalanırken kapatınca bekliyor");
+            Check(WaitFor(() => !window.IsVisible, 10000) && Ui.Copied == "900x500" && asked.Count == 0 && Open<ShotWindow>() == null, "kopyalar kopyalamaz kapatınca: pano dolu, soru yok");
+            KadrajApp.OpenShot(PretendedChat(900, 500), "Sohbet 2026-12-22 21.19.00");
+            window = Open<ShotWindow>();
+            Wait(100);
+            Drag(window.Stage, 100, 100, 300, 300);
+            Ui.Copied = null;
+            window.Copy();
+            window.Save();
+            Check(WaitFor(() => !window.IsWorking, 10000) && Ui.Copied == "900x500" && window.File != null && File.Exists(window.File), "kopyala ve hemen kaydet: ikisi de yapılıyor");
+            window.Close();
+            Check(!window.IsVisible && asked.Count == 0, "kapanırken soru yok");
+            KadrajApp.OpenShot(PretendedChat(900, 500), "Sohbet 2026-12-22 21.20.00 (düzenlendi)");
+            window = Open<ShotWindow>();
+            Wait(100);
+            window.Close();
+            Check(!window.IsVisible && asked.Count == 0, "bakıp kapatınca soru yok");
+            KadrajApp.OpenShot(PretendedChat(900, 500), "Sohbet 2026-12-22 21.20.00 (düzenlendi)");
+            window = Open<ShotWindow>();
+            Wait(100);
+            Drag(window.Stage, 100, 100, 300, 300);
+            window.SaveInAHurry();
+            Check(asked.Count == 0 && Path.GetFileName(window.File) == "Sohbet 2026-12-22 21.20.00 (" + Text.Get("düzenlendi") + ").png", "bilgisayar kapanırken sormadan: " + Path.GetFileName(window.File));
+            answer = 1;
+            Drag(window.Stage, 100, 300, 300, 400);
+            window.Close();
+            Check(asked.Count == 1 && !window.IsVisible, "Kaydetme: kapandı");
+            CheckShotFile(window.File);
+            Dialog.Robot = (title, buttons) => 0;
+        }
+
+        /// <summary>One that was saved some time ago, a picture that is not ours, and something that is none.</summary>
+        static void CheckShotFile(string file)
+        {
+            Console.WriteLine("Dosyadan");
+            List<string> asked = new List<string>();
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                asked.Add(title);
+                return 0;
+            };
+            KadrajApp.OpenShot(file);
+            KadrajApp.OpenShot(file);
+            Check(WaitFor(() => Open<ShotWindow>() != null, 10000), "kayıtlı görüntü açıldı");
+            Wait(300);
+            KadrajApp.OpenShot(file);
+            Wait(300);
+            ShotWindow window = Open<ShotWindow>();
+            Check(Application.Current.Windows.OfType<ShotWindow>().Count() == 1 && window.Title == Path.GetFileNameWithoutExtension(file), "iki kez istenince tek pencere");
+            Check(Differing(window.Model.Shot, OpenShotFile(file)) == 0 && !window.Model.HasNews, "her pikseli aynı");
+            window.Close();
+            string strange = Path.Combine(Path.GetDirectoryName(file), "saydam.png");
+            byte[] red = new byte[40 * 30 * 4];
+            for (int i = 0; i < red.Length; i += 4)
+            {
+                red[i + 2] = 255;
+                red[i + 3] = (byte)(i < red.Length / 2 ? 128 : 255);
+            }
+            PngBitmapEncoder encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(40, 30, 96, 96, PixelFormats.Bgra32, null, red, 160)));
+            using (FileStream s = File.Create(strange)) encoder.Save(s);
+            KadrajApp.OpenShot(strange);
+            Check(WaitFor(() => Open<ShotWindow>() != null, 10000), "saydam bir resim de açılıyor");
+            window = Open<ShotWindow>();
+            byte[] seen = window.Model.Shot.Pixels;
+            Check(IsNear(seen[0], 127) && seen[2] == 255 && seen[3] == 255 && seen[seen.Length - 4] == 0 && seen[seen.Length - 2] == 255, "saydam yeri beyazın üstünde: " + seen[2] + ", " + seen[1] + ", " + seen[0]);
+            window.Close();
+            File.WriteAllText(strange, "bu bir resim değil");
+            KadrajApp.OpenShot(strange);
+            Check(WaitFor(() => asked.Count > 0, 10000) && asked[0] == Text.Get("Görüntü açılamadı") && Open<ShotWindow>() == null, "bozuk dosyanın nedeni söyleniyor");
+            File.Delete(strange);
+        }
+
+        static void Save(ShotWindow window)
+        {
+            window.Save();
+            WaitFor(() => !window.IsWorking, 10000);
+        }
+    }
+}

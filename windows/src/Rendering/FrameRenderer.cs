@@ -67,7 +67,7 @@ namespace Kadraj.Rendering
                     shown = Fit(source.Width * screen.Looks.PixelAspect, source.Height, pose.Picture);
                     frame = pose.Frame.Intersect(shown);
                     masks = Masks(scene, screen, crop, shown, time, FirstMask);
-                    if (isFilled) background = Filling(scene, screen, source, shown, masks);
+                    if (isFilled) background = Filling(scene, r => resampler.Rows(r, screen, ScreenRows), source, source.Width * screen.Looks.PixelAspect / source.Height, shown, masks);
                     picture = new Resampling(source, shown, false, scene.Width, scene.Height, frame);
                     resampler.Rows(picture, screen, ScreenRows);
                 }
@@ -113,6 +113,37 @@ namespace Kadraj.Rendering
                 if (pose.HasCamera) CameraPicture(scene, pose, face, faceMasks, fading);
                 keys.Draw(scene, time);
                 subtitles.Draw(scene, time);
+                gpu.End();
+            }
+        }
+
+        /// <summary>
+        /// A picture in place of a film: a screenshot on its background. If the scene gives it as many pixels as it has, they
+        /// come out as they went in, except in its round corners.
+        /// </summary>
+        /// <param name="picture">All of it is shown. The masks of the project are not looked at.</param>
+        /// <param name="target">A canvas of the scene's size</param>
+        public void Draw(Scene scene, Surface picture, Surface target)
+        {
+            lock (gpu.Sync)
+            {
+                Arrangement still = scene.PoseAt(0).Still;
+                Area source = new Area(0, 0, picture.Width, picture.Height), frame = still.Screen.Value;
+                bool isFilled = scene.Project.Style.Background.Kind == BackgroundKind.Video;
+                Surface background = isFilled ? Filling(scene, r => resampler.Rows(r, picture, ScreenRows), source, source.Width / source.Height, frame, null) : BaseLayer(scene, still);
+                Resampling whole = new Resampling(source, frame, false, scene.Width, scene.Height);
+                resampler.Rows(whole, picture, ScreenRows);
+
+                gpu.Begin(target.Target, target.Width, target.Height);
+                Constants c = NewConstants(scene);
+                c.Quad = new Float4(0, 0, scene.Width, scene.Height);
+                c.A = new Float4(1.0 / scene.Width, 1.0 / scene.Height, 0, 0);
+                c.B = new Float4(1, 0, 0, 0);
+                c.C = new Float4(0, 0, 0, 1);
+                gpu.Draw("Copy", ref c, false, background.View);
+                if (isFilled) ScreenShadow(scene, frame, still.ScreenRadius, 1, 1);
+                c = NewConstants(scene);
+                resampler.Columns(ref c, whole, ScreenRows, still.ScreenRadius);
                 gpu.End();
             }
         }
@@ -372,17 +403,18 @@ namespace Kadraj.Rendering
         /// The recording itself, filling the canvas, blurred and a little darker. The result is small and is enlarged when
         /// it is drawn. What is masked is so here too, and before the blur.
         /// </summary>
-        /// <param name="source">The shown part of the picture</param>
+        /// <param name="rows">Brings the picture to its new width</param>
+        /// <param name="source">The shown part of the picture, and its width / height as one sees it</param>
         /// <param name="shown">Where that part lies on the canvas: the masks are there</param>
-        Surface Filling(Scene scene, VideoPicture screen, Area source, Area shown, List<MaskLayer> masks)
+        Surface Filling(Scene scene, Action<Resampling> rows, Area source, double aspect, Area shown, List<MaskLayer> masks)
         {
             BackgroundStyle style = scene.Project.Style.Background;
             double sigma = Maths.Sane(style.VideoBlur ?? BackgroundStyle.UsualVideoBlur, 10, 60, BackgroundStyle.UsualVideoBlur) * scene.Unit, shrink = Math.Max(1, sigma / 5);
             int w = (int)Math.Max(1, Math.Round(scene.Width / shrink)), h = (int)Math.Max(1, Math.Round(scene.Height / shrink));
-            double aspect = source.Width * screen.Looks.PixelAspect / source.Height, width = Math.Max(w, h * aspect), height = Math.Max(h, w / aspect);
+            double width = Math.Max(w, h * aspect), height = Math.Max(h, w / aspect);
             Area all = new Area((w - width) / 2, (h - height) / 2, (w + width) / 2, (h + height) / 2);
             Resampling r = new Resampling(source, all, false, w, h);
-            resampler.Rows(r, screen, ScreenRows);
+            rows(r);
             Surface from = resampler.Exactly(BlurFrom, w, h), to = resampler.Exactly(BlurTo, w, h);
             gpu.Begin(from.Target, w, h);
             Constants c = new Constants();

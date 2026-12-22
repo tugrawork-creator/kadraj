@@ -1,11 +1,13 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Export;
+using Kadraj.Interop;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
@@ -18,6 +20,8 @@ namespace Kadraj.Shots
     static class ShotStore
     {
         const int LongestProgram = 60;
+        /// <summary>Twice an 8K display. While one is edited there are several copies of it in memory.</summary>
+        const int MostPixels = 64 << 20;
 
         public static string Folder
         {
@@ -79,6 +83,106 @@ namespace Kadraj.Shots
             {
                 if (temporary != null) Discard(temporary);
             }
+        }
+
+        /// <summary>From its file, to be edited. What is transparent in a picture of somebody else lies on white. Any thread; throws UserException.</summary>
+        public static unsafe Shot Open(string path)
+        {
+            if (SizeOf(path) > MostPixels) throw new UserException(Text.Get("Bu görüntü düzenlemek için çok büyük."));
+            BitmapSource b = Pictures.Open(path, int.MaxValue);
+            if (b == null) throw new UserException(Text.Get("Dosya açılamıyor; silinmiş ya da bozulmuş olabilir."));
+            Shot shot = new Shot { Width = b.PixelWidth, Height = b.PixelHeight, Bounds = new RectI(0, 0, b.PixelWidth, b.PixelHeight), Pixels = new byte[b.PixelWidth * b.PixelHeight * 4] };
+            b.CopyPixels(shot.Pixels, shot.Width * 4, 0);
+            fixed (byte* first = shot.Pixels)
+                for (byte* p = first, end = first + shot.Pixels.Length; p < end; p += 4)
+                {
+                    int white = 255 - p[3];
+                    if (white == 0) continue;
+                    p[0] = (byte)Math.Min(255, p[0] + white);
+                    p[1] = (byte)Math.Min(255, p[1] + white);
+                    p[2] = (byte)Math.Min(255, p[2] + white);
+                    p[3] = 255;
+                }
+            return shot;
+        }
+
+        /// <summary>In pixels, by what the file says before anything is unpacked; 0 if it says nothing</summary>
+        static long SizeOf(string path)
+        {
+            try
+            {
+                using (FileStream s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    BitmapFrame f = BitmapFrame.Create(s, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
+                    return (long)f.PixelWidth * f.PixelHeight;
+                }
+            }
+            catch (Exception)
+            {
+                return 0;       // Pictures.Open will find the same.
+            }
+        }
+
+        // ------------------------------------------------------------------ What was made of one
+
+        /// <summary>A file that Kadraj has written, as it was then</summary>
+        public sealed class Written
+        {
+            public readonly string Path;
+            readonly long length;
+            readonly DateTime time;
+
+            public Written(string path)
+            {
+                Path = path;
+                FileInfo f = new FileInfo(path);
+                length = f.Exists ? f.Length : -1;
+                time = f.LastWriteTimeUtc;
+            }
+
+            /// <summary>Nobody has changed, moved or deleted it since.</summary>
+            public bool IsStillThere
+            {
+                get
+                {
+                    FileInfo f = new FileInfo(Path);
+                    return f.Exists && f.Length == length && f.LastWriteTimeUtc == time;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Beside the screenshots, and never in the place of one. Saved again from the same window it replaces the last one, unless
+        /// somebody has done something with that meanwhile. Throws UserException.
+        /// </summary>
+        /// <param name="name">Of the screenshot</param>
+        /// <param name="last">What this window has saved before, or null</param>
+        public static Written SaveEdited(byte[] png, string name, Written last)
+        {
+            if (last != null && last.IsStillThere && Replace(png, last.Path)) return new Written(last.Path);
+            return new Written(Save(png, EditedName(name)));
+        }
+
+        /// <summary>"Minecraft 2026-12-22 21.14.05 (düzenlendi)", also if that was edited before</summary>
+        static string EditedName(string name)
+        {
+            return Regex.Replace(name, @" \((d\u00FCzenlendi|edited)\)( \(\d+\))?$", "") + " (" + Text.Get("düzenlendi") + ")";
+        }
+
+        /// <summary>False if that is not possible, for example because another program has it open: then it gets a new name.</summary>
+        static bool Replace(byte[] png, string path)
+        {
+            string temporary = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.WriteAllBytes(temporary, png);
+                Files.Move(temporary, path);
+                return true;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            Discard(temporary);
+            return false;
         }
 
         /// <summary>Half a picture, for example when the disk is full.</summary>

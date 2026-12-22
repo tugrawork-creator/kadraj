@@ -158,6 +158,7 @@ jobs:
         timeout-minutes: 3
         run: |
           failed=0
+          "$BIN" --own-windows check/own-windows || failed=1
           "$BIN" --shot-test || failed=1
           "$BIN" --ui-screenshot check/screenshot || failed=1
           exit $failed
