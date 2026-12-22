@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using Kadraj.App;
 
 namespace Kadraj.Models
@@ -524,8 +525,12 @@ namespace Kadraj.Models
                 p.Clips.Add(new Clip { SourceStart = 0, SourceEnd = p.Duration });
             }
             if (p.Name.Length == 0) p.Name = Text.Get("Adsız Kayıt");
+            // Kadraj 2.6 did not note this. But it gave a clip a name with the date.
+            p.Screen.Clip |= p.Screen.Game && OldClip.IsMatch(p.Name);
             return p;
         }
+
+        static readonly Regex OldClip = new Regex(@"^(Klip|Clip) \d{1,2} \S+ \d{4} \d\d\.\d\d\.\d\d$");
 
         static bool IsTime(double t)
         {

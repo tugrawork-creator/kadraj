@@ -172,6 +172,17 @@ namespace Kadraj.App
             Check(cards().Count == 1 && chosen() == cards()[0] && chosen().Project.Name == newest && !chosen().IsKeyboardFocused, "aranan kayıt başka bir kartta da seçili");
             Strike(library, search, System.Windows.Input.Key.Down);
             Check(cards()[0].IsKeyboardFocused, "aşağı ok bulunana geçti");
+            library.Seek("gece turu 3");
+            Wait(200);
+            search.Focus();
+            Strike(library, search, System.Windows.Input.Key.Enter);
+            search.Focus();
+            Strike(library, search, System.Windows.Input.Key.Escape);
+            Wait(200);
+            Check(chosen().Project.Name == "Gece turu 3" && chosen().IsKeyboardFocused && search.Text == "", "bulunup seçilen, Esc'den sonra da seçili: " + chosen().Project.Name);
+            library.Seek("mercek");
+            Wait(200);
+            Pick(cards()[0]);
             Wait(600);
             Check(ground.Children.Count == 0, "ararken ışık sönüyor: " + ground.Children.Count);
             for (int i = 0; i < 5; i++)
@@ -251,11 +262,27 @@ namespace Kadraj.App
             Check(chosen() == cards().Last(), "sonuncudan sonra bir önceki");
 
             // Kadraj 2.6 did not write down that something is a clip.
-            Invent(Text.Get("Klip") + " 3 " + "Ara 21.14", 400, "21:14", 30, "display", screens[2], "s", p => p.Screen.Game = true);
-            Invent("Klipler hakkında", 401, "21:14", 30, "display", screens[2], "s", p => p.Screen.Game = true);
+            string old = Text.Get("Klip") + " 3 Ara 2026 21.14.05";
+            Invent(old, 400, "21:14", 30, "display", screens[2], "s", p => p.Screen.Game = true);
+            Invent("Klip 2 final", 401, "21:14", 30, "display", screens[2], "s", p => p.Screen.Game = true);
+            store.Reload();
             Wait(200);
-            Func<string, string> sort = name => RecordingSort.Of(store.Projects.First(p => p.Name.StartsWith(name))).Name;
-            Check(sort(Text.Get("Klip") + " 3") == Text.Get("Klip") && sort("Klipler") == Text.Get("Oyun"), "2.6'nın klipleri de klip");
+            Func<string, string> sort = name => RecordingSort.Of(store.Projects.First(p => p.Name == name)).Name;
+            Check(sort(old) == Text.Get("Klip") && sort("Klip 2 final") == Text.Get("Oyun"), "2.6'nın klipleri de klip");
+            store.Rename(store.Projects.First(p => p.Name == old), "Son saniye");
+            store.Reload();
+            Wait(200);
+            Check(sort("Son saniye") == Text.Get("Klip"), "adı değişince de klip kalıyor");
+
+            // Whoever adds something wants to see it.
+            Press(Button(library, "Klip"));
+            library.Seek("final");
+            Wait(200);
+            Drag(library, DragDrop.PreviewDropEvent, Dragged(Path.Combine(store.FolderOf(store.Projects[0]), Project.ThumbnailFileName)));
+            Wait(200);
+            Check(search.Text == "" && cards().Count == store.Projects.Count, "dosya bırakınca arama ve tür seçimi kalkıyor");
+            Check(WaitFor(() => Has(library, "Tamam"), 8000), "video olmayan dosya geri çevrildi");
+            Press(Button(library, "Tamam"));
             search.Focus();
             Strike(library, search, System.Windows.Input.Key.Escape);
         }

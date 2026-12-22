@@ -133,6 +133,7 @@ namespace Kadraj.App
             Shoot(recorder, "recorder-live-off");
             recorder.Close();
             Dialog.Robot = null;
+            RecorderAnswers();
 
             // While a recording runs, a tooltip is in no recording, as the control bar is not.
             FieldInfo phase = typeof(RecordingCoordinator).GetField("<Phase>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -203,6 +204,7 @@ namespace Kadraj.App
             ShootScene(bar, "scene-recording", true, false);
             typeof(ControlBarWindow).GetMethod("Ask", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(bar, new object[] { true });
             ShootFloating(bar, "bar-question");
+            SignAnswers(bar, display);
             CountdownWindow countdown = new CountdownWindow(3, display, false, true);
             ShootScene(countdown, "scene-countdown", true, true);
             countdown.Close();

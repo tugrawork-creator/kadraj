@@ -80,6 +80,8 @@ namespace Kadraj.Recorder
         {
             public readonly TextBlock Sign, Name;
             public readonly Stack All;
+            /// <summary>What was told last.</summary>
+            public DeviceState? State;
 
             public Cell(string glyph, string name, UIElement beside)
             {
@@ -111,8 +113,12 @@ namespace Kadraj.Recorder
         readonly bool isWide;
         /// <summary>What ShowPaused was last told.</summary>
         bool? wasPaused;
+        readonly TextBlock questionTitle = Ui.Text("", 15, FontWeights.Bold);
+        /// <summary>A question that nobody answers goes away: later, somebody who wants to stop would find it in place of the button.</summary>
+        const double Patience = 12;
+        long asksUntil;
 
-        public ControlBarWindow(RecordingCoordinator coordinator, CaptureSource source) : base(920, High + Strip + 2 * Room, source)
+        public ControlBarWindow(RecordingCoordinator coordinator, CaptureSource source) : base(960, High + Strip + 2 * Room, source)
         {
             this.coordinator = coordinator;
             isWide = Area.Width / Scale >= Wide;
@@ -152,11 +158,16 @@ namespace Kadraj.Recorder
             normal = Ui.Row(0, Ui.Margin(microphone.All, 0, 0, 18, 0), Ui.Margin(camera.All, 0, 0, 18, 0), marks, Ui.Margin(pauseButton, 6, 0, 0, 0), Ui.Margin(stop, 8, 0, 0, 0),
                 Ui.Margin(Ui.VerticalLine(28), 9, 0, 3, 0), remove);
 
-            Button yes = Ui.Button(Text.Get("Sil"), delegate { Task t = coordinator.Cancel(); }, "DangerButton", Glyph.Delete), no = Ui.Button(Text.Get("Vazgeç"), delegate { Ask(false); });
+            Button yes = Ui.Button(Text.Get("Sil"), delegate { Task t = coordinator.Cancel(); }, "Button", Glyph.Delete), no = Ui.Button(Text.Get("Vazgeç"), delegate { Ask(false); });
             Enlarge(yes, 20);
             Enlarge(no, 20);
-            question = Ui.Row(8, Ui.Margin(Ui.Column(0, Ui.Text(Text.Get("Kayıt silinsin mi?"), 15, FontWeights.Bold), Ui.Text(Text.Get("Geri Dönüşüm Kutusu'ndan geri alabilirsin."), 13, null, Theme.Text2)), 0, 0, 12, 0), no, yes);
-            ((FrameworkElement)question.Children[0]).VerticalAlignment = VerticalAlignment.Center;
+            // It lies about where the red "stop" was: only its letters are red. And the second click of somebody in a hurry
+            // meets the other one, at the end, where the first was made.
+            Theme.Paint(yes, BackgroundProperty, Theme.Fill);
+            Theme.Paint(yes, ForegroundProperty, Theme.Danger);
+            Stack asked = Ui.Margin(Ui.Column(0, questionTitle, Ui.Text(Text.Get("Geri Dönüşüm Kutusu'ndan geri alabilirsin."), 13, null, Theme.Text2)), 0, 0, 12, 0);
+            asked.VerticalAlignment = VerticalAlignment.Center;
+            question = Ui.Row(8, Ui.Stretch(asked), yes, no);
             foreach (UIElement e in new UIElement[] { question, waits, paused, markBadge, liveRate }) Ui.Show(e, false);
 
             Grid bar = Plate(Ui.Row(0, time, stream, Ui.Stretch(new Border { MinWidth = 26 }), normal, question), new Thickness(20, 0, 8, 0));
@@ -216,6 +227,14 @@ namespace Kadraj.Recorder
 
         void Ask(bool ask)
         {
+            if (ask)
+            {
+                LiveState? stream = coordinator.Status.Live;
+                questionTitle.Text = stream == null || stream == LiveState.Failed ? Text.Get("Kayıt silinsin mi?") : Text.Get("Kayıt silinsin mi? Yayın da biter.");
+                asksUntil = RecordingClock.Now + (long)(Patience * RecordingClock.Second);
+                // The bar does not become smaller below the mouse.
+                question.MinWidth = normal.ActualWidth;
+            }
             Ui.Show(question, ask);
             Ui.Show(normal, !ask);
         }
@@ -228,6 +247,7 @@ namespace Kadraj.Recorder
             // Ten times a second is enough for a pulse, and an animation would keep the processor busy all the time.
             dot.Opacity = 0.65 + 0.35 * Math.Cos(s.Elapsed / 1.6 * 2 * Math.PI);
             if (wasPaused != s.IsPaused) ShowPaused(s.IsPaused);
+            if (question.Visibility == Visibility.Visible && RecordingClock.Now > asksUntil) Ask(false);
 
             Tell(microphone, s.Microphone, Glyph.Microphone, Glyph.MicrophoneOff, Text.Get("Mikrofon kaydediliyor"), Text.Get("Mikrofon kaydedilmiyor"));
             Tell(camera, s.Camera, Glyph.Video, Glyph.VideoOff, Text.Get("Kamera kaydediliyor"), Text.Get("Kamera kaydedilmiyor"));
@@ -247,9 +267,7 @@ namespace Kadraj.Recorder
             // The strip must not say that the recording goes on while it does not.
             if (s.IsPaused && s.Live == LiveState.Failed && problem == Text.Get("Yayın durdu, kayıt sürüyor")) problem = Text.Get("Yayın durdu, kayıt duraklatıldı");
             // Why the stream has trouble is told by the badge; the warning about it tells the same.
-            bool aboutLive = problem != null && !s.ClipFailed && !s.DiskLow && s.Live != null &&
-                (s.Live == LiveState.Failed || s.Live == LiveState.Reconnecting || s.Live == LiveState.Connecting && s.LiveProblem != null);
-            warningRow.ToolTip = aboutLive ? live.ToolTip : null;
+            warningRow.ToolTip = s.WarnsOfLive ? live.ToolTip : null;
             Ui.Show(warningRow, problem != null);
             if (problem != null && warning.Text != problem) warning.Text = problem;
         }
@@ -264,18 +282,18 @@ namespace Kadraj.Recorder
             pause.Sign.Text = isPaused ? Glyph.Play : Glyph.Pause;
             pause.Name.Text = isPaused ? Text.Get("Devam et") : Text.Get("Duraklat");
             AutomationProperties.SetName(pauseButton, pause.Name.Text);
-            Explained(pauseButton, isPaused ? Text.Get("Kayıt kaldığı yerden sürer") : Text.Get("Kaydı durdurmadan ara verir"), HotKeys.IsAvailable ? HotKeys.PauseName : null);
+            Explained(pauseButton, isPaused ? Text.Get("Kayıt kaldığı yerden sürer") : Text.Get("Kaydı durdurmadan ara verir"), HotKeys.CanPause ? HotKeys.PauseName : null);
             Theme.Paint(pauseButton, BackgroundProperty, isPaused ? Theme.Accent : Theme.Fill);
             Theme.Paint(pauseButton, ForegroundProperty, isPaused ? Theme.OnAccent : Theme.Text);
         }
 
         static void Tell(Cell cell, DeviceState state, string on, string off, string works, string doesNot)
         {
+            if (cell.State == state) return;
+            cell.State = state;
             Brush color = state == DeviceState.Lost ? Theme.Warning : state == DeviceState.On ? Theme.Text : Theme.Text3;
-            string glyph = state == DeviceState.On ? on : off, tip = state == DeviceState.On ? works : doesNot;
-            if (cell.Sign.Text == glyph && (string)cell.All.ToolTip == tip) return;
-            cell.Sign.Text = glyph;
-            cell.All.ToolTip = tip;
+            cell.Sign.Text = state == DeviceState.On ? on : off;
+            cell.All.ToolTip = state == DeviceState.On ? works : doesNot;
             Theme.Paint(cell.Sign, TextBlock.ForegroundProperty, color);
             Theme.Paint(cell.Name, TextBlock.ForegroundProperty, state == DeviceState.On ? Theme.Text2 : color);
         }

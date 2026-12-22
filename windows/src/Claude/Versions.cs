@@ -67,12 +67,22 @@ namespace Kadraj.Claude
         /// <summary>So much stays free on the disk if the films have to be copied (bytes).</summary>
         const long Reserve = 2L << 30;
 
-        /// <summary>Tells whether anything in a project was changed since, except its name.</summary>
+        /// <summary>
+        /// Tells whether anything in a project was changed since, except its name. The prints that Kadraj 2.6 left beside its
+        /// versions have to stay true. So a setting that it did not know yet only counts once somebody has used it: every new one
+        /// belongs in here ("--ui-claude" sees when one is missing).
+        /// </summary>
         public static string PrintOf(Project p)
         {
             Project unnamed = Json.Copy(p);
             unnamed.Name = "";
-            using (SHA256 sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(unnamed.ToText())));
+            Dictionary<string, object> all = (Dictionary<string, object>)Json.From(unnamed);
+            Dictionary<string, object> screen = (Dictionary<string, object>)all["screen"], export = (Dictionary<string, object>)all["export"];
+            // What a recording is, nobody changes.
+            screen.Remove("clip");
+            screen.Remove("live");
+            if (p.Export.SizeLimit == 0) export.Remove("sizeLimit");
+            using (SHA256 sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(Json.Write(all))));
         }
 
         /// <summary>Open in an editor. That one would write its own state over any change from outside.</summary>

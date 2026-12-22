@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Kadraj.Capture;
+using Kadraj.Design;
+using Kadraj.Live;
+using Kadraj.Recorder;
+
+namespace Kadraj.App
+{
+    static partial class UiTest
+    {
+        const BindingFlags Inner = BindingFlags.NonPublic | BindingFlags.Instance;
+
+        /// <summary>
+        /// What the recorder says about devices that do not work, which window it takes, and what the keys do in it. A part of
+        /// "--ui-live". Nothing is started here: the display of a test may be called like the real one.
+        /// </summary>
+        static void RecorderAnswers()
+        {
+            Console.WriteLine("Kayıt penceresi: aygıtlar");
+            Settings settings = Settings.Shared;
+            // Two of the same kind, and a camera that does not open.
+            CaptureDevice first = new CaptureDevice { Id = "mic-a", Name = "Mikrofon (USB Audio)" }, second = new CaptureDevice { Id = "mic-b", Name = "Mikrofon (USB Audio)" };
+            RecorderWindow.MicrophoneList = delegate { return new List<CaptureDevice> { first, second }; };
+            RecorderWindow.CameraList = delegate { return new List<CaptureDevice> { new CaptureDevice { Id = "file:yok.mp4", Name = "Web kamerası" } }; };
+            RecorderWindow.Denies = delegate { return false; };
+            SoundLevels.Pretended = delegate(string id) { return id == null ? 0.02f : 0.2f; };
+            settings.Live = settings.CameraOnly = settings.Game = settings.Countdown = false;
+            settings.SystemAudio = true;
+            settings.MicrophoneId = second.Id;
+            settings.MicrophoneName = second.Name;
+            settings.CameraId = "file:yok.mp4";
+            settings.CameraName = "Web kamerası";
+            settings.LiveService = LiveServices.Other;
+            KadrajApp.OpenRecorder();
+            RecorderWindow recorder = Open<RecorderWindow>();
+            recorder.Refresh();
+            Wait(900);
+            DeviceCard microphone = (DeviceCard)Field(recorder, "microphoneCard"), camera = (DeviceCard)Field(recorder, "cameraCard");
+            // What will be recorded, and what comes after that.
+            Func<string[]> said = delegate { return ((TextBlock)Field(recorder, "sentence")).Text.Split(new[] { '.' }, 2); };
+            Func<string, bool> isRecorded = delegate(string part) { return said()[0].Contains(Text.Get(part)); };
+            Check((Says(camera, Text.Get("Açılamadı")) || Says(camera, Text.Get("Bağlı değil"))) && !isRecorded("kamera") && isRecorded("mikrofon") && isRecorded("bilgisayar sesi"),
+                "açılamayan kamera kaydedilecekler arasında sayılmıyor: " + string.Join(".", said()));
+
+            RecorderWindow.Denies = delegate { return true; };
+            recorder.Refresh();
+            Wait(300);
+            Check(Says(microphone, Text.Get("İzin yok")) && Says(camera, Text.Get("İzin yok")), "Windows'un izin vermediği söyleniyor");
+            Check(!isRecorded("mikrofon") && !isRecorded("kamera") && said()[1].Contains(Text.Get("Mikrofon izni yok")), "izin yoksa kapalı demiyor: " + string.Join(".", said()));
+            foreach (DeviceCard card in new[] { camera, microphone })
+            {
+                ButtonBase open = Button(card, "Ayarları Aç");
+                Point end = open.TranslatePoint(new Point(open.ActualWidth, open.ActualHeight), card);
+                Check(end.X <= card.ActualWidth - 10 && end.Y <= card.ActualHeight - 2 && open.ActualWidth >= open.DesiredSize.Width - 4.5, "\"Ayarları Aç\" karta sığıyor: " + end.X.ToString("0") + " / " + card.ActualWidth.ToString("0"));
+            }
+            Shoot(recorder, "recorder-forbidden");
+            RecorderWindow.Denies = delegate { return false; };
+            recorder.Refresh();
+            Wait(300);
+            Check(((UIElement)Field(microphone, "picker")).IsVisible && !Says(microphone, Text.Get("İzin yok")), "izin verilince mikrofonun adı geri geliyor");
+
+            SoundLevels.Pretended = delegate(string id) { return id == null ? 0.02f : -1; };
+            Wait(300);
+            Check(Says(microphone, Text.Get("Açılamadı")) && !isRecorded("mikrofon") && said()[1].Contains(Text.Get("Mikrofon açılamadı")), "açılamayan mikrofon sessiz geçilmiyor: " + string.Join(".", said()));
+            Shoot(recorder, "recorder-microphone-fails");
+            SoundLevels.Pretended = delegate(string id) { return id == null ? 0.02f : 0.2f; };
+            Wait(300);
+            Check(microphone.Levels.IsVisible && isRecorded("mikrofon"), "düzelince yine ses düzeyi görünüyor");
+
+            Press(Button(recorder, "Mikrofonu kaydet"));
+            Check(settings.MicrophoneId.Length == 0 && said()[1].Contains(Text.Get("Mikrofon kapalı.").TrimEnd('.')), "mikrofon kapandı");
+            Press(Button(recorder, "Mikrofonu kaydet"));
+            Check(settings.MicrophoneId == second.Id, "aynı adlı iki mikrofondan yine seçilmiş olanı açılıyor");
+
+            // The rule for the microphone: only while somebody looks at the window.
+            SoundLevels levels = (SoundLevels)Field(recorder, "levels");
+            DispatcherTimer listens = (DispatcherTimer)Field(levels, "timer");
+            Action update = delegate { typeof(SoundLevels).GetMethod("Update", Inner).Invoke(levels, null); };
+            CameraWatch.PretendsFocus = false;
+            update();
+            Wait(300);
+            bool goesOn = listens.IsEnabled;
+            Wait(1000);
+            Check(goesOn && !listens.IsEnabled && (int)Field(microphone.Levels, "lit") == 0, "başka programa geçince mikrofon bir an sonra bırakılıyor");
+            Wait(1000);
+            Check(!listens.IsEnabled, "kendiliğinden yeniden dinlemiyor");
+            // The first sound of a microphone takes a moment.
+            Action longAgo = delegate { typeof(RecorderWindow).GetField("lastHeard", Inner).SetValue(recorder, DateTime.UtcNow.AddSeconds(-60)); };
+            SoundLevels.Pretended = delegate(string id) { return 0; };
+            longAgo();
+            CameraWatch.PretendsFocus = true;
+            update();
+            Wait(200);
+            Check(listens.IsEnabled && !Says(microphone, Text.Get("Hiç ses gelmiyor")), "dönünce yine dinliyor, hemen \"ses gelmiyor\" demiyor");
+            longAgo();
+            Wait(200);
+            Check(Says(microphone, Text.Get("Hiç ses gelmiyor")), "uzun süre ses gelmezse söylüyor");
+            SoundLevels.Pretended = delegate(string id) { return id == null ? 0.02f : 0.2f; };
+            Wait(200);
+            Check(microphone.Levels.IsVisible, "ses gelince uyarı gidiyor");
+
+            Console.WriteLine("Kayıt penceresi: hangi pencere");
+            List<CaptureSource> windows = PaintedSources.Windows(4);
+            RecorderWindow.WindowList = delegate { return new List<CaptureSource>(windows); };
+            recorder.Refresh();
+            Wait(300);
+            windows.RemoveAt(0);
+            recorder.Refresh();
+            Wait(300);
+            Press(Button(recorder, "Pencere"));
+            Func<CaptureSource> chosen = delegate { return (CaptureSource)typeof(RecorderWindow).GetProperty("Chosen", Inner).GetValue(recorder, null); };
+            CaptureSource seen = windows[0];
+            Check(chosen() == seen, "seçilmemişken en öndeki pencere");
+            windows.Reverse();
+            recorder.Refresh();
+            Wait(300);
+            Check(chosen() == seen, "öne başkası gelse de görülen pencere kalıyor");
+            CaptureSource picked = windows[1];
+            ((Action<CaptureSource>)Field(Field(recorder, "finder"), "Picked"))(picked);
+            windows.Reverse();
+            recorder.Refresh();
+            Wait(300);
+            Check(chosen() == picked, "kullanıcının seçtiği yerinde kalıyor");
+
+            // The shortcut begins what the window shows.
+            Func<bool, RecordingOptions> wanted = delegate(bool byShortcut) { return (RecordingOptions)typeof(RecorderWindow).GetMethod("Wanted", Inner).Invoke(recorder, new object[] { chosen(), null, byShortcut }); };
+            RecordingOptions o = wanted(true);
+            Check(o.Source == picked && o.MicrophoneId == second.Id && o.SystemAudio && !o.CameraOnly && !o.Game && o.Live == null && o.Countdown, "kısayol pencerede seçili olanı kaydeder, geri sayım kapalıyken de sayar");
+            Check(!wanted(false).Countdown, "düğme geri sayımın kapalı olduğunu biliyor");
+            windows.Remove(picked);
+            recorder.Refresh();
+            Wait(300);
+            Check(chosen() == null && Says(recorder, Text.Get("Önce bir pencere seç")), "seçilen kapanınca yerine başkası konmuyor");
+
+            // The corners stand around the picture of the chosen one, however many there are.
+            Viewfinder finder = (Viewfinder)Field(recorder, "finder");
+            WindowGallery gallery = (WindowGallery)Field(finder, "gallery");
+            List<string> off = new List<string>();
+            for (int count = 1; count <= 8; count++)
+            {
+                windows.Clear();
+                windows.AddRange(PaintedSources.Windows(count));
+                recorder.Refresh();
+                Wait(150);
+                ((Action<CaptureSource>)Field(finder, "Picked"))(windows[count - 1]);
+                Wait(50);
+                RadioButton tile = All<RadioButton>(gallery).First(t => t.IsChecked == true);
+                FrameworkElement picture = (FrameworkElement)Field(tile, "picture");
+                Point there = picture.TranslatePoint(new Point(), finder);
+                if (Math.Abs(there.X - finder.Place.X) > 0.6 || Math.Abs(there.Y - finder.Place.Y) > 0.6) off.Add(count + ": " + there + " / " + finder.Place.TopLeft);
+                if (count == 3) Shoot(recorder, "recorder-three-windows");
+            }
+            Check(off.Count == 0, "köşeler seçilen pencerenin çevresinde: " + string.Join("; ", off));
+
+            Console.WriteLine("Kayıt penceresi: tuşlar");
+            Check(Hit(recorder, Button(recorder, "Ekran"), System.Windows.Input.Key.Enter) && ((KindRow)Field(recorder, "kinds")).Selected == RecordingKind.Screen, "Enter seçiyor, kaydı başlatmıyor");
+            TextBlock hint = (TextBlock)Field(recorder, "hint");
+            Check(hint.Text == Text.Format("%@ başlatır ve durdurur", HotKeys.RecordName), "ne yaptığı yazıyor: " + hint.Text);
+            Func<string, string> keysOf = delegate(string turkish)
+            {
+                foreach (MenuItem item in TrayIcon.BuildMenu().Items.OfType<MenuItem>()) if (Text.Get(turkish).Equals(item.Header)) return item.InputGestureText;
+                return null;
+            };
+            Check(keysOf("Yeni Kayıt…") == "", "pencere açıkken kısayol simgenin menüsünde yazmıyor");
+
+            LiveServices.ForgetKey(LiveServices.Other);
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            Wait(300);
+            LiveCard live = (LiveCard)Field(recorder, "live");
+            Check(live.IsOn && live.IsOpen && hint.Text == Text.Format("Durdurmak için %@", HotKeys.RecordName), "yayında kısayol yalnızca durdurur: " + hint.Text);
+            int told = 0;
+            Dialog.Robot = delegate { told++; return 0; };
+            if (live.IsOn) recorder.StartByShortcut();
+            Wait(200);
+            Check(!RecordingCoordinator.Shared.IsBusy && told == 0, "kısayol yayına başlamıyor, soru da sormuyor");
+            Dialog.Robot = null;
+
+            TextBox address = (TextBox)Field(live, "address");
+            PasswordBox key = All<PasswordBox>(live).First();
+            address.Focus();
+            address.Text = "rtmps://ingest.example.org/app";
+            Check(Hit(recorder, address, System.Windows.Input.Key.Enter) && Keyboard.FocusedElement == key && settings.LiveOther == address.Text, "Enter adresten anahtara geçiyor");
+            key.Password = "yapistirilan-anahtar-1234";
+            key.RaiseEvent(new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, key.Password), false, DataFormats.UnicodeText));
+            Wait(150);
+            Check(LiveServices.Key(LiveServices.Other) == "yapistirilan-anahtar-1234" && key.Password.Length == 0 && IsShown(live, "keptRow"), "yapıştırılan anahtar hemen saklanıyor");
+            Shoot(recorder, "recorder-live-kept");
+            Press(Button(live, "Değiştir"));
+            Check(IsShown(live, "key") && Keyboard.FocusedElement == key, "\"Değiştir\" yeni anahtarın yerine götürüyor");
+            LiveServices.ForgetKey(LiveServices.Other);
+            Check(Hit(recorder, Button(live, "Twitch"), System.Windows.Input.Key.Enter) && settings.LiveService == LiveServices.Twitch, "Enter servisi seçiyor");
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+
+            Strike(recorder, recorder, System.Windows.Input.Key.Escape);
+            Check(recorder.IsVisible, "Esc önce açık listeye soruluyor");
+            Hit(recorder, recorder, System.Windows.Input.Key.Escape);
+            Check(Open<RecorderWindow>() == null, "sonra pencereyi kapatıyor");
+            Check(keysOf("Yeni Kayıt…") == HotKeys.RecordName, "pencere kapalıyken kısayol menüde: onu açar");
+            settings.CameraId = settings.MicrophoneId = "";
+            RecorderWindow.CameraList = delegate { return new List<CaptureDevice>(); };
+        }
+
+        /// <summary>The key goes down to the element and up again, as when it is pressed. Whether somebody wanted it: if not, a window's main button gets it.</summary>
+        static bool Hit(Window w, UIElement at, Key key)
+        {
+            PresentationSource source = PresentationSource.FromVisual(w);
+            foreach (RoutedEvent way in new[] { Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent })
+            {
+                KeyEventArgs e = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = way };
+                at.RaiseEvent(e);
+                Wait(30);
+                if (e.Handled) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The sign over a game and the question in the bar, with statuses as a recording gives them. A part of "--ui-live".</summary>
+        static void SignAnswers(ControlBarWindow bar, CaptureSource display)
+        {
+            MethodInfo set = typeof(RecordingCoordinator).GetMethod("SetStatus", Inner);
+            Action<RecordingStatus> tell = delegate(RecordingStatus s) { set.Invoke(RecordingCoordinator.Shared, new object[] { s }); };
+
+            Console.WriteLine("Silme sorusu");
+            RecordingStatus streams = new RecordingStatus { Elapsed = 754, Microphone = DeviceState.On, Live = LiveState.Live, LiveName = "Twitch", LiveRate = 5.8 };
+            tell(streams);
+            MethodInfo ask = typeof(ControlBarWindow).GetMethod("Ask", Inner);
+            TextBlock title = (TextBlock)Field(bar, "questionTitle");
+            ask.Invoke(bar, new object[] { true });
+            Check(title.Text == Text.Get("Kayıt silinsin mi? Yayın da biter."), "yayının da biteceği söyleniyor");
+            string[] answers = ((Panel)Field(bar, "question")).Children.OfType<Button>().Select(b => TextOf(b)).ToArray();
+            Check(answers.SequenceEqual(new[] { Text.Get("Sil"), Text.Get("Vazgeç") }), "aynı yere ikinci kez tıklayan vazgeçiyor: " + string.Join(", ", answers));
+            ShootFloating(bar, "bar-question-live");
+            tell(streams);
+            Check(IsShown(bar, "question"), "soru yanıt bekliyor");
+            typeof(ControlBarWindow).GetField("asksUntil", Inner).SetValue(bar, 0L);
+            tell(streams);
+            Check(!IsShown(bar, "question") && IsShown(bar, "normal"), "yanıtlanmayan soru kendiliğinden gidiyor");
+            streams.Live = null;
+            tell(streams);
+            ask.Invoke(bar, new object[] { true });
+            Check(title.Text == Text.Get("Kayıt silinsin mi?"), "yayın yokken yalnızca kayıt soruluyor");
+            ask.Invoke(bar, new object[] { false });
+
+            Console.WriteLine("Oyunun üstündeki işaret");
+            RecordingSignWindow sign = new RecordingSignWindow(RecordingCoordinator.Shared, display);
+            FieldInfo until = typeof(RecordingSignWindow).GetField("newsUntil", Inner);
+            TextBlock clock = (TextBlock)Field(sign, "clock");
+            RecordingStatus runs = new RecordingStatus { Elapsed = 754, Microphone = DeviceState.On, Camera = DeviceState.On, Peak = 0.1f };
+            Action again = delegate
+            {
+                until.SetValue(sign, 0L);
+                tell(runs);
+            };
+            again();
+            Check(clock.Text == "12:34", "süre: " + clock.Text);
+            runs.Microphone = DeviceState.Lost;
+            tell(runs);
+            Check(clock.Text == runs.Warning && runs.Warning != null, "giden mikrofon yazıyla söyleniyor: " + clock.Text);
+            Shoot(Laid((FrameworkElement)sign.Content), "sign-microphone-lost");
+            again();
+            Check(clock.Text == "12:34", "sonra yine süre");
+            runs.Microphone = DeviceState.On;
+            runs.Live = LiveState.Reconnecting;
+            tell(runs);
+            Check(clock.Text == "12:34" && runs.WarnsOfLive, "yayının derdini kendi işareti anlatıyor");
+            runs.Microphone = DeviceState.Lost;
+            Check(!runs.WarnsOfLive && runs.Warning == Text.Get("Mikrofondan ses gelmiyor"), "mikrofon yayından önce söyleniyor");
+            runs.Live = null;
+            runs.Microphone = DeviceState.On;
+            runs.IsPaused = true;
+            again();
+            Check(clock.Text.StartsWith(Text.Get("Duraklatıldı")) && clock.Text.EndsWith("12:34"), "duraklatıldığı yazıyor: " + clock.Text);
+            Shoot(Laid((FrameworkElement)sign.Content), "sign-waits");
+            sign.Close();
+        }
+    }
+}

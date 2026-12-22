@@ -39,7 +39,8 @@ namespace Kadraj.Recorder
         {
             // From -60 dB, which is a quiet room, to the loudest there is.
             int now = peak <= 0.001f ? 0 : Math.Min(Count, (int)Math.Ceiling((60 + 20 * Math.Log10(peak)) / 60 * Count));
-            now = Math.Max(now, lit - 1);
+            // When nobody listens any more, none of them stays lit.
+            if (peak >= 0) now = Math.Max(now, lit - 1);
             if (now == lit) return;
             lit = now;
             InvalidateVisual();
@@ -86,6 +87,8 @@ namespace Kadraj.Recorder
         readonly Stack report;
         readonly double left;
         bool isFilling;
+        /// <summary>What stands in the second line in place of the list of devices, and what comes before both.</summary>
+        string said, forbidden;
 
         /// <summary>The user has chosen another device.</summary>
         public event Action<string> Picked;
@@ -126,7 +129,7 @@ namespace Kadraj.Recorder
             foreach (UIElement e in new UIElement[] { back, sign, heading, word, picker, report, Levels, Power }) Children.Add(e);
             Ui.At(heading, left, 11);
             Ui.At(word, left, 32, double.NaN, 20);
-            Ui.At(picker, left, 30);
+            Ui.At(picker, left, 22);
             Ui.At(report, left, 49, double.NaN, 24);
             Ui.At(Levels, left, 59, double.NaN, 7);
             SizeChanged += delegate { Fit(); };
@@ -151,9 +154,18 @@ namespace Kadraj.Recorder
         /// <summary>A word instead of the list of devices.</summary>
         public void Say(string text)
         {
-            word.Text = text;
-            Ui.Show(word, true);
-            Ui.Show(picker, false);
+            said = text;
+            ShowSecond();
+        }
+
+        /// <summary>The second line. While Windows forbids the device it says that: which one it is matters only afterwards.</summary>
+        void ShowSecond()
+        {
+            word.Text = forbidden ?? said ?? "";
+            word.FontWeight = forbidden != null ? FontWeights.Bold : FontWeights.Normal;
+            Theme.Paint(word, TextBlock.ForegroundProperty, forbidden != null ? Theme.Text : Theme.Text2);
+            Ui.Show(word, forbidden != null || said != null);
+            Ui.Show(picker, forbidden == null && said == null);
         }
 
         /// <summary>The list of devices. A chosen one that is not connected stays in it: it is only unplugged, not forgotten.</summary>
@@ -172,8 +184,8 @@ namespace Kadraj.Recorder
                 if (d.Id == id) picker.SelectedIndex = picker.Items.Count - 1;
             }
             isFilling = false;
-            Ui.Show(word, false);
-            Ui.Show(picker, true);
+            said = null;
+            ShowSecond();
         }
 
         /// <summary>"Mikrofon (USB Audio)" is "USB Audio": what it is stands above already. Unless two would have the same name.</summary>
@@ -201,7 +213,13 @@ namespace Kadraj.Recorder
             Theme.Paint(dot, Shape.FillProperty, condition == Condition.Works ? Theme.Good : Theme.Text3);
             Ui.Show(warning, isProblem);
             Ui.Show(dot, !isProblem);
-            Ui.Show(settings, condition == Condition.IsForbidden);
+            // Beside the button there is no room for the word.
+            bool isForbidden = condition == Condition.IsForbidden;
+            Ui.Show(status, !isForbidden);
+            Ui.Show(settings, isForbidden);
+            report.Margin = new Thickness(left, isForbidden ? 52 : 49, 0, 0);
+            forbidden = isForbidden ? text : null;
+            ShowSecond();
         }
 
         /// <summary>Nothing to say about it: the third line shows how loud it is, or stays empty.</summary>
@@ -209,6 +227,8 @@ namespace Kadraj.Recorder
         {
             Ui.Show(report, false);
             Ui.Show(Levels, showsLevels);
+            forbidden = null;
+            ShowSecond();
         }
     }
 }

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 
 namespace Kadraj.Design
 {
@@ -47,6 +48,8 @@ namespace Kadraj.Design
             Ui.Show(count, false);
             RadioButton r = new RadioButton { Style = Theme.Style("Kind"), GroupName = group, Content = Ui.Row(9, sign, word, count), IsChecked = index == Chosen };
             AutomationProperties.SetName(r, title);
+            // Otherwise this key would press the main button of the window.
+            KeyboardNavigation.SetAcceptsReturn(r, true);
             Ui.Explain(r, tip);
             r.Checked += delegate
             {

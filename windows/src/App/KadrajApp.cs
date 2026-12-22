@@ -218,7 +218,7 @@ namespace Kadraj.App
 
         public static void OpenLibrary()
         {
-            if (hidden.Count > 0) return;       // not into a running recording
+            if (Coordinator.IsBusy || hidden.Count > 0) return;     // not into a running recording
             if (library == null)
             {
                 library = new LibraryWindow();
@@ -267,7 +267,7 @@ namespace Kadraj.App
             Settings.Shared.ToldAboutTray = true;
             Settings.Shared.Save();
             tray.Tell(Text.Get("Kadraj burada bekliyor"), HotKeys.IsAvailable
-                ? Text.Format("%@ ile istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla.", HotKeys.RecordName)
+                ? Text.Format("Kayıt için istediğin an %@ tuşlarına bas. Kapatmak için simgeye tıkla.", HotKeys.RecordName)
                 : Text.Get("Buradan istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla."));
         }
 
@@ -382,12 +382,27 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ Recording
 
-        /// <summary>The shortcut. The camera may be in use for the preview in the recorder window.</summary>
-        static async void Record()
+        /// <summary>As long as it is open, the shortcut begins what is chosen there.</summary>
+        public static bool IsRecorderOpen { get { return recorder != null; } }
+
+        /// <summary>The shortcut.</summary>
+        static void Record()
+        {
+            if (Coordinator.Phase == RecordingPhase.Idle && recorder != null)
+            {
+                ShotTaker.Shared.Abandon();
+                recorder.StartByShortcut();
+            }
+            else RecordAgain();
+        }
+
+        /// <summary>Begins once more what was recorded last, or ends what is running. The camera may be in use for the preview in the recorder window.</summary>
+        public static async void RecordAgain()
         {
             ShotTaker.Shared.Abandon();
             if (Coordinator.Phase == RecordingPhase.Idle && recorder != null)
             {
+                if (recorder.IsStarting) return;        // it begins in a moment
                 Capture.CameraCapture camera = await recorder.GiveCamera();
                 if (camera != null) await Task.Run(delegate { camera.Dispose(); });
             }
@@ -412,7 +427,8 @@ namespace Kadraj.App
                 tray.Tell(Text.Get("Klip tuşu başka bir programda"), Text.Get("Klipleri görev çubuğundaki Kadraj simgesinin menüsünden kaydedebilirsin."));
             if (isBusy) return;
             ShowWindows();
-            if (recorder != null) recorder.ResumePreview();
+            // Not at once: after a recording that worked out the window is closed, and the camera would light up for nothing.
+            Application.Current.Dispatcher.BeginInvoke((Action)delegate { if (!Coordinator.IsBusy && recorder != null) recorder.ResumePreview(); }, System.Windows.Threading.DispatcherPriority.Background);
         }
 
         /// <summary>For a screenshot from a button or a menu, which shall not show Kadraj itself. The result brings the windows back.</summary>
@@ -476,7 +492,13 @@ namespace Kadraj.App
         {
             // As after a recording: the window that began it has done its duty.
             if (recorder != null && clips > 0) recorder.Close();
-            if (tray == null || clips == 0 && reason == null) return;
+            if (tray == null) return;
+            if (clips == 0 && reason == null)
+            {
+                // Whoever looks for a clip now did not find the key for it.
+                if (!isQuitting && HotKeys.CanMark) tray.Tell(Text.Get("Hiç klip almadın"), Text.Format("Bir anı klip yapmak için hemen ardından %@ tuşlarına bas.", HotKeys.MarkName));
+                return;
+            }
             string made = clips > 0 ? Text.Format("%lld klip kütüphanede", clips) : null;
             if (reason == null) tray.Tell(made, Text.Get("Kütüphaneyi açmak için buraya tıkla."));
             else tray.Tell(Text.Get("Son saniyeler artık saklanmıyor"), made != null ? reason + " " + made + "." : reason);

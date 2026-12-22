@@ -96,6 +96,7 @@ namespace Kadraj.Recorder
         readonly FadingPicture picture = new FadingPicture(7);
         readonly TextBlock sign = Ui.Icon(Glyph.Library, 17);
         string loaded;
+        DateTime drawn;
 
         public LibraryButton(Window window)
         {
@@ -123,8 +124,10 @@ namespace Kadraj.Recorder
         {
             List<Project> all = ProjectStore.Shared.Projects;
             string file = all.Count > 0 ? System.IO.Path.Combine(ProjectStore.Shared.FolderOf(all[0]), Project.ThumbnailFileName) : null;
-            if (file == loaded) return;
+            DateTime at = LibraryCard.TimeOf(file);
+            if (file == loaded && at == drawn) return;
             loaded = file;
+            drawn = at;
             BitmapSource b = file == null ? null : await Task.Run(delegate { return LibraryCard.Thumbnail(file, 168); });
             if (file != loaded) return;
             picture.Source = b;

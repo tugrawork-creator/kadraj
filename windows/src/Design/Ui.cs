@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
@@ -516,6 +517,8 @@ namespace Kadraj.Design
             {
                 int index = i, bar = names[i].IndexOf('|');
                 RadioButton r = new RadioButton { Style = Theme.Style("Segment"), GroupName = group };
+                // Otherwise this key would press the main button of the window.
+                KeyboardNavigation.SetAcceptsReturn(r, true);
                 if (bar < 0) r.Content = new TextBlock { Text = names[i], TextTrimming = TextTrimming.CharacterEllipsis };
                 else
                 {

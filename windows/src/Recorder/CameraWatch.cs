@@ -122,6 +122,9 @@ namespace Kadraj.Recorder
     /// </summary>
     sealed class CameraWatch
     {
+        /// <summary>The windows of a test never have the focus; it says whether they would have it.</summary>
+        public static bool PretendsFocus = true;
+
         readonly Window window;
         readonly DispatcherTimer grace = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.8) };
 
@@ -144,6 +147,8 @@ namespace Kadraj.Recorder
             window.IsVisibleChanged += delegate { Update(); };
             window.StateChanged += delegate { Update(); };
             EventHandler focus = delegate { Update(); };
+            window.Activated += focus;
+            window.Deactivated += focus;
             Application.Current.Activated += focus;
             Application.Current.Deactivated += focus;
             window.Closed += delegate
@@ -183,7 +188,7 @@ namespace Kadraj.Recorder
             isSuspended = true;
             if (isWorking)
             {
-                settled = new TaskCompletionSource<bool>();
+                if (settled == null) settled = new TaskCompletionSource<bool>();
                 await settled.Task;
             }
             CameraCapture c = camera;
@@ -204,7 +209,7 @@ namespace Kadraj.Recorder
         /// <summary>Turns the camera on or off as the circumstances demand. Called whenever one of them may have changed.</summary>
         public void Update()
         {
-            bool possible = IsPossible, isActive = window.IsActive || IsAnyWindowActive();
+            bool possible = IsPossible, isActive = IsLookedAt(window);
             if (isActive || !possible)
             {
                 grace.Stop();
@@ -218,10 +223,14 @@ namespace Kadraj.Recorder
 
         bool IsPossible { get { return wanted.Length > 0 && window.IsVisible && window.WindowState != WindowState.Minimized && !isSuspended; } }
 
-        static bool IsAnyWindowActive()
+        /// <summary>
+        /// Whether somebody has this window before them, or a question that it asks. Whoever works in another window of Kadraj
+        /// does not look at this one.
+        /// </summary>
+        public static bool IsLookedAt(Window window)
         {
-            if (KadrajWindow.IsTest) return true;
-            foreach (Window w in Application.Current.Windows) if (w.IsActive) return true;
+            if (KadrajWindow.IsTest) return PretendsFocus;
+            foreach (Window w in Application.Current.Windows) if (w.IsActive && (w == window || w.Owner == window)) return true;
             return false;
         }
 

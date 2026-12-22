@@ -13,7 +13,7 @@ namespace Kadraj.Recorder
     /// </summary>
     sealed class SoundLevels
     {
-        /// <summary>Tests put their own in: a microphone, or null for the computer -> 0 ... 1. Without that they hear nothing.</summary>
+        /// <summary>Tests put their own in: a microphone, or null for the computer -> 0 ... 1; negative: it does not open. Without that they hear nothing.</summary>
         public static Func<string, float> Pretended;
 
         readonly Window window;
@@ -27,6 +27,8 @@ namespace Kadraj.Recorder
 
         /// <summary>The loudest samples of the microphone and of the computer since the last time, 0 ... 1; negative: does not listen.</summary>
         public event Action<float, float> Heard;
+        /// <summary>Why the chosen microphone cannot be heard.</summary>
+        public DeviceProblem Problem { get; private set; }
 
         public SoundLevels(Window window)
         {
@@ -35,11 +37,15 @@ namespace Kadraj.Recorder
             grace.Tick += delegate
             {
                 grace.Stop();
+                // Otherwise it would seem as if the focus had only just gone, again and again, and the microphone stayed open.
+                timer.Stop();
                 Update();
             };
             window.IsVisibleChanged += delegate { Update(); };
             window.StateChanged += delegate { Update(); };
             EventHandler focus = delegate { Update(); };
+            window.Activated += focus;
+            window.Deactivated += focus;
             Application.Current.Activated += focus;
             Application.Current.Deactivated += focus;
             window.Closed += delegate
@@ -55,6 +61,7 @@ namespace Kadraj.Recorder
         /// <param name="computer">What the computer plays is recorded as well</param>
         public void Choose(string id, bool computer)
         {
+            if (id != microphoneId) Problem = DeviceProblem.None;
             microphoneId = id;
             wantsComputer = computer;
             Update();
@@ -76,8 +83,7 @@ namespace Kadraj.Recorder
         void Update()
         {
             bool possible = !isClosed && !isSuspended && window.IsVisible && window.WindowState != WindowState.Minimized;
-            bool isActive = KadrajWindow.IsTest;
-            foreach (Window w in Application.Current.Windows) isActive |= w.IsActive;
+            bool isActive = CameraWatch.IsLookedAt(window);
             if (isActive || !possible) grace.Stop();
             else if (timer.IsEnabled && !grace.IsEnabled)
             {
@@ -117,12 +123,18 @@ namespace Kadraj.Recorder
             float heard = -1, played = -1;
             if (timer.IsEnabled)
             {
+                Problem = DeviceProblem.None;
                 if (Pretended != null)
                 {
                     if (microphoneId.Length > 0) heard = Pretended(microphoneId);
+                    if (microphoneId.Length > 0 && heard < 0) Problem = DeviceProblem.Busy;
                     if (wantsComputer) played = Pretended(null);
                 }
-                if (microphone != null && microphone.Failure == 0) heard = microphone.TakePeak();
+                if (microphone != null)
+                {
+                    if (microphone.Failure == 0) heard = microphone.TakePeak();
+                    else Problem = RecordingDevices.ProblemOf(microphone.Failure);
+                }
                 if (computer != null) played = computer.TakePeak();
             }
             if (Heard != null) Heard(heard, played);

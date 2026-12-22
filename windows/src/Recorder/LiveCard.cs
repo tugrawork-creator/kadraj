@@ -68,6 +68,13 @@ namespace Kadraj.Recorder
             {
                 Dispatcher.BeginInvoke(new Action(delegate { KeepAddress(); }), DispatcherPriority.Input);
             });
+            // On to the key, and not to the button of the window: that would begin.
+            address.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                if (KeepAddress() && key.Visibility == Visibility.Visible) key.Focus();
+            };
             TextBlock globe = Ui.Margin(Ui.Icon(Glyph.Globe, 16, Theme.Text2), 14, 0, 0, 0);
             globe.HorizontalAlignment = HorizontalAlignment.Left;
             globe.IsHitTestVisible = false;
@@ -77,25 +84,30 @@ namespace Kadraj.Recorder
 
             Ui.Explain(key, Text.Get("Yayın anahtarı, yayını senin kanalına bağlayan gizli şifredir. Kimseyle paylaşma."));
             key.Entered += delegate { KeepKey(); };
+            // A key is never typed by hand. What was pasted is kept, also when the window is closed right after it.
+            DataObject.AddPastingHandler(key, delegate
+            {
+                Dispatcher.BeginInvoke(new Action(delegate { KeepKey(); }), DispatcherPriority.Input);
+            });
             Button change = Ui.Button(Text.Get("Değiştir"), delegate
             {
                 Ui.Show(keptRow, false);
                 Ui.Show(key, true);
                 key.Focus();
             });
-            change.Height = 32;
+            change.Height = 40;
             change.FontSize = 13.5;
             change.Padding = new Thickness(12, 0, 12, 0);
-            Look.SetRadius(change, new CornerRadius(16));
+            Look.SetRadius(change, new CornerRadius(10));
             Button forget = Ui.IconButton(Glyph.Delete, Text.Get("Anahtarı bu bilgisayardan sil"), delegate
             {
                 LiveServices.ForgetKey(Settings.LiveService);
                 Show();
                 if (Changed != null) Changed();
             });
-            forget.Width = forget.Height = 32;
-            keptRow = new Border { Height = 44, CornerRadius = new CornerRadius(11), Padding = new Thickness(14, 0, 6, 0) };
-            keptRow.Child = Ui.Row(10, Ui.Icon(Glyph.Lock, 16, Theme.Good), Ui.Stretch(Ui.Text(Text.Get("Anahtarın kayıtlı"), 14, FontWeights.Bold)), Ui.Row(2, change, forget));
+            forget.Width = forget.Height = 40;
+            keptRow = new Border { Height = 48, CornerRadius = new CornerRadius(13), Padding = new Thickness(12, 0, 4, 0) };
+            keptRow.Child = Ui.Row(8, Ui.Icon(Glyph.Lock, 16, Theme.Good), Ui.Stretch(Ui.Text(Text.Get("Anahtar kayıtlı"), 13.5, FontWeights.Bold)), Ui.Row(2, change, forget));
             Theme.Paint(keptRow, BackgroundProperty, Theme.Fill);
 
             page = Ui.Button("", OpenPage, "PlainButton");

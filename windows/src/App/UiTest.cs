@@ -296,11 +296,30 @@ namespace Kadraj.App
             Check(asked.Count == 2 && File.Exists(Introduction.ExtensionFile), "Claude uygulaması: uzantı hazır");
             Dialog.Robot = null;
             library.Close();
+
+            // A version that Claude has made with 2.6.0, and the print beside it, made by that program. Whoever adds a field to a
+            // project sees here that it has to be left out of the print as long as nobody uses it (Versions.PrintOf).
+            const string id = "6F1A2C3D-0000-4000-8000-00000000000";
+            Project version = Project.FromText(("{'id':'" + id + "1','name':'Kesilmiş','duration':12.5,'screen':{'file':'screen.mp4','pixelWidth':1920,'pixelHeight':1080,'game':true},"
+                + "'camera':{'file':'camera.mp4'},'clips':[{'id':'" + id + "2','sourceStart':1,'sourceEnd':9}],'zooms':[{'id':'" + id + "3','start':2,'end':4}],"
+                + "'masks':[{'id':'" + id + "4','start':2,'end':4,'x':0.1,'y':0.1,'width':0.2,'height':0.2}],'layouts':[{'id':'" + id + "5','start':5,'end':7}],"
+                + "'crop':{'width':0.9},'face':{'width':0.2,'height':0.2}}").Replace('\'', '"'));
+            const string print = "rmkroIh6dK39PQjj0g8xiSxEwiqg079LryR+uRqi1rg=";
+            Check(Kadraj.Claude.Versions.PrintOf(version) == print, "2.6.0'da yapılan sürüm değişmemiş sayılıyor");
+            version.Name = "Başka ad";
+            Check(Kadraj.Claude.Versions.PrintOf(version) == print, "adı değişince de");
+            version.Export.SizeLimit = 20;
+            string limited = Kadraj.Claude.Versions.PrintOf(version);
+            version.Export.SizeLimit = 0;
+            version.Zooms[0].End = 5;
+            Check(limited != print && Kadraj.Claude.Versions.PrintOf(version) != print, "kullanıcının değiştirdiği fark ediliyor");
             return Finish();
         }
 
         static FrameworkElement Laid(FrameworkElement e)
         {
+            // A text in it that has changed since tells its new size only now.
+            e.UpdateLayout();
             e.Measure(new Size(2000, 2000));
             e.Arrange(new Rect(e.DesiredSize));
             return e;

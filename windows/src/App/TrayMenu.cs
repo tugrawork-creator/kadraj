@@ -71,7 +71,7 @@ namespace Kadraj.App
                     menu.Items.Add(new Separator());
                     if (isKeeping) menu.Items.Add(Ui.MenuItem(Text.Get("Klip Kaydet"), Coordinator.Mark, Glyph.Save, HotKeys.CanMark ? HotKeys.MarkName : null));
                     menu.Items.Add(Ui.MenuItem(isKeeping ? Text.Get("Saklamayı Bitir") : Text.Get("Durdur"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, recordKeys));
-                    if (!isKeeping) menu.Items.Add(Ui.MenuItem(status.IsPaused ? Text.Get("Devam et") : Text.Get("Duraklat"), Coordinator.TogglePause, status.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.PauseName));
+                    if (!isKeeping) menu.Items.Add(Ui.MenuItem(status.IsPaused ? Text.Get("Devam et") : Text.Get("Duraklat"), Coordinator.TogglePause, status.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.CanPause ? HotKeys.PauseName : null));
                     menu.Items.Add(KadrajApp.ShotItem());
                     if (isKeeping) break;
                     MenuItem discard = Ui.MenuItem(Text.Get("Kaydı İptal Et ve Sil…"), KadrajApp.AskToDiscard, Glyph.Delete);
@@ -87,8 +87,12 @@ namespace Kadraj.App
                     menu.Items.Add(new MenuItem { Header = Text.Get("Kayıt kaydediliyor…"), Icon = Ui.Icon(Glyph.Save, 13, Theme.Text2), IsEnabled = false });
                     break;
                 default:
-                    menu.Items.Add(Ui.MenuItem(Text.Get("Yeni Kayıt…"), KadrajApp.OpenRecorder, Glyph.Record));
-                    if (Coordinator.LastOptions != null) menu.Items.Add(Ui.MenuItem(Text.Get("Son Ayarlarla Hemen Kaydet"), Coordinator.Toggle, Glyph.Lightning, recordKeys));
+                    // The shortcut opens the recorder window as long as there is nothing to record once more. While that is open, it
+                    // begins what is chosen there, and is told there.
+                    bool isFirst = Coordinator.LastOptions == null;
+                    if (KadrajApp.IsRecorderOpen) recordKeys = null;
+                    menu.Items.Add(Ui.MenuItem(Text.Get("Yeni Kayıt…"), KadrajApp.OpenRecorder, Glyph.Record, isFirst ? recordKeys : null));
+                    if (!isFirst) menu.Items.Add(Ui.MenuItem(Text.Get("Son Ayarlarla Hemen Kaydet"), KadrajApp.RecordAgain, Glyph.Lightning, recordKeys));
                     menu.Items.Add(KadrajApp.ShotItem());
                     menu.Items.Add(new Separator());
                     menu.Items.Add(Ui.MenuItem(Text.Get("Kütüphane"), KadrajApp.OpenLibrary, Glyph.Library));

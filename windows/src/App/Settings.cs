@@ -15,6 +15,8 @@ namespace Kadraj.App
     {
         // The recorder
         public string CameraId = "", CameraName = "", MicrophoneId = "", MicrophoneName = "";
+        /// <summary>Which ones they were before they were switched off: two can have the same name.</summary>
+        public string LastCamera = "", LastMicrophone = "";
         public bool SystemAudio = true, Countdown = true, Shortcuts;
         public int Fps = 60;
         /// <summary>The last recording was one of the camera alone.</summary>

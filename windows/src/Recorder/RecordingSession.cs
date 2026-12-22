@@ -94,9 +94,29 @@ namespace Kadraj.Recorder
             {
                 if (ClipFailed) return Text.Get("Klip kaydedilemedi");
                 if (DiskLow) return Text.Get("Diskte yer azalıyor");
+                return DeviceWarning ?? LiveWarning;
+            }
+        }
+
+        /// <summary>That line is about the stream, which has a sign of its own as well.</summary>
+        public bool WarnsOfLive { get { return !ClipFailed && !DiskLow && DeviceWarning == null && LiveWarning != null; } }
+
+        string LiveWarning
+        {
+            get
+            {
                 if (Live == LiveState.Failed) return Text.Get("Yayın durdu, kayıt sürüyor");
                 if (Live == LiveState.Reconnecting) return Text.Get("Yayın bağlantısı koptu, yeniden deneniyor");
                 if (Live == LiveState.Connecting && LiveProblem != null) return Text.Get("Yayına bağlanılamıyor, yeniden deneniyor");
+                return null;
+            }
+        }
+
+        /// <summary>These come first: nothing else says that the camera or the microphone is missing.</summary>
+        string DeviceWarning
+        {
+            get
+            {
                 bool camera = Camera == DeviceState.Lost, microphone = Microphone == DeviceState.Lost;
                 if (camera && microphone) return CameraFileFailed ? Text.Get("Kamera ve sesin artık kaydedilmiyor") : Text.Get("Kamera ve mikrofon yanıt vermiyor");
                 if (camera) return CameraFileFailed ? Text.Get("Kamera artık kaydedilmiyor") : Text.Get("Kameradan görüntü gelmiyor");

@@ -21,12 +21,12 @@ namespace Kadraj.Recorder
         readonly Stack marks;
         readonly LiveBadge live = new LiveBadge(10.5, 18);
         /// <summary>What the sign says for a moment instead of the time, and until when.</summary>
-        string news;
+        string news, told;
         long newsUntil;
         int clips;
         bool wasSaving, hasFailed, wasFine = true;
 
-        public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(360, 44, source)
+        public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(480, 44, source)
         {
             marks = Ui.Row(4, Ui.Icon(coordinator.IsKeeping ? Glyph.Film : Glyph.Flag, 12, Theme.Orange), markCount);
             this.coordinator = coordinator;
@@ -72,11 +72,18 @@ namespace Kadraj.Recorder
             if (s.Clips != clips) Say(Text.Get("Klip kaydedildi"), 2.5);
             else if (s.ClipFailed && !hasFailed) Say(Text.Get("Klip kaydedilemedi"), 5);
             else if (s.IsSaving && !wasSaving) news = null;     // the shortcut gets its answer at once
+            else
+            {
+                // Nothing else is there to say what is wrong. The stream has its own sign, and a clip was dealt with above.
+                string problem = s.ClipFailed || s.WarnsOfLive ? null : s.Warning;
+                if (problem != null && problem != told) Say(problem, 5);
+                told = problem;
+            }
             clips = s.Clips;
             wasSaving = s.IsSaving;
             hasFailed = s.ClipFailed;
-            string text = news != null && RecordingClock.Now < newsUntil ? news : s.IsSaving ? Text.Get("Klip kaydediliyor…")
-                : coordinator.IsKeeping ? Format.Last(s.Kept) : Format.Clock(s.Elapsed);
+            string time = coordinator.IsKeeping ? Format.Last(s.Kept) : Format.Clock(s.Elapsed);
+            string text = news != null && RecordingClock.Now < newsUntil ? news : s.IsSaving ? Text.Get("Klip kaydediliyor…") : s.IsPaused ? Text.Get("Duraklatıldı") + "  " + time : time;
             if (clock.Text != text) clock.Text = text;
             // It waits, or something is wrong: the colour says so without a word.
             bool isFine = !s.IsPaused && s.Warning == null;

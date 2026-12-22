@@ -37,6 +37,8 @@ namespace Kadraj.Recorder
         public static Func<List<CaptureDevice>> CameraList = CameraCapture.Devices, MicrophoneList = SoundCapture.Microphones;
         /// <summary>For tests: a display that has so many free points from top to bottom. 0 = the one there is</summary>
         public static double LowDisplay;
+        /// <summary>Whether Windows keeps the "webcam" or the "microphone" from programs. Tests put their own in.</summary>
+        public static Func<string, bool> Denies = IsDenied;
 
         readonly RecordingCoordinator coordinator = RecordingCoordinator.Shared;
         readonly SourceViews views = new SourceViews();
@@ -60,7 +62,12 @@ namespace Kadraj.Recorder
         string selectedDisplay;
         /// <summary>The window that is recorded; and that of a game, zero when a whole display is recorded for it.</summary>
         IntPtr selectedWindow, gameWindow;
-        bool isRefreshing, isStarting, devicesListed;
+        /// <summary>What the sentence last said of them, and the card of the microphone.</summary>
+        bool saidCamera;
+        DeviceProblem saidMicrophone, shownMicrophone;
+        bool isRefreshing, isStarting, isClosed, devicesListed;
+        /// <summary>The microphone was heard, or at least listened to, the last time.</summary>
+        bool isListening;
         double zoom = 1;
         BitmapSource shining;
         Rect shiningFrom;
@@ -99,7 +106,10 @@ namespace Kadraj.Recorder
                 ShowStart();
             };
             finder.Lit += Shine;
-            Border shadow = new Border { CornerRadius = new CornerRadius(24), Background = Brushes.Black, Effect = new DropShadowEffect { BlurRadius = 34, ShadowDepth = 10, Direction = 270, Opacity = Theme.IsLight ? 0.22 : 0.45 } };
+            Border shadow = new Border { CornerRadius = new CornerRadius(24), Margin = new Thickness(1), Background = Brushes.Black, Effect = new DropShadowEffect { BlurRadius = 34, ShadowDepth = 10, Direction = 270, Opacity = Theme.IsLight ? 0.22 : 0.45 } };
+            // Drawn once and not with every picture of the camera above it. An effect is only kept in the cache of a parent.
+            Grid shade = new Grid { CacheMode = new BitmapCache(), IsHitTestVisible = false };
+            shade.Children.Add(shadow);
 
             face = Ui.At(new CameraFace(camera), 12, 14, 52, 52);
             cameraCard = new DeviceCard(face, 74, Text.Get("Kamera"), Text.Get("Kamerayı kaydet"), false, SwitchCamera);
@@ -121,7 +131,7 @@ namespace Kadraj.Recorder
                 options.Show(Kind, IsStreaming);
                 ShowStart();
             };
-            start.Click += delegate { Start(); };
+            start.Click += delegate { Start(false); };
             start.IsDefault = true;
             sentence.TextAlignment = hint.TextAlignment = TextAlignment.Center;
             sentence.LineHeight = 21;
@@ -133,7 +143,7 @@ namespace Kadraj.Recorder
             Root.Children.Add(Ui.At(new Mark(24), 28, 18));
             Root.Children.Add(Ui.At(above, 66, 8, Edge + Viewfinder.Wide + 12 - 66, 44));
             Root.Children.Add(library);
-            Root.Children.Add(Ui.At(shadow, Edge, 64, Viewfinder.Wide, Viewfinder.High));
+            Root.Children.Add(Ui.At(shade, Edge, 64, Viewfinder.Wide, Viewfinder.High));
             Root.Children.Add(Ui.At(finder, Edge, 64, Viewfinder.Wide, Viewfinder.High));
             foreach (DeviceCard c in new[] { cameraCard, microphoneCard, computerCard }) Root.Children.Add(c);
             Root.Children.Add(Ui.At(side, SideLeft, 64, SideWidth, High - 64 - 18));
@@ -161,6 +171,7 @@ namespace Kadraj.Recorder
             Theme.Changed += themeChanged;
             Closed += delegate
             {
+                isClosed = true;
                 live.KeepAddress(true);
                 Theme.Changed -= themeChanged;
                 coordinator.PhaseChanged -= ShowStart;
@@ -170,10 +181,16 @@ namespace Kadraj.Recorder
             };
             PreviewKeyDown += delegate(object sender, KeyEventArgs e)
             {
-                if (e.Key == Key.F5) Refresh();
-                else if (e.Key == Key.Escape) Close();
-                else return;
+                if (e.Key != Key.F5) return;
+                Refresh();
                 e.Handled = true;
+            };
+            // A list that is open takes this key for itself.
+            KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key != Key.Escape) return;
+                e.Handled = true;
+                Close();
             };
         }
 
@@ -277,8 +294,6 @@ namespace Kadraj.Recorder
                 Settings.MicrophoneName = microphones[0].Name;
                 Settings.DidPickDefaults = true;
             }
-            // A window that is minimized just now: rather none than one that the user did not choose.
-            if (selectedWindow == IntPtr.Zero && windows.Count > 0) selectedWindow = windows[0].Handle;
             ShowDevices();
             ShowSource();
             TakePictures();
@@ -315,6 +330,7 @@ namespace Kadraj.Recorder
                 IntPtr window = Kind == RecordingKind.Window ? selectedWindow : Kind == RecordingKind.Game ? gameWindow : IntPtr.Zero;
                 // For the camera alone: only where the countdown and the bar appear.
                 if (Kind != RecordingKind.Window && window == IntPtr.Zero) return ChosenDisplay;
+                // One that is gone, or minimized just now: rather none than one that the user did not choose.
                 return windows.Find(delegate(CaptureSource s) { return s.Handle == window; });
             }
         }
@@ -349,8 +365,11 @@ namespace Kadraj.Recorder
 
         void ShowSource()
         {
+            // Until the user has chosen one it is the uppermost, which was used last. From the moment on in which one sees that, it
+            // stays this one.
+            if (Kind == RecordingKind.Window && selectedWindow == IntPtr.Zero && windows.Count > 0) selectedWindow = windows[0].Handle;
             CaptureSource s = Chosen;
-            finder.Show(Kind, s, windows, cameras.Count > 0, devicesListed);
+            finder.Show(Kind, s, windows, cameras.Count > 0, devicesListed, s == null && IsGame && Desktop.IsWindow(gameWindow) && Desktop.IsIconic(gameWindow));
             ShowTitle();
             ShowStart();
         }
@@ -418,9 +437,9 @@ namespace Kadraj.Recorder
         }
 
         /// <summary>The one that was used last, or simply the first.</summary>
-        static CaptureDevice Remembered(List<CaptureDevice> devices, string name)
+        static CaptureDevice Remembered(List<CaptureDevice> devices, string id, string name)
         {
-            return devices.Find(delegate(CaptureDevice d) { return d.Name == name; }) ?? (devices.Count > 0 ? devices[0] : null);
+            return devices.Find(delegate(CaptureDevice d) { return d.Id == id; }) ?? devices.Find(delegate(CaptureDevice d) { return d.Name == name; }) ?? (devices.Count > 0 ? devices[0] : null);
         }
 
         /// <summary>
@@ -432,7 +451,7 @@ namespace Kadraj.Recorder
             get
             {
                 if (Settings.CameraId.Length > 0 || !IsCameraOnly) return Settings.CameraId;
-                CaptureDevice d = Remembered(cameras, Settings.CameraName);
+                CaptureDevice d = Remembered(cameras, Settings.LastCamera, Settings.CameraName);
                 return d != null ? d.Id : "";
             }
         }
@@ -450,9 +469,34 @@ namespace Kadraj.Recorder
 
         bool HasCamera { get { return CameraId.Length > 0 && IsConnected(cameras, CameraId); } }
 
+        /// <summary>How it is with the camera. What Windows forbids is known before it was tried.</summary>
+        CameraState CameraNow { get { return CameraId.Length > 0 && camera.State != CameraState.Showing && Denies("webcam") ? CameraState.NoPermission : camera.State; } }
+
+        /// <summary>Whether it will be in the recording, as far as one can tell before.</summary>
+        bool CameraWorks
+        {
+            get
+            {
+                CameraState now = CameraNow;
+                return HasCamera && now != CameraState.NoPermission && now != CameraState.NotConnected && now != CameraState.Busy;
+            }
+        }
+
+        /// <summary>Why the chosen microphone will not be in the recording, as far as one can tell before.</summary>
+        DeviceProblem MicrophoneProblem
+        {
+            get
+            {
+                if (Settings.MicrophoneId.Length == 0) return DeviceProblem.None;
+                if (devicesListed && !IsConnected(microphones, Settings.MicrophoneId)) return DeviceProblem.NotConnected;
+                return Denies("microphone") ? DeviceProblem.NoPermission : levels.Problem;
+            }
+        }
+
         void SwitchCamera(bool on)
         {
-            CaptureDevice d = on ? Remembered(cameras, Settings.CameraName) : null;
+            if (!on) Settings.LastCamera = Settings.CameraId;
+            CaptureDevice d = on ? Remembered(cameras, Settings.LastCamera, Settings.CameraName) : null;
             Settings.CameraId = d != null ? d.Id : "";
             if (d != null) Settings.CameraName = d.Name;
             ShowDevices();
@@ -465,6 +509,7 @@ namespace Kadraj.Recorder
             if (d == null) return;
             // Chosen for the camera alone while it is off otherwise: that it stays.
             if (Settings.CameraId.Length > 0 || !IsCameraOnly) Settings.CameraId = id;
+            Settings.LastCamera = id;
             Settings.CameraName = d.Name;
             ShowDevices();
             ShowSource();
@@ -472,7 +517,8 @@ namespace Kadraj.Recorder
 
         void SwitchMicrophone(bool on)
         {
-            CaptureDevice d = on ? Remembered(microphones, Settings.MicrophoneName) : null;
+            if (!on) Settings.LastMicrophone = Settings.MicrophoneId;
+            CaptureDevice d = on ? Remembered(microphones, Settings.LastMicrophone, Settings.MicrophoneName) : null;
             Settings.MicrophoneId = d != null ? d.Id : "";
             if (d != null) Settings.MicrophoneName = d.Name;
             Settings.DidPickDefaults = true;
@@ -507,21 +553,20 @@ namespace Kadraj.Recorder
             if (microphone.Length > 0) microphoneCard.List(microphones, microphone, Settings.MicrophoneName.Length > 0 ? Settings.MicrophoneName : Text.Get("Seçtiğin mikrofon"));
             else microphoneCard.Say(devicesListed && microphones.Count == 0 ? Text.Get("Bulunamadı") : Text.Get("Kapalı"));
             lastHeard = DateTime.UtcNow;
+            levels.Choose(isHere ? microphone : "", Settings.SystemAudio && !IsCameraOnly);
             ShowMicrophone();
             finder.HasMicrophone = microphone.Length > 0;
 
             computerCard.Power.IsChecked = Settings.SystemAudio;
             computerCard.Say(Settings.SystemAudio ? Text.Get("Oyun, müzik, video") : Text.Get("Kapalı"));
             computerCard.Rest(Settings.SystemAudio);
-            levels.Choose(isHere ? microphone : "", Settings.SystemAudio && !IsCameraOnly);
             ShowStart();
         }
 
         void ShowCamera()
         {
-            CameraState state = camera.State;
+            CameraState state = CameraNow;
             face.IsShown = state == CameraState.Showing;
-            if (CameraId.Length > 0 && state != CameraState.Showing && IsDenied("webcam")) state = CameraState.NoPermission;
             switch (state)
             {
                 case CameraState.Off: cameraCard.Rest(false); break;
@@ -535,26 +580,32 @@ namespace Kadraj.Recorder
                 case CameraState.Showing: cameraCard.Report(DeviceCard.Condition.Works, IsGame ? Text.Get("Oyunu örtmez") : Text.Get("Görüntü geliyor")); break;
             }
             if (IsCameraOnly) ShowTitle();
+            if (CameraWorks != saidCamera) ShowStart();
         }
 
         void ShowMicrophone()
         {
+            DeviceProblem problem = shownMicrophone = MicrophoneProblem;
             if (Settings.MicrophoneId.Length == 0) microphoneCard.Rest(false);
-            else if (devicesListed && !IsConnected(microphones, Settings.MicrophoneId)) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Bağlı değil"));
-            else if (IsDenied("microphone")) microphoneCard.Report(DeviceCard.Condition.IsForbidden, Text.Get("İzin yok"));
+            else if (problem == DeviceProblem.NotConnected) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Bağlı değil"));
+            else if (problem == DeviceProblem.NoPermission) microphoneCard.Report(DeviceCard.Condition.IsForbidden, Text.Get("İzin yok"));
+            else if (problem == DeviceProblem.Busy) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Açılamadı"));
             // Even a quiet room is heard. Nothing at all means that it is muted, at the headset for example.
             else if ((DateTime.UtcNow - lastHeard).TotalSeconds > 4) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Hiç ses gelmiyor"));
             else microphoneCard.Rest(true);
+            if (problem != saidMicrophone) ShowStart();
         }
 
         void Hear(float microphone, float computer)
         {
             bool wasSilent = (DateTime.UtcNow - lastHeard).TotalSeconds > 4;
-            if (microphone < 0 || microphone > 0.0001f) lastHeard = DateTime.UtcNow;
+            // It has only just begun to listen: the first sound takes a moment.
+            if (microphone < 0 || microphone > 0.0001f || !isListening) lastHeard = DateTime.UtcNow;
+            isListening = microphone >= 0;
             microphoneCard.Levels.Feed(microphone);
             computerCard.Levels.Feed(computer);
             bool isSilent = (DateTime.UtcNow - lastHeard).TotalSeconds > 4;
-            if (isSilent != wasSilent || isSilent && microphoneCard.Levels.IsVisible) ShowMicrophone();
+            if (isSilent != wasSilent || isSilent && microphoneCard.Levels.IsVisible || MicrophoneProblem != shownMicrophone) ShowMicrophone();
         }
 
         /// <summary>What the privacy settings of Windows say, without touching the device: that would turn its light on.</summary>
@@ -592,27 +643,50 @@ namespace Kadraj.Recorder
             if (devicesListed && missing != null) hint.Text = missing;
             else if (IsKeeping)     // what makes a clip stands below the viewfinder
                 Ui.Emphasize(hint, HotKeys.IsAvailable ? Text.Format("%@ bitirir", stop) : Text.Get("Görev çubuğundaki Kadraj simgesi bitirir"), stop);
-            else if (HotKeys.IsAvailable) Ui.Emphasize(hint, Text.Format("%@ başlatır ve durdurur", stop), stop);
+            else if (HotKeys.IsAvailable) Ui.Emphasize(hint, Text.Format(IsStreaming ? "Durdurmak için %@" : "%@ başlatır ve durdurur", stop), stop);
             else hint.Text = IsGame ? Text.Get("Görev çubuğundaki Kadraj simgesi durdurur") : Text.Get("Ekrandaki kontrol çubuğu durdurur");
         }
 
-        /// <summary>In words what the switches say: "Ekran, kamera, mikrofon ve bilgisayar sesi kaydedilecek."</summary>
+        /// <summary>In words what will be in the recording: "Ekran, kamera, mikrofon ve bilgisayar sesi kaydedilecek."</summary>
         string Sentence()
         {
-            bool hasSound = !IsCameraOnly && Settings.SystemAudio, hasMicrophone = Settings.MicrophoneId.Length > 0 && IsConnected(microphones, Settings.MicrophoneId);
+            saidCamera = CameraWorks;
+            saidMicrophone = MicrophoneProblem;
+            // Then the viewfinder says what is wrong with it, in large letters.
+            if (IsCameraOnly && !saidCamera) return "";
+            bool hasSound = !IsCameraOnly && Settings.SystemAudio, isOn = Settings.MicrophoneId.Length > 0, hasMicrophone = isOn && saidMicrophone == DeviceProblem.None;
             List<string> parts = new List<string>();
             if (!IsCameraOnly) parts.Add(IsGame ? Text.Get("oyun") : Kind == RecordingKind.Window ? Text.Get("pencere") : Text.Get("ekran"));
-            if (HasCamera) parts.Add(Text.Get("kamera"));
+            if (saidCamera) parts.Add(Text.Get("kamera"));
             if (hasMicrophone) parts.Add(Text.Get("mikrofon"));
             if (hasSound) parts.Add(Text.Get("bilgisayar sesi"));
             string all = parts[0];
             for (int i = 1; i < parts.Count; i++) all = i == parts.Count - 1 ? Text.Format("%@ ve %@", all, parts[i]) : all + ", " + parts[i];
             all = IsKeeping ? Text.Format("Klipte %@ olacak.", all) : IsStreaming ? Text.Format("%@ kaydedilecek ve yayınlanacak.", all) : Text.Format("%@ kaydedilecek.", all);
-            string silent = !hasMicrophone && !hasSound ? " " + Text.Get("Ses kaydedilmez.") : !hasMicrophone ? " " + Text.Get("Mikrofon kapalı.") : "";
-            return char.ToUpper(all[0], Text.Culture) + all.Substring(1) + silent;
+            string silent = null;
+            if (!isOn) silent = hasSound ? Text.Get("Mikrofon kapalı.") : Text.Get("Ses kaydedilmez.");
+            else if (saidMicrophone == DeviceProblem.NoPermission) silent = Text.Get("Mikrofon izni yok") + ".";
+            else if (saidMicrophone == DeviceProblem.NotConnected) silent = Text.Get("Mikrofon bağlı değil") + ".";
+            else if (saidMicrophone == DeviceProblem.Busy) silent = Text.Get("Mikrofon açılamadı") + ".";
+            return char.ToUpper(all[0], Text.Culture) + all.Substring(1) + (silent != null ? " " + silent : "");
         }
 
-        async void Start()
+        /// <summary>It is about to begin, and waits for the camera.</summary>
+        public bool IsStarting { get { return isStarting; } }
+
+        /// <summary>
+        /// The shortcut while this window is open: begins what is chosen here. What cannot begin is shown instead, and so is a
+        /// stream: that begins only with the button.
+        /// </summary>
+        public void StartByShortcut()
+        {
+            if (isStarting) return;
+            if (start.IsEnabled && !IsStreaming) Start(true);
+            else Reveal();
+        }
+
+        /// <param name="byShortcut">Then it always counts down: the keys may have been meant for another program.</param>
+        async void Start(bool byShortcut)
         {
             CaptureSource source = Chosen;
             bool cameraOnly = IsCameraOnly;
@@ -622,23 +696,36 @@ namespace Kadraj.Recorder
             isStarting = true;
             ShowStart();
             Settings.Save();
-            string cameraId = CameraId;
-            RecordingOptions o = new RecordingOptions
-            {
-                Source = source, CameraOnly = cameraOnly, CameraName = CameraName.Length > 0 ? CameraName : Text.Get("Kamera"),
-                Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, Reactions = IsKeeping && Settings.Reactions, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
-                Fps = Settings.Fps, Live = target,
-                CameraId = cameraId.Length > 0 ? cameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
-            };
+            RecordingOptions o = Wanted(source, target, byShortcut);
             // From where they stand here, the corners go to the edges of what is recorded.
             RecordingFrame.Origin = OnDesktop(finder.Place);
             levels.Suspend();
             CameraCapture running = await camera.Give();
+            if (isClosed)
+            {
+                // The user thought better of it while the camera was still opening.
+                RecordingFrame.Origin = new RectI();
+                if (running != null) await Task.Run((Action)running.Dispose);
+                return;
+            }
             await coordinator.Start(o, running);
             RecordingFrame.Origin = new RectI();
             isStarting = false;
             ShowStart();
             if (!coordinator.IsBusy) ResumePreview();
+        }
+
+        /// <summary>What is chosen in this window.</summary>
+        RecordingOptions Wanted(CaptureSource source, LiveTarget target, bool byShortcut)
+        {
+            string cameraId = CameraId;
+            return new RecordingOptions
+            {
+                Source = source, CameraOnly = IsCameraOnly, CameraName = CameraName.Length > 0 ? CameraName : Text.Get("Kamera"),
+                Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, Reactions = IsKeeping && Settings.Reactions, SystemAudio = !IsCameraOnly && Settings.SystemAudio,
+                Countdown = Settings.Countdown || byShortcut, Shortcuts = !IsCameraOnly && !IsGame && Settings.Shortcuts, Fps = Settings.Fps, Live = target,
+                CameraId = cameraId.Length > 0 ? cameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
+            };
         }
 
         /// <summary>In pixels of the desktop where a part of the viewfinder is.</summary>
@@ -656,7 +743,7 @@ namespace Kadraj.Recorder
             levels.Resume();
         }
 
-        /// <summary>Started with the shortcut: the recording needs the devices.</summary>
+        /// <summary>Started from the menu beside the clock: the recording needs the devices.</summary>
         public Task<CameraCapture> GiveCamera()
         {
             levels.Suspend();

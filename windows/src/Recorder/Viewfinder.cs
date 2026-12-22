@@ -36,12 +36,13 @@ namespace Kadraj.Recorder
                 source = value;
                 Border old = shown;
                 shown = null;
-                Action gone = delegate { if (old != null) Children.Remove(old); };
                 if (value == null)
                 {
-                    gone();
+                    // Also one that was only just being replaced.
+                    Children.Clear();
                     return;
                 }
+                Action gone = delegate { if (old != null) Children.Remove(old); };
                 ImageBrush brush = new ImageBrush(value) { Stretch = Stretch.UniformToFill };
                 RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
                 shown = new Border { Background = brush, CornerRadius = new CornerRadius(radius) };
@@ -139,6 +140,7 @@ namespace Kadraj.Recorder
         readonly CameraView whole;
         readonly Grid bubble = new Grid { IsHitTestVisible = false };
         readonly FrameworkElement bubbleSign;
+        readonly CameraView face;
         readonly Ellipse shade = new Ellipse { Fill = Theme.Brush(0x47000000) }, ring;
         readonly WindowGallery gallery = new WindowGallery();
         readonly CornerFrame corners = new CornerFrame();
@@ -159,7 +161,7 @@ namespace Kadraj.Recorder
         RecordingKind kind;
         CaptureSource source;
         List<CaptureSource> windows = new List<CaptureSource>();
-        bool isListed, hasCameras;
+        bool isListed, hasCameras, isMinimized;
         string shownKey;
         BitmapSource snapshot;
         readonly DispatcherTimer snapshotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.6) };
@@ -187,7 +189,7 @@ namespace Kadraj.Recorder
 
             whole = new CameraView(camera.Picture) { Corner = 13 };
             ring = Theme.Paint(new Ellipse(), Shape.StrokeProperty, Theme.Text);
-            CameraView face = new CameraView(camera.Picture);
+            face = new CameraView(camera.Picture);
             Grid none = new Grid();
             none.Children.Add(Theme.Paint(new Ellipse(), Shape.FillProperty, Theme.FillOver));
             Viewbox sign = new Viewbox { Child = Ui.Icon(Glyph.Video, 20), Margin = new Thickness(0) };
@@ -293,8 +295,10 @@ namespace Kadraj.Recorder
 
         /// <param name="source">What is recorded; null when nothing is chosen</param>
         /// <param name="isListed">False as long as it is not known what there is</param>
-        public void Show(RecordingKind kind, CaptureSource source, List<CaptureSource> windows, bool hasCameras, bool isListed)
+        /// <param name="isMinimized">There is no source because the chosen window is only minimized</param>
+        public void Show(RecordingKind kind, CaptureSource source, List<CaptureSource> windows, bool hasCameras, bool isListed, bool isMinimized)
         {
+            this.isMinimized = isMinimized;
             this.kind = kind;
             this.source = source;
             this.windows = windows;
@@ -329,7 +333,7 @@ namespace Kadraj.Recorder
             Ui.Show(ways, settings.Replay);
             Ui.Show(gameNote, !settings.Replay);
             gameNote.Text = Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez.");
-            Ui.Emphasize(keyTitle, Text.Format("%@ o anı klip olarak saklar", HotKeys.MarkName), HotKeys.MarkName);
+            Ui.Emphasize(keyTitle, Text.Format("%@ o anı klip olarak kaydeder", HotKeys.MarkName), HotKeys.MarkName);
             keyNote.Text = Text.Format("Son %@ bellekte bekler", Format.Roughly(settings.ReplayLength));
         }
 
@@ -421,6 +425,8 @@ namespace Kadraj.Recorder
             ring.StrokeThickness = isSmall ? 2 : 2.5;
             ring.Margin = new Thickness(-1);
             bubble.Clip = isSmall && gallery.Scrolls ? new RectangleGeometry(new Rect(-10, WindowGallery.Window.Top - bubble.Margin.Top, side + 20, WindowGallery.Window.Height)) : null;
+            // While the camera is off, its last picture would look as if it were on.
+            Ui.Show(face, camera.State == CameraState.Showing);
             Ui.Show(bubbleSign, camera.State != CameraState.Showing);
             camera.Picture.Rows = Rows(Math.Max(side, 52));
         }
@@ -448,7 +454,8 @@ namespace Kadraj.Recorder
             if (kind != RecordingKind.Camera)
             {
                 if (source != null) return;
-                if (kind == RecordingKind.Game) Say(Glyph.Game, Text.Get("Oyunun penceresi artık açık değil"), Text.Get("Yukarıdan başka bir pencere ya da ekran seç."));
+                if (kind == RecordingKind.Game && isMinimized) Say(Glyph.Game, Text.Get("Oyunun penceresi simge durumunda"), Text.Get("Görev çubuğundan geri getir, sonra buraya dön."));
+                else if (kind == RecordingKind.Game) Say(Glyph.Game, Text.Get("Oyunun penceresi artık açık değil"), Text.Get("Yukarıdan başka bir pencere ya da ekran seç."));
                 else Say(Glyph.Display, Text.Get("Ekran bulunamadı."), null);
                 return;
             }

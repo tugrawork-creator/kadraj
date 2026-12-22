@@ -107,9 +107,11 @@ namespace Kadraj.Recorder
             {
                 c.Opacity = 0;
                 c.Show();
-                c.Put(from);
-                c.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.12)));
+                c.Put(Motion.IsOn ? from : to);
+                if (Motion.IsOn) c.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.12)));
+                else c.Opacity = 1;
             }
+            if (!Motion.IsOn) return;
             watch.Start();
             CompositionTarget.Rendering += Move;
         }

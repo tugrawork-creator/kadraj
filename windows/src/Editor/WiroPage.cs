@@ -51,6 +51,12 @@ namespace Kadraj.Editor
             get { return box.Password; }
             set { box.Password = value; }
         }
+
+        /// <summary>The grid itself cannot have it.</summary>
+        public new bool Focus()
+        {
+            return box.Focus();
+        }
     }
 
     /// <summary>
@@ -133,7 +139,7 @@ namespace Kadraj.Editor
                         Wide(Text.Get("Bakiye Ekle"), Glyph.Globe, delegate { Browse(WiroAccount.Deposit); })),
                     Step(3, Text.Get("API anahtarını yapıştır"), Text.Get("Wiro'daki projenden kopyala."),
                         key, ShownWhile(() => needsSecret, secret), ShownWhile(() => refusal.Text.Length > 0, Ui.Row(9, sign, Ui.Stretch(refusal))), connect,
-                        Ui.Row(9, safe, Ui.Stretch(Small(Text.Get("Anahtar bu bilgisayarda, Windows'un parola kasasında durur ve yalnızca Wiro'ya gönderilir.")))))), 0, 6, 0, 0));
+                        Ui.Row(9, safe, Ui.Stretch(Small(Text.Get("Anahtar bu bilgisayarda, Windows'un kimlik kasasında durur ve yalnızca Wiro'ya gönderilir.")))))), 0, 6, 0, 0));
         }
 
         /// <summary>One thing after the other: a large number, what to do in a few words, and what to do it with.</summary>
@@ -244,7 +250,7 @@ namespace Kadraj.Editor
             }
             catch (Win32Exception refused)
             {
-                Say(UserException.Describe(refused, Text.Get("Anahtar Windows'un parola kasasına yazılamadı.")));
+                Say(UserException.Describe(refused, Text.Get("Anahtar Windows'un kimlik kasasına yazılamadı.")));
                 return;
             }
             key.Value = secret.Value = "";

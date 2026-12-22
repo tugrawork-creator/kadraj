@@ -27,6 +27,17 @@
     </Setter>
   </Style>
 
+  <!-- What one sees of an InlinePicker is lower than where it can be hit. -->
+  <Style x:Key="InlineFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Rectangle Margin="-9,6,-9,6" RadiusX="10" RadiusY="10" Stroke="{DynamicResource Focus}" StrokeThickness="2"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Buttons -->
 
   <ControlTemplate x:Key="ButtonTemplate" TargetType="ButtonBase">
@@ -359,11 +370,12 @@
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="FontWeight" Value="Bold"/>
     <Setter Property="Height" Value="30"/>
+    <Setter Property="k:Look.Radius" Value="15"/>
     <Setter Property="FocusVisualStyle" Value="{StaticResource CapsuleFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToggleButton">
-          <Border x:Name="Back" Background="{DynamicResource Fill}" CornerRadius="15" Padding="13,0">
+          <Border x:Name="Back" Background="{DynamicResource Fill}" CornerRadius="{TemplateBinding k:Look.Radius}" Padding="13,0">
             <ContentPresenter VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -470,7 +482,8 @@
 
   <!-- In a line of text: the name of what is chosen, and a small arrow if there is something else to choose -->
   <Style x:Key="InlinePicker" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-    <Setter Property="Height" Value="24"/>
+    <Setter Property="Height" Value="40"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource InlineFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
     <Setter Property="Template">
@@ -480,7 +493,9 @@
             <ToggleButton x:Name="Opens" Focusable="False" ClickMode="Press" Margin="-7,0,-7,0" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
               <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">
-                  <Border x:Name="Back" Background="Transparent" CornerRadius="8"/>
+                  <Grid Background="Transparent">
+                    <Border x:Name="Back" Background="Transparent" CornerRadius="8" Height="24"/>
+                  </Grid>
                   <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
                       <Setter TargetName="Back" Property="Background" Value="{DynamicResource FillOver}"/>
@@ -493,7 +508,7 @@
               <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="9" Margin="7,2,0,0" VerticalAlignment="Center"/>
               <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center"/>
             </DockPanel>
-            <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" HorizontalOffset="-16" VerticalOffset="4" Focusable="False" PopupAnimation="Fade"
+            <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" HorizontalOffset="-16" VerticalOffset="-4" Focusable="False" PopupAnimation="Fade"
                    IsOpen="{TemplateBinding IsDropDownOpen}">
               <Border Margin="10,0,14,16" Background="{DynamicResource Menu}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Effect="{DynamicResource Shadow}"
                       MinWidth="240" MaxWidth="520" MaxHeight="{TemplateBinding MaxDropDownHeight}" Padding="6">

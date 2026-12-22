@@ -5,7 +5,7 @@
 "Beklenmedik bir sorun oluştu" = "Something unexpected happened";
 "Kadraj çalışmaya devam ediyor. Sorun sürerse yeniden başlat.\n\n%@" = "Kadraj keeps running. Restart it if the problem stays.\n\n%@";
 "Kadraj burada bekliyor" = "Kadraj is waiting here";
-"%@ ile istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla." = "Press %@ to start a recording at any time. Click the icon to quit.";
+"Kayıt için istediğin an %@ tuşlarına bas. Kapatmak için simgeye tıkla." = "Press %@ whenever you want to record. Click the icon to quit.";
 "Buradan istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla." = "You can start a recording from here at any time. Click the icon to quit.";
 "Ekran kaydı ve düzenleme. Ücretsiz, açık kaynak; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz." = "Screen recording and editing. Free and open source; nothing from your recordings leaves your computer unless you ask for it.";
 "Kayıt durdurulur ve Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin. Sen yanıtlayana kadar kayıt sürer." = "The recording stops and moves to the Recycle Bin, where you can get it back. It keeps running until you answer.";
@@ -119,7 +119,7 @@
 "%@ başlatır ve durdurur" = "%@ starts and stops";
 "Ekrandaki kontrol çubuğu durdurur" = "The control bar on the screen stops it";
 "Görev çubuğundaki Kadraj simgesi durdurur" = "The Kadraj icon in the taskbar stops it";
-"ekran" = "screen";
+"ekran" = "display";
 "pencere" = "window";
 "oyun" = "game";
 "kamera" = "camera";
@@ -141,6 +141,11 @@
 "Kaydı sil" = "Delete";
 "Geri Dönüşüm Kutusu'na taşır; önce sorar" = "Moves the recording to the Recycle Bin; asks first";
 "Geri Dönüşüm Kutusu'ndan geri alabilirsin." = "You can get it back from the Recycle Bin.";
+"Kayıt silinsin mi? Yayın da biter." = "Delete this recording? The stream ends too.";
+"Oyunun penceresi simge durumunda" = "The game's window is minimized";
+"Görev çubuğundan geri getir, sonra buraya dön." = "Bring it back from the taskbar, then return here.";
+"Hiç klip almadın" = "You didn't save a clip";
+"Bir anı klip yapmak için hemen ardından %@ tuşlarına bas." = "To make a clip of a moment, press %@ right after it.";
 
 /* Editor */
 "Bütün kayıtlarını gösterir" = "Shows all your recordings";
@@ -360,8 +365,8 @@
 "Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi gider; görüntü gitmez." = "Only the microphone audio of the parts that are in the video goes to Wiro; the picture does not.";
 "Wiro'ya yalnızca videoda kalan bölümlerin sesi gider; görüntü gitmez." = "Only the sound of the parts that are in the video goes to Wiro; the picture does not.";
 "Anahtarı bu bilgisayardan siler. Wiro hesabın ve projen olduğu gibi kalır." = "Deletes the key from this computer. Your Wiro account and your project stay as they are.";
-"Anahtar bu bilgisayarda, Windows'un parola kasasında durur ve yalnızca Wiro'ya gönderilir." = "The key stays on this computer, in Windows Credential Manager, and is sent to nobody but Wiro.";
-"Anahtar Windows'un parola kasasına yazılamadı." = "The key could not be saved in Windows Credential Manager.";
+"Anahtar bu bilgisayarda, Windows'un kimlik kasasında durur ve yalnızca Wiro'ya gönderilir." = "The key stays on this computer, in Windows Credential Manager, and is sent to nobody but Wiro.";
+"Anahtar Windows'un kimlik kasasına yazılamadı." = "The key could not be saved in Windows Credential Manager.";
 
 /* Games */
 "Kayıt kütüphanede" = "The recording is in the library";
@@ -379,7 +384,7 @@
 "Yalnızca son saniyeler" = "Only the last seconds";
 "Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez." = "Only a small sign stands on top of the game; the keys you press are not watched.";
 "Son %@ bellekte bekler" = "The last %@ stay in memory";
-"%@ o anı klip olarak saklar" = "%@ saves the moment as a clip";
+"%@ o anı klip olarak kaydeder" = "%@ saves the moment as a clip";
 "Yalnızca sesinin yüksekliğine bakar" = "It only checks how loud you are";
 "Önce mikrofonu aç" = "Turn the microphone on first";
 "Sesin her zamankinden çok yükselince o an klip olur. Kadraj ne dediğine bakmaz, yalnızca ne kadar yüksek söylediğine." = "When you get much louder than usual, that moment becomes a clip. Kadraj doesn't look at what you say, only at how loud it is.";
@@ -441,7 +446,7 @@
 "Sunucu bozuk veri gönderdi, bağlantı kesildi. Yayın adresi yanlış olabilir." = "The server sent broken data and the connection was closed. The stream address may be wrong.";
 "Kısa bir ara" = "Short break";
 "Birazdan devam ediyoruz" = "We'll be right back";
-"Adresin sonundaki yayın anahtarı ayrılıp Windows'un kimlik kasasına konuldu." = "The stream key at the end of the address was moved to Windows' credential vault.";
+"Adresin sonundaki yayın anahtarı ayrılıp Windows'un kimlik kasasına konuldu." = "The stream key at the end of the address was moved to Windows Credential Manager.";
 "YouTube'un şifreli adresi kullanılıyor: yayın anahtarın ağda açık gitmez." = "Using YouTube's encrypted address, so your stream key doesn't travel in the clear.";
 "Kayıt diske de yazılır" = "The recording is saved to disk, too";
 "Yalnızca canlı yayında" = "Only in the live stream";
@@ -451,7 +456,7 @@
 "%@ · anahtar kayıtlı" = "%@ · key saved";
 "%@ · anahtar eksik" = "%@ · key missing";
 "Sunucu adresini yapıştır" = "Paste the server address";
-"Anahtarın kayıtlı" = "Your key is saved";
+"Anahtar kayıtlı" = "Key saved";
 "Windows'un kimlik kasasında saklı." = "Kept in Windows Credential Manager.";
 "Yayın anahtarı, yayını senin kanalına bağlayan gizli şifredir. Kimseyle paylaşma." = "The stream key is the secret password that connects the stream to your channel. Don't share it with anyone.";
 "Anahtar, yayını kanalına bağlayan gizli şifre." = "The key is the secret password that connects the stream to your channel.";

@@ -414,7 +414,8 @@ namespace Kadraj.Library
             TextBlock title = Ui.Text(name, 13);
             title.ClearValue(TextBlock.ForegroundProperty);
             Ellipse dot = of == null ? null : new Ellipse { Width = 10, Height = 10, Fill = of.Color, VerticalAlignment = VerticalAlignment.Center };
-            RadioButton b = new RadioButton { Style = Theme.Style("Chip"), Margin = new Thickness(0, 0, 8, 8), Content = dot == null ? (object)title : Ui.Row(8, dot, title) };
+            RadioButton b = new RadioButton { Style = Theme.Style("Chip"), Height = 40, Margin = new Thickness(0, 0, 8, 8), Content = dot == null ? (object)title : Ui.Row(8, dot, title) };
+            Look.SetRadius(b, new CornerRadius(20));
             AutomationProperties.SetName(b, name);
             b.Checked += delegate
             {
@@ -566,6 +567,8 @@ namespace Kadraj.Library
                 // On to what was found, or back to all of them.
                 if (e.Key == Key.Escape) search.Text = "";
                 if (IsOnShots) shots.FocusFirst();
+                // Whoever has found one and chosen it stays there.
+                else if (e.Key == Key.Escape && selected != null) selected.Focus();
                 else if (showcase.Cards.Count > 0) showcase.Cards[0].Focus();
             }
             else if (IsOnShots && !search.IsKeyboardFocused)
@@ -592,9 +595,18 @@ namespace Kadraj.Library
                 Title = Text.Get("Video Aç"), Multiselect = true, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
                 Filter = Text.Get("Videolar") + "|*.mp4;*.mov;*.m4v;*.mkv;*.webm|" + Text.Get("Tüm dosyalar") + "|*.*"
             };
-            if (d.ShowDialog(this) != true) return;
+            if (d.ShowDialog(this) == true) Add(d.FileNames);
+        }
+
+        /// <summary>Whatever one was looking for until now: what is added now shall be seen.</summary>
+        void Add(IEnumerable<string> files)
+        {
+            sort = null;
+            search.Text = "";
             pages.Choose(0);
-            Films.Add(d.FileNames);
+            ShowCards();
+            scroller.ScrollToTop();
+            Films.Add(files);
         }
 
         /// <summary>The files in what is dragged; folders don't count.</summary>
@@ -625,8 +637,7 @@ namespace Kadraj.Library
             if (files.Count == 0) return;
             e.Handled = true;
             if (!IsTest) Activate();
-            pages.Choose(0);
-            Films.Add(files);
+            Add(files);
         }
 
         void FollowFilms()

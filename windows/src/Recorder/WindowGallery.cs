@@ -72,6 +72,7 @@ namespace Kadraj.Recorder
             void Lay(double proportion)
             {
                 Rect r = Viewfinder.Fit(new Rect(Inset, Inset, width - 2 * Inset, height - 2 * Inset), proportion);
+                r = new Rect(Math.Round(r.X), Math.Round(r.Y), Math.Round(r.Width), Math.Round(r.Height));
                 Place = r;
                 Ui.At(picture, r.X, r.Y, r.Width, r.Height);
             }
@@ -99,7 +100,8 @@ namespace Kadraj.Recorder
             }
         }
 
-        readonly Canvas floor = new Canvas();
+        /// <summary>At the top: a scroller centers what is lower than itself, and Chosen reckons from above.</summary>
+        readonly Canvas floor = new Canvas { VerticalAlignment = VerticalAlignment.Top };
         readonly ScrollViewer scroller;
         readonly List<Tile> tiles = new List<Tile>();
         readonly TextBlock question = Ui.Text(Text.Get("Hangi pencere kaydedilsin?"), 15, FontWeights.Bold);
@@ -149,7 +151,7 @@ namespace Kadraj.Recorder
             double wide = Viewfinder.Wide - 2 * Edge, high = Viewfinder.High - Head - Foot, names = ToName + NameHeight;
             double width = Math.Floor((wide - Gap * (columns - 1)) / columns), height = rows == 1 ? Math.Min(high - names, Math.Round(width * 0.66)) : Math.Floor((high - Gap) / 2 - names);
             width = Math.Min(width, Math.Round(height * 1.7));
-            double left = (Viewfinder.Wide - columns * width - (columns - 1) * Gap) / 2, step = height + names + Gap, used = rows * step - Gap;
+            double left = Math.Round((Viewfinder.Wide - columns * width - (columns - 1) * Gap) / 2), step = height + names + Gap, used = rows * step - Gap;
             // Six above, so that the ring of the keyboard and the corners are not cut off.
             double top = 6 + Math.Max(0, Math.Floor((high - used) / 2.4));
             for (int i = 0; i < windows.Count; i++)

@@ -46,6 +46,7 @@ namespace Kadraj.Recorder
         /// <summary>Takes pictures of all these, displays first. What an earlier call still had to do is dropped.</summary>
         public async void Take(IEnumerable<CaptureSource> sources)
         {
+            if (isClosed) return;
             wanted = new List<CaptureSource>(sources);
             if (isTaking) return;
             isTaking = true;

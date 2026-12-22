@@ -37,16 +37,10 @@ namespace Kadraj.Library
             Color = Theme.Brush(color);
         }
 
-        /// <summary>Kadraj 2.6 did not note that something is a clip. But it gave it a name with the date, as it does today.</summary>
-        static bool IsNamedAsClip(string name)
-        {
-            return name.Length > 5 && char.IsDigit(name[5]) && (name.StartsWith("Klip ", StringComparison.Ordinal) || name.StartsWith("Clip ", StringComparison.Ordinal));
-        }
-
         public static RecordingSort Of(Project p)
         {
             ScreenSource s = p.Screen;
-            return s.Live ? Stream : s.Clip || s.Game && IsNamedAsClip(p.Name) ? Clip : s.IsCamera ? Camera : s.IsFilm ? Film : s.Game ? Game : s.Kind == ScreenSource.WindowKind ? Program : Display;
+            return s.Live ? Stream : s.Clip ? Clip : s.IsCamera ? Camera : s.IsFilm ? Film : s.Game ? Game : s.Kind == ScreenSource.WindowKind ? Program : Display;
         }
     }
 
@@ -216,11 +210,12 @@ namespace Kadraj.Library
             drawn = at;
         }
 
-        static DateTime TimeOf(string path)
+        /// <summary>When a file was written last. Without one it is the beginning of time.</summary>
+        public static DateTime TimeOf(string path)
         {
             try
             {
-                return File.GetLastWriteTimeUtc(path);
+                if (path != null) return File.GetLastWriteTimeUtc(path);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
