@@ -35,6 +35,8 @@ namespace Kadraj.Highlights
         readonly ScreenSource screen;
         /// <summary>At the lower edge of the picture: how far the mouse is, how long the moment is, and that there is a clip of it</summary>
         readonly Border way, plate, done;
+        /// <summary>The flag that a mark has in the editor, too</summary>
+        readonly TextBlock flag = Ui.Icon(Glyph.Flag, 13);
         readonly TextBlock title = Ui.Text("", 14.5, FontWeights.Bold), about = Ui.Note("", 13), length = Ui.Text("", 12.5, FontWeights.Bold);
         readonly ToggleButton tick;
         bool isSelected, hasClip;
@@ -81,7 +83,7 @@ namespace Kadraj.Highlights
             view.MouseLeave += delegate { Browse(-1); };
 
             tick = new SwitchButton { Style = TickStyle, VerticalAlignment = VerticalAlignment.Center };
-            Ui.Explain(tick, Text.Get("Tek videoda birleştirmek istediğin anları seç"));
+            Ui.Explain(tick, Text.Get("Tek videoda birleştirmek istediğin anları seç. Ctrl+Boşluk bakılanı seçer."));
             // Space ticks it, as with every such button. Enter is for the moment itself, see OnKeyDown.
             KeyboardNavigation.SetAcceptsReturn(tick, false);
             tick.Click += delegate { if (Ticked != null) Ticked(tick.IsChecked == true); };
@@ -93,7 +95,7 @@ namespace Kadraj.Highlights
             about.MaxHeight = 36;
             foreach (TextBlock t in new[] { title, about }) t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
             Typography.SetNumeralAlignment(about, FontNumeralAlignment.Tabular);
-            Child = Ui.Row(0, Ui.Margin(view, 0, 0, 14, 0), Ui.Stretch(Ui.Middle(Ui.Column(2, title, about))), tick);
+            Child = Ui.Row(0, Ui.Margin(view, 0, 0, 14, 0), Ui.Stretch(Ui.Middle(Ui.Column(2, Ui.Row(6, flag, Ui.Stretch(title)), about))), tick);
 
             MouseEnter += delegate { Paint(); };
             MouseLeave += delegate { Paint(); };
@@ -162,7 +164,8 @@ namespace Kadraj.Highlights
                 over.Setters.Add(new Setter(OpacityProperty, 0.6, "sign"));
                 Trigger on = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
                 on.Setters.Add(new Setter(BackgroundProperty, new DynamicResourceExtension("Accent"), "circle"));
-                on.Setters.Add(new Setter(BorderBrushProperty, new DynamicResourceExtension("Accent"), "circle"));
+                // The edge of one brush on another of the same colour can still be seen.
+                on.Setters.Add(new Setter(BorderThicknessProperty, new Thickness(0), "circle"));
                 on.Setters.Add(new Setter(Shape.StrokeProperty, new DynamicResourceExtension("OnAccent"), "sign"));
                 on.Setters.Add(new Setter(OpacityProperty, 1.0, "sign"));
                 template.Triggers.Add(over);
@@ -204,22 +207,24 @@ namespace Kadraj.Highlights
 
         /// <param name="number">Its place among the best; 0 = the user has pointed to it.</param>
         /// <param name="hasClip">It is in the library by now.</param>
-        public void Show(Highlight h, int number, bool isSelected, bool isTicked, bool hasClip)
+        /// <param name="kept">The nearest second that the user has not cut out</param>
+        public void Show(Highlight h, int number, bool isSelected, bool isTicked, bool hasClip, Func<double, double> kept)
         {
-            if (Moment != h || h.From != from || h.Until != until)
+            double[] next = Enumerable.Range(0, Views).Select(i => kept(h.From + (h.Until - h.From) * (i + 0.5) / Views)).ToArray();
+            if (Moment != h || !views.SequenceEqual(next))
             {
-                from = h.From;
-                until = h.Until;
-                views = Enumerable.Range(0, Views).Select(i => from + (until - from) * (i + 0.5) / Views).ToArray();
-                view = -1;
+                views = next;
+                Browse(-1);
             }
+            first = kept(h.Best);
             Moment = h;
             this.number = number;
             sign.Show(number, isSelected);
             List<HighlightReason> reasons = Order.Where(r => (h.Reasons & r) != 0).ToList();
             title.Text = TitleOf(reasons.Count > 0 ? reasons[0] : 0);
-            // The first reason is the title.
-            about.Text = Format.Clock(h.Best) + (reasons.Count > 1 ? " · " + string.Join(", ", reasons.Skip(1).Select(ShortOf)) : "");
+            Ui.Show(flag, (h.Reasons & HighlightReason.Mark) != 0);
+            // The first reason is the title. A line ends between two of the others, not in the middle of one.
+            about.Text = Format.Clock(h.Best) + (reasons.Count > 1 ? " · " + string.Join(", ", reasons.Skip(1).Select(r => ShortOf(r).Replace(' ', '\u00A0'))) : "");
             double seconds = Math.Round(h.Until - h.From);
             length.Text = seconds < 60 ? Text.Format("%lld sn", (int)seconds) : Format.Clock(seconds);
             if (tick.IsChecked != isTicked) tick.IsChecked = isTicked;
@@ -238,10 +243,10 @@ namespace Kadraj.Highlights
             get { return (number > 0 ? number + ". " : "") + title.Text + ", " + about.Text + ", " + length.Text + (hasClip ? ", " + Text.Get("Klip") : ""); }
         }
 
-        double from, until;
+        double first;
 
         /// <summary>The moments of its pictures (seconds of the recording): the one that is seen first, and those that it goes through</summary>
-        public double First { get { return Moment.Best; } }
+        public double First { get { return first; } }
         public IList<double> Others { get { return views; } }
 
         /// <summary>There may be another picture now.</summary>

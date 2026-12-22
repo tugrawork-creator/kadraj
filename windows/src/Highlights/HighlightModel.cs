@@ -23,8 +23,11 @@ namespace Kadraj.Highlights
         /// <summary>All that was found, also what the user has cut out, and those of them that are shown; the best one comes first.</summary>
         readonly List<Highlight> known = new List<Highlight>(), moments = new List<Highlight>();
         readonly List<Highlight> ticked = new List<Highlight>();
+        /// <summary>Those that the user has made longer or shorter, and where each of them is at its best: an end may be pulled over that place and back.</summary>
+        readonly Dictionary<Highlight, double> stretched = new Dictionary<Highlight, double>();
         Project recording;
         string recordingText;
+        DateTime spokenAt;
         ClipShape shape;
         Crop foundFace;
         bool showsFace = true;
@@ -77,15 +80,15 @@ namespace Kadraj.Highlights
         }
 
         /// <summary>
-        /// The list, or a better one that has taken longer. What the user is looking at and what they have ticked stays, and stays
-        /// as it is.
+        /// The list, or a better one that has taken longer. What the user is looking at, what they have ticked and what they have
+        /// made longer or shorter stays, and stays as it is.
         /// </summary>
         public void Take(IEnumerable<Highlight> found)
         {
             known.Clear();
             known.AddRange(found);
             List<Highlight> kept = new List<Highlight>();
-            foreach (Highlight old in moments.Where(m => wasUsed && m == Selected || ticked.Contains(m)))
+            foreach (Highlight old in moments.Where(m => wasUsed && m == Selected || ticked.Contains(m) || stretched.ContainsKey(m)))
             {
                 int same = known.FindIndex(h => !kept.Contains(h) && (h.Best >= old.From && h.Best <= old.Until || old.Best >= h.From && old.Best <= h.Until));
                 if (same < 0) known.Add(old);
@@ -106,17 +109,17 @@ namespace Kadraj.Highlights
             List<Highlight> left = known.Where(IsLeft).ToList();
             int most = Math.Max(Most, left.Count(h => (h.Reasons & HighlightReason.Mark) != 0));
             moments.Clear();
-            moments.AddRange(left.Where((h, i) => i < most || IsOwn(h) || wasUsed && h == Selected || ticked.Contains(h)));
+            moments.AddRange(left.Where((h, i) => i < most || IsOwn(h) || wasUsed && h == Selected || ticked.Contains(h) || stretched.ContainsKey(h)));
             ticked.RemoveAll(h => !moments.Contains(h));
             IsJoined &= ticked.Count > 1;
             if (!wasUsed || !moments.Contains(Selected)) Selected = moments.FirstOrDefault();
             Renew();
         }
 
-        /// <summary>The user has not cut out (nearly) all of it.</summary>
+        /// <summary>The user has not cut out (nearly) all of it. One that they have made very short themself is still one.</summary>
         bool IsLeft(Highlight h)
         {
-            return HighlightClips.Length(recording, new[] { h }) >= Math.Min(Least, recording.OutputDuration);
+            return HighlightClips.Length(recording, new[] { h }) >= Math.Min(Math.Min(Least, 0.9 * (h.Until - h.From)), recording.OutputDuration);
         }
 
         /// <summary>
@@ -165,8 +168,8 @@ namespace Kadraj.Highlights
         {
             Highlight own = new Highlight { Best = at, From = Math.Max(0, at - HighlightFinder.Before), Until = Math.Min(recording.Duration, at + HighlightFinder.After) };
             if (CutBetween(at, at).Count > 0 || !IsLeft(own)) return false;
-            // One is enough for looking around. Those that are ticked stay.
-            known.RemoveAll(h => IsOwn(h) && !ticked.Contains(h));
+            // One is enough for looking around. Those that are ticked, longer or shorter stay.
+            known.RemoveAll(h => IsOwn(h) && !ticked.Contains(h) && !stretched.ContainsKey(h));
             known.Add(own);
             wasUsed = true;
             Selected = own;
@@ -220,6 +223,9 @@ namespace Kadraj.Highlights
         /// <summary>There is more than one of them.</summary>
         public bool CanSummarize { get { return InAMinute().Count > 1; } }
 
+        /// <summary>A minute has room for everything that was found: nothing is left out.</summary>
+        public bool HasRoomForAll { get { return InAMinute().Count == moments.Count(h => !IsOwn(h)); } }
+
         /// <summary>The best moments of the game in a minute</summary>
         public void Summarize()
         {
@@ -237,9 +243,11 @@ namespace Kadraj.Highlights
         {
             if (!moments.Contains(h)) return;
             wasUsed = true;
+            double best;
+            if (!stretched.TryGetValue(h, out best)) stretched[h] = best = h.Best;
             h.From = Math.Max(0, Math.Min(from, recording.Duration - Shortest));
             h.Until = Math.Min(recording.Duration, Math.Max(until, h.From + Shortest));
-            h.Best = Math.Max(h.From, Math.Min(h.Until, h.Best));
+            h.Best = Math.Max(h.From, Math.Min(h.Until, best));
             Renew();
         }
 
@@ -257,6 +265,18 @@ namespace Kadraj.Highlights
             }
         }
 
+        /// <summary>When what is said in it was written down. The recording itself does not say that there is another text now.</summary>
+        public DateTime SpokenAt
+        {
+            get { return spokenAt; }
+            set
+            {
+                if (spokenAt == value) return;
+                spokenAt = value;
+                Renew();
+            }
+        }
+
         /// <summary>It is wide, so there is something to be turned.</summary>
         public bool CanTurn { get { return Arrangement.IsWide(recording); } }
 
@@ -265,6 +285,7 @@ namespace Kadraj.Highlights
             get { return CanTurn ? shape : ClipShape.Same; }
             set
             {
+                Hold();
                 shape = value;
                 Renew();
             }
@@ -293,6 +314,7 @@ namespace Kadraj.Highlights
             get { return showsFace; }
             set
             {
+                Hold();
                 showsFace = value;
                 Renew();
             }
@@ -310,13 +332,41 @@ namespace Kadraj.Highlights
         public string Name { get { return HighlightClips.NameOf(recording, IsJoined ? 0 : moments.IndexOf(Selected) + 1, Shape != ClipShape.Same); } }
 
         /// <summary>The moment that its picture in the library shows (seconds of the recording)</summary>
-        public double Best { get { return IsJoined ? moments.First(ticked.Contains).Best : Selected.Best; } }
+        public double Best
+        {
+            get
+            {
+                Highlight h = IsJoined ? moments.First(ticked.Contains) : Selected;
+                return Kept(h, h.Best);
+            }
+        }
+
+        /// <summary>
+        /// This second of a moment, or the nearest one that is still a part of the recording: no picture of a moment may show what
+        /// the user has cut out.
+        /// </summary>
+        public double Kept(Highlight h, double at)
+        {
+            // The picture at the very end of a piece is the first one that is gone.
+            const double before = 0.05;
+            double nearest = at, distance = double.PositiveInfinity;
+            foreach (Clip c in recording.Clips)
+            {
+                double from = Math.Max(c.SourceStart, h.From), until = Math.Min(c.SourceEnd, h.Until);
+                if (until <= from) continue;
+                double there = at < from ? from : at > until - before ? Math.Max(from, until - before) : at;
+                if (Math.Abs(there - at) >= distance) continue;
+                distance = Math.Abs(there - at);
+                nearest = there;
+            }
+            return nearest;
+        }
 
         void Renew()
         {
             IList<Highlight> shown = Shown;
             string key = shown.Count == 0 ? null : string.Join(" ", shown.Select(h => Say(h.From, h.Until))) + "\n" + Shape + "\n"
-                + (Shape != ClipShape.Upright ? "" : showsFace + (foundFace == null ? "" : " " + Say(foundFace.X, foundFace.Y, foundFace.Width, foundFace.Height))) + "\n" + recordingText;
+                + (Shape != ClipShape.Upright ? "" : showsFace + (foundFace == null ? "" : " " + Say(foundFace.X, foundFace.Y, foundFace.Width, foundFace.Height))) + "\n" + spokenAt.Ticks + "\n" + recordingText;
             // The same one stays the same: it may just be playing.
             if (key != Key)
             {

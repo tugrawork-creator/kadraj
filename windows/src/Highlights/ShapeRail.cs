@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -23,7 +24,9 @@ namespace Kadraj.Highlights
         const double ButtonHeight = 82, Between = 6;
 
         readonly RadioButton[] buttons;
-        readonly Path seam;
+        readonly Marking[] corners;
+        /// <summary>In the sign of the upright one: the game below a face, or the game alone</summary>
+        readonly UIElement[] stacked, filled;
         readonly ToggleButton face;
         readonly FrameworkElement faceBox;
         bool isFollowing;
@@ -43,26 +46,44 @@ namespace Kadraj.Highlights
                 Text.Get("Telefon için: boşluk kalmaz, görüntü iki yanından kırpılır; yüzün de kayıttaysa üstte durur. TikTok, Shorts ve Reels böyledir."),
                 Text.Get("Telefon için, ama görüntü kırpılmaz; üstünü ve altını bulanık hâli doldurur.")
             };
-            const string upright = "M11,1 L21,1 A3,3 0 0 1 24,4 L24,26 A3,3 0 0 1 21,29 L11,29 A3,3 0 0 1 8,26 L8,4 A3,3 0 0 1 11,1 Z";
-            string[] signs = { "M5,7 L27,7 A3,3 0 0 1 30,10 L30,20 A3,3 0 0 1 27,23 L5,23 A3,3 0 0 1 2,20 L2,10 A3,3 0 0 1 5,7 Z", upright, upright + " M8,10 L24,10 M8,20 L24,20" };
+            // The game is what is bright in them.
+            const string wide = "M5,7 L27,7 A3,3 0 0 1 30,10 L30,20 A3,3 0 0 1 27,23 L5,23 A3,3 0 0 1 2,20 L2,10 A3,3 0 0 1 5,7 Z",
+                upright = "M11,1 L21,1 A3,3 0 0 1 24,4 L24,26 A3,3 0 0 1 21,29 L11,29 A3,3 0 0 1 8,26 L8,4 A3,3 0 0 1 11,1 Z";
+            stacked = new UIElement[]
+            {
+                Surface("M8,12 L24,12 L24,26 A3,3 0 0 1 21,29 L11,29 A3,3 0 0 1 8,26 Z", 0.4), Line("M8,12 L24,12"),
+                Surface("M16,2.8 A2.1,2.1 0 1 1 15.99,2.8 Z M11.6,11 A4.4,3.2 0 0 1 20.4,11 Z", 1)
+            };
+            filled = new UIElement[] { Surface(upright, 0.4) };
+            UIElement[][] signs =
+            {
+                new UIElement[] { Surface(wide, 0.4), Line(wide) }, stacked.Concat(filled).Concat(new[] { Line(upright) }).ToArray(),
+                new UIElement[] { Surface("M8,10 L24,10 L24,20 L8,20 Z", 0.4), Line(upright), Line("M8,10 L24,10 M8,20 L24,20") }
+            };
             string group = Guid.NewGuid().ToString();
             StackPanel all = new StackPanel { Margin = new Thickness(6, 3, 6, 3) };
             buttons = new RadioButton[names.Length];
+            corners = new Marking[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;
-                Grid sign = new Grid { Width = 32, Height = 30, HorizontalAlignment = HorizontalAlignment.Center };
-                sign.Children.Add(Line(signs[i]));
-                if (i == 1) sign.Children.Add(seam = Line("M8,11 L24,11"));
+                Grid sign = new Grid { Width = 32, Height = 30, HorizontalAlignment = HorizontalAlignment.Center }, content = new Grid();
+                foreach (UIElement part in signs[i]) sign.Children.Add(part);
                 TextBlock name = new TextBlock { Text = names[i], TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxWidth = 80 };
                 RadioButton b = buttons[i] = new RadioButton
                 {
-                    Style = Theme.Style("Tab"), GroupName = group, MinHeight = ButtonHeight, Margin = new Thickness(0, Between / 2, 0, Between / 2), Content = Ui.Margin(Ui.Column(7, sign, name), 0, 8, 0, 8)
+                    Style = Theme.Style("QuietTab"), GroupName = group, MinHeight = ButtonHeight, Margin = new Thickness(0, Between / 2, 0, Between / 2), Content = content
                 };
+                content.Children.Add(Ui.Centered(Ui.Margin(Ui.Column(7, sign, name), 0, 8, 0, 8)));
+                content.Children.Add(corners[i] = new Marking(14, 2.5, 22));
                 AutomationProperties.SetName(b, names[i]);
                 Ui.Explain(b, tips[i] + " (" + (i + 1) + ")");
                 KeyboardNavigation.SetAcceptsReturn(b, true);
-                b.Checked += delegate { if (!isFollowing && Changed != null) Changed(index); };
+                b.Checked += delegate
+                {
+                    ShowCorners();
+                    if (!isFollowing && Changed != null) Changed(index);
+                };
                 all.Children.Add(b);
             }
 
@@ -98,7 +119,17 @@ namespace Kadraj.Highlights
             buttons[0].IsChecked = true;
             isFollowing = false;
             ShowFace(false, false);
-            IsEnabledChanged += delegate { all.Opacity = IsEnabled ? 1 : 0.4; };
+            IsEnabledChanged += delegate
+            {
+                all.Opacity = IsEnabled ? 1 : 0.4;
+                ShowCorners();
+            };
+        }
+
+        /// <summary>Around the chosen one, as around everything that is chosen beside a picture. As long as there is no clip, it has no shape.</summary>
+        void ShowCorners()
+        {
+            for (int i = 0; i < buttons.Length; i++) if (corners[i] != null) corners[i].Color = IsEnabled && buttons[i].IsChecked == true ? Theme.Text : null;
         }
 
         /// <param name="isOffered">It can be chosen now.</param>
@@ -106,7 +137,8 @@ namespace Kadraj.Highlights
         public void ShowFace(bool isOffered, bool isAbove)
         {
             Ui.Show(faceBox, isOffered);
-            Ui.Show(seam, isAbove);
+            foreach (UIElement e in stacked) Ui.Show(e, isAbove);
+            foreach (UIElement e in filled) Ui.Show(e, !isAbove);
         }
 
         /// <summary>As if somebody had pressed it</summary>
@@ -119,8 +151,20 @@ namespace Kadraj.Highlights
         static Path Line(string data)
         {
             Path p = new Path { Data = Geometry.Parse(data), StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
-            p.SetBinding(Shape.StrokeProperty, new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(RadioButton), 1) });
+            p.SetBinding(Shape.StrokeProperty, OfButton());
             return p;
+        }
+
+        static Path Surface(string data, double opacity)
+        {
+            Path p = new Path { Data = Geometry.Parse(data), Opacity = opacity };
+            p.SetBinding(Shape.FillProperty, OfButton());
+            return p;
+        }
+
+        static Binding OfButton()
+        {
+            return new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(RadioButton), 1) };
         }
     }
 }

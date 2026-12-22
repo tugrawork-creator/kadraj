@@ -28,7 +28,7 @@ namespace Kadraj.Editor
         readonly ToolButton library, undo, redo, aspect;
         readonly Button share;
         readonly Rectangle aspectSign;
-        bool isClosing;
+        bool isClosing, isToExport;
 
         public EditorModel Model { get; private set; }
         public PreviewPlayer Player { get; private set; }
@@ -185,6 +185,11 @@ namespace Kadraj.Editor
         void UpdateState()
         {
             share.IsEnabled = CanEdit;
+            if (isToExport && CanEdit)
+            {
+                isToExport = false;
+                Dispatcher.BeginInvoke((Action)OpenExport);
+            }
             failureText.Text = Player.LoadError ?? "";
             Ui.Show(failure, Player.LoadError != null);
             workspace.Visibility = Player.LoadError != null ? Visibility.Hidden : Visibility.Visible;
@@ -237,6 +242,13 @@ namespace Kadraj.Editor
         }
 
         // ------------------------------------------------------------------ Export
+
+        /// <summary>For whoever opens the window only for that: as soon as the video can be seen.</summary>
+        public void ExportSoon()
+        {
+            if (CanEdit) OpenExport();
+            else isToExport = true;
+        }
 
         public void OpenExport()
         {
@@ -348,7 +360,7 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ Saving and closing
 
-        /// <summary>The computer is shut down.</summary>
+        /// <summary>The computer is shut down, or another window needs what has just been done here.</summary>
         public void SaveNow()
         {
             name.Commit();

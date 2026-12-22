@@ -43,6 +43,14 @@ namespace Kadraj.Highlights
 
         public int Steps { get { return (int)Math.Ceiling(Duration / Step); } }
 
+        /// <summary>
+        /// Where reading the screen was stopped: the words of the last pictures (null = it was not), when the last one was, and
+        /// the place of the next one among all.
+        /// </summary>
+        ScreenWords words;
+        double lastRead;
+        int nextToRead;
+
         /// <summary>Listens to all of a recording. That takes a while; MTA threads.</summary>
         public static RecordingPulse Of(Project p, RecordingEvents events, string folder, Action<double> progress, CancellationToken cancel)
         {
@@ -107,7 +115,8 @@ namespace Kadraj.Highlights
 
         /// <summary>
         /// Reads what newly appears on the screen, where something is being played: about one picture in a second. Only those
-        /// are decoded that need no other one. Takes much longer than listening. MTA threads.
+        /// are decoded that need no other one. Takes much longer than listening; if it is stopped, the next call goes on from
+        /// there. MTA threads.
         /// </summary>
         /// <returns>False: this Windows cannot read.</returns>
         public bool ReadScreen(string path, Action<double> progress, CancellationToken cancel)
@@ -116,12 +125,17 @@ namespace Kadraj.Highlights
             const int largest = 1280;
             // Between two pictures (seconds), and after so many everything on the screen may be another one.
             const double least = 0.9, most = 4;
-            ScreenWords words = ScreenWords.Create();
-            if (words == null) return false;
+            if (words == null)
+            {
+                words = ScreenWords.Create();
+                if (words == null) return false;
+                News = new float[Steps];
+                Words = new float[Steps];
+                lastRead = -most;
+                nextToRead = 0;
+            }
             bool[] plays = HighlightFinder.Plays(this, Steps);
             List<double> moments = MomentsIn(path, least);
-            News = new float[Steps];
-            Words = new float[Steps];
             using (Gpu gpu = new Gpu())
             using (Resampler resampler = new Resampler(gpu))
             using (VideoReader reader = new VideoReader(gpu, path))
@@ -129,10 +143,9 @@ namespace Kadraj.Highlights
                 Surface canvas = null;
                 IntPtr staging = IntPtr.Zero;
                 byte[] brightness = null;
-                double last = -most;
                 try
                 {
-                    for (int i = 0; i < moments.Count; i++)
+                    for (int i = nextToRead; i < moments.Count; i++)
                     {
                         cancel.ThrowIfCancellationRequested();
                         progress((double)i / moments.Count);
@@ -151,15 +164,16 @@ namespace Kadraj.Highlights
                         resampler.Draw(picture, canvas);
                         byte[] pixels = gpu.ReadPixels(canvas, staging);
                         for (int p = 0, q = 0; p < brightness.Length; p++, q += 4) brightness[p] = (byte)((pixels[q] * 7 + pixels[q + 1] * 72 + pixels[q + 2] * 21) / 100);
-                        if (at - last > most) words.Forget();
+                        if (at - lastRead > most) words.Forget();
                         int all;
-                        float rate = (float)(words.Next(brightness, canvas.Width, canvas.Height, out all) / Math.Max(least, at - last));
-                        for (int n = Math.Max(0, (int)((at - last > most ? at : last) / Step)); n < Math.Min(News.Length, at / Step); n++)
+                        float rate = (float)(words.Next(brightness, canvas.Width, canvas.Height, out all) / Math.Max(least, at - lastRead));
+                        for (int n = Math.Max(0, (int)((at - lastRead > most ? at : lastRead) / Step)); n < Math.Min(News.Length, at / Step); n++)
                         {
                             News[n] = rate;
                             Words[n] = all;
                         }
-                        last = at;
+                        lastRead = at;
+                        nextToRead = i + 1;
                     }
                 }
                 finally
@@ -168,6 +182,7 @@ namespace Kadraj.Highlights
                     if (canvas != null) canvas.Dispose();
                 }
             }
+            words = null;
             return true;
         }
 

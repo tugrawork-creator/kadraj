@@ -63,14 +63,19 @@ namespace Kadraj.Highlights
         }
 
         /// <summary>How it looks: white, with a dark rim, so that it is seen on every picture. The same as in the timeline of a video.</summary>
-        protected void SetMarker(double width, double above, double below)
+        /// <param name="head">How large the round head at its upper end is; 0 = it has none.</param>
+        protected void SetMarker(double width, double above, double below, double head = 0)
         {
+            const double around = 1.5;
             Rect line = new Rect(-width / 2, above, width, Math.Max(0, below - above)), rim = line;
-            rim.Inflate(1.5, 1.5);
+            rim.Inflate(around, around);
+            Point top = new Point(0, above + head / 2);
             using (DrawingContext d = marker.RenderOpen())
             {
                 d.DrawRoundedRectangle(Theme.Ink, null, rim, width / 2 + 1, width / 2 + 1);
+                if (head > 0) d.DrawEllipse(Theme.Ink, null, top, head / 2 + around, head / 2 + around);
                 d.DrawRoundedRectangle(Theme.Knob, null, line, width / 2, width / 2);
+                if (head > 0) d.DrawEllipse(Theme.Knob, null, top, head / 2, head / 2);
             }
         }
 

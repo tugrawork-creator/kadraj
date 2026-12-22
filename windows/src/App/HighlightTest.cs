@@ -359,6 +359,28 @@ namespace Kadraj.App
             model.Stretch(model.Selected, model.Selected.From - 1, model.Selected.Until);
             Check(model.Key != key, "başı başka yerdeyse başka klip");
 
+            // Whoever has set the ends of a moment and gone on to the next one keeps it when the better list comes.
+            Highlight set = At(100, 114), next = At(300, 312);
+            model = new HighlightModel(p);
+            model.Take(new[] { set, next });
+            model.Stretch(set, 109, 114);
+            model.Select(next);
+            model.Take(new[] { better, At(100, 114), At(302, 314) });
+            Check(model.Moments.Contains(set) && model.Moments.Contains(next) && model.Moments.Count == 3 && set.From == 109 && set.Until == 114 && set.Best == 109, "ucu ayarlanan an yeni listede de öyle: " + Say(model.Moments.ToList()));
+            model.Stretch(set, 100, 114);
+            Check(set.Best == 107, "ucu geri çekilince en iyi yeri de geri geliyor: " + set.Best);
+            model.Point(400);
+            Highlight own = model.Selected;
+            model.Stretch(own, own.From, own.Until + 5);
+            model.Point(500);
+            Check(model.Moments.Contains(own) && model.Moments.Count == 5, "ucu ayarlanan kendi anı bakınırken kaybolmuyor");
+            // A shape is a choice, too.
+            model = new HighlightModel(p);
+            model.Take(new[] { first });
+            model.Shape = ClipShape.Upright;
+            model.Take(new[] { better, first });
+            Check(model.Selected == first, "biçim seçilince görünen an yerinde kalıyor");
+
             List<Highlight> many = Enumerable.Range(0, 40).Select(i => new Highlight { From = 10 + i * 14, Until = 20 + i * 14, Best = 15 + i * 14, Score = 40 - i, Reasons = HighlightReason.Voice }).ToList();
             model = new HighlightModel(p);
             model.Take(many);
@@ -380,6 +402,7 @@ namespace Kadraj.App
             cut.Clips = new List<Clip> { new Clip { SourceStart = 50, SourceEnd = 105 }, new Clip { SourceStart = 108, SourceEnd = 200, Speed = 2 } };
             model.Recording = cut;
             string gone = string.Join(" ", model.CutBetween(0, 600).Select(h => string.Format(CultureInfo.InvariantCulture, "{0:0.#}-{1:0.#}", h.From, h.Until)));
+            Check(Math.Abs(model.Kept(At(100, 114), 106) - 104.95) < 0.001 && model.Kept(At(100, 114), 107) == 108 && model.Kept(At(100, 114), 103) == 103 && model.Kept(At(300, 312), 306) == 306, "resmi hep kalan bir yerden: " + model.Kept(At(100, 114), 106) + " " + model.Kept(At(100, 114), 107));
             Check(gone == "0-50 105-108 200-600" && model.CutBetween(60, 100).Count == 0 && model.CutBetween(106, 106).Count == 1 && model.CutBetween(150, 150).Count == 0, "kesilen yerler: " + gone);
         }
 
@@ -638,6 +661,7 @@ namespace Kadraj.App
                 Check(curve.All(v => v >= 0 && v <= 1) && still < 0.1 && usual > still + 0.2 && high > usual + 0.05 && bang > usual + 0.02,
                     string.Format(CultureInfo.InvariantCulture, "nabız: menüde {0:0.00}, sakinken {1:0.00}, patlamada {2:0.00}, çarpışmada {3:0.00}; {4} nokta", still, usual, bang, high, curve.Length));
 
+                float[] news = pulse.News, words = pulse.Words;
                 using (CancellationTokenSource stop = new CancellationTokenSource())
                 {
                     bool hasStopped = false;
@@ -649,6 +673,11 @@ namespace Kadraj.App
                     {
                         hasStopped = true;
                     }
+                    double begins = 1;
+                    clock.Restart();
+                    pulse.ReadScreen(film, delegate(double part) { begins = Math.Min(begins, part); }, CancellationToken.None);
+                    Check(begins > 0.3 && pulse.News != news && pulse.News.SequenceEqual(news) && pulse.Words.SequenceEqual(words),
+                        string.Format(CultureInfo.InvariantCulture, "yarıda kalınca {0:0.00} yerinden sürüyor, sonuç aynı; {1} ms", begins, clock.ElapsedMilliseconds));
                     File.Delete(film);
                     Check(hasStopped && !File.Exists(film), "vazgeçilince duruyor, film serbest");
                 }

@@ -103,6 +103,27 @@ namespace Kadraj.Highlights
 
         // ------------------------------------------------------------------ Into the library
 
+        /// <summary>
+        /// The middle of a clip of one moment that somebody has made of this recording before (seconds of the recording). Null: it
+        /// is something else. No clip says where it comes from, but no two recordings are equally long to the last digit.
+        /// </summary>
+        public static double? MiddleOf(Project clip, Project recording)
+        {
+            if (clip.Id == recording.Id || clip.Duration != recording.Duration || clip.Clips.Count == 0 || !Json.Same(clip.Screen, recording.Screen)) return null;
+            double from = clip.Clips.Min(c => c.SourceStart), until = clip.Clips.Max(c => c.SourceEnd);
+            // A copy of (nearly) all of it, or several moments with something between them
+            if (until - from > 0.7 * recording.Duration || clip.Clips.Sum(c => c.SourceDuration) < 0.6 * (until - from)) return null;
+            return (from + until) / 2;
+        }
+
+        /// <summary>Tells whether a clip still looks as it was made. Its name does not count, nor how it was exported.</summary>
+        public static string PrintOf(Project clip)
+        {
+            Project p = Json.Copy(clip);
+            p.Export = new ExportSettings();
+            return Versions.PrintOf(p);
+        }
+
         /// <param name="number">Its place in the list; 0 = several in one video</param>
         public static string NameOf(Project recording, int number, bool isUpright)
         {

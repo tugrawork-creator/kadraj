@@ -20,8 +20,8 @@ namespace Kadraj.Highlights
     sealed class ClipStrip : MarkedStrip
     {
         /// <summary>Room at both ends for the handles, above and below for the marker, and between two moments</summary>
-        public const double Side = 22;
-        const double Rim = 5, Gap = 6, Corner = 9, HandleWidth = 14, FilmHeight = 52, MarkerWidth = 5;
+        public const double Side = 22, Above = 9;
+        const double Below = 5, Gap = 6, Corner = 9, HandleWidth = 14, FilmHeight = 52, MarkerWidth = 3, MarkerHead = 11;
         /// <summary>From a number to the edges of its piece of film</summary>
         const double Away = 5;
         /// <summary>At least so much of what was before and after a moment is seen (seconds).</summary>
@@ -81,7 +81,7 @@ namespace Kadraj.Highlights
             this.model = model;
             this.player = player;
             this.pictures = pictures;
-            Height = FilmHeight + 2 * Rim;
+            Height = FilmHeight + Above + Below;
             MinWidth = 160;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
             System.Windows.Automation.AutomationProperties.SetName(this, Text.Get("Klibin filmi: başını ve sonunu buradan ayarlarsın"));
@@ -97,7 +97,7 @@ namespace Kadraj.Highlights
         public IList<double> Wanted { get { return wanted; } }
 
         double Long { get { return Math.Max(1, ActualWidth - 2 * Side); } }
-        double High { get { return Math.Max(1, ActualHeight - 2 * Rim); } }
+        double High { get { return Math.Max(1, ActualHeight - Above - Below); } }
 
         void Follow()
         {
@@ -128,7 +128,7 @@ namespace Kadraj.Highlights
         protected override void OnRenderSizeChanged(SizeChangedInfo info)
         {
             base.OnRenderSizeChanged(info);
-            SetMarker(MarkerWidth, 1.5, ActualHeight - 1.5);
+            SetMarker(MarkerWidth, 1.5, ActualHeight - 1.5, MarkerHead);
             Lay();
         }
 
@@ -154,12 +154,13 @@ namespace Kadraj.Highlights
             {
                 int count = Math.Max(1, Math.Min(24, (int)Math.Round(p.Width / (High * shape))));
                 for (int i = 0; i < count; i++)
-                    slots.Add(new KeyValuePair<double, Rect>(p.From + (p.Until - p.From) * (i + 0.5) / count, new Rect(p.Left + p.Width * i / count, Rim, p.Width / count, High)));
+                    slots.Add(new KeyValuePair<double, Rect>(p.From + (p.Until - p.From) * (i + 0.5) / count, new Rect(p.Left + p.Width * i / count, Above, p.Width / count, High)));
             }
             List<double> next = slots.Select(s => s.Key).ToList();
             bool isNew = ActualWidth > 0 && !next.SequenceEqual(wanted);
             if (isNew) wanted = next;
             InvalidateVisual();
+            InvalidateTop();
             PlaceMarker();
             if (isNew && WantsPictures != null) WantsPictures();
         }
@@ -211,10 +212,9 @@ namespace Kadraj.Highlights
         protected override void OnRender(DrawingContext d)
         {
             d.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));       // so that the mouse is heard everywhere
-            double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             foreach (Piece p in pieces)
             {
-                Rect place = new Rect(p.Left, Rim, p.Width, High), edge = place;
+                Rect place = new Rect(p.Left, Above, p.Width, High), edge = place;
                 d.PushClip(new RectangleGeometry(place, Corner, Corner));
                 d.DrawRectangle(Theme.Lane, null, place);
                 foreach (KeyValuePair<double, Rect> slot in slots)
@@ -235,7 +235,6 @@ namespace Kadraj.Highlights
                 d.DrawRoundedRectangle(null, Finder.Rim, edge, Corner - 0.5, Corner - 0.5);       // a dark picture would have no end
             }
             if (single != null && pieces.Count > 0) DrawHandles(d, pieces[0].PlaceOf(single.From), pieces[0].PlaceOf(single.Until));
-            foreach (Piece p in pieces) if (HasRoom(p)) DrawNumber(d, p, dpi);
         }
 
         /// <summary>Of the clip itself, without what is seen around it</summary>
@@ -254,14 +253,19 @@ namespace Kadraj.Highlights
             double left = LeftOf(p), right = RightOf(p);
             double x = HasRoom(p) ? Math.Max(left + Away, Math.Min(right - Away - NumberSign.Wide, p.PlaceOf(p.Moment.Best) - NumberSign.Wide / 2))
                 : Math.Max(Side, Math.Min(Side + Long - NumberSign.Wide, (left + right - NumberSign.Wide) / 2));
-            NumberSign.Draw(d, new Rect(x, Rim + Away, NumberSign.Wide, high), model.NumberOf(p.Moment), true, false, false, dpi);
+            NumberSign.Draw(d, new Rect(x, Above + Away, NumberSign.Wide, high), model.NumberOf(p.Moment), true, false, false, dpi);
         }
 
-        /// <summary>Where the mouse is; and among many moments the number of the one that is seen now, however narrow it is</summary>
+        /// <summary>
+        /// Where the mouse is, and the numbers: the marker goes behind them. Among many moments the one that is seen now has its
+        /// number, however narrow it is.
+        /// </summary>
         protected override void OnRenderTop(DrawingContext d)
         {
-            if (single == null && current != null && !HasRoom(current)) DrawNumber(d, current, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            if (pointed != null && held == 0 && pieces.Count > 0 && HandleAt(pointed.Value) == 0) d.DrawRectangle(Pointed, null, new Rect(pointed.Value - 0.75, Rim, 1.5, High));
+            if (pointed != null && held == 0 && pieces.Count > 0 && HandleAt(pointed.Value) == 0) d.DrawRectangle(Pointed, null, new Rect(pointed.Value - 0.75, Above, 1.5, High));
+            double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            foreach (Piece p in pieces) if (HasRoom(p)) DrawNumber(d, p, dpi);
+            if (single == null && current != null && !HasRoom(current)) DrawNumber(d, current, dpi);
         }
 
         void DrawPicture(DrawingContext d, KeyValuePair<double, Rect> slot)
@@ -281,7 +285,7 @@ namespace Kadraj.Highlights
             foreach (Highlight cut in model.CutBetween(p.From, p.Until))
             {
                 double left = p.PlaceOf(cut.From);
-                Rect place = new Rect(left, Rim, Math.Max(0, p.PlaceOf(cut.Until) - left), High);
+                Rect place = new Rect(left, Above, Math.Max(0, p.PlaceOf(cut.Until) - left), High);
                 d.DrawRectangle(Cut, null, place);
                 d.DrawRectangle(Hatch, null, place);
             }
@@ -291,7 +295,7 @@ namespace Kadraj.Highlights
         void DrawHandles(DrawingContext d, double left, double right)
         {
             const double round = 8;
-            double top = Rim, bottom = Rim + High;
+            double top = Above, bottom = Above + High;
             d.DrawLine(Frame, new Point(left - 1, top + 1.5), new Point(right + 1, top + 1.5));
             d.DrawLine(Frame, new Point(left - 1, bottom - 1.5), new Point(right + 1, bottom - 1.5));
             foreach (int end in new[] { -1, 1 })
@@ -313,7 +317,7 @@ namespace Kadraj.Highlights
                 g.Freeze();
                 d.DrawGeometry(Theme.Knob, null, g);
                 foreach (int side in new[] { -1, 1 })
-                    d.DrawLine(Grip, new Point(x + HandleWidth / 2 + side * 2, Rim + High / 2 - 7), new Point(x + HandleWidth / 2 + side * 2, Rim + High / 2 + 7));
+                    d.DrawLine(Grip, new Point(x + HandleWidth / 2 + side * 2, Above + High / 2 - 7), new Point(x + HandleWidth / 2 + side * 2, Above + High / 2 + 7));
             }
         }
 
@@ -356,7 +360,7 @@ namespace Kadraj.Highlights
         {
             pointed = x;
             if (held == 2) Seek(x);
-            else if (held != 0)
+            else if (held != 0 && single != null && pieces.Count > 0)
             {
                 double at = pieces[0].At(x - offset);
                 if (held < 0) at = Math.Min(at, single.Until - HighlightModel.Shortest);

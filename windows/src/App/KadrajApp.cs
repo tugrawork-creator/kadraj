@@ -252,9 +252,10 @@ namespace Kadraj.App
             recorder.Reveal();
         }
 
-        public static void OpenEditor(Project p)
+        /// <summary>Null: not now, something is being recorded.</summary>
+        public static EditorWindow OpenEditor(Project p)
         {
-            if (Coordinator.IsBusy) return;
+            if (Coordinator.IsBusy) return null;
             EditorWindow editor;
             if (!editors.TryGetValue(p.Id, out editor))
             {
@@ -267,6 +268,22 @@ namespace Kadraj.App
                 };
             }
             editor.Reveal();
+            return editor;
+        }
+
+        /// <summary>
+        /// What is done in an editor is written down half a second later. This is for whoever needs it now. Words that are still
+        /// being written are not done: to take them the editor would get the keyboard back, and its window with it.
+        /// </summary>
+        public static void SaveEditors()
+        {
+            foreach (EditorWindow e in editors.Values) e.Model.SaveNow();
+        }
+
+        /// <summary>For something that has no window any more</summary>
+        public static void Tell(string title, string text)
+        {
+            if (tray != null) tray.Tell(title, text);
         }
 
         /// <summary>The best moments of a recording</summary>

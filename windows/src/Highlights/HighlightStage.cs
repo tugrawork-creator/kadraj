@@ -41,6 +41,8 @@ namespace Kadraj.Highlights
         bool isHeld, wasPlayed;
         /// <summary>The news is about the clip that is seen.</summary>
         bool isOfClip;
+        /// <summary>The window was not in front when the news should have gone.</summary>
+        bool wasAway;
 
         /// <summary>The news has been seen long enough.</summary>
         public event Action NewsSeen;
@@ -82,6 +84,13 @@ namespace Kadraj.Highlights
             foreach (UIElement e in new UIElement[] { light, shadow, screen, play, note, news }) Children.Add(e);
             timer.Tick += delegate
             {
+                // Whoever comes back to the window has to find it there, and to read it.
+                if (!IsSeen || wasAway)
+                {
+                    wasAway = !IsSeen;
+                    timer.Interval = TimeSpan.FromSeconds(wasAway ? 1 : 6);
+                    return;
+                }
                 // Not while somebody is about to press its button. Whoever has clicked there has the keyboard there, too, but does not need it.
                 if (news.IsMouseOver || news.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice) timer.Interval = TimeSpan.FromSeconds(1);
                 else Quiet();
@@ -143,11 +152,22 @@ namespace Kadraj.Highlights
 
         // ------------------------------------------------------------------ What has just happened
 
+        /// <summary>The window is in front. During a recording it is not even there.</summary>
+        bool IsSeen
+        {
+            get
+            {
+                Window window = Window.GetWindow(this);
+                return IsVisible && window != null && (window.IsActive || KadrajWindow.IsTest);
+            }
+        }
+
         /// <param name="seconds">So long it is seen; 0 = until there is something newer</param>
         /// <param name="isOfClip">It is about the clip that is seen, and goes with it.</param>
         public void Tell(UIElement content, double seconds, bool isOfClip = false)
         {
             timer.Stop();
+            wasAway = false;
             this.isOfClip = isOfClip;
             news.Child = content;
             Ui.Show(news, true);
@@ -179,6 +199,9 @@ namespace Kadraj.Highlights
             });
             if (NewsSeen != null) NewsSeen();
         }
+
+        /// <summary>What is said just now; null = nothing</summary>
+        public UIElement Told { get { return news.Child; } }
 
         /// <summary>For the automatic tests</summary>
         public FrameworkElement News { get { return news; } }
