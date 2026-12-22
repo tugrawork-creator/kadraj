@@ -27,7 +27,7 @@ namespace Kadraj.Characters
         sealed class Body
         {
             public IntPtr Points, Corners, Shader;
-            public int Count;
+            public int Count, WithoutHairs;
         }
 
         readonly Gpu gpu;
@@ -40,7 +40,7 @@ namespace Kadraj.Characters
         // What is drawn into. It only grows with the picture, or a zoom would need a new one for every frame.
         IntPtr colors, colorsTarget, depth, depthView;
         bool isMixed;
-        Surface result;
+        Surface result, hairless;
 
         public CharacterPainter(Gpu gpu)
         {
@@ -50,6 +50,12 @@ namespace Kadraj.Characters
         /// <summary>How long it took to get the last new figure ready (ms), and how many triangles it has: for the tests.</summary>
         public double BuildTime { get; private set; }
         public int Triangles { get; private set; }
+
+        /// <summary>
+        /// The last picture for DrawHalo, if there was no card, or not all of it: without hairs. They are so thin that a line
+        /// around them would only fray.
+        /// </summary>
+        public Surface Outline { get; private set; }
 
         unsafe void Prepare()
         {
@@ -112,7 +118,7 @@ namespace Kadraj.Characters
             float[] points = figure.Points;
             int[] corners = figure.Corners;
             Triangles = corners.Length / 3;
-            b = new Body { Count = corners.Length };
+            b = new Body { Count = corners.Length, WithoutHairs = figure.BodyCorners };
             b.Points = gpu.CreateBuffer(points, points.Length * 4, D3D.BindVertex);
             b.Corners = gpu.CreateBuffer(corners, corners.Length * 4, D3D.BindIndex);
             b.Shader = Gpu.Compile(Figure.ShaderFile, figure.Shader, "ps_4_0", (code, length) => gpu.Device.CreatePixelShader(code, length, IntPtr.Zero));
@@ -146,7 +152,19 @@ namespace Kadraj.Characters
             D3D.Release(ref depthView);
             D3D.Release(ref depth);
             if (result != null) result.Dispose();
-            result = null;
+            if (hairless != null) hairless.Dispose();
+            result = hairless = Outline = null;
+        }
+
+        /// <summary>What has been drawn so far as a picture that can be looked at.</summary>
+        void Copy(Surface to)
+        {
+            if (isMixed) gpu.Context.ResolveSubresource(to.Texture, 0, colors, 0, D3D.FormatBgra8Srgb);
+            else
+            {
+                Box all = new Box { Right = (uint)to.Width, Bottom = (uint)to.Height, Back = 1 };
+                gpu.Context.CopySubresourceRegion(to.Texture, 0, 0, 0, 0, colors, 0, ref all);
+            }
         }
 
         /// <summary>The height of the paws. In rest they lie on the lower edge of the card.</summary>
@@ -231,16 +249,19 @@ namespace Kadraj.Characters
                 c.PSSetShader(body.Shader, IntPtr.Zero, 0);
                 c.VSSetConstantBuffers(1, 1, ref numbers);
                 c.PSSetConstantBuffers(1, 1, ref numbers);
-                c.DrawIndexed((uint)body.Count, 0, 0);
+                int first = backing < 1 ? body.WithoutHairs : body.Count;
+                c.DrawIndexed((uint)first, 0, 0);
+                Outline = result;
+                if (first < body.Count)
+                {
+                    if (hairless == null) hairless = gpu.CreateCanvas(result.Width, result.Height, true);
+                    Copy(Outline = hairless);
+                    c.DrawIndexed((uint)(body.Count - first), (uint)first, 0);
+                }
                 gpu.End();
                 c.IASetInputLayout(IntPtr.Zero);
                 c.OMSetDepthStencilState(IntPtr.Zero, 0);
-                if (isMixed) c.ResolveSubresource(result.Texture, 0, colors, 0, D3D.FormatBgra8Srgb);
-                else
-                {
-                    Box all = new Box { Right = (uint)result.Width, Bottom = (uint)result.Height, Back = 1 };
-                    c.CopySubresourceRegion(result.Texture, 0, 0, 0, 0, colors, 0, ref all);
-                }
+                Copy(result);
                 return result;
             }
         }
@@ -265,21 +286,21 @@ namespace Kadraj.Characters
         }
 
         /// <summary>
-        /// Behind a picture that Draw has made: a soft shadow, and a line along the outline. c says already where may be drawn.
+        /// Behind a picture that Draw has made: a soft shadow, and a line along its Outline. c says already where may be drawn.
         /// </summary>
         /// <param name="line">How wide the line is, pixels; 0: none</param>
         /// <param name="soft">How soft the shadow is, pixels (sigma)</param>
         /// <param name="fall">How far below the picture the shadow lies</param>
-        public static void DrawHalo(Gpu gpu, ref Constants c, Surface picture, Area place, int canvasWidth, int canvasHeight, double line, Float4 colour, double soft, double fall, double shadow)
+        public static void DrawHalo(Gpu gpu, ref Constants c, Surface outline, Area place, int canvasWidth, int canvasHeight, double line, Float4 colour, double soft, double fall, double shadow)
         {
-            c.A = new Float4(1.0 / picture.Width, 1.0 / picture.Height, -place.Left / picture.Width, -place.Top / picture.Height);
+            c.A = new Float4(1.0 / outline.Width, 1.0 / outline.Height, -place.Left / outline.Width, -place.Top / outline.Height);
             // Where the edge of the video cuts it off, it goes on. Everywhere else there is nothing beyond it.
             const double never = 9;
-            c.B = new Float4(place.Right < canvasWidth ? never : place.Width / picture.Width, place.Bottom < canvasHeight ? never : place.Height / picture.Height, line, soft);
+            c.B = new Float4(place.Right < canvasWidth ? never : place.Width / outline.Width, place.Bottom < canvasHeight ? never : place.Height / outline.Height, line, soft);
             c.C = colour;
             c.D = new Float4(fall, shadow, 0, 0);
-            gpu.Context.GenerateMips(picture.View);
-            gpu.Draw("Halo", ref c, true, picture.View);
+            gpu.Context.GenerateMips(outline.View);
+            gpu.Draw("Halo", ref c, true, outline.View);
         }
 
         /// <summary>Everything that has nothing to do with where it is drawn</summary>

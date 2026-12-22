@@ -529,6 +529,7 @@ namespace Kadraj.App
             int height = kind.Length / width;
             for (int i = 0; i < all.Length; i++)
             {
+                if (kind[i]) continue;
                 all[i] = limit + 1;
                 for (int y = Math.Max(0, i / width - limit); y <= Math.Min(height - 1, i / width + limit); y++)
                     for (int x = Math.Max(0, i % width - limit); x <= Math.Min(width - 1, i % width + limit); x++)
@@ -652,6 +653,58 @@ namespace Kadraj.App
             }
         }
 
+        /// <summary>The line around each of them, alone: as wide as it shall be everywhere, no frays at thin places, nothing around hairs</summary>
+        static void CheckLine()
+        {
+            Console.WriteLine("Çizgi");
+            const int w = 420, h = 440, line = 8;
+            using (Gpu gpu = new Gpu())
+            using (CharacterPainter painter = new CharacterPainter(gpu))
+            using (Surface canvas = gpu.CreateCanvas(w, h))
+                foreach (Figure f in All)
+                {
+                    Area place;
+                    Surface drawn = painter.Draw(f, f.Looks[0], new CharacterPose(), new Area(30, 65, 390, 425), 0, w, h, out place, 0);
+                    Constants c = new Constants();
+                    c.SetCanvas(w, h);
+                    c.Quad = new Float4(0, 0, w, h);
+                    Func<Action, int[]> cover = draw =>
+                    {
+                        c.C = new Float4();
+                        gpu.Begin(canvas.Target, w, h);
+                        gpu.Draw("Solid", ref c, false);
+                        draw();
+                        gpu.End();
+                        byte[] pixels = gpu.ReadPixels(canvas);
+                        return Enumerable.Range(0, w * h).Select(i => (int)pixels[i * 4 + 3]).ToArray();
+                    };
+                    int[] whole = cover(() => CharacterPainter.DrawPicture(gpu, ref c, drawn, place)), body = cover(() => CharacterPainter.DrawPicture(gpu, ref c, painter.Outline, place));
+                    c.Quad = new Float4(0, 0, w, h);
+                    int[] ring = cover(() => CharacterPainter.DrawHalo(gpu, ref c, painter.Outline, place, w, h, line, new Float4(1, 1, 1, 1), 2, 0, 0));
+                    // From where there is half of a point, and from where there is a fourth of one: tips end between them.
+                    double[] away = Distances(body.Select(a => a >= 128).ToArray(), w, line + 3), least = Distances(body.Select(a => a >= 64).ToArray(), w, line + 3);
+                    int inside = 0, holes = 0, outside = 0, frays = 0, hairs = 0;
+                    for (int i = 0; i < w * h; i++)
+                    {
+                        if (whole[i] > body[i] + 40) hairs++;
+                        if (body[i] > 250) continue;
+                        if (away[i] < line - 1.2)
+                        {
+                            inside++;
+                            if (ring[i] < 250) holes++;
+                        }
+                        if (least[i] > line + 1.7)
+                        {
+                            outside++;
+                            if (ring[i] > 5) frays++;
+                        }
+                    }
+                    bool isCat = f is CatFigure;
+                    Check(inside > 3000 && outside > 3000 && holes == 0 && frays == 0 && (isCat ? hairs > 15 : hairs == 0), f.GetType().Name.Replace("Figure", "") + ": " + inside + " pikselde " + holes + " delik, dışarıda "
+                        + frays + " saçak" + (isCat ? ", bıyıklar çizginin önünde (" + hairs + ")" : ""));
+                }
+        }
+
         /// <summary>How different two pictures are, on average (0 ... 255)</summary>
         static double Apart(byte[] a, byte[] b)
         {
@@ -691,6 +744,7 @@ namespace Kadraj.App
             CheckReady();
             CheckPictures();
             CheckCutOut();
+            CheckLine();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             Console.WriteLine(Say("{0:0.0} sn", clock.Elapsed.TotalSeconds));
             return problems;

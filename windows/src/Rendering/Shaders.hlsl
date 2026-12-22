@@ -274,18 +274,17 @@ bool IsNear(float2 p, float distance)
         + Silhouette(p + float2(-aside, aside), level) + Silhouette(p + float2(aside, aside), level) > 0;
 }
 
-/// Whether a circle around p meets the silhouette. What is only seen in one direction does not count: that is a hair, and the
-/// line would fray at its end.
-float Meets(float2 p, float radius, int around)
+/// Whether a circle around p meets the silhouette
+float Meets(float2 p, float radius)
 {
     float2 to;
-    float most = 0, before = 0;
-    for (int i = 0; i <= around; i++)
+    float most = 0;
+    // So many looks that no tip lies between two of them
+    int around = clamp(ceil(radius * 3.5), 12, 96);
+    [loop] for (int i = 0; i < around; i++)
     {
         sincos(i * 2 * Pi / around, to.y, to.x);
-        float now = Silhouette(p + to * radius, 0);
-        most = max(most, min(now, before));
-        before = now;
+        most = max(most, Silhouette(p + to * radius, 0));
     }
     return saturate(most * 4 - 1);
 }
@@ -316,9 +315,9 @@ float4 Halo(float4 position : SV_Position) : SV_Target
     if (B.z > 0 && IsNear(p, B.z + 1))
     {
         // Without a hole inside, and smooth outside
-        float outside = Meets(p, B.z + 0.25, 24);
-        ring = max(Meets(p, B.z / 3, 12), Meets(p, B.z * 2 / 3, 16));
-        if (ring < 1 && outside > 0) ring = max(ring, (outside + Meets(p, B.z - 0.125, 24) + Meets(p, B.z - 0.5, 24)) / 3);
+        float outside = Meets(p, B.z + 0.25);
+        ring = max(Meets(p, B.z / 3), Meets(p, B.z * 2 / 3));
+        if (ring < 1 && outside > 0) ring = max(ring, (outside + Meets(p, B.z - 0.125) + Meets(p, B.z - 0.5)) / 3);
         ring *= C.a;
     }
     return float4(C.rgb * ring, ring + shade * (1 - ring));

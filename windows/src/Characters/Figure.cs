@@ -79,6 +79,8 @@ namespace Kadraj.Characters
         /// <summary>All of it as triangles, once it is ready</summary>
         public float[] Points { get; private set; }
         public int[] Corners { get; private set; }
+        /// <summary>So many of the corners belong to bodies. The hairs come after them.</summary>
+        public int BodyCorners { get; private set; }
 
         /// <summary>For tests: called before one is made ready, and may take its time.</summary>
         internal static Action Delay;
@@ -156,6 +158,7 @@ namespace Kadraj.Characters
             }
             Points = points;
             Corners = corners;
+            BodyCorners = corners.Length - hairs.Sum(m => m.Corners.Length);
         }
 
         // ------------------------------------------------------------------ What all of them wear

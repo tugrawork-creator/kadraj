@@ -187,8 +187,9 @@ it. A film of the camera is not even opened then. What there is of it is all in 
   and laid over its card pixel by pixel.
 - Without its card (`CharacterStyle.HasCard`) a character stands in front of the recording itself. In a lower corner it is on
   the edge of the video (`Arrangement`), so nothing of it looks cut off; anywhere else its body ends in an arc. The shadow of the
-  camera and its border follow the outline then, both found by looking around each pixel (`Halo` in `Shaders.hlsl`). Where the
-  camera has a place of its own there is always a card: on the way there it comes in as `Pose.Ground` grows.
+  camera and its border follow the outline then, both found by looking around each pixel (`Halo` in `Shaders.hlsl`) in a picture
+  without hairs (`CharacterPainter.Outline`). Where the camera has a place of its own there is always a card: on the way there it
+  comes in as `Pose.Ground` grows.
 - `Figure.GetReady` makes the triangles and translates the shaders, side by side, once for the whole program and with the lowest
   priority (`Quietly`): a game may be running. It takes a part of a second, so it is never called on the interface's thread. A
   stream does not wait for it either and shows the empty card until then, or nobody: it shares its graphics card with the

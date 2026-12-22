@@ -695,19 +695,19 @@ namespace Kadraj.Rendering
                 CameraBorder(scene, pose, card);
             }
             if (character == null) return;
-            if (card < 1) Halo(scene, pose, character, stage, 1 - card);
+            if (card < 1) Halo(scene, pose, stage, 1 - card);
             c = NewConstants(scene);
             CharacterPainter.DrawPicture(gpu, ref c, character, stage);
         }
 
         /// <summary>What a card has around it, for somebody without one: the shadow, and the border as a line along the outline.</summary>
-        void Halo(Scene scene, Pose pose, Surface character, Area stage, double much)
+        void Halo(Scene scene, Pose pose, Area stage, double much)
         {
             CameraStyle style = scene.Project.CameraStyle;
             double side = pose.Camera.Width, line = BorderOf(scene, pose) * much, soft = Math.Max(1.5, side * 0.035), fall = side * 0.02, shadow = style.Shadow ? 0.5 * much : 0;
             Constants c = NewConstants(scene);
             if (line == 0 && shadow == 0 || !Cover(scene, ref c, stage.Inset(-line - fall - 2.5 * soft))) return;
-            CharacterPainter.DrawHalo(gpu, ref c, character, stage, scene.Width, scene.Height, line, Linear(style.BorderColor), soft, fall, shadow);
+            CharacterPainter.DrawHalo(gpu, ref c, characters.Outline, stage, scene.Width, scene.Height, line, Linear(style.BorderColor), soft, fall, shadow);
         }
 
         /// <summary>The same as one picture, which can fade: otherwise the card would be seen through the character.</summary>
