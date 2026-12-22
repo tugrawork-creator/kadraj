@@ -461,7 +461,8 @@ them (`--film <video> <library>`) and compares their pictures. `--ui-films <dir>
 the library.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, takes screenshots of
-the real desktop and of something like a game, records, edits, exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
+the real desktop and of something like a game, puts somebody in the place of the camera, records, edits, exports, updates
+(from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
 
 The workflow "Windows" runs all of them twice: on Windows Server 2025, a relative of Windows 11, and on Windows
 Server 2022, the nearest relative of Windows 10 that GitHub has.
