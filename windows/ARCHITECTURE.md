@@ -468,7 +468,9 @@ and ends with "TÜMÜ GEÇTİ" or the number of problems.
 A test that types into a window gets the keyboard from Windows, wherever that window lies, and whoever works or plays on this
 computer loses it. So all that begin with `--ui-`, except the two that record the screen, start themselves once more on a desktop
 of their own (`Interop/Apart.cs`), where there is no taskbar either. `KADRAJ_TEST_DESKTOP=1` keeps them on the one that everybody
-sees, and on GitHub's machines (`CI=true`) they always run there.
+sees, and on GitHub's machines (`CI=true`) they always run there. What Kadraj opens outside of itself (a folder, a page in the
+browser, the Claude app) would still come up in front of that person. All of it goes through `Outside.Open`, and there a test
+only writes it down.
 `scripts/claude_test.py <exe> <sample> <folder>` tries `Kadraj mcp` from outside, with a recording of `--make-sample`.
 `scripts/film_test.py <exe> <sample> <folder>` makes films like those of phones and other recorders, and broken ones, opens
 them (`--film <video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of

@@ -1,12 +1,12 @@
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Interop;
 using Kadraj.Speech;
 
 namespace Kadraj.Editor
@@ -117,7 +117,7 @@ namespace Kadraj.Editor
         {
             try
             {
-                Process.Start(address);
+                Outside.Open(address);
             }
             catch (Win32Exception e)
             {

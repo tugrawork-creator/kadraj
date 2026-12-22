@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Media.Imaging;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -74,7 +75,7 @@ namespace Kadraj.Claude
         {
             return Dialog.Ask(owner, Text.Get("Kurulumu Claude'da onayla"),
                 Text.Get("Claude birazdan Kadraj'ın sayfasını açar. Orada “Install” düğmesine bas, çıkan soruyu da onayla. Sayfa gelmezse klasörü aç ve Kadraj.mcpb dosyasını Claude penceresinin üstüne sürükle. Kurulunca yeni bir sohbette ne istediğini yaz."),
-                new[] { Text.Get("Tamam"), Text.Get("Klasörü Aç") }) == 1;
+                new[] { Text.Get("Tamam"), Text.Get("Klasörü Aç") }, 0) == 1;
         }
 
         /// <summary>
@@ -92,14 +93,18 @@ namespace Kadraj.Claude
             using (RegistryKey k = Registry.ClassesRoot.OpenSubKey(ending)) return k != null && !string.IsNullOrEmpty(k.GetValue(null) as string);
         }
 
+        /// <summary>For the automatic tests: whether there is a Claude app. Null: as it is on this computer.</summary>
+        public static bool? IsAppThere;
+
         static bool OpenWithClaude(string file)
         {
             string app = StoreApp;
-            bool isFromStore = File.Exists(app);
-            if (!isFromStore && !IsKnown(Ending)) return false;
+            bool isFromStore = IsAppThere ?? File.Exists(app);
+            if (!isFromStore && (IsAppThere.HasValue || !IsKnown(Ending))) return false;
             try
             {
-                using (isFromStore ? Process.Start(new ProcessStartInfo(app, "\"" + file + "\"") { UseShellExecute = false }) : Process.Start(file)) return true;
+                Outside.Open(isFromStore ? new ProcessStartInfo(app, "\"" + file + "\"") { UseShellExecute = false } : new ProcessStartInfo(file));
+                return true;
             }
             catch (System.ComponentModel.Win32Exception)
             {

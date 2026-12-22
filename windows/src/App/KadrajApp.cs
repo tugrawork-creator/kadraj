@@ -430,7 +430,7 @@ namespace Kadraj.App
             // Windows 11 opens its own tool with that key, and keeps it for that.
             int answer = Dialog.Ask(owner, Text.Format("%@ dolu", wish), Text.Get("Bu tuşu Windows ya da başka bir program kullanıyor. Windows kullanıyorsa: Ayarlar > Erişilebilirlik > Klavye bölümünde “Print Screen” tuşunun ekran yakalamayı açmasını kapat, sonra burada yeniden seç.") + until,
                 new[] { Text.Get("Tamam"), Text.Get("Klavye Ayarlarını Aç") }, 0);
-            if (answer == 1) Process.Start(new ProcessStartInfo("ms-settings:easeofaccess-keyboard") { UseShellExecute = true });
+            if (answer == 1) Outside.Open("ms-settings:easeofaccess-keyboard");
         }
 
         public static void AddUpdateItems(ContextMenu menu)

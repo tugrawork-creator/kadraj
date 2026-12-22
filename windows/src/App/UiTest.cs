@@ -279,10 +279,13 @@ namespace Kadraj.App
             LibraryWindow library = Open<LibraryWindow>();
             Wait(500);
             Shoot(Laid(library.BuildMenu(library)), "menu-library");
+            Introduction.IsAppThere = false;
             ShootDialog("claude-setup", delegate { Introduction.Begin(library); });
             ShootDialog("claude-choice", delegate { Introduction.Choose(library); });
             ShootDialog("claude-app", delegate { Introduction.GiveExtension(library); });
-            ShootDialog("claude-confirm", delegate { Introduction.WantsFolder(library); });
+            bool wantsFolder = true;
+            ShootDialog("claude-confirm", delegate { wantsFolder = Introduction.WantsFolder(library); });
+            Check(!wantsFolder && Outside.Opened.Count == 0, "yanıtlanmadan kapanan soru klasör açmıyor");
             ShootDialog("claude-code", delegate { Introduction.GiveCommand(library); });
 
             List<string> asked = new List<string>();
@@ -300,11 +303,20 @@ namespace Kadraj.App
             answers = new[] { 1, 0 };
             Introduction.Choose(library);
             Check(asked.Count == 2 && Ui.Copied == Introduction.CommandLine, "Claude Code: komut kopyalandı");
-            asked.Clear();
-            answers = new[] { 0, 1 };
-            File.Delete(Introduction.ExtensionFile);
-            Introduction.Choose(library);
-            Check(asked.Count == 2 && File.Exists(Introduction.ExtensionFile), "Claude uygulaması: uzantı hazır");
+            // Without and with a Claude app, and what is answered then: only whoever wants the folder gets to see it.
+            string way = "", file = Introduction.ExtensionFile;
+            foreach (int[] one in new[] { new[] { 0, 1 }, new[] { 0, 0 }, new[] { 1, 0 }, new[] { 1, 1 } })
+            {
+                asked.Clear();
+                Outside.Opened.Clear();
+                Introduction.IsAppThere = one[0] == 1;
+                answers = new[] { 0, one[1] };
+                File.Delete(file);
+                Introduction.Choose(library);
+                way += asked.Count + (File.Exists(file) ? "+" : "-") + string.Concat(Outside.Opened.Select(o => !o.Contains(file) ? "?" : o.Contains("explorer.exe /select") ? "klasör" : o.Contains("claude-desktop.exe") ? "Claude " : "?")) + ", ";
+            }
+            Check(way == "2+, 2+klasör, 2+Claude , 2+Claude klasör, ", "Claude uygulaması: uzantı hazır, klasör yalnızca istenince açılıyor: " + way);
+            Introduction.IsAppThere = null;
             Dialog.Robot = null;
             library.Close();
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -39,9 +38,6 @@ namespace Kadraj.Library
         public event Action Changed;
         /// <summary>Something did not work: what, and why.</summary>
         public event Action<string, string> Failed;
-
-        /// <summary>For the automatic tests, which leave the programs of the user closed: what would have been opened</summary>
-        public static string Opened;
 
         /// <param name="edge">Free on both sides</param>
         /// <param name="take">Takes a screenshot</param>
@@ -240,14 +236,9 @@ namespace Kadraj.Library
         /// <summary>With whatever program the user has for pictures.</summary>
         void Open(ShotFile file)
         {
-            if (KadrajWindow.IsTest)
-            {
-                Opened = file.Path;
-                return;
-            }
             try
             {
-                Process.Start(new ProcessStartInfo(file.Path) { UseShellExecute = true });
+                Outside.Open(file.Path);
             }
             catch (System.ComponentModel.Win32Exception)
             {

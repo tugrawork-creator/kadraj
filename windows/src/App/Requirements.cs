@@ -1,7 +1,7 @@
 using System;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kadraj.Design;
+using Kadraj.Interop;
 
 namespace Kadraj.App
 {
@@ -41,7 +41,7 @@ namespace Kadraj.App
             {
                 try
                 {
-                    Process.Start("ms-settings:optionalfeatures");
+                    Outside.Open("ms-settings:optionalfeatures");
                 }
                 catch (System.ComponentModel.Win32Exception) { }
             }

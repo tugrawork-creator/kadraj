@@ -619,7 +619,7 @@ namespace Kadraj.Export
         {
             try
             {
-                Process.Start(destination);
+                Outside.Open(destination);
             }
             catch (System.ComponentModel.Win32Exception e)
             {

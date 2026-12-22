@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Kadraj.App;
@@ -90,7 +89,7 @@ namespace Kadraj.Recorder
         {
             try
             {
-                Process.Start(microphone ? "ms-settings:privacy-microphone" : "ms-settings:privacy-webcam");
+                Outside.Open(microphone ? "ms-settings:privacy-microphone" : "ms-settings:privacy-webcam");
             }
             catch (System.ComponentModel.Win32Exception) { }
         }

@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -10,6 +9,7 @@ using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Interop;
 using Kadraj.Live;
 
 namespace Kadraj.Recorder
@@ -232,10 +232,10 @@ namespace Kadraj.Recorder
         void OpenPage()
         {
             string wanted = LiveServices.Page(shownService);
-            if (wanted == null || KadrajWindow.IsTest) return;
+            if (wanted == null) return;
             try
             {
-                Process.Start(wanted);
+                Outside.Open(wanted);
             }
             catch (Win32Exception e)
             {

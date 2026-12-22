@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using Kadraj.Design;
+using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Shots;
 
@@ -81,9 +82,9 @@ namespace Kadraj.App
             Kadraj.Library.ShotsPage page = All<Kadraj.Library.ShotsPage>(library).First();
             ContextMenu menu = page.MenuFor(later.File);
             Shoot(Laid(menu), "library-shot-menu");
-            Kadraj.Library.ShotsPage.Opened = null;
+            Outside.Opened.Clear();
             Item(menu, Text.Get("Varsayılan Uygulamada Aç")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            Check(Kadraj.Library.ShotsPage.Opened == later.File.Path, "açılacak dosya: " + Path.GetFileName(Kadraj.Library.ShotsPage.Opened));
+            Check(Outside.Opened.Count == 1 && Outside.Opened[0] == later.File.Path, "açılacak dosya: " + string.Join(", ", Outside.Opened.Select(Path.GetFileName)));
             Item(menu, Text.Get("Düzenle")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(WaitFor(() => Open<ShotWindow>() != null, 10000) && Open<ShotWindow>().Title == Path.GetFileNameWithoutExtension(later.File.Path), "düzenleme penceresi: " + later.File.Title);
             Open<ShotWindow>().Close();
