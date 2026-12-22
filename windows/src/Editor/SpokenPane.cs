@@ -25,7 +25,8 @@ namespace Kadraj.Editor
         readonly SpokenList list;
 
         // Above the text
-        readonly Border news, missing, cleaning;
+        readonly Border news, missing;
+        readonly Stack cleaning;
         readonly TextBlock newsText = Ui.Note("", 12), missingText = Ui.Note("", 12);
         readonly WrapPanel chips = new WrapPanel { Margin = new Thickness(-3) };
         readonly Button clean, complete;
@@ -63,7 +64,7 @@ namespace Kadraj.Editor
             missing = Surface(Ui.Column(10, Ui.Row(8, Sign(Glyph.Info, Theme.Text2), Ui.Stretch(missingText)), complete));
             clean = InspectorPage.Wide("", Glyph.Cut, Clean);
             Ui.Explain(clean, Text.Get("Seçtiklerini videodan çıkarır. Tek adımda geri alabilirsin."));
-            cleaning = InspectorPage.Card(Text.Get("Temizle"), Glyph.Wand, chips, clean);
+            cleaning = InspectorPage.Section(Text.Get("Temizle"), chips, clean);
             Stack head = Ui.Column(10, news, missing, cleaning);
             head.Margin = new Thickness(12, 12, 12, 14);
 

@@ -22,7 +22,7 @@ namespace Kadraj.Editor
 
         public VideoTextsPage(EditorModel model) : base(model)
         {
-            Add(Card(Text.Get("YouTube Metinleri"), Glyph.Wand,
+            Add(Section(Text.Get("YouTube Metinleri"),
                     Ui.Note(Text.Get("Videoda anlattıklarından başlık, açıklama ve bölüm önerileri çıkarır."), 12),
                     ShownWhile(() => job == null, Ui.Column(10, Trouble(() => used == WiroAccount.Key ? problem : null, () => cause), Notice(), ShownWhile(() => IsConnected, Order()))),
                     ShownWhile(() => job != null, Ui.Column(10, Ui.Row(10, Ui.Middle(new Spinner(18)), Ui.Text(Text.Get("Yazılıyor…"), 13, FontWeights.SemiBold)), Wide(Text.Get("Vazgeç"), Glyph.Close, Cancel)))),
@@ -96,7 +96,7 @@ namespace Kadraj.Editor
                 text.Margin = new Thickness(0, 3, 0, 3);
                 rows.Children.Add(ShownWhile(() => title().Length > 0, Ui.Row(6, Ui.Stretch(text), copy)));
             }
-            return Card(Text.Get("Başlık Önerileri"), Glyph.Edit, rows);
+            return Section(Text.Get("Başlık Önerileri"), rows);
         }
 
         UIElement Description()
@@ -108,7 +108,7 @@ namespace Kadraj.Editor
             {
                 Copy(copy, FullText, delegate(bool done) { Ui.SetContent(copy, done ? Text.Get("Kopyalandı") : Text.Get("Kopyala"), done ? Glyph.Check : Glyph.Copy); });
             });
-            return Card(Text.Get("Açıklama"), Glyph.Edit, text, copy, ShownWhile(() => Texts != null && Texts.ChaptersIn(Model.Map).Count > 0,
+            return Section(Text.Get("Açıklama"), text, copy, ShownWhile(() => Texts != null && Texts.ChaptersIn(Model.Map).Count > 0,
                 Small(Text.Get("Bölüm süreleri kurgunun şimdiki hâline göredir. Bir yeri kesersen kendiliğinden güncellenir."))));
         }
 

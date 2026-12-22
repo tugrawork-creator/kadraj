@@ -26,7 +26,7 @@ namespace Kadraj.Editor
             Func<BackgroundKind, Func<bool>> isKind = k => () => Chosen.Kind == k;
             Add(
                 Styles(),
-                Card(Text.Get("Arka Plan"), Glyph.Picture,
+                Section(Text.Get("Arka Plan"),
                     Choice(Text.Get("Arka plan türü"), Titles.Names<BackgroundKind>(Titles.Of), p => (int)p.Style.Background.Kind, (p, i) => p.Style.Background.Kind = (BackgroundKind)i),
                     ShownWhile(isKind(BackgroundKind.Gradient), Gradients()),
                     ShownWhile(isKind(BackgroundKind.Solid), Colors()),
@@ -36,12 +36,12 @@ namespace Kadraj.Editor
                     ShownWhile(isKind(BackgroundKind.None), Small(Text.Get("Arka plan kapalı. Ekranın çevresindeki boşluklar siyah olarak işlenir."))),
                     ShownWhile(() => Chosen.Kind != BackgroundKind.None, Slider(Text.Get("Gren"), Text.Get("Arka plan greni"), 0, 1, 0.01, Percent,
                         p => p.Style.Background.Grain ?? 0, (p, v) => p.Style.Background.Grain = v > 0.004 ? v : (double?)null, 0))),
-                Card(Text.Get("Yerleşim"), Glyph.FullScreen,
+                Section(Text.Get("Yerleşim"),
                     Ui.Column(6, Caption(Text.Get("En boy oranı")), Aspects()),
                     Crop(),
                     Slider(Text.Get("Kenar boşluğu"), Text.Get("Kenar boşluğu"), 0, 0.3, 0.005, Percent, p => p.Style.Padding, (p, v) => p.Style.Padding = v, 0.08),
                     Slider(Text.Get("Köşe yuvarlaklığı"), Text.Get("Köşe yuvarlaklığı"), 0, 60, 1, Format.Pixels, p => p.Style.CornerRadius, (p, v) => p.Style.CornerRadius = v, 16)),
-                Card(Text.Get("Gölge"), Glyph.Copy,
+                Section(Text.Get("Gölge"),
                     Slider(Text.Get("Gölge opaklığı"), Text.Get("Gölge opaklığı"), 0, 1, 0.01, Percent, p => p.Style.ShadowOpacity, (p, v) => p.Style.ShadowOpacity = v, 0.5),
                     Slider(Text.Get("Gölge yumuşaklığı"), Text.Get("Gölge yumuşaklığı"), 0, 100, 1, Whole, p => p.Style.ShadowRadius, (p, v) => p.Style.ShadowRadius = v, 40)));
         }
@@ -55,13 +55,13 @@ namespace Kadraj.Editor
             GradientCategory[] all = Titles.All<GradientCategory>();
             Segments categories = new Segments(Titles.Names<GradientCategory>(Backgrounds.Title), 0);
             System.Windows.Automation.AutomationProperties.SetName(categories, Text.Get("Gradyan koleksiyonu"));
-            UniformGrid grid = new UniformGrid { Columns = 6, Margin = new Thickness(-3, 0, -3, 0) };
+            UniformGrid grid = new UniformGrid { Columns = 6, Margin = new Thickness(-Tile.Rim) };
             Dictionary<GradientPreset, Tile> tiles = new Dictionary<GradientPreset, Tile>();
             foreach (GradientPreset each in Backgrounds.All)
             {
                 GradientPreset preset = each;
-                Border picture = new Border { CornerRadius = new CornerRadius(8), Height = 34, BorderBrush = Theme.Brush(0x29FFFFFF), BorderThickness = new Thickness(0.5), Background = Theme.Fill };
-                Tile tile = tiles[preset] = new Tile(picture, preset.Name, 8, () => Change(Text.Get("Arka plan gradyanı"), p =>
+                Border picture = new Border { CornerRadius = new CornerRadius(9), Height = 32, Background = Theme.Fill };
+                Tile tile = tiles[preset] = new Tile(picture, preset.Name, 9, () => Change(Text.Get("Arka plan gradyanı"), p =>
                 {
                     p.Style.Background.GradientIndex = preset.Index;
                     p.Style.Background.Kind = BackgroundKind.Gradient;
@@ -191,17 +191,15 @@ namespace Kadraj.Editor
 
         UIElement Aspects()
         {
-            UniformGrid grid = new UniformGrid { Columns = 3, Margin = new Thickness(-3) };
+            UniformGrid grid = new UniformGrid { Columns = 3, Margin = new Thickness(-Tile.Rim, -Tile.Rim, -Tile.Rim, 0) };
             foreach (AspectRatio each in Titles.All<AspectRatio>())
             {
                 AspectRatio aspect = each;
                 Rectangle sign = new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Stroke = Theme.Text, StrokeThickness = 1.5 };
                 if (aspect == AspectRatio.Auto) sign.StrokeDashArray = new DoubleCollection(new[] { 1.8, 1.4 });
                 Border box = new Border { Height = 22, Child = Ui.Centered(sign) };
-                TextBlock title = Ui.Text(Titles.Of(aspect), 11.5);
-                title.HorizontalAlignment = HorizontalAlignment.Center;
-                Border back = new Border { Background = Theme.Fill, CornerRadius = new CornerRadius(8), Padding = new Thickness(4, 8, 4, 6), Child = Ui.Column(4, box, title) };
-                Tile tile = new Tile(back, aspect == AspectRatio.Auto ? Text.Get("Kaydın kendi en boy oranı") : Titles.Of(aspect), 8, () => Model.SetAspect(aspect));
+                Border back = new Border { Background = Theme.Fill, CornerRadius = new CornerRadius(9), Padding = new Thickness(4, 11, 4, 11), Child = box };
+                Tile tile = new Tile(back, aspect == AspectRatio.Auto ? Text.Get("Kaydın kendi en boy oranı") : Titles.Of(aspect), 9, () => Model.SetAspect(aspect), Titles.Of(aspect));
                 OnUpdate(delegate
                 {
                     tile.IsChosen = Project.Style.Aspect == aspect;
@@ -252,7 +250,7 @@ namespace Kadraj.Editor
             Func<bool> isVisible = () => Project.CursorStyle.Visible;
             Add(
                 ShownWhile(() => Model.Events.Cursor.Count == 0, Hint(Text.Get("Bu kayıtta imleç hareketi verisi yok; imleç ve tıklama efektleri görünmeyebilir."), Glyph.Mouse, true)),
-                Card(Text.Get("İmleç"), Glyph.Mouse,
+                Section(Text.Get("İmleç"),
                     Switch(Text.Get("İmleci göster"), Text.Get("İmleci göster"), p => p.CursorStyle.Visible, (p, v) => p.CursorStyle.Visible = v),
                     ShownWhile(isVisible, Ui.Column(12,
                         Slider(Text.Get("Boyut"), Text.Get("İmleç boyutu"), 0.5, 4, 0.05, Format.Factor, p => p.CursorStyle.Size, (p, v) => p.CursorStyle.Size = v, 1.6),
@@ -260,11 +258,11 @@ namespace Kadraj.Editor
                         Switch(Text.Get("Hareketsizken gizle"), Text.Get("İmleci boştayken gizle"), p => p.CursorStyle.HideWhenIdle, (p, v) => p.CursorStyle.HideWhenIdle = v, Text.Get("İmleç bir süre kıpırdamazsa yavaşça kaybolur")),
                         ShownWhile(() => Project.CursorStyle.HideWhenIdle,
                             Slider(Text.Get("Gizleme gecikmesi"), Text.Get("İmleç gizleme gecikmesi"), 0.5, 5, 0.1, OneDigit, p => p.CursorStyle.IdleDelay, (p, v) => p.CursorStyle.IdleDelay = v, 2))))),
-                Card(Text.Get("Tıklamalar"), Glyph.Record,
+                Section(Text.Get("Tıklamalar"),
                     Switch(Text.Get("Tıklama efektleri"), Text.Get("Tıklama efektleri"), p => p.CursorStyle.ShowClicks, (p, v) => p.CursorStyle.ShowClicks = v, Text.Get("Her tıklamada halka şeklinde bir dalga gösterir")),
                     ShownWhile(() => Project.CursorStyle.ShowClicks, Colour(Text.Get("Efekt rengi"), Text.Get("Tıklama efekti rengi"), true, p => p.CursorStyle.ClickColor, (p, c) => p.CursorStyle.ClickColor = c)),
                     ShownWhile(() => !isVisible(), Small(Text.Get("İmleç gizliyken tıklama efektleri de görünmez.")))),
-                Card(Text.Get("Klavye Kısayolları"), Glyph.Keyboard,
+                Section(Text.Get("Klavye Kısayolları"),
                     ShownWhile(() => !HasKeys, Small(Text.Get("Bu kayıtta kısayol yok. Kaydetmek için kayıt penceresinde “Klavye kısayollarını kaydet” seçeneğini aç; yazdığın metinler hiçbir zaman kaydedilmez."))),
                     ShownWhile(() => HasKeys, Ui.Column(12,
                         Switch(Text.Get("Basılan kısayolları göster"), Text.Get("Klavye kısayollarını göster"), p => p.KeyStyle.Visible, (p, v) => p.KeyStyle.Visible = v, Text.Get("Ctrl+C gibi kısayollar, basıldıkları anda videonun altında belirir")),
@@ -293,7 +291,7 @@ namespace Kadraj.Editor
 
             Add(
                 ShownWhile(() => Selected == null, Hint(Text.Get("Düzenlemek için zaman çizelgesinde bir zoom seç ya da zoom izinde boş bir alana tıklayarak yeni bir zoom ekle."), Glyph.Zoom)),
-                ShownWhile(() => Selected != null, Card(Text.Get("Seçili Zoom"), Glyph.ZoomIn,
+                ShownWhile(() => Selected != null, Section(Text.Get("Seçili Zoom"),
                     new Border { Background = Theme.Brush(0x478C5CF2), CornerRadius = new CornerRadius(9), Padding = new Thickness(9, 2, 9, 3), HorizontalAlignment = HorizontalAlignment.Left, Child = kind },
                     Slider(Text.Get("Ölçek"), EditorModel.SmallestScale, EditorModel.LargestScale, 0.05, Format.Factor, () => Of(z => z.Scale), v => ChangeZoom(Text.Get("Zoom ölçeği"), z => z.Scale = v), Project.ZoomSettings.DefaultScale),
                     ShownWhile(hasPointer, Ui.Column(6, Caption(Text.Get("Odak")), modes)),
@@ -308,11 +306,11 @@ namespace Kadraj.Editor
                         Info(Text.Get("Bitiş"), () => TwoDigits(Of(z => model.Map.NearestOutputTime(z.End)))),
                         Info(Text.Get("Süre"), () => TwoDigits(Of(z => model.Map.NearestOutputTime(z.End) - model.Map.NearestOutputTime(z.Start))))),
                     Wide(Text.Get("Zoom'u Sil"), Glyph.Delete, delegate { if (Selected != null) model.DeleteZoom(Selected.Id); }, true))),
-                Card(Text.Get("Zoom Ayarları"), Glyph.Sliders,
+                Section(Text.Get("Zoom Ayarları"),
                     Slider(Text.Get("Geçiş süresi"), Text.Get("Zoom geçiş süresi"), 0.2, 2, 0.05, TwoDigits, p => p.ZoomSettings.TransitionDuration, (p, v) => p.ZoomSettings.TransitionDuration = v, 0.8),
                     Slider(Text.Get("Varsayılan ölçek"), Text.Get("Varsayılan zoom ölçeği"), EditorModel.SmallestScale, EditorModel.LargestScale, 0.05, Format.Factor, p => p.ZoomSettings.DefaultScale, (p, v) => p.ZoomSettings.DefaultScale = v, 2),
                     Small(Text.Get("Varsayılan ölçek, yeni eklenen ve otomatik oluşturulan zoom'lara uygulanır."))),
-                Card(Text.Get("Zoom'lar"), Glyph.Film,
+                Section(Text.Get("Zoom'lar"),
                     Ui.Column(6,
                         Info(Text.Get("Toplam"), () => Text.Format("%lld zoom", Project.Zooms.Count)),
                         Info(Text.Get("Otomatik"), () => Project.Zooms.FindAll(z => z.IsAuto).Count.ToString()),
@@ -477,7 +475,7 @@ namespace Kadraj.Editor
             OnUpdate(delegate { kinds.Selected = (int)Of(m => m.Kind); });
             Add(
                 ShownWhile(() => !has(), Hint(Text.Get("Parola, e-posta ya da bildirim gibi görünmesini istemediğin yerleri maskeyle kapat. Maskeyi önizlemede sürükleyerek yerleştirebilir, zaman çizelgesinde süresini ayarlayabilirsin."), Glyph.Hide)),
-                ShownWhile(has, Card(Text.Get("Seçili Maske"), Glyph.Hide,
+                ShownWhile(has, Section(Text.Get("Seçili Maske"),
                     Ui.Column(6, Caption(Text.Get("Görünüm")), kinds),
                     ShownWhile(() => Of(m => m.Kind) != MaskKind.Cover, Slider(Text.Get("Yoğunluk"), 0, 1, 0.01, Percent, () => Of(m => m.Strength), v => ChangeMask(m => m.Strength = v), 0.5)),
                     ShownWhile(() => Of(m => m.Kind) != MaskKind.Cover, Small(Text.Get("Parola gibi gizli bilgiler için “Düz” en güvenlisidir: altındakinden iz kalmaz."))),
@@ -493,7 +491,7 @@ namespace Kadraj.Editor
                             m.End = Project.Duration;
                         }, false))),
                         Wide(Text.Get("Maskeyi Sil"), Glyph.Delete, delegate { if (has()) model.DeleteMask(Selected.Id); }, true)))),
-                Card(Text.Get("Maskeler"), Glyph.Film,
+                Section(Text.Get("Maskeler"),
                     Info(Text.Get("Toplam"), () => Text.Format("%lld maske", Project.Masks.Count)),
                     UsableWhile(() => !model.IsCropping, Wide(Text.Get("Maske Ekle"), Glyph.Add, () => model.AddMask(model.Time))),
                     Small(Text.Get("Maske, altındaki görüntüyü dışa aktarılan videodan tamamen çıkarır. Projedeki asıl kayıt değişmez."))));
@@ -542,7 +540,7 @@ namespace Kadraj.Editor
             model.Moved += delegate { if (IsVisible) split.IsEnabled = model.CanSplit; };
             Add(
                 ShownWhile(() => !has(), Hint(Text.Get("Zaman çizelgesinde bir klip seçin"), Glyph.Film)),
-                ShownWhile(has, Card(Text.Get("Seçili Klip"), Glyph.Film,
+                ShownWhile(has, Section(Text.Get("Seçili Klip"),
                     Info(Text.Get("Sıra"), () => Text.Format("Klip %lld / %lld", Project.Clips.IndexOf(Selected) + 1, Project.Clips.Count)),
                     Ui.Column(6, Caption(Text.Get("Hız")), speeds),
                     Slider(Text.Get("Özel hız"), EditorModel.SlowestSpeed, EditorModel.FastestSpeed, 0.05, Format.Factor, () => has() ? Selected.Speed : 1, SetSpeed, 1, Format.Factor(EditorModel.SlowestSpeed), Format.Factor(EditorModel.FastestSpeed), true),
@@ -554,7 +552,7 @@ namespace Kadraj.Editor
                     Ui.Column(7, split, delete))),
                 Idle(),
                 Marked(),
-                Card(Text.Get("Genel"), Glyph.Timer,
+                Section(Text.Get("Genel"),
                     Ui.Column(6,
                         Info(Text.Get("Toplam süre"), () => Format.Timecode(model.Duration)),
                         Info(Text.Get("Klip sayısı"), () => Project.Clips.Count.ToString()),
@@ -563,7 +561,7 @@ namespace Kadraj.Editor
         }
 
         /// <summary>The moments that were marked while recording: going from one to the next, and keeping only what is around them.</summary>
-        Border Marked()
+        Stack Marked()
         {
             TextBlock found = Ui.Text("", 12.5), left = Ui.Text("", 12.5);
             Button previous = Wide(Text.Get("Önceki"), Glyph.Previous, delegate { Model.SeekToMark(-1); }), next = Wide(Text.Get("Sonraki"), Glyph.Next, delegate { Model.SeekToMark(1); });
@@ -578,7 +576,7 @@ namespace Kadraj.Editor
                 keep.IsEnabled = Model.CanKeepAroundMarks;
             };
             OnUpdate(show);
-            return ShownWhile(() => Model.Events.Marks.Count > 0, Card(Text.Get("İşaretler"), Glyph.Flag,
+            return ShownWhile(() => Model.Events.Marks.Count > 0, Section(Text.Get("İşaretler"),
                 Small(Text.Format("Kaydederken %@ ile işaretlediğin anlar. Zaman çizelgesinde bayrakla dururlar; Page Up ve Page Down tuşlarıyla aralarında gezersin.", HotKeys.MarkName)),
                 Ui.Row(8, Ui.Text(Text.Get("Kayıtta"), 12.5, null, Theme.Text2), Ui.Spacer(), found),
                 Ui.Row(7, Ui.Stretch(previous), Ui.Stretch(next)),
@@ -597,7 +595,7 @@ namespace Kadraj.Editor
                 keep));
         }
 
-        Border Idle()
+        Stack Idle()
         {
             const double speed = EditorModel.FastestSpeed;
             // In what a camera has seen and in films the pauses of the voice are looked for, see IdleRules.
@@ -622,7 +620,7 @@ namespace Kadraj.Editor
                 show();
             });
             Model.Idle.Changed += show;
-            return Card(Text.Get(isVoice ? "Sessiz Bölümler" : "Hareketsiz Bölümler"), Glyph.Speed,
+            return Section(Text.Get(isVoice ? "Sessiz Bölümler" : "Hareketsiz Bölümler"),
                 Small(Text.Get(isFilm ? "Kimsenin konuşmadığı yerler, yalnızca videonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
                     : isVoice ? "Sustuğun yerler, yalnızca mikrofonun sesinden bulunur. Her birinin başında ve sonunda kısa bir pay kalır."
                     : "Farenin durduğu, hiçbir şeyin tıklanmadığı, ses olmayan ve ekranın değişmediği, 2 saniyeden uzun bölümler.")),
@@ -661,7 +659,7 @@ namespace Kadraj.Editor
             if (Project.Screen.IsFilm)
             {
                 // One sound, which counts as that of the microphone.
-                Add(Card(Text.Get("Videonun Sesi"), Glyph.Speaker,
+                Add(Section(Text.Get("Videonun Sesi"),
                     ShownWhile(() => !Project.HasMicAudio, Small(Text.Get("Bu videoda Kadraj'ın açabildiği bir ses yok."))),
                     ShownWhile(() => Project.HasMicAudio, Ui.Column(12,
                         UsableWhile(() => !Project.Audio.MicMuted, Volume(Text.Get("Ses düzeyi"), p => p.Audio.MicVolume, (p, v) => p.Audio.MicVolume = v)),
@@ -670,12 +668,12 @@ namespace Kadraj.Editor
                 return;
             }
             Add(
-                Card(Text.Get("Sistem Sesi"), Glyph.Speaker,
+                Section(Text.Get("Sistem Sesi"),
                     ShownWhile(() => !Project.Screen.HasSystemAudio, Small(Text.Get("Bu kayıtta sistem sesi yok."))),
                     ShownWhile(() => Project.Screen.HasSystemAudio, Ui.Column(12,
                         UsableWhile(() => !Project.Audio.SystemMuted, Volume(Text.Get("Sistem sesi düzeyi"), p => p.Audio.SystemVolume, (p, v) => p.Audio.SystemVolume = v)),
                         Switch(Text.Get("Sessize al"), Text.Get("Sistem sesini kapat"), p => p.Audio.SystemMuted, (p, v) => p.Audio.SystemMuted = v)))),
-                Card(Text.Get("Mikrofon"), Glyph.Microphone,
+                Section(Text.Get("Mikrofon"),
                     ShownWhile(() => !Project.HasMicAudio, Small(Text.Get("Bu kayıtta mikrofon sesi yok."))),
                     ShownWhile(() => Project.HasMicAudio, Ui.Column(12,
                         UsableWhile(() => !Project.Audio.MicMuted, Volume(Text.Get("Mikrofon düzeyi"), p => p.Audio.MicVolume, (p, v) => p.Audio.MicVolume = v)),

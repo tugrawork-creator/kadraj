@@ -14,17 +14,19 @@ namespace Kadraj.App
     /// <summary>The editor, beyond the edge of the desktop.</summary>
     static partial class UiTest
     {
-        /// <summary>A part of a window, also what one would have to scroll to, on a dark ground.</summary>
+        /// <summary>A part of a window with the margin around it, also what one would have to scroll to, on a dark ground.</summary>
         static void ShootPart(FrameworkElement element, string name, double scale = 1)
         {
             element.UpdateLayout();
             Vector at = VisualTreeHelper.GetOffset(element);
+            Thickness m = element.Margin;
+            double width = element.ActualWidth + m.Left + m.Right, height = element.ActualHeight + m.Top + m.Bottom;
             Border ground = new Border
             {
-                Width = element.ActualWidth, Height = element.ActualHeight, Background = Theme.Brush(0xFF1B1620),
+                Width = width, Height = height, Background = Theme.Brush(0xFF1F1F1F),
                 Child = new System.Windows.Shapes.Rectangle
                 {
-                    Fill = new VisualBrush(element) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(at.X, at.Y, element.ActualWidth, element.ActualHeight), Stretch = Stretch.None }
+                    Fill = new VisualBrush(element) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(at.X - m.Left, at.Y - m.Top, width, height), Stretch = Stretch.None }
                 }
             };
             Shoot(Laid(ground), name, scale);

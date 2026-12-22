@@ -74,10 +74,10 @@ namespace Kadraj.Editor
             Func<bool> isShown = () => Project.Subtitles.Visible;
             string highlight = Text.Get("Söylenen sözü vurgula");
             Add(
-                Card(Text.Get("Altyazı"), Glyph.Edit,
+                Section(Text.Get("Altyazı"),
                     Switch(Text.Get("Videoda göster"), Text.Get("Altyazıyı göster"), p => p.Subtitles.Visible, SetVisible, Text.Get("Altyazı videonun üstüne yazılır; izleyen kapatamaz.")),
                     Looks()),
-                ShownWhile(isShown, Card(Text.Get("Görünüm"), Glyph.Sliders,
+                ShownWhile(isShown, Section(Text.Get("Görünüm"),
                     Choice(Text.Get("Altyazı görünümü"), new[] { Text.Get("Zeminli"), Text.Get("Konturlu") }, p => (int)p.Subtitles.Look, (p, i) => p.Subtitles.Look = (SubtitleLook)i),
                     Ui.Column(6, Caption(Text.Get("Aynı anda")), Choice(Text.Get("Altyazı uzunluğu"), new[] { Text.Get("İki satır"), Text.Get("Tek satır"), Text.Get("Birkaç söz") }, p => (int)p.Subtitles.Length, (p, i) => p.Subtitles.Length = (SubtitleLength)i)),
                     Ui.Column(6, Caption(Text.Get("Konum")), Choice(Text.Get("Altyazı konumu"), new[] { Text.Get("Altta"), Text.Get("Ortada"), Text.Get("Üstte") }, p => (int)p.Subtitles.Position, (p, i) => p.Subtitles.Position = (SubtitlePosition)i)),
@@ -86,7 +86,7 @@ namespace Kadraj.Editor
                     Divider(),
                     Switch(highlight, highlight, p => p.Subtitles.HighlightsWord, (p, v) => p.Subtitles.HighlightsWord = v),
                     ShownWhile(() => Project.Subtitles.HighlightsWord, Colour(Text.Get("Vurgu rengi"), Text.Get("Altyazı vurgu rengi"), false, p => p.Subtitles.HighlightColor, (p, c) => p.Subtitles.HighlightColor = c)))),
-                Card(Text.Get("Altyazı Dosyası"), Glyph.Save,
+                Section(Text.Get("Altyazı Dosyası"),
                     Small(Text.Get("YouTube'a videoyla birlikte yükleyebileceğin .srt dosyası. Orada izleyen altyazıyı açıp kapatabilir.")),
                     Wide(Text.Get("Altyazıyı Kaydet…"), Glyph.Save, Save),
                     Switch(Text.Get("Dışa aktarırken de kaydet"), Text.Get("Altyazı dosyası"), p => p.Export.SubtitleFile, (p, v) => p.Export.SubtitleFile = v, Text.Get("Videonun yanına aynı adla konur"))));
@@ -114,17 +114,15 @@ namespace Kadraj.Editor
                 new Look { Name = Text.Get("Vurgulu"), Style = new SubtitleStyle { Length = SubtitleLength.OneLine } },
                 new Look { Name = Text.Get("Canlı"), Style = new SubtitleStyle { Look = SubtitleLook.Outline, Length = SubtitleLength.FewWords } }
             };
-            UniformGrid grid = new UniformGrid { Columns = 2, Margin = new Thickness(-3) };
+            UniformGrid grid = new UniformGrid { Columns = 2, Margin = new Thickness(-Tile.Rim, -Tile.Rim, -Tile.Rim, 0) };
             foreach (Look each in looks)
             {
                 Look look = each;
-                TextBlock name = Ui.Text(look.Name, 11.5);
-                name.HorizontalAlignment = HorizontalAlignment.Center;
-                look.Tile = new Tile(Ui.Column(4, new SubtitleSample(look.Style), name), look.Name, 8, () => Change(Text.Get("Altyazı stili"), delegate(Project p)
+                look.Tile = new Tile(new SubtitleSample(look.Style), look.Name, 9, () => Change(Text.Get("Altyazı stili"), delegate(Project p)
                 {
                     look.ApplyTo(p.Subtitles);
                     SetVisible(p, true);
-                }, false));
+                }, false), look.Name);
                 grid.Children.Add(look.Tile);
             }
             OnUpdate(delegate { foreach (Look l in looks) l.Tile.IsChosen = Project.Subtitles.Visible && l.Matches(Project.Subtitles); });

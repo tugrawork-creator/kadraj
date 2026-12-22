@@ -24,7 +24,7 @@ namespace Kadraj.Editor
             Add(
                 ShownWhile(() => !has(), Hint(Text.Get("Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse Kadraj onu bulur ve kamera gibi kullanır."), Glyph.Video)),
                 Upright(),
-                ShownWhile(has, Card(() => Text.Get(isPart() ? "Seçili Görünüm" : "Ekran ve Kamera"), Glyph.Layout,
+                ShownWhile(has, Section(() => Text.Get(isPart() ? "Seçili Görünüm" : "Ekran ve Kamera"),
                     Kinds(),
                     ShownWhile(() => Edited.Kind == LayoutKind.Bubble, Ui.Column(12,
                         Ui.Column(6, Caption(Text.Get("Konum")), new PlacePad(this), Small(Text.Get("Kamerayı önizlemede sürükleyerek istediğin yere de koyabilirsin."))),
@@ -41,18 +41,18 @@ namespace Kadraj.Editor
                             Info(Text.Get("Süre"), () => TwoDigits(OfPart(l => model.Map.NearestOutputTime(l.End) - model.Map.NearestOutputTime(l.Start))))),
                         Small(Text.Get("Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için Esc tuşuna bas.")),
                         Wide(Text.Get("Görünümü Sil"), Glyph.Delete, delegate { if (isPart()) model.DeleteLayout(model.SelectedLayout.Id); }, true))))),
-                ShownWhile(has, Card(Text.Get("Görünümler"), Glyph.Film,
+                ShownWhile(has, Section(Text.Get("Görünümler"),
                     ShownWhile(() => Project.Layouts.Count > 0, Info(Text.Get("Toplam"), () => Text.Format("%lld görünüm", Project.Layouts.Count))),
                     UsableWhile(() => !model.IsCropping, Wide(Text.Get("Görünüm Ekle"), Glyph.Add, () => model.AddLayout(model.Time))),
                     ShownWhile(() => Project.Layouts.Count > 0, Slider(Text.Get("Geçiş süresi"), Text.Get("Görünüm geçiş süresi"), 0, 2, 0.05, TwoDigits, p => p.CameraStyle.Transition, (p, v) => p.CameraStyle.Transition = v, 0.6)),
                     Small(Text.Get("Videonun istediğin bölümünde kamerayı yana al, tüm görüntüye yay ya da gizle. Bir görünümden ötekine yumuşakça geçilir.")))),
-                ShownWhile(hasBubble, Card(Text.Get("Kamera Balonu"), Glyph.Video,
+                ShownWhile(hasBubble, Section(Text.Get("Kamera Balonu"),
                     Ui.Column(6, Caption(Text.Get("Şekil")), Choice(Text.Get("Kamera şekli"), Titles.Names<CameraShape>(Titles.Of), p => (int)p.CameraStyle.Shape, (p, i) => p.CameraStyle.Shape = (CameraShape)i)),
                     ShownWhile(() => Project.CameraStyle.Shape == CameraShape.RoundedRect,
                         Slider(Text.Get("Köşe yuvarlaklığı"), Text.Get("Kamera köşe yuvarlaklığı"), 0, 0.5, 0.01, Percent, p => p.CameraStyle.Roundness, (p, v) => p.CameraStyle.Roundness = v, 0.22)),
                     Slider(Text.Get("Kenar mesafesi"), Text.Get("Kamera kenar mesafesi"), 0, 0.15, 0.005, Percent, p => p.CameraStyle.Margin, (p, v) => p.CameraStyle.Margin = v, 0.04),
                     Switch(Text.Get("Gölge"), Text.Get("Kamera gölgesi"), p => p.CameraStyle.Shadow, (p, v) => p.CameraStyle.Shadow = v))),
-                ShownWhile(() => hasFrame() || has() && HasAny(LayoutKind.Camera), Card(Text.Get("Kamera Görüntüsü"), Glyph.Picture,
+                ShownWhile(() => hasFrame() || has() && HasAny(LayoutKind.Camera), Section(Text.Get("Kamera Görüntüsü"),
                     ShownWhile(() => Project.HasCameraFilm, Switch(Text.Get("Aynala"), Text.Get("Kamerayı aynala"), p => p.CameraStyle.Mirror, (p, v) => p.CameraStyle.Mirror = v, Text.Get("Görüntüyü yatay olarak çevirir"))),
                     ShownWhile(hasFrame, Ui.Column(12,
                         Slider(Text.Get("Çerçeve kalınlığı"), Text.Get("Kamera çerçeve kalınlığı"), 0, 20, 0.5, Format.Pixels, p => p.CameraStyle.BorderWidth, (p, v) => p.CameraStyle.BorderWidth = v, 0),
@@ -64,7 +64,7 @@ namespace Kadraj.Editor
         {
             Func<bool> isStacked = () => Arrangement.IsStacked(Project), isFree = () => !Model.IsCropping;
             bool isGame = !Project.Screen.HasPointer;
-            return Card(Text.Get("Dikey Klip"), isGame ? Glyph.Game : Glyph.Layout,
+            return Section(Text.Get("Dikey Klip"),
                 ShownWhile(() => !isStacked(), UsableWhile(isFree, Wide(Model.StackTitle, Glyph.Layout, Model.StackFace))),
                 ShownWhile(() => Project.IsFaceInFilm, Ui.Column(7,
                     Info(Text.Get("Yüzün yeri"), delegate
@@ -117,7 +117,7 @@ namespace Kadraj.Editor
 
         UIElement Kinds()
         {
-            UniformGrid grid = new UniformGrid { Columns = 2, Margin = new Thickness(-3) };
+            UniformGrid grid = new UniformGrid { Columns = 2, Margin = new Thickness(-Tile.Rim, -Tile.Rim, -Tile.Rim, 0) };
             List<LayoutPicture> pictures = new List<LayoutPicture>();
             SmallPhoto photo = new SmallPhoto(delegate { pictures.ForEach(p => p.InvalidateVisual()); });
             OnUpdate(delegate { photo.Open(Project.Style.Background); });
@@ -126,18 +126,17 @@ namespace Kadraj.Editor
                 LayoutKind kind = each;
                 LayoutPicture picture = new LayoutPicture(photo);
                 pictures.Add(picture);
-                TextBlock name = Ui.Text("", 11.5);
-                name.HorizontalAlignment = HorizontalAlignment.Center;
-                Tile tile = new Tile(Ui.Column(4, picture, name), "", 8, delegate
+                Tile tile = new Tile(picture, "", 9, delegate
                 {
                     Model.ChangeLayout(Text.Get("Görünümü Değiştir"), p => Arrangement.Become(p, kind, Arrangement.IsWide(Project)), false);
-                });
+                }, "");
                 OnUpdate(delegate
                 {
                     LayoutPart like = Arrangement.Like(Edited, kind, Arrangement.IsWide(Project));
                     picture.Show(Project, like);
-                    name.Text = Titles.Of(kind, like.Side);
-                    Ui.Tip(tile, name.Text);
+                    string name = Titles.Of(kind, like.Side);
+                    tile.Title = name;
+                    Ui.Tip(tile, name);
                     tile.IsChosen = Edited.Kind == kind;
                 });
                 grid.Children.Add(tile);

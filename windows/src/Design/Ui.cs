@@ -412,36 +412,44 @@ namespace Kadraj.Design
         /// <summary>Equal columns if all names have room in them; otherwise long names get more than short ones.</summary>
         sealed class Columns : Panel
         {
+            /// <summary>How wide the names are when nothing is cut off, and of all of them the widest and the sum.</summary>
+            double[] natural = new double[0];
+            double widest, sum;
+
             protected override Size MeasureOverride(Size available)
             {
-                double widest = 0, sum = 0, height = 0;
-                foreach (UIElement e in InternalChildren)
+                int count = InternalChildren.Count;
+                double height = 0;
+                natural = new double[count];
+                widest = sum = 0;
+                for (int i = 0; i < count; i++)
                 {
-                    e.Measure(new Size(double.PositiveInfinity, available.Height));
-                    widest = Math.Max(widest, e.DesiredSize.Width);
-                    sum += e.DesiredSize.Width;
-                    height = Math.Max(height, e.DesiredSize.Height);
+                    InternalChildren[i].Measure(new Size(double.PositiveInfinity, available.Height));
+                    Size wanted = InternalChildren[i].DesiredSize;
+                    natural[i] = wanted.Width;
+                    widest = Math.Max(widest, wanted.Width);
+                    sum += wanted.Width;
+                    height = Math.Max(height, wanted.Height);
                 }
-                return new Size(Math.Min(widest * InternalChildren.Count, double.IsInfinity(available.Width) ? double.MaxValue : Math.Max(Math.Min(sum, available.Width), available.Width)), height);
+                // The names are cut to what they get. This has to happen here: to measure them while they are arranged would
+                // make them ask for a new layout, again and again.
+                if (sum > available.Width) for (int i = 0; i < count; i++) InternalChildren[i].Measure(new Size(WidthOf(i, available.Width), available.Height));
+                return new Size(Math.Min(widest * count, available.Width), height);
+            }
+
+            double WidthOf(int index, double all)
+            {
+                int count = natural.Length;
+                return widest <= all / count + 0.01 ? all / count : sum <= all ? natural[index] + (all - sum) / count : natural[index] * all / sum;
             }
 
             protected override Size ArrangeOverride(Size final)
             {
-                int count = InternalChildren.Count;
-                if (count == 0) return final;
-                double widest = 0, sum = 0, x = 0;
-                foreach (UIElement e in InternalChildren)
+                double x = 0;
+                for (int i = 0; i < natural.Length; i++)
                 {
-                    widest = Math.Max(widest, e.DesiredSize.Width);
-                    sum += e.DesiredSize.Width;
-                }
-                bool isEqual = widest <= final.Width / count + 0.01;
-                foreach (UIElement e in InternalChildren)
-                {
-                    double width = isEqual ? final.Width / count : sum <= final.Width ? e.DesiredSize.Width + (final.Width - sum) / count : e.DesiredSize.Width * final.Width / sum;
-                    // The name is cut to what it gets.
-                    if (width < e.DesiredSize.Width) e.Measure(new Size(width, final.Height));
-                    e.Arrange(new Rect(x, 0, width, final.Height));
+                    double width = WidthOf(i, final.Width);
+                    InternalChildren[i].Arrange(new Rect(x, 0, width, final.Height));
                     x += width;
                 }
                 return final;

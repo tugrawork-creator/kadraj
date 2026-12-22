@@ -43,7 +43,7 @@ namespace Kadraj.Editor
             Look.SetPlaceholder(terms, Text.Get("Örneğin: Kadraj, Ayşe, GitHub"));
             terms.Text = Settings.Shared.SpeechTerms;
             terms.LostKeyboardFocus += delegate { Remember(); };
-            UIElement speech = Card(Text.Get("Konuşma"), Glyph.Microphone, ShownWhile(() => !IsCompleting, Ui.Column(6, Caption(Text.Get("Dil")), language)),
+            UIElement speech = Section(Text.Get("Konuşma"), ShownWhile(() => !IsCompleting, Ui.Column(6, Caption(Text.Get("Dil")), language)),
                 Ui.Column(6, Caption(Text.Get("Özel adlar")), terms, Small(Text.Get("Kişi, ürün ve şirket adlarını virgülle ayırarak yaz; doğru yazılmalarına yardım eder."))));
             terms.TextChanged += delegate { Expire(); };
             Add(ShownWhile(() => HasText, Wide(Text.Get("Metne Dön"), Glyph.Back, delegate { if (Left != null) Left(); })),
@@ -123,7 +123,7 @@ namespace Kadraj.Editor
                 stage.Text = names[speech.Stage];
                 done.Text = speech.Stage <= Recognizer.Sending ? Text.Percent(Math.Floor(speech.Progress * 100) / 100) : "";
             });
-            return Card(Text.Get("Konuşma"), Glyph.Microphone, Ui.Row(10, Ui.Middle(new Spinner(18)), Ui.Stretch(stage), done),
+            return Section(Text.Get("Konuşma"), Ui.Row(10, Ui.Middle(new Spinner(18)), Ui.Stretch(stage), done),
                 Small(Text.Get("Bu sırada düzenlemeye devam edebilirsin. Uzun kayıtlar birkaç dakika sürer.")), Wide(Text.Get("Vazgeç"), Glyph.Close, Model.Speech.Cancel));
         }
 

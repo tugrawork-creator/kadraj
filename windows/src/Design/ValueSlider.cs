@@ -13,9 +13,9 @@ namespace Kadraj.Design
     /// </summary>
     sealed class ValueSlider : FrameworkElement
     {
-        const double Knob = 7;
-        static readonly Brush Empty = Theme.Brush(0x2EFFFFFF), Shade = Theme.Brush(0x59000000), White = Theme.Brush(0xFFF6F7FC);
-        static readonly Pen Outline = FocusPen();
+        /// <summary>From the ends of the line to the edges of the element: half of the knob, which reaches that far beyond the line.</summary>
+        public const double Reach = 9;
+        static readonly DependencyProperty LineProperty = Colour("Line"), FilledProperty = Colour("Filled"), GroundProperty = Colour("Ground"), FocusColorProperty = Colour("FocusColor");
 
         readonly double low, high, step;
         double value;
@@ -37,17 +37,19 @@ namespace Kadraj.Design
             this.low = value = low;
             this.high = high;
             this.step = step;
-            Height = 20;
+            Height = 28;
             MinWidth = 40;
             Focusable = true;
             FocusVisualStyle = null;
+            Theme.Paint(this, LineProperty, Theme.FillStrong);
+            Theme.Paint(this, FilledProperty, Theme.Accent);
+            Theme.Paint(this, GroundProperty, Theme.Card);
+            Theme.Paint(this, FocusColorProperty, Theme.Focus);
         }
 
-        static Pen FocusPen()
+        static DependencyProperty Colour(string name)
         {
-            Pen p = new Pen(Theme.Brush(0xCC7DB4FF), 2);
-            p.Freeze();
-            return p;
+            return DependencyProperty.Register(name, typeof(Brush), typeof(ValueSlider), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
         }
 
         public double Low { get { return low; } }
@@ -86,7 +88,7 @@ namespace Kadraj.Design
 
         double At(Point p)
         {
-            return low + (high - low) * Math.Max(0, Math.Min(1, (p.X - Knob) / Math.Max(1, ActualWidth - 2 * Knob)));
+            return low + (high - low) * Math.Max(0, Math.Min(1, (p.X - Reach) / Math.Max(1, ActualWidth - 2 * Reach)));
         }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -173,14 +175,18 @@ namespace Kadraj.Design
 
         protected override void OnRender(DrawingContext d)
         {
-            double w = ActualWidth, y = ActualHeight / 2, x = Knob + (w - 2 * Knob) * (high > low ? (value - low) / (high - low) : 0);
+            double w = ActualWidth, y = ActualHeight / 2, length = Math.Max(0, w - 2 * Reach), x = Reach + length * (high > low ? (value - low) / (high - low) : 0);
             d.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, ActualHeight));
             if (!IsEnabled) d.PushOpacity(0.4);
-            d.DrawRoundedRectangle(Empty, null, new Rect(Knob - 2, y - 2, Math.Max(0, w - 2 * Knob + 4), 4), 2, 2);
-            if (x > Knob) d.DrawRoundedRectangle(Theme.Accent, null, new Rect(Knob - 2, y - 2, x - Knob + 4, 4), 2, 2);
-            double r = isDragging || isOver ? Knob : Knob - 0.75;
-            d.DrawEllipse(Shade, null, new Point(x, y + 1), r + 0.75, r + 0.75);
-            d.DrawEllipse(White, IsKeyboardFocused ? Outline : null, new Point(x, y), r, r);
+            Brush filled = (Brush)GetValue(FilledProperty);
+            d.DrawRoundedRectangle((Brush)GetValue(LineProperty), null, new Rect(Reach, y - 2, length, 4), 2, 2);
+            if (x > Reach) d.DrawRoundedRectangle(filled, null, new Rect(Reach, y - 2, x - Reach, 4), 2, 2);
+            // A gap in the line around the knob, so that it can be made out at the filled end, too.
+            Point middle = new Point(x, y);
+            double r = isDragging || isOver ? Reach : Reach - 1;
+            d.DrawEllipse((Brush)GetValue(GroundProperty), null, middle, r + 3, r + 3);
+            d.DrawEllipse(filled, null, middle, r, r);
+            if (IsKeyboardFocused) d.DrawEllipse(null, new Pen((Brush)GetValue(FocusColorProperty), 2.5), middle, r + 3.5, r + 3.5);
             if (!IsEnabled) d.Pop();
         }
 

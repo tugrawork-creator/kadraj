@@ -35,10 +35,10 @@ namespace Kadraj.Editor
             Rect all = new Rect(0, 0, ActualWidth, ActualHeight);
             if (all.Width < 8 || all.Height < 8) return;
             StyleSettings s = look.Style;
-            d.DrawRoundedRectangle(Theme.Fill, null, all, 7, 7);
+            d.DrawRoundedRectangle(Theme.Fill, null, all, 9, 9);
             double? ratio = Scene.Ratio(s.Aspect);
             Rect video = ratio.HasValue ? Miniature.Within(all, ratio.Value) : all;
-            double unit = Math.Min(video.Width, video.Height), round = ratio.HasValue ? 4 : 7;
+            double unit = Math.Min(video.Width, video.Height), round = ratio.HasValue ? 4 : 9;
             d.PushClip(new RectangleGeometry(video, round, round));
             d.DrawRectangle(Miniature.Behind(s.Background, photo.Brush), null, video);
 
@@ -78,9 +78,9 @@ namespace Kadraj.Editor
     sealed partial class BackgroundPage
     {
         /// <summary>The looks that come with Kadraj and those of the user.</summary>
-        Border Styles()
+        Stack Styles()
         {
-            UniformGrid grid = new UniformGrid { Columns = 3, Margin = new Thickness(-3) };
+            UniformGrid grid = new UniformGrid { Columns = 3, Margin = new Thickness(-Tile.Rim, -Tile.Rim, -Tile.Rim, 0) };
             List<KeyValuePair<SavedStyle, Tile>> tiles = new List<KeyValuePair<SavedStyle, Tile>>();
             Action mark = delegate
             {
@@ -115,15 +115,12 @@ namespace Kadraj.Editor
             Unloaded += delegate { SavedStyles.Shared.Changed -= build; };
             Button save = Wide(Text.Get("Görünümü Stil Olarak Kaydet…"), Glyph.Add, SaveStyle);
             Ui.Explain(save, Text.Get("Arka planı, yerleşimi, gölgeyi, kamerayı, imleci ve zoom ayarlarını bir arada saklar"));
-            return Card(Text.Get("Stiller"), Glyph.Wand, grid, save, Small(Text.Get("Adını değiştirmek, silmek ya da yeni kayıtlarda kullanmak için bir stile sağ tıkla.")));
+            return Section(Text.Get("Stiller"), grid, save, Small(Text.Get("Adını değiştirmek, silmek ya da yeni kayıtlarda kullanmak için bir stile sağ tıkla.")));
         }
 
         Tile TileOf(SavedStyle s)
         {
             bool isStandard = SavedStyles.Shared.IsStandard(s);
-            TextBlock name = Ui.Text(s.Name, 11.5);
-            name.TextTrimming = TextTrimming.CharacterEllipsis;
-            name.HorizontalAlignment = HorizontalAlignment.Center;
             Grid picture = new Grid();
             picture.Children.Add(new StylePicture(s));
             if (isStandard) picture.Children.Add(new Border
@@ -131,7 +128,7 @@ namespace Kadraj.Editor
                 Background = Theme.Brush(0xB3000000), CornerRadius = new CornerRadius(8), Width = 16, Height = 16, Margin = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top, Child = Ui.Centered(Ui.Icon(Glyph.Pin, 8.5))
             });
-            Tile tile = new Tile(Ui.Column(4, picture, name), s.Name + (isStandard ? " · " + Text.Get("yeni kayıtlar böyle başlar") : ""), 8, () => Model.Apply(s));
+            Tile tile = new Tile(picture, s.Name + (isStandard ? " · " + Text.Get("yeni kayıtlar böyle başlar") : ""), 9, () => Model.Apply(s), s.Name);
             tile.ContextMenu = MenuFor(s);
             return tile;
         }

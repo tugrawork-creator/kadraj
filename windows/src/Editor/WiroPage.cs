@@ -122,7 +122,7 @@ namespace Kadraj.Editor
         /// <summary>How to get a key, and where it goes; once it is there, that it is.</summary>
         protected UIElement Account()
         {
-            return Card(Text.Get("Wiro hesabın"), Glyph.Globe, ShownWhile(() => !IsConnected, Steps()), ShownWhile(() => IsConnected, Connected()));
+            return Section(Text.Get("Wiro hesabın"), ShownWhile(() => !IsConnected, Steps()), ShownWhile(() => IsConnected, Connected()));
         }
 
         UIElement Steps()
