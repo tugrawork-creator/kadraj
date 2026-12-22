@@ -39,7 +39,7 @@ namespace Kadraj.Shots
             this.model = model;
             this.stage = stage;
             string[] colorNames = { Text.Get("Kırmızı"), Text.Get("Sarı"), Text.Get("Yeşil"), Text.Get("Mavi"), Text.Get("Beyaz"), Text.Get("Siyah") };
-            Stack dots = Ui.Row(0), widths = Ui.Row(0);
+            Stack dots = Ui.OneStop(Ui.Row(0)), widths = Ui.OneStop(Ui.Row(0));
             for (int i = 0; i < ShotMark.Colors.Length; i++)
             {
                 Rgba color = ShotMark.Colors[i];

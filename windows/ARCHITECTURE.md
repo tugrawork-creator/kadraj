@@ -351,7 +351,8 @@ The idea of the look is the viewfinder. What holds it together:
   but it is not the only way. Pictures can be dragged into other programs (`DragOut`).
 - A window that gets narrow loses words, never a way. The tools in a title bar give up theirs group by group (`HeadBar.Give`)
   and keep their signs and their tips; in a row what only explains goes (`Ui.GivesWay`).
-- A list or a set of pictures is one stop for the Tab key, and the arrows go on inside of it.
+- A list is one stop for the Tab key, and so are things of which one is chosen (`Ui.OneStop`): one arrives at the chosen one,
+  and the arrows go on from there.
 - The ring around what has the keyboard (`FocusRing`) has the corners of what it surrounds: it takes them from `Look.Radius`, and
   without that both of its ends are round. Where something scrolls, what gets the keyboard comes into view with some room around
   it (`Theme.GiveRoom`). `UiTest.RingsAreWhole` goes through a window with the Tab key and finds the rings that something cuts off.

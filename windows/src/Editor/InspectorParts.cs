@@ -52,7 +52,7 @@ namespace Kadraj.Editor
         /// <summary>Rows of tiles whose pictures begin and end where everything else on the page does.</summary>
         public static UniformGrid Table(int columns, bool hasTitles)
         {
-            return new UniformGrid { Columns = columns, Margin = new Thickness(-Rim, -Rim, -Rim, hasTitles ? -Below : -Rim) };
+            return Ui.OneStop(new UniformGrid { Columns = columns, Margin = new Thickness(-Rim, -Rim, -Rim, hasTitles ? -Below : -Rim) });
         }
 
         public string Title { set { title.Text = value; } }
@@ -63,6 +63,7 @@ namespace Kadraj.Editor
             set
             {
                 isChosen = value;
+                TabIndex = value ? 0 : int.MaxValue;
                 AutomationProperties.SetItemStatus(this, value ? Text.Get("Seçili") : "");
                 Look_();
             }

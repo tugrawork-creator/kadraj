@@ -42,7 +42,7 @@ namespace Kadraj.Library
         readonly Showcase showcase = new Showcase(NextPlace.ForRecording(KadrajApp.OpenRecorder));
         readonly ScrollViewer scroller;
         readonly Stack notices = Ui.Column(10);
-        readonly WrapPanel sorts = new WrapPanel();
+        readonly WrapPanel sorts = Ui.OneStop(new WrapPanel());
         readonly Dictionary<RecordingSort, RadioButton> sortChips = new Dictionary<RecordingSort, RadioButton>();
         readonly RadioButton allSorts;
         /// <summary>The recordings, or what is said when there are none.</summary>

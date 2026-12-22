@@ -103,7 +103,7 @@ namespace Kadraj.Recorder
         }
 
         /// <summary>At the top: a scroller centers what is lower than itself, and Chosen reckons from above.</summary>
-        readonly Canvas floor = new Canvas { VerticalAlignment = VerticalAlignment.Top };
+        readonly Canvas floor = Ui.OneStop(new Canvas { VerticalAlignment = VerticalAlignment.Top });
         readonly ScrollViewer scroller;
         readonly List<Tile> tiles = new List<Tile>();
         readonly TextBlock question = Ui.Text(Text.Get("Hangi pencere kaydedilsin?"), 15, FontWeights.Bold);

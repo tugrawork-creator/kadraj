@@ -61,7 +61,8 @@ namespace Kadraj.Highlights
                 new UIElement[] { Surface("M8,10 L24,10 L24,20 L8,20 Z", 0.4), Line(upright), Line("M8,10 L24,10 M8,20 L24,20") }
             };
             string group = Guid.NewGuid().ToString();
-            StackPanel all = new StackPanel { Margin = new Thickness(6, 3, 6, 3) };
+            StackPanel all = new StackPanel { Margin = new Thickness(6, 3, 6, 3) }, shapes = Ui.OneStop(new StackPanel());
+            all.Children.Add(shapes);
             buttons = new RadioButton[names.Length];
             corners = new Marking[names.Length];
             for (int i = 0; i < names.Length; i++)
@@ -84,7 +85,7 @@ namespace Kadraj.Highlights
                     ShowCorners();
                     if (!isFollowing && Changed != null) Changed(index);
                 };
-                all.Children.Add(b);
+                shapes.Children.Add(b);
             }
 
             // The switch belongs to the shape above it: it says how upright looks.

@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Kadraj.Design;
 using Kadraj.Editor;
@@ -57,6 +58,29 @@ namespace Kadraj.App
             Console.WriteLine("Panel: arka plan");
             open(InspectorTab.Background);
             Check(isMarked("Gradyan") && !isMarked("Renk"), "gradyan işaretli");
+            WithKeys(delegate
+            {
+                Tile first = All<Tile>(w.Inspector).First(t => t.IsVisible && t.IsChosen && t.Parent is UniformGrid && ((UniformGrid)t.Parent).Children.Count > 9);
+                UIElementCollection set = ((UniformGrid)first.Parent).Children;
+                Tile second = (Tile)set[set.IndexOf(first) + 1];
+                first.Focus();
+                Type(System.Windows.Input.Key.Right);
+                bool arrives = second.IsKeyboardFocused && !second.IsChosen;
+                Type(System.Windows.Input.Key.Enter);
+                Check(arrives && second.IsChosen && !first.IsChosen && second.IsKeyboardFocused, "sağ ok yandaki gradyana gidiyor, Enter onu seçiyor: " + TextOf(second));
+                Type(System.Windows.Input.Key.Tab);
+                Check(!set.Contains(Keyboard.FocusedElement as UIElement), "sekme tuşu gradyanların hepsini birden geçiyor");
+
+                RadioButton[] tabs = All<RadioButton>(w.Inspector).Where(b => b.IsVisible && b.GroupName == "tabs").ToArray();
+                tabs[0].Focus();
+                Type(System.Windows.Input.Key.Down);
+                arrives = tabs[1].IsKeyboardFocused && w.Inspector.Tab == InspectorTab.Background;
+                Type(System.Windows.Input.Key.Enter);
+                Check(arrives && w.Inspector.Tab == InspectorTab.Camera && tabs[1].TabIndex < tabs[0].TabIndex, "aşağı ok sonraki sayfanın düğmesine gidiyor, Enter onu açıyor");
+                w.Inspector.Tab = InspectorTab.Background;
+            });
+            m.Undo();
+            Check(m.Project.Style.Background.GradientIndex == new BackgroundStyle().GradientIndex, "geri alındı");
             Press(Button(w.Inspector, "Renk"));
             Check(m.Project.Style.Background.Kind == BackgroundKind.Solid && isMarked("Renk"), "düz renge geçti");
             Press(Button(w.Inspector, "#2F6BFF"));

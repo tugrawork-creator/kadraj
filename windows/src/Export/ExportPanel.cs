@@ -107,7 +107,7 @@ namespace Kadraj.Export
                 Tile(ExportFormat.Mp4HEVC, "MP4 HEVC", Text.Get("Daha küçük dosya"), Text.Get("Aynı görüntü daha az yer kaplar; eski telefon ve bilgisayarlarda açılmayabilir.")),
                 Tile(ExportFormat.Gif, "GIF", Text.Get("Sessiz, kısa döngü"), Text.Get("Birkaç saniyelik anlar için; uzun kayıtta dosya çok büyür."))
             };
-            UniformGrid kinds = new UniformGrid { Rows = 1, Margin = new Thickness(-5, 18, -5, 0) };
+            UniformGrid kinds = Ui.OneStop(new UniformGrid { Rows = 1, Margin = new Thickness(-5, 18, -5, 0) });
             foreach (FormatTile t in formats) kinds.Children.Add(Ui.Margin(t, 5, 0, 5, 0));
             AutomationProperties.SetName(kinds, Text.Get("Biçim"));
 

@@ -27,7 +27,7 @@ namespace Kadraj.Shots
             string[] names = { Text.Get("Ok"), Text.Get("Çerçeve"), Text.Get("Yazı"), Text.Get("Gizle"), Text.Get("Kırpma") };
             string[] tips = { Text.Get("Ok çiz"), Text.Get("Çerçeve çiz"), Text.Get("Yazı yaz"), Text.Get("Bir yeri okunmaz yap"), Text.Get("Görüntüyü Kırp") };
             string group = System.Guid.NewGuid().ToString();
-            StackPanel all = new StackPanel { Margin = new Thickness(6, 3, 6, 3) };
+            StackPanel all = Ui.OneStop(new StackPanel { Margin = new Thickness(6, 3, 6, 3) });
             buttons = new RadioButton[names.Length];
             for (int i = 0; i < names.Length; i++)
             {

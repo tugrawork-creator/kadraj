@@ -367,6 +367,21 @@ namespace Kadraj.Design
             return element;
         }
 
+        /// <summary>
+        /// Things of which one is chosen: all of them together are one stop for the Tab key, and the arrows go on from there. One
+        /// arrives where the TabIndex is lowest, and that is the chosen one. Whatever is no RadioButton sees to that itself.
+        /// </summary>
+        public static T OneStop<T>(T set) where T : Panel
+        {
+            KeyboardNavigation.SetTabNavigation(set, KeyboardNavigationMode.Once);
+            Action<RadioButton> mark = r => { if (r != null) r.TabIndex = r.IsChecked == true ? 0 : int.MaxValue; };
+            RoutedEventHandler changed = (sender, e) => mark(e.OriginalSource as RadioButton);
+            set.AddHandler(ToggleButton.CheckedEvent, changed);
+            set.AddHandler(ToggleButton.UncheckedEvent, changed);
+            set.Loaded += delegate { foreach (UIElement each in set.Children) mark(each as RadioButton); };
+            return set;
+        }
+
         /// <summary>For the automatic tests: what was said last</summary>
         public static string Announced;
 
@@ -555,7 +570,7 @@ namespace Kadraj.Design
             Theme.Paint(this, BackgroundProperty, Theme.Fill);
             CornerRadius = new CornerRadius(12);
             Padding = new Thickness(3);
-            Child = grid;
+            Child = Ui.OneStop(grid);
             string group = Guid.NewGuid().ToString();
             for (int i = 0; i < names.Length; i++)
             {

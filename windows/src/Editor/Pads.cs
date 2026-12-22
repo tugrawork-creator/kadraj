@@ -154,7 +154,7 @@ namespace Kadraj.Editor
             {
                 Text.Get("Sol Üst"), Text.Get("Üst"), Text.Get("Sağ Üst"), Text.Get("Sol"), Text.Get("Orta"), Text.Get("Sağ"), Text.Get("Sol Alt"), Text.Get("Alt"), Text.Get("Sağ Alt")
             };
-            UniformGrid grid = new UniformGrid { Columns = 3 };
+            UniformGrid grid = Ui.OneStop(new UniformGrid { Columns = 3 });
             for (int i = 0; i < buttons.Length; i++)
             {
                 int index = i;
@@ -189,7 +189,9 @@ namespace Kadraj.Editor
             for (int i = 0; i < buttons.Length; i++)
             {
                 Vec p = PlaceOf(i);
-                AutomationProperties.SetItemStatus(buttons[i], Math.Abs(place.X - p.X) < 0.001 && Math.Abs(place.Y - p.Y) < 0.001 ? Text.Get("Seçili") : "");
+                bool isHere = Math.Abs(place.X - p.X) < 0.001 && Math.Abs(place.Y - p.Y) < 0.001;
+                buttons[i].TabIndex = isHere ? 0 : int.MaxValue;
+                AutomationProperties.SetItemStatus(buttons[i], isHere ? Text.Get("Seçili") : "");
             }
             picture.Show(page.Video, page.Edited);
         }

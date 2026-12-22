@@ -36,7 +36,7 @@ namespace Kadraj.Editor
             bool[] isLeftOut = new bool[names.Length];
             isLeftOut[(int)InspectorTab.Camera] = model.Project.Screen.IsCamera;
             isLeftOut[(int)InspectorTab.Cursor] = !model.Project.Screen.HasPointer;
-            UniformGrid rail = new UniformGrid { Columns = 1, Margin = new Thickness(6, 3, 6, 3) };
+            UniformGrid rail = Ui.OneStop(new UniformGrid { Columns = 1, Margin = new Thickness(6, 3, 6, 3) });
             for (int i = 0; i < names.Length; i++)
             {
                 InspectorTab tab = (InspectorTab)i;

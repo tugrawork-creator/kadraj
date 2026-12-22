@@ -1,25 +1,45 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Kadraj.Design;
+using Kadraj.Editor;
 
 namespace Kadraj.App
 {
     static partial class UiTest
     {
-        /// <summary>Goes through a window, or a part of it, with the Tab key: whatever has the keyboard has its ring, and nothing cuts that off.</summary>
-        static void RingsAreWhole(Window w, FrameworkElement part, string where)
+        /// <summary>Somebody uses nothing but the keys for a while. After that everything is as before, and the window knows that they are done.</summary>
+        static void WithKeys(Action action)
         {
             InputDevice device = InputManager.Current.MostRecentInputDevice;
             IInputElement before = Keyboard.FocusedElement;
+            Use(Keyboard.PrimaryDevice);
+            action();
+            Use(device);
+            Keyboard.ClearFocus();
+            if (before != null) before.Focus();
+        }
+
+        /// <summary>
+        /// Goes through a window, or a part of it, with the Tab key: whatever has the keyboard has its ring, and nothing cuts that off.
+        /// Things of which one is chosen are one stop, at that one.
+        /// </summary>
+        static void RingsAreWhole(Window w, FrameworkElement part, string where)
+        {
+            WithKeys(() => WalkThrough(w, part, where));
+        }
+
+        static void WalkThrough(Window w, FrameworkElement part, string where)
+        {
             int stops = 0, rings = 0;
             string wrong = "";
-            HashSet<DependencyObject> seen = new HashSet<DependencyObject>();
-            Use(Keyboard.PrimaryDevice);
+            HashSet<DependencyObject> seen = new HashSet<DependencyObject>(), sets = new HashSet<DependencyObject>();
             part.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
             for (FrameworkElement now = Keyboard.FocusedElement as FrameworkElement; now != null && (part == w || part.IsAncestorOf(now)) && seen.Add(now) && stops < 150; now = Keyboard.FocusedElement as FrameworkElement)
             {
@@ -36,14 +56,17 @@ namespace Kadraj.App
                 }
                 // Those without a style draw it themselves.
                 else if (now.FocusVisualStyle != null) wrong += "\n         " + now.GetType().Name + " \"" + TextOf(now) + "\": halkası yok";
-                Use(Keyboard.PrimaryDevice);
+                Panel set = now is Tile || now is RadioButton ? VisualTreeHelper.GetParent(now) as Panel : null;
+                if (set != null && !sets.Add(set)) wrong += "\n         \"" + TextOf(now) + "\": aynı takımda ikinci durak";
+                else if (set != null && !IsChosen(now) && set.Children.OfType<UIElement>().Any(IsChosen)) wrong += "\n         \"" + TextOf(now) + "\": seçili olan değil";
                 now.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
             }
-            // The window has to see that this focus does not come from the keys.
-            Use(device);
-            Keyboard.ClearFocus();
-            if (before != null) before.Focus();
             Check(rings > 0 && wrong == "", where + ": sekme tuşuyla " + stops + " durak, " + rings + " halkanın hiçbiri kesik değil" + wrong);
+        }
+
+        static bool IsChosen(UIElement one)
+        {
+            return one is Tile ? ((Tile)one).IsChosen : one is RadioButton && ((RadioButton)one).IsChecked == true;
         }
 
         /// <summary>The ring that WPF draws around what has the keyboard, if that was reached with the keyboard.</summary>

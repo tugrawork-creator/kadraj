@@ -43,6 +43,7 @@ namespace Kadraj.Editor
         {
             this.side = side;
             All = Tile.Table(columns, true);
+            Ui.OneStop(Colours);
             Colours.Margin = new Thickness(-Tile.Rim, 0, 0, 0);
             Card = Ui.Switch(Text.Get("Renkli kart"), true, delegate(bool on)
             {

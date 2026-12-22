@@ -35,6 +35,7 @@ namespace Kadraj.Design
             this.isQuiet = isQuiet;
             Theme.Paint(pill, Border.BackgroundProperty, isQuiet ? Theme.FillStrong : Theme.Accent);
             Children.Add(pill);
+            Ui.OneStop(this);
         }
 
         public void Add(string glyph, string title, string tip)
