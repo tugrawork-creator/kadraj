@@ -223,6 +223,12 @@ namespace Kadraj.Interop
             throw e as COMException ?? new COMException(e.Message, hr);
         }
 
+        /// <summary>Whether it is Media Foundation itself that complains: about the file or its format, not about memory or the graphics card.</summary>
+        public static bool IsAboutMedia(COMException e)
+        {
+            return (uint)e.ErrorCode >> 16 == 0xC00D;
+        }
+
         /// <summary>Lets go of a COM object right away (null is fine).</summary>
         public static void Free(object o)
         {

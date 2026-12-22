@@ -285,16 +285,11 @@ namespace Kadraj.Shots
 
         // ------------------------------------------------------------------ Mouse and keyboard
 
-        /// <summary>From Windows and in pixels: between two displays with different scales the coordinates of WPF are of no use.</summary>
-        static Desktop.PointI Pointer
-        {
-            get
-            {
-                Desktop.PointI p;
-                Desktop.GetCursorPos(out p);
-                return p;
-            }
-        }
+        /// <summary>
+        /// From Windows and in pixels: between two displays with different scales the coordinates of WPF are of no use. Not where
+        /// the pointer is by now: whoever pulls quickly has left the corner they pressed on before we hear of it.
+        /// </summary>
+        static Desktop.PointI Pointer { get { return Desktop.PointerOfMessage; } }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {

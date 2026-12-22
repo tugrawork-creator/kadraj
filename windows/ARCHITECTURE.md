@@ -29,6 +29,7 @@ What both share (the model, times and coordinates, what a frame is made of) is d
 - `Shots/` — screenshots: `ShotTaker` leads, `ShotCamera` takes them, `DesktopNow` and `ShotRules` know what is meant,
   `ShotPicker` lets the user choose, `ShotStore` has the files. `ShotWindow` is for drawing on them, `ShotPast` has the
   seconds before.
+- `Highlights/` — the best moments of a recording: `RecordingPulse` (how lively it is), `ScreenWords`, `HighlightFinder`.
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -140,6 +141,20 @@ editor's timeline: the same marker on the moment that is shown, and on its plate
 - Another moment is another picture below the same marks (`ShotEdit.Back`, `ShotModel.Shot`), and undo brings the old one back.
 - While somebody looks for the right one, 2560 x 1440 is 15 MB for each picture. So there is one surface, one way out of the
   graphics card and one bitmap for all of them, and the rest is given back when the marker rests: beside it runs a game.
+
+## The best moments
+`RecordingPulse` says for every half second of a recording how lively it is, `HighlightFinder` makes a list of moments out of
+that, the best one first. There is one rule for whatever is being played: nothing knows which game it is, nothing has to be
+learned or downloaded, and nothing leaves the computer.
+- What counts, in this order: a mark of the user, the user getting loud (the rules of `ReactionListener`), many words that
+  newly appear on the screen, and the game getting louder than around that time. What belongs together becomes one moment.
+- The words are what tells a fight from a ride through a wood. Neither the loudness of the sound nor the size of the pictures
+  did that in a real recording: leaves cost more than swords. Every hit and every fall is written somewhere, though.
+  `ScreenWords` lets Windows read about one picture in a second (`OcrEngine`, about 70 ms for each) and only counts the words
+  that were not there in the twelve pictures before. No word is kept. A Windows without a language it can read does without.
+- Only pictures are read that need no other one to be decoded: `Mp4Info` finds them in the index of the file, together with
+  how many bytes the pictures take in each half second. Where they take next to nothing somebody is in a menu or on the
+  desktop. There a lot is written as well, so words count only as far as the picture moves and is not full of words that stay.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
@@ -304,12 +319,14 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 ## Dev tools and tests
 `Kadraj.exe --help` lists the commands. Most of them need no window:
 `--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`,
-`--reactions <project> [seconds]` (where in a recording the user got loud enough for a clip).
+`--reactions <project> [seconds]` (where in a recording the user got loud enough for a clip), `--highlights <project>` (its best
+moments; nothing is changed).
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
-`--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--fit-test <dir>` (files that may not
+`--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--highlight-test` (which moments are the
+best ones, with made-up recordings and a made-up game; silent), `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
 `--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is, and whether those from
 before it belong to their moments; silent) and

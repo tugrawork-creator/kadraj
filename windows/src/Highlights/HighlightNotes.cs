@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Kadraj.App;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Highlights
+{
+    /// <summary>
+    /// What was found in a recording, as highlights.json beside it, so that nobody has to look for it a second time. It says when
+    /// and why, and nothing of what was said or written there.
+    /// </summary>
+    sealed class HighlightNotes : Model
+    {
+        public const string FileName = "highlights.json";
+        /// <summary>Another number: another Kadraj has looked, which has other rules.</summary>
+        const int CurrentRules = 1;
+        /// <summary>Nobody sets so many marks. The file may come from anywhere.</summary>
+        const int Most = 1000;
+
+        [Required] public int Rules;
+        /// <summary>Length of the recording that it is about (seconds)</summary>
+        [Required] public double Duration;
+        /// <summary>The best one comes first.</summary>
+        [Required] public List<Moment> Moments = new List<Moment>();
+
+        public sealed class Moment : Model
+        {
+            [Required] public double From, Until, Best;
+            public double Score;
+            public List<HighlightReason> Reasons = new List<HighlightReason>();
+        }
+
+        static readonly HighlightReason[] All = (HighlightReason[])Enum.GetValues(typeof(HighlightReason));
+
+        /// <summary>Null: nobody has looked yet, or it is not to be used.</summary>
+        public static List<Highlight> Load(string folder, Project p)
+        {
+            try
+            {
+                string file = Path.Combine(folder, FileName);
+                if (!File.Exists(file)) return null;
+                HighlightNotes notes = Json.To<HighlightNotes>(Json.Parse(File.ReadAllText(file)));
+                if (notes == null || notes.Rules != CurrentRules || Math.Abs(notes.Duration - p.Duration) > 0.5 || notes.Moments.Count > Most) return null;
+                List<Highlight> found = new List<Highlight>();
+                foreach (Moment m in notes.Moments)
+                {
+                    if (!(m.From >= 0 && m.Best >= m.From && m.Until >= m.Best && m.Until > m.From && m.Until <= p.Duration + 0.5)) return null;
+                    found.Add(new Highlight { From = m.From, Until = Math.Min(m.Until, p.Duration), Best = Math.Min(m.Best, p.Duration), Score = m.Score, Reasons = m.Reasons.Aggregate((HighlightReason)0, (all, r) => all | r) });
+                }
+                return found;
+            }
+            catch (FormatException) { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
+        /// <summary>If it cannot be written, somebody has to look again the next time.</summary>
+        public static void Save(string folder, Project p, IEnumerable<Highlight> found)
+        {
+            HighlightNotes notes = new HighlightNotes { Rules = CurrentRules, Duration = p.Duration };
+            foreach (Highlight h in found.Take(Most))
+                notes.Moments.Add(new Moment
+                {
+                    From = Rounded(h.From), Until = Rounded(h.Until), Best = Maths.Clamp(Rounded(h.Best), Rounded(h.From), Rounded(h.Until)), Score = Rounded(h.Score),
+                    Reasons = All.Where(r => (h.Reasons & r) != 0).ToList()
+                });
+            try
+            {
+                // Not where the recording was deleted in the meantime
+                if (Directory.Exists(folder)) Files.WriteSafely(Path.Combine(folder, FileName), Json.Write(Json.From(notes)));
+            }
+            catch (IOException e)
+            {
+                CrashLog.Write(e);
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                CrashLog.Write(e);
+            }
+        }
+
+        static double Rounded(double value)
+        {
+            return Math.Round(value, 3);
+        }
+    }
+}

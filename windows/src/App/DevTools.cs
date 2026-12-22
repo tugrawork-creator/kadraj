@@ -58,6 +58,8 @@ namespace Kadraj.App
                     case "--replay-test": return ReplayTest.Run(a[1]);
                     case "--reaction-test": return ReactionTest.Run();
                     case "--reactions": return ReactionTest.Listen(a[1], a.Length > 2 ? Number(a[2]) : 30);
+                    case "--highlights": return HighlightTest.Show(a[1]);
+                    case "--highlight-test": return HighlightTest.Run();
                     case "--fit-test": return FitTest.Run(a[1]);
                     case "--shot-test": return ShotTest.Run();
                     case "--own-windows": return OwnWindowsTest.Run(a[1]);
@@ -120,6 +122,8 @@ namespace Kadraj.App
   Kadraj --replay-test <klasör>                          son saniyelerin bellekten, sonra da meşgul bir diske kaydedilmesini sınar (görünmez, sessiz)
   Kadraj --reaction-test                                 bağırışı konuşmadan, masaya vurmaktan ve hoparlörden gelen oyundan ayırmayı sınar (görünmez, sessiz)
   Kadraj --reactions <proje-klasörü> [klip-sn]           bir kayıtta sesin nerede yükseldiğini yazar
+  Kadraj --highlight-test                                bir oyunun en iyi anlarını uydurma kayıtlarla ve uydurma bir oyunla sınar (görünmez, sessiz)
+  Kadraj --highlights <proje-klasörü>                    bir kaydın en iyi anlarını yazar
   Kadraj --fit-test <klasör>                             videoları bir dosya boyutuna sığdırmayı sınar (görünmez, sessiz)
   Kadraj --shot-test                                     ekran görüntüsünün kurallarını, dosyasını, panosunu ve hızını sınar (görünmez, sessiz)
   Kadraj --own-windows <klasör>                          kayıt çubuğunun, kartın ve işaretin hiçbir resme girmediğini sınar (pencere açıp tıklar: yalnızca GitHub'da)

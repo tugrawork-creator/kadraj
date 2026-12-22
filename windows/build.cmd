@@ -18,7 +18,7 @@ if errorlevel 1 exit /b 1
  /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll ^
  /r:UIAutomationTypes.dll /r:UIAutomationProvider.dll ^
  /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll ^
- /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd /r:Windows.Security.winmd /r:Windows.Media.winmd /r:Windows.Storage.winmd ^
+ /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd /r:Windows.Security.winmd /r:Windows.Media.winmd /r:Windows.Storage.winmd /r:Windows.Globalization.winmd ^
  /res:build\Kadraj.g.resources,Kadraj.g.resources ^
  /res:src\Rendering\Shaders.hlsl,Shaders.hlsl ^
  /res:src\Design\Styles.xaml,Styles.xaml ^
