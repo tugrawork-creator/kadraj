@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -20,7 +19,7 @@ namespace Kadraj.Editor
     /// <summary>The window for one recording: preview and timeline, the inspector beside them, the tools in the title bar.</summary>
     sealed class EditorWindow : KadrajWindow
     {
-        const double Head = 60, Edge = 12, PanelWidth = 382, ToolHeight = 42;
+        const double Head = HeadBar.Room, Edge = HeadBar.Edge, PanelWidth = 382;
         readonly Grid workspace = new Grid { Margin = new Thickness(Edge, Head, Edge, Edge) };
         readonly HeadBar tools;
         readonly UIElement failure;
@@ -60,16 +59,16 @@ namespace Kadraj.Editor
             aspectSign = ShapeSign(2);
             aspect = new ToolButton("", new Border { Height = 20, Child = aspectSign }, 22, OpenAspects, true);
             Ui.Explain(aspect, Text.Get("Videonun biçimi: yatay, dikey ya da kare"));
-            share = Ui.Button(Text.Get("Dışa Aktar"), OpenExport, "AccentButton");
-            share.Content = Ui.Row(8, Inherited(Ui.Icon(Glyph.Share, 17)), Inherited(Ui.Text(Text.Get("Dışa Aktar"), 15)));
-            share.Height = ToolHeight;
-            share.Padding = new Thickness(18, 0, 20, 0);
-            Look.SetRadius(share, new CornerRadius(ToolHeight / 2));
+            share = HeadBar.Main(Text.Get("Dışa Aktar"), Glyph.Share, OpenExport, "AccentButton");
             Ui.Explain(share, Text.Get("Videoyu dosya olarak kaydeder: MP4 ya da GIF (Ctrl+E)"));
-            foreach (ToolButton t in new[] { library, undo, redo, aspect }) t.Height = ToolHeight;
+            foreach (ToolButton t in new[] { library, undo, redo, aspect }) t.Height = HeadBar.ToolHeight;
             foreach (FrameworkElement e in new FrameworkElement[] { library, name, undo, redo, aspect, share }) Clickable(Ui.Middle(e));
             Stack left = Ui.Row(4, library, Ui.Margin(name, 4, 0, 8, 0), undo, redo);
-            tools = new HeadBar(left, aspect, share, library, undo, redo) { Height = Head, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(Edge, 0, CaptionWidth + 16, 0) };
+            tools = new HeadBar(left, aspect, share) { Height = Head, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(Edge, 0, CaptionWidth + 16, 0) };
+            // The arrows are known without words.
+            tools.Give(ToolButton.Bare, undo, redo);
+            tools.Give(ToolButton.Brief, aspect);
+            tools.Give(ToolButton.Bare, library);
             // Not in the title bar itself, which lies above everything: in a low window the sheet for exporting reaches up here.
             Root.Children.Add(tools);
 
@@ -152,13 +151,6 @@ namespace Kadraj.Editor
             return Theme.Paint(new Border { CornerRadius = new CornerRadius(Theme.PanelRadius), Child = content }, Border.BackgroundProperty, Theme.Card);
         }
 
-        /// <summary>In the colour of the button that it stands in.</summary>
-        static TextBlock Inherited(TextBlock t)
-        {
-            t.ClearValue(TextBlock.ForegroundProperty);
-            return t;
-        }
-
         /// <summary>A small frame that shows the shape of a video.</summary>
         static Rectangle ShapeSign(double thickness)
         {
@@ -171,69 +163,6 @@ namespace Kadraj.Editor
             ratio = Maths.Sane(ratio, 0.4, 2.5, 1);
             sign.Width = Math.Round(Math.Min(width, height * ratio));
             sign.Height = Math.Round(Math.Min(height, width / ratio));
-        }
-
-        /// <summary>
-        /// The tools in the title bar: some at the left, some at the right, and one in the middle of the window, unless the
-        /// others need its place.
-        /// </summary>
-        sealed class HeadBar : Panel
-        {
-            const double Apart = 16;
-            readonly UIElement left, right;
-            readonly ToolButton middle;
-            readonly ToolButton[] some;
-            readonly Savings savings = new Savings();
-
-            /// <param name="some">Those at the left with words that can go when the window is narrow. The arrows are known without them.</param>
-            public HeadBar(UIElement left, ToolButton middle, UIElement right, ToolButton library, ToolButton undo, ToolButton redo)
-            {
-                this.left = left;
-                this.middle = middle;
-                this.right = right;
-                some = new[] { library, undo, redo };
-                foreach (UIElement e in new[] { left, middle, right }) Children.Add(e);
-                Give(ToolButton.Bare, undo, redo);
-                Give(ToolButton.Brief, middle);
-                Give(ToolButton.Bare, library);
-                SizeChanged += delegate { MakeRoom(); };
-            }
-
-            void Give(int to, params ToolButton[] tools)
-            {
-                savings.Add(() => tools.Sum(t => t.WidthWith(ToolButton.Whole) - t.WidthWith(to)),
-                    delegate(bool isGiven) { foreach (ToolButton t in tools) t.Words = isGiven ? to : ToolButton.Whole; });
-            }
-
-            public void MakeRoom()
-            {
-                if (ActualWidth < 1) return;
-                // The buttons have just as many words as there was room for before; the rest does not change.
-                double others = left.DesiredSize.Width - some.Sum(t => t.DesiredSize.Width) + right.DesiredSize.Width + 2 * Apart;
-                savings.Make(others + some.Sum(t => t.WidthWith(ToolButton.Whole)) + middle.WidthWith(ToolButton.Whole) - ActualWidth);
-            }
-
-            protected override Size MeasureOverride(Size available)
-            {
-                double height = 0;
-                foreach (UIElement e in Children)
-                {
-                    e.Measure(new Size(double.PositiveInfinity, available.Height));
-                    height = Math.Max(height, e.DesiredSize.Height);
-                }
-                return new Size(0, height);
-            }
-
-            protected override Size ArrangeOverride(Size final)
-            {
-                double first = left.DesiredSize.Width, width = middle.DesiredSize.Width, last = final.Width - right.DesiredSize.Width;
-                // Its margins are those of the window: what is as far from both edges lies in the middle.
-                double centre = (final.Width + Margin.Left + Margin.Right) / 2 - Margin.Left;
-                left.Arrange(new Rect(0, 0, first, final.Height));
-                middle.Arrange(new Rect(Math.Round(Math.Max(first + Apart, Math.Min(last - Apart - width, centre - width / 2))), 0, width, final.Height));
-                right.Arrange(new Rect(last, 0, right.DesiredSize.Width, final.Height));
-                return final;
-            }
         }
 
         /// <summary>The window hands the focus back to the field that had it last, unless that is forgotten first.</summary>
@@ -524,7 +453,7 @@ namespace Kadraj.Editor
                 this.window = window;
                 Style = (Style)Theme.Styles[typeof(TextBox)];
                 Width = 236;
-                Height = ToolHeight;
+                Height = HeadBar.ToolHeight;
                 Look.SetRadius(this, new CornerRadius(12));
                 FontSize = 15;
                 FontWeight = FontWeights.Bold;

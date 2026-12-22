@@ -11,15 +11,16 @@ namespace Kadraj.Editor
 {
     /// <summary>
     /// One picture out of the recording for everything in the panel that shows what a choice does: on the own video one
-    /// sees at once what one would get. There is none until the timeline has made its first ones.
+    /// sees at once what one would get. There is none until the timeline has made its first ones. For a screenshot it is
+    /// the screenshot.
     /// </summary>
     sealed class Glimpse
     {
         /// <summary>So few points that nothing can be recognised: drawn large they are a blur, or the cells of a mosaic.</summary>
         const int Few = 14;
 
-        readonly EditorModel model;
-        readonly Thumbnails thumbnails;
+        /// <summary>In pixels</summary>
+        readonly double width, height;
         BitmapSource picture, coarse;
         Area crop;
 
@@ -28,24 +29,36 @@ namespace Kadraj.Editor
 
         public Glimpse(EditorModel model, Thumbnails thumbnails)
         {
-            this.model = model;
-            this.thumbnails = thumbnails;
+            width = model.Project.Screen.PixelWidth;
+            height = model.Project.Screen.PixelHeight;
             crop = Scene.CropOf(model.Project);
-            thumbnails.Added += Look;
-            model.Changed += delegate
-            {
-                Area now = Scene.CropOf(model.Project);
-                if (now.Left == crop.Left && now.Top == crop.Top && now.Right == crop.Right && now.Bottom == crop.Bottom) return;
-                crop = now;
-                if (Changed != null) Changed();
-            };
-            Look();
+            model.Changed += delegate { Show(Scene.CropOf(model.Project)); };
+            // The middle: recordings often begin and end with an empty desktop.
+            Action look = delegate { Take(thumbnails.At(model.Project.Duration / 2)); };
+            thumbnails.Added += look;
+            look();
         }
 
-        void Look()
+        /// <param name="picture">Small, and frozen</param>
+        /// <param name="width">Of what it was made from</param>
+        public Glimpse(BitmapSource picture, double width, double height)
         {
-            // The middle: recordings often begin and end with an empty desktop.
-            BitmapSource now = thumbnails.At(model.Project.Duration / 2);
+            this.width = width;
+            this.height = height;
+            crop = Area.Unit;
+            Take(picture);
+        }
+
+        /// <summary>Only this part of it is left. In fractions</summary>
+        public void Show(Area part)
+        {
+            if (part.Left == crop.Left && part.Top == crop.Top && part.Right == crop.Right && part.Bottom == crop.Bottom) return;
+            crop = part;
+            if (Changed != null) Changed();
+        }
+
+        void Take(BitmapSource now)
+        {
             if (now == null || now == picture) return;
             picture = now;
             double scale = Few / (double)Math.Max(now.PixelWidth, now.PixelHeight);
@@ -58,11 +71,7 @@ namespace Kadraj.Editor
         /// <summary>Width by height of what is left of the recording.</summary>
         public double Ratio
         {
-            get
-            {
-                ScreenSource s = model.Project.Screen;
-                return Maths.Sane(s.PixelWidth * crop.Width / Math.Max(1, s.PixelHeight * crop.Height), 0.25, 4, 16.0 / 9);
-            }
+            get { return Maths.Sane(width * crop.Width / Math.Max(1, height * crop.Height), 0.25, 4, 16.0 / 9); }
         }
 
         /// <summary>What is left of the recording, for a rectangle of its shape. Null: there is no picture.</summary>
@@ -93,7 +102,8 @@ namespace Kadraj.Editor
     /// <summary>A small picture that draws itself on a plain surface, and anew when there is another picture of the recording.</summary>
     abstract class SmallPicture : Border
     {
-        const double Round = 9;
+        /// <summary>Of its corners</summary>
+        public const double Round = 9;
 
         protected readonly Glimpse Own;
 

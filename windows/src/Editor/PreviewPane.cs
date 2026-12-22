@@ -19,7 +19,7 @@ namespace Kadraj.Editor
     /// </summary>
     sealed class PreviewPane : Grid
     {
-        const double Corner = 10, Side = 22, Target = 40, PlaySize = 46, Under = 7, HintHeight = 40, HintAir = 14;
+        const double Corner = 10, Side = 22, Target = 40, PlaySize = 46, Under = 7, HintHeight = Finder.HintHeight, HintAir = Finder.HintAir;
         /// <summary>So much of its height is not for the picture.</summary>
         public const double BesidePicture = Stage.Above + Stage.Below + PlaySize + Under;
 
@@ -76,7 +76,7 @@ namespace Kadraj.Editor
             issueText = Ui.Text("", 14, FontWeights.Bold, Theme.Warning);
             issueText.TextWrapping = TextWrapping.Wrap;
             issueText.MaxWidth = 460;
-            issue = Pill(Ui.Row(10, Ui.Icon(Glyph.Warning, 16, Theme.Warning), issueText), new Thickness(16, 9, 18, 9));
+            issue = Finder.Pill(Ui.Row(10, Ui.Icon(Glyph.Warning, 16, Theme.Warning), issueText), new Thickness(16, 9, 18, 9));
             issue.Margin = new Thickness(Side + 12, Stage.Above + HintAir, Side + 12, Stage.Below + HintAir);
             issue.IsHitTestVisible = false;
             Children.Add(issue);
@@ -151,20 +151,9 @@ namespace Kadraj.Editor
             Update();
         }
 
-        static Border Pill(UIElement content, Thickness padding)
-        {
-            return new Border
-            {
-                Background = Theme.Well, BorderBrush = PreviewOverlay.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(20),
-                Padding = padding, HorizontalAlignment = HorizontalAlignment.Center, Child = content
-            };
-        }
-
-        /// <summary>Says at the edge of the picture what can be done there.</summary>
         static Border Hint(UIElement content, Thickness padding)
         {
-            Border b = Pill(content, padding);
-            b.Height = HintHeight;
+            Border b = Finder.Hint(content, padding);
             b.Margin = new Thickness(0, Stage.Above + HintAir, 0, Stage.Below + HintAir);
             return b;
         }

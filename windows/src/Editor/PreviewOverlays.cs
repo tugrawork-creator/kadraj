@@ -66,21 +66,11 @@ namespace Kadraj.Editor
         }
     }
 
-    /// <summary>
-    /// What is drawn over the preview, and takes the mouse there. All of it speaks the language of a viewfinder: white
-    /// corners hold what can be pulled. Everything white has a dark rim, because the video below may be white as well.
-    /// </summary>
+    /// <summary>What is drawn over the preview, and takes the mouse there. All of it speaks the language of a viewfinder, see Finder.</summary>
     abstract class PreviewOverlay : FrameworkElement
     {
         /// <summary>How close the mouse has to be to take hold of an edge or a corner.</summary>
         protected const double Reach = 12;
-        protected static readonly Brush Dim = Theme.Brush(0x80000000);
-        protected static readonly Pen WhiteLine = MakePen(Theme.Knob, 2), InkLine = MakePen(Theme.Ink, 5), ThinLine = MakePen(Theme.Knob, 1), ThinShade = MakePen(Theme.Brush(0x66000000), 3),
-            Dashes = MakePen(Theme.Knob, 1.5, 4);
-        /// <summary>What floats over the video is of black glass. On a black video this is all that can be seen of its shape.</summary>
-        public static readonly Brush GlassEdge = (Brush)Theme.Glass["Line"];
-        static readonly Pen LabelEdge = MakePen(GlassEdge, 1);
-        static readonly Pen Corner = MakePen(Theme.Knob, 4), CornerRim = MakePen(Theme.Ink, 7);
 
         protected readonly EditorModel Model;
 
@@ -92,66 +82,8 @@ namespace Kadraj.Editor
 
         protected CanvasMap Map { get { return new CanvasMap(Model.Shown, RenderSize, Model.ShownSource); } }
 
-        protected static Pen MakePen(Brush color, double width, double dash = 0)
-        {
-            Pen p = new Pen(color, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, DashCap = PenLineCap.Flat };
-            if (dash > 0) p.DashStyle = new DashStyle(new[] { dash, dash }, 0);
-            p.Freeze();
-            return p;
-        }
-
-        /// <summary>The corners, and with sides a short bar in the middle of every edge. Small rectangles get small ones.</summary>
-        protected static void DrawCorners(DrawingContext d, Rect r, double arm, bool hasSides)
-        {
-            arm = Math.Max(4, Math.Min(arm, Math.Min(r.Width, r.Height) / 3));
-            Geometry corner = Corners.UpperLeft(arm, Math.Min(4, arm / 2));
-            double x = r.Left + r.Width / 2, y = r.Top + r.Height / 2, half = arm / 2;
-            foreach (Pen pen in new[] { CornerRim, Corner })
-            {
-                Corners.Draw(d, r, corner, pen);
-                if (!hasSides) continue;
-                // Only where there is still room between the corners.
-                if (r.Width > arm * 4)
-                {
-                    d.DrawLine(pen, new Point(x - half, r.Top), new Point(x + half, r.Top));
-                    d.DrawLine(pen, new Point(x - half, r.Bottom), new Point(x + half, r.Bottom));
-                }
-                if (r.Height > arm * 4)
-                {
-                    d.DrawLine(pen, new Point(r.Left, y - half), new Point(r.Left, y + half));
-                    d.DrawLine(pen, new Point(r.Right, y - half), new Point(r.Right, y + half));
-                }
-            }
-        }
-
-        /// <summary>Everything except a hole.</summary>
-        protected void DrawAround(DrawingContext d, Rect hole, double radius)
-        {
-            GeometryGroup g = new GeometryGroup { FillRule = FillRule.EvenOdd };
-            g.Children.Add(new RectangleGeometry(new Rect(RenderSize)));
-            g.Children.Add(new RectangleGeometry(hole, radius, radius));
-            d.DrawGeometry(Dim, null, g);
-        }
-
-        protected const double LabelHeight = 28;
-
-        /// <summary>Words on a black plate. It stays inside of the picture.</summary>
-        /// <param name="share">What of the plate lies at that place: 0 = its left end, 0.5 = its middle, 1 = its right end</param>
-        protected void DrawLabel(DrawingContext d, string text, Point at, double share = 0.5)
-        {
-            FormattedText t = Paint.Label(text, 14, true, Theme.Knob, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            double width = t.Width + 24, x = Maths.Clamp(at.X - width * share, 6, Math.Max(6, ActualWidth - 6 - width));
-            double y = Maths.Clamp(at.Y - LabelHeight / 2, 6, Math.Max(6, ActualHeight - 6 - LabelHeight));
-            d.DrawRoundedRectangle(Theme.Well, LabelEdge, new Rect(x + 0.5, y + 0.5, width - 1, LabelHeight - 1), LabelHeight / 2, LabelHeight / 2);
-            d.DrawText(t, new Point(x + (width - t.Width) / 2, y + (LabelHeight - t.Height) / 2));
-        }
-
-        /// <summary>What does not fit into a small frame stands below it, or above it where the picture ends.</summary>
-        protected void DrawBeside(DrawingContext d, string text, Rect r)
-        {
-            const double Away = LabelHeight / 2 + 8;
-            DrawLabel(d, text, new Point(r.Left + r.Width / 2, r.Bottom + LabelHeight + 14 < ActualHeight ? r.Bottom + Away : r.Top - Away));
-        }
+        /// <summary>Pixels per point of the display</summary>
+        protected double Density { get { return VisualTreeHelper.GetDpi(this).PixelsPerDip; } }
 
         protected override void OnRenderSizeChanged(SizeChangedInfo info)
         {
@@ -245,11 +177,11 @@ namespace Kadraj.Editor
             // At the edge of the picture only half of the corners would be seen.
             line.Intersect(new Rect(3.5, 3.5, Math.Max(1, ActualWidth - 7), Math.Max(1, ActualHeight - 7)));
 
-            DrawAround(d, view, 4);
-            d.DrawRoundedRectangle(null, ThinShade, line, 4, 4);
-            d.DrawRoundedRectangle(null, ThinLine, line, 4, 4);
-            DrawCorners(d, line, 20, false);
-            foreach (Pen pen in new[] { InkLine, WhiteLine })
+            Finder.DrawAround(d, new Rect(RenderSize), view, 4);
+            d.DrawRoundedRectangle(null, Finder.ThinShade, line, 4, 4);
+            d.DrawRoundedRectangle(null, Finder.ThinLine, line, 4, 4);
+            Finder.DrawCorners(d, line, 20, false);
+            foreach (Pen pen in new[] { Finder.InkLine, Finder.WhiteLine })
             {
                 d.DrawEllipse(null, pen, focus, Ring, Ring);
                 for (int side = -1; side <= 1; side += 2)
@@ -261,10 +193,10 @@ namespace Kadraj.Editor
             d.DrawEllipse(Theme.Ink, null, focus, 5.5, 5.5);
             d.DrawEllipse(Theme.Knob, null, focus, 4, 4);
             string factor = Format.Factor(zoom.Scale);
-            if (view.Width < 180 || view.Height < 130) DrawBeside(d, factor, view);
+            if (view.Width < 180 || view.Height < 130) Finder.DrawBeside(d, RenderSize, factor, view, Density);
             // In the corner, or in the next one if the point is there.
-            else if (focus.X > view.Left + 110 || focus.Y > view.Top + 80) DrawLabel(d, factor, new Point(view.Left + 16, view.Top + 30), 0);
-            else DrawLabel(d, factor, new Point(view.Right - 16, view.Top + 30), 1);
+            else if (focus.X > view.Left + 110 || focus.Y > view.Top + 80) Finder.DrawLabel(d, RenderSize, factor, new Point(view.Left + 16, view.Top + 30), 0, Density);
+            else Finder.DrawLabel(d, RenderSize, factor, new Point(view.Right - 16, view.Top + 30), 1, Density);
         }
 
         Grip CornerAt(Point p)
@@ -430,10 +362,10 @@ namespace Kadraj.Editor
             Rect r = map.ToView(Of(m));
             double source = Model.ShownSource;
             bool isThere = source >= m.Start && source < m.End;
-            d.DrawRoundedRectangle(null, ThinShade, r, 4, 4);
+            d.DrawRoundedRectangle(null, Finder.ThinShade, r, 4, 4);
             // At other times of the video nothing is hidden here, only the place is shown.
-            d.DrawRoundedRectangle(null, isThere ? ThinLine : Dashes, r, 4, 4);
-            DrawCorners(d, r, 16, true);
+            d.DrawRoundedRectangle(null, isThere ? Finder.ThinLine : Finder.Dashes, r, 4, 4);
+            Finder.DrawCorners(d, r, 16, true);
         }
 
         protected override void Hovers(Point p)
@@ -532,7 +464,7 @@ namespace Kadraj.Editor
             {
                 Vec at = Arrangement.PlaceOf(Model.EditedLayout);
                 double x = r.Left + r.Width / 2, y = r.Top + r.Height / 2;
-                foreach (Pen pen in new[] { ThinShade, Dashes })
+                foreach (Pen pen in new[] { Finder.ThinShade, Finder.Dashes })
                 {
                     if (at.X == 0.5) d.DrawLine(pen, new Point(x, 0), new Point(x, ActualHeight));
                     if (at.Y == 0.5) d.DrawLine(pen, new Point(0, y), new Point(ActualWidth, y));
@@ -540,13 +472,13 @@ namespace Kadraj.Editor
             }
             if (isMoving || IsMouseOver)
             {
-                d.DrawRoundedRectangle(null, InkLine, r, map.BubbleRadius, map.BubbleRadius);
-                d.DrawRoundedRectangle(null, WhiteLine, r, map.BubbleRadius, map.BubbleRadius);
+                d.DrawRoundedRectangle(null, Finder.InkLine, r, map.BubbleRadius, map.BubbleRadius);
+                d.DrawRoundedRectangle(null, Finder.WhiteLine, r, map.BubbleRadius, map.BubbleRadius);
             }
             // A little outside, like a viewfinder that has found a face, but never beyond the picture.
             around.Inflate(4, 4);
             around.Intersect(new Rect(3.5, 3.5, Math.Max(1, ActualWidth - 7), Math.Max(1, ActualHeight - 7)));
-            DrawCorners(d, around, 16, false);
+            Finder.DrawCorners(d, around, 16, false);
         }
 
         protected override void Hovers(Point p)
@@ -665,29 +597,9 @@ namespace Kadraj.Editor
         protected override void OnRender(DrawingContext d)
         {
             if (!Model.IsCropping || ActualWidth < 2) return;
-            Rect r = Map.ToView(area), line = r;
-            DrawAround(d, r, 0);
-            // Inside the frame, because it may reach to the edge of the preview.
-            if (line.Width > 12 && line.Height > 12) line.Inflate(-3.5, -3.5);
-            if (!grip.IsNone)
-                foreach (Pen pen in new[] { ThinShade, ThinLine })
-                    for (int i = 1; i < 3; i++)
-                    {
-                        d.DrawLine(pen, new Point(line.Left + line.Width * i / 3, line.Top), new Point(line.Left + line.Width * i / 3, line.Bottom));
-                        d.DrawLine(pen, new Point(line.Left, line.Top + line.Height * i / 3), new Point(line.Right, line.Top + line.Height * i / 3));
-                    }
-            d.DrawRectangle(null, ThinShade, line);
-            d.DrawRectangle(null, ThinLine, line);
-            DrawCorners(d, line, 26, true);
-            if (!Model.IsChoosingFace) DrawSize(d, r);
-        }
-
-        /// <summary>How many pixels stay.</summary>
-        void DrawSize(DrawingContext d, Rect r)
-        {
-            string size = Math.Round(area.Width * Model.Project.Screen.PixelWidth) + " × " + Math.Round(area.Height * Model.Project.Screen.PixelHeight);
-            if (r.Width > 150 && r.Height > 110) DrawLabel(d, size, new Point(r.Left + r.Width / 2, r.Bottom - 18 - LabelHeight / 2));
-            else DrawBeside(d, size, r);
+            Rect r = Map.ToView(area);
+            Finder.DrawCrop(d, new Rect(RenderSize), r, !grip.IsNone);
+            if (!Model.IsChoosingFace) Finder.DrawSize(d, RenderSize, area.Width * Model.Project.Screen.PixelWidth, area.Height * Model.Project.Screen.PixelHeight, r, Density);
         }
 
         protected override void Hovers(Point p)

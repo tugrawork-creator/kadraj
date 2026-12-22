@@ -1,50 +1,42 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Models;
 using Kadraj.Rendering;
-using Microsoft.Win32;
 
 namespace Kadraj.Editor
 {
     /// <summary>What lies behind the recording, and how the recording lies on it.</summary>
     sealed partial class BackgroundPage : InspectorPage
     {
-        static readonly uint[] ReadyColors = { 0x1E1E2E, 0x0B1220, 0x121212, 0xF4F4F6, 0x2F6BFF, 0x7A4DFF, 0x10A37F, 0xF29A1F };
-
         readonly Glimpse own;
+        readonly BackgroundParts parts;
 
         public BackgroundPage(EditorModel model, Glimpse own) : base(model)
         {
             this.own = own;
+            parts = new BackgroundParts(this, own, () => Project.Style, (action, change, together) => Change(action, p => change(p.Style), together));
             Func<BackgroundKind, Func<bool>> isKind = k => () => Chosen.Kind == k;
             Add(
                 Styles(),
                 Section(Text.Get("Arka Plan"),
                     Kinds(),
-                    ShownWhile(isKind(BackgroundKind.Gradient), Gradients()),
-                    ShownWhile(isKind(BackgroundKind.Solid), Colors()),
-                    ShownWhile(isKind(BackgroundKind.Image), Photo()),
-                    ShownWhile(isKind(BackgroundKind.Video), Ui.Column(14, Small(Text.Get("Boşlukları görüntünün kendisi doldurur: büyütülmüş, bulanık ve biraz koyu.")),
-                        Slider(Text.Get("Bulanıklık"), Text.Get("Arka plan bulanıklığı"), 10, 60, 1, Whole, p => p.Style.Background.VideoBlur ?? BackgroundStyle.UsualVideoBlur, (p, v) => p.Style.Background.VideoBlur = v == BackgroundStyle.UsualVideoBlur ? (double?)null : v, BackgroundStyle.UsualVideoBlur))),
+                    ShownWhile(isKind(BackgroundKind.Gradient), parts.Collection(() => true)),
+                    ShownWhile(isKind(BackgroundKind.Solid), parts.Colors()),
+                    ShownWhile(isKind(BackgroundKind.Image), parts.Photo()),
+                    ShownWhile(isKind(BackgroundKind.Video), Ui.Column(14, Small(Text.Get("Boşlukları görüntünün kendisi doldurur: büyütülmüş, bulanık ve biraz koyu.")), parts.OwnBlur())),
                     ShownWhile(isKind(BackgroundKind.None), Small(Text.Get("Kaydın çevresi siyah kalır."))),
                     ShownWhile(() => Chosen.Kind != BackgroundKind.None, Slider(Text.Get("Film dokusu"), Text.Get("Film dokusu"), 0, 1, 0.01, Percent,
                         p => p.Style.Background.Grain ?? 0, (p, v) => p.Style.Background.Grain = v > 0.004 ? v : (double?)null, 0))),
-                Section(Text.Get("Videonun Biçimi"), Aspects(), Crop()),
+                Section(Text.Get("Videonun Biçimi"), parts.Aspects(Text.Get("Kaydın kendi en boy oranı"), model.SetAspect), Crop()),
                 Section(Text.Get("Kenar ve Gölge"),
-                    Slider(Text.Get("Kenar boşluğu"), Text.Get("Kenar boşluğu"), 0, 0.3, 0.005, Percent, p => p.Style.Padding, (p, v) => p.Style.Padding = v, 0.08),
-                    Slider(Text.Get("Köşe yuvarlaklığı"), Text.Get("Köşe yuvarlaklığı"), 0, 60, 1, Format.Pixels, p => p.Style.CornerRadius, (p, v) => p.Style.CornerRadius = v, 16),
-                    Slider(Text.Get("Gölge"), Text.Get("Gölge opaklığı"), 0, 1, 0.01, Percent, p => p.Style.ShadowOpacity, (p, v) => p.Style.ShadowOpacity = v, 0.5),
+                    parts.Edges(),
                     Slider(Text.Get("Gölge yumuşaklığı"), Text.Get("Gölge yumuşaklığı"), 0, 100, 1, Whole, p => p.Style.ShadowRadius, (p, v) => p.Style.ShadowRadius = v, 40)));
         }
 
@@ -54,218 +46,10 @@ namespace Kadraj.Editor
         UIElement Kinds()
         {
             UniformGrid grid = Tile.Table(5, true);
-            List<KindPicture> pictures = new List<KindPicture>();
-            SmallPhoto photo = new SmallPhoto(delegate { pictures.ForEach(p => p.InvalidateVisual()); });
             foreach (BackgroundKind each in Titles.All<BackgroundKind>())
             {
                 BackgroundKind kind = each;
-                KindPicture picture = new KindPicture(kind, own, photo);
-                pictures.Add(picture);
-                Tile tile = new Tile(Edged(picture, kind), Titles.Of(kind), 9, () => Change(Text.Get("Arka plan türü"), p => p.Style.Background.Kind = kind, false), Titles.Of(kind));
-                OnUpdate(delegate
-                {
-                    tile.IsChosen = Chosen.Kind == kind;
-                    picture.Show(Chosen);
-                });
-                grid.Children.Add(tile);
-            }
-            OnUpdate(delegate { photo.Open(Chosen.ImagePath); });
-            return grid;
-        }
-
-        /// <summary>A plain colour can be as dark as the panel or as light: a line shows where it ends.</summary>
-        static UIElement Edged(KindPicture picture, BackgroundKind kind)
-        {
-            if (kind != BackgroundKind.Solid && kind != BackgroundKind.None) return picture;
-            Grid all = new Grid();
-            all.Children.Add(picture);
-            all.Children.Add(Theme.Paint(new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1) }, Border.BorderBrushProperty, Theme.FillStrong));
-            return all;
-        }
-
-        // ------------------------------------------------------------------ Gradients
-
-        UIElement Gradients()
-        {
-            GradientCategory[] all = Titles.All<GradientCategory>();
-            Segments categories = new Segments(Titles.Names<GradientCategory>(Backgrounds.Title), 0);
-            AutomationProperties.SetName(categories, Text.Get("Gradyan koleksiyonu"));
-            UniformGrid grid = Tile.Table(6, false);
-            Dictionary<GradientPreset, Tile> tiles = new Dictionary<GradientPreset, Tile>();
-            foreach (GradientPreset each in Backgrounds.All)
-            {
-                GradientPreset preset = each;
-                Border picture = Swatch();
-                Tile tile = tiles[preset] = new Tile(picture, preset.Name, 9, () => Change(Text.Get("Arka plan gradyanı"), p =>
-                {
-                    p.Style.Background.GradientIndex = preset.Index;
-                    p.Style.Background.Kind = BackgroundKind.Gradient;
-                }, false));
-                Swatches.WhenReady(delegate
-                {
-                    BitmapSource s = Swatches.At(preset.Index);
-                    if (s != null) picture.Background = new ImageBrush(s) { Stretch = Stretch.UniformToFill };
-                });
-                grid.Children.Add(tile);
-            }
-            Action showCategory = delegate
-            {
-                foreach (KeyValuePair<GradientPreset, Tile> t in tiles) Ui.Show(t.Value, t.Key.Category == all[categories.Selected]);
-            };
-            categories.Changed += delegate { showCategory(); };
-            TextBlock name = Ui.Text("", 13, null, Theme.Text2);
-            int shown = -1;
-            OnUpdate(delegate
-            {
-                GradientPreset current = Backgrounds.At(Chosen.GradientIndex);
-                foreach (KeyValuePair<GradientPreset, Tile> t in tiles) t.Value.IsChosen = t.Key == current;
-                name.Text = current.Name;
-                // Undo can bring back one of another collection: follow it. Otherwise one may look around.
-                if (shown == current.Index) return;
-                shown = current.Index;
-                categories.Selected = Array.IndexOf(all, current.Category);
-                showCategory();
-            });
-            return Ui.Column(12, categories, Ui.Column(8, grid, name));
-        }
-
-        /// <summary>One of many: gradients and colours have the same size.</summary>
-        static Border Swatch()
-        {
-            return Theme.Paint(new Border { CornerRadius = new CornerRadius(9), Height = 32 }, Border.BackgroundProperty, Theme.Fill);
-        }
-
-        // ------------------------------------------------------------------ Plain colours
-
-        /// <summary>The ready ones, and in the room that they leave the one of the user.</summary>
-        UIElement Colors()
-        {
-            const int columns = 6;
-            UniformGrid grid = Tile.Table(columns, false);
-            foreach (uint each in ReadyColors)
-            {
-                Rgba color = Rgba.Hex(each);
-                Border picture = Swatch();
-                picture.Background = Theme.Brush(ColorWell.ToColor(color));
-                picture.BorderThickness = new Thickness(1);
-                Theme.Paint(picture, Border.BorderBrushProperty, Theme.FillStrong);
-                Tile tile = new Tile(picture, ColorWell.Code(color), 9, () => Change(Text.Get("Arka plan rengi"), p => p.Style.Background.Solid = color, false));
-                OnUpdate(delegate { tile.IsChosen = AreClose(Chosen.Solid, color); });
-                grid.Children.Add(tile);
-            }
-            string title = Text.Get("Kendi rengin");
-            TextBlock name = Ui.Text(title, 14);
-            Marking marking = Ui.Margin(new Marking(9 + Tile.Rim - 1.25), -Tile.Rim, -Tile.Rim, -Tile.Rim, -Tile.Rim);
-            Grid well = new Grid();
-            well.Children.Add(Well(title, Text.Get("Arka plan rengi"), false, p => p.Style.Background.Solid, (p, c) => p.Style.Background.Solid = c));
-            well.Children.Add(marking);
-            OnUpdate(delegate
-            {
-                bool isOwn = !Array.Exists(ReadyColors, c => AreClose(Chosen.Solid, Rgba.Hex(c)));
-                marking.Color = isOwn ? Theme.Accent : null;
-                name.FontWeight = isOwn ? FontWeights.Bold : FontWeights.Medium;
-                Theme.Paint(name, TextBlock.ForegroundProperty, isOwn ? Theme.Text : Theme.Text2);
-            });
-            Stack mine = Ui.Row(12, name, Ui.Middle(well));
-            mine.Height = 32;
-            mine.VerticalAlignment = VerticalAlignment.Bottom;
-            mine.HorizontalAlignment = HorizontalAlignment.Right;
-            Grid all = new Grid();
-            all.Children.Add(grid);
-            all.Children.Add(mine);
-            return all;
-        }
-
-        static bool AreClose(Rgba a, Rgba b)
-        {
-            return Math.Abs(a.R - b.R) < 0.004 && Math.Abs(a.G - b.G) < 0.004 && Math.Abs(a.B - b.B) < 0.004;
-        }
-
-        // ------------------------------------------------------------------ The user's own picture
-
-        UIElement Photo()
-        {
-            ImageBrush brush = new ImageBrush { Stretch = Stretch.UniformToFill };
-            Border preview = Theme.Paint(new Border { Height = 120, CornerRadius = new CornerRadius(12), Child = new Border { CornerRadius = new CornerRadius(12), Background = brush } }, Border.BackgroundProperty, Theme.Fill);
-            TextBlock name = Theme.Paint(Ui.Text("", 13), TextBlock.ForegroundProperty, Theme.Text2), note = Small("");
-            Stack chosen = Ui.Column(8, preview, name);
-            Button choose = Wide(Text.Get("Görsel Seç…"), null, ChoosePhoto), remove = Wide(Text.Get("Kaldır"), null, () => Change(Text.Get("Arka plan görseli"), p => p.Style.Background.ImagePath = null, false));
-            Stack blur = Slider(Text.Get("Bulanıklık"), Text.Get("Arka plan bulanıklığı"), 0, 60, 1, Whole, p => p.Style.Background.ImageBlur, (p, v) => p.Style.Background.ImageBlur = v, 0);
-
-            string shownPath = null;
-            long shownStamp = -1;
-            OnUpdate(async delegate
-            {
-                string path = Chosen.ImagePath;
-                bool isChosen = !string.IsNullOrEmpty(path), exists = isChosen && File.Exists(path);
-                Ui.Show(remove, isChosen);
-                Ui.Show(chosen, isChosen);
-                name.Text = isChosen ? System.IO.Path.GetFileName(path) : "";
-                name.ToolTip = path;
-                if (!exists) Say(note, isChosen ? Text.Get("Görsel dosyası bulunamadı. Yerine varsayılan gradyan kullanılır.") : Text.Get("PNG, JPEG ya da HEIC olabilir. Sen seçene kadar bir gradyan görünür."), isChosen);
-                Ui.Show(blur, exists);
-                long stamp = Pictures.Stamp(path);
-                if (path == shownPath && stamp == shownStamp) return;
-                shownPath = path;
-                shownStamp = stamp;
-                brush.ImageSource = null;
-                Ui.Show(preview, exists);
-                if (!exists) return;
-                Say(note, null, false);
-                BitmapSource s = await Task.Run(() => Pictures.Open(path, 640));
-                if (path != shownPath || stamp != shownStamp) return;
-                brush.ImageSource = s;
-                Ui.Show(preview, s != null);
-                if (s == null) Say(note, Text.Get("Bu görsel açılamadı. Yerine varsayılan gradyan kullanılır."), true);
-            });
-            return Ui.Column(12, chosen, Ui.Row(8, Ui.Stretch(choose), remove), note, blur);
-        }
-
-        static void Say(TextBlock note, string text, bool isWarning)
-        {
-            note.Text = text ?? "";
-            Theme.Paint(note, TextBlock.ForegroundProperty, isWarning ? Theme.Orange : Theme.Text2);
-            Ui.Show(note, text != null);
-        }
-
-        void ChoosePhoto()
-        {
-            OpenFileDialog d = new OpenFileDialog
-            {
-                Title = Text.Get("Arka Plan Görseli Seç"),
-                Filter = Text.Get("Görseller") + "|*.png;*.jpg;*.jpeg;*.jfif;*.heic;*.heif;*.webp;*.bmp;*.tif;*.tiff|" + Text.Get("Tüm dosyalar") + "|*.*"
-            };
-            string current = Chosen.ImagePath;
-            d.InitialDirectory = !string.IsNullOrEmpty(current) && File.Exists(current) ? System.IO.Path.GetDirectoryName(current) : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-            if (d.ShowDialog(Window.GetWindow(this)) != true) return;
-            string path = d.FileName;
-            Change(Text.Get("Arka plan görseli"), p =>
-            {
-                p.Style.Background.ImagePath = path;
-                p.Style.Background.Kind = BackgroundKind.Image;
-            }, false);
-        }
-
-        // ------------------------------------------------------------------ Shape of the video
-
-        UIElement Aspects()
-        {
-            UniformGrid grid = Tile.Table(3, true);
-            foreach (AspectRatio each in Titles.All<AspectRatio>())
-            {
-                AspectRatio aspect = each;
-                Rectangle sign = Theme.Paint(new Rectangle { RadiusX = 2.5, RadiusY = 2.5, StrokeThickness = 1.5 }, Shape.StrokeProperty, Theme.Text);
-                if (aspect == AspectRatio.Auto) sign.StrokeDashArray = new DoubleCollection(new[] { 1.8, 1.4 });
-                Border back = Theme.Paint(new Border { Height = 44, CornerRadius = new CornerRadius(9), Child = Ui.Centered(sign) }, Border.BackgroundProperty, Theme.Fill);
-                Tile tile = new Tile(back, aspect == AspectRatio.Auto ? Text.Get("Kaydın kendi en boy oranı") : Titles.Of(aspect), 9, () => Model.SetAspect(aspect), Titles.Of(aspect));
-                OnUpdate(delegate
-                {
-                    tile.IsChosen = Project.Style.Aspect == aspect;
-                    double ratio = Maths.Sane(Scene.Ratio(aspect) ?? own.Ratio, 0.25, 4, 1);
-                    sign.Width = ratio >= 1 ? 22 : 22 * ratio;
-                    sign.Height = ratio >= 1 ? 22 / ratio : 22;
-                });
-                grid.Children.Add(tile);
+                grid.Children.Add(parts.Kind(kind, Titles.Of(kind), () => Chosen.Kind == kind, () => Change(Text.Get("Arka plan türü"), p => p.Style.Background.Kind = kind, false)));
             }
             return grid;
         }
@@ -288,42 +72,6 @@ namespace Kadraj.Editor
                 Ui.Show(fit, !Model.IsCropping && Model.CanCropToCanvas);
             });
             return Ui.Column(8, Ui.Row(8, Caption(Text.Get("Görünen bölüm")), Ui.Spacer(), size), Ui.Row(8, Ui.Stretch(edit), remove), fit);
-        }
-    }
-
-    /// <summary>One kind of background in small, with the recording on it.</summary>
-    sealed class KindPicture : SmallPicture
-    {
-        readonly BackgroundKind kind;
-        readonly SmallPhoto photo;
-        BackgroundStyle background;
-        string shown;
-
-        public KindPicture(BackgroundKind kind, Glimpse own, SmallPhoto photo) : base(own, 34)
-        {
-            this.kind = kind;
-            this.photo = photo;
-            if (kind == BackgroundKind.Gradient) Swatches.WhenReady(InvalidateVisual);
-        }
-
-        public void Show(BackgroundStyle now)
-        {
-            background = now;
-            string looks = kind == BackgroundKind.Gradient ? now.GradientIndex.ToString() : kind == BackgroundKind.Solid ? ColorWell.Code(now.Solid) : kind == BackgroundKind.Image ? now.ImagePath ?? "" : "";
-            if (looks == shown) return;
-            shown = looks;
-            InvalidateVisual();
-        }
-
-        protected override void Draw(DrawingContext d, Rect all)
-        {
-            if (background == null) return;
-            Brush own = kind == BackgroundKind.Image ? photo.Brush : null;
-            if (kind == BackgroundKind.Image && own == null) Miniature.Landscape(d, all);
-            else d.DrawRectangle(Miniature.Behind(background, kind, own, Own), null, all);
-            Rect room = all;
-            room.Inflate(-9, -8);
-            Miniature.Screen(d, Miniature.Within(room, Own.Ratio), 2, Own.Picture);
         }
     }
 
