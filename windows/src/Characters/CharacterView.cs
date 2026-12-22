@@ -15,7 +15,7 @@ namespace Kadraj.Characters
     /// A character in a window. Its card is as large as the element; the ears look out above it and the paws a little below,
     /// so there should be some room (about a fifth and a tenth of its height). Without its card it reaches a little beyond both
     /// sides as well. It blinks, looks at the mouse, and speaks along with a sound level that somebody else measures. It only
-    /// moves while it can be seen and a window of Kadraj is in front.
+    /// moves while it can be seen: in a window that floats above all others always, in the other ones while Kadraj is in front.
     /// </summary>
     sealed class CharacterView : FrameworkElement
     {
@@ -154,11 +154,17 @@ namespace Kadraj.Characters
         /// <summary>Somebody who has switched off movements in Windows only sees the mouth move.</summary>
         static bool IsCalm { get { return !SystemParameters.ClientAreaAnimation; } }
 
-        static bool IsLookedAt
+        /// <summary>
+        /// Whoever works in another program has the windows of Kadraj behind that. While something is recorded no window of Kadraj
+        /// has the focus, and yet the character on the desktop is what the user speaks through.
+        /// </summary>
+        bool IsLookedAt
         {
             get
             {
-                if (KadrajWindow.IsTest || Application.Current == null) return true;
+                Window own = Window.GetWindow(this);
+                if (own == null || own.Topmost || Application.Current == null) return true;
+                if (KadrajWindow.IsTest) return KadrajWindow.PretendsFocus;
                 foreach (Window w in Application.Current.Windows) if (w.IsActive) return true;
                 return false;
             }

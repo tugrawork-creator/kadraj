@@ -144,7 +144,8 @@ namespace Kadraj.Recorder
         readonly FrameworkElement bubbleSign;
         readonly CameraView face;
         readonly Ellipse shade = new Ellipse { Fill = Theme.Brush(0x47000000) }, ring;
-        readonly CharacterView character = new CharacterView();
+        /// <summary>Without a card it stands on the lower edge of the picture.</summary>
+        readonly CharacterView character = new CharacterView { Ground = 0 };
         readonly WindowGallery gallery = new WindowGallery();
         readonly CornerFrame corners = new CornerFrame();
         // The game
@@ -446,7 +447,6 @@ namespace Kadraj.Recorder
             bool isSmall = kind == RecordingKind.Window, isFree = isCharacter && !character.Character.HasCard;
             double shorter = Math.Min(Place.Width, Place.Height), side = Math.Max(isSmall ? 34 : 64, shorter * 0.245), edge = isSmall ? 7 : shorter * 0.04;
             Ui.At(bubble, Place.Right - edge - side, Place.Bottom - (isFree ? 0 : edge) - side, side, side);
-            character.Ground = isFree ? 0 : double.NaN;
             Ui.Show(shade, !isFree);
             Ui.Show(ring, !isFree);
             shade.Margin = new Thickness(-side * 0.04, -side * 0.02, -side * 0.04, -side * 0.06);

@@ -25,6 +25,8 @@ namespace Kadraj.Design
         /// <summary>For the automatic tests: windows open beyond the edge of the desktop and leave the focus where it is.</summary>
         public static bool IsTest;
         public const int Beyond = -20000;
+        /// <summary>The windows of a test never have the focus; it says whether they would have it.</summary>
+        public static bool PretendsFocus = true;
         /// <summary>For the automatic tests, whose windows never have the focus: as if the Tab key had led there</summary>
         public static DependencyObject RobotFocus;
 

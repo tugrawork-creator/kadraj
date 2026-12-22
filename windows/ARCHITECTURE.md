@@ -217,13 +217,16 @@ it. A film of the camera is not even opened then. What there is of it is all in 
   recording. What is behind a figure is prepared with it (`Gpu.Prepare`) for the same reason.
 - `CharacterView` shows one in a window: a thread that ends when nobody looks (`CharacterStudio`) draws it, and goes on with
   the others while somebody is made ready for the first time. It never listens itself; whoever has a microphone open tells it
-  how loud that is. Without a card it wants to know the edge on which it stands (`CharacterView.Ground`).
+  how loud that is. Without a card it wants to know the edge on which it stands (`CharacterView.Ground`). It rests while the
+  user works in another program, except where it floats above all of them: while something is recorded no window of Kadraj has
+  the focus. A test sees that only with `KadrajWindow.PretendsFocus = false`.
 - `CharacterTiles` lets the user choose: a wall of faces, the colors of the chosen one, and the switch for its card. Whoever
   comes next stands there as the one before. It is in the editor (`CharacterPicker`) and in the recorder, where the card of the
   camera opens it below the cameras (`CameraPicker`, `Settings.Character`). Then no camera is opened. In the viewfinder it moves
   with the level of the microphone card, and in the bubble on the desktop with the status of the recording. Without a card it is
-  there as in the video: on the lower edge of the viewfinder's picture, and on the taskbar until somebody drags it away. The
-  camera alone has no place for it: there the camera counts, whatever is chosen.
+  there as in the video: on the lower edge of the viewfinder's picture, and on the taskbar until somebody drags it away. When a
+  program covers the taskbar it goes down to the end of the display (`CameraBubbleWindow.Stand`). The camera alone has no place
+  for it: there the camera counts, whatever is chosen.
 - A new figure needs a class in `Figures`, a shader, a value at the end of `CharacterKind` and a name in `Cast`; everything else
   goes through `Cast.All`. A jaw can be a bone of its own (`JawTurn`); all others open a painted mouth. Older versions of Kadraj
   show the cat instead, and the Mac app, which has no characters yet, the camera. `--character <dir> <name>` draws only the new

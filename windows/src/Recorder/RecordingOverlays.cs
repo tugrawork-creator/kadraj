@@ -192,6 +192,21 @@ namespace Kadraj.Recorder
         /// <summary>Somebody without a card, and the place that they need; null: everybody else</summary>
         readonly CharacterView free;
         readonly Grid stand;
+        /// <summary>The edge on which they stood when they were last looked at, on the desktop (pixels)</summary>
+        int floor;
+        /// <summary>The user has them at the mouse.</summary>
+        bool isHeld;
+
+        /// <summary>
+        /// Whether something covers all of this display at this point, so that the taskbar is behind it. Tests, which must not
+        /// look at the desktop, answer for themselves.
+        /// </summary>
+        public static Func<RectI, Desktop.PointI, bool> IsCovered = delegate(RectI display, Desktop.PointI at)
+        {
+            RectI window;
+            return !KadrajWindow.IsTest && Desktop.GetWindowRect(Desktop.GetAncestor(Desktop.WindowFromPoint(at), 2), out window)
+                && window.Left <= display.Left && window.Top <= display.Top && window.Right >= display.Right && window.Bottom >= display.Bottom;
+        };
 
         public CameraBubbleWindow(CameraView view, CaptureSource source) : base(Side + 2 * Room, Side + 2 * Room, source)
         {
@@ -229,15 +244,32 @@ namespace Kadraj.Recorder
                 grip = all;
                 free = view;
                 stand = round;
+                floor = Area.Bottom;
                 LocationChanged += delegate { Stand(); };
             }
             grip.Cursor = Cursors.SizeAll;
-            grip.MouseLeftButtonDown += delegate { DragMove(); };
+            grip.MouseLeftButtonDown += delegate
+            {
+                isHeld = true;
+                try
+                {
+                    DragMove();
+                }
+                finally
+                {
+                    isHeld = false;
+                }
+                Stand();
+            };
             Content = all;
             Corner = who.HasCard ? Side / 2 : 0;
             Shade = who.HasCard ? Room : 0;
             below = Paws;
-            Action hear = delegate { view.Hear(coordinator.Status.IsPaused ? -1 : coordinator.Status.Peak); };
+            Action hear = delegate
+            {
+                view.Hear(coordinator.Status.IsPaused ? -1 : coordinator.Status.Peak);
+                Stand();
+            };
             coordinator.StatusChanged += hear;
             Closed += delegate { coordinator.StatusChanged -= hear; };
         }
@@ -248,7 +280,11 @@ namespace Kadraj.Recorder
             Stand();
         }
 
-        /// <summary>As in the video: somebody without a card stands on the lower edge, and is whole everywhere else.</summary>
+        /// <summary>
+        /// As in the video: somebody without a card stands on the lower edge, and is whole everywhere else. That edge is the
+        /// taskbar, and the end of the display while a program covers that: whoever stands on it goes down with it and comes
+        /// back up. Let go below it they stand on it, too.
+        /// </summary>
         void Stand()
         {
             if (free == null) return;
@@ -256,21 +292,38 @@ namespace Kadraj.Recorder
             Desktop.MonitorInfo display = new Desktop.MonitorInfo();
             display.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
             if (!Desktop.GetWindowRect(Handle, out window) || !Desktop.GetMonitorInfo(Desktop.MonitorFromWindow(Handle, 2), ref display)) return;
-            StandOn((display.WorkArea.Bottom - window.Top) / VisualTreeHelper.GetDpi(this).DpiScaleY);
+            double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+            int feet = window.Top + Feet(scale), edge = display.WorkArea.Bottom, end = display.Bounds.Bottom;
+            // Beside them: they may be standing in front of the taskbar themselves.
+            if (edge < end && IsCovered(display.Bounds, new Desktop.PointI(window.Left - 4 < display.Bounds.Left ? window.Right + 4 : window.Left - 4, (edge + end) / 2))) edge = end;
+            bool stood = Math.Abs(feet - floor) <= 1;
+            floor = edge;
+            if (!isHeld && (feet > edge || stood && feet < edge))
+            {
+                const uint noSize = 1, noOrder = 4, noActivate = 0x10;
+                if (Desktop.SetWindowPos(Handle, IntPtr.Zero, window.Left, window.Top + edge - feet, 0, 0, noSize | noOrder | noActivate)) feet = edge;
+            }
+            StandOn((edge - feet) / scale);
         }
 
-        /// <param name="edge">So far below the upper end of this window (units)</param>
-        void StandOn(double edge)
+        /// <summary>From the upper end of the window to where they stand, in whole pixels as WPF lays it out.</summary>
+        static int Feet(double scale)
         {
-            double room = Math.Max(0, edge - Room - Ears - Side);
-            free.Ground = room < Paws ? room : double.NaN;
-            stand.Margin = new Thickness(Arms, Ears, Arms, Math.Min(Paws, room));
+            return (int)(Math.Round(Room * scale) + Math.Round(Ears * scale) + Math.Round(Side * scale));
+        }
+
+        /// <param name="room">So far below their circle is the edge (units). Negative: they are held lower than that.</param>
+        void StandOn(double room)
+        {
+            bool isNear = Math.Abs(room) < Paws;
+            free.Ground = isNear ? Math.Max(0, room) : double.NaN;
+            stand.Margin = new Thickness(Arms, Ears, Arms, isNear ? Math.Max(0, room) : Paws);
         }
 
         protected override Desktop.PointI Position(int width, int height)
         {
             // Whoever has no card stands on the edge, which is where the taskbar begins.
-            if (free != null) return new Desktop.PointI(Area.Right - width, Area.Bottom - (int)Math.Round((Room + Ears + Side) * Scale));
+            if (free != null) return new Desktop.PointI(Area.Right - width, Area.Bottom - Feet(Scale));
             int edge = (int)((32 - Room) * Scale), foot = (int)(Math.Max(0, 32 - Room - below) * Scale);
             return new Desktop.PointI(Area.Right - width - edge, Area.Bottom - height - foot);
         }

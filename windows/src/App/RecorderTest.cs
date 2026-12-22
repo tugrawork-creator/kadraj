@@ -105,7 +105,7 @@ namespace Kadraj.App
             SoundLevels levels = (SoundLevels)Field(recorder, "levels");
             DispatcherTimer listens = (DispatcherTimer)Field(levels, "timer");
             Action update = delegate { typeof(SoundLevels).GetMethod("Update", Inner).Invoke(levels, null); };
-            CameraWatch.PretendsFocus = false;
+            KadrajWindow.PretendsFocus = false;
             update();
             Wait(300);
             bool goesOn = listens.IsEnabled;
@@ -117,7 +117,7 @@ namespace Kadraj.App
             Action longAgo = delegate { typeof(RecorderWindow).GetField("lastHeard", Inner).SetValue(recorder, DateTime.UtcNow.AddSeconds(-60)); };
             SoundLevels.Pretended = delegate(string id) { return 0; };
             longAgo();
-            CameraWatch.PretendsFocus = true;
+            KadrajWindow.PretendsFocus = true;
             update();
             Wait(200);
             Check(listens.IsEnabled && !Says(microphone, Text.Get("Hiç ses gelmiyor")), "dönünce yine dinliyor, hemen \"ses gelmiyor\" demiyor");
@@ -435,7 +435,9 @@ namespace Kadraj.App
             recorder.Close();
             settings.Character = settings.LastCharacter = settings.CameraId = settings.MicrophoneId = "";
 
-            // On the desktop while the recording runs, with statuses as a recording gives them
+            // On the desktop while the recording runs, with statuses as a recording gives them. No window of Kadraj has the focus
+            // then, and most of them are hidden.
+            KadrajWindow.PretendsFocus = false;
             MethodInfo set = typeof(RecordingCoordinator).GetMethod("SetStatus", Inner);
             CameraBubbleWindow bubble = new CameraBubbleWindow(new CharacterStyle { Look = 1 }, RecordingCoordinator.Shared, display);
             bubble.Show();
@@ -459,6 +461,7 @@ namespace Kadraj.App
             bubble.Close();
             StandsOnTheDesktop(display);
             set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus() });
+            KadrajWindow.PretendsFocus = true;
         }
 
         /// <summary>The same with nothing but the keys</summary>
@@ -562,8 +565,11 @@ namespace Kadraj.App
             return false;
         }
 
-        /// <summary>Drags the window (far beside the display) to the end of the desktop, a little and far above it, and back.</summary>
-        static string FindsTheEdge(CameraBubbleWindow bubble, CharacterView view)
+        /// <summary>
+        /// Drags the window (far beside the display) to the taskbar, above it, below it and back; and then a program covers the
+        /// taskbar for a while. So far above their edge they are then (units), and that is their ground.
+        /// </summary>
+        static void FindsTheEdge(CameraBubbleWindow bubble, CharacterView view)
         {
             const uint noSize = 1, noOrder = 4, noActivate = 0x10;
             IntPtr handle = new WindowInteropHelper(bubble).Handle;
@@ -571,12 +577,56 @@ namespace Kadraj.App
             there.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
             Desktop.GetMonitorInfo(Desktop.MonitorFromWindow(handle, 2), ref there);
             double scale = VisualTreeHelper.GetDpi(bubble).DpiScaleY;
-            return string.Join(" ", new[] { 0.0, 10, 300, 0 }.Select(above =>
+            bubble.UpdateLayout();
+            int feet = (int)Math.Round(view.TranslatePoint(new Point(0, view.ActualHeight), bubble).Y * scale), edge = there.WorkArea.Bottom;
+            FieldInfo isHeld = typeof(CameraBubbleWindow).GetField("isHeld", Inner);
+            MethodInfo stand = typeof(CameraBubbleWindow).GetMethod("Stand", Inner);
+            Func<string> now = delegate
             {
-                Desktop.SetWindowPos(handle, IntPtr.Zero, KadrajWindow.Beyond, there.WorkArea.Bottom - (int)Math.Round((274 + above) * scale), 0, 0, noSize | noOrder | noActivate);
+                RectI window;
+                Desktop.GetWindowRect(handle, out window);
+                return Math.Round((edge - window.Top - feet) / scale).ToString(CultureInfo.InvariantCulture) + ":" + Math.Round(view.Ground).ToString(CultureInfo.InvariantCulture);
+            };
+            Func<double, string> put = delegate(double above)
+            {
+                Desktop.SetWindowPos(handle, IntPtr.Zero, KadrajWindow.Beyond, edge - feet - (int)Math.Round(above * scale), 0, 0, noSize | noOrder | noActivate);
                 Wait(30);
-                return Math.Round(view.Ground).ToString(CultureInfo.InvariantCulture);
-            }));
+                return now();
+            };
+            string dragged = string.Join(" ", new[] { 0.0, 10, 300, 0 }.Select(put));
+            Check(dragged == "0:0 10:10 300:NaN 0:0", "kartsız, nerede durduğunu buluyor: " + dragged);
+
+            isHeld.SetValue(bubble, true);
+            string held = put(-10) + " " + put(-60);
+            isHeld.SetValue(bubble, false);
+            stand.Invoke(bubble, null);
+            Check(held == "-10:0 -60:NaN" && now() == "0:0", "görev çubuğunun altına çekilip bırakılınca yine üstünde duruyor: " + held + " " + now());
+
+            Func<RectI, Desktop.PointI, bool> before = CameraBubbleWindow.IsCovered;
+            Desktop.PointI asked = new Desktop.PointI();
+            RectI whole = there.Bounds;
+            CameraBubbleWindow.IsCovered = delegate(RectI display, Desktop.PointI at)
+            {
+                asked = at;
+                return display.Bottom == whole.Bottom;
+            };
+            MethodInfo set = typeof(RecordingCoordinator).GetMethod("SetStatus", Inner);
+            Action measure = delegate { set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus { Microphone = DeviceState.On } }); };
+            measure();
+            edge = whole.Bottom;
+            string covered = now();
+            // Whoever is somewhere else stays there.
+            string above300 = put(300);
+            measure();
+            string still = now();
+            put(0);
+            CameraBubbleWindow.IsCovered = before;
+            measure();
+            edge = there.WorkArea.Bottom;
+            Check(covered == "0:0" && above300 == "300:NaN" && still == above300 && now() == "0:0", "bir program ekranı kaplayınca en alta iniyor, sonra geri çıkıyor: " + covered + " " + still + " " + now());
+            RectI last;
+            Desktop.GetWindowRect(handle, out last);
+            Check(edge == whole.Bottom || asked.Y > edge && asked.Y < whole.Bottom && (asked.X < last.Left || asked.X > last.Right), "görev çubuğuna kendi yanından bakıyor");
         }
 
         /// <summary>Somebody without a card on the desktop: on the edge they are cut off there, and nowhere else at all.</summary>
@@ -594,11 +644,11 @@ namespace Kadraj.App
                     return (Reaches(p, (x, y) => x == 0) ? " sol" : "") + (Reaches(p, (x, y) => x == p.PixelWidth - 1) ? " sağ" : "") + (Reaches(p, (x, y) => y == 0) ? " üst" : "") + (Reaches(p, (x, y) => y == p.PixelHeight - 1) ? " alt" : "");
                 };
                 WaitFor(() => view.HasPicture, 15000);
-                if (kind == CharacterKind.Cat) Check(FindsTheEdge(bubble, view) == "0 10 NaN 0", "nerede durduğunu buluyor: " + FindsTheEdge(bubble, view));
+                if (kind == CharacterKind.Cat) FindsTheEdge(bubble, view);
                 string inTheAir = "", onTheEdge = "";
                 foreach (bool isOnEdge in new[] { false, true })
                 {
-                    standOn.Invoke(bubble, new object[] { isOnEdge ? 274.0 : 700.0 });
+                    standOn.Invoke(bubble, new object[] { isOnEdge ? 0.0 : 400.0 });
                     int drawn = view.Drawn;
                     WaitFor(() => view.Drawn > drawn + 2 && view.HasPicture, 5000);
                     // It moves meanwhile, and speaks.

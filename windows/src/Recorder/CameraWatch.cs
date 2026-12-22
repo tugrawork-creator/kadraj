@@ -122,9 +122,6 @@ namespace Kadraj.Recorder
     /// </summary>
     sealed class CameraWatch
     {
-        /// <summary>The windows of a test never have the focus; it says whether they would have it.</summary>
-        public static bool PretendsFocus = true;
-
         readonly Window window;
         readonly DispatcherTimer grace = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.8) };
 
@@ -230,7 +227,7 @@ namespace Kadraj.Recorder
         /// </summary>
         public static bool IsLookedAt(Window window)
         {
-            if (KadrajWindow.IsTest) return PretendsFocus;
+            if (KadrajWindow.IsTest) return KadrajWindow.PretendsFocus;
             foreach (Window w in Application.Current.Windows) if (w.IsActive && (w == window || w.Owner == window)) return true;
             return false;
         }
