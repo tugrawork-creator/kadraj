@@ -72,22 +72,46 @@ namespace Kadraj.Media
         readonly List<long> edits = new List<long>();
         double longest;
 
+        /// <summary>
+        /// How much the pictures take in each step of time (bytes). The index of a file lists the size of every picture, so
+        /// none has to be decoded for it: they are large where much is new in them. Null: the file does not say it, or nobody
+        /// wanted to know.
+        /// </summary>
+        public float[] Pace;
+        /// <summary>
+        /// When the pictures are shown that need no other one to be decoded (seconds, in order). None: the file does not say it,
+        /// all of them are like that, or nobody wanted to know.
+        /// </summary>
+        public readonly List<double> Keys = new List<double>();
+        double paceStep;
+
         /// <summary>Never throws: a file that cannot be understood gives zeros.</summary>
-        public static Mp4Info Read(string path)
+        /// <param name="paceStep">For Pace and Keys (seconds); 0 = nobody wants to know them, which is quicker</param>
+        public static Mp4Info Read(string path, double paceStep = 0)
         {
-            Mp4Info info = new Mp4Info();
             try
             {
-                using (FileStream s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) info.Read(s);
+                using (FileStream s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) return Read(s, paceStep);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            return new Mp4Info();
+        }
+
+        public static Mp4Info Read(Stream film, double paceStep)
+        {
+            Mp4Info info = new Mp4Info { paceStep = paceStep };
+            try
+            {
+                info.Read(film);
+            }
+            catch (IOException) { }
             catch (IndexOutOfRangeException) { }
             info.d = null;
             return info;
         }
 
-        void Read(FileStream s)
+        void Read(Stream s)
         {
             byte[] head = new byte[16];
             long at = 0;
@@ -123,6 +147,7 @@ namespace Kadraj.Media
                     Walk(0, moov.Length, new Track(), 0);
                     if (picture != null) VideoParts = PartsOf(picture);
                     if (sound != null) AudioParts = PartsOf(sound);
+                    if (paceStep > 0 && picture != null) Pace = MeasurePace(picture);
                     if (hasEdits) HideEdits();
                 }
                 at += size;
@@ -138,6 +163,9 @@ namespace Kadraj.Media
             public bool IsMirrored, IsFullRange;
             /// <summary>A part of it is shown faster or slower than it was recorded, or stands still.</summary>
             public bool HasOtherSpeed;
+            /// <summary>Where in the index it says how long each picture is shown, how much later than its turn, how many bytes
+            /// each one has, and which ones need no other one; 0 = nowhere</summary>
+            public int Times, TimesEnd, Shifts, ShiftsEnd, Sizes, SizesEnd, Keys, KeysEnd;
             /// <summary>How long each entry of the edit list lasts (units of the movie), and where it begins in the track; -1 = it is empty</summary>
             public readonly List<KeyValuePair<long, long>> Edits = new List<KeyValuePair<long, long>>();
         }
@@ -173,6 +201,65 @@ namespace Kadraj.Media
             if (goesOn || final.End <= final.Begin) final.End = FilmPart.Forever;
             parts[parts.Count - 1] = final;
             return parts;
+        }
+
+        /// <summary>A table that says something about so many pictures in a row, and then about the next ones.</summary>
+        sealed class Runs
+        {
+            readonly Mp4Info info;
+            int entry;
+            long entries, left;
+            /// <summary>What it says about the picture; 0 = nothing</summary>
+            public long Value;
+
+            public Runs(Mp4Info info, int body, int end)
+            {
+                this.info = info;
+                entry = body + 8;
+                entries = body == 0 ? 0 : Math.Min(info.UInt(body + 4), (end - entry) / 8);
+            }
+
+            /// <summary>Goes on to the next picture. False: it says nothing about that one.</summary>
+            public bool Next()
+            {
+                for (; left == 0 && entries > 0; entries--, entry += 8)
+                {
+                    left = info.UInt(entry);
+                    Value = (int)info.UInt(entry + 4);
+                }
+                if (left == 0) Value = 0;
+                return left > 0 && left-- > 0;
+            }
+        }
+
+        /// <summary>Of a film that was cut without writing it again only what is shown first comes out right.</summary>
+        float[] MeasurePace(Track t)
+        {
+            // A day, and more pictures than anybody films in it: the numbers in a broken file mean nothing.
+            const double longest = 86400, rounding = 0.0005;
+            const long most = 1 << 25;
+            if (t.Times == 0 || t.Sizes == 0) return null;
+            long same = UInt(t.Sizes + 4), count = Math.Min(most, UInt(t.Sizes + 8)), time = 0;
+            if (same == 0) count = Math.Min(count, (t.SizesEnd - t.Sizes - 12) / 4);
+            Runs lasts = new Runs(this, t.Times, t.TimesEnd), shifts = new Runs(this, t.Shifts, t.ShiftsEnd);
+            List<float> all = new List<float>();
+            int key = t.Keys + 8;
+            for (int i = 0; i < count && lasts.Next(); i++, time += lasts.Value)
+            {
+                shifts.Next();
+                double at = (time + shifts.Value) / t.Scale - VideoParts[0].Skip;
+                // They are counted from one.
+                bool isKey = t.Keys != 0 && key + 4 <= t.KeysEnd && UInt(key) == i + 1;
+                if (isKey) key += 4;
+                if (at < -rounding) continue;
+                if (at >= longest) break;
+                at = Math.Max(0, at);
+                if (isKey) Keys.Add(at);
+                int n = (int)((at + rounding) / paceStep);
+                while (all.Count <= n) all.Add(0);
+                all[n] += same != 0 ? same : UInt(t.Sizes + 12 + 4 * i);
+            }
+            return all.Count == 0 ? null : all.ToArray();
         }
 
         /// <summary>
@@ -258,6 +345,26 @@ namespace Kadraj.Media
                         track.Width = d[body + 40] << 8 | d[body + 41];
                         track.Height = d[body + 42] << 8 | d[body + 43];
                         Walk(body + 94, bodyEnd, track, depth + 1);
+                        break;
+                    case "stts":
+                        if (bodyEnd - body < 8) break;
+                        track.Times = body;
+                        track.TimesEnd = bodyEnd;
+                        break;
+                    case "ctts":
+                        if (bodyEnd - body < 8) break;
+                        track.Shifts = body;
+                        track.ShiftsEnd = bodyEnd;
+                        break;
+                    case "stss":
+                        if (bodyEnd - body < 8) break;
+                        track.Keys = body;
+                        track.KeysEnd = bodyEnd;
+                        break;
+                    case "stsz":
+                        if (bodyEnd - body < 12) break;
+                        track.Sizes = body;
+                        track.SizesEnd = bodyEnd;
                         break;
                     case "avcC":
                         if (bodyEnd - body > 1) track.Profile = d[body + 1];
