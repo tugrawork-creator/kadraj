@@ -156,19 +156,34 @@ namespace Kadraj.Library
             if (changed != null) changed();
         }
 
+        /// <summary>
+        /// Null: it is gone, or cannot be read. Somebody else may be writing it at this very moment, an editor or Claude's
+        /// Kadraj: that takes no longer than a blink, and the recording must not be missing because of it.
+        /// </summary>
         static Project Read(string file)
         {
-            try
+            for (int tries = 5; ; tries--)
             {
-                return Project.FromText(File.ReadAllText(file));
-            }
-            catch (IOException)
-            {
-                return null;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return null;
+                bool isBusy = false;
+                try
+                {
+                    Project p = Project.FromText(File.ReadAllText(file));
+                    if (p != null) return p;
+                    // Damaged, or not all of it is there yet?
+                    isBusy = DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromSeconds(2);
+                }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+                catch (IOException)
+                {
+                    isBusy = true;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    isBusy = true;
+                }
+                if (!isBusy || tries <= 0) return null;
+                System.Threading.Thread.Sleep(30);
             }
         }
 

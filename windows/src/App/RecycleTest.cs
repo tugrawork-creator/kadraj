@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Kadraj.Interop;
 using Kadraj.Library;
+using Kadraj.Models;
 using Microsoft.Win32;
 
 namespace Kadraj.App
@@ -13,7 +15,7 @@ namespace Kadraj.App
     /// </summary>
     static class RecycleTest
     {
-        [StructLayout(LayoutKind.Sequential)]
+        [StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct BinContent
         {
             public int Size;
@@ -29,9 +31,56 @@ namespace Kadraj.App
         static string folder;
         static int problems;
 
+        /// <summary>A recording that is being saved at this moment is not missing from the library.</summary>
+        static void WhileWritten()
+        {
+            string root = Path.Combine(folder, "yazilirken");
+            ProjectStore store = new ProjectStore(root);
+            Project p = Recorder.RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1, new ScreenSource { PixelWidth = 640, PixelHeight = 360, Scale = 1 }, null, new RecordingEvents());
+            Directory.CreateDirectory(store.FolderOf(p));
+            Exception problem = store.Save(p);
+            string file = Path.Combine(store.FolderOf(p), Project.FileName), text = File.ReadAllText(file);
+            bool isOver = false;
+            int written = 0, missing = 0, times = 0;
+            Thread writer = new Thread(delegate()
+            {
+                while (!Volatile.Read(ref isOver))
+                {
+                    // Not in one step, as Kadraj does it: whoever reads meets a locked file, or half of it.
+                    try
+                    {
+                        using (FileStream f = new FileStream(file, FileMode.Create, FileAccess.Write, written % 2 == 0 ? FileShare.None : FileShare.ReadWrite))
+                        using (StreamWriter w = new StreamWriter(f))
+                        {
+                            w.Write(text.Substring(0, text.Length / 2));
+                            w.Flush();
+                            Thread.Sleep(15);
+                            w.Write(text.Substring(text.Length / 2));
+                        }
+                        written++;
+                    }
+                    catch (IOException) { }
+                    Thread.Sleep(60);
+                }
+            });
+            writer.Start();
+            for (; times < 40; times++)
+            {
+                if (new ProjectStore(root).Projects.Count != 1) missing++;
+                Thread.Sleep(7);
+            }
+            Volatile.Write(ref isOver, true);
+            writer.Join();
+            Check(problem == null && missing == 0 && written > 3, "yazılırken okunan kayıt kütüphanede eksik değil: " + times + " okumada " + missing + ", " + written + " yazma");
+            File.WriteAllText(file, "bozuk");
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
+            Check(new ProjectStore(root).Projects.Count == 0, "gerçekten bozuk olan beklenmiyor");
+        }
+
         public static int Run(string output)
         {
             folder = Path.GetFullPath(output);
+            WhileWritten();
             string path = Make("kutuya");
             Check(RecycleBin.Takes(path) && Exists(path), "sıradan bir klasör kutuya gidebilir");
             string single = Path.Combine(folder, "altyazi-" + Guid.NewGuid().ToString("N") + ".srt");
