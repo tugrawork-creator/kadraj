@@ -165,6 +165,7 @@ namespace Kadraj.Claude
         static void AddMarks(List<Line> lines, RecordingEvents events, double from, double to)
         {
             foreach (double t in events.Marks) if (t >= from && t <= to) lines.Add(new Line { Time = t, Text = Say(t) + " MARK: the user marked this moment while recording" });
+            foreach (double t in events.Reactions) if (t >= from && t <= to) lines.Add(new Line { Time = t, Text = Say(t) + " REACTION: here the user began to shout or to laugh out loud, much louder than they usually speak" });
         }
 
         static void AddClicks(List<Line> lines, List<string> hints, RecordingEvents events, double from, double to)

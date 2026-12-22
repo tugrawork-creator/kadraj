@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows;
+using Kadraj.Capture;
 using Kadraj.Interop;
 using Kadraj.Models;
 
@@ -23,6 +24,10 @@ namespace Kadraj.App
         /// <summary>Of a game only the last seconds are kept, until the user wants to have them; and how many.</summary>
         public bool Replay;
         public int ReplayLength = 30;
+        /// <summary>A shout makes a clip of them as well. How loud the user speaks into which microphone is known from the last time (VoiceLevel).</summary>
+        public bool Reactions;
+        public string VoiceMicrophone = "";
+        public double VoiceUsual, VoiceLoud, VoiceHeard;
         /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>
         public bool DidPickDefaults;
         /// <summary>A recording of the screen is streamed as well, to LiveService (see LiveServices). The keys are not here.</summary>
@@ -104,6 +109,23 @@ namespace Kadraj.App
             }
             catch (IOException) { }                     // then it is forgotten, nothing worse
             catch (UnauthorizedAccessException) { }
+        }
+
+        /// <summary>Nothing if it was another microphone, or none.</summary>
+        public VoiceLevel VoiceIn(string microphone)
+        {
+            return microphone == VoiceMicrophone ? new VoiceLevel { Usual = VoiceUsual, Loud = VoiceLoud, Heard = VoiceHeard } : new VoiceLevel();
+        }
+
+        /// <summary>Only what was heard for a while says anything.</summary>
+        public void KeepVoice(string microphone, VoiceLevel voice)
+        {
+            if (microphone == null || voice.Heard < 5) return;
+            VoiceMicrophone = microphone;
+            VoiceUsual = Math.Round(voice.Usual, 1);
+            VoiceLoud = Math.Round(voice.Loud, 1);
+            VoiceHeard = Math.Round(voice.Heard);
+            Save();
         }
 
         // ------------------------------------------------------------------ Places of windows

@@ -71,6 +71,12 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
   together at most a gigabyte or an eighth of what the computer has. The first picture of every whole second is a key
   picture, in every film, so all films of a clip can begin at the same moment. `RecordingSession.SaveLast` writes the films
   of a clip while the recording goes on. Each one has its own folder and `recording.json`, like any other recording.
+- A shout can ask for a clip as well (`RecordingOptions.Reactions`, off until the user wants it). `ReactionListener` only
+  measures how loud the microphone is, every 50 ms, and `ReactionRules` compares that with how loud this user usually
+  speaks: long enough and much louder is a reaction. What the computer plays is measured too, because loudspeakers come
+  back through the microphone. There is one rule for every game, no words are recognized, and nothing is kept but how
+  loud the user speaks into this microphone, for the next time (`Settings.VoiceIn`). The moment itself is in the events
+  (`RecordingEvents.Reactions`) and has its flag in the editor, like a mark.
 - The shortcut that marks a moment or saves a clip is Ctrl+Alt+M, or K or J if another program has it (`HotKeys.MarkName`):
   the overlay of NVIDIA switches the microphone with it.
 - Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.
@@ -191,11 +197,14 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 
 ## Dev tools and tests
 `Kadraj.exe --help` lists the commands. Most of them need no window:
-`--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`.
+`--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`,
+`--reactions <project> [seconds]` (where in a recording the user got loud enough for a clip).
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
+`--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--ui-replay <dir>` (what can be chosen
+for the last seconds; nothing can be seen),
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,

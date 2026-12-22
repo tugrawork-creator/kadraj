@@ -29,6 +29,10 @@ namespace Kadraj.Recorder
         /// user wants to have it, see RecordingSession.SaveLast. Only together with Game.
         /// </summary>
         public int Replay;
+        /// <summary>A shout makes a clip of them as well, see RecordingSession.Reacted. Only together with Replay and a microphone.</summary>
+        public bool Reactions;
+        /// <summary>What is known about the voice of the user in this microphone.</summary>
+        public VoiceLevel Voice;
         /// <summary>null = without</summary>
         public string CameraId, MicrophoneId;
         /// <summary>What the camera is called, for a recording of it alone.</summary>
@@ -300,6 +304,36 @@ namespace Kadraj.Recorder
             if (cameraFile != null && cameraFile.Microphone != null) cameraFile.Microphone.WaitUntilOpen((int)Math.Max(0, (until - RecordingClock.Now) / 10000));
         }
 
+        // ------------------------------------------------------------------ Shouts
+
+        /// <summary>null: nobody listens for them.</summary>
+        ReactionListener reactions;
+
+        /// <summary>The user got loud, and it is over again: worth a clip. On a thread of the sound.</summary>
+        public event Action<Reaction> Reacted;
+
+        /// <summary>How loud the user speaks, as far as that was heard now.</summary>
+        public VoiceLevel Voice { get { return reactions != null ? reactions.Voice : new VoiceLevel(); } }
+
+        void ListenForReactions()
+        {
+            if (!options.Reactions || !IsKeeping || options.MicrophoneId == null) return;
+            reactions = new ReactionListener(options.Replay, options.Voice);
+            reactions.Reacted += delegate(Reaction r)
+            {
+                Action<Reaction> reacted = Reacted;
+                if (reacted != null) reacted(r);
+            };
+            screen.Listener += reactions.HearComputer;
+            cameraFile.Listener += reactions.HearMicrophone;
+        }
+
+        /// <summary>The user makes a clip that ends here. A shout that is in it needs none of its own. Any thread.</summary>
+        public void NoteClip(long until)
+        {
+            if (reactions != null) reactions.Take(until);
+        }
+
         // ------------------------------------------------------------------ Stream
 
         LiveSession live;
@@ -322,8 +356,8 @@ namespace Kadraj.Recorder
                 ScreenRecorder s = screen;
                 live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, camera, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
                     RtmpAddress.Parse(target.Url), target.Key);
-                screen.Listener = live.Mixer.Computer;
-                if (cameraFile != null) cameraFile.Listener = live.Mixer.Microphone;
+                screen.Listener += live.Mixer.Computer;
+                if (cameraFile != null) cameraFile.Listener += live.Mixer.Microphone;
             }
             catch (Exception e)
             {
@@ -339,8 +373,8 @@ namespace Kadraj.Recorder
             LiveSession l = live;
             if (l == null) return;
             live = null;
-            if (screen != null) screen.Listener = null;
-            if (cameraFile != null) cameraFile.Listener = null;
+            if (screen != null) screen.Listener -= l.Mixer.Computer;
+            if (cameraFile != null) cameraFile.Listener -= l.Mixer.Microphone;
             l.Dispose();
         }
 
@@ -352,6 +386,7 @@ namespace Kadraj.Recorder
             if (cameraFile != null) cameraFile.Begin();
             // A game keeps its mouse and its keys to itself: nobody listens to them, which also costs nothing.
             if (screen != null && !options.Game) input = new InputTracker(options.Source, delegate { return screen.Content; }, options.Shortcuts, Clock);
+            ListenForReactions();
             StartLive();
             if (IsKeeping) return;
             journal = new RecordingJournal(Folder);
@@ -516,7 +551,8 @@ namespace Kadraj.Recorder
         /// <param name="folder">Exists and is empty</param>
         /// <param name="until">Where the clip ends: the moment in which the user asked for it</param>
         /// <param name="time">What the clock on the wall showed then</param>
-        public RecordingClip SaveLast(Guid id, string folder, long until, Timestamp time)
+        /// <param name="reaction">Why there is a clip without the user having asked for it</param>
+        public RecordingClip SaveLast(Guid id, string folder, long until, Timestamp time, Reaction reaction = null)
         {
             RecordingJournal own = new RecordingJournal(folder);
             try
@@ -536,6 +572,7 @@ namespace Kadraj.Recorder
                     if (cameraFile != null) cameraFile.WaitFor(until);
                     // Only now: if all of this has taken very long, the oldest may be gone in spite of Hold.
                     long from = BeginningOf(until);
+                    if (reaction != null) events.Reactions.Add(Math.Max(0, (reaction.From - from) / (double)Second));
 
                     bool hasFace = false;
                     string screenPath = Path.Combine(folder, RecordingFolder.ScreenFile), cameraPath = Path.Combine(folder, RecordingFolder.CameraFile);
@@ -550,7 +587,8 @@ namespace Kadraj.Recorder
                     else RecordingFolder.Remove(cameraPath);
                     Project p = RecordingRebuilder.MakeProject(id, time, (until - from) / (double)Second, ScreenSourceOf(), recorded, events);
                     // Two of them can easily fall into the same minute.
-                    p.Name = Text.Format("Klip %@", time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture));
+                    string when = time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture);
+                    p.Name = reaction != null ? Text.Format("Tepki %@", when) : Text.Format("Klip %@", when);
                     own.Finish(events);
                     WriteThumbnailAside(folder);
                     return new RecordingClip(p, own);

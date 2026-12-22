@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Models;
 using Kadraj.Recorder;
@@ -118,6 +119,91 @@ namespace Kadraj.App
             return Finish();
         }
 
+        /// <summary>Somebody plays with both hands and shouts: that alone makes a clip. The microphone is a file.</summary>
+        static void Shouts(LibraryWindow library, List<string> questions)
+        {
+            Console.WriteLine("Bağırınca klip");
+            ProjectStore store = ProjectStore.Shared;
+            int before = store.Projects.Count;
+            string voice = Path.Combine(folder, "ses.wav"), microphone = "file:" + voice;
+            double from, until;
+            ReactionTest.WriteVoice(voice, out from, out until);
+            RecorderWindow.MicrophoneList = delegate { return new List<CaptureDevice> { new CaptureDevice { Id = microphone, Name = "Mikrofon (USB Audio)" } }; };
+            Settings.Shared.MicrophoneId = microphone;
+            KadrajApp.OpenRecorder();
+            RecorderWindow recorder = Open<RecorderWindow>();
+            Press(Button(recorder, "Pencere"));
+            recorder.Refresh();
+            Wait(900);
+            Press(Button(recorder, "Bağırınca kendiliğinden klip al"));
+            Shoot(recorder, "replay-shout");
+            Check(IsInReach(recorder, "Saklamaya Başla"), "düğme ekranda, pencere " + recorder.ActualHeight.ToString("0") + " yüksekliğinde");
+            Check(WaitFor(delegate { return Button(recorder, "Saklamaya Başla").IsEnabled; }, 5000), "saklama başlatılabilir");
+            Press(Button(recorder, "Saklamaya Başla"));
+            if (!Reaches(RecordingPhase.Recording)) return;
+            Wait((int)((from - 3) * 1000));
+            Check(Coordinator.Status.Clips == 0 && !Coordinator.Status.IsSaving && store.Projects.Count == before, "konuşurken klip yok");
+            Check(WaitFor(delegate { return Coordinator.Status.Clips == 1; }, 20000), "bağırınca klip kaydedildi");
+            Wait(2000);
+            Coordinator.Toggle();
+            Reaches(RecordingPhase.Idle);
+            Wait(1000);
+            Check(store.Projects.Count == before + 1 && questions.Count == 0 && library.IsVisible, "tek klip, soru yok");
+            Settings.Shared.Reactions = false;
+            Settings.Shared.MicrophoneId = "";
+            if (store.Projects.Count == before) return;
+            Project p = store.Projects[0];
+            List<double> moments = store.EventsOf(p).Reactions;
+            Check(p.Name.StartsWith(Text.IsTurkish ? "Tepki " : "Reaction ") && p.HasMicAudio && p.Duration > 12 && p.Duration < 16.5, p.Name + ", " + p.Duration.ToString("0.00") + " sn");
+            Check(moments.Count == 1 && Near(p.Duration - moments[0], until - from + 3, 0.6), "bağırış klibin içinde işaretli: " + string.Join(" ", moments.Select(t => t.ToString("0.00"))));
+            VoiceLevel known = Settings.Shared.VoiceIn(microphone);
+            Check(known.IsKnown && Near(known.Usual, -33, 4), "ses bir dahaki sefere tanınıyor: " + known.Usual + " / " + known.Loud + " dB");
+            KadrajApp.OpenEditor(p);
+            EditorWindow editor = Open<EditorWindow>();
+            Wait(1200);
+            Check(editor != null && editor.Model.Marks.Count == 1, "düzenleyicide bayrağı var");
+            if (editor != null) editor.Close();
+            Wait(300);
+        }
+
+        /// <summary>"--ui-replay": what can be chosen for the last seconds of a game. Nothing is started, nothing can be seen.</summary>
+        public static int ReplayShots(string output)
+        {
+            Start(output);
+            RecorderWindow.CameraList = delegate { return new List<CaptureDevice>(); };
+            RecorderWindow.MicrophoneList = delegate { return new List<CaptureDevice> { new CaptureDevice { Id = "other", Name = "Mikrofon (USB Audio)" } }; };
+            CaptureSource display = new CaptureSource { Device = "1", Title = "Dahili Ekran", Bounds = new RectI { Right = 2560, Bottom = 1600 }, IsPrimary = true };
+            RecorderWindow.DisplayList = delegate { return new List<CaptureSource> { display }; };
+            RecorderWindow.WindowList = delegate { return new List<CaptureSource>(); };
+            Settings.Shared.DidPickDefaults = Settings.Shared.Game = Settings.Shared.Replay = true;
+            KadrajApp.OpenRecorder();
+            RecorderWindow recorder = Open<RecorderWindow>();
+            recorder.Refresh();
+            Wait(1200);
+            ButtonBase shout = Button(recorder, "Bağırınca kendiliğinden klip al");
+            System.Windows.Controls.ComboBox microphone = (System.Windows.Controls.ComboBox)Field(recorder, "microphonePicker");
+            System.Windows.Controls.TextBlock note = (System.Windows.Controls.TextBlock)Field(recorder, "gameNote");
+            string without = note.Text;
+            Check(!shout.IsEnabled && (string)shout.ToolTip == Text.Get("Bunun için bir mikrofon seç"), "mikrofonsuz seçilemiyor, nedeni yazıyor");
+            Shoot(recorder, "replay-silent");
+            microphone.SelectedIndex = 1;
+            Wait(200);
+            Check(shout.IsEnabled && shout.ToolTip == null && note.Text == without, "mikrofon seçilince açılıyor");
+            Press(shout);
+            Wait(300);
+            Check(Settings.Shared.Reactions && note.Text != without, "seçildi, açıklama değişti");
+            Shoot(recorder, "replay-shout");
+            microphone.SelectedIndex = 0;
+            Wait(200);
+            Check(!shout.IsEnabled && note.Text == without, "mikrofon kapanınca yine kapalı");
+            microphone.SelectedIndex = 1;
+            Press(Button(recorder, "Yalnızca son saniyeleri sakla"));
+            Wait(200);
+            Check(!shout.IsVisible, "saniyeler saklanmayınca görünmüyor");
+            recorder.Close();
+            return Finish();
+        }
+
         /// <summary>Not the whole game, only its last seconds: clips while it goes on, then the window of the game closes.</summary>
         static void LastSeconds(TestWindow window, LibraryWindow library, List<string> questions)
         {
@@ -188,6 +274,8 @@ namespace Kadraj.App
                 Check(Directory.GetFiles(store.FolderOf(p), "*.json").Length == 2, "kayıt günlüğü silindi");
             }
 
+            Shouts(library, questions);
+
             Console.WriteLine("Saklarken oyun kapanıyor");
             Coordinator.Toggle();
             Reaches(RecordingPhase.Recording);
@@ -196,7 +284,7 @@ namespace Kadraj.App
             window.End();                   // while the clip is being saved
             Reaches(RecordingPhase.Idle);
             Wait(1000);
-            Check(made == 1 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 4, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
+            Check(made == 1 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 5, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
         }
     }
 }

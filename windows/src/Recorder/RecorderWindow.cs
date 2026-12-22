@@ -49,7 +49,7 @@ namespace Kadraj.Recorder
         readonly TextBlock noWindows = Ui.Note(Text.Get("Kaydedilebilecek açık pencere bulunamadı."), 13);
         readonly TextBlock cameraNote = Ui.Note("", 13);
         readonly TextBlock gameNote, stopHint;
-        readonly FrameworkElement countdown, shortcuts, replay, replayLength;
+        readonly FrameworkElement countdown, shortcuts, replay, replayLength, reactions;
         /// <summary>Seconds of a game that can be kept.</summary>
         static readonly int[] Lengths = { 15, 30, 60, 120 };
         /// <summary>What a recording of the camera alone has no use for.</summary>
@@ -140,6 +140,12 @@ namespace Kadraj.Recorder
                 ShowMode();
             };
             replayLength = Ui.Row(16, Ui.Stretch(Ui.Margin(Ui.Text(Text.Get("Saklanacak süre")), 26, 0, 0, 0)), length);
+            reactions = Ui.Switch(Text.Get("Bağırınca kendiliğinden klip al"), Settings.Reactions, delegate(bool on)
+            {
+                Settings.Reactions = on;
+                ShowMode();
+                if (on) ShowNote();
+            }, Glyph.Microphone);
             gameNote = Ui.Note("", 12);
 
             start = Ui.Button("", Start, "RecordButton", Glyph.Record);
@@ -216,7 +222,7 @@ namespace Kadraj.Recorder
             Stack cards = Ui.Column(12,
                 Ui.Card(Text.Get("Kaynak"), Glyph.Display, mode, displayList, windowRow, cameraNote),
                 Ui.Card(Text.Get("Kamera ve Ses"), Glyph.Camera, devices),
-                Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders, frameRate, countdown, shortcuts, game, replay, replayLength, gameNote),
+                Ui.Card(Text.Get("Seçenekler"), Glyph.Sliders, frameRate, countdown, shortcuts, game, replay, replayLength, reactions, gameNote),
                 liveCard);
             ScrollViewer middle = new ScrollViewer { Content = Ui.Margin(cards, 20, 0, 20, 0), Background = Brushes.Transparent };
             // Where the display is too low for all of it, what is between the title and the button scrolls.
@@ -326,6 +332,7 @@ namespace Kadraj.Recorder
 
         /// <summary>Of the game only the last seconds are kept, see RecordingOptions.Replay.</summary>
         bool IsKeeping { get { return IsGame && Settings.Replay; } }
+        bool HasMicrophone { get { return Settings.MicrophoneId.Length > 0; } }
 
         FrameworkElement ForScreens(FrameworkElement element)
         {
@@ -409,6 +416,9 @@ namespace Kadraj.Recorder
                 : Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur. İmleç oyundaki hâliyle kaydedilir, tuşlar izlenmez, kamera balonsuz kaydedilir. Kaydı görev çubuğundaki Kadraj simgesinden durdur; sonra kütüphanede bekler.");
             Ui.Show(replay, IsGame);
             Ui.Show(replayLength, IsKeeping);
+            Ui.Show(reactions, IsKeeping);
+            reactions.IsEnabled = HasMicrophone;
+            Ui.Explain(reactions, HasMicrophone ? null : Text.Get("Bunun için bir mikrofon seç"));
             // It speaks of a bar that a game does not get; the note above says how that one is stopped.
             Ui.Show(stopHint, !IsGame);
             Ui.Show(shortcuts, !IsCameraOnly && !IsGame);
@@ -544,6 +554,10 @@ namespace Kadraj.Recorder
         static string KeepingNote()
         {
             string length = Format.Roughly(Settings.ReplayLength);
+            if (Settings.Reactions && Settings.MicrophoneId.Length > 0)
+                return HotKeys.IsAvailable
+                    ? Text.Format("Oyun baştan sona kaydedilmez: son %@ bellekte bekler. %@ tuşlarına basınca ya da sesin her zamankinden çok yükselince o an klip olarak kütüphaneye kaydedilir, saklama sürer. Kadraj bunun için yalnızca sesinin yüksekliğine bakar, ne dediğine değil. Bitirmek için %@.", length, HotKeys.MarkName, HotKeys.RecordName)
+                    : Text.Format("Oyun baştan sona kaydedilmez: son %@ bellekte bekler. %@ tuşlarına basınca ya da sesin her zamankinden çok yükselince o an klip olarak kütüphaneye kaydedilir, saklama sürer. Kadraj bunun için yalnızca sesinin yüksekliğine bakar, ne dediğine değil. Bitirmek için görev çubuğundaki Kadraj simgesini kullan.", length, HotKeys.MarkName);
             return HotKeys.IsAvailable
                 ? Text.Format("Oyun baştan sona kaydedilmez: son %@ bellekte bekler, sen istemeden diske bir şey yazılmaz. %@ o anı klip olarak kütüphaneye kaydeder, saklama sürer. Bitirmek için %@.", length, HotKeys.MarkName, HotKeys.RecordName)
                 : Text.Format("Oyun baştan sona kaydedilmez: son %@ bellekte bekler, sen istemeden diske bir şey yazılmaz. %@ o anı klip olarak kütüphaneye kaydeder, saklama sürer. Bitirmek için görev çubuğundaki Kadraj simgesini kullan.", length, HotKeys.MarkName);
@@ -652,6 +666,7 @@ namespace Kadraj.Recorder
             Settings.DidPickDefaults = true;
             if (d != null) Settings.MicrophoneName = d.Name;
             UpdateDenied();
+            ShowMode();             // without one nobody can be heard shouting
         }
 
         void UpdateDenied()
@@ -719,7 +734,7 @@ namespace Kadraj.Recorder
             RecordingOptions o = new RecordingOptions
             {
                 Source = source, CameraOnly = cameraOnly, CameraName = Settings.CameraName.Length > 0 ? Settings.CameraName : Text.Get("Kamera"),
-                Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
+                Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, Reactions = IsKeeping && Settings.Reactions, SystemAudio = !cameraOnly && Settings.SystemAudio, Countdown = Settings.Countdown, Shortcuts = !cameraOnly && !IsGame && Settings.Shortcuts,
                 Fps = Settings.Fps, Live = live,
                 CameraId = Settings.CameraId.Length > 0 ? Settings.CameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
             };

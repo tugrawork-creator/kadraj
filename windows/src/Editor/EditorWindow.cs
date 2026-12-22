@@ -290,7 +290,7 @@ namespace Kadraj.Editor
                     case Key.PageUp:
                     case Key.PageDown:
                         // From one marked moment to the next. Without any the keys mean nothing here.
-                        if (Model.Events.Marks.Count == 0) return false;
+                        if (Model.Events.Moments.Count == 0) return false;
                         Model.SeekToMark(key == Key.PageUp ? -1 : 1);
                         break;
                     case Key.S:
