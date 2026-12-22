@@ -53,9 +53,17 @@ struct Arrangement: Equatable {
             screenH = available.height
             screenW = screenH * CGFloat(aspect)
         }
-        let roundedW = screenW.rounded(), roundedH = screenH.rounded()
+        let roundedW = filled(screenW.rounded(), canvas.width, padding)
+        let roundedH = filled(screenH.rounded(), canvas.height, padding)
         return CGRect(x: (available.midX - roundedW / 2).rounded(), y: (available.midY - roundedH / 2).rounded(),
                       width: roundedW, height: roundedH)
+    }
+
+    /// Both the canvas and what lies on it have whole pixels. If there is nothing around a recording that has the shape
+    /// of its place, one or two of them could be left over, and a line of the background would be seen there: it is made
+    /// wider by them.
+    private static func filled(_ size: CGFloat, _ room: CGFloat, _ padding: CGFloat) -> CGFloat {
+        padding == 0 && room - size <= 2 ? room : size
     }
 
     private static func padding(_ project: Project, _ canvas: CGSize) -> CGFloat {
@@ -132,9 +140,16 @@ struct Arrangement: Equatable {
         w = min(w, h * 16 / 9)
         h = min(h, w * 2)
 
-        let cameraSize = CGSize(width: max(2, w.rounded()), height: max(2, h.rounded()))
-        let screenSize = CGSize(width: max(2, (isBeside ? screenLength : depth).rounded()),
+        var cameraSize = CGSize(width: max(2, w.rounded()), height: max(2, h.rounded()))
+        var screenSize = CGSize(width: max(2, (isBeside ? screenLength : depth).rounded()),
                                 height: max(2, (isBeside ? depth : screenLength).rounded()))
+        if isBeside {
+            cameraSize.height = filled(cameraSize.height, canvas.height, room.padding)
+            screenSize.height = filled(screenSize.height, canvas.height, room.padding)
+        } else {
+            cameraSize.width = filled(cameraSize.width, canvas.width, room.padding)
+            screenSize.width = filled(screenSize.width, canvas.width, room.padding)
+        }
         let gap = (room.padding * Self.gap).rounded()
         func centered(_ size: CGSize) -> CGPoint {
             CGPoint(x: ((canvas.width - size.width) / 2).rounded(), y: ((canvas.height - size.height) / 2).rounded())

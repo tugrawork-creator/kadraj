@@ -752,6 +752,54 @@ extension DevTools {
         check(size() == "1920x1080" && grows() == "büyütülmüyor", "büyük kayıt küçülüyor: \(size())")
     }
 
+    /// Nothing of the background is seen beside a recording that has the shape of its place, whatever the size of the
+    /// video. The same as in the test of the Windows app (CameraFlow.cs).
+    @MainActor
+    static func testWholeCanvas(_ check: Check) {
+        var tried = 0, broken = 0, worst = ""
+        for (width, height) in [(1920, 1080), (2560, 1440), (3840, 2160), (3440, 1440), (2560, 1600), (1366, 768)] {
+            for aspect in AspectRatio.allCases {
+                for hasCamera in [false, true] {
+                    var p = Project(name: "Deneme", duration: 10,
+                                    screen: ScreenSource(pixelWidth: width, pixelHeight: height, scale: 1, kind: "display",
+                                                         title: "Deneme", hasSystemAudio: false),
+                                    camera: hasCamera ? CameraSource(hasVideo: true, hasAudio: false, pixelWidth: 1280,
+                                                                     pixelHeight: 720) : nil)
+                    p.style.aspect = aspect
+                    p.style.padding = 0
+                    p.cameraStyle.kind = hasCamera ? .split : .screen
+                    p.cameraStyle.side = .top
+                    p.cameraStyle.share = 0.35
+                    // With a camera above it, the place of the screen has a shape of its own only on a canvas with one.
+                    if hasCamera, Arrangement.placeAspect(p) == nil { continue }
+                    p.crop = Arrangement.cropToCanvas(p) ?? p.crop
+                    for side in stride(from: 120, through: 3840, by: 2) {
+                        let canvas = CompositionBuilder.renderSize(for: p, longSide: Double(side))
+                        let a = Arrangement(project: p, placement: p.cameraStyle, canvas: canvas)
+                        // Counted from the bottom
+                        guard let s = a.screen else { continue }
+                        var isWhole = s.minX <= 0 && s.maxX >= canvas.width && s.minY <= 0
+                        if hasCamera, let c = a.camera {
+                            isWhole = isWhole && c.maxY >= canvas.height && c.minY <= s.maxY
+                            // Above an upright game the camera is as wide as the video. On a broader canvas it is not: it would
+                            // be a strip.
+                            if aspect == .portrait9x16 { isWhole = isWhole && c.minX <= 0 && c.maxX >= canvas.width }
+                        } else {
+                            isWhole = isWhole && s.maxY >= canvas.height
+                        }
+                        tried += 1
+                        if isWhole { continue }
+                        broken += 1
+                        if worst.isEmpty {
+                            worst = ", ilk \(width)x\(height) \(aspect) \(Int(canvas.width))x\(Int(canvas.height))\(hasCamera ? " kameralı" : "")"
+                        }
+                    }
+                }
+            }
+        }
+        check(broken == 0 && tried > 50_000, "dolu tuvalin kenarında çizgi yok: \(tried) boyuttan \(broken) tanesinde\(worst)")
+    }
+
     /// The same made-up recording as in the test of the Windows app (IdleTest.cs), and the same answers.
     @MainActor
     static func testIdleParts(in folder: URL, _ check: Check) async throws {

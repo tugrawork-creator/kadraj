@@ -20,6 +20,46 @@ namespace Kadraj.App
     static partial class UiTest
     {
         /// <summary>An upright video may be larger than the part of the recording that it shows; nothing else may.</summary>
+        /// <summary>
+        /// Nothing of the background is seen beside a recording that has the shape of its place, whatever the size of the video. The
+        /// same as in the test of the Mac app (SelfTests.swift).
+        /// </summary>
+        static void WholeCanvas()
+        {
+            int tried = 0, open = 0;
+            string worst = "";
+            foreach (int[] screen in new[] { new[] { 1920, 1080 }, new[] { 2560, 1440 }, new[] { 3840, 2160 }, new[] { 3440, 1440 }, new[] { 2560, 1600 }, new[] { 1366, 768 } })
+                foreach (AspectRatio aspect in Enum.GetValues(typeof(AspectRatio)))
+                    foreach (bool hasCamera in new[] { false, true })
+                    {
+                        CameraSource camera = hasCamera ? new CameraSource { PixelWidth = 1280, PixelHeight = 720 } : null;
+                        Project p = Project.New("Deneme", 10, new ScreenSource { PixelWidth = screen[0], PixelHeight = screen[1] }, camera);
+                        p.Style.Aspect = aspect;
+                        p.Style.Padding = 0;
+                        p.CameraStyle.Layout = hasCamera ? LayoutKind.Split : LayoutKind.Screen;
+                        p.CameraStyle.Side = CameraSide.Top;
+                        p.CameraStyle.Share = 0.35;
+                        // With a camera above it, the place of the screen has a shape of its own only on a canvas with a shape of its own.
+                        if (hasCamera && Arrangement.PlaceAspect(p) == null) continue;
+                        p.Crop = Arrangement.CropToCanvas(p) ?? p.Crop;
+                        for (int side = 120; side <= 3840; side += 2)
+                        {
+                            int w, h;
+                            Scene.CanvasSize(p, side, out w, out h);
+                            Arrangement a = new Arrangement(p, p.CameraStyle, w, h);
+                            Area s = a.Screen.Value;
+                            bool isWhole = s.Left <= 0 && s.Right >= w && s.Bottom >= h && (hasCamera ? a.Camera.Value.Top <= 0 && a.Camera.Value.Bottom >= s.Top : s.Top <= 0);
+                            // Above an upright game the camera is as wide as the video. On a broader canvas it is not: it would be a strip.
+                            if (hasCamera && aspect == AspectRatio.Portrait9x16) isWhole &= a.Camera.Value.Left <= 0 && a.Camera.Value.Right >= w;
+                            tried++;
+                            if (isWhole) continue;
+                            open++;
+                            if (worst.Length == 0) worst = ", ilk " + screen[0] + "x" + screen[1] + " " + aspect + " " + w + "x" + h + (hasCamera ? " kameralı" : "");
+                        }
+                    }
+            Check(open == 0 && tried > 50000, "dolu tuvalin kenarında çizgi yok: " + tried + " boyuttan " + open + " tanesinde" + worst);
+        }
+
         static void ExportSizes()
         {
             Console.WriteLine("Dikey video");
@@ -467,6 +507,7 @@ namespace Kadraj.App
                 Check(m.Project.Clips.Count == 1 && m.Marks.Count == 2, "tek adımda geri alındı");
             }
             ExportSizes();
+            WholeCanvas();
             // The same in the window: a face cut to 9:16 leaves as 1080 x 1920, and the page says what that means.
             m.Update("deneme", delegate(Project x)
             {
