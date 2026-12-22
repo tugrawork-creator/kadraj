@@ -29,6 +29,15 @@ namespace Kadraj.Highlights
         public HighlightReason Reasons;
     }
 
+    /// <summary>What there is to say about a recording</summary>
+    sealed class HighlightReport
+    {
+        /// <summary>The best one comes first.</summary>
+        public List<Highlight> Moments = new List<Highlight>();
+        /// <summary>How much is going on from beginning to end (0 ... 1), to be looked at. Null: nobody knows.</summary>
+        public float[] Curve;
+    }
+
     /// <summary>
     /// Finds the best moments of a recording: where the user has set a mark, where they got loud, where more happens on the
     /// screen than around that time, and where the game gets louder. There is one rule for whatever is being played.
@@ -45,8 +54,11 @@ namespace Kadraj.Highlights
         const double LeadIn = 2, LeadOut = 3;
         /// <summary>Moments that belong together do not become longer than this, and no clip is shorter than this (seconds).</summary>
         const double Longest = 45, Shortest = 10;
-        /// <summary>More only if the user has set more marks.</summary>
-        const int Most = 12;
+        /// <summary>
+        /// More only if the user has set more marks. Nobody sees so many of them: the user may have cut out the best ones, and then
+        /// there are others.
+        /// </summary>
+        const int Most = 40;
         /// <summary>Less than this is nothing to speak of.</summary>
         const double Least = 0.1;
 
@@ -56,6 +68,11 @@ namespace Kadraj.Highlights
         /// <summary>The same for the new words in a second</summary>
         const double Livelier = 1, Liveliest = 6;
 
+        public static HighlightReport Report(RecordingPulse pulse)
+        {
+            return new HighlightReport { Moments = Find(pulse), Curve = Curve(pulse) };
+        }
+
         /// <summary>The best one comes first.</summary>
         public static List<Highlight> Find(RecordingPulse pulse)
         {
@@ -63,7 +80,7 @@ namespace Kadraj.Highlights
             bool[] plays = Plays(pulse, count);
             // A bang is compared with what is usual around it, a fight with the calm before and after it: it may last for minutes.
             double[] game = Rises(Smooth(pulse.Game, count), plays, 60, 0.5, Louder, Loudest);
-            double[] news = Rises(Smooth(Fighting(pulse, count), count, 6), plays, 300, 0.3, Livelier, Liveliest);
+            double[] news = News(pulse, plays, count);
 
             List<Highlight> all = new List<Highlight>();
             foreach (double mark in pulse.Marks) all.Add(new Highlight { Best = mark, From = mark - BeforeMark, Until = mark + AfterMark, Score = 3, Reasons = HighlightReason.Mark });
@@ -89,6 +106,52 @@ namespace Kadraj.Highlights
             foreach (Highlight h in best) Fit(h, pulse);
             return best;
         }
+
+        static double[] News(RecordingPulse pulse, bool[] plays, int count)
+        {
+            return Rises(Smooth(Fighting(pulse, count), count, 6), plays, 300, 0.3, Livelier, Liveliest);
+        }
+
+        /// <summary>
+        /// How lively picture, game and voice are, each compared with the rest of this recording, and where a lot is written. It
+        /// decides nothing: that way one sees at a glance where something was going on.
+        /// </summary>
+        static float[] Curve(RecordingPulse pulse)
+        {
+            // Sound that is so much quieter than the loud parts lies at the bottom (dB).
+            const double deep = 30;
+            int count = pulse.Steps, kinds = 0;
+            if (count == 0) return new float[0];
+            double[] sum = new double[count];
+            foreach (float[] values in new[] { Smooth(pulse.Pace, count, 2), Smooth(pulse.Game, count, 2), Smooth(pulse.Voice, count, 2) })
+            {
+                if (values == null) continue;
+                bool isSound = kinds > 0 || pulse.Pace == null;
+                kinds++;
+                double high = At(values, 0.98), low = isSound ? Math.Max(At(values, 0.1), high - deep) : 0;
+                if (high - low > 1e-3) for (int i = 0; i < count; i++) sum[i] += Math.Max(0, Math.Min(1, (values[i] - low) / (high - low)));
+            }
+            double[] news = News(pulse, Plays(pulse, count), count);
+            int length = Math.Min(count, MostOfCurve);
+            float[] curve = new float[length];
+            for (int n = 0; n < length; n++)
+            {
+                int first = (int)((long)n * count / length), next = Math.Max(first + 1, (int)((long)(n + 1) * count / length));
+                double highest = 0, all = 0;
+                for (int i = first; i < next; i++)
+                {
+                    double v = 0.6 * sum[i] / Math.Max(1, kinds) + 0.4 * news[i];
+                    all += v;
+                    highest = Math.Max(highest, v);
+                }
+                // A short bang is still seen in a long game.
+                curve[n] = (float)((all / (next - first) + highest) / 2);
+            }
+            return curve;
+        }
+
+        /// <summary>More values than anybody could see next to each other are not needed.</summary>
+        public const int MostOfCurve = 400;
 
         /// <summary>Steps that are higher than all within three seconds</summary>
         static IEnumerable<int> Peaks(double[] rises)

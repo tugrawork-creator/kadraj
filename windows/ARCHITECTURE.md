@@ -29,7 +29,8 @@ What both share (the model, times and coordinates, what a frame is made of) is d
 - `Shots/` — screenshots: `ShotTaker` leads, `ShotCamera` takes them, `DesktopNow` and `ShotRules` know what is meant,
   `ShotPicker` lets the user choose, `ShotStore` has the files. `ShotWindow` is for drawing on them, `ShotPast` has the
   seconds before.
-- `Highlights/` — the best moments of a recording: `RecordingPulse` (how lively it is), `ScreenWords`, `HighlightFinder`.
+- `Highlights/` — the best moments of a recording: `RecordingPulse` (how lively it is), `ScreenWords`, `HighlightFinder`,
+  `HighlightClips` (what becomes of them), `HighlightNotes` (`highlights.json`), and their window (`HighlightsWindow`).
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -155,6 +156,20 @@ learned or downloaded, and nothing leaves the computer.
 - Only pictures are read that need no other one to be decoded: `Mp4Info` finds them in the index of the file, together with
   how many bytes the pictures take in each half second. Where they take next to nothing somebody is in a menu or on the
   desktop. There a lot is written as well, so words count only as far as the picture moves and is not full of words that stay.
+- A clip begins and ends in a pause of the voice if there is one nearby.
+
+In the window (`HighlightsWindow`) whatever is looked at is what will be made: one moment, or the ticked ones as one video.
+- `HighlightModel` knows which moments there are, which one is looked at, and in which shape. `HighlightClips.Of` makes a
+  project of that: a copy of the recording that only has these moments, so everything the user has chosen for the recording
+  stays, and what they have cut out stays out. The preview is that of the editor (`PreviewPlayer`).
+- `HighlightSearch` listens first (some seconds for an hour), so there is a list soon, and then reads the screen (some minutes
+  for an hour). The list may change then, but not what the user is looking at. It rests while the window is hidden, which is
+  so during a recording. What was found lies beside the recording as `highlights.json`: times and reasons, no words.
+- `HighlightClips.Make` puts a clip into the library as Claude's versions are (`Versions.Make`): a folder of its own in which
+  the film is a second name of the same file, so it takes no room. If the recording is deleted the clip still has it.
+- `PulseStrip` shows the whole recording at once (`HighlightReport.Curve`). A click there makes a moment where Kadraj has
+  found none. `ClipStrip` is the film of the clip, with handles. What moves along them is a visual of its own
+  (`MarkedStrip`): nothing else is drawn while something is playing.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
@@ -326,7 +341,9 @@ Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test 
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--highlight-test` (which moments are the
-best ones, with made-up recordings and a made-up game; silent), `--fit-test <dir>` (files that may not
+best ones, with made-up recordings and a made-up game; silent), `--ui-highlights <dir>` (the same game in its window, and the
+clips of it; nothing can be seen or heard. With a recording as a second argument it only makes pictures of the window),
+`--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
 `--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is, and whether those from
 before it belong to their moments; silent) and

@@ -19,12 +19,16 @@ namespace Kadraj.Highlights
         const int CurrentRules = 1;
         /// <summary>Nobody sets so many marks. The file may come from anywhere.</summary>
         const int Most = 1000;
+        /// <summary>So many marks do not need a quarter of it (bytes). More is not even read.</summary>
+        const long Largest = 1 << 20;
 
         [Required] public int Rules;
         /// <summary>Length of the recording that it is about (seconds)</summary>
         [Required] public double Duration;
         /// <summary>The best one comes first.</summary>
         [Required] public List<Moment> Moments = new List<Moment>();
+        /// <summary>See HighlightReport.Curve; per cent</summary>
+        public List<int> Curve = new List<int>();
 
         public sealed class Moment : Model
         {
@@ -36,21 +40,22 @@ namespace Kadraj.Highlights
         static readonly HighlightReason[] All = (HighlightReason[])Enum.GetValues(typeof(HighlightReason));
 
         /// <summary>Null: nobody has looked yet, or it is not to be used.</summary>
-        public static List<Highlight> Load(string folder, Project p)
+        public static HighlightReport Load(string folder, Project p)
         {
             try
             {
-                string file = Path.Combine(folder, FileName);
-                if (!File.Exists(file)) return null;
-                HighlightNotes notes = Json.To<HighlightNotes>(Json.Parse(File.ReadAllText(file)));
+                FileInfo file = new FileInfo(Path.Combine(folder, FileName));
+                if (!file.Exists || file.Length > Largest) return null;
+                HighlightNotes notes = Json.To<HighlightNotes>(Json.Parse(File.ReadAllText(file.FullName)));
                 if (notes == null || notes.Rules != CurrentRules || Math.Abs(notes.Duration - p.Duration) > 0.5 || notes.Moments.Count > Most) return null;
-                List<Highlight> found = new List<Highlight>();
+                HighlightReport report = new HighlightReport();
                 foreach (Moment m in notes.Moments)
                 {
                     if (!(m.From >= 0 && m.Best >= m.From && m.Until >= m.Best && m.Until > m.From && m.Until <= p.Duration + 0.5)) return null;
-                    found.Add(new Highlight { From = m.From, Until = Math.Min(m.Until, p.Duration), Best = Math.Min(m.Best, p.Duration), Score = m.Score, Reasons = m.Reasons.Aggregate((HighlightReason)0, (all, r) => all | r) });
+                    report.Moments.Add(new Highlight { From = m.From, Until = Math.Min(m.Until, p.Duration), Best = Math.Min(m.Best, p.Duration), Score = m.Score, Reasons = m.Reasons.Aggregate((HighlightReason)0, (all, r) => all | r) });
                 }
-                return found;
+                if (notes.Curve.Count > 0 && notes.Curve.Count <= HighlightFinder.MostOfCurve) report.Curve = notes.Curve.Select(c => (float)Maths.Clamp(c / 100.0, 0, 1)).ToArray();
+                return report;
             }
             catch (FormatException) { }
             catch (IOException) { }
@@ -59,10 +64,11 @@ namespace Kadraj.Highlights
         }
 
         /// <summary>If it cannot be written, somebody has to look again the next time.</summary>
-        public static void Save(string folder, Project p, IEnumerable<Highlight> found)
+        public static void Save(string folder, Project p, HighlightReport report)
         {
             HighlightNotes notes = new HighlightNotes { Rules = CurrentRules, Duration = p.Duration };
-            foreach (Highlight h in found.Take(Most))
+            if (report.Curve != null) notes.Curve = report.Curve.Select(c => (int)Math.Round(c * 100)).ToList();
+            foreach (Highlight h in report.Moments.Take(Most))
                 notes.Moments.Add(new Moment
                 {
                     From = Rounded(h.From), Until = Rounded(h.Until), Best = Maths.Clamp(Rounded(h.Best), Rounded(h.From), Rounded(h.Until)), Score = Rounded(h.Score),
