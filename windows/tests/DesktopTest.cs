@@ -660,8 +660,11 @@ static class DesktopTest
         if (!Freeze()) return;
         Move(new Point(lamp.X - 150, lamp.Y - 120), 0.3);
         mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        // Somebody in a hurry: the mouse is elsewhere before Kadraj hears of the button, at both corners.
+        Cursor.Position = lamp;
         Move(new Point(lamp.X + 149, lamp.Y + 119), 0.5);
         mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        Cursor.Position = lamp;
         using (Bitmap plain = Newest(count, 300, 240, "düzenlenecek alan"))
         {
             if (plain.Width != 300) return;

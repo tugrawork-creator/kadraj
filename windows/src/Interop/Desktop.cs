@@ -341,6 +341,21 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool GetCursorPos(out PointI point);
 
+        [DllImport("user32.dll")]
+        static extern int GetMessagePos();
+
+        /// <summary>
+        /// Where the pointer was when that happened which this thread is just being told about. It may be somewhere else by now.
+        /// </summary>
+        public static PointI PointerOfMessage
+        {
+            get
+            {
+                int p = GetMessagePos();
+                return new PointI((short)(p & 0xFFFF), (short)(p >> 16));
+            }
+        }
+
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool SetCursorPos(int x, int y);
 
