@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using Kadraj.App;
 using Kadraj.Characters;
 using Kadraj.Design;
@@ -24,19 +25,25 @@ namespace Kadraj.Editor
 
         /// <summary>One picture for each of them, with the name below. Something else may be put before them.</summary>
         public readonly UniformGrid All;
-        /// <summary>The colours of the chosen one, or of the card behind one of the user's own; as round as it is in a new video</summary>
+        /// <summary>
+        /// The colours of the chosen one, as round as it is in a new video. One of the user's own has the ones that it was drawn with:
+        /// then these are the grounds that can be behind it, and before them that there is none.
+        /// </summary>
         public readonly Stack Colours = Ui.Row(Gap);
-        /// <summary>Whether the chosen one looks out of a card in its colours, or stands in front of the recording itself</summary>
+        /// <summary>
+        /// Whether one of Kadraj looks out of a card in its colours, or stands in front of the recording itself. Users read of a
+        /// ground: "card" is what they call the thing that draws their games.
+        /// </summary>
         public readonly ToggleButton Card;
         /// <summary>Those of the user, and the pictures of the chosen one</summary>
         public readonly OwnCharacterPicker Own;
 
         readonly double side, wide;
-        readonly string folder;
         readonly Dictionary<CharacterKind, CharacterView> views = new Dictionary<CharacterKind, CharacterView>();
         readonly Dictionary<CharacterKind, Tile> tiles = new Dictionary<CharacterKind, Tile>();
         readonly List<Tile> looks = new List<Tile>();
         readonly List<CharacterView> faces = new List<CharacterView>();
+        Tile without;
         /// <summary>The chosen one, and the one whose colours are there.</summary>
         CharacterStyle now, shown;
         /// <summary>Whoever comes next stands there as the last one did. The user's own say for themselves how they want to stand.</summary>
@@ -55,11 +62,10 @@ namespace Kadraj.Editor
         {
             this.side = side;
             this.wide = wide;
-            this.folder = folder;
             All = Tile.Table(columns, true);
             Ui.OneStop(Colours);
             Colours.Margin = new Thickness(-Tile.Rim, 0, 0, 0);
-            Card = Ui.Switch(Text.Get("Renkli kart"), true, on => Pick(now, now.Look, on));
+            Card = Ui.Switch(Text.Get("Renkli zemin"), true, on => Pick(now, now.Look, on));
             foreach (CharacterKind each in Cast.All)
             {
                 CharacterKind kind = each;
@@ -80,9 +86,10 @@ namespace Kadraj.Editor
             };
         }
 
-        /// <summary>Whether there is something to choose. Behind a photo nobody would see the card, and it cannot do without.</summary>
+        /// <summary>Whether there is something to choose. Behind a photo nobody would see the ground, and it cannot do without.</summary>
         public bool HasColours { get { return now != null && !Own.IsPhoto && looks.Count > 1; } }
-        public bool CanDoWithoutCard { get { return now != null && !Own.IsPhoto; } }
+        /// <summary>Among the grounds for one of the user's own there is none at all: then nobody needs the switch.</summary>
+        public bool HasSwitch { get { return now != null && now.Own == null; } }
 
         static bool Is(CharacterStyle who, CharacterKind kind)
         {
@@ -124,32 +131,62 @@ namespace Kadraj.Editor
         void ShowChosen()
         {
             if (now == null) return;
+            bool isOwn = now.Own != null;
             Card.IsChecked = now.HasCard;
             Colouring[] all = Cast.LooksOf(now);
-            if (shown == null || shown.Kind != now.Kind || (shown.Own == null) != (now.Own == null))
-            {
-                Colours.Children.Clear();
-                looks.Clear();
-                faces.Clear();
-                double size = Math.Min(side, Math.Floor((wide + Tile.Rim + Gap) / all.Length - Gap - 2 * Tile.Rim));
-                for (int i = 0; i < all.Length; i++)
-                {
-                    int look = i;
-                    CharacterView view = new CharacterView { Width = size, Height = size, IsStill = true, Folder = folder };
-                    // The colour of a card: whoever chooses that wants the card.
-                    Tile tile = new Tile(view, all[i].Name, size / 2, () => Pick(now, look, now.HasCard || now.Own != null));
-                    Wake(tile, view);
-                    looks.Add(tile);
-                    faces.Add(view);
-                    Colours.Children.Add(tile);
-                }
-            }
+            if (shown == null || shown.Kind != now.Kind || (shown.Own != null) != isOwn) Fill(all, isOwn);
             shown = now;
             Colouring chosen = Cast.LookOf(now);
+            if (isOwn) without.IsChosen = !now.HasCard;
             for (int i = 0; i < looks.Count; i++)
             {
-                faces[i].Character = new CharacterStyle { Kind = now.Kind, Own = now.Own, Look = i };
-                looks[i].IsChosen = all[i] == chosen && (now.HasCard || now.Own == null);
+                if (!isOwn) faces[i].Character = new CharacterStyle { Kind = now.Kind, Look = i };
+                looks[i].IsChosen = all[i] == chosen && (now.HasCard || !isOwn);
+            }
+        }
+
+        void Fill(Colouring[] all, bool isOwn)
+        {
+            Colours.Children.Clear();
+            looks.Clear();
+            faces.Clear();
+            int count = all.Length + (isOwn ? 1 : 0);
+            double size = Math.Min(side, Math.Floor((wide + Tile.Rim + Gap) / count - Gap - 2 * Tile.Rim));
+            if (isOwn) Colours.Children.Add(without = new Tile(new Sample(null, size), Text.Get("Zeminsiz"), size / 2, () => Pick(now, now.Look, false)));
+            for (int i = 0; i < all.Length; i++)
+            {
+                int look = i;
+                CharacterView view = isOwn ? null : new CharacterView { Width = size, Height = size, IsStill = true };
+                Tile tile = new Tile(view ?? (UIElement)new Sample(all[i], size), all[i].Name, size / 2, () => Pick(now, look, isOwn || now.HasCard));
+                if (view != null)
+                {
+                    Wake(tile, view);
+                    faces.Add(view);
+                }
+                looks.Add(tile);
+                Colours.Children.Add(tile);
+            }
+        }
+
+        /// <summary>A ground that can be behind somebody, small and round. One that is crossed out: none.</summary>
+        sealed class Sample : FrameworkElement
+        {
+            static readonly DependencyProperty LineProperty = DependencyProperty.Register("Line", typeof(Brush), typeof(Sample), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+            readonly Brush fill;
+
+            public Sample(Colouring colour, double size)
+            {
+                Width = Height = size;
+                fill = colour == null ? null : CharacterView.GroundOf(colour);
+                Theme.Paint(this, LineProperty, colour == null ? Theme.Text2 : Theme.Line);
+            }
+
+            protected override void OnRender(DrawingContext d)
+            {
+                double thick = fill == null ? 1.5 : 1, middle = ActualWidth / 2, reach = middle - thick / 2, slant = reach * Math.Sqrt(0.5);
+                Pen pen = new Pen((Brush)GetValue(LineProperty), thick);
+                d.DrawEllipse(fill ?? Brushes.Transparent, pen, new Point(middle, middle), reach, reach);
+                if (fill == null) d.DrawLine(pen, new Point(middle - slant, middle + slant), new Point(middle + slant, middle - slant));
             }
         }
     }

@@ -28,7 +28,7 @@ namespace Kadraj.Recorder
     /// </summary>
     sealed class RecorderWindow : KadrajWindow
     {
-        const double Wide = 1120, High = 660, TitleRow = 60, Edge = 20;
+        const double Wide = 1120, High = 668, TitleRow = 60, Edge = 20;
         /// <summary>The cards beside the viewfinder.</summary>
         const double SideLeft = 792, SideWidth = 308;
 
@@ -118,14 +118,14 @@ namespace Kadraj.Recorder
             Grid shade = new Grid { CacheMode = new BitmapCache(), IsHitTestVisible = false };
             shade.Children.Add(shadow);
 
-            face = Ui.At(new CameraFace(camera), 12, 14, 52, 52);
+            face = Ui.At(new CameraFace(camera), 12, 18, 52, 52);
             cameraPicker = new CameraPicker(Text.Get("Kamera"));
             cameraPicker.Picked += PickCamera;
             cameraPicker.CharacterPicked += PickCharacter;
             cameraCard = new DeviceCard(face, 74, Text.Get("Kamera"), Text.Get("Kamerayı kaydet"), false, SwitchCamera, cameraPicker);
-            microphoneCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Microphone, 21), 16, 16), 48, Text.Get("Mikrofon"), Text.Get("Mikrofonu kaydet"), true, SwitchMicrophone);
+            microphoneCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Microphone, 21), 16, 19), 48, Text.Get("Mikrofon"), Text.Get("Mikrofonu kaydet"), true, SwitchMicrophone);
             microphoneCard.Picked += PickMicrophone;
-            computerCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Speaker, 21), 16, 16), 48, Text.Get("Bilgisayar sesi"), Text.Get("Bilgisayar sesini kaydet"), false, delegate(bool on)
+            computerCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Speaker, 21), 16, 19), 48, Text.Get("Bilgisayar sesi"), Text.Get("Bilgisayar sesini kaydet"), false, delegate(bool on)
             {
                 Settings.SystemAudio = on;
                 ShowDevices();
@@ -578,6 +578,7 @@ namespace Kadraj.Recorder
             string id = CameraId;
             CharacterStyle who = Character;
             bool isMissing = devicesListed && id.Length > 0 && !IsConnected(cameras, id);
+            cameraCard.Call(Text.Get(who != null ? "Karakter" : "Kamera"), Text.Get(who != null ? "Karakteri göster" : "Kamerayı kaydet"));
             cameraCard.Power.IsChecked = id.Length > 0 || who != null;
             cameraCard.Power.IsEnabled = id.Length > 0 || who != null || cameras.Count > 0 || Cast.Read(Settings.LastCharacter) != null;
             string noCamera = devicesListed && cameras.Count == 0 ? Text.Get("Bulunamadı") : Text.Get("Kapalı");
@@ -609,8 +610,9 @@ namespace Kadraj.Recorder
         {
             cameraPicker.HasVoice = hasVoice;
             if (Character == null) return;
-            if (!CameraPicker.Speaks(Character)) cameraCard.Report(DeviceCard.Condition.Works, Text.Get("Sessiz duruyor"));
-            else cameraCard.Report(hasVoice ? DeviceCard.Condition.Works : DeviceCard.Condition.Fails, hasVoice ? Text.Get("Sesinle konuşuyor") : Text.Get("Sesini duymuyor"));
+            bool speaks = CameraPicker.Speaks(Character);
+            if (speaks && !hasVoice) cameraCard.Report(DeviceCard.Condition.Fails, Text.Get("Sesini duymuyor"));
+            else cameraCard.Report(DeviceCard.Condition.Works, Text.Get(IsGame ? "Oyunu örtmez" : speaks ? "Sesinle konuşuyor" : "Sessiz duruyor"));
         }
 
         void ShowCamera()

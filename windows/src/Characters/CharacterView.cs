@@ -265,10 +265,15 @@ namespace Kadraj.Characters
             }
             // The first picture takes a moment. Its card is there already, if it has one.
             if (!character.HasCard) return;
-            Colouring c = Cast.LookOf(character);
             double round = Math.Min(ActualWidth, ActualHeight) / 2;
             if (!double.IsNaN(radius)) round = Math.Min(round, radius);
-            d.DrawRoundedRectangle(new LinearGradientBrush(ToColor(c.Top), ToColor(c.Bottom), 90), null, new Rect(RenderSize), round, round);
+            d.DrawRoundedRectangle(GroundOf(Cast.LookOf(character)), null, new Rect(RenderSize), round, round);
+        }
+
+        /// <summary>The card without anybody on it</summary>
+        internal static Brush GroundOf(Colouring colour)
+        {
+            return new LinearGradientBrush(ToColor(colour.Top), ToColor(colour.Bottom), 90);
         }
 
         static Color ToColor(Rgba c)

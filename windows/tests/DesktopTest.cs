@@ -507,12 +507,12 @@ static class DesktopTest
         Click(cat);
         Thread.Sleep(1200);
         Shot("karakter");
-        Check(FindAnywhere("Renkli kart", 0) != null, "birini seçince açık kalıyor");
+        Check(FindAnywhere("Renkli zemin", 0) != null, "birini seçince açık kalıyor");
 
         Click(FindAnywhere("Kendi Resmin", 2));
         Check(Until(delegate { return Focused() == "Edit"; }, 30), "dosya penceresi açıldı");
         Thread.Sleep(700);
-        Check(FindAnywhere("Renkli kart", 0) == null, "pano o sırada çekiliyor");
+        Check(FindAnywhere("Renkli zemin", 0) == null, "pano o sırada çekiliyor");
         Keys(Control, 'A');
         Type(drawings);
         Keys(0x0D);
@@ -534,13 +534,13 @@ static class DesktopTest
         Shot("kendi-resmin");
         Check(FindAnywhere("Susarken", 0) != null, "fare bırakılınca kapanmıyor");
         Keys(0x1B);
-        Check(FindAnywhere("Kedi", 2) != null && FindAnywhere("Susarken", 0) == null, "Esc bir sayfa geri gidiyor");
+        Check(FindAnywhere("Zeminsiz", 2) != null && FindAnywhere("Susarken", 0) == null, "Esc bir sayfa geri gidiyor");
         Keys(0x1B);
         Thread.Sleep(500);
-        Check(FindAnywhere("Renkli kart", 0) == null && Window("Yeni Kayıt", 0) != null, "bir Esc daha yalnızca panoyu kapatıyor");
+        Check(FindAnywhere("Zeminsiz", 0) == null && Window("Yeni Kayıt", 0) != null, "bir Esc daha yalnızca panoyu kapatıyor");
         Shot("karakter-secildi");
         // What comes now is about the whole screen: nobody may stand in front of it.
-        Click(Find(recorder, "Kamerayı kaydet", 2));
+        Click(Find(recorder, "Karakteri göster", 2));
         Thread.Sleep(300);
     }
 

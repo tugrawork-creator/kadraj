@@ -231,15 +231,19 @@ network.
   how loud that is. Without a card it wants to know the edge on which it stands (`CharacterView.Ground`). It rests while the
   user works in another program, except where it floats above all of them: while something is recorded no window of Kadraj has
   the focus. A test sees that only with `KadrajWindow.PretendsFocus = false`.
-- `CharacterTiles` lets the user choose: a wall of faces, the colors of the chosen one, and the switch for its card. Whoever
-  comes next stands there as the one before. It is in the editor (`CharacterPicker`) and in the recorder, where the card of the
-  camera opens it below the cameras (`CameraPicker`, `Settings.Character`). Then no camera is opened. In the viewfinder it moves
-  with the level of the microphone card, and in the bubble on the desktop with the status of the recording. Without a card it is
+- `CharacterTiles` lets the user choose: a wall of faces, the colors of the chosen one, and the switch for its card. Users read
+  of a colored ground there: a card is what draws their games. Whoever comes next stands there as the one before. It is in the
+  editor (`CharacterPicker`) and in the recorder, where the card of the camera opens it below the cameras (`CameraPicker`,
+  `Settings.Character`). Then no camera is opened, and that card is called after the character (`DeviceCard.Call`). In the
+  viewfinder it moves with the level of the microphone card, and in the bubble on the desktop with the status of the recording.
+  Nothing covers a game, so there it is not in the viewfinder either: a line below the picture says so. Without a card it is
   there as in the video: on the lower edge of the viewfinder's picture, and on the taskbar until somebody drags it away. When a
   program covers the taskbar it goes down to the end of the display (`CameraBubbleWindow.Stand`). The camera alone has no place
   for it: there the camera counts, whatever is chosen.
-- The user's own are on the same wall, and behind them a place for bringing another one (`OwnCharacterPicker`). It has a place for
-  each of the five pictures, too: in the editor below the wall, in the recorder on a second page of its board. That board is
+- The user's own are on the same wall, and behind them a place for bringing another one (`OwnCharacterPicker`). They have the
+  colors that they were drawn with, so there is no switch: the grounds stand in a row, and the first one is none. It has a place
+  for each of the five pictures, too: in the editor below the wall, in the recorder on a second page of its board. Which one
+  speaks was only a guess, so a button between the first two exchanges them. That board is
   above everything, so it closes while a question or a window of Windows is open (`OwnCharacterPicker.Outside`). What is changed
   about one of them is so everywhere from then on; a recording keeps what it had until somebody presses that one again.
 - A camera never goes on by itself. As long as the settings name somebody in its place it stays off, also when that one is gone

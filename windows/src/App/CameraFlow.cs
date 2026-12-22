@@ -324,6 +324,14 @@ namespace Kadraj.App
             Check(!Settings.Shared.Game && !Settings.Shared.Replay && has(recorder, "3 saniye geri sayım") && has(recorder, "Klavye kısayollarını kaydet") && !All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
                 "başka tür seçilince seçenekler geri geliyor");
             recorder = LowDisplay(recorder);
+            // With a camera it says where that is seen: it is not in the viewfinder.
+            Settings.Shared.CameraId = "file:" + film;
+            Press(Button(recorder, "Oyun"));
+            Check(WaitFor(delegate { return Says(recorder, Text.Get("Oyunu örtmez")); }, 8000) && Says(recorder, Text.Get("Kameran oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.")), "oyunda kameranın nerede görüneceği yazıyor");
+            Shoot(recorder, "game-camera");
+            Settings.Shared.CameraId = "";
+            Press(Button(recorder, "Ekran"));
+            Wait(100);
 
             // Without a camera there is nothing to record; with one it is the first, and off again with the next kind.
             Func<List<CaptureDevice>> devices = RecorderWindow.CameraList;

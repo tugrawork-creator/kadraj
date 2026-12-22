@@ -25,8 +25,8 @@ namespace Kadraj.Editor
     /// </summary>
     sealed class OwnCharacterPicker
     {
-        /// <summary>How high a place for a picture is, and how round</summary>
-        const double High = 60, Round = 8;
+        /// <summary>How high a place for a picture is, and how round; the small button between two of them</summary>
+        const double High = 60, Round = 8, Small = 28;
 
         /// <summary>One of them in the table</summary>
         sealed class Entry
@@ -34,6 +34,8 @@ namespace Kadraj.Editor
             public CharacterStyle Who;
             public Tile Tile;
             public CharacterView View;
+            /// <summary>Behind somebody who has no ground of their own</summary>
+            public Border Back;
             /// <summary>There is more behind it, see Edit.</summary>
             public Border Sign;
         }
@@ -81,16 +83,20 @@ namespace Kadraj.Editor
         /// <summary>The tile for bringing somebody</summary>
         public readonly Tile Add;
         /// <summary>
-        /// The places for the pictures of the chosen one: above the mouth, closed, open and wide open; and below the first two of
-        /// them the same with closed eyes.
+        /// The places for the pictures of the chosen one: with the mouth closed, open and wide open. Below them, under a heading of
+        /// their own, the first two once more with closed eyes.
         /// </summary>
-        public readonly UniformGrid Places = Tile.Table(3, true);
+        public readonly Stack Places;
         /// <summary>What would do the most for it. Not there if nothing is missing.</summary>
         public readonly TextBlock Hint = PanelPage.Small("");
         /// <summary>What can be done with it, as with a click of the right button</summary>
         public readonly Button More;
-        /// <summary>Not there as long as there is nothing to exchange.</summary>
+        /// <summary>
+        /// Kadraj has only guessed which one speaks. Between those two pictures there is a small button that exchanges them; not as
+        /// long as there is nothing to exchange.
+        /// </summary>
         public readonly Button Exchange;
+        readonly Border exchange;
         public readonly ToggleButton Mirror;
 
         /// <param name="table">Nothing else is put behind them later.</param>
@@ -115,11 +121,27 @@ namespace Kadraj.Editor
             table.Children.Add(Add);
             PictureFiles.Accept(table, Bring, on => Add.IsChosen = on);
 
-            Places.Children.Add(PlaceOf(OwnFace.Quiet, Text.Get("Susarken")));
-            Places.Children.Add(PlaceOf(OwnFace.Speaking, Text.Get("Konuşurken")));
-            Places.Children.Add(PlaceOf(OwnFace.Shouting, Text.Get("Bağırınca")));
-            Places.Children.Add(PlaceOf(OwnFace.Blinking, Text.Get("Göz kırparken")));
-            Places.Children.Add(PlaceOf(OwnFace.SpeakingBlinking, Text.Get("İkisi birden")));
+            string quiet = Text.Get("Susarken"), speaks = Text.Get("Konuşurken"), blinks = Text.Get("Göz kırparken");
+            UniformGrid eyesOpen = Tile.Table(3, true), eyesClosed = Tile.Table(3, true);
+            eyesOpen.Children.Add(PlaceOf(OwnFace.Quiet, quiet, null));
+            eyesOpen.Children.Add(PlaceOf(OwnFace.Speaking, speaks, null));
+            eyesOpen.Children.Add(PlaceOf(OwnFace.Shouting, Text.Get("Bağırırken"), null));
+            eyesClosed.Children.Add(PlaceOf(OwnFace.Blinking, quiet, blinks));
+            eyesClosed.Children.Add(PlaceOf(OwnFace.SpeakingBlinking, speaks, blinks));
+            Exchange = Ui.IconButton(Glyph.Swap, Text.Get("Susarken ve konuşurken görünen resimlerin yerini değiştirir"), delegate { Change(Swap); }, "IconButton", 11);
+            Exchange.Width = Exchange.Height = Small - 2;
+            Look.SetRadius(Exchange, new CornerRadius(Small / 2 - 1));
+            exchange = new Border { Width = Small, Height = Small, CornerRadius = new CornerRadius(Small / 2), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, (High - Small) / 2, 0, 0), Child = Exchange };
+            Theme.Paint(exchange, Border.BackgroundProperty, Theme.Menu);
+            Theme.Paint(exchange, Border.BorderBrushProperty, Theme.Line);
+            // As wide as the table, so that its middle column begins where that of the pictures does.
+            Grid between = new Grid { Margin = new Thickness(-Tile.Rim, 0, -Tile.Rim, 0) }, above = new Grid();
+            for (int i = 0; i < 3; i++) between.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid.SetColumnSpan(exchange, 2);
+            between.Children.Add(exchange);
+            above.Children.Add(eyesOpen);
+            above.Children.Add(between);
+            Places = Ui.Column(7, above, Ui.Margin(Ui.Text(blinks, 13.5, FontWeights.SemiBold), 0, 5, 0, 0), eyesClosed);
             More = Ui.IconButton(Glyph.More, Text.Get("Diğer"), delegate
             {
                 ContextMenu menu = MenuFor(now, OwnCharacters.Find(now.Own.Id) != null);
@@ -127,8 +149,6 @@ namespace Kadraj.Editor
                 menu.Placement = PlacementMode.Bottom;
                 menu.IsOpen = true;
             });
-            Exchange = PanelPage.Wide(Text.Get("Ağızları Değiştir"), Glyph.Swap, delegate { Change(Swap); });
-            Ui.Explain(Exchange, Text.Get("Susarken ve konuşurken görünen resimlerin yerini değiştirir"));
             Mirror = Ui.Switch(Text.Get("Aynala"), false, on => Change(o => o.IsFlipped = on));
             Ui.Explain(Mirror, Text.Get("Görüntüyü yatay olarak çevirir"));
 
@@ -178,11 +198,12 @@ namespace Kadraj.Editor
                 s.Picture.RenderTransform = new ScaleTransform(now.Own.IsFlipped ? -1 : 1, 1);
             }
             Func<OwnFace, bool> has = face => now.Own[face].Length > 0;
-            Ui.Show(Exchange, has(OwnFace.Quiet) && has(OwnFace.Speaking));
+            Ui.Show(exchange, has(OwnFace.Quiet) && has(OwnFace.Speaking));
             // One thing at a time
             Hint.Text = !has(OwnFace.Speaking) ? Text.Get("Ağzı açık bir resim de eklersen, sen konuşunca konuşur.")
                 : !has(OwnFace.Blinking) ? Text.Get("Gözü kapalı bir resim de eklersen arada göz kırpar.")
-                : !has(OwnFace.Shouting) ? Text.Get("Bağırdığın anlar için de bir resim ekleyebilirsin.") : "";
+                : !has(OwnFace.Shouting) ? Text.Get("Bağırdığın anlar için de bir resim ekleyebilirsin.")
+                : !has(OwnFace.SpeakingBlinking) ? Text.Get("Konuşurken göz kırptığı an için ağzı açık, gözü kapalı bir resim de ekleyebilirsin.") : "";
             Ui.Show(Hint, Hint.Text.Length > 0);
             Mirror.IsChecked = now.Own.IsFlipped;
         }
@@ -227,8 +248,9 @@ namespace Kadraj.Editor
                 AutomationProperties.SetHelpText(e.Tile, more);
                 if (more.Length > 0) e.Tile.ToolTip = name + "\n" + more;
                 e.Tile.ContextMenu = MenuFor(e.Who, listed.Contains(e.Who.Own.Id));
-                // Here everybody has a card: it tells them apart.
-                e.View.Character = Cast.OnCard(e.Who);
+                // As it is seen in the video: without a ground it only has that of the tile.
+                e.View.Character = e.Who;
+                Ui.Show(e.Back, !e.Who.HasCard);
             }
         }
 
@@ -236,7 +258,8 @@ namespace Kadraj.Editor
         {
             Entry e = new Entry
             {
-                View = new CharacterView { Height = high, Radius = CharacterTiles.Round, IsStill = true, Folder = folder },
+                View = new CharacterView { Height = high, Radius = CharacterTiles.Round, Ground = 0, IsStill = true, Folder = folder },
+                Back = Theme.Paint(new Border { CornerRadius = new CornerRadius(CharacterTiles.Round) }, Border.BackgroundProperty, Theme.Fill),
                 Sign = Theme.Paint(new Border
                 {
                     Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 5, 5), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
@@ -244,6 +267,7 @@ namespace Kadraj.Editor
                 }, Border.BackgroundProperty, Theme.Accent)
             };
             Grid picture = new Grid();
+            picture.Children.Add(e.Back);
             picture.Children.Add(e.View);
             picture.Children.Add(e.Sign);
             e.Tile = new Tile(picture, "", CharacterTiles.Round, () => Choose(e.Who), "") { Margin = new Thickness(0, CharacterTiles.Air, 0, 0) };
@@ -408,8 +432,10 @@ namespace Kadraj.Editor
             return all;
         }
 
-        UIElement PlaceOf(OwnFace face, string name)
+        /// <param name="group">The heading above it, for those who do not see that; null: there is none.</param>
+        UIElement PlaceOf(OwnFace face, string title, string group)
         {
+            string name = group == null ? title : group + ": " + title;
             Slot s = new Slot { Face = face, Sign = Ui.Centered(Ui.Icon("", 13, Theme.Text2)), Picture = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(4), RenderTransformOrigin = new Point(0.5, 0.5) } };
             slots.Add(s);
             RenderOptions.SetBitmapScalingMode(s.Picture, BitmapScalingMode.HighQuality);
@@ -420,7 +446,7 @@ namespace Kadraj.Editor
                 string[] files = null;
                 Outside(window => files = PictureFiles.Choose(window, name, false));
                 if (files != null && files.Length > 0) Take(face, files[0]);
-            }, name);
+            }, title);
             PictureFiles.Accept(s.Tile, files => Take(face, files[0]), on => s.Tile.IsChosen = on);
             Grid whole = new Grid();
             whole.Children.Add(s.Tile);

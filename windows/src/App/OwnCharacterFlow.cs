@@ -99,7 +99,7 @@ namespace Kadraj.App
             };
             Func<bool> areDrawn = () => WaitFor(() => All<CharacterView>(board).Concat(All<CharacterView>(recorder)).All(v => !v.IsVisible || v.Character == null || v.HasPicture), 15000);
             Func<string> cut = delegate { return string.Join(", ", All<TextBlock>(board).Concat(All<TextBlock>(card)).Where(t => t.IsVisible && IsCut(t)).Select(t => t.Text)); };
-            string word = Text.Get("Kendi Resmin"), web = settings.CameraId = "file:yok.mp4";
+            string word = Text.Get("Kendi Resmin"), web = settings.CameraId = "file:yok.mp4", swap = "Susarken ve konuşurken görünen resimlerin yerini değiştirir";
             speak(0.5f);
             foreach (string last in new[] { "cat", "" })
             {
@@ -134,7 +134,7 @@ namespace Kadraj.App
             Shoot(recorder, "recorder-own");
 
             PictureFiles.Robot = new[] { blinks };
-            Press(Named(board, Text.Get("Göz kırparken")));
+            Press(Named(board, Text.Get("Göz kırparken") + ": " + Text.Get("Susarken")));
             Check(WaitFor(() => has(OwnFace.Blinking), 10000) && picker.IsOpen && Has(board, "Susarken"), "resim eklenince aynı sayfada kalıyor");
             Press(Button(board, "Aynala"));
             Check(chosen().Own.IsFlipped && ((ToggleButton)Button(board, "Aynala")).IsChecked == true, "aynalanıyor");
@@ -148,19 +148,21 @@ namespace Kadraj.App
             Theme.Borrow(menu, tile("Derin Mavi"));
             Check(menu.Resources.MergedDictionaries.Contains(recorder.Resources.MergedDictionaries[0]), "menüsü pencerenin renklerinde");
 
-            // The colours are those of its card. Whoever chooses one wants to see it.
-            Func<string> colour = () => string.Join(", ", new[] { "Gece", "Mor", "Pembe", "Nane", "Gri" }.Where(n => Named(board, Text.Get(n)) is Tile && tile(Text.Get(n)).IsChosen));
-            ToggleButton plate = (ToggleButton)Button(board, "Renkli kart");
-            Check(plate.IsChecked == false && colour() == "" && Says(board, Text.Get("Kartın rengi")), "kartsız, renklerin hiçbiri seçili değil");
+            // What can be behind it: nothing, or a colour. That is one question, and there is no switch beside it.
+            Func<string> ground = () => string.Join(", ", new[] { "Zeminsiz", "Gece", "Mor", "Pembe", "Nane", "Gri" }.Where(n => Named(board, Text.Get(n)) is Tile && tile(Text.Get(n)).IsChosen));
+            Check(!Has(board, "Renkli zemin") && ground() == "Zeminsiz" && Says(board, Text.Get("Zemin")), "zeminsiz olduğu renklerin yanında görünüyor: " + ground());
             areDrawn();
             ShootUnseen(board, "people-own-free");
             Press(tile(Text.Get("Nane")));
-            Check(plate.IsChecked == true && colour() == "Nane" && chosen().HasCard && chosen().Look == 3 && wanted().Character.HasCard, "renk seçince kartı da geliyor");
+            Check(ground() == "Nane" && chosen().HasCard && chosen().Look == 3 && wanted().Character.HasCard, "renk seçince zemini oluyor");
+            Press(tile(Text.Get("Zeminsiz")));
+            Check(ground() == "Zeminsiz" && !chosen().HasCard && chosen().Look == 3, "yeniden zeminsiz");
+            Press(tile(Text.Get("Nane")));
             areDrawn();
             Wait(300);
             ShootUnseen(board, "people-own");
             Press(tile(Text.Get("Tilki")));
-            Check(chosen().Own == null && chosen().HasCard && Says(board, Text.Get("Renk")), "sonra tilki, kartıyla");
+            Check(chosen().Own == null && chosen().HasCard && Says(board, Text.Get("Renk")) && Has(board, "Renkli zemin") && !Has(board, "Zeminsiz"), "sonra tilki, zeminiyle");
             Press(tile("Derin Mavi"));
             Check(chosen().Own != null && chosen().Look == 3 && Has(board, "Kedi"), "ona dönünce kaldığı gibi, resimleri kendiliğinden açılmıyor");
             Press(tile("Derin Mavi"));
@@ -168,7 +170,7 @@ namespace Kadraj.App
 
             // One picture alone cannot show that somebody speaks.
             Press(Named(board, Text.Get("Konuşurken") + ": " + Text.Get("Kaldır")));
-            Check(!has(OwnFace.Speaking) && Says(card, Text.Get("Sessiz duruyor")) && Says(board, Text.Get("Sessiz duruyor")) && !Has(board, "Ağızları Değiştir"), "ağzı açık resmi yokken konuştuğunu söylemiyor");
+            Check(!has(OwnFace.Speaking) && Says(card, Text.Get("Sessiz duruyor")) && Says(board, Text.Get("Sessiz duruyor")) && !Has(board, swap), "ağzı açık resmi yokken konuştuğunu söylemiyor");
             ShootUnseen(board, "people-own-silent");
             PictureFiles.Robot = new[] { speaks };
             Press(Named(board, Text.Get("Konuşurken")));
@@ -189,7 +191,8 @@ namespace Kadraj.App
                 tile("Derin Mavi").Focus();
                 Type(System.Windows.Input.Key.Enter);
                 string first = TextOf((DependencyObject)Keyboard.FocusedElement);
-                Type(System.Windows.Input.Key.Right);
+                // Between the two there is the button that exchanges them.
+                Type(System.Windows.Input.Key.Right, 2);
                 string second = TextOf((DependencyObject)Keyboard.FocusedElement);
                 Type(System.Windows.Input.Key.Delete);
                 bool isGone = !has(OwnFace.Speaking);
@@ -203,9 +206,9 @@ namespace Kadraj.App
             PictureFiles.Robot = new[] { photo };
             OpenUnseen(picker);
             Press(tile(word));
-            Check(WaitFor(() => chosen().Own != null && chosen().Own.Id != id, 10000) && WaitFor(() => !Has(board, "Renkli kart"), 5000), "fotoğraf eklendi");
+            Check(WaitFor(() => chosen().Own != null && chosen().Own.Id != id, 10000), "fotoğraf eklendi");
             Press(Button(board, "Geri"));
-            Check(chosen().HasCard && !Has(board, "Nane") && !Has(board, "Renkli kart") && Has(board, "Kedi"), "kartı ve rengi sorulmuyor");
+            Check(chosen().HasCard && WaitFor(() => !Has(board, "Nane"), 5000) && !Has(board, "Zeminsiz") && !Has(board, "Renkli zemin") && Has(board, "Kedi"), "zemini sorulmuyor");
             areDrawn();
             ShootUnseen(board, "people-own-photo");
             Guid wall = chosen().Own.Id;
@@ -262,7 +265,7 @@ namespace Kadraj.App
             Check(o.Character == null && o.CameraId == null && settings.CameraId == web && ((CameraWatch)Field(recorder, "camera")).State == CameraState.Off && Says(card, Text.Get("Kapalı")) && card.Power.IsChecked == false,
                 "yerine geçen gidince kamera kendiliğinden açılmıyor");
             picker.Close();
-            Press(Button(recorder, "Kamerayı kaydet"));
+            Press(card.Power);
             Check(wanted().CameraId == web && settings.Character == "", "düğmesine basınca açılıyor");
 
             // Closed while one is made ready: nobody waits for that any more.
@@ -350,8 +353,9 @@ namespace Kadraj.App
 
             // Another picture for one of its places, chosen or dropped there
             PictureFiles.Robot = new[] { blinks };
-            Press(Button(page, "Göz kırparken"));
-            Tile place = tile(Text.Get("Bağırınca"));
+            string blinksThere = Text.Get("Göz kırparken") + ": " + Text.Get("Susarken");
+            Press(Named(page, blinksThere));
+            Tile place = tile(Text.Get("Bağırırken"));
             Check(Drag(place, DragDrop.DragOverEvent, Dragged(shouts)) == DragDropEffects.Copy && place.IsChosen, "resim kutunun üstüne bırakılabiliyor");
             Drag(place, DragDrop.DropEvent, Dragged(shouts));
             Check(!place.IsChosen && WaitFor(() => has(OwnFace.Blinking) && has(OwnFace.Shouting), 10000) && Json.Same(OwnCharacters.Find(id), m.Project.Character), "seçilen de, hemen ardından bırakılan da eklendi");
@@ -359,14 +363,14 @@ namespace Kadraj.App
             Press(Button(page, "Susarken"));
             Check(WaitFor(() => said.Count == 1, 10000) && heard() == Text.Get("Resim eklenemedi") && has(OwnFace.Quiet), "bozuk resimde eskisi kalıyor");
             string blinking = own()[OwnFace.Blinking];
-            Press(Named(page, Text.Get("Göz kırparken") + ": " + Text.Get("Kaldır")));
+            Press(Named(page, blinksThere + ": " + Text.Get("Kaldır")));
             Check(!has(OwnFace.Blinking) && OwnCharacters.Find(id).Own[OwnFace.Blinking] == "", "resim kaldırıldı");
             m.Undo();
             Check(own()[OwnFace.Blinking] == blinking, "geri al onu geri getiriyor");
             double length = m.Duration;
             WithKeys(delegate
             {
-                tile(Text.Get("Göz kırparken")).Focus();
+                tile(blinksThere).Focus();
                 Type(System.Windows.Input.Key.Delete);
                 bool isGone = !has(OwnFace.Blinking);
                 Type(System.Windows.Input.Key.Delete);
@@ -379,10 +383,10 @@ namespace Kadraj.App
             RingsAreWhole(w, page, "kendi resminin sayfası");
 
             // The other way round
-            Press(Button(page, "Ağızları Değiştir"));
+            Press(Button(page, "Susarken ve konuşurken görünen resimlerin yerini değiştirir"));
             Settled(w);
             Check(Share(w, RedMouth) > 0.4, "ağızlar yer değiştirdi: susunca " + Share(w, RedMouth) + "%");
-            Press(Button(page, "Ağızları Değiştir"));
+            Press(Button(page, "Susarken ve konuşurken görünen resimlerin yerini değiştirir"));
             Press(Button(page, "Aynala"));
             Check(own().IsFlipped, "aynalandı");
             byte[] mirrored = Settled(w);
@@ -394,10 +398,10 @@ namespace Kadraj.App
             Choose(tile("Mavi").ContextMenu, "Yeniden Adlandır…");
             Check(own().Name == "Derin Mavi" && tile("Derin Mavi") != null && tile("Derin Mavi").IsChosen && OwnCharacters.Find(id).Own.Name == "Derin Mavi", "yeni adı: " + own().Name + " (" + heard() + ")");
 
-            // With a card, whose colour stays with it
-            Press(Button(page, "Renkli kart"));
+            // With a ground, whose colour stays with it
+            Check(tile(Text.Get("Zeminsiz")).IsChosen && !Has(page, "Renkli zemin"), "zeminsiz olduğu görünüyor");
             Press(Button(page, "Nane"));
-            Check(m.Project.Character.HasCard && m.Project.Character.Look == 3 && OwnCharacters.Find(id).HasCard && OwnCharacters.Find(id).Look == 3, "kartı ve rengi listesinde de değişti");
+            Check(m.Project.Character.HasCard && m.Project.Character.Look == 3 && OwnCharacters.Find(id).HasCard && OwnCharacters.Find(id).Look == 3 && !tile(Text.Get("Zeminsiz")).IsChosen, "zemini listesinde de değişti");
             Settled(w);
             AllDrawn(page);
             Shoot(w, "own-editor-card");
@@ -409,7 +413,7 @@ namespace Kadraj.App
             Panel table = (Panel)VisualTreeHelper.GetParent(Button(page, "Kendi Resmin"));
             Drag(table, DragDrop.DropEvent, Dragged(photo));
             Check(WaitFor(() => own() != null, 10000) && own().Id != id && m.Project.Character.HasCard, "fotoğraf bırakıldı: " + own().Name);
-            Check(WaitFor(() => !Has(page, "Renkli kart") && !Has(page, "Nane"), 5000), "kartı ve rengi sorulmuyor");
+            Check(WaitFor(() => !Has(page, "Zeminsiz") && !Has(page, "Nane"), 5000), "zemini sorulmuyor");
             Settled(w);
             Check(Share(w, GreenWall) > 5 && Share(w, BlueFace) > 15, "önizlemede arka planıyla: " + Share(w, GreenWall) + "%, " + Share(w, BlueFace) + "%");
             AllDrawn(page);

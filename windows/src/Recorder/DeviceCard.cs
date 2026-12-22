@@ -61,7 +61,9 @@ namespace Kadraj.Recorder
     /// </summary>
     sealed class DeviceCard : Grid
     {
-        public const double High = 80;
+        public const double High = 88;
+        /// <summary>Where the two lines below the heading begin. The switch stands beside the heading, so that names have all the room.</summary>
+        const double Second = 35, Third = 57;
 
         /// <summary>How it is with the device. Hint: there is none, but something to do instead.</summary>
         public enum Condition { Works, Waits, Fails, IsForbidden, Hint }
@@ -82,7 +84,7 @@ namespace Kadraj.Recorder
         readonly Picker list = new Picker(true);
         /// <summary>What opens in the second line: the list of devices, or something else that the card was given.</summary>
         readonly Control picker;
-        readonly TextBlock word = Ui.Text("", 14, null, Theme.Text2), status = Ui.Text("", 13);
+        readonly TextBlock heading = Ui.Text("", 15.5, FontWeights.Bold), word = Ui.Text("", 14, null, Theme.Text2), status = Ui.Text("", 13);
         readonly Ellipse dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock warning = Ui.Icon(Glyph.Warning, 13, Theme.Warning), alarm = Ui.Icon(Glyph.Warning, 13, Theme.Warning);
         readonly Button settings, hint;
@@ -111,11 +113,9 @@ namespace Kadraj.Recorder
             Power.Content = null;
             Power.HorizontalAlignment = HorizontalAlignment.Right;
             Power.VerticalAlignment = VerticalAlignment.Top;
-            Power.Margin = new Thickness(0, 14, 14, 0);
-            AutomationProperties.SetName(Power, name);
+            Power.Margin = new Thickness(0, 8, 12, 0);
+            Call(title, name);
 
-            TextBlock heading = Ui.Text(title, 15.5, FontWeights.Bold);
-            AutomationProperties.SetName(list, title);
             list.SelectionChanged += delegate
             {
                 Option o = list.SelectedItem as Option;
@@ -129,12 +129,12 @@ namespace Kadraj.Recorder
             report = Ui.Row(7, dot, warning, status, settings, hint);
 
             foreach (UIElement e in new UIElement[] { back, sign, heading, alarm, word, picker, report, Levels, Power }) Children.Add(e);
-            Ui.At(heading, left, 9);
-            Ui.At(alarm, left, 32);
-            Ui.At(word, left, 29, double.NaN, 20);
-            Ui.At(picker, left, 19);
-            Ui.At(report, left, 50, double.NaN, 24);
-            Ui.At(Levels, left, 60, double.NaN, 7);
+            Ui.At(heading, left, 11);
+            Ui.At(alarm, left, Second + 3);
+            Ui.At(word, left, Second, double.NaN, 20);
+            Ui.At(picker, left, Second - 10);
+            Ui.At(report, left, Third, double.NaN, 24);
+            Ui.At(Levels, left, Third + 9, double.NaN, 7);
             SizeChanged += delegate { Fit(); };
             Rest(false);
         }
@@ -150,12 +150,20 @@ namespace Kadraj.Recorder
             return b;
         }
 
-        /// <summary>The second line ends at the switch, what is below has all the room.</summary>
         void Fit()
         {
-            double upper = Math.Max(0, ActualWidth - left - (Power.Visibility == Visibility.Visible ? 68 : 14)), lower = Math.Max(0, ActualWidth - left - 14);
-            word.MaxWidth = picker.MaxWidth = upper;
-            Levels.Width = report.MaxWidth = lower;
+            Func<double, double> until = right => Math.Max(0, ActualWidth - left - right);
+            heading.MaxWidth = until(Power.Visibility == Visibility.Visible ? 66 : 14);
+            word.MaxWidth = until(forbidden != null ? 34 : 14);
+            picker.MaxWidth = Levels.Width = report.MaxWidth = until(14);
+        }
+
+        /// <summary>What it is, and what its switch does for those who listen to the screen. Somebody may stand in for a device.</summary>
+        public void Call(string title, string name)
+        {
+            heading.Text = title;
+            AutomationProperties.SetName(list, title);
+            AutomationProperties.SetName(Power, name);
         }
 
         /// <summary>Whether it can be switched at all. Without a switch it is always on.</summary>
@@ -177,11 +185,12 @@ namespace Kadraj.Recorder
         {
             word.Text = forbidden ?? said ?? "";
             word.FontWeight = forbidden != null ? FontWeights.Bold : FontWeights.Normal;
-            word.Margin = new Thickness(forbidden != null ? left + 20 : left, 29, 0, 0);
+            word.Margin = new Thickness(forbidden != null ? left + 20 : left, Second, 0, 0);
             Theme.Paint(word, TextBlock.ForegroundProperty, forbidden != null ? Theme.Text : Theme.Text2);
             Ui.Show(alarm, forbidden != null);
             Ui.Show(word, forbidden != null || said != null);
             Ui.Show(picker, forbidden == null && said == null);
+            Fit();
         }
 
         /// <summary>
@@ -196,7 +205,7 @@ namespace Kadraj.Recorder
             list.Items.Clear();
             if (!devices.Exists(delegate(CaptureDevice d) { return d.Id == id; }))
             {
-                list.Items.Add(new Option { Id = id, Name = name });
+                list.Items.Add(new Option { Id = id, Name = Short(name, devices) });
                 list.SelectedIndex = 0;
             }
             foreach (CaptureDevice d in devices)
@@ -219,7 +228,7 @@ namespace Kadraj.Recorder
         static string Short(string name, List<CaptureDevice> devices)
         {
             string inner = Inner(name);
-            return devices.FindAll(delegate(CaptureDevice d) { return Inner(d.Name) == inner; }).Count > 1 ? name : inner;
+            return devices.Exists(delegate(CaptureDevice d) { return d.Name != name && Inner(d.Name) == inner; }) ? name : inner;
         }
 
         static string Inner(string name)
@@ -246,7 +255,7 @@ namespace Kadraj.Recorder
             Ui.Show(settings, isForbidden);
             Ui.Show(hint, isHint);
             if (isHint) Ui.SetContent(hint, text, null);
-            report.Margin = new Thickness(left, isForbidden || isHint ? 51 : 50, 0, 0);
+            report.Margin = new Thickness(left, isForbidden || isHint ? Third + 1 : Third, 0, 0);
             forbidden = isForbidden ? text : null;
             ShowSecond();
         }

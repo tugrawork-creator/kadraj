@@ -30,20 +30,21 @@ namespace Kadraj.Recorder
     {
         /// <summary>Four pictures beside each other and what is between them; how high one is, and a round one of the colours</summary>
         const double Wide = 372, High = 64, Side = 38;
-        /// <summary>Below the pictures there are the colours of the chosen one and its card, or what this is about. Nothing moves when they change.</summary>
-        const double Under = 90;
+        /// <summary>Below the pictures there are the colours of the chosen one and its ground, or what this is about. Nothing moves when they change.</summary>
+        const double Under = 102;
         /// <summary>So many cameras are seen without scrolling.</summary>
         const int Most = 5;
         const int leftButton = 1, rightButton = 2;
 
         readonly string title;
         readonly TextBlock chosen = Ui.Text("", 14), arrow = Ui.Icon("\uE70D", 9), look = Ui.Text("", 13, null, Theme.Text2);
-        readonly TextBlock colour = PanelPage.Caption(""), photo = PanelPage.Small(Text.Get("Resmin arka planı olduğu için kartın içinde duruyor. Arka planı saydam bir PNG, kaydın önünde kartsız da durabilir."));
+        readonly TextBlock colour = PanelPage.Caption(""), photo = PanelPage.Small(Text.Get("Resmin arka planı olduğu için balonun içinde duruyor. Arka planı saydam bir PNG seçersen doğrudan kaydın önünde de durabilir."));
         readonly Stack rows = Ui.Column(0), colours;
         readonly FrameworkElement line, about, chosenOne, people, everybody, pictures;
         readonly CharacterTiles tiles = new CharacterTiles(4, High, Side, Wide - 100);
         /// <summary>On the second page: the one whose pictures these are. It speaks with the voice of the user.</summary>
-        readonly CharacterView actor = new CharacterView { Width = 46, Height = 46 };
+        readonly CharacterView actor = new CharacterView { Width = 46, Height = 46, Radius = CharacterTiles.Round, Ground = 0 };
+        readonly Border actorBack = Theme.Paint(new Border { CornerRadius = new CornerRadius(CharacterTiles.Round) }, Border.BackgroundProperty, Theme.Fill);
         readonly TextBlock actorName = Ui.Text("", 16, FontWeights.ExtraBold), actorSays = PanelPage.Small("");
         readonly Popup popup = new Popup { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, HorizontalOffset = -18, VerticalOffset = -6, PopupAnimation = PopupAnimation.Fade };
         readonly Grid board = new Grid { UseLayoutRounding = true, Focusable = true, FocusVisualStyle = null };
@@ -76,10 +77,10 @@ namespace Kadraj.Recorder
             tiles.Picked += delegate(CharacterStyle who) { if (CharacterPicked != null) CharacterPicked(who); };
             tiles.Known += ShowChosen;
             line = Ui.Margin(PanelPage.Divider(), 10, 6, 10, 6);
-            about = PanelPage.Small(Text.Get("Kameran kapalı kalır; ağzı senin sesinle oynar."));
-            Ui.Explain(tiles.Card, Text.Get("Kartı yokken kaydın önünde durur"));
+            about = PanelPage.Small(Text.Get("Birini seçersen kameran kapalı kalır, ağzı senin sesinle oynar."));
+            Ui.Explain(tiles.Card, Text.Get("Zemini yokken doğrudan kaydın önünde durur"));
             colours = Ui.Row(12, colour, tiles.Colours, look);
-            chosenOne = Ui.Column(2, colours, tiles.Card);
+            chosenOne = Ui.Column(8, colours, tiles.Card);
             Grid under = new Grid { Height = Under };
             foreach (FrameworkElement e in new[] { about, chosenOne, photo }) under.Children.Add(Ui.Middle(e));
             people = Below(1, Ui.Margin(PanelPage.Caption(Text.Get("Kameranın yerine")), 0, 6, 0, 0), Scrolling(tiles.All), under);
@@ -105,9 +106,11 @@ namespace Kadraj.Recorder
                 wantsPictures = true;
                 if (popup.IsOpen) Turn(true);
             };
-            actor.Margin = new Thickness(4, 12, 2, 4);
+            Grid stage = new Grid { Margin = new Thickness(4, 12, 2, 4) };
+            stage.Children.Add(actorBack);
+            stage.Children.Add(actor);
             Button back = Ui.IconButton(Glyph.Back, Text.Get("Geri"), delegate { Turn(false); });
-            pictures = Ui.Column(12, Ui.Row(8, back, actor, Ui.Stretch(Ui.Middle(Ui.Column(1, actorName, actorSays))), own.More), own.Places, own.Hint, Ui.Row(18, Ui.Stretch(own.Exchange), Ui.Stretch(own.Mirror)));
+            pictures = Ui.Column(12, Ui.Row(8, back, stage, Ui.Stretch(Ui.Middle(Ui.Column(1, actorName, actorSays))), own.More), own.Places, own.Hint, own.Mirror);
             pictures.Width = Wide;
             pictures.Margin = new Thickness(10, 2, 10, 8);
             pictures.VerticalAlignment = VerticalAlignment.Top;
@@ -279,8 +282,9 @@ namespace Kadraj.Recorder
         void ShowActor()
         {
             CharacterStyle who = pictures.Visibility == Visibility.Visible ? now : null;
-            actor.Character = Cast.OnCard(who);
+            actor.Character = who;
             if (who == null) return;
+            Ui.Show(actorBack, !who.HasCard);
             actorName.Text = Cast.NameOf(who);
             actorSays.Text = Text.Get(!Speaks(who) ? "Sessiz duruyor" : hasVoice ? "Konuşup deneyebilirsin" : "Sesini duymuyor");
         }
@@ -378,7 +382,7 @@ namespace Kadraj.Recorder
             chosen.Text = called;
             if (who != null && who.Own == null) called += " · " + Cast.LookOf(who).Name;
             ToolTip = who == null ? called : called + "\n" + Text.Get(who.Own == null ? "Kameran kapalı kalır; ağzı senin sesinle oynar." : "Kameran kapalı kalır, onun yerine bu görünür.");
-            AutomationProperties.SetName(this, title + ": " + called);
+            AutomationProperties.SetName(this, (who != null ? Text.Get("Karakter") : title) + ": " + called);
             canChoose = hasCast || all.Count > (camera != null ? 1 : 0);
             Ui.Show(arrow, canChoose);
             Focusable = canChoose;
@@ -389,10 +393,11 @@ namespace Kadraj.Recorder
         void ShowChosen()
         {
             Ui.Show(about, now == null);
-            Ui.Show(chosenOne, tiles.CanDoWithoutCard);
-            Ui.Show(photo, now != null && !tiles.CanDoWithoutCard);
+            Ui.Show(chosenOne, tiles.HasColours || tiles.HasSwitch);
+            Ui.Show(photo, tiles.Own.IsPhoto);
             Ui.Show(colours, tiles.HasColours);
-            colour.Text = Text.Get(tiles.Own.IsChosen ? "Kartın rengi" : "Renk");
+            Ui.Show(tiles.Card, tiles.HasSwitch);
+            colour.Text = Text.Get(tiles.Own.IsChosen ? "Zemin" : "Renk");
             look.Text = now != null && now.Own == null ? Cast.LookOf(now).Name : "";
             if (pictures.Visibility == Visibility.Visible && !tiles.Own.IsChosen) Turn(false);
             ShowActor();

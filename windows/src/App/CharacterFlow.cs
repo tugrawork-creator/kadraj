@@ -198,8 +198,8 @@ namespace Kadraj.App
             byte[] camera = Settled(w);
             ShootPage(w, "character-nobody");
             FrameworkElement page = w.Inspector.Page;
-            Check(((Tile)Button(page, "Kendi Kameram")).IsChosen && !((Tile)Button(page, "Kedi")).IsChosen, "önce kendi kamerası seçili");
-            Check(Has(page, "Yüz Üstte, Ekran Altta") && !Has(page, "Karakter Üstte, Ekran Altta") && !Has(page, "Renkli kart"), "karakter yokken yalnızca yüzden söz ediliyor");
+            Check(((Tile)Button(page, "Kendi Kameran")).IsChosen && !((Tile)Button(page, "Kedi")).IsChosen, "önce kendi kamerası seçili");
+            Check(Has(page, "Yüz Üstte, Ekran Altta") && !Has(page, "Karakter Üstte, Ekran Altta") && !Has(page, "Renkli zemin"), "karakter yokken yalnızca yüzden söz ediliyor");
             Area place = PlaceIn(w, 2.05, 0.4);
             int usual = Played(w, 0.5);
             m.Seek(2.05);
@@ -209,8 +209,8 @@ namespace Kadraj.App
             Press(Button(page, "Kedi"));
             CharacterStyle cat = m.Project.Character;
             Check(cat != null && cat.Kind == CharacterKind.Cat && cat.Look == 0 && m.Project.CameraStyle.Visible, "kedi seçildi");
-            Check(((Tile)Button(page, "Kedi")).IsChosen && !((Tile)Button(page, "Kendi Kameram")).IsChosen, "seçili görünen de o");
-            Check(Has(page, "Karakter Üstte, Ekran Altta") && !Has(page, "Yüz Üstte, Ekran Altta") && Has(page, "Renkli kart"), "dikey klip de karakterden söz ediyor");
+            Check(((Tile)Button(page, "Kedi")).IsChosen && !((Tile)Button(page, "Kendi Kameran")).IsChosen, "seçili görünen de o");
+            Check(Has(page, "Karakter Üstte, Ekran Altta") && !Has(page, "Yüz Üstte, Ekran Altta") && Has(page, "Renkli zemin"), "dikey klip de karakterden söz ediyor");
             Check(WaitFor(() => m.Events.Motion != null, 20000), "ses dinlendi: " + (Capture.RecordingClock.Now - begin) / 10000 + " ms");
             Check(WaitFor(() => ShowsCat(w, 2.05), 20000), "önizlemede göründü: " + (Capture.RecordingClock.Now - begin) / 10000 + " ms");
             byte[] seen = Settled(w);
@@ -234,7 +234,7 @@ namespace Kadraj.App
             ShootPage(w, "character-ginger");
 
             // Without a card it stands in front of the recording, and so does the next one.
-            Press(Button(page, "Renkli kart"));
+            Press(Button(page, "Renkli zemin"));
             Check(m.Project.IsCutOut && m.Project.Character.Look == 1, "kartı gitti, rengi aynı");
             byte[] free = Settled(w);
             Compare(ginger, free, w.Player.Picture.PixelWidth, place, out inside, out outside);
@@ -247,7 +247,7 @@ namespace Kadraj.App
             m.Undo();
             Check(m.Project.Character.Kind == CharacterKind.Cat && m.Project.IsCutOut, "geri al kediyi geri getiriyor");
             m.Undo();
-            Check(!m.Project.IsCutOut && ((ToggleButton)Button(page, "Renkli kart")).IsChecked == true, "bir daha geri al kartını da");
+            Check(!m.Project.IsCutOut && ((ToggleButton)Button(page, "Renkli zemin")).IsChecked == true, "bir daha geri al kartını da");
             m.Undo();
             Check(m.Project.Character.Look == 0, "geri al rengi geri getiriyor");
             m.Undo();
@@ -273,7 +273,7 @@ namespace Kadraj.App
             }
             m.Undo();
 
-            Press(Button(page, "Kendi Kameram"));
+            Press(Button(page, "Kendi Kameran"));
             Check(m.Project.Character == null && m.Project.CameraStyle.Visible, "kendi kamerasına dönüyor");
             w.SaveNow();
             w.Close();

@@ -337,7 +337,6 @@ namespace Kadraj.Recorder
             Ui.Show(lengths, settings.Replay);
             Ui.Show(ways, settings.Replay);
             Ui.Show(gameNote, !settings.Replay);
-            gameNote.Text = Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez.");
             Ui.Emphasize(keyTitle, Text.Format("%@ o anı klip olarak kaydeder", HotKeys.MarkName), HotKeys.MarkName);
             keyNote.Text = Text.Format("Son %@ bellekte bekler", Format.Roughly(settings.ReplayLength));
         }
@@ -443,6 +442,11 @@ namespace Kadraj.Recorder
             bool isCharacter = character.Character != null, hasCamera = camera.State != CameraState.Off && camera.State != CameraState.Missing;
             bool on = !Place.IsEmpty && (kind == RecordingKind.Screen || kind == RecordingKind.Window) && (isCharacter || hasCamera);
             Ui.Show(bubble, on);
+            // Whoever has just chosen somebody would look for them there.
+            bool isSeen = camera.State == CameraState.Showing || camera.State == CameraState.Opening || camera.State == CameraState.Paused;
+            gameNote.Text = isCharacter ? Text.Get("Karakterin oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.")
+                : isSeen ? Text.Get("Kameran oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.")
+                : Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez.");
             if (!on) return;
             bool isSmall = kind == RecordingKind.Window, isFree = isCharacter && !character.Character.HasCard;
             double shorter = Math.Min(Place.Width, Place.Height), side = Math.Max(isSmall ? 34 : 64, shorter * 0.245), edge = isSmall ? 7 : shorter * 0.04;
