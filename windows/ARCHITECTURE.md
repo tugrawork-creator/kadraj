@@ -19,7 +19,9 @@ What both share (the model, times and coordinates, what a frame is made of) is d
 ## Map (`src/`)
 - `Models/` — the project, events and saved styles, and the JSON reader and writer for them.
 - `Interop/` — Direct3D 11, Media Foundation, WASAPI, the desktop: declared by hand, only what is used.
-- `Capture/` — screen, camera, sound, mouse and shortcuts of a running recording.
+- `Capture/` — screen, camera, sound, mouse and shortcuts of a running recording. What the computer plays is taken with all
+  the channels of the device, and `Surround` makes two of them: Windows itself would make a game on a headset with eight
+  channels 13 dB quieter.
 - `Media/` — files: MP4 writer, encoders, GIF, sound mix, and the readers, which also have to cope with films that Kadraj
   has not made (`FilmFile`, `SampleFormat`, `Mp4Fragments`).
 - `Speech/` — what is said: the way of the sound to wiro.ai and of the words back, and where the words really are in it.

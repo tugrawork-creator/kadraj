@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Kadraj.Capture;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -39,6 +40,7 @@ namespace Kadraj.App
                 MediaTest t = new MediaTest(folder, gpu);
                 t.Sound();
                 t.Levels();
+                t.Channels();
                 t.Pictures(VideoCodec.H264, 1280, 720, 150);
                 t.Pictures(VideoCodec.H264, 1920, 1080, 150);
                 t.Pictures(VideoCodec.H264, 3840, 2160, 90);
@@ -445,6 +447,40 @@ namespace Kadraj.App
             float[] loud = Mix(p);
             double top = loud.Max(v => Math.Abs((double)v));
             Check(top > 0.95 && top < 1, "çok yükseltilen ses sınırın altında kalıyor: en yüksek " + top.ToString("0.000"));
+        }
+
+        /// <summary>A device with more than two channels: what is in front stays as loud as it is, and nothing gets over the top.</summary>
+        void Channels()
+        {
+            Console.WriteLine("Çok kanallı aygıtlar");
+            Check(Surround.Of(2, 3) == null && Surround.Of(1, 4) == null && Surround.Of(8, 0) == null && Surround.Of(8, 0x3F) == null && Surround.Of(6, 0x3C) == null && Surround.Of(18, 0xFFFFFFFF) == null, "iki kanal ve bilinmeyen düzen Windows'a kalıyor");
+            foreach (uint mask in new uint[] { 0x33, 0x3F, 0x60F, 0x63F, 0xFF, 0x2D63F })
+            {
+                int n = 0;
+                for (uint m = mask; m != 0; m >>= 1) n += (int)(m & 1);
+                const int frames = 480;
+                float[] all = new float[frames * n], stereo = new float[frames * 2];
+                for (int i = 0; i < frames; i++)
+                {
+                    all[i * n] = (float)Math.Sin(i * 0.1);
+                    all[i * n + 1] = (float)Math.Cos(i * 0.1);
+                }
+                Surround s = Surround.Of(n, mask);
+                s.Fold(all, frames, stereo);
+                bool isSame = true;
+                for (int i = 0; i < frames; i++) isSame &= stereo[i * 2] == all[i * n] && stereo[i * 2 + 1] == all[i * n + 1];
+                // All of them as loud as possible, then only quiet stereo again.
+                for (int i = 0; i < all.Length; i++) all[i] = 1;
+                s.Fold(all, frames, stereo);
+                float top = stereo.Max();
+                s.Fold(all, frames, stereo);
+                float bottom = stereo.Min();
+                for (int i = 0; i < all.Length; i++) all[i] = i % n < 2 ? 0.1f : 0;
+                int blocks = 0;
+                do s.Fold(all, frames, stereo);
+                while (++blocks < 1000 && stereo[frames * 2 - 1] < 0.0999f);
+                Check(isSame && top <= 1 && bottom > 0.99 && blocks > 50 && blocks < 700, n + " kanal: stereo olduğu gibi, en yüksek " + top.ToString("0.000") + ", eski düzeyine " + blocks / 100.0 + " saniyede dönüyor");
+            }
         }
 
         void Mixed(Project p, double game, double voice)

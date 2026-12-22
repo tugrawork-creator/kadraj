@@ -32,6 +32,18 @@ namespace Kadraj.Interop
             return f;
         }
 
+        /// <summary>The same with more channels than two, in the order that the mask says.</summary>
+        public static WaveFormat Format(int channels, uint mask)
+        {
+            WaveFormat f = Format(channels);
+            f.Tag = 0xFFFE;
+            f.ExtraSize = 22;
+            f.ValidBits = 32;
+            f.Mask = mask;
+            f.Kind = new Guid("00000003-0000-0010-8000-00aa00389b71");
+            return f;
+        }
+
         /// <summary>The identification of the device that Windows uses by default; null = there is none.</summary>
         public static string DefaultId(IMMDeviceEnumerator all, int flow)
         {
@@ -51,9 +63,18 @@ namespace Kadraj.Interop
         /// <summary>The channels of the device itself.</summary>
         public static int Channels(IAudioClient client)
         {
+            uint mask;
+            return Channels(client, out mask);
+        }
+
+        /// <param name="mask">Where they stand, as Windows says it; 0 = not known</param>
+        public static int Channels(IAudioClient client, out uint mask)
+        {
+            mask = 0;
             IntPtr format;
             if (client.GetMixFormat(out format) < 0) return 2;
             int channels = Marshal.ReadInt16(format, 2);
+            if ((ushort)Marshal.ReadInt16(format, 0) == 0xFFFE && Marshal.ReadInt16(format, 16) >= 22) mask = (uint)Marshal.ReadInt32(format, 20);
             Marshal.FreeCoTaskMem(format);
             return channels;
         }
@@ -196,6 +217,10 @@ namespace Kadraj.Interop
         public ushort Tag, Channels;
         public uint Rate, BytesPerSecond;
         public ushort BlockAlign, BitsPerSample, ExtraSize;
+        /// <summary>Only with an ExtraSize</summary>
+        public ushort ValidBits;
+        public uint Mask;
+        public Guid Kind;
     }
 
     [StructLayout(LayoutKind.Sequential)]
