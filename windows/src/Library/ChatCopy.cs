@@ -127,13 +127,15 @@ namespace Kadraj.Library
         }
 
         /// <summary>How it ended, in words</summary>
-        /// <param name="longest">So many letters of the name have room.</param>
+        /// <param name="longest">So many letters may the title have. The name is shortened if it is longer.</param>
         public void Describe(out string title, out string text, int longest = int.MaxValue)
         {
+            Func<string, string> about = n => Text.Format(Problem != null ? "“%@” hazırlanamadı" : IsCopied ? "“%@” panoda" : "“%@” hazır", n);
             string name = Name;
+            int room = longest - about("").Length;
             // An emoji is two letters, half of one is nothing.
-            if (name.Length > longest) name = name.Substring(0, longest - (char.IsHighSurrogate(name[longest - 2]) ? 2 : 1)).TrimEnd() + "…";
-            title = Text.Format(Problem != null ? "“%@” hazırlanamadı" : IsCopied ? "“%@” panoda" : "“%@” hazır", name);
+            if (name.Length > room) name = name.Substring(0, room - (char.IsHighSurrogate(name[room - 2]) ? 2 : 1)).TrimEnd() + "…";
+            title = about(name);
             text = Problem ?? Text.Get(IsCopied ? "Discord'da sohbeti aç, Ctrl+V ile yapıştır." : "Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene.");
         }
 

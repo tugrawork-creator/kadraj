@@ -302,7 +302,17 @@ namespace Kadraj.App
             clip.Id = Guid.NewGuid();
             Project several = HighlightClips.Of(p, new[] { At(100, 112), At(150, 162) }, ClipShape.Same);
             several.Id = Guid.NewGuid();
-            Check(HighlightClips.MiddleOf(clip, p) == 106 && HighlightClips.MiddleOf(several, p) == null, "ortası kesik anın klibi de tanınıyor, birleşik klip o anın değil");
+            Highlight[] none = new Highlight[0];
+            Check(HighlightClips.IsOfSameFilm(clip, p) && !HighlightClips.IsOfSameFilm(p, p) && HighlightClips.MiddleOf(clip, p, none) == 106 && HighlightClips.MiddleOf(several, p, none) == null, "ortası kesik anın klibi de tanınıyor, birleşik klip o anın değil");
+            // The user has cut out nearly everything between the moments, so nothing seems to be missing in a video of all of them.
+            p.Clips = new List<Clip> { new Clip { SourceStart = 95, SourceEnd = 112 }, new Clip { SourceStart = 200, SourceEnd = 214 }, new Clip { SourceStart = 295, SourceEnd = 314 } };
+            Highlight[] three = { At(200, 212), At(100, 112), At(300, 312) };
+            several = HighlightClips.Of(p, three, ClipShape.Same);
+            clip = HighlightClips.Of(p, three.Take(1), ClipShape.Same);
+            several.Id = clip.Id = Guid.NewGuid();
+            Check(HighlightClips.MiddleOf(several, p, three) == null && HighlightClips.MiddleOf(clip, p, three) == 206, "aradakiler kayıttan kesilmişse de birleşik klip ortadaki anın değil: " + Say(several));
+            clip.Clips[0].SourceEnd = 230;
+            Check(HighlightClips.MiddleOf(clip, p, three.Concat(new[] { At(216, 228) })) == 215, "komşusuna uzatılan anın klibi tanınıyor");
 
             p = Recorded(false);
             clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Upright);
@@ -394,6 +404,17 @@ namespace Kadraj.App
             model.Take(new[] { At(300, 312), At(101, 111) });
             model.Recording = p;
             Check(isGone && model.Moments.Contains(longer) && model.Moments.Count == 2 && longer.Until == 126, "kesmeyi geri alan, ayarladığı ucu yeni listede de buluyor: " + Say(model.Moments.ToList()));
+            // A moment that was made shorter is cut out, but not all of the longer one that the better list has instead.
+            Highlight shorter = At(97, 109), wide = At(75, 106);
+            model = new HighlightModel(p);
+            model.Take(new[] { shorter, second });
+            model.Stretch(shorter, 101, 108);
+            without.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 100 }, new Clip { SourceStart = 110, SourceEnd = 600 } };
+            model.Recording = without;
+            model.Take(new[] { wide, At(301, 311) });
+            isGone = !model.Moments.Contains(shorter) && model.Moments.Contains(wide) && model.Moments.Count == 2;
+            model.Recording = p;
+            Check(isGone && model.Moments.Contains(shorter) && shorter.From == 101 && shorter.Until == 108, "kesilen an, kalan yeni anın yerini tutmuyor: " + Say(model.Moments.ToList()));
             // Seconds of the recording are not seconds of a video that was made faster.
             Project fast = Json.Copy(p);
             fast.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 600, Speed = 4 } };
@@ -402,6 +423,11 @@ namespace Kadraj.App
             model.Take(new[] { brief, At(300, 312) });
             model.Stretch(brief, 105, 108);
             Check(model.Point(400) && model.Moments.Contains(brief) && model.Point(1), "hızlandırılmış kayıtta kısa an listede kalıyor, en başa da tıklanıyor");
+            Project slow = Json.Copy(p);
+            slow.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 90 }, new Clip { SourceStart = 100, SourceEnd = 101.5, Speed = 0.25 }, new Clip { SourceStart = 110, SourceEnd = 600 } };
+            model = new HighlightModel(slow);
+            model.Take(new[] { At(92, 104), second });
+            Check(model.Moments.Count == 2 && model.Point(100.5), "yavaşlatılan bir buçuk saniye izlenecek kadar uzun: " + Say(model.Moments.ToList()));
             // A shape is a choice, too.
             model = new HighlightModel(p);
             model.Take(new[] { first });

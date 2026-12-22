@@ -102,6 +102,8 @@ namespace Kadraj.Highlights
                     if (kept.Contains(h) || !(h.Best >= old.From && h.Best <= old.Until || old.Best >= h.From && old.Best <= h.Until)) continue;
                     if (same < 0 || Math.Abs(h.Best - best) < Math.Abs(known[same].Best - best)) same = i;
                 }
+                // What cannot be seen just now does not take the place of something that can.
+                if (same >= 0 && !IsLeft(old) && IsLeft(known[same])) same = -1;
                 if (same < 0) known.Add(old);
                 else
                 {
@@ -127,10 +129,14 @@ namespace Kadraj.Highlights
             Renew();
         }
 
-        /// <summary>The user has not cut out (nearly) all of it. One that they have made very short themself is still one.</summary>
+        /// <summary>
+        /// The user has not cut out (nearly) all of it. One that they have made very short themself is still one. Whatever was made
+        /// faster counts as long as it was, and whatever was made slower as long as it is.
+        /// </summary>
         bool IsLeft(Highlight h)
         {
-            return HighlightClips.Left(recording, h) >= Math.Min(Math.Min(Least, 0.9 * (h.Until - h.From)), recording.Clips.Sum(c => c.SourceDuration));
+            double left = Math.Max(HighlightClips.Left(recording, h), HighlightClips.Length(recording, new[] { h }));
+            return left >= Math.Min(Math.Min(Least, 0.9 * (h.Until - h.From)), recording.Clips.Sum(c => c.SourceDuration));
         }
 
         /// <summary>

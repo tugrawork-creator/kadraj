@@ -603,6 +603,11 @@ namespace Kadraj.App
             // Whoever copies a clip and closes everything still wants to know when it can be pasted.
             chat.Start(clip, 10);
             Check(WaitFor(() => !chat.IsRunning, 90000) && KadrajApp.Told != null && KadrajApp.Told.Length < 64 && KadrajApp.Told.EndsWith("…" + Text.Format("“%@” panoda", "").Substring(1)), "pencere kalmayınca söyleniyor: " + KadrajApp.Told);
+            string failed, why, ending = Text.Format("“%@” hazırlanamadı", "").Substring(1);
+            typeof(ChatCopy).GetProperty("Problem").SetValue(chat, "-", null);
+            chat.Describe(out failed, out why, 63);
+            Check(failed.Length > 60 && failed.Length <= 63 && failed.EndsWith("…" + ending) && why == "-", "olmadığını söyleyen de sığıyor: " + failed);
+            chat.Forget();
             return Finish();
         }
 

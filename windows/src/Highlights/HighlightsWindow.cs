@@ -54,8 +54,10 @@ namespace Kadraj.Highlights
         readonly TextBlock chatState = Ui.Text("", 13, null, Theme.Text2);
         /// <summary>What was made already since Kadraj was started: what is seen → which clip it is in the library, and what that one looked like</summary>
         static readonly Dictionary<string, KeyValuePair<Guid, string>> made = new Dictionary<string, KeyValuePair<Guid, string>>();
-        /// <summary>The clips of a single moment that are in the library, and where that one is (seconds of the recording)</summary>
+        /// <summary>The clips of a single moment that were made here, and where that one is (seconds of the recording)</summary>
         readonly Dictionary<Guid, double> clipped = new Dictionary<Guid, double>();
+        /// <summary>What was made of the same film before, whatever that is</summary>
+        readonly List<Project> relatives;
         HighlightReport taken;
         bool wasRunning;
         string lastProblem;
@@ -107,11 +109,7 @@ namespace Kadraj.Highlights
             Settings.Shared.Place(this, "highlights", 1280, 840);
             folder = ProjectStore.Shared.FolderOf(recording);
             model = new HighlightModel(recording) { SpokenAt = SpokenAt };
-            foreach (Project p in ProjectStore.Shared.Projects)
-            {
-                double? middle = HighlightClips.MiddleOf(p, recording);
-                if (middle != null) clipped[p.Id] = middle.Value;
-            }
+            relatives = ProjectStore.Shared.Projects.Where(p => HighlightClips.IsOfSameFilm(p, recording)).ToList();
             search = new HighlightSearch(recording, folder);
             pictures = new HighlightPictures(Path.Combine(folder, recording.Screen.File));
             events = ProjectStore.Shared.EventsOf(recording);
@@ -516,10 +514,11 @@ namespace Kadraj.Highlights
         HashSet<Highlight> Clipped()
         {
             HashSet<Highlight> all = new HashSet<Highlight>();
-            foreach (KeyValuePair<Guid, double> c in clipped)
+            foreach (double? at in relatives.Select(p => HighlightClips.MiddleOf(p, model.Recording, model.Moments)).Concat(clipped.Values.Select(best => (double?)best)))
             {
-                Highlight h = model.Moments.OrderBy(m => Math.Abs(m.Best - c.Value)).FirstOrDefault();
-                if (h != null && c.Value >= h.From && c.Value <= h.Until) all.Add(h);
+                if (at == null) continue;
+                Highlight h = model.Moments.OrderBy(m => Math.Abs(m.Best - at.Value)).FirstOrDefault();
+                if (h != null && at >= h.From && at <= h.Until) all.Add(h);
             }
             return all;
         }
@@ -981,7 +980,7 @@ namespace Kadraj.Highlights
         {
             if (p.Id != model.Recording.Id)
             {
-                if (clipped.Remove(p.Id)) UpdateList();
+                if (clipped.Remove(p.Id) || relatives.RemoveAll(r => r.Id == p.Id) > 0) UpdateList();
                 if (clipNews.Key == p.Id && stage.Told == clipNews.Value) stage.Quiet();
                 return;
             }

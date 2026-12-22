@@ -297,7 +297,7 @@ namespace Kadraj.App
             if (library != null || Coordinator.IsBusy || highlights.Values.Any(w => w.TellsOfCopy)) return;
             string title, text;
             // Windows cuts a title after 63 letters.
-            ChatCopy.Shared.Describe(out title, out text, 40);
+            ChatCopy.Shared.Describe(out title, out text, 63);
             Tell(title, text);
         }
 
