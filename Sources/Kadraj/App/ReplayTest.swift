@@ -190,6 +190,11 @@ final class ReplayTest: @unchecked Sendable {
     private func library(short: RecSnapshot?, screen: RecSnapshot?, camera: RecSnapshot?) async throws {
         DevTools.log("Kütüphane")
         guard let short, let screen, let camera else { return check(false, "saklanan yok") }
+        // A busy computer has taken it a little later than it should have.
+        let early = short.origin + CMTime(value: 2, timescale: 5)
+        let brief = RecSnapshot(origin: short.origin, end: min(short.end, early), video: short.video, audio: short.audio,
+                                pictures: short.pictures.filter { $0.time < early }, sounds: short.sounds.filter { $0.time < early },
+                                rate: short.rate, channels: short.channels)
         let root = folder.appendingPathComponent("kutuphane", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         func names(in url: URL) -> [String] {
@@ -200,7 +205,7 @@ final class ReplayTest: @unchecked Sendable {
         let geometry = ScreenCaptureGeometry(captureRect: area, pixelSize: area.size, scale: 1, title: "Deneme", kind: "display")
         let maker = ClipMaker(library: root, geometry: geometry, style: nil, seconds: Int(Self.wanted))
 
-        let useless: [(name: String, pictures: RecSnapshot?)] = [("hiç kare yok", nil), ("yarım saniyeden kısa", short)]
+        let useless: [(name: String, pictures: RecSnapshot?)] = [("hiç kare yok", nil), ("yarım saniyeden kısa", brief)]
         for (name, pictures) in useless {
             var isRefused = false
             do {
