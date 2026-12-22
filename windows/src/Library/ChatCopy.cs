@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using Kadraj.App;
@@ -10,7 +11,7 @@ using Kadraj.Models;
 namespace Kadraj.Library
 {
     /// <summary>The video of a recording that is small enough for a chat, and what is known about it.</summary>
-    sealed class ChatVideo : Model
+    sealed class ChatVideo
     {
         /// <summary>Its name in Exporter.ShareFolder</summary>
         public string File = "";
@@ -18,6 +19,8 @@ namespace Kadraj.Library
         public int Width, Height, Fps;
         /// <summary>Of what it was made, see ChatCopy.PrintOf</summary>
         public string Print = "";
+        /// <summary>When, so that one notices if somebody has put something else in its place</summary>
+        public DateTime Written;
     }
 
     /// <summary>
@@ -26,7 +29,8 @@ namespace Kadraj.Library
     /// closed. The thread of the interface.
     ///
     /// The video lies in the folder of the recording: whoever pastes it needs a file that stays where it is, it goes when
-    /// the recording goes, and as long as nothing was changed it is there at once the next time.
+    /// the recording goes, and as long as nothing was changed it is there at once the next time. That folder may come from
+    /// somebody else, so nothing in it is believed: what was made is only remembered here, as long as Kadraj runs.
     /// </summary>
     sealed class ChatCopy
     {
@@ -41,7 +45,8 @@ namespace Kadraj.Library
         /// <summary>Megabytes to choose from</summary>
         public static readonly int[] Limits = { 10, 20, 50, 100 };
 
-        const string NoteName = "chat.json";
+        /// <summary>By the folder of the recording</summary>
+        readonly Dictionary<string, ChatVideo> known = new Dictionary<string, ChatVideo>(StringComparer.OrdinalIgnoreCase);
 
         Job<ChatVideo> job;
         /// <summary>Something has begun, gone on or ended.</summary>
@@ -92,7 +97,9 @@ namespace Kadraj.Library
             // What a camera or another program has recorded may have fewer pictures, and its project knows. The last export of
             // something else is no reason to show a game with 30.
             small.Export = new ExportSettings { Fps = p.Screen.IsAlone ? p.Export.Fps : 60, SizeLimit = limit };
-            job = new Job<ChatVideo>("Chat", (cancel, progress) => Make(small, folder, cancel, done => progress(1, done)), delegate(ChatVideo made, Exception e) { Finish(made, folder, e); });
+            ChatVideo last;
+            known.TryGetValue(folder, out last);
+            job = new Job<ChatVideo>("Chat", (cancel, progress) => Make(small, folder, last, cancel, done => progress(1, done)), delegate(ChatVideo made, Exception e) { Finish(made, folder, e); });
             job.Changed += Tell;
             Tell();
         }
@@ -118,7 +125,7 @@ namespace Kadraj.Library
             job = null;
             if (made != null)
             {
-                Ready = made;
+                Ready = known[folder] = made;
                 Path = System.IO.Path.Combine(folder, Exporter.ShareFolder, made.File);
                 IsCopied = Ui.CopyFile(Path);
             }
@@ -145,47 +152,33 @@ namespace Kadraj.Library
 
         // ------------------------------------------------------------------ The video, on the thread of the work
 
-        static ChatVideo Make(Project p, string folder, CancellationToken cancel, Action<double> progress)
+        /// <param name="last">The one that was made last; null = none since Kadraj is running</param>
+        static ChatVideo Make(Project p, string folder, ChatVideo last, CancellationToken cancel, Action<double> progress)
         {
-            string place = System.IO.Path.Combine(folder, Exporter.ShareFolder), note = System.IO.Path.Combine(place, NoteName), name = FileName(p), print = PrintOf(p, folder);
-            ChatVideo made = Load(note);
-            if (made != null)
-            {
-                // The note only says what a file is like, not which one: it may come from somewhere else.
-                string old = System.IO.Path.Combine(place, System.IO.Path.GetFileName(made.File));
-                if (made.Print == print && made.File == name && File.Exists(old)) return made;
-                Remove(old);
-                Remove(note);
-            }
-            Directory.CreateDirectory(place);
-            made = new ChatVideo { Print = print };
+            string place = System.IO.Path.Combine(folder, Exporter.ShareFolder), name = FileName(p), print = PrintOf(p, folder);
+            if (last != null && last.Print == print && last.File == name && IsAsMade(last, place)) return last;
+            Files.CreateFolder(place);
+            // One is enough. There may also be one from before Kadraj was started, or half of one from when the power went.
+            foreach (string old in Directory.GetFiles(place))
+                if (old.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || old.EndsWith(Exporter.Unfinished, StringComparison.OrdinalIgnoreCase)) Remove(old);
+            ChatVideo made = new ChatVideo { Print = print };
             string path = Exporter.Run(p, RecordingEvents.Of(p, folder), folder, System.IO.Path.Combine(place, name), progress, cancel, false, delegate(int width, int height, int fps)
             {
                 made.Width = width;
                 made.Height = height;
                 made.Fps = fps;
             });
-            made.File = System.IO.Path.GetFileName(path);
-            made.Bytes = new FileInfo(path).Length;
-            try
-            {
-                Files.WriteSafely(note, Json.Write(Json.From(made)));
-            }
-            catch (IOException) { }                     // then it is made anew the next time
-            catch (UnauthorizedAccessException) { }
+            FileInfo file = new FileInfo(path);
+            made.File = file.Name;
+            made.Bytes = file.Length;
+            made.Written = file.LastWriteTimeUtc;
             return made;
         }
 
-        static ChatVideo Load(string note)
+        static bool IsAsMade(ChatVideo v, string place)
         {
-            try
-            {
-                if (File.Exists(note)) return Json.To<ChatVideo>(Json.Parse(File.ReadAllText(note)));
-            }
-            catch (FormatException) { }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            return null;
+            FileInfo file = new FileInfo(System.IO.Path.Combine(place, v.File));
+            return !Files.IsLink(place) && file.Exists && file.Length == v.Bytes && file.LastWriteTimeUtc == v.Written;
         }
 
         static void Remove(string file)

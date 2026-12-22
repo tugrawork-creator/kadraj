@@ -2,18 +2,21 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Models;
 using Kadraj.Recorder;
+using Kadraj.Shots;
 using Microsoft.Win32;
 
 namespace Kadraj.App
@@ -69,6 +72,9 @@ namespace Kadraj.App
                 hotKeys.RecordPressed += Record;
                 hotKeys.PausePressed += Coordinator.TogglePause;
                 hotKeys.MarkPressed += Coordinator.Mark;
+                hotKeys.ShotPressed += ShotTaker.Shared.Press;
+                ShotTaker.Shared.Failed += delegate(string problem) { if (tray != null) tray.Tell(Text.Get("Ekran görüntüsü alınamadı"), problem); };
+                ShotTaker.Shared.Start();
                 RegisteredWaitHandle knocking = ThreadPool.RegisterWaitForSingleObject(knock, delegate { app.Dispatcher.BeginInvoke((Action)OpenLibrary); }, null, -1, false);
                 RegisteredWaitHandle leaving = ThreadPool.RegisterWaitForSingleObject(leave, delegate
                 {
@@ -83,6 +89,7 @@ namespace Kadraj.App
                 leaving.Unregister(null);
                 tray.Dispose();
                 hotKeys.Dispose();
+                ShotTaker.Shared.Stop();
             }
             // What was cancelled may still have something to put away. Wiro has to hear it, too: nobody could tell it
             // afterwards. Another Kadraj may begin meanwhile.
@@ -264,6 +271,52 @@ namespace Kadraj.App
                 : Text.Get("Buradan istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla."));
         }
 
+        /// <summary>A screenshot, on the page of the library where they all are</summary>
+        public static void ShowShot(string path)
+        {
+            OpenLibrary();
+            if (library != null) library.ShowShot(path);
+        }
+
+        public static MenuItem ShotItem()
+        {
+            return Ui.MenuItem(Text.Get("Ekran Görüntüsü Al"), ShotTaker.Shared.Begin, Glyph.Shot, HotKeys.ShotName);
+        }
+
+        /// <summary>Which shortcut takes screenshots</summary>
+        public static MenuItem ShotKeyItem(Window owner)
+        {
+            MenuItem all = new MenuItem { Header = Text.Get("Ekran Görüntüsü Kısayolu"), Icon = Ui.Icon(Glyph.Keyboard, 13, Theme.Text2) };
+            foreach (string choice in HotKeys.ShotChoices)
+            {
+                string wish = choice;
+                bool isChosen = Settings.Shared.ShotKey == wish;
+                string title = wish == HotKeys.NoShotKey ? Text.Get("Kapalı") : wish.Length > 0 ? wish
+                    : isChosen && HotKeys.ShotName != null ? HotKeys.ShotName : Text.Get("Ctrl+Alt ve boş bir harf");
+                MenuItem item = Ui.MenuItem(title, delegate { ChooseShotKey(owner, wish); });
+                item.IsChecked = isChosen;
+                all.Items.Add(item);
+            }
+            return all;
+        }
+
+        static void ChooseShotKey(Window owner, string wish)
+        {
+            Settings.Shared.ShotKey = wish;
+            Settings.Shared.Save();
+            if (hotKeys == null || hotKeys.TakeShotKey(wish)) return;
+            string until = HotKeys.ShotName != null ? "\n\n" + Text.Format("O zamana kadar kısayolun: %@", HotKeys.ShotName) : "";
+            if (wish != HotKeys.Print)
+            {
+                Dialog.Tell(owner, Text.Format("%@ dolu", wish), Text.Get("Bu kısayolu başka bir program kullanıyor. Orada değiştir, sonra burada yeniden seç.") + until);
+                return;
+            }
+            // Windows 11 opens its own tool with that key, and keeps it for that.
+            int answer = Dialog.Ask(owner, Text.Format("%@ dolu", wish), Text.Get("Bu tuşu Windows ya da başka bir program kullanıyor. Windows kullanıyorsa: Ayarlar > Erişilebilirlik > Klavye bölümünde “Print Screen” tuşunun ekran yakalamayı açmasını kapat, sonra burada yeniden seç.") + until,
+                new[] { Text.Get("Tamam"), Text.Get("Klavye Ayarlarını Aç") }, 0);
+            if (answer == 1) Process.Start(new ProcessStartInfo("ms-settings:easeofaccess-keyboard") { UseShellExecute = true });
+        }
+
         public static void AddUpdateItems(ContextMenu menu)
         {
             MenuItem check = Ui.MenuItem(Text.Get("Güncellemeleri Denetle…"), delegate { UpdateChecker.Shared.CheckNow(ActiveWindow); }, Glyph.Refresh);
@@ -332,6 +385,7 @@ namespace Kadraj.App
         /// <summary>The shortcut. The camera may be in use for the preview in the recorder window.</summary>
         static async void Record()
         {
+            ShotTaker.Shared.Abandon();
             if (Coordinator.Phase == RecordingPhase.Idle && recorder != null)
             {
                 Capture.CameraCapture camera = await recorder.GiveCamera();
@@ -359,6 +413,30 @@ namespace Kadraj.App
             if (isBusy) return;
             ShowWindows();
             if (recorder != null) recorder.ResumePreview();
+        }
+
+        /// <summary>For a screenshot from a button or a menu, which shall not show Kadraj itself. The result brings the windows back.</summary>
+        public static Action MakeRoom()
+        {
+            bool isInFront = ActiveWindow != null;
+            int before = session;
+            List<Window> windows = Application.Current.Windows.OfType<Window>().Where(delegate(Window w) { return w is KadrajWindow && !(w is Dialog) && w.IsVisible; }).ToList();
+            foreach (Window w in windows) w.Hide();
+            return delegate
+            {
+                windows.RemoveAll(delegate(Window w) { return new WindowInteropHelper(w).Handle == IntPtr.Zero; });         // closed
+                if (session != before && Coordinator.IsBusy)
+                {
+                    // A recording has begun in the meantime. They are back after it.
+                    hidden.AddRange(windows);
+                    return;
+                }
+                foreach (Window w in windows)
+                {
+                    w.ShowActivated = isInFront;
+                    w.Show();
+                }
+            };
         }
 
         static void ShowWindows()

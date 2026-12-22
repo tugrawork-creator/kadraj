@@ -274,7 +274,12 @@ namespace Kadraj.Library
 
         public void OpenFolder()
         {
-            Explore("\"" + Root + "\"");
+            OpenFolder(Root);
+        }
+
+        public static void OpenFolder(string folder)
+        {
+            Explore("\"" + folder + "\"");
         }
     }
 }

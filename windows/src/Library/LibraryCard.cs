@@ -313,26 +313,9 @@ namespace Kadraj.Library
             }
         }
 
-        // For screen readers: an item that can be opened.
         protected override AutomationPeer OnCreateAutomationPeer()
         {
-            return new Peer(this);
-        }
-
-        sealed class Peer : FrameworkElementAutomationPeer, System.Windows.Automation.Provider.IInvokeProvider
-        {
-            public Peer(LibraryCard card) : base(card) { }
-
-            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.ListItem; }
-            protected override string GetNameCore() { return ((LibraryCard)Owner).name.Text; }
-            protected override bool IsControlElementCore() { return true; }
-            public override object GetPattern(PatternInterface pattern) { return pattern == PatternInterface.Invoke ? this : base.GetPattern(pattern); }
-
-            public void Invoke()
-            {
-                LibraryCard card = (LibraryCard)Owner;
-                card.Dispatcher.BeginInvoke((Action)delegate { if (card.Opened != null) card.Opened(); });
-            }
+            return new CardPeer(this, delegate { return name.Text; }, delegate { if (Opened != null) Opened(); });
         }
     }
 }

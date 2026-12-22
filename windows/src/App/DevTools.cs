@@ -59,6 +59,7 @@ namespace Kadraj.App
                     case "--reaction-test": return ReactionTest.Run();
                     case "--reactions": return ReactionTest.Listen(a[1], a.Length > 2 ? Number(a[2]) : 30);
                     case "--fit-test": return FitTest.Run(a[1]);
+                    case "--shot-test": return ShotTest.Run();
                     case "--face-test": return FaceTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
@@ -89,6 +90,7 @@ namespace Kadraj.App
                     case "--ui-game": return UiTest.GameFlow(a[1], Path.GetFullPath(a[2]));
                     case "--ui-replay": return UiTest.ReplayShots(a[1]);
                     case "--ui-chat": return UiTest.ChatFlow(a[1]);
+                    case "--ui-screenshot": return UiTest.ScreenshotFlow(a[1]);
                     case "--ui-films": return UiTest.FilmFlow(a[1], a.Skip(2).ToArray());
                     default:
                         Console.WriteLine(Usage);
@@ -118,6 +120,7 @@ namespace Kadraj.App
   Kadraj --reaction-test                                 bağırışı konuşmadan, masaya vurmaktan ve hoparlörden gelen oyundan ayırmayı sınar (görünmez, sessiz)
   Kadraj --reactions <proje-klasörü> [klip-sn]           bir kayıtta sesin nerede yükseldiğini yazar
   Kadraj --fit-test <klasör>                             videoları bir dosya boyutuna sığdırmayı sınar (görünmez, sessiz)
+  Kadraj --shot-test                                     ekran görüntüsünün kurallarını, dosyasını, panosunu ve hızını sınar (görünmez, sessiz)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı
@@ -141,6 +144,7 @@ namespace Kadraj.App
   Kadraj --ui-game <klasör> <video>                      kendi penceresini oyun kaydı olarak kaydeder (pencere açar)
   Kadraj --ui-replay <klasör>                            son saniyeleri saklamanın seçeneklerini gösterir (görünmez, sessiz)
   Kadraj --ui-chat <klasör>                              bir kaydı Discord'a sığdırıp panoya koymayı dener (görünmez, sessiz; panoya dokunmaz)
+  Kadraj --ui-screenshot <klasör>                        ekran görüntüsünü kısayoldan dosyaya, yapma bir masaüstünde dener (görünmez, sessiz; panoya dokunmaz)
   Kadraj --ui-films <klasör> <video>...                  hazır videoları kütüphaneye bırakır, düzenler ve siler (görünmez, sessiz)
   Kadraj --ui-claude <klasör>                            Claude'a bağlanma yolunu menüden dener (görünmez)
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)

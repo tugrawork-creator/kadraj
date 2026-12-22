@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -130,28 +133,39 @@ namespace Kadraj.Library
         }
     }
 
-    /// <summary>An empty viewfinder: here the next recording will stand.</summary>
+    /// <summary>An empty viewfinder: here the next recording will stand, or the next screenshot.</summary>
     sealed class NextPlace : Button
     {
-        public NextPlace(Action action)
+        public static NextPlace ForRecording(Action action)
+        {
+            Ellipse dot = new Ellipse { Width = 16, Height = 16, Fill = Theme.Record };
+            return new NextPlace(dot, Theme.Record, Text.Get("Sıradaki kaydın"), Text.Get("Başlatmak için tıkla"), Text.Get("Yeni bir ekran kaydı başlat (Ctrl+N)"), action);
+        }
+
+        public static NextPlace ForShot(Action action)
+        {
+            return new NextPlace(Ui.Icon(Glyph.Shot, 24), Theme.Accent, Text.Get("Sıradaki görüntün"), Text.Get("Almak için tıkla"), Text.Get("Ekran görüntüsü al"), action);
+        }
+
+        /// <param name="lit">The corners with the mouse over it</param>
+        NextPlace(FrameworkElement sign, Brush lit, string name, string hint, string tip, Action action)
         {
             Style = Theme.Style("BareButton");
             FocusVisualStyle = Theme.Style("RoundedFocus");
             Cursor = Cursors.Hand;
             Border ground = new Border { CornerRadius = new CornerRadius(16), Background = Brushes.Transparent };
             Marking corners = new Marking(14.5, 3, 26) { Color = Theme.FillStrong };
-            Ellipse dot = new Ellipse { Width = 16, Height = 16, Fill = Theme.Record, HorizontalAlignment = HorizontalAlignment.Center };
-            TextBlock title = Ui.Text(Text.Get("Sıradaki kaydın"), 15, FontWeights.Bold), text = Ui.Text(Text.Get("Başlatmak için tıkla"), 13, null, Theme.Text2);
-            title.HorizontalAlignment = text.HorizontalAlignment = HorizontalAlignment.Center;
+            TextBlock title = Ui.Text(name, 15, FontWeights.Bold), text = Ui.Text(hint, 13, null, Theme.Text2);
+            sign.HorizontalAlignment = title.HorizontalAlignment = text.HorizontalAlignment = HorizontalAlignment.Center;
             Grid all = new Grid();
-            foreach (UIElement e in new UIElement[] { ground, corners, Ui.Centered(Ui.Column(10, dot, Ui.Column(1, title, text))) }) all.Children.Add(e);
+            foreach (UIElement e in new UIElement[] { ground, corners, Ui.Centered(Ui.Column(10, sign, Ui.Column(1, title, text))) }) all.Children.Add(e);
             Content = all;
-            System.Windows.Automation.AutomationProperties.SetName(this, title.Text);
-            Ui.Explain(this, Text.Get("Yeni bir ekran kaydı başlat (Ctrl+N)"));
+            System.Windows.Automation.AutomationProperties.SetName(this, name);
+            Ui.Explain(this, tip);
             Click += delegate { action(); };
             MouseEnter += delegate
             {
-                corners.Color = Theme.Record;
+                corners.Color = lit;
                 Theme.Paint(ground, Border.BackgroundProperty, Theme.Fill);
             };
             MouseLeave += delegate
@@ -159,6 +173,68 @@ namespace Kadraj.Library
                 corners.Color = Theme.FillStrong;
                 ground.Background = Brushes.Transparent;
             };
+        }
+    }
+
+    /// <summary>A button on a picture: a dark plate whose edge is seen on a black picture as well.</summary>
+    class PlateButton : Button
+    {
+        protected readonly bool IsLarge;
+        protected readonly Border Plate;
+        /// <summary>The plate, and above it what is written there.</summary>
+        protected readonly Grid Layers = new Grid();
+        readonly TextBlock sign, title;
+
+        public PlateButton(bool isLarge)
+        {
+            IsLarge = isLarge;
+            Style = Theme.Style("BareButton");
+            FocusVisualStyle = Theme.Style("CapsuleFocus");
+            Cursor = Cursors.Hand;
+            Height = isLarge ? 34 : 26;
+            HorizontalAlignment = HorizontalAlignment.Left;
+            VerticalAlignment = VerticalAlignment.Bottom;
+            sign = Ui.Icon("", isLarge ? 15 : 13);
+            title = Ui.Text("", isLarge ? 14 : 13.5, FontWeights.Bold);
+            Typography.SetNumeralAlignment(title, FontNumeralAlignment.Tabular);
+            Plate = Theme.Paint(new Border { CornerRadius = new CornerRadius(Height / 2), BorderThickness = new Thickness(1) }, Border.BorderBrushProperty, Theme.Rim);
+            Layers.Children.Add(Plate);
+            Layers.Children.Add(Ui.Margin(Ui.Row(isLarge ? 8 : 6, Ui.Middle(sign), Ui.Middle(title)), isLarge ? 14 : 10, 0, isLarge ? 16 : 12, 1));
+            Content = Layers;
+            MouseEnter += delegate { Theme.Paint(Plate, Border.BackgroundProperty, Theme.FillOver); };
+            MouseLeave += delegate { Theme.Paint(Plate, Border.BackgroundProperty, Theme.Card); };
+            Theme.Paint(Plate, Border.BackgroundProperty, Theme.Card);
+        }
+
+        /// <param name="color">Of the sign</param>
+        protected void Write(string glyph, Brush color, string words)
+        {
+            sign.Text = glyph;
+            Theme.Paint(sign, TextBlock.ForegroundProperty, color);
+            title.Text = words;
+        }
+    }
+
+    /// <summary>For those who listen to the screen: a recording or a picture is an item that can be opened.</summary>
+    sealed class CardPeer : FrameworkElementAutomationPeer, IInvokeProvider
+    {
+        readonly Func<string> name;
+        readonly Action open;
+
+        public CardPeer(FrameworkElement card, Func<string> name, Action open) : base(card)
+        {
+            this.name = name;
+            this.open = open;
+        }
+
+        protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.ListItem; }
+        protected override string GetNameCore() { return name(); }
+        protected override bool IsControlElementCore() { return true; }
+        public override object GetPattern(PatternInterface pattern) { return pattern == PatternInterface.Invoke ? this : base.GetPattern(pattern); }
+
+        public void Invoke()
+        {
+            Owner.Dispatcher.BeginInvoke(open);
         }
     }
 

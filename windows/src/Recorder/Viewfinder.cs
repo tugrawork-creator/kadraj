@@ -153,7 +153,7 @@ namespace Kadraj.Recorder
         // When there is nothing to see
         readonly Stack message;
         readonly TextBlock messageSign = Ui.Icon("", 34, Theme.Text2), messageTitle = Ui.Text("", 17, FontWeights.Bold), messageNote = Ui.Note("", 14);
-        readonly Button openSettings;
+        readonly Button openSettings, shot = ShotButton();
         readonly Spinner spinner = Ui.Centered(new Spinner(28));
 
         RecordingKind kind;
@@ -247,7 +247,7 @@ namespace Kadraj.Recorder
             message.MaxWidth = 420;
 
             waiting.IsHitTestVisible = false;
-            foreach (UIElement e in new UIElement[] { glass, waiting, picture, whole, message, spinner, gallery, bubble, corners, gameOptions }) Children.Add(e);
+            foreach (UIElement e in new UIElement[] { glass, waiting, picture, whole, message, spinner, gallery, bubble, corners, gameOptions, shot }) Children.Add(e);
 
             views.Arrived += delegate(CaptureSource s)
             {
@@ -265,6 +265,23 @@ namespace Kadraj.Recorder
                 Shine();
             };
             ShowKeeping();
+        }
+
+        /// <summary>Whoever only wants a picture of what is seen here does not have to record it.</summary>
+        public static Button ShotButton()
+        {
+            Button b = Ui.Button(Text.Get("Ekran Görüntüsü"), delegate { Shots.ShotTaker.Shared.Begin(); }, "Button", Glyph.Shot);
+            b.Height = 40;
+            b.Padding = new Thickness(14, 0, 17, 0);
+            b.BorderThickness = new Thickness(1);
+            Look.SetRadius(b, new CornerRadius(20));
+            Theme.Paint(b, Control.BackgroundProperty, Theme.Card);
+            Theme.Paint(b, Control.BorderBrushProperty, Theme.Rim);
+            string tip = Text.Get("Ekranın, bir pencerenin ya da seçtiğin alanın resmini al");
+            Ui.Explain(b, tip);
+            // The user can change the shortcut at any time.
+            b.ToolTipOpening += delegate { b.ToolTip = tip + (HotKeys.ShotName != null ? " (" + HotKeys.ShotName + ")" : ""); };
+            return b;
         }
 
         /// <summary>A picture as large as the room allows, in the middle of it.</summary>
@@ -369,6 +386,9 @@ namespace Kadraj.Recorder
                 corners.Go(Place, false, moves, moves && shownKey != null && shownKey != key);
                 shownKey = key;
             }
+            // The camera is not on the screen, and beside the windows there is a button of its own.
+            Ui.Show(shot, !isGallery && !isCamera && !Place.IsEmpty);
+            if (!Place.IsEmpty) Ui.At(shot, Place.X + 16, Place.Bottom - 16 - shot.Height);
             ShowBubble();
             ShowMessage();
             Shine();

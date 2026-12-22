@@ -22,8 +22,8 @@ using Kadraj.Recorder;
 namespace Kadraj.Library
 {
     /// <summary>
-    /// The main window. The recordings are the content: the newest one large, the others around it. What one acts with lies
-    /// in the title bar.
+    /// The main window, with a page for the recordings and one for the screenshots. They are the content: the newest one large,
+    /// the others around it. What one acts with lies in the title bar.
     /// </summary>
     sealed class LibraryWindow : KadrajWindow
     {
@@ -36,7 +36,9 @@ namespace Kadraj.Library
         static ChatCopy Chat { get { return ChatCopy.Shared; } }
 
         readonly LitGround ground = new LitGround();
-        readonly Showcase showcase = new Showcase(new NextPlace(KadrajApp.OpenRecorder));
+        /// <summary>The recordings and, second, the screenshots</summary>
+        readonly PillRow pages = new PillRow(0, true);
+        readonly Showcase showcase = new Showcase(NextPlace.ForRecording(KadrajApp.OpenRecorder));
         readonly ScrollViewer scroller;
         readonly Stack notices = Ui.Column(10);
         readonly WrapPanel sorts = new WrapPanel();
@@ -44,11 +46,14 @@ namespace Kadraj.Library
         readonly RadioButton allSorts;
         /// <summary>The recordings, or what is said when there are none.</summary>
         readonly Grid shown = new Grid();
-        readonly FrameworkElement empty, target = new DropTarget(), searchBox, record;
+        readonly FrameworkElement empty, target = new DropTarget(), searchBox;
+        /// <summary>What makes something new for the page, and as a sign only what does so for the other one.</summary>
+        readonly Button record, shot, smallRecord, smallShot;
+        readonly ShotsPage shots;
         readonly TextBlock filmTitle = Ui.Text("", 14.5, FontWeights.Bold), filmState = Ui.Note("", 13.5);
         readonly TextBlock chatTitle = Ui.Text("", 14.5, FontWeights.Bold), chatState = Ui.Note("", 13.5);
         readonly Border filmNotice, chatNotice;
-        readonly TextBlock subtitle = Ui.Text("", 14, null, Theme.Text2), nothingFound;
+        readonly TextBlock nothingFound;
         readonly TextBox search = new TextBox();
         readonly DispatcherTimer settling;
         readonly Dictionary<Guid, LibraryCard> cards = new Dictionary<Guid, LibraryCard>();
@@ -59,20 +64,28 @@ namespace Kadraj.Library
         double newest = double.PositiveInfinity;
         List<UnfinishedRecording> unfinished = new List<UnfinishedRecording>();
         bool isRecovering, isScanning, isDragWanted, willWatch, isWhole;
+        /// <summary>The next screenshot was asked for here: it is shown as soon as it is there.</summary>
+        bool isOurShot;
         string problemTitle, problemDetail;
 
         public LibraryWindow() : base("Kadraj", ResizeMode.CanResize, null, Head)
         {
-            MinWidth = 720;
+            MinWidth = 800;
             MinHeight = 480;
             Settings.Shared.Place(this, "library", 1080, 720);
 
             // Title bar
-            Look.SetPlaceholder(search, Text.Get("Kayıtlarda ara"));
+            pages.Add(Glyph.Film, Text.Get("Kayıtlar"), Text.Get("Kaydettiğin videolar"));
+            pages.Add(Glyph.Picture, Text.Get("Görüntüler"), Text.Get("Aldığın ekran görüntüleri"));
+            pages.Changed += ShowPage;
             Look.SetRadius(search, new CornerRadius(22));
             search.Height = 44;
             search.Padding = new Thickness(42, 0, 14, 0);
-            search.TextChanged += delegate { ShowCards(); };
+            search.TextChanged += delegate
+            {
+                ShowCards();
+                if (IsOnShots) shots.Seek(search.Text);
+            };
             TextBlock lens = Ui.Icon(Glyph.Search, 15, Theme.Text2);
             lens.HorizontalAlignment = HorizontalAlignment.Left;
             lens.Margin = new Thickness(17, 0, 0, 0);
@@ -82,26 +95,23 @@ namespace Kadraj.Library
             field.Children.Add(lens);
             field.Margin = new Thickness(18, 0, 0, 0);
             searchBox = Clickable(field);
-            Button recordButton = Ui.Button(Text.Get("Yeni Kayıt"), KadrajApp.OpenRecorder, "RecordButton", Glyph.Record);
-            recordButton.Height = 44;
-            recordButton.FontSize = 15;
-            recordButton.Padding = new Thickness(18, 0, 20, 0);
-            recordButton.Margin = new Thickness(10, 0, 0, 0);
-            Look.SetRadius(recordButton, new CornerRadius(22));
-            Ui.Explain(recordButton, Text.Get("Yeni bir ekran kaydı başlat (Ctrl+N)"));
-            record = Clickable(recordButton);
-            Button more = Ui.IconButton(Glyph.More, Text.Get("Diğer"), null, "RoundButton", 16);
-            more.Width = more.Height = 44;
-            more.Margin = new Thickness(10, 0, 0, 0);
-            Look.SetRadius(more, new CornerRadius(22));
+            record = InBar(Ui.Button(Text.Get("Yeni Kayıt"), KadrajApp.OpenRecorder, "RecordButton", Glyph.Record), Text.Get("Yeni bir ekran kaydı başlat (Ctrl+N)"));
+            smallRecord = InBar(Ui.IconButton(Glyph.Record, Text.Get("Yeni Kayıt"), KadrajApp.OpenRecorder, "RoundButton", 16), Text.Get("Yeni bir ekran kaydı başlat (Ctrl+N)"));
+            Theme.Paint(smallRecord, ForegroundProperty, Theme.Record);
+            string takeShot = Text.Get("Ekran görüntüsü al");
+            shot = InBar(Ui.Button(takeShot, TakeShot, "AccentButton", Glyph.Shot), takeShot);
+            smallShot = InBar(Ui.IconButton(Glyph.Shot, takeShot, TakeShot, "RoundButton", 17), takeShot);
+            // The user can change the shortcut at any time.
+            foreach (Button b in new[] { shot, smallShot })
+                b.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) { ((Button)sender).ToolTip = takeShot + (HotKeys.ShotName != null ? " (" + HotKeys.ShotName + ")" : ""); };
+            Button more = InBar(Ui.IconButton(Glyph.More, Text.Get("Diğer"), null, "RoundButton", 16), Text.Get("Diğer"));
             more.Click += delegate { OpenMenu(more); };
-            TextBlock heading = Ui.Text(Text.Get("Kütüphane"), 19, FontWeights.ExtraBold);
             Grid bar = new Grid { Margin = new Thickness(26, 0, CaptionWidth + 20, 0) };
             // The field for the search is the first to give way in a narrow window.
-            GridLength[] widths = { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(1000, GridUnitType.Star), GridLength.Auto, GridLength.Auto };
+            GridLength[] widths = { GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(1000, GridUnitType.Star), GridLength.Auto };
             foreach (GridLength width in widths) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
-            bar.ColumnDefinitions[3].MaxWidth = 268;
-            FrameworkElement[] inBar = { Ui.Row(12, new Mark(24), heading), Ui.Margin(subtitle, 12, 2, 0, 0), null, searchBox, record, Clickable(more) };
+            bar.ColumnDefinitions[2].MaxWidth = 268;
+            FrameworkElement[] inBar = { Ui.Row(14, new Mark(24), Clickable(pages)), null, searchBox, Ui.Row(0, smallShot, smallRecord, record, shot, more) };
             for (int i = 0; i < inBar.Length; i++)
             {
                 if (inBar[i] == null) continue;
@@ -131,9 +141,15 @@ namespace Kadraj.Library
             filmNotice = Notice(Glyph.Film, filmTitle, filmState, new Spinner(16), Ui.Button(Text.Get("Vazgeç"), Films.Cancel));
             chatNotice = Notice(Glyph.Copy, chatTitle, chatState, new Spinner(16), Ui.Button(Text.Get("Vazgeç"), Chat.Cancel));
             foreach (UIElement e in new UIElement[] { scroller, nothingFound, empty }) shown.Children.Add(e);
+            shots = new ShotsPage(Edge, TakeShot);
+            shots.Changed += delegate
+            {
+                FitBar();
+                if (IsOnShots) Shine();
+            };
+            shots.Failed += Report;
             Grid content = new Grid();
-            content.Children.Add(shown);
-            content.Children.Add(target);
+            foreach (UIElement e in new UIElement[] { shown, shots, target }) content.Children.Add(e);
             notices.Margin = new Thickness(Edge, 4, Edge, 6);
             sorts.Margin = new Thickness(Edge, 2, Edge - 8, -2);
             DockPanel all = new DockPanel { Margin = new Thickness(0, Head, 0, 0) };
@@ -147,13 +163,14 @@ namespace Kadraj.Library
             Root.Children.Add(all);
 
             settling = new DispatcherTimer(TimeSpan.FromSeconds(0.25), DispatcherPriority.Background, delegate { Shine(); }, Dispatcher) { IsEnabled = false };
-            SizeChanged += delegate { Ui.Show(subtitle, ActualWidth >= 860); };
+            SizeChanged += delegate { FitBar(); };
             // Also when a notice comes or goes: everything below it moves.
-            scroller.SizeChanged += delegate
+            content.SizeChanged += delegate
             {
                 settling.Stop();
                 settling.Start();
             };
+            IsVisibleChanged += delegate { if (IsVisible) isOurShot = false; };
             Action themeChanged = delegate { Shine(); };
             Theme.Changed += themeChanged;
             Store.Changed += ShowCards;
@@ -161,8 +178,10 @@ namespace Kadraj.Library
             Films.Changed += FollowFilms;
             Films.Opened += Open;
             Chat.Changed += FollowChat;
+            Shots.ShotTaker.Shared.Saved += OnShot;
             Closed += delegate
             {
+                Shots.ShotTaker.Shared.Saved -= OnShot;
                 settling.Stop();
                 Theme.Changed -= themeChanged;
                 Store.Changed -= ShowCards;
@@ -182,9 +201,79 @@ namespace Kadraj.Library
             PreviewDragOver += delegate(object sender, DragEventArgs e) { OnDrag(e); };
             PreviewDragLeave += delegate { ShowTarget(false); };
             PreviewDrop += OnDrop;
-            ShowCards();
+            ShowPage();
+            shots.Refresh();
             FollowFilms();
             FollowChat();
+        }
+
+        /// <summary>A button in the title bar, as high as all of them.</summary>
+        Button InBar(Button button, string tip)
+        {
+            button.Height = 44;
+            if (button.Content is TextBlock) button.Width = 44;
+            else
+            {
+                button.FontSize = 15;
+                button.Padding = new Thickness(18, 0, 20, 0);
+            }
+            button.Margin = new Thickness(10, 0, 0, 0);
+            Look.SetRadius(button, new CornerRadius(22));
+            return Clickable(Ui.Explain(button, tip));
+        }
+
+        // ------------------------------------------------------------------ Pages
+
+        bool IsOnShots { get { return pages.Chosen == 1; } }
+
+        void ShowPage()
+        {
+            Ui.Show(shown, !IsOnShots);
+            Ui.Show(shots, IsOnShots);
+            Look.SetPlaceholder(search, IsOnShots ? Text.Get("Görüntülerde ara") : Text.Get("Kayıtlarda ara"));
+            // What one is looking for stays the same.
+            if (IsOnShots) shots.Seek(search.Text);
+            ShowCards();
+            Shine();
+        }
+
+        /// <summary>What the title bar has room for, and what of it belongs to the page.</summary>
+        void FitBar()
+        {
+            int recordings = Store.Projects.Count;
+            bool isWide = ActualWidth >= 1000;
+            pages.HasSigns = ActualWidth >= 880;
+            pages.Count(0, isWide && recordings > 0 ? recordings : (int?)null);
+            pages.Count(1, isWide && shots.Count > 0 ? shots.Count : (int?)null);
+            // An empty page has a large button in its middle.
+            Ui.Show(record, !IsOnShots && recordings > 0);
+            Ui.Show(shot, IsOnShots && shots.Count > 0);
+            Ui.Show(smallShot, !IsOnShots && isWide);
+            Ui.Show(smallRecord, IsOnShots && isWide);
+            Ui.Show(searchBox, IsOnShots ? shots.Count > 0 : recordings > 0);
+            Ui.SetContent(shot, ActualWidth >= 1080 ? Text.Get("Ekran Görüntüsü Al") : Text.Get("Görüntü Al"), Glyph.Shot);
+            AutomationProperties.SetName(shot, AutomationProperties.GetName(smallShot));
+        }
+
+        void TakeShot()
+        {
+            isOurShot = true;
+            Shots.ShotTaker.Shared.Begin();
+        }
+
+        void OnShot(string path)
+        {
+            if (isOurShot) ShowShot(path);
+            else shots.Refresh();
+            isOurShot = false;
+        }
+
+        /// <summary>Turns to the page of the screenshots, with this one chosen.</summary>
+        public void ShowShot(string path)
+        {
+            search.Text = "";
+            pages.Choose(1);
+            shots.Refresh(path);
         }
 
         // ------------------------------------------------------------------ Recordings
@@ -193,6 +282,7 @@ namespace Kadraj.Library
         {
             Store.Reload();
             Scan();
+            shots.Refresh();
         }
 
         public void Seek(string name)
@@ -211,6 +301,7 @@ namespace Kadraj.Library
                 // Whatever one was looking for: what has just been recorded has to be seen.
                 sort = null;
                 search.Text = "";
+                pages.Choose(0);
             }
 
             string query = search.Text.Trim(), wanted = Plain(query);
@@ -245,11 +336,9 @@ namespace Kadraj.Library
             showcase.Show(first, others);
             if (selected != null && !showcase.Holds(selected)) Select(null);
 
-            subtitle.Text = all.Count == 0 ? "" : Text.Format("%lld kayıt", all.Count);
             Ui.Show(empty, all.Count == 0);
-            Ui.Show(searchBox, all.Count > 0);
-            Ui.Show(record, all.Count > 0);
             Ui.Show(scroller, visible.Count > 0);
+            FitBar();
             Ui.Show(nothingFound, all.Count > 0 && visible.Count == 0);
             nothingFound.Text = Text.Format("“%@” için sonuç yok", query);
             if (isWhole != (first != null))
@@ -284,7 +373,7 @@ namespace Kadraj.Library
             foreach (Project p in all) found.Add(RecordingSort.Of(p));
             bool isUseful = all.Count >= Many && found.Count > 1;
             if (!isUseful || sort != null && !found.Contains(sort)) sort = null;
-            Ui.Show(sorts, isUseful);
+            Ui.Show(sorts, isUseful && !IsOnShots);
             allSorts.IsChecked = sort == null;
             foreach (KeyValuePair<RecordingSort, RadioButton> chip in sortChips)
             {
@@ -297,6 +386,11 @@ namespace Kadraj.Library
         void Shine()
         {
             settling.Stop();
+            if (IsOnShots)
+            {
+                ground.Take(shots.Picture, shots.PlaceOn(ground));
+                return;
+            }
             Rect place = showcase.LargePlace;
             Point at = showcase.TranslatePoint(place.TopLeft, ground);
             ground.Take(isWhole ? large.Picture : null, new Rect(at.X, at.Y + scroller.VerticalOffset, place.Width, Math.Max(1, place.Height - LibraryCard.LargeWords)));
@@ -314,7 +408,7 @@ namespace Kadraj.Library
         }
 
         /// <summary>Searching does not care about capital letters and accents: "ruzgar" finds "Rüzgâr".</summary>
-        static string Plain(string name)
+        public static string Plain(string name)
         {
             StringBuilder plain = new StringBuilder();
             string apart = name.ToLower(Text.Culture);
@@ -407,6 +501,11 @@ namespace Kadraj.Library
                 search.Text = "";
                 scroller.Focus();
             }
+            else if (IsOnShots && !search.IsKeyboardFocused)
+            {
+                shots.OnKey(e);
+                return;
+            }
             else if (search.IsKeyboardFocused || selected == null || !selected.IsKeyboardFocused) return;
             else if (e.Key == Key.Enter) Open(selected.Project);
             else if (e.Key == Key.F2) Rename(selected.Project);
@@ -432,7 +531,7 @@ namespace Kadraj.Library
         /// <summary>The files in what is dragged; folders don't count.</summary>
         static List<string> FilesIn(IDataObject data)
         {
-            string[] paths = data.GetDataPresent(DataFormats.FileDrop) ? data.GetData(DataFormats.FileDrop) as string[] : null;
+            string[] paths = !DragOut.IsRunning && data.GetDataPresent(DataFormats.FileDrop) ? data.GetData(DataFormats.FileDrop) as string[] : null;
             return paths == null ? new List<string>() : new List<string>(Array.FindAll(paths, File.Exists));
         }
 
@@ -447,7 +546,7 @@ namespace Kadraj.Library
         void ShowTarget(bool isWanted)
         {
             Ui.Show(target, isWanted);
-            shown.Visibility = isWanted ? Visibility.Hidden : Visibility.Visible;
+            (IsOnShots ? shots : shown).Visibility = isWanted ? Visibility.Hidden : Visibility.Visible;
         }
 
         void OnDrop(object sender, DragEventArgs e)
@@ -457,6 +556,7 @@ namespace Kadraj.Library
             if (files.Count == 0) return;
             e.Handled = true;
             if (!IsTest) Activate();
+            pages.Choose(0);
             Films.Add(files);
         }
 
@@ -582,7 +682,11 @@ namespace Kadraj.Library
         {
             ContextMenu menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             menu.Items.Add(Ui.MenuItem(Text.Get("Video Aç…"), ChooseFilms, Glyph.Film, "Ctrl+O"));
+            menu.Items.Add(KadrajApp.ShotItem());
+            menu.Items.Add(KadrajApp.ShotKeyItem(this));
+            menu.Items.Add(new Separator());
             menu.Items.Add(Ui.MenuItem(Text.Get("Kayıtların Klasörünü Aç"), Store.OpenFolder, Glyph.Folder));
+            if (shots.Count > 0) menu.Items.Add(Ui.MenuItem(Text.Get("Görüntülerin Klasörünü Aç"), delegate { ProjectStore.OpenFolder(Kadraj.Shots.ShotStore.Folder); }, Glyph.Folder));
             menu.Items.Add(Ui.MenuItem(Text.Get("Claude'a Bağla…"), delegate { Claude.Introduction.Begin(this); }, Glyph.Wand));
             menu.Items.Add(new Separator());
             KadrajApp.AddUpdateItems(menu);

@@ -26,6 +26,8 @@ What both share (the model, times and coordinates, what a frame is made of) is d
 - `Rendering/` — frames: `Layout.cs` (screen and camera on the canvas, as in `Layout.swift`), `Scene` (everything else,
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
+- `Shots/` — screenshots: `ShotTaker` leads, `ShotCamera` takes them, `DesktopNow` and `ShotRules` know what is meant,
+  `ShotPicker` lets the user choose, `ShotStore` has the files.
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -93,6 +95,26 @@ A disk can be busy for seconds, for example with a game that loads. Neither the 
 thread of its own writes (`DiskQueue`), and what it has not got to yet lies in memory, at most 200 MB for each film. The
 end of a recording waits for a slow disk as long as that takes anything (`Mp4Writer.Progress`), but not for one that hangs.
 
+## Screenshots
+`HotKeys` or a button -> `ShotTaker` (interface thread, leads) -> `DesktopNow` and `ShotCamera` (MTA) -> `ShotPicker` ->
+clipboard -> `ShotStore` (the file) -> `ShotCardWindow`, or in a game only `ShotSignWindow`.
+
+- The pictures come from Windows.Graphics.Capture, like recordings: a session for each one. All displays are taken before
+  anything of ours appears, and the user chooses on these pictures. So menus and hints are still there.
+- A window in front that covers its display and has no title bar is taken for a game (`ShotRules.IsFullScreen`). Then its
+  display is taken at once, and nothing comes to the front or gets the keyboard.
+- The first picture is a third of a second late, because the driver of the graphics card has to begin. As long as a game is
+  in front, `ShotCamera` is ready and holds on to it (35 MB); then it is some milliseconds. It also keeps one thing that
+  could be captured: without any, Windows puts its tools away and needs 70 ms to fetch them.
+- Ctrl+Alt is AltGr. A letter with which one of the user's keyboards writes something is never taken as the shortcut
+  (`HotKeys.WritesSomething`): in Czech nobody could write "[" any more.
+- The clipboard gets a PNG and a bitmap without transparency. The files lie in `Pictures\Kadraj`, named after the program
+  and the time, never after the title of a window. Kadraj keeps no list of them: the page "Görüntüler" of the library
+  (`ShotsPage`) shows whatever PNG lies in the folder. `ShotShelf` reads what is on it and when that was from the name, and the
+  size from the first bytes of the file, and leaves files alone that are only in the cloud. `ShotRows` puts the pictures into
+  rows, each in its own proportions; only those near the visible part are in memory.
+
+## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
 Windows would delete it at once without a word (the flag `FOF_WANTNUKEWARNING` helps only in the second case). Kadraj
 finds out before it asks and says so in the question.
@@ -121,9 +143,10 @@ finds out before it asks and says so in the question.
 - `Mp4Info` and `Mp4Fragments` read files of strangers: sizes are compared before anything is added to them, boxes in boxes
   are followed 16 deep, and what an index promises is only believed as far as the file goes.
 - Not done: an MKV film that is marked as turned is shown lying, because Windows does not say so for MKV.
-- `share\` in the folder of a recording holds a video of it that is small enough for a chat (`ChatCopy`), and a note of
-  what it was made of (`chat.json`). Whoever pastes it needs a file that stays where it is, and the next time it is there
-  at once if nothing was changed. The note never says where a file is: a folder may come from somebody else.
+- `share\` in the folder of a recording holds a video of it that is small enough for a chat (`ChatCopy`): whoever pastes it
+  needs a file that stays where it is. The folder may come from somebody else. So `ChatCopy` only remembers as long as it
+  runs what the video was made of, and takes nothing for finished that it has not made itself; and if `share` is a link
+  that leads somewhere else, the link goes and nothing is written or deleted there (`Files.CreateFolder`).
 - Windows plays HEVC, AV1 and VP9 only with extensions from its store. Which one is missing is said by name.
 - Settings, saved styles: `%APPDATA%\Kadraj`. Log of unexpected errors, of all threads: `%LOCALAPPDATA%\Kadraj\log.txt`.
   The tests of the interface fail if there is anything in it.
@@ -187,17 +210,21 @@ The idea of the look is the viewfinder. What holds it together:
   one of the place where it stands, also when Windows changes from light to dark. What draws itself has a dependency property
   for each colour.
 - **A colour means something.** Red records or streams, green is on or works, what is chosen is a light plate with dark letters.
+  Only one thing in the title bar of a window may be the lightest: in the library that is the button that makes something new, so
+  the row of its pages (`PillRow`) is quiet there.
   In the editor zooms are blue, layouts yellow and masks green, in the timeline as on the button that adds one.
 - Nothing is told by colour alone, and a sign that not every program has gets a word beside it.
 - The font is Manrope, in three weights and inside the program (`res/fonts`, made by `scripts/make_windows_fonts.py`; the
   SIL Open Font License beside them). Signs come from the icon font of Windows 11, or that of Windows 10 (`Glyph`).
 - What moves is short and shows what goes where (`Design/Motion.cs`); if Windows is set to do without, so does Kadraj.
 - What can be done with something stands on it: the ways to a clip below the picture of the game (`Viewfinder`), the copy for a
-  chat on the picture of a recording (`ChatButton`, only if it is short enough). A menu may repeat it, but it is not the only way.
+  chat on the picture of a recording (`ChatButton`, only if it is short enough), "Kopyala" on a screenshot. A menu may repeat it,
+  but it is not the only way. Pictures can be dragged into other programs (`DragOut`).
 
 Things that cost time once: in a `Window`, `Resources` and `Text` are members of WPF, so write `Rendering.Resources` and
 `App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from
-`MeasureOverride`; `ShowDialog` disables every window of the thread. Measuring a child or `InvalidateVisual` inside of
+`MeasureOverride`; `ShowDialog` disables every window of the thread; menus and tips are windows of their own and get neither
+the font nor the colours of the one they belong to (`Theme.Install`). Measuring a child or `InvalidateVisual` inside of
 `ArrangeOverride` asks for the next layout at once, forever: everything works, at a tenth of the speed. What `UI Automation`
 presses raises `Checked`, not `Click`.
 
@@ -232,12 +259,14 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
+`--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is; silent) and
+`--ui-screenshot <dir>` (from the shortcut to the file, on a made-up desktop with two displays; nothing can be seen),
 `--ui-replay <dir>` (what can be chosen for the last seconds; nothing can be seen),
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
 which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`, `--ui-library <dir>` (the library
-with made-up recordings, from none to many) and `--ui-live <dir>` (what a recording and a stream look like, in every state),
+with made-up recordings and screenshots, from none to many) and `--ui-live <dir>` (what a recording and a stream look like, in every state),
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-game <dir> <camera video>` (the
 same for games: what is on top of them, and their clips), `--ui-edit <dir>` (edits the recording
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
@@ -250,11 +279,12 @@ and ends with "TÜMÜ GEÇTİ" or the number of problems.
 them (`--film <video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of
 the library.
 
-`tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
-exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
+`tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, takes screenshots of
+the real desktop and of something like a game, records, edits, exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
 
 The workflow "Windows" runs all of them twice: on Windows Server 2025, a relative of Windows 11, and on Windows
 Server 2022, the nearest relative of Windows 10 that GitHub has.
 
 Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_THEME=light|dark`, `KADRAJ_LIBRARY=<folder>`,
-`KADRAJ_SETTINGS=<file>`, `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering), `KADRAJ_SOFTWARE_ENCODER=1`.
+`KADRAJ_SETTINGS=<file>`, `KADRAJ_SHOTS=<folder>` (screenshots), `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software
+rendering), `KADRAJ_SOFTWARE_ENCODER=1`, `KADRAJ_HDR=1` (captures as from an HDR display).

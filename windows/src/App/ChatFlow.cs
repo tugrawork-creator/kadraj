@@ -25,6 +25,16 @@ namespace Kadraj.App
             KadrajWindow.IsTest = value;
         }
 
+        /// <summary>A command of Windows that shows nothing</summary>
+        static void Run(string program, string arguments)
+        {
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
+            {
+                p.StandardOutput.ReadToEnd();
+                p.WaitForExit(10000);
+            }
+        }
+
         static void Choose(MenuItem item)
         {
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -97,7 +107,31 @@ namespace Kadraj.App
             Check(WaitFor(() => !chat.IsRunning, 90000) && Path.GetFileName(Ui.Copied) == "Benim klibim- 1-2.mp4" && !File.Exists(file), "kullanıcının verdiği ad olduğu gibi: " + Path.GetFileName(Ui.Copied));
             string endless = new string('ş', 99);
             Check(ExportPanel.FileName(endless + "\U0001F600 ve daha uzun") == endless && ExportPanel.FileName(endless + " . ve daha uzun") == endless, "çok uzun bir ad kısalıyor");
-            Check(Directory.GetFiles(place).Length == 2, "tek video duruyor: " + string.Join(", ", Directory.GetFiles(place).Select(f => Path.GetFileName(f))));
+            Check(Directory.GetFiles(place).Length == 1, "tek video duruyor: " + string.Join(", ", Directory.GetFiles(place).Select(f => Path.GetFileName(f))));
+
+            Console.WriteLine("Başkasından gelen klasör");
+            string mine = Ui.Copied;
+            byte[] foreign = { 1, 2, 3, 4 };
+            File.WriteAllBytes(mine, foreign);
+            library.CopyForChat(p, 10);
+            Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == mine && new FileInfo(mine).Length > 10000, "yerine konan başka bir dosya panoya gitmiyor");
+            store.Rename(p, "Yabancı");
+            p = store.Projects.Find(x => x.Id == p.Id);
+            File.WriteAllBytes(Path.Combine(place, "Yabancı.mp4"), foreign);
+            File.WriteAllBytes(Path.Combine(place, "~12345678" + Exporter.Unfinished), foreign);
+            library.CopyForChat(p, 10);
+            Check(WaitFor(() => !chat.IsRunning, 90000) && Ui.Copied == Path.Combine(place, "Yabancı.mp4") && new FileInfo(Ui.Copied).Length > 10000 && Directory.GetFiles(place).Length == 1, "hazır duran da gitmiyor, yenisi yapılıyor");
+            // A folder that only seems to be there: whatever is written into it and deleted from it would be somewhere else.
+            string elsewhere = Path.Combine(folder, "baska-yer");
+            Directory.CreateDirectory(elsewhere);
+            foreach (string f in new[] { "tatil.mp4", "Yabancı.mp4", "mektup.txt" }) File.WriteAllBytes(Path.Combine(elsewhere, f), foreign);
+            foreach (string f in Directory.GetFiles(place)) File.Delete(f);
+            Directory.Delete(place);
+            Run("cmd.exe", "/c mklink /J \"" + place + "\" \"" + elsewhere + "\"");
+            Check(Files.IsLink(place) && !Files.IsLink(own) && !Files.IsLink(elsewhere) && File.Exists(Path.Combine(place, "tatil.mp4")), "klasör bir bağlantı");
+            library.CopyForChat(p, 10);
+            Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && !Files.IsLink(place) && File.Exists(Ui.Copied) && Directory.GetFiles(place).Length == 1, "bağlantı gitti, video kaydın kendi klasöründe " + chat.Problem);
+            Check(Directory.GetFiles(elsewhere).Length == 3 && Directory.GetFiles(elsewhere).All(f => File.ReadAllBytes(f).SequenceEqual(foreign)), "gösterdiği yerde hiçbir şey değişmedi");
 
             Console.WriteLine("Vazgeçmek");
             Ui.Copied = null;

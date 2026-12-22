@@ -129,6 +129,7 @@ namespace Kadraj.Design
         public static void Install(Application app)
         {
             Styles = (ResourceDictionary)XamlReader.Load(Resources.Open("Styles.xaml"));
+            Styles.Add("Font", Font);
             Day.Add("Shadow", Shadow(0.16));
             foreach (ResourceDictionary dark in new[] { Night, Glass, Studio }) dark.Add("Shadow", Shadow(0.5));
             IsLight = IsWindowsLight();
@@ -239,6 +240,9 @@ namespace Kadraj.Design
             Maximize = "\uE922", Restore = "\uE923", CloseWindow = "\uE8BB", Library = "\uE8F1", Wand = "\uF4A5",
             Lightning = "\uE945", Question = "\uE897", Sliders = "\uE9E9", Back = "\uE72B", Pin = "\uE718", Globe = "\uE774", Exit = "\uE7E8",
             Layout = "\uE90D", Letters = "\uE8D2", Game = "\uE7FC", Flag = "\uE7C1", History = "\uE81C", Live = "\uEC05";
+
+        /// <summary>Scissors and a frame; not in the oldest Windows 10.</summary>
+        public static readonly string Shot = Exists("\uF406") ? "\uF406" : Crop;
 
         /// <summary>An eye that is crossed out. Not every Windows 10 has it; there the eye is open.</summary>
         public static readonly string Hide = Exists("\uED1A") ? "\uED1A" : "\uE7B3";

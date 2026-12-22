@@ -520,8 +520,10 @@
 
   <!-- Menus -->
 
+  <!-- Menus and tips are windows of their own: nothing there would tell them the font. -->
   <Style TargetType="ContextMenu">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="FontFamily" Value="{DynamicResource Font}"/>
     <Setter Property="HasDropShadow" Value="True"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     <Setter Property="FontSize" Value="14"/>
@@ -601,6 +603,7 @@
 
   <Style TargetType="ToolTip">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="FontFamily" Value="{DynamicResource Font}"/>
     <Setter Property="HasDropShadow" Value="False"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     <Setter Property="FontSize" Value="13"/>

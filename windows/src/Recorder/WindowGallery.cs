@@ -119,7 +119,7 @@ namespace Kadraj.Recorder
             Look.SetRadius(reload, new CornerRadius(20));
             Theme.Paint(reload, BackgroundProperty, Theme.Card);
             Ui.Explain(reload, Text.Get("Pencere listesini yenile") + " (F5)");
-            Stack head = Ui.Row(12, Ui.Stretch(question), reload);
+            Stack head = Ui.Row(10, Ui.Stretch(question), Viewfinder.ShotButton(), reload);
             head.Height = 44;
             head.VerticalAlignment = VerticalAlignment.Top;
             head.Margin = new Thickness(22, 10, 16, 0);

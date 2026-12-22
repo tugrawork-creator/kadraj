@@ -36,6 +36,7 @@ namespace Kadraj.App
             // Never the library and the settings of the user.
             Default("KADRAJ_LIBRARY", "Kadraj");
             Default("KADRAJ_SETTINGS", "settings.json");
+            Default("KADRAJ_SHOTS", "Resimler");
             if (ProjectStore.IsOpen) throw new InvalidOperationException("Kütüphane denemeden önce açılmış; kullanıcının kütüphanesi olabilir.");
             KadrajWindow.IsTest = true;
             RecycleBin.IsBypassed = true;

@@ -32,7 +32,7 @@ namespace Kadraj.App
             Wait(400);
             Check(!cards().Any() && !Has(library, "Yeni Kayıt") && Has(library, "İlk Kaydını Başlat") && Has(library, "Video Aç…"), "boş kütüphanede tek büyük düğme");
             Shoot(library, "library-empty");
-            Sized(library, 760, 520);
+            Sized(library, 800, 520);
             Shoot(library, "library-empty-small");
             Sized(library, 1080, 720);
 
@@ -88,7 +88,7 @@ namespace Kadraj.App
             Wait(60);
             Shoot(library, "library-drop");
             Drag(library, DragDrop.PreviewDragLeaveEvent, Dragged(folder));
-            Sized(library, 720, 480);
+            Sized(library, 800, 480);
             Shoot(library, "library-small");
             Sized(library, 1720, 980);
             Shoot(library, "library-wide");
@@ -132,6 +132,7 @@ namespace Kadraj.App
             Invent("Yeni gelen", -0.01, "15:00", 30, "display", screens[0], "m");
             Wait(400);
             Check(cards().Any(c => c.Project.Name == "Yeni gelen") && store.Projects.Count == 50 && cards().Count() == 50, "yeni kayıt gelince arama ve tür sıfırlandı");
+            Shelf(library);
             library.Close();
             return Finish();
         }

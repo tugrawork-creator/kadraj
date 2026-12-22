@@ -95,12 +95,14 @@ namespace Kadraj.App
                     if (Coordinator.IsKeeping)
                     {
                         menu.Items.Add(Ui.MenuItem(Text.Get("Klip Kaydet"), Coordinator.Mark, Glyph.Save, HotKeys.CanMark ? HotKeys.MarkName : null));
+                        menu.Items.Add(KadrajApp.ShotItem());
                         menu.Items.Add(Ui.MenuItem(Text.Get("Saklamayı Bitir"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, HotKeys.IsAvailable ? HotKeys.RecordName : null));
                         break;
                     }
                     menu.Items.Add(Ui.MenuItem(Text.Get("Kaydı Durdur"), delegate { Task t = Coordinator.Stop(); }, Glyph.Stop, HotKeys.IsAvailable ? HotKeys.RecordName : null));
                     menu.Items.Add(Ui.MenuItem(Coordinator.IsPaused ? Text.Get("Devam et") : Text.Get("Duraklat"), Coordinator.TogglePause,
                         Coordinator.IsPaused ? Glyph.Play : Glyph.Pause, HotKeys.PauseName));
+                    menu.Items.Add(KadrajApp.ShotItem());
                     MenuItem discard = Ui.MenuItem(Text.Get("Kaydı İptal Et ve Sil…"), KadrajApp.AskToDiscard, Glyph.Delete);
                     // Red, as deleting is in the library's menus.
                     Look.SetIsDangerous(discard, true);
@@ -117,6 +119,7 @@ namespace Kadraj.App
                     menu.Items.Add(Ui.MenuItem(Text.Get("Yeni Kayıt…"), KadrajApp.OpenRecorder, Glyph.Record));
                     if (Coordinator.LastOptions != null)
                         menu.Items.Add(Ui.MenuItem(Text.Get("Son Ayarlarla Hemen Kaydet"), Coordinator.Toggle, Glyph.Lightning, HotKeys.IsAvailable ? HotKeys.RecordName : null));
+                    menu.Items.Add(KadrajApp.ShotItem());
                     menu.Items.Add(new Separator());
                     menu.Items.Add(Ui.MenuItem(Text.Get("Kütüphane"), KadrajApp.OpenLibrary, Glyph.Library));
                     string version = UpdateChecker.Shared.AvailableVersion;

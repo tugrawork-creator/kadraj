@@ -31,7 +31,7 @@ static class DesktopTest
     static readonly string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Kadraj\Kadraj.exe");
     static readonly string shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Kadraj.lnk");
 
-    static string exe, download, older, pictures, library, settings;
+    static string exe, download, older, pictures, library, settings, screenshots;
     static int problems, pictureNumber;
     static Process kadraj;
     static readonly Stopwatch clock = Stopwatch.StartNew();
@@ -55,6 +55,8 @@ static class DesktopTest
         library = Path.Combine(work, "Kadraj");
         settings = Path.Combine(work, "settings.json");
         Directory.CreateDirectory(work);
+        screenshots = Path.Combine(work, "Resimler");
+        Environment.SetEnvironmentVariable("KADRAJ_SHOTS", screenshots);
         Environment.SetEnvironmentVariable("KADRAJ_LIBRARY", library);
         Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", settings);
         Environment.SetEnvironmentVariable("KADRAJ_LANGUAGE", "tr");
@@ -221,11 +223,17 @@ static class DesktopTest
         Check(second.WaitForExit(8000) && second.ExitCode == 0, "ikinci kez başlatılınca yenisi açılmıyor");
         Check(!kadraj.HasExited, "ilki çalışmaya devam ediyor");
 
+        Screenshots(document);
+        document.Back();
+        Focus(window);
+
         Console.WriteLine("Kısayolla kayıt paneli");
         Keys(Control, Alt, 'R');
         AutomationElement recorder = Window("Yeni Kayıt", 8);
         Thread.Sleep(1200);
         Shot("kayit-paneli");
+        Click(Find(recorder, "Ayarlar", 3));
+        Thread.Sleep(600);
         Click(Find(recorder, "Klavye kısayollarını kaydet", 3));
         Thread.Sleep(300);
         Click(Find(recorder, "Kaydı Başlat", 3));
@@ -468,6 +476,240 @@ static class DesktopTest
         document.End();
     }
 
+    // ------------------------------------------------------------------ Screenshots
+
+    static List<string> Taken()
+    {
+        return Directory.Exists(screenshots) ? Directory.GetFiles(screenshots).OrderBy(File.GetCreationTimeUtc).ToList() : new List<string>();
+    }
+
+    /// <summary>With the shortcut: the desktop stands still, and the user can choose.</summary>
+    static bool Freeze()
+    {
+        Keys(Control, Alt, 'F');
+        bool isThere = Window("Ekran Görüntüsü", 8) != null;
+        Check(isThere, "ekran dondu, seçilebiliyor");
+        Thread.Sleep(400);
+        return isThere;
+    }
+
+    static bool IsThawed()
+    {
+        return Until(delegate { return Window("Ekran Görüntüsü", 0) == null; }, 4);
+    }
+
+    /// <summary>What there is now in addition, in the folder and on the real clipboard. The caller disposes of it.</summary>
+    static Bitmap Newest(int before, int width, int height, string what)
+    {
+        Check(Until(delegate { return Taken().Count(f => f.EndsWith(".png")) == before + 1; }, 10), what + ": kaydedildi");
+        if (Taken().Count <= before) return new Bitmap(1, 1);
+        string file = Taken().Last();
+        Bitmap b;
+        using (MemoryStream s = new MemoryStream(File.ReadAllBytes(file)))
+        using (Bitmap read = new Bitmap(s)) b = new Bitmap(read);
+        Check(Math.Abs(b.Width - width) <= 1 && Math.Abs(b.Height - height) <= 1, Path.GetFileName(file) + ": " + b.Width + "×" + b.Height + " (beklenen " + width + "×" + height + ")");
+        bool isSame = false;
+        Until(delegate
+        {
+            using (Image dib = Clipboard.GetImage())
+            using (MemoryStream png = Clipboard.GetData("PNG") as MemoryStream)
+            {
+                if (dib == null || png == null) return false;
+                using (Bitmap old = new Bitmap(dib))
+                using (Bitmap modern = new Bitmap(png)) isSame = Same(b, old) && Same(b, modern);
+            }
+            return isSame;
+        }, 3);
+        Check(isSame, "panoda aynı resim var, iki biçimde de");
+        return b;
+    }
+
+    static bool Same(Bitmap a, Bitmap b)
+    {
+        if (a.Size != b.Size) return false;
+        for (int y = 0; y < a.Height; y += Math.Max(1, a.Height / 23))
+            for (int x = 0; x < a.Width; x += Math.Max(1, a.Width / 31))
+                if (a.GetPixel(x, y).ToArgb() != b.GetPixel(x, y).ToArgb()) return false;
+        return true;
+    }
+
+    static bool IsGrey(Color c, int grey)
+    {
+        return Math.Abs(c.R - grey) < 3 && Math.Abs(c.G - grey) < 3 && Math.Abs(c.B - grey) < 3;
+    }
+
+    static void Screenshots(Document document)
+    {
+        Console.WriteLine("Ekran görüntüsü");
+        document.BringUp();
+        Move(document.Place("yazı"), 0.3);
+        Press();
+        IntPtr front = document.Window;
+        Check(GetForegroundWindow() == front && Taken().Count == 0, "belge önde, henüz resim yok");
+
+        // The lamp is 200 pixels wide: its corner has to be 20 pixels away from that of the picture.
+        Point lamp = document.Place("lamba");
+        if (!Freeze()) return;
+        Move(new Point(lamp.X - 120, lamp.Y - 120), 0.3);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        Move(new Point(lamp.X + 49, lamp.Y + 29), 0.5);
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        using (Bitmap b = Newest(0, 170, 150, "alan"))
+            if (b.Width == 170) Check(IsGrey(b.GetPixel(19, 19), 255) && IsGrey(b.GetPixel(20, 20), 90) && IsGrey(b.GetPixel(169, 149), 90), "tam çizilen yer: " + b.GetPixel(19, 19) + " " + b.GetPixel(20, 20));
+        Check(IsThawed() && GetForegroundWindow() == front, "belge yine önde");
+
+        Console.WriteLine("Köşedeki kart");
+        AutomationElement show = FindAnywhere("Klasörde Göster", 5);
+        Check(show != null && GetForegroundWindow() == front, "kart göründü, öne geçmedi");
+        if (show != null)
+        {
+            // Its picture, just above the button, can be dragged into any program.
+            Rectangle r = Bounds(show);
+            Move(new Point(r.Left + 60, r.Top - 50), 0.3);
+            mouse_event(2, 0, 0, 0, IntPtr.Zero);
+            Move(new Point(r.Left + 40, r.Top - 90), 0.3);
+            Move(lamp, 0.6);
+            // Longer than the card stays without the pointer
+            Thread.Sleep(2500);
+            // An empty place of the document
+            Move(new Point(lamp.X, lamp.Y + 220), 0.4);
+            mouse_event(4, 0, 0, 0, IntPtr.Zero);
+            Check(Until(delegate { return document.Dropped != null; }, 3) && document.Dropped == Taken().Last(), "resim karttan belgeye sürüklendi: " + document.Dropped);
+            AutomationElement delete = FindAnywhere("Geri Dönüşüm Kutusu'na taşı", 1);
+            Check(delete != null, "kart hâlâ duruyor");
+            if (delete != null)
+            {
+                Click(delete);
+                Check(Until(delegate { return Taken().Count == 0; }, 5) && Until(delegate { return FindAnywhere("Klasörde Göster", 0) == null; }, 3), "karttan silindi");
+            }
+        }
+
+        Console.WriteLine("Vazgeçmek, pencere, bütün ekran");
+        int count = Taken().Count;
+        document.BringUp();
+        if (!Freeze()) return;
+        Keys(0x1B);
+        Check(IsThawed() && GetForegroundWindow() == front && Taken().Count == count, "Esc ile vazgeçildi, belge yine önde");
+        if (!Freeze()) return;
+        Keys(Alt, 0x09);        // Alt+Tab
+        Check(IsThawed() && Taken().Count == count, "başka pencereye geçince kapandı");
+        Thread.Sleep(500);
+        document.BringUp();
+        Move(document.Place("yazı"), 0.3);
+        Press();
+        if (!Freeze()) return;
+        Move(document.Place(Red), 0.4);
+        Press();
+        Rectangle seen = document.Seen;
+        using (Bitmap b = Newest(count, seen.Width, seen.Height, "pencere"))
+            if (b.Width > 200) Check(IsGrey(b.GetPixel(lamp.X - seen.X, lamp.Y - seen.Y), 90), "tıklama alttaki pencereye geçmedi");
+        Rectangle screen = Screen.PrimaryScreen.Bounds;
+        if (!Freeze()) return;
+        Keys(Control, Alt, 'F');
+        using (Bitmap b = Newest(count + 1, screen.Width, screen.Height, "kısayolla ikinci basış"))
+            if (b.Width > 200) Check(IsGrey(b.GetPixel(lamp.X, lamp.Y), 90), "bütün ekran, belge yerinde");
+        Check(IsThawed(), "seçme ekranı kapandı");
+
+        Console.WriteLine("Oyunda");
+        Game game = Game.Open();
+        document.Back();
+        try
+        {
+            Thread.Sleep(800);
+            front = game.Window;
+            SetForegroundWindow(front);
+            for (int i = 0; i < 3; i++)
+            {
+                // The second time Kadraj has noticed the game and is ready.
+                if (i > 0) Thread.Sleep(5000);
+                count = Taken().Count;
+                Cursor.Position = new Point(screen.Width / 2, screen.Height / 2);
+                Key(Control, true);
+                Key(Alt, true);
+                Thread.Sleep(30);
+                long pressed = game.Time;
+                Key('F', true);
+                Thread.Sleep(30);
+                Key('F', false);
+                Key(Alt, false);
+                Key(Control, false);
+                Check(FindAnywhere("Görüntü panoda", 4) != null, "köşede kısa bir işaret");
+                Check(Window("Ekran Görüntüsü", 0) == null && GetForegroundWindow() == front, "oyun önde kaldı, bir şey sorulmadı");
+                using (Bitmap b = Newest(count, screen.Width, screen.Height, "oyun"))
+                {
+                    if (b.Width < 200) continue;
+                    long late = Game.Read(b) - (pressed & 0xFFFF);
+                    Console.WriteLine("         resim basıştan " + late + " ms sonrası");
+                    Check(late > -200 && late < 2000, "resim o ana ait");
+                }
+            }
+        }
+        finally
+        {
+            game.End();
+        }
+        Shot("oyundan-sonra");
+    }
+
+    /// <summary>Covers the whole display without a frame and shows the milliseconds since its beginning as sixteen bars.</summary>
+    sealed class Game : Form
+    {
+        const int Bars = 16;
+        readonly Stopwatch running = Stopwatch.StartNew();
+        readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 15 };
+        public IntPtr Window;
+
+        Game()
+        {
+            Text = "Deneme oyunu";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = Screen.PrimaryScreen.Bounds;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            timer.Tick += delegate { Invalidate(); };
+            Shown += delegate { Window = Handle; timer.Start(); Activate(); };
+        }
+
+        public long Time { get { return running.ElapsedMilliseconds; } }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            long ms = Time;
+            for (int b = 0; b < Bars; b++)
+                e.Graphics.FillRectangle((ms >> b & 1) != 0 ? Brushes.White : Brushes.Black, Rectangle.FromLTRB(b * Width / Bars, 0, (b + 1) * Width / Bars, Height));
+        }
+
+        public static long Read(Bitmap b)
+        {
+            long ms = 0;
+            // Low enough for the sign of an older picture not to cover them
+            for (int i = 0; i < Bars; i++) if (b.GetPixel((2 * i + 1) * b.Width / (2 * Bars), b.Height * 2 / 3).G > 128) ms |= 1L << i;
+            return ms;
+        }
+
+        public static Game Open()
+        {
+            Game g = null;
+            ManualResetEvent shown = new ManualResetEvent(false);
+            Thread t = new Thread(delegate()
+            {
+                g = new Game();
+                g.Shown += delegate { shown.Set(); };
+                Application.Run(g);
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+            shown.WaitOne(10000);
+            return g;
+        }
+
+        public void End()
+        {
+            Invoke((Action)Close);
+        }
+    }
+
     // ------------------------------------------------------------------ The recorded picture
 
     /// <summary>The plain recording at some moments: the lamp of the document tells which click had already happened.</summary>
@@ -652,6 +894,18 @@ static class DesktopTest
     [DllImport("user32.dll")]
     static extern bool SetForegroundWindow(IntPtr window);
 
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Edges
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmGetWindowAttribute(IntPtr window, uint attribute, out Edges value, int size);
+
     static void Move(Point to, double seconds)
     {
         Point from = Cursor.Position;
@@ -828,6 +1082,29 @@ static class DesktopTest
             parts["yazı"] = text;
             Controls.Add(text);
             Controls.Add(new Label { Text = "Kadraj bu pencereyi bütün ekranla birlikte kaydediyor.", Bounds = new Rectangle(30, 270, 700, 40) });
+            AllowDrop = true;
+            DragEnter += delegate(object sender, DragEventArgs e) { e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; };
+            DragDrop += delegate(object sender, DragEventArgs e) { Dropped = ((string[])e.Data.GetData(DataFormats.FileDrop))[0]; };
+        }
+
+        /// <summary>The file that was dropped onto it last</summary>
+        public volatile string Dropped;
+
+        public IntPtr Window
+        {
+            get { return (IntPtr)Invoke((Func<IntPtr>)delegate { return Handle; }); }
+        }
+
+        /// <summary>Where one sees it: without the shadow, which Windows counts as a part of a window.</summary>
+        public Rectangle Seen
+        {
+            get
+            {
+                Edges e;
+                const uint extendedFrameBounds = 9;
+                DwmGetWindowAttribute(Window, extendedFrameBounds, out e, Marshal.SizeOf(typeof(Edges)));
+                return Rectangle.FromLTRB(e.Left, e.Top, e.Right, e.Bottom);
+            }
         }
 
         void Add(string name, int x, Color color)

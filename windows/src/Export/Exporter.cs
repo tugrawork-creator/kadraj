@@ -20,6 +20,8 @@ namespace Kadraj.Export
         public const int GifFps = 15;
         /// <summary>The folder in that of a recording for videos of it that are to be sent, see ChatCopy.</summary>
         public const string ShareFolder = "share";
+        /// <summary>So a video ends that is still being written.</summary>
+        public const string Unfinished = ".kadraj-tmp";
         const double GifLongSide = 960;
         /// <summary>Exports are never larger than the recording, except that tiny ones may still grow to this.</summary>
         const double SmallestLimit = 1280;
@@ -119,7 +121,7 @@ namespace Kadraj.Export
         {
             Validate(project, folder, destination, mayReplace);
             if (mayReplace && IsHeld(destination)) throw new UserException(Text.Get("Aynı adlı dosya başka bir programda açık, belki bir oynatıcıda. Orada kapat ya da başka bir ad seç."));
-            string temporary = Path.Combine(Path.GetDirectoryName(destination), "~" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".kadraj-tmp");
+            string temporary = Path.Combine(Path.GetDirectoryName(destination), "~" + Guid.NewGuid().ToString("N").Substring(0, 8) + Unfinished);
             Desktop.KeepAwake(true, false);
             try
             {
