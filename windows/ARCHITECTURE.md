@@ -35,6 +35,11 @@ this file covers what is different here.
   `CharacterPainter` (draws them), `VoiceEar` and `VoiceScale` (what the mouth does), `CharacterMind` (everything else they
   do), `CharacterMotion` and `LiveCharacter` (all of that for a recording and for a stream), `CharacterView` (one of them in a
   window).
+- `Live/` — a stream: `LiveSession` draws and mixes it, `Delay` keeps what is sent a moment later, `LiveOutput` and
+  `RtmpClient` send it, `LiveServices` knows where to, `LivePause` paints what is shown in place of the screen.
+- `Shield/` — what a stream may show: `StreamShield` (leads), `WindowWatch` and `Programs` (whose windows are where),
+  `ShieldPainter` (covers), and `TextWatch` with `PrivatePlaces`, `ScreenReader`, `InkFinder`, `PrivateText` and `TileMap`
+  (private things in windows that may be seen).
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -212,6 +217,30 @@ network.
   show the cat instead, and the Mac app, which has no characters yet, the camera. `--character <dir> <name>` draws only the new
   one.
 
+## What a stream may show
+With a shield (`LiveSettings.Shield`) viewers only see the windows of programs that the user has allowed. It is a rule about
+who may be seen, not a list of what is dangerous: a program that nobody has thought of stays hidden.
+- The stream is a moment behind (`LiveSettings.Delay`, `PictureDelay`, `SoundDelay`): screen, camera, sound and mouse wait for
+  the same time. So what comes up is known before the picture in which it begins is sent. What waits when the user pauses is
+  never sent.
+- `WindowWatch` lists the windows from the top one down with `FindWindowEx`; `EnumWindows` leaves out notifications and the
+  start menu. `Divide` cuts the picture into the parts that belong to one window each. What belongs to nobody, or to somebody
+  unknown, is hidden, and so is everything if the list cannot be made. A window that clicks go through (a frame counter) counts
+  as a part of what lies below; the user hears whose it is (`ShieldStatus.Glasses`).
+- `StreamShield` looks 25 times a second on a thread of its own. A picture shows a place only if all looks around its time say
+  that it may. When nothing may be seen a card is shown; camera, character and sound go on.
+- `ShieldPainter` paints the covers into the waiting picture itself, before anything else reads it. Their colour comes from
+  what may be seen around them, never from what is below: `--shield-test cover` compares the result bit by bit.
+- `TextWatch` helps with what stands in windows that may be seen: mail addresses, telephone and card numbers, keys, codes,
+  addresses, and words that the user has named. It is a help, no promise, and has to be called that everywhere. `ScreenReader`
+  is the text recognition of Windows; nothing leaves the computer and nothing that was read is written down. `InkFinder` finds
+  lines of text without reading them: what looks like text and cannot be read is hidden as well.
+- A page is read when it has changed (`TileMap` compares tiles of 32 points), in three pieces at the same time. While it is
+  scrolled every picture is another one; then rows of points are found again, and the covers go along with what they lie on.
+  What nobody has read yet is blurred. Films and games in full screen are not read.
+- The rules (`PrivateText`) expect that letters are mixed up and spaces are read where there are none, and hide rather one thing
+  too many. Whoever writes a page must not be able to stop them: each has a time limit, and a line that reaches it is hidden.
+
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
 Windows would delete it at once without a word (the flag `FOF_WANTNUKEWARNING` helps only in the second case). Kadraj
@@ -335,7 +364,8 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 `--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`,
 `--reactions <project> [seconds]` (where in a recording the user got loud enough for a clip), `--highlights <project>` (its best
 moments; nothing is changed), `--character <dir> [name]` (all characters or one, and their poses; with a folder of pictures the
-one that they make), `--character-voice <dir> <sound>` (how one of them says something).
+one that they make), `--character-voice <dir> <sound>` (how one of them says something), `--shield-find <dir> <ending>` (what counts
+as private in the pictures of a folder), `--shield-read`, `--shield-cover` and `--shield-windows` (counts windows, names none).
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
@@ -346,6 +376,8 @@ clips of it; nothing can be seen or heard. With a recording as a second argument
 `--character-test` (a mouth and a made-up voice, in a recording and in a stream; the pictures of all characters, and those of
 the user: their files, their list and what a recording has of them; silent),
 `--ui-character <dir>` (choosing one in the editor, what the preview shows then; nothing can be seen or heard),
+`--shield-test [part] [dir]` (that a stream shows only what it may: made-up windows and pages, down to every point of the pictures
+that are sent; nothing can be seen or heard. `time` measures it, `texts <dir>` puts there what viewers see),
 `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
 `--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is, and whether those from

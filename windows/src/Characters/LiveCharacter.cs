@@ -64,7 +64,8 @@ namespace Kadraj.Characters
         /// <param name="seconds">Of a clock that never goes back</param>
         /// <param name="lately">What the mouse and the keys did in the last moments; null: nothing is known</param>
         /// <param name="start">Where its times begin, in seconds of the recording</param>
-        public void Advance(double seconds, RecordingEvents lately, double start)
+        /// <param name="until">This moment in the same times: what the mouse does later is not to be seen yet</param>
+        public void Advance(double seconds, RecordingEvents lately, double start, double until = double.MaxValue)
         {
             long wanted = (long)(seconds * CharacterMind.Rate);
             int due = (int)Math.Min(Longest, done < 0 ? 1 : wanted - done);
@@ -74,9 +75,13 @@ namespace Kadraj.Characters
             bool clicks = false, keys = false;
             if (lately != null)
             {
-                if (lately.Cursor.Count > 0) pointer = new Rendering.Vec(lately.Cursor.Last().X, lately.Cursor.Last().Y).Clamp01();
-                if (lately.Clicks.Count > 0) clicks = IsNew(start + lately.Clicks.Last().T, ref lastClick);
-                if (lately.Keys.Count > 0) keys = IsNew(start + lately.Keys.Last().T, ref lastKey);
+                int c = lately.Cursor.Count, b = lately.Clicks.Count, k = lately.Keys.Count;
+                while (c > 0 && lately.Cursor[c - 1].T > until) c--;
+                while (b > 0 && lately.Clicks[b - 1].T > until) b--;
+                while (k > 0 && lately.Keys[k - 1].T > until) k--;
+                if (c > 0) pointer = new Rendering.Vec(lately.Cursor[c - 1].X, lately.Cursor[c - 1].Y).Clamp01();
+                if (b > 0) clicks = IsNew(start + lately.Clicks[b - 1].T, ref lastClick);
+                if (k > 0) keys = IsNew(start + lately.Keys[k - 1].T, ref lastKey);
             }
             lock (heard)
             {

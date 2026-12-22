@@ -1,0 +1,613 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Kadraj.App;
+using Kadraj.Capture;
+using Kadraj.Rendering;
+
+namespace Kadraj.Shield
+{
+    /// <summary>
+    /// Reads what stands in the windows that a stream may show, and tells what is private in it: a help for the moments in
+    /// which nobody thinks of it, no promise.
+    ///
+    /// The stream is a moment behind the screen, so a page has been read before its first picture is sent. While it is scrolled
+    /// every picture is another one, and not each can be read. But what looks the same as in a reading is known, wherever it was
+    /// scrolled to, and a cover goes along with what it lies on. What nobody has read is blurred: what stood still, what was
+    /// scrolled, and what is where something private was before or is afterwards.
+    /// Looking belongs to the thread of the pictures; the reading has threads of its own.
+    /// </summary>
+    sealed class TextWatch : IDisposable
+    {
+        const long Second = RecordingClock.Second;
+        /// <summary>A page is read in so many pieces at the same time. One of them is at least so high, and looks so far beyond its edges.</summary>
+        const int Readers = 3, Lowest = 192, Beyond = 40;
+        /// <summary>What has changed is read when it stands still for a moment; and now and then while it does not.</summary>
+        const long Still = Second / 10, Meanwhile = 4 * Second / 10;
+        /// <summary>What never stands still for so long, and was not scrolled either, is a film.</summary>
+        const long Film = 5 * Second / 2, FilmPause = Second / 5;
+        /// <summary>Longer than any stream is behind</summary>
+        const long Memory = 4 * Second;
+
+        /// <summary>A picture that was looked at.</summary>
+        sealed class Seen
+        {
+            public long Time;
+            /// <summary>null: this one does not have to be read.</summary>
+            public TileMap Tiles;
+            /// <summary>Tiles that nobody reads because they never stand still; null: none</summary>
+            public bool[] IsFilm;
+        }
+
+        sealed class Reading
+        {
+            /// <summary>There was nothing else to read all the time.</summary>
+            public long From, Until;
+            public TileMap Tiles;
+            /// <summary>What the user never wanted to be seen by then</summary>
+            public string[] Never;
+            /// <summary>What is private, in fractions of the picture; null: is still being read.</summary>
+            public volatile List<PrivatePlace> Places;
+        }
+
+        static readonly int[] nowhere = new int[0];
+
+        /// <summary>So much larger than usual is everything on the display (1.5 = 150 %).</summary>
+        public double Letters = 1;
+
+        readonly PlaneReader light;
+        readonly PrivatePlaces[] finders;
+        readonly Func<string[]> never;
+        readonly Thread thread;
+        readonly AutoResetEvent begin = new AutoResetEvent(false);
+        volatile bool isReading, stopping;
+
+        // The picture that the graphics card was asked for
+        bool isAsked;
+        long askedTime;
+        double askedLetters;
+        bool[] askedLeftOut;
+        List<Area> askedHidden;
+
+        // What has been seen and read; on the thread of the pictures, but for what Places says
+        readonly List<Seen> seen = new List<Seen>();
+        readonly List<Reading> readings = new List<Reading>();
+        TileMap last, spare;
+        bool[] lastFilm;
+        /// <summary>For each tile: when it was another one for the last time, and since when it is so again and again.</summary>
+        long[] changed = new long[0], restless = new long[0];
+        long begun = long.MinValue / 2;
+
+        // What is being read: belongs to the thread that reads while isReading is set
+        byte[] page = new byte[0];
+        Reading reading, before;
+        /// <summary>Rows of tiles (first, end) that are read; and how the page was scrolled since the reading before.</summary>
+        List<int[]> parts;
+        int[] scrolled;
+        double letters;
+        long took, ended = long.MinValue / 2;
+
+        /// <summary>How long the last reading took (ms), and how many there were.</summary>
+        public double Took { get { return Interlocked.Read(ref took) / 10000.0; } }
+        public int Count { get; private set; }
+
+        TextWatch(Gpu gpu, PrivatePlaces[] finders, Func<string[]> never)
+        {
+            this.finders = finders;
+            this.never = never;
+            light = new PlaneReader(gpu);
+            thread = new Thread(ReadPages) { IsBackground = true, Name = "Shield text" };
+            thread.SetApartmentState(ApartmentState.MTA);
+            thread.Start();
+        }
+
+        /// <summary>Null: this Windows cannot read.</summary>
+        /// <param name="never">What the user never wants to be seen, by now; another array each time it has changed</param>
+        public static TextWatch Create(Gpu gpu, Func<string[]> never)
+        {
+            PrivatePlaces[] finders = new PrivatePlaces[Readers];
+            for (int i = 0; i < finders.Length; i++)
+            {
+                finders[i] = PrivatePlaces.Create();
+                if (finders[i] == null) return null;
+            }
+            return new TextWatch(gpu, finders, never);
+        }
+
+        public void Dispose()
+        {
+            stopping = true;
+            begin.Set();
+            thread.Join(3000);
+            light.Dispose();
+        }
+
+        // ------------------------------------------------------------------ Looking
+
+        /// <summary>Takes in the picture that Look has asked the graphics card for. Before the next Look, and not while somebody waits for the card.</summary>
+        public void TakeIn()
+        {
+            if (isAsked && light.Look(Take)) isAsked = false;
+        }
+
+        /// <summary>Every picture as it comes. Only asks the graphics card for it.</summary>
+        /// <param name="screen">As large as the screen itself: small letters are read better, and what is scrolled stays the same to the point.</param>
+        /// <param name="picture">The same as the stream keeps it, before anything of it is covered</param>
+        /// <param name="hidden">What is not to be read, in fractions of the picture; null: nothing of it is.</param>
+        public void Look(Surface screen, VideoPicture picture, long time, List<Area> hidden)
+        {
+            if (hidden == null)
+            {
+                Add(new Seen { Time = time });
+                return;
+            }
+            // The card has more to do than it can: Hidden asks the pictures before and after this one.
+            if (isAsked) return;
+            askedTime = time;
+            askedHidden = hidden;
+            if (screen.Width - picture.Width > 1 && screen.Width * (long)screen.Height <= Largest) light.Ask(screen);
+            else light.Ask(picture);
+            askedLetters = Letters * light.Width / screen.Width;
+            askedLeftOut = LeftOut(hidden, light.Width, light.Height);
+            isAsked = true;
+        }
+
+        /// <summary>Of a screen with more points than this, what the stream keeps has to do.</summary>
+        const long Largest = 3840 * 2160;
+
+        void Add(Seen s)
+        {
+            seen.Add(s);
+            seen.RemoveAll(o => o.Time < s.Time - Memory);
+            // The last one that was read counts, however old it is.
+            while (readings.Count > 1 && readings[1].From < s.Time - Memory && readings[1].Places != null) readings.RemoveAt(0);
+        }
+
+        /// <summary>The tiles that lie wholly in one of these places; null: none</summary>
+        static bool[] LeftOut(List<Area> hidden, int width, int height)
+        {
+            if (hidden.Count == 0) return null;
+            const int side = TileMap.Side;
+            int columns = (width + side - 1) / side, rows = (height + side - 1) / side;
+            bool[] all = new bool[columns * rows];
+            foreach (Area a in hidden)
+                for (int y = Math.Max(0, (int)Math.Ceiling(a.Top * height / side)); y < rows && Math.Min(height, (y + 1) * side) <= a.Bottom * height + 0.5; y++)
+                    for (int x = Math.Max(0, (int)Math.Ceiling(a.Left * width / side)); x < columns && Math.Min(width, (x + 1) * side) <= a.Right * width + 0.5; x++)
+                        all[y * columns + x] = true;
+            return all;
+        }
+
+        unsafe void Take(IntPtr data, int pitch)
+        {
+            byte* rows = (byte*)data;
+            TileMap map = TileMap.Of(rows, pitch, light.Width, light.Height, askedLeftOut, last, ref spare);
+            string[] words = never();
+            Reading newest = readings.Count > 0 ? readings[readings.Count - 1] : null;
+            if (newest != null && (!newest.Tiles.IsAsLargeAs(map) || newest.Never != words)) newest = null;
+            bool[] film = null;
+            int[] moves = newest == null ? nowhere : map.Moves(newest.Tiles, map.IsAsLargeAs(last) ? lastFilm : null);
+            bool[] known = newest == null ? null : Known(map, newest, moves);
+            if (!map.IsAsLargeAs(last))
+            {
+                changed = new long[map.Marks.Length];
+                restless = new long[map.Marks.Length];
+                for (int i = 0; i < changed.Length; i++) changed[i] = restless[i] = askedTime - Second;
+            }
+            else
+            {
+                for (int i = 0; i < changed.Length; i++)
+                    if (map.Marks[i] != last.Marks[i])
+                    {
+                        if (askedTime - changed[i] > FilmPause || known != null && map.HasInk[i] && known[i]) restless[i] = askedTime;
+                        changed[i] = askedTime;
+                    }
+                film = Films(map.Columns);
+            }
+            last = map;
+            lastFilm = film;
+            Add(new Seen { Time = askedTime, Tiles = map, IsFilm = film });
+
+            bool isStill;
+            List<int[]> differs = Different(map, known, film, out isStill);
+            if (differs.Count == 0)
+            {
+                if (newest != null) newest.Until = askedTime;
+                return;
+            }
+            if (isReading) return;
+            // Reading must not take more than half of the time, or it would be felt.
+            long lasted = Interlocked.Read(ref took);
+            if (askedTime - Interlocked.Read(ref ended) < Math.Min(lasted, Second / 2) || !isStill && askedTime - begun < Math.Max(Meanwhile, 2 * lasted)) return;
+            before = newest;
+            parts = differs;
+            scrolled = moves;
+            letters = askedLetters;
+            Copy(rows, pitch, map.Width, map.Height);
+            begun = askedTime;
+            reading = new Reading { From = askedTime, Until = askedTime, Tiles = map, Never = words };
+            readings.Add(reading);
+            isReading = true;
+            begin.Set();
+        }
+
+        /// <summary>Tiles that never stand still, and those among them that do so now and then.</summary>
+        bool[] Films(int columns)
+        {
+            bool[] moves = null;
+            for (int i = 0; i < changed.Length; i++)
+                if (askedTime - changed[i] <= FilmPause && askedTime - restless[i] > Film)
+                {
+                    if (moves == null) moves = new bool[changed.Length];
+                    moves[i] = true;
+                }
+            if (moves == null) return null;
+            bool[] film = (bool[])moves.Clone();
+            for (int i = 0; i < film.Length; i++)
+            {
+                if (film[i]) continue;
+                int around = 0, column = i % columns;
+                for (int y = -1; y <= 1; y++)
+                    for (int x = -1; x <= 1; x++)
+                    {
+                        int k = i + y * columns + x;
+                        if (column + x >= 0 && column + x < columns && k >= 0 && k < moves.Length && moves[k]) around++;
+                    }
+                film[i] = around >= 4;
+            }
+            return film;
+        }
+
+        /// <summary>For each tile whether a reading knows what stands in it, there or where it was before it was scrolled.</summary>
+        static bool[] Known(TileMap map, Reading by, int[] moves)
+        {
+            bool[] known = new bool[map.Marks.Length];
+            for (int i = 0; i < known.Length; i++)
+            {
+                known[i] = !map.HasInk[i] || by.Tiles.Marks[i] == map.Marks[i];
+                if (known[i]) continue;
+                uint isIn = 0;
+                map.FindIn(by.Tiles, moves, i, ref isIn);
+                known[i] = map.IsAll(i, isIn);
+            }
+            return known;
+        }
+
+        /// <summary>Rows of tiles (first, end) with something to read that the last reading does not know, and the ones beside them: a line may lie in both.</summary>
+        /// <param name="known">null: everything has to be read.</param>
+        /// <param name="isStill">Some of it has come to rest.</param>
+        List<int[]> Different(TileMap map, bool[] known, bool[] film, out bool isStill)
+        {
+            List<int[]> all = new List<int[]>();
+            isStill = false;
+            for (int r = 0; r < map.Rows; r++)
+            {
+                bool differs = false;
+                for (int i = r * map.Columns; i < (r + 1) * map.Columns; i++)
+                {
+                    if (!map.HasInk[i] || known != null && known[i] || film != null && film[i]) continue;
+                    differs = true;
+                    if (askedTime - changed[i] >= Still) isStill = true;
+                }
+                if (!differs) continue;
+                int first = Math.Max(0, r - 1), end = Math.Min(map.Rows, r + 2);
+                if (all.Count > 0 && first <= all[all.Count - 1][1] + 1) all[all.Count - 1][1] = end;
+                else all.Add(new[] { first, end });
+            }
+            return all;
+        }
+
+        /// <summary>The rows that are read, black to white instead of 16 to 235, without what is not to be read.</summary>
+        unsafe void Copy(byte* rows, int pitch, int width, int height)
+        {
+            if (page.Length != width * height) page = new byte[width * height];
+            byte* full = stackalloc byte[256];
+            for (int i = 0; i < 256; i++) full[i] = (byte)Math.Max(0, Math.Min(255, (i - 16) * 255 / 219));
+            fixed (byte* to = page)
+                foreach (int[] part in parts)
+                {
+                    int top = Top(part), bottom = Bottom(part, height);
+                    for (int y = top; y < bottom; y++)
+                    {
+                        byte* f = rows + (long)y * pitch, t = to + (long)y * width;
+                        for (int x = 0; x < width; x++) t[x] = full[f[x]];
+                    }
+                    foreach (Area a in askedHidden)
+                    {
+                        int left = Math.Max(0, (int)(a.Left * width)), right = Math.Min(width, (int)Math.Ceiling(a.Right * width));
+                        for (int y = Math.Max(top, (int)(a.Top * height)), end = Math.Min(bottom, (int)Math.Ceiling(a.Bottom * height)); y < end; y++)
+                            for (int x = left; x < right; x++) to[(long)y * width + x] = 128;
+                    }
+                }
+        }
+
+        static int Top(int[] part)
+        {
+            return Math.Max(0, part[0] * TileMap.Side - Beyond);
+        }
+
+        static int Bottom(int[] part, int height)
+        {
+            return Math.Min(height, part[1] * TileMap.Side + Beyond);
+        }
+
+        // ------------------------------------------------------------------ Reading
+
+        void ReadPages()
+        {
+            while (true)
+            {
+                begin.WaitOne();
+                if (stopping) return;
+                long from = RecordingClock.Now;
+                List<PrivatePlace> places;
+                try
+                {
+                    places = Read();
+                }
+                catch (Exception e)
+                {
+                    // What was known stays; nothing new is found any more.
+                    CrashLog.Write(e);
+                    places = before != null ? before.Places : new List<PrivatePlace>();
+                }
+                reading.Places = places;
+                long now = RecordingClock.Now;
+                Interlocked.Exchange(ref took, now - from);
+                Interlocked.Exchange(ref ended, now);
+                Count++;
+                isReading = false;
+            }
+        }
+
+        List<PrivatePlace> Read()
+        {
+            int width = reading.Tiles.Width, height = reading.Tiles.Height;
+            // What comes now is compared with it already.
+            reading.Tiles.Prepare();
+            // Pieces: the rows in them are theirs, and they see a little of the ones beside them.
+            int all = parts.Sum(p => p[1] - p[0]) * TileMap.Side, most = Math.Max(Lowest, (all + Readers - 1) / Readers);
+            ConcurrentQueue<int[]> pieces = new ConcurrentQueue<int[]>();
+            foreach (int[] part in parts)
+                for (int top = part[0] * TileMap.Side, bottom = Math.Min(height, part[1] * TileMap.Side); top < bottom;)
+                {
+                    int end = bottom - top <= most + Lowest / 2 ? bottom : top + most;
+                    pieces.Enqueue(new[] { top, end });
+                    top = end;
+                }
+            List<PrivatePlace> found = new List<PrivatePlace>();
+            Exception problem = null;
+            Thread[] helpers = new Thread[Math.Min(Readers, pieces.Count)];
+            for (int n = 0; n < helpers.Length; n++)
+            {
+                PrivatePlaces finder = finders[n];
+                finder.Own = reading.Never;
+                finder.Letters = letters;
+                helpers[n] = new Thread(delegate()
+                {
+                    try
+                    {
+                        int[] piece;
+                        while (!stopping && pieces.TryDequeue(out piece))
+                        {
+                            int top = Math.Max(0, piece[0] - Beyond), bottom = Math.Min(height, piece[1] + Beyond);
+                            byte[] rows = new byte[width * (bottom - top)];
+                            Buffer.BlockCopy(page, top * width, rows, 0, rows.Length);
+                            foreach (PrivatePlace p in finder.Find(rows, width, bottom - top))
+                            {
+                                double middle = (p.Place.Top + p.Place.Bottom) / 2 + top;
+                                if (middle < piece[0] || middle >= piece[1]) continue;
+                                lock (found) found.Add(new PrivatePlace { Kind = p.Kind, Place = Part(p.Place.Left, p.Place.Top + top, p.Place.Right, p.Place.Bottom + top, width, height) });
+                            }
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        problem = e;
+                    }
+                }) { IsBackground = true, Name = "Shield text " + n };
+                helpers[n].SetApartmentState(ApartmentState.MTA);
+                helpers[n].Start();
+            }
+            foreach (Thread t in helpers) t.Join();
+            if (problem != null) throw problem;
+            if (before != null) TakeOver(found);
+            return found;
+        }
+
+        /// <summary>What was private in the last reading is so where it stands now, however it is read there. In the other rows nobody has read again.</summary>
+        void TakeOver(List<PrivatePlace> found)
+        {
+            TileMap map = reading.Tiles;
+            foreach (PrivatePlace p in before.Places)
+                for (int n = -1; n < scrolled.Length; n++)
+                {
+                    int lower = n < 0 ? 0 : scrolled[n], seen, all;
+                    Find(map, before.Tiles, p.Place, lower, out seen, out all);
+                    if (seen == 0 || seen * 2 < all) continue;
+                    Area place = Moved(p.Place, lower, map.Height);
+                    int row = (int)((place.Top + place.Bottom) / 2 * map.Height / TileMap.Side);
+                    // Somebody has just tried to read it, and perhaps all of it is there by now.
+                    if (p.Kind == PrivateKind.Unread && parts.Any(r => row >= r[0] && row < r[1])) continue;
+                    if (!found.Any(f => f.Place.Left <= place.Left && f.Place.Right >= place.Right && f.Place.Top <= place.Top && f.Place.Bottom >= place.Bottom)) found.Add(new PrivatePlace { Kind = p.Kind, Place = place });
+                }
+        }
+
+        /// <summary>In how many columns of tiles something of a place in another picture is seen in this one, and in how many it could be.</summary>
+        static void Find(TileMap map, TileMap then, Area place, int lower, out int seen, out int all)
+        {
+            int left = Math.Max(0, (int)(place.Left * map.Width)), right = Math.Min(map.Width, (int)Math.Ceiling(place.Right * map.Width));
+            int top = Math.Max(0, (int)(place.Top * map.Height)), bottom = Math.Min(map.Height, (int)Math.Ceiling(place.Bottom * map.Height));
+            map.Find(then, left, top, right, bottom, lower, out seen, out all);
+        }
+
+        static Area Moved(Area place, int lower, int height)
+        {
+            double by = lower / (double)height;
+            return new Area(place.Left, place.Top - by, place.Right, place.Bottom - by);
+        }
+
+        static Area Part(double left, double top, double right, double bottom, int width, int height)
+        {
+            return new Area(left / width, top / height, right / width, bottom / height);
+        }
+
+        // ------------------------------------------------------------------ For a picture that is sent
+
+        /// <summary>What must not be seen in a picture that was looked at (its time). Each picture is asked for once, one after the other.</summary>
+        /// <param name="places">Gets what is private, in fractions of the picture.</param>
+        /// <returns>What has to be blurred; null: nothing</returns>
+        public Fog Hidden(long time, List<Area> places)
+        {
+            seen.RemoveAll(o => o.Time < time - Second);
+            int at = -1, after = -1;
+            for (int i = seen.Count - 1; i >= 0 && at < 0; i--)
+            {
+                if (seen[i].Time >= time) after = i;
+                if (seen[i].Time <= time) at = i;
+            }
+            Fog fog = null;
+            if (at >= 0) Judge(at, places, ref fog);
+            // The card had not brought this picture in time. It looked like the one before it or the one after it.
+            if (after >= 0 && after != at) Judge(after, places, ref fog);
+            return fog;
+        }
+
+        void Judge(int index, List<Area> places, ref Fog fog)
+        {
+            Seen s = seen[index];
+            TileMap map = s.Tiles;
+            if (map == null) return;
+            // What was read last before it, and what was read first after it
+            Reading old = null, next = null;
+            foreach (Reading r in readings)
+            {
+                if (r.Places == null || !r.Tiles.IsAsLargeAs(map)) continue;
+                if (r.From <= s.Time) old = r;
+                else
+                {
+                    next = r;
+                    break;
+                }
+            }
+            if (old != null && s.Time <= old.Until) next = old;
+            int[] sinceOld = old == null ? nowhere : map.Moves(old.Tiles, s.IsFilm), untilNext = next == null || next == old ? nowhere : map.Moves(next.Tiles, s.IsFilm);
+            AddPlaces(old, sinceOld, s, places);
+            if (next != old) AddPlaces(next, untilNext, s, places);
+            // What the user has forbidden only since then is forbidden in what still waits, too.
+            Reading newest = readings.FindLast(r => r.Places != null && r.Tiles.IsAsLargeAs(map));
+            if (newest != null && newest != next && next != null && newest.Never != next.Never) AddPlaces(newest, map.Moves(newest.Tiles, s.IsFilm), s, places);
+
+            bool isScrolled = sinceOld.Length > 0 || untilNext.Length > 0;
+            bool[] columns = null;
+            for (int i = 0; i < map.Marks.Length; i++)
+            {
+                if (!map.HasInk[i] || old != null && old.Tiles.Marks[i] == map.Marks[i] || next != null && next.Tiles.Marks[i] == map.Marks[i] || s.IsFilm != null && s.IsFilm[i]) continue;
+                uint isIn = 0;
+                if (old != null) map.FindIn(old.Tiles, sinceOld, i, ref isIn);
+                if (next != null && next != old) map.FindIn(next.Tiles, untilNext, i, ref isIn);
+                if (map.IsAll(i, isIn)) continue;
+                // Nobody has read it. If it only flashes up, and nothing private is near, it may be seen: a film, a letter that is being typed.
+                if (next != null && !isScrolled)
+                {
+                    if (columns == null) columns = Columns(map, old, next);
+                    if (!columns[i % map.Columns] && !HasRested(index, i)) continue;
+                }
+                if (fog == null) fog = new Fog(map);
+                if (fog.Tiles.Length == map.Marks.Length) fog.Tiles[i] = true;
+            }
+        }
+
+        /// <summary>Whether a tile stood still around a picture for so long that somebody could read it.</summary>
+        bool HasRested(int index, int tile)
+        {
+            TileMap map = seen[index].Tiles;
+            int first = index, end = index;
+            while (first > 0 && IsSame(map, seen[first - 1].Tiles, tile)) first--;
+            while (end + 1 < seen.Count && seen[end].Time - seen[first].Time < Still && IsSame(map, seen[end + 1].Tiles, tile)) end++;
+            return seen[end].Time - seen[first].Time >= Still;
+        }
+
+        static bool IsSame(TileMap map, TileMap other, int tile)
+        {
+            return map.IsAsLargeAs(other) && map.Marks[tile] == other.Marks[tile];
+        }
+
+        /// <summary>What was private in a reading, where it is in this picture.</summary>
+        static void AddPlaces(Reading r, int[] moves, Seen s, List<Area> places)
+        {
+            if (r == null) return;
+            TileMap map = s.Tiles;
+            foreach (PrivatePlace p in r.Places)
+                for (int n = -1; n < moves.Length; n++)
+                {
+                    int lower = n < 0 ? 0 : moves[n], found, all;
+                    Find(map, r.Tiles, p.Place, lower, out found, out all);
+                    if (found > 0 || n < 0 && s.IsFilm != null && IsIn(map, s.IsFilm, p.Place)) places.Add(Moved(p.Place, lower, map.Height));
+                }
+        }
+
+        static bool IsIn(TileMap map, bool[] tiles, Area place)
+        {
+            int left = Math.Max(0, (int)(place.Left * map.Width / TileMap.Side)), right = Math.Min(map.Columns - 1, (int)((place.Right * map.Width - 1) / TileMap.Side));
+            int top = Math.Max(0, (int)(place.Top * map.Height / TileMap.Side)), bottom = Math.Min(map.Rows - 1, (int)((place.Bottom * map.Height - 1) / TileMap.Side));
+            for (int y = top; y <= bottom; y++)
+                for (int x = left; x <= right; x++)
+                    if (tiles[y * map.Columns + x]) return true;
+            return false;
+        }
+
+        /// <summary>The columns of tiles that something private passes through on its way from one reading to the next</summary>
+        static bool[] Columns(TileMap map, Reading old, Reading next)
+        {
+            bool[] columns = new bool[map.Columns];
+            foreach (Reading r in new[] { old, next })
+            {
+                if (r == null || r == old && old == next) continue;
+                foreach (PrivatePlace p in r.Places)
+                {
+                    double left = p.Place.Left, right = p.Place.Right;
+                    // Where the same stands in the other one
+                    double nearest = double.MaxValue;
+                    if (r == old && next != null)
+                        foreach (PrivatePlace q in next.Places)
+                        {
+                            double away = Math.Abs(q.Place.Left - p.Place.Left) + Math.Abs(q.Place.Top - p.Place.Top);
+                            if (q.Kind != p.Kind || away >= nearest) continue;
+                            nearest = away;
+                            left = Math.Min(p.Place.Left, q.Place.Left);
+                            right = Math.Max(p.Place.Right, q.Place.Right);
+                        }
+                    for (int c = Math.Max(0, (int)(left * map.Width / TileMap.Side) - 1), end = Math.Min(map.Columns - 1, (int)(right * map.Width / TileMap.Side) + 1); c <= end; c++) columns[c] = true;
+                }
+            }
+            return columns;
+        }
+
+        /// <summary>What is private on the screen by now, for the user.</summary>
+        public List<PrivatePlace> Newest()
+        {
+            for (int i = readings.Count - 1; i >= 0; i--) if (readings[i].Places != null) return readings[i].Places;
+            return new List<PrivatePlace>();
+        }
+    }
+
+    /// <summary>What of a picture nobody has read, tile by tile: it has to be blurred.</summary>
+    sealed class Fog
+    {
+        public readonly int Columns, Rows;
+        /// <summary>Of a tile, in fractions of the picture</summary>
+        public readonly double Width, Height;
+        public readonly bool[] Tiles;
+
+        public Fog(TileMap map)
+        {
+            Columns = map.Columns;
+            Rows = map.Rows;
+            Width = TileMap.Side / (double)map.Width;
+            Height = TileMap.Side / (double)map.Height;
+            Tiles = new bool[Columns * Rows];
+        }
+    }
+}

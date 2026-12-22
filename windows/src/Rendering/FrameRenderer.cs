@@ -162,6 +162,7 @@ namespace Kadraj.Rendering
         }
 
         /// <summary>Converts a finished canvas to the two planes that video encoders take.</summary>
+        /// <param name="chroma">Zero: only the brightness is wanted.</param>
         public static void ToNv12(Gpu gpu, Surface canvas, IntPtr luma, IntPtr chroma)
         {
             lock (gpu.Sync)
@@ -171,10 +172,13 @@ namespace Kadraj.Rendering
                 c.SetCanvas(canvas.Width, canvas.Height);
                 c.Quad = new Float4(0, 0, canvas.Width, canvas.Height);
                 gpu.Draw("Luma", ref c, false, canvas.Raw);
-                gpu.Begin(chroma, canvas.Width / 2, canvas.Height / 2);
-                c.SetCanvas(canvas.Width / 2, canvas.Height / 2);
-                c.Quad = new Float4(0, 0, canvas.Width / 2, canvas.Height / 2);
-                gpu.Draw("Chroma", ref c, false, canvas.Raw);
+                if (chroma != IntPtr.Zero)
+                {
+                    gpu.Begin(chroma, canvas.Width / 2, canvas.Height / 2);
+                    c.SetCanvas(canvas.Width / 2, canvas.Height / 2);
+                    c.Quad = new Float4(0, 0, canvas.Width / 2, canvas.Height / 2);
+                    gpu.Draw("Chroma", ref c, false, canvas.Raw);
+                }
                 gpu.End();
             }
         }

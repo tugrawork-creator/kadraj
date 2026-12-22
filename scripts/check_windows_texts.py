@@ -22,7 +22,7 @@ COMMENT = re.compile(r"^\s*//.*$|(?<=[;{}(,]) *//.*$", re.M)
 TURKISH = re.compile("[çğıöşüÇĞİÖŞÜ]")
 TOOLS = re.compile(r"(Test|Tools|Check|Flow)\.cs$")
 # Words of languages that rules are about, not texts of the program
-WORDS = {"CueMaker.cs", "Fillers.cs", "WordHabits.cs"}
+WORDS = {"CueMaker.cs", "Fillers.cs", "PrivateText.cs", "WordHabits.cs"}
 # The same in every language, or only letters
 NAMES = {"Tuğra Avcı", "ıİşŞğĞçÇöÖüÜâÂîÎûÛ"}
 

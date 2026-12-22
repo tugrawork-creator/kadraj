@@ -12,6 +12,7 @@ using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Recorder;
 using Kadraj.Rendering;
+using Kadraj.Shield;
 
 namespace Kadraj.App
 {
@@ -99,7 +100,9 @@ namespace Kadraj.App
         /// The voice comes from a file as well, no real microphone and no sound of the computer are heard.
         /// </summary>
         /// <param name="character">Somebody stands in for the camera; what it sees must not get into the stream.</param>
-        public static int RunSession(string url, int seconds, string key, string folder, CharacterStyle character = null)
+        /// <param name="delay">So many seconds the stream is behind</param>
+        /// <param name="isShielded">Something private stands in the window, and the stream must not show it.</param>
+        public static int RunSession(string url, int seconds, string key, string folder, CharacterStyle character = null, double delay = 0, bool isShielded = false)
         {
             Directory.CreateDirectory(folder);
             string cameraFile = Path.Combine(folder, "kamera.mp4"), voice = Path.Combine(folder, "ses.wav");
@@ -113,6 +116,13 @@ namespace Kadraj.App
             o.Character = character;
             o.Live = new LiveTarget { Url = url, Key = key, Name = "Deneme" };
             o.Live.Settings.Fps = 30;
+            o.Live.Settings.Delay = delay;
+            if (isShielded)
+            {
+                o.Live.Settings.Shield = new ShieldRules(null) { ReadsTexts = true };
+                window.Says = new[] { "Bugün hava çok güzel", "E-posta: deniz.kaya@example.com", "Yeni harita yarın açılıyor", "Tel: 0591 555 01 47" };
+            }
+            int covered = 0;
             Guid id = Guid.NewGuid();
             int failures = 0;
             bool wasLive = false;
@@ -132,9 +142,10 @@ namespace Kadraj.App
                     if (seconds >= 8 && n == 60) { s.Clock.Resume(RecordingClock.Now); Console.WriteLine("devam ediyor"); }
                     RecordingStatus st = s.Poll();
                     if (st.Live == LiveState.Live) wasLive = true;
+                    if (st.Shield != null) covered = st.Shield.CannotRead ? -1 : Math.Max(covered, st.Shield.Texts);
                     if (n % 10 == 0)
                         Console.WriteLine(n / 10 + " s: " + st.Live + ", " + st.LiveRate.ToString("0.0") + " Mb/sn, " + st.LiveDropped + " kare gitmedi" +
-                            (st.Warning != null ? ", uyarı: " + st.Warning : "") + (st.LiveProblem != null ? " (" + st.LiveProblem + ")" : ""));
+                            (st.Shield != null ? ", " + (st.Shield.CannotRead ? "bu Windows okuyamıyor" : st.Shield.Texts + " özel yazı kapalı") : "") + (st.Warning != null ? ", uyarı: " + st.Warning : "") + (st.LiveProblem != null ? " (" + st.LiveProblem + ")" : ""));
                     long rest = (n + 1) * 100L - loop.ElapsedMilliseconds;
                     if (rest > 0) Thread.Sleep((int)rest);
                 }
@@ -149,6 +160,7 @@ namespace Kadraj.App
                 // A stream nobody can reach must end in words for the user, and one that went well in silence.
                 bool unreachable = key == "yok";
                 if (unreachable ? r.LiveProblem == null || r.LiveBegan : r.LiveProblem != null) { failures++; Console.WriteLine("HATA: yayının sonucu " + r.LiveProblem); }
+                if (isShielded && (covered == 0 || covered > 2)) { failures++; Console.WriteLine("HATA: kalkan 2 yerine " + covered + " özel yazı buldu"); }
                 if (!wasLive && !unreachable) { failures++; Console.WriteLine("HATA: yayın hiç başlamadı"); }
                 if (r.Project == null || problem != null || Math.Abs(r.Project.Duration - length) > 0.3) { failures++; Console.WriteLine("HATA: kayıt " + problem + ", süre " + length.ToString("0.00")); }
                 if (character != null && (r.Project == null || !Json.Same(r.Project.Character, character) || !r.Project.CameraStyle.Visible)) { failures++; Console.WriteLine("HATA: karakter kayda geçmedi"); }
@@ -287,11 +299,20 @@ namespace Kadraj.App
         /// </summary>
         public static int ZoomCheck()
         {
+            bool fine = true;
+            foreach (double delay in new[] { 0, 0.5, 1, 1.5 }) fine &= ZoomCheck(delay);
+            Console.WriteLine(fine ? "TÜMÜ GEÇTİ" : "SORUN");
+            return fine ? 0 : 1;
+        }
+
+        /// <param name="delay">So many seconds the stream is behind: so much of the future it knows, and a zoom can begin before its click.</param>
+        static bool ZoomCheck(double delay)
+        {
             const int fps = 30, width = 1280, height = 800;
             const double seconds = 12;
             Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1,
                 new ScreenSource { PixelWidth = width, PixelHeight = height, Scale = 1, Kind = "display", Title = "Deneme" }, null, new RecordingEvents());
-            LiveZooms zooms = new LiveZooms(look.ZoomSettings);
+            LiveZooms zooms = new LiveZooms(look.ZoomSettings, delay);
             Scene scene = null;
             double start = 0, lastScene = -1;
             List<ZoomState> live = new List<ZoomState>();
@@ -301,7 +322,7 @@ namespace Kadraj.App
                 if (scene == null || now - lastScene >= 0.1 - 1e-9)
                 {
                     start = Math.Max(0, now - 4);
-                    RecordingEvents piece = LiveSession.Rebase(Mouse(start, now, width, height), start);
+                    RecordingEvents piece = LiveSession.Rebase(Mouse(start, now + delay, width, height), start);
                     zooms.Follow(piece, start);
                     scene = new Scene(LiveSession.Piece(look, now - start + 1, start, zooms), piece, 1920, 1080);
                     lastScene = now;
@@ -309,8 +330,8 @@ namespace Kadraj.App
                 live.Add(scene.Zoom.StateAt(now - start));
             }
             // The same clicks at once give the same zooms: the rule only looks at the order.
-            LiveZooms all = new LiveZooms(look.ZoomSettings);
-            RecordingEvents everything = Mouse(0, seconds + 1, width, height);
+            LiveZooms all = new LiveZooms(look.ZoomSettings, delay);
+            RecordingEvents everything = Mouse(0, seconds + 1 + delay, width, height);
             all.Follow(everything, 0);
             Scene whole = new Scene(LiveSession.Piece(look, seconds + 1, 0, all), everything, 1920, 1080);
             double scaleOff = 0, centerOff = 0, liveJerk = 0, wholeJerk = 0, most = 1;
@@ -326,11 +347,11 @@ namespace Kadraj.App
                 liveJerk = Math.Max(liveJerk, Jerk(live[n - 2], live[n - 1], live[n]));
                 wholeJerk = Math.Max(wholeJerk, Jerk(whole.Zoom.StateAt((n - 2) / (double)fps), whole.Zoom.StateAt((n - 1) / (double)fps), w));
             }
-            Console.WriteLine(all.Count + " zoom, en büyük " + most.ToString("0.00") + "x; canlı ile tek seferlik arasında ölçek farkı " + scaleOff.ToString("0.000") +
+            // The editor begins 0.6 seconds before the click. Less is possible if a click is not known so early.
+            double first = live.FindIndex(z => z.Scale > 1.01) / (double)fps, before = Clicks[0] - first;
+            Console.WriteLine(delay.ToString("0.0") + " s geriden: ilk zoom tıktan " + before.ToString("0.00") + " s önce başlıyor; " + all.Count + " zoom, en büyük " + most.ToString("0.00") + "x; canlı ile tek seferlik arasında ölçek farkı " + scaleOff.ToString("0.000") +
                 ", merkez farkı " + centerOff.ToString("0.000") + "; sarsıntı canlı " + liveJerk.ToString("0.0000") + " / tek seferlik " + wholeJerk.ToString("0.0000"));
-            bool fine = all.Count == 2 && most > 1.9 && scaleOff < 0.01 && liveJerk < Math.Max(0.002, 2 * wholeJerk);
-            Console.WriteLine(fine ? "TÜMÜ GEÇTİ" : "SORUN");
-            return fine ? 0 : 1;
+            return all.Count == 2 && most > 1.9 && scaleOff < 0.01 && liveJerk < Math.Max(0.002, 2 * wholeJerk) && Math.Abs(before - Math.Min(0.6, Math.Max(0, delay - 0.25))) < 0.12;
         }
 
         /// <summary>What can be seen of the screen, in fractions of it: where the center does not matter, it does not count.</summary>

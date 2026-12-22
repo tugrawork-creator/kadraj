@@ -185,6 +185,13 @@ namespace Kadraj.Capture
         /// <summary>The name a program gives itself.</summary>
         static string ProgramName(IntPtr window)
         {
+            string path = ProgramPath(window);
+            return path == null ? "" : NameOfProgram(path);
+        }
+
+        /// <summary>The file of the program that a window belongs to; null if Windows does not tell.</summary>
+        public static string ProgramPath(IntPtr window)
+        {
             uint process = Desktop.ProcessOf(window);
             string path = Desktop.ProgramOf(process);
             if (path != null && Path.GetFileName(path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
@@ -202,7 +209,12 @@ namespace Kadraj.Capture
                 GC.KeepAlive(find);
                 path = inner != 0 ? Desktop.ProgramOf(inner) : null;
             }
-            if (path == null) return "";
+            return path;
+        }
+
+        /// <summary>The name that stands in the file of a program, or the one of the file.</summary>
+        public static string NameOfProgram(string path)
+        {
             lock (programNames)
             {
                 string name;

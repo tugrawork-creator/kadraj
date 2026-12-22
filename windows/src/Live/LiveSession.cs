@@ -8,6 +8,7 @@ using Kadraj.Characters;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
+using Kadraj.Shield;
 
 namespace Kadraj.Live
 {
@@ -17,9 +18,10 @@ namespace Kadraj.Live
     /// with a constant bit rate and sends it, together with the computer's sound and the microphone, to LiveOutput.
     ///
     /// The picture follows the newest one of the screen; the pointer is drawn from the last seconds of the mouse, as the
-    /// editor draws it. There are no zooms in a stream (yet): nobody knows where the next click will be.
+    /// editor draws it. Nobody knows where the next click will be, unless the stream is a moment behind (LiveSettings.Delay):
+    /// then everything, screen, camera, sound and mouse, waits for the same time, and what comes next is known.
     /// Times of the stream are those of its own clock, so a paused recording does not stop the stream; its sound is
-    /// silent then, because nothing is recorded.
+    /// silent then, because nothing is recorded. What waits when the user pauses is never sent.
     /// </summary>
     sealed class LiveSession : IDisposable
     {
@@ -41,18 +43,32 @@ namespace Kadraj.Live
         readonly VideoEncoder video;
         readonly FrameRenderer renderer;
         readonly Surface canvas;
-        readonly VideoPicture screenPicture;
+        /// <summary>So much later than it happened everything is sent, 100 ns.</summary>
+        readonly long delay;
+        /// <summary>The widest pictures that wait, if they may be enlarged: a stream is smaller than most displays, and there are many of them.</summary>
+        const int WidestWaiting = 2560;
+        /// <summary>What was there until then (RecordingClock) is never sent: it still waited when the user paused.</summary>
+        long gone = long.MinValue;
+        readonly PictureDelay screens, cameras;
+        readonly SoundDelay voice = new SoundDelay();
+        readonly int waitingWidth, waitingHeight;
+        VideoPicture screenPicture;
+        /// <summary>For tests: every picture as it is sent, its time in the stream and the moment it shows (100 ns). On the thread of the pictures.</summary>
+        internal Action<Surface, long, long> Drawn;
+        /// <summary>For tests: the sound as it is sent, frames of it and the number of the first one. On the thread of the sound.</summary>
+        internal Action<float[], int, long> Mixed;
         readonly Stopwatch time = new Stopwatch();
         readonly Thread pictures, sound;
         readonly object cameraGate = new object();
         readonly LiveZooms zooms;
         CameraPreview cameraFeed;
         VideoPicture cameraPicture;
+        Surface cameraUpload;
         /// <summary>Shown instead of screen and camera while the recording is paused (LivePause).</summary>
         readonly VideoPicture pausePicture;
-        readonly Surface pauseUpload;
+        /// <summary>Shown instead of the screen while nothing of it may be seen.</summary>
+        readonly VideoPicture awayPicture;
         readonly Scene pauseScene;
-        Surface cameraUpload;
         byte[] cameraPixels;
         int cameraWidth, cameraHeight;
         bool cameraFresh;
@@ -70,18 +86,23 @@ namespace Kadraj.Live
         readonly Figure figure;
         /// <summary>Pictures the graphics card could not take in time.</summary>
         public int Skipped { get; private set; }
+        /// <summary>Lets only through what the user has allowed; null: everything goes out.</summary>
+        public StreamShield Shield { get; private set; }
 
         /// <param name="gpu">That of the screen recorder: the newest picture is read from its texture</param>
         /// <param name="latest">The newest picture of the screen (ScreenRecorder.Latest), called under gpu.Sync</param>
         /// <param name="clock">That of the recording, for the pointer; null: no pointer</param>
         /// <param name="look">The project a fresh recording gets, for its style; its duration does not count</param>
+        /// <param name="shield">Whatever the screen shows passes through it. It goes with this stream.</param>
         public LiveSession(Gpu gpu, Func<Surface> latest, int screenWidth, int screenHeight, CameraCapture camera, Func<double, RecordingEvents> mouse, RecordingClock clock,
-            Project look, LiveSettings settings, RtmpAddress address, string key)
+            Project look, LiveSettings settings, RtmpAddress address, string key, StreamShield shield = null)
         {
+            Shield = shield;
             this.gpu = gpu;
             this.latest = latest;
             this.mouse = mouse;
-            zooms = new LiveZooms(look.ZoomSettings);
+            delay = (long)(Maths.Sane(settings.Delay, shield != null ? shield.Delay : 0, LiveSettings.LongestDelay, 0) * Second);
+            zooms = new LiveZooms(look.ZoomSettings, delay / (double)Second);
             this.clock = clock;
             this.look = look;
             this.settings = settings;
@@ -107,13 +128,17 @@ namespace Kadraj.Live
                 }, output.AddVideo);
                 renderer = new FrameRenderer(gpu);
                 canvas = gpu.CreateCanvas(settings.Width, settings.Height);
-                screenPicture = new VideoPicture(gpu, screenWidth, screenHeight, targets: true);
+                // One more than are needed, and one for each time a picture comes too early or too late
+                int waiting = delay == 0 ? 1 : (int)(delay * settings.Fps / Second) + 4;
+                double part = delay == 0 ? 1 : Math.Min(1, (settings.ZoomOnClick && mouse != null ? Math.Max(WidestWaiting, settings.Width) : settings.Width) / (double)screenWidth);
+                waitingWidth = Math.Max(2, (int)(screenWidth * part) & ~1);
+                waitingHeight = Math.Max(2, (int)(screenHeight * part) & ~1);
+                screens = new PictureDelay(gpu, waiting);
+                cameras = new PictureDelay(gpu, waiting);
                 // Made at once: when the user pauses, what comes next may be something nobody should see.
                 int pw = Math.Max(2, Math.Min(1920, screenWidth) & ~1), ph = Math.Max(2, (int)((long)pw * screenHeight / Math.Max(1, screenWidth)) & ~1);
-                pauseUpload = gpu.CreatePicture(LivePause.Paint(pw, ph), pw, ph);
-                pausePicture = new VideoPicture(gpu, pw, ph, targets: true);
-                lock (gpu.Sync) FrameRenderer.ToNv12(gpu, pauseUpload, pausePicture.LumaTarget, pausePicture.ChromaTarget);
-                pausePicture.Time = 0;
+                pausePicture = Card(LivePause.Paint(pw, ph), pw, ph);
+                if (shield != null) awayPicture = Card(LivePause.Paint(pw, ph, true), pw, ph);
                 Project still = Piece(look, 2, 0, null);
                 still.CameraStyle.Visible = false;
                 pauseScene = new Scene(still, new RecordingEvents(), settings.Width, settings.Height);
@@ -130,6 +155,22 @@ namespace Kadraj.Live
             pictures.Start();
             sound = new Thread(MixSound) { IsBackground = true, Name = "Live sound", Priority = ThreadPriority.AboveNormal };
             sound.Start();
+        }
+
+        VideoPicture Card(byte[] pixels, int width, int height)
+        {
+            VideoPicture p = new VideoPicture(gpu, width, height, targets: true) { Time = 0 };
+            using (Surface s = gpu.CreatePicture(pixels, width, height))
+                lock (gpu.Sync) FrameRenderer.ToNv12(gpu, s, p.LumaTarget, p.ChromaTarget);
+            return p;
+        }
+
+        /// <summary>What the microphone gives, for the character. On a thread of the sound.</summary>
+        public void Hear(float[] samples, int frames, int channels, long position)
+        {
+            if (Character == null) return;
+            if (delay == 0) Character.Hear(samples, frames, channels, position);
+            else voice.Add(samples, frames, channels, position, StreamTime);
         }
 
         /// <summary>On a thread of the camera: the newest picture is kept until the next one of the stream.</summary>
@@ -153,6 +194,7 @@ namespace Kadraj.Live
             Scene scene = null;
             RecordingEvents events = null;
             double start = 0;
+            bool wasAway = false;
             try
             {
                 while (!stopping)
@@ -173,15 +215,36 @@ namespace Kadraj.Live
                     next += interval;
                     if (next <= now) next = now + interval;
 
-                    double seconds = clock != null ? Math.Max(0, clock.Position(RecordingClock.Now) / (double)Second) : now / (double)Second;
-                    bool paused = clock != null && clock.IsPaused;
+                    // From here on "now" is the moment that is sent, and what the screen shows by now only waits.
+                    long moment = RecordingClock.Now - delay;
+                    PictureDelay.Moment shown = null;
+                    if (delay > 0)
+                    {
+                        if (clock != null && clock.IsPaused) Interlocked.Exchange(ref gone, moment + delay);
+                        TakePictures(moment + delay);
+                        now -= delay;
+                        if (now < 0) continue;
+                        shown = screens.At(moment + interval / 2);
+                        cameraPicture = Waiting(cameras, moment + interval / 2);
+                        if (shown == null) continue;
+                        screenPicture = shown.Picture;
+                    }
+                    bool isRunning = true;
+                    double seconds = clock != null ? Math.Max(0, clock.Position(moment, out isRunning) / (double)Second) : now / (double)Second;
+                    bool paused = clock != null && (clock.IsPaused || delay > 0 && (!isRunning || moment <= Interlocked.Read(ref gone)));
+                    bool away = !paused && Shield != null && !Shield.Cover(shown.Picture, shown.Time);
+                    if (away != wasAway) scene = null;
+                    wasAway = away;
                     if (!paused && (scene == null || now - lastScene >= Second / 10))
                     {
                         start = Math.Max(0, seconds - Memory);
                         events = Events(start);
+                        // What is covered is nothing to look at more closely.
+                        double begins = start, shows = seconds;
+                        if (settings.ZoomOnClick) zooms.Follow(events, start, c => Shield != null && Shield.IsHidden(c.X, c.Y, moment + (long)((begins + c.T - shows) * Second)));
+                        if (away) events = new RecordingEvents();
                         if (Character != null && figure.IsReady) events.Motion = Character;
-                        if (settings.ZoomOnClick) zooms.Follow(events, start);
-                        scene = new Scene(SceneProject(seconds - start + 1, start), events, settings.Width, settings.Height);
+                        scene = new Scene(Piece(look, seconds - start + 1, start, away ? null : zooms), events, settings.Width, settings.Height);
                         lastScene = now;
                     }
 
@@ -191,14 +254,28 @@ namespace Kadraj.Live
                         Skipped++;
                         continue;
                     }
-                    if (paused) renderer.Draw(pauseScene, pausePicture, null, 1, canvas);
+                    if (paused)
+                    {
+                        renderer.Draw(pauseScene, pausePicture, null, 1, canvas);
+                        voice.Give(now, delegate { });
+                    }
                     else
                     {
-                        bool hasCamera = UpdatePictures();
-                        if (Character != null) Character.Advance(now / (double)Second, events, start);
-                        renderer.Draw(scene, screenPicture, hasCamera ? cameraPicture : null, Math.Min(seconds - start, scene.Project.Duration), canvas);
+                        if (delay == 0)
+                        {
+                            TakePictures(moment);
+                            screenPicture = Waiting(screens, long.MaxValue);
+                            cameraPicture = Waiting(cameras, long.MaxValue);
+                        }
+                        if (Character != null)
+                        {
+                            voice.Give(now, Character.Hear);
+                            Character.Advance(now / (double)Second, events, start, seconds - start);
+                        }
+                        renderer.Draw(scene, away ? awayPicture : screenPicture, cameraPicture, Math.Min(seconds - start, scene.Project.Duration), canvas);
                     }
                     lock (gpu.Sync) FrameRenderer.ToNv12(gpu, canvas, f.Luma, f.Chroma);
+                    if (Drawn != null) Drawn(canvas, now, moment);
                     bool key = output.WantsKey && now - lastKey >= Second;
                     if (key) lastKey = now;
                     video.Encode(f, now, key);
@@ -210,13 +287,27 @@ namespace Kadraj.Live
             }
         }
 
-        /// <summary>The newest pictures of screen and camera, as the renderer takes them. False: no camera to show.</summary>
-        bool UpdatePictures()
+        static VideoPicture Waiting(PictureDelay pictures, long time)
         {
+            PictureDelay.Moment m = pictures.At(time);
+            return m == null ? null : m.Picture;
+        }
+
+        /// <summary>Takes the newest pictures of screen and camera in, as the renderer needs them.</summary>
+        /// <param name="time">Of this moment (RecordingClock)</param>
+        void TakePictures(long time)
+        {
+            // What is there while the user pauses is never sent, and nobody reads it.
+            bool isRead = Shield != null && (clock == null || !clock.IsPaused);
+            if (isRead) Shield.TakeIn();
             lock (gpu.Sync)
             {
-                FrameRenderer.ToNv12(gpu, latest(), screenPicture.LumaTarget, screenPicture.ChromaTarget);
-                screenPicture.Time = 0;
+                Surface newest = latest();
+                if (newest != null)
+                {
+                    PictureDelay.Moment taken = screens.Add(newest, waitingWidth, waitingHeight, time);
+                    if (isRead) Shield.Look(newest, taken.Picture, time);
+                }
             }
             byte[] pixels = null;
             int w = 0, h = 0;
@@ -230,26 +321,10 @@ namespace Kadraj.Live
                     cameraFresh = false;
                 }
             }
-            if (pixels != null)
-            {
-                w &= ~1;
-                h &= ~1;
-                if (cameraPicture == null || cameraPicture.Width != w || cameraPicture.Height != h)
-                {
-                    if (cameraPicture != null) cameraPicture.Dispose();
-                    cameraPicture = new VideoPicture(gpu, w, h, targets: true);
-                }
-                if (cameraUpload != null) cameraUpload.Dispose();
-                cameraUpload = gpu.CreatePicture(pixels, cameraWidth, cameraHeight);
-                lock (gpu.Sync) FrameRenderer.ToNv12(gpu, cameraUpload, cameraPicture.LumaTarget, cameraPicture.ChromaTarget);
-                cameraPicture.Time = 0;
-            }
-            return cameraPicture != null;
-        }
-
-        Project SceneProject(double duration, double start)
-        {
-            return Piece(look, duration, start, zooms);
+            if (pixels == null) return;
+            if (cameraUpload != null) cameraUpload.Dispose();
+            cameraUpload = gpu.CreatePicture(pixels, w, h);
+            cameras.Add(cameraUpload, w & ~1, h & ~1, time);
         }
 
         /// <summary>The project of a piece of the stream: the style of "look", and the zooms that reach into it.</summary>
@@ -306,11 +381,24 @@ namespace Kadraj.Live
                 while (!stopping)
                 {
                     Thread.Sleep(10);
-                    long due = (StreamTime - Latency) * AudioEncoder.Rate / Second;
-                    if (due <= sent) continue;
+                    long due = (StreamTime - Latency - delay) * AudioEncoder.Rate / Second;
+                    if (due <= sent)
+                    {
+                        // What comes before the first sound is due needs its place as well.
+                        mixer.Tell(StreamTime * AudioEncoder.Rate / Second);
+                        continue;
+                    }
                     int frames = (int)Math.Min(due - sent, AudioEncoder.Rate);
                     if (buffer.Length < frames * 2) buffer = new float[frames * 2];
                     mixer.Read(sent, frames, buffer, StreamTime * AudioEncoder.Rate / Second);
+                    if (delay > 0 && clock != null)
+                    {
+                        // What was said right before a pause goes the way of its pictures.
+                        long wall = RecordingClock.Now, began = StreamTime;
+                        if (clock.IsPaused) Interlocked.Exchange(ref gone, wall);
+                        if (sent * Second / AudioEncoder.Rate + wall - began <= Interlocked.Read(ref gone)) Array.Clear(buffer, 0, frames * 2);
+                    }
+                    if (Mixed != null) Mixed(buffer, frames, sent);
                     audio.Write(buffer, frames);
                     sent += frames;
                 }
@@ -349,29 +437,37 @@ namespace Kadraj.Live
             if (output != null) output.Dispose();
             if (renderer != null) renderer.Dispose();
             if (canvas != null) canvas.Dispose();
-            if (screenPicture != null) screenPicture.Dispose();
-            if (cameraPicture != null) cameraPicture.Dispose();
+            if (screens != null) screens.Dispose();
+            if (cameras != null) cameras.Dispose();
             if (cameraUpload != null) cameraUpload.Dispose();
             if (pausePicture != null) pausePicture.Dispose();
-            if (pauseUpload != null) pauseUpload.Dispose();
+            if (awayPicture != null) awayPicture.Dispose();
+            if (Shield != null) Shield.Dispose();
         }
     }
 
     /// <summary>
-    /// The zooms of a stream, in seconds of the recording. Nobody knows the next click, so a zoom begins with its click, not
-    /// before it as in the editor; and what has been sent cannot change, so a zoom only becomes longer while it has not
-    /// begun to go back.
+    /// The zooms of a stream, in seconds of the recording. A zoom begins with its click, or before it as in the editor if the
+    /// stream is far enough behind to know the click by then; and what has been sent cannot change, so a zoom only becomes
+    /// longer while it has not begun to go back.
     /// </summary>
     sealed class LiveZooms
     {
         /// <summary>After the last click of a zoom it stays so long; and it lasts at least so long.</summary>
         const double Hold = 1.8, Shortest = 2;
+        /// <summary>In the editor a zoom begins so much before its click. And so old may a click be by the time it is looked at.</summary>
+        const double LeadIn = 0.6, Slowness = 0.25;
+        /// <summary>So much before its click a zoom begins, and so much of the future is known when a picture is drawn.</summary>
+        readonly double lead, known;
         readonly List<Zoom> zooms = new List<Zoom>();
         readonly double transition, scale;
         double lastClick = -1;
 
-        public LiveZooms(ZoomSettings settings)
+        /// <param name="delay">So far the stream is behind (seconds)</param>
+        public LiveZooms(ZoomSettings settings, double delay = 0)
         {
+            known = Math.Max(0, delay - Slowness);
+            lead = Math.Min(LeadIn, known);
             transition = Maths.Sane(settings.TransitionDuration, 0.05, 5, 0.8);
             scale = Maths.Sane(settings.DefaultScale, 1.1, 5, 2);
         }
@@ -379,7 +475,8 @@ namespace Kadraj.Live
         public int Count { get { return zooms.Count; } }
 
         /// <summary>Takes the new clicks of a piece that begins at "start" (its times are from there) into the zooms.</summary>
-        public void Follow(RecordingEvents piece, double start)
+        /// <param name="ignores">Clicks that do not count; may be null</param>
+        public void Follow(RecordingEvents piece, double start, Predicate<ClickEvent> ignores = null)
         {
             foreach (ClickEvent c in piece.Clicks)
             {
@@ -387,10 +484,10 @@ namespace Kadraj.Live
                 if (t <= lastClick) continue;
                 lastClick = t;
                 // Clicks beside the recorded area have nothing to zoom to.
-                if (c.Button != 0 || c.X < 0 || c.X > 1 || c.Y < 0 || c.Y > 1) continue;
+                if (c.Button != 0 || c.X < 0 || c.X > 1 || c.Y < 0 || c.Y > 1 || ignores != null && ignores(c)) continue;
                 Zoom last = zooms.Count > 0 ? zooms[zooms.Count - 1] : null;
-                if (last != null && t <= last.End - transition) last.End = Math.Max(last.End, t + Hold);
-                else zooms.Add(new Zoom { Start = t, End = t + Math.Max(Shortest, Hold), Scale = scale, IsAuto = true });
+                if (last != null && t - known <= last.End - transition) last.End = Math.Max(last.End, t + Hold);
+                else zooms.Add(new Zoom { Start = t - lead, End = t - lead + Math.Max(Shortest, Hold + lead), Scale = scale, IsAuto = true });
             }
             zooms.RemoveAll(delegate(Zoom z) { return z.End < start - 1; });
         }
@@ -500,6 +597,12 @@ namespace Kadraj.Live
                     ring[slot + 1] += right;
                 }
             }
+        }
+
+        /// <summary>Where the stream is, while nothing is read yet.</summary>
+        public void Tell(long streamSample)
+        {
+            lock (gate) streamNow = streamSample;
         }
 
         /// <summary>Takes frames from "from" on, interleaved stereo, and clears them.</summary>

@@ -7,6 +7,7 @@ using System.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Media;
+using Kadraj.Shield;
 
 namespace Kadraj.Live
 {
@@ -14,6 +15,11 @@ namespace Kadraj.Live
     {
         /// <summary>The stream zooms in where the user clicks, as the editor does after a recording.</summary>
         public bool ZoomOnClick = true;
+        /// <summary>So far the stream is behind the screen (seconds, at most LongestDelay). What happens meanwhile is known before a picture is sent.</summary>
+        public double Delay;
+        public const double LongestDelay = 3;
+        /// <summary>What a stream may show; null: everything. With it the stream is as far behind the screen as the shield needs (StreamShield.Delay).</summary>
+        public ShieldRules Shield;
         public int Width, Height, Fps = 30, AudioBitRate = 160000, Channels = 2;
         public double VideoBitRate = 6e6;
     }

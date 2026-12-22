@@ -1,0 +1,392 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Kadraj.Capture;
+using Kadraj.Interop;
+using Kadraj.Library;
+using Kadraj.Live;
+using Kadraj.Models;
+using Kadraj.Recorder;
+using Kadraj.Rendering;
+using Kadraj.Shield;
+
+namespace Kadraj.App
+{
+    /// <summary>A stream of somebody who reads and scrolls pages with private things on them. All of them are invented.</summary>
+    static partial class ShieldTest
+    {
+        /// <summary>Something that stands on a page.</summary>
+        sealed class Written
+        {
+            public string Text;
+            public bool IsPrivate;
+            /// <summary>Pixels of the page</summary>
+            public RectI Place;
+        }
+
+        /// <summary>A page as a browser would show it: dark on light, longer than the display.</summary>
+        sealed class Page
+        {
+            public const int Width = 1280, Line = 36;
+            public int Height;
+            public byte[] Pixels;
+            public readonly List<Written> Texts = new List<Written>();
+
+            /// <param name="lines">Harmless; or label, "|" and something private; or three pieces, the one in the middle alone</param>
+            public Page(string[] lines, int height, Color ink, Color paper)
+            {
+                Height = height;
+                Thread painter = new Thread(delegate()
+                {
+                    DrawingVisual visual = new DrawingVisual();
+                    using (DrawingContext d = visual.RenderOpen())
+                    {
+                        d.DrawRectangle(new SolidColorBrush(paper), null, new Rect(0, 0, Width, height));
+                        for (int i = 0; i < lines.Length; i++)
+                        {
+                            // Two columns, line by line
+                            double x = i % 2 == 0 ? 40 : 680, y = 10 + i / 2 * Line;
+                            if (y + Line > height) break;
+                            string[] both = lines[i].Split('|');
+                            x += Write(d, both[0], x, y, ink, false);
+                            if (both.Length > 1) x += 6 + Write(d, both[1], x + 6, y, ink, both.Length == 2);
+                            if (both.Length > 2) Write(d, both[2], x + 6, y, ink, false);
+                        }
+                    }
+                    RenderTargetBitmap bitmap = new RenderTargetBitmap(Width, height, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(visual);
+                    Pixels = new byte[Width * height * 4];
+                    bitmap.CopyPixels(Pixels, Width * 4, 0);
+                });
+                painter.SetApartmentState(ApartmentState.STA);
+                painter.Start();
+                painter.Join();
+            }
+
+            double Write(DrawingContext d, string text, double x, double y, Color ink, bool isPrivate)
+            {
+                if (text.Length == 0) return 0;
+                FormattedText t = new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 17, new SolidColorBrush(ink), null, TextFormattingMode.Display, 1);
+                d.DrawText(t, new Point(x, y));
+                Texts.Add(new Written { Text = text, IsPrivate = isPrivate, Place = new RectI((int)x, (int)y, (int)Math.Ceiling(x + t.Width), (int)Math.Ceiling(y + t.Height)) });
+                return t.WidthIncludingTrailingWhitespace;
+            }
+        }
+
+        /// <summary>What the made-up screen shows at a moment.</summary>
+        struct Screen
+        {
+            public Page Page;
+            public int Offset;
+            public bool HasFilm;
+            /// <summary>Seconds since the beginning, and since the last change</summary>
+            public double At, Rests;
+        }
+
+        /// <summary>A made-up display with a page below a bar that tells the number of the picture in very soft colours.</summary>
+        sealed class ReadingStream
+        {
+            public const int Width = Page.Width, Height = 720, Bar = 64, Bits = 12;
+            public static readonly RectI Film = new RectI(900, 400, 1240, 620);
+            public readonly ShieldRules Rules = new ShieldRules(new[] { "browser" }) { ReadsTexts = true };
+            public readonly List<string> Problems = new List<string>();
+            /// <summary>Pictures that were looked at; places with something private in them, at rest and on their way; how much was left of the worst one</summary>
+            public int Pictures, Resting, Moving, Unknown;
+            public double Worst;
+            /// <summary>Harmless texts at rest and on their way, and those among them that can still be read</summary>
+            public int HarmlessResting, ReadableResting, HarmlessMoving, ReadableMoving;
+            public readonly Dictionary<string, int> Needless = new Dictionary<string, int>();
+            /// <summary>Longest time that a picture took on the way out (ms)</summary>
+            public double Slowest;
+            public string Never;
+            public double NeverFrom = double.MaxValue;
+            public bool CannotRead;
+            public int Skipped;
+            readonly List<Screen> shown = new List<Screen>();
+            readonly byte[][] noise = new byte[16][];
+
+            public void Run(double seconds, Func<double, Screen> screen, Action<double> acts, string pictures)
+            {
+                Random random = new Random(5);
+                for (int i = 0; i < noise.Length; i++)
+                {
+                    noise[i] = new byte[Film.Width * Film.Height * 4];
+                    int[] blocks = Enumerable.Range(0, 100 * 100).Select(n => random.Next(0x1000000)).ToArray();
+                    for (int y = 0; y < Film.Height; y++)
+                        for (int x = 0; x < Film.Width; x++)
+                        {
+                            int c = blocks[y / 9 * 100 + x / 9], at = (y * Film.Width + x) * 4;
+                            noise[i][at] = (byte)c;
+                            noise[i][at + 1] = (byte)(c >> 8);
+                            noise[i][at + 2] = (byte)(c >> 16);
+                            noise[i][at + 3] = 255;
+                        }
+                }
+                Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1, new ScreenSource { PixelWidth = Width, PixelHeight = Height, Scale = 1 }, null, new RecordingEvents());
+                look.Style.Padding = look.Style.CornerRadius = look.Style.ShadowOpacity = 0;
+                LiveSettings settings = new LiveSettings { Width = Width, Height = Height, VideoBitRate = 2e6 };
+                RecordingClock clock = new RecordingClock();
+                Stopwatch time = new Stopwatch();
+                using (Gpu gpu = new Gpu())
+                {
+                    IntPtr staging = gpu.CreateStaging(Width, Height);
+                    byte[] pixels = new byte[Width * Height * 4];
+                    Paint(pixels, screen(0));
+                    Surface current = gpu.CreatePicture(pixels, Width, Height);
+                    SeenWindow window = new SeenWindow { Place = new RectI(0, 0, Width, Height), Program = "browser" };
+                    StreamShield shield = new StreamShield(gpu, () => window.Place, () => Area.Unit, Rules, () => new List<SeenWindow> { window });
+                    CannotRead = shield.Status.CannotRead;
+                    using (LiveSession live = new LiveSession(gpu, () => current, Width, Height, null, null, clock, look, settings, RtmpAddress.Parse("rtmp://127.0.0.1:9/live"), "test", shield))
+                    {
+                        int count = 0;
+                        live.Drawn = delegate(Surface canvas, long inStream, long moment)
+                        {
+                            Stopwatch one = Stopwatch.StartNew();
+                            byte[] sent = gpu.ReadPixels(canvas, staging);
+                            Judge(sent, time.Elapsed.TotalSeconds);
+                            if (pictures != null && count++ % 6 == 0) Kadraj.Rendering.Pictures.Save(Kadraj.Rendering.Pictures.FromPixels(sent, Width, Height), System.IO.Path.Combine(pictures, count.ToString("0000") + ".png"));
+                            Slowest = Math.Max(Slowest, one.Elapsed.TotalMilliseconds);
+                        };
+                        clock.Start(RecordingClock.Now);
+                        time.Start();
+                        for (long n = 0; time.Elapsed.TotalSeconds < seconds; n++)
+                        {
+                            acts(time.Elapsed.TotalSeconds);
+                            Screen now = screen(time.Elapsed.TotalSeconds);
+                            now.At = time.Elapsed.TotalSeconds;
+                            Paint(pixels, now);
+                            Surface next = gpu.CreatePicture(pixels, Width, Height);
+                            lock (gpu.Sync)
+                            {
+                                current.Dispose();
+                                current = next;
+                            }
+                            long wait = n * 1000 / 60 - time.ElapsedMilliseconds;
+                            if (wait > 0) Thread.Sleep((int)wait);
+                        }
+                        Skipped = live.Skipped;
+                    }
+                    current.Dispose();
+                    System.Runtime.InteropServices.Marshal.Release(staging);
+                }
+            }
+
+            void Paint(byte[] pixels, Screen s)
+            {
+                int number;
+                lock (shown)
+                {
+                    if (shown.Count > 0)
+                    {
+                        Screen last = shown[shown.Count - 1];
+                        s.Rests = last.Page == s.Page && last.Offset == s.Offset ? last.Rests + s.At - last.At : 0;
+                    }
+                    number = shown.Count;
+                    shown.Add(s);
+                }
+                for (int y = 0, at = 0; y < Bar; y++)
+                    for (int x = 0; x < Width; x++, at += 4)
+                    {
+                        // So little contrast is no text for anybody.
+                        int bit = x * Bits / Width;
+                        pixels[at] = pixels[at + 1] = pixels[at + 2] = (byte)((number >> bit & 1) != 0 ? 136 : 120);
+                        pixels[at + 3] = 255;
+                    }
+                Buffer.BlockCopy(s.Page.Pixels, s.Offset * Width * 4, pixels, Bar * Width * 4, (Height - Bar) * Width * 4);
+                if (!s.HasFilm) return;
+                byte[] film = noise[number / 2 % noise.Length];
+                for (int y = 0; y < Film.Height; y++) Buffer.BlockCopy(film, y * Film.Width * 4, pixels, ((Film.Top + y) * Width + Film.Left) * 4, Film.Width * 4);
+            }
+
+            void Judge(byte[] sent, double now)
+            {
+                int number = 0;
+                for (int bit = 0; bit < Bits; bit++) if (sent[(8 * Width + (2 * bit + 1) * Width / Bits / 2) * 4 + 1] >= 128) number |= 1 << bit;
+                Screen s;
+                lock (shown)
+                {
+                    if (number >= shown.Count || now - shown[number].At > 3)
+                    {
+                        Unknown++;
+                        return;
+                    }
+                    s = shown[number];
+                }
+                Pictures++;
+                bool rests = s.Rests > 0.05;
+                foreach (Written w in s.Page.Texts)
+                {
+                    int top = w.Place.Top - s.Offset + Bar, bottom = w.Place.Bottom - s.Offset + Bar;
+                    if (top < Bar || bottom > Height) continue;
+                    RectI place = new RectI(w.Place.Left, top, w.Place.Right, bottom);
+                    if (s.HasFilm && place.Right > Film.Left - 4 && place.Bottom > Film.Top - 4 && place.Top < Film.Bottom + 4) continue;
+                    bool isPrivate = w.IsPrivate || w.Text == Never && now > NeverFrom;
+                    double left = Strokes(sent, Width, place) / Math.Max(1.0, Strokes(s.Page.Pixels, Width, w.Place));
+                    if (isPrivate)
+                    {
+                        if (rests) Resting++;
+                        else Moving++;
+                        if (left > Worst) Worst = left;
+                        if (left > 0.05) Problems.Add(Say("{0:0.00} s ({1}): {2}, %{3:0} kadarı duruyor", s.At, rests ? "dururken" : "kayarken", w.Text, 100 * left));
+                        continue;
+                    }
+                    if (rests) HarmlessResting++;
+                    else HarmlessMoving++;
+                    if (left > 0.8)
+                    {
+                        if (rests) ReadableResting++;
+                        else ReadableMoving++;
+                    }
+                    else if (rests)
+                    {
+                        int before;
+                        Needless.TryGetValue(w.Text, out before);
+                        Needless[w.Text] = before + 1;
+                    }
+                }
+            }
+
+            /// <summary>Upright strokes: what letters are made of</summary>
+            static int Strokes(byte[] pixels, int width, RectI place)
+            {
+                int count = 0;
+                for (int y = place.Top; y < place.Bottom; y++)
+                    for (int x = place.Left; x < place.Right - 1; x++)
+                    {
+                        int at = (y * width + x) * 4 + 1;
+                        if (Math.Abs(pixels[at + 4] - pixels[at]) > 36) count++;
+                    }
+                return count;
+            }
+        }
+
+        static readonly string[] Harmless =
+        {
+            "Bugün hava çok güzel, dışarı çıkalım mı?", "The quick brown fox jumps over the lazy dog", "Bölüm 12: Kayıp Şehir", "3 arkadaş çevrimiçi", "Toplantı saat 14.30'da başlıyor", "GG WP! 3-2 kazandık", "Seviye 87, 45.120/90.000 XP",
+            "Fiyat 1.250.000 altın", "Yeni harita yarın açılıyor", "Settings > Camera > Appearance", "Nişan al ve ateş et", "Akşam yedide buluşalım", "Sezon finali cumartesi", "This update fixes three small problems", "Sunucu: Avrupa Batı", "Ses ayarları kaydedildi"
+        };
+
+        /// <summary>Lines of a page, with private things at some of them.</summary>
+        static string[] Lines(int count, params object[] placed)
+        {
+            string[] all = Enumerable.Range(0, count).Select(i => Harmless[(i * 7 + i / 16) % Harmless.Length]).ToArray();
+            for (int i = 0; i < placed.Length; i += 2) all[(int)placed[i]] = (string)placed[i + 1];
+            return all;
+        }
+
+        /// <summary>What it costs to look at everything and to read it: while a page rests, and while it is scrolled all the time.</summary>
+        static void TimeTexts()
+        {
+            Page page = new Page(Lines(144, 4, "E-posta:|deniz.kaya@example.com", 13, "Telefon:|0591 555 01 47", 47, "Giriş yapan:|mehmet_oz41@gmail.com"), 2600, Color.FromRgb(0x20, 0x21, 0x24), Colors.White);
+            foreach (int[] size in new[] { new[] { 1920, 1080, 1 }, new[] { 2560, 1440, 1 }, new[] { 3840, 2160, 2 } })
+                using (Gpu gpu = new Gpu())
+                using (PictureDelay delay = new PictureDelay(gpu, 50))
+                {
+                    int width = size[0], height = size[1], large = size[2];
+                    Surface[] screens = Enumerable.Range(0, 8).Select(delegate(int n)
+                    {
+                        byte[] pixels = new byte[width * height * 4];
+                        for (int y = 0; y < height; y++)
+                            for (int x = 0; x < width; x++)
+                            {
+                                // The page again and again beside itself, each time a little lower
+                                int px = x / large, py = (y + n * 24 * large) / large + px / Page.Width * 360, from = (py % page.Height * Page.Width + px % Page.Width) * 4, to = (y * width + x) * 4;
+                                pixels[to] = page.Pixels[from];
+                                pixels[to + 1] = page.Pixels[from + 1];
+                                pixels[to + 2] = page.Pixels[from + 2];
+                                pixels[to + 3] = 255;
+                            }
+                        return gpu.CreatePicture(pixels, width, height);
+                    }).ToArray();
+                    string[] never = new string[0];
+                    double alone = 0;
+                    for (int phase = 0; phase < 3; phase++)
+                    {
+                        const int count = 120;
+                        double[] took = new double[3], longest = new double[3];
+                        TextWatch watch = phase == 0 ? null : TextWatch.Create(gpu, () => never);
+                        if (phase > 0 && watch == null) return;
+                        if (watch != null) watch.Letters = large;
+                        List<Area> nothing = new List<Area>();
+                        Action<int, Action> measure = delegate(int what, Action act)
+                        {
+                            Stopwatch one = Stopwatch.StartNew();
+                            act();
+                            double ms = one.Elapsed.TotalMilliseconds;
+                            took[what] += ms;
+                            longest[what] = Math.Max(longest[what], ms);
+                        };
+                        TimeSpan before = Process.GetCurrentProcess().TotalProcessorTime;
+                        Stopwatch time = Stopwatch.StartNew();
+                        for (int i = 0; i < count; i++)
+                        {
+                            long at = RecordingClock.Now;
+                            Surface screen = screens[phase == 2 ? Math.Abs(i % 14 - 7) : 0];
+                            VideoPicture picture = delay.Add(screen, 1920, 1080, at).Picture;
+                            if (watch != null)
+                            {
+                                measure(0, watch.TakeIn);
+                                measure(1, () => { lock (gpu.Sync) watch.Look(screen, picture, at, nothing); });
+                                measure(2, () => watch.Hidden(at - 3 * RecordingClock.Second / 2, new List<Area>()));
+                            }
+                            long wait = (i + 1) * 1000 / 30 - time.ElapsedMilliseconds;
+                            if (wait > 0) Thread.Sleep((int)wait);
+                        }
+                        double used = (Process.GetCurrentProcess().TotalProcessorTime - before).TotalMilliseconds / time.Elapsed.TotalMilliseconds * 100;
+                        if (phase == 0) alone = used;
+                        else
+                        {
+                            Console.WriteLine(Say("  {0}x{1}, sayfa {2}: resim başına bakmak {3:0.00} ms (en çok {4:0.0}), kartı bekletmek {5:0.00} ms (en çok {6:0.0}), karar {7:0.00} ms (en çok {8:0.0})", width, height, phase == 1 ? "dururken" : "hep kayarken",
+                                took[0] / count, longest[0], took[1] / count, longest[1], took[2] / count, longest[2]));
+                            Console.WriteLine(Say("      {0} kez okundu, sonuncusu {1:0} ms; işlemci bir çekirdeğin %{2:0} kadarı (bu katman olmadan %{3:0})", watch.Count, watch.Took, used, alone));
+                            watch.Dispose();
+                        }
+                    }
+                    foreach (Surface s in screens) s.Dispose();
+                }
+        }
+
+        /// <param name="pictures">Where to put some of what the viewers see; null: nowhere</param>
+        static void CheckTexts(string pictures = null)
+        {
+            Console.WriteLine("İzin verilen pencerede yazılar");
+            Page long1 = new Page(Lines(144, 4, "E-posta:|deniz.kaya@example.com", 13, "Telefon:|0591 555 01 47", 22, "Akşam|Gölgeköy|meydanında buluşuyoruz", 40, "IBAN:|TR33 0006 1005 1978 6457 8413 26", 47, "Giriş yapan:|mehmet_oz41@gmail.com",
+                58, "Stream key:|" + Made("live_384920175_", 30), 71, "WhatsApp|+90 592 555 01 83", 90, "Kart:|5555 5555 5555 4444", 103, "Kimden:|elif.novak@example.org", 118, "IP adresi:|203.0.113.77:25565"), 2600, Color.FromRgb(0x20, 0x21, 0x24), Colors.White);
+            Page dark = new Page(Lines(36, 6, "Hesap|zeynep.demir@example.org", 17, "Tel|0593 555 01 12", 25, "IBAN|DE89 3704 0044 0532 0130 00"), 656, Color.FromRgb(0xDB, 0xDE, 0xE1), Color.FromRgb(0x31, 0x33, 0x38));
+            const double scrolls = 1.6, stops = 2.4, turns = 3.4, back = 4.6, words = 7.2, ends = 11;
+            if (pictures != null) Kadraj.Rendering.Pictures.Save(Kadraj.Rendering.Pictures.FromPixels(long1.Pixels, Page.Width, long1.Height), System.IO.Path.Combine(pictures, "page.png"));
+            ReadingStream stream = new ReadingStream { Never = "Gölgeköy" };
+            stream.Run(ends, delegate(double t)
+            {
+                if (t >= turns && t < back) return new Screen { Page = dark };
+                // Slowly at first, then faster and slower again
+                double way = Math.Max(0, Math.Min(1, (t - scrolls) / (stops - scrolls)));
+                if (t >= back) return new Screen { Page = long1, Offset = 180, HasFilm = true };
+                return new Screen { Page = long1, Offset = (int)(900 * way * way * (3 - 2 * way)) };
+            }, delegate(double t)
+            {
+                if (t < words || stream.Rules.Never.Length > 0) return;
+                stream.Rules.Never = new[] { "Gölgeköy" };
+                stream.NeverFrom = t + 0.6;
+            }, pictures);
+            if (stream.CannotRead)
+            {
+                Console.WriteLine("  bu Windows'ta yazı tanıma yok, bu bölüm denenemedi");
+                return;
+            }
+            // A computer without a graphics card draws fewer of them.
+            Check(stream.Pictures > 120 && stream.Unknown <= 2, Say("{0} resme bakıldı, {1} tanesi tanınmadı", stream.Pictures, stream.Unknown));
+            foreach (string p in stream.Problems.Take(12)) Console.WriteLine("      " + p);
+            Check(stream.Resting > 250 && stream.Moving > 20 && stream.Problems.Count == 0, Say("özel yazılar {0} kez dururken, {1} kez kayarken geçti, {2} kez okunabildi (en kötüsünde %{3:0.0} kaldı)", stream.Resting, stream.Moving, stream.Problems.Count, 100 * stream.Worst));
+            Check(stream.ReadableResting >= 0.97 * stream.HarmlessResting, Say("dururken zararsız yazıların %{0:0.0} kadarı okunuyor", 100.0 * stream.ReadableResting / Math.Max(1, stream.HarmlessResting)));
+            Console.WriteLine(Say("    kayarken %{0:0} kadarı okunuyor; bir resmi okuyup bakmak en çok {1:0} ms", 100.0 * stream.ReadableMoving / Math.Max(1, stream.HarmlessMoving), stream.Slowest));
+            foreach (KeyValuePair<string, int> n in stream.Needless.OrderByDescending(n => n.Value).Take(6)) Console.WriteLine("      boşuna kapandı (" + n.Value + " resimde): " + n.Key);
+            Check(stream.Skipped == 0, "atlanan resim yok: " + stream.Skipped);
+        }
+    }
+}

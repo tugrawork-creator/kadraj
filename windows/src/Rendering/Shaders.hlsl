@@ -197,6 +197,19 @@ float4 AverageColumns(float4 position : SV_Position) : SV_Target
     return float4(sum.rgb / sum.a, 1);
 }
 
+/// A place between the centres of cells (First), whose last column and row are given: cubic B-spline, soft, without the grid.
+float3 Between(float2 cell, float2 last)
+{
+    float3 color = 0;
+    float2 base = floor(cell - 0.5), f = cell - 0.5 - base, g = 1 - f;
+    float4 wx = float4(g.x * g.x * g.x, 4 - 3 * f.x * f.x * (2 - f.x), 4 - 3 * g.x * g.x * (2 - g.x), f.x * f.x * f.x) / 6;
+    float4 wy = float4(g.y * g.y * g.y, 4 - 3 * f.y * f.y * (2 - f.y), 4 - 3 * g.y * g.y * (2 - g.y), f.y * f.y * f.y) / 6;
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 4; x++)
+            color += First.Load(int3(clamp(base + float2(x - 1, y - 1), 0, last), 0)).rgb * wx[x] * wy[y];
+    return color;
+}
+
 /// The few cells of a masked area, enlarged.  A: cell position = p * A.xy + A.zw  B: last column and row, 1 = smooth
 /// C: the area  D: the screen, whose corners stay round  E: their radius
 float4 Cells(float4 position : SV_Position) : SV_Target
@@ -204,18 +217,102 @@ float4 Cells(float4 position : SV_Position) : SV_Target
     float2 p = At(position), cell = p * A.xy + A.zw;
     float3 color = 0;
     if (B.z < 0.5) color = First.Load(int3(clamp(floor(cell), 0, B.xy), 0)).rgb;
-    else
-    {
-        // Cubic B-spline: soft, without the grid.
-        float2 base = floor(cell - 0.5), f = cell - 0.5 - base, g = 1 - f;
-        float4 wx = float4(g.x * g.x * g.x, 4 - 3 * f.x * f.x * (2 - f.x), 4 - 3 * g.x * g.x * (2 - g.x), f.x * f.x * f.x) / 6;
-        float4 wy = float4(g.y * g.y * g.y, 4 - 3 * f.y * f.y * (2 - f.y), 4 - 3 * g.y * g.y * (2 - g.y), f.y * f.y * f.y) / 6;
-        for (int y = 0; y < 4; y++)
-            for (int x = 0; x < 4; x++)
-                color += First.Load(int3(clamp(base + float2(x - 1, y - 1), 0, B.xy), 0)).rgb * wx[x] * wy[y];
-    }
+    else color = Between(cell, B.xy);
     float alpha = min(Coverage(RoundedDistance(p, C, 0)), Coverage(RoundedDistance(p, D, E.x)));
     return float4(color * alpha, alpha);
+}
+
+// What a stream must not show (ShieldPainter). The planes of an NV12 picture are drawn into one after the other. A mask that is
+// half as wide and high as the picture says what is hidden; those points are never read.
+
+/// The mask itself, and an empty one.  A.x: 1 = hidden
+float4 HiddenPlace(float4 position : SV_Position) : SV_Target
+{
+    return A.x;
+}
+
+/// The mean of what may be seen in each cell, and how much of the cell that is.
+/// First: the plane  Second: the mask  A: size of a cell in points of the plane, points of the plane for one of the mask
+float4 SeenCells(float4 position : SV_Position) : SV_Target
+{
+    const int Few = 12;
+    float2 corner = floor(position.xy) * A.xy;
+    float3 sum = 0;
+    [loop] for (int y = 0; y < Few; y++)
+        [loop] for (int x = 0; x < Few; x++)
+        {
+            int2 at = (int2)(corner + (float2(x, y) + 0.5) / Few * A.xy);
+            if (Second.Load(int3(at / (int)A.z, 0)).r < 0.5) sum += float3(First.Load(int3(at, 0)).rg, 1);
+        }
+    return sum.z > 0 ? float4(sum.xy / sum.z, 0, sum.z / (Few * Few)) : 0;
+}
+
+/// Gives every cell a colour: its own, or that of the others, the near ones most.
+/// First: SeenCells  Second: the colours of the picture before  A: columns, rows, how much of the colours before stays, 0 = brightness, 1 = colour
+float4 FilledCells(float4 position : SV_Position) : SV_Target
+{
+    float4 before = Second.Load(int3(position.xy, 0));
+    float3 sum = 0;
+    [loop] for (int y = 0; y < (int)A.y; y++)
+        [loop] for (int x = 0; x < (int)A.x; x++)
+        {
+            float4 cell = First.Load(int3(x, y, 0));
+            float2 away = float2(x, y) + 0.5 - position.xy;
+            float near = dot(away, away) + 0.3;
+            sum += float3(cell.rg, 1) * cell.a / (near * near);
+        }
+    // Nothing can be seen: what there was, or a dark gray at the very beginning.
+    if (sum.z <= 0) return before.a > 0 ? before : float4(A.w < 0.5 ? 0.16 : 128 / 255.0, 128 / 255.0, 0, 1);
+    return float4(lerp(sum.xy / sum.z, before.rg, before.a > 0 ? A.z : 0), 0, 1);
+}
+
+/// The same as Between with four looks instead of sixteen: the card mixes two neighbours on its own.
+float2 Haze(float2 cell, float2 size)
+{
+    float2 base = floor(cell - 0.5), f = cell - 0.5 - base, g = 1 - f;
+    float2 second = (4 - 3 * f * f * (2 - f)) / 6, last = f * f * f / 6;
+    float2 near = g * g * g / 6 + second, far = 1 - near;
+    float2 one = (base - 0.5 + second / near) / size, two = (base + 1.5 + last / far) / size;
+    return (First.SampleLevel(Linear, one, 0).rg * near.x + First.SampleLevel(Linear, float2(two.x, one.y), 0).rg * far.x) * near.y
+         + (First.SampleLevel(Linear, float2(one.x, two.y), 0).rg * near.x + First.SampleLevel(Linear, two, 0).rg * far.x) * far.y;
+}
+
+/// A cover, on one plane: a darker haze of the colours around, with stripes that say that this is meant, and a fine line at its edge.
+/// First: FilledCells  Second: the mask  A: cell = p * A.xy, last column and row  B: points of the plane for one of the mask, 0 = brightness, 1 = colour, last point of the mask
+float4 Hidden(float4 position : SV_Position) : SV_Target
+{
+    float2 color = Haze(position.xy * A.xy, A.zw + 1);
+    if (B.y > 0.5) return float4(128 / 255.0 + (color - 128 / 255.0) * 0.8, 0, 1);
+    int2 at = (int2)position.xy / (int)B.x, last = (int2)B.zw;
+    float around = min(min(Second.Load(int3(max(at.x - 1, 0), at.y, 0)).r, Second.Load(int3(min(at.x + 1, last.x), at.y, 0)).r),
+                       min(Second.Load(int3(at.x, max(at.y - 1, 0), 0)).r, Second.Load(int3(at.x, min(at.y + 1, last.y), 0)).r));
+    float light = (color.r - 16 / 255.0) * 0.7;
+    light += frac((position.x + position.y) / 36) < 0.5 ? 0.012 : 0;
+    if (around < 0.5) light = light + 0.10;
+    return float4(16 / 255.0 + clamp(light, 0, 219 / 255.0), 0, 0, 1);
+}
+
+/// The mean of each tile of a plane, and in alpha whether it is to be blurred.
+/// First: the plane  Second: white where a tile is to be blurred  A: size of a tile in points of the plane, last point of the plane
+float4 TileCells(float4 position : SV_Position) : SV_Target
+{
+    const int Few = 8;
+    float2 corner = floor(position.xy) * A.xy, sum = 0;
+    [loop] for (int y = 0; y < Few; y++)
+        [loop] for (int x = 0; x < Few; x++)
+            sum += First.Load(int3(min(corner + (float2(x, y) + 0.5) / Few * A.xy, A.zw), 0)).rg;
+    return float4(sum / (Few * Few), 0, Second.Load(int3(position.xy, 0)).r);
+}
+
+/// Lies over the tiles that nobody has read: nothing of them is left but the means of the tiles, softly mixed, and it fades away
+/// in the ones beside them. One plane.
+/// First: TileCells  Second: the mask of the covers, which stay as they are  A: cell = p * A.xy, columns, rows  B: points of the plane for one of the mask, 1 = there is a mask, last point of it
+float4 Unread(float4 position : SV_Position) : SV_Target
+{
+    float2 cell = position.xy * A.xy;
+    float much = saturate(First.SampleLevel(Linear, cell / A.zw, 0).a * 4);
+    if (B.y > 0.5 && Second.Load(int3(min((int2)position.xy / (int)B.x, (int2)B.zw), 0)).r > 0.5) much = 0;
+    return float4(Haze(cell, A.zw), 0, 1) * much;
 }
 
 /// Gaussian blur along one axis.  A: step between taps (texture), sigma in taps, number of taps to each side

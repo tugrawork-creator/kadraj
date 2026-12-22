@@ -175,6 +175,21 @@ namespace Kadraj.Rendering
             gpu.Draw("Columns", ref c, true, slots[slot].View);
         }
 
+        /// <summary>Fills a canvas with a whole picture that is no video. Takes the lock itself.</summary>
+        public void Draw(Surface picture, Surface canvas)
+        {
+            Resampling r = new Resampling(new Area(0, 0, picture.Width, picture.Height), new Area(0, 0, canvas.Width, canvas.Height), false, canvas.Width, canvas.Height);
+            lock (gpu.Sync)
+            {
+                Rows(r, picture, 0);
+                gpu.Begin(canvas.Target, canvas.Width, canvas.Height);
+                Constants c = new Constants();
+                c.SetCanvas(canvas.Width, canvas.Height);
+                Columns(ref c, r, 0, 0);
+                gpu.End();
+            }
+        }
+
         /// <summary>Fills a canvas with a whole picture. Takes the lock itself.</summary>
         public void Draw(VideoPicture picture, Surface canvas)
         {

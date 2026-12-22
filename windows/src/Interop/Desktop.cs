@@ -78,6 +78,13 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool EnumWindows(WindowCallback callback, IntPtr data);
 
+        /// <summary>The next window below this one (or below all, or the top one for zero), of all there are; the kind and the title may be null. GetLastWin32Error tells why there is none.</summary>
+        [DllImport("user32.dll", EntryPoint = "FindWindowExW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool GetLayeredWindowAttributes(IntPtr window, out uint key, out byte alpha, out uint flags);
+
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool EnumChildWindows(IntPtr parent, WindowCallback callback, IntPtr data);
 

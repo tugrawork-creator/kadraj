@@ -212,6 +212,10 @@
 "Sunucu bozuk veri gönderdi, bağlantı kesildi. Yayın adresi yanlış olabilir." = "The server sent broken data and the connection was closed. The stream address may be wrong.";
 "Kısa bir ara" = "Short break";
 "Birazdan devam ediyoruz" = "We'll be right back";
+"Birazdan dönüyorum" = "Back in a moment";
+"Ekran şu an gizli" = "The screen is hidden right now";
+"Masaüstü" = "Desktop";
+"Görev çubuğu" = "Taskbar";
 "Bu adres şifresiz: yayın anahtarın aynı ağdaki biri tarafından görülebilir. Servis rtmps:// ile başlayan bir adres veriyorsa onu kullan." = "This address isn't encrypted: someone on the same network could see your stream key. If the service offers an address starting with rtmps://, use that.";
 "Adresin sonundaki yayın anahtarı ayrılıp Windows'un kimlik kasasına konuldu." = "The stream key at the end of the address was moved to Windows' credential vault.";
 "YouTube'un şifreli adresi kullanılıyor: yayın anahtarın ağda açık gitmez." = "Using YouTube's encrypted address, so your stream key doesn't travel in the clear.";

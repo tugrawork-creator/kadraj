@@ -52,9 +52,11 @@ namespace Kadraj.App
                         return 0;
                     case "--live-test":
                         LiveTest.TrustTestServer();
-                        if (Array.IndexOf(a, "session") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "session" ? a[3] : "test", Path.GetFullPath("livesession"));
+                        double behind = Array.IndexOf(a, "delay") > 0 ? 1.5 : 0;
+                        bool isShielded = Array.IndexOf(a, "shield") > 0;
+                        if (Array.IndexOf(a, "session") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "session" ? a[3] : "test", Path.GetFullPath("livesession"), null, behind, isShielded);
                         if (Array.IndexOf(a, "character") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "character" ? a[3] : "test", Path.GetFullPath("livesession"),
-                            Array.IndexOf(a, "own") > 0 ? LiveTest.Drawn(Path.GetFullPath("livesession")) : new CharacterStyle { HasCard = Array.IndexOf(a, "cutout") < 0 });
+                            Array.IndexOf(a, "own") > 0 ? LiveTest.Drawn(Path.GetFullPath("livesession")) : new CharacterStyle { HasCard = Array.IndexOf(a, "cutout") < 0 }, behind, isShielded);
                         if (Array.IndexOf(a, "scene") > 0) return LiveTest.RunScene(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "scene" ? a[3] : "test");
                         return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");
                     case "--media-test": return MediaTest.Run(a[1]);
@@ -68,6 +70,11 @@ namespace Kadraj.App
                     case "--character": return CharacterTest.Show(a[1], a.Length > 2 ? a[2] : null);
                     case "--character-voice": return CharacterTest.Listen(a[1], a[2], a.Length > 3 && a[3] != "-" ? a[3] : null, a.Length > 4 ? Number(a[4]) : 0);
                     case "--shot-test": return ShotTest.Run();
+                    case "--shield-test": return ShieldTest.Run(a.Length > 1 ? a[1] : null, a.Length > 2 ? a[2] : null);
+                    case "--shield-read": return ShieldTools.Read(a[1], a.Length > 3 ? Number(a[3]) : 1, a[2]);
+                    case "--shield-windows": return ShieldTools.Windows();
+                    case "--shield-cover": return ShieldTools.Cover(a[1], a[2], a.Skip(3));
+                    case "--shield-find": return ShieldTools.Find(a[1], a[2], a.Length > 3 ? a[3] : null, a.Length > 4 ? Number(a[4]) : 1);
                     case "--own-windows": return OwnWindowsTest.Run(a[1]);
                     case "--face-test": return FaceTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
@@ -136,7 +143,13 @@ namespace Kadraj.App
   Kadraj --own-windows <klasör>                          kayıt çubuğunun, kartın ve işaretin hiçbir resme girmediğini sınar (pencere açıp tıklar: yalnızca GitHub'da)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
-  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session|character [cutout]]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı, character: aynısı, kameranın yerinde bir karakterle (cutout: kartsız)
+  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session|character [cutout]] [delay] [shield]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı, character: aynısı, kameranın yerinde bir karakterle (cutout: kartsız); delay: 1,5 saniye geriden, shield: penceredeki özel yazılar kapalı
+  Kadraj --shield-test [bölüm] [klasör]                  yayında yalnızca izin verilenin göründüğünü uydurma pencerelerle ve yazılarla sınar (görünmez, sessiz)
+                                                         bölüm: rules, reading, windows, moments, cover, delay, stream, texts (klasöre izleyicinin gördüklerini koyar); time: hızını ölçer
+  Kadraj --shield-find <klasör> <uzantı> [kelime;kelime] [ölçek]  klasördeki resimlerde neyin özel sayıldığını her birinin yanına yazar
+  Kadraj --shield-read <resim> <çıktı.tsv> [ölçek]       bir resimde okunan kelimeleri ve yerlerini yazar
+  Kadraj --shield-cover <resim> <çıktı.png> <sol,üst,sağ,alt>...  bu yerler kapalıyken izleyicinin gördüğünü çizer
+  Kadraj --shield-windows                                ekranda kaç pencere göründüğünü ve bunu bulmanın ne kadar sürdüğünü yazar (hangileri olduğunu yazmaz)
   Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır

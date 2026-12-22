@@ -19,6 +19,8 @@ namespace Kadraj.App
         volatile bool closing;
         /// <summary>The picture does not change any more.</summary>
         public volatile bool IsStill;
+        /// <summary>Lines that stand in the lower right quarter, dark on white; null: none</summary>
+        public volatile string[] Says;
         Thread thread;
         public Size Wanted;
         public IntPtr Window;
@@ -82,6 +84,11 @@ namespace Kadraj.App
             e.Graphics.FillRectangle(Brushes.Orange, 0, h / 2, w / 2, h - h / 2);
             e.Graphics.FillRectangle(Brushes.SteelBlue, w / 2, h / 2, w - w / 2, h - h / 2);
             e.Graphics.FillRectangle(Brushes.White, (int)(ms / 4 % w), h * 3 / 4, 24, h / 8);
+            string[] says = Says;
+            if (says == null) return;
+            e.Graphics.FillRectangle(Brushes.White, w / 2, h / 2, w - w / 2, h - h / 2);
+            using (Font font = new Font("Segoe UI", 15, GraphicsUnit.Pixel))
+                for (int i = 0; i < says.Length; i++) TextRenderer.DrawText(e.Graphics, says[i], font, new Point(w / 2 + 12, h / 2 + 14 + i * 30), Color.Black, Color.White);
         }
 
         /// <summary>On a thread of its own.</summary>

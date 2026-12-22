@@ -11,6 +11,7 @@ using Kadraj.Interop;
 using Kadraj.Live;
 using Kadraj.Models;
 using Kadraj.Rendering;
+using Kadraj.Shield;
 
 namespace Kadraj.Recorder
 {
@@ -92,6 +93,8 @@ namespace Kadraj.Recorder
         public int LiveDropped;
         /// <summary>What the service said, or why the stream could not begin.</summary>
         public string LiveProblem;
+        /// <summary>What the viewers do not get to see; null: the stream has no shield.</summary>
+        public ShieldStatus Shield;
 
         /// <summary>One short line; null = all is well.</summary>
         public string Warning
@@ -391,11 +394,24 @@ namespace Kadraj.Recorder
                 CameraSource cameraLook = seen != null ? new CameraSource { HasVideo = true, HasAudio = false, PixelWidth = seen.Width, PixelHeight = seen.Height } : null;
                 Project look = RecordingRebuilder.MakeProject(Id, CreatedAt, 1, ScreenSourceOf(), cameraLook, new RecordingEvents(), options.Character);
                 ScreenRecorder s = screen;
+                // A single window has nobody over it in the picture. What stands in it may be private nevertheless; a game is left in peace.
+                StreamShield shield = null;
+                bool isWindow = options.Source.IsWindow;
+                if (target.Settings.Shield != null && (!isWindow || target.Settings.Shield.ReadsTexts && !options.Game))
+                {
+                    RectI place = options.Source.Bounds;
+                    Func<List<SeenWindow>> only = delegate { return new List<SeenWindow> { new SeenWindow { Place = place, Program = Programs.TheSource } }; };
+                    shield = new StreamShield(gpu, delegate
+                    {
+                        options.Source.Locate(ref place);
+                        return place;
+                    }, delegate { return s.Content; }, target.Settings.Shield, isWindow ? only : null, options.Source.Scale);
+                }
                 live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, seen, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
-                    RtmpAddress.Parse(target.Url), target.Key);
+                    RtmpAddress.Parse(target.Url), target.Key, shield);
                 screen.Listener += live.Mixer.Computer;
                 if (cameraFile != null) cameraFile.Listener += live.Mixer.Microphone;
-                if (cameraFile != null && live.Character != null) cameraFile.Listener += live.Character.Hear;
+                if (cameraFile != null && live.Character != null) cameraFile.Listener += live.Hear;
             }
             catch (Exception e)
             {
@@ -413,7 +429,7 @@ namespace Kadraj.Recorder
             live = null;
             if (screen != null) screen.Listener -= l.Mixer.Computer;
             if (cameraFile != null) cameraFile.Listener -= l.Mixer.Microphone;
-            if (cameraFile != null && l.Character != null) cameraFile.Listener -= l.Character.Hear;
+            if (cameraFile != null && l.Character != null) cameraFile.Listener -= l.Hear;
             l.Dispose();
         }
 
@@ -531,6 +547,7 @@ namespace Kadraj.Recorder
                         s.Live = o.State;
                         s.LiveProblem = o.Problem;
                         s.LiveDropped = o.DroppedPictures + l.Skipped;
+                        if (l.Shield != null) s.Shield = l.Shield.Status;
                         long now = RecordingClock.Now, sent = o.BytesSent;
                         if (now - liveCountedAt >= Second)
                         {

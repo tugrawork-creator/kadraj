@@ -37,7 +37,7 @@ jobs:
       matrix:
         os: [windows-latest, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       BIN: windows/build/Kadraj.exe
       KADRAJ_LANGUAGE: tr
@@ -181,6 +181,13 @@ jobs:
           "$BIN" --character-test || failed=1
           "$BIN" --ui-character check/character || failed=1
           exit $failed
+
+      # That nobody sees more of a screen than the user has allowed; its windows and texts are made up.
+      - name: What a stream may show
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: |
+          "$BIN" --shield-test
 
       - name: Record a window
         if: ${{ !cancelled() }}
