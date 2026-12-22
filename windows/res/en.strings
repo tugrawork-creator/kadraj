@@ -99,6 +99,7 @@
 "Görüntü geliyor" = "Working";
 "Hiç ses gelmiyor" = "No sound comes in";
 "Kamera bulunamadı" = "No camera found";
+"Kaydedilebilecek açık pencere yok" = "No open window to record";
 "Bir kamera bağla; Kadraj onu kendiliğinden görür." = "Connect a camera; Kadraj sees it by itself.";
 "Kamerayı bağla ya da aşağıdan başka bir kamera seç." = "Connect it, or choose another camera below.";
 "Windows, programların kamerayı kullanmasına izin vermiyor." = "Windows does not let programs use the camera.";

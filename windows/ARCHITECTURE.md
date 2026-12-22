@@ -192,6 +192,8 @@ The idea of the look is the viewfinder. What holds it together:
 - The font is Manrope, in three weights and inside the program (`res/fonts`, made by `scripts/make_windows_fonts.py`; the
   SIL Open Font License beside them). Signs come from the icon font of Windows 11, or that of Windows 10 (`Glyph`).
 - What moves is short and shows what goes where (`Design/Motion.cs`); if Windows is set to do without, so does Kadraj.
+- What can be done with something stands on it: the ways to a clip below the picture of the game (`Viewfinder`), the copy for a
+  chat on the picture of a recording (`ChatButton`, only if it is short enough). A menu may repeat it, but it is not the only way.
 
 Things that cost time once: in a `Window`, `Resources` and `Text` are members of WPF, so write `Rendering.Resources` and
 `App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from

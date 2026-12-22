@@ -422,7 +422,7 @@ namespace Kadraj.Recorder
             if (!isListed) return;
             if (kind == RecordingKind.Window)
             {
-                if (windows.Count == 0) Say(Glyph.Window, Text.Get("Kaydedilebilecek açık pencere bulunamadı."), Text.Get("Kaydetmek istediğin programı aç. Simge durumundaki pencereler burada görünmez."));
+                if (windows.Count == 0) Say(Glyph.Window, Text.Get("Kaydedilebilecek açık pencere yok"), Text.Get("Kaydetmek istediğin programı aç. Simge durumundaki pencereler burada görünmez."));
                 return;
             }
             if (kind != RecordingKind.Camera)
