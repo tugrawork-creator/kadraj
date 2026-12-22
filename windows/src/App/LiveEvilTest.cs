@@ -29,6 +29,17 @@ namespace Kadraj.App
                 RtmpAddress address = RtmpAddress.Parse("rtmp://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/app");
                 failures += Floods(listener, address);
                 failures += Refused(listener, address, "boyu olmayan parça", delegate(Server s) { s.Send(2, 1, BigEndian(0)); });
+                // The client has noticed before it sends its next command: then it is the sending that fails, but the reason is the same.
+                RtmpClient.Trace = delegate(string step) { if (step == "listening" || step == "connect accepted") Thread.Sleep(150); };
+                failures += Refused(listener, address, "komuttan önce gelen bozuk veri", delegate(Server s) { s.Send(2, 1, BigEndian(0)); });
+                RtmpException refused = Refusal(listener, address, delegate(Server s)
+                {
+                    s.Asked.WaitOne(5000);
+                    s.Command("_result", 1.0, Status("status", "NetConnection.Connect.Success", "Connected"), null);
+                    s.Dispose();
+                });
+                failures += Check(refused != null && refused.ClosedAfter == "releaseStream", "komuttan önce kapanan bağlantı: servis kapattı diye bitti");
+                RtmpClient.Trace = null;
                 failures += Refused(listener, address, "65 kanal", delegate(Server s)
                 {
                     for (int channel = 3; channel < 3 + 65; channel++) s.Send(channel, 20, Amf((object)null));
@@ -94,6 +105,13 @@ namespace Kadraj.App
         /// <summary>A connection that the server breaks before it answers: connecting must end with "broken".</summary>
         static int Refused(TcpListener listener, RtmpAddress address, string what, Action<Server> harm)
         {
+            RtmpException refused = Refusal(listener, address, harm);
+            return Check(refused != null && refused.IsBroken, what + ": bağlantı bozuk veri diye bitti");
+        }
+
+        /// <summary>What the client says about it; null: nothing, or something else.</summary>
+        static RtmpException Refusal(TcpListener listener, RtmpAddress address, Action<Server> harm)
+        {
             Server server = null;
             Thread accept = new Thread(delegate()
             {
@@ -116,7 +134,7 @@ namespace Kadraj.App
             }
             accept.Join();
             if (server != null) server.Dispose();
-            return Check(refused != null && refused.IsBroken, what + ": bağlantı bozuk veri diye bitti");
+            return refused;
         }
 
         static long Memory()
@@ -171,6 +189,8 @@ namespace Kadraj.App
             readonly TcpClient tcp;
             readonly NetworkStream stream;
             readonly AutoResetEvent pong = new AutoResetEvent(false);
+            /// <summary>A command has come.</summary>
+            public readonly AutoResetEvent Asked = new AutoResetEvent(false);
 
             public Server(TcpListener listener)
             {
@@ -223,6 +243,7 @@ namespace Kadraj.App
                         m.SetLength(0);
                         if (type[channel] == 1) chunk = message[0] << 24 | message[1] << 16 | message[2] << 8 | message[3];
                         else if (type[channel] == 4 && message.Length >= 2 && message[1] == 7) pong.Set();
+                        else if (type[channel] == 20) Asked.Set();
                     }
                 }
                 catch (Exception)

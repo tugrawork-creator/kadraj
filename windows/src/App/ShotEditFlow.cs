@@ -261,7 +261,8 @@ namespace Kadraj.App
             Press(Button(beside, "Yok"));
             window.React(Keys.D5, ModifierKeys.None);
             Check(model.IsCropping, "5 tuşu: kırpma");
-            Drag(stage, 280, 40, 1240, 620);
+            // From below: in a small window the upper edge, which can be pulled as well, is too near to the other end.
+            Drag(stage, 1240, 620, 280, 40);
             Check(Same(model.Cropping, new RectI(280, 40, 1240, 620)), "çizilen parça: " + model.Cropping.Width + "x" + model.Cropping.Height);
             Drag(stage, 1240, 330, 1300, 330);
             Check(IsNear(model.Cropping.Right, 1300, 2) && model.Cropping.Left == 280, "kenarından büyüyor");
@@ -276,7 +277,7 @@ namespace Kadraj.App
             window.React(Keys.Escape, ModifierKeys.None);
             Check(!model.IsCropping && model.Edit.CropWidth == 0 && model.Tool == ShotTool.Arrow, "Esc: vazgeçildi");
             window.React(Keys.D5, ModifierKeys.None);
-            Drag(stage, 280, 40, 1240, 620);
+            Drag(stage, 1240, 620, 280, 40);
             KadrajWindow.RobotFocus = All<ValueSlider>(beside).First();
             window.React(Keys.Enter, ModifierKeys.None);
             KadrajWindow.RobotFocus = null;

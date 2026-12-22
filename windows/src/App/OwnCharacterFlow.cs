@@ -111,7 +111,22 @@ namespace Kadraj.App
 
             PictureFiles.Robot = null;
             Press(tile(word));
-            Check(picker.IsOpen && settings.Character == "" && heard() == "", "vazgeçince pano yine açık, bir şey değişmiyor");
+            Check(WaitFor(() => picker.IsOpen, 2000) && settings.Character == "" && heard() == "", "vazgeçince pano yine açık, bir şey değişmiyor");
+            // On a slow computer the window of Windows is not quite gone yet, and what it leaves behind closes the board.
+            System.Windows.Controls.Primitives.Popup popup = (System.Windows.Controls.Primitives.Popup)LogicalTreeHelper.GetParent(picker.Board);
+            popup.IsOpen = false;
+            Check(WaitFor(() => picker.IsOpen, 2000), "o sırada başka bir şey kapatırsa bir kez daha geliyor");
+            popup.IsOpen = false;
+            Wait(600);
+            Check(!picker.IsOpen, "ama yalnızca bir kez");
+            OpenUnseen(picker);
+            PictureFiles.Robot = null;
+            Press(tile(word));
+            WaitFor(() => picker.IsOpen, 2000);
+            picker.Close();
+            Wait(600);
+            Check(!picker.IsOpen, "kullanıcı kapatınca kapalı kalıyor");
+            OpenUnseen(picker);
             PictureFiles.Robot = new[] { broken };
             Press(tile(word));
             Check(WaitFor(() => said != "", 10000) && heard() == Text.Get("Karakter eklenemedi") + "|" && picker.IsOpen && settings.Character == "", "bozuk dosyayı söylerken pano çekiliyor, sonra geri geliyor");

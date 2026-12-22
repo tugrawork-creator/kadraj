@@ -54,6 +54,9 @@ namespace Kadraj.Recorder
         /// <summary>The board is closed only for as long as something else is open; so many are. With which page it comes back</summary>
         bool isAway, wantsPictures;
         int others;
+        /// <summary>When it came back from there (Environment.TickCount); null: long ago, or it was closed on purpose, or it has come back twice.</summary>
+        int? cameBack;
+        bool hasComeBack;
 
         /// <summary>The user has chosen another camera.</summary>
         public event Action<string> Picked;
@@ -179,7 +182,17 @@ namespace Kadraj.Recorder
                 UIElement first = InputManager.Current.MostRecentInputDevice is KeyboardDevice ? First(isForCast) : null;
                 (first ?? board).Focus();
             };
-            popup.Closed += delegate { Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (!popup.IsOpen) IsHitTestVisible = canChoose; })); };
+            popup.Closed += delegate
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (!popup.IsOpen) IsHitTestVisible = canChoose; }));
+                // The other window was still on its way out: the end of a double click, or the window behind that became active only
+                // now. Nobody has closed this.
+                bool isEarly = cameBack.HasValue && unchecked(Environment.TickCount - cameBack.Value) < 1500;
+                cameBack = null;
+                if (!isEarly || IsMouseDown(0x8001)) return;
+                isAway = true;
+                ComeBack();
+            };
             // A recording begins, or the window goes: nothing may stay over the desktop.
             IsVisibleChanged += delegate { if (!IsVisible) Close(); };
             // One press does one thing. What it opens or closes has the keyboard while the key is still down.
@@ -257,6 +270,7 @@ namespace Kadraj.Recorder
                 wantsPictures = pictures.IsVisible;
             }
             Close();
+            hasComeBack = false;
             others++;
             try
             {
@@ -269,14 +283,24 @@ namespace Kadraj.Recorder
             ComeBack();
         }
 
+        /// <param name="how">0x8000: a button of the mouse is down now. 0x8001: also if it was since somebody has asked.</param>
+        static bool IsMouseDown(int how)
+        {
+            return !KadrajWindow.IsTest && ((Desktop.GetAsyncKeyState(leftButton) | Desktop.GetAsyncKeyState(rightButton)) & how) != 0;
+        }
+
         async void ComeBack()
         {
             // A double click has chosen a file. Letting go of the button beside this would close it again.
-            while (!KadrajWindow.IsTest && (Desktop.GetAsyncKeyState(leftButton) < 0 || Desktop.GetAsyncKeyState(rightButton) < 0)) await Task.Delay(20);
+            while (IsMouseDown(0x8000)) await Task.Delay(20);
+            // It is up, but this window may still have to hear of it.
+            await Dispatcher.Yield(DispatcherPriority.Background);
             if (!isAway || others > 0) return;
             isAway = false;
             if (!IsVisible) return;
             Open(true);
+            if (!hasComeBack) cameBack = Environment.TickCount;
+            hasComeBack = true;
             if (wantsPictures && tiles.Own.IsChosen) Turn(true);
         }
 
@@ -335,6 +359,7 @@ namespace Kadraj.Recorder
 
         public void Close()
         {
+            cameBack = null;
             popup.IsOpen = false;
         }
 

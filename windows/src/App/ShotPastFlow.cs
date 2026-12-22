@@ -368,17 +368,7 @@ namespace Kadraj.App
             Wait(3000);
             Console.WriteLine("         bellek: kapandıktan 3 sn sonra " + (OwnMemory >> 20) + " MB");
             string its = Path.Combine(ShotPast.Folder, window.Title + ".mp4");
-            Check(WaitFor(delegate
-            {
-                try
-                {
-                    using (File.Open(its, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return true;
-                }
-                catch (IOException)
-                {
-                    return false;
-                }
-            }, 5000), "pencere kapanınca film serbest");
+            Check(WaitFor(() => IsFree(its), 5000), "pencere kapanınca film serbest");
 
             // A film that is broken: it is said once, and the screenshot is there.
             byte[] whole = File.ReadAllBytes(its);
@@ -403,8 +393,21 @@ namespace Kadraj.App
             Dialog.Robot = robot;
             window.Model.Keep(window.Model.Edit);
             window.Close();
-            WaitFor(() => Open<ShotWindow>() == null, 5000);
+            Check(WaitFor(() => Open<ShotWindow>() == null && IsFree(its), 5000), "bozuk film de serbest");
             File.WriteAllBytes(its, whole);
+        }
+
+        /// <summary>Nobody has the file open.</summary>
+        static bool IsFree(string path)
+        {
+            try
+            {
+                using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
 
         static void CheckPartOfPast(ShotWindow window)

@@ -529,7 +529,10 @@ static class DesktopTest
         Move(new Point(at.Left + at.Width / 2, at.Top + at.Height / 2), 0.2);
         Press();
         Press();
-        Check(FindAnywhere("Susarken", 10) != null, "çift tıklayınca pano resimleriyle geri geldi");
+        bool isBack = FindAnywhere("Susarken", 10) != null;
+        Check(isBack, "çift tıklayınca pano resimleriyle geri geldi");
+        // Without it the keys below would close the window.
+        if (!isBack) return;
         Thread.Sleep(1200);
         Shot("kendi-resmin");
         Check(FindAnywhere("Susarken", 0) != null, "fare bırakılınca kapanmıyor");

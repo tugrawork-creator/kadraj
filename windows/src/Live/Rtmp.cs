@@ -129,9 +129,11 @@ namespace Kadraj.Live
                 c.Open(address, key, timeout);
                 return c;
             }
-            catch
+            catch (Exception e)
             {
+                RtmpException ended = e is RtmpException ? null : c.EndedByServer();
                 c.Dispose();
+                if (ended != null) throw ended;
                 throw;
             }
         }
@@ -165,6 +167,7 @@ namespace Kadraj.Live
             Send(2, 1, 0, 0, BigEndian(OutChunk));   // set chunk size
             reader = new Thread(Read) { IsBackground = true, Name = "RTMP" };
             reader.Start();
+            Step("listening");
 
             Dictionary<string, object> connect = new Dictionary<string, object>();
             connect["app"] = address.App;
@@ -574,6 +577,17 @@ namespace Kadraj.Live
         {
             Step("ended after " + lastCommand + (closedByServer ? ", closed by the service" : "") + ": " + failure);
             return new RtmpException(failure, closedByServer ? lastCommand : null, brokenByServer);
+        }
+
+        /// <summary>
+        /// The server has ended the connection, but it was a command on its way there that noticed: the reason is what the reader
+        /// has heard. Null: it was not the server.
+        /// </summary>
+        RtmpException EndedByServer()
+        {
+            if (reader == null || failure == null) return null;
+            reader.Join(500);
+            return closedByServer || brokenByServer ? Failed() : null;
         }
 
         void Fail(string why)
