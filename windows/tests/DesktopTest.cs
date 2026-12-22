@@ -667,6 +667,8 @@ static class DesktopTest
             if (plain.Width != 300) return;
             string file = Taken().Last(), name = Path.GetFileNameWithoutExtension(file);
             byte[] original = File.ReadAllBytes(file);
+            // It stays above everything otherwise, also above the window that is about to open.
+            document.Back();
             AutomationElement edit = FindAnywhere("Düzenle", 5);
             if (edit != null) Click(edit);
             AutomationElement window = edit == null ? null : Window(name, 8);
@@ -676,6 +678,7 @@ static class DesktopTest
             // The picture is in the middle of what the panel on the right leaves.
             Rectangle r = Bounds(window);
             Point middle = new Point(r.Left + (r.Width - 310) / 2, r.Top + 48 + (r.Height - 118) / 2);
+            Check(AutomationElement.FromPoint(new System.Windows.Point(middle.X, middle.Y)).Current.ProcessId == window.Current.ProcessId, "resmin üstünde başka bir pencere yok");
             Move(new Point(middle.X + 100, middle.Y + 60), 0.3);
             mouse_event(2, 0, 0, 0, IntPtr.Zero);
             Move(new Point(middle.X - 60, middle.Y - 40), 0.5);
