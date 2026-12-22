@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using Kadraj.Capture;
 using Kadraj.Characters;
 using Kadraj.Export;
+using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -22,8 +23,15 @@ namespace Kadraj.App
     /// </summary>
     static class DevTools
     {
+        /// <summary>Set for a test of the windows that already is on its own desktop, or that has to run on the one that everybody sees</summary>
+        const string TestDesktop = "KADRAJ_TEST_DESKTOP";
+        /// <summary>These record the screen, so they need the one that everybody sees.</summary>
+        static readonly string[] recordsScreen = { "--ui-test", "--ui-game" };
+
         public static int Run(string[] a)
         {
+            int? apart = RunApart(a[0]);
+            if (apart.HasValue) return apart.Value;
             StreamWriter output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
             output.AutoFlush = true;
             Console.SetOut(output);
@@ -115,6 +123,20 @@ namespace Kadraj.App
             }
         }
 
+        /// <summary>
+        /// The windows of a test lie where nobody sees them. But a test types into them, and with that Windows gives them the keyboard:
+        /// whoever works or plays on this computer would lose it again and again. So these tests get a desktop of their own.
+        /// GitHub's computers have nobody to disturb, and there everything is tried on the real one.
+        /// </summary>
+        /// <returns>What the test came to; null if it has to run here.</returns>
+        static int? RunApart(string command)
+        {
+            if (!command.StartsWith("--ui-") || recordsScreen.Contains(command)) return null;
+            if (Environment.GetEnvironmentVariable("CI") == "true" || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(TestDesktop))) return null;
+            Environment.SetEnvironmentVariable(TestDesktop, "own");
+            return Apart.Run();
+        }
+
         const string Usage = @"Kadraj geliştirici araçları
   Kadraj --make-sample <klasör>                          12 sn'lik yapma bir kayıt üretir
   Kadraj --frame <proje-klasörü> <saniye> <çıktı.png> [uzun-kenar]  tek kare çizer (çıktı zamanı; yoksa 1920 px)
@@ -166,7 +188,8 @@ namespace Kadraj.App
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)
   Kadraj --speech-test <klasör>                          aynı işin kurallarını ve Wiro ile konuşmayı penceresiz sınar (*)
   Kadraj --devices                                       ekranları, pencereleri, kameraları ve mikrofonları sayar
-(*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey gitmez.";
+(*) scripts/fake_wiro.py aynı klasörle çalışırken; KADRAJ_WIRO_URL onun adresi olmalı. Gerçek hesaba hiçbir şey gitmez.
+--ui- ile başlayanlar, ekranı kaydeden --ui-test ve --ui-game dışında, kendi görünmez masaüstlerinde çalışır: çalışan birinin klavyesini almazlar.";
 
         /// <summary>Only counts the windows: their titles are nobody's business.</summary>
         static int ListDevices()

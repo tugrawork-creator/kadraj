@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -505,9 +506,17 @@ namespace Kadraj.Export
         {
             Window window = Window.GetWindow(this);
             if (window == null) return;
-            if (window.TaskbarItemInfo == null) window.TaskbarItemInfo = new TaskbarItemInfo();
-            window.TaskbarItemInfo.ProgressState = state;
-            window.TaskbarItemInfo.ProgressValue = progress;
+            try
+            {
+                if (window.TaskbarItemInfo == null) window.TaskbarItemInfo = new TaskbarItemInfo();
+                window.TaskbarItemInfo.ProgressState = state;
+                window.TaskbarItemInfo.ProgressValue = progress;
+            }
+            catch (Exception e)
+            {
+                // There is no taskbar while Explorer starts again. The video does not wait for that.
+                if (!(e is NotImplementedException || e is COMException)) throw;
+            }
         }
 
         /// <summary>The page while a file is written. It says what it is told by ShowProgress: the tests show it without writing anything.</summary>
