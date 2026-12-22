@@ -101,6 +101,8 @@ namespace Kadraj.App
             mouse_event(2, 0, 0, 0, IntPtr.Zero);
             Thread.Sleep(30);
             mouse_event(4, 0, 0, 0, IntPtr.Zero);
+            // A slow computer takes its time to bring it.
+            for (int i = 0; i < 40 && clicksBelow + clicksHere == 0; i++) Thread.Sleep(50);
             Thread.Sleep(120);
             return clicksBelow == 1 && clicksHere == 0 ? "alttaki" : clicksBelow == 0 && clicksHere == 1 ? "pencere" : clicksHere + "/" + clicksBelow;
         }

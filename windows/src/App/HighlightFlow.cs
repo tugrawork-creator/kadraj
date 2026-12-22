@@ -381,8 +381,7 @@ namespace Kadraj.App
             Press(Button(w, "Kopyala"));
             Check(Ui.Copied == chat.Path && Says(w, Text.Get("Klip panoda ve kütüphanende")), "düğme kopyalıyor");
             chat.Start(clip, 10);
-            Wait(500);
-            Check(!w.Stage.News.IsVisible, "başka bir şey kopyalanınca panodakinin haberi kalkıyor");
+            Check(WaitFor(() => !w.Stage.News.IsVisible, 5000), "başka bir şey kopyalanınca panodakinin haberi kalkıyor");
             // A clip takes a moment, and in that moment somebody asks for something else.
             HashSet<Guid> known = new HashSet<Guid>(store.Projects.Select(x => x.Id));
             w.Shapes.Choose(2);
