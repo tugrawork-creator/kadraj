@@ -31,6 +31,7 @@ namespace Kadraj.Editor
         readonly BubbleOverlay bubble;
         readonly FocusOverlay focus;
         readonly MaskOverlay mask;
+        readonly HiddenOverlay hidden;
         readonly CropOverlay crop;
         readonly FrameworkElement loading;
         readonly Border issue, zoomHint, frameHint;
@@ -58,9 +59,10 @@ namespace Kadraj.Editor
             bubble = new BubbleOverlay(model);
             focus = new FocusOverlay(model);
             mask = new MaskOverlay(model);
+            hidden = new HiddenOverlay(model);
             crop = new CropOverlay(model);
             stage = new Stage(this);
-            foreach (UIElement e in new UIElement[] { screen, bubble, focus, mask, crop }) stage.Children.Add(e);
+            foreach (UIElement e in new UIElement[] { screen, bubble, focus, hidden, mask, crop }) stage.Children.Add(e);
             stage.MouseEnter += delegate { bubble.IsOffered = true; };
             stage.MouseLeave += delegate { bubble.IsOffered = false; };
             // What is being pulled must not lie under a hint.
@@ -248,6 +250,7 @@ namespace Kadraj.Editor
             Ui.Show(bubble, canEdit && !model.IsPlaying && !model.IsCropping && model.EditedFocus == null);
             Ui.Show(focus, canEdit && model.EditedFocus != null);
             Ui.Show(mask, canEdit && model.EditedMask != null);
+            Ui.Show(hidden, canEdit && model.EditedGroup != null);
             Ui.Show(crop, canEdit && model.IsCropping);
             Ui.Show(loading, player.IsLoading);
             Ui.Show(issue, player.Issue != null);
@@ -286,7 +289,7 @@ namespace Kadraj.Editor
             time.Text = Format.Timecode(model.Time);
             total.Text = "/ " + Format.Timecode(model.Duration);
             // The layout may be another one there.
-            foreach (PreviewOverlay o in new PreviewOverlay[] { bubble, focus, mask }) if (o.IsVisible) o.InvalidateVisual();
+            foreach (PreviewOverlay o in new PreviewOverlay[] { bubble, focus, hidden, mask }) if (o.IsVisible) o.InvalidateVisual();
         }
 
         void ToggleFocus()
@@ -398,6 +401,7 @@ namespace Kadraj.Editor
         public CropOverlay CropFrame { get { return crop; } }
         public FocusOverlay ZoomFrame { get { return focus; } }
         public MaskOverlay MaskFrame { get { return mask; } }
+        public HiddenOverlay HiddenPlaces { get { return hidden; } }
         public FrameworkElement CropBar { get { return cropBar; } }
         public FrameworkElement Clock { get { return clock; } }
 

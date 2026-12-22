@@ -299,6 +299,9 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
   a second the whole picture is blurred for that time. The same if the user has paused before anybody could look: people pause
   because something comes up that is not meant for others. What flashes up between two looks and is gone again stays unknown, in
   the stream as well.
+- In the editor all these places are one thing, however many there are: `EditorModel.GroupOf(MaskOrigin)` stands for them in
+  `Selection`, the timeline shows one bar for each stretch of time, `HiddenOverlay` the places of the moment, and a click chooses
+  one of them. The delete key does not uncover them all; that is asked first. A mask that the user changes is theirs from then on.
 - If the recording is cut off, `hidden.json` knows what was hidden up to ten seconds before. The whole picture is blurred after
   that, because nobody can tell.
 
@@ -490,6 +493,7 @@ clips of it; nothing can be seen or heard. With a recording as a second argument
 `--character-test` (a mouth and a made-up voice, in a recording and in a stream; the pictures of all characters, and those of
 the user: their files, their list and what a recording has of them; silent),
 `--ui-character <dir>` (choosing one in the editor, what the preview shows then; nothing can be seen or heard),
+`--ui-shield <dir>` (what a stream did not show, in the editor),
 `--shield-test [part] [dir]` (that a stream shows only what it may: made-up windows and pages, down to every point of the pictures
 that are sent; nothing can be seen or heard. `time` measures it, `texts <dir>` puts there what viewers see),
 `--fit-test <dir>` (files that may not

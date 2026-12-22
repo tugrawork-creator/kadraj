@@ -406,6 +406,78 @@ namespace Kadraj.Editor
         }
     }
 
+    /// <summary>What the shield or the finder has covered in the picture that is shown. A click chooses one of these places.</summary>
+    sealed class HiddenOverlay : PreviewOverlay
+    {
+        Guid over;
+
+        public HiddenOverlay(EditorModel model) : base(model)
+        {
+            Cursor = Cursors.Hand;
+        }
+
+        /// <summary>The smallest one there: a large one may lie around it.</summary>
+        Mask At(Point p)
+        {
+            MaskOrigin? origin = Model.EditedGroup;
+            CanvasMap map = Map;
+            if (!origin.HasValue || !map.HasScreen) return null;
+            Mask found = null;
+            foreach (Mask m in Model.HiddenNow(origin.Value))
+                if (RectOf(map, m).Contains(p) && (found == null || m.Width * m.Height < found.Width * found.Height)) found = m;
+            return found;
+        }
+
+        static Rect RectOf(CanvasMap map, Mask m)
+        {
+            return map.ToView(new Area(m.X, m.Y, m.X + m.Width, m.Y + m.Height));
+        }
+
+        protected override HitTestResult HitTestCore(PointHitTestParameters p)
+        {
+            return At(p.HitPoint) != null ? new PointHitTestResult(this, p.HitPoint) : null;
+        }
+
+        protected override void OnRender(DrawingContext d)
+        {
+            MaskOrigin? origin = Model.EditedGroup;
+            CanvasMap map = Map;
+            if (!origin.HasValue || ActualWidth < 2 || !map.HasScreen) return;
+            Mask chosen = Model.SelectedMask;
+            foreach (Mask m in Model.HiddenNow(origin.Value))
+            {
+                if (m == chosen) continue;
+                Rect r = RectOf(map, m);
+                d.DrawRoundedRectangle(null, m.Id == over ? Finder.InkLine : Finder.ThinShade, r, 4, 4);
+                d.DrawRoundedRectangle(null, m.Id == over ? Finder.WhiteLine : Finder.ThinLine, r, 4, 4);
+            }
+        }
+
+        protected override void Hovers(Point p)
+        {
+            Mask m = At(p);
+            Guid now = m == null ? Guid.Empty : m.Id;
+            if (now == over) return;
+            over = now;
+            InvalidateVisual();
+        }
+
+        protected override void OnMouseLeave(MouseEventArgs e)
+        {
+            over = Guid.Empty;
+            InvalidateVisual();
+        }
+
+        public override void Press(Point p)
+        {
+            Mask m = At(p);
+            if (m != null) Model.SelectMask(m.Id);
+        }
+
+        public override void Drag(Point p) { }
+        public override void Release() { }
+    }
+
     /// <summary>
     /// The bubble of the camera can be put anywhere by dragging it, and pulling a corner makes it larger or smaller. The
     /// corners are there as soon as the mouse comes to the picture: nobody has to find out that they exist.

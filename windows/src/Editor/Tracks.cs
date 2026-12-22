@@ -24,6 +24,8 @@ namespace Kadraj.Editor
     {
         /// <summary>What stays free before the beginning of the video and behind its end.</summary>
         public const double Leading = 4, Trailing = 20;
+        /// <summary>What was covered without the user is one bar as long as there is less room between it (points).</summary>
+        const double Nearby = 8;
         const double Ruler = 26, Threshold = 3, Snapping = 7;
 
         /// <summary>From the top to the bottom, in points: the strip of the clips and the lanes below it.</summary>
@@ -58,6 +60,9 @@ namespace Kadraj.Editor
             public Zoom Zoom;
             public Mask Mask;
             public LayoutPart Layout;
+            /// <summary>What the shield or the finder has covered, and how many places that are in the whole video</summary>
+            public MaskOrigin? Group;
+            public int Count;
         }
 
         public Tracks(EditorModel model, Thumbnails thumbnails)
@@ -184,8 +189,34 @@ namespace Kadraj.Editor
                 bars.Add(new Bar { Part = new Part(PartKind.Clip, e.Clip.Id), Clip = e.Clip, Rect = Span(PartKind.Clip, e.OutputStart, e.OutputEnd) });
             foreach (Zoom z in model.Project.Zooms) AddBar(new Bar { Part = new Part(PartKind.Zoom, z.Id), Zoom = z, Start = z.Start, End = z.End });
             if (Has(PartKind.Layout)) foreach (LayoutPart l in model.Project.Layouts) AddBar(new Bar { Part = new Part(PartKind.Layout, l.Id), Layout = l, Start = l.Start, End = l.End });
-            foreach (Mask m in model.Project.Masks) AddBar(new Bar { Part = new Part(PartKind.Mask, m.Id), Mask = m, Start = m.Start, End = m.End });
+            foreach (MaskOrigin origin in Titles.All<MaskOrigin>()) AddGroup(origin);
+            foreach (Mask m in model.Project.Masks)
+                if (m.Origin == null || model.SelectedMask == m) AddBar(new Bar { Part = new Part(PartKind.Mask, m.Id), Mask = m, Start = m.Start, End = m.End });
             return bars;
+        }
+
+        /// <summary>One bar for every stretch of the video in which something of it is covered. There may be hundreds of places.</summary>
+        void AddGroup(MaskOrigin origin)
+        {
+            List<Mask> all = model.MasksBy(origin);
+            all.Sort((a, b) => a.Start.CompareTo(b.Start));
+            Bar last = null;
+            double from = 0, to = 0;
+            foreach (Mask m in all)
+            {
+                double start = model.Map.NearestOutputTime(m.Start), end = model.Map.NearestOutputTime(m.End);
+                if (end - start <= 0.001) continue;
+                if (last == null || start > to + Nearby / scale)
+                {
+                    last = new Bar { Part = EditorModel.GroupOf(origin), Group = origin, Count = all.Count, Start = m.Start, End = m.End };
+                    from = start;
+                    to = end;
+                    bars.Add(last);
+                }
+                to = Math.Max(to, end);
+                last.End = Math.Max(last.End, m.End);
+                last.Rect = Span(PartKind.Mask, from, to);
+            }
         }
 
         /// <summary>What lies completely in a cut is not shown.</summary>
@@ -213,8 +244,8 @@ namespace Kadraj.Editor
             Bar found = null;
             // Later ones lie above earlier ones; the selected one can always be reached.
             foreach (Bar b in Bars())
-                if (b.Rect.Contains(p) && (found == null || !IsSelected(found))) found = b;
-            if (found == null) return null;
+                if (b.Rect.Contains(p) && (found == null || found.Group.HasValue || !IsSelected(found))) found = b;
+            if (found == null || found.Group.HasValue) return found;
             // As far as the grips of what is chosen reach, see TracksDrawing.
             double width = found.Rect.Width, reach = width < 12 ? 0 : Math.Min(found.Clip != null ? ClipGrip : LaneGrip, Math.Max(width / 4, 3));
             if (p.X < found.Rect.Left + reach) edge = Edge.Start;
@@ -368,12 +399,14 @@ namespace Kadraj.Editor
             if (b.Clip != null) return Text.Format("Klip · %@", Format.Length(b.Clip.OutputDuration)) + (b.Clip.Speed != 1 ? " · " + Format.Factor(b.Clip.Speed) : "");
             if (b.Zoom != null) return Text.Format(b.Zoom.IsAuto ? "Otomatik zoom · %@" : "Zoom · %@", Format.Factor(b.Zoom.Scale));
             if (b.Layout != null) return Text.Format("Görünüm · %@", Titles.Of(b.Layout.Layout, b.Layout.Side));
+            if (b.Group.HasValue) return Text.Format(b.Group == MaskOrigin.Shield ? "Kalkanın kapattıkları · %lld yer" : "Bulunan özel bilgiler · %lld yer", b.Count);
             return Text.Format("Maske · %@", Titles.Of(b.Mask.Kind));
         }
 
         void Select(Bar b)
         {
-            if (b.Part.Kind == PartKind.Mask) model.SelectMask(b.Part.Id);
+            if (b.Group.HasValue) model.SelectGroup(b.Group.Value, b.Start);
+            else if (b.Part.Kind == PartKind.Mask) model.SelectMask(b.Part.Id);
             else if (b.Part.Kind == PartKind.Layout) model.SelectLayout(b.Part.Id);
             else model.Selection = b.Part;
         }
@@ -419,8 +452,8 @@ namespace Kadraj.Editor
             }
         }
 
-        /// <summary>Clips can only be trimmed, the others also be moved.</summary>
-        bool CanDrag { get { return grab == Grab.Bar && (held.Clip == null || heldEdge != Edge.None); } }
+        /// <summary>Clips can only be trimmed, the others also be moved. What the shield has covered stays where it is.</summary>
+        bool CanDrag { get { return grab == Grab.Bar && !held.Group.HasValue && (held.Clip == null || heldEdge != Edge.None); } }
 
         public void Drag(Point p)
         {
@@ -550,6 +583,7 @@ namespace Kadraj.Editor
             ContextMenu menu = new ContextMenu();
             if (part.Kind == PartKind.Clip) AddItems(menu, model.ClipOf(part.Id));
             else if (part.Kind == PartKind.Zoom) AddItems(menu, model.ZoomOf(part.Id));
+            else if (EditorModel.OriginOf(part).HasValue) AddItems(menu, EditorModel.OriginOf(part).Value);
             else if (part.Kind == PartKind.Mask) AddItems(menu, model.MaskOf(part.Id));
             else AddItems(menu, model.LayoutOf(part.Id));
             return menu;
@@ -592,6 +626,14 @@ namespace Kadraj.Editor
             menu.Items.Add(Deletion(Text.Get("Zoom'u Sil"), delegate { model.DeleteZoom(zoom.Id); }, true));
         }
 
+        void AddItems(ContextMenu menu, MaskOrigin origin)
+        {
+            MenuItem now = Ui.MenuItem(Text.Get("Bu Andakileri Aç"), delegate { model.Uncover(origin, true); });
+            now.IsEnabled = model.HiddenNow(origin).Count > 0;
+            menu.Items.Add(now);
+            menu.Items.Add(Ui.MenuItem(Text.Get("Hepsini Aç…"), delegate { MaskPage.AskToUncover(Window.GetWindow(this), model, origin); }));
+        }
+
         void AddItems(ContextMenu menu, Mask mask)
         {
             foreach (MaskKind each in Titles.All<MaskKind>())
@@ -600,7 +642,7 @@ namespace Kadraj.Editor
                 menu.Items.Add(Choice(Titles.Of(kind), mask.Kind == kind, delegate { model.UpdateMask(mask.Id, delegate(Mask m) { m.Kind = kind; }); }));
             }
             menu.Items.Add(new Separator());
-            menu.Items.Add(Deletion(Text.Get("Maskeyi Sil"), delegate { model.DeleteMask(mask.Id); }, true));
+            menu.Items.Add(Deletion(Text.Get(mask.Origin == null ? "Maskeyi Sil" : "Bu Yeri Aç"), delegate { model.DeleteMask(mask.Id); }, true));
         }
 
         void AddItems(ContextMenu menu, LayoutPart part)

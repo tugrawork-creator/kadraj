@@ -198,16 +198,20 @@ namespace Kadraj.Editor
     {
         public MaskPage(EditorModel model, Glimpse own) : base(model)
         {
-            Func<bool> has = () => Selected != null, isCover = () => Of(m => m.Kind) == MaskKind.Cover;
+            Func<bool> has = () => Selected != null, isCover = () => Of(m => m.Kind) == MaskKind.Cover, isGroup = () => model.SelectedGroup != null;
+            Func<bool> isFound = () => Of(m => m.Origin) != null;
             Button add = Adds(Text.Get("Maske Ekle"), Glyph.Hide, Theme.Mask, () => model.AddMask(model.Time));
             Ui.Explain(add, Text.Get("Videoda durduğun yere maske ekler (M)"));
             Add(
-                ShownWhile(() => !has(), Section(Text.Get("Maske"),
-                    Lead(() => Text.Get(Project.Masks.Count > 0 ? "Değiştirmek istediğin maskeye zaman çizelgesinde tıkla ya da yenisini ekle."
+                ShownWhile(() => !has() && !isGroup(), Section(Text.Get("Maske"),
+                    Lead(() => Text.Get(Project.Masks.Exists(m => m.Origin == null) ? "Değiştirmek istediğin maskeye zaman çizelgesinde tıkla ya da yenisini ekle."
                         : "Görünmesini istemediğin yeri kapat: parola, e-posta ya da bildirim.")),
                     UsableWhile(() => !model.IsCropping, add),
                     Small(Text.Get("Sonra videonun üstünde sürükleyip yerine koyarsın. Altında kalan, dışa aktardığın videoya girmez; kaydın kendisi değişmez.")))),
+                Doorway(MaskOrigin.Shield), Doorway(MaskOrigin.Finder),
+                ShownWhile(isGroup, Group()),
                 ShownWhile(has, Section(() => Text.Get("Seçili Maske"), Theme.Mask, () => Titles.Of(Of(m => m.Kind)),
+                    ShownWhile(isFound, Lead(() => Text.Get(Of(m => m.Origin) == MaskOrigin.Shield ? "Bunu kalkan kapattı: yayında izleyicilerin de görmedi." : "Bunu Kadraj kapattı: özel bir bilgiye benziyor."))),
                     Kinds(own),
                     ShownWhile(() => !isCover(), Slider(Text.Get("Yoğunluk"), 0, 1, 0.01, Percent, () => Of(m => m.Strength), v => ChangeMask(m => m.Strength = v), 0.5)),
                     ShownWhile(() => !isCover(), Small(Text.Get("Parola gibi gizli bilgiler için “Düz” en güvenlisidir: altındakinden iz kalmaz."))),
@@ -218,7 +222,52 @@ namespace Kadraj.Editor
                             m.Start = 0;
                             m.End = Project.Duration;
                         }, false))),
-                        Wide(Text.Get("Maskeyi Sil"), Glyph.Delete, delegate { if (has()) model.DeleteMask(Selected.Id); }, true)))));
+                        ShownWhile(() => !isFound(), Wide(Text.Get("Maskeyi Sil"), Glyph.Delete, delegate { if (has()) model.DeleteMask(Selected.Id); }, true)),
+                        ShownWhile(isFound, Wide(Text.Get("Bu Yeri Aç"), Glyph.Uncover, Uncover, true)),
+                        ShownWhile(isFound, Wide(Text.Get("Kapalı Yerlerin Hepsi"), Glyph.Back, delegate { if (isFound()) model.SelectGroup(Selected.Origin.Value, Selected.Start); }))))));
+        }
+
+        /// <summary>The way to what was covered without the user, while nothing is chosen.</summary>
+        UIElement Doorway(MaskOrigin origin)
+        {
+            Button b = Wide(Titles.Of(origin), Glyph.Shield, () => Model.SelectGroup(origin, Model.MasksBy(origin)[0].Start));
+            return ShownWhile(() => Selected == null && Model.SelectedGroup == null && Project.Masks.Exists(m => m.Origin == origin), b);
+        }
+
+        /// <summary>Everything that the shield or the finder has covered. One wrong place among hundreds is best chosen where it is seen.</summary>
+        UIElement Group()
+        {
+            Func<MaskOrigin> origin = () => Model.SelectedGroup ?? MaskOrigin.Shield;
+            // Then nobody could look, or the recording was cut off: see ShieldNotes and RecordingFolder.
+            Func<bool> hasFog = () => Model.MasksBy(origin()).Exists(m => m.Kind == MaskKind.Blur && m.X <= 0 && m.Y <= 0 && m.Width >= 1 && m.Height >= 1);
+            return Section(() => Titles.Of(origin()), Theme.Mask, () => Model.MasksBy(origin()).Count.ToString(),
+                Lead(() => Text.Get(origin() == MaskOrigin.Shield ? "Yayında izleyicilerin görmediği yerler bu kayıtta da kapalı." : "Özel bir bilgiye benzeyen yerler kapatıldı.")),
+                Small(Text.Get("Yanlış kapanan bir yer varsa videonun üstünde ona tıkla. Kaydın kendisi değişmez.")),
+                ShownWhile(hasFog, Hint(Text.Get("Bazı anlarda bütün görüntü bulanık: o sırada neyin gizlenmesi gerektiği bilinmiyor."), Glyph.Info)),
+                Ui.Column(8,
+                    UsableWhile(() => Model.HiddenNow(origin()).Count > 0, Wide(Text.Get("Bu Andakileri Aç"), Glyph.Uncover, () => Model.Uncover(origin(), true))),
+                    Wide(Text.Get("Hepsini Aç…"), Glyph.Uncover, () => AskToUncover(Window.GetWindow(this), Model, origin()), true)));
+        }
+
+        /// <summary>Back to the others: there may be a next one.</summary>
+        void Uncover()
+        {
+            Mask mask = Selected;
+            if (mask == null || mask.Origin == null) return;
+            Model.DeleteMask(mask.Id);
+            Model.SelectGroup(mask.Origin.Value, mask.Start);
+        }
+
+        /// <summary>One wrong click must not show everything that viewers did not get to see.</summary>
+        public static void AskToUncover(Window owner, EditorModel model, MaskOrigin origin)
+        {
+            int count = model.MasksBy(origin).Count;
+            if (count == 0) return;
+            int answer = Dialog.Ask(owner, Text.Get("Kapalı yerlerin hepsi açılsın mı?"),
+                Text.Format(origin == MaskOrigin.Shield ? "Yayında izleyicilerden gizlenen %lld yer bu videoda görünür olur. Ctrl+Z ile geri alabilirsin."
+                    : "Özel bilgiye benzediği için kapatılan %lld yer bu videoda görünür olur. Ctrl+Z ile geri alabilirsin.", count),
+                new[] { Text.Get("Hepsini Aç"), Text.Get("Vazgeç") }, 1, 0);
+            if (answer == 0) model.Uncover(origin, false);
         }
 
         Mask Selected { get { return Model.SelectedMask; } }

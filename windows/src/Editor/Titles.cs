@@ -47,6 +47,17 @@ namespace Kadraj.Editor
             return Text.Get(s == CameraSide.Left ? "Sol" : s == CameraSide.Right ? "Sağ" : s == CameraSide.Top ? "Üst" : "Alt");
         }
 
+        /// <summary>What was covered without the user, on its bar.</summary>
+        public static string Short(MaskOrigin o)
+        {
+            return Text.Get(o == MaskOrigin.Shield ? "Kalkan" : "Özel bilgiler");
+        }
+
+        public static string Of(MaskOrigin o)
+        {
+            return Text.Get(o == MaskOrigin.Shield ? "Kalkanın Kapattıkları" : "Bulunan Özel Bilgiler");
+        }
+
         public static string Of(MaskKind k)
         {
             return Text.Get(k == MaskKind.Blur ? "Bulanık" : k == MaskKind.Pixelate ? "Mozaik" : "Düz");

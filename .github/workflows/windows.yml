@@ -189,7 +189,10 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'engine' }}
         timeout-minutes: 6
         run: |
-          "$BIN" --shield-test
+          failed=0
+          "$BIN" --shield-test || failed=1
+          "$BIN" --ui-shield check/shield || failed=1
+          exit $failed
 
       - name: Record a window
         if: ${{ !cancelled() && matrix.part == 'interface' }}

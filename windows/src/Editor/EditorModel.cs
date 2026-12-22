@@ -138,6 +138,27 @@ namespace Kadraj.Editor
             return Project.Masks.Find(delegate(Mask m) { return m.Id == id; });
         }
 
+        // What the shield and the finder have covered is one thing in the timeline, however many places that are. It is chosen
+        // like a part, and these stand for its id.
+        static readonly Guid[] Groups = { new Guid("5C1E1D00-0000-4000-8000-000000000001"), new Guid("5C1E1D00-0000-4000-8000-000000000002") };
+
+        public static Part GroupOf(MaskOrigin origin)
+        {
+            return new Part(PartKind.Mask, Groups[(int)origin]);
+        }
+
+        /// <summary>Whose group that is; null: it is a part of its own.</summary>
+        public static MaskOrigin? OriginOf(Part part)
+        {
+            int i = part.Kind == PartKind.Mask ? Array.IndexOf(Groups, part.Id) : -1;
+            return i < 0 ? (MaskOrigin?)null : (MaskOrigin)i;
+        }
+
+        public List<Mask> MasksBy(MaskOrigin origin)
+        {
+            return Project.Masks.FindAll(delegate(Mask m) { return m.Origin == origin; });
+        }
+
         public LayoutPart LayoutOf(Guid id)
         {
             return Project.Layouts.Find(delegate(LayoutPart l) { return l.Id == id; });
@@ -159,6 +180,8 @@ namespace Kadraj.Editor
         public Clip SelectedClip { get { return selection.HasValue && selection.Value.Kind == PartKind.Clip ? ClipOf(selection.Value.Id) : null; } }
         public Zoom SelectedZoom { get { return selection.HasValue && selection.Value.Kind == PartKind.Zoom ? ZoomOf(selection.Value.Id) : null; } }
         public Mask SelectedMask { get { return selection.HasValue && selection.Value.Kind == PartKind.Mask ? MaskOf(selection.Value.Id) : null; } }
+        /// <summary>Everything that the shield or the finder has covered is chosen at once.</summary>
+        public MaskOrigin? SelectedGroup { get { return selection.HasValue ? OriginOf(selection.Value) : null; } }
         public LayoutPart SelectedLayout { get { return selection.HasValue && selection.Value.Kind == PartKind.Layout ? LayoutOf(selection.Value.Id) : null; } }
 
         /// <summary>The zoom whose fixed point is moved in the preview right now.</summary>
@@ -173,6 +196,17 @@ namespace Kadraj.Editor
 
         /// <summary>The mask that is moved in the preview right now.</summary>
         public Mask EditedMask { get { return isPlaying || isCropping ? null : SelectedMask; } }
+
+        /// <summary>Whose places can be clicked in the preview right now: with one of them chosen the others still can.</summary>
+        public MaskOrigin? EditedGroup
+        {
+            get
+            {
+                if (isPlaying || isCropping) return null;
+                Mask m = SelectedMask;
+                return m != null ? m.Origin : SelectedGroup;
+            }
+        }
 
         // ------------------------------------------------------------------ Changing the project
 
@@ -191,6 +225,7 @@ namespace Kadraj.Editor
             Project old = Project, next = Json.Copy(old);
             change(next);
             MarkChangedZooms(next, old);
+            MarkChangedMasks(next, old);
             bool isChosen = !Json.Same(next.Crop, old.Crop);
             Normalize(next, old, chosen);
             if (Json.Same(next, old)) return;
@@ -216,6 +251,23 @@ namespace Kadraj.Editor
                 if (!zoom.IsAuto) continue;
                 Zoom before = old.Zooms.Find(delegate(Zoom z) { return z.Id == zoom.Id; });
                 if (before != null && !Json.Same(before, zoom)) zoom.IsAuto = false;
+            }
+        }
+
+        /// <summary>A place that the shield has covered is the user's own as soon as they change it: it gets a bar of its own.</summary>
+        static void MarkChangedMasks(Project next, Project old)
+        {
+            Dictionary<Guid, Mask> were = null;
+            foreach (Mask mask in next.Masks)
+            {
+                if (mask.Origin == null) continue;
+                if (were == null)
+                {
+                    were = new Dictionary<Guid, Mask>();
+                    foreach (Mask m in old.Masks) were[m.Id] = m;
+                }
+                Mask before;
+                if (were.TryGetValue(mask.Id, out before) && !Json.Same(before, mask)) mask.Origin = null;
             }
         }
 
@@ -291,7 +343,9 @@ namespace Kadraj.Editor
             {
                 case PartKind.Clip: return ClipOf(part.Id) != null;
                 case PartKind.Zoom: return ZoomOf(part.Id) != null;
-                case PartKind.Mask: return MaskOf(part.Id) != null;
+                case PartKind.Mask:
+                    MaskOrigin? origin = OriginOf(part);
+                    return origin.HasValue ? MasksBy(origin.Value).Count > 0 : MaskOf(part.Id) != null;
                 default: return LayoutOf(part.Id) != null;
             }
         }
@@ -489,7 +543,7 @@ namespace Kadraj.Editor
                 p.Style.Background.Kind = BackgroundKind.None;
                 return p;
             }
-            if (EditedFocus == null && EditedMask == null) return Project;
+            if (EditedFocus == null && EditedMask == null && EditedGroup == null) return Project;
             Project without = Json.Copy(Project);
             without.Zooms.Clear();
             return without;
@@ -892,6 +946,29 @@ namespace Kadraj.Editor
             Update(Text.Get("Maskeyi Sil"), delegate(Project p) { p.Masks.RemoveAll(delegate(Mask m) { return m.Id == id; }); }, false);
         }
 
+        /// <summary>What of it is covered in the picture that is shown.</summary>
+        public List<Mask> HiddenNow(MaskOrigin origin)
+        {
+            double source = ShownSource;
+            return Project.Masks.FindAll(delegate(Mask m) { return m.Origin == origin && source >= m.Start && source < m.End; });
+        }
+
+        /// <param name="start">There the playhead goes if nothing of it can be seen where it is (SOURCE seconds).</param>
+        public void SelectGroup(MaskOrigin origin, double start)
+        {
+            if (!Exists(GroupOf(origin))) return;
+            if (!isPlaying && HiddenNow(origin).Count == 0) Seek(Math.Min(Map.NearestOutputTime(start) + 0.001, Duration));
+            Selection = GroupOf(origin);
+        }
+
+        /// <summary>Takes the covers away that the shield or the finder has made: all of them, or only those in the picture that is shown.</summary>
+        public void Uncover(MaskOrigin origin, bool onlyNow)
+        {
+            HashSet<Guid> gone = new HashSet<Guid>();
+            foreach (Mask m in onlyNow ? HiddenNow(origin) : MasksBy(origin)) gone.Add(m.Id);
+            Update(Text.Get("Kapalı Yerleri Aç"), delegate(Project p) { p.Masks.RemoveAll(delegate(Mask m) { return gone.Contains(m.Id); }); }, false);
+        }
+
         // ------------------------------------------------------------------ Layouts
 
         /// <summary>What the controls for the layout change: the selected part, or without one the look of all the rest.</summary>
@@ -1130,7 +1207,8 @@ namespace Kadraj.Editor
 
         public bool CanDelete
         {
-            get { return marked.HasValue || selection.HasValue && Exists(selection.Value) && (selection.Value.Kind != PartKind.Clip || Project.Clips.Count > 1); }
+            // What the shield has covered as a whole does not go with one key: whoever wants to show it is asked, see MaskPage.
+            get { return marked.HasValue || selection.HasValue && !SelectedGroup.HasValue && Exists(selection.Value) && (selection.Value.Kind != PartKind.Clip || Project.Clips.Count > 1); }
         }
 
         public void DeleteSelection()

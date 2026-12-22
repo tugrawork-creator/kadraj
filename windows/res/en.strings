@@ -460,6 +460,29 @@
 "Ekran şu an gizli" = "The screen is hidden right now";
 "Masaüstü" = "Desktop";
 "Görev çubuğu" = "Taskbar";
+
+/* What the shield has covered, in the editor */
+"Kalkan" = "Shield";
+"Özel bilgiler" = "Private info";
+"Kalkanın Kapattıkları" = "Covered by the Shield";
+"Bulunan Özel Bilgiler" = "Private Info Found";
+"Kalkanın kapattıkları · %lld yer" = "Covered by the shield · %lld place|Covered by the shield · %lld places";
+"Bulunan özel bilgiler · %lld yer" = "Private info found · %lld place|Private info found · %lld places";
+"Yayında izleyicilerin görmediği yerler bu kayıtta da kapalı." = "What viewers of the stream did not see is covered in this recording, too.";
+"Özel bir bilgiye benzeyen yerler kapatıldı." = "Whatever looked like private information is covered.";
+"Yanlış kapanan bir yer varsa videonun üstünde ona tıkla. Kaydın kendisi değişmez." = "If something was covered by mistake, click it in the video. The recording itself does not change.";
+"Bazı anlarda bütün görüntü bulanık: o sırada neyin gizlenmesi gerektiği bilinmiyor." = "At some moments the whole picture is blurred: nobody knows what should have been hidden then.";
+"Bunu kalkan kapattı: yayında izleyicilerin de görmedi." = "The shield covered this: viewers of your stream did not see it, either.";
+"Bunu Kadraj kapattı: özel bir bilgiye benziyor." = "Kadraj covered this: it looks like private information.";
+"Bu Yeri Aç" = "Uncover This Place";
+"Kapalı Yerlerin Hepsi" = "All Covered Places";
+"Bu Andakileri Aç" = "Uncover What's Hidden Now";
+"Hepsini Aç…" = "Uncover Everything…";
+"Hepsini Aç" = "Uncover Everything";
+"Kapalı Yerleri Aç" = "Uncover Places";
+"Kapalı yerlerin hepsi açılsın mı?" = "Uncover everything?";
+"Yayında izleyicilerden gizlenen %lld yer bu videoda görünür olur. Ctrl+Z ile geri alabilirsin." = "%lld place that was hidden from your viewers will be visible in this video. You can undo it with Ctrl+Z.|%lld places that were hidden from your viewers will be visible in this video. You can undo it with Ctrl+Z.";
+"Özel bilgiye benzediği için kapatılan %lld yer bu videoda görünür olur. Ctrl+Z ile geri alabilirsin." = "%lld place that looked like private information will be visible in this video. You can undo it with Ctrl+Z.|%lld places that looked like private information will be visible in this video. You can undo it with Ctrl+Z.";
 "Adresin sonundaki yayın anahtarı ayrılıp Windows'un kimlik kasasına konuldu." = "The stream key at the end of the address was moved to Windows Credential Manager.";
 "YouTube'un şifreli adresi kullanılıyor: yayın anahtarın ağda açık gitmez." = "Using YouTube's encrypted address, so your stream key doesn't travel in the clear.";
 "Kayıt diske de yazılır" = "Also saved to disk";

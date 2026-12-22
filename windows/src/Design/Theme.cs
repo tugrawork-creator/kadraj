@@ -268,8 +268,13 @@ namespace Kadraj.Design
         /// <summary>Scissors and a frame; not in the oldest Windows 10.</summary>
         public static readonly string Shot = Exists("\uF406") ? "\uF406" : Crop;
 
+        /// <summary>An open eye: something that was covered is seen again.</summary>
+        public const string Uncover = "\uE7B3";
+
         /// <summary>An eye that is crossed out. Not every Windows 10 has it; there the eye is open.</summary>
         public static readonly string Hide = Exists("\uED1A") ? "\uED1A" : "\uE7B3";
+
+        public static readonly string Shield = Exists("\uEA18") ? "\uEA18" : Lock;
 
         /// <summary>Whether the icons of this Windows have the sign.</summary>
         public static bool Exists(string sign)

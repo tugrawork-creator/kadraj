@@ -23,6 +23,8 @@ namespace Kadraj.Editor
 
         // The editor is always dark, so what is drawn here can keep its colours.
         static readonly Brush Quiet = InStudio("Text2"), Hint = InStudio("Text3"), LongTick = InStudio("Text3"), ShortTick = InStudio("FillStrong");
+        /// <summary>What was covered without the user</summary>
+        static readonly Brush Calm = Theme.Brush(0x4D93E2AB);
         static readonly Brush Unseen = InStudio("FillOver"), Bright = Theme.Knob, Shade = Theme.Brush(0xB80B0B0B), Lit = Theme.Brush(0x33FFFFFF);
         static readonly Pen Over = Corners.Pen(Bright, 2);
 
@@ -76,7 +78,8 @@ namespace Kadraj.Editor
             // What is chosen lies above its neighbours, as it does for the mouse.
             Bar chosen = null;
             foreach (Bar b in Bars())
-                if (IsSelected(b)) chosen = b;
+                if (IsSelected(b) && !b.Group.HasValue) chosen = b;
+                else if (b.Group.HasValue) DrawGroup(d, b, IsSelected(b), Same(held ?? hovered, b));
                 else Draw(d, b, false);
             if (chosen != null) Draw(d, chosen, true);
             if (Drawn != null) Drawn();
@@ -366,6 +369,27 @@ namespace Kadraj.Editor
             }
             double air = isChosen ? 7 : 12;
             DrawBlockText(d, b, Math.Max(left, 0) + air, right - air + 3, r.Top + r.Height / 2);
+        }
+
+        /// <summary>What the shield or the finder has covered: calmer than what the user has made, and without anything to pull.</summary>
+        void DrawGroup(DrawingContext d, Bar b, bool isChosen, bool isOver)
+        {
+            Rect r = b.Rect;
+            if (r.Right < -4 || r.Left > ActualWidth + 4) return;
+            if (isChosen)
+            {
+                Fill(d, Bright, new Rect(r.Left - 1, r.Top - Frame, r.Width + 2, r.Height + 2 * Frame), LaneCorner + Frame);
+                Fill(d, Theme.Lane, new Rect(r.Left + 1, r.Top, Math.Max(0, r.Width - 2), r.Height), LaneCorner);
+                Fill(d, Calm, new Rect(r.Left + 1, r.Top, Math.Max(0, r.Width - 2), r.Height), LaneCorner);
+            }
+            else Fill(d, Calm, r, LaneCorner);
+            if (isOver && !isChosen) Fill(d, Lit, r, LaneCorner);
+            FormattedText sign = Paint.Sign(Glyph.Shield, 15, Theme.Mask, dpi), name = Paint.Label(Titles.Short(b.Group.Value), 13.5, true, Theme.Mask, dpi);
+            double x = Math.Max(r.Left, 0) + 10, end = r.Right - 9, middle = r.Top + r.Height / 2;
+            if (x + sign.Width > end) return;
+            d.DrawText(sign, new Point(x, middle - sign.Height / 2));
+            x += sign.Width + 7;
+            if (x + name.Width <= end) d.DrawText(name, new Point(x, middle - name.Height / 2));
         }
 
         /// <summary>Only what fits; half a word would be worse than none.</summary>
