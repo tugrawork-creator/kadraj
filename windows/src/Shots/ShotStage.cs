@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Editor;
@@ -59,7 +60,8 @@ namespace Kadraj.Shots
         const int Smallest = 8;
 
         readonly ShotModel model;
-        readonly BitmapSource whole;
+        /// <summary>The picture of the model</summary>
+        BitmapSource whole;
         readonly Layer picture, marks;
         readonly TextBox field = new TextBox();
         readonly Border hint, problem;
@@ -70,8 +72,11 @@ namespace Kadraj.Shots
         readonly ShotPainter painter = new ShotPainter();
         ShotPainter.Painting painting;
         ShotEdit painted, wanted;
+        Shot wantedShot;
         double paintedScale, wantedScale;
-        bool isPainting, isClosed;
+        bool isPainting, isFetching, isClosed;
+        /// <summary>Runs out when nobody has been looking for another moment for a while.</summary>
+        readonly DispatcherTimer rest = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 
         // Where the finished picture lies here
         ShotLayout layout;
@@ -146,6 +151,11 @@ namespace Kadraj.Shots
                 Children.Add(b);
             }
 
+            rest.Tick += delegate
+            {
+                rest.Stop();
+                Task.Run(() => CleanUp());
+            };
             model.Changed += Follow;
             SizeChanged += delegate { Follow(); };
         }
@@ -155,7 +165,22 @@ namespace Kadraj.Shots
         {
             isClosed = true;
             wanted = null;
-            Task.Run(delegate { painter.Dispose(); });
+            rest.Stop();
+            Task.Run(delegate
+            {
+                painter.Dispose();
+                if (model.Before != null) model.Before.Dispose();
+            });
+            Task.Delay(1000).ContinueWith(delegate { CleanUp(); });
+        }
+
+        /// <summary>
+        /// Every picture that was looked at takes 15 MB in 2560 x 1440, and .NET lets them lie until it needs memory itself.
+        /// That is what the game would like to have.
+        /// </summary>
+        static void CleanUp()
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, false);
         }
 
         // ------------------------------------------------------------------ What is shown
@@ -199,7 +224,9 @@ namespace Kadraj.Shots
         /// <summary>After every change of the model or of the size.</summary>
         void Follow()
         {
-            if (ActualWidth < 2 || isClosed) return;
+            if (isClosed) return;
+            if (model.ShownBack != model.Edit.Back && !isFetching) FetchOn();
+            if (ActualWidth < 2) return;
             if (!model.Edit.HasBackground) Say(null);
             Place();
             WantPainting();
@@ -293,15 +320,63 @@ namespace Kadraj.Shots
             d.DrawRectangle(null, Finder.Rim, rim);
         }
 
+        // ------------------------------------------------------------------ The seconds before
+
+        /// <summary>Fetches the picture of another moment. Of those that were wished for meanwhile only the last one.</summary>
+        async void FetchOn()
+        {
+            isFetching = true;
+            rest.Stop();
+            while (model.ShownBack != model.Edit.Back && !isClosed)
+            {
+                double back = model.Edit.Back;
+                Shot next = null;
+                string trouble = null;
+                try
+                {
+                    next = await Task.Run(() => Under(back));
+                }
+                catch (Exception e)
+                {
+                    if (!(e is UserException)) CrashLog.Write(e);
+                    trouble = UserException.Describe(e, Text.Get("Görüntü hazırlanamadı."));
+                }
+                if (isClosed) break;
+                if (trouble != null)
+                {
+                    // The screenshot is always there.
+                    Dialog.Tell(Window.GetWindow(this), Text.Get("Geçmişteki kare açılamadı"), trouble);
+                    model.GoBack(0);
+                    continue;
+                }
+                // Always the same one: a new one for every moment would soon be hundreds of megabytes of which .NET knows nothing.
+                WriteableBitmap again = whole as WriteableBitmap;
+                if (again == null) whole = again = new WriteableBitmap(next.Width, next.Height, 96, 96, PixelFormats.Bgr32, null);
+                again.WritePixels(new Int32Rect(0, 0, next.Width, next.Height), next.Pixels, next.Width * 4, 0);
+                covers.Clear();         // made of the other picture
+                model.Show(next, back);
+            }
+            isFetching = false;
+            if (!isClosed) rest.Start();
+        }
+
+        /// <summary>The picture of a moment, in seconds before the screenshot. Not on the thread of the interface.</summary>
+        public Shot Under(double back)
+        {
+            return back > 0 && model.Before != null ? model.Before.At(back) : model.Taken;
+        }
+
         // ------------------------------------------------------------------ The background
 
         void WantPainting()
         {
-            if (!model.Edit.HasBackground || model.IsCropping) return;
+            // Another picture comes in a moment.
+            if (!model.Edit.HasBackground || model.IsCropping || model.ShownBack != model.Edit.Back) return;
             ShotEdit below = ShotPainter.Below(model.Edit);
             double s = ScaleOf(model.Layout) * Density;
             if (!isPainting && painted != null && Json.Same(below, painted) && Math.Abs(s - paintedScale) < 0.0001) return;
             wanted = below;
+            wantedShot = model.Shot;
             wantedScale = s;
             if (!isPainting) PaintOn();
         }
@@ -313,13 +388,14 @@ namespace Kadraj.Shots
             while (wanted != null && !isClosed)
             {
                 ShotEdit edit = wanted;
+                Shot shot = wantedShot;
                 double s = wantedScale;
                 wanted = null;
                 ShotPainter.Painting next = null;
                 string trouble = null;
                 try
                 {
-                    next = await Task.Run(() => painter.Preview(model.Shot, edit, s));
+                    next = await Task.Run(() => painter.Preview(shot, edit, s));
                 }
                 catch (Exception e)
                 {

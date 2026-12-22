@@ -368,6 +368,26 @@ namespace Kadraj.Recorder
             if (!isSaving) saving = SaveClips(s);
         }
 
+        /// <summary>What was seen until a moment, see RecordingSession.SavePast. Null if the last seconds are not kept.</summary>
+        public Task<PastFilm> SavePast(string path, double seconds, long moment)
+        {
+            RecordingSession s = session;
+            if (Phase != RecordingPhase.Recording || s == null || !s.IsKeeping) return Task.FromResult<PastFilm>(null);
+            long until = s.Clock.Position(moment);
+            s.Hold();
+            return Task.Run(delegate
+            {
+                try
+                {
+                    return s.SavePast(path, seconds, until);
+                }
+                finally
+                {
+                    s.LetGo();
+                }
+            });
+        }
+
         /// <summary>One after the other, until no more are wanted.</summary>
         async Task SaveClips(RecordingSession s)
         {

@@ -76,6 +76,8 @@ namespace Kadraj.Shots
         async Task Lead(bool isAtOnce)
         {
             isTaking = true;
+            // For whoever pressed too late: what was seen until now, if somebody keeps that
+            Task<PastFilm> past = ShotPast.Save(RecordingClock.Now);
             CaptureSource game = null;
             string problem = null;
             try
@@ -103,7 +105,12 @@ namespace Kadraj.Shots
                     }
                 }
                 shots = null;
-                if (chosen != null) await Keep(chosen, now, game, time);
+                if (chosen != null)
+                {
+                    Task<PastFilm> its = past;
+                    past = null;
+                    await Keep(chosen, now, game, time, its);
+                }
             }
             catch (Exception e)
             {
@@ -113,6 +120,7 @@ namespace Kadraj.Shots
             finally
             {
                 isTaking = false;
+                if (past != null) ShotPast.Drop(past);
             }
             if (problem == null) return;
             if (game != null) Show(new ShotSignWindow(Text.Get("Ekran görüntüsü alınamadı"), false, game, IsSignThere));
@@ -134,7 +142,7 @@ namespace Kadraj.Shots
 
         /// <summary>First the clipboard, because that is what one waits for.</summary>
         /// <param name="game">The display that was taken at once; null = the user has chosen</param>
-        async Task Keep(Shot shot, DesktopNow now, CaptureSource game, DateTime time)
+        async Task Keep(Shot shot, DesktopNow now, CaptureSource game, DateTime time, Task<PastFilm> past)
         {
             byte[] png = null, bitmap = null;
             BitmapSource small = null;
@@ -157,7 +165,8 @@ namespace Kadraj.Shots
             {
                 problem = e.Message;
             }
-            Action edit = game != null || !KadrajApp.CanOpenShots ? null : EditorFor(shot, path != null ? System.IO.Path.GetFileNameWithoutExtension(path) : name);
+            Task settled = ShotPast.Settle(past, shot, path);
+            Action edit = game != null || !KadrajApp.CanOpenShots ? null : EditorFor(shot, path != null ? System.IO.Path.GetFileNameWithoutExtension(path) : name, settled);
             if (game == null) Show(new ShotCardWindow(small, path, isCopied, problem, shot.Source, edit));
             else Show(new ShotSignWindow(isCopied ? Text.Get("Görüntü panoda") : path != null ? Text.Get("Görüntü kaydedildi") : Text.Get("Ekran görüntüsü alınamadı"), isCopied || path != null, game, IsSignThere));
             Action<string> saved = Saved;
@@ -165,9 +174,13 @@ namespace Kadraj.Shots
         }
 
         /// <summary>Holds nothing but the picture, as long as the card is there.</summary>
-        static Action EditorFor(Shot shot, string name)
+        static Action EditorFor(Shot shot, string name, Task settled)
         {
-            return delegate { KadrajApp.OpenShot(shot, name); };
+            return async delegate
+            {
+                await settled;
+                KadrajApp.OpenShot(shot, name);
+            };
         }
 
         /// <summary>Whether the sign of a recording is in the corner already.</summary>
@@ -201,7 +214,11 @@ namespace Kadraj.Shots
         public void Start()
         {
             // Not while the library opens. Without this the first picture would come half a second late.
-            Task.Delay(4000).ContinueWith(delegate { ShotCamera.WarmUp(); });
+            Task.Delay(4000).ContinueWith(delegate
+            {
+                ShotCamera.WarmUp();
+                ShotPast.Tidy(true);
+            });
             again.Tick += delegate { GetReady(); };
             watching = delegate { LookAgain(3); };      // a game needs a moment until it covers the display
             watch = Desktop.WatchForeground(watching);

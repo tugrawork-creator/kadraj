@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
+using Kadraj.Capture;
+using Kadraj.Interop;
+using Kadraj.Recorder;
+using Kadraj.Rendering;
+using Kadraj.Shots;
+
+namespace Kadraj.App
+{
+    /// <summary>The seconds before a screenshot: where it lies in them, which picture belongs to which moment, and when they go.</summary>
+    static partial class ShotTest
+    {
+        static void CheckPast()
+        {
+            CheckPlaces();
+            string folder = Path.Combine(Path.GetTempPath(), "kadraj-past-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("KADRAJ_SHOTS", folder);
+            try
+            {
+                CheckTidying(folder);
+                CheckFilm(folder);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("KADRAJ_SHOTS", null);
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        static bool Is(Area a, double left, double top, double right, double bottom)
+        {
+            return Math.Abs(a.Left - left) < 1e-9 && Math.Abs(a.Top - top) < 1e-9 && Math.Abs(a.Right - right) < 1e-9 && Math.Abs(a.Bottom - bottom) < 1e-9;
+        }
+
+        static void CheckPlaces()
+        {
+            Console.WriteLine("Filmdeki yeri");
+            PastFilm film = new PastFilm { Width = 1920, Height = 1080, Bounds = new RectI(-1920, 0, 0, 1080), Content = Area.Unit };
+            Check(Is(film.PlaceOf(new RectI(-1920, 0, 0, 1080)), 0, 0, 1, 1) && Is(film.PlaceOf(new RectI(-960, 540, 0, 1080)), 0.5, 0.5, 1, 1), "bütün ekran ve bir köşesi");
+            Check(film.PlaceOf(new RectI(-100, 100, 50, 300)).IsEmpty && film.PlaceOf(new RectI(0, 0, 1920, 1080)).IsEmpty && film.PlaceOf(new RectI()).IsEmpty, "ekrandan taşanın ya da başka ekranın filmi olmaz");
+            film.Width = 1280;
+            film.Height = 720;
+            Check(Is(film.PlaceOf(new RectI(-960, 540, 0, 1080)), 0.5, 0.5, 1, 1), "küçültülerek kaydedilen ekran");
+            film = new PastFilm { Width = 640, Height = 360, Bounds = new RectI(100, 100, 301, 301), Content = new Area(0.21875, 0, 0.78125, 1) };
+            Check(Is(film.PlaceOf(film.Bounds), 0.21875, 0, 0.78125, 1), "kayıt sürerken biçimi değişen pencere");
+            film.Bounds = new RectI(100, 100, 501, 301);
+            Check(film.PlaceOf(film.Bounds).IsEmpty, "biçimi o anda değişmiş olan pencerenin filmi olmaz");
+        }
+
+        // ------------------------------------------------------------------ What goes, and when
+
+        static void Pretend(string folder, string name, double days, int size, bool hasShot = true)
+        {
+            string film = Path.Combine(ShotPast.Folder, name + ".mp4");
+            Directory.CreateDirectory(ShotPast.Folder);
+            File.WriteAllBytes(film, new byte[size]);
+            File.SetLastWriteTimeUtc(film, DateTime.UtcNow.AddDays(-days));
+            File.WriteAllText(Path.ChangeExtension(film, ".json"), "{}");
+            if (hasShot) File.WriteAllBytes(Path.Combine(folder, name + ".png"), new byte[1]);
+        }
+
+        static string Films
+        {
+            get { return string.Join(" ", Directory.GetFiles(ShotPast.Folder).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)); }
+        }
+
+        static void CheckTidying(string folder)
+        {
+            Console.WriteLine("Filmler ne zaman gidiyor");
+            Check(ShotPast.Folder.StartsWith(folder, StringComparison.Ordinal), "denemenin kendi klasörü");
+            ShotPast.Tidy(true);
+            Check(!Directory.Exists(ShotPast.Folder), "hiç film yoksa klasörü de yok");
+            Directory.CreateDirectory(folder);
+            Pretend(folder, "a", 0, 100);
+            Pretend(folder, "b", 6.9, 100);
+            Pretend(folder, "c", 7.1, 100);
+            Pretend(folder, "d", 1, 100, false);
+            File.WriteAllText(Path.Combine(ShotPast.Folder, "e.json"), "{}");
+            File.WriteAllText(Path.Combine(ShotPast.Folder, "f.tmp"), "");
+            ShotPast.Tidy();
+            Check(Films == "a.json a.mp4 b.json b.mp4 f.tmp", "bir haftadan eski olan ve resmi silinen gidiyor: " + Films);
+            ShotPast.Tidy(true);
+            Check(Films == "a.json a.mp4 b.json b.mp4", "yarım kalan, Kadraj açılınca gidiyor: " + Films);
+            Pretend(folder, "g", 2, 100);
+            ShotPast.Tidy(false, 250);
+            Check(Films == "a.json a.mp4 g.json g.mp4", "yer dolunca en eskisi gidiyor: " + Films);
+            using (File.Open(Path.Combine(ShotPast.Folder, "g.mp4"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                ShotPast.Tidy(false, 150);
+                Check(File.Exists(Path.Combine(ShotPast.Folder, "g.mp4")), "açık olan silinemiyor, sorun da çıkmıyor");
+            }
+            ShotPast.Tidy(false, 150);
+            Check(Films == "a.json a.mp4", "sonraki seferde gidiyor: " + Films);
+            File.Delete(Path.Combine(folder, "a.png"));
+            ShotPast.Forget(Path.Combine(folder, "a.png"));
+            Check(Films == "", "resmi Kadraj'da silinenin filmi hemen gidiyor");
+        }
+
+        // ------------------------------------------------------------------ The film
+
+        /// <summary>How much later than a moment a picture of the window was drawn, in milliseconds; negative: before it.</summary>
+        internal static int Lateness(Shot shot, TestWindow window, long moment)
+        {
+            return (short)(Bars(shot) - (int)((moment - window.Origin) / 10000) & 0xFFFF);
+        }
+
+        /// <summary>Whether that is what was seen at the moment. GitHub's machines draw everything themselves, sometimes only five pictures in a second.</summary>
+        internal static bool IsThen(int lateness)
+        {
+            return lateness > (IsOnGitHub ? -300 : -130) && lateness < 60;
+        }
+
+        /// <summary>A window that shows the time is recorded as a game is, only its last seconds. A screenshot later each moment is looked for.</summary>
+        static void CheckFilm(string folder)
+        {
+            Console.WriteLine("Geçmişteki kareler");
+            Directory.CreateDirectory(folder);
+            TestWindow window = TestWindow.Open(0, false, !IsOnGitHub);
+            RecordingSession session = null;
+            try
+            {
+                CaptureSource source = CaptureSource.Window(window.Window);
+                session = new RecordingSession(Guid.NewGuid(), new RecordingOptions { Source = source, SystemAudio = false, Game = true, Replay = 15 }, null, null);
+                Check(session.SavePast(Path.Combine(ShotPast.Folder, "x.tmp"), ShotPast.Wanted, 0) == null, "daha başlamadan geçmiş yok");
+                session.Begin();
+                Thread.Sleep(1700);
+                Look(session, window, source, folder, "kısa", new RectI());
+                Thread.Sleep(5200);
+                Look(session, window, source, folder, "uzun", new RectI());
+                // A part of it, as somebody chooses one on the desktop
+                Look(session, window, source, folder, "alan", new RectI(160, 90, 480, 270));
+            }
+            finally
+            {
+                if (session != null) session.Discard();
+                window.End();
+            }
+            Check(session.SavePast(Path.Combine(ShotPast.Folder, "x.tmp"), ShotPast.Wanted, 0) == null && !File.Exists(Path.Combine(ShotPast.Folder, "x.tmp")), "bitince de yok");
+        }
+
+        /// <param name="part">Of the window; empty = all of it</param>
+        static void Look(RecordingSession session, TestWindow window, CaptureSource source, string folder, string name, RectI part)
+        {
+            long pressed = RecordingClock.Now, until = session.Clock.Position(pressed);
+            Stopwatch saving = Stopwatch.StartNew();
+            session.Hold();
+            PastFilm film = session.SavePast(Path.Combine(ShotPast.Folder, name + ".tmp"), ShotPast.Wanted, until);
+            session.LetGo();
+            saving.Stop();
+            Shot whole = new Shot { Width = 640, Height = 360, Pixels = new byte[640 * 360 * 4], Source = source, Bounds = film.Bounds }, shot = part.Width > 0 ? whole.Part(part) : whole;
+            string path = Path.Combine(folder, name + ".png");
+            File.WriteAllBytes(path, new byte[1]);
+            double length = until / (double)RecordingClock.Second;
+            Check(film.Length <= length + 0.01 && film.Length > Math.Min(ShotPast.Wanted, length) - 0.05 && film.Length < ShotPast.Wanted + 1.05,
+                name + ": " + film.Length.ToString("0.00") + " sn, " + new FileInfo(film.Path).Length / 1000 + " KB, " + saving.ElapsedMilliseconds + " ms");
+            ShotPast.Settle(Task.FromResult(film), shot, path).Wait();
+            Check(ShotPast.Of(name, new Shot { Width = shot.Width + 1, Height = shot.Height }) == null, name + ": başka boydaki bir resme uymuyor");
+            using (ShotPast past = ShotPast.Of(name, shot))
+            {
+                if (past == null)
+                {
+                    Check(false, name + ": film bulunamadı");
+                    return;
+                }
+                int slots = 0;
+                bool isRight = true;
+                Stopwatch scanning = Stopwatch.StartNew();
+                past.Scan(12, 64, 36, delegate(int i, BitmapSource b)
+                {
+                    slots++;
+                    isRight &= b.PixelWidth == 64 && b.PixelHeight == 36 && b.IsFrozen;
+                });
+                scanning.Stop();
+                double[] stops = past.Stops;
+                double widest = Enumerable.Range(1, stops.Length - 1).Max(i => stops[i - 1] - stops[i]);
+                Check(slots == 12 && isRight && stops[stops.Length - 1] == 0 && Math.Abs(stops[0] - film.Length) < 0.001 && Enumerable.Range(1, stops.Length - 1).All(i => stops[i] < stops[i - 1]),
+                    name + ": " + (stops.Length - 1) + " kare, en geniş ara " + (widest * 1000).ToString("0") + " ms, gözden geçirmesi " + scanning.ElapsedMilliseconds + " ms");
+                Check(past.IndexOf(film.Length + 1) == 0 && past.IndexOf(0) == stops.Length - 1 && past.IndexOf(stops[3] + 0.0001) == 3, name + ": en yakın kare");
+
+                // There and back, and each of them twice: the same moment is the same picture.
+                List<int> late = new List<int>();
+                double[] backs = { stops[stops.Length - 2], 0.4, 1.3, stops[0], 0.9, stops[stops.Length / 2] };
+                Stopwatch going = Stopwatch.StartNew();
+                foreach (double back in backs.Where(b => b <= film.Length))
+                {
+                    Shot then = past.At(back);
+                    if (then.Width != shot.Width || then.Height != shot.Height) isRight = false;
+                    if (part.Width == 0) late.Add(Lateness(then, window, pressed - (long)(back * RecordingClock.Second)));
+                    isRight &= Different(past.At(back), 0, 0, then, new RectI(0, 0, then.Width, then.Height)) == 0;
+                }
+                long each = going.ElapsedMilliseconds / (2 * late.Count + 1);
+                if (part.Width == 0) Check(isRight && late.All(IsThen), name + ": o andaki resim, sapması (ms) " + string.Join(" ", late) + "; biri " + each + " ms");
+                else
+                {
+                    // The same film as if all of it had been taken
+                    File.WriteAllBytes(Path.Combine(folder, "hepsi.png"), new byte[1]);
+                    File.Copy(Path.Combine(ShotPast.Folder, name + ".mp4"), film.Path);
+                    ShotPast.Settle(Task.FromResult(film), whole, Path.Combine(folder, "hepsi.png")).Wait();
+                    using (ShotPast all = ShotPast.Of("hepsi", whole))
+                    {
+                        Shot then = past.At(1.3), wholeThen = all.At(1.3);
+                        int wrong = Different(wholeThen, part.Left, part.Top, then, new RectI(0, 0, then.Width, then.Height));
+                        Check(isRight && wrong == 0 && then.Bounds.Left == film.Bounds.Left + part.Left, name + ": seçilen alan, bütün resimdeki yeriyle piksel piksel aynı, farklı " + wrong);
+                    }
+                }
+            }
+        }
+    }
+}

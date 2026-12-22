@@ -25,6 +25,7 @@ namespace Kadraj.Shots
         readonly ShotModel model;
         readonly ShotStage stage;
         readonly ShotToolbar tools;
+        readonly ShotMoments moments;
         readonly HeadBar bar;
         readonly string name;
         readonly ToolButton undo, redo, show;
@@ -44,6 +45,8 @@ namespace Kadraj.Shots
         public ShotStage Stage { get { return stage; } }
         public ShotRail Rail { get; private set; }
         public ShotToolbar Tools { get { return tools; } }
+        /// <summary>Null if nobody knows what was seen before.</summary>
+        public ShotMoments Moments { get { return moments; } }
         public ShotBackground Beside { get; private set; }
         public string File { get { return file == null ? null : file.Path; } }
         /// <summary>There is a file, or it is another one than before.</summary>
@@ -56,7 +59,7 @@ namespace Kadraj.Shots
             MinWidth = 1000;
             MinHeight = 560;
             Settings.Shared.Place(this, "shot", 1240, 800);
-            model = new ShotModel(shot, Settings.Shared.ShotHabits);
+            model = new ShotModel(shot, Settings.Shared.ShotHabits, ShotPast.Of(name, shot));
             stage = new ShotStage(model);
             Rail = new ShotRail(model, stage);
             tools = new ShotToolbar(model, stage);
@@ -97,11 +100,19 @@ namespace Kadraj.Shots
             workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelWidth) });
             Grid well = new Grid { Margin = new Thickness(Theme.Gap, 0, Theme.Gap, 0) };
             well.RowDefinitions.Add(new RowDefinition());
-            well.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (int i = 0; i < 2; i++) well.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Border ground = new Border { Background = Theme.Well, CornerRadius = new CornerRadius(Theme.PanelRadius) };
-            Grid.SetRowSpan(ground, 2);
-            Grid.SetRow(tools, 1);
-            foreach (UIElement e in new UIElement[] { ground, stage, tools }) well.Children.Add(e);
+            Grid.SetRowSpan(ground, 3);
+            well.Children.Add(ground);
+            well.Children.Add(stage);
+            if (model.Before != null)
+            {
+                moments = new ShotMoments(model);
+                Grid.SetRow(moments, 1);
+                well.Children.Add(moments);
+            }
+            Grid.SetRow(tools, 2);
+            well.Children.Add(tools);
             Border panel = Theme.Paint(new Border { CornerRadius = new CornerRadius(Theme.PanelRadius), Child = Beside }, Border.BackgroundProperty, Theme.Card);
             Grid.SetColumn(well, 1);
             Grid.SetColumn(panel, 2);
@@ -220,7 +231,9 @@ namespace Kadraj.Shots
             else if (key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down)
             {
                 int step = modifiers == ModifierKeys.Shift ? 10 : 1;
-                return stage.Nudge(key == Key.Left ? -step : key == Key.Right ? step : 0, key == Key.Up ? -step : key == Key.Down ? step : 0, isHeld);
+                if (stage.Nudge(key == Key.Left ? -step : key == Key.Right ? step : 0, key == Key.Up ? -step : key == Key.Down ? step : 0, isHeld)) return true;
+                if (model.Before == null || key == Key.Up || key == Key.Down) return false;
+                model.MoveBy(key == Key.Left ? -step : step, isHeld);
             }
             else if (modifiers != ModifierKeys.None) return false;
             else if (key >= Key.D1 && key <= Key.D5) Rail.Choose((ShotTool)(key - Key.D1));
@@ -236,6 +249,11 @@ namespace Kadraj.Shots
                     case Key.Enter:
                         if (!model.IsCropping) return false;
                         model.ApplyCrop();
+                        break;
+                    case Key.Home:
+                    case Key.End:
+                        if (model.Before == null) return false;
+                        model.GoBack(key == Key.Home ? model.Before.Length : 0);
                         break;
                     case Key.Escape:
                         if (model.IsCropping) model.CancelCrop();
@@ -271,6 +289,13 @@ namespace Kadraj.Shots
         public void Save()
         {
             Give(false);
+        }
+
+        /// <summary>What lies below the marks, to be called on another thread than that of the interface</summary>
+        Func<Shot> Below(ShotEdit edit)
+        {
+            Shot shown = model.ShownBack == edit.Back ? model.Shot : null;      // otherwise it is still on its way
+            return () => stage.Painter.Finish(shown ?? stage.Under(edit.Back), edit);
         }
 
         /// <summary>The painter must not be on the thread of the interface, and the marks must.</summary>
@@ -315,7 +340,7 @@ namespace Kadraj.Shots
         {
             try
             {
-                Shot picture = Marked(await Task.Run(() => stage.Painter.Finish(model.Shot, edit)), edit);
+                Shot picture = Marked(await Task.Run(Below(edit)), edit);
                 byte[] png = null, bitmap = null;
                 if (toClipboard)
                 {
@@ -354,7 +379,7 @@ namespace Kadraj.Shots
             try
             {
                 ShotEdit edit = model.Edit;
-                Shot picture = Marked(Task.Run(() => stage.Painter.Finish(model.Shot, edit)).GetAwaiter().GetResult(), edit);
+                Shot picture = Marked(Task.Run(Below(edit)).GetAwaiter().GetResult(), edit);
                 Keep(ShotStore.SaveEdited(ShotStore.Png(picture), name, file));
                 model.Keep(edit);
                 return null;

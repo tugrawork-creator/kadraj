@@ -483,9 +483,9 @@ namespace Kadraj.Capture
         }
 
         /// <summary>See MovieFile.Save.</summary>
-        public bool Save(string path, long from, long until)
+        public bool Save(string path, long from, long until, bool isSilent = false)
         {
-            return file.Save(path, from, until);
+            return file.Save(path, from, until, isSilent);
         }
 
         /// <summary>How much is kept right now (100 ns units).</summary>

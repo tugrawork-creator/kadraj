@@ -36,12 +36,13 @@ namespace Kadraj.App
             CheckKeys();
             CheckEditing();
             CheckTaking();
+            CheckPast();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             return problems == 0 ? 0 : 1;
         }
 
         /// <summary>There nobody works whom a window could disturb.</summary>
-        static bool IsOnGitHub { get { return Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"; } }
+        internal static bool IsOnGitHub { get { return Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"; } }
 
         static bool Is(RectI r, int left, int top, int right, int bottom)
         {

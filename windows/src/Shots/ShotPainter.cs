@@ -34,6 +34,7 @@ namespace Kadraj.Shots
         FrameRenderer renderer;
         /// <summary>The screenshot on the graphics card, and what was hidden and cut away then</summary>
         Surface source;
+        Shot sourceShot;
         ShotEdit sourceEdit;
         bool isDisposed;
 
@@ -52,6 +53,7 @@ namespace Kadraj.Shots
             if (renderer != null) renderer.Dispose();
             if (gpu != null) gpu.Dispose();
             source = null;
+            sourceShot = null;
             renderer = null;
             gpu = null;
         }
@@ -117,12 +119,13 @@ namespace Kadraj.Shots
                 if (isDisposed) return null;
                 Card();
                 ShotEdit now = Below(edit);
-                if (source == null || !IsSameSource(now, sourceEdit))
+                if (source == null || shot != sourceShot || !IsSameSource(now, sourceEdit))
                 {
                     Shot covered = Covered(shot, edit);
                     if (source != null) source.Dispose();
                     source = null;
                     source = gpu.CreatePicture(covered.Pixels, covered.Width, covered.Height);
+                    sourceShot = shot;
                     sourceEdit = now;
                 }
                 Painting p = new Painting { Layout = layout };

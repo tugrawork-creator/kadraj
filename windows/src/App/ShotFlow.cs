@@ -204,6 +204,8 @@ namespace Kadraj.App
             Console.WriteLine("         önce " + (before >> 20) + " MB, en çok " + (most >> 20) + " MB, 3 sn sonra " + (OwnMemory >> 20) + " MB");
 
             CheckShotWindow();
+            CheckMoments(taker, now, new[] { one, two });
+            ShotTaker.RobotCamera = displays => new[] { one, two }.Where(s => displays.Contains(s.Source)).ToList();
 
             Console.WriteLine("Olmayınca");
             now.Game = null;

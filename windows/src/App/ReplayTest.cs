@@ -359,6 +359,8 @@ namespace Kadraj.App
             screen.QuietFrom = 10;
             screen.QuietTo = 99;
             Film[] films = { screen, camera, voice };
+            // Beside a screenshot: the same pictures, but not what was said
+            Film silent = new Film { Name = "sessiz", Width = screen.Width, Height = screen.Height };
             Check(screen.File.BeginningFor(0) == -1, "ilk kareden önce saklanacak bir şey yok");
 
             RecordingClock clock = new RecordingClock();
@@ -387,6 +389,7 @@ namespace Kadraj.App
                     saving.Add(Task.Run(delegate { return own.File.Save(path, from, until); }));
                 }
                 Task.WaitAll(saving.ToArray());
+                if (m == moments[3]) screen.File.Save(PathOf(silent, 1), from, until, true);
                 foreach (Film f in films) f.File.LetGo();
                 times += " " + taken.ElapsedMilliseconds;
                 if (!saving[0].Result || !saving[1].Result || saving[2].Result) Check(false, "görüntü var mı: " + saving[0].Result + " " + saving[1].Result + " " + saving[2].Result);
@@ -406,6 +409,10 @@ namespace Kadraj.App
                 double length = (until - from) / (double)Second, most = Math.Min(wanted, until / (double)Second);
                 Check(from >= 0 && length >= most && length < most + 1.06, (i + 1) + ". klip: " + (from / 1e7).ToString("0.000") + " - " + (until / 1e7).ToString("0.000") + " (" + length.ToString("0.000") + " sn)");
                 foreach (Film f in films) Compare(f, PathOf(f, i + 1), from, until);
+                if (i != 3) continue;
+                silent.Shown.AddRange(screen.Shown);
+                Compare(silent, PathOf(silent, 1), from, until);
+                Check(FilmFile.Look(gpu, PathOf(silent, 1)).SoundTracks == 0 && FilmFile.Look(gpu, PathOf(screen, i + 1)).SoundTracks == 1, "     sessiz olanda ses izi yok");
             }
         }
 

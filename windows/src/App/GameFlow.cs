@@ -254,10 +254,8 @@ namespace Kadraj.App
             Wait(300);
             if (sign != null) Shoot(sign, "replay-saved", 3);
             Check(Coordinator.IsKeeping && store.Projects.Count == before + 1, "kütüphanede bir klip var, saklama sürüyor");
-            KadrajApp.OpenShot(PretendedChat(900, 500), "Sohbet");
-            ShotWindow drawing = Open<ShotWindow>();
-            Check(drawing != null && drawing.IsVisible, "saklarken ekran görüntüsünün üstüne çizilebiliyor");
-            if (drawing != null) drawing.Close();
+            CheckRealPast(window);
+            Check(Coordinator.IsKeeping && Coordinator.Status.Clips == 1 && failed == null, "saklama sürüyor, ekran görüntüsü klip sayılmıyor " + failed);
             Wait(2500);
 
             // The disk has to wake up first, and before it has done so there is something else worth keeping.

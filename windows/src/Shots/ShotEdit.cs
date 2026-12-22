@@ -59,6 +59,8 @@ namespace Kadraj.Shots
     /// <summary>What was made of a screenshot. The picture itself never changes.</summary>
     sealed class ShotEdit : Model
     {
+        /// <summary>So many seconds before the screenshot its picture was seen, see ShotPast. 0: it is the screenshot.</summary>
+        public double Back;
         /// <summary>The part that is shown, in pixels of the picture. Width 0: all of it</summary>
         public int CropLeft, CropTop, CropWidth, CropHeight;
         /// <summary>The picture lies on something, as Style says. Otherwise it is alone, up to its edges.</summary>
@@ -204,7 +206,13 @@ namespace Kadraj.Shots
     {
         const int LongestPast = 200;
 
-        public readonly Shot Shot;
+        /// <summary>The screenshot itself, and what was seen in the seconds before it; null = nobody knows.</summary>
+        public readonly Shot Taken;
+        public readonly ShotPast Before;
+        /// <summary>The picture on which everything lies now: the screenshot, or one from before it that has the same size.</summary>
+        public Shot Shot { get; private set; }
+        /// <summary>Edit.Back of that picture. Another one takes a moment to come.</summary>
+        public double ShownBack { get; private set; }
         public readonly double Unit;
         readonly List<ShotEdit> past = new List<ShotEdit>(), future = new List<ShotEdit>();
         List<ShotEdit> futureBefore;
@@ -220,9 +228,10 @@ namespace Kadraj.Shots
         /// <summary>After each change of anything here.</summary>
         public event Action Changed;
 
-        public ShotModel(Shot shot, ShotHabits habits = null)
+        public ShotModel(Shot shot, ShotHabits habits = null, ShotPast before = null)
         {
-            Shot = shot;
+            Shot = Taken = shot;
+            Before = before;
             Unit = ShotEdit.UnitOf(shot.Width, shot.Height);
             kept = edit;
             if (habits == null) return;
@@ -317,6 +326,29 @@ namespace Kadraj.Shots
             from.RemoveAt(from.Count - 1);
             selected = -1;
             Tell();
+        }
+
+        // ------------------------------------------------------------------ The seconds before
+
+        /// <summary>This is the picture of that moment.</summary>
+        public void Show(Shot picture, double back)
+        {
+            Shot = picture;
+            ShownBack = back;
+            Tell();
+        }
+
+        /// <summary>Another moment, in seconds before the screenshot.</summary>
+        public void GoBack(double back, bool isSameStep = false)
+        {
+            if (Before != null) Update(e => e.Back = Maths.Clamp(back, 0, Before.Length), isSameStep);
+        }
+
+        /// <summary>By so many pictures; below zero = backwards.</summary>
+        public void MoveBy(int pictures, bool isSameStep = false)
+        {
+            if (Before == null || Before.Stops == null) return;
+            GoBack(Before.Stops[Math.Max(0, Math.Min(Before.Stops.Length - 1, Before.IndexOf(edit.Back) + pictures))], isSameStep);
         }
 
         // ------------------------------------------------------------------ Marks
@@ -471,6 +503,6 @@ namespace Kadraj.Shots
         public bool HasNews { get { return HasAnything && !Json.Same(edit, kept); } }
 
         /// <summary>The finished picture is not just the screenshot.</summary>
-        public bool HasAnything { get { return edit.HasBackground || edit.CropWidth > 0 || edit.Marks.Count > 0; } }
+        public bool HasAnything { get { return edit.Back > 0 || edit.HasBackground || edit.CropWidth > 0 || edit.Marks.Count > 0; } }
     }
 }

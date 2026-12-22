@@ -57,7 +57,8 @@ namespace Kadraj.Editor
             if (Changed != null) Changed();
         }
 
-        void Take(BitmapSource now)
+        /// <param name="now">Small, and frozen</param>
+        public void Take(BitmapSource now)
         {
             if (now == null || now == picture) return;
             picture = now;

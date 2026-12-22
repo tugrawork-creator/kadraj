@@ -1,6 +1,8 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media.Imaging;
 using Kadraj.App;
 using Kadraj.Editor;
 using Kadraj.Models;
@@ -16,14 +18,19 @@ namespace Kadraj.Shots
     {
         readonly ShotModel model;
         readonly BackgroundParts parts;
+        readonly Glimpse own;
+        /// <summary>What the small pictures were made of</summary>
+        Shot ownOf;
+        bool isRenewing;
         /// <summary>What the controls show</summary>
         ShotEdit shown;
 
         public ShotBackground(ShotModel model)
         {
             this.model = model;
-            int width = model.Shot.Width, height = model.Shot.Height;
-            Glimpse own = new Glimpse(ShotStore.Small(model.Shot, 320, 320), width, height);
+            ownOf = model.Shot;
+            int width = ownOf.Width, height = ownOf.Height;
+            own = new Glimpse(SmallOf(ownOf), width, height);
             OnUpdate(delegate
             {
                 Interop.RectI part = model.Edit.PartOf(width, height);
@@ -61,9 +68,30 @@ namespace Kadraj.Shots
             return model.Edit.HasBackground && model.Edit.Style.Background.Kind == kind;
         }
 
+        static BitmapSource SmallOf(Shot shot)
+        {
+            return ShotStore.Small(shot, 320, 320);
+        }
+
+        /// <summary>The picture is one of another moment. The small ones follow as soon as nobody is looking for it any more.</summary>
+        async void Renew()
+        {
+            isRenewing = true;
+            while (ownOf != model.Shot && IsLoaded)
+            {
+                await Task.Delay(250);
+                if (model.IsDragging) continue;
+                Shot now = model.Shot;
+                own.Take(await Task.Run(() => SmallOf(now)));
+                ownOf = now;
+            }
+            isRenewing = false;
+        }
+
         /// <summary>Not with every step of a mark that is moved.</summary>
         void Follow()
         {
+            if (ownOf != model.Shot && !isRenewing) Renew();
             ShotEdit now = model.Edit;
             if (shown == now) return;
             bool isSame = shown.HasBackground == now.HasBackground && shown.CropLeft == now.CropLeft && shown.CropTop == now.CropTop

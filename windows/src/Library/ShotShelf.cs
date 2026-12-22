@@ -151,9 +151,12 @@ namespace Kadraj.Library
         {
             try
             {
-                if (!File.Exists(path)) return true;
-                if (!isForGood) return Interop.RecycleBin.Move(path);
-                File.Delete(path);
+                if (File.Exists(path))
+                {
+                    if (isForGood) File.Delete(path);
+                    else if (!Interop.RecycleBin.Move(path)) return false;
+                }
+                ShotPast.Forget(path);
                 return true;
             }
             catch (IOException) { }
