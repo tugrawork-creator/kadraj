@@ -21,6 +21,7 @@ using Kadraj.Interop;
 using Kadraj.Live;
 using Kadraj.Models;
 using Kadraj.Recorder;
+using Keys = System.Windows.Input.Key;
 
 namespace Kadraj.App
 {
@@ -424,6 +425,7 @@ namespace Kadraj.App
             Wait(300);
             Check(wanted().Character == null && wanted().CameraId == null && small.Character == null, "bu sürümün tanımadığı biri kimse sayılıyor");
 
+            StandInAnswersKeys(recorder, card, picker, cameras);
             settings.Character = "cat 2";
             recorder.Refresh();
             Press(Button(recorder, "Kaydederken canlı yayın yap"));
@@ -457,6 +459,97 @@ namespace Kadraj.App
             bubble.Close();
             StandsOnTheDesktop(display);
             set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus() });
+        }
+
+        /// <summary>The same with nothing but the keys</summary>
+        /// <param name="cameras">Those that are connected</param>
+        static void StandInAnswersKeys(RecorderWindow recorder, DeviceCard card, CameraPicker picker, List<CaptureDevice> cameras)
+        {
+            Settings settings = Settings.Shared;
+            // No key may start a recording here, whatever goes wrong.
+            Button start = (Button)Field(recorder, "start");
+            Check(start.IsDefault, "Enter kaydı başlatan düğmeye gidiyor");
+            start.IsDefault = false;
+            Func<string> focused = delegate
+            {
+                DependencyObject now = Keyboard.FocusedElement as DependencyObject;
+                return now == picker ? "seçici" : now == picker.Board ? "pano" : now is RecorderWindow ? "pencere" : now == null ? "hiçbiri" : now is RadioButton ? (string)((RadioButton)now).Content : TextOf(now);
+            };
+            CaptureDevice first = new CaptureDevice { Id = "file:yok.mp4", Name = "Web kamerası" }, second = new CaptureDevice { Id = "file:yok2.mp4", Name = "İkinci kamera" }, third = new CaptureDevice { Id = "file:yok3.mp4", Name = "Üçüncü kamera" };
+            cameras.Clear();
+            cameras.AddRange(new[] { first, second });
+            settings.Character = "";
+            settings.CameraId = first.Id;
+            settings.CameraName = first.Name;
+            recorder.Refresh();
+            Wait(300);
+            picker.Board.Opacity = 0;
+            picker.Focus();
+            List<string> way = new List<string>();
+            foreach (Keys key in new[] { Keys.Enter, Keys.Down, Keys.Down, Keys.Right, Keys.Down, Keys.Up, Keys.Up })
+            {
+                Type(key);
+                way.Add(focused());
+            }
+            string cat = Text.Get("Kedi"), fox = Text.Get("Tilki"), ghost = Text.Get("Hayalet");
+            Check(way.SequenceEqual(new[] { first.Name, second.Name, cat, fox, ghost, fox, second.Name }), "oklar kameralardan yüzlere ve geri gidiyor: " + string.Join(", ", way));
+            ShootUnseen(picker.Board, "people-keys");
+            Type(Keys.Enter);
+            Check(!picker.IsOpen && settings.CameraId == second.Id && focused() == "seçici", "Enter seçiyor, oradan devam ediliyor: " + focused());
+
+            Type(Keys.Enter);
+            cameras.Add(third);
+            recorder.Refresh();
+            Wait(300);
+            Check(picker.IsOpen && focused() == second.Name && All<RadioButton>(picker.Board).Count(r => r.IsVisible) == 3, "o sırada kamera takılınca tuşlar panoda kalıyor: " + focused());
+            Type(Keys.Escape);
+            Check(recorder.IsVisible && !picker.IsOpen && focused() == "seçici", "Esc yalnızca panoyu kapatıyor: " + focused());
+
+            Press(Button(recorder, "Kamerayı kaydet"));
+            Button(card, "Karakter Seç").Focus();
+            Type(Keys.Enter);
+            Check(picker.IsOpen && focused() == cat, "\"Karakter Seç\" yüzlere götürüyor: " + focused());
+            Type(Keys.Right);
+            Type(Keys.Enter);
+            Check(picker.IsOpen && settings.Character.StartsWith("fox") && focused() == fox, "Enter birini seçiyor, pano açık kalıyor: " + settings.Character);
+            for (int i = 0; i < 2; i++) Type(Keys.Down);
+            Check(focused() == Cast.Of(CharacterKind.Fox).Looks[0].Name || focused() == Cast.Of(CharacterKind.Fox).Looks[1].Name, "aşağıda renkleri var: " + focused());
+            Type(Keys.Down);
+            bool hadCard = Cast.Read(settings.Character).HasCard;
+            Type(Keys.Space);
+            Check(focused() == Text.Get("Renkli kart") && Cast.Read(settings.Character).HasCard != hadCard, "en altta kartı: " + settings.Character);
+            Type(Keys.Escape);
+            Check(recorder.IsVisible && !picker.IsOpen, "Esc yine yalnızca panoyu kapatıyor");
+
+            // Whoever comes with the mouse sees no ring, and goes on with the window.
+            Use(Mouse.PrimaryDevice);
+            Press(picker);
+            Wait(200);
+            string begins = focused();
+            RadioButton line = All<RadioButton>(picker.Board).First(r => r.IsVisible);
+            line.Focus();
+            Press(line);
+            Wait(400);
+            Check(begins == "pano" && !picker.IsOpen && focused() != "seçici", "fareyle seçenin tuşları seçicide kalmıyor: " + begins + ", " + focused());
+            start.IsDefault = true;
+        }
+
+        /// <summary>What was used last. Only a real one sets that itself.</summary>
+        static void Use(InputDevice device)
+        {
+            typeof(InputManager).GetProperty("MostRecentInputDevice").SetValue(InputManager.Current, device, null);
+        }
+
+        /// <summary>A key as Windows sends it: whoever has the focus gets it, and what nobody wants may move the focus.</summary>
+        static void Type(Keys key)
+        {
+            Use(Keyboard.PrimaryDevice);
+            foreach (RoutedEvent way in new[] { Keyboard.PreviewKeyDownEvent, Keyboard.PreviewKeyUpEvent })
+            {
+                Visual at = (Visual)Keyboard.FocusedElement;
+                InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(at), Environment.TickCount, key) { RoutedEvent = way });
+                Wait(120);
+            }
         }
 
         /// <summary>Whether something is drawn in one of these columns or rows of a picture.</summary>

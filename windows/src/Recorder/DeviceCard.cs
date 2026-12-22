@@ -123,7 +123,7 @@ namespace Kadraj.Recorder
                 if (!isFilling && o != null && o.Id.Length > 0 && Picked != null) Picked(o.Id);
             };
             settings = Small(Text.Get("Windows Ayarları"), delegate { RecordingDevices.OpenSettings(isMicrophone); });
-            hint = Small("", delegate { if (cameras != null) cameras.Open(); });
+            hint = Small("", delegate { if (cameras != null) cameras.Open(true); });
             // The click that closes what it has opened must not open that again.
             if (cameras != null) cameras.IsHitTestVisibleChanged += delegate { hint.IsHitTestVisible = cameras.IsHitTestVisible; };
             report = Ui.Row(7, dot, warning, status, settings, hint);

@@ -40,7 +40,7 @@ namespace Kadraj.Recorder
         readonly Popup popup = new Popup { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, HorizontalOffset = -18, VerticalOffset = -6, PopupAnimation = PopupAnimation.Fade };
         readonly Grid board = new Grid { UseLayoutRounding = true, Focusable = true, FocusVisualStyle = null };
         List<CaptureDevice> cameras = new List<CaptureDevice>();
-        bool canChoose, isFilling;
+        bool canChoose, isFilling, isForCast;
 
         /// <summary>The user has chosen another camera.</summary>
         public event Action<string> Picked;
@@ -73,6 +73,12 @@ namespace Kadraj.Recorder
             people.Width = Wide;
             people.Margin = new Thickness(10, 0, 10, 2);
             ScrollViewer list = new ScrollViewer { Content = rows, MaxHeight = Most * 38 + 19 };
+            // What scrolls keeps the arrow keys for itself, also at its end.
+            list.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                UIElement last = rows.Children.OfType<UIElement>().LastOrDefault();
+                if (e.Key == Key.Down && last != null && last.IsKeyboardFocused && people.IsVisible) e.Handled = First(true).Focus();
+            };
             Fill(Ui.Column(0, list, line, people));
         }
 
@@ -95,7 +101,7 @@ namespace Kadraj.Recorder
             {
                 IsHitTestVisible = false;       // the click that closes it must not open it again
                 // Whoever came with the keys goes on from what is chosen. Nobody else sees a ring.
-                UIElement first = InputManager.Current.MostRecentInputDevice is KeyboardDevice ? First() : null;
+                UIElement first = InputManager.Current.MostRecentInputDevice is KeyboardDevice ? First(isForCast) : null;
                 (first ?? board).Focus();
             };
             popup.Closed += delegate { Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { IsHitTestVisible = canChoose; })); };
@@ -115,9 +121,11 @@ namespace Kadraj.Recorder
 
         public bool IsOpen { get { return popup.IsOpen; } }
 
-        public void Open()
+        /// <param name="forCast">Somebody is wanted who stands in for the camera: the keys begin there.</param>
+        public void Open(bool forCast = false)
         {
             if (popup.IsOpen || !canChoose) return;
+            isForCast = forCast;
             // A pop-up is in no window: without this it would have the colours of the system.
             Window window = Window.GetWindow(this);
             if (window != null && window.Resources.MergedDictionaries.Count > 0)
@@ -133,11 +141,22 @@ namespace Kadraj.Recorder
             popup.IsOpen = false;
         }
 
-        UIElement First()
+        /// <summary>Somebody has chosen. Whoever did that with the keys goes on from here.</summary>
+        void Leave()
         {
-            return rows.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)
-                ?? tiles.All.Children.OfType<Tile>().FirstOrDefault(t => t.IsChosen)
-                ?? rows.Children.OfType<UIElement>().FirstOrDefault() ?? tiles.All.Children.OfType<UIElement>().FirstOrDefault();
+            bool withKeys = board.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice;
+            Close();
+            if (withKeys) Focus();
+        }
+
+        /// <summary>Where the keys begin: with what is chosen, or else with the first one.</summary>
+        UIElement First(bool forCast)
+        {
+            List<RadioButton> lines = rows.Children.OfType<RadioButton>().ToList();
+            List<Tile> faces = people.Visibility == Visibility.Visible ? tiles.All.Children.OfType<Tile>().ToList() : new List<Tile>();
+            UIElement camera = lines.Find(r => r.IsChecked == true), face = faces.Find(t => t.IsChosen);
+            if (forCast && faces.Count > 0) return face ?? faces[0];
+            return camera ?? face ?? lines.FirstOrDefault() ?? (UIElement)faces.FirstOrDefault();
         }
 
         /// <summary>
@@ -153,8 +172,10 @@ namespace Kadraj.Recorder
             List<CaptureDevice> all = new List<CaptureDevice>(devices);
             CaptureDevice camera = who != null ? null : all.Find(delegate(CaptureDevice d) { return d.Id == id; });
             if (camera == null && who == null && id.Length > 0) all.Insert(0, camera = new CaptureDevice { Id = id, Name = name });
+            bool hadKeys = false;
             if (!all.Select(d => d.Id + "\n" + d.Name).SequenceEqual(cameras.Select(d => d.Id + "\n" + d.Name)))
             {
+                hadKeys = rows.IsKeyboardFocusWithin;
                 cameras = all;
                 rows.Children.Clear();
                 foreach (CaptureDevice d in all) rows.Children.Add(Row(d));
@@ -167,6 +188,8 @@ namespace Kadraj.Recorder
             Ui.Show(line, hasCast && all.Count > 0);
             Ui.Show(chosenOne, who != null);
             Ui.Show(about, who == null);
+            // Otherwise the window behind would get the keys, and there Enter starts a recording.
+            if (hadKeys) (First(false) ?? board).Focus();
 
             string called = who != null ? Cast.NameOf(who.Kind) : camera != null ? camera.Name : name;
             chosen.Text = called;
@@ -190,10 +213,10 @@ namespace Kadraj.Recorder
             row.Checked += delegate
             {
                 if (isFilling) return;
-                Close();
+                Leave();
                 if (Picked != null) Picked(camera.Id);
             };
-            row.Click += delegate { Close(); };
+            row.Click += delegate { Leave(); };
             return row;
         }
     }

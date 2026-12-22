@@ -323,7 +323,9 @@ WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which
 draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Everything can be used with the keyboard and has a
 name for screen readers (`Ui.Tip`). The keys of the editors work wherever one is, but whoever has gone to a control with the
 Tab key uses that with them: `KadrajWindow.IsForControl` says whose a key is. Lists are `Picker`s, which give the keyboard
-back when something was chosen with the mouse.
+back when something was chosen with the mouse, and keep it when it was chosen with the keys; `CameraPicker` does the same. As
+long as such a board is open the keys must stay in it: in the window behind Enter starts a recording. Tests type with
+`UiTest.Type`, which goes the way of real keys without touching the keyboard.
 
 The idea of the look is the viewfinder. What holds it together:
 - **Four corners** (`Design/Corners.cs`). Red ones stand only around what is recorded, white ones mark what is chosen among
