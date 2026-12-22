@@ -1,9 +1,170 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
+using Kadraj.App;
 
 namespace Kadraj.Characters
 {
+    /// <summary>
+    /// How far the points of a grid are from the surface of a body. Measured once, it is much quicker to ask than the formula,
+    /// and between the points almost as true.
+    /// </summary>
+    sealed class SolidGrid
+    {
+        public readonly Solid Body;
+        public readonly Vec3 From, To;
+        public readonly double Cell;
+        public readonly int Wide, High, Deep;
+        public readonly float[] Values;
+        readonly double lastX, lastY, lastZ, per;
+
+        /// <param name="cell">Size of the grid's cells: twice the smallest radius at most</param>
+        public SolidGrid(Solid body, Vec3 from, Vec3 to, double cell)
+        {
+            Body = body;
+            From = from;
+            Cell = cell;
+            Wide = Count(to.X - from.X, cell);
+            High = Count(to.Y - from.Y, cell);
+            Deep = Count(to.Z - from.Z, cell);
+            To = from + new Vec3(Wide - 1, High - 1, Deep - 1) * cell;
+            per = 1 / cell;
+            lastX = Wide - 1.001;
+            lastY = High - 1.001;
+            lastZ = Deep - 1.001;
+            Values = new float[Wide * High * Deep];
+            Quietly.For(Deep, 1, k =>
+            {
+                int at = k * Wide * High;
+                for (int j = 0; j < High; j++)
+                    for (int i = 0; i < Wide; i++) Values[at++] = (float)body(new Vec3(from.X + i * cell, from.Y + j * cell, from.Z + k * cell));
+            });
+        }
+
+        static int Count(double length, double cell)
+        {
+            return Math.Max(3, (int)Math.Ceiling(length / cell) + 1);
+        }
+
+        /// <summary>
+        /// The distance of a point, or the given one if that is less. It is asked millions of times, so everything is in here
+        /// and without Math.Min and Math.Max, which are slow.
+        /// </summary>
+        public double Nearer(Vec3 p, double d)
+        {
+            double x = (p.X - From.X) * per, y = (p.Y - From.Y) * per, z = (p.Z - From.Z) * per, beside = 0;
+            if (x < 0) { beside += x * x; x = 0; }
+            else if (x > lastX) { beside += (x - lastX) * (x - lastX); x = lastX; }
+            if (y < 0) { beside += y * y; y = 0; }
+            else if (y > lastY) { beside += (y - lastY) * (y - lastY); y = lastY; }
+            if (z < 0) { beside += z * z; z = 0; }
+            else if (z > lastZ) { beside += (z - lastZ) * (z - lastZ); z = lastZ; }
+            // It is no nearer than the box of its grid. Out there that is added to the distance of the nearest point in it.
+            if (beside > 0)
+            {
+                beside *= Cell * Cell;
+                if (d <= 0 || beside >= d * d) return d;
+                beside = Math.Sqrt(beside);
+            }
+            float[] v = Values;
+            int i = (int)x, j = (int)y, k = (int)z, at = i + Wide * (j + High * k), next = at + Wide;
+            x -= i;
+            y -= j;
+            double a = v[at] + (v[at + 1] - v[at]) * x, b = v[next] + (v[next + 1] - v[next]) * x;
+            a += (b - a) * y;
+            at += Wide * High;
+            next += Wide * High;
+            double c = v[at] + (v[at + 1] - v[at]) * x, e = v[next] + (v[next + 1] - v[next]) * x;
+            c += (e - c) * y;
+            a += (c - a) * (z - k) + beside;
+            return a < d ? a : d;
+        }
+
+        /// <summary>Whether a point is so near to its box.</summary>
+        public bool IsNear(Vec3 p, double d)
+        {
+            return p.X > From.X - d && p.X < To.X + d && p.Y > From.Y - d && p.Y < To.Y + d && p.Z > From.Z - d && p.Z < To.Z + d;
+        }
+    }
+
+    /// <summary>Bodies that always move together. They keep light away from each other, and from others.</summary>
+    sealed class SolidGroup
+    {
+        /// <summary>So near the bodies themselves are asked; further away a coarse grid of all of them, which is much quicker.</summary>
+        const double Near = 0.11;
+
+        readonly SolidGrid[] bodies;
+        readonly SolidGrid all;
+
+        public SolidGroup(SolidGrid[] bodies)
+        {
+            this.bodies = bodies;
+            Vec3 from = bodies[0].From, to = bodies[0].To;
+            foreach (SolidGrid b in bodies)
+            {
+                from = new Vec3(Math.Min(from.X, b.From.X), Math.Min(from.Y, b.From.Y), Math.Min(from.Z, b.From.Z));
+                to = new Vec3(Math.Max(to.X, b.To.X), Math.Max(to.Y, b.To.Y), Math.Max(to.Z, b.To.Z));
+            }
+            all = new SolidGrid(p =>
+            {
+                double d = double.MaxValue;
+                foreach (SolidGrid b in bodies) d = b.Nearer(p, d);
+                return d;
+            }, from, to, 0.04);
+        }
+
+        static readonly Vec3[] Rays = SpreadRays(28);
+
+        static Vec3[] SpreadRays(int count)
+        {
+            Vec3[] rays = new Vec3[count];
+            for (int i = 0; i < count; i++)
+            {
+                double z = Math.Sqrt(1 - (i + 0.5) / count), r = Math.Sqrt(1 - z * z), angle = i * 2.39996323;
+                rays[i] = new Vec3(r * Math.Cos(angle), r * Math.Sin(angle), z);
+            }
+            return rays;
+        }
+
+        /// <summary>How much of the sky a point sees between some groups.</summary>
+        public static double Openness(SolidGroup[] groups, Vec3 p, Vec3 normal)
+        {
+            List<SolidGrid> near = new List<SolidGrid>();
+            foreach (SolidGroup g in groups)
+                if (g.all.IsNear(p, Near))
+                    foreach (SolidGrid b in g.bodies) if (b.IsNear(p, Near)) near.Add(b);
+            Vec3 side = Vec3.Cross(Math.Abs(normal.Y) < 0.9 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0), normal).Unit, up = Vec3.Cross(normal, side);
+            double sum = 0;
+            foreach (Vec3 ray in Rays)
+            {
+                Vec3 to = side * ray.X + up * ray.Y + normal * ray.Z;
+                double free = 1, sure = 0;
+                for (double t = 0.04; t < 0.9 && free > 0; t *= 1.8)
+                {
+                    if (t < sure) continue;
+                    Vec3 at = p + to * t;
+                    double d;
+                    if (t < 0.1)
+                    {
+                        // All others are further away than that.
+                        d = Near - t;
+                        for (int i = 0; i < near.Count; i++) d = near[i].Nearer(at, d);
+                    }
+                    else
+                    {
+                        d = double.MaxValue;
+                        foreach (SolidGroup g in groups) d = g.all.Nearer(at, d);
+                    }
+                    double seen = 0.02 + d / (t * 0.45);
+                    if (seen < free) free = seen < 0 ? 0 : seen;
+                    // So far from everything, nothing can come near enough for a while.
+                    sure = (d + t) / 1.45;
+                }
+                sum += free;
+            }
+            return sum / Rays.Length;
+        }
+    }
+
     /// <summary>
     /// The surface of a body as triangles, so that the graphics card has almost nothing to do: a character has to be cheap
     /// while a game runs. Every point lies exactly on the surface and knows its direction from the formula, so a coarse grid
@@ -19,19 +180,16 @@ namespace Kadraj.Characters
 
         static readonly int[,] CubeEdges = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 }, { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
 
-        /// <param name="around">Everything that keeps light away from it and always moves with it; the body itself is part of that.</param>
-        /// <param name="beside">What moves by itself. Where that lies on it, it must not be black: it may be seen a moment later. Null = nothing</param>
-        /// <param name="cell">Size of the grid's cells: twice the smallest radius at most</param>
-        public static SolidMesh Of(Solid body, Solid around, Solid beside, Vec3 from, Vec3 to, double cell, int part)
+        /// <param name="own">The group that it belongs to</param>
+        /// <param name="others">What moves by itself. Where that lies on it, it must not be black: it may be seen a moment later.</param>
+        public static SolidMesh Of(SolidGrid grid, SolidGroup own, SolidGroup[] others, int part)
         {
-            int nx = Count(to.X - from.X, cell), ny = Count(to.Y - from.Y, cell), nz = Count(to.Z - from.Z, cell);
-            float[] values = new float[nx * ny * nz];
-            Parallel.For(0, nz, k =>
-            {
-                int at = k * nx * ny;
-                for (int j = 0; j < ny; j++)
-                    for (int i = 0; i < nx; i++) values[at++] = (float)body(new Vec3(from.X + i * cell, from.Y + j * cell, from.Z + k * cell));
-            });
+            SolidGroup[] around = { own };
+            Solid body = grid.Body;
+            Vec3 from = grid.From;
+            double cell = grid.Cell;
+            float[] values = grid.Values;
+            int nx = grid.Wide, ny = grid.High, nz = grid.Deep;
 
             // One point in every cell that the surface passes through.
             int[] pointOf = new int[values.Length];
@@ -73,7 +231,7 @@ namespace Kadraj.Characters
                     }
 
             float[] points = new float[places.Count * Stride];
-            Parallel.For(0, places.Count, n =>
+            Quietly.For(places.Count, 32, n =>
             {
                 Vec3 p = places[n], normal = Direction(body, p, cell * 0.05);
                 for (int round = 0; round < 3; round++)
@@ -85,7 +243,7 @@ namespace Kadraj.Characters
                 points[at] = (float)p.X;
                 points[at + 1] = (float)p.Y;
                 points[at + 2] = (float)p.Z;
-                points[at + 3] = (float)(Openness(around, p, normal) * (beside == null ? 1 : 0.45 + 0.55 * Openness(beside, p, normal)));
+                points[at + 3] = (float)(SolidGroup.Openness(around, p, normal) * (0.45 + 0.55 * SolidGroup.Openness(others, p, normal)));
                 points[at + 4] = (float)normal.X;
                 points[at + 5] = (float)normal.Y;
                 points[at + 6] = (float)normal.Z;
@@ -119,11 +277,6 @@ namespace Kadraj.Characters
             return new SolidMesh { Points = points, Corners = corners };
         }
 
-        static int Count(double length, double cell)
-        {
-            return Math.Max(3, (int)Math.Ceiling(length / cell) + 1);
-        }
-
         static int Corner(int at, int corner, int nx, int ny)
         {
             return at + (corner & 1) + nx * ((corner >> 1 & 1) + ny * (corner >> 2));
@@ -142,41 +295,6 @@ namespace Kadraj.Characters
             return new Vec3(body(new Vec3(p.X + e, p.Y, p.Z)) - body(new Vec3(p.X - e, p.Y, p.Z)),
                 body(new Vec3(p.X, p.Y + e, p.Z)) - body(new Vec3(p.X, p.Y - e, p.Z)),
                 body(new Vec3(p.X, p.Y, p.Z + e)) - body(new Vec3(p.X, p.Y, p.Z - e))).Unit;
-        }
-
-        static readonly Vec3[] Rays = SpreadRays(28);
-
-        static Vec3[] SpreadRays(int count)
-        {
-            Vec3[] rays = new Vec3[count];
-            for (int i = 0; i < count; i++)
-            {
-                double z = Math.Sqrt(1 - (i + 0.5) / count), r = Math.Sqrt(1 - z * z), angle = i * 2.39996323;
-                rays[i] = new Vec3(r * Math.Cos(angle), r * Math.Sin(angle), z);
-            }
-            return rays;
-        }
-
-        /// <summary>How much of the sky a point sees.</summary>
-        static double Openness(Solid around, Vec3 p, Vec3 normal)
-        {
-            Vec3 side = Vec3.Cross(Math.Abs(normal.Y) < 0.9 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0), normal).Unit, up = Vec3.Cross(normal, side);
-            double sum = 0;
-            foreach (Vec3 ray in Rays)
-            {
-                Vec3 to = side * ray.X + up * ray.Y + normal * ray.Z;
-                double free = 1, sure = 0;
-                for (double t = 0.04; t < 0.9 && free > 0; t *= 1.8)
-                {
-                    if (t < sure) continue;
-                    double d = around(p + to * t);
-                    free = Math.Min(free, Math.Max(0, 0.02 + d / (t * 0.45)));
-                    // So far from everything, nothing can come near enough for a while.
-                    sure = (d + t) / 1.45;
-                }
-                sum += free;
-            }
-            return sum / Rays.Length;
         }
     }
 }

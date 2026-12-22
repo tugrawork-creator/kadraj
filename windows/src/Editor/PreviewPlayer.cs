@@ -99,9 +99,7 @@ namespace Kadraj.Editor
             Project p = project;
             listening = new Job<CharacterMotion>("Voice", delegate(CancellationToken cancel, Action<int, double> tell)
             {
-                float[] points;
-                int[] corners;
-                Cast.Of(p.Character.Kind).Triangles(out points, out corners);
+                Cast.Of(p.Character.Kind).GetReady();
                 return CharacterMotion.Of(p, events, folder, cancel);
             }, delegate(CharacterMotion motion, Exception problem)
             {

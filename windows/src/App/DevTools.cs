@@ -64,7 +64,7 @@ namespace Kadraj.App
                     case "--highlight-test": return HighlightTest.Run();
                     case "--fit-test": return FitTest.Run(a[1]);
                     case "--character-test": return CharacterTest.Run();
-                    case "--character": return CharacterTest.Show(a[1]);
+                    case "--character": return CharacterTest.Show(a[1], a.Length > 2 ? a[2] : null);
                     case "--character-voice": return CharacterTest.Listen(a[1], a[2], a.Length > 3 && a[3] != "-" ? a[3] : null, a.Length > 4 ? Number(a[4]) : 0);
                     case "--shot-test": return ShotTest.Run();
                     case "--own-windows": return OwnWindowsTest.Run(a[1]);

@@ -12,7 +12,8 @@ namespace Kadraj.Characters
         /// <summary>In the order of CharacterKind</summary>
         static readonly Lazy<Figure>[] figures =
         {
-            new Lazy<Figure>(() => new CatFigure())
+            new Lazy<Figure>(() => new CatFigure()), new Lazy<Figure>(() => new FoxFigure()), new Lazy<Figure>(() => new RobotFigure()),
+            new Lazy<Figure>(() => new FrogFigure()), new Lazy<Figure>(() => new GhostFigure()), new Lazy<Figure>(() => new SkullFigure())
         };
 
         /// <summary>For lists: what can be chosen, in this order.</summary>
@@ -21,7 +22,15 @@ namespace Kadraj.Characters
         /// <summary>In the language of the interface</summary>
         public static string NameOf(CharacterKind kind)
         {
-            return Text.Get("Kedi");
+            switch (kind)
+            {
+                case CharacterKind.Fox: return Text.Get("Tilki");
+                case CharacterKind.Robot: return Text.Get("Robot");
+                case CharacterKind.Frog: return Text.Get("Kurbağa");
+                case CharacterKind.Ghost: return Text.Get("Hayalet");
+                case CharacterKind.Skull: return Text.Get("Kuru Kafa");
+                default: return Text.Get("Kedi");
+            }
         }
 
         /// <summary>Puts somebody in place of the camera, or gives the place back (null).</summary>

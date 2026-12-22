@@ -99,11 +99,46 @@ namespace Kadraj.App
         {
             Start(output);
             Dialog.Robot = (title, buttons) => 0;
+            FirstTime();
             Project own = AddSample("Kameralı", true), voice = AddSample("Kamerasız", false);
             ChooseCharacter(own);
             ChooseWithoutCamera(voice);
             LiveViews();
             return Finish();
+        }
+
+        static Window WindowOf(UIElement content)
+        {
+            return new Window
+            {
+                Content = content, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = KadrajWindow.Beyond, Top = 0
+            };
+        }
+
+        /// <summary>All of them for the first time. Whoever is there already goes on moving while the others are being made.</summary>
+        static void FirstTime()
+        {
+            Console.WriteLine("İlk kez");
+            Stack row = Ui.Row(0);
+            CharacterView first = new CharacterView { Width = 116, Height = 116, Margin = new Thickness(12, 40, 12, 20), Character = new CharacterStyle() };
+            row.Children.Add(first);
+            Border ground = new Border { Background = Theme.Brush(0xFF1B1620), Child = row };
+            Window w = WindowOf(ground);
+            long begin = Capture.RecordingClock.Now;
+            Func<long> passed = () => (Capture.RecordingClock.Now - begin) / 10000;
+            w.Show();
+            Check(WaitFor(() => first.HasPicture && first.Drawn > 3, 15000), "biri: " + passed() + " ms");
+
+            CharacterView[] others = Cast.All.Skip(1).Select(k => new CharacterView { Width = 116, Height = 72, Radius = 8, Margin = new Thickness(6, 40, 6, 20), IsStill = true, Character = new CharacterStyle { Kind = k } }).ToArray();
+            foreach (CharacterView v in others) row.Children.Add(v);
+            int drawn = first.Drawn;
+            begin = Capture.RecordingClock.Now;
+            Check(WaitFor(() => others.All(v => v.Drawn > 0), 30000), "öbür " + others.Length + ": " + passed() + " ms");
+            // One picture of it may have been wanted before them. If it had to wait for them, that would be all.
+            Check(first.Drawn - drawn > 2 || passed() < 300, "o sırada ilki " + (first.Drawn - drawn) + " kez çizildi");
+            Shoot(ground, "character-all", 2);
+            w.Close();
         }
 
         /// <summary>The preview shows what is wanted by now, and has stopped changing.</summary>
@@ -122,6 +157,21 @@ namespace Kadraj.App
             return last;
         }
 
+        /// <summary>How many pictures the preview shows in a while from here on.</summary>
+        static int Played(EditorWindow w, double from)
+        {
+            int pictures = 0;
+            Action<int, double> count = delegate { pictures++; };
+            w.Model.Seek(from);
+            Settled(w);
+            w.Player.Shown += count;
+            w.Model.Play();
+            Wait(2000);
+            w.Model.Pause();
+            w.Player.Shown -= count;
+            return pictures;
+        }
+
         static void ChooseCharacter(Project p)
         {
             Console.WriteLine("Kameranın yerine");
@@ -137,6 +187,9 @@ namespace Kadraj.App
             FrameworkElement page = w.Inspector.Page;
             Check(((Tile)Button(page, "Kendi Kameram")).IsChosen && !((Tile)Button(page, "Kedi")).IsChosen, "önce kendi kamerası seçili");
             Area place = PlaceIn(w, 2.05, 0.4);
+            int usual = Played(w, 0.5);
+            m.Seek(2.05);
+            Settled(w);
 
             long begin = Capture.RecordingClock.Now;
             Press(Button(page, "Kedi"));
@@ -175,16 +228,9 @@ namespace Kadraj.App
             m.Redo();
             Check(m.Project.Character != null && m.Project.Character.Look == 1, "yinele de çalışıyor");
 
-            // Without a pause while it plays
-            int pictures = 0;
-            Action<int, double> count = delegate { pictures++; };
-            w.Player.Shown += count;
-            m.Seek(0.5);
-            m.Play();
-            Wait(2500);
-            m.Pause();
-            w.Player.Shown -= count;
-            Check(pictures > 30 && w.Player.Issue == null, "oynarken 2,5 saniyede " + pictures + " kare " + w.Player.Issue);
+            // Without a pause while it plays. A computer without a graphics card shows few pictures with a camera, too.
+            int pictures = Played(w, 0.5);
+            Check(pictures > Math.Min(24, usual * 0.5) && w.Player.Issue == null, "oynarken 2 saniyede " + pictures + " kare, kamerayla " + usual + " " + w.Player.Issue);
 
             // The camera over the whole picture for a while, and the way there and back
             m.Update("a", project => project.Layouts.Add(new LayoutPart { Start = 4, End = 7, Layout = LayoutKind.Camera }));
@@ -249,11 +295,7 @@ namespace Kadraj.App
             CharacterView large = new CharacterView { Width = 116, Height = 116, Margin = new Thickness(20, 40, 20, 20), Character = new CharacterStyle { Look = 1 } };
             CharacterView still = new CharacterView { Width = 116, Height = 72, Radius = 8, Margin = new Thickness(20, 40, 20, 20), IsStill = true, Character = new CharacterStyle { Look = 2 } };
             Border ground = new Border { Background = Theme.Brush(0xFF1B1620), Child = Ui.Row(0, small, large, still) };
-            Window w = new Window
-            {
-                Content = ground, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false,
-                WindowStartupLocation = WindowStartupLocation.Manual, Left = KadrajWindow.Beyond, Top = 0
-            };
+            Window w = WindowOf(ground);
             w.Show();
             long begin = Capture.RecordingClock.Now;
             Check(WaitFor(() => small.HasPicture && large.HasPicture && still.HasPicture, 15000), "üçü de çizildi: " + (Capture.RecordingClock.Now - begin) / 10000 + " ms");

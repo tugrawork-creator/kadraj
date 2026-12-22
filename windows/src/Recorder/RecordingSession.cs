@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Kadraj.App;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Interop;
 using Kadraj.Live;
 using Kadraj.Models;
@@ -257,6 +258,8 @@ namespace Kadraj.Recorder
                     return;
                 }
                 CheckSource(options.Source);
+                // Whoever stands in for the camera in a stream has the time of the countdown to get ready.
+                if (options.Live != null && options.Character != null) Cast.Of(options.Character.Kind).StartGettingReady();
                 scale = options.Source.Scale;
                 RectI area = options.Source.Bounds;
                 options.Source.Locate(ref area);
