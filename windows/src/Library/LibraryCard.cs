@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Editor;
 using Kadraj.Export;
 using Kadraj.Highlights;
 using Kadraj.Models;
@@ -257,13 +258,14 @@ namespace Kadraj.Library
         static List<string[]> PartsOf(Project p)
         {
             List<string[]> all = new List<string[]>();
+            if (p.Character != null) all.Add(new[] { CharacterPicker.Sign, Text.Get("karakter") });
             if (p.Screen.IsFilm)
             {
                 if (p.HasMicAudio || p.Screen.HasSystemAudio) all.Add(new[] { Glyph.Speaker, Text.Get("sesli") });
             }
             else
             {
-                if (p.HasCameraVideo && !p.Screen.IsCamera) all.Add(new[] { Glyph.Video, Text.Get("kamera") });
+                if (p.Character == null && p.HasCameraVideo && !p.Screen.IsCamera) all.Add(new[] { Glyph.Video, Text.Get("kamera") });
                 if (p.HasMicAudio) all.Add(new[] { Glyph.Microphone, Text.Get("mikrofon") });
                 if (p.Screen.HasSystemAudio) all.Add(new[] { Glyph.Speaker, Text.Get("bilgisayar sesi") });
             }

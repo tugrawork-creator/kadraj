@@ -194,6 +194,13 @@ namespace Kadraj.App
             Wait(400);
             Shoot(recorder, "recorder-options");
             Press(Button(recorder, "Ayarlar"));
+            Settings.Shared.Character = "cat 2";
+            recorder.Refresh();
+            Wait(1500);
+            Shoot(recorder, "recorder-character");
+            foreach (ComboBox box in All<ComboBox>(recorder).Where(b => b.IsVisible).ToList()) ShootList(box, "list-with-characters-" + box.Items.Count);
+            Settings.Shared.Character = "";
+            recorder.Refresh();
             // The other kinds of recordings, one after the other.
             Press(Button(recorder, "Pencere"));
             Wait(900);

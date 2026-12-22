@@ -8,8 +8,10 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Live;
+using Kadraj.Models;
 using Kadraj.Recorder;
 
 namespace Kadraj.App
@@ -228,6 +230,174 @@ namespace Kadraj.App
             Check(keysOf("Yeni Kayıt…") == HotKeys.RecordName, "pencere kapalıyken kısayol menüde: onu açar");
             settings.CameraId = settings.MicrophoneId = "";
             RecorderWindow.CameraList = delegate { return new List<CaptureDevice>(); };
+        }
+
+        /// <summary>
+        /// Who stands in for the camera is chosen in the list of the cameras, and then no camera is touched. A part of "--ui-live".
+        /// Nobody listens here either: the level of the voice is made up.
+        /// </summary>
+        static void StandInAnswers(CaptureSource display)
+        {
+            Console.WriteLine("Kayıt penceresi: kameranın yerine geçen");
+            Settings settings = Settings.Shared;
+            CaptureDevice web = new CaptureDevice { Id = "file:yok.mp4", Name = "Web kamerası" }, headset = new CaptureDevice { Id = "mic-a", Name = "Kulaklık" };
+            List<CaptureDevice> cameras = new List<CaptureDevice> { web };
+            RecorderWindow.CameraList = delegate { return new List<CaptureDevice>(cameras); };
+            RecorderWindow.MicrophoneList = delegate { return new List<CaptureDevice> { headset }; };
+            RecorderWindow.Denies = delegate { return false; };
+            float voice = 0.5f;
+            SoundLevels.Pretended = delegate(string id) { return id == null ? 0.02f : voice; };
+            settings.Live = settings.CameraOnly = settings.Game = false;
+            settings.SystemAudio = true;
+            settings.MicrophoneId = headset.Id;
+            settings.MicrophoneName = headset.Name;
+            settings.CameraId = web.Id;
+            settings.CameraName = web.Name;
+            settings.Character = settings.LastCharacter = "";
+            KadrajApp.OpenRecorder();
+            RecorderWindow recorder = Open<RecorderWindow>();
+            recorder.Refresh();
+            Wait(900);
+            DeviceCard card = (DeviceCard)Field(recorder, "cameraCard");
+            ComboBox list = (ComboBox)Field(card, "picker");
+            CameraWatch camera = (CameraWatch)Field(recorder, "camera");
+            Viewfinder finder = (Viewfinder)Field(recorder, "finder");
+            CharacterView small = All<CharacterView>(card).First(), large = All<CharacterView>(finder).First();
+            TextBlock sentence = (TextBlock)Field(recorder, "sentence");
+            Func<string[]> lines = delegate { return list.Items.OfType<object>().Select(i => i is ComboBoxItem ? "-" : i.ToString()).ToArray(); };
+            Action<string> pick = delegate(string line)
+            {
+                list.SelectedItem = list.Items.OfType<object>().First(i => i.ToString() == line);
+                Wait(100);
+            };
+            Func<RecordingOptions> wanted = delegate
+            {
+                CaptureSource source = (CaptureSource)typeof(RecorderWindow).GetProperty("Chosen", Inner).GetValue(recorder, null);
+                return (RecordingOptions)typeof(RecorderWindow).GetMethod("Wanted", Inner).Invoke(recorder, new object[] { source, null, false });
+            };
+            string cat = Text.Get("Kedi"), grey = cat + " · " + Text.Get("Gri"), ginger = cat + " · " + Text.Get("Sarman");
+            string stands = Text.Format("Kameranın yerini %@ alacak.", cat.ToLower(Text.Culture));
+            int looks = Cast.All.Sum(k => Cast.Of(k).Looks.Length);
+            Check(lines().Length == 2 + looks && lines()[0] == web.Name && lines()[1] == "-" && lines()[2] == grey && list.SelectedIndex == 0, "listede kameradan sonra bir çizgi ve karakterler: " + string.Join(", ", lines()));
+            Check(!((ComboBoxItem)list.Items[1]).IsEnabled && small.Character == null && !small.HasPicture, "çizgi seçilemiyor, kart da kamerayı gösteriyor");
+
+            pick(ginger);
+            Check(settings.Character == "cat 2" && settings.CameraId == web.Id && camera.State == CameraState.Off, "seçilince kamera kapanıyor, hangisi olduğu unutulmuyor: " + settings.Character + ", " + camera.State);
+            RecordingOptions o = wanted();
+            Check(o.Character != null && Cast.Write(o.Character) == "cat 2" && o.CameraId == null && o.MicrophoneId == headset.Id, "kayıt kamerayı değil karakteri istiyor");
+            Check(sentence.Text.EndsWith(stands) && !sentence.Text.Split('.')[0].Contains(Text.Get("kamera")), "düğmenin üstünde yazıyor: " + sentence.Text);
+            Check(card.Power.IsChecked == true && Says(card, Text.Get("Sesinle konuşuyor")) && Says(card, cat), "kart kimin geçtiğini ve sesi söylüyor");
+            Check(WaitFor(() => small.HasPicture && large.HasPicture, 15000) && large.IsVisible, "kartta ve vizörde görünüyor");
+            Check(WaitFor(() => small.Pose.Open > 0.2 && large.Pose.Open > 0.2, 4000), "ağzı mikrofonun sesiyle oynuyor: " + Math.Round(large.Pose.Open, 2));
+            Shoot(recorder, "recorder-character");
+            ShootList(list, "list-characters");
+            // The closed list has no room for all that the open one says, and none of the words may be cut off.
+            Func<string> cut = delegate { return string.Join(", ", All<TextBlock>(card).Where(t => t.IsVisible && IsCut(t)).Select(t => t.Text)); };
+            Check(All<TextBlock>(list).Any(t => t.IsVisible && t.Text == cat) && cut() == "", "kartta adı kısa ve sığıyor " + cut());
+            // The ears look out over the round card, and nothing cuts them off.
+            Point top = small.TranslatePoint(new Point(0, -0.26 * small.ActualHeight), card), bottom = small.TranslatePoint(new Point(0, 1.12 * small.ActualHeight), card);
+            Check(top.Y >= 0 && bottom.Y <= card.ActualHeight, "kulakları ve patileri karta sığıyor: " + top.Y.ToString("0.0") + ", " + bottom.Y.ToString("0.0"));
+            voice = 0;
+            Check(WaitFor(() => large.Pose.Open < 0.05, 4000), "susunca kapanıyor");
+
+            Press(Button(recorder, "Mikrofonu kaydet"));
+            Check(Says(card, Text.Get("Sesini duymuyor")) && IsShown(card, "warning") && cut() == "", "mikrofon kapalıyken söylüyor " + cut());
+            Shoot(recorder, "recorder-character-silent");
+            Press(Button(recorder, "Mikrofonu kaydet"));
+            Check(Says(card, Text.Get("Sesinle konuşuyor")), "açılınca yine konuşuyor");
+            typeof(RecorderWindow).GetField("lastHeard", Inner).SetValue(recorder, DateTime.UtcNow.AddSeconds(-60));
+            Wait(300);
+            Check(Says(card, Text.Get("Sesini duymuyor")), "mikrofondan hiç ses gelmeyince de söylüyor");
+            voice = 0.5f;
+            Wait(300);
+            Check(Says(card, Text.Get("Sesinle konuşuyor")), "ses gelince geçiyor");
+
+            Press(Button(recorder, "Oyun"));
+            Wait(200);
+            Check(!large.IsVisible && small.IsVisible && wanted().Character != null, "oyunun üstünü örtmüyor, kayda yine giriyor");
+            Shoot(recorder, "recorder-character-game");
+            Press(Button(recorder, "Yalnızca Kamera"));
+            Wait(200);
+            o = wanted();
+            Check(o.Character == null && o.CameraId == web.Id && small.Character == null && !lines().Contains(ginger), "yalnızca kamerada gerçek kamera var");
+            Press(Button(recorder, "Pencere"));
+            Wait(200);
+            Check(small.Character != null && wanted().CameraId == null && settings.Character == "cat 2", "sonra karakter yine yerinde");
+            Press(Button(recorder, "Ekran"));
+
+            Press(Button(recorder, "Kamerayı kaydet"));
+            o = wanted();
+            Check(o.Character == null && o.CameraId == null && !sentence.Text.Contains(stands) && small.Character == null && !large.IsVisible, "kapatınca ne kamera var ne karakter");
+            Check(lines()[0] == Text.Get("Kapalı") && Says(card, Text.Get("Kapalı")) && lines().Contains(ginger), "kapalıyken de listeden seçilebiliyor: " + string.Join(", ", lines()));
+            ShootList(list, "list-characters-off");
+            Press(Button(recorder, "Kamerayı kaydet"));
+            Check(settings.Character == "cat 2" && wanted().Character != null, "açınca en son görünen geri geliyor");
+            pick(web.Name);
+            Check(settings.Character == "" && wanted().CameraId == web.Id && camera.State != CameraState.Off && small.Character == null, "kamera seçilince karakter gidiyor");
+            Press(Button(recorder, "Kamerayı kaydet"));
+            Press(Button(recorder, "Kamerayı kaydet"));
+            Check(settings.Character == "" && settings.CameraId == web.Id, "bu kez kamera geri geliyor");
+
+            // Whoever has no camera at all
+            Press(Button(recorder, "Kamerayı kaydet"));
+            settings.LastCamera = settings.CameraName = "";
+            cameras.Clear();
+            recorder.Refresh();
+            Wait(300);
+            Check(Says(card, Text.Get("Bulunamadı")) && Says(card, Text.Get("Yerine karakter seç")) && !IsShown(card, "dot") && !IsShown(card, "warning") && cut() == "", "kamera yoksa bir yolu olduğunu söylüyor " + cut());
+            Shoot(recorder, "recorder-no-camera");
+            pick(grey);
+            Check(settings.Character == "cat" && settings.CameraId == "" && wanted().Character != null && card.Power.IsEnabled, "kamerasız da seçiliyor");
+            Press(Button(recorder, "Kamerayı kaydet"));
+            Check(card.Power.IsEnabled && settings.Character == "", "kapanıyor");
+            Press(Button(recorder, "Kamerayı kaydet"));
+            Check(settings.Character == "cat", "açılıyor");
+            settings.Character = "robot 7";
+            recorder.Refresh();
+            Wait(300);
+            Check(wanted().Character == null && wanted().CameraId == null && small.Character == null, "bu sürümün tanımadığı biri kimse sayılıyor");
+
+            settings.Character = "cat 2";
+            recorder.Refresh();
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            Wait(600);
+            Shoot(recorder, "recorder-character-live");
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            recorder.Close();
+            settings.Character = settings.LastCharacter = settings.CameraId = settings.MicrophoneId = "";
+
+            // On the desktop while the recording runs, with statuses as a recording gives them
+            MethodInfo set = typeof(RecordingCoordinator).GetMethod("SetStatus", Inner);
+            CameraBubbleWindow bubble = new CameraBubbleWindow(new CharacterStyle { Look = 1 }, RecordingCoordinator.Shared, display);
+            bubble.Show();
+            CharacterView own = All<CharacterView>(bubble).First();
+            Func<float, bool, double> hears = delegate(float peak, bool isPaused)
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus { Microphone = DeviceState.On, Peak = peak, IsPaused = isPaused } });
+                    Wait(100);
+                }
+                return own.Pose.Open;
+            };
+            Check(WaitFor(() => own.HasPicture, 15000), "masaüstündeki balonda da o var");
+            double speaking = hears(0.5f, false);
+            ShootFloating(bubble, "bubble-character");
+            double waiting = hears(0.5f, true), silent = hears(0, false);
+            Check(speaking > 0.2 && waiting < 0.05 && silent < 0.05, "orada da sesle konuşuyor, duraklatınca susuyor: " + Math.Round(speaking, 2) + ", " + Math.Round(waiting, 2) + ", " + Math.Round(silent, 2));
+            Rect place = own.TransformToAncestor(bubble).TransformBounds(new Rect(0, -0.26 * own.ActualHeight, own.ActualWidth, 1.38 * own.ActualHeight));
+            Check(new Rect(0, 0, bubble.ActualWidth, bubble.ActualHeight).Contains(place), "kulakları ve patileri pencereye sığıyor: " + place);
+            bubble.Close();
+            set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus() });
+        }
+
+        /// <summary>Its end is missing, and there are three dots in its place.</summary>
+        static bool IsCut(TextBlock t)
+        {
+            if (t.TextTrimming == TextTrimming.None || t.TextWrapping != TextWrapping.NoWrap) return false;
+            TextBlock whole = new TextBlock { Text = t.Text, FontFamily = t.FontFamily, FontSize = t.FontSize, FontWeight = t.FontWeight };
+            whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return whole.DesiredSize.Width > t.ActualWidth + 1;
         }
 
         /// <summary>The key goes down to the element and up again, as when it is pressed. Whether somebody wanted it: if not, a window's main button gets it.</summary>

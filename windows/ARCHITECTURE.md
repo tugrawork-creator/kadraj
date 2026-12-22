@@ -202,6 +202,9 @@ it. A film of the camera is not even opened then. What there is of it is all in 
   drawn with multisampling as large as it is in the video, transparent around it, and laid over its card pixel by pixel.
 - `CharacterView` shows one in a window: a thread that ends when nobody looks (`CharacterStudio`) draws it. It never listens
   itself; whoever has a microphone open tells it how loud that is.
+- In the recorder it is chosen in the list of the cameras (`DeviceCard`, `Settings.Character`), below a line. Then no camera is
+  opened. In the viewfinder it moves with the level of the microphone card, and in the bubble on the desktop with the status of
+  the recording. The camera alone has no place for it: there the camera counts, whatever is chosen.
 - A new figure needs a class (`Figure`), a shader, a value in `CharacterKind` and a name in `Cast`. Older versions show the cat.
 
 ## Deleting

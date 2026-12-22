@@ -9,7 +9,9 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Kadraj.App;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Design;
+using Kadraj.Models;
 
 namespace Kadraj.Recorder
 {
@@ -63,13 +65,18 @@ namespace Kadraj.Recorder
     {
         public const double High = 80;
 
-        /// <summary>How it is with the device.</summary>
-        public enum Condition { Works, Waits, Fails, IsForbidden }
+        /// <summary>How it is with the device. Hint: there is none, and only something to know.</summary>
+        public enum Condition { Works, Waits, Fails, IsForbidden, Hint }
 
-        /// <summary>One line of the list that opens.</summary>
+        /// <summary>One line of the list that opens: a device, or somebody who stands in for it.</summary>
         sealed class Option
         {
-            public string Id, Name;
+            public string Id, Tip;
+            public CharacterStyle Who;
+            // The list asks for these by their names. In the closed one the card shows already which of its looks it is.
+            public string Name { get; set; }
+            public string Called { get { return Who != null ? Cast.NameOf(Who.Kind) : Name; } }
+            public FrameworkElement Picture { get; set; }
 
             public override string ToString()
             {
@@ -80,7 +87,7 @@ namespace Kadraj.Recorder
         public readonly ToggleButton Power;
         public readonly LevelSteps Levels = new LevelSteps();
         readonly Picker picker = new Picker(true);
-        readonly TextBlock word = Ui.Text("", 13.5, null, Theme.Text2), status = Ui.Text("", 13);
+        readonly TextBlock word = Ui.Text("", 14, null, Theme.Text2), status = Ui.Text("", 13);
         readonly Ellipse dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock warning = Ui.Icon(Glyph.Warning, 13, Theme.Warning), alarm = Ui.Icon(Glyph.Warning, 13, Theme.Warning);
         readonly Button settings;
@@ -92,6 +99,8 @@ namespace Kadraj.Recorder
 
         /// <summary>The user has chosen another device.</summary>
         public event Action<string> Picked;
+        /// <summary>The user has chosen somebody who stands in for it.</summary>
+        public event Action<CharacterStyle> CharacterPicked;
 
         /// <param name="sign">At the left; it places itself</param>
         /// <param name="left">Where the text begins</param>
@@ -112,11 +121,19 @@ namespace Kadraj.Recorder
 
             TextBlock heading = Ui.Text(title, 15.5, FontWeights.Bold);
             AutomationProperties.SetName(picker, title);
+            picker.ItemTemplate = (DataTemplate)Theme.Styles["Pictured"];
+            picker.Closed = (DataTemplate)Theme.Styles["PicturedClosed"];
             picker.SelectionChanged += delegate
             {
                 Option o = picker.SelectedItem as Option;
-                if (o != null) picker.ToolTip = o.Name;
-                if (!isFilling && o != null && Picked != null) Picked(o.Id);
+                if (o == null) return;
+                picker.ToolTip = o.Tip ?? o.Name;
+                if (isFilling) return;
+                if (o.Who != null)
+                {
+                    if (CharacterPicked != null) CharacterPicked(o.Who);
+                }
+                else if (o.Id.Length > 0 && Picked != null) Picked(o.Id);
             };
             settings = Ui.Button(Text.Get("Windows Ayarları"), delegate { RecordingDevices.OpenSettings(isMicrophone); });
             settings.Height = 22;
@@ -170,12 +187,19 @@ namespace Kadraj.Recorder
             Ui.Show(picker, forbidden == null && said == null);
         }
 
-        /// <summary>The list of devices. A chosen one that is not connected stays in it: it is only unplugged, not forgotten.</summary>
-        public void List(List<CaptureDevice> devices, string id, string name)
+        /// <summary>
+        /// The list of devices. A chosen one that is not connected stays in it: it is only unplugged, not forgotten. While it is
+        /// off a word for that stands above them, and whatever is chosen switches it on.
+        /// </summary>
+        /// <param name="id">Of the chosen one; empty: it is off</param>
+        /// <param name="name">What the chosen one is called if it is not among the devices, or the word</param>
+        /// <param name="cast">Who else can be chosen, below a line; null: nobody</param>
+        /// <param name="who">One of these is chosen, and no device.</param>
+        public void List(List<CaptureDevice> devices, string id, string name, List<CharacterStyle> cast = null, CharacterStyle who = null)
         {
             isFilling = true;
             picker.Items.Clear();
-            if (!devices.Exists(delegate(CaptureDevice d) { return d.Id == id; }))
+            if (who == null && !devices.Exists(delegate(CaptureDevice d) { return d.Id == id; }))
             {
                 picker.Items.Add(new Option { Id = id, Name = name });
                 picker.SelectedIndex = 0;
@@ -183,7 +207,18 @@ namespace Kadraj.Recorder
             foreach (CaptureDevice d in devices)
             {
                 picker.Items.Add(new Option { Id = d.Id, Name = Short(d.Name, devices) });
-                if (d.Id == id) picker.SelectedIndex = picker.Items.Count - 1;
+                if (who == null && d.Id == id) picker.SelectedIndex = picker.Items.Count - 1;
+            }
+            if (cast != null)
+            {
+                if (picker.Items.Count > 0) picker.Items.Add(new ComboBoxItem { Style = Theme.Style("ListLine"), IsEnabled = false });
+                foreach (CharacterStyle c in cast)
+                {
+                    string called = Cast.NameOf(c.Kind) + " · " + Cast.LookOf(c).Name;
+                    CharacterView face = new CharacterView { Width = 26, Height = 26, Margin = new Thickness(0, 7, 11, 2), IsStill = true, Character = c };
+                    picker.Items.Add(new Option { Id = "", Who = c, Name = called, Picture = face, Tip = called + "\n" + Text.Get("Kameran kapalı kalır; ağzı senin sesinle oynar.") });
+                    if (Json.Same(c, who)) picker.SelectedIndex = picker.Items.Count - 1;
+                }
             }
             isFilling = false;
             said = null;
@@ -216,7 +251,7 @@ namespace Kadraj.Recorder
             // Then the word stands in the second line, for below it is the button that helps.
             bool isForbidden = condition == Condition.IsForbidden;
             Ui.Show(warning, isProblem && !isForbidden);
-            Ui.Show(dot, !isProblem);
+            Ui.Show(dot, !isProblem && condition != Condition.Hint);
             Ui.Show(status, !isForbidden);
             Ui.Show(settings, isForbidden);
             report.Margin = new Thickness(left, isForbidden ? 50 : 49, 0, 0);

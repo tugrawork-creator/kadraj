@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using Kadraj.App;
 using Kadraj.Characters;
 using Kadraj.Design;
@@ -16,29 +17,56 @@ namespace Kadraj.Editor
         /// <summary>A face, from the signs of Windows</summary>
         public const string Sign = "\uE76E";
 
+        /// <summary>Of a large picture. The ears look out above it and the paws below: in between there has to be some room.</summary>
+        const double High = 70, Round = 10, Air = 9;
+        /// <summary>Of the round pictures of the colours</summary>
+        const double Side = 46;
+
+        /// <summary>What is there without a character: the user before the camera, or an empty place.</summary>
+        sealed class OwnPlace : FrameworkElement
+        {
+            bool isTaken;
+
+            public bool IsTaken
+            {
+                set
+                {
+                    if (isTaken == value) return;
+                    isTaken = value;
+                    InvalidateVisual();
+                }
+            }
+
+            protected override void OnRender(DrawingContext d)
+            {
+                if (isTaken) Miniature.Camera(d, new Rect(RenderSize), Round);
+                else Miniature.Nobody(d, new Rect(RenderSize), Round);
+            }
+        }
+
         public static UIElement Make(CameraPage page, EditorModel model)
         {
-            UniformGrid who = new UniformGrid { Columns = 3, Margin = new Thickness(-3) };
-            TextBlock own = Name("");
-            TextBlock sign = Ui.Centered(Ui.Icon("", 17, Theme.Text2));
-            Tile nobody = new Tile(Ui.Column(4, new Border { Height = 72, CornerRadius = new CornerRadius(8), Background = Theme.Fill, Child = sign }, own), "", 8, () => model.SetCharacter(null));
+            UniformGrid who = Tile.Table(2, true);
+            OwnPlace place = new OwnPlace { Height = High };
+            Tile nobody = new Tile(place, "", Round, () => model.SetCharacter(null), "") { Margin = new Thickness(0, Air, 0, 0) };
             page.WhenChanged(delegate
             {
                 bool hasFilm = model.Project.HasCameraFilm;
-                own.Text = Text.Get(hasFilm ? "Kendi Kameram" : "Yok");
-                sign.Text = hasFilm ? Glyph.Video : Glyph.Close;
-                Ui.Tip(nobody, own.Text);
+                string name = Text.Get(hasFilm ? "Kendi Kameram" : "Yok");
+                place.IsTaken = hasFilm;
+                nobody.Title = name;
+                Ui.Tip(nobody, name);
                 nobody.IsChosen = model.Project.Character == null;
             });
             who.Children.Add(nobody);
             foreach (CharacterKind each in Cast.All)
             {
                 CharacterKind kind = each;
-                CharacterView view = new CharacterView { Height = 58, Radius = 8, Margin = new Thickness(0, 14, 0, 0), IsStill = true, Character = new CharacterStyle { Kind = kind } };
-                Tile tile = new Tile(Ui.Column(4, view, Name(Cast.NameOf(kind))), Cast.NameOf(kind), 8, delegate
+                CharacterView view = new CharacterView { Height = High, Radius = Round, IsStill = true, Character = new CharacterStyle { Kind = kind } };
+                Tile tile = new Tile(view, Cast.NameOf(kind), Round, delegate
                 {
                     if (model.Project.Character == null || model.Project.Character.Kind != kind) model.SetCharacter(view.Character);
-                });
+                }, Cast.NameOf(kind)) { Margin = new Thickness(0, Air, 0, 0) };
                 Wake(tile, view);
                 page.WhenChanged(delegate
                 {
@@ -51,7 +79,7 @@ namespace Kadraj.Editor
             }
 
             UIElement looks = Looks(page, model);
-            TextBlock note = InspectorPage.Small("");
+            TextBlock note = PanelPage.Small("");
             page.WhenChanged(delegate
             {
                 Project p = model.Project;
@@ -59,14 +87,7 @@ namespace Kadraj.Editor
                     : p.Screen.HasPointer ? Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez.")
                     : Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez.");
             });
-            return Ui.Column(12, who, looks, note);
-        }
-
-        static TextBlock Name(string text)
-        {
-            TextBlock name = Ui.Text(text, 11.5);
-            name.HorizontalAlignment = HorizontalAlignment.Center;
-            return name;
+            return Ui.Column(14, who, looks, note);
         }
 
         /// <summary>It moves while the mouse is over it.</summary>
@@ -76,11 +97,12 @@ namespace Kadraj.Editor
             tile.MouseLeave += delegate { view.IsStill = true; };
         }
 
-        /// <summary>The colours of the chosen one</summary>
+        /// <summary>The colours of the chosen one: as round as it is in a new video.</summary>
         static UIElement Looks(CameraPage page, EditorModel model)
         {
             Stack row = Ui.Row(4);
-            Stack all = Ui.Column(4, InspectorPage.Caption(Text.Get("Renk")), row);
+            row.Margin = new Thickness(-Tile.Rim, 0, 0, 0);
+            Stack all = Ui.Column(9, PanelPage.Caption(Text.Get("Renk")), row);
             CharacterKind? shown = null;
             List<Tile> tiles = new List<Tile>();
             page.WhenChanged(delegate
@@ -98,8 +120,8 @@ namespace Kadraj.Editor
                     {
                         int look = i;
                         CharacterKind kind = now.Kind;
-                        CharacterView view = new CharacterView { Width = 44, Height = 44, Margin = new Thickness(0, 10, 0, 3), IsStill = true, Character = new CharacterStyle { Kind = kind, Look = i } };
-                        Tile tile = new Tile(view, looks[i].Name, 22, () => model.SetCharacter(new CharacterStyle { Kind = kind, Look = look }));
+                        CharacterView view = new CharacterView { Width = Side, Height = Side, IsStill = true, Character = new CharacterStyle { Kind = kind, Look = i } };
+                        Tile tile = new Tile(view, looks[i].Name, Side / 2, () => model.SetCharacter(new CharacterStyle { Kind = kind, Look = look }));
                         Wake(tile, view);
                         tiles.Add(tile);
                         row.Children.Add(tile);

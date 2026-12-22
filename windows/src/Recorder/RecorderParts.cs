@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Kadraj.App;
+using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Library;
 using Kadraj.Models;
@@ -136,10 +137,11 @@ namespace Kadraj.Recorder
         }
     }
 
-    /// <summary>The round picture of the camera on its card; when it shows nothing, the sign of a camera.</summary>
+    /// <summary>The round picture of the camera on its card, or of who stands in for it; when there is none, the sign of a camera.</summary>
     sealed class CameraFace : Grid
     {
         readonly CameraView view;
+        readonly CharacterView character = new CharacterView();
 
         public CameraFace(CameraWatch camera)
         {
@@ -147,9 +149,19 @@ namespace Kadraj.Recorder
             Children.Add(Theme.Paint(new Ellipse(), Shape.FillProperty, Theme.Fill));
             Children.Add(Ui.Icon(Glyph.Video, 21));
             Children.Add(view);
+            Children.Add(character);
             IsHitTestVisible = false;
         }
 
         public bool IsShown { set { Ui.Show(view, value); } }
+
+        /// <summary>Null: nobody stands in for the camera.</summary>
+        public CharacterStyle Character { set { character.Character = value; } }
+
+        /// <summary>See CharacterView.Hear</summary>
+        public void Hear(double loudest)
+        {
+            character.Hear(loudest);
+        }
     }
 }

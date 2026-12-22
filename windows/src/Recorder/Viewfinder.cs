@@ -10,7 +10,9 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Design;
+using Kadraj.Models;
 
 namespace Kadraj.Recorder
 {
@@ -142,6 +144,7 @@ namespace Kadraj.Recorder
         readonly FrameworkElement bubbleSign;
         readonly CameraView face;
         readonly Ellipse shade = new Ellipse { Fill = Theme.Brush(0x47000000) }, ring;
+        readonly CharacterView character = new CharacterView();
         readonly WindowGallery gallery = new WindowGallery();
         readonly CornerFrame corners = new CornerFrame();
         // The game
@@ -196,7 +199,8 @@ namespace Kadraj.Recorder
             none.Children.Add(sign);
             bubbleSign = none;
             none.SizeChanged += delegate { sign.Margin = new Thickness(none.ActualWidth * 0.32); };
-            foreach (UIElement e in new UIElement[] { shade, none, face, ring }) bubble.Children.Add(e);
+            // Ears reach over the ring.
+            foreach (UIElement e in new UIElement[] { shade, none, face, ring, character }) bubble.Children.Add(e);
 
             gallery.Picked += delegate(CaptureSource s) { if (Picked != null) Picked(s); };
             gallery.Reload += delegate { if (Reload != null) Reload(); };
@@ -412,10 +416,28 @@ namespace Kadraj.Recorder
             return (int)Math.Min(720, Math.Ceiling(height * VisualTreeHelper.GetDpi(this).DpiScaleY));
         }
 
+        /// <summary>Who stands in for the camera; null: nobody.</summary>
+        public CharacterStyle Character
+        {
+            set
+            {
+                if (Json.Same(character.Character, value)) return;
+                character.Character = value;
+                ShowBubble();
+            }
+        }
+
+        /// <summary>See CharacterView.Hear</summary>
+        public void Hear(double loudest)
+        {
+            character.Hear(loudest);
+        }
+
         /// <summary>As in a new video: in the lower right corner. Nothing covers a game while it is played, so there is none.</summary>
         void ShowBubble()
         {
-            bool on = !Place.IsEmpty && (kind == RecordingKind.Screen || kind == RecordingKind.Window) && camera.State != CameraState.Off && camera.State != CameraState.Missing;
+            bool isCharacter = character.Character != null, hasCamera = camera.State != CameraState.Off && camera.State != CameraState.Missing;
+            bool on = !Place.IsEmpty && (kind == RecordingKind.Screen || kind == RecordingKind.Window) && (isCharacter || hasCamera);
             Ui.Show(bubble, on);
             if (!on) return;
             bool isSmall = kind == RecordingKind.Window;
@@ -423,11 +445,11 @@ namespace Kadraj.Recorder
             Ui.At(bubble, Place.Right - edge - side, Place.Bottom - edge - side, side, side);
             shade.Margin = new Thickness(-side * 0.04, -side * 0.02, -side * 0.04, -side * 0.06);
             ring.StrokeThickness = isSmall ? 2 : 2.5;
-            ring.Margin = new Thickness(-1);
+            ring.Margin = new Thickness(isCharacter ? -ring.StrokeThickness : -1);
             bubble.Clip = isSmall && gallery.Scrolls ? new RectangleGeometry(new Rect(-10, WindowGallery.Window.Top - bubble.Margin.Top, side + 20, WindowGallery.Window.Height)) : null;
             // While the camera is off, its last picture would look as if it were on.
-            Ui.Show(face, camera.State == CameraState.Showing);
-            Ui.Show(bubbleSign, camera.State != CameraState.Showing);
+            Ui.Show(face, !isCharacter && camera.State == CameraState.Showing);
+            Ui.Show(bubbleSign, !isCharacter && camera.State != CameraState.Showing);
             camera.Picture.Rows = Rows(Math.Max(side, 52));
         }
 

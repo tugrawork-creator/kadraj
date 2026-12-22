@@ -409,6 +409,31 @@
     <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
   </DataTemplate>
 
+  <!-- A line of an open list that may have a picture before its name, and the same in the closed one -->
+  <DataTemplate x:Key="Pictured">
+    <DockPanel>
+      <ContentPresenter DockPanel.Dock="Left" Content="{Binding Picture}"/>
+      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DockPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="PicturedClosed">
+    <TextBlock Text="{Binding Called}" TextTrimming="CharacterEllipsis"/>
+  </DataTemplate>
+
+  <!-- Between two groups of an open list -->
+  <Style x:Key="ListLine" TargetType="ComboBoxItem">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBoxItem">
+          <Rectangle Height="1" Fill="{DynamicResource Line}" Margin="10,6"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="ComboBoxItem">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -517,7 +542,7 @@
             </ToggleButton>
             <DockPanel IsHitTestVisible="False">
               <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="9" Margin="7,2,0,0" VerticalAlignment="Center"/>
-              <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center"/>
+              <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{Binding Closed, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"/>
             </DockPanel>
             <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" HorizontalOffset="-16" VerticalOffset="-4" Focusable="False" PopupAnimation="Fade"
                    IsOpen="{TemplateBinding IsDropDownOpen}">

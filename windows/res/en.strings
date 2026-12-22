@@ -683,6 +683,12 @@
 
 /* Somebody in place of the camera */
 "Karakter" = "Character";
+"Kameran kapalı kalır; ağzı senin sesinle oynar." = "Your camera stays off; its mouth moves with your voice.";
+"Kameranın yerini %@ alacak." = "The %@ takes your camera's place.";
+"Sesini duymuyor" = "Can't hear you";
+"Sesinle konuşuyor" = "Talks with your voice";
+"Yerine karakter seç" = "Pick a character instead";
+"karakter" = "character";
 "Kedi" = "Cat";
 "Gri" = "Gray";
 "Sarman" = "Ginger";

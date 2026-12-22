@@ -13,9 +13,11 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Interop;
 using Kadraj.Live;
+using Kadraj.Models;
 using Microsoft.Win32;
 
 namespace Kadraj.Recorder
@@ -68,6 +70,8 @@ namespace Kadraj.Recorder
         bool isRefreshing, isStarting, isClosed, devicesListed;
         /// <summary>The microphone was heard, or at least listened to, the last time.</summary>
         bool isListening;
+        /// <summary>As far as one can tell the voice will be in the recording.</summary>
+        bool hasVoice;
         double zoom = 1;
         BitmapSource shining;
         Rect shiningFrom;
@@ -114,6 +118,7 @@ namespace Kadraj.Recorder
             face = Ui.At(new CameraFace(camera), 12, 14, 52, 52);
             cameraCard = new DeviceCard(face, 74, Text.Get("Kamera"), Text.Get("Kamerayı kaydet"), false, SwitchCamera);
             cameraCard.Picked += PickCamera;
+            cameraCard.CharacterPicked += PickCharacter;
             microphoneCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Microphone, 21), 16, 16), 48, Text.Get("Mikrofon"), Text.Get("Mikrofonu kaydet"), true, SwitchMicrophone);
             microphoneCard.Picked += PickMicrophone;
             computerCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Speaker, 21), 16, 16), 48, Text.Get("Bilgisayar sesi"), Text.Get("Bilgisayar sesini kaydet"), false, delegate(bool on)
@@ -442,14 +447,18 @@ namespace Kadraj.Recorder
             return devices.Find(delegate(CaptureDevice d) { return d.Id == id; }) ?? devices.Find(delegate(CaptureDevice d) { return d.Name == name; }) ?? (devices.Count > 0 ? devices[0] : null);
         }
 
+        /// <summary>Who stands in for the camera; null: nobody. In what the camera alone sees there is no place for anybody else.</summary>
+        CharacterStyle Character { get { return IsCameraOnly ? null : Cast.Read(Settings.Character); } }
+
         /// <summary>
-        /// The camera that is recorded; empty when it is off. Whoever wants the camera alone gets one also when it is off
-        /// otherwise. It is off again with the next kind.
+        /// The camera that is recorded; empty when it is off, or when somebody stands in for it. Whoever wants the camera alone
+        /// gets one also when it is off otherwise. It is off again with the next kind.
         /// </summary>
         string CameraId
         {
             get
             {
+                if (Character != null) return "";
                 if (Settings.CameraId.Length > 0 || !IsCameraOnly) return Settings.CameraId;
                 CaptureDevice d = Remembered(cameras, Settings.LastCamera, Settings.CameraName);
                 return d != null ? d.Id : "";
@@ -495,10 +504,23 @@ namespace Kadraj.Recorder
 
         void SwitchCamera(bool on)
         {
-            if (!on) Settings.LastCamera = Settings.CameraId;
-            CaptureDevice d = on ? Remembered(cameras, Settings.LastCamera, Settings.CameraName) : null;
+            if (!on)
+            {
+                if (Settings.CameraId.Length > 0) Settings.LastCamera = Settings.CameraId;
+                Settings.LastCharacter = Settings.Character;
+            }
+            // Whoever was seen last is seen again.
+            Settings.Character = on && Cast.Read(Settings.LastCharacter) != null ? Settings.LastCharacter : "";
+            CaptureDevice d = on && Settings.Character.Length == 0 ? Remembered(cameras, Settings.LastCamera, Settings.CameraName) : null;
             Settings.CameraId = d != null ? d.Id : "";
             if (d != null) Settings.CameraName = d.Name;
+            ShowDevices();
+            ShowSource();
+        }
+
+        void PickCharacter(CharacterStyle who)
+        {
+            Settings.Character = Cast.Write(who);
             ShowDevices();
             ShowSource();
         }
@@ -509,6 +531,8 @@ namespace Kadraj.Recorder
             if (d == null) return;
             // Chosen for the camera alone while it is off otherwise: that it stays.
             if (Settings.CameraId.Length > 0 || !IsCameraOnly) Settings.CameraId = id;
+            // And whoever stands in for it otherwise goes on doing so.
+            if (!IsCameraOnly) Settings.Character = Settings.LastCharacter = "";
             Settings.LastCamera = id;
             Settings.CameraName = d.Name;
             ShowDevices();
@@ -538,11 +562,13 @@ namespace Kadraj.Recorder
         void ShowDevices()
         {
             string id = CameraId;
+            CharacterStyle who = Character;
             bool isMissing = devicesListed && id.Length > 0 && !IsConnected(cameras, id);
-            cameraCard.Power.IsChecked = id.Length > 0;
-            cameraCard.Power.IsEnabled = id.Length > 0 || cameras.Count > 0;
-            if (id.Length > 0) cameraCard.List(cameras, id, CameraName.Length > 0 ? CameraName : Text.Get("Seçtiğin kamera"));
-            else cameraCard.Say(devicesListed && cameras.Count == 0 ? Text.Get("Bulunamadı") : Text.Get("Kapalı"));
+            cameraCard.Power.IsChecked = id.Length > 0 || who != null;
+            cameraCard.Power.IsEnabled = id.Length > 0 || who != null || cameras.Count > 0 || Cast.Read(Settings.LastCharacter) != null;
+            string noCamera = devicesListed && cameras.Count == 0 ? Text.Get("Bulunamadı") : Text.Get("Kapalı");
+            if (IsCameraOnly && id.Length == 0) cameraCard.Say(noCamera);
+            else cameraCard.List(cameras, id, id.Length == 0 ? noCamera : CameraName.Length > 0 ? CameraName : Text.Get("Seçtiğin kamera"), IsCameraOnly ? null : Everybody(), who);
             camera.Choose(isMissing ? "" : devicesListed ? id : "", isMissing);
             ShowCamera();
 
@@ -551,7 +577,8 @@ namespace Kadraj.Recorder
             microphoneCard.Power.IsChecked = microphone.Length > 0;
             microphoneCard.Power.IsEnabled = microphone.Length > 0 || microphones.Count > 0;
             if (microphone.Length > 0) microphoneCard.List(microphones, microphone, Settings.MicrophoneName.Length > 0 ? Settings.MicrophoneName : Text.Get("Seçtiğin mikrofon"));
-            else microphoneCard.Say(devicesListed && microphones.Count == 0 ? Text.Get("Bulunamadı") : Text.Get("Kapalı"));
+            else if (microphones.Count > 0) microphoneCard.List(microphones, "", Text.Get("Kapalı"));
+            else microphoneCard.Say(devicesListed ? Text.Get("Bulunamadı") : Text.Get("Kapalı"));
             lastHeard = DateTime.UtcNow;
             levels.Choose(isHere ? microphone : "", Settings.SystemAudio && !IsCameraOnly);
             ShowMicrophone();
@@ -563,13 +590,35 @@ namespace Kadraj.Recorder
             ShowStart();
         }
 
+        /// <summary>All who can stand in for the camera, in all their colours.</summary>
+        static List<CharacterStyle> Everybody()
+        {
+            List<CharacterStyle> all = new List<CharacterStyle>();
+            foreach (CharacterKind kind in Cast.All)
+                for (int i = 0; i < Cast.Of(kind).Looks.Length; i++) all.Add(new CharacterStyle { Kind = kind, Look = i });
+            return all;
+        }
+
+        /// <summary>Whoever stands in for the camera speaks with the voice of the microphone.</summary>
+        void ShowVoice()
+        {
+            if (Character == null) return;
+            cameraCard.Report(hasVoice ? DeviceCard.Condition.Works : DeviceCard.Condition.Fails, hasVoice ? Text.Get("Sesinle konuşuyor") : Text.Get("Sesini duymuyor"));
+        }
+
         void ShowCamera()
         {
             CameraState state = CameraNow;
             face.IsShown = state == CameraState.Showing;
+            face.Character = finder.Character = Character;
             switch (state)
             {
-                case CameraState.Off: cameraCard.Rest(false); break;
+                case CameraState.Off:
+                    if (Character != null) ShowVoice();
+                    // Whoever has no camera would not look for somebody in its list.
+                    else if (devicesListed && cameras.Count == 0 && !IsCameraOnly) cameraCard.Report(DeviceCard.Condition.Hint, Text.Get("Yerine karakter seç"));
+                    else cameraCard.Rest(false);
+                    break;
                 case CameraState.Missing:
                 case CameraState.NotConnected: cameraCard.Report(DeviceCard.Condition.Fails, Text.Get("Bağlı değil")); break;
                 case CameraState.NoPermission: cameraCard.Report(DeviceCard.Condition.IsForbidden, Text.Get("İzin kapalı")); break;
@@ -586,13 +635,16 @@ namespace Kadraj.Recorder
         void ShowMicrophone()
         {
             DeviceProblem problem = shownMicrophone = MicrophoneProblem;
+            bool isSilent = (DateTime.UtcNow - lastHeard).TotalSeconds > 4;
+            hasVoice = Settings.MicrophoneId.Length > 0 && problem == DeviceProblem.None && !isSilent;
             if (Settings.MicrophoneId.Length == 0) microphoneCard.Rest(false);
             else if (problem == DeviceProblem.NotConnected) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Bağlı değil"));
             else if (problem == DeviceProblem.NoPermission) microphoneCard.Report(DeviceCard.Condition.IsForbidden, Text.Get("İzin kapalı"));
             else if (problem == DeviceProblem.Busy) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Açılamadı"));
             // Even a quiet room is heard. Nothing at all means that it is muted, at the headset for example.
-            else if ((DateTime.UtcNow - lastHeard).TotalSeconds > 4) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Hiç ses gelmiyor"));
+            else if (isSilent) microphoneCard.Report(DeviceCard.Condition.Fails, Text.Get("Hiç ses gelmiyor"));
             else microphoneCard.Rest(true);
+            ShowVoice();
             if (problem != saidMicrophone) ShowStart();
         }
 
@@ -602,6 +654,8 @@ namespace Kadraj.Recorder
             // It has only just begun to listen: the first sound takes a moment.
             if (microphone < 0 || microphone > 0.0001f || !isListening) lastHeard = DateTime.UtcNow;
             isListening = microphone >= 0;
+            face.Hear(microphone);
+            finder.Hear(microphone);
             microphoneCard.Levels.Feed(microphone);
             computerCard.Levels.Feed(computer);
             bool isSilent = (DateTime.UtcNow - lastHeard).TotalSeconds > 4;
@@ -670,7 +724,9 @@ namespace Kadraj.Recorder
             else if (saidMicrophone == DeviceProblem.NoPermission) silent = Text.Get("Mikrofon izni yok") + ".";
             else if (saidMicrophone == DeviceProblem.NotConnected) silent = Text.Get("Mikrofon bağlı değil") + ".";
             else if (saidMicrophone == DeviceProblem.Busy) silent = Text.Get("Mikrofon açılamadı") + ".";
-            return char.ToUpper(all[0], Text.Culture) + all.Substring(1) + (silent != null ? " " + silent : "");
+            CharacterStyle who = Character;
+            string stands = who != null ? Text.Format("Kameranın yerini %@ alacak.", Cast.NameOf(who.Kind).ToLower(Text.Culture)) : null;
+            return char.ToUpper(all[0], Text.Culture) + all.Substring(1) + (silent != null ? " " + silent : "") + (stands != null ? " " + stands : "");
         }
 
         /// <summary>It is about to begin, and waits for the camera.</summary>
@@ -726,7 +782,7 @@ namespace Kadraj.Recorder
                 Source = source, CameraOnly = IsCameraOnly, CameraName = CameraName.Length > 0 ? CameraName : Text.Get("Kamera"),
                 Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, Reactions = IsKeeping && Settings.Reactions, SystemAudio = !IsCameraOnly && Settings.SystemAudio,
                 Countdown = Settings.Countdown || byShortcut, Shortcuts = !IsCameraOnly && !IsGame && Settings.Shortcuts, Fps = Settings.Fps, Live = target,
-                CameraId = cameraId.Length > 0 ? cameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null
+                CameraId = cameraId.Length > 0 ? cameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null, Character = Character
             };
         }
 

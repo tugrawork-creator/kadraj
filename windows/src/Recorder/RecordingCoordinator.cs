@@ -203,6 +203,11 @@ namespace Kadraj.Recorder
         {
             if (!o.CameraOnly && o.Source.IsWindow) Desktop.SetForegroundWindow(o.Source.Handle);
             if (o.CameraOnly) await Show(delegate { return overlays.ShowStage(session.Camera, o.Source); });
+            else if (o.Character != null && !o.Game) await Show(delegate
+            {
+                overlays.ShowBubble(o.Character, this, o.Source);
+                return Task.FromResult(0);
+            });
             else if (session.HasCamera && !o.Game) await Show(delegate { return overlays.ShowBubble(session.Camera, o.Source); });
             // Over a game nothing appears that could push it out of the front.
             if (!wantsToCancel && o.Countdown && !o.Game)

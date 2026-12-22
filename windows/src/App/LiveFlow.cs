@@ -134,6 +134,7 @@ namespace Kadraj.App
             recorder.Close();
             Dialog.Robot = null;
             RecorderAnswers();
+            StandInAnswers(display);
 
             // While a recording runs, a tooltip is in no recording, as the control bar is not.
             FieldInfo phase = typeof(RecordingCoordinator).GetField("<Phase>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);

@@ -12,8 +12,10 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Interop;
+using Kadraj.Models;
 
 namespace Kadraj.Recorder
 {
@@ -179,10 +181,14 @@ namespace Kadraj.Recorder
         }
     }
 
-    /// <summary>A round live picture of the camera that can be dragged around.</summary>
+    /// <summary>A round live picture of the camera that can be dragged around, or whoever stands in for it.</summary>
     sealed class CameraBubbleWindow : OverlayWindow
     {
         const double Side = 200, Room = 20;
+        /// <summary>The ears of a character are above its circle, its paws a little below.</summary>
+        const double Ears = 54, Paws = 26;
+        /// <summary>What there is of it below the circle</summary>
+        readonly double below;
 
         public CameraBubbleWindow(CameraView view, CaptureSource source) : base(Side + 2 * Room, Side + 2 * Room, source)
         {
@@ -197,10 +203,31 @@ namespace Kadraj.Recorder
             Shade = Room;
         }
 
+        /// <summary>It speaks with what the recording hears: so one sees that it does hear something.</summary>
+        public CameraBubbleWindow(CharacterStyle who, RecordingCoordinator coordinator, CaptureSource source) : base(Side + 2 * Room, Ears + Side + Paws + 2 * Room, source)
+        {
+            CharacterView view = new CharacterView { Character = who };
+            Grid round = new Grid { Width = Side, Height = Side, Margin = new Thickness(0, Ears, 0, Paws) };
+            round.Children.Add(new Ellipse { Fill = Brushes.Black, Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = 0.45, Color = Colors.Black } });
+            round.Children.Add(new Ellipse { Stroke = Theme.Brush(0xFFF6F4F8), StrokeThickness = 3, Margin = new Thickness(-3) });
+            round.Children.Add(view);
+            round.Cursor = Cursors.SizeAll;
+            round.MouseLeftButtonDown += delegate { DragMove(); };
+            // As large as all of it: where glass is needed, the window ends there.
+            Border all = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = round };
+            Content = all;
+            Corner = Side / 2;
+            Shade = Room;
+            below = Paws;
+            Action hear = delegate { view.Hear(coordinator.Status.IsPaused ? -1 : coordinator.Status.Peak); };
+            coordinator.StatusChanged += hear;
+            Closed += delegate { coordinator.StatusChanged -= hear; };
+        }
+
         protected override Desktop.PointI Position(int width, int height)
         {
-            int edge = (int)((32 - Room) * Scale);
-            return new Desktop.PointI(Area.Right - width - edge, Area.Bottom - height - edge);
+            int edge = (int)((32 - Room) * Scale), foot = (int)(Math.Max(0, 32 - Room - below) * Scale);
+            return new Desktop.PointI(Area.Right - width - edge, Area.Bottom - height - foot);
         }
     }
 
@@ -342,6 +369,13 @@ namespace Kadraj.Recorder
             view = new CameraView();
             await view.Show(camera, 400);
             bubble = new CameraBubbleWindow(view, source);
+            bubble.Show();
+        }
+
+        public void ShowBubble(CharacterStyle who, RecordingCoordinator coordinator, CaptureSource source)
+        {
+            Appears(typeof(CameraBubbleWindow));
+            bubble = new CameraBubbleWindow(who, coordinator, source);
             bubble.Show();
         }
 

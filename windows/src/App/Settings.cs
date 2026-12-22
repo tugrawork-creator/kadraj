@@ -18,6 +18,8 @@ namespace Kadraj.App
         public string CameraId = "", CameraName = "", MicrophoneId = "", MicrophoneName = "";
         /// <summary>Which ones they were before they were switched off: two can have the same name.</summary>
         public string LastCamera = "", LastMicrophone = "";
+        /// <summary>Who stood in for the camera when it was switched off. Empty: it was the camera itself.</summary>
+        public string LastCharacter = "";
         public bool SystemAudio = true, Countdown = true, Shortcuts;
         public int Fps = 60;
         /// <summary>Who stands in for the camera in new recordings, as Cast.Write says it; empty: nobody. The camera keeps its settings.</summary>

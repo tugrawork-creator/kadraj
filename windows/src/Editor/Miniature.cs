@@ -80,12 +80,23 @@ namespace Kadraj.Editor
 
         public static void Camera(DrawingContext d, Rect r, double corner)
         {
-            d.PushClip(new RectangleGeometry(r, corner, corner));
-            d.DrawRectangle(Room, null, r);
+            Camera(d, r, corner, Room, Person);
+        }
+
+        /// <summary>Where somebody could be, but nobody is.</summary>
+        public static void Nobody(DrawingContext d, Rect r, double corner)
+        {
+            Camera(d, r, corner, (Brush)Theme.Studio["Fill"], (Brush)Theme.Studio["FillStrong"]);
+        }
+
+        static void Camera(DrawingContext d, Rect r, double corner, Brush room, Brush person)
+        {
             double size = Math.Min(r.Height, r.Width * 1.6), x = r.X + r.Width / 2;
-            d.DrawEllipse(Person, null, new Point(x, r.Bottom - size * 0.58), size * 0.17, size * 0.19);
-            d.DrawEllipse(Person, null, new Point(x, r.Bottom), size * 0.34, size * 0.32);
-            d.Pop();
+            d.DrawRoundedRectangle(room, null, r, corner, corner);
+            // One shape: where two of them lie over each other, a brush that lets something through would be brighter.
+            Geometry head = new EllipseGeometry(new Point(x, r.Bottom - size * 0.58), size * 0.17, size * 0.19), body = new EllipseGeometry(new Point(x, r.Bottom), size * 0.34, size * 0.32);
+            Geometry all = Geometry.Combine(new CombinedGeometry(GeometryCombineMode.Union, head, body), new RectangleGeometry(r, corner, corner), GeometryCombineMode.Intersect, null);
+            d.DrawGeometry(person, null, all);
         }
 
         public static void Border(DrawingContext d, CameraStyle c, Rect r, double corner, double unit)
