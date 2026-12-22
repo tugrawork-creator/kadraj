@@ -32,7 +32,11 @@ namespace Kadraj.Capture
         readonly Thread thread;
         readonly ManualResetEvent stop = new ManualResetEvent(false), opened = new ManualResetEvent(false);
         readonly AutoResetEvent filled = new AutoResetEvent(false);
-        float[] samples = new float[4800];
+        float[] samples = new float[4800], all = new float[0];
+        /// <summary>null: Windows makes as many channels as are wanted.</summary>
+        Surround surround;
+        /// <summary>The driver has refused to give all of its channels.</summary>
+        bool wantsTwo;
         int failure;
         long lastArrival;
         float peak;
@@ -180,10 +184,19 @@ namespace Kadraj.Capture
                 hr = device.Activate(typeof(IAudioClient).GUID, 23, IntPtr.Zero, out client);
                 if (hr < 0) return hr;
                 IAudioClient c = (IAudioClient)client;
-                WaveFormat format = CoreAudio.Format(Channels);
+                uint mask;
+                int channels = CoreAudio.Channels(c, out mask);
+                surround = computer && !wantsTwo ? Surround.Of(channels, mask) : null;
+                WaveFormat format = surround != null ? CoreAudio.Format(surround.Channels, surround.Mask) : CoreAudio.Format(Channels);
                 uint flags = CoreAudio.EventCallback | CoreAudio.AutoConvert | CoreAudio.GoodQuality | (computer ? CoreAudio.Loopback : 0);
                 // Read every few milliseconds. But when this computer has no time for that, so much of it waits without getting lost.
                 hr = c.Initialize(0, flags, RecordingClock.Second, 0, ref format, IntPtr.Zero);
+                if (hr < 0 && surround != null)
+                {
+                    // Quieter is better than nothing.
+                    wantsTwo = true;
+                    return Listen();
+                }
                 if (hr < 0) return hr;
                 hr = c.SetEventHandle(filled.SafeWaitHandle.DangerousGetHandle());
                 if (hr >= 0) hr = c.GetService(typeof(IAudioCaptureClient).GUID, out capture);
@@ -230,11 +243,17 @@ namespace Kadraj.Capture
                 if (hr == CoreAudio.BufferEmpty || frames == 0) return 0;
                 int count = (int)frames * Channels;
                 if (samples.Length < count) samples = new float[count];
+                if (surround != null && all.Length < frames * surround.Channels) all = new float[frames * surround.Channels];
                 float loudest = 0;
                 if ((flags & CoreAudio.FlagSilent) != 0) Array.Clear(samples, 0, count);
                 else
                 {
-                    Marshal.Copy(data, samples, 0, count);
+                    if (surround == null) Marshal.Copy(data, samples, 0, count);
+                    else
+                    {
+                        Marshal.Copy(data, all, 0, (int)frames * surround.Channels);
+                        surround.Fold(all, (int)frames, samples);
+                    }
                     for (int i = 0; i < count; i++) loudest = Math.Max(loudest, Math.Abs(samples[i]));
                 }
                 capture.ReleaseBuffer(frames);
