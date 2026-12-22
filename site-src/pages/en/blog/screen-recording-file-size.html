@@ -2,15 +2,15 @@
 {
  "kind": "post",
  "twin": "/blog/ekran-kaydi-boyutu",
- "title": "Screen recording file size: how many GB per hour?",
- "description": "A 1-hour screen recording takes about 3.6 GB at 8 Mbps and 5.4 GB at 12 Mbps. Here are the formula, a ready table and ways to reduce the file size.",
+ "title": "1-hour screen recording size: how many GB? Calculator",
+ "description": "A 1-hour screen recording takes about 3.6 GB at 1080p and 30 fps, 5.4 GB at 60 fps. Calculator for any length, a table up to 4K, and ways to shrink the file.",
  "h1": "How much space does a screen recording take?",
  "crumb": "Screen recording file size",
- "card": "The size formula, a table of GB per hour, and ways to shrink a recording with what each one costs.",
+ "card": "A size calculator, a table of GB per hour, and ways to shrink a recording with what each one costs.",
  "og_title": "How much space does a screen recording take?",
  "og_alt": "The title “How much space does a screen recording take?” on a colorful gradient, with the name Tuğra Avcı",
  "date": "2026-12-14",
- "changed": "2026-12-15",
+ "changed": "2026-12-22",
  "script": "size.js",
  "note": "Kadraj is free and open source; the math is the same whichever program you record with.",
  "related": [
@@ -19,7 +19,20 @@
  ]
 }
 -->
-<p class="answer">A 1-hour screen recording takes about 3.6 GB at 8 Mbps and 5.4 GB at 12 Mbps. Multiply the bitrate by the length in seconds and divide by 8 to get the size in MB. With little movement, the file is usually smaller. You don’t need an extra program to check your own: record a typical minute and multiply its file size by 60.</p>
+<p class="answer">A 1-hour screen recording takes about 3.6 GB at 1080p and 30 frames per second (8 Mbps), and 5.4 GB at 60 (12 Mbps); 3 hours take 10.8 and 16.2 GB. For any other recording, multiply the bitrate by the length in seconds and divide by 8: that is the size in MB. With little movement, the file is usually smaller. You don’t need an extra program to check your own: record a typical minute and multiply its file size by 60.</p>
+
+<h2 id="calculate">Screen recording file size calculator</h2>
+<p>To calculate the size, enter the length of your screen recording and choose its resolution. The calculator then uses the bitrate YouTube recommends for uploads, for 4K the top of its range. Your program may use another one: record a typical minute with it, and the file size in MB, times 8, divided by 60, is the bitrate in Mbps to type in.</p>
+<form class="size" id="size" hidden data-detail="{rate} Mbps, {minute} MB a minute. File Explorer on Windows shows {explorer}.">
+<label>Hours<input name="hours" type="text" inputmode="decimal" value="1"></label>
+<label>Minutes<input name="minutes" type="text" inputmode="decimal" value="0"></label>
+<label class="line">Where does the bitrate come from?<select name="way"><option value="usual" selected>Usual for the resolution (YouTube)</option><option value="own">I’ll type it in</option><option value="windows">Recording with Kadraj, Windows</option><option value="mac">Recording with Kadraj, Mac</option></select></label>
+<label class="line" hidden>Bitrate (Mbps)<input name="rate" type="text" inputmode="decimal" value="12"></label>
+<label>Resolution<select name="picture"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="1920x1200">1920 × 1200</option><option value="2560x1440">2560 × 1440</option><option value="2560x1600">2560 × 1600</option><option value="2880x1800">2880 × 1800</option><option value="3840x2160">3840 × 2160</option></select></label>
+<label>Frame rate<select name="fps"><option value="30">30 fps</option><option value="60" selected>60 fps</option></select></label>
+<output><b></b><span></span></output>
+</form>
+<noscript><p>The calculator needs JavaScript. The formula below gives the same result.</p></noscript>
 
 <h2 id="formula">How do you calculate the size of a screen recording?</h2>
 <p>The size of a screen recording depends on its bitrate and its length. The bitrate is the amount of data per second of video, in megabits per second (Mbps). A byte has 8 bits, so you divide by 8:</p>
@@ -32,41 +45,30 @@
 </ul>
 <p>On this page, 1 GB is 1 billion bytes, <a href="https://support.apple.com/en-us/102119">the way a Mac counts</a>. File Explorer in Windows <a href="https://devblogs.microsoft.com/oldnewthing/20090611-00/?p=17933">counts 1 KB as 1,024 bytes</a>, so a 5.4 GB recording appears there as 5.02 GB, about 7% less.</p>
 
-<h2 id="calculate">Screen recording file size calculator</h2>
-<p>To calculate the size, enter the length and the bitrate of your screen recording. If you don’t know the bitrate, record a typical minute with the program you plan to use: the file size in MB, times 8, divided by 60, is the bitrate in Mbps.</p>
-<form class="size" id="size" hidden data-detail="{rate} Mbps, {minute} MB a minute. File Explorer on Windows shows {explorer}.">
-<label>Hours<input name="hours" type="text" inputmode="decimal" value="1"></label>
-<label>Minutes<input name="minutes" type="text" inputmode="decimal" value="0"></label>
-<label class="line">Where does the bitrate come from?<select name="way"><option value="own" selected>I’ll type it in</option><option value="windows">Recording with Kadraj, Windows</option><option value="mac">Recording with Kadraj, Mac</option></select></label>
-<label class="line">Bitrate (Mbps)<input name="rate" type="text" inputmode="decimal" value="12"></label>
-<label hidden>Resolution<select name="picture"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="1920x1200">1920 × 1200</option><option value="2560x1440">2560 × 1440</option><option value="2560x1600">2560 × 1600</option><option value="2880x1800">2880 × 1800</option><option value="3840x2160">3840 × 2160</option></select></label>
-<label hidden>Frame rate<select name="fps"><option value="30">30 fps</option><option value="60" selected>60 fps</option></select></label>
-<output><b></b><span></span></output>
-</form>
-<noscript><p>The calculator needs JavaScript. The formula above gives the same result.</p></noscript>
-
 <h2 id="table">How big is a 1-hour screen recording?</h2>
 <p>At <a href="https://support.google.com/youtube/answer/1722171?hl=en">the bitrates YouTube recommends for uploads</a>, a 1-hour screen recording takes 2.25 GB at 720p and 30 frames per second (fps), 5.4 GB at 1080p and 60 fps, and 30.6 GB at 4K and 60 fps, the top of YouTube’s range for 4K. Your recorder may use other bitrates.</p>
 <div class="scroll"><table>
 <caption>Screen recording size by bitrate, without sound (1 GB = 1,000 MB)</caption>
-<thead><tr><th scope="col">Video</th><th scope="col">Bitrate</th><th scope="col">1 minute</th><th scope="col">1 hour</th></tr></thead>
+<thead><tr><th scope="col">Video</th><th scope="col">Bitrate</th><th scope="col">1 minute</th><th scope="col">1 hour</th><th scope="col">3 hours</th></tr></thead>
 <tbody>
-<tr><th scope="row">720p, 30 fps</th><td>5 Mbps</td><td>37.5 MB</td><td>2.25 GB</td></tr>
-<tr><th scope="row">1080p, 30 fps</th><td>8 Mbps</td><td>60 MB</td><td>3.6 GB</td></tr>
-<tr><th scope="row">1080p, 60 fps</th><td>12 Mbps</td><td>90 MB</td><td>5.4 GB</td></tr>
-<tr><th scope="row">1440p, 30 fps</th><td>16 Mbps</td><td>120 MB</td><td>7.2 GB</td></tr>
-<tr><th scope="row">1440p, 60 fps</th><td>24 Mbps</td><td>180 MB</td><td>10.8 GB</td></tr>
-<tr><th scope="row">4K, 30 fps</th><td>45 Mbps</td><td>337.5 MB</td><td>20.25 GB</td></tr>
-<tr><th scope="row">4K, 60 fps</th><td>68 Mbps</td><td>510 MB</td><td>30.6 GB</td></tr>
+<tr><th scope="row">720p, 30 fps</th><td>5 Mbps</td><td>37.5 MB</td><td>2.25 GB</td><td>6.75 GB</td></tr>
+<tr><th scope="row">1080p, 30 fps</th><td>8 Mbps</td><td>60 MB</td><td>3.6 GB</td><td>10.8 GB</td></tr>
+<tr><th scope="row">1080p, 60 fps</th><td>12 Mbps</td><td>90 MB</td><td>5.4 GB</td><td>16.2 GB</td></tr>
+<tr><th scope="row">1440p, 30 fps</th><td>16 Mbps</td><td>120 MB</td><td>7.2 GB</td><td>21.6 GB</td></tr>
+<tr><th scope="row">1440p, 60 fps</th><td>24 Mbps</td><td>180 MB</td><td>10.8 GB</td><td>32.4 GB</td></tr>
+<tr><th scope="row">4K, 30 fps</th><td>45 Mbps</td><td>337.5 MB</td><td>20.25 GB</td><td>60.75 GB</td></tr>
+<tr><th scope="row">4K, 60 fps</th><td>68 Mbps</td><td>510 MB</td><td>30.6 GB</td><td>91.8 GB</td></tr>
 </tbody>
 </table></div>
+<h3 id="three-hours">How much storage does a 3-hour screen recording take?</h3>
+<p>A 3-hour screen recording takes about 10.8 GB at 1080p and 30 fps, 16.2 GB at 1080p and 60 fps, and 32.4 GB at 1440p and 60 fps, at the bitrates in the table. A fast game can take far more: at the pace of <a href="#kadraj">the gameplay recording measured below</a>, 3 hours come to about 63 GB. Before a long session, record a typical minute and multiply its size by 180, then compare that with <a href="#disk">the free space on your disk</a>.</p>
 <h3 id="still">Why does a still screen take less space?</h3>
 <p>A still screen takes less space because video compression <a href="https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs">compares frames and stores the differences</a>. Typing changes a small part of the screen; in a fast-moving game or film, most of the picture changes with every frame. A program that records at a constant bitrate (CBR) won’t show this difference: its file grows at the same pace, whatever is on the screen.</p>
 
 <h2 id="kadraj">How much space does an hour take in Kadraj?</h2>
 <p>In the Kadraj screen recorder, the calculated guide value for an hour at 1080p and 60 fps is 6.7 GB on Windows and 4.5 GB on a Mac. On Windows, reading and typing take far less, and a picture that never stops changing takes far more.</p>
 <div class="scroll"><table>
-<caption>One hour of video in Kadraj 2.1.0 to 2.5.0, in GB. Guide values calculated from the source code, not measured; without sound and camera</caption>
+<caption>One hour of video in Kadraj 2.1.0 to 2.6.0, in GB. Guide values calculated from the source code, not measured; without sound and camera</caption>
 <thead><tr><th scope="col">Video</th><th scope="col">Recording, Windows</th><th scope="col">Recording, Mac</th><th scope="col">Export, H.264</th><th scope="col">Export, HEVC</th></tr></thead>
 <tbody>
 <tr><th scope="row">1080p, 30 fps</th><td>3.4</td><td>2.2</td><td>5.0</td><td>4.2</td></tr>
@@ -76,7 +78,7 @@
 <tr><th scope="row">4K, 60 fps</th><td>26.9</td><td>17.9</td><td>20.3</td><td>14.6</td></tr>
 </tbody>
 </table></div>
-<p>Kadraj 2.2 has no bitrate setting. The table’s value for a recording is width × height × fps × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0.12 (Windows)</a> or <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0.08 (Mac)</a>, capped at 80 and 40 Mbps: 1920 × 1080 × 60 × 0.12 is 14.9 million bits per second, or 14.9 Mbps. The export has <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">a formula of its own</a>. The real file can be smaller or larger:</p>
+<p>Kadraj 2.6 has no bitrate setting. The table’s value for a recording is width × height × fps × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0.12 (Windows)</a> or <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0.08 (Mac)</a>, capped at 80 and 40 Mbps: 1920 × 1080 × 60 × 0.12 is 14.9 million bits per second, or 14.9 Mbps. The export has <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">a formula of its own</a>. The real file can be smaller or larger:</p>
 <ul>
   <li>On Windows, the formula is only a guide: Kadraj records at <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Media/VideoEncoder.cs#L234-L240">constant quality</a>, so what happens on the screen decides the size. While nothing changes, it writes <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L27-L28">only 5 frames per second</a>.</li>
   <li>A fast game goes beyond the guide value. In a measured example, a 2560 × 1440 gameplay recording took 1.86 GB in 5 minutes and 17 seconds, about 21 GB per hour; the table says 11.9 GB. The other settings for games are in the guide on <a href="/en/record-gameplay-on-pc">recording gameplay on PC</a>.</li>

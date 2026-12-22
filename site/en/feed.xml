@@ -4,8 +4,16 @@
   <link href="https://kadraj.space/en/blog"/>
   <link rel="self" href="https://kadraj.space/en/feed.xml"/>
   <id>https://kadraj.space/en/blog</id>
-  <updated>2026-12-21T09:00:00+03:00</updated>
+  <updated>2026-12-22T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
+  <entry>
+    <title>How much space does a screen recording take?</title>
+    <link href="https://kadraj.space/en/blog/screen-recording-file-size"/>
+    <id>https://kadraj.space/en/blog/screen-recording-file-size</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-22T09:00:00+03:00</updated>
+    <summary>A 1-hour screen recording takes about 3.6 GB at 1080p and 30 fps, 5.4 GB at 60 fps. Calculator for any length, a table up to 4K, and ways to shrink the file.</summary>
+  </entry>
   <entry>
     <title>How to make a screen recording for YouTube, and which settings to use</title>
     <link href="https://kadraj.space/en/screen-recording-for-youtube"/>
@@ -69,14 +77,6 @@
     <published>2026-12-15T09:00:00+03:00</published>
     <updated>2026-12-15T09:00:00+03:00</updated>
     <summary>Two ways to turn a 16:9 video into 9:16: crop the middle, or keep everything and fill the space with a blurred copy. When to use which, on Windows and Mac.</summary>
-  </entry>
-  <entry>
-    <title>How much space does a screen recording take?</title>
-    <link href="https://kadraj.space/en/blog/screen-recording-file-size"/>
-    <id>https://kadraj.space/en/blog/screen-recording-file-size</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
-    <summary>A 1-hour screen recording takes about 3.6 GB at 8 Mbps and 5.4 GB at 12 Mbps. Here are the formula, a ready table and ways to reduce the file size.</summary>
   </entry>
   <entry>
     <title>How to record your Mac’s screen with the computer’s own sound</title>
