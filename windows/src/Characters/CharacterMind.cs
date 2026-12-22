@@ -80,7 +80,8 @@ namespace Kadraj.Characters
         /// <summary>What it does when nobody clicks: the recording says nothing about the mouse, as with games.</summary>
         readonly bool isPlaying;
         double time;
-        double open, wide, teeth, talk, beat, excited, happy, sleepy;
+        double open, wide, teeth, talk, beat, excited, happy, sleepy, sinceFlap, furthest;
+        bool speaks;
         double silent, still, blink = -1, nextBlink = 2.5, nextEar = 5, earSide, ear, nextGesture = 7, gesture, gestureSide, nextTap = 1, sinceJump = 10, wasExcited;
         double lookUntil, lookX = 0.5, lookY = 0.45, wantedX = 0.5, wantedY = 0.45, nextGlance, eyesX = 0.5, eyesY = 0.45, eyes, headX = 0.5, headY = 0.45, head;
         bool looksAtViewer = true;
@@ -148,6 +149,19 @@ namespace Kadraj.Characters
             }
             happy = Math.Max(0, happy - Step);
             double glad = Smooth(happy / 0.35);
+
+            // One that is only open or closed closes between syllables as well: where it would be much less open than just now.
+            // It stays so for a moment, or it would flicker.
+            sinceFlap += Step;
+            furthest = speaks ? Math.Max(furthest, open) : Math.Min(furthest, open);
+            if (speaks ? sinceFlap > 0.09 && (open < 0.12 || open < furthest * 0.6 && open < furthest - 0.08)
+                : sinceFlap > 0.055 && open > 0.20 && open > furthest + 0.12)
+            {
+                speaks = !speaks;
+                sinceFlap = 0;
+                furthest = open;
+            }
+            m.Pose.Speaks = speaks ? 1 : 0;
 
             // ---------------------------------------------------------------- Asleep, where one can know that nobody is there
             bool isBusy = clicks || keys || pointer.HasValue && (Math.Abs(pointer.Value.X - lookX) > 0.02 || Math.Abs(pointer.Value.Y - lookY) > 0.02);

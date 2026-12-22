@@ -20,6 +20,8 @@ namespace Kadraj.Characters
         public sealed class Order
         {
             public CharacterStyle Who;
+            /// <summary>For Cast.Of</summary>
+            public string Folder;
             public CharacterPose Pose;
             /// <summary>Of the picture, in pixels; and where on it the card lies that the character looks out of</summary>
             public int Width, Height;
@@ -118,7 +120,7 @@ namespace Kadraj.Characters
         /// <summary>What can be drawn now. Whoever is wanted for the first time is made ready elsewhere, so that the others go on moving.</summary>
         static Order Next()
         {
-            foreach (Figure each in orders.Select(o => o.Who.Kind).Distinct().OrderBy(k => k).Select(Cast.Of))
+            foreach (Figure each in orders.OrderBy(o => o.Who.Own != null).ThenBy(o => o.Who.Kind).Select(FigureOf).Distinct())
             {
                 Figure figure = each;
                 if (figure.IsReady || made.ContainsKey(figure)) continue;
@@ -142,16 +144,21 @@ namespace Kadraj.Characters
             }
             Order next = orders.Find(o =>
             {
-                Figure figure = Cast.Of(o.Who.Kind);
+                Figure figure = FigureOf(o);
                 bool isOver;
                 return figure.IsReady || made.TryGetValue(figure, out isOver) && isOver;
             });
             if (next != null)
             {
                 orders.Remove(next);
-                made.Remove(Cast.Of(next.Who.Kind));
+                made.Remove(FigureOf(next));
             }
             return next;
+        }
+
+        static Figure FigureOf(Order o)
+        {
+            return Cast.Of(o.Who, o.Folder);
         }
 
         static byte[] Draw(Gpu gpu, CharacterPainter painter, List<Sheet> sheets, Order o)
@@ -170,7 +177,7 @@ namespace Kadraj.Characters
             }
             Colouring colours = Cast.LookOf(o.Who);
             Area place;
-            Surface character = painter.Draw(Cast.Of(o.Who.Kind), colours, o.Pose, o.Card, o.Radius, o.Width, o.Height, out place, o.Who.HasCard ? 1 : 0);
+            Surface character = painter.Draw(FigureOf(o), colours, o.Pose, o.Card, o.Radius, o.Width, o.Height, out place, o.Who.HasCard ? 1 : 0);
             lock (gpu.Sync)
             {
                 Constants c = new Constants();

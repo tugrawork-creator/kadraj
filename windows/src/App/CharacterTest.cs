@@ -17,7 +17,7 @@ namespace Kadraj.App
     /// --character-test: a made-up voice, of which it is known what a mouth does with it, for recordings and for streams; and
     /// the pictures of all characters. --character and --character-voice: pictures to look at. Nothing is seen or heard of any.
     /// </summary>
-    static class CharacterTest
+    static partial class CharacterTest
     {
         static readonly Figure[] All = Array.ConvertAll((CharacterKind[])Enum.GetValues(typeof(CharacterKind)), Cast.Of);
 
@@ -26,10 +26,10 @@ namespace Kadraj.App
             return new[]
             {
                 new CharacterPose(),
-                new CharacterPose { Open = 0.55, Wide = 0.2, Turn = 0.16, Nod = 0.03, GazeX = 0.5 },
-                new CharacterPose { Open = 0.35, Wide = -0.9, Turn = -0.14, Tilt = 0.07, GazeX = -0.4, GazeY = 0.3 },
+                new CharacterPose { Open = 0.55, Speaks = 1, Wide = 0.2, Turn = 0.16, Nod = 0.03, GazeX = 0.5 },
+                new CharacterPose { Open = 0.35, Speaks = 1, Wide = -0.9, Turn = -0.14, Tilt = 0.07, GazeX = -0.4, GazeY = 0.3 },
                 new CharacterPose { Open = 0.28, Wide = 0.9, Teeth = 1, Tilt = -0.08, GazeX = 0.2, GazeY = -0.4, RightPaw = 0.7 },
-                new CharacterPose { Open = 1, Wide = 0.5, Wonder = 1, Rise = 0.07, Nod = 0.10, LeftPaw = 0.8, RightPaw = 0.8, Glow = 1 },
+                new CharacterPose { Open = 1, Speaks = 1, Wide = 0.5, Wonder = 1, Rise = 0.07, Nod = 0.10, LeftPaw = 0.8, RightPaw = 0.8, Glow = 1 },
                 new CharacterPose { LeftLid = 1, RightLid = 1, Smile = 0.4 },
                 new CharacterPose { Laugh = 1, LeftLid = 0.1, RightLid = 0.1, Open = 0.6, Wide = 0.8, Smile = 1, Tilt = 0.12, Glow = 0.6 },
                 new CharacterPose { LeftLid = 0.45, RightLid = 0.45, GazeX = 0.8, GazeY = -0.7, Turn = 0.2, Nod = -0.12, LeftPaw = 0.5 },
@@ -59,10 +59,68 @@ namespace Kadraj.App
             }
         }
 
-        /// <param name="only">The name of one of them; null = all</param>
+        /// <summary>One without a card or with it, in front of something like a game.</summary>
+        static byte[] InFront(Gpu gpu, CharacterPainter painter, Figure figure, Colouring colours, CharacterPose pose, int width, int height, Area card, double radius, double backing)
+        {
+            using (Surface canvas = gpu.CreateCanvas(width, height))
+            {
+                Area place;
+                Surface drawn = painter.Draw(figure, colours, pose, card, radius, width, height, out place, backing);
+                lock (gpu.Sync)
+                {
+                    Constants c = new Constants();
+                    c.SetCanvas(width, height);
+                    c.Quad = new Float4(0, 0, width, height);
+                    gpu.Begin(canvas.Target, width, height);
+                    CharacterPainter.DrawCard(gpu, ref c, Cast.Of(CharacterKind.Frog).Looks[0], new Area(-80, -80, width + 80, height + 80), 0);
+                    if (backing > 0) CharacterPainter.DrawCard(gpu, ref c, colours, card, radius, backing);
+                    if (drawn != null) CharacterPainter.DrawPicture(gpu, ref c, drawn, place);
+                    gpu.End();
+                }
+                return gpu.ReadPixels(canvas);
+            }
+        }
+
+        /// <summary>One of the user's own, out of the pictures in a folder: with its card, in a corner without one, and in a place of its own.</summary>
+        static int ShowOwn(string folder, string pictures)
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS")))
+                Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(Path.GetFullPath(folder), "settings", "settings.json"));
+            Stopwatch clock = Stopwatch.StartNew();
+            CharacterStyle who = OwnCharacters.Make(Directory.GetFiles(pictures));
+            Console.WriteLine("alındı: " + clock.ElapsedMilliseconds + " ms");
+            OwnCharacters.Put(who);
+            Console.WriteLine(Json.Write(Json.From(who)));
+            OwnFigure f = (OwnFigure)Cast.Of(who, null);
+            Console.WriteLine("fotoğraf " + f.IsPhoto + ", altı kesik " + f.IsCutBelow);
+            using (Gpu gpu = new Gpu())
+            using (CharacterPainter painter = new CharacterPainter(gpu))
+            {
+                CharacterPose[] poses = Poses();
+                const int cw = 460, ch = 520;
+                byte[] sheet = new byte[poses.Length * cw * 3 * ch * 4];
+                for (int i = 0; i < poses.Length; i++)
+                    for (int row = 0; row < 3; row++)
+                        Paste(sheet, poses.Length * cw, InFront(gpu, painter, f, f.Looks[i % f.Looks.Length], poses[i], cw, ch,
+                            row == 1 ? new Area(30, 120, 430, 520) : new Area(30, 90, 430, 490 - (row == 2 ? 60 : 0)), 56, row == 0 ? 1 : 0), cw, ch, i * cw, row * ch);
+                Save(sheet, poses.Length * cw, 3 * ch, Path.Combine(folder, "kendi-pozlar.png"));
+                Save(InFront(gpu, painter, f, f.Looks[0], new CharacterPose(), 1000, 1120, new Area(70, 190, 930, 1050), 120, 1), 1000, 1120, Path.Combine(folder, "kendi.png"));
+                gpu.Finish();
+                clock.Restart();
+                const int times = 200;
+                Area place;
+                for (int i = 0; i < times; i++) painter.Draw(f, f.Looks[0], poses[i % poses.Length], new Area(20, 80, 420, 480), 50, 440, 500, out place);
+                gpu.Finish();
+                Console.WriteLine("440x500 resim başına {0:0.00} ms", clock.Elapsed.TotalMilliseconds / times);
+            }
+            return 0;
+        }
+
+        /// <param name="only">The name of one of them, or a folder with pictures for one of the user's own; null = all</param>
         public static int Show(string folder, string only)
         {
             Directory.CreateDirectory(folder);
+            if (only != null && Directory.Exists(only)) return ShowOwn(folder, only);
             using (Gpu gpu = new Gpu())
             using (CharacterPainter painter = new CharacterPainter(gpu))
             {
@@ -389,8 +447,8 @@ namespace Kadraj.App
             CharacterStyle who = new CharacterStyle { Look = 1, HasCard = false };
             Project p = Recorder.RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 10, screen, null, new RecordingEvents(), who), again = Project.FromText(p.ToText());
             Check(p.Character != who && p.CameraStyle.Visible && p.HasCameraVideo && !p.ShowsCameraFilm && again.Character != null && again.Character.Look == 1 && again.IsCutOut, "kameranın yerinde, dosyada da");
-            Project older = Project.FromText(p.ToText().Replace("\"cat\"", "\"ejderha\"").Replace("\"look\": 1", "\"look\": 77"));
-            Check(older != null && older.Character != null && Cast.LookOf(older.Character) != null, "daha yeni bir Kadraj'ın karakteri bu Kadraj'ı durdurmuyor");
+            Project older = Project.FromText(p.ToText().Replace("\"cat\"", "\"ejderha\"").Replace("\"look\" : 1", "\"look\" : 77"));
+            Check(older != null && older.Character != null && older.Character.Look == 77 && Cast.LookOf(older.Character) != null, "daha yeni bir Kadraj'ın karakteri bu Kadraj'ı durdurmuyor");
             screen.Kind = ScreenSource.CameraKind;
             Check(Recorder.RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 10, screen, null, new RecordingEvents(), who).Character == null, "yalnız kamera kaydında kimse yok");
         }
@@ -745,6 +803,7 @@ namespace Kadraj.App
             CheckPictures();
             CheckCutOut();
             CheckLine();
+            CheckOwn();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             Console.WriteLine(Say("{0:0.0} sn", clock.Elapsed.TotalSeconds));
             return problems;
@@ -769,6 +828,16 @@ namespace Kadraj.App
             clock.Restart();
             CharacterMotion motion = new RecordedMotion(track, new RecordingEvents(), false, duration);
             Console.WriteLine("hareket {0} ms'de", clock.ElapsedMilliseconds);
+
+            // For somebody who only has a picture with an open and one with a closed mouth
+            List<double> flaps = new List<double>();
+            for (int i = 1; i < duration * CharacterMind.Rate; i++)
+                if (motion.At((double)i / CharacterMind.Rate).Pose.Speaks > 0.5 != motion.At((i - 1.0) / CharacterMind.Rate).Pose.Speaks > 0.5) flaps.Add((double)i / CharacterMind.Rate);
+            double[] opened = Enumerable.Range(0, flaps.Count / 2).Select(i => flaps[2 * i + 1] - flaps[2 * i]).ToArray();
+            double[] closed = Enumerable.Range(0, Math.Max(0, (flaps.Count - 1) / 2)).Select(i => flaps[2 * i + 2] - flaps[2 * i + 1]).Where(c => c < 0.5).ToArray();
+            if (opened.Length > 0 && closed.Length > 0)
+                Console.WriteLine("resimle ağız: {0} kez açıldı, konuşurken saniyede {1:0.0}; açık {2:0} ms (en az {3:0}, en çok {4:0}), arada kapalı {5:0} ms (en az {6:0})", opened.Length,
+                    opened.Length / (opened.Sum() + closed.Sum()), 1000 * opened.Average(), 1000 * opened.Min(), 1000 * opened.Max(), 1000 * closed.Average(), 1000 * closed.Min());
 
             List<double[]> known = new List<double[]>();
             if (mouths != null)

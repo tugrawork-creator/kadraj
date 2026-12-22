@@ -13,6 +13,9 @@ namespace Kadraj.Characters
         /// <param name="time">Seconds of the recording</param>
         public abstract CharacterMoment At(double time);
 
+        /// <summary>That of the recording, for Cast.Of. Null: there is none yet.</summary>
+        public string Folder { get; private set; }
+
         /// <summary>
         /// That of a recording. If nobody has done so yet it has to be listened to first, which takes a second for some minutes.
         /// Without a voice it still looks, blinks and taps. MTA threads.
@@ -35,7 +38,7 @@ namespace Kadraj.Characters
                 // The picture does not have to fail because of the sound.
                 CrashLog.Write(e);
             }
-            return events.Motion = new RecordedMotion(voice, events, p.Screen.HasPointer, p.Duration);
+            return events.Motion = new RecordedMotion(voice, events, p.Screen.HasPointer, p.Duration) { Folder = folder };
         }
     }
 
@@ -48,7 +51,7 @@ namespace Kadraj.Characters
         /// <summary>The mouth is this much earlier than the sound (steps): lips move before one hears something.</summary>
         const int Early = 2;
         /// <summary>One byte each: a moment has this many of them.</summary>
-        const int Channels = 25;
+        const int Channels = 26;
 
         readonly sbyte[] data;
         readonly int count;
@@ -86,13 +89,13 @@ namespace Kadraj.Characters
         }
 
         // Small angles need the whole range of a byte: that is why every channel has a largest value of its own.
-        static readonly float[] Most = { 1, 1, 1, 1, 1, 1, 1, 1, 0.3f, 0.4f, 0.3f, 1, 1, 1.6f, 1.6f, 0.2f, 1, 0.1f, 1, 1, 1, 1, 1, 1, 1 };
+        static readonly float[] Most = { 1, 1, 1, 1, 1, 1, 1, 1, 0.3f, 0.4f, 0.3f, 1, 1, 1.6f, 1.6f, 0.2f, 1, 0.1f, 1, 1, 1, 1, 1, 1, 1, 1 };
 
         void Write(int at, CharacterMoment m)
         {
             CharacterPose p = m.Pose;
             double[] v = { p.Open, p.Wide, p.Teeth, p.Smile, p.LeftLid, p.RightLid, p.Laugh, p.Wonder, p.Turn, p.Nod, p.Tilt, p.LeftEar, p.RightEar, p.LeftPaw, p.RightPaw,
-                p.Rise, p.Breath, p.Lean, p.Glow, m.EyesX, m.EyesY, m.Eyes, m.HeadX, m.HeadY, m.Head };
+                p.Rise, p.Breath, p.Lean, p.Glow, m.EyesX, m.EyesY, m.Eyes, m.HeadX, m.HeadY, m.Head, p.Speaks };
             for (int i = 0; i < v.Length; i++) data[at + i] = Pack(v[i], Most[i]);
         }
 
@@ -107,7 +110,7 @@ namespace Kadraj.Characters
             m.Pose = new CharacterPose
             {
                 Open = v[0], Wide = v[1], Teeth = v[2], Smile = v[3], LeftLid = v[4], RightLid = v[5], Laugh = v[6], Wonder = v[7], Turn = v[8], Nod = v[9], Tilt = v[10],
-                LeftEar = v[11], RightEar = v[12], LeftPaw = v[13], RightPaw = v[14], Rise = v[15], Breath = v[16], Lean = v[17], Glow = v[18]
+                LeftEar = v[11], RightEar = v[12], LeftPaw = v[13], RightPaw = v[14], Rise = v[15], Breath = v[16], Lean = v[17], Glow = v[18], Speaks = v[25]
             };
             m.EyesX = v[19];
             m.EyesY = v[20];

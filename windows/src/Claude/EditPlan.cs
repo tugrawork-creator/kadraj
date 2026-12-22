@@ -129,7 +129,13 @@ namespace Kadraj.Claude
 
         const string Nobody = "none";
 
-        /// <summary>Everybody who can stand in for the camera, each in all of their looks</summary>
+        /// <summary>
+        /// Those that the user has drawn have no words of their own: "own", "own 2" ... in the order of their list. So many of
+        /// them can be chosen here, and what is said about the tool is the same for everybody.
+        /// </summary>
+        const int MostOwn = 9;
+
+        /// <summary>Everybody whom Kadraj brings along, each in all of their looks</summary>
         static IEnumerable<CharacterStyle> Everybody()
         {
             foreach (CharacterKind kind in Cast.All)
@@ -139,7 +145,12 @@ namespace Kadraj.Claude
         /// <summary>What "character" can be</summary>
         public static string[] Characters()
         {
-            return new[] { Nobody }.Concat(Everybody().Select(Cast.Word)).ToArray();
+            return new[] { Nobody }.Concat(Everybody().Select(Cast.Word)).Concat(Enumerable.Range(0, MostOwn).Select(OwnWord)).ToArray();
+        }
+
+        static string OwnWord(int place)
+        {
+            return place == 0 ? "own" : "own " + (place + 1);
         }
 
         /// <summary>"cat is grey, cat 2 is ginger"</summary>
@@ -148,10 +159,32 @@ namespace Kadraj.Claude
             return string.Join(", ", Everybody().Select(c => Cast.Word(c) + " is " + Cast.LookOf(c).Word));
         }
 
+        /// <summary>What "character" would have to be for this one. If the user has removed it from their list there is no word for it.</summary>
+        public static string WordOf(CharacterStyle who)
+        {
+            if (who.Own == null) return Cast.Word(who);
+            int place = OwnCharacters.All().FindIndex(c => c.Own.Id == who.Own.Id);
+            return (place >= 0 && place < MostOwn ? OwnWord(place) : "one that the user has drawn") + " \"" + who.Own.Name + "\"";
+        }
+
+        /// <summary>Those that the user has drawn: own "Fox", own 2 "Me". Empty: none.</summary>
+        public static string OwnOnes()
+        {
+            return string.Join(", ", OwnCharacters.All().Take(MostOwn).Select(WordOf));
+        }
+
         void ReadCharacter()
         {
-            int chosen = wanted.Choice("character", Characters());
+            int chosen = wanted.Choice("character", Characters()), own = chosen - 1 - Everybody().Count();
             bool? hasCard = wanted.Flag("character_card");
+            CharacterStyle drawn = own >= 0 ? OwnCharacters.All().ElementAtOrDefault(own) : null;
+            if (own >= 0 && drawn == null)
+            {
+                string all = OwnOnes();
+                wanted.Complain("character", all.Length > 0 ? "the user has only these characters of their own: " + all
+                    : "the user has no character of their own yet. They can make one from their pictures in the editor of Kadraj, on the page of the camera");
+                return;
+            }
             if (chosen >= 0 && project.Screen.IsCamera)
             {
                 wanted.Complain("character", "this recording is one of the camera alone, there is no place for somebody else");
@@ -159,8 +192,9 @@ namespace Kadraj.Claude
             }
             if (chosen >= 0)
             {
-                CharacterStyle who = chosen == 0 ? null : Everybody().ElementAt(chosen - 1);
-                if (who != null) who.HasCard = !project.IsCutOut;
+                CharacterStyle who = chosen == 0 ? null : drawn ?? Everybody().ElementAt(chosen - 1);
+                // The user has decided that for their own ones.
+                if (who != null && drawn == null) who.HasCard = Cast.HasCardAfter(project.Character);
                 Cast.Put(project, who);
                 if (who != null && !project.HasMicAudio) Notes.Add("There is no microphone in this recording, so the character does not speak. It only looks around.");
             }

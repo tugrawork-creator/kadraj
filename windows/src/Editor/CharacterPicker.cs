@@ -1,7 +1,10 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Kadraj.App;
+using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Models;
 
@@ -13,8 +16,8 @@ namespace Kadraj.Editor
         /// <summary>A face, from the signs of Windows</summary>
         public const string Sign = "\uE76E";
 
-        /// <summary>Of a large picture, and of the round ones of the colours</summary>
-        const double High = 70, Side = 46;
+        /// <summary>Of a large picture, and of the round ones of the colours; the width of the page</summary>
+        const double High = 70, Side = 46, Wide = 255;
 
         /// <summary>What is there without a character: the user before the camera, or an empty place.</summary>
         sealed class OwnPlace : FrameworkElement
@@ -40,19 +43,48 @@ namespace Kadraj.Editor
 
         public static UIElement Make(CameraPage page, EditorModel model)
         {
-            CharacterTiles tiles = new CharacterTiles(2, High, Side);
+            CharacterTiles tiles = new CharacterTiles(2, High, Side, Wide, model.Folder);
+            OwnCharacterPicker own = tiles.Own;
             tiles.Picked += delegate(CharacterStyle who)
             {
                 CharacterStyle now = model.Project.Character;
-                if (now == null || now.Kind != who.Kind || now.Look != who.Look) model.SetCharacter(who);
+                if (now == null || !Json.Same(Cast.OnCard(now), Cast.OnCard(who))) model.SetCharacter(who);
                 else if (now.HasCard != who.HasCard) model.Update(Text.Get("Karakterin kartı"), p => p.Character = who, false);
             };
+            // Whoever closes the editor meanwhile does not want it any more.
+            RoutedEventHandler begin = null;
+            begin = delegate
+            {
+                tiles.All.Loaded -= begin;
+                Window.GetWindow(tiles.All).Closed += delegate { own.Forget(); };
+            };
+            tiles.All.Loaded += begin;
             ((TextBlock)tiles.Card.Content).FontWeight = FontWeights.Bold;
             OwnPlace place = new OwnPlace { Height = High };
             Tile nobody = new Tile(place, "", CharacterTiles.Round, () => model.SetCharacter(null), "") { Margin = new Thickness(0, CharacterTiles.Air, 0, 0) };
             tiles.All.Children.Insert(0, nobody);
-            Stack looks = Ui.Column(9, PanelPage.Caption(Text.Get("Renk")), tiles.Colours);
-            TextBlock note = PanelPage.Small("");
+
+            Stack pictures = Ui.Column(9, Ui.Row(8, PanelPage.Caption(Text.Get("Resimleri")), Ui.Spacer(), own.More), own.Places, own.Hint, own.Exchange, own.Mirror);
+            // Which picture is which was only a guess: one should see what came out.
+            own.Added += delegate { page.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(pictures.BringIntoView)); };
+            TextBlock colour = PanelPage.Caption(""), note = PanelPage.Small("");
+            Stack looks = Ui.Column(9, colour, tiles.Colours);
+            Action tell = delegate
+            {
+                Project p = model.Project;
+                Ui.Show(pictures, own.IsChosen);
+                Ui.Show(looks, tiles.HasColours);
+                Ui.Show(tiles.Card, tiles.CanDoWithoutCard);
+                colour.Text = Text.Get(own.IsChosen ? "Kartın rengi" : "Renk");
+                note.Text = own.IsPhoto ? Text.Get("Resmin arka planı olduğu için kartın içinde duruyor. Arka planı saydam bir PNG, kaydın önünde kartsız da durabilir.")
+                    : p.IsCutOut ? Text.Get("Kartı yokken kaydın önünde durur, köşede videonun alt kenarına yaslanır. Çerçeve verirsen çizgi onun etrafını dolaşır. Yan yana görünümde kartı geri gelir.")
+                    : p.HasOwnCharacter && !p.HasMicAudio ? Text.Get("Bu kayıtta mikrofon sesi yok, o yüzden ağzı kapalı kalır.")
+                    : p.Character != null && !p.HasMicAudio ? Text.Get("Bu kayıtta mikrofon sesi yok, o yüzden konuşmaz; ama etrafa bakar ve göz kırpar.")
+                    : p.HasOwnCharacter ? Text.Get("Kameranın yerine geçer ve senin sesinle konuşur. Bundan sonra bütün kayıtlarında hazır. Resimlerin ve sesin bu bilgisayarda kalır.")
+                    : p.Screen.HasPointer ? Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez.")
+                    : Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez.");
+            };
+            tiles.Known += tell;
             page.WhenChanged(delegate
             {
                 Project p = model.Project;
@@ -62,14 +94,9 @@ namespace Kadraj.Editor
                 Ui.Tip(nobody, name);
                 nobody.IsChosen = p.Character == null;
                 tiles.Show(p.Character);
-                Ui.Show(looks, tiles.HasColours);
-                Ui.Show(tiles.Card, p.Character != null);
-                note.Text = p.IsCutOut ? Text.Get("Kartı yokken kaydın önünde durur, köşede videonun alt kenarına yaslanır. Çerçeve verirsen çizgi onun etrafını dolaşır. Yan yana görünümde kartı geri gelir.")
-                    : p.Character != null && !p.HasMicAudio ? Text.Get("Bu kayıtta mikrofon sesi yok, o yüzden konuşmaz; ama etrafa bakar ve göz kırpar.")
-                    : p.Screen.HasPointer ? Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez.")
-                    : Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez.");
+                tell();
             });
-            return Ui.Column(14, tiles.All, looks, tiles.Card, note);
+            return Ui.Column(16, tiles.All, pictures, looks, tiles.Card, note);
         }
     }
 }

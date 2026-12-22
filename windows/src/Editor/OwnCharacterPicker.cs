@@ -1,0 +1,516 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using Kadraj.App;
+using Kadraj.Characters;
+using Kadraj.Design;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Editor
+{
+    /// <summary>
+    /// The characters that the user has drawn: one tile for each of them behind others in a table, a last one for bringing
+    /// another one, and the pictures of the chosen one. A part of CharacterTiles; whoever shows it says where its parts are.
+    /// </summary>
+    sealed class OwnCharacterPicker
+    {
+        /// <summary>How high a place for a picture is, and how round</summary>
+        const double High = 60, Round = 8;
+
+        /// <summary>One of them in the table</summary>
+        sealed class Entry
+        {
+            public CharacterStyle Who;
+            public Tile Tile;
+            public CharacterView View;
+            /// <summary>There is more behind it, see Edit.</summary>
+            public Border Sign;
+        }
+
+        /// <summary>A place for one of the pictures of the chosen one</summary>
+        sealed class Slot
+        {
+            public OwnFace Face;
+            public Tile Tile;
+            public Button Clear;
+            public Rectangle Ground;
+            public Image Picture;
+            public TextBlock Sign;
+            /// <summary>The name of the picture that is seen, or will be in a moment; empty: there is none.</summary>
+            public string Shown = "";
+            /// <summary>It should be there and is not.</summary>
+            public bool IsMissing;
+        }
+
+        readonly Panel table;
+        readonly double high;
+        readonly string folder;
+        readonly TextBlock addSign = Ui.Centered(Ui.Icon("", 17, Theme.Text2));
+        readonly List<Entry> entries = new List<Entry>();
+        readonly List<Slot> slots = new List<Slot>();
+        CharacterStyle now;
+        OwnFigure figure;
+        Job coming;
+        /// <summary>The place for which a picture is made ready; null: somebody new comes.</summary>
+        OwnFace? waiting;
+        /// <summary>What was dropped meanwhile</summary>
+        readonly Queue<Action> later = new Queue<Action>();
+
+        /// <summary>The user wants this one, or has changed something about the chosen one.</summary>
+        public event Action<CharacterStyle> Picked;
+        /// <summary>IsPhoto is another one, although the same one is chosen: its pictures had to be read first.</summary>
+        public event Action Known;
+        /// <summary>Somebody new is there, and chosen.</summary>
+        public event Action Added;
+        /// <summary>What happens when the chosen one is pressed again; null: nothing, its pictures are seen anyway.</summary>
+        public Action Edit;
+        /// <summary>How a question or a window of Windows opens. What these tiles lie in may have to go away meanwhile.</summary>
+        public Action<Action<Window>> Outside;
+
+        /// <summary>The tile for bringing somebody</summary>
+        public readonly Tile Add;
+        /// <summary>
+        /// The places for the pictures of the chosen one: above the mouth, closed, open and wide open; and below the first two of
+        /// them the same with closed eyes.
+        /// </summary>
+        public readonly UniformGrid Places = Tile.Table(3, true);
+        /// <summary>What would do the most for it. Not there if nothing is missing.</summary>
+        public readonly TextBlock Hint = PanelPage.Small("");
+        /// <summary>What can be done with it, as with a click of the right button</summary>
+        public readonly Button More;
+        /// <summary>Not there as long as there is nothing to exchange.</summary>
+        public readonly Button Exchange;
+        public readonly ToggleButton Mirror;
+
+        /// <param name="table">Nothing else is put behind them later.</param>
+        /// <param name="high">Of a picture there</param>
+        /// <param name="folder">That of the recording, see Cast.Of; null: there is none yet.</param>
+        public OwnCharacterPicker(Panel table, double high, string folder)
+        {
+            this.table = table;
+            this.high = high;
+            this.folder = folder;
+            Outside = open => open(Window.GetWindow(table));
+            table.Background = Brushes.Transparent;     // files can be dropped between the tiles as well
+            Rectangle ground;
+            Add = new Tile(Place(high, CharacterTiles.Round, addSign, out ground), "", CharacterTiles.Round, delegate
+            {
+                string[] files = null;
+                Outside(window => files = PictureFiles.Choose(window, Text.Get("Karakterinin Resimlerini Seç"), true));
+                if (files != null) Bring(files);
+            }, "");
+            Add.Margin = new Thickness(0, CharacterTiles.Air, 0, 0);
+            Ui.Explain(Add, Text.Get("Karakterinin PNG'lerini seç ya da buraya bırak. Arka planı saydam olanlar en güzeli, bir tane bile yeter."));
+            table.Children.Add(Add);
+            PictureFiles.Accept(table, Bring, on => Add.IsChosen = on);
+
+            Places.Children.Add(PlaceOf(OwnFace.Quiet, Text.Get("Susarken")));
+            Places.Children.Add(PlaceOf(OwnFace.Speaking, Text.Get("Konuşurken")));
+            Places.Children.Add(PlaceOf(OwnFace.Shouting, Text.Get("Bağırınca")));
+            Places.Children.Add(PlaceOf(OwnFace.Blinking, Text.Get("Göz kırparken")));
+            Places.Children.Add(PlaceOf(OwnFace.SpeakingBlinking, Text.Get("İkisi birden")));
+            More = Ui.IconButton(Glyph.More, Text.Get("Diğer"), delegate
+            {
+                ContextMenu menu = MenuFor(now, OwnCharacters.Find(now.Own.Id) != null);
+                menu.PlacementTarget = More;
+                menu.Placement = PlacementMode.Bottom;
+                menu.IsOpen = true;
+            });
+            Exchange = PanelPage.Wide(Text.Get("Ağızları Değiştir"), Glyph.Swap, delegate { Change(Swap); });
+            Ui.Explain(Exchange, Text.Get("Susarken ve konuşurken görünen resimlerin yerini değiştirir"));
+            Mirror = Ui.Switch(Text.Get("Aynala"), false, on => Change(o => o.IsFlipped = on));
+            Ui.Explain(Mirror, Text.Get("Görüntüyü yatay olarak çevirir"));
+
+            // Other windows may change the list. It outlives this one, which must not hold on to it.
+            table.Loaded += delegate
+            {
+                OwnCharacters.Changed -= Build;
+                OwnCharacters.Changed += Build;
+                Build();
+            };
+            table.Unloaded += delegate { OwnCharacters.Changed -= Build; };
+            Update();
+        }
+
+        /// <summary>One of the user's own is chosen.</summary>
+        public bool IsChosen { get { return now != null && now.Own != null; } }
+
+        /// <summary>Where the keys begin among the pictures</summary>
+        public UIElement First { get { return slots[0].Tile; } }
+
+        /// <summary>The chosen one has a background of its own: it needs its card, and nobody has to ask.</summary>
+        public bool IsPhoto { get { return figure != null && figure.IsReady && figure.IsPhoto; } }
+
+        /// <param name="who">The chosen one, whoever it is; null: nobody</param>
+        public void Show(CharacterStyle who)
+        {
+            if (Json.Same(now, who)) return;
+            now = Json.Copy(who);
+            OwnFigure next = IsChosen ? OwnFigure.Of(now.Own, folder) : null;
+            if (next != figure)
+            {
+                figure = next;
+                if (next != null && !next.IsReady) new Job<OwnFigure>("Character", delegate
+                {
+                    next.GetReady();
+                    return next;
+                }, delegate
+                {
+                    if (figure == next && Known != null) Known();
+                });
+            }
+            Build();
+            if (!IsChosen) return;
+            foreach (Slot s in slots)
+            {
+                if (s.Shown != now.Own[s.Face]) Load(s, now.Own[s.Face]);
+                s.Picture.RenderTransform = new ScaleTransform(now.Own.IsFlipped ? -1 : 1, 1);
+            }
+            Func<OwnFace, bool> has = face => now.Own[face].Length > 0;
+            Ui.Show(Exchange, has(OwnFace.Quiet) && has(OwnFace.Speaking));
+            // One thing at a time
+            Hint.Text = !has(OwnFace.Speaking) ? Text.Get("Ağzı açık bir resim de eklersen, sen konuşunca konuşur.")
+                : !has(OwnFace.Blinking) ? Text.Get("Gözü kapalı bir resim de eklersen arada göz kırpar.")
+                : !has(OwnFace.Shouting) ? Text.Get("Bağırdığın anlar için de bir resim ekleyebilirsin.") : "";
+            Ui.Show(Hint, Hint.Text.Length > 0);
+            Mirror.IsChecked = now.Own.IsFlipped;
+        }
+
+        // ------------------------------------------------------------------ The list
+
+        void Build()
+        {
+            List<CharacterStyle> all = OwnCharacters.All();
+            HashSet<Guid> listed = new HashSet<Guid>(all.Select(c => c.Own.Id));
+            if (IsChosen)
+            {
+                // The recording may have another version of somebody, or somebody who is not in the list.
+                int i = all.FindIndex(IsNow);
+                if (i < 0) all.Add(now);
+                else all[i] = now;
+            }
+            if (!all.Select(c => c.Own.Id).SequenceEqual(entries.Select(e => e.Who.Own.Id)))
+            {
+                bool hadKeys = entries.Exists(e => e.Tile.IsKeyboardFocused);
+                foreach (Entry e in entries) table.Children.Remove(e.Tile);
+                entries.Clear();
+                foreach (CharacterStyle who in all)
+                {
+                    Entry e = Make();
+                    entries.Add(e);
+                    table.Children.Insert(table.Children.IndexOf(Add), e.Tile);
+                }
+                // Whoever goes on with the keys does so from the same place.
+                if (hadKeys) Add.Focus();
+            }
+            for (int i = 0; i < all.Count; i++)
+            {
+                Entry e = entries[i];
+                string name = Cast.NameOf(all[i]);
+                e.Who = all[i];
+                e.Tile.Title = name;
+                e.Tile.IsChosen = IsNow(e.Who);
+                string more = Edit != null && e.Tile.IsChosen ? Text.Get("Yeniden basınca resimleri açılır") : "";
+                Ui.Show(e.Sign, more.Length > 0);
+                Ui.Tip(e.Tile, name);
+                AutomationProperties.SetHelpText(e.Tile, more);
+                if (more.Length > 0) e.Tile.ToolTip = name + "\n" + more;
+                e.Tile.ContextMenu = MenuFor(e.Who, listed.Contains(e.Who.Own.Id));
+                // Here everybody has a card: it tells them apart.
+                e.View.Character = Cast.OnCard(e.Who);
+            }
+        }
+
+        Entry Make()
+        {
+            Entry e = new Entry
+            {
+                View = new CharacterView { Height = high, Radius = CharacterTiles.Round, IsStill = true, Folder = folder },
+                Sign = Theme.Paint(new Border
+                {
+                    Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 5, 5), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                    IsHitTestVisible = false, Visibility = Visibility.Collapsed, Child = Ui.Centered(Ui.Icon(Glyph.Edit, 11, Theme.OnAccent))
+                }, Border.BackgroundProperty, Theme.Accent)
+            };
+            Grid picture = new Grid();
+            picture.Children.Add(e.View);
+            picture.Children.Add(e.Sign);
+            e.Tile = new Tile(picture, "", CharacterTiles.Round, () => Choose(e.Who), "") { Margin = new Thickness(0, CharacterTiles.Air, 0, 0) };
+            CharacterTiles.Wake(e.Tile, e.View);
+            return e;
+        }
+
+        bool IsNow(CharacterStyle who)
+        {
+            return IsChosen && now.Own.Id == who.Own.Id;
+        }
+
+        void Choose(CharacterStyle who)
+        {
+            CharacterStyle listed = OwnCharacters.Find(who.Own.Id) ?? who;
+            if (!IsNow(who))
+            {
+                Pick(listed);
+                return;
+            }
+            if (!Json.Same(now.Own, listed.Own))
+            {
+                // It has become another one since this recording was made. How it stands here stays as it is.
+                listed.Look = now.Look;
+                listed.HasCard = now.HasCard;
+                Pick(listed);
+            }
+            if (Edit != null) Edit();
+        }
+
+        void Pick(CharacterStyle who)
+        {
+            if (Picked != null) Picked(who);
+        }
+
+        /// <summary>False: that did not work, and the user knows.</summary>
+        bool Save(Action change)
+        {
+            try
+            {
+                change();
+                return true;
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException) && !(e is UnauthorizedAccessException)) throw;
+                Outside(window => Dialog.Tell(window, Text.Get("Karakter kaydedilemedi"), e.Message));
+                return false;
+            }
+        }
+
+        ContextMenu MenuFor(CharacterStyle who, bool isListed)
+        {
+            ContextMenu menu = new ContextMenu();
+            menu.Items.Add(Ui.MenuItem(Text.Get("Yeniden Adlandır…"), delegate
+            {
+                string name = null;
+                Outside(window => name = Dialog.Input(window, Text.Get("Karakterin Adı"), Cast.NameOf(who), Text.Get("Kaydet")));
+                if (string.IsNullOrEmpty(name)) return;
+                CharacterStyle next = Json.Copy(who);
+                next.Own.Name = OwnPictures.Short(name);
+                Keep(next);
+            }, Glyph.Edit));
+            menu.Items.Add(new Separator());
+            if (!isListed)
+            {
+                menu.Items.Add(Ui.MenuItem(Text.Get("Listeme Ekle"), delegate { Save(() => OwnCharacters.Adopt(who, folder)); }, Glyph.Add));
+                return menu;
+            }
+            MenuItem remove = Ui.MenuItem(Text.Get("Listemden Kaldır…"), delegate
+            {
+                string[] answers = { Text.Get("Kaldır"), Text.Get("Vazgeç") };
+                bool isSure = false;
+                Outside(window => isSure = Dialog.Ask(window, Text.Format("“%@” listenden kaldırılsın mı?", Cast.NameOf(who)), Text.Get("Onu kullanan kayıtlar değişmez, kendi dosyaların da olduğu yerde kalır."), answers, 1, 0) == 0);
+                if (isSure) Save(() => OwnCharacters.Remove(who.Own.Id));
+            }, Glyph.Delete);
+            Look.SetIsDangerous(remove, true);
+            menu.Items.Add(remove);
+            return menu;
+        }
+
+        /// <summary>If this is somebody in the list, they are like this there from now on. False: that did not work, and the user knows.</summary>
+        public bool Remember(CharacterStyle who)
+        {
+            return who.Own == null || OwnCharacters.Find(who.Own.Id) == null || Save(() => OwnCharacters.Put(who));
+        }
+
+        /// <summary>Somebody is another one now: in the list, and in the recording if they are the chosen one.</summary>
+        void Keep(CharacterStyle next)
+        {
+            if (Remember(next) && IsNow(next)) Pick(next);
+        }
+
+        // ------------------------------------------------------------------ Something new
+
+        /// <summary>One thing after the other: what is done with the result belongs to what is chosen then.</summary>
+        void Begin(OwnFace? face, Func<CharacterStyle> work, Action<CharacterStyle> done, string failed)
+        {
+            if (coming != null)
+            {
+                later.Enqueue(() => Begin(face, work, done, failed));
+                return;
+            }
+            waiting = face;
+            coming = new Job<CharacterStyle>("Character", (cancel, tell) => work(), delegate(CharacterStyle result, Exception problem)
+            {
+                coming = null;
+                Update();
+                if (problem == null) done(result);
+                else
+                {
+                    if (!(problem is UserException)) CrashLog.Write(problem);
+                    Outside(window => Dialog.Tell(window, failed, UserException.Describe(problem, Text.Get("Resimler okunamadı."))));
+                }
+                if (coming == null && later.Count > 0) later.Dequeue()();
+            });
+            Update();
+        }
+
+        /// <summary>Whoever waits for something new has gone, and nobody wants it any more.</summary>
+        public void Forget()
+        {
+            later.Clear();
+            if (coming == null) return;
+            coming.Cancel();
+            coming = null;
+            Update();
+        }
+
+        void Update()
+        {
+            bool isComing = coming != null && waiting == null;
+            string title = Text.Get(isComing ? "Hazırlanıyor…" : "Kendi Resmin");
+            addSign.Text = isComing ? Glyph.Timer : Glyph.Add;
+            Add.Title = title;
+            AutomationProperties.SetName(Add, title);
+            foreach (Slot s in slots) Show(s);
+        }
+
+        /// <summary>Somebody new, out of these files</summary>
+        void Bring(string[] files)
+        {
+            Begin(null, () => OwnCharacters.Make(files), delegate(CharacterStyle who)
+            {
+                if (!Save(() => OwnCharacters.Put(who))) return;
+                Pick(who);
+                if (Added != null) Added();
+            }, Text.Get("Karakter eklenemedi"));
+        }
+
+        // ------------------------------------------------------------------ The pictures of the chosen one
+
+        /// <summary>Something can be put there: dashes around it, and a sign in the middle.</summary>
+        static Grid Place(double high, double round, TextBlock sign, out Rectangle ground)
+        {
+            ground = new Rectangle { RadiusX = round, RadiusY = round, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 3, 2.5 } };
+            Theme.Paint(ground, Shape.FillProperty, Theme.Fill);
+            Theme.Paint(ground, Shape.StrokeProperty, Theme.Text3);
+            Grid all = new Grid { Height = high };
+            all.Children.Add(ground);
+            all.Children.Add(sign);
+            return all;
+        }
+
+        UIElement PlaceOf(OwnFace face, string name)
+        {
+            Slot s = new Slot { Face = face, Sign = Ui.Centered(Ui.Icon("", 13, Theme.Text2)), Picture = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(4), RenderTransformOrigin = new Point(0.5, 0.5) } };
+            slots.Add(s);
+            RenderOptions.SetBitmapScalingMode(s.Picture, BitmapScalingMode.HighQuality);
+            Grid box = Place(High, Round, s.Sign, out s.Ground);
+            box.Children.Insert(1, s.Picture);
+            s.Tile = new Tile(box, name, Round, delegate
+            {
+                string[] files = null;
+                Outside(window => files = PictureFiles.Choose(window, name, false));
+                if (files != null && files.Length > 0) Take(face, files[0]);
+            }, name);
+            PictureFiles.Accept(s.Tile, files => Take(face, files[0]), on => s.Tile.IsChosen = on);
+            Grid whole = new Grid();
+            whole.Children.Add(s.Tile);
+            // This key means something else for the whole window.
+            s.Tile.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key != Key.Delete) return;
+                e.Handled = true;
+                if (s.Clear != null && s.Shown.Length > 0) Change(o => o[face] = "");
+            };
+            if (face == OwnFace.Quiet) return whole;
+
+            // The others can be missing: then the next best one is seen. The keys have their own way.
+            s.Clear = new Button
+            {
+                Style = Theme.Style("PlainButton"), Focusable = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, Tile.Rim + 4, Tile.Rim + 4, 0), Opacity = 0,
+                Content = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Theme.Brush(0xCC101216), Child = Ui.Centered(new TextBlock { Text = Glyph.Close, FontFamily = Theme.Icons, FontSize = 8.5, Foreground = Brushes.White }) }
+            };
+            Look.SetRadius(s.Clear, new CornerRadius(10));
+            Ui.Tip(s.Clear, name + ": " + Text.Get("Kaldır"));
+            s.Clear.Click += delegate { Change(o => o[face] = ""); };
+            whole.Children.Add(s.Clear);
+            Action show = delegate { s.Clear.Opacity = whole.IsMouseOver || s.Tile.IsKeyboardFocused ? 1 : 0; };
+            whole.MouseEnter += delegate { show(); };
+            whole.MouseLeave += delegate { show(); };
+            s.Tile.IsKeyboardFocusedChanged += delegate { show(); };
+            return whole;
+        }
+
+        void Show(Slot s)
+        {
+            bool isWaiting = coming != null && waiting == s.Face, isFree = s.Shown.Length == 0;
+            s.Sign.Text = isWaiting ? Glyph.Timer : isFree ? Glyph.Add : s.IsMissing ? Glyph.Warning : "";
+            s.Picture.Opacity = isWaiting ? 0.25 : 1;
+            s.Ground.StrokeThickness = isFree ? 1.5 : 0;
+            if (s.Clear == null) return;
+            Ui.Show(s.Clear, !isFree);
+            s.Tile.ContextMenu = null;
+            if (isFree) return;
+            s.Tile.ContextMenu = new ContextMenu();
+            s.Tile.ContextMenu.Items.Add(Ui.MenuItem(Text.Get("Kaldır"), delegate { Change(o => o[s.Face] = ""); }, Glyph.Delete, "Delete"));
+        }
+
+        async void Load(Slot s, string name)
+        {
+            s.Shown = name;
+            s.IsMissing = false;
+            string[] places = OwnCharacters.PlacesOf(name, folder);
+            if (places == null) s.Picture.Source = null;
+            Show(s);
+            if (places == null) return;
+            BitmapSource picture = await Task.Run(() => OwnCharacters.Open(places, 240));
+            if (s.Shown != name) return;
+            s.Picture.Source = picture;
+            s.IsMissing = picture == null;
+            Show(s);
+        }
+
+        void Take(OwnFace face, string file)
+        {
+            CharacterStyle who = now;
+            Begin(face, () => OwnCharacters.With(who, face, file, folder), delegate(CharacterStyle next)
+            {
+                if (!IsNow(who)) return;
+                CharacterStyle latest = Json.Copy(now);
+                latest.Own[face] = next.Own[face];
+                latest.HasCard |= next.HasCard;
+                Keep(latest);
+            }, Text.Get("Resim eklenemedi"));
+        }
+
+        void Change(Action<OwnPictures> change)
+        {
+            CharacterStyle next = Json.Copy(now);
+            change(next.Own);
+            Keep(next);
+        }
+
+        /// <summary>Those with an open mouth had it closed, and the other way round.</summary>
+        static void Swap(OwnPictures own)
+        {
+            Swap(own, OwnFace.Quiet, OwnFace.Speaking);
+            if (own[OwnFace.Blinking].Length > 0 && own[OwnFace.SpeakingBlinking].Length > 0) Swap(own, OwnFace.Blinking, OwnFace.SpeakingBlinking);
+        }
+
+        static void Swap(OwnPictures own, OwnFace a, OwnFace b)
+        {
+            string first = own[a];
+            own[a] = own[b];
+            own[b] = first;
+        }
+    }
+}

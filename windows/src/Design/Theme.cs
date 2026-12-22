@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -164,14 +165,22 @@ namespace Kadraj.Design
             wanted.BringIntoView(new Rect(-room, -room, wanted.ActualWidth + 2 * room, wanted.ActualHeight + 2 * room));
         }
 
-        static void Borrow(FrameworkElement element, UIElement target)
+        /// <summary>Menus and explanations are in no window. They get the colours of the one that they belong to.</summary>
+        internal static void Borrow(FrameworkElement element, UIElement target)
         {
-            Window window = target != null ? Window.GetWindow(target) : null;
-            if (window == null || window.Resources.MergedDictionaries.Count == 0) return;
-            ResourceDictionary colors = window.Resources.MergedDictionaries[0];
+            FrameworkElement owner = target == null ? null : Window.GetWindow(target) ?? BoardOf(target);
+            if (owner == null || owner.Resources.MergedDictionaries.Count == 0) return;
+            ResourceDictionary colors = owner.Resources.MergedDictionaries[0];
             if (element.Resources.MergedDictionaries.Contains(colors)) return;
             element.Resources.MergedDictionaries.Clear();
             element.Resources.MergedDictionaries.Add(colors);
+        }
+
+        /// <summary>What lies in a pop-up is in no window: everything in that one, which has borrowed its colours itself. Null: it is not in one.</summary>
+        static FrameworkElement BoardOf(DependencyObject element)
+        {
+            while (element != null && !(LogicalTreeHelper.GetParent(element) is Popup)) element = VisualTreeHelper.GetParent(element);
+            return element as FrameworkElement;
         }
 
         static Effect Shadow(double opacity)
@@ -254,7 +263,7 @@ namespace Kadraj.Design
             Settings = "\uE713", ChevronDown = "\uE70D", ChevronUp = "\uE70E", ChevronLeft = "\uE76B", ChevronRight = "\uE76C", Minimize = "\uE921",
             Maximize = "\uE922", Restore = "\uE923", CloseWindow = "\uE8BB", Library = "\uE8F1", Wand = "\uF4A5",
             Lightning = "\uE945", Question = "\uE897", Sliders = "\uE9E9", Back = "\uE72B", Pin = "\uE718", Globe = "\uE774", Exit = "\uE7E8",
-            Layout = "\uE90D", Letters = "\uE8D2", Game = "\uE7FC", Flag = "\uE7C1", History = "\uE81C", Live = "\uEC05";
+            Layout = "\uE90D", Letters = "\uE8D2", Game = "\uE7FC", Flag = "\uE7C1", History = "\uE81C", Live = "\uEC05", Swap = "\uE8AB";
 
         /// <summary>Scissors and a frame; not in the oldest Windows 10.</summary>
         public static readonly string Shot = Exists("\uF406") ? "\uF406" : Crop;

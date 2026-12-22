@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -14,6 +16,7 @@ using Kadraj.Capture;
 using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Interop;
 using Kadraj.Models;
 
 namespace Kadraj.Recorder
@@ -21,26 +24,35 @@ namespace Kadraj.Recorder
     /// <summary>
     /// Which camera it is, or who is seen in its place: a name and a small arrow. A click opens the cameras and, below them,
     /// everybody who can stand in. Those one can try on: they stay open until somebody clicks elsewhere, and the viewfinder
-    /// shows each of them at once.
+    /// shows each of them at once. Behind one that the user has drawn there is a second page with its pictures.
     /// </summary>
     sealed class CameraPicker : Button
     {
-        /// <summary>Three pictures beside each other and what is between them; how high one is, and a round one of the colours</summary>
-        const double Wide = 340, High = 64, Side = 38;
+        /// <summary>Four pictures beside each other and what is between them; how high one is, and a round one of the colours</summary>
+        const double Wide = 372, High = 64, Side = 38;
         /// <summary>Below the pictures there are the colours of the chosen one and its card, or what this is about. Nothing moves when they change.</summary>
         const double Under = 90;
         /// <summary>So many cameras are seen without scrolling.</summary>
         const int Most = 5;
+        const int leftButton = 1, rightButton = 2;
 
         readonly string title;
         readonly TextBlock chosen = Ui.Text("", 14), arrow = Ui.Icon("\uE70D", 9), look = Ui.Text("", 13, null, Theme.Text2);
-        readonly Stack rows = Ui.Column(0), people;
-        readonly FrameworkElement line, about, chosenOne;
-        readonly CharacterTiles tiles = new CharacterTiles(3, High, Side);
+        readonly TextBlock colour = PanelPage.Caption(""), photo = PanelPage.Small(Text.Get("Resmin arka planı olduğu için kartın içinde duruyor. Arka planı saydam bir PNG, kaydın önünde kartsız da durabilir."));
+        readonly Stack rows = Ui.Column(0), colours;
+        readonly FrameworkElement line, about, chosenOne, people, everybody, pictures;
+        readonly CharacterTiles tiles = new CharacterTiles(4, High, Side, Wide - 100);
+        /// <summary>On the second page: the one whose pictures these are. It speaks with the voice of the user.</summary>
+        readonly CharacterView actor = new CharacterView { Width = 46, Height = 46 };
+        readonly TextBlock actorName = Ui.Text("", 16, FontWeights.ExtraBold), actorSays = PanelPage.Small("");
         readonly Popup popup = new Popup { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, HorizontalOffset = -18, VerticalOffset = -6, PopupAnimation = PopupAnimation.Fade };
         readonly Grid board = new Grid { UseLayoutRounding = true, Focusable = true, FocusVisualStyle = null };
         List<CaptureDevice> cameras = new List<CaptureDevice>();
-        bool canChoose, isFilling, isForCast;
+        CharacterStyle now;
+        bool canChoose, isFilling, isForCast, hasVoice;
+        /// <summary>The board is closed only for as long as something else is open; so many are. With which page it comes back</summary>
+        bool isAway, wantsPictures;
+        int others;
 
         /// <summary>The user has chosen another camera.</summary>
         public event Action<string> Picked;
@@ -62,14 +74,15 @@ namespace Kadraj.Recorder
             Click += delegate { Open(); };
 
             tiles.Picked += delegate(CharacterStyle who) { if (CharacterPicked != null) CharacterPicked(who); };
+            tiles.Known += ShowChosen;
             line = Ui.Margin(PanelPage.Divider(), 10, 6, 10, 6);
             about = PanelPage.Small(Text.Get("Kameran kapalı kalır; ağzı senin sesinle oynar."));
             Ui.Explain(tiles.Card, Text.Get("Kartı yokken kaydın önünde durur"));
-            chosenOne = Ui.Column(2, Ui.Row(12, PanelPage.Caption(Text.Get("Renk")), tiles.Colours, look), tiles.Card);
+            colours = Ui.Row(12, colour, tiles.Colours, look);
+            chosenOne = Ui.Column(2, colours, tiles.Card);
             Grid under = new Grid { Height = Under };
-            under.Children.Add(Ui.Middle(about));
-            under.Children.Add(Ui.Middle(chosenOne));
-            people = Ui.Column(0, Ui.Margin(PanelPage.Caption(Text.Get("Kameranın yerine")), 0, 6, 0, 0), Ui.Margin(new Border { Child = tiles.All }, 0, 4, 0, 0), under);
+            foreach (FrameworkElement e in new[] { about, chosenOne, photo }) under.Children.Add(Ui.Middle(e));
+            people = Below(1, Ui.Margin(PanelPage.Caption(Text.Get("Kameranın yerine")), 0, 6, 0, 0), Scrolling(tiles.All), under);
             people.Width = Wide;
             people.Margin = new Thickness(10, 0, 10, 2);
             ScrollViewer list = new ScrollViewer { Content = rows, MaxHeight = Most * 38 + 19 };
@@ -79,7 +92,66 @@ namespace Kadraj.Recorder
                 UIElement last = rows.Children.OfType<UIElement>().LastOrDefault();
                 if (e.Key == Key.Down && last != null && last.IsKeyboardFocused && people.IsVisible) e.Handled = First(true).Focus();
             };
-            Fill(Ui.Column(0, list, line, people));
+            everybody = Below(2, list, line, people);
+
+            OwnCharacterPicker own = tiles.Own;
+            // This closes as soon as somebody goes to look for a file elsewhere.
+            Ui.Explain(own.Add, Text.Get("Karakterinin PNG'lerini seç. Arka planı saydam olanlar en güzeli, bir tane bile yeter."));
+            own.Outside = OpenOutside;
+            own.Edit = delegate { Turn(true); };
+            // Which picture is which was only a guess: one should see what came out.
+            own.Added += delegate
+            {
+                wantsPictures = true;
+                if (popup.IsOpen) Turn(true);
+            };
+            actor.Margin = new Thickness(4, 12, 2, 4);
+            Button back = Ui.IconButton(Glyph.Back, Text.Get("Geri"), delegate { Turn(false); });
+            pictures = Ui.Column(12, Ui.Row(8, back, actor, Ui.Stretch(Ui.Middle(Ui.Column(1, actorName, actorSays))), own.More), own.Places, own.Hint, Ui.Row(18, Ui.Stretch(own.Exchange), Ui.Stretch(own.Mirror)));
+            pictures.Width = Wide;
+            pictures.Margin = new Thickness(10, 2, 10, 8);
+            pictures.VerticalAlignment = VerticalAlignment.Top;
+            Grid pages = new Grid();
+            pages.Children.Add(everybody);
+            pages.Children.Add(pictures);
+            Ui.Show(pictures, false);
+            Fill(pages);
+        }
+
+        /// <summary>One below the other. On a low display the others leave less room for one of them.</summary>
+        static Grid Below(int least, params UIElement[] parts)
+        {
+            Grid all = new Grid();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                all.RowDefinitions.Add(new RowDefinition { Height = i == least ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+                Grid.SetRow(parts[i], i);
+                all.Children.Add(parts[i]);
+            }
+            return all;
+        }
+
+        /// <summary>
+        /// On a low display, or with many characters, the rows of the table scroll. Everything else stays where it is. The corners
+        /// around a chosen one and the ring of the keys reach out beyond their column, and must not be cut off.
+        /// </summary>
+        static ScrollViewer Scrolling(UniformGrid table)
+        {
+            const double reach = 9, bar = 6;
+            ScrollViewer scroller = new ScrollViewer
+            {
+                Content = new Border { Child = table, Padding = new Thickness(reach, reach, reach + bar, reach) }, MaxHeight = 3.4 * 110, Focusable = false, Margin = new Thickness(-reach, 4 - reach, -reach - bar, -reach)
+            };
+            // What scrolls keeps the arrow keys for itself. They go on to whatever comes next, wherever that is.
+            scroller.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                UIElement from = Keyboard.FocusedElement as UIElement;
+                FocusNavigationDirection? way = e.Key == Key.Up ? FocusNavigationDirection.Up : e.Key == Key.Down ? FocusNavigationDirection.Down
+                    : e.Key == Key.Left ? FocusNavigationDirection.Left : e.Key == Key.Right ? FocusNavigationDirection.Right : (FocusNavigationDirection?)null;
+                UIElement next = way.HasValue && from != null ? from.PredictFocus(way.Value) as UIElement : null;
+                if (next != null) e.Handled = next.Focus();
+            };
+            return scroller;
         }
 
         void Fill(UIElement content)
@@ -104,13 +176,20 @@ namespace Kadraj.Recorder
                 UIElement first = InputManager.Current.MostRecentInputDevice is KeyboardDevice ? First(isForCast) : null;
                 (first ?? board).Focus();
             };
-            popup.Closed += delegate { Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { IsHitTestVisible = canChoose; })); };
+            popup.Closed += delegate { Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (!popup.IsOpen) IsHitTestVisible = canChoose; })); };
             // A recording begins, or the window goes: nothing may stay over the desktop.
             IsVisibleChanged += delegate { if (!IsVisible) Close(); };
             board.KeyDown += delegate(object sender, KeyEventArgs e)
             {
                 if (e.Key != Key.Escape) return;
                 e.Handled = true;
+                // Whoever goes on holding it wanted to go back one page.
+                if (KadrajWindow.IsHeld(e)) return;
+                if (pictures.IsVisible)
+                {
+                    Turn(false);
+                    return;
+                }
                 Close();
                 Focus();
             };
@@ -126,6 +205,7 @@ namespace Kadraj.Recorder
         {
             if (popup.IsOpen || !canChoose) return;
             isForCast = forCast;
+            Turn(false);
             // A pop-up is in no window: without this it would have the colours of the system.
             Window window = Window.GetWindow(this);
             if (window != null && window.Resources.MergedDictionaries.Count > 0)
@@ -133,7 +213,105 @@ namespace Kadraj.Recorder
                 board.Resources.MergedDictionaries.Clear();
                 board.Resources.MergedDictionaries.Add(window.Resources.MergedDictionaries[0]);
             }
+            board.MaxHeight = Room(window);
             popup.IsOpen = true;
+        }
+
+        /// <summary>So high it may be on this display.</summary>
+        static double Room(Window window)
+        {
+            Desktop.MonitorInfo info = new Desktop.MonitorInfo();
+            info.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
+            KadrajWindow own = window as KadrajWindow;
+            if (own == null || !Desktop.GetMonitorInfo(Desktop.MonitorFromWindow(own.Handle, 2), ref info)) return double.PositiveInfinity;
+            return info.WorkArea.Height * 96.0 / Math.Max(96, Desktop.GetDpiForWindow(own.Handle));
+        }
+
+        /// <summary>
+        /// This is above everything, also above questions and the windows of Windows. So it closes while one of those is open, and
+        /// is there again afterwards.
+        /// </summary>
+        void OpenOutside(Action<Window> open)
+        {
+            if (popup.IsOpen)
+            {
+                isAway = true;
+                wantsPictures = pictures.IsVisible;
+            }
+            Close();
+            others++;
+            try
+            {
+                open(Window.GetWindow(this));
+            }
+            finally
+            {
+                others--;
+            }
+            ComeBack();
+        }
+
+        async void ComeBack()
+        {
+            // A double click has chosen a file. Letting go of the button beside this would close it again.
+            while (!KadrajWindow.IsTest && (Desktop.GetAsyncKeyState(leftButton) < 0 || Desktop.GetAsyncKeyState(rightButton) < 0)) await Task.Delay(20);
+            if (!isAway || others > 0) return;
+            isAway = false;
+            if (!IsVisible) return;
+            Open(true);
+            if (wantsPictures && tiles.Own.IsChosen) Turn(true);
+        }
+
+        /// <summary>From everybody to the pictures of the chosen one, or back. The board stays as large as it is.</summary>
+        void Turn(bool toPictures)
+        {
+            if (toPictures == (pictures.Visibility == Visibility.Visible)) return;
+            bool withKeys = board.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice;
+            everybody.Visibility = toPictures ? Visibility.Hidden : Visibility.Visible;
+            Ui.Show(pictures, toPictures);
+            ShowActor();
+            if (!popup.IsOpen) return;
+            board.UpdateLayout();
+            UIElement first = !withKeys ? null : toPictures ? tiles.Own.First : First(true);
+            (first ?? board).Focus();
+        }
+
+        void ShowActor()
+        {
+            CharacterStyle who = pictures.Visibility == Visibility.Visible ? now : null;
+            actor.Character = Cast.OnCard(who);
+            if (who == null) return;
+            actorName.Text = Cast.NameOf(who);
+            actorSays.Text = Text.Get(!Speaks(who) ? "Sessiz duruyor" : hasVoice ? "Konuşup deneyebilirsin" : "Sesini duymuyor");
+        }
+
+        /// <summary>The voice of the user can be heard, as far as one knows.</summary>
+        public bool HasVoice
+        {
+            set
+            {
+                if (hasVoice == value) return;
+                hasVoice = value;
+                ShowActor();
+            }
+        }
+
+        /// <summary>Whether it can be seen that somebody speaks. One picture alone does not show that.</summary>
+        public static bool Speaks(CharacterStyle who)
+        {
+            return who.Own == null || who.Own[OwnFace.Speaking].Length > 0;
+        }
+
+        /// <param name="loudest">See CharacterView.Hear</param>
+        public void Hear(double loudest)
+        {
+            if (actor.IsVisible) actor.Hear(loudest);
+        }
+
+        /// <summary>The window is closed: nobody waits for a picture any more.</summary>
+        public void Forget()
+        {
+            tiles.Own.Forget();
         }
 
         public void Close()
@@ -184,11 +362,11 @@ namespace Kadraj.Recorder
             isFilling = true;
             for (int i = 0; i < all.Count; i++) ((RadioButton)rows.Children[i]).IsChecked = camera != null && all[i].Id == camera.Id;
             isFilling = false;
+            now = who;
             tiles.Show(who);
             Ui.Show(people, hasCast);
             Ui.Show(line, hasCast && all.Count > 0);
-            Ui.Show(chosenOne, who != null);
-            Ui.Show(about, who == null);
+            ShowChosen();
             // Otherwise the window behind would get the keys, and there Enter starts a recording.
             if (here != null)
             {
@@ -196,19 +374,28 @@ namespace Kadraj.Recorder
                 (at >= 0 ? rows.Children[at] : First(false) ?? board).Focus();
             }
 
-            string called = who != null ? Cast.NameOf(who.Kind) : camera != null ? camera.Name : name;
+            string called = who != null ? Cast.NameOf(who) : camera != null ? camera.Name : name;
             chosen.Text = called;
-            if (who != null)
-            {
-                look.Text = Cast.LookOf(who).Name;
-                called += " · " + look.Text;
-            }
-            ToolTip = who != null ? called + "\n" + Text.Get("Kameran kapalı kalır; ağzı senin sesinle oynar.") : called;
+            if (who != null && who.Own == null) called += " · " + Cast.LookOf(who).Name;
+            ToolTip = who == null ? called : called + "\n" + Text.Get(who.Own == null ? "Kameran kapalı kalır; ağzı senin sesinle oynar." : "Kameran kapalı kalır, onun yerine bu görünür.");
             AutomationProperties.SetName(this, title + ": " + called);
             canChoose = hasCast || all.Count > (camera != null ? 1 : 0);
             Ui.Show(arrow, canChoose);
             Focusable = canChoose;
             if (!popup.IsOpen) IsHitTestVisible = canChoose;
+        }
+
+        /// <summary>Below everybody: what can be chosen about the one who is.</summary>
+        void ShowChosen()
+        {
+            Ui.Show(about, now == null);
+            Ui.Show(chosenOne, tiles.CanDoWithoutCard);
+            Ui.Show(photo, now != null && !tiles.CanDoWithoutCard);
+            Ui.Show(colours, tiles.HasColours);
+            colour.Text = Text.Get(tiles.Own.IsChosen ? "Kartın rengi" : "Renk");
+            look.Text = now != null && now.Own == null ? Cast.LookOf(now).Name : "";
+            if (pictures.Visibility == Visibility.Visible && !tiles.Own.IsChosen) Turn(false);
+            ShowActor();
         }
 
         RadioButton Row(CaptureDevice camera)

@@ -33,6 +33,7 @@ namespace Kadraj.Characters
         CharacterMind mind;
         CharacterStyle character;
         double radius = double.NaN, ground = double.NaN;
+        string folder;
         bool isStill, isDrawing, isStale = true;
         WriteableBitmap picture;
         Rect place;
@@ -56,6 +57,18 @@ namespace Kadraj.Characters
                 character = Json.Copy(value);
                 if (character == null) picture = null;
                 Expire();
+            }
+        }
+
+        /// <summary>That of a recording, if it is one of the user's own and may only be there.</summary>
+        public string Folder
+        {
+            get { return folder; }
+            set
+            {
+                if (folder == value) return;
+                folder = value;
+                if (character != null && character.Own != null) Expire();
             }
         }
 
@@ -181,7 +194,7 @@ namespace Kadraj.Characters
             CharacterMoment m = new CharacterMoment();
             for (int i = Math.Max(1, due); i > 0; i--) m = mind.Next(Mouth(), pointer, false, false);
             CharacterPose pose = m.Seen(new Area(-Wide / 2, -High / 2, Wide / 2, High / 2), new Area(-ActualWidth / 2, -ActualHeight / 2, ActualWidth / 2, ActualHeight / 2));
-            if (IsCalm) pose = new CharacterPose { Open = pose.Open, Wide = pose.Wide, Teeth = pose.Teeth, Smile = rest.Smile, Breath = rest.Breath };
+            if (IsCalm) pose = new CharacterPose { Open = pose.Open, Wide = pose.Wide, Teeth = pose.Teeth, Speaks = pose.Speaks, Smile = rest.Smile, Breath = rest.Breath };
             Order(pose);
         }
 
@@ -220,7 +233,7 @@ namespace Kadraj.Characters
             Pose = pose;
             CharacterStudio.Draw(new CharacterStudio.Order
             {
-                Who = character, Pose = pose, Width = wide, Height = above + height + below, Card = new Area(beside, above, beside + width, above + height),
+                Who = character, Folder = folder, Pose = pose, Width = wide, Height = above + height + below, Card = new Area(beside, above, beside + width, above + height),
                 Radius = double.IsNaN(radius) ? round : Math.Min(round, radius * scale),
                 Done = pixels => Dispatcher.BeginInvoke(DispatcherPriority.Render, (Action)delegate { Take(pixels, wide, above + height + below, where); })
             });

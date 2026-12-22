@@ -32,6 +32,7 @@ import time
 import traceback
 import uuid
 import zipfile
+import zlib
 
 IS_MAC = sys.platform == "darwin"
 if IS_MAC:
@@ -234,6 +235,34 @@ def takes_no_room(film, original):
         return False
 
 
+def png(width, height, colour_at):
+    """A picture with an opacity, as a drawing program writes it."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + b"".join(bytes(colour_at(x, y)) for x in range(width)) for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def draw_own(*names):
+    """The list of the characters that the user has drawn: each is a round body that is cut off below, with a mouth in the second picture."""
+    place = folder / "characters"
+    place.mkdir(exist_ok=True)
+    characters = []
+    for i, name in enumerate(names):
+        files = []
+        for is_open in (False, True):
+            def colour_at(x, y):
+                if is_open and abs(x - 60) < 18 and abs(y - 80) < 9:
+                    return 40, 10, 20, 255
+                return (90 + 130 * i, 140, 230 - 130 * i, 255) if (x - 60) ** 2 + (y - 65) ** 2 < 55 ** 2 or y > 90 and abs(x - 60) < 55 else (0, 0, 0, 0)
+            picture = png(120, 130, colour_at)
+            files.append("character-%s.png" % hashlib.sha256(picture).hexdigest()[:32])
+            (place / files[-1]).write_bytes(picture)
+        characters.append({"hasCard": False, "own": {"id": str(uuid.uuid4()).upper(), "name": name, "files": files}})
+    (place / "characters.json").write_text(json.dumps({"characters": characters}, ensure_ascii=False), "utf-8")
+    return [c["own"]["files"] for c in characters]
+
+
 def kinds_of_apps():
     """What every app that the system knows of is, by the number of its process (macOS). "Foreground" is in the Dock."""
     there = subprocess.run(["lsappinfo", "list"], stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")
@@ -400,6 +429,29 @@ def test_editing():
         check("nobody has no card to take away", is_error and "character_card" in text, text)
         text, _, is_error = edit(cat, character="dog")
         check("only those that there are", is_error and "character" in text and "cat 3" in text and "robot" in text, text)
+
+        text, _, is_error = edit(cat, character="own")
+        check("the user has not drawn anybody yet", is_error and "no character of their own yet" in text, text)
+        files = draw_own("Mavi", "Kırmızı")
+        text, _, _ = k.use("list_recordings")
+        check("says whom the user has drawn", 'own "Mavi", own 2 "Kırmızı"' in text, text)
+        text, mine, _ = edit(number, character="own 2", camera={"view": "corner", "corner": "bottom right", "size": 0.35})
+        p, place = project_of("versions", mine), place_of("versions", mine)
+        check("somebody whom the user has drawn", p["character"]["own"]["name"] == "Kırmızı" and p["character"]["hasCard"] is False
+              and 'character: own 2 "Kırmızı", without a card, speaks' in text, text)
+        check("their pictures come along", all((place / f).read_bytes() == (folder / "characters" / f).read_bytes() for f in files[1]))
+        _, pictures, is_error = k.use("look", recording=mine, view="video", count=2)
+        check("can be looked at, drawn by the user", not is_error and len(pictures) == 1)
+        for picture in pictures:
+            (folder / "pictures" / "character, drawn by the user.jpg").write_bytes(picture)
+        text, again, _ = edit(mine, character="own")
+        check("the other one", again == mine and project_of("versions", mine)["character"]["own"]["name"] == "Mavi" and all((place / f).exists() for f in files[0]), text)
+        text, _, is_error = edit(mine, character="own 3")
+        check("only those whom the user has drawn", is_error and 'own "Mavi", own 2 "Kırmızı"' in text, text)
+        shutil.rmtree(folder / "characters")
+        text, again, _ = edit(mine, shortcuts=False)
+        _, pictures, is_error = k.use("look", recording=mine, view="video", count=1)
+        check("the recording has them without the list as well", again == mine and 'one that the user has drawn "Mavi"' in text and not is_error and len(pictures) == 1, text)
     text, _, is_error = edit(number, sound={"computer": 4.5})
     check("not louder than that", is_error and "computer" in text, text)
     text, whole, _ = edit(number, fill=True)

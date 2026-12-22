@@ -86,26 +86,36 @@ namespace Kadraj.Editor
             this.time = time;
             this.isPlaying = isPlaying;
             this.run = run;
-            if (project.Character != null) Listen();
+            Listen();
             Send();
         }
 
         Job<CharacterMotion> listening;
 
-        /// <summary>A character needs to hear the voice of the whole recording first. Until then its card is empty.</summary>
+        /// <summary>
+        /// A character needs to hear the voice of the whole recording first, and to be made ready itself. Until then its card is
+        /// empty.
+        /// </summary>
         void Listen()
         {
-            if (events.Motion != null || listening != null || isClosed) return;
+            if (project.Character == null || listening != null || isClosed) return;
             Project p = project;
+            Figure figure = Cast.Of(p.Character, folder);
+            if (events.Motion != null && figure.IsReady) return;
             listening = new Job<CharacterMotion>("Voice", delegate(CancellationToken cancel, Action<int, double> tell)
             {
-                Cast.Of(p.Character.Kind).GetReady();
+                figure.GetReady();
                 return CharacterMotion.Of(p, events, folder, cancel);
             }, delegate(CharacterMotion motion, Exception problem)
             {
                 // If that failed nobody tries again: it would fail each time.
                 if (problem != null) CrashLog.Write(problem);
-                else listening = null;
+                else
+                {
+                    listening = null;
+                    // By now somebody else may be wanted.
+                    Listen();
+                }
                 Send();
             });
         }
@@ -368,7 +378,7 @@ namespace Kadraj.Editor
             if (gpu != null && gpu.IsLost) throw new InvalidOperationException("The graphics device is lost");
             if (gpu == null) gpu = new Gpu();
             IsSlow = gpu.IsSoftware;
-            if (renderer == null) renderer = new FrameRenderer(gpu);
+            if (renderer == null) renderer = new FrameRenderer(gpu) { IsPatient = false };
             if (screen == null) screen = Open(w.Project.Screen.File);
             if (mix != null) mix.SetVolumes(w.Project.Audio);
 

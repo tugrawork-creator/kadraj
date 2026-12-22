@@ -294,11 +294,11 @@ namespace Kadraj.App
             };
             string cat = Text.Get("Kedi"), ginger = Text.Get("Sarman"), fox = Text.Get("Tilki");
             string stands = Text.Format("Kameranın yerini %@ alacak.", cat.ToLower(Text.Culture)), about = Text.Get("Kameran kapalı kalır; ağzı senin sesinle oynar.");
-            string[] everybody = Cast.All.Select(Cast.NameOf).ToArray();
+            string[] everybody = Cast.All.Select(Cast.NameOf).Concat(new[] { Text.Get("Kendi Resmin") }).ToArray();
             // In a pop-up nothing may be cut off either.
             Func<string> narrow = delegate { return string.Join(", ", All<TextBlock>(picker.Board).Where(t => t.IsVisible && IsCut(t)).Select(t => t.Text)); };
             Press(picker);
-            WaitFor(() => All<CharacterView>(picker.Board).All(v => v.HasPicture), 15000);
+            WaitFor(() => All<CharacterView>(picker.Board).All(v => !v.IsVisible || v.HasPicture), 15000);
             Check(picker.IsOpen && lines().SequenceEqual(new[] { web.Name }.Concat(everybody)) && chosen() == web.Name, "tıklayınca kameralar ve yerine geçebilecek herkes: " + string.Join(", ", lines()));
             Check(Says(picker.Board, about) && !Has(picker.Board, "Renkli kart") && narrow() == "" && small.Character == null && !small.HasPicture, "neye yaradığı yazıyor, kart da kamerayı gösteriyor " + narrow());
             ShootUnseen(picker.Board, "people");
@@ -325,7 +325,7 @@ namespace Kadraj.App
             Check(picker.IsOpen && settings.Character == "cat 2 cutout" && plate.IsChecked == false && chosen() == cat + ", " + ginger, "kartı gitti: " + settings.Character);
             Check(IsNear(above(), 0) && large.Ground == 0 && !IsShown(finder, "ring") && !IsShown(finder, "shade") && small.Character.HasCard, "vizörde alt kenarda duruyor, kamera kartında yine yuvarlak");
             pick(fox);
-            Check(settings.Character == "fox cutout" && All<CharacterView>(picker.Board).All(v => v.Character.HasCard), "sonraki de kartsız, seçerken hepsinin kartı var: " + settings.Character);
+            Check(settings.Character == "fox cutout" && All<CharacterView>(picker.Board).All(v => !v.IsVisible || v.Character.HasCard), "sonraki de kartsız, seçerken hepsinin kartı var: " + settings.Character);
             pick(cat);
             WaitFor(() => large.HasPicture && All<CharacterView>(picker.Board).All(v => !v.IsVisible || v.HasPicture), 15000);
             Check(settings.Character == "cat 2 cutout" && wanted().Character != null && !wanted().Character.HasCard, "kayıt da öyle istiyor");
@@ -432,7 +432,9 @@ namespace Kadraj.App
             Wait(600);
             Shoot(recorder, "recorder-character-live");
             Press(Button(recorder, "Kaydederken canlı yayın yap"));
-            recorder.Close();
+            cameras.Clear();
+            cameras.Add(web);
+            DrawnStandsIn(recorder, card, picker, level => voice = level);
             settings.Character = settings.LastCharacter = settings.CameraId = settings.MicrophoneId = "";
 
             // On the desktop while the recording runs, with statuses as a recording gives them. No window of Kadraj has the focus
@@ -494,8 +496,8 @@ namespace Kadraj.App
                 Type(key);
                 way.Add(focused());
             }
-            string cat = Text.Get("Kedi"), fox = Text.Get("Tilki"), ghost = Text.Get("Hayalet");
-            Check(way.SequenceEqual(new[] { first.Name, second.Name, cat, fox, ghost, fox, second.Name }), "oklar kameralardan yüzlere ve geri gidiyor: " + string.Join(", ", way));
+            string cat = Text.Get("Kedi"), fox = Text.Get("Tilki"), skull = Text.Get("Kuru Kafa");
+            Check(way.SequenceEqual(new[] { first.Name, second.Name, cat, fox, skull, fox, second.Name }), "oklar kameralardan yüzlere ve geri gidiyor: " + string.Join(", ", way));
             ShootUnseen(picker.Board, "people-keys");
             Type(Keys.Enter);
             Check(!picker.IsOpen && settings.CameraId == second.Id && focused() == "seçici", "Enter seçiyor, oradan devam ediliyor: " + focused());

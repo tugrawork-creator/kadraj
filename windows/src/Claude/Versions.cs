@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Kadraj.App;
+using Kadraj.Characters;
 using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Models;
@@ -148,6 +149,7 @@ namespace Kadraj.Claude
                     string file = Path.Combine(folder, name);
                     if (File.Exists(file)) File.Copy(file, Path.Combine(unfinished, name));
                 }
+                OwnCharacters.Give(edited.Character, unfinished, folder);
                 Write(unfinished, edited, note);
                 Directory.Move(unfinished, place);
                 return place;
@@ -167,6 +169,7 @@ namespace Kadraj.Claude
             try
             {
                 edited = Prepared(edited, note);
+                OwnCharacters.Give(edited.Character, folder);
                 // The note only after it: if somebody comes in between, nothing has been written.
                 if (!Files.WriteIfStill(Path.Combine(folder, Project.FileName), edited.ToText(), old)) return false;
                 note.Save(folder);

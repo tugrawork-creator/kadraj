@@ -138,6 +138,8 @@ namespace Kadraj.Claude
                 VersionNote note = VersionNote.Load(folder);
                 b.Append("\n- ").Append(Digest.Card(p, note == null ? (Guid?)null : note.Original, File.Exists(Path.Combine(folder, Project.TranscriptFileName))));
             }
+            string own = EditPlan.OwnOnes();
+            if (own.Length > 0) b.Append("\n\nCharacters that the user has drawn, for the field character of edit_recording: " + own);
             return new List<object> { Words(b.ToString()) };
         }
 

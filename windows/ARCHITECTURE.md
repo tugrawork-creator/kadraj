@@ -194,7 +194,8 @@ In the window (`HighlightsWindow`) whatever is looked at is what will be made: o
 ## Somebody in place of the camera
 A character (`Project.Character`) is seen where the camera would be, speaks with the voice of the microphone and looks at the
 mouse. It is a setting of the project, so it can be given to a recording that is old already, and nothing more is recorded for
-it. A film of the camera is not even opened then. What there is of it is all in the code: no models, no pictures, no network.
+it. A film of the camera is not even opened then. What Kadraj brings along is all in the code: no models, no pictures, no
+network.
 - `VoiceEar` hears sixty times a second how loud the voice is and how its sound lies in six bands. That tells an open mouth
   from a round or a wide one, and an "s" from both; it does not tell what was said. `VoiceScale` compares it with how this
   voice usually sounds, so nobody has to set anything. It stays in memory: nothing of the voice is written down.
@@ -216,6 +217,15 @@ it. A film of the camera is not even opened then. What there is of it is all in 
   priority (`Quietly`): a game may be running. It takes a part of a second, so it is never called on the interface's thread. A
   stream does not wait for it either and shows the empty card until then, or nobody: it shares its graphics card with the
   recording. What is behind a figure is prepared with it (`Gpu.Prepare`) for the same reason.
+- Somebody whom the user has drawn (`CharacterStyle.Own`) is one to five pictures: quiet, speaking, blinking, both, shouting.
+  `OwnCharacters` keeps the list of them beside the settings (`characters`), and their files under a name that is made of what
+  is in them. `Take` never copies a file of the user but makes a PNG of at most 1600 pixels out of it, after a look at how large
+  it is. A recording has its own copy of the pictures (`Give`): it stays the same when the list changes, and on another computer.
+  Only names that Kadraj gives itself are ever opened (`OwnPictures.IsName`), whatever a project says.
+- `OwnFigure` finds out where a picture was cut off: a bust stands on the lower edge, somebody with feet does not, and a photo
+  needs its card. Pictures in other sizes are laid over the first one. They have no bones, but bend a little on a grid
+  (`PictureVertex`). Their mouth is only open or closed (`Pose.Speaks`): `CharacterMind` has a rule of its own for that, which
+  follows the syllables and does not flicker.
 - `CharacterView` shows one in a window: a thread that ends when nobody looks (`CharacterStudio`) draws it, and goes on with
   the others while somebody is made ready for the first time. It never listens itself; whoever has a microphone open tells it
   how loud that is. Without a card it wants to know the edge on which it stands (`CharacterView.Ground`). It rests while the
@@ -228,6 +238,12 @@ it. A film of the camera is not even opened then. What there is of it is all in 
   there as in the video: on the lower edge of the viewfinder's picture, and on the taskbar until somebody drags it away. When a
   program covers the taskbar it goes down to the end of the display (`CameraBubbleWindow.Stand`). The camera alone has no place
   for it: there the camera counts, whatever is chosen.
+- The user's own are on the same wall, and behind them a place for bringing another one (`OwnCharacterPicker`). It has a place for
+  each of the five pictures, too: in the editor below the wall, in the recorder on a second page of its board. That board is
+  above everything, so it closes while a question or a window of Windows is open (`OwnCharacterPicker.Outside`). What is changed
+  about one of them is so everywhere from then on; a recording keeps what it had until somebody presses that one again.
+- A camera never goes on by itself. As long as the settings name somebody in its place it stays off, also when that one is gone
+  from the list (`RecorderWindow.CameraId`).
 - A new figure needs a class in `Figures`, a shader, a value at the end of `CharacterKind` and a name in `Cast`; everything else
   goes through `Cast.All`. A jaw can be a bone of its own (`JawTurn`); all others open a painted mouth. Older versions of Kadraj
   show the cat instead, and the Mac app, which has no characters yet, the camera. `--character <dir> <name>` draws only the new
@@ -404,8 +420,8 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 `Kadraj.exe --help` lists the commands. Most of them need no window:
 `--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`,
 `--reactions <project> [seconds]` (where in a recording the user got loud enough for a clip), `--highlights <project>` (its best
-moments; nothing is changed), `--character <dir> [name]` (all characters or one, and their poses), `--character-voice <dir>
-<sound>` (how one of them says something).
+moments; nothing is changed), `--character <dir> [name]` (all characters or one, and their poses; with a folder of pictures the
+one that they make), `--character-voice <dir> <sound>` (how one of them says something).
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
@@ -413,7 +429,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--highlight-test` (which moments are the
 best ones, with made-up recordings and a made-up game; silent), `--ui-highlights <dir>` (the same game in its window, and the
 clips of it; nothing can be seen or heard. With a recording as a second argument it only makes pictures of the window),
-`--character-test` (a mouth and a made-up voice, in a recording and in a stream; the pictures of all characters; silent),
+`--character-test` (a mouth and a made-up voice, in a recording and in a stream; the pictures of all characters, and those of
+the user: their files, their list and what a recording has of them; silent),
 `--ui-character <dir>` (choosing one in the editor, what the preview shows then; nothing can be seen or heard),
 `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),

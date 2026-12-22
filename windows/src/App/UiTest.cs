@@ -331,7 +331,7 @@ namespace Kadraj.App
         {
             // A text in it that has changed since tells its new size only now.
             e.UpdateLayout();
-            e.Measure(new Size(2000, 2000));
+            e.Measure(new Size(2000, 5000));
             e.Arrange(new Rect(e.DesiredSize));
             return e;
         }

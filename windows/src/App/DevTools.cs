@@ -54,7 +54,7 @@ namespace Kadraj.App
                         LiveTest.TrustTestServer();
                         if (Array.IndexOf(a, "session") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "session" ? a[3] : "test", Path.GetFullPath("livesession"));
                         if (Array.IndexOf(a, "character") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "character" ? a[3] : "test", Path.GetFullPath("livesession"),
-                            new CharacterStyle { HasCard = Array.IndexOf(a, "cutout") < 0 });
+                            Array.IndexOf(a, "own") > 0 ? LiveTest.Drawn(Path.GetFullPath("livesession")) : new CharacterStyle { HasCard = Array.IndexOf(a, "cutout") < 0 });
                         if (Array.IndexOf(a, "scene") > 0) return LiveTest.RunScene(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "scene" ? a[3] : "test");
                         return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");
                     case "--media-test": return MediaTest.Run(a[1]);
