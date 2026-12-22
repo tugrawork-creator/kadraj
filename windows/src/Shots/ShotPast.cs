@@ -259,15 +259,30 @@ namespace Kadraj.Shots
             }
         }
 
+        /// <summary>The picture of a moment of the film. A broken one may open and fail only here, and each Windows has another number for that.</summary>
+        VideoPicture Read(double seconds)
+        {
+            VideoPicture p = null;
+            try
+            {
+                Open();
+                p = reader.At(seconds);
+            }
+            catch (COMException e)
+            {
+                if (!MF.IsAboutMedia(e)) throw;
+            }
+            if (p == null) throw new UserException(FilmFile.Broken);
+            return p;
+        }
+
         /// <summary>What was seen so many seconds before the screenshot, as if that had been taken then. Null after Dispose. MTA threads.</summary>
         public Shot At(double back)
         {
             lock (sync)
             {
                 if (isDisposed) return null;
-                Open();
-                VideoPicture p = reader.At(Length - back);
-                if (p == null) throw new UserException(FilmFile.Broken);
+                VideoPicture p = Read(Length - back);
                 if (canvas == null) canvas = gpu.CreateCanvas(shot.Width, shot.Height);
                 if (staging == IntPtr.Zero) staging = gpu.CreateStaging(shot.Width, shot.Height);
                 Draw(p, canvas);
@@ -306,11 +321,9 @@ namespace Kadraj.Shots
                 lock (sync)
                 {
                     if (isDisposed) return;
-                    Open();
                     for (; n * step < Length * (i + 1) / parts; n++)
                     {
-                        VideoPicture p = reader.At(n * step);
-                        if (p == null) throw new UserException(FilmFile.Broken);
+                        VideoPicture p = Read(n * step);
                         if (p.Time > last)
                         {
                             stops.Add(Math.Max(0, Length - p.Time));

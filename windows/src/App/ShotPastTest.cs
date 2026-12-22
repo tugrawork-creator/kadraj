@@ -26,6 +26,7 @@ namespace Kadraj.App
             {
                 CheckTidying(folder);
                 CheckFilm(folder);
+                CheckBroken(folder);
             }
             finally
             {
@@ -143,6 +144,54 @@ namespace Kadraj.App
                 window.End();
             }
             Check(session.SavePast(Path.Combine(ShotPast.Folder, "x.tmp"), ShotPast.Wanted, 0) == null && !File.Exists(Path.Combine(ShotPast.Folder, "x.tmp")), "bitince de yok");
+        }
+
+        /// <summary>Whatever happens to the file: there is a picture, or words for the user.</summary>
+        static void CheckBroken(string folder)
+        {
+            Console.WriteLine("Bozuk filmler");
+            byte[] film = File.ReadAllBytes(Path.Combine(ShotPast.Folder, "uzun.mp4"));
+            string note = File.ReadAllText(Path.Combine(ShotPast.Folder, "uzun.json"));
+            Random random = new Random(4);
+            Break(folder, note, "boş", new byte[0]);
+            Break(folder, note, "yazı", System.Text.Encoding.UTF8.GetBytes(note));
+            Break(folder, note, "yalnızca başı", film.Take(film.Length / 40).ToArray());
+            Break(folder, note, "yarısı", film.Take(film.Length / 2).ToArray());
+            Break(folder, note, "sonu yok", film.Take(film.Length - 300).ToArray());
+            byte[] zeros = (byte[])film.Clone(), noise = (byte[])film.Clone();
+            Array.Clear(zeros, 0, 64);
+            Break(folder, note, "başı silinmiş", zeros);
+            for (int i = film.Length / 3; i < film.Length * 2 / 3; i++) noise[i] = (byte)random.Next(256);
+            Break(folder, note, "ortası karışmış", noise);
+        }
+
+        static void Break(string folder, string note, string name, byte[] film)
+        {
+            File.WriteAllBytes(Path.Combine(folder, name + ".png"), new byte[1]);
+            File.WriteAllText(Path.Combine(ShotPast.Folder, name + ".json"), note);
+            File.WriteAllBytes(Path.Combine(ShotPast.Folder, name + ".mp4"), film);
+            Shot shot = new Shot { Width = 640, Height = 360, Pixels = new byte[640 * 360 * 4] };
+            using (ShotPast past = ShotPast.Of(name, shot))
+            {
+                int slots = 0;
+                List<string> all = new List<string>(), wrong = new List<string>();
+                Action[] ways = { delegate { past.At(0.9); }, delegate { past.Scan(12, 64, 36, delegate { slots++; }); }, delegate { past.At(0.1); }, delegate { past.At(3); } };
+                foreach (Action way in ways)
+                    try
+                    {
+                        way();
+                        all.Add("var");
+                    }
+                    catch (UserException)
+                    {
+                        all.Add("yok");
+                    }
+                    catch (Exception e)
+                    {
+                        wrong.Add(e.GetType().Name + " 0x" + e.HResult.ToString("X8") + " " + e.Message.Trim());
+                    }
+                Check(wrong.Count == 0, name + ": resim " + string.Join(" ", all) + ", " + slots + " küçük resim " + string.Join("; ", wrong));
+            }
         }
 
         /// <param name="part">Of the window; empty = all of it</param>
