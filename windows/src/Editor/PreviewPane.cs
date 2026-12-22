@@ -261,8 +261,8 @@ namespace Kadraj.Editor
             Ui.Show(zoomHint, zoom != null && !focus.IsMouseCaptured);
             if (zoom != null)
             {
-                zoomText.Text = Text.Get(zoom.Focus.Manual ? "Odak için önizlemeye tıkla veya sürükle" : "Zoom imleci takip ediyor");
-                Ui.SetContent(zoomButton, Text.Get(zoom.Focus.Manual ? "İmleci Takip Et" : "Odağı Elle Seç"), null);
+                zoomText.Text = Text.Get(zoom.Focus.Manual ? "Büyütülecek yer için videoya tıkla ya da sürükle" : "Zoom imleci takip ediyor");
+                Ui.SetContent(zoomButton, Text.Get(zoom.Focus.Manual ? "İmleci Takip Et" : "Sabit Nokta Seç"), null);
                 Ui.Show(zoomButton, model.Project.Screen.HasPointer || !zoom.Focus.Manual);
             }
             Ui.Show(cropBar, model.IsCropping);

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
 using Kadraj.Design;
@@ -11,6 +13,7 @@ using Kadraj.Editor;
 using Kadraj.Library;
 using Kadraj.Models;
 using Kadraj.Rendering;
+using Kadraj.Speech;
 
 namespace Kadraj.App
 {
@@ -369,6 +372,246 @@ namespace Kadraj.App
             });
         }
 
+        /// <summary>The palette of a colour: what a click on its well opens, without a pop-up on the screen.</summary>
+        static void ShootPalette(EditorWindow w, string title, string name)
+        {
+            Wait(120);
+            ColorWell well = All<ColorWell>(w.Inspector).First(c => c.IsVisible && TextOf(c) == Text.Get(title));
+            ShootPart(Laid(well.Palette), name);
+        }
+
+        /// <summary>What the pages say before there is anything, with something that is not selected, and with rare settings.</summary>
+        static void PageShots(EditorWindow w)
+        {
+            EditorModel m = w.Model;
+            w.Inspector.Tab = InspectorTab.Background;
+            m.Update("a", delegate(Project p)
+            {
+                p.Style.Background.Kind = BackgroundKind.Solid;
+                p.Style.Background.Solid = Rgba.Hex(0xE0567A);
+            });
+            ShootPage(w, "background-own");
+            ShootPalette(w, "Kendi rengin", "palette");
+            m.Update("a", p => p.Style.Background.Kind = BackgroundKind.None);
+            ShootPage(w, "background-none");
+            m.Update("a", p => p.Style.Background.Kind = BackgroundKind.Gradient);
+            SavedStyles.Shared.Add(SavedStyle.Of(m.Project, "Dersler"));
+            SavedStyles.Shared.SetStandard(SavedStyles.Shared.All[0]);
+            ShootPage(w, "background-saved");
+            SavedStyles.Shared.Delete(SavedStyles.Shared.All[0].Id);
+
+            w.Inspector.Tab = InspectorTab.Camera;
+            m.Update("a", p => p.CameraStyle.BorderWidth = 3);
+            ShootPalette(w, "Çerçeve rengi", "palette-opacity");
+            m.Update("a", p => p.CameraStyle.BorderWidth = 0);
+
+            w.Inspector.Tab = InspectorTab.Zoom;
+            m.Update("a", p => p.Zooms.Clear());
+            ShootPage(w, "zoom-none");
+
+            m.AddMask(2);
+            m.Selection = null;
+            w.Inspector.Tab = InspectorTab.Mask;
+            ShootPage(w, "mask-unselected");
+            m.Update("a", p => p.Masks.Clear());
+
+            w.Inspector.Tab = InspectorTab.Sound;
+            m.Update("a", p => p.Audio.MicVolume = 2.5);
+            m.Update("a", p => p.Audio.SystemMuted = true);
+            ShootPage(w, "sound-loud");
+            m.Update("a", p => p.Audio = new AudioSettings());
+
+            w.Inspector.Tab = InspectorTab.Camera;
+            m.Apply(SavedStyle.BuiltIn.First(s => s.Style.Aspect == AspectRatio.Portrait9x16));
+            ShootPage(w, "camera-tall");
+            m.StackFace();
+            ShootPage(w, "camera-upright");
+            w.Inspector.Tab = InspectorTab.Background;
+            ShootPage(w, "background-upright");
+            Reset(m);
+            m.Update("a", p => p.Style.Aspect = AspectRatio.Square);
+            ShootPage(w, "background-square");
+            w.Inspector.Tab = InspectorTab.Camera;
+            m.Update("a", p => p.Camera.HasVideo = false);
+            ShootPage(w, "camera-none");
+            m.Update("a", p => p.Camera.HasVideo = true);
+            Reset(m);
+            m.Seek(5.1);
+        }
+
+        /// <summary>
+        /// A made-up text that has everything one can see in one: sounds and words that mean nothing, pauses. All of it is said
+        /// in the twelve seconds of the sample.
+        /// </summary>
+        /// <param name="covered">How much of it somebody has listened to</param>
+        static SpokenText MadeUp(double duration, double covered)
+        {
+            string[] sentences = Text.IsTurkish ? new[]
+            {
+                "Merhaba, bugün size ııı Kadraj ile ekran kaydı almayı göstereceğim.", "Önce kayıt penceresini açıyoruz, sonra da şey kamerayı seçiyoruz. |",
+                "Kırmızı düğmeye basınca üçten geriye sayar.", "Burada yanlış söyledim, baştan alıyorum.", "Hmm kayıt bitince düzenleyici kendiliğinden açılır.",
+                "Metinden bir cümleyi kestiğinde video da kesilir.", "Yani film makası gibi ama ııı yazıyla. |", "Hepsi bu kadar, izlediğin için teşekkürler."
+            } : new[]
+            {
+                "Hello, today I will um show you how to record the screen with Kadraj.", "First we open the recorder and then, like, choose the camera. |",
+                "Press the red button and it counts down from three.", "I said that wrong, let me start again.", "Uh when you stop, the editor opens by itself.",
+                "Cut a sentence out of the text and the video is cut, too.", "It works like, you know, scissors um but with words. |", "That is all, thank you for watching."
+            };
+            Transcript t = new Transcript { Language = Text.IsTurkish ? "tr" : "en", Engine = "wiro", Covered = new List<Passage> { new Passage { End = covered } } };
+            const double pause = 1.4;
+            double at = 0, length = (duration - 2 * pause) / sentences.Sum(x => x.Split(' ').Count(w => w != "|"));
+            foreach (string sentence in sentences)
+            {
+                SpokenSentence s = new SpokenSentence();
+                foreach (string word in sentence.Split(' '))
+                {
+                    if (word == "|")
+                    {
+                        at += pause;
+                        continue;
+                    }
+                    s.Words.Add(new SpokenWord { Text = word, Start = at, End = at + length * 0.9, From = at, To = at + length });
+                    at += length;
+                }
+                t.Sentences.Add(s);
+            }
+            t.WasRead();
+            t.Words[t.Words.Length - 1].To = duration;
+            return new SpokenText(t, duration);
+        }
+
+        static VideoTexts MadeUpTexts()
+        {
+            bool isTurkish = Text.IsTurkish;
+            return new VideoTexts
+            {
+                Titles = new List<string>(isTurkish ? new[] { "Kadraj ile ekran kaydı nasıl alınır?", "Beş dakikada ekran kaydı", "Videoyu metinden kes: Kadraj'a ilk bakış" }
+                    : new[] { "How to record your screen with Kadraj", "Screen recording in five minutes", "Cut your video in the text: a first look at Kadraj" }),
+                Description = isTurkish ? "Bu videoda Kadraj ile ekran kaydı almayı ve kaydı metinden düzenlemeyi gösteriyorum.\n\n• Kaydı başlatma\n• Kamerayı seçme\n• Metinden kesme"
+                    : "In this video I show how to record the screen with Kadraj and how to edit the recording in its text.\n\n• Starting a recording\n• Choosing the camera\n• Cutting in the text",
+                Chapters = new List<Chapter> { new Chapter { Title = isTurkish ? "Kaydı başlatma" : "Starting a recording" }, new Chapter { Start = 3.6, Title = isTurkish ? "Kamerayı seçme" : "Choosing the camera" },
+                    new Chapter { Start = 7.6, Title = isTurkish ? "Metinden kesme" : "Cutting in the text" } }
+            };
+        }
+
+        /// <summary>The page for the text in all its states. Nothing here reaches Wiro: no button is pressed that would, and what is running only pretends.</summary>
+        static void TextShots(EditorWindow w)
+        {
+            EditorModel m = w.Model;
+            Transcription speech = m.Speech;
+            TextPage page = w.Inspector.TextPage;
+            SpokenText real = speech.Spoken, text = MadeUp(m.Project.Duration, m.Project.Duration);
+            Action<string> shoot = delegate(string name)
+            {
+                Wait(120);
+                ShootPart(page, "text-" + name);
+            };
+            // All of a page that scrolls.
+            Action<string> shootAll = delegate(string name)
+            {
+                Wait(120);
+                ShootPart((FrameworkElement)All<InspectorPage>(page).First(p => p.IsVisible).Content, "text-" + name);
+            };
+            w.Inspector.Tab = InspectorTab.Text;
+
+            // What was cut out, what is being said, what could be cleaned up. Slower, so that the times are those of a minute.
+            speech.Pretend(text);
+            page.Section = 0;
+            Func<string, int> item = word => text.Places[Array.FindIndex(text.Words, x => x.Text == word)];
+            int gone = text.Transcript.Firsts[3], back = text.Transcript.Firsts[4] - 1;
+            m.Update("a", delegate(Project p)
+            {
+                p.Clips[0].Speed = 0.25;
+                bool[] chosen = new bool[text.Items.Length];
+                for (int i = gone; i <= back; i++) chosen[text.Places[i]] = true;
+                p.Clips = text.Cut(p.Clips, chosen);
+            });
+            SpokenList list = All<SpokenList>(page).Single();
+            m.Seek(m.Map.NearestOutputTime(text.Words[5].Middle));
+            shoot("words");
+            Press(All<ToggleButton>(page).Last(b => b.IsVisible && b.Style == Theme.Style("Chip")));
+            list.Choose(new ItemRange(text.Places[text.Transcript.Firsts[1] + 2], text.Places[text.Transcript.Firsts[1] + 6]));
+            shoot("marked");
+            SentenceRow row = All<SentenceRow>(list).First(r => r.IsVisible && r.Sentence == 1);
+            row.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+            shoot("sentence");
+            row.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
+            m.CutMarked();
+            list.BringIntoView(text.Items.Length - 1);
+            shoot("cut");
+            list.Choose(new ItemRange(text.Places[text.Transcript.Firsts[5]], text.Places[text.Transcript.Firsts[5] + 3]));
+            Press(Button(page, "Düzelt"));
+            shoot("correct");
+            Press(Button(page, "Vazgeç"));
+            m.Marked = null;
+
+            page.Section = 1;
+            shootAll("subtitles-off");
+            m.Update("a", delegate(Project p)
+            {
+                p.Subtitles.Length = SubtitleLength.OneLine;
+                SubtitlePage.SetVisible(p, true);
+            });
+            shootAll("subtitles");
+            Shoot(w, "editor-subtitles");
+            m.Update("a", p => p.Subtitles = new SubtitleStyle());
+
+            // YouTube: nobody is connected, somebody is, it is being written, it is there.
+            VideoTextsPage videoTexts = All<VideoTextsPage>(page).Single();
+            page.Section = 2;
+            shootAll("youtube-connect");
+            WiroAccount.Connect(new WiroKey("good-12345678", ""), 12.5, false);
+            shootAll("youtube-empty");
+            videoTexts.Pretend();
+            shootAll("youtube-running");
+            videoTexts.Cancel();
+            m.Update("a", p => p.VideoTexts = MadeUpTexts());
+            shootAll("youtube");
+            shoot("youtube-panel");
+            m.Update("a", p => p.VideoTexts = null);
+
+            // The beginning again although there is a text, and a text that does not reach to the end.
+            page.BeginAgain();
+            shoot("again");
+            Press(Button(page, "Metne Dön"));
+            speech.Pretend(MadeUp(m.Project.Duration, m.Project.Duration * 0.7), Text.Get("Konuşma yazıya döküldü.") + WiroAccount.Spent(0.0042));
+            shoot("missing");
+
+            // The beginning.
+            speech.Pretend((SpokenText)null);
+            shoot("start");
+            shootAll("start-whole");
+            m.Update("a", p => p.Camera.HasAudio = false);
+            shoot("silent");
+            m.Update("a", p => p.Camera.HasAudio = true);
+            m.Events.IsTextBusy = true;
+            speech.Pretend((SpokenText)null);
+            shoot("busy");
+            m.Events.IsTextBusy = false;
+            speech.Pretend(Recognizer.Sending, 0.42);
+            WaitFor(() => speech.Progress > 0, 2000);
+            shoot("running");
+            speech.Cancel();
+            speech.Pretend(Text.Get("Wiro bakiyen yetmiyor. Bir işin başlaması için hesapta en az 0,50 $ olmalı."), WiroProblem.Balance);
+            shoot("fault");
+            speech.Pretend(Text.Get("Wiro bu anahtarı tanımıyor. Eksik kopyalanmış ya da silinmiş olabilir."), WiroProblem.Key);
+            shoot("fault-key");
+            speech.Pretend(null, WiroProblem.Other);
+            WiroAccount.Disconnect();
+            shoot("connect");
+            shootAll("connect-whole");
+            TranscribePage beginning = All<TranscribePage>(page).Single();
+            beginning.Pretend(Text.Get("Bu anahtarın projesi imza istiyor. “API Secret” değerini de gir ya da wiro.ai'da türü “API Key Only” olan bir proje aç."), true);
+            shootAll("connect-refused");
+            beginning.Pretend("", false);
+
+            speech.Pretend(real);
+            m.Update("a", p => p.Clips = new List<Clip> { new Clip { SourceEnd = p.Duration } });
+            w.Inspector.Tab = InspectorTab.Background;
+            m.Seek(5.1);
+            Wait(100);
+        }
+
         /// <summary>"--ui-editor": opens a recording of the library and takes pictures of everything.</summary>
         public static int EditorShots(string output)
         {
@@ -396,7 +639,9 @@ namespace Kadraj.App
                 w.Inspector.Tab = tab;
                 ShootPage(w, tab.ToString().ToLowerInvariant());
             }
+            TextShots(w);
             EditorModel m = w.Model;
+            PageShots(w);
 
             w.Inspector.Tab = InspectorTab.Background;
             m.Update("a", p => p.Style.Background.Kind = BackgroundKind.Solid);
@@ -404,6 +649,8 @@ namespace Kadraj.App
             m.Update("a", p => p.Style.Background.Kind = BackgroundKind.Image);
             ShootPage(w, "background-nothing");
             m.Update("a", p => p.Style.Background.ImagePath = System.IO.Path.Combine(m.Folder, "thumbnail.jpg"));
+            ShootPage(w, "background-lost");
+            m.Update("a", p => p.Style.Background.ImagePath = System.IO.Path.Combine(folder, "editor.png"));
             Wait(400);
             ShootPage(w, "background-image");
             m.Update("a", p => p.Style.Background.ImageBlur = 24);
@@ -444,6 +691,8 @@ namespace Kadraj.App
             m.Selection = new Part(PartKind.Clip, m.Project.Clips[0].Id);
             m.SetSpeed(m.Project.Clips[0].Id, 2);
             ShootPage(w, "clip-selected");
+            m.Selection = null;
+            ShootPage(w, "clip-unselected");
             m.IsCropping = true;
             Wait(600);
             Shoot(w, "editor-crop");
@@ -455,6 +704,7 @@ namespace Kadraj.App
             w.Inspector.Tab = InspectorTab.Background;
             Wait(600);
             Shoot(w, "editor-cropped");
+            ShootPage(w, "background-cropped");
             m.IsChoosingFace = true;
             Wait(600);
             Shoot(w, "editor-face");
@@ -487,6 +737,11 @@ namespace Kadraj.App
             Shoot(w, "editor-small-zoom");
             m.Selection = null;
             ExportShots(w);
+            // What the panel does, as far as it can be tried without a sound.
+            Reset(m);
+            Looks(w, answer => Dialog.Robot = (title, buttons) => answer);
+            Dialog.Robot = null;
+            Panel(w);
             w.Close();
             Wait(300);
 
@@ -494,10 +749,9 @@ namespace Kadraj.App
             w = OpenFirst(p => p.HasCameraVideo);
             Shoot(w, "editor-loading");
             WaitFor(() => !w.Player.IsLoading, 20000);
-            string folder = w.Model.Folder;
+            string video = System.IO.Path.Combine(w.Model.Folder, "screen.mp4");
             w.Close();
             Wait(300);
-            string video = System.IO.Path.Combine(folder, "screen.mp4");
             System.IO.File.Move(video, video + ".away");
             try
             {

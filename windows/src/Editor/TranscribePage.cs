@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Models;
@@ -43,23 +44,33 @@ namespace Kadraj.Editor
             Look.SetPlaceholder(terms, Text.Get("Örneğin: Kadraj, Ayşe, GitHub"));
             terms.Text = Settings.Shared.SpeechTerms;
             terms.LostKeyboardFocus += delegate { Remember(); };
-            UIElement speech = Section(Text.Get("Konuşma"), ShownWhile(() => !IsCompleting, Ui.Column(6, Caption(Text.Get("Dil")), language)),
-                Ui.Column(6, Caption(Text.Get("Özel adlar")), terms, Small(Text.Get("Kişi, ürün ve şirket adlarını virgülle ayırarak yaz; doğru yazılmalarına yardım eder."))));
             terms.TextChanged += delegate { Expire(); };
-            Add(ShownWhile(() => HasText, Wide(Text.Get("Metne Dön"), Glyph.Back, delegate { if (Left != null) Left(); })),
-                ShownWhile(() => !Project.HasMicAudio, Hint(Text.Get(Project.Screen.IsFilm ? "Bu videoda Kadraj'ın açabildiği bir ses yok; yazıya dökülecek konuşma da yok."
-                    : "Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün."), Glyph.MicrophoneOff)),
-                ShownWhile(() => Model.Speech.IsBusy, Ui.Column(8, Hint(Text.Get("Bu kaydın metni var ama şu an açılamıyor. Yedekleme gibi başka bir program dosyayı kullanıyor olabilir."), Glyph.Warning, true),
+            Button back = Wide(Text.Get("Metne Dön"), Glyph.Back, delegate { if (Left != null) Left(); });
+            back.HorizontalAlignment = HorizontalAlignment.Left;
+            string silent = Text.Get(Project.Screen.IsFilm ? "Bu videoda Kadraj'ın açabildiği bir ses yok; yazıya dökülecek konuşma da yok."
+                : "Bu kayıtta mikrofon sesi yok. Kadraj yalnızca mikrofona söylenenleri yazıya döker. Kaydederken bir mikrofon seçersen burada metnini görürsün.");
+            Add(ShownWhile(() => HasText, back),
+                ShownWhile(() => Model.Speech.IsBusy, Hint(Ui.Note(Text.Get("Bu kaydın metni var ama şu an açılamıyor. Yedekleme gibi başka bir program dosyayı kullanıyor olabilir.")), Ui.Icon(Glyph.Warning, 18, Theme.Warning), null,
                     Wide(Text.Get("Yeniden Dene"), Glyph.Refresh, model.Speech.Reload))),
-                ShownWhile(() => Project.HasMicAudio && Model.Speech.IsRunning, Running()),
-                ShownWhile(() => Project.HasMicAudio && !Model.Speech.IsRunning && !Model.Speech.IsBusy, Ui.Column(10,
-                    Trouble(() => Model.Speech.Problem, () => Model.Speech.Cause), Notice(), ShownWhile(() => !HasText, Intro()), Account(), ShownWhile(() => IsConnected, speech))));
-            Below = new Border { Child = ShownWhile(() => Project.HasMicAudio && IsConnected && !Model.Speech.IsRunning && !Model.Speech.IsBusy, Order()) };
+                ShownWhile(() => Model.Speech.IsRunning, Running()),
+                Trouble(() => IsReady ? Model.Speech.Problem : null, () => Model.Speech.Cause), Notice(() => IsReady),
+                // Whoever has just been told that something went wrong knows what this is about.
+                ShownWhile(() => !HasText && !Model.Speech.IsRunning && !Model.Speech.IsBusy && (!IsConnected || Model.Speech.Problem == null && WiroAccount.Notice == null), Welcome()),
+                ShownWhile(() => !Project.HasMicAudio, Hint(Ui.Note(silent), Ui.Icon(Glyph.MicrophoneOff), null, null)),
+                ShownWhile(() => IsReady && !IsConnected, Beginning()),
+                ShownWhile(() => IsReady && IsConnected, Section(() => !HasText ? Text.Get("Konuşma") : IsCompleting ? Text.Get("Eksikleri Yazıya Dök") : Text.Get("Yeniden Yazıya Dök"),
+                    ShownWhile(() => HasText && !IsCompleting, Small(Text.Get("Yeni metin şimdikinin yerine geçer. Kestiğin yerler kesik kalır. Düzeltmelerin de aynı söz yeniden duyulursa korunur."))),
+                    ShownWhile(() => !IsCompleting, Ui.Column(8, Caption(Text.Get("Dil")), language)),
+                    Ui.Column(8, Caption(Text.Get("Özel adlar")), terms, Small(Text.Get("Kişi, ürün ve şirket adlarını virgülle ayırarak yaz; doğru yazılmalarına yardım eder."))))),
+                ShownWhile(() => IsReady && IsConnected, Connected()));
+            Below = new Border { Child = ShownWhile(() => IsReady && IsConnected, Order()) };
             model.Speech.Changed += Expire;
             OfferLanguage();
         }
 
         bool HasText { get { return Model.Speech.Spoken != null; } }
+        /// <summary>There is something to write down, and nothing in the way.</summary>
+        bool IsReady { get { return Project.HasMicAudio && !Model.Speech.IsRunning && !Model.Speech.IsBusy; } }
 
         /// <summary>Only what is missing in the text is wanted, in its language: two languages would not become one text.</summary>
         public bool IsCompleting
@@ -74,36 +85,99 @@ namespace Kadraj.Editor
 
         List<Passage> Wanted { get { return IsCompleting ? Model.Speech.Missing : Passage.Of(Project.Clips); } }
 
-        static UIElement Intro()
+        static UIElement Welcome()
         {
-            TextBlock title = Ui.Text(Text.Get("Konuşman metne dönüşsün"), 15, FontWeights.SemiBold);
+            TextBlock title = Heading(Text.Get("Konuşman metne dönüşsün"));
+            title.FontSize = 18;
             title.TextWrapping = TextWrapping.Wrap;
-            return Ui.Margin(Ui.Column(5, title, Ui.Note(Text.Get("Metinden bir cümleyi sildiğinde video da kesilir. Altyazı, .srt dosyası ve YouTube için başlık da bu metinden çıkar."), 12)), 4, 2, 4, 4);
+            return Ui.Column(16, Sample(), Ui.Column(6, title, Ui.Note(Text.Get("Metinden bir cümleyi sil, videodan da çıksın. Altyazı ve YouTube için başlık da bu metinden gelir."), 14)));
+        }
+
+        /// <summary>What it is good for, in one picture: words are struck out of a text, and the video has a gap where they were said.</summary>
+        static UIElement Sample()
+        {
+            string[] words = Text.Get("Önce şunu [ııı şey] açıyoruz").Split('[', ']');
+            Grid all = new Grid();
+            foreach (double height in new double[] { 28, 34 }) all.RowDefinitions.Add(new RowDefinition { Height = new GridLength(height) });
+            for (int i = 0; i < words.Length; i++) all.ColumnDefinitions.Add(new ColumnDefinition { Width = i < 2 ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
+            Action<UIElement, int, int> put = delegate(UIElement e, int row, int column)
+            {
+                Grid.SetRow(e, row);
+                Grid.SetColumn(e, column);
+                all.Children.Add(e);
+            };
+            // The words and the piece of the video that go are one thing.
+            Border gone = Theme.Paint(new Border { CornerRadius = new CornerRadius(8), Opacity = 0.16 }, Border.BackgroundProperty, Theme.Orange);
+            Grid.SetRowSpan(gone, 2);
+            put(gone, 0, 1);
+            for (int i = 0; i < words.Length; i++)
+            {
+                bool isCut = i == 1;
+                TextBlock text = Ui.Margin(Ui.Text(words[i].Trim(), 15, null, isCut ? Theme.Orange : Theme.Text), i == 0 ? 0 : 8, 0, i == 2 ? 0 : 8, 0);
+                if (isCut) text.TextDecorations = TextDecorations.Strikethrough;
+                put(text, 0, i);
+                if (isCut) put(Ui.Icon(Glyph.Cut, 15, Theme.Orange), 1, i);
+                else put(Theme.Paint(new Border { CornerRadius = new CornerRadius(8), Margin = new Thickness(i == 0 ? 0 : 3, 0, i == 0 ? 3 : 0, 0), Child = new Voice(i * 7) }, Border.BackgroundProperty, Theme.FillOver), 1, i);
+            }
+            return new Border { Background = Theme.Lane, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 14), Child = all };
+        }
+
+        /// <summary>A voice as it looks in the timeline of a program like this, as long as there is room for it.</summary>
+        sealed class Voice : FrameworkElement
+        {
+            static readonly DependencyProperty ColorProperty = DependencyProperty.Register("Color", typeof(Brush), typeof(Voice), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+            const double Step = 5, Thick = 2.5, Beside = 10;
+
+            readonly int first;
+
+            public Voice(int first)
+            {
+                this.first = first;
+                Theme.Paint(this, ColorProperty, Theme.Text2);
+            }
+
+            protected override void OnRender(DrawingContext d)
+            {
+                int count = (int)((ActualWidth - 2 * Beside + Step - Thick) / Step);
+                double x = (ActualWidth - count * Step + Step - Thick) / 2;
+                for (int i = 0; i < count; i++)
+                {
+                    double height = 4 + 15 * Math.Abs(Math.Sin((first + i) * 1.3) * Math.Cos((first + i) * 0.45));
+                    d.DrawRoundedRectangle((Brush)GetValue(ColorProperty), null, new Rect(x + i * Step, (ActualHeight - height) / 2, Thick, height), Thick / 2, Thick / 2);
+                }
+            }
         }
 
         /// <summary>What it will cost, what leaves the computer, and the button.</summary>
         UIElement Order()
         {
-            TextBlock price = Ui.Note("", 12), privacy = Small("");
-            price.Foreground = Theme.Text;
+            TextBlock price = Value(""), length = Small(""), privacy = Small(""), safe = Ui.Icon(Glyph.Lock, 14, Theme.Text2);
+            price.FontWeight = FontWeights.ExtraBold;
+            safe.VerticalAlignment = VerticalAlignment.Top;
+            safe.Margin = new Thickness(0, 2, 0, 0);
             Button start = Ui.Button("", Begin, "AccentButton");
-            start.Height = 34;
+            start.Height = 44;
+            Look.SetRadius(start, new CornerRadius(14));
             OnUpdate(delegate
             {
-                string length = Format.Roughly(LengthOf(Wanted)), cost = Format.Dollars(Recognizer.CostOf(Wanted));
-                price.Text = IsCompleting ? Text.Format("Eksik bölümler: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından.", length, cost) : Text.Format("Videodaki konuşma: %@. Yaklaşık tutarı: %@, kendi Wiro hesabından.", length, cost);
-                privacy.Text = Text.Get(Project.Screen.IsFilm ? "Wiro'ya yalnızca videoda kalan bölümlerin sesi ve yukarıdaki özel adlar gider; görüntü gitmez."
-                    : "Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi ve yukarıdaki özel adlar gider; görüntü gitmez.") + " "
+                price.Text = Format.Dollars(Recognizer.CostOf(Wanted));
+                length.Text = Text.Format(IsCompleting ? "Eksik bölümler: %@, kendi Wiro hesabından" : "%@ konuşma, kendi Wiro hesabından", Format.Roughly(LengthOf(Wanted)));
+                bool hasNames = terms.Text.Trim().Length > 0;
+                privacy.Text = (hasNames
+                    ? Text.Get(Project.Screen.IsFilm ? "Wiro'ya yalnızca videoda kalan bölümlerin sesi ve yukarıdaki özel adlar gider; görüntü gitmez."
+                        : "Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi ve yukarıdaki özel adlar gider; görüntü gitmez.")
+                    : Text.Get(Project.Screen.IsFilm ? "Wiro'ya yalnızca videoda kalan bölümlerin sesi gider; görüntü gitmez."
+                        : "Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi gider; görüntü gitmez.")) + " "
                     + (WiroAccount.KeepsFiles ? Text.Get("Anahtarının silme izni olmadığı için ses orada bir ay kalır.") : Text.Get("Metin gelince ses oradan silinir."))
-                    + (terms.Text.Trim().Length > 0 ? " " + Text.Get("Yazdığın adlar Wiro'daki iş kaydında kalır.") : "");
+                    + (hasNames ? " " + Text.Get("Yazdığın adlar Wiro'daki iş kaydında kalır.") : "");
                 Ui.SetContent(start, IsCompleting ? Text.Get("Eksikleri Yazıya Dök") : Text.Get("Yazıya Dök"), Glyph.Edit);
             });
-            return new Border
+            Border all = new Border
             {
-                BorderBrush = Theme.Brush(0x17FFFFFF), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(12, 10, 12, 12),
-                Child = Ui.Column(8, price, privacy, ShownWhile(() => HasText && !IsCompleting,
-                    Small(Text.Get("Yeni metin şimdikinin yerine geçer. Kestiğin yerler kesik kalır. Düzeltmelerin de aynı söz yeniden duyulursa korunur."))), start)
+                BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(16, 14, 15, 16),
+                Child = Ui.Column(12, Ui.Column(3, Ui.Row(8, Caption(Text.Get("Yaklaşık tutar")), Ui.Spacer(), price), length), Ui.Row(9, safe, Ui.Stretch(privacy)), start)
             };
+            return Theme.Paint(all, Border.BorderBrushProperty, Theme.Line);
         }
 
         public static double LengthOf(List<Passage> parts)
@@ -113,18 +187,48 @@ namespace Kadraj.Editor
             return length;
         }
 
+        /// <summary>The way to the text in four steps: what is done, what is being done and how far, and what comes then.</summary>
         UIElement Running()
         {
-            string[] names = { Text.Get("Ses hazırlanıyor…"), Text.Get("Wiro'ya gönderiliyor…"), Text.Get("Wiro'da sıra bekleniyor…"), Text.Get("Yazıya dökülüyor…") };
-            TextBlock stage = Ui.Text("", 13, FontWeights.SemiBold), done = Ui.Text("", 12, null, Theme.Text2);
+            string[] names = { Text.Get("Ses hazırlanır"), Text.Get("Wiro'ya gönderilir"), Text.Get("Sıra beklenir"), Text.Get("Yazıya dökülür") };
+            TextBlock[] texts = new TextBlock[names.Length], signs = new TextBlock[names.Length], numbers = new TextBlock[names.Length];
+            Grid steps = new Grid();
+            foreach (GridLength width in new[] { new GridLength(30), new GridLength(1, GridUnitType.Star), GridLength.Auto }) steps.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+            Action<FrameworkElement, int, int> put = delegate(FrameworkElement e, int row, int column)
+            {
+                if (column == 0) e.HorizontalAlignment = HorizontalAlignment.Left;
+                Grid.SetRow(e, row);
+                Grid.SetColumn(e, column);
+                steps.Children.Add(e);
+            };
+            for (int i = 0; i < names.Length; i++)
+            {
+                steps.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
+                put(texts[i] = Ui.Text(names[i], 14), i, 1);
+                put(signs[i] = Ui.Icon(Glyph.Check, 15, Theme.Good), i, 0);
+                put(numbers[i] = Ui.Margin(Ui.Text((i + 1).ToString(Text.Culture), 14, FontWeights.Bold, Theme.Text3), 4, 0, 0, 0), i, 0);
+            }
+            Spinner now = new Spinner(18);
+            now.VerticalAlignment = VerticalAlignment.Center;
+            put(now, 0, 0);
+            TextBlock done = Value("");
+            put(done, 0, 2);
             OnUpdate(delegate
             {
                 Transcription speech = Model.Speech;
-                stage.Text = names[speech.Stage];
-                done.Text = speech.Stage <= Recognizer.Sending ? Text.Percent(Math.Floor(speech.Progress * 100) / 100) : "";
+                int stage = speech.Stage;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    Ui.Show(signs[i], i < stage);
+                    Ui.Show(numbers[i], i > stage);
+                    texts[i].FontWeight = i == stage ? FontWeights.Bold : FontWeights.Normal;
+                    Theme.Paint(texts[i], TextBlock.ForegroundProperty, i == stage ? Theme.Text : i < stage ? Theme.Text2 : Theme.Text3);
+                }
+                Grid.SetRow(now, stage);
+                Grid.SetRow(done, stage);
+                done.Text = stage <= Recognizer.Sending ? Text.Percent(Math.Floor(speech.Progress * 100) / 100) : "";
             });
-            return Section(Text.Get("Konuşma"), Ui.Row(10, Ui.Middle(new Spinner(18)), Ui.Stretch(stage), done),
-                Small(Text.Get("Bu sırada düzenlemeye devam edebilirsin. Uzun kayıtlar birkaç dakika sürer.")), Wide(Text.Get("Vazgeç"), Glyph.Close, Model.Speech.Cancel));
+            return Section(Text.Get("Yazıya dökülüyor…"), steps, Small(Text.Get("Bu sırada düzenlemeye devam edebilirsin. Uzun kayıtlar birkaç dakika sürer.")), Wide(Text.Get("Vazgeç"), Glyph.Close, Model.Speech.Cancel));
         }
 
         // ------------------------------------------------------------------ Beginning

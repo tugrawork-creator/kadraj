@@ -94,6 +94,7 @@
 "Kamerayı kaydet" = "Record the camera";
 "Mikrofonu kaydet" = "Record the microphone";
 "Bilgisayar sesi" = "Computer sound";
+"Bilgisayar sesini kaydet" = "Record the computer sound";
 "Oyun, müzik, video" = "Games and music";
 "Kapalı" = "Off";
 "Bulunamadı" = "Not found";
@@ -205,16 +206,86 @@
 "Bu görsel açılamadı. Yerine varsayılan gradyan kullanılır." = "This image could not be opened. The default gradient is used instead.";
 "Görseller" = "Images";
 "Tüm dosyalar" = "All files";
+"PNG, JPEG ya da HEIC olabilir. Sen seçene kadar bir gradyan görünür." = "PNG, JPEG or HEIC. Until you choose one, a gradient is shown.";
+"Kaydın çevresi siyah kalır." = "The area around the recording is black.";
+"Film dokusu" = "Film Grain";
+"Kendi rengin" = "Your own color";
+"Videonun Biçimi" = "Shape of the Video";
+"Görüntünün tamamı yeniden görünür" = "All of the picture is shown again";
+"Biçime Göre Kırp" = "Crop to This Shape";
+"Görüntüyü seçtiğin biçime göre ortasından kırpar; yanlarda boşluk kalmaz" = "Crops the picture to the chosen shape, from its middle; no empty space is left beside it";
+"Kenar ve Gölge" = "Edges and Shadow";
+
+/* Styles */
+"Yeni Stil" = "New Style";
+"Stil Olarak Kaydet…" = "Save as a Style…";
+"Videonun şimdiki görünümünü saklar: arka plan, kenarlar, gölge, kamera, imleç ve zoom ayarları" = "Keeps the present look of the video: background, edges, shadow, camera, cursor and zoom settings";
+"Yeni kayıtlarda" = "New recordings use";
+"Yeni kayıtlar bu stille başlar" = "New recordings start with this style";
+"Kendi stilini değiştirmek ya da silmek için üstüne sağ tıkla." = "Right-click a style of your own to change or delete it.";
+
+/* Colors */
+"Renk tonu" = "Hue";
+"Doygunluk ve parlaklık" = "Saturation and brightness";
+"Opaklık" = "Opacity";
+"Renk kodu" = "Color code";
+
+/* Camera */
+"Kamerayı videonun üstünde sürükleyerek de taşıyabilirsin." = "You can also drag the camera on the video itself.";
+"Videoda durduğun yere görünüm ekler (L)" = "Adds a layout where you are in the video (L)";
+"Oyunu Kırp" = "Crop the Game";
+"Ekranı Kırp" = "Crop the Screen";
+
+/* Cursor */
+"Kaç saniye sonra gizlensin" = "Seconds Until It Hides";
 
 /* Keyboard shortcuts */
 "Ctrl+C gibi kısayollar, basıldıkları anda videonun altında belirir" = "Shortcuts such as Ctrl+C appear at the bottom of the video when they are pressed";
 
 /* Zooms */
-"Önizlemeye tıklayarak da odak noktasını seçebilirsin." = "You can also choose the focus by clicking in the preview.";
+"Önemli bir yeri büyüt, izleyen tam oraya baksın." = "Enlarge what matters, so that viewers look right there.";
+"Değiştirmek istediğin zoom'a zaman çizelgesinde tıkla ya da yenisini ekle." = "Click a zoom in the timeline to change it, or add a new one.";
+"Videoda durduğun yere 2 saniyelik zoom ekler (Z)" = "Adds a zoom of 2 seconds where you are in the video (Z)";
+"Büyütme" = "Magnification";
+"Sabit Nokta" = "Fixed Point";
+"Sabit Nokta Seç" = "Choose a Fixed Point";
+"Büyütülecek yer için videoya tıkla ya da sürükle" = "Click or drag on the video to choose what is enlarged";
+"Büyütülen yer" = "Enlarged Spot";
+"Yeri buradan ya da videonun üstüne tıklayarak seç." = "Choose the spot here or by clicking on the video.";
+"Büyütülecek yeri taşımak için tıkla ya da sürükle" = "Click or drag to move the enlarged spot";
+"Yatay yeri" = "Horizontal Position";
+"Dikey yeri" = "Vertical Position";
+"Tıkladığın Yerleri Büyüt" = "Zoom In on Your Clicks";
+"Kadraj tıkladığın yerlere zoom koyar. Kendi eklediklerin ve değiştirdiklerin olduğu gibi kalır." = "Kadraj puts a zoom where you clicked. The ones you added or changed stay as they are.";
+"Bu kayıtta tıklama yok; büyütülecek yer bulunamayabilir." = "There are no clicks in this recording, so there may be nothing to enlarge.";
+"Bütün Zoom'lar" = "All Zooms";
+"Yeni zoom'larda büyütme" = "Magnification of New Zooms";
+"Tüm Zoom'ları Kaldır" = "Remove All Zooms";
 "%lld zoom kaldırılacak. Bu işlemi Geri Al (Ctrl+Z) ile geri alabilirsin." = "%lld zoom will be removed. You can bring it back with Undo (Ctrl+Z).|%lld zooms will be removed. You can bring them back with Undo (Ctrl+Z).";
 
+/* Masks */
+"Görünmesini istemediğin yeri kapat: parola, e-posta ya da bildirim." = "Cover what nobody should see: a password, an e-mail or a notification.";
+"Değiştirmek istediğin maskeye zaman çizelgesinde tıkla ya da yenisini ekle." = "Click a mask in the timeline to change it, or add a new one.";
+"Videoda durduğun yere maske ekler (M)" = "Adds a mask where you are in the video (M)";
+"Sonra videonun üstünde sürükleyip yerine koyarsın. Altında kalan, dışa aktardığın videoya girmez; kaydın kendisi değişmez." = "Then drag it into place on the video. What it covers is left out of the exported video; the recording itself stays as it is.";
+"Tüm Videoya Uygula" = "Use for the Whole Video";
+
 /* Clips */
-"Sıra" = "Position";
+"Videoyu parçalara böl: fazlalıkları sil, sıkıcı yerleri hızlandır." = "Split the video into parts: delete what is too much, speed up what is boring.";
+"Değiştirmek istediğin klibe zaman çizelgesinde tıkla." = "Click a clip in the timeline to change it.";
+"Buradan Böl" = "Split Here";
+"Klibi videoda durduğun yerden ikiye böler (S)" = "Splits the clip in two where you are in the video (S)";
+"Videonun süresi" = "Length of the video";
+"Kaydın tamamı" = "Whole recording";
+"Videodaki süresi" = "Length in the video";
+"Kayıttaki süresi" = "Length in the recording";
+
+/* Sound */
+"Bilgisayar Sesi" = "Computer Sound";
+"Bilgisayar sesi düzeyi" = "Computer Sound Volume";
+"Bilgisayar sesini kapat" = "Mute Computer Sound";
+"Bu kayıtta bilgisayar sesi yok." = "This recording has no computer sound.";
+"Kaydedildiğinden daha yüksek çalar. Çok açarsan ses bozulabilir." = "It plays louder than it was recorded. Too much can distort it.";
 
 /* Export */
 "Her yerde açılır" = "Opens everywhere";
@@ -242,10 +313,49 @@
 "Klasörde Göster" = "Show in Folder";
 "Ekran kartının sürücüsü yeniden başladı. Tekrar dene." = "The graphics driver was restarted. Try again.";
 
+/* The text of a recording */
+"%@ sessizlik" = "%@ of silence";
+"Sessizlik" = "Silence";
+"Videodan çıkarıldı" = "Not in the video";
+"Cümlenin tamamını seçer" = "Selects the whole sentence";
+"Cümleyi Kes" = "Cut Sentence";
+"Cümleyi Geri Getir" = "Restore Sentence";
+"Fareyle birkaç söz seç. Metinden kestiğin söz videodan da çıkar." = "Select words with the mouse and cut them: they leave the video, too.";
+"video %@ kısalır" = "video gets %@ shorter";
+"video %@ uzar" = "video gets %@ longer";
+"videoda başka bir şey yok" = "nothing else is in the video";
+"Metinde altı çizili olanlar videodan çıkar." = "What is underlined in the text leaves the video.";
+"Videodan çıksın istediklerini seç." = "Choose what to take out of the video.";
+"Altyazın videoda\nböyle görünür" = "Your subtitles\nlook like this";
+"Harflerin çevresi" = "Around the letters";
+"Bu sesi geçtiği her yerden çıkarır." = "Takes this sound out everywhere.";
+"Bu sözü geçtiği her yerden çıkarır." = "Takes this word out everywhere.";
+"“%@” bazen anlamlıdır; kesmeden önce metne bak." = "“%@” can matter, so look at the text before you cut.";
+"Metinden bir cümleyi sil, videodan da çıksın. Altyazı ve YouTube için başlık da bu metinden gelir." = "Delete a sentence in the text and it leaves the video. Subtitles and titles for YouTube come from the same text.";
+"Önce şunu [ııı şey] açıyoruz" = "First we [um, like] open this";
+"Yeniden Yazıya Dök" = "Transcribe Again";
+"Ses hazırlanır" = "Prepare the sound";
+"Wiro'ya gönderilir" = "Send it to Wiro";
+"Sıra beklenir" = "Wait in line";
+"Yazıya dökülür" = "Transcribe it";
+"Bu sırada düzenlemeye devam edebilirsin." = "You can go on editing meanwhile.";
+"Beğenmedin mi?" = "Not quite right?";
+
 /* YouTube */
 "Başlık" = "Title";
 
 /* Wiro */
+"Üç adımda başla" = "Three steps to begin";
+"Wiro'da bir proje aç" = "Create a project at Wiro";
+"Proje Aç" = "Create Project";
+"Bakiye yükle" = "Add some credit";
+"Wiro'daki projenden kopyala." = "Copy it from your Wiro project.";
+"Başka Anahtar Gir…" = "Use Another Key…";
+"Yaklaşık tutar" = "Estimated cost";
+"%@ konuşma, kendi Wiro hesabından" = "%@ of speech, from your Wiro account";
+"Eksik bölümler: %@, kendi Wiro hesabından" = "Missing parts: %@, from your Wiro account";
+"Wiro'ya yalnızca videoda kalan bölümlerin mikrofon sesi gider; görüntü gitmez." = "Only the microphone audio of the parts that are in the video goes to Wiro; the picture does not.";
+"Wiro'ya yalnızca videoda kalan bölümlerin sesi gider; görüntü gitmez." = "Only the sound of the parts that are in the video goes to Wiro; the picture does not.";
 "Anahtarı bu bilgisayardan siler. Wiro hesabın ve projen olduğu gibi kalır." = "Deletes the key from this computer. Your Wiro account and your project stay as they are.";
 "Anahtar bu bilgisayarda, Windows'un parola kasasında durur ve yalnızca Wiro'ya gönderilir." = "The key stays on this computer, in Windows Credential Manager, and is sent to nobody but Wiro.";
 "Anahtar Windows'un parola kasasına yazılamadı." = "The key could not be saved in Windows Credential Manager.";

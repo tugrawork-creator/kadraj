@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Kadraj.App;
 using Kadraj.Models;
 using Kadraj.Speech;
@@ -231,6 +232,40 @@ namespace Kadraj.Editor
         void Tell()
         {
             if (Changed != null) Changed();
+        }
+
+        // ------------------------------------------------------------------ For pictures of the page (tests)
+
+        /// <summary>Another text, or none. It belongs to no file, and nothing is written into the folder of the recording.</summary>
+        /// <param name="news">What is said about it</param>
+        internal void Pretend(SpokenText text, string news = "")
+        {
+            News = news;
+            model.Events.Spoken = text;
+            model.ShowText();
+            Tell();
+        }
+
+        /// <summary>A job that only says how far it is, until it is cancelled. Wiro hears nothing of it.</summary>
+        internal void Pretend(int stage, double progress)
+        {
+            job = new Job<SpeechResult>("Speech", delegate(CancellationToken cancel, Action<int, double> tell)
+            {
+                tell(stage, progress);
+                cancel.WaitHandle.WaitOne();
+                return null;
+            }, Finish);
+            job.Changed += Tell;
+            Tell();
+        }
+
+        /// <summary>Why nothing has come of it; null: nobody has tried.</summary>
+        internal void Pretend(string trouble, WiroProblem cause)
+        {
+            used = WiroAccount.Key;
+            problem = trouble;
+            Cause = cause;
+            Tell();
         }
 
         /// <summary>Returns once the files of the recording are closed. They are only open in the beginning.</summary>

@@ -59,10 +59,11 @@ namespace Kadraj.Editor
             SetColumn(side, 1);
             Children.Add(side);
 
-            TextPage = new TextPage(model);
+            TextPage = new TextPage(model, thumbnails);
+            Glimpse own = new Glimpse(model, thumbnails);
             pages = new FrameworkElement[]
             {
-                new BackgroundPage(model), new CameraPage(model), new CursorPage(model), new ZoomPage(model, thumbnails), new MaskPage(model), new ClipPage(model), new SoundPage(model), TextPage
+                new BackgroundPage(model, own), new CameraPage(model, own), new CursorPage(model), new ZoomPage(model, thumbnails), new MaskPage(model, own), new ClipPage(model), new SoundPage(model), TextPage
             };
             foreach (FrameworkElement p in pages)
             {

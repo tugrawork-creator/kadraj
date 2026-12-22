@@ -27,7 +27,7 @@ namespace Kadraj.Editor
         bool isAgain, wasRunning;
         SpokenText seen;
 
-        public TextPage(EditorModel model)
+        public TextPage(EditorModel model, Thumbnails thumbnails)
         {
             this.model = model;
             seen = model.Speech.Spoken;
@@ -38,13 +38,25 @@ namespace Kadraj.Editor
             AutomationProperties.SetName(sections, Text.Get("Yazı"));
             sections.Changed += delegate { Show(); };
             Button more = null;
-            more = Ui.IconButton(Glyph.More, Text.Get("Diğer"), delegate { OpenMenu(more); });
-            head = new Border { Padding = new Thickness(12, 11, 8, 0), Child = Ui.Row(5, Ui.Stretch(sections), more) };
+            more = Ui.Button("", delegate { OpenMenu(more); }, "IconButton");
+            TextBlock name = Ui.Text(Text.Get("Diğer"), 13.5), arrow = Ui.Icon(Glyph.ChevronDown, 9);
+            foreach (TextBlock t in new[] { name, arrow }) t.ClearValue(TextBlock.ForegroundProperty);
+            more.Content = Ui.Row(7, name, arrow);
+            AutomationProperties.SetName(more, Text.Get("Diğer"));
+            Theme.Paint(more, Control.ForegroundProperty, Theme.Text2);
+            Look.SetRadius(more, new CornerRadius(10));
+            more.Width = double.NaN;
+            more.Height = 30;
+            more.Padding = new Thickness(10, 0, 10, 0);
+            // Its words end where everything else on the page does.
+            more.Margin = new Thickness(0, -4, -10, -4);
+            head = new Border { Padding = new Thickness(16, 16, 15, 14), BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Column(12, Ui.Row(8, InspectorPage.Heading(Text.Get("Yazı")), Ui.Spacer(), more), sections) };
+            Theme.Paint(head, Border.BorderBrushProperty, Theme.Line);
             Children.Add(head);
 
             start = new TranscribePage(model);
             text = new SpokenPane(model);
-            subtitles = new SubtitlePage(model);
+            subtitles = new SubtitlePage(model, thumbnails);
             videoTexts = new VideoTextsPage(model);
             foreach (FrameworkElement page in new FrameworkElement[] { start, text, subtitles, videoTexts })
             {

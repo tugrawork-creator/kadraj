@@ -569,7 +569,7 @@ namespace Kadraj.Editor
 
         void AddItems(ContextMenu menu, Zoom zoom)
         {
-            MenuItem scales = new MenuItem { Header = Text.Get("Ölçek"), Icon = Ui.Icon(Glyph.Zoom, 13, Theme.Text2) };
+            MenuItem scales = new MenuItem { Header = Text.Get("Büyütme"), Icon = Ui.Icon(Glyph.Zoom, 13, Theme.Text2) };
             foreach (double each in Scales)
             {
                 double scale = each;
@@ -581,14 +581,14 @@ namespace Kadraj.Editor
             if (model.Project.Screen.HasPointer || !zoom.Focus.Manual)
             {
                 menu.Items.Add(Choice(Text.Get("İmleci Takip Et"), !zoom.Focus.Manual, delegate { model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = new ZoomFocus(); }); }));
-                menu.Items.Add(Choice(Text.Get("Sabit Odak"), zoom.Focus.Manual, delegate
+                menu.Items.Add(Choice(Text.Get("Sabit Nokta"), zoom.Focus.Manual, delegate
                 {
                     ZoomFocus at = zoom.Focus.Manual ? zoom.Focus : model.CursorAt(zoom);
                     model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = at; });
                 }));
                 menu.Items.Add(new Separator());
             }
-            menu.Items.Add(Deletion(Text.Get("Zoomu Sil"), delegate { model.DeleteZoom(zoom.Id); }, true));
+            menu.Items.Add(Deletion(Text.Get("Zoom'u Sil"), delegate { model.DeleteZoom(zoom.Id); }, true));
         }
 
         void AddItems(ContextMenu menu, Mask mask)

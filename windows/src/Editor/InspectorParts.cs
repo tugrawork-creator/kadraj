@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Kadraj.App;
@@ -14,6 +15,10 @@ namespace Kadraj.Editor
     {
         /// <summary>From the picture to the outer edge of the corners. Grids of tiles reach that far beyond their column.</summary>
         public const double Rim = 5;
+        /// <summary>Below a name, so that it stands nearer to its own picture than to the one of the next row.</summary>
+        const double Below = 8;
+        /// <summary>The names of narrow pictures may be a little wider than these.</summary>
+        const double Beyond = 6;
 
         readonly Marking marking;
         readonly TextBlock title;
@@ -34,13 +39,20 @@ namespace Kadraj.Editor
             {
                 this.title = Ui.Text(title, 13);
                 this.title.HorizontalAlignment = HorizontalAlignment.Center;
+                this.title.Margin = new Thickness(-Beyond, 0, -Beyond, Below);
             }
-            Content = title == null ? (object)framed : Ui.Column(3, framed, this.title);
+            Content = title == null ? (object)framed : Ui.Column(1, framed, this.title);
             Ui.Tip(this, tip);
             MouseEnter += delegate { Look_(); };
             MouseLeave += delegate { Look_(); };
             Click += delegate { action(); };
             Look_();
+        }
+
+        /// <summary>Rows of tiles whose pictures begin and end where everything else on the page does.</summary>
+        public static UniformGrid Table(int columns, bool hasTitles)
+        {
+            return new UniformGrid { Columns = columns, Margin = new Thickness(-Rim, -Rim, -Rim, hasTitles ? -Below : -Rim) };
         }
 
         public string Title { set { title.Text = value; } }

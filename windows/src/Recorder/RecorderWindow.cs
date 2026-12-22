@@ -106,7 +106,7 @@ namespace Kadraj.Recorder
             cameraCard.Picked += PickCamera;
             microphoneCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Microphone, 21), 17, 16), 52, Text.Get("Mikrofon"), Text.Get("Mikrofonu kaydet"), true, SwitchMicrophone);
             microphoneCard.Picked += PickMicrophone;
-            computerCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Speaker, 21), 17, 16), 52, Text.Get("Bilgisayar sesi"), Text.Get("Sistem sesini kaydet"), false, delegate(bool on)
+            computerCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Speaker, 21), 17, 16), 52, Text.Get("Bilgisayar sesi"), Text.Get("Bilgisayar sesini kaydet"), false, delegate(bool on)
             {
                 Settings.SystemAudio = on;
                 ShowDevices();

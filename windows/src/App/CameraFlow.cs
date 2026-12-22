@@ -96,7 +96,7 @@ namespace Kadraj.App
             recorder = open(560);
             double k = recorder.ActualHeight / height;
             Check(recorder.ActualHeight <= 560.5 && k < 0.9 && Near(recorder.ActualWidth / width, k, 0.01), "560 noktalık ekranda pencere küçülüyor: " + recorder.ActualWidth.ToString("0") + " x " + recorder.ActualHeight.ToString("0"));
-            string[] all = { "Ekran", "Pencere", "Oyun", "Yalnızca Kamera", "Kütüphane", "Mikrofonu kaydet", "Sistem sesini kaydet", "Canlı Yayın", "Ayarlar", "Kaydı Başlat" };
+            string[] all = { "Ekran", "Pencere", "Oyun", "Yalnızca Kamera", "Kütüphane", "Mikrofonu kaydet", "Bilgisayar sesini kaydet", "Canlı Yayın", "Ayarlar", "Kaydı Başlat" };
             Check(all.All(name => IsInReach(recorder, name)), "bütün düğmeler ekranda");
             // The longest that can open beside the button.
             Press(Button(recorder, "Kaydederken canlı yayın yap"));
@@ -305,7 +305,7 @@ namespace Kadraj.App
             Check(!has(recorder, "Klavye kısayollarını kaydet"), "ayarlar kapalı");
             Press(Button(recorder, "Ayarlar"));
             Wait(400);
-            Check(has(recorder, "Sistem sesini kaydet") && has(recorder, "Klavye kısayollarını kaydet") && has(recorder, "60 fps") && has(recorder, "3 saniye geri sayım"), "açılınca ekran kaydının seçenekleri görünüyor");
+            Check(has(recorder, "Bilgisayar sesini kaydet") && has(recorder, "Klavye kısayollarını kaydet") && has(recorder, "60 fps") && has(recorder, "3 saniye geri sayım"), "açılınca ekran kaydının seçenekleri görünüyor");
             // Games: what is shown and hidden. Recording one needs a window, which this test does not open.
             Check(has(recorder, "Oyun") && !Settings.Shared.Game, "oyun türü var, seçili değil");
             Press(Button(recorder, "Oyun"));
@@ -338,7 +338,7 @@ namespace Kadraj.App
             Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "kamera bağlanınca başlatılabiliyor");
             Press(Button(recorder, "Ayarlar"));
             Wait(400);
-            Check(!has(recorder, "Sistem sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, "Kamerayı kaydet") && has(recorder, "3 saniye geri sayım"),
+            Check(!has(recorder, "Bilgisayar sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, "Kamerayı kaydet") && has(recorder, "3 saniye geri sayım"),
                 "ekrana ait seçenekler gizlendi, geri sayım duruyor");
             Check(Settings.Shared.CameraOnly && Settings.Shared.CameraId.Length == 0, "tür hatırlanıyor; öteki türlerde kamera kapalı kalacak");
             Wait(2200);
@@ -450,11 +450,11 @@ namespace Kadraj.App
             });
             editor.Inspector.Tab = InspectorTab.Background;
             Wait(150);
-            Check(m.CanCropToCanvas && has(editor.Inspector, "Tuvale Göre Kırp"), "dikey tuvalde yatay film: düğme görünüyor");
+            Check(m.CanCropToCanvas && has(editor.Inspector, "Biçime Göre Kırp"), "dikey tuvalde yatay film: düğme görünüyor");
             Shoot(editor, "camera-upright-bars");
-            if (has(editor.Inspector, "Tuvale Göre Kırp")) Press(Button(editor.Inspector, "Tuvale Göre Kırp"));
+            if (has(editor.Inspector, "Biçime Göre Kırp")) Press(Button(editor.Inspector, "Biçime Göre Kırp"));
             Wait(150);
-            Check(m.Project.Crop != null && Near(m.Project.Crop.Width, 0.31640625, 1e-6) && !m.CanCropToCanvas && !has(editor.Inspector, "Tuvale Göre Kırp"),
+            Check(m.Project.Crop != null && Near(m.Project.Crop.Width, 0.31640625, 1e-6) && !m.CanCropToCanvas && !has(editor.Inspector, "Biçime Göre Kırp"),
                 "tek tıkla ortasından kırpıldı, düğme gitti");
             Wait(600);
             Shoot(editor, "camera-upright");
@@ -494,7 +494,7 @@ namespace Kadraj.App
             recorder = Open<RecorderWindow>();
             recorder.Refresh();
             Wait(600);
-            Check(!has(recorder, "Sistem sesini kaydet") && WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "pencere yine yalnızca kamerayla açıldı; eskisi bağlı değil, bağlı olan alındı");
+            Check(!has(recorder, "Bilgisayar sesini kaydet") && WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "pencere yine yalnızca kamerayla açıldı; eskisi bağlı değil, bağlı olan alındı");
             // A camera that is chosen for all kinds and is gone: nobody else's is taken instead.
             Settings.Shared.CameraId = "file:" + film;
             Settings.Shared.CameraName = "Web kamerası";

@@ -15,40 +15,54 @@ using Kadraj.Models;
 
 namespace Kadraj.Editor
 {
-    /// <summary>One sentence: when it is said, and its words. The list uses the same row again for another one.</summary>
+    /// <summary>
+    /// One sentence: when it is said, and below that its words. With the mouse over it, a button cuts out all of it or brings
+    /// it back. The list uses the same row again for another one.
+    /// </summary>
     sealed class SentenceRow : Grid
     {
-        static readonly Brush marked = Theme.Brush(0x732F86FF), current = Theme.Brush(0x30FFFFFF), pause = Theme.Brush(0x12FFFFFF);
+        /// <summary>The line above the words: the time.</summary>
+        public const double Head = 24;
 
         readonly SpokenList list;
-        readonly TextBlock time = new TextBlock { FontSize = 10.5, Foreground = Theme.Text2, Margin = new Thickness(0, 3, 0, 0), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left };
-        readonly TextBlock text = new TextBlock { FontSize = 13, LineHeight = 21, TextWrapping = TextWrapping.Wrap, Cursor = Cursors.IBeam, VerticalAlignment = VerticalAlignment.Top };
-        /// <summary>Two for each item: it, and the gap behind it.</summary>
-        readonly List<Run> runs = new List<Run>();
-        int[] looks = new int[0];
+        readonly TextBlock time = Ui.Text("", 12.5), sign = Ui.Icon(Glyph.Cut, 12, Theme.Text3);
+        readonly SentenceText words;
+        /// <summary>Not before the mouse was there.</summary>
+        Button whole;
+        int count;
+        bool isGone;
 
         /// <summary>-1: not in use</summary>
         public int Sentence { get; private set; }
         /// <summary>The number of the first item.</summary>
         public int First { get; private set; }
-        public int Last { get { return First + looks.Length - 1; } }
+        public int Last { get { return First + count - 1; } }
 
         public SentenceRow(SpokenList list)
         {
             this.list = list;
             Sentence = -1;
-            Margin = new Thickness(14, 0, 14, 9);
+            Margin = new Thickness(16, 0, 15, 14);
             Background = Brushes.Transparent;
-            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(39) });
-            ColumnDefinitions.Add(new ColumnDefinition());
-            SetColumn(text, 1);
-            Children.Add(time);
-            Children.Add(text);
-            time.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            RowDefinitions.Add(new RowDefinition { Height = new GridLength(Head) });
+            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            words = new SentenceText(list);
+            SetRow(words, 1);
+            Typography.SetNumeralAlignment(time, FontNumeralAlignment.Tabular);
+            Stack when = Ui.Row(7, sign, time);
+            when.HorizontalAlignment = HorizontalAlignment.Left;
+            // On one line with the button that the mouse brings.
+            when.Margin = new Thickness(0, 0, 0, 5);
+            when.Background = Brushes.Transparent;
+            when.Cursor = Cursors.Hand;
+            when.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
                 list.Choose(new ItemRange(First, Last));
                 e.Handled = true;
             };
+            Ui.Explain(when, Text.Get("Cümlenin tamamını seçer"));
+            Children.Add(when);
+            Children.Add(words);
         }
 
         public void Show(int sentence)
@@ -56,93 +70,89 @@ namespace Kadraj.Editor
             SpokenText spoken = list.Spoken;
             Sentence = sentence;
             First = spoken.FirstItem(sentence);
-            looks = new int[spoken.FirstItem(sentence + 1) - First];
-            text.FlowDirection = Letters.IsFromRight(spoken.Transcript.Language) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-            runs.Clear();
-            text.Inlines.Clear();
-            for (int i = 0; i < looks.Length; i++)
-            {
-                looks[i] = -1;
-                Run item = new Run { Tag = First + i }, gap = new Run { Tag = First + i };
-                if (spoken.Items[First + i].IsPause) item.FontSize = 11;
-                runs.Add(item);
-                runs.Add(gap);
-            }
+            count = spoken.FirstItem(sentence + 1) - First;
+            words.FlowDirection = Letters.IsFromRight(spoken.Transcript.Language) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             Spell();
-            text.Inlines.AddRange(runs);
-            Paint();
+            Paint(true);
         }
 
         public void Clear()
         {
             Sentence = -1;
-            looks = new int[0];
-            runs.Clear();
-            text.Inlines.Clear();
+            count = 0;
+            words.Spell(0, 0);
+            if (whole != null) Ui.Show(whole, false);
         }
 
         /// <summary>The words, some of which may have been corrected.</summary>
         public void Spell()
         {
-            for (int i = 0; i < looks.Length; i++)
-            {
-                Set(runs[2 * i], list.TextOf(First + i));
-                Set(runs[2 * i + 1], i + 1 < looks.Length && list.HasSpaceBetween(First + i, First + i + 1) ? " " : "");
-            }
+            words.Spell(First, count);
         }
 
-        static void Set(Run run, string text)
+        /// <summary>What has become of the words, and when they are said now.</summary>
+        /// <param name="isForced">Also if they look as before</param>
+        public void Paint(bool isForced = false)
         {
-            if (run.Text != text) run.Text = text;
-        }
-
-        /// <summary>What has become of the words: only those change whose state is another one.</summary>
-        public void Paint()
-        {
-            for (int i = 0; i < looks.Length; i++)
-            {
-                int now = list.LookOf(First + i), next = i + 1 < looks.Length ? list.LookOf(First + i + 1) : 0, look = now | next << 8;
-                if (looks[i] == look) continue;
-                looks[i] = look;
-                Run item = runs[2 * i], gap = runs[2 * i + 1];
-                bool isPause = (now & SpokenList.Pause) != 0, isCut = (now & SpokenList.Cut) != 0;
-                item.Foreground = isCut ? Theme.Text3 : (now & SpokenList.Doomed) != 0 ? Theme.Orange : isPause || (now & SpokenList.Hidden) != 0 ? Theme.Text2 : Theme.Text;
-                item.Background = (now & SpokenList.Marked) != 0 ? marked : (now & SpokenList.Current) != 0 ? current : isPause ? pause : null;
-                item.TextDecorations = isCut ? TextDecorations.Strikethrough : null;
-                int both = now & next;
-                gap.Background = (both & SpokenList.Marked) != 0 ? marked : null;
-                gap.Foreground = Theme.Text3;
-                gap.TextDecorations = (both & SpokenList.Cut) != 0 ? TextDecorations.Strikethrough : null;
-            }
-            time.Text = list.TimeOf(First, Last);
+            words.Paint(isForced);
+            string at = list.TimeOf(First, Last);
+            isGone = at.Length == 0;
+            time.Text = isGone ? Text.Get("Videodan çıkarıldı") : at;
+            Theme.Paint(time, TextBlock.ForegroundProperty, list.IsSaid(First, Last) ? Theme.Text : Theme.Text3);
+            Ui.Show(sign, isGone);
+            if (whole != null) ShowButton();
             List<string> cut = new List<string>();
             for (int i = First; i <= Last; i++) if ((list.LookOf(i) & (SpokenList.Cut | SpokenList.Pause)) == SpokenList.Cut) cut.Add(list.TextOf(i));
-            AutomationProperties.SetItemStatus(text, cut.Count == 0 ? "" : Text.Format("Kesildi: %@", string.Join(" ", cut)));
+            AutomationProperties.SetItemStatus(words, cut.Count == 0 ? "" : Text.Format("Kesildi: %@", string.Join(" ", cut)));
         }
+
+        // ------------------------------------------------------------------ The whole sentence
+
+        protected override void OnMouseEnter(MouseEventArgs e)
+        {
+            base.OnMouseEnter(e);
+            if (whole == null)
+            {
+                whole = Ui.Button("", delegate { list.CutAll(new ItemRange(First, Last)); });
+                whole.Height = 32;
+                whole.FontSize = 13;
+                whole.Padding = new Thickness(12, 0, 13, 0);
+                whole.HorizontalAlignment = HorizontalAlignment.Right;
+                whole.VerticalAlignment = VerticalAlignment.Top;
+                // It reaches into the gap above, not into the words.
+                whole.Margin = new Thickness(0, -8, 0, 0);
+                // Whoever works with the keys has the arrows and Delete for this.
+                whole.Focusable = false;
+                Look.SetRadius(whole, new CornerRadius(16));
+                Children.Add(whole);
+            }
+            ShowButton();
+            Ui.Show(whole, true);
+        }
+
+        protected override void OnMouseLeave(MouseEventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (whole != null) Ui.Show(whole, false);
+        }
+
+        void ShowButton()
+        {
+            Ui.SetContent(whole, isGone ? Text.Get("Geri Getir") : Text.Get("Cümleyi Kes"), isGone ? Glyph.Undo : Glyph.Cut);
+            if (isGone) AutomationProperties.SetName(whole, Text.Get("Cümleyi Geri Getir"));
+        }
+
+        // ------------------------------------------------------------------ Finding words
 
         /// <summary>The item nearest to a point of this row.</summary>
         public int ItemNear(Point p)
         {
-            p = TranslatePoint(p, text);
-            if (looks.Length == 0 || p.Y < 0) return First;
-            if (p.Y >= text.ActualHeight) return Last;
-            TextPointer at = text.GetPositionFromPoint(p, true);
-            if (at == null) return Last;
-            Run run = at.Parent as Run ?? at.GetAdjacentElement(LogicalDirection.Backward) as Run ?? at.GetAdjacentElement(LogicalDirection.Forward) as Run;
-            return run == null ? Last : (int)run.Tag;
+            return words.ItemNear(TranslatePoint(p, words));
         }
 
         public Point PointOf(int item)
         {
-            Run run = runs[2 * (item - First)];
-            Rect a = run.ContentStart.GetCharacterRect(LogicalDirection.Forward), b = run.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
-            return text.TranslatePoint(new Point((a.Left + b.Right) / 2, (a.Top + a.Bottom) / 2), this);
-        }
-
-        /// <summary>The time is no text: whoever presses there wants the sentence.</summary>
-        public bool IsText(Point p)
-        {
-            return p.X >= ColumnDefinitions[0].ActualWidth - 6;
+            return words.TranslatePoint(words.PointOf(item), this);
         }
     }
 
@@ -153,6 +163,9 @@ namespace Kadraj.Editor
     sealed class SpokenList : ItemsControl
     {
         public const int Cut = 1, Marked = 2, Current = 4, Doomed = 8, Pause = 16, Hidden = 32;
+        /// <summary>What the rows draw with: letters, on the ground and on what is marked, and the plates behind them.</summary>
+        public static readonly DependencyProperty LettersProperty = Colour("Letters"), QuietProperty = Colour("Quiet"), FaintProperty = Colour("Faint"), GoingProperty = Colour("Going"),
+            OnPlateProperty = Colour("OnPlate"), PlateProperty = Colour("Plate"), SpokenProperty = Colour("SpokenPlate"), PauseProperty = Colour("PausePlate");
         /// <summary>Seconds that the text stays where somebody has scrolled it to while the video plays.</summary>
         const double Rest = 4;
 
@@ -180,6 +193,14 @@ namespace Kadraj.Editor
             Focusable = true;
             FocusVisualStyle = Theme.Style("RoundedFocus");
             AutomationProperties.SetName(this, Text.Get("Konuşma metni"));
+            Theme.Paint(this, LettersProperty, Theme.Text);
+            Theme.Paint(this, QuietProperty, Theme.Text2);
+            Theme.Paint(this, FaintProperty, Theme.Text3);
+            Theme.Paint(this, GoingProperty, Theme.Orange);
+            Theme.Paint(this, OnPlateProperty, Theme.OnAccent);
+            Theme.Paint(this, PlateProperty, Theme.Accent);
+            Theme.Paint(this, SpokenProperty, Theme.FillStrong);
+            Theme.Paint(this, PauseProperty, Theme.Fill);
             model.Changed += Expire;
             model.StateChanged += Expire;
             model.Moved += Follow;
@@ -191,6 +212,19 @@ namespace Kadraj.Editor
                 Follow();
             };
             AddHandler(ScrollBar.ScrollEvent, (ScrollEventHandler)delegate { scrolled = DateTime.UtcNow; });
+        }
+
+        static DependencyProperty Colour(string name)
+        {
+            return DependencyProperty.Register(name, typeof(Brush), typeof(SpokenList), new FrameworkPropertyMetadata(null, delegate(DependencyObject o, DependencyPropertyChangedEventArgs e)
+            {
+                foreach (SentenceRow r in ((SpokenList)o).rows) r.Paint(true);
+            }));
+        }
+
+        public Brush ColorOf(DependencyProperty use)
+        {
+            return (Brush)GetValue(use);
         }
 
         public SpokenText Spoken { get { return spoken; } }
@@ -279,7 +313,7 @@ namespace Kadraj.Editor
         {
             SpokenItem i = spoken.Items[item];
             // In one piece, also where the line ends.
-            if (i.IsPause) return "\u202F" + Format.Length(i.Length).Replace(' ', '\u00A0') + "\u202F";
+            if (i.IsPause) return Text.Format("%@ sessizlik", Format.Length(i.Length)).Replace(' ', '\u00A0');
             // What no subtitle shows any more must still be there to be chosen.
             return texts[i.Word].Length > 0 ? texts[i.Word] : "(" + spoken.Words[i.Word].Text + ")";
         }
@@ -305,6 +339,12 @@ namespace Kadraj.Editor
             return "";
         }
 
+        /// <summary>Whether one of these is what the video shows right now.</summary>
+        public bool IsSaid(int first, int last)
+        {
+            return current >= first && current <= last;
+        }
+
         // ------------------------------------------------------------------ The playhead
 
         int CurrentItem { get { return spoken == null || model.Duration <= 0 ? -1 : spoken.ItemAt(model.ShownSource); } }
@@ -324,26 +364,37 @@ namespace Kadraj.Editor
             if (item != before) BringIntoView(item);
         }
 
+        /// <summary>To the beginning, with what lies above it.</summary>
+        public void GoToTop()
+        {
+            if (scroller == null) return;
+            // Twice: only there the panel finds out how high the beginning is by now, and then it keeps the text in its place.
+            for (int i = 0; i < 2; i++)
+            {
+                UpdateLayout();
+                scroller.ScrollToTop();
+            }
+        }
+
         /// <summary>Scrolls only if the sentence cannot be seen, and then to where the next ones can be seen too.</summary>
         public void BringIntoView(int item)
         {
             if (scroller == null || spoken == null) return;
             int sentence = spoken.SentenceAt(item);
+            double before = scroller.VerticalOffset;
             SentenceRow row = RowOf(sentence);
-            if (row != null)
-            {
-                double top = row.TranslatePoint(new Point(), scroller).Y;
-                if (top >= 0 && top + row.ActualHeight <= scroller.ActualHeight) return;
-            }
-            else
+            if (row == null)
             {
                 VirtualizingPanel panel = FindPanel(scroller);
                 if (panel == null) return;
                 panel.BringIndexIntoViewPublic(sentence + 1);
                 UpdateLayout();
                 row = RowOf(sentence);
+                if (row == null) return;
             }
-            if (row != null) scroller.ScrollToVerticalOffset(scroller.VerticalOffset + row.TranslatePoint(new Point(), scroller).Y - scroller.ActualHeight * 0.3);
+            double top = row.TranslatePoint(new Point(), scroller).Y;
+            if (scroller.VerticalOffset == before && top >= 0 && top + row.ActualHeight <= scroller.ActualHeight) return;
+            scroller.ScrollToVerticalOffset(scroller.VerticalOffset + top - scroller.ActualHeight * 0.3);
         }
 
         SentenceRow RowOf(int sentence)
@@ -416,6 +467,13 @@ namespace Kadraj.Editor
             model.Seek(model.Map.NearestOutputTime(spoken.Items[range.First].From));
         }
 
+        /// <summary>A sentence goes out of the video, or comes back if it is out already. It stays marked.</summary>
+        public void CutAll(ItemRange sentence)
+        {
+            Choose(sentence);
+            model.CutMarked();
+        }
+
         /// <summary>The middle of an item, for the tests; it has to be visible.</summary>
         public Point PointOf(int item)
         {
@@ -423,14 +481,15 @@ namespace Kadraj.Editor
         }
 
         /// <summary>The item under the mouse, or the nearest one in its row; -1: there is no text.</summary>
-        int ItemAt(Point p)
+        /// <param name="isPulling">The mouse has been pressed on a word: now it may as well be above the first line of a sentence.</param>
+        int ItemAt(Point p, bool isPulling = false)
         {
             foreach (SentenceRow r in rows)
             {
                 if (!r.IsVisible) continue;
                 Point inside = TranslatePoint(p, r);
-                if (inside.Y < -r.Margin.Top || inside.Y >= r.ActualHeight + r.Margin.Bottom || !r.IsText(inside)) continue;
-                return r.ItemNear(inside);
+                if (inside.Y < -r.Margin.Top || inside.Y >= r.ActualHeight + r.Margin.Bottom) continue;
+                return isPulling || inside.Y >= SentenceRow.Head ? r.ItemNear(inside) : -1;
             }
             return -1;
         }
@@ -483,7 +542,7 @@ namespace Kadraj.Editor
         /// <summary>The mouse is there now, with its button down.</summary>
         public void Extend(Point p)
         {
-            int item = ItemAt(new Point(Math.Max(p.X, 14 + 39), p.Y));
+            int item = ItemAt(p, true);
             if (item < 0 || spoken == null || !model.Marked.HasValue) return;
             ItemRange now = model.Marked.Value;
             // A hand that trembles on a hole has not chosen a part of it.

@@ -800,7 +800,7 @@ namespace Kadraj.Editor
 
         public void DeleteZoom(Guid id)
         {
-            Update(Text.Get("Zoomu Sil"), delegate(Project p) { p.Zooms.RemoveAll(delegate(Zoom z) { return z.Id == id; }); }, false);
+            Update(Text.Get("Zoom'u Sil"), delegate(Project p) { p.Zooms.RemoveAll(delegate(Zoom z) { return z.Id == id; }); }, false);
         }
 
         /// <summary>Makes the automatic zooms anew; those made by hand stay and win where both are.</summary>

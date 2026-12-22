@@ -80,12 +80,30 @@ namespace Kadraj.Editor
             return Section(name, rows);
         }
 
-        static TextBlock Heading(string title)
+        /// <summary>A section about what is selected in the timeline: beside its name a plate in the colour that it has there.</summary>
+        /// <param name="color">Null: it is a picture there and has no colour</param>
+        /// <param name="word">Which one it is, in the words of its bar. Null: nothing is selected, and there is no plate</param>
+        protected Stack Section(Func<string> title, Brush color, Func<string> word, params UIElement[] rows)
+        {
+            TextBlock name = Heading(""), says = Ui.Text("", 13, FontWeights.Bold, color == null ? Theme.Text : Theme.Ink);
+            Border plate = Ui.Middle(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 2, 9, 3), Child = says });
+            Theme.Paint(plate, Border.BackgroundProperty, color ?? Theme.FillStrong);
+            OnUpdate(delegate
+            {
+                name.Text = title();
+                string now = word();
+                says.Text = now ?? "";
+                Ui.Show(plate, now != null);
+            });
+            return Section(Ui.Row(10, name, plate), rows);
+        }
+
+        internal static TextBlock Heading(string title)
         {
             return Ui.Text(title, 17, FontWeights.ExtraBold);
         }
 
-        static Stack Section(TextBlock title, UIElement[] rows)
+        static Stack Section(UIElement title, UIElement[] rows)
         {
             Stack all = Ui.Column(14, title);
             foreach (UIElement e in rows) if (e != null) all.Children.Add(e);
@@ -97,6 +115,20 @@ namespace Kadraj.Editor
             return Ui.Note(text, 13);
         }
 
+        /// <summary>What one can do here: the first sentence of a page on which nothing is selected.</summary>
+        internal static TextBlock Lead(string text)
+        {
+            return Theme.Paint(Ui.Note(text, 14), TextBlock.ForegroundProperty, Theme.Text);
+        }
+
+        /// <summary>A sentence that depends on something.</summary>
+        protected TextBlock Lead(Func<string> text)
+        {
+            TextBlock t = Lead("");
+            OnUpdate(delegate { t.Text = text(); });
+            return t;
+        }
+
         /// <summary>A remark with a sign, on a surface of its own.</summary>
         internal static Border Hint(string text, string glyph, bool isWarning = false)
         {
@@ -105,6 +137,19 @@ namespace Kadraj.Editor
             icon.Margin = new Thickness(0, 1, 0, 0);
             Border b = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 13, 14, 14), Child = Ui.Row(12, icon, Ui.Stretch(Ui.Note(text, 13.5))) };
             return Theme.Paint(b, Border.BackgroundProperty, Theme.Fill);
+        }
+
+        /// <summary>The same for words that change, with something beside them, and with something below for what can be done about it.</summary>
+        internal static Border Hint(TextBlock text, TextBlock sign, UIElement beside, UIElement below)
+        {
+            sign.FontSize = 18;
+            sign.VerticalAlignment = VerticalAlignment.Top;
+            sign.Margin = new Thickness(0, 1, 0, 0);
+            text.FontSize = 13.5;
+            text.LineHeight = 19;
+            Theme.Paint(text, TextBlock.ForegroundProperty, Theme.Text);
+            Stack all = Ui.Column(13, Ui.Row(12, sign, Ui.Stretch(text), beside), below);
+            return Theme.Paint(new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 13, 14, 14), Child = all }, Border.BackgroundProperty, Theme.Fill);
         }
 
         internal static TextBlock Caption(string text)
@@ -130,6 +175,20 @@ namespace Kadraj.Editor
             return Ui.Row(8, Ui.Text(title, 14, null, Theme.Text2), Ui.Spacer(), value);
         }
 
+        /// <summary>From when to when something is seen in the video, and how long that is.</summary>
+        /// <param name="start">In the recording</param>
+        protected UIElement Times(Func<double> start, Func<double> end)
+        {
+            TextBlock span = Theme.Paint(Value(""), TextBlock.ForegroundProperty, Theme.Text2), length = Value("");
+            OnUpdate(delegate
+            {
+                double from = Model.Map.NearestOutputTime(start()), to = Model.Map.NearestOutputTime(end());
+                span.Text = Format.Timecode(from) + " – " + Format.Timecode(to);
+                length.Text = Format.Length(to - from);
+            });
+            return Ui.Row(8, span, Ui.Spacer(), length);
+        }
+
         internal static TextBlock Value(string text)
         {
             TextBlock t = Ui.Text(text, 14);
@@ -143,6 +202,16 @@ namespace Kadraj.Editor
             b.Height = 38;
             Look.SetRadius(b, new CornerRadius(12));
             if (isDangerous) Theme.Paint(b, ForegroundProperty, Theme.Danger);
+            return b;
+        }
+
+        /// <summary>The button that adds something to the timeline: its sign has the colour that the new one will have there.</summary>
+        internal static Button Adds(string title, string glyph, Brush color, Action action)
+        {
+            Button b = Wide(title, glyph, action);
+            TextBlock sign = (TextBlock)((Stack)b.Content).Children[0];
+            sign.FontSize = 16;
+            sign.Foreground = color;
             return b;
         }
 
@@ -204,12 +273,18 @@ namespace Kadraj.Editor
 
         protected UIElement Colour(string title, string action, bool hasOpacity, Func<Project, Rgba> get, Action<Project, Rgba> set)
         {
+            return Ui.Row(8, Caption(title), Ui.Spacer(), Well(title, action, hasOpacity, get, set));
+        }
+
+        /// <summary>Only the well of a colour, for places where its name stands elsewhere.</summary>
+        protected ColorWell Well(string title, string action, bool hasOpacity, Func<Project, Rgba> get, Action<Project, Rgba> set)
+        {
             ColorWell well = new ColorWell(title, hasOpacity);
             well.DragBegan += Model.BeginDrag;
             well.DragEnded += Model.EndDrag;
             well.Changed += c => Change(action, p => set(p, c));
             OnUpdate(delegate { well.Color = get(Project); });
-            return Ui.Row(8, Caption(title), Ui.Spacer(), well);
+            return well;
         }
 
         /// <summary>Shows something only while it makes sense.</summary>

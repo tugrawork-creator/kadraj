@@ -5,8 +5,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Models;
@@ -15,7 +15,10 @@ using Text = Kadraj.App.Text;
 
 namespace Kadraj.Editor
 {
-    /// <summary>The text of the recording with what can be done with it: cutting, putting back, correcting, cleaning up.</summary>
+    /// <summary>
+    /// The text of the recording with what can be done with it. Above it, scrolling along: what could be cleaned up. Below it,
+    /// always in sight: what can be done with the words that are marked, or how all of this works.
+    /// </summary>
     sealed class SpokenPane : Grid
     {
         /// <summary>Whoever wants to change more than a long sentence would not find it again in the field.</summary>
@@ -25,23 +28,26 @@ namespace Kadraj.Editor
         readonly SpokenList list;
 
         // Above the text
+        readonly Stack head;
         readonly Border news, missing;
         readonly Stack cleaning;
-        readonly TextBlock newsText = Ui.Note("", 12), missingText = Ui.Note("", 12);
-        readonly WrapPanel chips = new WrapPanel { Margin = new Thickness(-3) };
-        readonly Button clean, complete;
+        readonly TextBlock newsText = Ui.Note(""), newsSign = Ui.Icon(Glyph.Check), missingText = Ui.Note("");
+        /// <summary>What the button does; that some of the chosen words may be needed; what is lost with the pauses.</summary>
+        readonly TextBlock promise = InspectorPage.Small(""), doubt = InspectorPage.Small(""), silence = InspectorPage.Small("");
+        readonly WrapPanel chips = new WrapPanel { Margin = new Thickness(-4) };
+        readonly Button clean;
         /// <summary>Filler words that are chosen although they may mean something, and sounds that are not.</summary>
         readonly HashSet<string> wanted = new HashSet<string>(), unwanted = new HashSet<string>();
-        bool wantsSilence, isStale = true;
+        bool wantsSilence, isStale = true, isNew;
         List<Filler> fillers = new List<Filler>();
         bool[] doomed, lastKept;
         string[] lastTexts;
 
         // Below it
-        readonly TextBlock about = Ui.Note("", 12);
-        readonly Button correct, cut, save;
-        readonly Stack tools, writing;
-        readonly TextBox field = new TextBox { Height = double.NaN, MinHeight = 30, MaxHeight = 92, Padding = new Thickness(9, 5, 9, 6), TextWrapping = TextWrapping.Wrap };
+        readonly TextBlock about = Ui.Text("", 13.5, null, Theme.Text2);
+        readonly Button correct, cut;
+        readonly Stack guide, tools, writing;
+        readonly TextBox field = new TextBox { Height = double.NaN, MinHeight = 38, MaxHeight = 104, Padding = new Thickness(11, 8, 11, 9), FontSize = 14, TextWrapping = TextWrapping.Wrap };
         int firstWord, lastWord;
         /// <summary>The text that is being corrected right now.</summary>
         SpokenText corrected;
@@ -56,31 +62,29 @@ namespace Kadraj.Editor
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             // Above
-            Button dismiss = Ui.IconButton(Glyph.Close, Text.Get("Kapat"), delegate { newsText.Text = ""; Refresh(); }, "IconButton", 10);
-            dismiss.Width = dismiss.Height = 22;
+            Button dismiss = Ui.IconButton(Glyph.Close, Text.Get("Kapat"), delegate { newsText.Text = ""; Refresh(); }, "IconButton", 11);
+            dismiss.Width = dismiss.Height = 28;
             dismiss.VerticalAlignment = VerticalAlignment.Top;
-            news = Surface(Ui.Row(8, Sign(Glyph.Check, Theme.Brush(0xFF4CD28A)), Ui.Stretch(newsText), dismiss));
-            complete = InspectorPage.Wide(Text.Get("Eksikleri Yazıya Dök"), Glyph.Add, delegate { if (Completing != null) Completing(); });
-            missing = Surface(Ui.Column(10, Ui.Row(8, Sign(Glyph.Info, Theme.Text2), Ui.Stretch(missingText)), complete));
+            dismiss.Margin = new Thickness(-6, -5, -7, -5);
+            news = InspectorPage.Hint(newsText, newsSign, dismiss, null);
+            missing = InspectorPage.Hint(missingText, Ui.Icon(Glyph.Info), null, InspectorPage.Wide(Text.Get("Eksikleri Yazıya Dök"), null, delegate { if (Completing != null) Completing(); }));
             clean = InspectorPage.Wide("", Glyph.Cut, Clean);
-            Ui.Explain(clean, Text.Get("Seçtiklerini videodan çıkarır. Tek adımda geri alabilirsin."));
-            cleaning = InspectorPage.Section(Text.Get("Temizle"), chips, clean);
-            Stack head = Ui.Column(10, news, missing, cleaning);
-            head.Margin = new Thickness(12, 12, 12, 14);
+            cleaning = Ui.Column(20, InspectorPage.Section(Text.Get("Temizle"), chips, Ui.Column(5, promise, doubt, silence), clean), InspectorPage.Divider());
+            head = Ui.Column(14, news, missing, cleaning);
 
             list = new SpokenList(model, head);
             list.Asked += Correct;
             Children.Add(list);
 
             // Below
-            correct = Small(Text.Get("Düzelt"), Glyph.Edit, Correct);
-            Ui.Explain(correct, Text.Get("Yanlış duyulan sözleri düzelt. Video değişmez."));
-            cut = Small("", Glyph.Cut, model.CutMarked);
-            tools = Ui.Row(6, Ui.Stretch(Ui.Middle(about)), correct, cut);
-            save = Small(Text.Get("Kaydet"), Glyph.Check, Take);
-            save.VerticalAlignment = VerticalAlignment.Bottom;
+            TextBlock sign = Ui.Icon(Glyph.Cut, 18, Theme.Text2);
+            guide = Ui.Middle(Ui.Row(13, sign, Ui.Stretch(Ui.Middle(Ui.Note(Text.Get("Fareyle birkaç söz seç. Metinden kestiğin söz videodan da çıkar."), 13.5)))));
+            Typography.SetNumeralAlignment(about, FontNumeralAlignment.Tabular);
+            cut = Action("", Glyph.Cut, model.CutMarked, "AccentButton");
+            correct = Action(Text.Get("Düzelt"), Glyph.Edit, Correct);
+            tools = Ui.Column(10, about, Ui.Row(8, Ui.Stretch(cut), Ui.Stretch(correct)));
             AutomationProperties.SetName(field, Text.Get("Düzeltilmiş metin"));
-            writing = Ui.Row(6, Ui.Stretch(field), save);
+            writing = Ui.Column(10, field, Ui.Row(8, Ui.Stretch(Action(Text.Get("Kaydet"), Glyph.Check, Take, "AccentButton")), Ui.Stretch(Action(Text.Get("Vazgeç"), null, Stop))));
             Ui.Show(writing, false);
             field.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
             {
@@ -89,10 +93,10 @@ namespace Kadraj.Editor
                 if (e.Key == Key.Enter) Take();
                 else Stop();
             };
-            Grid both = new Grid();
-            both.Children.Add(tools);
-            both.Children.Add(writing);
-            Border below = new Border { BorderBrush = Theme.Brush(0x17FFFFFF), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(14, 10, 12, 11), MinHeight = 51, Child = both };
+            // As high as with the buttons, so that the text does not move when somebody marks a word.
+            Grid all = new Grid { MinHeight = 67 };
+            foreach (Stack each in new[] { guide, tools, writing }) all.Children.Add(each);
+            Border below = Theme.Paint(new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(16, 14, 15, 16), Child = all }, Border.BorderBrushProperty, Theme.Line);
             SetRow(below, 1);
             Children.Add(below);
 
@@ -113,28 +117,12 @@ namespace Kadraj.Editor
             };
         }
 
-        static Border Surface(UIElement content)
+        static Button Action(string title, string glyph, Action action, string style = "Button")
         {
-            return new Border { Background = Theme.Brush(0x0DFFFFFF), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 10, 11), Child = content };
-        }
-
-        static TextBlock Sign(string glyph, Brush color)
-        {
-            TextBlock sign = Ui.Icon(glyph, 13, color);
-            sign.VerticalAlignment = VerticalAlignment.Top;
-            sign.Margin = new Thickness(0, 2, 0, 0);
-            return sign;
-        }
-
-        static Button Small(string title, string glyph, Action action)
-        {
-            Button b = Ui.Button(title, action, "Button", glyph);
-            b.Height = 28;
-            b.FontSize = 12;
-            b.FontWeight = FontWeights.Normal;
-            b.Padding = new Thickness(10, 0, 11, 0);
-            Look.SetRadius(b, new CornerRadius(8));
-            Ui.SetContent(b, title, glyph);
+            Button b = Ui.Button(title, action, style, glyph);
+            b.Height = 38;
+            b.Padding = new Thickness(8, 0, 8, 0);
+            Look.SetRadius(b, new CornerRadius(12));
             return b;
         }
 
@@ -154,22 +142,31 @@ namespace Kadraj.Editor
             if (spoken == null) return;
             if (lastKept != speech.Kept || lastTexts != speech.Texts) Search();
 
-            Ui.Show(news, newsText.Text.Length > 0);
             missingText.Text = Text.Format("Videonun bir bölümü (%@) henüz yazıya dökülmedi. Yaklaşık tutarı: %@.",
-                Format.Roughly(TranscribePage.LengthOf(speech.Missing)), Format.Dollars(Recognizer.CostOf(speech.Missing)));
-            Ui.Show(missing, speech.Missing.Count > 0);
-            Ui.Show(cleaning, chips.Children.Count > 0);
+                Format.Roughly(TranscribePage.LengthOf(speech.Missing)), Format.Dollars(Recognizer.CostOf(speech.Missing)).Replace(' ', '\u00A0'));
+            bool hasNews = newsText.Text.Length > 0, isIncomplete = speech.Missing.Count > 0, isUntidy = chips.Children.Count > 0;
+            Ui.Show(news, hasNews);
+            Ui.Show(missing, isIncomplete);
+            Ui.Show(cleaning, isUntidy);
+            head.Margin = hasNews || isIncomplete || isUntidy ? new Thickness(16, 16, 15, 16) : new Thickness(16, 10, 15, 0);
 
             // Whoever goes on to other words has finished with these.
             if (corrected != null && corrected != spoken) Stop();
             else if (corrected != null && !IsStillMarked()) Take();
             ShowMarked();
+            if (!isNew) return;
+            isNew = false;
+            list.GoToTop();
         }
 
-        /// <summary>A text has just been made.</summary>
+        /// <summary>A text has just been made. It is read from its beginning, where the news are.</summary>
         public void Announce(string about)
         {
+            isNew = true;
             newsText.Text = about;
+            bool isFine = model.Speech.Problem == null;
+            newsSign.Text = isFine ? Glyph.Check : Glyph.Warning;
+            Theme.Paint(newsSign, TextBlock.ForegroundProperty, isFine ? Theme.Good : Theme.Warning);
             wanted.Clear();
             unwanted.Clear();
             wantsSilence = false;
@@ -180,21 +177,21 @@ namespace Kadraj.Editor
         void ShowMarked()
         {
             ItemRange? marked = model.Marked;
-            Ui.Show(cut, marked.HasValue);
+            Ui.Show(guide, corrected == null && !marked.HasValue);
+            Ui.Show(tools, corrected == null && marked.HasValue);
+            Ui.Show(writing, corrected != null);
+            if (!marked.HasValue) return;
             int first, last;
-            Ui.Show(correct, WordsOf(marked, out first, out last));
-            if (!marked.HasValue)
-            {
-                about.Text = Text.Get("Sözleri seç, Delete tuşuna bas: videodan çıkarlar.");
-                return;
-            }
+            bool hasWords = WordsOf(marked, out first, out last);
             // In the video, not in the recording: clips may be faster, and something may be cut out already.
             double after = model.DurationWithoutMarked;
             string length = Format.Length(Math.Abs(model.Duration - after));
-            about.Text = last < first ? Text.Format("Sessizlik · %@", length) : Text.Format("%lld kelime", last - first + 1) + " · " + length;
+            bool isCut = model.IsMarkedCut;
+            about.Text = (hasWords ? Text.Format("%lld kelime", last - first + 1) : Text.Get("Sessizlik")) + " · "
+                + (after == 0 ? Text.Get("videoda başka bir şey yok") : isCut ? Text.Format("video %@ uzar", length) : Text.Format("video %@ kısalır", length));
+            Ui.Show(correct, hasWords);
             correct.IsEnabled = last - first < MostCorrected;
             Ui.Explain(correct, correct.IsEnabled ? Text.Get("Yanlış duyulan sözleri düzelt. Video değişmez.") : Text.Get("Bir seferde en çok 40 kelime düzeltilebilir."));
-            bool isCut = model.IsMarkedCut;
             cut.IsEnabled = after > 0;
             Ui.SetContent(cut, isCut ? Text.Get("Geri Getir") : Text.Get("Kes"), isCut ? Glyph.Undo : Glyph.Cut);
             Ui.Explain(cut, isCut ? Text.Get("Seçili sözleri videoya geri koyar (Delete)") : cut.IsEnabled ? Text.Get("Seçili sözleri videodan çıkarır (Delete)") : Text.Get("Videoda en az bir bölüm kalmalı."));
@@ -230,19 +227,18 @@ namespace Kadraj.Editor
             foreach (Filler f in fillers)
             {
                 Filler each = f;
-                Add(Text.Format("%@ · %lld", f.Name, f.Places.Count), IsChosen(f), delegate(bool on)
+                Ui.Explain(Add(Text.Format("%@ · %lld", f.Name, f.Places.Count), IsChosen(f), delegate(bool on)
                 {
                     HashSet<string> others = each.IsSound ? unwanted : wanted;
                     if (on == each.IsSound) others.Remove(each.Kind);
                     else others.Add(each.Kind);
-                });
+                }), f.IsSound ? Text.Get("Bu sesi geçtiği her yerden çıkarır.") : Text.Get("Bu sözü geçtiği her yerden çıkarır."));
             }
             int pauses = 0;
             bool[] silent = new bool[spoken.Items.Length];
             for (int i = 0; i < silent.Length; i++) if (silent[i] = IsSilence(spoken, i)) pauses++;
-            if (pauses > 0)
-                Ui.Explain(Add(Text.Format("Sessizlik · %lld", pauses), wantsSilence, delegate(bool on) { wantsSilence = on; }),
-                    Text.Format("Bir saniyeden uzun duraklamalar, toplam %@. O sırada ekranda bir şey oluyorsa o da gider.", Format.Length(model.Duration - model.DurationWithout(silent))));
+            silence.Text = Text.Format("Bir saniyeden uzun duraklamalar, toplam %@. O sırada ekranda bir şey oluyorsa o da gider.", Format.Length(model.Duration - model.DurationWithout(silent)));
+            if (pauses > 0) Ui.Explain(Add(Text.Format("Sessizlik · %lld", pauses), wantsSilence, delegate(bool on) { wantsSilence = on; }), silence.Text);
             Doom();
         }
 
@@ -260,7 +256,7 @@ namespace Kadraj.Editor
 
         ToggleButton Add(string title, bool on, Action<bool> changed)
         {
-            ToggleButton b = new SwitchButton { Style = Theme.Style("Chip"), Content = new TextBlock { Text = title }, IsChecked = on, Margin = new Thickness(3) };
+            ToggleButton b = new SwitchButton { Style = Theme.Style("Chip"), Height = 32, FontSize = 13.5, Content = new TextBlock { Text = title }, IsChecked = on, Margin = new Thickness(4) };
             AutomationProperties.SetName(b, title);
             b.Click += delegate
             {
@@ -286,7 +282,13 @@ namespace Kadraj.Editor
             double after = model.DurationWithout(doomed), length = model.Duration - after;
             clean.IsEnabled = length > 0 && after > 0;
             Ui.SetContent(clean, length > 0 ? Text.Format("Seçilenleri Kes (%@)", Format.Length(length)) : Text.Get("Seçilenleri Kes"), Glyph.Cut);
-            Ui.Explain(clean, length > 0 && after == 0 ? Text.Get("Videoda en az bir bölüm kalmalı.") : null);
+            Ui.Explain(clean, length > 0 && after == 0 ? Text.Get("Videoda en az bir bölüm kalmalı.") : Text.Get("Seçtiklerini videodan çıkarır. Tek adımda geri alabilirsin."));
+            promise.Text = Text.Get(length > 0 ? "Metinde altı çizili olanlar videodan çıkar." : "Videodan çıksın istediklerini seç.");
+            List<string> doubtful = new List<string>();
+            foreach (Filler f in fillers) if (!f.IsSound && IsChosen(f)) doubtful.Add(f.Name);
+            doubt.Text = Text.Format("“%@” bazen anlamlıdır; kesmeden önce metne bak.", string.Join("”, “", doubtful));
+            Ui.Show(doubt, doubtful.Count > 0);
+            Ui.Show(silence, wantsSilence);
             list.DoomedItems = doomed;
         }
 
@@ -314,8 +316,7 @@ namespace Kadraj.Editor
             field.IsUndoEnabled = false;        // the field had other words before
             field.IsUndoEnabled = true;
             field.FlowDirection = Letters.IsFromRight(corrected.Transcript.Language) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-            Ui.Show(tools, false);
-            Ui.Show(writing, true);
+            ShowMarked();
             field.UpdateLayout();
             field.Focus();
             field.SelectAll();
@@ -338,8 +339,7 @@ namespace Kadraj.Editor
         {
             corrected = null;
             bool hadFocus = field.IsKeyboardFocusWithin;
-            Ui.Show(writing, false);
-            Ui.Show(tools, true);
+            ShowMarked();
             Window window = Window.GetWindow(this);
             if (hadFocus && window != null) window.Focus();
         }
