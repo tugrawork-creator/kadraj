@@ -59,6 +59,11 @@ namespace Kadraj.App
             Check(Setup.IsDue, "başka bir sürüm kuruluysa soruyor");
             ShootDialog("setup-update", delegate { Check(!Setup.Begin(), "kapatılınca güncellemeden devam ediyor"); });
             Check(File.ReadAllBytes(Setup.InstalledFile).SequenceEqual(other), "kurulu olan yerinde");
+            // That one is as old as this one. Here they are not:
+            ShootDialog("setup-update-versions", delegate
+            {
+                Dialog.Present(null, Text.Get("Kadraj güncellensin mi?"), delegate { return Welcome.ToUpdate("2.5.1", "2.6"); }, new[] { Text.Get("Güncelle"), Text.Get("Kurmadan Aç") });
+            });
             ShootDialog("setup-remove", delegate { Check(Setup.Uninstall() == 1, "kapatılınca kaldırılmıyor"); });
             Check(File.Exists(Setup.InstalledFile), "kurulu olan yerinde");
 

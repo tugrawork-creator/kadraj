@@ -243,7 +243,16 @@ namespace Kadraj.App
             Shoot(Laid(library.MenuFor(ProjectStore.Shared.Projects[0])), "menu-recording");
             Shoot(Laid(library.BuildMenu(library)), "menu-library");
             Shoot(Laid(TrayIcon.BuildMenu()), "menu-tray");
+            RecordingStatus status = new RecordingStatus { Elapsed = 754, Kept = 42 };
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Recording, false, status)), "menu-tray-recording");
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Recording, true, status)), "menu-tray-keeping");
+            status.IsPaused = true;
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Recording, false, status)), "menu-tray-paused");
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Countdown, false, status)), "menu-tray-countdown");
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Finishing, false, status)), "menu-tray-saving");
             ShootDialog("dialog-message", delegate { Dialog.Tell(library, "Kamera ve mikrofon kaydedilmedi", "İkisinden de bir şey alınamadı. Kaydın geri kalanı tamam."); });
+            // As much text as there is anywhere, and three buttons.
+            ShootDialog("dialog-long", delegate { Introduction.Choose(library); });
             ShootDialog("dialog-delete", delegate { library.Delete(ProjectStore.Shared.Projects[0]); });
             ShootDialog("dialog-rename", delegate { library.Rename(ProjectStore.Shared.Projects[0]); });
             library.Close();

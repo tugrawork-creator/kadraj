@@ -10,6 +10,8 @@
 "Ekran kaydı ve düzenleme. Ücretsiz, açık kaynak; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz." = "Screen recording and editing. Free and open source; nothing from your recordings leaves your computer unless you ask for it.";
 "Kayıt durdurulur ve Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin. Sen yanıtlayana kadar kayıt sürer." = "The recording stops and moves to the Recycle Bin, where you can get it back. It keeps running until you answer.";
 "duraklatıldı" = "paused";
+"Kaydediliyor" = "Recording";
+"saklanıyor" = "being kept";
 "Devam et" = "Resume";
 "Son Ayarlarla Hemen Kaydet" = "Record Now with the Last Settings";
 "Simge durumuna küçült" = "Minimize";
@@ -137,14 +139,29 @@
 "Geri Dönüşüm Kutusu'ndan geri alabilirsin." = "You can get it back from the Recycle Bin.";
 
 /* Editor */
-"Kütüphaneyi Aç" = "Open the Library";
-"Videoyu MP4 ya da GIF olarak dışa aktar (Ctrl+E)" = "Export the video as MP4 or GIF (Ctrl+E)";
+"Bütün kayıtlarını gösterir" = "Shows all your recordings";
+"En boy: %@" = "Aspect: %@";
+"Videonun biçimi: yatay, dikey ya da kare" = "The shape of the video: wide, tall or square";
+"Videoyu dosya olarak kaydeder: MP4 ya da GIF (Ctrl+E)" = "Saves the video as a file: MP4 or GIF (Ctrl+E)";
 "Bir sonraki değişiklikte ve pencereyi kapatırken yeniden denenecek." = "Kadraj tries again at the next change and when you close the window.";
 "Dışa aktarma sürüyor" = "The export is still running";
 "Pencereyi kapatırsan dışa aktarma durur ve yarım kalan dosya silinir." = "If you close the window, the export stops and the unfinished file is deleted.";
-"Dışa aktarma çözünürlüğü ve en-boy oranı" = "Export resolution and aspect ratio";
+"Taşımak için sürükle, boyutu için köşesinden çek" = "Drag to move the camera, pull a corner to resize it";
+"Dışa aktarılacak videonun boyutu" = "The size of the exported video";
+"Videoda kalacak yeri köşelerinden çekerek seç" = "Pull the corners to choose what stays in the video";
+"Çerçeveyi baştaki yerine koyar" = "Puts the frame back where it was at first";
+"Çerçevenin içindekini tutar (Enter)" = "Keeps what is in the frame (Enter)";
+"Hiçbir şeyi değiştirmeden kapatır (Esc)" = "Closes without changing anything (Esc)";
 "Seçili klibi, zoomu, görünümü ya da maskeyi sil (Delete)" = "Delete the selected clip, zoom, layout or mask (Delete)";
 "Sabit" = "Fixed";
+"Zaman çizelgesinin ölçeği; videonun zoomu değil" = "The scale of the timeline, not the zoom of the video";
+"Daha uzun bir bölüm görünsün (Ctrl ve fare tekerleği)" = "Show a longer part (Ctrl and mouse wheel)";
+"Daha çok ayrıntı görünsün (Ctrl ve fare tekerleği)" = "Show more detail (Ctrl and mouse wheel)";
+"İşaret" = "Mark";
+"İşaretlediğin an · %@" = "The moment you marked · %@";
+"Oraya gitmek için tıkla. Page Up ve Page Down işaretler arasında gezer." = "Click to go there. Page Up and Page Down take you from one mark to the next.";
+"Hareketsiz" = "Idle";
+"Sessiz" = "Silent";
 "%@ açılamadı: Windows'ta bu video biçimi için kod çözücü yok. Kayıt HEVC ise Microsoft Store'daki “HEVC Video Uzantıları” gerekir." = "%@ could not be opened: Windows has no decoder for this video format. For HEVC recordings, get “HEVC Video Extensions” from the Microsoft Store.";
 "%@ açılamadı: %@" = "%@ could not be opened: %@";
 
@@ -152,16 +169,24 @@
 "Kadraj bu Windows'ta çalışmaz" = "Kadraj does not run on this Windows";
 "Windows 11 ya da Windows 10'un 2004 veya daha yeni bir sürümü gerekir. Windows'u güncelleyip yeniden dene." = "It needs Windows 11, or Windows 10 version 2004 or later. Update Windows and try again.";
 "Windows'un video parçaları eksik" = "Windows is missing its video components";
-"Windows'un “N” sürümleri, Kadraj'ın kayıt ve oynatma için kullandığı parçalar olmadan gelir. Ayarlar'daki isteğe bağlı özelliklerden “Medya Özellik Paketi”ni (Media Feature Pack) ekle, bilgisayarı yeniden başlat ve Kadraj'ı tekrar aç." = "The “N” editions of Windows come without the components that Kadraj uses to record and play video. Add the “Media Feature Pack” from the optional features in Settings, restart your PC and open Kadraj again.";
+"Windows'un “N” sürümleri, Kadraj'ın kayıt ve oynatma için kullandığı parçalar olmadan gelir. Üç adımda ekleyebilirsin:" = "The “N” editions of Windows come without the components that Kadraj uses to record and play video. Add them in three steps:";
+"Ayarlar'daki isteğe bağlı özelliklerden “Medya Özellik Paketi”ni (Media Feature Pack) ekle." = "In Settings, add the optional feature “Media Feature Pack”.";
+"Bilgisayarı yeniden başlat." = "Restart your PC.";
+"Kadraj'ı tekrar aç." = "Open Kadraj again.";
 
 /* Setup */
 "Kadraj'ı Bilgisayara Kur…" = "Install Kadraj…";
 "Kadraj kurulsun mu?" = "Install Kadraj?";
-"Başlat menüsüne eklenir, yeni sürümlere geçmek kolaylaşır. Yönetici izni gerekmez; istediğin zaman Windows'un uygulama listesinden kaldırabilirsin." = "It is added to the Start menu, and moving to new versions gets easier. No administrator rights are needed, and you can remove it at any time from the list of apps in Windows.";
+"Ekranını kaydet, düzenle, paylaş. Ücretsiz; sen istemedikçe hiçbir kaydın bilgisayarından çıkmaz." = "Record your screen, edit it, share it. Free, and nothing from your recordings leaves your computer unless you ask for it.";
+"Başlat menüsüne eklenir" = "It is added to the Start menu";
+"Yeni sürümlere geçmek kolaylaşır" = "Moving to new versions gets easier";
+"Yönetici izni gerekmez, istediğin zaman kaldırırsın" = "No administrator needed, and you can remove it at any time";
 "Kur" = "Install";
 "Kurmadan Kullan" = "Use Without Installing";
 "Kadraj güncellensin mi?" = "Update Kadraj?";
-"Kurulu olan %@, açtığın dosya %@. Kayıtların, stillerin ve ayarların yerinde kalır." = "Version %@ is installed, and the file you opened is %@. Your recordings, styles and settings stay as they are.";
+"Kurulu olan" = "Installed";
+"Açtığın dosya" = "The file you opened";
+"Kayıtların, stillerin ve ayarların yerinde kalır" = "Your recordings, styles and settings stay as they are";
 "Güncelle" = "Update";
 "Kurmadan Aç" = "Open Without Installing";
 "Kadraj kurulamadı" = "Kadraj could not be installed";
@@ -170,6 +195,8 @@
 "Ekran kaydı ve düzenleme" = "Screen recording and editing";
 "Kadraj kaldırılsın mı?" = "Uninstall Kadraj?";
 "Kayıtların silinmez, %@ klasöründe kalır." = "Your recordings are not deleted. They stay in %@.";
+"Kaydettiğin stiller de kalır." = "The styles you saved stay as well.";
+"Ayarların ile Wiro ve yayın anahtarların silinir." = "Your settings and your Wiro and streaming keys are deleted.";
 "Kadraj'ı Kaldır" = "Uninstall";
 "Kadraj tam olarak kaldırılamadı" = "Kadraj could not be removed completely";
 
@@ -190,6 +217,21 @@
 "Sıra" = "Position";
 
 /* Export */
+"Her yerde açılır" = "Opens everywhere";
+"Daha küçük dosya" = "Smaller file";
+"Sessiz, kısa döngü" = "Silent, short loop";
+"H.264 ile sıkıştırılır; bütün telefonlar, bilgisayarlar ve siteler açar." = "Compressed with H.264; every phone, computer and website opens it.";
+"Aynı görüntü daha az yer kaplar; eski telefon ve bilgisayarlarda açılmayabilir." = "The same picture in less space; it may not open on older phones and computers.";
+"Birkaç saniyelik anlar için; uzun kayıtta dosya çok büyür." = "Good for moments of a few seconds; with long recordings the file gets very large.";
+"Ses içermez" = "No sound";
+"Sonsuz döngüde oynar" = "Plays in an endless loop";
+"En fazla 960 piksel, saniyede 15 kare" = "At most 960 pixels, 15 frames a second";
+"Küçük dosya; mesajla göndermek için yeter." = "A small file, good enough to send in a message.";
+"Çoğu ekran ve paylaşım için en iyi seçim." = "The best choice for most screens and for sharing.";
+"Büyük ekranda daha net; dosya da büyür." = "Sharper on large screens, and a larger file.";
+"En net görüntü, en büyük dosya." = "The sharpest picture and the largest file.";
+"Dışa aktarma iptal edildi." = "The export was cancelled.";
+"“%@” klasöründe" = "In the folder “%@”";
 "Bu bilgisayarda HEVC kodlayıcı yok; videolar H.264 ile oluşturulur." = "This computer has no HEVC encoder; videos are made with H.264.";
 "Bu bilgisayar bu boyutta HEVC oluşturamıyor; video H.264 ile oluşturulur." = "This computer cannot make HEVC in this size; the video is made with H.264.";
 "GIF görüntüsü" = "GIF image";
@@ -324,7 +366,8 @@
 "“%@” hazır" = "“%@” is ready";
 "“%@” hazırlanamadı" = "“%@” could not be prepared";
 "Video hazırlanamadı." = "The video could not be prepared.";
-"Dosya boyutu" = "File size";
+"Dosya boyutu" = "File Size";
+"En yüksek çözünürlük" = "Highest Resolution";
 "Sınırsız" = "No limit";
 "en fazla %@" = "up to %@";
 "Kadraj klibe bakar, bu boyuta sığan en iyi çözünürlüğü seçer." = "Kadraj looks at the clip and picks the best resolution that fits.";

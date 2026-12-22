@@ -464,7 +464,10 @@ namespace Kadraj.App
             if (editor.Export != null)
             {
                 List<string> said = All<TextBlock>(editor.Export).Where(t => t.IsVisible).Select(t => t.Text).ToList();
-                Check(said.Contains("1080 × 1920 px") && said.Any(t => t.Contains("1080 px'e büyütülür")), "sayfa 1080 × 1920 diyor ve görüntünün büyütüldüğünü söylüyor");
+                double shown, drawn;
+                Check(Exporter.IsEnlarged(m.Project, out shown, out drawn) && Math.Round(drawn) == 1080 && said.Contains("1080 × 1920")
+                    && said.Contains(Text.Format("Kaydın gösterilen bölümü %@ px genişliğinde; videoda %@ px'e büyütülür, bu onu keskinleştirmez.", shown, drawn)),
+                    "sayfa 1080 × 1920 diyor ve görüntünün büyütüldüğünü söylüyor");
                 Shoot(editor, "camera-upright-export");
                 Press(Button(editor.Export, "Vazgeç"));
                 Check(editor.Export == null, "sayfa kapandı");

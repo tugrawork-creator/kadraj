@@ -241,45 +241,84 @@ namespace Kadraj.Design
     /// <summary>Questions and messages in the style of Kadraj.</summary>
     sealed class Dialog : KadrajWindow
     {
-        int answer;
-        readonly int cancel;
+        /// <summary>From the edge to what is in it, on all sides; and how wide a question gets: as its text needs it, between these.</summary>
+        const double Edge = 28, Narrowest = 340, Widest = 420;
 
-        Dialog(string title, string text, UIElement content, string[] buttons, int cancel, int dangerous) : base(title, ResizeMode.NoResize)
+        /// <summary>
+        /// As narrow as a text gets without another line: so its last line is not one lonely word. In a long text that does not
+        /// matter, and it fills the whole width.
+        /// </summary>
+        sealed class Balanced : Decorator
         {
-            this.cancel = answer = cancel;
-            Width = 420;
-            SizeToContent = SizeToContent.Height;
+            /// <summary>Three lines of a note, or two of a heading.</summary>
+            const double Long = 70;
+
+            public Balanced(TextBlock text)
+            {
+                text.TextWrapping = TextWrapping.Wrap;
+                Child = text;
+            }
+
+            protected override Size MeasureOverride(Size available)
+            {
+                Child.Measure(available);
+                // What it wants is rounded to whole points, and may be a little less than what it needs.
+                double high = Math.Min(available.Width, Child.DesiredSize.Width + 1), low = high / 2, height = Child.DesiredSize.Height;
+                while (height < Long && high - low > 4)
+                {
+                    double middle = (low + high) / 2;
+                    Child.Measure(new Size(middle, available.Height));
+                    if (Child.DesiredSize.Height > height) low = middle;
+                    else high = middle;
+                }
+                Child.Measure(new Size(Math.Ceiling(high), available.Height));
+                return Child.DesiredSize;
+            }
+
+            protected override Size ArrangeOverride(Size final)
+            {
+                // In more room its lines would break somewhere else.
+                Child.Arrange(new Rect(Child.DesiredSize));
+                return final;
+            }
+        }
+
+        int answer;
+
+        /// <param name="content">Everything above the buttons</param>
+        /// <param name="isPlain">Nothing but words, from Plain</param>
+        Dialog(Window owner, string title, UIElement content, string[] buttons, int cancel, int dangerous, bool isPlain) : base(title, ResizeMode.NoResize, ColorsOf(owner))
+        {
+            answer = cancel;
+            // Like a menu it lies over a window, and must not look like a piece of it.
+            Theme.Paint(this, BackgroundProperty, Theme.Menu);
+            SizeToContent = SizeToContent.WidthAndHeight;
             ShowInTaskbar = false;
             TitleBar.Visibility = Visibility.Collapsed;
 
-            TextBlock heading = Ui.Text(title, 16, FontWeights.SemiBold);
-            heading.TextWrapping = TextWrapping.Wrap;
-            Stack row = Ui.Row(8);
-            row.HorizontalAlignment = HorizontalAlignment.Right;
+            // What Kadraj would like to do then is as wide as the others leave room for.
+            bool isLarge = !isPlain && dangerous < 0;
+            Stack row = Ui.Row(10);
+            row.HorizontalAlignment = isLarge ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
             for (int i = 0; i < buttons.Length; i++)
             {
                 int index = i;
-                bool first = i == 0 && dangerous != 0;
+                bool isMain = i == 0 && dangerous != 0;
                 Button b = Ui.Button(buttons[i], delegate
                 {
                     answer = index;
                     Close();
-                }, i == dangerous ? "RecordButton" : first && buttons.Length > 1 || first && content != null ? "AccentButton" : "Button");
-                b.MinWidth = 84;
-                b.IsDefault = first;
-                Clickable(b);
-                row.Children.Add(b);
+                }, i == dangerous ? "DangerButton" : isMain ? "AccentButton" : "Button");
+                b.Height = 42;
+                b.MinWidth = 96;
+                b.Padding = new Thickness(20, 0, 20, 0);
+                b.IsDefault = isMain;
+                Look.SetRadius(b, new CornerRadius(21));
+                if (isLarge && i == 0) Ui.Stretch(b);
+                row.Children.Add(Clickable(b));
             }
-            Stack all = Ui.Column(10, heading);
-            if (!string.IsNullOrEmpty(text))
-            {
-                TextBlock note = Ui.Note(text, 13);
-                note.MaxHeight = 320;
-                all.Children.Add(note);
-            }
-            if (content != null) all.Children.Add(Clickable(content));
-            all.Children.Add(Ui.Margin(row, 0, 10, 0, 0));
-            Root.Children.Add(Ui.Margin(all, 24, 22, 24, 22));
+            // The first line of a text begins below its upper edge: with less above it all sides look the same.
+            Root.Children.Add(Ui.Margin(Ui.Column(24, content, row), Edge, isPlain ? Edge - 5 : Edge, Edge, Edge));
             PreviewKeyDown += delegate(object sender, KeyEventArgs e)
             {
                 if (e.Key != Key.Escape) return;
@@ -287,6 +326,30 @@ namespace Kadraj.Design
                 answer = cancel;
                 Close();
             };
+        }
+
+        /// <summary>A question of the editor looks as the editor does, whatever Windows is set to; menus do that, too.</summary>
+        static ResourceDictionary ColorsOf(Window owner)
+        {
+            ResourceDictionary colors = owner is KadrajWindow ? owner.Resources.MergedDictionaries[0] : null;
+            return colors == Theme.Day || colors == Theme.Night ? null : colors;
+        }
+
+        static UIElement Plain(string title, string text, FrameworkElement field)
+        {
+            Stack all = Ui.Column(9, new Balanced(Ui.Text(title, 20, FontWeights.ExtraBold)));
+            all.MinWidth = Narrowest;
+            all.MaxWidth = Widest;
+            if (!string.IsNullOrEmpty(text))
+            {
+                TextBlock note = Ui.Note(text, 14);
+                note.LineHeight = 21;
+                // The bar, if there has to be one, stands in the edge and not on the words.
+                const double bar = Edge - 8;
+                all.Children.Add(new ScrollViewer { Content = Ui.Margin(new Balanced(note), 0, 0, bar, 0), Margin = new Thickness(0, 0, -bar, 0), MaxHeight = 380, Focusable = false });
+            }
+            if (field != null) all.Children.Add(Ui.Margin(Clickable(field), 0, 9, 0, 0));
+            return all;
         }
 
         int Run(Window owner)
@@ -317,7 +380,15 @@ namespace Kadraj.Design
         public static int Ask(Window owner, string title, string text, string[] buttons, int cancel = -1, int dangerous = -1)
         {
             if (Robot != null) return Robot(title, buttons);
-            return new Dialog(title, text, null, buttons, cancel < 0 ? buttons.Length - 1 : cancel, dangerous).Run(owner);
+            return new Dialog(owner, title, Plain(title, text, null), buttons, cancel < 0 ? buttons.Length - 1 : cancel, dangerous, true).Run(owner);
+        }
+
+        /// <summary>A question with more to it than a text, see Welcome.</summary>
+        /// <param name="content">Everything above the buttons, the heading too. Only asked for when somebody sees it.</param>
+        public static int Present(Window owner, string title, Func<UIElement> content, string[] buttons, int cancel = -1, int dangerous = -1)
+        {
+            if (Robot != null) return Robot(title, buttons);
+            return new Dialog(owner, title, content(), buttons, cancel < 0 ? buttons.Length - 1 : cancel, dangerous, false).Run(owner);
         }
 
         public static void Tell(Window owner, string title, string text)
@@ -329,8 +400,10 @@ namespace Kadraj.Design
         public static string Input(Window owner, string title, string value, string button)
         {
             if (Robot != null) return Robot(title, new[] { button }) == 0 ? RobotText : null;
-            TextBox box = new TextBox { Text = value };
-            Dialog d = new Dialog(title, null, box, new[] { button, Text.Get("Vazgeç") }, 1, -1);
+            TextBox box = new TextBox { Text = value, Width = 400, Height = 44, FontSize = 15, Padding = new Thickness(13, 0, 13, 0) };
+            Look.SetRadius(box, new CornerRadius(12));
+            System.Windows.Automation.AutomationProperties.SetName(box, title);
+            Dialog d = new Dialog(owner, title, Plain(title, null, box), new[] { button, Text.Get("Vazgeç") }, 1, -1, true);
             d.Loaded += delegate
             {
                 box.Focus();

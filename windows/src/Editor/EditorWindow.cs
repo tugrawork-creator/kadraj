@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Design;
@@ -19,13 +20,15 @@ namespace Kadraj.Editor
     /// <summary>The window for one recording: preview and timeline, the inspector beside them, the tools in the title bar.</summary>
     sealed class EditorWindow : KadrajWindow
     {
-        const double Head = 60, Edge = 12, PanelWidth = 382;
+        const double Head = 60, Edge = 12, PanelWidth = 382, ToolHeight = 42;
         readonly Grid workspace = new Grid { Margin = new Thickness(Edge, Head, Edge, Edge) };
-        readonly Stack tools;
+        readonly HeadBar tools;
         readonly UIElement failure;
-        readonly TextBlock failureText, aspectText;
+        readonly TextBlock failureText;
         readonly NameField name;
-        readonly Button undo, redo, aspect, share;
+        readonly ToolButton library, undo, redo, aspect;
+        readonly Button share;
+        readonly Rectangle aspectSign;
         /// <summary>The key that moved the focus belongs to whoever has it; the mouse only clicks.</summary>
         bool isFocusFromKeys, isClosing;
 
@@ -50,24 +53,25 @@ namespace Kadraj.Editor
 
             // Title bar
             name = new NameField(this);
-            undo = Ui.IconButton(Glyph.Undo, "", Model.Undo);
-            redo = Ui.IconButton(Glyph.Redo, "", Model.Redo);
-            Button library = Ui.IconButton(Glyph.Library, Text.Get("Kütüphaneyi Aç"), KadrajApp.OpenLibrary);
-            Stack left = Ui.Row(4, library, Ui.Margin(name, 4, 0, 6, 0), undo, redo);
-            left.HorizontalAlignment = HorizontalAlignment.Left;
-            aspect = new Button { Style = Theme.Style("PlainButton"), Padding = new Thickness(12, 0, 12, 0) };
-            aspect.Click += delegate { OpenAspects(); };
-            aspectText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-            aspect.Content = Ui.Row(8, Ui.Icon(Glyph.FullScreen, 13), aspectText, Ui.Icon(Glyph.ChevronDown, 8, Theme.Text2));
-            Ui.Tip(aspect, Text.Get("En-boy oranı"));
-            share = Ui.Button(Text.Get("Dışa Aktar"), OpenExport, "AccentButton", Glyph.Share);
-            Ui.Explain(share, Text.Get("Videoyu MP4 ya da GIF olarak dışa aktar (Ctrl+E)"));
-            share.HorizontalAlignment = HorizontalAlignment.Right;
-            tools = Ui.Row(0, Ui.Stretch(left), aspect, Ui.Stretch(share));
-            // As much room on the left as the buttons of the window take on the right: so the middle is in the middle.
-            tools.Margin = new Thickness(12, 0, CaptionWidth + 12, 0);
+            library = new ToolButton(Text.Get("Kütüphane"), Glyph.Library, KadrajApp.OpenLibrary);
+            Ui.Explain(library, Text.Get("Bütün kayıtlarını gösterir"));
+            undo = new ToolButton(Text.Get("Geri Al"), Glyph.Undo, Model.Undo);
+            redo = new ToolButton(Text.Get("Yinele"), Glyph.Redo, Model.Redo);
+            aspectSign = ShapeSign(2);
+            aspect = new ToolButton("", new Border { Height = 20, Child = aspectSign }, 22, OpenAspects, true);
+            Ui.Explain(aspect, Text.Get("Videonun biçimi: yatay, dikey ya da kare"));
+            share = Ui.Button(Text.Get("Dışa Aktar"), OpenExport, "AccentButton");
+            share.Content = Ui.Row(8, Inherited(Ui.Icon(Glyph.Share, 17)), Inherited(Ui.Text(Text.Get("Dışa Aktar"), 15)));
+            share.Height = ToolHeight;
+            share.Padding = new Thickness(18, 0, 20, 0);
+            Look.SetRadius(share, new CornerRadius(ToolHeight / 2));
+            Ui.Explain(share, Text.Get("Videoyu dosya olarak kaydeder: MP4 ya da GIF (Ctrl+E)"));
+            foreach (ToolButton t in new[] { library, undo, redo, aspect }) t.Height = ToolHeight;
             foreach (FrameworkElement e in new FrameworkElement[] { library, name, undo, redo, aspect, share }) Clickable(Ui.Middle(e));
-            TitleBar.Children.Insert(0, tools);
+            Stack left = Ui.Row(4, library, Ui.Margin(name, 4, 0, 8, 0), undo, redo);
+            tools = new HeadBar(left, aspect, share, library, undo, redo) { Height = Head, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(Edge, 0, CaptionWidth + 16, 0) };
+            // Not in the title bar itself, which lies above everything: in a low window the sheet for exporting reaches up here.
+            Root.Children.Add(tools);
 
             // Content
             Preview = new PreviewPane(Model, Player);
@@ -84,7 +88,7 @@ namespace Kadraj.Editor
             workspace.RowDefinitions.Add(new RowDefinition());
             workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             workspace.Children.Add(Preview);
-            Border below = Ui.Panel(Timeline, Theme.PanelRadius, 0), beside = Ui.Panel(Inspector, Theme.PanelRadius, 0);
+            Border below = Surface(Timeline), beside = Surface(Inspector);
             below.Margin = new Thickness(0, Theme.Gap, 0, 0);
             beside.Margin = new Thickness(Theme.Gap, 0, 0, 0);
             Grid.SetRow(below, 1);
@@ -92,6 +96,8 @@ namespace Kadraj.Editor
             Grid.SetRowSpan(beside, 2);
             workspace.Children.Add(below);
             workspace.Children.Add(beside);
+            // Half of the height is for the picture; what remains beside it is the room of the timeline.
+            workspace.SizeChanged += delegate { Timeline.Room = workspace.ActualHeight / 2 - PreviewPane.BesidePicture - Theme.Gap; };
             Root.Children.Add(workspace);
             failureText = Ui.Note("", 13);
             failure = Failure();
@@ -128,10 +134,106 @@ namespace Kadraj.Editor
             Title = Model.Project.Name;
             undo.IsEnabled = Model.CanUndo;
             redo.IsEnabled = Model.CanRedo;
-            Ui.Tip(undo, Model.UndoTitle + " (Ctrl+Z)");
-            Ui.Tip(redo, Model.RedoTitle + " (Ctrl+Y)");
-            aspectText.Text = Titles.Of(Model.Project.Style.Aspect);
+            // What the next step would be: the tip says it.
+            Ui.Explain(undo, Model.UndoTitle + " (Ctrl+Z)");
+            Ui.Explain(redo, Model.RedoTitle + " (Ctrl+Y)");
+            string shape = Titles.Of(Model.Project.Style.Aspect);
+            aspect.SetTitle(Text.Format("En boy: %@", shape), shape);
+            FitShape(aspectSign, Scene.Aspect(Model.Project), 22, 18);
+            tools.MakeRoom();
             name.Follow();
+        }
+
+        // ------------------------------------------------------------------ Parts of the window
+
+        /// <summary>A panel on the ground: one plain surface.</summary>
+        static Border Surface(UIElement content)
+        {
+            return Theme.Paint(new Border { CornerRadius = new CornerRadius(Theme.PanelRadius), Child = content }, Border.BackgroundProperty, Theme.Card);
+        }
+
+        /// <summary>In the colour of the button that it stands in.</summary>
+        static TextBlock Inherited(TextBlock t)
+        {
+            t.ClearValue(TextBlock.ForegroundProperty);
+            return t;
+        }
+
+        /// <summary>A small frame that shows the shape of a video.</summary>
+        static Rectangle ShapeSign(double thickness)
+        {
+            return Ui.Centered(Theme.Paint(new Rectangle { RadiusX = 2.5, RadiusY = 2.5, StrokeThickness = thickness }, Shape.StrokeProperty, Theme.Text));
+        }
+
+        /// <param name="ratio">Width / height of the video</param>
+        static void FitShape(Rectangle sign, double ratio, double width, double height)
+        {
+            ratio = Maths.Sane(ratio, 0.4, 2.5, 1);
+            sign.Width = Math.Round(Math.Min(width, height * ratio));
+            sign.Height = Math.Round(Math.Min(height, width / ratio));
+        }
+
+        /// <summary>
+        /// The tools in the title bar: some at the left, some at the right, and one in the middle of the window, unless the
+        /// others need its place.
+        /// </summary>
+        sealed class HeadBar : Panel
+        {
+            const double Apart = 16;
+            readonly UIElement left, right;
+            readonly ToolButton middle;
+            readonly ToolButton[] some;
+            readonly Savings savings = new Savings();
+
+            /// <param name="some">Those at the left with words that can go when the window is narrow. The arrows are known without them.</param>
+            public HeadBar(UIElement left, ToolButton middle, UIElement right, ToolButton library, ToolButton undo, ToolButton redo)
+            {
+                this.left = left;
+                this.middle = middle;
+                this.right = right;
+                some = new[] { library, undo, redo };
+                foreach (UIElement e in new[] { left, middle, right }) Children.Add(e);
+                Give(ToolButton.Bare, undo, redo);
+                Give(ToolButton.Brief, middle);
+                Give(ToolButton.Bare, library);
+                SizeChanged += delegate { MakeRoom(); };
+            }
+
+            void Give(int to, params ToolButton[] tools)
+            {
+                savings.Add(() => tools.Sum(t => t.WidthWith(ToolButton.Whole) - t.WidthWith(to)),
+                    delegate(bool isGiven) { foreach (ToolButton t in tools) t.Words = isGiven ? to : ToolButton.Whole; });
+            }
+
+            public void MakeRoom()
+            {
+                if (ActualWidth < 1) return;
+                // The buttons have just as many words as there was room for before; the rest does not change.
+                double others = left.DesiredSize.Width - some.Sum(t => t.DesiredSize.Width) + right.DesiredSize.Width + 2 * Apart;
+                savings.Make(others + some.Sum(t => t.WidthWith(ToolButton.Whole)) + middle.WidthWith(ToolButton.Whole) - ActualWidth);
+            }
+
+            protected override Size MeasureOverride(Size available)
+            {
+                double height = 0;
+                foreach (UIElement e in Children)
+                {
+                    e.Measure(new Size(double.PositiveInfinity, available.Height));
+                    height = Math.Max(height, e.DesiredSize.Height);
+                }
+                return new Size(0, height);
+            }
+
+            protected override Size ArrangeOverride(Size final)
+            {
+                double first = left.DesiredSize.Width, width = middle.DesiredSize.Width, last = final.Width - right.DesiredSize.Width;
+                // Its margins are those of the window: what is as far from both edges lies in the middle.
+                double centre = (final.Width + Margin.Left + Margin.Right) / 2 - Margin.Left;
+                left.Arrange(new Rect(0, 0, first, final.Height));
+                middle.Arrange(new Rect(Math.Round(Math.Max(first + Apart, Math.Min(last - Apart - width, centre - width / 2))), 0, width, final.Height));
+                right.Arrange(new Rect(last, 0, right.DesiredSize.Width, final.Height));
+                return final;
+            }
         }
 
         /// <summary>The window hands the focus back to the field that had it last, unless that is forgotten first.</summary>
@@ -163,24 +265,37 @@ namespace Kadraj.Editor
 
         UIElement Failure()
         {
-            TextBlock sign = Ui.Icon(Glyph.Warning, 34, Theme.Orange), title = Ui.Text(Text.Get("Önizleme açılamadı"), 18, FontWeights.SemiBold);
+            TextBlock sign = Ui.Icon(Glyph.Warning, 34, Theme.Warning), title = Ui.Text(Text.Get("Önizleme açılamadı"), 20, FontWeights.ExtraBold);
             title.HorizontalAlignment = HorizontalAlignment.Center;
             failureText.TextAlignment = TextAlignment.Center;
             Stack buttons = Ui.Row(8, Ui.Button(Text.Get("Klasörü Göster"), delegate { ProjectStore.Reveal(Model.Folder); }, "Button", Glyph.Folder),
                 Ui.Button(Text.Get("Tekrar Dene"), Player.Retry, "AccentButton", Glyph.Refresh));
             buttons.HorizontalAlignment = HorizontalAlignment.Center;
-            Border b = Ui.Panel(Ui.Column(14, sign, title, failureText, Ui.Margin(buttons, 0, 6, 0, 0)), Theme.PanelRadius, 30);
-            b.Width = 460;
+            Border b = Surface(Ui.Column(14, sign, title, failureText, Ui.Margin(buttons, 0, 6, 0, 0)));
+            b.Padding = new Thickness(32);
+            b.Width = 480;
             return Ui.Centered(b);
         }
 
         void OpenAspects()
         {
-            ContextMenu menu = new ContextMenu { PlacementTarget = aspect, Placement = PlacementMode.Bottom };
+            ContextMenu menu = BuildAspects();
+            menu.PlacementTarget = aspect;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+
+        /// <summary>The shapes that the video can have, each with a small frame. The pictures for the tests need it, too.</summary>
+        public ContextMenu BuildAspects()
+        {
+            ContextMenu menu = new ContextMenu();
             foreach (AspectRatio each in Titles.All<AspectRatio>())
             {
                 AspectRatio ratio = each;
                 MenuItem item = Ui.MenuItem(Titles.Of(ratio), () => Model.SetAspect(ratio));
+                Rectangle sign = ShapeSign(1.5);
+                FitShape(sign, Scene.Ratio(ratio) ?? Scene.ShownAspect(Model.Project, 16.0 / 9), 18, 16);
+                item.Icon = new Border { Width = 18, Child = sign };
                 item.IsChecked = Model.Project.Style.Aspect == ratio;
                 menu.Items.Add(item);
             }
@@ -191,7 +306,7 @@ namespace Kadraj.Editor
                 stack.IsChecked = Arrangement.IsStacked(Model.Project);
                 menu.Items.Add(stack);
             }
-            menu.IsOpen = true;
+            return menu;
         }
 
         // ------------------------------------------------------------------ Export
@@ -219,14 +334,15 @@ namespace Kadraj.Editor
             Ui.Fade(Export, 1, 0.16);
         }
 
-        /// <summary>What lies under the sheet cannot be reached, neither with the mouse nor with the keys.</summary>
+        /// <summary>What lies under the sheet cannot be reached with the keys either.</summary>
         void ShowAsUsable(bool usable)
         {
-            tools.IsEnabled = usable;
-            tools.Opacity = usable ? 1 : 0.35;
             KeyboardNavigationMode mode = usable ? KeyboardNavigationMode.Continue : KeyboardNavigationMode.None;
-            KeyboardNavigation.SetTabNavigation(workspace, mode);
-            KeyboardNavigation.SetDirectionalNavigation(workspace, mode);
+            foreach (UIElement below in new UIElement[] { tools, workspace })
+            {
+                KeyboardNavigation.SetTabNavigation(below, mode);
+                KeyboardNavigation.SetDirectionalNavigation(below, mode);
+            }
         }
 
         // ------------------------------------------------------------------ Keyboard
@@ -407,8 +523,11 @@ namespace Kadraj.Editor
             {
                 this.window = window;
                 Style = (Style)Theme.Styles[typeof(TextBox)];
-                Width = 230;
-                FontWeight = FontWeights.SemiBold;
+                Width = 236;
+                Height = ToolHeight;
+                Look.SetRadius(this, new CornerRadius(12));
+                FontSize = 15;
+                FontWeight = FontWeights.Bold;
                 MaxLength = 160;
                 Look.SetPlaceholder(this, App.Text.Get("Proje adı"));
                 System.Windows.Automation.AutomationProperties.SetName(this, App.Text.Get("Proje adı"));

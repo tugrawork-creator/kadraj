@@ -229,7 +229,7 @@ namespace Kadraj.Design
     /// <summary>The signs of Segoe Fluent Icons and of its predecessor on Windows 10, Segoe MDL2 Assets.</summary>
     static class Glyph
     {
-        public const string Record = "\uE7C8", Search = "\uE721", More = "\uE712", Add = "\uE710", Close = "\uE711", Check = "\uE73E",
+        public const string Record = "\uE7C8", Search = "\uE721", More = "\uE712", Add = "\uE710", Minus = "\uE738", Close = "\uE711", Check = "\uE73E",
             Delete = "\uE74D", Edit = "\uE70F", Folder = "\uE8B7", Open = "\uE8E5", Outside = "\uE8A7", Play = "\uF5B0", Pause = "\uF8AE", Stop = "\uE978",
             Microphone = "\uE720", MicrophoneOff = "\uF781", Video = "\uE714", VideoOff = "\uE714", Camera = "\uE8B8", Speaker = "\uE767",
             Muted = "\uE74F", Refresh = "\uE72C", Download = "\uE896", Warning = "\uE7BA", Info = "\uE946", Display = "\uE7F4", Window = "\uE737",

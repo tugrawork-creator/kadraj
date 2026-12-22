@@ -62,6 +62,14 @@ namespace Kadraj.Editor
             return q == ExportQuality.Hd720 ? "720p" : q == ExportQuality.Fhd1080 ? "1080p" : q == ExportQuality.Qhd1440 ? "1440p" : "4K";
         }
 
+        /// <summary>The name of a track.</summary>
+        public static string Of(PartKind k)
+        {
+            // Alone the word for a layout also stands for how a mask looks, which is another one in English.
+            if (k == PartKind.Layout) return Text.Format("Görünüm · %@", "").TrimEnd(' ', '·');
+            return Text.Get(k == PartKind.Clip ? "Klip" : k == PartKind.Zoom ? "Zoom" : "Maske");
+        }
+
         /// <summary>In the order of their declaration.</summary>
         public static T[] All<T>()
         {

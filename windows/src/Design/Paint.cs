@@ -8,12 +8,19 @@ namespace Kadraj.Design
     {
         static readonly Typeface Regular = new Typeface(Theme.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
             SemiBold = new Typeface(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),
+            ExtraBold = new Typeface(Theme.Font, FontStyles.Normal, FontWeights.ExtraBold, FontStretches.Normal),
             Signs = new Typeface(Theme.Icons, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
         /// <param name="scale">Pixels per point of the display</param>
         public static FormattedText Label(string text, double size, bool isBold, Brush color, double scale)
         {
             return new FormattedText(text, App.Text.Culture, FlowDirection.LeftToRight, isBold ? SemiBold : Regular, size, color, null, TextFormattingMode.Ideal, scale);
+        }
+
+        /// <summary>The same as strong as the headings and the large numbers.</summary>
+        public static FormattedText Strong(string text, double size, Brush color, double scale)
+        {
+            return new FormattedText(text, App.Text.Culture, FlowDirection.LeftToRight, ExtraBold, size, color, null, TextFormattingMode.Ideal, scale);
         }
 
         public static FormattedText Sign(string glyph, double size, Brush color, double scale)
