@@ -185,10 +185,13 @@ namespace Kadraj.Recorder
     sealed class CameraBubbleWindow : OverlayWindow
     {
         const double Side = 200, Room = 20;
-        /// <summary>The ears of a character are above its circle, its paws a little below.</summary>
-        const double Ears = 54, Paws = 26;
+        /// <summary>The ears of a character are above its circle, its paws a little below. Without a card it is wider as well.</summary>
+        const double Ears = 54, Paws = 26, Arms = CharacterView.Beside * Side;
         /// <summary>What there is of it below the circle</summary>
         readonly double below;
+        /// <summary>Somebody without a card, and the place that they need; null: everybody else</summary>
+        readonly CharacterView free;
+        readonly Grid stand;
 
         public CameraBubbleWindow(CameraView view, CaptureSource source) : base(Side + 2 * Room, Side + 2 * Room, source)
         {
@@ -204,28 +207,70 @@ namespace Kadraj.Recorder
         }
 
         /// <summary>It speaks with what the recording hears: so one sees that it does hear something.</summary>
-        public CameraBubbleWindow(CharacterStyle who, RecordingCoordinator coordinator, CaptureSource source) : base(Side + 2 * Room, Ears + Side + Paws + 2 * Room, source)
+        public CameraBubbleWindow(CharacterStyle who, RecordingCoordinator coordinator, CaptureSource source)
+            : base(Side + 2 * (who.HasCard ? Room : Arms), Ears + Side + Paws + 2 * Room, source)
         {
             CharacterView view = new CharacterView { Character = who };
             Grid round = new Grid { Width = Side, Height = Side, Margin = new Thickness(0, Ears, 0, Paws) };
-            round.Children.Add(new Ellipse { Fill = Brushes.Black, Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = 0.45, Color = Colors.Black } });
-            round.Children.Add(new Ellipse { Stroke = Theme.Brush(0xFFF6F4F8), StrokeThickness = 3, Margin = new Thickness(-3) });
+            if (who.HasCard)
+            {
+                round.Children.Add(new Ellipse { Fill = Brushes.Black, Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = 0.45, Color = Colors.Black } });
+                round.Children.Add(new Ellipse { Stroke = Theme.Brush(0xFFF6F4F8), StrokeThickness = 3, Margin = new Thickness(-3) });
+            }
             round.Children.Add(view);
-            round.Cursor = Cursors.SizeAll;
-            round.MouseLeftButtonDown += delegate { DragMove(); };
             // As large as all of it: where glass is needed, the window ends there.
-            Border all = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = round };
+            Border all = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, Room, 0, 0), Child = round };
+            FrameworkElement grip = round;
+            if (!who.HasCard)
+            {
+                // It is held where it can be seen: Windows lets the clicks through everywhere else.
+                all.Background = Brushes.Transparent;
+                round.Margin = new Thickness(Arms, Ears, Arms, Paws);
+                grip = all;
+                free = view;
+                stand = round;
+                LocationChanged += delegate { Stand(); };
+            }
+            grip.Cursor = Cursors.SizeAll;
+            grip.MouseLeftButtonDown += delegate { DragMove(); };
             Content = all;
-            Corner = Side / 2;
-            Shade = Room;
+            Corner = who.HasCard ? Side / 2 : 0;
+            Shade = who.HasCard ? Room : 0;
             below = Paws;
             Action hear = delegate { view.Hear(coordinator.Status.IsPaused ? -1 : coordinator.Status.Peak); };
             coordinator.StatusChanged += hear;
             Closed += delegate { coordinator.StatusChanged -= hear; };
         }
 
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            Stand();
+        }
+
+        /// <summary>As in the video: somebody without a card stands on the lower edge, and is whole everywhere else.</summary>
+        void Stand()
+        {
+            if (free == null) return;
+            RectI window;
+            Desktop.MonitorInfo display = new Desktop.MonitorInfo();
+            display.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
+            if (!Desktop.GetWindowRect(Handle, out window) || !Desktop.GetMonitorInfo(Desktop.MonitorFromWindow(Handle, 2), ref display)) return;
+            StandOn((display.WorkArea.Bottom - window.Top) / VisualTreeHelper.GetDpi(this).DpiScaleY);
+        }
+
+        /// <param name="edge">So far below the upper end of this window (units)</param>
+        void StandOn(double edge)
+        {
+            double room = Math.Max(0, edge - Room - Ears - Side);
+            free.Ground = room < Paws ? room : double.NaN;
+            stand.Margin = new Thickness(Arms, Ears, Arms, Math.Min(Paws, room));
+        }
+
         protected override Desktop.PointI Position(int width, int height)
         {
+            // Whoever has no card stands on the edge, which is where the taskbar begins.
+            if (free != null) return new Desktop.PointI(Area.Right - width, Area.Bottom - (int)Math.Round((Room + Ears + Side) * Scale));
             int edge = (int)((32 - Room) * Scale), foot = (int)(Math.Max(0, 32 - Room - below) * Scale);
             return new Desktop.PointI(Area.Right - width - edge, Area.Bottom - height - foot);
         }

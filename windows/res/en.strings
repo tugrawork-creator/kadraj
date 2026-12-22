@@ -718,6 +718,7 @@
 "Kendi Kameram" = "My Camera";
 "Renkli kart" = "Colored Card";
 "Karakterin kartı" = "Character Card";
+"Kartı yokken kaydın önünde durur" = "Without its card it stands in front of the recording";
 "Kartı yokken kaydın önünde durur, köşede videonun alt kenarına yaslanır. Çerçeve verirsen çizgi onun etrafını dolaşır. Yan yana görünümde kartı geri gelir." = "Without its card it stands in front of the recording, in a corner on the lower edge of the video. A border becomes a line around it. Side by side it has its card again.";
 "Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez." = "Takes the place of your camera: its mouth moves with your voice and its eyes follow your mouse. Nothing goes online for that.";
 "Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez." = "Takes the place of your camera: its mouth moves with your voice and its eyes are on the game. Nothing goes online for that.";

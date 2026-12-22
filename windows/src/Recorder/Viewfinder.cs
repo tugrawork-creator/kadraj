@@ -433,20 +433,26 @@ namespace Kadraj.Recorder
             character.Hear(loudest);
         }
 
-        /// <summary>As in a new video: in the lower right corner. Nothing covers a game while it is played, so there is none.</summary>
+        /// <summary>
+        /// As in a new video: in the lower right corner, and somebody without a card on the lower edge. Nothing covers a game
+        /// while it is played, so there is none.
+        /// </summary>
         void ShowBubble()
         {
             bool isCharacter = character.Character != null, hasCamera = camera.State != CameraState.Off && camera.State != CameraState.Missing;
             bool on = !Place.IsEmpty && (kind == RecordingKind.Screen || kind == RecordingKind.Window) && (isCharacter || hasCamera);
             Ui.Show(bubble, on);
             if (!on) return;
-            bool isSmall = kind == RecordingKind.Window;
+            bool isSmall = kind == RecordingKind.Window, isFree = isCharacter && !character.Character.HasCard;
             double shorter = Math.Min(Place.Width, Place.Height), side = Math.Max(isSmall ? 34 : 64, shorter * 0.245), edge = isSmall ? 7 : shorter * 0.04;
-            Ui.At(bubble, Place.Right - edge - side, Place.Bottom - edge - side, side, side);
+            Ui.At(bubble, Place.Right - edge - side, Place.Bottom - (isFree ? 0 : edge) - side, side, side);
+            character.Ground = isFree ? 0 : double.NaN;
+            Ui.Show(shade, !isFree);
+            Ui.Show(ring, !isFree);
             shade.Margin = new Thickness(-side * 0.04, -side * 0.02, -side * 0.04, -side * 0.06);
             ring.StrokeThickness = isSmall ? 2 : 2.5;
             ring.Margin = new Thickness(isCharacter ? -ring.StrokeThickness : -1);
-            bubble.Clip = isSmall && gallery.Scrolls ? new RectangleGeometry(new Rect(-10, WindowGallery.Window.Top - bubble.Margin.Top, side + 20, WindowGallery.Window.Height)) : null;
+            bubble.Clip = isSmall && gallery.Scrolls ? new RectangleGeometry(new Rect(-side / 2, WindowGallery.Window.Top - bubble.Margin.Top, side * 2, WindowGallery.Window.Height)) : null;
             // While the camera is off, its last picture would look as if it were on.
             Ui.Show(face, !isCharacter && camera.State == CameraState.Showing);
             Ui.Show(bubbleSign, !isCharacter && camera.State != CameraState.Showing);

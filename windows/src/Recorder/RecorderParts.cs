@@ -155,8 +155,8 @@ namespace Kadraj.Recorder
 
         public bool IsShown { set { Ui.Show(view, value); } }
 
-        /// <summary>Null: nobody stands in for the camera.</summary>
-        public CharacterStyle Character { set { character.Character = value; } }
+        /// <summary>Null: nobody stands in for the camera. This is a round picture, so everybody has a card here.</summary>
+        public CharacterStyle Character { set { character.Character = Cast.OnCard(value); } }
 
         /// <summary>See CharacterView.Hear</summary>
         public void Hear(double loudest)

@@ -27,15 +27,15 @@ namespace Kadraj.Recorder
     {
         /// <summary>Three pictures beside each other and what is between them; how high one is, and a round one of the colours</summary>
         const double Wide = 340, High = 64, Side = 38;
-        /// <summary>Below the pictures there are the colours of the chosen one, or what this is about. Nothing moves when they change.</summary>
-        const double Under = 52;
+        /// <summary>Below the pictures there are the colours of the chosen one and its card, or what this is about. Nothing moves when they change.</summary>
+        const double Under = 90;
         /// <summary>So many cameras are seen without scrolling.</summary>
         const int Most = 5;
 
         readonly string title;
         readonly TextBlock chosen = Ui.Text("", 14), arrow = Ui.Icon("\uE70D", 9), look = Ui.Text("", 13, null, Theme.Text2);
         readonly Stack rows = Ui.Column(0), people;
-        readonly FrameworkElement line, about, colours;
+        readonly FrameworkElement line, about, chosenOne;
         readonly CharacterTiles tiles = new CharacterTiles(3, High, Side);
         readonly Popup popup = new Popup { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, HorizontalOffset = -18, VerticalOffset = -6, PopupAnimation = PopupAnimation.Fade };
         readonly Grid board = new Grid { UseLayoutRounding = true, Focusable = true, FocusVisualStyle = null };
@@ -64,10 +64,11 @@ namespace Kadraj.Recorder
             tiles.Picked += delegate(CharacterStyle who) { if (CharacterPicked != null) CharacterPicked(who); };
             line = Ui.Margin(PanelPage.Divider(), 10, 6, 10, 6);
             about = PanelPage.Small(Text.Get("Kameran kapalı kalır; ağzı senin sesinle oynar."));
-            colours = Ui.Row(12, PanelPage.Caption(Text.Get("Renk")), tiles.Colours, look);
+            Ui.Explain(tiles.Card, Text.Get("Kartı yokken kaydın önünde durur"));
+            chosenOne = Ui.Column(2, Ui.Row(12, PanelPage.Caption(Text.Get("Renk")), tiles.Colours, look), tiles.Card);
             Grid under = new Grid { Height = Under };
             under.Children.Add(Ui.Middle(about));
-            under.Children.Add(Ui.Middle(colours));
+            under.Children.Add(Ui.Middle(chosenOne));
             people = Ui.Column(0, Ui.Margin(PanelPage.Caption(Text.Get("Kameranın yerine")), 0, 6, 0, 0), Ui.Margin(new Border { Child = tiles.All }, 0, 4, 0, 0), under);
             people.Width = Wide;
             people.Margin = new Thickness(10, 0, 10, 2);
@@ -164,8 +165,8 @@ namespace Kadraj.Recorder
             tiles.Show(who);
             Ui.Show(people, hasCast);
             Ui.Show(line, hasCast && all.Count > 0);
-            Ui.Show(colours, tiles.HasColours);
-            Ui.Show(about, !tiles.HasColours);
+            Ui.Show(chosenOne, who != null);
+            Ui.Show(about, who == null);
 
             string called = who != null ? Cast.NameOf(who.Kind) : camera != null ? camera.Name : name;
             chosen.Text = called;

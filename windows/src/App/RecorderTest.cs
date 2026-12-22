@@ -1,17 +1,23 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.Capture;
 using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Interop;
 using Kadraj.Live;
 using Kadraj.Models;
 using Kadraj.Recorder;
@@ -293,7 +299,7 @@ namespace Kadraj.App
             Press(picker);
             WaitFor(() => All<CharacterView>(picker.Board).All(v => v.HasPicture), 15000);
             Check(picker.IsOpen && lines().SequenceEqual(new[] { web.Name }.Concat(everybody)) && chosen() == web.Name, "tıklayınca kameralar ve yerine geçebilecek herkes: " + string.Join(", ", lines()));
-            Check(Says(picker.Board, about) && narrow() == "" && small.Character == null && !small.HasPicture, "neye yaradığı yazıyor, kart da kamerayı gösteriyor " + narrow());
+            Check(Says(picker.Board, about) && !Has(picker.Board, "Renkli kart") && narrow() == "" && small.Character == null && !small.HasPicture, "neye yaradığı yazıyor, kart da kamerayı gösteriyor " + narrow());
             ShootUnseen(picker.Board, "people");
 
             pick(cat);
@@ -307,6 +313,31 @@ namespace Kadraj.App
             WaitFor(() => All<CharacterView>(picker.Board).All(v => !v.IsVisible || v.HasPicture), 15000);
             Check(narrow() == "", "orada hiçbir yazı kesilmiyor " + narrow());
             ShootUnseen(picker.Board, "people-chosen");
+
+            // Without its card it stands on the lower edge of what is recorded, and so does whoever comes next.
+            FrameworkElement bubbleThere = (FrameworkElement)Field(finder, "bubble");
+            Func<double> above = delegate { return finder.Place.Bottom - bubbleThere.Margin.Top - bubbleThere.Height; };
+            ToggleButton plate = (ToggleButton)Button(picker.Board, "Renkli kart");
+            Check(plate.IsChecked == true && above() > 5 && IsShown(finder, "ring"), "kartı var, kenardan uzakta");
+            Press(plate);
+            Wait(100);
+            Check(picker.IsOpen && settings.Character == "cat 2 cutout" && plate.IsChecked == false && chosen() == cat + ", " + ginger, "kartı gitti: " + settings.Character);
+            Check(IsNear(above(), 0) && large.Ground == 0 && !IsShown(finder, "ring") && !IsShown(finder, "shade") && small.Character.HasCard, "vizörde alt kenarda duruyor, kamera kartında yine yuvarlak");
+            pick(fox);
+            Check(settings.Character == "fox cutout" && All<CharacterView>(picker.Board).All(v => v.Character.HasCard), "sonraki de kartsız, seçerken hepsinin kartı var: " + settings.Character);
+            pick(cat);
+            WaitFor(() => large.HasPicture && All<CharacterView>(picker.Board).All(v => !v.IsVisible || v.HasPicture), 15000);
+            Check(settings.Character == "cat 2 cutout" && wanted().Character != null && !wanted().Character.HasCard, "kayıt da öyle istiyor");
+            ShootUnseen(picker.Board, "people-free");
+            Shoot(recorder, "recorder-character-free");
+            Press(Button(recorder, "Pencere"));
+            Wait(300);
+            Shoot(recorder, "recorder-character-free-window");
+            Press(Button(recorder, "Ekran"));
+            Wait(100);
+            if (!picker.IsOpen) OpenUnseen(picker);
+            Press(plate);
+            Check(settings.Character == "cat 2" && plate.IsChecked == true && above() > 5 && IsShown(finder, "ring"), "kartı geri geldi: " + settings.Character);
             recorder.Hide();
             Wait(100);
             Check(!picker.IsOpen, "pencere gizlenince o da kapanıyor");
@@ -424,7 +455,73 @@ namespace Kadraj.App
             Rect place = own.TransformToAncestor(bubble).TransformBounds(new Rect(0, -0.26 * own.ActualHeight, own.ActualWidth, 1.38 * own.ActualHeight));
             Check(new Rect(0, 0, bubble.ActualWidth, bubble.ActualHeight).Contains(place), "kulakları ve patileri pencereye sığıyor: " + place);
             bubble.Close();
+            StandsOnTheDesktop(display);
             set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus() });
+        }
+
+        /// <summary>Whether something is drawn in one of these columns or rows of a picture.</summary>
+        static bool Reaches(BitmapSource picture, Func<int, int, bool> there)
+        {
+            byte[] pixels = PixelsOf(picture);
+            for (int y = 0; y < picture.PixelHeight; y++)
+                for (int x = 0; x < picture.PixelWidth; x++)
+                    if (there(x, y) && pixels[(y * picture.PixelWidth + x) * 4 + 3] > 8) return true;
+            return false;
+        }
+
+        /// <summary>Drags the window (far beside the display) to the end of the desktop, a little and far above it, and back.</summary>
+        static string FindsTheEdge(CameraBubbleWindow bubble, CharacterView view)
+        {
+            const uint noSize = 1, noOrder = 4, noActivate = 0x10;
+            IntPtr handle = new WindowInteropHelper(bubble).Handle;
+            Desktop.MonitorInfo there = new Desktop.MonitorInfo();
+            there.Size = Marshal.SizeOf(typeof(Desktop.MonitorInfo));
+            Desktop.GetMonitorInfo(Desktop.MonitorFromWindow(handle, 2), ref there);
+            double scale = VisualTreeHelper.GetDpi(bubble).DpiScaleY;
+            return string.Join(" ", new[] { 0.0, 10, 300, 0 }.Select(above =>
+            {
+                Desktop.SetWindowPos(handle, IntPtr.Zero, KadrajWindow.Beyond, there.WorkArea.Bottom - (int)Math.Round((274 + above) * scale), 0, 0, noSize | noOrder | noActivate);
+                Wait(30);
+                return Math.Round(view.Ground).ToString(CultureInfo.InvariantCulture);
+            }));
+        }
+
+        /// <summary>Somebody without a card on the desktop: on the edge they are cut off there, and nowhere else at all.</summary>
+        static void StandsOnTheDesktop(CaptureSource display)
+        {
+            foreach (CharacterKind kind in Cast.All)
+            {
+                CameraBubbleWindow bubble = new CameraBubbleWindow(new CharacterStyle { Kind = kind, HasCard = false }, RecordingCoordinator.Shared, display);
+                bubble.Show();
+                CharacterView view = All<CharacterView>(bubble).First();
+                MethodInfo standOn = typeof(CameraBubbleWindow).GetMethod("StandOn", Inner);
+                Func<string> cut = delegate
+                {
+                    BitmapSource p = view.Picture;
+                    return (Reaches(p, (x, y) => x == 0) ? " sol" : "") + (Reaches(p, (x, y) => x == p.PixelWidth - 1) ? " sağ" : "") + (Reaches(p, (x, y) => y == 0) ? " üst" : "") + (Reaches(p, (x, y) => y == p.PixelHeight - 1) ? " alt" : "");
+                };
+                WaitFor(() => view.HasPicture, 15000);
+                if (kind == CharacterKind.Cat) Check(FindsTheEdge(bubble, view) == "0 10 NaN 0", "nerede durduğunu buluyor: " + FindsTheEdge(bubble, view));
+                string inTheAir = "", onTheEdge = "";
+                foreach (bool isOnEdge in new[] { false, true })
+                {
+                    standOn.Invoke(bubble, new object[] { isOnEdge ? 274.0 : 700.0 });
+                    int drawn = view.Drawn;
+                    WaitFor(() => view.Drawn > drawn + 2 && view.HasPicture, 5000);
+                    // It moves meanwhile, and speaks.
+                    for (int i = 0; i < 12; i++)
+                    {
+                        view.Hear(0.7);
+                        Wait(60);
+                        string now = cut();
+                        if (isOnEdge && now.Length > onTheEdge.Length) onTheEdge = now;
+                        if (!isOnEdge && now.Length > inTheAir.Length) inTheAir = now;
+                    }
+                    ShootFloating(bubble, "bubble-free-" + kind.ToString().ToLowerInvariant() + (isOnEdge ? "-edge" : ""));
+                }
+                Check(inTheAir == "" && onTheEdge == " alt", Cast.NameOf(kind) + " kartsız: havada hiçbir yerinden kesilmiyor" + inTheAir + ", kenarda yalnızca" + onTheEdge);
+                bubble.Close();
+            }
         }
 
         /// <summary>Its end is missing, and there are three dots in its place.</summary>
