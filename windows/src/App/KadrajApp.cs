@@ -484,8 +484,10 @@ namespace Kadraj.App
             foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).ToList())
             {
                 w.Close();
-                if (!w.IsVisible) continue;
-                isQuitting = false;         // an export shall go on, or something is not saved yet
+                if (w.Handle == IntPtr.Zero) continue;
+                // An export shall go on, or something is not saved yet. If a recording has begun instead of an answer, the window
+                // is only hidden.
+                isQuitting = false;
                 return;
             }
             FilmQueue.Shared.Cancel();

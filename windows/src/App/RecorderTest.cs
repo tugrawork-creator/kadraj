@@ -511,6 +511,21 @@ namespace Kadraj.App
             ShootUnseen(picker.Board, "people-keys");
             Type(Keys.Enter);
             Check(!picker.IsOpen && settings.CameraId == second.Id && focused() == "seçici", "Enter seçiyor, oradan devam ediliyor: " + focused());
+            // One press does one thing, however long it takes: it opens the list, or chooses somebody there.
+            string held = "";
+            foreach (Keys key in new[] { Keys.Enter, Keys.Space })
+            {
+                Type(key, 4);
+                held += (picker.IsOpen ? "açık " : "kapalı ") + focused() + ", ";
+                Type(Keys.Up);
+                Type(key, 4);
+                held += (picker.IsOpen ? "açık " : "kapalı ") + focused() + (settings.CameraId == first.Id ? "" : " " + settings.CameraName) + "; ";
+                Type(Keys.Enter);
+                Type(Keys.Down);
+                Type(Keys.Enter);
+            }
+            string once = "açık " + second.Name + ", kapalı seçici; ";
+            Check(held == once + once && settings.CameraId == second.Id, "basılı tutulan tuş listeyi yalnızca açıyor ya da yalnızca seçiyor: " + held);
 
             Type(Keys.Enter);
             cameras.Add(third);

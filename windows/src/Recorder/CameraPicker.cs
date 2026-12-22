@@ -182,6 +182,9 @@ namespace Kadraj.Recorder
             popup.Closed += delegate { Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (!popup.IsOpen) IsHitTestVisible = canChoose; })); };
             // A recording begins, or the window goes: nothing may stay over the desktop.
             IsVisibleChanged += delegate { if (!IsVisible) Close(); };
+            // One press does one thing. What it opens or closes has the keyboard while the key is still down.
+            foreach (UIElement part in new UIElement[] { this, board })
+                part.PreviewKeyDown += delegate(object sender, KeyEventArgs e) { e.Handled |= (e.Key == Key.Space || e.Key == Key.Enter) && KadrajWindow.IsHeld(e); };
             // While Space is down a button keeps the mouse for itself. When it lets go of that, this would close as if somebody had
             // clicked beside it. Enter does the same without the mouse.
             board.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
@@ -189,7 +192,6 @@ namespace Kadraj.Recorder
                 ButtonBase button = e.OriginalSource as ButtonBase;
                 if (e.Key != Key.Space || button == null) return;
                 e.Handled = true;
-                if (KadrajWindow.IsHeld(e)) return;
                 bool takesEnter = KeyboardNavigation.GetAcceptsReturn(button);
                 KeyboardNavigation.SetAcceptsReturn(button, true);
                 button.RaiseEvent(new KeyEventArgs(e.KeyboardDevice, e.InputSource, e.Timestamp, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });

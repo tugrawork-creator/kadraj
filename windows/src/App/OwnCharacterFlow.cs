@@ -619,6 +619,31 @@ namespace Kadraj.App
             m.Undo();
             Check(here().Own.Id == id && third(here()) == "-" && third(there()) == "+", "başkasını seçmeyi geri almak listeye dokunmuyor");
 
+            // A photo cannot do without a ground, also if that is taken away while it is made ready.
+            string without = Text.Get("Zeminsiz"), wall = Path.Combine(drawings, "duvar.jpg"), drawn = here().Own[OwnFace.Quiet];
+            Func<CharacterStyle, string> ground = c => (c.Own[OwnFace.Quiet] == drawn ? "çizim" : "foto") + (c.HasCard ? "+" : "-");
+            way = now(ground);
+            PictureFiles.Robot = new[] { wall };
+            tile(quiet).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            tile(without).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            way += now(ground);
+            WaitFor(() => here().Own[OwnFace.Quiet] != drawn, 10000);
+            way += now(ground);
+            m.Undo();
+            way += now(ground);
+            Check(way == "çizim+çizim+ çizim-çizim- foto+foto+ çizim-çizim- ", "fotoğraf zeminiyle geliyor, hazırlanırken zemini kaldırılsa da: " + way);
+            // The same if the list has it already, and the recording takes it over from there.
+            listed = there();
+            listed.Own[OwnFace.Quiet] = OwnCharacters.Take(wall);
+            listed.HasCard = true;
+            OwnCharacters.Put(listed);
+            Wait(100);
+            way = now(ground);
+            Press(tile("Koyu Mavi"));
+            way += now(ground);
+            m.Undo();
+            Check(way == "çizim-foto+ foto+foto+ " && now(ground) == "çizim-foto+ ", "listedeki yeni fotoğraf da: " + way);
+
             // The only picture of somebody is lost, and then taken once more.
             string only = DrawingTools.Save(drawings, "Tek.png", DrawingTools.Face.Quiet);
             PictureFiles.Robot = new[] { only };

@@ -300,9 +300,10 @@ namespace Kadraj.Editor
             }
             if (!Json.Same(now.Own, listed.Own))
             {
-                // It has become another one since this recording was made. How it stands here stays as it is.
+                // It has become another one since this recording was made. How it stands here stays as it is. Only another picture
+                // that has a ground keeps that: a photo needs it.
                 listed.Look = now.Look;
-                listed.HasCard = now.HasCard;
+                listed.HasCard = now.HasCard || listed.HasCard && !now.Own.Files.Contains(listed.Own[OwnFace.Quiet]);
                 Pick(listed, null);
             }
             if (Edit != null) Edit();
@@ -388,19 +389,20 @@ namespace Kadraj.Editor
 
         /// <summary>If this is somebody in the list, the same is changed there. False: that did not work, and the user knows.</summary>
         /// <param name="turn">What has become of them there; null: nothing</param>
-        public bool Remember(CharacterStyle before, CharacterStyle after, out OwnCharacters.Turn turn)
+        /// <param name="isFree">See OwnCharacters.Follow</param>
+        public bool Remember(CharacterStyle before, CharacterStyle after, out OwnCharacters.Turn turn, bool isFree = false)
         {
             OwnCharacters.Turn made = null;
-            bool isDone = after.Own == null || Save(() => made = OwnCharacters.Follow(before, after, folder));
+            bool isDone = after.Own == null || Save(() => made = OwnCharacters.Follow(before, after, folder, isFree));
             turn = made;
             return isDone;
         }
 
         /// <summary>Somebody is another one now: in the list, and in the recording if they are the chosen one.</summary>
-        void Keep(CharacterStyle before, CharacterStyle after)
+        void Keep(CharacterStyle before, CharacterStyle after, bool isFree = false)
         {
             OwnCharacters.Turn turn;
-            if (Remember(before, after, out turn) && IsNow(after)) Pick(after, turn);
+            if (Remember(before, after, out turn, isFree) && IsNow(after)) Pick(after, turn);
         }
 
         void Change(CharacterStyle who, Action<OwnPictures> change)
@@ -562,12 +564,16 @@ namespace Kadraj.Editor
         /// <summary>It belongs to this one, also if somebody else is chosen before it is ready.</summary>
         void Take(CharacterStyle who, OwnFace face, string file)
         {
-            Begin(face, who.Own.Id, () => OwnCharacters.With(who, face, file, folder), delegate(CharacterStyle made)
+            // Whoever comes without a ground only has one afterwards if it is a photo.
+            CharacterStyle free = Json.Copy(who);
+            free.HasCard = false;
+            Begin(face, who.Own.Id, () => OwnCharacters.With(free, face, file, folder), delegate(CharacterStyle made)
             {
                 CharacterStyle before = Latest(who), after = Json.Copy(before);
                 after.Own[face] = made.Own[face];
-                after.HasCard |= made.HasCard && !who.HasCard;
-                Keep(before, after);
+                bool isKnown = after.Own[OwnFace.Quiet] == made.Own[OwnFace.Quiet];
+                after.HasCard |= isKnown && made.HasCard;
+                Keep(before, after, isKnown && !made.HasCard);
                 if (Json.Same(before, after)) Renew(made.Own[face]);
             }, Text.Get("Resim eklenemedi"));
         }

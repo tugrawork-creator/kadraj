@@ -437,7 +437,9 @@ namespace Kadraj.App
         /// </summary>
         static void CheckOwnChanges(string folder)
         {
-            string[] pictures = new[] { Face.Quiet, Face.Speaks, Face.Blinks, Face.Speaks | Face.Blinks, Face.Shouts }.Select((f, n) => OwnCharacters.Take(DrawingTools.Save(folder, n + ".png", f))).ToArray();
+            // The last two, f and g, are photos: they need a ground.
+            string[] pictures = new[] { Face.Quiet, Face.Speaks, Face.Blinks, Face.Speaks | Face.Blinks, Face.Shouts }.Select((f, n) => DrawingTools.Save(folder, n + ".png", f))
+                .Concat(new[] { Face.Quiet, Face.Speaks }.Select((f, n) => DrawingTools.Save(folder, n + ".jpg", DrawingTools.Pixels(f, true)))).Select(OwnCharacters.Take).ToArray();
             Guid id = Guid.NewGuid();
             // Name, colour, with a ground or without, mirrored; and which picture is in each place
             Func<string, CharacterStyle> read = delegate(string text)
@@ -458,13 +460,17 @@ namespace Kadraj.App
                 new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- abd--", "Mavi 0- abd--", "başka resim" }, new[] { "Mavi 0- abc--", "Mavi 0- abd--", "Mavi 0- ab---", "Mavi 0- abc--", "eski resmin gitmesi" },
                 new[] { "Mavi 0- abc--", "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ab---", "resmin gitmesi" }, new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ba---", "Mavi 0- bac--", "yer değiştirme" },
                 new[] { "Mavi 0- adc--", "Mavi 0- ab---", "Mavi 0- ba---", "Mavi 0- adc--", "eskilerin yer değiştirmesi" }, new[] { "Mavi 0- abcd-", "Mavi 0- abcd-", "Mavi 0- badc-", "Mavi 0- badc-", "dördünün yer değiştirmesi" },
+                new[] { "Mavi 0- abed-", "Mavi 0- abcd-", "Mavi 0- badc-", "Mavi 0- baed-", "gözü kapalılardan biri başkayken yer değiştirme" }, new[] { "Mavi 0- ac---", "Mavi 0- ab---", "Mavi 0- aa---", "Mavi 0- aa---", "aynı resim iki yerde" },
+                new[] { "Mavi 1+ fb---", "Mavi 0+ ab---", "Mavi 0- ab---", "Mavi 0+ fb---", "zeminsiz, listede fotoğraf varken" }, new[] { "Mavi 1+ ac---", "Mavi 0+ ab---", "Mavi 0- ab---", "Mavi 0- ac---", "zeminsiz, listede aynı çizim varken" },
+                new[] { "Mavi 0- ab---", "Mavi 0+ ab---", "Mavi 0+ fb---", "Mavi 0+ fb---", "fotoğraf, listede zemini yokken" }, new[] { "Mavi 0- ab---", "Mavi 0+ ab---", "Mavi 0+ cb---", "Mavi 0- cb---", "çizim, listede zemini yokken", "çizim" },
+                new[] { "Mavi 0- ab---", "Mavi 2+ ab---", "Mavi 2+ ba---", "Mavi 0- ba---", "yer değiştirme, listede zemini yokken" }, new[] { "Mavi 1+ ba---", "Mavi 1+ ab---", "Mavi 1- ab---", "Mavi 1- ba---", "zeminsiz, listede ters sırayla" },
                 new[] { "Mavi 0- abc--", "Mavi 1- ab---", "Mavi 1- ab---", "Mavi 0- abc--", "hiçbir şey" }
             };
             string wrong = "";
             foreach (string[] c in changes)
             {
                 OwnCharacters.Put(read(c[0]));
-                OwnCharacters.Turn turn = OwnCharacters.Follow(read(c[1]), read(c[2]), null);
+                OwnCharacters.Turn turn = OwnCharacters.Follow(read(c[1]), read(c[2]), null, c.Length > 5);
                 string then = listed();
                 if (then != c[3] || (turn == null) != (c[0] == c[3])) wrong += c[4] + ": " + then + "; ";
                 if (turn == null) continue;
@@ -479,7 +485,9 @@ namespace Kadraj.App
             string[][] later =
             {
                 new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 2+ ab---", "Derin 4+ abc-e", "Derin 4+ abc-e" }, new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ab--e", "Derin 3+ ab--d", "Derin 3+ ab--d" },
-                new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ab--e", "Derin 3+ dbc-e", "Derin 3+ dbc--" }, new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Koyu 0- ab---", "Koyu 1+ ab---", "Mavi 1+ ab---" }
+                new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ab--e", "Derin 3+ dbc-e", "Derin 3+ dbc--" }, new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Koyu 0- ab---", "Koyu 1+ ab---", "Mavi 1+ ab---" },
+                new[] { "Mavi 0- ab---", "Mavi 0- ab---", "Mavi 0+ fb---", "Mavi 0+ gb---", "Mavi 0+ gb---" }, new[] { "Mavi 0- ab---", "Mavi 0- ab---", "Mavi 2+ ab---", "Mavi 2+ ad---", "Mavi 0- ad---" },
+                new[] { "Mavi 0- abcd-", "Mavi 0- abcd-", "Mavi 0- badc-", "Mavi 0- baec-", "Mavi 0- abec-" }
             };
             foreach (string[] c in later)
             {
@@ -504,6 +512,25 @@ namespace Kadraj.App
             OwnCharacters.Remove(id);
             OwnCharacters.Return(gone, true, home);
             Check(OwnCharacters.Follow(read("Mavi 0- ab---"), read("Mavi 1- ab---"), home) == null && listed() == "yok", "listede olmayan, değişince de listeye girmiyor");
+
+            // An editor that has been open for days: what its first step replaced may be tidied away by now.
+            string old = Path.Combine(OwnCharacters.Folder, pictures[1]);
+            OwnCharacters.Put(read("Mavi 0- ab---"));
+            OwnCharacters.Turn late = OwnCharacters.Follow(read("Mavi 0- ab---"), read("Mavi 1- ac---"), home);
+            File.Copy(old, Path.Combine(home, pictures[1]));
+            File.Delete(old);
+            OwnCharacters.Return(late, true, null);
+            string without = listed();
+            OwnCharacters.Return(late, false, null);
+            OwnCharacters.Return(late, true, home);
+            Check(without == "Mavi 0- ac---" && listed() == "Mavi 0- ab---" && File.Exists(old), "geri alınca hiçbir yerde kalmamış resim gelmiyor, kayıtta duran geliyor: " + without + ", " + listed());
+
+            // Two lists of the same length, written so fast that the clock has not moved
+            string file = Path.Combine(OwnCharacters.Folder, "characters.json");
+            DateTime moment = File.GetLastWriteTimeUtc(file);
+            OwnCharacters.Put(read("Mavi 0- ae---"));
+            File.SetLastWriteTimeUtc(file, moment);
+            Check(listed() == "Mavi 0- ae---", "aynı anda yazılan iki listeden sonuncusu okunuyor");
         }
 
         // ------------------------------------------------------------------ In a recording

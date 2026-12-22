@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Interop;
@@ -302,6 +303,7 @@ namespace Kadraj.App
             Drag(stage, 1350, 100, 1450, 200);
             window.Close();
             Check(asked.Count == 1 && window.IsVisible, "değişiklik varken soruyor, Vazgeç: açık kalıyor");
+            QuitsNotWhenARecordingBegins(window);
             int files = ShotFiles.Length;
             answer = 0;
             window.Close();
@@ -350,6 +352,31 @@ namespace Kadraj.App
             Check(asked.Count == 1 && !window.IsVisible, "Kaydetme: kapandı");
             CheckShotFile(window.File);
             Dialog.Robot = (title, buttons) => 0;
+        }
+
+        /// <summary>
+        /// Kadraj asks on its way out whether something shall be saved, and somebody presses the shortcut for a recording instead of
+        /// answering: the question goes and the window is hidden, but Kadraj stays, and so does what is not saved yet.
+        /// </summary>
+        static void QuitsNotWhenARecordingBegins(ShotWindow window)
+        {
+            Func<string, string[], int> usual = Dialog.Robot;
+            Dialog.Robot = null;
+            bool isAsking = false, wasQuitting = false;
+            Action begins = delegate
+            {
+                isAsking = WaitFor(() => Open<Dialog>() != null, 5000);
+                wasQuitting = KadrajApp.IsQuitting;
+                KadrajApp.CloseQuestions(new Window[] { window });
+                window.Hide();
+            };
+            window.Dispatcher.BeginInvoke(DispatcherPriority.Background, begins);
+            KadrajApp.Quit();
+            Wait(300);
+            bool isLeft = !KadrajApp.IsQuitting && !window.IsVisible && window.Handle != IntPtr.Zero;
+            window.Show();
+            Dialog.Robot = usual;
+            Check(isAsking && wasQuitting && isLeft && window.IsVisible && window.Model.HasNews, "çıkarken sorduğu soru açıkken kayıt başlayınca Kadraj kapanmıyor, kaydedilmemiş olan da duruyor");
         }
 
         /// <summary>

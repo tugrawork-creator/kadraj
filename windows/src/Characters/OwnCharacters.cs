@@ -106,10 +106,11 @@ namespace Kadraj.Characters
         /// and nothing else: the rest may be another one since. Throws like Put.
         /// </summary>
         /// <param name="folder">That of the recording, which may still have a picture that is not here any more; null: there is none.</param>
+        /// <param name="isFree">It could stand there without a ground, although it has one.</param>
         /// <returns>Null: nothing has changed here, or they are not in the list.</returns>
-        public static Turn Follow(CharacterStyle before, CharacterStyle after, string folder)
+        public static Turn Follow(CharacterStyle before, CharacterStyle after, string folder, bool isFree = false)
         {
-            return Follow(before, after, folder, true);
+            return Follow(before, after, folder, true, isFree);
         }
 
         /// <summary>Undo, or the same once more: only what is still as it was left then. If it cannot be saved, the list stays as it is.</summary>
@@ -117,7 +118,7 @@ namespace Kadraj.Characters
         {
             try
             {
-                Follow(isBack ? turn.After : turn.Before, isBack ? turn.Before : turn.After, folder, false);
+                Follow(isBack ? turn.After : turn.Before, isBack ? turn.Before : turn.After, folder, false, false);
             }
             catch (IOException e)
             {
@@ -129,24 +130,33 @@ namespace Kadraj.Characters
             }
         }
 
-        static Turn Follow(CharacterStyle before, CharacterStyle after, string folder, bool isNew)
+        static Turn Follow(CharacterStyle before, CharacterStyle after, string folder, bool isNew, bool isFree)
         {
             CharacterStyle there = Find(after.Own.Id);
             if (there == null) return null;
-            Turn turn = new Turn { Before = there, After = Json.Copy(there) };
-            TakeOver(turn.After, before, after, isNew);
-            if (Json.Same(turn.Before, turn.After)) return null;
-            Give(turn.After, Folder, folder);
-            Put(turn.After);
-            return turn;
+            CharacterStyle next = Json.Copy(there);
+            TakeOver(next, before, after, folder, isNew);
+            // A photo needs a ground, and here there may be another picture than in the recording. Which one can do without is only
+            // known of those that do: nobody waits here until it has been read.
+            string first = next.Own[OwnFace.Quiet];
+            bool isKnown = !there.HasCard && there.Own.Files.Contains(first) || (isFree || !after.HasCard) && after.Own.Files.Contains(first);
+            if (!isKnown) next.HasCard = true;
+            if (Json.Same(there, next)) return null;
+            Give(next, Folder, folder);
+            Put(next);
+            return new Turn { Before = there, After = next };
         }
+
+        /// <summary>Two pictures that change places do so in pairs: with the mouth closed and open, and the same with closed eyes.</summary>
+        static readonly OwnFace[][] pairs = { new[] { OwnFace.Quiet, OwnFace.Speaking }, new[] { OwnFace.Blinking, OwnFace.SpeakingBlinking }, new[] { OwnFace.Shouting } };
 
         /// <summary>Changes about somebody what is different between the two others.</summary>
         /// <param name="isNew">
         /// The user has just chosen it, and that counts whatever was there. Only a picture that goes, or changes its place, must
-        /// be the same one here: another one is newer than this recording.
+        /// be the same one here: another one is newer than this recording. False: back to what was there once, as far as there still
+        /// is such a picture.
         /// </param>
-        static void TakeOver(CharacterStyle who, CharacterStyle before, CharacterStyle after, bool isNew)
+        static void TakeOver(CharacterStyle who, CharacterStyle before, CharacterStyle after, string folder, bool isNew)
         {
             OwnPictures own = who.Own, was = before.Own, now = after.Own;
             if ((before.Look != after.Look || before.HasCard != after.HasCard) && (isNew || who.Look == before.Look && who.HasCard == before.HasCard))
@@ -156,10 +166,22 @@ namespace Kadraj.Characters
             }
             if (was.Name != now.Name && (isNew || own.Name == was.Name)) own.Name = now.Name;
             if (was.IsFlipped != now.IsFlipped) own.IsFlipped = now.IsFlipped;
-            List<int> others = Enumerable.Range(0, OwnPictures.Faces).Where(i => was.Files[i] != now.Files[i]).ToList();
-            bool isSame = others.All(i => own.Files[i] == was.Files[i]);
-            foreach (int i in others)
-                if (isSame || isNew && now.Files[i].Length > 0 && !was.Files.Contains(now.Files[i])) own.Files[i] = now.Files[i];
+            foreach (OwnFace[] pair in pairs)
+            {
+                List<OwnFace> others = pair.Where(f => was[f] != now[f]).ToList();
+                bool isSame = others.TrueForAll(f => own[f] == was[f] && (isNew || own.Files.Contains(now[f]) || IsLeft(now[f], folder)));
+                foreach (OwnFace face in others)
+                {
+                    bool isMoved = others.Exists(f => was[f] == now[face]);
+                    if (isSame || isNew && now[face].Length > 0 && !isMoved) own[face] = now[face];
+                }
+            }
+        }
+
+        /// <summary>There is such a picture. That there shall be none is always possible.</summary>
+        static bool IsLeft(string name, string folder)
+        {
+            return name.Length == 0 || PlacesOf(name, folder).Any(File.Exists);
         }
 
         /// <summary>Recordings with this one keep it.</summary>
@@ -182,6 +204,8 @@ namespace Kadraj.Characters
                 string unread = file + ".bak";
                 if (isDamaged) File.Copy(file, unread, true);
                 Files.WriteSafely(file, Json.Write(Json.From(next)));
+                // Two lists that are written right after each other can have the same time, and the same length.
+                shelfStamp = null;
                 foreach (string name in before.Except(now)) Keep(Path.Combine(Folder, name));
                 if (!File.Exists(unread)) Tidy(Folder, now, Patience);
             }

@@ -507,7 +507,6 @@
 "Ekran Görüntüsü Al" = "Take Screenshot";
 "Ekran Görüntüsü Kısayolu" = "Screenshot Shortcut";
 "Ctrl+Alt ve boş bir harf" = "Ctrl+Alt and a free letter";
-"Kapalı" = "Off";
 "%@ dolu" = "%@ is taken";
 "Bu kısayolu başka bir program kullanıyor. Orada değiştir, sonra burada yeniden seç." = "Another program is using this shortcut. Change it there, then choose it here again.";
 "Bu tuşu Windows ya da başka bir program kullanıyor. Windows kullanıyorsa: Ayarlar > Erişilebilirlik > Klavye bölümünde “Print Screen” tuşunun ekran yakalamayı açmasını kapat, sonra burada yeniden seç." = "Windows or another program is using this key. If it is Windows: in Settings > Accessibility > Keyboard, stop the Print screen key from opening screen capture, then choose it here again.";

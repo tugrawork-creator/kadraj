@@ -6,7 +6,7 @@ What both share (the model, times and coordinates, what a frame is made of) is d
 
 ## Build environment
 - `build.cmd` needs nothing but Windows: it calls the C# compiler of .NET Framework 4.8 (`csc.exe`) and references the
-  libraries of .NET and the `.winmd` files in `%WINDIR%\System32\WinMetadata`. Result: `build\Kadraj.exe`, about 1 MB,
+  libraries of .NET and the `.winmd` files in `%WINDIR%\System32\WinMetadata`. Result: `build\Kadraj.exe`, about 3 MB,
   one file without anything beside it. It takes a few seconds.
 - That compiler speaks **C# 5**: no `?.`, no `$"…"`, no `nameof`, no `=>` members, no `out var`, no tuples, no exception
   filters. `async`/`await` and lambdas are fine, `await` in `catch` and `finally` is not.
@@ -246,9 +246,9 @@ network.
   speaks was only a guess, so a button between the first two exchanges them. That board is
   above everything, so it closes while a question or a window of Windows is open (`OwnCharacterPicker.Outside`).
 - A recording may show one of them as they were long ago. What is changed about them there is changed in the list, too, but
-  nothing else of it (`OwnCharacters.Follow`), and undo takes both back (`EditorModel.Step`). Other recordings keep what they had
-  until somebody presses that one again. As long as a list that could not be read is kept (`characters.json.bak`), all the
-  pictures are.
+  nothing else of it (`OwnCharacters.Follow`), and undo takes both back (`EditorModel.Step`). A photo in the list keeps its card
+  if the recording shows a drawing without one. Other recordings keep what they had until somebody presses that one again. As
+  long as a list that could not be read is kept (`characters.json.bak`), all the pictures are.
 - A camera never goes on by itself. As long as the settings name somebody in its place it stays off, also when that one is gone
   from the list (`RecorderWindow.CameraId`).
 - A new figure needs a class in `Figures`, a shader, a value at the end of `CharacterKind` and a name in `Cast`; everything else
