@@ -146,6 +146,17 @@ namespace Kadraj.App
         /// <summary>The preview shows what is wanted by now, and has stopped changing.</summary>
         static byte[] Settled(EditorWindow w)
         {
+            // A machine with much to do needs long for a picture, and the old one is seen until then. Every wish has its answer:
+            // the first one may still belong to what was wanted before, the second one does not.
+            int answers = 0;
+            Action<int, double> count = delegate { answers++; };
+            w.Player.Shown += count;
+            foreach (int wanted in new[] { 1, 2 })
+            {
+                w.Player.Retry();
+                WaitFor(() => answers >= wanted, 10000);
+            }
+            w.Player.Shown -= count;
             byte[] last = null;
             WaitFor(delegate
             {
