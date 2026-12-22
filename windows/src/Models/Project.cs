@@ -376,6 +376,11 @@ namespace Kadraj.Models
         public ExportQuality Quality = ExportQuality.Fhd1080;
         /// <summary>30 or 60 (GIF always uses 15).</summary>
         public int Fps = 60;
+        /// <summary>
+        /// The file may have at most so many megabytes, as chat programs want it. Kadraj then chooses the size of the picture
+        /// itself. 0 = no matter; a GIF does not care.
+        /// </summary>
+        public int SizeLimit;
         /// <summary>The subtitles also as a file of their own (.srt) beside the video.</summary>
         public bool SubtitleFile;
     }

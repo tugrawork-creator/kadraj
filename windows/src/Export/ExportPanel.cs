@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -41,9 +39,9 @@ namespace Kadraj.Export
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
 
         // Settings
-        Segments format, quality, fps;
-        TextBlock formatNote, qualityNote;
-        UIElement fpsField, empty, subtitleField;
+        Segments format, limit, quality, fps;
+        TextBlock formatNote, limitNote, qualityNote;
+        UIElement limitField, qualityField, fpsField, empty, subtitleField;
         ToggleButton subtitles;
         Action updateSummary;
         Button begin;
@@ -54,6 +52,8 @@ namespace Kadraj.Export
         TextBlock stage, percent, remaining;
         ProgressBar bar;
         string destination, subtitleFile, subtitleProblem;
+        /// <summary>What Kadraj has chosen itself, because the file had to be small</summary>
+        volatile string chosen;
         Task work;
         CancellationTokenSource cancel;
         readonly Stopwatch watch = new Stopwatch();
@@ -179,13 +179,19 @@ namespace Kadraj.Export
         void ShowSettings(bool wasCancelled)
         {
             format = new Segments(Titles.Names<ExportFormat>(Titles.Of), -1);
+            string[] limits = Array.ConvertAll(ChatCopy.Limits, l => l + " MB");
+            limit = new Segments(new[] { Text.Get("Sınırsız"), limits[0], limits[1], limits[2], limits[3] }, -1);
             quality = new Segments(Titles.Names<ExportQuality>(Titles.Of), -1);
             fps = new Segments(new[] { "30 fps", "60 fps" }, -1);
             format.Changed += i => Change(e => e.Format = (ExportFormat)i);
+            limit.Changed += i => Change(e => e.SizeLimit = i == 0 ? 0 : ChatCopy.Limits[i - 1]);
             quality.Changed += i => Change(e => e.Quality = (ExportQuality)i);
             fps.Changed += i => Change(e => e.Fps = i == 0 ? 30 : 60);
             formatNote = Ui.Note("", 11.5);
+            limitNote = Ui.Note("", 11.5);
             qualityNote = Ui.Note("", 11.5);
+            limitField = Field(Text.Get("Dosya boyutu"), limit, limitNote);
+            qualityField = Field(Text.Get("Kalite"), quality, qualityNote);
             fpsField = Field(Text.Get("Kare hızı"), fps, null);
             subtitles = Ui.Switch(Text.Get("Altyazı dosyası"), false, on => Change(e => e.SubtitleFile = on));
             subtitles.FontSize = 12.5;
@@ -194,7 +200,7 @@ namespace Kadraj.Export
             begin = Action(Text.Get("Dışa Aktar…"), Begin, "AccentButton", 112);
             ShowPage(Ui.Column(16,
                 wasCancelled ? Banner(Glyph.Info, Text.Get("Dışa aktarma iptal edildi. Ayarları değiştirip yeniden deneyebilirsin.")) : null,
-                Field(Text.Get("Biçim"), format, formatNote), Field(Text.Get("Kalite"), quality, qualityNote), fpsField, subtitleField, Summary(), empty),
+                Field(Text.Get("Biçim"), format, formatNote), limitField, qualityField, fpsField, subtitleField, Summary(), empty),
                 null, Action(Text.Get("Vazgeç"), Close), begin);
             UpdateSettings();
         }
@@ -223,10 +229,10 @@ namespace Kadraj.Export
                 Project p = model.Project;
                 int width, height;
                 Scene.CanvasSize(p, Exporter.LongSide(p), out width, out height);
-                size.Text = width + " × " + height + " px";
+                size.Text = Exporter.IsLimited(p) ? Text.Format("en fazla %@", width + " × " + height + " px") : width + " × " + height + " px";
                 length.Text = Format.Clock(p.OutputDuration);
-                rate.Text = Exporter.Fps(p) + " fps";
-                bytes.Text = "≈ " + Format.FileSize(Exporter.Estimate(p));
+                rate.Text = Exporter.IsLimited(p) ? Text.Format("en fazla %@", Exporter.Fps(p) + " fps") : Exporter.Fps(p) + " fps";
+                bytes.Text = Exporter.IsLimited(p) ? Text.Format("en fazla %@", p.Export.SizeLimit + " MB") : "≈ " + Format.FileSize(Exporter.Estimate(p));
             };
             return new Border
             {
@@ -255,9 +261,13 @@ namespace Kadraj.Export
         {
             if (IsRunning) return;
             ExportSettings e = model.Project.Export;
-            bool isGif = e.Format == ExportFormat.Gif;
+            bool isGif = e.Format == ExportFormat.Gif, isLimited = Exporter.IsLimited(model.Project);
             format.Selected = (int)e.Format;
             format.Enable((int)ExportFormat.Mp4HEVC, hevcRows > 0);
+            int known = Array.IndexOf(ChatCopy.Limits, e.SizeLimit);
+            limit.Selected = e.SizeLimit <= 0 ? 0 : known < 0 ? -1 : known + 1;
+            Ui.Show(limitField, !isGif);
+            Ui.Show(qualityField, !isLimited);
             quality.Selected = (int)e.Quality;
             quality.IsEnabled = !isGif;
             quality.Opacity = isGif ? 0.45 : 1;
@@ -275,9 +285,11 @@ namespace Kadraj.Export
             Say(qualityNote, isGif ? Text.Get("GIF en fazla 960px")
                 : Exporter.IsEnlarged(model.Project, out shown, out drawn) ? Text.Format("Kaydın gösterilen bölümü %@ px genişliğinde; videoda %@ px'e büyütülür, bu onu keskinleştirmez.", shown, drawn)
                 : side + 0.5 < Exporter.LongSideOf(e.Quality) ? Text.Format("Kayıt çözünürlüğü daha düşük olduğu için çıktı %@ px ile sınırlanır.", side) : null);
-            bool hasContent = model.Duration > 0.01;
+            bool hasContent = model.Duration > 0.01, isTooLong = isLimited && Fit.IsTooLong(e.SizeLimit * Exporter.Megabyte, model.Duration);
+            Say(limitNote, isTooLong ? Fit.WhyTooLong(e.SizeLimit * Exporter.Megabyte) : isLimited ? Text.Get("Kadraj klibe bakar, bu boyuta sığan en iyi çözünürlüğü seçer.") : null);
+            limitNote.Foreground = isTooLong ? Theme.Orange : Theme.Text2;
             Ui.Show(empty, !hasContent);
-            begin.IsEnabled = hasContent;
+            begin.IsEnabled = hasContent && !isTooLong;
             updateSummary();
         }
 
@@ -303,10 +315,15 @@ namespace Kadraj.Export
             return Destination.Ask(Window.GetWindow(this), Text.Get("Dışa Aktar"), FileName(model.Project.Name) + extension, extension, isGif ? Text.Get("GIF görüntüsü") : Text.Get("MP4 videosu"));
         }
 
+        /// <summary>Longer ones are cut: with all the folders in front of it, a path may only have 259 characters.</summary>
+        const int LongestName = 100;
+
         /// <summary>The name of the project as the name of a file.</summary>
         public static string FileName(string name)
         {
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '-');
+            // Not in the middle of an emoji
+            if (name.Length > LongestName) name = name.Substring(0, char.IsHighSurrogate(name[LongestName - 1]) ? LongestName - 1 : LongestName);
             name = name.Trim().TrimEnd('.', ' ').TrimStart('.');
             if (name.Length == 0) return Text.Get("Kadraj Kaydı");
             // "CON.mp4" is still the console.
@@ -335,16 +352,21 @@ namespace Kadraj.Export
             // A new text may arrive while the video is written; the corrections of this project belong to this one.
             SpokenText spoken = events.Spoken;
             string folder = model.Folder;
-            Settings.Shared.LastExport = Json.Copy(project.Export);
+            ExportSettings last = Json.Copy(project.Export);
+            // Small enough for a chat is what this one has to be, not the next one.
+            last.SizeLimit = 0;
+            Settings.Shared.LastExport = last;
             Settings.Shared.Save();
             string written = null;
+            chosen = null;
+            Action<int, int, int> sized = Exporter.IsLimited(project) ? (width, height, rate) => chosen = width + " × " + height + " · " + rate + " fps · " : (Action<int, int, int>)null;
             subtitleFile = subtitleProblem = null;
             work = Task.Run(delegate
             {
                 // The user was asked about it, but not about a file that somebody puts there while it is being written: that
                 // stays, and this one gets another name.
                 bool isThere = File.Exists(path);
-                written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token, isThere);
+                written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token, isThere, sized);
                 try
                 {
                     subtitleFile = SubtitleFile.WriteBeside(written, isThere && written == path, project, spoken);
@@ -448,7 +470,7 @@ namespace Kadraj.Export
             details = Text.Format("%@ sürdü", details) + (folder.Length > 0 ? " · " + folder : "");
             try
             {
-                details = Format.FileSize(new FileInfo(destination).Length) + " · " + details;
+                details = Format.FileSize(new FileInfo(destination).Length) + " · " + chosen + details;
             }
             catch (IOException) { }
             Border sign = new Border { Width = 50, Height = 50, CornerRadius = new CornerRadius(25), Background = Theme.Brush(0xFF2EBD6B), HorizontalAlignment = HorizontalAlignment.Center, Child = Ui.Icon(Glyph.Check, 22) };
@@ -494,16 +516,7 @@ namespace Kadraj.Export
 
         async void Copy(Button b)
         {
-            DataObject data = new DataObject();
-            data.SetFileDropList(new StringCollection { destination });
-            try
-            {
-                Clipboard.SetDataObject(data, true);
-            }
-            catch (COMException)
-            {
-                return;         // another program holds the clipboard; the button still says "copy"
-            }
+            if (!Ui.CopyFile(destination)) return;          // the button still says "copy"
             Ui.SetContent(b, Text.Get("Kopyalandı"), Glyph.Check);
             await Task.Delay(1800);
             Ui.SetContent(b, Text.Get("Kopyala"), Glyph.Copy);

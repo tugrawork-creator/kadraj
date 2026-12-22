@@ -216,3 +216,21 @@
 "Adresin sonundaki yayın anahtarı ayrılıp Windows'un kimlik kasasına konuldu." = "The stream key at the end of the address was moved to Windows' credential vault.";
 "YouTube'un şifreli adresi kullanılıyor: yayın anahtarın ağda açık gitmez." = "Using YouTube's encrypted address, so your stream key doesn't travel in the clear.";
 "Kayıt ve yayın başlıyor…" = "Recording and stream starting…";
+
+/* Small enough for a chat */
+"Discord için Kopyala (%lld MB)" = "Copy for Discord (%lld MB)";
+"Başka Boyutta Kopyala" = "Copy in Another Size";
+"Discord, ücretsiz" = "Discord, free";
+"“%@” Discord için hazırlanıyor" = "Preparing “%@” for Discord";
+"%lld MB'a sığdırılıyor: %@" = "Fitting it into %lld MB: %@";
+"“%@” panoda" = "“%@” is on the clipboard";
+"Discord'da sohbeti aç, Ctrl+V ile yapıştır." = "Open the chat in Discord and paste it with Ctrl+V.";
+"“%@” hazır" = "“%@” is ready";
+"“%@” hazırlanamadı" = "“%@” could not be prepared";
+"Video hazırlanamadı." = "The video could not be prepared.";
+"Dosya boyutu" = "File size";
+"Sınırsız" = "No limit";
+"en fazla %@" = "up to %@";
+"Kadraj klibe bakar, bu boyuta sığan en iyi çözünürlüğü seçer." = "Kadraj looks at the clip and picks the best resolution that fits.";
+"Bu video %@'a sığmayacak kadar uzun. En fazla %@ olabilir: kısalt ya da daha büyük bir sınır seç." = "This video is too long for %@. It can last up to %@: shorten it or choose a larger limit.";
+"Bu video %@'a sığdırılamadı. Kısaltıp yeniden dene." = "This video could not be made to fit %@. Shorten it and try again.";

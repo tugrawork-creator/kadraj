@@ -43,6 +43,8 @@ namespace Kadraj.App
         public string ExportFolder = "";
         /// <summary>What it was like; new recordings begin with it. Never changed in place: recordings end on other threads.</summary>
         public ExportSettings LastExport = new ExportSettings();
+        /// <summary>How many megabytes a video may have that is copied for a chat. Discord takes 20 from everybody (since August 2026).</summary>
+        public int ChatLimit = 20;
 
         // Speech. The key for wiro.ai is not here but where Windows keeps passwords.
         /// <summary>"tr" ..., "auto"; empty: nothing chosen yet</summary>

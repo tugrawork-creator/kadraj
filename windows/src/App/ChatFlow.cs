@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Kadraj.Design;
+using Kadraj.Editor;
+using Kadraj.Export;
+using Kadraj.Library;
+using Kadraj.Models;
+
+namespace Kadraj.App
+{
+    static partial class UiTest
+    {
+        static MenuItem Item(ItemsControl menu, string title)
+        {
+            return menu.Items.OfType<MenuItem>().First(i => (string)i.Header == title);
+        }
+
+        static void IsTest(bool value)
+        {
+            KadrajWindow.IsTest = value;
+        }
+
+        static void Choose(MenuItem item)
+        {
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Wait(30);
+        }
+
+        /// <summary>
+        /// "--ui-chat": a recording is made small enough for Discord, from the library and in the export sheet. The clipboard of
+        /// the user stays as it is.
+        /// </summary>
+        public static int ChatFlow(string output)
+        {
+            Start(output);
+            Dialog.Robot = (title, buttons) => 0;
+            ProjectStore store = ProjectStore.Shared;
+            string made = Path.Combine(folder, "örnek-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+            // Not on the thread of the interface: what works for the encoder could not reach it there.
+            if (Task.Run(() => SampleTools.Make(made)).Result != 0) return 1;
+            Project p = Project.FromText(File.ReadAllText(Path.Combine(made, Project.FileName)));
+            // Short, because not every computer has a graphics card.
+            p.Clips[0].SourceEnd = 3;
+            File.WriteAllText(Path.Combine(made, Project.FileName), p.ToText());
+            Directory.CreateDirectory(store.Root);
+            string own = store.FolderOf(p), place = Path.Combine(own, Exporter.ShareFolder);
+            Directory.Move(made, own);
+            store.Reload();
+            p = store.Projects.Find(x => x.Id == p.Id);
+            // As a clip that Kadraj has named itself
+            Check(store.Rename(p, Text.Format("Klip %@", p.CreatedAt.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture))) == null, "kayıt hazır");
+            p = store.Projects.Find(x => x.Id == p.Id);
+
+            KadrajApp.OpenLibrary();
+            LibraryWindow library = Open<LibraryWindow>();
+            Wait(500);
+            ChatCopy chat = ChatCopy.Shared;
+
+            Console.WriteLine("Kütüphaneden");
+            ContextMenu menu = library.MenuFor(p);
+            Shoot(Laid(menu), "chat-menu");
+            MenuItem copy = Item(menu, Text.Format("Discord için Kopyala (%lld MB)", 20)), sizes = Item(menu, Text.Get("Başka Boyutta Kopyala"));
+            Check(copy.InputGestureText == "Ctrl+C" && sizes.Items.Count == ChatCopy.Limits.Length && ((MenuItem)sizes.Items[1]).IsChecked && !((MenuItem)sizes.Items[0]).IsChecked, "menüde, sınır 20 MB");
+            Ui.Copied = null;
+            Choose(copy);
+            Check(chat.IsRunning && Says(library, Text.Format("“%@” Discord için hazırlanıyor", p.Name)), "hazırlanırken söyleniyor");
+            Shoot(library, "chat-running");
+            Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && chat.Problem == null, "bitti " + chat.Problem);
+            if (chat.Ready == null) return Finish();
+            ChatVideo first = chat.Ready;
+            string file = Path.Combine(place, "Kadraj " + p.Name + ".mp4");
+            Check(chat.Path == file && Ui.Copied == file && chat.IsCopied, "panoda: " + Ui.Copied);
+            Check(own.StartsWith(folder, StringComparison.OrdinalIgnoreCase), "denemenin kendi kütüphanesinde");
+            Check(new FileInfo(file).Length == first.Bytes && first.Bytes < 20 * Exporter.Megabyte && first.Width > 0 && first.Fps > 0, Format.FileSize(first.Bytes) + ", " + first.Width + "x" + first.Height + ", " + first.Fps + " fps");
+            Check(Says(library, Text.Format("“%@” panoda", p.Name)), "ne yapacağı yazıyor");
+            Wait(100);
+            Shoot(library, "chat-ready");
+            Press(Button(library, "Tamam"));
+            Check(chat.Ready == null && !Has(library, "Tamam"), "bildirim kapandı");
+
+            Console.WriteLine("Yeniden");
+            DateTime written = File.GetLastWriteTimeUtc(file);
+            Ui.Copied = null;
+            library.CopyForChat(p, 20);
+            Check(WaitFor(() => !chat.IsRunning, 3000) && Ui.Copied == file && File.GetLastWriteTimeUtc(file) == written, "değişmediyse hemen panoda");
+            Choose((MenuItem)Item(library.MenuFor(p), Text.Get("Başka Boyutta Kopyala")).Items[0]);
+            Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && chat.Ready.Bytes < 10 * Exporter.Megabyte && File.GetLastWriteTimeUtc(file) != written, "başka boyut: " + chat.Problem);
+            Check(Settings.Shared.ChatLimit == 10 && Settings.Load().ChatLimit == 10 && Item(library.MenuFor(p), Text.Format("Discord için Kopyala (%lld MB)", 10)) != null, "sınır hatırlanıyor");
+            store.Rename(p, "Benim klibim: 1/2");
+            p = store.Projects.Find(x => x.Id == p.Id);
+            library.CopyForChat(p, 10);
+            Check(WaitFor(() => !chat.IsRunning, 90000) && Path.GetFileName(Ui.Copied) == "Benim klibim- 1-2.mp4" && !File.Exists(file), "kullanıcının verdiği ad olduğu gibi: " + Path.GetFileName(Ui.Copied));
+            string endless = new string('ş', 99);
+            Check(ExportPanel.FileName(endless + "\U0001F600 ve daha uzun") == endless && ExportPanel.FileName(endless + " . ve daha uzun") == endless, "çok uzun bir ad kısalıyor");
+            Check(Directory.GetFiles(place).Length == 2, "tek video duruyor: " + string.Join(", ", Directory.GetFiles(place).Select(f => Path.GetFileName(f))));
+
+            Console.WriteLine("Vazgeçmek");
+            Ui.Copied = null;
+            library.CopyForChat(p, 50);
+            Check(chat.IsRunning && Has(library, "Vazgeç"), "hazırlanıyor");
+            Press(Button(library, "Vazgeç"));
+            Job.WaitForAll(20000);
+            Wait(100);
+            Check(!chat.IsRunning && chat.Ready == null && chat.Problem == null && Ui.Copied == null && !Has(library, "Vazgeç"), "vazgeçildi");
+            Check(!Directory.Exists(place) || Directory.GetFiles(place, "*.kadraj-tmp").Length == 0, "geride bir şey kalmadı");
+            // The last wish counts.
+            library.CopyForChat(p, 50);
+            library.CopyForChat(p, 20);
+            Check(chat.Limit == 20 && WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == chat.Path && File.Exists(chat.Path), "son istek geçerli " + chat.Problem);
+
+            Console.WriteLine("Sığmayacak kadar uzun");
+            Project film = Json.Copy(p);
+            film.Clips = Enumerable.Range(0, 40).Select(i => new Clip { SourceStart = 0, SourceEnd = 12 }).ToList();
+            chat.Start(film, 10);
+            Check(WaitFor(() => !chat.IsRunning, 20000) && chat.Ready == null && chat.Problem == Fit.WhyTooLong(10 * Exporter.Megabyte) && Says(library, chat.Problem), "söyleniyor: " + chat.Problem);
+            Wait(100);
+            Shoot(library, "chat-too-long");
+            Press(Button(library, "Tamam"));
+
+            Console.WriteLine("Dışa aktarma penceresinden");
+            KadrajApp.OpenEditor(p);
+            EditorWindow w = Open<EditorWindow>();
+            Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "düzenleyici açıldı");
+            w.OpenExport();
+            Wait(200);
+            Check(Has(w.Export, "1080p") && Button(w.Export, "20 MB").IsVisible, "sınır seçilebiliyor");
+            Shoot(w, "chat-export-free");
+            Press(Button(w.Export, "20 MB"));
+            Check(w.Model.Project.Export.SizeLimit == 20 && !Has(w.Export, "1080p") && Says(w.Export, Text.Get("Kadraj klibe bakar, bu boyuta sığan en iyi çözünürlüğü seçer.")), "çözünürlüğü Kadraj seçiyor");
+            Check(Says(w.Export, Text.Format("en fazla %@", "20 MB")), "özet");
+            Wait(100);
+            Shoot(w, "chat-export");
+            string target = Path.Combine(folder, "chat.mp4");
+            if (File.Exists(target)) File.Delete(target);
+            ExportPanel.Robot = () => target;
+            Press(Button(w.Export, "Dışa Aktar…"));
+            Check(WaitFor(() => !w.Export.IsRunning, 90000) && w.Export.Result == target && new FileInfo(target).Length < 20 * Exporter.Megabyte, "dosya hazır " + w.Export.Problem);
+            Wait(100);
+            Shoot(w, "chat-export-done");
+            Check(Settings.Shared.LastExport.SizeLimit == 0, "sonraki kayıtlar sınırsız başlıyor");
+            Ui.Copied = null;
+            Press(Button(w.Export, "Kopyala"));
+            Check(Ui.Copied == target, "kopyalanıyor");
+            // The real clipboard belongs to the user, except where nobody works.
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            {
+                IsTest(false);
+                bool copied = Ui.CopyFile(target);
+                IsTest(true);
+                Check(copied && Clipboard.GetFileDropList().Contains(target), "gerçek panoda da dosya var");
+            }
+            Press(Button(w.Export, "Kapat"));
+            // The sample is short, so the limit has to be small.
+            w.Model.Update("deneme", delegate(Project x)
+            {
+                x.Clips[0].SourceEnd = 12;
+                x.Clips[0].Speed = 0.5;
+                x.Export.SizeLimit = 1;
+            });
+            w.OpenExport();
+            Wait(100);
+            Check(!Button(w.Export, "Dışa Aktar…").IsEnabled && Says(w.Export, Fit.WhyTooLong(Exporter.Megabyte)), "çok uzunsa baştan söyleniyor: " + Fit.WhyTooLong(Exporter.Megabyte));
+            Shoot(w, "chat-export-too-long");
+            Press(Button(w.Export, "Sınırsız"));
+            Check(Button(w.Export, "Dışa Aktar…").IsEnabled && Has(w.Export, "1080p"), "sınırsız yine olur");
+            ExportPanel.Robot = null;
+            w.Export.Close();
+            w.Close();
+            Wait(200);
+
+            Console.WriteLine("Hazırlanırken silmek");
+            p = store.Projects.Find(x => x.Id == p.Id);
+            library.CopyForChat(p, 100);
+            Wait(100);
+            Check(chat.IsRunning, "hazırlanıyor");
+            Check(store.Delete(p) && !Directory.Exists(own) && !chat.IsRunning && chat.Ready == null, "kayıt silindi, iş durdu");
+            library.Close();
+            return Finish();
+        }
+    }
+}

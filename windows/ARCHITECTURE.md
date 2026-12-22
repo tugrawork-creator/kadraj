@@ -121,6 +121,9 @@ finds out before it asks and says so in the question.
 - `Mp4Info` and `Mp4Fragments` read files of strangers: sizes are compared before anything is added to them, boxes in boxes
   are followed 16 deep, and what an index promises is only believed as far as the file goes.
 - Not done: an MKV film that is marked as turned is shown lying, because Windows does not say so for MKV.
+- `share\` in the folder of a recording holds a video of it that is small enough for a chat (`ChatCopy`), and a note of
+  what it was made of (`chat.json`). Whoever pastes it needs a file that stays where it is, and the next time it is there
+  at once if nothing was changed. The note never says where a file is: a folder may come from somebody else.
 - Windows plays HEVC, AV1 and VP9 only with extensions from its store. Which one is missing is said by name.
 - Settings, saved styles: `%APPDATA%\Kadraj`. Log of unexpected errors, of all threads: `%LOCALAPPDATA%\Kadraj\log.txt`.
   The tests of the interface fail if there is anything in it.
@@ -158,6 +161,11 @@ video any more, and it hears that nothing more comes only after it has given bac
 of NVIDIA waits for itself for five seconds now and then, or crashes the whole process. The HEVC encoder of Windows
 itself crashes the process if a picture has more than 3072 rows; such videos become H.264 when the graphics card cannot
 make them (`VideoEncoder.MostRows`).
+
+A video that has to fit into something (`ExportSettings.SizeLimit`, megabytes) gets a constant quality instead of a
+constant average, so that the bytes go where something happens. `Exporter.Try` writes a few short pieces with two
+qualities, `Fit` chooses the largest picture and the best quality from that, and the file is written again if it got too
+large or much smaller than allowed. A made-up encoder is enough to try the rules (`--fit-test`).
 
 ## Editor
 `EditorModel` never changes a project in place: each edit makes a copy, undo goes back to the old one. Drags coalesce into
@@ -203,8 +211,9 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
-`--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--ui-replay <dir>` (what can be chosen
-for the last seconds; nothing can be seen),
+`--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--fit-test <dir>` (files that may not
+be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
+`--ui-replay <dir>` (what can be chosen for the last seconds; nothing can be seen),
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
@@ -212,8 +221,10 @@ which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-s
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-game <dir> <camera video>` (the
 same for games: what is on top of them, and their clips), `--ui-edit <dir>` (edits the recording
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
-while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, settings or the installation of
-the user. Their output is Turkish and ends with "TÜMÜ GEÇTİ" or the number of problems.
+while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its address). They never touch the recordings, the
+settings, the clipboard or the installation of the user: `UiTest.Start` chooses another library, and stops if somebody has
+opened one before. So nothing that needs `ProjectStore.Shared` may be a `static readonly` field. Their output is Turkish
+and ends with "TÜMÜ GEÇTİ" or the number of problems.
 `scripts/claude_test.py <exe> <sample> <folder>` tries `Kadraj mcp` from outside, with a recording of `--make-sample`.
 `scripts/film_test.py <exe> <sample> <folder>` makes films like those of phones and other recorders, and broken ones, opens
 them (`--film <video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of

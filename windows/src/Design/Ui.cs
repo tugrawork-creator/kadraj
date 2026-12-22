@@ -293,15 +293,27 @@ namespace Kadraj.Design
         /// <summary>False if another program holds the clipboard.</summary>
         public static bool Copy(string text)
         {
-            if (text.Length == 0) return false;
+            return text.Length > 0 && Copy(text, text);
+        }
+
+        /// <summary>The file itself, as the Explorer copies it: for a folder or a chat.</summary>
+        public static bool CopyFile(string path)
+        {
+            DataObject data = new DataObject();
+            data.SetFileDropList(new System.Collections.Specialized.StringCollection { path });
+            return Copy(data, path);
+        }
+
+        static bool Copy(object data, string shown)
+        {
             if (KadrajWindow.IsTest)
             {
-                Copied = text;
+                Copied = shown;
                 return true;
             }
             try
             {
-                Clipboard.SetDataObject(text, true);
+                Clipboard.SetDataObject(data, true);
                 return true;
             }
             catch (COMException)

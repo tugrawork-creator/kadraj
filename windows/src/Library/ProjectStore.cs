@@ -25,6 +25,9 @@ namespace Kadraj.Library
             get { return shared ?? (shared = new ProjectStore(DefaultRoot())); }
         }
 
+        /// <summary>For the tests: they have to choose another library before anybody asks for that of the user.</summary>
+        public static bool IsOpen { get { return shared != null; } }
+
         public readonly string Root;
         /// <summary>Newest first.</summary>
         public readonly List<Project> Projects = new List<Project>();
