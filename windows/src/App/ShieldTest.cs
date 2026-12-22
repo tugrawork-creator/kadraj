@@ -32,10 +32,13 @@ namespace Kadraj.App
             if (part == null || part == "reading") CheckReading();
             if (part == null || part == "windows") CheckWindows();
             if (part == null || part == "moments") CheckMoments();
+            if (part == null || part == "moments") CheckBlind();
             if (part == null || part == "cover") CheckCover();
             if (part == null || part == "delay") CheckDelay();
             if (part == null || part == "stream") CheckStream();
             if (part == null || part == "texts") CheckTexts(pictures);
+            if (part == null || part == "notes") CheckNotes();
+            if (part == null || part == "recording") CheckRecording();
             if (part == "time") TimeCover();
             if (part == "time" || part == "texttime") TimeTexts();
             Console.WriteLine((problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN") + ", " + watch.ElapsedMilliseconds / 1000 + " s");
@@ -87,6 +90,8 @@ namespace Kadraj.App
             public int Skipped;
             /// <summary>The recording began so much after the stream (seconds), and the stream is so much behind.</summary>
             public double Began;
+            /// <summary>When it really paused and went on: a slow computer does so later than it should.</summary>
+            public double Paused, Resumed;
             readonly double delay;
             readonly Stopwatch time = new Stopwatch();
             readonly RecordingClock clock = new RecordingClock();
@@ -128,8 +133,16 @@ namespace Kadraj.App
                         while (time.Elapsed.TotalSeconds < seconds)
                         {
                             double now = time.Elapsed.TotalSeconds;
-                            if (pauses && now >= Pause && now < Resume && !clock.IsPaused) clock.Pause(RecordingClock.Now);
-                            if (now >= Resume && clock.IsPaused) clock.Resume(RecordingClock.Now);
+                            if (pauses && Paused == 0 && now >= Pause)
+                            {
+                                clock.Pause(RecordingClock.Now);
+                                Paused = time.Elapsed.TotalSeconds;
+                            }
+                            if (clock.IsPaused && now >= Paused + Resume - Pause)
+                            {
+                                clock.Resume(RecordingClock.Now);
+                                Resumed = time.Elapsed.TotalSeconds;
+                            }
                             if ((int)(now * 100) != shown)
                             {
                                 shown = (int)(now * 100);
@@ -251,10 +264,12 @@ namespace Kadraj.App
             List<double> ages = pictures.Select(p => p.At - p.Shows).ToList();
             Check(pictures.Count > 60 && ages.All(a => a > delay - 0.05 && a < delay + 0.12), Say("{0:0} s geriden: {1} resim, hepsi {2:0}-{3:0} ms önceki ekran", delay, pictures.Count, 1000 * ages.Min(), 1000 * ages.Max()));
             Check(late.Pictures.Count > 0 && late.Pictures[0].InStream < 0.1 && late.Pictures[0].At > delay - 0.05, "ilk resim o kadar sonra, yayının başında");
-            Check(pictures.All(p => p.Shows < Broadcast.Pause - delay + 0.06 || p.Shows >= Broadcast.Resume - 0.02), "duraklatırken bekleyenler hiç gönderilmedi");
-            List<Sent> cards = late.Pictures.Where(p => p.At > Broadcast.Pause + 0.1 && p.At < Broadcast.Resume + delay - 0.1).ToList();
+            // What is on the screen when it goes on may have been painted a moment before.
+            List<Sent> waited = pictures.Where(p => p.Shows >= late.Paused - delay + 0.06 && p.Shows < late.Resumed - 0.15).ToList();
+            Check(late.Resumed > late.Paused && waited.Count == 0, "duraklatırken bekleyenler hiç gönderilmedi" + (waited.Count == 0 ? "" : Say(": {0} resim, ilki {1:0.00} s, {2:0.00} s'de gönderildi (ara {3:0.00}-{4:0.00})", waited.Count, waited[0].Shows, waited[0].At, late.Paused, late.Resumed)));
+            List<Sent> cards = late.Pictures.Where(p => p.At > late.Paused + 0.1 && p.At < late.Resumed + delay - 0.1).ToList();
             Check(cards.Count > 20 && cards.All(p => p.Shows < 0), "o sırada ve devam ederken bekleyen resimler gelene kadar kart");
-            Check(pictures.Any(p => p.At < Broadcast.Resume + delay + 0.15 && p.At > Broadcast.Resume), "sonra yine ekran");
+            Check(pictures.Any(p => p.At < late.Resumed + delay + 0.25 && p.At > late.Resumed), "sonra yine ekran");
             tones = late.Beginnings();
             Check(tones.Count == 1 && Math.Abs(tones[0] - Broadcast.Tone) < 0.03, "ses de geriden, duraklatmadan hemen önceki ses yok: " + string.Join(", ", tones.Select(t => Say("{0:0.000}", t))));
             List<double> off = pictures.Select(p => p.InStream - late.Began - p.Shows).ToList();

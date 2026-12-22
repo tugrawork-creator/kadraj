@@ -38,8 +38,8 @@ this file covers what is different here.
 - `Live/` — a stream: `LiveSession` draws and mixes it, `Delay` keeps what is sent a moment later, `LiveOutput` and
   `RtmpClient` send it, `LiveServices` knows where to, `LivePause` paints what is shown in place of the screen.
 - `Shield/` — what a stream may show: `StreamShield` (leads), `WindowWatch` and `Programs` (whose windows are where),
-  `ShieldPainter` (covers), and `TextWatch` with `PrivatePlaces`, `ScreenReader`, `InkFinder`, `PrivateText` and `TileMap`
-  (private things in windows that may be seen).
+  `ShieldPainter` (covers), `TextWatch` with `PrivatePlaces`, `ScreenReader`, `InkFinder`, `PrivateText` and `TileMap`
+  (private things in windows that may be seen), and `ShieldNotes` (what of all that the recording has to cover).
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -228,7 +228,8 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
   unknown, is hidden, and so is everything if the list cannot be made. A window that clicks go through (a frame counter) counts
   as a part of what lies below; the user hears whose it is (`ShieldStatus.Glasses`).
 - `StreamShield` looks 25 times a second on a thread of its own. A picture shows a place only if all looks around its time say
-  that it may. When nothing may be seen a card is shown; camera, character and sound go on.
+  that it may. When nothing may be seen a card is shown; camera, character and sound go on. If a look fails everything is
+  covered until one succeeds again.
 - `ShieldPainter` paints the covers into the waiting picture itself, before anything else reads it. Their colour comes from
   what may be seen around them, never from what is below: `--shield-test cover` compares the result bit by bit.
 - `TextWatch` helps with what stands in windows that may be seen: mail addresses, telephone and card numbers, keys, codes,
@@ -240,6 +241,22 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
   What nobody has read yet is blurred. Films and games in full screen are not read.
 - The rules (`PrivateText`) expect that letters are mixed up and spaces are read where there are none, and hide rather one thing
   too many. Whoever writes a page must not be able to stop them: each has a time limit, and a line that reaches it is hidden.
+  An English Windows reads a zero with a stroke in it as "ø" or "€"; `PrivateText.Straight` puts that right before the rules
+  see it.
+- The recording beside the stream has everything on the disk, but it must not show by accident what viewers did not get to see.
+  `ShieldNotes` keeps in mind what was hidden when and where, `RecordingEvents.Hidden` has it, and the project begins with a mask
+  over each of these places (`Mask.Origin`). Only the user can take them away. `thumbnail.jpg` has them painted in, and nothing
+  zooms to a click in a covered window. What moves is noted in steps, as large as its way: rather too much than a corner of
+  something too little, but never so many that nobody could work with them. Pictures that the stream never sent, before a pause
+  or at the end, are looked at as well.
+- Somebody looks for texts 30 times a second at most, and the recording can have twice as many pictures. `PictureTimes` knows
+  when each of them came to the screen. If nobody has missed one, a cover begins with the picture that it belongs to; otherwise
+  everything between two looks is covered along the way that it has gone (`TextWatch.Lower`), and if nobody has looked for half
+  a second the whole picture is blurred for that time. The same if the user has paused before anybody could look: people pause
+  because something comes up that is not meant for others. What flashes up between two looks and is gone again stays unknown, in
+  the stream as well.
+- If the recording is cut off, `hidden.json` knows what was hidden up to ten seconds before. The whole picture is blurred after
+  that, because nobody can tell.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
@@ -248,7 +265,8 @@ finds out before it asks and says so in the question.
 
 ## Files
 `Videos\Kadraj\<id>.kadraj\` has the layout of the Mac: `project.json`, `events.json`, `screen.mov`, `camera.mov`,
-`thumbnail.jpg`, and `transcript.json` once the speech has been written down. Folders can be copied between the two.
+`thumbnail.jpg`, and `transcript.json` once the speech has been written down. Folders can be copied between the two. While it
+is being recorded there are `recording.json` and the index files as well, and `hidden.json` beside a stream with a shield.
 - Positions and the capture size are in points (pixels divided by the scale of the display), as on the Mac.
 - `Json.cs` maps objects field by field and is tolerant: an unknown value costs only itself. Unknown keys survive saving.
 - "Edit lists" say which parts of a track are the film, and where it has nothing. Movies of the Mac have them, and films

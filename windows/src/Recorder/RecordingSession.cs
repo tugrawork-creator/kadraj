@@ -375,6 +375,8 @@ namespace Kadraj.Recorder
         // ------------------------------------------------------------------ Stream
 
         LiveSession live;
+        /// <summary>What its shield has hidden; null: it has none.</summary>
+        ShieldNotes hidden;
         long liveCounted, liveCountedAt;
         double liveRate;
 
@@ -387,6 +389,7 @@ namespace Kadraj.Recorder
         {
             LiveTarget target = options.Live;
             if (target == null || screen == null) return;
+            StreamShield shield = null;
             try
             {
                 // Behind a character nobody has to know what the camera sees: the stream does not even get it.
@@ -395,7 +398,6 @@ namespace Kadraj.Recorder
                 Project look = RecordingRebuilder.MakeProject(Id, CreatedAt, 1, ScreenSourceOf(), cameraLook, new RecordingEvents(), options.Character);
                 ScreenRecorder s = screen;
                 // A single window has nobody over it in the picture. What stands in it may be private nevertheless; a game is left in peace.
-                StreamShield shield = null;
                 bool isWindow = options.Source.IsWindow;
                 if (target.Settings.Shield != null && (!isWindow || target.Settings.Shield.ReadsTexts && !options.Game))
                 {
@@ -406,9 +408,11 @@ namespace Kadraj.Recorder
                         options.Source.Locate(ref place);
                         return place;
                     }, delegate { return s.Content; }, target.Settings.Shield, isWindow ? only : null, options.Source.Scale);
+                    hidden = shield.Notes;
+                    if (IsKeeping) hidden.Memory = (long)((options.Replay + 60.0) * Second);
                 }
                 live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, seen, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
-                    RtmpAddress.Parse(target.Url), target.Key, shield);
+                    RtmpAddress.Parse(target.Url), target.Key, shield, s.Times);
                 screen.Listener += live.Mixer.Computer;
                 if (cameraFile != null) cameraFile.Listener += live.Mixer.Microphone;
                 if (cameraFile != null && live.Character != null) cameraFile.Listener += live.Hear;
@@ -418,7 +422,9 @@ namespace Kadraj.Recorder
                 LiveFailure = e.Message;
                 CrashLog.Write(e);
                 if (live != null) live.Dispose();
+                else if (shield != null) shield.Dispose();
                 live = null;
+                hidden = null;
             }
         }
 
@@ -449,7 +455,7 @@ namespace Kadraj.Recorder
             journal = new RecordingJournal(Folder);
             try
             {
-                journal.Begin(Marker(Id, CreatedAt), Events);
+                journal.Begin(Marker(Id, CreatedAt), Events, hidden == null ? (Func<RecordingEvents>)null : delegate { return Shielded(new RecordingEvents()); });
             }
             catch (IOException) { }                     // a recording without a net is still a recording
             catch (UnauthorizedAccessException) { }
@@ -462,6 +468,15 @@ namespace Kadraj.Recorder
                 : film != null ? new RecordingEvents { CaptureWidth = film.Width, CaptureHeight = film.Height }
                 : new RecordingEvents { CaptureWidth = pointWidth, CaptureHeight = pointHeight };
             lock (marks) e.Marks = new List<double>(marks);
+            return Shielded(e);
+        }
+
+        /// <summary>With what the stream has hidden so far. When it is over, nothing of that is missing any more.</summary>
+        RecordingEvents Shielded(RecordingEvents e)
+        {
+            if (hidden == null) return e;
+            e.Hidden = hidden.Of(Clock.Position, out e.ShieldedUntil);
+            if (ended) e.ShieldedUntil = HiddenPlace.Forever;
             return e;
         }
 
@@ -493,7 +508,7 @@ namespace Kadraj.Recorder
                 Id = id, CreatedAt = createdAt, Kind = s.IsWindow ? "window" : "display", Title = s.Title, Scale = scale,
                 PixelWidth = screen.Width, PixelHeight = screen.Height,
                 PointWidth = input != null ? input.Width : pointWidth, PointHeight = input != null ? input.Height : pointHeight,
-                SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null, Game = options.Game,
+                SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null, Game = options.Game, Shield = hidden != null,
                 Character = options.Character
             };
         }
@@ -653,6 +668,13 @@ namespace Kadraj.Recorder
                     // Only now: if all of this has taken very long, the oldest may be gone in spite of Hold.
                     long from = BeginningOf(until);
                     if (reaction != null) events.Reactions.Add(Math.Max(0, (reaction.From - from) / (double)Second));
+                    if (hidden != null)
+                    {
+                        hidden.WaitFor(until);
+                        events.Hidden = hidden.Of(delegate(long t) { return t - from; }, out events.ShieldedUntil);
+                        events.ShieldedUntil = HiddenPlace.Forever;
+                        RecordingRebuilder.Trim(events, (until - from) / (double)Second);
+                    }
 
                     bool hasFace = false;
                     string screenPath = Path.Combine(folder, RecordingFolder.ScreenFile), cameraPath = Path.Combine(folder, RecordingFolder.CameraFile);
@@ -670,7 +692,7 @@ namespace Kadraj.Recorder
                     string when = time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture);
                     p.Name = reaction != null ? Text.Format("Tepki %@", when) : Text.Format("Klip %@", when);
                     own.Finish(events);
-                    WriteThumbnailAside(folder);
+                    WriteThumbnailAside(folder, events.Hidden);
                     return new RecordingClip(p, own);
                 }
             }
@@ -684,13 +706,13 @@ namespace Kadraj.Recorder
         }
 
         /// <summary>While the recording goes on and somebody is playing: with a device of its own, and after everybody else.</summary>
-        static void WriteThumbnailAside(string folder)
+        static void WriteThumbnailAside(string folder, List<HiddenPlace> hidden)
         {
             ThreadPriority before = Thread.CurrentThread.Priority;
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
             try
             {
-                using (Gpu own = new Gpu()) WriteThumbnail(own, folder);
+                using (Gpu own = new Gpu()) WriteThumbnail(own, folder, hidden);
             }
             catch (Exception e)
             {
@@ -719,6 +741,8 @@ namespace Kadraj.Recorder
                 LiveOutput o = l.Output;
                 liveBegan = o.Began;
                 if (o.State == LiveState.Failed || !o.Began) liveProblem = o.Problem ?? (o.Began ? null : Text.Get("Servise bağlanılamadı."));
+                // The shield looks at everything that gets into the film.
+                if (l.Shield != null && screen != null) screen.WaitForLast(1000);
             }
             StopLive();
             RecordingStatus devices;
@@ -754,7 +778,7 @@ namespace Kadraj.Recorder
                 else if (cameraFile != null && (cameraFile.HasPictures || cameraFile.HasSound))
                     recorded = new CameraSource { HasVideo = cameraFile.HasPictures, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
                 result.Project = RecordingRebuilder.MakeProject(Id, CreatedAt, duration, ScreenSourceOf(), recorded, events, options.Character);
-                WriteThumbnail(gpu, Folder);
+                WriteThumbnail(gpu, Folder, events.Hidden);
             }
             else
             {
@@ -812,12 +836,12 @@ namespace Kadraj.Recorder
             return RecordingRebuilder.CameraSourceOf(gpu, Folder);
         }
 
-        static void WriteThumbnail(Gpu gpu, string folder)
+        static void WriteThumbnail(Gpu gpu, string folder, List<HiddenPlace> hidden)
         {
             try
             {
                 using (Media.VideoReader r = new Media.VideoReader(gpu, Path.Combine(folder, RecordingFolder.ScreenFile)))
-                    RecordingRebuilder.WriteThumbnail(gpu, r, folder);
+                    RecordingRebuilder.WriteThumbnail(gpu, r, folder, hidden);
             }
             catch (Exception e)
             {

@@ -23,9 +23,7 @@ namespace Kadraj.Shield
         public readonly bool[] HasInk;
         /// <summary>For each row of points, and in it for each column of tiles. 0: all of these points are the same.</summary>
         public readonly uint[] Strips;
-        /// <summary>Which strip of a column stands where: the strip, and its row + 1. -1: in several places, 0: nothing is kept here.</summary>
-        uint[] keys;
-        volatile int[] places;
+        volatile Index index;
 
         TileMap(int width, int height)
         {
@@ -141,51 +139,79 @@ namespace Kadraj.Shield
 
         // ------------------------------------------------------------------ What has moved
 
+        /// <summary>Which strip of a column stands where in a picture. For one after the other.</summary>
+        public sealed class Index
+        {
+            uint[] keys = new uint[0];
+            /// <summary>The row + 1. -1: in several places, 0: nothing is kept here.</summary>
+            int[] rows = new int[0];
+            int size;
+
+            public void Fill(TileMap map)
+            {
+                int count = 0;
+                foreach (uint s in map.Strips) if (s != 0) count++;
+                for (size = 1024; size < 2 * count;) size *= 2;
+                if (rows.Length < size)
+                {
+                    keys = new uint[size];
+                    rows = new int[size];
+                }
+                else Array.Clear(rows, 0, size);
+                for (int y = 0, at = 0; y < map.Height; y++)
+                    for (int c = 0; c < map.Columns; c++, at++)
+                    {
+                        if (map.Strips[at] == 0) continue;
+                        uint key = Key(map.Strips[at], c);
+                        int i = Slot(key, size);
+                        while (rows[i] != 0 && keys[i] != key) i = i + 1 & size - 1;
+                        rows[i] = rows[i] == 0 ? y + 1 : -1;
+                        keys[i] = key;
+                    }
+            }
+
+            /// <summary>The row in which this strip stands. Less than 0: in none, or in several.</summary>
+            public int Find(uint strip, int column)
+            {
+                uint key = Key(strip, column);
+                int i = Slot(key, size);
+                while (rows[i] != 0 && keys[i] != key) i = i + 1 & size - 1;
+                return rows[i] - 1;
+            }
+
+            static uint Key(uint strip, int column)
+            {
+                return strip ^ (uint)column * 0x9E3779B1;
+            }
+
+            static int Slot(uint key, int size)
+            {
+                return (int)(key * 0x85EBCA6B >> 8) & size - 1;
+            }
+        }
+
         /// <summary>From now on others can look for their strips in this one (Moves). Takes a moment.</summary>
         public void Prepare()
         {
-            if (places != null) return;
-            int count = 0, size = 1024;
-            foreach (uint s in Strips) if (s != 0) count++;
-            while (size < 2 * count) size *= 2;
-            uint[] k = new uint[size];
-            int[] p = new int[size];
-            for (int y = 0, at = 0; y < Height; y++)
-                for (int c = 0; c < Columns; c++, at++)
-                {
-                    if (Strips[at] == 0) continue;
-                    uint key = Key(Strips[at], c);
-                    int i = Slot(key, size);
-                    while (p[i] != 0 && k[i] != key) i = i + 1 & size - 1;
-                    p[i] = p[i] == 0 ? y + 1 : -1;
-                    k[i] = key;
-                }
-            keys = k;
-            places = p;
-        }
-
-        static uint Key(uint strip, int column)
-        {
-            return strip ^ (uint)column * 0x9E3779B1;
-        }
-
-        static int Slot(uint key, int size)
-        {
-            return (int)(key * 0x85EBCA6B >> 8) & size - 1;
+            if (index != null) return;
+            Index x = new Index();
+            x.Fill(this);
+            index = x;
         }
 
         /// <summary>
         /// By how many rows of points things stand lower in another picture than in this one (above: less than 0), what most of
         /// it says first. What stayed where it was does not count.
         /// </summary>
-        /// <param name="then">Has to be prepared.</param>
+        /// <param name="then">Has to be prepared, unless "by" is given.</param>
         /// <param name="isFilm">Tiles that are not asked; may be null</param>
-        public int[] Moves(TileMap then, bool[] isFilm)
+        /// <param name="by">Filled with the other picture</param>
+        /// <param name="share">What has fewer votes than this part of the first one has does not count.</param>
+        public int[] Moves(TileMap then, bool[] isFilm, Index by = null, double share = 0)
         {
             if (then == null || then == this || !IsAsLargeAs(then)) return none;
-            int[] rows = then.places;
-            if (rows == null) return none;
-            uint[] k = then.keys;
+            if (by == null) by = then.index;
+            if (by == null) return none;
             int[] votes = null;
             for (int i = 0; i < Marks.Length; i++)
             {
@@ -195,10 +221,7 @@ namespace Kadraj.Shield
                 {
                     uint v = Strips[y * Columns + c];
                     if (v == 0) continue;
-                    uint key = Key(v, c);
-                    int at = Slot(key, rows.Length);
-                    while (rows[at] != 0 && k[at] != key) at = at + 1 & rows.Length - 1;
-                    int other = rows[at] - 1;
+                    int other = by.Find(v, c);
                     if (other < 0 || other == y) continue;
                     if (votes == null) votes = new int[2 * Height];
                     votes[other - y + Height]++;
@@ -206,15 +229,24 @@ namespace Kadraj.Shield
             }
             if (votes == null) return none;
             List<int> best = new List<int>();
+            double least = Enough;
             while (best.Count < MostMoves)
             {
                 int most = 0;
                 for (int i = 1; i < votes.Length; i++) if (votes[i] > votes[most]) most = i;
-                if (votes[most] < Enough) break;
+                if (votes[most] < least) break;
+                if (best.Count == 0) least = Math.Max(least, votes[most] * share);
                 best.Add(most - Height);
                 votes[most] = 0;
             }
             return best.Count == 0 ? none : best.ToArray();
+        }
+
+        /// <summary>So many tiles with something written in them, at least, are other ones than in another picture.</summary>
+        public bool DiffersIn(int count, TileMap then)
+        {
+            for (int i = 0; i < Marks.Length && count > 0; i++) if (HasInk[i] && Marks[i] != then.Marks[i]) count--;
+            return count <= 0;
         }
 
         /// <summary>So many rows of a tile may be other ones without that anything can be read there: a line, a caret.</summary>

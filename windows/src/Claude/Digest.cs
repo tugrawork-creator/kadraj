@@ -368,7 +368,11 @@ namespace Kadraj.Claude
                 b.Append("  " + (main.Kind == LayoutKind.Split ? "Recording and camera fill" : "The recording fills") + " only " + Say(seen / (width * (double)height) * 100, 0) + " % of the picture.\n");
             if (p.Screen.HasPointer) b.Append("pointer: " + (p.CursorStyle.Visible ? "visible, size " + Say(p.CursorStyle.Size) : "not visible") + "\n");
             if (events.Spoken != null) b.Append("subtitles: " + (p.Subtitles.Visible ? NameOf(p.Subtitles.Look) + ", " + NameOf(p.Subtitles.Length) + ", " + NameOf(p.Subtitles.Position) : "off") + "\n");
-            foreach (Mask m in p.Masks)
+            List<Mask> found = p.Masks.FindAll(m => m.Origin != null);
+            if (found.Count > 0)
+                b.Append("hidden: " + found.Count + (found.Count == 1 ? " place" : " places") + " between " + Say(found.Min(m => m.Start)) + " and " + Say(found.Max(m => m.End)) + ", covered by Kadraj because "
+                    + (found.Exists(m => m.Origin == MaskOrigin.Shield) ? "a stream did not show them either" : "they looked private") + ". They stay covered; only the user can open them in the editor.\n");
+            foreach (Mask m in p.Masks.FindAll(x => x.Origin == null))
                 b.Append("hidden: " + Say(m.Start) + "-" + Say(m.End) + " " + NameOf(m.Kind) + " from " + Place(m.X, m.Y) + " to " + Place(m.X + m.Width, m.Y + m.Height) + "\n");
             List<string> sound = new List<string>();
             if (p.HasMicAudio) sound.Add("microphone " + (p.Audio.MicMuted ? "off" : Say(p.Audio.MicVolume)) + (p.Screen.IsFilm ? " (the whole sound of this video)" : ""));

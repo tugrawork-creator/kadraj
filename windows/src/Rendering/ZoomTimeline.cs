@@ -175,7 +175,8 @@ namespace Kadraj.Rendering
             List<double> times = new List<double>();
             foreach (ClickEvent c in events.Clicks)
             {
-                // Clicks beside the recorded area (second monitor, another window) have nothing to zoom to.
+                // Clicks beside the recorded area (second monitor, another window) have nothing to zoom to, and what is covered is nothing to look at.
+                if (events.Hidden.Exists(delegate(HiddenPlace h) { return h.Kind == HiddenKind.Window && h.Contains(c.T, c.X, c.Y); })) continue;
                 if (c.Button == 0 && c.T >= IgnoreFirst && c.T <= duration && c.X >= 0 && c.X <= 1 && c.Y >= 0 && c.Y <= 1) times.Add(c.T);
             }
             times.Sort();

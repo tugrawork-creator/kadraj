@@ -107,6 +107,8 @@ namespace Kadraj.App
             public double NeverFrom = double.MaxValue;
             public bool CannotRead;
             public int Skipped;
+            /// <summary>What a recording of it has to cover</summary>
+            public List<HiddenPlace> Hidden;
             readonly List<Screen> shown = new List<Screen>();
             readonly byte[][] noise = new byte[16][];
 
@@ -132,6 +134,7 @@ namespace Kadraj.App
                 LiveSettings settings = new LiveSettings { Width = Width, Height = Height, VideoBitRate = 2e6 };
                 RecordingClock clock = new RecordingClock();
                 Stopwatch time = new Stopwatch();
+                PictureTimes times = new PictureTimes();
                 using (Gpu gpu = new Gpu())
                 {
                     IntPtr staging = gpu.CreateStaging(Width, Height);
@@ -141,7 +144,7 @@ namespace Kadraj.App
                     SeenWindow window = new SeenWindow { Place = new RectI(0, 0, Width, Height), Program = "browser" };
                     StreamShield shield = new StreamShield(gpu, () => window.Place, () => Area.Unit, Rules, () => new List<SeenWindow> { window });
                     CannotRead = shield.Status.CannotRead;
-                    using (LiveSession live = new LiveSession(gpu, () => current, Width, Height, null, null, clock, look, settings, RtmpAddress.Parse("rtmp://127.0.0.1:9/live"), "test", shield))
+                    using (LiveSession live = new LiveSession(gpu, () => current, Width, Height, null, null, clock, look, settings, RtmpAddress.Parse("rtmp://127.0.0.1:9/live"), "test", shield, times))
                     {
                         int count = 0;
                         live.Drawn = delegate(Surface canvas, long inStream, long moment)
@@ -152,11 +155,14 @@ namespace Kadraj.App
                             if (pictures != null && count++ % 6 == 0) Kadraj.Rendering.Pictures.Save(Kadraj.Rendering.Pictures.FromPixels(sent, Width, Height), System.IO.Path.Combine(pictures, count.ToString("0000") + ".png"));
                             Slowest = Math.Max(Slowest, one.Elapsed.TotalMilliseconds);
                         };
+                        times.Add(RecordingClock.Now);
                         clock.Start(RecordingClock.Now);
                         time.Start();
                         for (long n = 0; time.Elapsed.TotalSeconds < seconds; n++)
                         {
                             acts(time.Elapsed.TotalSeconds);
+                            // The film has it from now on. Until the stream can see it, it takes as long as it takes to paint it.
+                            long begins = RecordingClock.Now;
                             Screen now = screen(time.Elapsed.TotalSeconds);
                             now.At = time.Elapsed.TotalSeconds;
                             Paint(pixels, now);
@@ -165,12 +171,15 @@ namespace Kadraj.App
                             {
                                 current.Dispose();
                                 current = next;
+                                times.Add(begins);
                             }
                             long wait = n * 1000 / 60 - time.ElapsedMilliseconds;
                             if (wait > 0) Thread.Sleep((int)wait);
                         }
                         Skipped = live.Skipped;
+                        clock.Stop(RecordingClock.Now);
                     }
+                    Hidden = shield.Notes.Of(clock.Position);
                     current.Dispose();
                     System.Runtime.InteropServices.Marshal.Release(staging);
                 }
@@ -251,8 +260,45 @@ namespace Kadraj.App
                 }
             }
 
+            /// <summary>Whether a recording would have hidden everything private, in each picture that was on the screen.</summary>
+            public void JudgeRecording(out int all, out int harmless, out int closed, List<string> open)
+            {
+                all = harmless = closed = 0;
+                for (int i = 0; i + 1 < shown.Count; i++)
+                {
+                    Screen s = shown[i];
+                    foreach (double t in new[] { s.At + 0.001, Math.Max(s.At, shown[i + 1].At - 0.001) })
+                        foreach (Written w in s.Page.Texts)
+                        {
+                            int top = w.Place.Top - s.Offset + Bar, bottom = w.Place.Bottom - s.Offset + Bar;
+                            if (top < Bar || bottom > Height) continue;
+                            if (s.HasFilm && w.Place.Right > Film.Left - 4 && bottom > Film.Top - 4 && top < Film.Bottom + 4) continue;
+                            bool isPrivate = w.IsPrivate || w.Text == Never && t > NeverFrom;
+                            if (!isPrivate && (s.Rests < 0.5 || i % 8 != 0)) continue;
+                            int hits = 0, points = 0;
+                            for (double x = 0.03; x < 1; x += 0.047)
+                                foreach (double y in new[] { 0.3, 0.5, 0.7 })
+                                {
+                                    points++;
+                                    if (IsHidden(Hidden, t, (w.Place.Left + x * w.Place.Width) / Width, (top + y * w.Place.Height) / Height)) hits++;
+                                }
+                            if (!isPrivate)
+                            {
+                                harmless++;
+                                if (hits > 0.2 * points) closed++;
+                                continue;
+                            }
+                            all++;
+                            if (hits >= 0.85 * points) continue;
+                            double cx = w.Place.Left + w.Place.Width / 2.0, cy = top + w.Place.Height / 2.0;
+                            string covers = string.Join(", ", Hidden.Where(h => h.Contains(h.Start, cx / Width, cy / Height) && Math.Abs(h.Start - t) + Math.Abs(h.End - t) < h.End - h.Start + 1).Select(h => Say("{0} {1:0.000}-{2:0.000}", h.Kind, h.Start, h.End)));
+                            open.Add(Say("{0:0.000} s ({1}): {2}, %{3:0} kadarı kapalı; orada: {4}", t, s.Rests > 0.05 ? "dururken" : "kayarken", w.Text, 100.0 * hits / points, covers));
+                        }
+                }
+            }
+
             /// <summary>Upright strokes: what letters are made of</summary>
-            static int Strokes(byte[] pixels, int width, RectI place)
+            public static int Strokes(byte[] pixels, int width, RectI place)
             {
                 int count = 0;
                 for (int y = place.Top; y < place.Bottom; y++)
@@ -328,11 +374,12 @@ namespace Kadraj.App
                             long at = RecordingClock.Now;
                             Surface screen = screens[phase == 2 ? Math.Abs(i % 14 - 7) : 0];
                             VideoPicture picture = delay.Add(screen, 1920, 1080, at).Picture;
+                            foreach (long looked in watch == null ? new List<long>() : watch.Looks(at - 5 * RecordingClock.Second / 3, at - 3 * RecordingClock.Second / 2))
+                                measure(2, () => watch.Hidden(looked));
                             if (watch != null)
                             {
                                 measure(0, watch.TakeIn);
-                                measure(1, () => { lock (gpu.Sync) watch.Look(screen, picture, at, nothing); });
-                                measure(2, () => watch.Hidden(at - 3 * RecordingClock.Second / 2, new List<Area>()));
+                                measure(1, () => { lock (gpu.Sync) watch.Look(screen, picture, at, null, nothing); });
                             }
                             long wait = (i + 1) * 1000 / 30 - time.ElapsedMilliseconds;
                             if (wait > 0) Thread.Sleep((int)wait);
@@ -349,6 +396,31 @@ namespace Kadraj.App
                     }
                     foreach (Surface s in screens) s.Dispose();
                 }
+        }
+
+        /// <summary>What Windows reads where a harmless text stands, and what that was taken for: each Windows reads in its own way.</summary>
+        static string Reason(IEnumerable<Page> pages, string text, string never)
+        {
+            foreach (Page page in pages)
+            {
+                int index = page.Texts.FindIndex(t => t.Text == text), height = Math.Min(page.Height, ReadingStream.Height);
+                if (index < 0) continue;
+                RectI place = page.Texts[index].Place;
+                int top = Math.Max(0, Math.Min(page.Height - height, place.Top - height / 2));
+                byte[] light = new byte[Page.Width * height];
+                for (int i = 0; i < light.Length; i++)
+                {
+                    int from = (top * Page.Width + i) * 4;
+                    light[i] = (byte)((page.Pixels[from] * 18 + page.Pixels[from + 1] * 183 + page.Pixels[from + 2] * 55) >> 8);
+                }
+                PrivatePlaces finder = PrivatePlaces.Create();
+                finder.Own = new[] { never };
+                Area where = new Area(place.Left, place.Top - top + 4, place.Right, place.Bottom - top - 4);
+                string kinds = string.Join(", ", finder.Find(light, Page.Width, height).Where(p => !p.Place.Intersect(where).IsEmpty).Select(p => p.Kind.ToString()).Distinct());
+                string read = string.Join(" / ", finder.Lines.Where(l => l.Words.Any(w => !w.Place.Intersect(where).IsEmpty)).Select(l => l.ToString()));
+                return Say("; okunan: \"{0}\", sayıldığı: {1}", read, kinds.Length == 0 ? "hiçbir şey" : kinds);
+            }
+            return "";
         }
 
         /// <param name="pictures">Where to put some of what the viewers see; null: nowhere</param>
@@ -385,8 +457,14 @@ namespace Kadraj.App
             Check(stream.Resting > 250 && stream.Moving > 20 && stream.Problems.Count == 0, Say("özel yazılar {0} kez dururken, {1} kez kayarken geçti, {2} kez okunabildi (en kötüsünde %{3:0.0} kaldı)", stream.Resting, stream.Moving, stream.Problems.Count, 100 * stream.Worst));
             Check(stream.ReadableResting >= 0.97 * stream.HarmlessResting, Say("dururken zararsız yazıların %{0:0.0} kadarı okunuyor", 100.0 * stream.ReadableResting / Math.Max(1, stream.HarmlessResting)));
             Console.WriteLine(Say("    kayarken %{0:0} kadarı okunuyor; bir resmi okuyup bakmak en çok {1:0} ms", 100.0 * stream.ReadableMoving / Math.Max(1, stream.HarmlessMoving), stream.Slowest));
-            foreach (KeyValuePair<string, int> n in stream.Needless.OrderByDescending(n => n.Value).Take(6)) Console.WriteLine("      boşuna kapandı (" + n.Value + " resimde): " + n.Key);
+            foreach (KeyValuePair<string, int> n in stream.Needless.OrderByDescending(n => n.Value).Take(6)) Console.WriteLine("      boşuna kapandı (" + n.Value + " resimde): " + n.Key + Reason(new[] { long1, dark }, n.Key, stream.Never));
             Check(stream.Skipped == 0, "atlanan resim yok: " + stream.Skipped);
+            int all, harmless, closed;
+            List<string> open = new List<string>();
+            stream.JudgeRecording(out all, out harmless, out closed, open);
+            foreach (string o in open.Take(12)) Console.WriteLine("      kayıtta açık: " + o);
+            Check(all > 1000 && open.Count == 0, Say("aynı yazılar kayıtta: {0} kez geçti, {1} kez açık; {2} kapak ({3} tanesi okunamayan yer)", all, open.Count, stream.Hidden.Count, stream.Hidden.Count(h => h.Kind == HiddenKind.Unread)));
+            Check(closed <= 0.05 * harmless, Say("kayıtta dururken zararsız yazıların %{0:0.0} kadarı kapalı", 100.0 * closed / Math.Max(1, harmless)));
         }
     }
 }

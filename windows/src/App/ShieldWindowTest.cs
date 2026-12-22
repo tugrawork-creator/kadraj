@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Kadraj.Capture;
 using Kadraj.Interop;
 using Kadraj.Live;
+using Kadraj.Models;
 using Kadraj.Rendering;
 using Kadraj.Shield;
 
@@ -153,6 +155,51 @@ namespace Kadraj.App
                 while (seconds() < breaks + 0.7) Thread.Sleep(5);
                 now.Clear();
                 Check(shield.Hidden(clock(breaks - 0.45), now) && !shield.Hidden(clock(breaks + 0.3), now), "Windows cevap vermezse o andan sonrası kapalı");
+                List<HiddenPlace> hidden = shield.Notes.Of(t => t - start);
+                Check(!IsHidden(hidden, 0.5, 0.8, 0.7) && IsHidden(hidden, 0.8, 0.8, 0.7) && IsHidden(hidden, 1.6, 0.8, 0.7) && !IsHidden(hidden, 1.1, 0.2, 0.2) && IsHidden(hidden, breaks + 0.1, 0.2, 0.2),
+                    Say("kayda da öyle geçti ({0} kapak)", hidden.Count));
+            }
+        }
+
+        static void CheckBlind()
+        {
+            const double from = 0.6, until = 1;
+            string folder = Path.Combine(Path.GetTempPath(), "kadraj-shield-" + Guid.NewGuid().ToString("N")), before = Environment.GetEnvironmentVariable("KADRAJ_SETTINGS");
+            // That something went wrong is not to stand in the log of the user.
+            Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(folder, "settings.json"));
+            RectI display = new RectI(0, 0, 1000, 500);
+            long start = RecordingClock.Now;
+            Func<double> seconds = () => (RecordingClock.Now - start) / (double)RecordingClock.Second;
+            Func<double, long> clock = t => start + (long)(t * RecordingClock.Second);
+            Func<List<SeenWindow>> windows = delegate
+            {
+                double t = seconds();
+                if (t >= from && t < until) throw new InvalidOperationException("Deneme");
+                return new List<SeenWindow> { new SeenWindow { Place = display, Program = "game" } };
+            };
+            try
+            {
+                using (Gpu gpu = new Gpu())
+                using (StreamShield shield = new StreamShield(gpu, () => display, () => Area.Unit, new ShieldRules(new[] { "game" }), windows))
+                {
+                    while (seconds() < 2.6) Thread.Sleep(5);
+                    List<Area> now = new List<Area>();
+                    bool isOpen = shield.Hidden(clock(0.35), now) && now.Count == 0, isClosed = !shield.Hidden(clock(0.9), now) && !shield.Hidden(clock(1.3), now);
+                    now.Clear();
+                    Check(isOpen && isClosed && shield.Hidden(clock(2.3), now) && now.Count == 0, "bakarken bir şey ters giderse hepsi kapanıyor, düzelince geri açılıyor");
+                    List<HiddenPlace> hidden = shield.Notes.Of(t => t - start);
+                    Check(!IsHidden(hidden, 0.3, 0.2, 0.2) && IsHidden(hidden, 0.9, 0.2, 0.2) && IsHidden(hidden, 1.3, 0.2, 0.2) && !IsHidden(hidden, 2.3, 0.2, 0.2), "kayda da öyle geçti");
+                    Check(File.Exists(CrashLog.FileName), "neden olduğu bir kez yazıldı");
+                }
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", before);
+                try
+                {
+                    Directory.Delete(folder, true);
+                }
+                catch (IOException) { }
             }
         }
 

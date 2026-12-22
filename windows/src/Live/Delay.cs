@@ -16,6 +16,8 @@ namespace Kadraj.Live
             public VideoPicture Picture;
             /// <summary>When it was taken, 100 ns (RecordingClock.Now)</summary>
             public long Time = long.MinValue;
+            /// <summary>Somebody reads what stands in it.</summary>
+            public bool IsRead;
         }
 
         readonly Gpu gpu;
@@ -60,6 +62,7 @@ namespace Kadraj.Live
             }
             m.Picture.Time = 0;
             m.Time = time;
+            m.IsRead = false;
             newest = i;
             return m;
         }

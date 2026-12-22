@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Kadraj.App;
+using Kadraj.Capture;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -33,6 +35,8 @@ namespace Kadraj.Recorder
         public bool SystemAudio, Camera, Microphone;
         /// <summary>It was recorded as a game, see RecordingOptions.</summary>
         public bool Game;
+        /// <summary>It was streamed at the same time, with a shield: RecordingEvents.Hidden has to say what viewers did not get to see.</summary>
+        public bool Shield;
         public CharacterStyle Character;
 
         /// <summary>Null if there is none or it cannot be read.</summary>
@@ -63,11 +67,18 @@ namespace Kadraj.Recorder
         /// whole, so the pauses between saves have to grow with it.
         /// </summary>
         const double AverageRate = 100000;
+        /// <summary>
+        /// What a stream has hidden so far. That is little, so it has a file of its own that is written every time: if the
+        /// recording is cut off, everything after it has to be hidden.
+        /// </summary>
+        public const string HiddenFile = "hidden.json";
 
         readonly string folder;
         readonly object sync = new object();
         readonly Timer timer;
-        Func<RecordingEvents> events;
+        Func<RecordingEvents> events, hidden;
+        /// <summary>When the events are written again</summary>
+        long due;
         /// <summary>
         /// recording.json, held open while the recording lasts. Windows closes it together with the program, which is how
         /// RecordingRecovery (in this or another Kadraj) tells a running recording from one that was cut off.
@@ -81,11 +92,13 @@ namespace Kadraj.Recorder
         }
 
         /// <param name="events">What has been recorded so far</param>
-        public void Begin(RecordingMarker m, Func<RecordingEvents> events)
+        /// <param name="hidden">Only what a stream has hidden so far; null: there is none, or no shield.</param>
+        public void Begin(RecordingMarker m, Func<RecordingEvents> events, Func<RecordingEvents> hidden = null)
         {
             lock (sync)
             {
                 this.events = events;
+                this.hidden = hidden;
                 marker = new FileStream(Path.Combine(folder, RecordingMarker.FileName), FileMode.Create, FileAccess.Write, FileShare.Read);
                 byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(Json.Write(Json.From(m)));
                 marker.Write(bytes, 0, bytes.Length);
@@ -99,16 +112,22 @@ namespace Kadraj.Recorder
             lock (sync)
             {
                 if (events == null) return;
-                long bytes = Save(events());
-                timer.Change((int)(Math.Max(Interval, bytes / AverageRate) * 1000), Timeout.Infinite);
+                if (hidden != null) Save(hidden(), HiddenFile);
+                double left = (due - RecordingClock.Now) / (double)RecordingClock.Second;
+                if (left < 1)
+                {
+                    left = Math.Max(Interval, Save(events(), Project.EventsFileName) / AverageRate);
+                    due = RecordingClock.Now + (long)(left * RecordingClock.Second);
+                }
+                timer.Change((int)((hidden != null ? Interval : left) * 1000), Timeout.Infinite);
             }
         }
 
-        long Save(RecordingEvents e)
+        long Save(RecordingEvents e, string name)
         {
             try
             {
-                string path = Path.Combine(folder, Project.EventsFileName);
+                string path = Path.Combine(folder, name);
                 e.Save(path);
                 return RecordingFolder.SizeOf(path);
             }
@@ -128,7 +147,7 @@ namespace Kadraj.Recorder
             lock (sync)
             {
                 events = null;
-                Save(e);
+                Save(e, Project.EventsFileName);
             }
         }
 
@@ -143,7 +162,9 @@ namespace Kadraj.Recorder
                 timer.Dispose();
                 if (marker != null) marker.Dispose();
                 marker = null;
-                if (deleteMarker) RecordingFolder.Remove(Path.Combine(folder, RecordingMarker.FileName));
+                if (!deleteMarker) return;
+                RecordingFolder.Remove(Path.Combine(folder, HiddenFile));
+                RecordingFolder.Remove(Path.Combine(folder, RecordingMarker.FileName));
             }
         }
     }
@@ -191,6 +212,7 @@ namespace Kadraj.Recorder
         {
             Remove(Mp4Writer.IndexPath(Path.Combine(folder, ScreenFile)));
             Remove(Mp4Writer.IndexPath(Path.Combine(folder, CameraFile)));
+            Remove(Path.Combine(folder, RecordingJournal.HiddenFile));
             Remove(Path.Combine(folder, RecordingMarker.FileName));
         }
 
@@ -235,6 +257,9 @@ namespace Kadraj.Recorder
             string screenPath = Path.Combine(folder, RecordingFolder.ScreenFile);
             Recover(screenPath);
             Recover(Path.Combine(folder, RecordingFolder.CameraFile));
+            string eventsPath = Path.Combine(folder, Project.EventsFileName);
+            RecordingEvents events = known ?? RecordingEvents.Load(eventsPath);
+            if (known == null) HideTheRest(events, RecordingEvents.Load(Path.Combine(folder, RecordingJournal.HiddenFile)), marker != null && marker.Shield);
             using (Gpu gpu = new Gpu())
             {
                 ScreenSource screen = new ScreenSource();
@@ -247,7 +272,7 @@ namespace Kadraj.Recorder
                         duration = r.Duration;
                         screen.PixelWidth = r.Width;
                         screen.PixelHeight = r.Height;
-                        if (duration <= 0 || !WriteThumbnail(gpu, r, folder)) duration = 0;
+                        if (duration <= 0 || !WriteThumbnail(gpu, r, folder, events.Hidden)) duration = 0;
                     }
                 }
                 catch (Exception e)
@@ -263,8 +288,6 @@ namespace Kadraj.Recorder
                 screen.Title = marker != null ? marker.Title : Text.Get("Ekran");
                 using (AudioReader sound = AudioReader.Open(screenPath)) screen.HasSystemAudio = sound != null;
 
-                string eventsPath = Path.Combine(folder, Project.EventsFileName);
-                RecordingEvents events = known ?? RecordingEvents.Load(eventsPath);
                 if (events.CaptureWidth <= 0 || events.CaptureHeight <= 0)
                 {
                     events.CaptureWidth = marker != null ? marker.PointWidth : screen.PixelWidth / screen.Scale;
@@ -281,6 +304,23 @@ namespace Kadraj.Recorder
                 Timestamp created = marker != null ? marker.CreatedAt : Timestamp.From(Directory.GetCreationTimeUtc(folder));
                 return MakeProject(id, created, duration, screen, CameraSourceOf(gpu, folder), events, marker != null ? marker.Character : null);
             }
+        }
+
+        /// <summary>
+        /// What viewers of a stream did not get to see is known up to a few seconds before a recording was cut off. After that
+        /// nobody can tell, so nothing is to be made out any more, until the user says otherwise.
+        /// </summary>
+        /// <param name="later">What was saved more often</param>
+        static void HideTheRest(RecordingEvents events, RecordingEvents later, bool isShielded)
+        {
+            if (later.ShieldedUntil > events.ShieldedUntil)
+            {
+                events.Hidden = later.Hidden;
+                events.ShieldedUntil = later.ShieldedUntil;
+            }
+            if (!isShielded && events.ShieldedUntil <= 0) return;
+            events.Hidden.Add(new HiddenPlace { Kind = HiddenKind.Unread, Start = events.ShieldedUntil, End = HiddenPlace.Forever, Width = 1, Height = 1 });
+            events.ShieldedUntil = HiddenPlace.Forever;
         }
 
         /// <summary>Trouble with the file, not with Kadraj.</summary>
@@ -351,6 +391,8 @@ namespace Kadraj.Recorder
             // Cameras are recorded with 30 pictures a second at most: more in the video would only be the same ones twice.
             if (screen.IsCamera) p.Export.Fps = Math.Min(p.Export.Fps, 30);
             p.Zooms = AutoZoom.Generate(events, duration, p.ZoomSettings.DefaultScale);
+            // The film has everything. What viewers did not get to see nobody gets to see by accident, either.
+            p.Masks = Mask.Over(events.Hidden, MaskOrigin.Shield);
             if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
             return p;
         }
@@ -363,10 +405,18 @@ namespace Kadraj.Recorder
             e.Keys.RemoveAll(delegate(KeyPress k) { return k.T > duration; });
             e.Marks.RemoveAll(delegate(double t) { return t > duration; });
             e.Reactions.RemoveAll(delegate(double t) { return t > duration; });
+            e.Hidden.RemoveAll(delegate(HiddenPlace h) { return h.Start >= duration; });
+            for (int i = 0; i < e.Hidden.Count; i++)
+            {
+                HiddenPlace h = e.Hidden[i];
+                h.End = Math.Min(h.End, duration);
+                e.Hidden[i] = h;
+            }
         }
 
         /// <summary>thumbnail.jpg: the picture after a second, at most 640 pixels. False if the video has no picture.</summary>
-        public static bool WriteThumbnail(Gpu gpu, VideoReader reader, string folder)
+        /// <param name="hidden">What must not be seen in it, either; null: nothing</param>
+        public static bool WriteThumbnail(Gpu gpu, VideoReader reader, string folder, List<HiddenPlace> hidden = null)
         {
             VideoPicture picture = reader.At(Math.Min(1, reader.Duration / 2));
             if (picture == null) return false;
@@ -378,12 +428,34 @@ namespace Kadraj.Recorder
                 resampler.Draw(picture, canvas);
                 try
                 {
-                    Pictures.Save(Pictures.FromPixels(gpu.ReadPixels(canvas), width, height), Path.Combine(folder, Project.ThumbnailFileName));
+                    byte[] pixels = gpu.ReadPixels(canvas);
+                    if (hidden != null) Cover(pixels, width, height, hidden.FindAll(h => picture.Time >= h.Start && picture.Time < h.End));
+                    Pictures.Save(Pictures.FromPixels(pixels, width, height), Path.Combine(folder, Project.ThumbnailFileName));
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
             return true;
+        }
+
+        /// <summary>One plain colour over each of these places</summary>
+        static void Cover(byte[] pixels, int width, int height, List<HiddenPlace> hidden)
+        {
+            foreach (HiddenPlace h in hidden)
+            {
+                int left = Math.Max(0, (int)Math.Floor(h.X * width)), top = Math.Max(0, (int)Math.Floor(h.Y * height));
+                int right = Math.Min(width, (int)Math.Ceiling((h.X + h.Width) * width)), bottom = Math.Min(height, (int)Math.Ceiling((h.Y + h.Height) * height));
+                if (right <= left || bottom <= top) continue;
+                for (int channel = 0; channel < 3; channel++)
+                {
+                    long sum = 0;
+                    for (int y = top; y < bottom; y++)
+                        for (int x = left; x < right; x++) sum += pixels[(y * width + x) * 4 + channel];
+                    byte average = (byte)(sum / ((right - left) * (bottom - top)));
+                    for (int y = top; y < bottom; y++)
+                        for (int x = left; x < right; x++) pixels[(y * width + x) * 4 + channel] = average;
+                }
+            }
         }
     }
 }

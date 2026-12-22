@@ -15,6 +15,7 @@ namespace Kadraj.Shield
     {
         readonly object gate = new object();
         volatile HashSet<string> programs;
+        volatile int withdrawn;
         volatile string[] never = new string[0];
         volatile bool readsTexts;
 
@@ -65,8 +66,12 @@ namespace Kadraj.Shield
                 if (isAllowed) all.Add(program);
                 else all.Remove(program);
                 programs = all;
+                if (!isAllowed) withdrawn++;
             }
         }
+
+        /// <summary>Another number each time the user has taken back a permission</summary>
+        public int Withdrawn { get { return withdrawn; } }
     }
 
     /// <summary>What the shield does at this moment, for the user.</summary>
@@ -98,6 +103,8 @@ namespace Kadraj.Shield
         const long Fading = Second / 2, Coming = Second / 5;
         /// <summary>So often Windows is asked, and so long nobody may ask before that counts as not knowing.</summary>
         const int Often = 40;
+        /// <summary>After something went wrong, before it is tried again (milliseconds)</summary>
+        const int Patience = 1000;
         const long Gap = 3 * Second / 10;
         const long Memory = 8 * Second;
         /// <summary>With less than this part of the picture left there is nothing to see.</summary>
@@ -113,6 +120,8 @@ namespace Kadraj.Shield
             public List<SeenPart> Parts;
             /// <summary>Who fills the whole display like a game: nobody reads that, a game needs the computer for itself. null: nobody does.</summary>
             public string Game;
+            /// <summary>What of the picture it does not show, in few pieces</summary>
+            public List<Area> Closed;
 
             public bool IsSame(RectI area, Area content, List<SeenPart> parts, string game)
             {
@@ -147,12 +156,20 @@ namespace Kadraj.Shield
         /// <summary>null: nobody has wanted it so far, or this Windows cannot read.</summary>
         volatile TextWatch texts;
         bool cannotRead;
+        /// <summary>There is nothing to read any more.</summary>
+        volatile bool isRead;
         volatile int covered;
         readonly List<View> views = new List<View>();
         readonly Thread thread;
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         volatile ShieldStatus status = new ShieldStatus();
+        readonly ShieldNotes notes = new ShieldNotes();
+        /// <summary>The newest picture whose texts are noted</summary>
+        long noted = long.MinValue;
+        int withdrawn;
 
+        /// <summary>What was hidden, for the recording. It outlives the stream.</summary>
+        public ShieldNotes Notes { get { return notes; } }
         public ShieldRules Rules { get { return rules; } }
         public ShieldStatus Status { get { return status; } }
 
@@ -179,30 +196,59 @@ namespace Kadraj.Shield
         {
             stop.Set();
             thread.Join(2000);
+            try
+            {
+                EndReading();
+            }
+            catch (Exception e)
+            {
+                CrashLog.Write(e);
+            }
             if (texts != null) texts.Dispose();
             painter.Dispose();
+        }
+
+        /// <summary>
+        /// No picture comes any more: the stream is over, or the service does not want it. The windows are looked after all the
+        /// same, for the recording. On the thread of the pictures, or after it.
+        /// </summary>
+        public void EndReading()
+        {
+            TextWatch t = texts;
+            if (isRead) return;
+            isRead = true;
+            // The recording has what the stream did not send any more.
+            if (t != null)
+            {
+                t.Finish();
+                Note(t, long.MaxValue);
+            }
+            notes.AreTextsRead = false;
         }
 
         // ------------------------------------------------------------------ Its own thread
 
         void Watch()
         {
-            while (!stop.WaitOne(Often))
+            bool isBlind = false, isTold = false;
+            while (!stop.WaitOne(isBlind ? Patience : Often))
                 try
                 {
                     Look();
+                    isBlind = false;
                 }
                 catch (Exception e)
                 {
-                    // Nobody knows any more what is seen: from now on everything is covered.
-                    CrashLog.Write(e);
-                    return;
+                    // Nobody knows now what is seen. Everything is covered until a look succeeds again.
+                    if (!isTold) CrashLog.Write(e);
+                    isBlind = isTold = true;
                 }
         }
 
         void Look()
         {
             long from = RecordingClock.Now;
+            int asked = rules.Withdrawn;
             RectI place = area();
             Area lies = content();
             List<SeenWindow> seen = windows();
@@ -221,20 +267,31 @@ namespace Kadraj.Shield
                     game = w.Program;
                     break;
                 }
-            if (rules.ReadsTexts && texts == null && !cannotRead)
+            if (rules.ReadsTexts && texts == null && !cannotRead && !isRead)
             {
                 TextWatch t = TextWatch.Create(gpu, () => rules.Never);
                 cannotRead = t == null;
                 if (t != null) t.Letters = scale;
                 texts = t;
             }
+            notes.AreTextsRead = rules.ReadsTexts && texts != null && !isRead;
             long until = RecordingClock.Now;
             lock (views)
             {
                 View last = views.Count > 0 ? views[views.Count - 1] : null;
                 if (last != null && from - last.Until <= Gap && last.IsSame(place, lies, parts, game)) last.Until = until;
-                else views.Add(new View { From = from, Until = until, Area = place, Content = lies, Parts = parts, Game = game });
+                else
+                {
+                    // In between everything was hidden.
+                    if (last != null && from - last.Until > Gap) notes.AddWindows(from, from - last.Until, 0, everything);
+                    views.Add(last = new View { From = from, Until = until, Area = place, Content = lies, Parts = parts, Game = game });
+                    last.Closed = Closed(last);
+                }
                 views.RemoveAll(v => v.Until < until - Memory);
+                // Taken back, a permission counts for what waits to be sent, too.
+                long before = asked == withdrawn ? Coming : (long)((Delay + 0.1) * Second);
+                withdrawn = asked;
+                notes.AddWindows(until, until - from + before, Fading, last.Closed);
             }
             Dictionary<string, double> hidden = new Dictionary<string, double>();
             double whole = Math.Max(1, place.Width * (double)place.Height), open = 0;
@@ -257,6 +314,19 @@ namespace Kadraj.Shield
             };
         }
 
+        static readonly List<Area> everything = new List<Area> { Area.Unit }, nothing = new List<Area>();
+
+        static List<Area> Closed(View v)
+        {
+            List<Area> closed = new List<Area>();
+            double whole = v.Area.Width * (double)v.Area.Height, open = 0;
+            if (whole <= 0) return everything;
+            foreach (SeenPart p in v.Parts)
+                if (p.IsAllowed) open += p.Place.Width * (double)p.Place.Height / whole;
+                else closed.Add(v.In(p.Place));
+            return open < Nothing ? everything : ShieldNotes.Tidy(closed);
+        }
+
         // ------------------------------------------------------------------ For a picture
 
         /// <summary>Before the next Look: takes in what the last one has asked the graphics card for. Not while somebody waits for the card.</summary>
@@ -270,13 +340,21 @@ namespace Kadraj.Shield
         /// <param name="screen">As it was recorded</param>
         /// <param name="picture">As the stream keeps it</param>
         /// <param name="time">When it was taken (RecordingClock.Now)</param>
-        public void Look(Surface screen, VideoPicture picture, long time)
+        /// <param name="times">When this one and the ones before it came to the screen; null: nobody knows</param>
+        public void Look(Surface screen, VideoPicture picture, long time, PictureTimes times)
         {
             TextWatch t = texts;
-            if (t == null || !rules.ReadsTexts) return;
+            if (t == null || !rules.ReadsTexts || isRead) return;
             View v;
             lock (views) v = views.Count > 0 ? views[views.Count - 1] : null;
-            t.Look(screen, picture, time, v == null ? null : NotToRead(v));
+            t.Look(screen, picture, time, times, v == null ? null : NotToRead(v));
+        }
+
+        /// <summary>The next picture is the last one: waits until nothing keeps it from being looked at.</summary>
+        public void Settle()
+        {
+            TextWatch t = texts;
+            if (t != null && !isRead) t.Settle();
         }
 
         /// <summary>What is covered anyway, and games. null: that is everything.</summary>
@@ -325,11 +403,41 @@ namespace Kadraj.Shield
             List<Area> places = new List<Area>();
             if (!Hidden(time, places)) return false;
             TextWatch t = rules.ReadsTexts ? texts : null;
-            Fog fog = t == null ? null : t.Hidden(time, places);
+            Fog fog = t == null ? null : Texts(t, time, places);
             covered = t == null ? 0 : t.Newest().Count(p => p.Kind != PrivateKind.Unread);
             bool isCovered = places.Count > 0 && painter.Cover(picture, places);
             if (fog != null) painter.Blur(picture, fog, isCovered);
             return true;
+        }
+
+        /// <summary>A picture that is never sent, because the user has paused right after it. The recording has it.</summary>
+        public void Pass(long time)
+        {
+            TextWatch t = rules.ReadsTexts ? texts : null;
+            if (t != null) Texts(t, time);
+        }
+
+        /// <summary>What is private in a picture, and what nobody has read (null: nothing). Notes both for the recording.</summary>
+        Fog Texts(TextWatch t, long time, List<Area> places = null)
+        {
+            Note(t, time);
+            Unseen u = t.Hidden(time);
+            Note(time, u);
+            if (places != null) places.AddRange(u.Places.Select(p => p.Place));
+            return u.Fog;
+        }
+
+        /// <summary>Notes what somebody saw in pictures that were not sent before this one.</summary>
+        void Note(TextWatch t, long before)
+        {
+            foreach (long time in t.Looks(noted, before)) Note(time, t.Hidden(time));
+        }
+
+        void Note(long time, Unseen u)
+        {
+            // If nobody has looked at it, the looks before and after it tell more: they know the way between them, too.
+            if (u.IsLook) notes.AddTexts(time, u.Since, u.First, u.Places, u.Fog == null ? nothing : u.Fog.Places(), u.Lower);
+            noted = Math.Max(noted, time);
         }
 
         /// <summary>Whether a point of the picture (fractions) lay on something that is covered.</summary>

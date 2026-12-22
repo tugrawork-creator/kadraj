@@ -84,13 +84,10 @@ namespace Kadraj.Capture
         /// <summary>The length of the recording so far.</summary>
         public long Length { get { return Math.Max(0, Position(Now)); } }
 
-        /// <summary>The moment of the last beginning or end of a pause; the start when there was none.</summary>
-        public long LastResume
+        /// <summary>When the pause began that has not ended yet; long.MaxValue: there is none.</summary>
+        public long PausedSince
         {
-            get
-            {
-                lock (sync) return pauses.Count >= 2 ? pauses[pauses.Count - 1 - pauses.Count % 2] : start;
-            }
+            get { lock (sync) return pauses.Count % 2 == 1 ? pauses[pauses.Count - 1] : long.MaxValue; }
         }
     }
 }

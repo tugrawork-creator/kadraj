@@ -32,6 +32,8 @@ namespace Kadraj.Live
         readonly Gpu gpu;
         /// <summary>The newest picture of the screen; called under gpu.Sync.</summary>
         readonly Func<Surface> latest;
+        /// <summary>When that and the ones before it came to the screen; null: nobody knows.</summary>
+        readonly PictureTimes times;
         /// <summary>What the mouse did from a second of the recording on (InputTracker.SnapshotSince); null: no pointer.</summary>
         readonly Func<double, RecordingEvents> mouse;
         readonly RecordingClock clock;
@@ -94,14 +96,16 @@ namespace Kadraj.Live
         /// <param name="clock">That of the recording, for the pointer; null: no pointer</param>
         /// <param name="look">The project a fresh recording gets, for its style; its duration does not count</param>
         /// <param name="shield">Whatever the screen shows passes through it. It goes with this stream.</param>
+        /// <param name="times">When the pictures came to the screen (ScreenRecorder.Times); null: nobody knows</param>
         public LiveSession(Gpu gpu, Func<Surface> latest, int screenWidth, int screenHeight, CameraCapture camera, Func<double, RecordingEvents> mouse, RecordingClock clock,
-            Project look, LiveSettings settings, RtmpAddress address, string key, StreamShield shield = null)
+            Project look, LiveSettings settings, RtmpAddress address, string key, StreamShield shield = null, PictureTimes times = null)
         {
             Shield = shield;
             this.gpu = gpu;
             this.latest = latest;
+            this.times = times;
             this.mouse = mouse;
-            delay = (long)(Maths.Sane(settings.Delay, shield != null ? shield.Delay : 0, LiveSettings.LongestDelay, 0) * Second);
+            delay = (long)(Maths.Sane(settings.Delay, shield != null ? shield.Delay : 0, LiveSettings.LongestDelay, shield != null ? shield.Delay : 0) * Second);
             zooms = new LiveZooms(look.ZoomSettings, delay / (double)Second);
             this.clock = clock;
             this.look = look;
@@ -202,6 +206,7 @@ namespace Kadraj.Live
                     if (output.State == LiveState.Failed)
                     {
                         // Nobody would see it: the recording goes on, the graphics card rests.
+                        if (Shield != null) Shield.EndReading();
                         Thread.Sleep(250);
                         continue;
                     }
@@ -233,6 +238,7 @@ namespace Kadraj.Live
                     double seconds = clock != null ? Math.Max(0, clock.Position(moment, out isRunning) / (double)Second) : now / (double)Second;
                     bool paused = clock != null && (clock.IsPaused || delay > 0 && (!isRunning || moment <= Interlocked.Read(ref gone)));
                     bool away = !paused && Shield != null && !Shield.Cover(shown.Picture, shown.Time);
+                    if (paused && Shield != null && shown.IsRead) Shield.Pass(shown.Time);
                     if (away != wasAway) scene = null;
                     wasAway = away;
                     if (!paused && (scene == null || now - lastScene >= Second / 10))
@@ -297,18 +303,7 @@ namespace Kadraj.Live
         /// <param name="time">Of this moment (RecordingClock)</param>
         void TakePictures(long time)
         {
-            // What is there while the user pauses is never sent, and nobody reads it.
-            bool isRead = Shield != null && (clock == null || !clock.IsPaused);
-            if (isRead) Shield.TakeIn();
-            lock (gpu.Sync)
-            {
-                Surface newest = latest();
-                if (newest != null)
-                {
-                    PictureDelay.Moment taken = screens.Add(newest, waitingWidth, waitingHeight, time);
-                    if (isRead) Shield.Look(newest, taken.Picture, time);
-                }
-            }
+            TakeScreen(time);
             byte[] pixels = null;
             int w = 0, h = 0;
             lock (cameraGate)
@@ -325,6 +320,30 @@ namespace Kadraj.Live
             if (cameraUpload != null) cameraUpload.Dispose();
             cameraUpload = gpu.CreatePicture(pixels, w, h);
             cameras.Add(cameraUpload, w & ~1, h & ~1, time);
+        }
+
+        void TakeScreen(long time)
+        {
+            if (Shield != null) Shield.TakeIn();
+            lock (gpu.Sync)
+            {
+                Surface newest = latest();
+                if (newest == null) return;
+                PictureDelay.Moment taken = screens.Add(newest, waitingWidth, waitingHeight, time);
+                if (Shield == null || !IsRecorded(time, times == null ? time : times.Newest)) return;
+                taken.IsRead = true;
+                Shield.Look(newest, taken.Picture, time, times);
+            }
+        }
+
+        /// <summary>
+        /// Whether the recording has this picture. What is there while the user pauses is never sent, and nobody reads it. But
+        /// what came right before that stays the newest one until it goes on: a moment later there is still time to look at it.
+        /// </summary>
+        bool IsRecorded(long time, long since)
+        {
+            long paused = clock == null ? long.MaxValue : clock.PausedSince;
+            return paused == long.MaxValue || since < paused && time - paused < 3 * Second / 2;
         }
 
         /// <summary>The project of a piece of the stream: the style of "look", and the zooms that reach into it.</summary>
@@ -416,6 +435,7 @@ namespace Kadraj.Live
             stopping = true;
             if (pictures != null) pictures.Join(3000);
             if (sound != null) sound.Join(3000);
+            if (pictures != null && Shield != null) LookAtLast();
             if (cameraFeed != null) { cameraFeed.Dispose(); cameraFeed = null; }
             try
             {
@@ -427,6 +447,20 @@ namespace Kadraj.Live
                 CrashLog.Write(e);
             }
             if (output != null) output.Finish();
+        }
+
+        /// <summary>The last picture is never sent, but the recording has it: somebody has to look at it for that.</summary>
+        void LookAtLast()
+        {
+            try
+            {
+                Shield.Settle();
+                TakeScreen(RecordingClock.Now);
+            }
+            catch (Exception e)
+            {
+                CrashLog.Write(e);
+            }
         }
 
         public void Dispose()

@@ -368,6 +368,9 @@ namespace Kadraj.Models
     /// <summary>Cover: one plain colour, so that nothing at all is left of what is below.</summary>
     enum MaskKind { Blur, Pixelate, Cover }
 
+    /// <summary>Who has made a mask, if it was not the user. Shield: a stream did not show this either.</summary>
+    enum MaskOrigin { Shield, Finder }
+
     /// <summary>
     /// Makes an area of the recording unreadable for some time. Position in fractions of the whole recording, times are
     /// SOURCE seconds.
@@ -380,6 +383,21 @@ namespace Kadraj.Models
         public MaskKind Kind = MaskKind.Blur;
         /// <summary>0 ... 1</summary>
         public double Strength = 0.5;
+        /// <summary>null: the user. Hardly more than a handful of those, but of the others there may be hundreds.</summary>
+        public MaskOrigin? Origin;
+
+        /// <summary>One plain colour over each of these places. What nobody has read is only blurred: most of it is harmless.</summary>
+        public static List<Mask> Over(IEnumerable<HiddenPlace> places, MaskOrigin origin)
+        {
+            List<Mask> all = new List<Mask>();
+            foreach (HiddenPlace h in places)
+                all.Add(new Mask
+                {
+                    Start = h.Start, End = h.End, X = h.X, Y = h.Y, Width = h.Width, Height = h.Height, Origin = origin,
+                    Kind = h.Kind == HiddenKind.Unread ? MaskKind.Blur : MaskKind.Cover, Strength = h.Kind == HiddenKind.Unread ? 1 : 0.5
+                });
+            return all;
+        }
     }
 
     /// <summary>Keyboard shortcuts shown over the video.</summary>
@@ -774,6 +792,23 @@ namespace Kadraj.Models
         [Required] public List<string> Keys = new List<string>();
     }
 
+    /// <summary>Why something is hidden: a window that the user has not allowed, a text that was read and is private, or one that nobody had read in time.</summary>
+    enum HiddenKind { Window, Text, Unread }
+
+    /// <summary>Something on the screen that is not to be seen. Position in fractions of the whole recording, times in SOURCE seconds.</summary>
+    struct HiddenPlace
+    {
+        /// <summary>Longer than any recording</summary>
+        public const double Forever = 1000000;
+        [Required] public double Start, End, X, Y, Width, Height;
+        public HiddenKind Kind;
+
+        public bool Contains(double t, double x, double y)
+        {
+            return t >= Start && t < End && x >= X && x < X + Width && y >= Y && y < Y + Height;
+        }
+    }
+
     /// <summary>Everything recorded besides the media files (events.json). Times are SOURCE seconds, sorted.</summary>
     sealed class RecordingEvents : Model
     {
@@ -786,6 +821,13 @@ namespace Kadraj.Models
         public List<double> Marks = new List<double>();
         /// <summary>The moments in which the user got loud, where Kadraj has listened for that while recording.</summary>
         public List<double> Reactions = new List<double>();
+        /// <summary>What a stream did not show of the screen meanwhile (ShieldNotes).</summary>
+        public List<HiddenPlace> Hidden = new List<HiddenPlace>();
+        /// <summary>
+        /// What was to be hidden after this moment nobody has noted. 0: there was no stream with a shield, or nothing of it is known.
+        /// HiddenPlace.Forever: nothing is missing.
+        /// </summary>
+        public double ShieldedUntil;
         /// <summary>What is said; null if nobody had it written down. It has a file of its own and may come later.</summary>
         [Transient] public volatile SpokenText Spoken;
         /// <summary>There is a text, but its file could not be opened.</summary>

@@ -75,6 +75,8 @@ namespace Kadraj.Capture
 
         /// <summary>The newest picture, as large as the film. Read it under gpu.Sync; it changes whenever the screen does.</summary>
         internal Surface Latest { get { return latest; } }
+        /// <summary>When that came to the screen, and the ones before it: the film has each of them from then on.</summary>
+        internal readonly PictureTimes Times = new PictureTimes();
 
         /// <summary>The display was unplugged, the window closed, or the recording is not possible any more.</summary>
         public event Action Ended;
@@ -398,7 +400,11 @@ namespace Kadraj.Capture
                 {
                     box.Right = (uint)Width;
                     box.Bottom = (uint)Height;
-                    lock (gpu.Sync) gpu.Context.CopySubresourceRegion(latest.Texture, 0, 0, 0, 0, texture, 0, ref box);
+                    lock (gpu.Sync)
+                    {
+                        gpu.Context.CopySubresourceRegion(latest.Texture, 0, 0, 0, 0, texture, 0, ref box);
+                        Times.Add(pendingTime);
+                    }
                     SetContent(Area.Unit);
                     return;
                 }
@@ -426,6 +432,7 @@ namespace Kadraj.Capture
                     }
                     else gpu.Context.CopySubresourceRegion(raw.Texture, 0, 0, 0, 0, texture, 0, ref box);
                     Fit(width, height);
+                    Times.Add(pendingTime);
                 }
             }
             finally
@@ -511,6 +518,13 @@ namespace Kadraj.Capture
             {
                 Fail(e);
             }
+        }
+
+        /// <summary>After the clock has been stopped: waits for the last picture of the film. "Latest" stays as it is from then on.</summary>
+        public bool WaitForLast(int milliseconds)
+        {
+            wake.Set();
+            return thread.Join(milliseconds);
         }
 
         /// <summary>Completes the file after the clock has been stopped. Takes a moment.</summary>

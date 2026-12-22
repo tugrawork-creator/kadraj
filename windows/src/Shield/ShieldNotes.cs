@@ -1,0 +1,536 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Kadraj.Capture;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Shield
+{
+    /// <summary>Something private in a picture, wherever it was scrolled to.</summary>
+    struct NamedPlace
+    {
+        public Area Place;
+        /// <summary>The same one has the same number in the next picture, if that is known.</summary>
+        public int Name;
+    }
+
+    /// <summary>
+    /// Keeps in mind what a stream did not show, for the recording: there the same places stay covered until the user decides
+    /// otherwise.
+    ///
+    /// What moves would need another cover in every picture. It is noted in steps of a quarter of a second instead, and each of
+    /// them is as large as the way that was gone in it: rather too much is covered than a corner of something too little. The
+    /// recording has pictures that nobody has looked at: where there are such, the ways between two looks count as well.
+    /// Times are those of RecordingClock, places are fractions of the picture. For any thread.
+    /// </summary>
+    sealed class ShieldNotes
+    {
+        const long Second = RecordingClock.Second;
+        /// <summary>More covers than this of one kind nobody can handle. Then the steps become longer.</summary>
+        const int Most = 1200;
+        /// <summary>More places than this in one picture are noted as a single one.</summary>
+        const int MostAtOnce = 60;
+        /// <summary>Of what nobody has read, so many places at the same time are exact enough.</summary>
+        const int MostUnread = 8;
+        /// <summary>Longer steps would hide the whole screen where something moves all the time. Then rather fewer places at once.</summary>
+        const long Longest = 64 * Second;
+        /// <summary>A place that is off by so little is still the same one: it was read again.</summary>
+        const double Near = 0.004;
+        /// <summary>What changes back and forth within this time is one step.</summary>
+        const long Short = Second / 10;
+        /// <summary>What was noted for a picture is true so long before and after it.</summary>
+        const long Around = Second / 20;
+        /// <summary>When nobody has looked for so long, nobody knows any more what was seen.</summary>
+        const long Gap = Second / 2;
+        /// <summary>So late, at most, a picture of the screen is looked at after it has been taken for the recording.</summary>
+        const long Late = Second / 4;
+
+        /// <summary>What was hidden for a while</summary>
+        sealed class Step
+        {
+            public long Began, From, Until;
+            public List<Area> Places;
+            /// <summary>Which one is which, for as long as it is known; null: only the region counts.</summary>
+            public List<int> Names;
+
+            public Step Copy()
+            {
+                return new Step { Began = Began, From = From, Until = Until, Places = new List<Area>(Places), Names = Names == null ? null : new List<int>(Names) };
+            }
+        }
+
+        sealed class Track
+        {
+            public readonly HiddenKind Kind;
+            public List<Step> Steps = new List<Step>();
+            /// <summary>As they were given last, and when</summary>
+            public List<Area> Given;
+            public List<int> GivenNames;
+            public long GivenAt = long.MinValue;
+            /// <summary>What comes next goes on from there.</summary>
+            public bool IsOpen;
+            /// <summary>Of a step in which something moves</summary>
+            public long Length = Second / 4;
+
+            public Track(HiddenKind kind)
+            {
+                Kind = kind;
+            }
+
+            /// <summary>Without what only the next picture needs</summary>
+            public Track Copy()
+            {
+                return new Track(Kind) { Steps = Steps.ConvertAll(s => s.Copy()), GivenAt = GivenAt, Length = Length };
+            }
+        }
+
+        readonly object gate = new object();
+        readonly Track windows = new Track(HiddenKind.Window), texts = new Track(HiddenKind.Text), unread = new Track(HiddenKind.Unread);
+
+        /// <summary>What was longer ago is forgotten, where only the last moments are kept.</summary>
+        public long Memory = long.MaxValue;
+        /// <summary>From when until when nobody has looked at any picture, where that was not short</summary>
+        readonly List<long[]> missed = new List<long[]>();
+        volatile bool areTextsRead;
+
+        /// <summary>Somebody looks for private texts in what is streamed.</summary>
+        public bool AreTextsRead
+        {
+            get { return areTextsRead; }
+            set
+            {
+                if (areTextsRead == value) return;
+                areTextsRead = value;
+                // The user does not want it any more, or the stream is over. What is there from now on is not hidden.
+                if (!value) lock (gate) texts.IsOpen = unread.IsOpen = false;
+            }
+        }
+
+        /// <summary>Since when the screen has looked as it did when somebody looked for texts the last time</summary>
+        long appeared = long.MinValue;
+
+        /// <summary>Whose windows these are must not be seen, at this moment and for a while before and after it. One call follows the other in time.</summary>
+        public void AddWindows(long time, long before, long after, List<Area> places)
+        {
+            lock (gate) Add(windows, time, windows.IsOpen && time - windows.GivenAt <= Second ? Math.Min(time - before, windows.GivenAt) : time - before, after, places, null, null);
+        }
+
+        /// <summary>What was private on the screen when somebody looked, and what nobody had read by the time that was sent.</summary>
+        /// <param name="since">When the screen began to look like that. The recording has it from then on, which can be a while before somebody looks.</param>
+        /// <param name="first">Since when it had not looked any more as in the look before (Unseen.First)</param>
+        /// <param name="lower">By how much things stood lower then (Unseen.Lower)</param>
+        public void AddTexts(long time, long since, long first, List<NamedPlace> places, List<Area> notRead, double[] lower)
+        {
+            if (places.Count > MostAtOnce) places = new List<NamedPlace> { new NamedPlace { Place = places.Select(p => p.Place).Aggregate(Both), Name = -1 } };
+            lock (gate)
+            {
+                if (!texts.IsOpen && texts.Steps.Count > 0 || first >= since)
+                {
+                    first = since;
+                    lower = null;
+                }
+                else if (since - first > Short)
+                {
+                    missed.Add(new[] { first, since });
+                    if (Memory != long.MaxValue) missed.RemoveAll(m => m[1] < time - Memory);
+                }
+                Add(texts, time, first - Around, Around, places.ConvertAll(p => p.Place), places.ConvertAll(p => p.Name), lower);
+                Add(unread, time, first - Around, Around, notRead, null, lower);
+                appeared = since;
+            }
+        }
+
+        /// <param name="lower">By how much things stood lower the last time; null: the recording has no other pictures between that and now.</param>
+        void Add(Track t, long time, long from, long after, List<Area> places, List<int> names, double[] lower)
+        {
+            Step s = t.Steps.Count > 0 ? t.Steps[t.Steps.Count - 1] : null;
+            // What is not known to have changed has stayed as it was.
+            bool goesOn = s != null && t.IsOpen;
+            if (s == null) from = long.MinValue;
+            // Where they are, and with the way they have come since the last time.
+            List<Area> now = new List<Area>(), ways = new List<Area>();
+            List<int> who = names == null ? null : new List<int>(), whose = names == null ? null : new List<int>();
+            bool hasWays = goesOn && lower != null;
+            bool[] rests = new bool[goesOn ? t.Given.Count : 0];
+            for (int i = 0; i < places.Count; i++)
+            {
+                Area p = places[i].Intersect(Area.Unit), way = places[i];
+                if (p.IsEmpty) continue;
+                if (hasWays)
+                {
+                    int was = names != null ? Partner(t.Given, t.GivenNames, p, names[i]) : t.Given.FindIndex(a => IsNear(a, p, 0));
+                    if (was >= 0) way = Both(way, t.Given[was]);
+                    if (was >= 0 && IsNear(places[i], t.Given[was], Near)) rests[was] = true;
+                    else way = Way(way, places[i], lower, 1);
+                }
+                now.Add(p);
+                ways.Add(way.Intersect(Area.Unit));
+                if (names == null) continue;
+                who.Add(names[i]);
+                whose.Add(names[i]);
+            }
+            if (goesOn) s.Until = Math.Max(s.Until, time);
+
+            if (goesOn && Rests(s, now, who))
+            {
+                s.Until = Math.Max(s.Until, time + after);
+                t.Given = places;
+                t.GivenNames = names;
+                t.GivenAt = time;
+                return;
+            }
+            // What has gone went the same way, perhaps under something else, where nobody finds it any more.
+            for (int i = 0; hasWays && lower.Length > 0 && i < rests.Length; i++)
+            {
+                Area way = Way(t.Given[i], t.Given[i], lower, -1).Intersect(Area.Unit);
+                if (rests[i] || way.IsEmpty) continue;
+                ways.Add(way);
+                if (names != null) whose.Add(t.GivenNames[i]);
+            }
+            if (goesOn && from >= s.From && time - s.Began < t.Length && (time - s.Began < Short || BringsMore(s, now, who)))
+            {
+                Unite(s, ways, whose);
+                s.Until = Math.Max(s.Until, time + after);
+            }
+            else
+            {
+                t.Steps.Add(new Step { Began = time, From = from, Until = time + after, Places = ways, Names = whose });
+                if (Memory != long.MaxValue) t.Steps.RemoveAll(o => o.Until < time - Memory);
+                if (t.Steps.Count > 4 * Most) Coarsen(t);
+            }
+            t.Given = places;
+            t.GivenNames = names;
+            t.GivenAt = time;
+            t.IsOpen = true;
+        }
+
+        /// <summary>This and all of the way to where something was the last time (1), or to where it has gone since then (-1).</summary>
+        static Area Way(Area all, Area from, double[] lower, int direction)
+        {
+            foreach (double l in lower) all = Both(all, from.Offset(0, l * direction));
+            return all;
+        }
+
+        /// <summary>Whether everything is where the step has it, and nothing is missing. Takes in what is off by a hair.</summary>
+        static bool Rests(Step s, List<Area> now, List<int> names)
+        {
+            int[] partners = new int[now.Count];
+            bool[] isThere = new bool[s.Places.Count];
+            for (int i = 0; i < now.Count; i++)
+            {
+                partners[i] = names == null ? s.Places.FindIndex(a => IsNear(a, now[i], 0)) : Partner(s.Places, s.Names, now[i], names[i]);
+                if (partners[i] < 0 || names != null && !IsNear(s.Places[partners[i]], now[i], Near)) return false;
+                isThere[partners[i]] = true;
+            }
+            // Something has gone: from now on it is not hidden any more.
+            if (Array.IndexOf(isThere, false) >= 0) return false;
+            for (int i = 0; i < now.Count; i++) s.Places[partners[i]] = Both(s.Places[partners[i]], now[i]);
+            return true;
+        }
+
+        /// <summary>Whether something is hidden that the step does not hide. Otherwise something has only gone away, and is not hidden any longer than it was there.</summary>
+        static bool BringsMore(Step s, List<Area> now, List<int> names)
+        {
+            if (names == null) return now.Count > 0 && Size(Tidy(s.Places.Concat(now).ToList())) > Size(Tidy(s.Places)) + 1e-6;
+            for (int i = 0; i < now.Count; i++)
+            {
+                int was = Partner(s.Places, s.Names, now[i], names[i]);
+                if (was < 0 || !Contains(s.Places[was].Inset(-Near), now[i])) return true;
+            }
+            return false;
+        }
+
+        static void Unite(Step s, List<Area> now, List<int> names)
+        {
+            int old = s.Places.Count;
+            for (int i = 0; i < now.Count; i++)
+            {
+                Area p = now[i];
+                if (names == null)
+                {
+                    if (s.Places.Exists(a => Contains(a, p))) continue;
+                    s.Places.RemoveAll(a => Contains(p, a));
+                    s.Places.Add(p);
+                    if (s.Places.Count > 2 * MostAtOnce) s.Places = Tidy(s.Places);
+                    continue;
+                }
+                int was = Partner(s.Places, s.Names, p, names[i]);
+                if (was >= 0 && was < old)
+                {
+                    s.Places[was] = Both(s.Places[was], p);
+                    s.Names[was] = names[i];
+                }
+                else
+                {
+                    s.Places.Add(p);
+                    s.Names.Add(names[i]);
+                }
+            }
+        }
+
+        /// <summary>Which of them this one was: the nearest of its name, or of its size if nobody has that name. -1: none</summary>
+        static int Partner(List<Area> places, List<int> names, Area p, int name)
+        {
+            int best = -1;
+            double nearest = double.MaxValue;
+            bool isNamed = false;
+            for (int i = 0; i < places.Count; i++)
+            {
+                Area a = places[i];
+                bool hasName = names[i] == name;
+                if (isNamed && !hasName) continue;
+                if (!hasName && (Math.Abs(a.Width - p.Width) > 3 * Near || a.Right < p.Left || a.Left > p.Right)) continue;
+                double away = Math.Abs(a.CenterX - p.CenterX) + Math.Abs(a.CenterY - p.CenterY);
+                if (hasName && !isNamed) nearest = double.MaxValue;
+                isNamed |= hasName;
+                if (away >= nearest) continue;
+                nearest = away;
+                best = i;
+            }
+            return best;
+        }
+
+        static bool IsNear(Area a, Area b, double by)
+        {
+            return Math.Abs(a.Left - b.Left) <= by && Math.Abs(a.Top - b.Top) <= by && Math.Abs(a.Right - b.Right) <= by && Math.Abs(a.Bottom - b.Bottom) <= by;
+        }
+
+        static bool Contains(Area a, Area b)
+        {
+            return a.Left <= b.Left && a.Top <= b.Top && a.Right >= b.Right && a.Bottom >= b.Bottom;
+        }
+
+        public static Area Both(Area a, Area b)
+        {
+            return new Area(Math.Min(a.Left, b.Left), Math.Min(a.Top, b.Top), Math.Max(a.Right, b.Right), Math.Max(a.Bottom, b.Bottom));
+        }
+
+        static double Size(List<Area> places)
+        {
+            return places.Sum(p => p.Width * p.Height);
+        }
+
+        /// <summary>Steps of twice the length. What has rested longer than that stays as exact as it is.</summary>
+        static void Coarsen(Track t)
+        {
+            t.Length *= 2;
+            List<Step> all = new List<Step>();
+            foreach (Step s in t.Steps)
+            {
+                Step before = all.Count > 0 ? all[all.Count - 1] : null;
+                if (before == null || s.From > before.Until || s.Until - before.Began > t.Length + Second)
+                {
+                    all.Add(s);
+                    continue;
+                }
+                Unite(before, s.Places, s.Names);
+                before.From = Math.Min(before.From, s.From);
+                before.Until = Math.Max(before.Until, s.Until);
+            }
+            t.Steps = all;
+        }
+
+        // ------------------------------------------------------------------ For the recording
+
+        /// <summary>Waits until it is known what was private at a moment: that is read a little later. Not for long, though.</summary>
+        public void WaitFor(long time)
+        {
+            for (int i = 0; i < 300; i++)
+            {
+                lock (gate)
+                    if (!AreTextsRead || texts.GivenAt >= time + Late || RecordingClock.Now - Math.Max(texts.GivenAt, 0) > 3 * Second) return;
+                Thread.Sleep(10);
+            }
+        }
+
+        public List<HiddenPlace> Of(Func<long, long> position)
+        {
+            double until;
+            return Of(position, out until);
+        }
+
+        /// <summary>What has to be covered in a recording, in order.</summary>
+        /// <param name="position">When a moment is in the recording (RecordingClock.Position)</param>
+        /// <param name="until">Seconds: after that something may still be missing.</param>
+        public List<HiddenPlace> Of(Func<long, long> position, out double until)
+        {
+            Track[] tracks;
+            long[][] unknown;
+            long looked;
+            // Whoever streams must not wait for what comes now.
+            lock (gate)
+            {
+                tracks = new[] { windows.Copy(), texts.Copy(), unread.Copy() };
+                unknown = missed.ToArray();
+                // What came to the screen after that nobody has seen yet.
+                looked = texts.GivenAt == long.MinValue ? long.MinValue : Math.Max(appeared, texts.GivenAt - Late);
+            }
+            List<HiddenPlace> all = new List<HiddenPlace>();
+            foreach (Track t in tracks)
+            {
+                int most = MostAtOnce;
+                List<HiddenPlace> places = Of(t, position, most);
+                while (places.Count > Most && (t.Length < Longest || most > 1))
+                {
+                    for (int more = places.Count / Most; more > 0; more /= 2)
+                        if (t.Length < Longest) Coarsen(t);
+                        else most = Math.Max(1, most / 2);
+                    places = Of(t, position, most);
+                }
+                all.AddRange(places);
+            }
+            // The next time it need not be found out again how long the steps have to be.
+            lock (gate)
+                foreach (Track t in new[] { windows, texts, unread })
+                    while (t.Length < tracks[(int)t.Kind].Length) Coarsen(t);
+            double end = At(RecordingClock.Now, position), known = At(tracks[0].GivenAt, position);
+            if (tracks[0].Steps.Count > 0 && end - known > Gap / (double)Second) all.Add(new HiddenPlace { Start = known, End = HiddenPlace.Forever, Width = 1, Height = 1 });
+            foreach (long[] m in unknown)
+            {
+                double start = At(m[0], position), over = At(m[1], position);
+                // The recording has less of it than the clock if the user has paused in between. People do that when something comes up
+                // that is not meant for others. If nobody has seen what it was, it is hidden, however short it was there.
+                bool wasPaused = At(m[0] + Second / 1000, position) > start && over - start < (m[1] - m[0]) / (double)Second - 0.01;
+                if (wasPaused || over - start > Gap / (double)Second) all.Add(new HiddenPlace { Kind = HiddenKind.Unread, Start = start, End = over, Width = 1, Height = 1 });
+            }
+            until = AreTextsRead ? Math.Min(known, At(looked, position)) : known;
+            return all.OrderBy(h => h.Start).ToList();
+        }
+
+        static double At(long time, Func<long, long> position)
+        {
+            return time == long.MinValue ? 0 : Math.Max(0, position(time) / (double)Second);
+        }
+
+        static List<HiddenPlace> Of(Track t, Func<long, long> position, int most)
+        {
+            List<HiddenPlace> all = new List<HiddenPlace>();
+            // Those of the step before: what is still there goes on, instead of beginning again. As they were at first, or they would creep.
+            List<int> open = new List<int>();
+            List<Area> first = new List<Area>();
+            bool areTexts = t.Kind == HiddenKind.Text;
+            foreach (Step s in t.Steps)
+            {
+                double start = At(s.From, position), end = At(s.Until, position);
+                if (end <= start) continue;
+                List<int> now = new List<int>();
+                foreach (Area p in Fewer(areTexts ? Single(s.Places) : Tidy(s.Places), t.Kind == HiddenKind.Unread ? Math.Min(most, MostUnread) : most))
+                {
+                    int same = open.FindIndex(i => all[i].End >= start - 0.001 && IsNear(first[i], p, areTexts ? Near : 0) && !now.Contains(i));
+                    if (same >= 0) same = open[same];
+                    if (same >= 0)
+                    {
+                        HiddenPlace h = all[same];
+                        Area both = Both(new Area(h.X, h.Y, h.X + h.Width, h.Y + h.Height), p);
+                        h.End = Math.Max(h.End, end);
+                        h.X = both.Left;
+                        h.Y = both.Top;
+                        h.Width = both.Width;
+                        h.Height = both.Height;
+                        all[same] = h;
+                        now.Add(same);
+                        continue;
+                    }
+                    all.Add(new HiddenPlace { Kind = t.Kind, Start = start, End = end, X = p.Left, Y = p.Top, Width = p.Width, Height = p.Height });
+                    first.Add(p);
+                    now.Add(all.Count - 1);
+                }
+                open = now;
+            }
+            return all;
+        }
+
+        /// <summary>Somebody has read the same twice, a little differently.</summary>
+        static List<Area> Single(List<Area> places)
+        {
+            List<Area> all = new List<Area>();
+            foreach (Area p in places)
+            {
+                int same = all.FindIndex(a => IsNear(a, p, 2 * Near) || Contains(a, p) || Contains(p, a));
+                if (same < 0) all.Add(p);
+                else all[same] = Both(all[same], p);
+            }
+            return all;
+        }
+
+        /// <summary>At most so many places: those become one that need the least more for it.</summary>
+        static List<Area> Fewer(List<Area> places, int most)
+        {
+            if (places.Count <= most) return places;
+            // Too many for looking at all pairs: one after the other in rows
+            const int many = 200;
+            List<Area> all = new List<Area>(places.Count <= many ? places : places.Select((p, i) => new { p, group = i * many / places.Count }).GroupBy(x => x.group, x => x.p).Select(g => g.Aggregate(Both)));
+            while (all.Count > most)
+            {
+                int a = 0, b = 1;
+                double least = double.MaxValue;
+                for (int i = 0; i < all.Count; i++)
+                    for (int k = i + 1; k < all.Count; k++)
+                    {
+                        Area both = Both(all[i], all[k]);
+                        double more = both.Width * both.Height - all[i].Width * all[i].Height - all[k].Width * all[k].Height;
+                        if (more >= least) continue;
+                        least = more;
+                        a = i;
+                        b = k;
+                    }
+                all[a] = Both(all[a], all[b]);
+                all.RemoveAt(b);
+            }
+            return all;
+        }
+
+        /// <summary>The same region in a few pieces that do not lie on each other.</summary>
+        public static List<Area> Tidy(List<Area> places)
+        {
+            if (places.Count < 2) return places;
+            const int many = 40, coarse = 64;
+            if (places.Count > many) places = places.ConvertAll(p => new Area(Math.Floor(p.Left * coarse) / coarse, Math.Floor(p.Top * coarse) / coarse, Math.Ceiling(p.Right * coarse) / coarse, Math.Ceiling(p.Bottom * coarse) / coarse));
+            double[] xs = Edges(places, false), ys = Edges(places, true);
+            int columns = xs.Length - 1, rows = ys.Length - 1;
+            bool[] isIn = new bool[columns * rows];
+            foreach (Area p in places)
+            {
+                int left = Array.BinarySearch(xs, p.Left), right = Array.BinarySearch(xs, p.Right);
+                for (int y = Array.BinarySearch(ys, p.Top), bottom = Array.BinarySearch(ys, p.Bottom); y < bottom; y++)
+                    for (int i = y * columns + left, end = y * columns + right; i < end; i++) isIn[i] = true;
+            }
+            List<Area> all = new List<Area>();
+            for (int y = 0; y < rows; y++)
+                for (int x = 0; x < columns; x++)
+                {
+                    if (!isIn[y * columns + x]) continue;
+                    int right = x + 1, bottom = y + 1;
+                    while (right < columns && isIn[y * columns + right]) right++;
+                    while (bottom < rows && AreIn(isIn, bottom * columns + x, bottom * columns + right)) bottom++;
+                    for (int r = y; r < bottom; r++) Array.Clear(isIn, r * columns + x, right - x);
+                    all.Add(new Area(xs[x], ys[y], xs[right], ys[bottom]));
+                }
+            return all;
+        }
+
+        /// <summary>Where the places begin and end, each only once</summary>
+        static double[] Edges(List<Area> places, bool upright)
+        {
+            double[] all = new double[2 * places.Count];
+            for (int i = 0; i < places.Count; i++)
+            {
+                all[2 * i] = upright ? places[i].Top : places[i].Left;
+                all[2 * i + 1] = upright ? places[i].Bottom : places[i].Right;
+            }
+            Array.Sort(all);
+            int count = 1;
+            for (int i = 1; i < all.Length; i++) if (all[i] != all[count - 1]) all[count++] = all[i];
+            Array.Resize(ref all, count);
+            return all;
+        }
+
+        static bool AreIn(bool[] isIn, int from, int end)
+        {
+            for (int i = from; i < end; i++) if (!isIn[i]) return false;
+            return true;
+        }
+    }
+}

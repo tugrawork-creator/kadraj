@@ -26,6 +26,9 @@ namespace Kadraj.Shield
         const int Readers = 3, Lowest = 192, Beyond = 40;
         /// <summary>What has changed is read when it stands still for a moment; and now and then while it does not.</summary>
         const long Still = Second / 10, Meanwhile = 4 * Second / 10;
+        /// <summary>Where fewer tiles than this have changed, nothing was scrolled. And what is scrolled as well as something else has this part of its rows.</summary>
+        const int Fewest = 4;
+        const double Share = 0.25;
         /// <summary>What never stands still for so long, and was not scrolled either, is a film.</summary>
         const long Film = 5 * Second / 2, FilmPause = Second / 5;
         /// <summary>Longer than any stream is behind</summary>
@@ -35,6 +38,8 @@ namespace Kadraj.Shield
         sealed class Seen
         {
             public long Time;
+            /// <summary>Since when the screen has looked like that; and when the first picture came after the one that was looked at before: the same if nobody has missed any.</summary>
+            public long Since, First;
             /// <summary>null: this one does not have to be read.</summary>
             public TileMap Tiles;
             /// <summary>Tiles that nobody reads because they never stand still; null: none</summary>
@@ -50,6 +55,8 @@ namespace Kadraj.Shield
             public string[] Never;
             /// <summary>What is private, in fractions of the picture; null: is still being read.</summary>
             public volatile List<PrivatePlace> Places;
+            /// <summary>A number for each of them. The same text keeps it from one reading to the next.</summary>
+            public int[] Names;
         }
 
         static readonly int[] nowhere = new int[0];
@@ -66,7 +73,7 @@ namespace Kadraj.Shield
 
         // The picture that the graphics card was asked for
         bool isAsked;
-        long askedTime;
+        long askedTime, askedSince, askedFirst;
         double askedLetters;
         bool[] askedLeftOut;
         List<Area> askedHidden;
@@ -79,6 +86,12 @@ namespace Kadraj.Shield
         /// <summary>For each tile: when it was another one for the last time, and since when it is so again and again.</summary>
         long[] changed = new long[0], restless = new long[0];
         long begun = long.MinValue / 2;
+        /// <summary>Nothing comes after it: it is read at once.</summary>
+        bool isLast;
+        /// <summary>The last look that somebody was told about, and whether anything was hidden then</summary>
+        Seen told;
+        bool wasHidden;
+        readonly TileMap.Index index = new TileMap.Index();
 
         // What is being read: belongs to the thread that reads while isReading is set
         byte[] page = new byte[0];
@@ -88,6 +101,7 @@ namespace Kadraj.Shield
         int[] scrolled;
         double letters;
         long took, ended = long.MinValue / 2;
+        int nameless;
 
         /// <summary>How long the last reading took (ms), and how many there were.</summary>
         public double Took { get { return Interlocked.Read(ref took) / 10000.0; } }
@@ -135,16 +149,20 @@ namespace Kadraj.Shield
         /// <summary>Every picture as it comes. Only asks the graphics card for it.</summary>
         /// <param name="screen">As large as the screen itself: small letters are read better, and what is scrolled stays the same to the point.</param>
         /// <param name="picture">The same as the stream keeps it, before anything of it is covered</param>
+        /// <param name="times">When this one and the ones before it came to the screen; null: nobody knows</param>
         /// <param name="hidden">What is not to be read, in fractions of the picture; null: nothing of it is.</param>
-        public void Look(Surface screen, VideoPicture picture, long time, List<Area> hidden)
+        public void Look(Surface screen, VideoPicture picture, long time, PictureTimes times, List<Area> hidden)
         {
-            if (hidden == null)
-            {
-                Add(new Seen { Time = time });
-                return;
-            }
             // The card has more to do than it can: Hidden asks the pictures before and after this one.
             if (isAsked) return;
+            long before = seen.Count > 0 ? seen[seen.Count - 1].Since : 0;
+            askedSince = times == null ? time : Math.Min(time, times.Newest);
+            askedFirst = Math.Min(askedSince, times == null ? Math.Max(before, time - Second) : times.After(before));
+            if (hidden == null)
+            {
+                Add(new Seen { Time = time, Since = askedSince, First = askedFirst });
+                return;
+            }
             askedTime = time;
             askedHidden = hidden;
             if (screen.Width - picture.Width > 1 && screen.Width * (long)screen.Height <= Largest) light.Ask(screen);
@@ -207,7 +225,7 @@ namespace Kadraj.Shield
             }
             last = map;
             lastFilm = film;
-            Add(new Seen { Time = askedTime, Tiles = map, IsFilm = film });
+            Add(new Seen { Time = askedTime, Since = askedSince, First = askedFirst, Tiles = map, IsFilm = film });
 
             bool isStill;
             List<int[]> differs = Different(map, known, film, out isStill);
@@ -219,7 +237,7 @@ namespace Kadraj.Shield
             if (isReading) return;
             // Reading must not take more than half of the time, or it would be felt.
             long lasted = Interlocked.Read(ref took);
-            if (askedTime - Interlocked.Read(ref ended) < Math.Min(lasted, Second / 2) || !isStill && askedTime - begun < Math.Max(Meanwhile, 2 * lasted)) return;
+            if (!isLast && (askedTime - Interlocked.Read(ref ended) < Math.Min(lasted, Second / 2) || !isStill && askedTime - begun < Math.Max(Meanwhile, 2 * lasted))) return;
             before = newest;
             parts = differs;
             scrolled = moves;
@@ -352,6 +370,7 @@ namespace Kadraj.Shield
                     CrashLog.Write(e);
                     places = before != null ? before.Places : new List<PrivatePlace>();
                 }
+                reading.Names = NamesOf(places);
                 reading.Places = places;
                 long now = RecordingClock.Now;
                 Interlocked.Exchange(ref took, now - from);
@@ -434,6 +453,31 @@ namespace Kadraj.Shield
                 }
         }
 
+        /// <summary>What lies where something private has moved to since the last reading is the same.</summary>
+        int[] NamesOf(List<PrivatePlace> places)
+        {
+            int[] names = new int[places.Count];
+            HashSet<int> taken = new HashSet<int>();
+            for (int i = 0; i < names.Length; i++)
+            {
+                Area p = places[i].Place;
+                double most = 0.3;
+                names[i] = -1;
+                for (int k = 0; before != null && k < before.Places.Count; k++)
+                    for (int n = -1; n < scrolled.Length; n++)
+                    {
+                        Area was = Moved(before.Places[k].Place, n < 0 ? 0 : scrolled[n], reading.Tiles.Height), both = was.Intersect(p);
+                        double share = both.IsEmpty ? 0 : both.Width * both.Height / Math.Max(was.Width * was.Height, p.Width * p.Height);
+                        if (share <= most || taken.Contains(before.Names[k])) continue;
+                        most = share;
+                        names[i] = before.Names[k];
+                    }
+                if (names[i] < 0) names[i] = nameless++;
+                taken.Add(names[i]);
+            }
+            return names;
+        }
+
         /// <summary>In how many columns of tiles something of a place in another picture is seen in this one, and in how many it could be.</summary>
         static void Find(TileMap map, TileMap then, Area place, int lower, out int seen, out int all)
         {
@@ -455,10 +499,8 @@ namespace Kadraj.Shield
 
         // ------------------------------------------------------------------ For a picture that is sent
 
-        /// <summary>What must not be seen in a picture that was looked at (its time). Each picture is asked for once, one after the other.</summary>
-        /// <param name="places">Gets what is private, in fractions of the picture.</param>
-        /// <returns>What has to be blurred; null: nothing</returns>
-        public Fog Hidden(long time, List<Area> places)
+        /// <summary>What must not be seen in a picture (its time). Each picture is asked for once, one after the other.</summary>
+        public Unseen Hidden(long time)
         {
             seen.RemoveAll(o => o.Time < time - Second);
             int at = -1, after = -1;
@@ -467,14 +509,73 @@ namespace Kadraj.Shield
                 if (seen[i].Time >= time) after = i;
                 if (seen[i].Time <= time) at = i;
             }
-            Fog fog = null;
-            if (at >= 0) Judge(at, places, ref fog);
-            // The card had not brought this picture in time. It looked like the one before it or the one after it.
-            if (after >= 0 && after != at) Judge(after, places, ref fog);
-            return fog;
+            Unseen all = new Unseen();
+            if (at >= 0) Judge(at, all.Places, ref all.Fog);
+            if (at >= 0 && at == after)
+            {
+                Seen s = seen[at];
+                bool isHidden = all.Places.Count > 0 || all.Fog != null;
+                all.IsLook = true;
+                all.Since = s.Since;
+                all.First = s.First;
+                if ((isHidden || wasHidden) && told != null && s.First < s.Since) all.Lower = Lower(s, told);
+                told = s;
+                wasHidden = isHidden;
+            }
+            else if (after >= 0)
+            {
+                // The card had not brought this picture in time. It looked like the one before it, like the one after it, or was on the way between them.
+                Unseen next = new Unseen();
+                Judge(after, next.Places, ref next.Fog);
+                if (at >= 0 && (next.Places.Count > 0 || next.Fog != null || all.Places.Count > 0 || all.Fog != null))
+                {
+                    double[] lower = Lower(seen[after], seen[at]);
+                    all.Stretch(lower, -1);
+                    next.Stretch(lower, 1);
+                }
+                all.Add(next);
+            }
+            return all;
         }
 
-        void Judge(int index, List<Area> places, ref Fog fog)
+        /// <summary>By how much things stood lower in an earlier picture (fractions of its height), what most of it says first.</summary>
+        double[] Lower(Seen s, Seen before)
+        {
+            if (s.Tiles == null || before.Tiles == null || s.Tiles == before.Tiles || !s.Tiles.IsAsLargeAs(before.Tiles) || !s.Tiles.DiffersIn(Fewest, before.Tiles)) return Unseen.Resting;
+            index.Fill(before.Tiles);
+            return Array.ConvertAll(s.Tiles.Moves(before.Tiles, s.IsFilm, index, Share), rows => rows / (double)s.Tiles.Height);
+        }
+
+        /// <summary>The pictures between these moments that were looked at (their times).</summary>
+        public List<long> Looks(long after, long before = long.MaxValue)
+        {
+            List<long> all = null;
+            foreach (Seen s in seen)
+            {
+                if (s.Time <= after || s.Time >= before) continue;
+                if (all == null) all = new List<long>();
+                all.Add(s.Time);
+            }
+            return all ?? noLooks;
+        }
+
+        static readonly List<long> noLooks = new List<long>();
+
+        /// <summary>Waits for the picture that is on its way from the graphics card, and for what is being read: the next look comes in for sure.</summary>
+        public void Settle()
+        {
+            if (isAsked && light.Look(Take, true)) isAsked = false;
+            for (int i = 0; i < 300 && isReading; i++) Thread.Sleep(10);
+        }
+
+        /// <summary>Nothing more comes: reads the last picture. On the thread of the pictures, or after it.</summary>
+        public void Finish()
+        {
+            isLast = true;
+            Settle();
+        }
+
+        void Judge(int index, List<NamedPlace> places, ref Fog fog)
         {
             Seen s = seen[index];
             TileMap map = s.Tiles;
@@ -535,16 +636,18 @@ namespace Kadraj.Shield
         }
 
         /// <summary>What was private in a reading, where it is in this picture.</summary>
-        static void AddPlaces(Reading r, int[] moves, Seen s, List<Area> places)
+        static void AddPlaces(Reading r, int[] moves, Seen s, List<NamedPlace> places)
         {
             if (r == null) return;
             TileMap map = s.Tiles;
-            foreach (PrivatePlace p in r.Places)
+            for (int i = 0; i < r.Places.Count; i++)
                 for (int n = -1; n < moves.Length; n++)
                 {
+                    Area p = r.Places[i].Place;
                     int lower = n < 0 ? 0 : moves[n], found, all;
-                    Find(map, r.Tiles, p.Place, lower, out found, out all);
-                    if (found > 0 || n < 0 && s.IsFilm != null && IsIn(map, s.IsFilm, p.Place)) places.Add(Moved(p.Place, lower, map.Height));
+                    Find(map, r.Tiles, p, lower, out found, out all);
+                    if (found == 0 && (n >= 0 || s.IsFilm == null || !IsIn(map, s.IsFilm, p))) continue;
+                    places.Add(new NamedPlace { Place = Moved(p, lower, map.Height), Name = r.Names[i] });
                 }
         }
 
@@ -593,6 +696,44 @@ namespace Kadraj.Shield
         }
     }
 
+    /// <summary>What must not be seen in a picture.</summary>
+    sealed class Unseen
+    {
+        public static readonly double[] Resting = new double[0];
+
+        /// <summary>What is private, in fractions of the picture</summary>
+        public readonly List<NamedPlace> Places = new List<NamedPlace>();
+        /// <summary>What has to be blurred; null: nothing</summary>
+        public Fog Fog;
+        /// <summary>Somebody has looked at this very picture. Otherwise it is told from the ones before and after it.</summary>
+        public bool IsLook;
+        /// <summary>Since when the screen has looked like that; and since when it had not looked any more as in the look before. In between came pictures that nobody has looked at, unless both are the same.</summary>
+        public long Since, First;
+        /// <summary>If there are such: by how much things stood lower in the look before (fractions of the height; above: less than 0), where something was scrolled</summary>
+        public double[] Lower = Resting;
+
+        /// <summary>Also the ways that go up or down from it.</summary>
+        /// <param name="direction">1: to where it was before, -1: to where it is afterwards</param>
+        public void Stretch(double[] lower, int direction)
+        {
+            for (int i = 0; i < Places.Count; i++)
+            {
+                NamedPlace p = Places[i];
+                Area from = p.Place;
+                foreach (double l in lower) p.Place = ShieldNotes.Both(p.Place, from.Offset(0, l * direction));
+                Places[i] = p;
+            }
+            if (Fog != null) Fog.Stretch(lower, direction);
+        }
+
+        public void Add(Unseen other)
+        {
+            Places.AddRange(other.Places);
+            if (Fog == null) Fog = other.Fog;
+            else if (other.Fog != null) Fog.Add(other.Fog);
+        }
+    }
+
     /// <summary>What of a picture nobody has read, tile by tile: it has to be blurred.</summary>
     sealed class Fog
     {
@@ -608,6 +749,40 @@ namespace Kadraj.Shield
             Width = TileMap.Side / (double)map.Width;
             Height = TileMap.Side / (double)map.Height;
             Tiles = new bool[Columns * Rows];
+        }
+
+        public void Add(Fog other)
+        {
+            if (other.Tiles.Length == Tiles.Length) for (int i = 0; i < Tiles.Length; i++) Tiles[i] |= other.Tiles[i];
+        }
+
+        /// <summary>Also the tiles on the ways that go up or down from it (Unseen.Stretch).</summary>
+        public void Stretch(double[] lower, int direction)
+        {
+            bool[] from = (bool[])Tiles.Clone();
+            foreach (double l in lower)
+            {
+                double way = l * direction / Height;
+                int step = way < 0 ? -1 : 1, count = (int)Math.Ceiling(Math.Abs(way));
+                for (int i = 0; i < from.Length; i++)
+                    for (int n = 1, k = i + step * Columns; from[i] && n <= count && k >= 0 && k < Tiles.Length; n++, k += step * Columns) Tiles[k] = true;
+            }
+        }
+
+        /// <summary>Its tiles as places, row by row</summary>
+        public List<Area> Places()
+        {
+            List<Area> places = new List<Area>();
+            for (int y = 0; y < Rows; y++)
+                for (int x = 0; x < Columns; x++)
+                {
+                    if (!Tiles[y * Columns + x]) continue;
+                    int end = x + 1;
+                    while (end < Columns && Tiles[y * Columns + end]) end++;
+                    places.Add(new Area(x * Width, y * Height, end * Width, (y + 1) * Height));
+                    x = end;
+                }
+            return places;
         }
     }
 }
