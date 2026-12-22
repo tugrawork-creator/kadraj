@@ -389,6 +389,12 @@ namespace Kadraj.Shots
             Update(e => e.Marks.Add(mark));
         }
 
+        /// <summary>Puts several on top, as one step. None of them is selected.</summary>
+        public void AddAll(List<ShotMark> marks)
+        {
+            Update(e => e.Marks.AddRange(marks));
+        }
+
         public void RemoveSelected()
         {
             int index = selected;

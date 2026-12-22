@@ -51,7 +51,7 @@ namespace Kadraj.Shield
         /// <param name="tells">How far it is (0 ... 1); from any thread, one after the other</param>
         public static List<HiddenPlace> Find(string path, double duration, double letters, string[] never, Action<double> tells, Func<bool> stops)
         {
-            if (PrivatePlaces.Create() == null) throw new UserException(Text.Get("Bu Windows'ta yazı tanıma yok. Ayarlar > Zaman ve dil > Dil bölümünden bir dilin “Optik karakter tanıma” özelliğini ekleyince çalışır."));
+            if (PrivatePlaces.Create() == null) throw new UserException(PrivatePlaces.CannotRead);
             int workers = Math.Max(1, Math.Min(MostWorkers, Environment.ProcessorCount / 2 - 1));
             long free = Desktop.FreeMemory;
             if (free >= 0) workers = (int)Math.Max(1, Math.Min(workers, free / 2 / Need));

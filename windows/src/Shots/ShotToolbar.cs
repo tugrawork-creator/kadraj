@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Editor;
@@ -31,7 +32,11 @@ namespace Kadraj.Shots
         readonly FrameworkElement[] looks, hiding, crop;
         readonly TextBlock sizeTitle, whole;
         readonly Button reset;
-        readonly ToolButton delete;
+        readonly ToolButton delete, find;
+        readonly ShotPrivacy privacy;
+        /// <summary>What the search has found stands on its button for a moment.</summary>
+        readonly DispatcherTimer told = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        string news;
         readonly string[] strokeNames = { Text.Get("İnce"), Text.Get("Normal"), Text.Get("Kalın"), Text.Get("Çok kalın") }, letterNames = { Text.Get("Küçük"), Text.Get("Normal"), Text.Get("Büyük"), Text.Get("Çok büyük") };
 
         public ShotToolbar(ShotModel model, ShotStage stage)
@@ -71,7 +76,14 @@ namespace Kadraj.Shots
             kinds = new Segments(Titles.Names<MaskKind>(Titles.Of), 0) { Width = 270, Height = 38 };
             AutomationProperties.SetName(kinds, Text.Get("Nasıl gizlensin"));
             kinds.Changed += i => model.Hiding = (MaskKind)i;
-            hiding = new FrameworkElement[] { Ui.GivesWay(Label(Text.Get("Nasıl gizlensin")), 2), kinds };
+            privacy = new ShotPrivacy(model);
+            privacy.Changed += Update;
+            find = new ToolButton(Text.Get("Özel Yerleri Bul"), Glyph.Shield, Find, Theme.Mask);
+            find.Height = kinds.Height;
+            Ui.Explain(find, Text.Get("E-posta, telefon, IBAN, kart ve anahtar gibi yazıları bulup gizler. Bunun için hiçbir şey internete gitmez. Gözden kaçan olabilir; paylaşmadan önce sen de bir bak."));
+            told.Tick += delegate { Say(null); };
+            Unloaded += delegate { told.Stop(); };
+            hiding = new FrameworkElement[] { Ui.GivesWay(Label(Text.Get("Nasıl gizlensin")), 2), kinds, Ui.Margin(find, 4, 0, 0, 0) };
 
             reset = CropButton(Text.Get("Sıfırla"), delegate { model.Cropping = new Interop.RectI(0, 0, model.Shot.Width, model.Shot.Height); }, "Button", Text.Get("Çerçeveyi baştaki yerine koyar"));
             crop = new FrameworkElement[]
@@ -102,6 +114,30 @@ namespace Kadraj.Shots
             Height = Room;
             model.Changed += Update;
             stage.WritingChanged += Update;
+            Update();
+        }
+
+        async void Find()
+        {
+            if (privacy.IsSearching) return;
+            Say(null);
+            try
+            {
+                int count = await privacy.Hide();
+                if (count >= 0) Say(count == 0 ? Text.Get("Yeni bir yer yok") : Text.Format("%lld yer gizlendi", count));
+            }
+            catch (Exception e)
+            {
+                if (!(e is UserException)) CrashLog.Write(e);
+                Dialog.Tell(Window.GetWindow(this), Text.Get("Özel yerler aranamadı"), e.Message);
+            }
+        }
+
+        void Say(string words)
+        {
+            told.Stop();
+            news = words;
+            if (words != null) told.Start();
             Update();
         }
 
@@ -136,6 +172,10 @@ namespace Kadraj.Shots
             ShotLayout finished = model.Layout;
             whole.Text = finished.Width + " × " + finished.Height;
             reset.IsEnabled = model.Cropping.Width < model.Shot.Width || model.Cropping.Height < model.Shot.Height;
+            string says = privacy.IsSearching ? Text.Get("Aranıyor…") : news ?? Text.Get("Özel Yerleri Bul");
+            if (!Equals(find.Tag, says)) find.SetTitle(says, null);
+            find.Tag = says;
+            find.IsEnabled = !privacy.IsSearching;
             if (kinds.Selected != (int)model.Hiding) kinds.Selected = (int)model.Hiding;
             sizeTitle.Text = isText ? Text.Get("Boyut") : Text.Get("Kalınlık");
             // While a text is typed the letters keep the focus.

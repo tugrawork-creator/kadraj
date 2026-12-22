@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using Kadraj.App;
 using Kadraj.Rendering;
 
 namespace Kadraj.Shield
@@ -41,7 +42,13 @@ namespace Kadraj.Shield
             this.reader = reader;
         }
 
-        /// <summary>Null: this Windows cannot read.</summary>
+        /// <summary>For the user, if this Windows cannot read.</summary>
+        public static string CannotRead
+        {
+            get { return Text.Get("Bu Windows'ta yazı tanıma yok. Ayarlar > Zaman ve dil > Dil bölümünden bir dilin “Optik karakter tanıma” özelliğini ekleyince çalışır."); }
+        }
+
+        /// <summary>Null: this Windows cannot read. The reason: CannotRead</summary>
         public static PrivatePlaces Create()
         {
             ScreenReader r = ScreenReader.Create();

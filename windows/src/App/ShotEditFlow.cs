@@ -31,7 +31,7 @@ namespace Kadraj.App
                 d.DrawRectangle(new SolidColorBrush(Color.FromRgb(43, 45, 49)), null, new Rect(0, 0, 260, height));
                 string[] lines =
                 {
-                    "Deniz: Bu akşam oynuyor muyuz?", "Ada: Evet, saat dokuzda. Sunucu adresi 10.20.30.40", "Deniz: Şifre neydi?", "Ada: kirmizi-balon-7291", "Deniz: Tamam, geliyorum",
+                    "Deniz: Bu akşam oynuyor muyuz?", "Ada: Evet, saat dokuzda. Sunucu adresi 203.0.113.40", "Deniz: Şifre neydi?", "Ada: kirmizi-balon-7291", "Deniz: Tamam, geliyorum",
                     "Ada: Dünkü maçın son dakikası efsaneydi", "Deniz: Klibini aldım, atıyorum", "Ada: Bir de skor tablosunun ekran görüntüsü olsa"
                 };
                 for (int i = 0; i < lines.Length; i++)
@@ -147,6 +147,8 @@ namespace Kadraj.App
             Check(hidden != null && hidden.Kind == MarkKind.Hide, "şifre gizlendi");
             Wait(100);
             Shoot(window, "shot-edit-hidden");
+
+            FindsPrivatePlaces(window);
 
             // Taking hold of something: it is moved, by the mouse and by the keys.
             window.React(Keys.D1, ModifierKeys.None);
@@ -384,6 +386,30 @@ namespace Kadraj.App
         /// Somebody has gone to a slider with the Tab key: the arrows are for that, not for the mark that is still chosen. And
         /// however long such a key is held, it is one step to undo.
         /// </summary>
+        /// <summary>The address of the server stands in the chat. Behind it everything is as it was before.</summary>
+        static void FindsPrivatePlaces(ShotWindow window)
+        {
+            ShotModel model = window.Model;
+            int before = model.Edit.Marks.Count;
+            Sized(window, 1000, 560);
+            Shoot(window, "shot-edit-hiding-small");
+            Sized(window, 1240, 800);
+            var find = Button(window.Tools, "Özel Yerleri Bul");
+            Press(find);
+            Check(!find.IsEnabled && Has(window.Tools, "Aranıyor…"), "özel yerler aranıyor");
+            Check(WaitFor(() => find.IsEnabled, 30000), "bitti");
+            List<ShotMark> found = model.Edit.Marks.Skip(before).ToList();
+            ShotMark address = found.Find(m => m.Y1 < 160 && m.Y2 > 140);
+            Check(found.Count == 1 && address != null && address.X1 > 700 && address.X2 > 850 && address.X2 < 960, "yalnızca sunucu adresi gizlendi: " + found.Count + (address == null ? "" : " " + Math.Round(address.X1) + "–" + Math.Round(address.X2)));
+            Check(Has(window.Tools, Text.Format("%lld yer gizlendi", found.Count)), "kaç yer olduğu yazıyor");
+            Shoot(window, "shot-edit-found");
+            Press(find);
+            WaitFor(() => find.IsEnabled, 30000);
+            Check(model.Edit.Marks.Count == before + found.Count && Has(window.Tools, "Yeni bir yer yok"), "ikinci kez aynı yer eklenmiyor");
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(model.Edit.Marks.Count == before, "tek adımda geri alınıyor");
+        }
+
         static void CheckKeysBeside(ShotWindow window, ShotMark arrow)
         {
             ShotModel model = window.Model;

@@ -478,6 +478,11 @@
 "Şimdi dışa aktarırsan bulunacak yerler videoda açık kalır." = "If you export now, whatever would still be found stays readable in the video.";
 "Yine de Dışa Aktar" = "Export Anyway";
 "Aramayı Bekle" = "Wait";
+"Özel Yerleri Bul" = "Find Private Places";
+"E-posta, telefon, IBAN, kart ve anahtar gibi yazıları bulup gizler. Bunun için hiçbir şey internete gitmez. Gözden kaçan olabilir; paylaşmadan önce sen de bir bak." = "Finds and hides text like email addresses, phone numbers, IBANs, cards and keys. Nothing goes to the internet for that. Something may have been missed, so have a look yourself before you share it.";
+"Yeni bir yer yok" = "Nothing new found";
+"%lld yer gizlendi" = "%lld place hidden|%lld places hidden";
+"Özel yerler aranamadı" = "Could not look for private places";
 "Pencereyi kapatırsan arama durur ve hiçbir yer kapatılmaz." = "If you close the window, the search stops and nothing gets covered.";
 "Kalkanın kapattıkları · %lld yer" = "Covered by the shield · %lld place|Covered by the shield · %lld places";
 "Bulunan özel bilgiler · %lld yer" = "Private info found · %lld place|Private info found · %lld places";
