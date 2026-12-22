@@ -1,8 +1,8 @@
 # Kadraj for Windows — architecture
 
-The Windows app has the features, the look and the project files of the Mac app, but no code in common with it. What both
-share (the model, times and coordinates, what a frame is made of) is described in [../ARCHITECTURE.md](../ARCHITECTURE.md);
-this file covers what is different here.
+The Windows app has the features and the project files of the Mac app, but a look of its own, and no code in common with it.
+What both share (the model, times and coordinates, what a frame is made of) is described in
+[../ARCHITECTURE.md](../ARCHITECTURE.md); this file covers what is different here.
 
 ## Build environment
 - `build.cmd` needs nothing but Windows: it calls the C# compiler of .NET Framework 4.8 (`csc.exe`) and references the
@@ -161,12 +161,29 @@ timeline, `PreviewOverlays` what can be moved in the picture (camera, crop, mask
 
 ## Interface
 WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which is read when the program starts. Windows
-draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Fonts are those of Windows 11 with those of
-Windows 10 behind them. Everything can be used with the keyboard and has a name for screen readers (`Ui.Tip`).
+draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Everything can be used with the keyboard and has a
+name for screen readers (`Ui.Tip`).
+
+The idea of the look is the viewfinder. What holds it together:
+- **Four corners** (`Design/Corners.cs`). Red ones stand only around what is recorded, white ones mark what is chosen among
+  pictures.
+- **Colours have names** (`Design/Theme.cs`), and there are four sets of them: `Day` and `Night` for windows, as Windows is set
+  for programs; `Glass` for the viewfinder and for what floats over a recording; `Studio`, neutral greys, for the editor, so that
+  it does not colour what one looks at. `Theme.Paint` gives an element the name of a colour instead of the colour: it takes the
+  one of the place where it stands, also when Windows changes from light to dark. What draws itself has a dependency property
+  for each colour.
+- **A colour means something.** Red records or streams, green is on or works, what is chosen is a light plate with dark letters.
+  In the editor zooms are blue, layouts yellow and masks green, in the timeline as on the button that adds one.
+- Nothing is told by colour alone, and a sign that not every program has gets a word beside it.
+- The font is Manrope, in three weights and inside the program (`res/fonts`, made by `scripts/make_windows_fonts.py`; the
+  SIL Open Font License beside them). Signs come from the icon font of Windows 11, or that of Windows 10 (`Glyph`).
+- What moves is short and shows what goes where (`Design/Motion.cs`); if Windows is set to do without, so does Kadraj.
 
 Things that cost time once: in a `Window`, `Resources` and `Text` are members of WPF, so write `Rendering.Resources` and
 `App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from
-`MeasureOverride`; `ShowDialog` disables every window of the thread.
+`MeasureOverride`; `ShowDialog` disables every window of the thread. Measuring a child or `InvalidateVisual` inside of
+`ArrangeOverride` asks for the next layout at once, forever: everything works, at a tenth of the speed. What `UI Automation`
+presses raises `Checked`, not `Click`.
 
 ## What is said
 As on the Mac (see there for the rules), with one engine: Windows itself brings nothing that understands Turkish, so it is
@@ -199,7 +216,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
-which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`,
+which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`, `--ui-library <dir>` (the library
+with made-up recordings, from none to many) and `--ui-live <dir>` (what a recording and a stream look like, in every state),
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-game <dir> <camera video>` (the
 same for games: what is on top of them, and their clips), `--ui-edit <dir>` (edits the recording
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
@@ -216,5 +234,5 @@ exports, updates (from 2.0.0 as it was published) and removes it. It refuses to 
 The workflow "Windows" runs all of them twice: on Windows Server 2025, a relative of Windows 11, and on Windows
 Server 2022, the nearest relative of Windows 10 that GitHub has.
 
-Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_LIBRARY=<folder>`, `KADRAJ_SETTINGS=<file>`,
-`KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering), `KADRAJ_SOFTWARE_ENCODER=1`.
+Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_THEME=light|dark`, `KADRAJ_LIBRARY=<folder>`,
+`KADRAJ_SETTINGS=<file>`, `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering), `KADRAJ_SOFTWARE_ENCODER=1`.
