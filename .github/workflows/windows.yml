@@ -165,9 +165,12 @@ jobs:
 
       - name: The best moments
         if: ${{ !cancelled() }}
-        timeout-minutes: 4
+        timeout-minutes: 5
         run: |
-          "$BIN" --highlight-test
+          failed=0
+          "$BIN" --highlight-test || failed=1
+          "$BIN" --ui-highlights check/highlights || failed=1
+          exit $failed
 
       - name: Record a window
         if: ${{ !cancelled() }}

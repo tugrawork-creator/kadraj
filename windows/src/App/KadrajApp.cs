@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Highlights;
 using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Models;
@@ -30,6 +31,7 @@ namespace Kadraj.App
         static LibraryWindow library;
         static RecorderWindow recorder;
         static readonly Dictionary<Guid, EditorWindow> editors = new Dictionary<Guid, EditorWindow>();
+        static readonly Dictionary<Guid, HighlightsWindow> highlights = new Dictionary<Guid, HighlightsWindow>();
         static readonly List<ShotWindow> shots = new List<ShotWindow>();
         static TrayIcon tray;
         static HotKeys hotKeys;
@@ -267,6 +269,32 @@ namespace Kadraj.App
             editor.Reveal();
         }
 
+        /// <summary>The best moments of a recording</summary>
+        public static void OpenHighlights(Project p)
+        {
+            if (Coordinator.IsBusy) return;
+            HighlightsWindow window;
+            if (!highlights.TryGetValue(p.Id, out window))
+            {
+                Guid id = p.Id;
+                window = highlights[id] = new HighlightsWindow(ProjectStore.Shared.Latest(p));
+                window.Closed += delegate
+                {
+                    highlights.Remove(id);
+                    TellAboutTray();
+                };
+            }
+            window.Reveal();
+        }
+
+        /// <summary>From a message that may be some minutes old: the recording may have been deleted or cut meanwhile.</summary>
+        static void OpenHighlights(Guid id)
+        {
+            Project p = ProjectStore.Shared.Projects.Find(r => r.Id == id);
+            if (p != null && HighlightsWindow.CanOpen(p)) OpenHighlights(p);
+            else OpenLibrary();
+        }
+
         /// <summary>Kadraj opens no windows into a recording. Whoever only keeps the last seconds is not making a film.</summary>
         public static bool CanOpenShots { get { return !Coordinator.IsBusy || Coordinator.IsKeeping; } }
 
@@ -316,7 +344,8 @@ namespace Kadraj.App
         /// <summary>The first time the last window is closed: Kadraj is still there.</summary>
         static void TellAboutTray()
         {
-            if (tray == null || isQuitting || Settings.Shared.ToldAboutTray || library != null || recorder != null || editors.Count > 0 || shots.Count > 0 || Coordinator.IsBusy) return;
+            if (tray == null || isQuitting || Settings.Shared.ToldAboutTray || library != null || recorder != null || editors.Count > 0 || highlights.Count > 0 || shots.Count > 0
+                || Coordinator.IsBusy) return;
             Settings.Shared.ToldAboutTray = true;
             Settings.Shared.Save();
             tray.Tell(Text.Get("Kadraj burada bekliyor"), HotKeys.IsAvailable
@@ -410,8 +439,8 @@ namespace Kadraj.App
             isQuitting = true;
             if (Coordinator.Phase == RecordingPhase.Recording) await Coordinator.Stop();
             else if (Coordinator.Phase != RecordingPhase.Finishing) await Coordinator.Cancel();
-            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking)) await Task.Delay(100);
-            foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(shots).ToList())
+            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || highlights.Values.Any(w => w.IsMaking)) await Task.Delay(100);
+            foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).ToList())
             {
                 w.Close();
                 if (!w.IsVisible) continue;
@@ -507,7 +536,10 @@ namespace Kadraj.App
             if (Coordinator.LastOptions != null && Coordinator.LastOptions.Game)
             {
                 // Whoever is playing does not want a window in front of the game: the recording waits in the library.
-                if (tray != null) tray.Tell(hasNews ? title : Text.Get("Kayıt kütüphanede"), hasNews ? text : result.Project.Name);
+                if (tray == null) return;
+                if (hasNews) tray.Tell(title, text);
+                else if (!HighlightsWindow.CanOpen(result.Project)) tray.Tell(Text.Get("Kayıt kütüphanede"), result.Project.Name);
+                else tray.Tell(Text.Get("Kayıt kütüphanede"), Text.Get("En iyi anlarını görmek için buraya tıkla."), delegate { OpenHighlights(result.Project.Id); });
                 return;
             }
             OpenEditor(result.Project);

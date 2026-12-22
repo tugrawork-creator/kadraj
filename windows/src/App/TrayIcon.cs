@@ -22,6 +22,8 @@ namespace Kadraj.App
         /// <summary>Holds the focus for the menu; without it the menu would not notice a click beside it.</summary>
         readonly HwndSource helper;
         string shownText;
+        /// <summary>What a click on the last message does</summary>
+        Action clicked;
 
         static RecordingCoordinator Coordinator { get { return RecordingCoordinator.Shared; } }
 
@@ -36,7 +38,7 @@ namespace Kadraj.App
             {
                 if (e.Button == Forms.MouseButtons.Left || e.Button == Forms.MouseButtons.Right) OpenMenu();
             };
-            icon.BalloonTipClicked += delegate { KadrajApp.OpenLibrary(); };
+            icon.BalloonTipClicked += delegate { clicked(); };
             Coordinator.StatusChanged += ShowTime;
             Update();
             icon.Visible = true;
@@ -81,8 +83,10 @@ namespace Kadraj.App
             icon.Text = text;
         }
 
-        public void Tell(string title, string text)
+        /// <param name="onClick">Otherwise a click opens the library.</param>
+        public void Tell(string title, string text, Action onClick = null)
         {
+            clicked = onClick ?? KadrajApp.OpenLibrary;
             icon.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.None);
         }
 

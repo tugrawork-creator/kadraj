@@ -93,6 +93,7 @@ namespace Kadraj.App
                     case "--ui-replay": return UiTest.ReplayShots(a[1]);
                     case "--ui-chat": return UiTest.ChatFlow(a[1]);
                     case "--ui-screenshot": return UiTest.ScreenshotFlow(a[1]);
+                    case "--ui-highlights": return UiTest.HighlightFlow(a[1], a.Length > 2 ? Path.GetFullPath(a[2]) : null);
                     case "--ui-films": return UiTest.FilmFlow(a[1], a.Skip(2).ToArray());
                     default:
                         Console.WriteLine(Usage);
@@ -149,6 +150,7 @@ namespace Kadraj.App
   Kadraj --ui-replay <klasör>                            son saniyeleri saklamanın seçeneklerini gösterir (görünmez, sessiz)
   Kadraj --ui-chat <klasör>                              bir kaydı Discord'a sığdırıp panoya koymayı dener (görünmez, sessiz; panoya dokunmaz)
   Kadraj --ui-screenshot <klasör>                        ekran görüntüsünü kısayoldan dosyaya, yapma bir masaüstünde dener (görünmez, sessiz; panoya dokunmaz)
+  Kadraj --ui-highlights <klasör> [proje-klasörü]        bir oyunun en iyi anlarını pencerede arar, klip yapar (görünmez, sessiz; panoya dokunmaz); kayıt verilirse yalnızca resim çeker
   Kadraj --ui-films <klasör> <video>...                  hazır videoları kütüphaneye bırakır, düzenler ve siler (görünmez, sessiz)
   Kadraj --ui-claude <klasör>                            Claude'a bağlanma yolunu menüden dener (görünmez)
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)

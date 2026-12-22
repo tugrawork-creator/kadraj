@@ -55,6 +55,7 @@ namespace Kadraj.Library
         public event Action Changed;
 
         /// <summary>The recording that it is about, or was the last time</summary>
+        public Guid Id { get { return id; } }
         public string Name { get; private set; }
         /// <summary>Megabytes</summary>
         public int Limit { get; private set; }

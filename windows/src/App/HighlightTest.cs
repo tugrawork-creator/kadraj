@@ -54,6 +54,7 @@ namespace Kadraj.App
             CheckIndex();
             CheckCuts();
             CheckClips();
+            CheckModel();
             CheckNotes();
             CheckFilm();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
@@ -175,8 +176,8 @@ namespace Kadraj.App
             List<Highlight> found = HighlightFinder.Find(p);
             clock.Stop();
             List<double> times = found.Select(h => h.Best).OrderBy(t => t).ToList();
-            Check(found.Count == 12 && Enumerable.Range(1, 11).All(i => times[i] - times[i - 1] >= 15) && found.All(h => (h.Reasons & HighlightReason.Voice) != 0) && clock.ElapsedMilliseconds < 3000,
-                "üç saatlik oyundan en iyi 12, hepsi bağırılan anlar, " + clock.ElapsedMilliseconds + " ms");
+            Check(found.Count == 40 && Enumerable.Range(1, 39).All(i => times[i] - times[i - 1] >= 15) && found.Take(20).All(h => (h.Reasons & HighlightReason.Voice) != 0) && clock.ElapsedMilliseconds < 3000,
+                "üç saatlik oyundan en iyi 40, başta bağırılan anlar, " + clock.ElapsedMilliseconds + " ms");
         }
 
         static void CheckOdd()
@@ -323,6 +324,65 @@ namespace Kadraj.App
             Check(HighlightClips.NameOf(p, 3, false) == Text.Format("An %lld · %@", 3, "Oyun") && HighlightClips.NameOf(p, 0, true).EndsWith("Oyun"), "adı: " + HighlightClips.NameOf(p, 3, true) + ", " + HighlightClips.NameOf(p, 0, false));
         }
 
+        /// <summary>What the window keeps when there is a better list, and when something is cut out in the editor</summary>
+        static void CheckModel()
+        {
+            Console.WriteLine("Penceredeki liste");
+            Project p = Recorded(false);
+            Highlight first = At(100, 114), second = At(300, 312), better = At(200, 212);
+            HighlightModel model = new HighlightModel(p);
+            model.Take(new[] { first, second });
+            Check(model.Selected == first && Say(model.Clip) == "100-114", "ilk listenin en iyisi görünüyor");
+            model.Take(new[] { better, At(101, 113), At(302, 314) });
+            Check(model.Selected == better && model.Moments.Count == 3, "kimse bakmıyorsa yeni listenin en iyisi");
+
+            model = new HighlightModel(p);
+            model.Take(new[] { first, second });
+            model.Hold();
+            Project seen = model.Clip;
+            model.Take(new[] { better, At(101, 113), At(302, 314) });
+            Check(model.Selected == first && model.Clip == seen && model.Moments.IndexOf(first) == 1 && model.Moments.Count == 3, "izlenen an yerinde kalıyor, yalnızca sırası değişiyor");
+            model.Tick(model.Moments[2], true);
+            model.Take(new[] { better });
+            Check(model.Selected != better && model.Moments.Count == 2 && model.TickedCount == 1, "seçilen, yeni listede olmasa da kalıyor: " + Say(model.Moments.ToList()));
+            string key = model.Key;
+            seen = model.Clip;
+            model.Select(better);
+            Check(model.Key != key && model.Clip != seen, "başka an, başka klip");
+            model.Select(model.Moments[1]);
+            Check(model.Key == key, "geri dönünce aynı klip");
+            model.Shape = ClipShape.UprightWhole;
+            Check(model.Key != key, "başka biçim, başka klip");
+            model.Shape = ClipShape.Same;
+            model.FoundFace = new Crop { X = 0.1, Y = 0.1, Width = 0.2, Height = 0.2 };
+            Check(model.Key == key, "yatayda yüzün yeri bir şey değiştirmiyor");
+            model.Stretch(model.Selected, model.Selected.From - 1, model.Selected.Until);
+            Check(model.Key != key, "başı başka yerdeyse başka klip");
+
+            List<Highlight> many = Enumerable.Range(0, 40).Select(i => new Highlight { From = 10 + i * 14, Until = 20 + i * 14, Best = 15 + i * 14, Score = 40 - i, Reasons = HighlightReason.Voice }).ToList();
+            model = new HighlightModel(p);
+            model.Take(many);
+            Check(model.Moments.SequenceEqual(many.Take(12)), "kırk andan en iyi on ikisi");
+            Project cut = Json.Copy(p);
+            cut.Clips = new List<Clip> { new Clip { SourceStart = 290, SourceEnd = 600 } };
+            model.Recording = cut;
+            Check(model.Moments.SequenceEqual(many.Skip(20).Take(12)) && model.Selected == many[20], "en iyileri kesilmişse yerlerine sıradakiler geliyor");
+            Check(!model.Point(100) && model.Selected == many[20], "kesilen yere tıklanmıyor");
+            Check(model.Point(400) && HighlightModel.IsOwn(model.Selected) && model.Moments.Count == 13 && Say(model.Clip) == "392-404", "kalan yere tıklanıyor: " + Say(model.Clip));
+            model.Point(500);
+            Check(model.Moments.Count == 13 && Say(model.Clip) == "492-504", "etrafa bakanın bir kendi anı var");
+            model.Recording = p;
+            Check(model.Moments.Take(12).SequenceEqual(many.Take(12)) && HighlightModel.IsOwn(model.Selected), "geri gelince en iyiler yine başta");
+            many.ForEach(h => h.Reasons = HighlightReason.Mark);
+            model.Take(many);
+            Check(model.Moments.Count == 40 && !HighlightModel.IsOwn(model.Selected) && Say(model.Clip) == "492-504", "kullanıcının işaretlerinin hepsi görünüyor, kendi seçtiği onlardan biriymiş");
+
+            cut.Clips = new List<Clip> { new Clip { SourceStart = 50, SourceEnd = 105 }, new Clip { SourceStart = 108, SourceEnd = 200, Speed = 2 } };
+            model.Recording = cut;
+            string gone = string.Join(" ", model.CutBetween(0, 600).Select(h => string.Format(CultureInfo.InvariantCulture, "{0:0.#}-{1:0.#}", h.From, h.Until)));
+            Check(gone == "0-50 105-108 200-600" && model.CutBetween(60, 100).Count == 0 && model.CutBetween(106, 106).Count == 1 && model.CutBetween(150, 150).Count == 0, "kesilen yerler: " + gone);
+        }
+
         static void CheckNotes()
         {
             string folder = Path.Combine(Path.GetTempPath(), "kadraj-notes-" + Guid.NewGuid().ToString("N")), file = Path.Combine(folder, HighlightNotes.FileName);
@@ -333,13 +393,15 @@ namespace Kadraj.App
                 Check(HighlightNotes.Load(folder, p) == null, "notu olmayan kayıt");
                 List<Highlight> all = new List<Highlight> { At(100, 114.12345), At(20, 30), At(590, 600) };
                 all[1].Reasons = HighlightReason.Voice | HighlightReason.News;
-                HighlightNotes.Save(folder, p, all);
-                List<Highlight> read = HighlightNotes.Load(folder, p);
-                Check(read != null && Say(read) == Say(all) && read[1].Reasons == all[1].Reasons, "yazılan geri okunuyor: " + (read == null ? "hiç" : Say(read)));
-                HighlightNotes.Save(folder, p, new Highlight[0]);
+                HighlightReport report = new HighlightReport { Moments = all, Curve = new[] { 0, 0.254f, 1 } };
+                HighlightNotes.Save(folder, p, report);
+                HighlightReport read = HighlightNotes.Load(folder, p);
+                Check(read != null && Say(read.Moments) == Say(all) && read.Moments[1].Reasons == all[1].Reasons, "yazılan geri okunuyor: " + (read == null ? "hiç" : Say(read.Moments)));
+                Check(read != null && read.Curve != null && string.Join(" ", read.Curve.Select(c => Math.Round(c * 100))) == "0 25 100", "nabzı da");
+                HighlightNotes.Save(folder, p, new HighlightReport());
                 read = HighlightNotes.Load(folder, p);
-                Check(read != null && read.Count == 0, "“bir şey bulunamadı” da bir sonuç");
-                HighlightNotes.Save(folder, p, all);
+                Check(read != null && read.Moments.Count == 0 && read.Curve == null, "“bir şey bulunamadı” da bir sonuç");
+                HighlightNotes.Save(folder, p, report);
                 string whole = File.ReadAllText(file);
                 p.Duration = 700;
                 Check(HighlightNotes.Load(folder, p) == null, "başka uzunlukta bir kaydın notu sayılmıyor");
@@ -363,7 +425,8 @@ namespace Kadraj.App
                     try
                     {
                         read = HighlightNotes.Load(folder, p);
-                        if (read != null && read.Any(h => !(h.From >= 0 && h.Until <= 600 && h.Best >= h.From && h.Best <= h.Until && h.Until > h.From))) wrong = n + ": " + Say(read);
+                        if (read != null && read.Moments.Any(h => !(h.From >= 0 && h.Until <= 600 && h.Best >= h.From && h.Best <= h.Until && h.Until > h.From))) wrong = n + ": " + Say(read.Moments);
+                        if (read != null && read.Curve != null && read.Curve.Any(c => !(c >= 0 && c <= 1))) wrong = n + ": " + string.Join(" ", read.Curve);
                     }
                     catch (Exception e)
                     {
@@ -372,7 +435,7 @@ namespace Kadraj.App
                 }
                 Check(wrong == null, "1000 bozuk not" + (wrong == null ? "" : ", " + wrong));
                 Directory.Delete(folder, true);
-                HighlightNotes.Save(folder, p, all);
+                HighlightNotes.Save(folder, p, report);
                 Check(!Directory.Exists(folder), "silinmiş bir kaydın klasörü geri gelmiyor");
             }
             finally
@@ -488,9 +551,9 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ From the film to the list
 
-        const int Width = 960, Height = 540;
+        public const int Width = 960, Height = 540;
         /// <summary>When the made-up game begins, when there is a fight in it, when it gets loud, and when it ends (seconds)</summary>
-        const double Begins = 10, Fight = 40, Peace = 48, Bang = 70, Ends = 90;
+        public const double Begins = 10, Fight = 40, Peace = 48, Bang = 70, Ends = 90;
 
         static readonly string[] Vocabulary = ("anchor basket candle dragon eleven falcon garden hammer island jungle kettle ladder magnet needle orange pepper quarry ribbon saddle tunnel " +
             "umbrella velvet window yellow zipper armour bridge copper desert engine forest goblet hunter insect jacket knight lantern meadow number oyster pirate rocket silver temple uncle " +
@@ -562,6 +625,11 @@ namespace Kadraj.App
                 Check(fight > 2 && calm < 0.5 && most > 0.8, string.Format(CultureInfo.InvariantCulture, "yeni sözcükler: sakinken saniyede {0:0.0}, çarpışmada {1:0.0}; {2} ms", calm, fight, clock.ElapsedMilliseconds));
                 found = HighlightFinder.Find(pulse);
                 Check(string.Join(" ", found.Select(h => h.Reasons)) == "Mark News Game" && found[1].From < Fight + 1 && found[1].Until > Peace - 1 && found.All(h => h.From > Begins), "yazılarla: " + Say(found));
+                float[] curve = HighlightFinder.Report(pulse).Curve;
+                Func<double, double, double> mean = (from, until) => curve.Skip((int)(from / Ends * curve.Length)).Take((int)((until - from) / Ends * curve.Length)).Average();
+                double still = mean(1, 8), usual = mean(50, 65), high = mean(Fight + 1, Peace - 1), bang = mean(Bang, Bang + 4);
+                Check(curve.All(v => v >= 0 && v <= 1) && still < 0.1 && usual > still + 0.2 && high > usual + 0.05 && bang > usual + 0.02,
+                    string.Format(CultureInfo.InvariantCulture, "nabız: menüde {0:0.00}, sakinken {1:0.00}, patlamada {2:0.00}, çarpışmada {3:0.00}; {4} nokta", still, usual, bang, high, curve.Length));
 
                 using (CancellationTokenSource stop = new CancellationTokenSource())
                 {
@@ -588,7 +656,7 @@ namespace Kadraj.App
         static void CheckMaking(string folder, Project p, RecordingEvents events, List<Highlight> found)
         {
             events.Save(Path.Combine(folder, Project.EventsFileName));
-            HighlightNotes.Save(folder, p, found);
+            HighlightNotes.Save(folder, p, new HighlightReport { Moments = found });
             string library = Path.Combine(folder, "library");
             Directory.CreateDirectory(library);
             Library.ProjectStore store = new Library.ProjectStore(library);
@@ -634,7 +702,7 @@ namespace Kadraj.App
         }
 
         /// <summary>A menu full of words, then a landscape that goes by with a few words in a corner. In a fight others flash up all the time.</summary>
-        static void WriteGame(Gpu gpu, string path)
+        public static void WriteGame(Gpu gpu, string path)
         {
             const int Fps = 30, wide = 512;
             Random random = new Random(5);
