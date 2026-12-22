@@ -41,7 +41,13 @@ namespace Kadraj.Editor
         public static UIElement Make(CameraPage page, EditorModel model)
         {
             CharacterTiles tiles = new CharacterTiles(2, High, Side);
-            tiles.Picked += model.SetCharacter;
+            tiles.Picked += delegate(CharacterStyle who)
+            {
+                CharacterStyle now = model.Project.Character;
+                if (now == null || now.Kind != who.Kind || now.Look != who.Look) model.SetCharacter(who);
+                else if (now.HasCard != who.HasCard) model.Update(Text.Get("Karakterin kartı"), p => p.Character = who, false);
+            };
+            ((TextBlock)tiles.Card.Content).FontWeight = FontWeights.Bold;
             OwnPlace place = new OwnPlace { Height = High };
             Tile nobody = new Tile(place, "", CharacterTiles.Round, () => model.SetCharacter(null), "") { Margin = new Thickness(0, CharacterTiles.Air, 0, 0) };
             tiles.All.Children.Insert(0, nobody);
@@ -57,11 +63,13 @@ namespace Kadraj.Editor
                 nobody.IsChosen = p.Character == null;
                 tiles.Show(p.Character);
                 Ui.Show(looks, tiles.HasColours);
-                note.Text = p.Character != null && !p.HasMicAudio ? Text.Get("Bu kayıtta mikrofon sesi yok, o yüzden konuşmaz; ama etrafa bakar ve göz kırpar.")
+                Ui.Show(tiles.Card, p.Character != null);
+                note.Text = p.IsCutOut ? Text.Get("Kartı yokken kaydın önünde durur, köşede videonun alt kenarına yaslanır. Çerçeve verirsen çizgi onun etrafını dolaşır. Yan yana görünümde kartı geri gelir.")
+                    : p.Character != null && !p.HasMicAudio ? Text.Get("Bu kayıtta mikrofon sesi yok, o yüzden konuşmaz; ama etrafa bakar ve göz kırpar.")
                     : p.Screen.HasPointer ? Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez.")
                     : Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez.");
             });
-            return Ui.Column(14, tiles.All, looks, note);
+            return Ui.Column(14, tiles.All, looks, tiles.Card, note);
         }
     }
 }

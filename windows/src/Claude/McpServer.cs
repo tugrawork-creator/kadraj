@@ -64,12 +64,21 @@ namespace Kadraj.Claude
             List<object> tools = (List<object>)Json.Parse(Resources.Text("claude.tools.json"));
             foreach (Dictionary<string, object> tool in tools)
                 if ((string)tool["name"] == "edit_recording")
-                    ((Dictionary<string, object>)((Dictionary<string, object>)tool["inputSchema"])["properties"])["character"] = new Dictionary<string, object>
+                {
+                    Dictionary<string, object> properties = (Dictionary<string, object>)((Dictionary<string, object>)tool["inputSchema"])["properties"];
+                    properties["character"] = new Dictionary<string, object>
                     {
                         { "type", "string" }, { "enum", new List<object>(EditPlan.Characters()) },
                         { "description", "An animated figure in place of the camera, for somebody who does not want to show their face: it speaks with the recorded voice and looks at the mouse. "
                             + EditPlan.DescribeCharacters() + ". none: the camera again, or nobody. camera says where it is seen, as with a real one. Only if the user wants one." }
                     };
+                    properties["character_card"] = new Dictionary<string, object>
+                    {
+                        { "type", "boolean" },
+                        { "description", "false: the character has no coloured card behind it. It then stands in front of the recording itself, in a lower corner on the edge of the video, as in many streams. "
+                            + "Beside the recording, or where it fills the picture, it has its card in any case. true at first." }
+                    };
+                }
             return tools;
         }
 

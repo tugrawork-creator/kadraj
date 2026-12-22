@@ -170,7 +170,7 @@ namespace Kadraj.Characters
             }
             Colouring colours = Cast.LookOf(o.Who);
             Area place;
-            Surface character = painter.Draw(Cast.Of(o.Who.Kind), colours, o.Pose, o.Card, o.Radius, o.Width, o.Height, out place);
+            Surface character = painter.Draw(Cast.Of(o.Who.Kind), colours, o.Pose, o.Card, o.Radius, o.Width, o.Height, out place, o.Who.HasCard ? 1 : 0);
             lock (gpu.Sync)
             {
                 Constants c = new Constants();
@@ -178,7 +178,7 @@ namespace Kadraj.Characters
                 c.Quad = new Float4(0, 0, o.Width, o.Height);
                 gpu.Begin(sheet.Canvas.Target, o.Width, o.Height);
                 gpu.Draw("Solid", ref c, false);        // nothing: transparent
-                CharacterPainter.DrawCard(gpu, ref c, colours, o.Card, o.Radius);
+                if (o.Who.HasCard) CharacterPainter.DrawCard(gpu, ref c, colours, o.Card, o.Radius);
                 if (character != null) CharacterPainter.DrawPicture(gpu, ref c, character, place);
                 gpu.End();
             }

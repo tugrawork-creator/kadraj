@@ -522,7 +522,7 @@ namespace Kadraj.Editor
             Vec middle = new Vec((p.X - grip.X) / scale, (p.Y - grip.Y) / scale);
             Model.ChangeLayout(Text.Get("Kamera konumu"), delegate(IPlacement at)
             {
-                Arrangement.SetPlace(at, Arrangement.PlaceAt(at, Model.Project.CameraStyle.Margin, middle, width, height, Jump / scale));
+                Arrangement.SetPlace(at, Arrangement.PlaceAt(Model.Project, at, middle, width, height, Jump / scale));
             });
         }
 
@@ -540,7 +540,7 @@ namespace Kadraj.Editor
             Model.ChangeLayout(Text.Get("Kamera boyutu"), delegate(IPlacement at)
             {
                 at.Size = size;
-                Vec there = Arrangement.PlaceAt(at, Model.Project.CameraStyle.Margin, middle, width, height, 0);
+                Vec there = Arrangement.PlaceAt(Model.Project, at, middle, width, height, 0);
                 Arrangement.SetPlace(at, new Vec(IsStuck(place.X) ? place.X : there.X, IsStuck(place.Y) ? place.Y : there.Y));
             });
         }

@@ -1017,7 +1017,15 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ The face above, the game below
 
-        public string StackTitle { get { return Text.Get(Project.Screen.HasPointer ? "Yüz Üstte, Ekran Altta" : "Yüz Üstte, Oyun Altta"); } }
+        public string StackTitle
+        {
+            get
+            {
+                bool isGame = !Project.Screen.HasPointer;
+                return Project.Character != null ? Text.Get(isGame ? "Karakter Üstte, Oyun Altta" : "Karakter Üstte, Ekran Altta")
+                    : Text.Get(isGame ? "Yüz Üstte, Oyun Altta" : "Yüz Üstte, Ekran Altta");
+            }
+        }
 
         /// <summary>
         /// An upright video with the camera above the screen. Where the face is in a film that shows both, the user says:

@@ -37,8 +37,9 @@ namespace Kadraj.Rendering
                 Screen = Scene.ScreenArea(project, width, height);
                 if (Kind == LayoutKind.Bubble)
                 {
-                    Camera = Bubble(p, project.CameraStyle.Margin, width, height);
-                    CameraRadius = BubbleRadius(project.CameraStyle, Camera.Value.Width);
+                    Camera = Bubble(project, p, width, height);
+                    // Without a card there is no shape. This one is seen while it is moved, and while it gets a card.
+                    CameraRadius = project.IsCutOut ? Camera.Value.Width * 0.1 : BubbleRadius(project.CameraStyle, Camera.Value.Width);
                     IsFree = p.Place != null;
                 }
             }
@@ -68,12 +69,23 @@ namespace Kadraj.Rendering
             return Maths.Round(Maths.Sane(margin, 0, 0.3, 0.04) * shortSide);
         }
 
-        static Area Bubble(IPlacement p, double margin, double width, double height)
+        /// <summary>
+        /// Where the upper left corner of a bubble can be. Somebody without a card has no distance from the lower edge: they
+        /// stand on it, otherwise they would float.
+        /// </summary>
+        static Area Room(Project project, IPlacement p, double width, double height, out double side)
         {
-            double shortSide = Math.Min(width, height), side = Side(p.Size, shortSide);
-            margin = Margin(margin, shortSide);
+            double shortSide = Math.Min(width, height), margin = Margin(project.CameraStyle.Margin, shortSide);
+            side = Side(p.Size, shortSide);
+            return new Area(margin, margin, width - margin - side, height - (project.IsCutOut ? 0 : margin) - side);
+        }
+
+        static Area Bubble(Project project, IPlacement p, double width, double height)
+        {
+            double side;
+            Area room = Room(project, p, width, height, out side);
             Vec place = PlaceOf(p);
-            double x = Maths.Round(margin + place.X * (width - 2 * margin - side)), y = Maths.Round(margin + place.Y * (height - 2 * margin - side));
+            double x = Maths.Round(room.Left + place.X * (room.Right - room.Left)), y = Maths.Round(room.Top + place.Y * (room.Bottom - room.Top));
             return new Area(x, y, x + side, y + side);
         }
 
@@ -98,11 +110,11 @@ namespace Kadraj.Rendering
         /// The place for a bubble whose middle shall be there (canvas pixels). It sticks to the edges and to the middle of
         /// its room as soon as it is closer to them than reach.
         /// </summary>
-        public static Vec PlaceAt(IPlacement p, double margin, Vec middle, double width, double height, double reach)
+        public static Vec PlaceAt(Project project, IPlacement p, Vec middle, double width, double height, double reach)
         {
-            double shortSide = Math.Min(width, height), side = Side(p.Size, shortSide);
-            margin = Margin(margin, shortSide);
-            return new Vec(Stuck(middle.X - side / 2 - margin, width - 2 * margin - side, reach), Stuck(middle.Y - side / 2 - margin, height - 2 * margin - side, reach));
+            double side;
+            Area room = Room(project, p, width, height, out side);
+            return new Vec(Stuck(middle.X - side / 2 - room.Left, room.Right - room.Left, reach), Stuck(middle.Y - side / 2 - room.Top, room.Bottom - room.Top, reach));
         }
 
         static double Stuck(double x, double room, double reach)
@@ -596,6 +608,8 @@ namespace Kadraj.Rendering
         public double Framing;
         /// <summary>How much of the camera's border is there, 0 ... 1.</summary>
         public double Border;
+        /// <summary>0: the camera is a bubble over the recording, 1: it has a place of its own.</summary>
+        public double Ground;
 
         /// <param name="zoom">That of the whole canvas</param>
         /// <param name="inside">The zoom inside of the frame</param>
@@ -635,6 +649,7 @@ namespace Kadraj.Rendering
                 p.CameraOpacity = 1;
                 p.Framing = a.Kind == LayoutKind.Split ? 1 : a.Kind == LayoutKind.Camera ? -1 : 0;
                 p.Border = a.Kind == LayoutKind.Camera ? 0 : 1;
+                p.Ground = a.Kind == LayoutKind.Bubble ? 0 : 1;
             }
             return p;
         }
@@ -663,6 +678,7 @@ namespace Kadraj.Rendering
                 p.CameraOpacity = Mix(a.CameraOpacity, b.CameraOpacity, u);
                 p.Framing = from.Framing < 0 ? to.Framing : to.Framing < 0 ? from.Framing : Mix(from.Framing, to.Framing, u);
                 p.Border = Mix(from.Border, to.Border, u);
+                p.Ground = Mix(from.Ground, to.Ground, u);
             }
             return p;
         }

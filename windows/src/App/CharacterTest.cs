@@ -376,16 +376,19 @@ namespace Kadraj.App
             foreach (CharacterKind kind in Cast.All)
                 for (int i = 0; i < Cast.Of(kind).Looks.Length; i++)
                 {
-                    CharacterStyle style = new CharacterStyle { Kind = kind, Look = i }, read = Cast.Read(Cast.Write(style));
-                    fine &= read != null && read.Kind == kind && read.Look == i && Cast.NameOf(kind).Length > 0;
+                    foreach (bool hasCard in new[] { true, false })
+                    {
+                        CharacterStyle style = new CharacterStyle { Kind = kind, Look = i, HasCard = hasCard }, read = Cast.Read(Cast.Write(style));
+                        fine &= read != null && read.Kind == kind && read.Look == i && read.HasCard == hasCard && Cast.NameOf(kind).Length > 0;
+                    }
                 }
             Check(fine, "her seçim yazılıp aynen okunuyor");
-            Check(new[] { null, "", " ", "ejderha", "cat 0", "cat -1", "cat 99", "cat x", "cat 1 2", "3", "\0" }.All(s => Cast.Read(s) == null || Cast.LookOf(Cast.Read(s)) != null), "bozuk bir ayar kimseyi seçmiyor ya da bilinen birini");
+            Check(new[] { null, "", " ", "ejderha", "cat 0", "cat -1", "cat 99", "cat x", "cat 1 2", "cat cutout 2", "cutout", "3", "\0" }.All(s => Cast.Read(s) == null || Cast.LookOf(Cast.Read(s)) != null), "bozuk bir ayar kimseyi seçmiyor ya da bilinen birini");
 
             ScreenSource screen = new ScreenSource { PixelWidth = 1920, PixelHeight = 1080, Scale = 1, Kind = "display" };
-            CharacterStyle who = new CharacterStyle { Look = 1 };
+            CharacterStyle who = new CharacterStyle { Look = 1, HasCard = false };
             Project p = Recorder.RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 10, screen, null, new RecordingEvents(), who), again = Project.FromText(p.ToText());
-            Check(p.Character != who && p.CameraStyle.Visible && p.HasCameraVideo && !p.ShowsCameraFilm && again.Character != null && again.Character.Look == 1, "kameranın yerinde, dosyada da");
+            Check(p.Character != who && p.CameraStyle.Visible && p.HasCameraVideo && !p.ShowsCameraFilm && again.Character != null && again.Character.Look == 1 && again.IsCutOut, "kameranın yerinde, dosyada da");
             Project older = Project.FromText(p.ToText().Replace("\"cat\"", "\"ejderha\"").Replace("\"look\": 1", "\"look\": 77"));
             Check(older != null && older.Character != null && Cast.LookOf(older.Character) != null, "daha yeni bir Kadraj'ın karakteri bu Kadraj'ı durdurmuyor");
             screen.Kind = ScreenSource.CameraKind;
@@ -432,6 +435,7 @@ namespace Kadraj.App
             const int width = 640, height = 360;
             CharacterKind kind = Cast.All.First(k => !Cast.Of(k).IsReady);
             Figure figure = Cast.Of(kind);
+            bool isEarly = Gpu.IsPrepared("Halo");
             Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1, new ScreenSource { PixelWidth = width, PixelHeight = height, Scale = 1 }, null, new RecordingEvents(),
                 new CharacterStyle { Kind = kind });
             LiveSettings settings = new LiveSettings { Width = width, Height = height, VideoBitRate = 1e6 };
@@ -455,6 +459,7 @@ namespace Kadraj.App
                     Check(isFree, "ekran kartı kayda açık");
                     go.Set();
                     Check(SpinWait.SpinUntil(() => figure.IsReady, 30000), "sonra hazır oluyor");
+                    Check(!isEarly && Gpu.IsPrepared("Halo") && Gpu.IsPrepared("Backdrop"), "arkasındaki kart ve çevresindeki gölge de");
                     int before = drawn;
                     Check(SpinWait.SpinUntil(() => drawn > before + 5, 20000), "yayın onunla sürüyor");
                 }
@@ -508,6 +513,206 @@ namespace Kadraj.App
             }
         }
 
+        /// <summary>Somebody who keeps still</summary>
+        sealed class Posing : CharacterMotion
+        {
+            public override CharacterMoment At(double time)
+            {
+                return new CharacterMoment();
+            }
+        }
+
+        /// <summary>How far it is from each pixel to the next one of a kind (pixels), up to a limit</summary>
+        static double[] Distances(bool[] kind, int width, int limit)
+        {
+            double[] all = new double[kind.Length];
+            int height = kind.Length / width;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (kind[i]) continue;
+                all[i] = limit + 1;
+                for (int y = Math.Max(0, i / width - limit); y <= Math.Min(height - 1, i / width + limit); y++)
+                    for (int x = Math.Max(0, i % width - limit); x <= Math.Min(width - 1, i % width + limit); x++)
+                        if (kind[y * width + x]) all[i] = Math.Min(all[i], Math.Sqrt((y - i / width) * (y - i / width) + (x - i % width) * (x - i % width)));
+            }
+            return all;
+        }
+
+        /// <summary>
+        /// Without a card only the character itself is seen, with its own shadow and its own line around it. It stands on the lower
+        /// edge of the video, and gets its card on the way to a place of its own.
+        /// </summary>
+        static void CheckCutOut()
+        {
+            Console.WriteLine("Kartsız");
+            const int w = 480, h = 270;
+            ScreenSource screen = new ScreenSource { PixelWidth = 1280, PixelHeight = 720, Scale = 1, Kind = "display" };
+            Func<bool, Project> make = hasCard =>
+            {
+                Project p = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 10, screen, null, new RecordingEvents(), new CharacterStyle { HasCard = hasCard });
+                p.CameraStyle.Size = 0.5;
+                p.CameraStyle.Shadow = false;
+                p.CameraStyle.BorderColor = Rgba.Hex(0xFFFFFF);
+                return p;
+            };
+            Project card = make(true), free = make(false);
+
+            bool stands = true;
+            foreach (ScreenCorner corner in Enum.GetValues(typeof(ScreenCorner)))
+            {
+                card.CameraStyle.Corner = free.CameraStyle.Corner = corner;
+                Area a = new Arrangement(card, card.CameraStyle, w, h).Camera.Value, b = new Arrangement(free, free.CameraStyle, w, h).Camera.Value;
+                bool isLow = corner == ScreenCorner.BottomLeft || corner == ScreenCorner.BottomRight;
+                stands &= a.Left == b.Left && a.Width == b.Width && (isLow ? a.Bottom < h && b.Bottom == h : a.Top == b.Top);
+            }
+            Check(stands, "aşağıda videonun kenarında, yanlarda ve yukarıda kartlı gibi");
+            Vec place = Arrangement.PlaceAt(free, free.CameraStyle, new Vec(w / 2.0 + 3, h - 0.25 * h - 5), w, h, 8);
+            bool sticks = place.X == 0.5 && place.Y == 1, follows = true;
+            foreach (double x in new[] { 130.0, 200, 333 })
+            {
+                Arrangement.SetPlace(free.CameraStyle, Arrangement.PlaceAt(free, free.CameraStyle, new Vec(x, 120), w, h, 0));
+                Area there = new Arrangement(free, free.CameraStyle, w, h).Camera.Value;
+                follows &= Math.Abs(there.CenterX - x) <= 1 && Math.Abs(there.CenterY - 120) <= 1;
+            }
+            Check(sticks && follows, "sürüklenince fareyi izliyor, aşağıda kenara yapışıyor");
+
+            Arrangement.SetPlace(free.CameraStyle, new Vec(1, 1));
+            card.CameraStyle.Corner = ScreenCorner.BottomRight;
+            using (Gpu gpu = new Gpu())
+            using (FrameRenderer renderer = new FrameRenderer(gpu))
+            using (Surface canvas = gpu.CreateCanvas(w, h))
+            {
+                RecordingEvents events = new RecordingEvents { Motion = new Posing() }, nothing = new RecordingEvents();
+                Func<Project, double, byte[]> draw = (p, time) =>
+                {
+                    renderer.Draw(new Scene(p, events, w, h), null, null, time, canvas);
+                    return gpu.ReadPixels(canvas);
+                };
+                Area all = new Area(0, 0, w, h), room = new Arrangement(free, free.CameraStyle, w, h).Camera.Value;
+                Project nobody = Json.Copy(free);
+                nobody.CameraStyle.Visible = false;
+                byte[] empty = draw(nobody, 1), body = draw(free, 1), backed = draw(card, 1);
+                Func<byte[], byte[], int, bool> isNew = (a, b, i) => Math.Abs(a[i * 4] - b[i * 4]) + Math.Abs(a[i * 4 + 1] - b[i * 4 + 1]) + Math.Abs(a[i * 4 + 2] - b[i * 4 + 2]) > 6;
+                bool[] own = Enumerable.Range(0, w * h).Select(i => isNew(body, empty, i)).ToArray();
+                double part = own.Count(x => x) / (room.Width * room.Height), whole = Enumerable.Range(0, w * h).Count(i => isNew(backed, empty, i)) / (room.Width * room.Height);
+                Check(part > 0.35 && part < whole * 0.9, Say("yalnızca kendisi görünüyor: yerinin %{0:0}'i, kartıyla %{1:0}'i", part * 100, whole * 100));
+                int feet = Enumerable.Range((h - 1) * w, w).Count(i => own[i]);
+                Check(feet > room.Width * 0.4, Say("videonun en alt satırında {0} piksel geniş, kesik durmuyor", feet));
+                renderer.Draw(new Scene(free, nothing, w, h), null, null, 1, canvas);
+                Check(Different(gpu.ReadPixels(canvas), empty, w, all) == 0, "hazır değilken boş kart da yok");
+
+                // 16 pixels at 1080 lines are 4 here.
+                double[] away = Distances(own, w, 40);
+                Project lined = Json.Copy(free), shaded = Json.Copy(free);
+                lined.CameraStyle.BorderWidth = 16;
+                shaded.CameraStyle.Shadow = true;
+                byte[] line = draw(lined, 1), shade = draw(shaded, 1);
+                bool isClose = true, isSoft = true, isDark = true;
+                int darker = 0, beside = 0, white = 0;
+                for (int i = 0; i < w * h; i++)
+                {
+                    int sum = line[i * 4] + line[i * 4 + 1] + line[i * 4 + 2];
+                    if (away[i] > 5.6) isClose &= !isNew(line, empty, i);
+                    else if (away[i] >= 1.5 && away[i] < 2.6)
+                    {
+                        beside++;
+                        if (sum > 740) white++;
+                    }
+                    if (own[i]) continue;
+                    int less = empty[i * 4] + empty[i * 4 + 1] + empty[i * 4 + 2] - shade[i * 4] - shade[i * 4 + 1] - shade[i * 4 + 2];
+                    isDark &= less >= -3;
+                    if (less > 6) darker++;
+                    if (away[i] > 30) isSoft &= !isNew(shade, empty, i);
+                }
+                Check(isClose && white > beside * 0.97, "çerçeve kendi çevresini izleyen bir çizgi oluyor: yanındaki " + beside + " pikselin " + white + " tanesi dolu");
+                Check(isDark && isSoft && darker > 300, "gölge de öyle: " + darker + " piksel koyulaşıyor");
+
+                // To a place beside the recording, over the whole picture, and to nowhere
+                foreach (LayoutKind kind in new[] { LayoutKind.Split, LayoutKind.Camera, LayoutKind.Screen })
+                {
+                    Project a = Json.Copy(free), b = Json.Copy(card);
+                    foreach (Project p in new[] { a, b }) p.Layouts.Add(new LayoutPart { Start = 3, End = 8, Layout = kind });
+                    double most = 0, usual = 0;
+                    byte[] beforeA = null, beforeB = null, first = null, last = null;
+                    for (double t = 2; t < 4.5; t += 0.02)
+                    {
+                        byte[] nowA = draw(a, t), nowB = draw(b, t);
+                        if (beforeA != null)
+                        {
+                            most = Math.Max(most, Apart(beforeA, nowA));
+                            usual = Math.Max(usual, Apart(beforeB, nowB));
+                        }
+                        first = first ?? nowA;
+                        beforeA = nowA;
+                        beforeB = nowB;
+                        last = nowA;
+                    }
+                    Check(Different(first, body, w, all) < 0.001 && Different(last, draw(b, 4.5), w, all) < 0.001, kind + ": önce kartsız, sonunda kartlı gibi");
+                    Check(most < usual * 1.6 + 0.3, Say(kind + ": arada bir anda belirmiyor, iki kare arası en çok {0:0.0}, kartlıda {1:0.0}", most, usual));
+                }
+            }
+        }
+
+        /// <summary>The line around each of them, alone: as wide as it shall be everywhere, no frays at thin places, nothing around hairs</summary>
+        static void CheckLine()
+        {
+            Console.WriteLine("Çizgi");
+            const int w = 420, h = 440, line = 8;
+            using (Gpu gpu = new Gpu())
+            using (CharacterPainter painter = new CharacterPainter(gpu))
+            using (Surface canvas = gpu.CreateCanvas(w, h))
+                foreach (Figure f in All)
+                {
+                    Area place;
+                    Surface drawn = painter.Draw(f, f.Looks[0], new CharacterPose(), new Area(30, 65, 390, 425), 0, w, h, out place, 0);
+                    Constants c = new Constants();
+                    c.SetCanvas(w, h);
+                    c.Quad = new Float4(0, 0, w, h);
+                    Func<Action, int[]> cover = draw =>
+                    {
+                        c.C = new Float4();
+                        gpu.Begin(canvas.Target, w, h);
+                        gpu.Draw("Solid", ref c, false);
+                        draw();
+                        gpu.End();
+                        byte[] pixels = gpu.ReadPixels(canvas);
+                        return Enumerable.Range(0, w * h).Select(i => (int)pixels[i * 4 + 3]).ToArray();
+                    };
+                    int[] whole = cover(() => CharacterPainter.DrawPicture(gpu, ref c, drawn, place)), body = cover(() => CharacterPainter.DrawPicture(gpu, ref c, painter.Outline, place));
+                    c.Quad = new Float4(0, 0, w, h);
+                    int[] ring = cover(() => CharacterPainter.DrawHalo(gpu, ref c, painter.Outline, place, w, h, line, new Float4(1, 1, 1, 1), 2, 0, 0));
+                    // From where there is half of a point, and from where there is a fourth of one: tips end between them.
+                    double[] away = Distances(body.Select(a => a >= 128).ToArray(), w, line + 3), least = Distances(body.Select(a => a >= 64).ToArray(), w, line + 3);
+                    int inside = 0, holes = 0, outside = 0, frays = 0, hairs = 0;
+                    for (int i = 0; i < w * h; i++)
+                    {
+                        if (whole[i] > body[i] + 40) hairs++;
+                        if (body[i] > 250) continue;
+                        if (away[i] < line - 1.2)
+                        {
+                            inside++;
+                            if (ring[i] < 250) holes++;
+                        }
+                        if (least[i] > line + 1.7)
+                        {
+                            outside++;
+                            if (ring[i] > 5) frays++;
+                        }
+                    }
+                    bool isCat = f is CatFigure;
+                    Check(inside > 3000 && outside > 3000 && holes == 0 && frays == 0 && (isCat ? hairs > 15 : hairs == 0), f.GetType().Name.Replace("Figure", "") + ": " + inside + " pikselde " + holes + " delik, dışarıda "
+                        + frays + " saçak" + (isCat ? ", bıyıklar çizginin önünde (" + hairs + ")" : ""));
+                }
+        }
+
+        /// <summary>How different two pictures are, on average (0 ... 255)</summary>
+        static double Apart(byte[] a, byte[] b)
+        {
+            long sum = 0;
+            for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]);
+            return sum / (a.Length * 0.75);
+        }
+
         /// <summary>The card without anybody</summary>
         static byte[] Card(Gpu gpu, Colouring colours, int width, int height, Area card, double radius)
         {
@@ -538,6 +743,8 @@ namespace Kadraj.App
             CheckRescue();
             CheckReady();
             CheckPictures();
+            CheckCutOut();
+            CheckLine();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             Console.WriteLine(Say("{0:0.0} sn", clock.Elapsed.TotalSeconds));
             return problems;

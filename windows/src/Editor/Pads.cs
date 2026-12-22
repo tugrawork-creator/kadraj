@@ -249,8 +249,7 @@ namespace Kadraj.Editor
                 Rect here = CameraOf(placement, all, scale);
                 CameraStyle c = video.CameraStyle;
                 double corner = c.Shape == CameraShape.Circle ? here.Width / 2 : c.Shape == CameraShape.RoundedRect ? c.Roundness * here.Width : 0;
-                Miniature.Border(d, c, here, corner, Math.Min(all.Width, all.Height));
-                Miniature.Camera(d, here, corner);
+                Miniature.Bubble(d, video, here, corner, Math.Min(all.Width, all.Height));
                 here.Inflate(5, 5);
                 Pad.Mark(d, here, all);
 

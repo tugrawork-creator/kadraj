@@ -99,6 +99,21 @@ namespace Kadraj.Editor
             d.DrawGeometry(person, null, all);
         }
 
+        /// <summary>The camera where it lies over the recording, or whoever stands there without a card.</summary>
+        public static void Bubble(DrawingContext d, Project p, Rect r, double corner, double unit)
+        {
+            if (!p.IsCutOut)
+            {
+                Border(d, p.CameraStyle, r, corner, unit);
+                Camera(d, r, corner);
+                return;
+            }
+            // A large head, as all of them have, and nothing behind it.
+            double size = Math.Min(r.Width, r.Height), x = r.X + r.Width / 2;
+            Geometry head = new EllipseGeometry(new Point(x, r.Bottom - size * 0.62), size * 0.36, size * 0.33), body = new EllipseGeometry(new Point(x, r.Bottom - size * 0.06), size * 0.40, size * 0.30);
+            d.DrawGeometry(Person, new Pen(Room, Math.Max(1, size * 0.05)), Geometry.Combine(head, body, GeometryCombineMode.Union, null));
+        }
+
         public static void Border(DrawingContext d, CameraStyle c, Rect r, double corner, double unit)
         {
             if (!(c.BorderWidth > 0.1)) return;
@@ -147,8 +162,16 @@ namespace Kadraj.Editor
             {
                 Rect r = place(a.Camera.Value);
                 double corner = Math.Min(a.CameraRadius * scale * (a.Kind == LayoutKind.Split ? Exaggeration : 1), Math.Min(r.Width, r.Height) / 2);
-                if (a.Kind == LayoutKind.Split) Shadow(d, p.Style, r, corner);
-                if (a.Kind != LayoutKind.Camera) Border(d, p.CameraStyle, r, corner, unit);
+                if (a.Kind == LayoutKind.Bubble)
+                {
+                    Bubble(d, p, r, corner, unit);
+                    return;
+                }
+                if (a.Kind == LayoutKind.Split)
+                {
+                    Shadow(d, p.Style, r, corner);
+                    Border(d, p.CameraStyle, r, corner, unit);
+                }
                 Camera(d, r, corner);
             }
         }

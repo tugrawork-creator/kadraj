@@ -27,7 +27,7 @@ namespace Kadraj.Characters
         sealed class Body
         {
             public IntPtr Points, Corners, Shader;
-            public int Count;
+            public int Count, WithoutHairs;
         }
 
         readonly Gpu gpu;
@@ -40,7 +40,7 @@ namespace Kadraj.Characters
         // What is drawn into. It only grows with the picture, or a zoom would need a new one for every frame.
         IntPtr colors, colorsTarget, depth, depthView;
         bool isMixed;
-        Surface result;
+        Surface result, hairless;
 
         public CharacterPainter(Gpu gpu)
         {
@@ -50,6 +50,12 @@ namespace Kadraj.Characters
         /// <summary>How long it took to get the last new figure ready (ms), and how many triangles it has: for the tests.</summary>
         public double BuildTime { get; private set; }
         public int Triangles { get; private set; }
+
+        /// <summary>
+        /// The last picture for DrawHalo, if there was no card, or not all of it: without hairs. They are so thin that a line
+        /// around them would only fray.
+        /// </summary>
+        public Surface Outline { get; private set; }
 
         unsafe void Prepare()
         {
@@ -112,7 +118,7 @@ namespace Kadraj.Characters
             float[] points = figure.Points;
             int[] corners = figure.Corners;
             Triangles = corners.Length / 3;
-            b = new Body { Count = corners.Length };
+            b = new Body { Count = corners.Length, WithoutHairs = figure.BodyCorners };
             b.Points = gpu.CreateBuffer(points, points.Length * 4, D3D.BindVertex);
             b.Corners = gpu.CreateBuffer(corners, corners.Length * 4, D3D.BindIndex);
             b.Shader = Gpu.Compile(Figure.ShaderFile, figure.Shader, "ps_4_0", (code, length) => gpu.Device.CreatePixelShader(code, length, IntPtr.Zero));
@@ -136,7 +142,7 @@ namespace Kadraj.Characters
             d = new TextureDesc(w, h, D3D.FormatDepth32, D3D.BindDepth) { SampleCount = n };
             depth = gpu.CreateTexture(ref d, IntPtr.Zero);
             depthView = gpu.Device.CreateDepthStencilView(depth, IntPtr.Zero);
-            result = gpu.CreateCanvas(w, h);
+            result = gpu.CreateCanvas(w, h, true);
         }
 
         void Release()
@@ -146,7 +152,19 @@ namespace Kadraj.Characters
             D3D.Release(ref depthView);
             D3D.Release(ref depth);
             if (result != null) result.Dispose();
-            result = null;
+            if (hairless != null) hairless.Dispose();
+            result = hairless = Outline = null;
+        }
+
+        /// <summary>What has been drawn so far as a picture that can be looked at.</summary>
+        void Copy(Surface to)
+        {
+            if (isMixed) gpu.Context.ResolveSubresource(to.Texture, 0, colors, 0, D3D.FormatBgra8Srgb);
+            else
+            {
+                Box all = new Box { Right = (uint)to.Width, Bottom = (uint)to.Height, Back = 1 };
+                gpu.Context.CopySubresourceRegion(to.Texture, 0, 0, 0, 0, colors, 0, ref all);
+            }
         }
 
         /// <summary>The height of the paws. In rest they lie on the lower edge of the card.</summary>
@@ -179,12 +197,23 @@ namespace Kadraj.Characters
         /// </summary>
         /// <param name="card">Where the card lies on the canvas that the character looks out of</param>
         /// <param name="place">Where the picture belongs on that canvas (whole pixels)</param>
-        public unsafe Surface Draw(Figure figure, Colouring colours, CharacterPose pose, Area card, double radius, int canvasWidth, int canvasHeight, out Area place)
+        /// <param name="backing">1: the card is there and cuts the character off. 0: it is not, the character stands there by itself.</param>
+        public unsafe Surface Draw(Figure figure, Colouring colours, CharacterPose pose, Area card, double radius, int canvasWidth, int canvasHeight, out Area place, double backing = 1)
         {
-            double above = Math.Max(0, card.Top), lift, unit = Fit(figure, card, radius, above, canvasHeight - card.Bottom, out lift), floor = card.Bottom - lift;
+            double above = Math.Max(0, card.Top), below = canvasHeight - card.Bottom, lift, unit = Fit(figure, card, radius * backing, above, below, out lift), floor = card.Bottom - lift;
             // It may jump, but it stays within the card's sides.
-            place = new Area(Math.Max(card.Left, card.CenterX - 1.1 * unit), floor - (figure.Height + 0.20 - Floor) * unit,
-                Math.Min(card.Right, card.CenterX + 1.1 * unit), Math.Max(card.Bottom, floor + 0.18 * unit)).Outward().Intersect(new Area(0, 0, canvasWidth, canvasHeight));
+            double left = Math.Max(card.Left, card.CenterX - 1.1 * unit), right = Math.Min(card.Right, card.CenterX + 1.1 * unit), over = above + 4;
+            if (backing < 1)
+            {
+                left = card.CenterX - 1.4 * unit;
+                right = card.CenterX + 1.4 * unit;
+                // Its body ends in an arc. The closer it comes to the lower edge of the picture, the less of one: there it stands behind that edge.
+                double arc = Math.Min(1.15 * unit, 5 * Math.Max(0, below)), wide = 1.30 * unit;
+                card = Area.Lerp(new Area(card.CenterX - wide, card.Top, card.CenterX + wide, card.Bottom), card, backing);
+                radius = arc + (radius - arc) * backing;
+                over += arc;
+            }
+            place = new Area(left, floor - (figure.Height + 0.20 - Floor) * unit, right, Math.Max(card.Bottom, floor + 0.18 * unit)).Outward().Intersect(new Area(0, 0, canvasWidth, canvasHeight));
             if (place.IsEmpty) return null;
             int width = (int)place.Width, height = (int)place.Height;
             lock (gpu.Sync)
@@ -197,7 +226,7 @@ namespace Kadraj.Characters
                 n.Lens = new Float4(card.CenterX - place.Left, floor - place.Top + (Floor - EyeHeight) * unit, unit * Distance, 0);
                 n.Size = new Float4(1.0 / width, 1.0 / height, Distance - 2, Distance + 2);
                 n.Card = card.Offset(-place.Left, -place.Top).ToFloat4();
-                n.CardMore = new Float4(radius, above + 4, 0, 1);
+                n.CardMore = new Float4(radius, over, 0, 1);
                 MappedSubresource m;
                 MF.Check(gpu.Context.Map(numbers, 0, D3D.MapWriteDiscard, 0, out m));
                 *(FigureNumbers*)m.Data = n;
@@ -220,21 +249,28 @@ namespace Kadraj.Characters
                 c.PSSetShader(body.Shader, IntPtr.Zero, 0);
                 c.VSSetConstantBuffers(1, 1, ref numbers);
                 c.PSSetConstantBuffers(1, 1, ref numbers);
-                c.DrawIndexed((uint)body.Count, 0, 0);
+                int first = backing < 1 ? body.WithoutHairs : body.Count;
+                c.DrawIndexed((uint)first, 0, 0);
+                Outline = result;
+                if (first < body.Count)
+                {
+                    if (hairless == null) hairless = gpu.CreateCanvas(result.Width, result.Height, true);
+                    Copy(Outline = hairless);
+                    c.DrawIndexed((uint)(body.Count - first), (uint)first, 0);
+                }
                 gpu.End();
                 c.IASetInputLayout(IntPtr.Zero);
                 c.OMSetDepthStencilState(IntPtr.Zero, 0);
-                if (isMixed) c.ResolveSubresource(result.Texture, 0, colors, 0, D3D.FormatBgra8Srgb);
-                else c.CopyResource(result.Texture, colors);
+                Copy(result);
                 return result;
             }
         }
 
         /// <summary>The card behind a character. c says already where may be drawn.</summary>
-        public static void DrawCard(Gpu gpu, ref Constants c, Colouring colours, Area card, double radius)
+        public static void DrawCard(Gpu gpu, ref Constants c, Colouring colours, Area card, double radius, double opacity = 1)
         {
             c.A = card.ToFloat4();
-            c.B = new Float4(radius, 1, 0, 0);
+            c.B = new Float4(radius, opacity, 0, 0);
             c.C = Linear(colours.Top, 1);
             c.D = Linear(colours.Bottom, 1);
             gpu.Draw("Backdrop", ref c, true);
@@ -247,6 +283,24 @@ namespace Kadraj.Characters
             c.A = new Float4(1.0 / picture.Width, 1.0 / picture.Height, -place.Left / picture.Width, -place.Top / picture.Height);
             c.B = new Float4(1, 0, 0, 0);
             gpu.Draw("Copy", ref c, true, picture.View);
+        }
+
+        /// <summary>
+        /// Behind a picture that Draw has made: a soft shadow, and a line along its Outline. c says already where may be drawn.
+        /// </summary>
+        /// <param name="line">How wide the line is, pixels; 0: none</param>
+        /// <param name="soft">How soft the shadow is, pixels (sigma)</param>
+        /// <param name="fall">How far below the picture the shadow lies</param>
+        public static void DrawHalo(Gpu gpu, ref Constants c, Surface outline, Area place, int canvasWidth, int canvasHeight, double line, Float4 colour, double soft, double fall, double shadow)
+        {
+            c.A = new Float4(1.0 / outline.Width, 1.0 / outline.Height, -place.Left / outline.Width, -place.Top / outline.Height);
+            // Where the edge of the video cuts it off, it goes on. Everywhere else there is nothing beyond it.
+            const double never = 9;
+            c.B = new Float4(place.Right < canvasWidth ? never : place.Width / outline.Width, place.Bottom < canvasHeight ? never : place.Height / outline.Height, line, soft);
+            c.C = colour;
+            c.D = new Float4(fall, shadow, 0, 0);
+            gpu.Context.GenerateMips(outline.View);
+            gpu.Draw("Halo", ref c, true, outline.View);
         }
 
         /// <summary>Everything that has nothing to do with where it is drawn</summary>

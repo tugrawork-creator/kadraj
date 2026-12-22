@@ -633,7 +633,7 @@ namespace Kadraj.Rendering
         /// <summary>Over the screen the camera has a shadow of its own.</summary>
         void BubbleShadow(Scene scene, Pose pose)
         {
-            double own = pose.Framing < 0 ? 0 : (1 - pose.Framing) * pose.CameraOpacity, width = pose.Camera.Width;
+            double own = pose.Framing < 0 ? 0 : (1 - pose.Framing) * pose.CameraOpacity * CardOf(scene, pose), width = pose.Camera.Width;
             if (scene.Project.CameraStyle.Shadow && own > 0) DrawShadow(scene, pose.Camera.Offset(0, width * 0.022), RadiusOf(pose), Math.Max(2, width * 0.045), 0.42 * own);
         }
 
@@ -659,6 +659,12 @@ namespace Kadraj.Rendering
 
         // ------------------------------------------------------------------ A character in place of the camera
 
+        /// <summary>How much of a card is behind it. One that has none gets it where a camera would have a place of its own.</summary>
+        static double CardOf(Scene scene, Pose pose)
+        {
+            return scene.Project.IsCutOut ? pose.Ground : 1;
+        }
+
         /// <summary>What it does at this moment, on a surface of its own.</summary>
         /// <param name="stage">Where that belongs on the canvas</param>
         Surface Character(Scene scene, Pose pose, double time, out Area stage)
@@ -671,23 +677,37 @@ namespace Kadraj.Rendering
                 whole = new Area(x, y, x + w, y + h);
             }
             // The body ends at the border. Ears and paws reach over it.
-            double border = BorderOf(scene, pose);
+            double backing = CardOf(scene, pose), border = BorderOf(scene, pose) * backing;
             Area card = pose.Camera.Inset(border);
             CharacterStyle style = scene.Project.Character;
             if (characters == null) characters = new CharacterPainter(gpu);
-            return characters.Draw(Cast.Of(style.Kind), Cast.LookOf(style), scene.Motion.At(time).Seen(whole, card), card, Math.Max(0, RadiusOf(pose) - border), scene.Width, scene.Height, out stage);
+            return characters.Draw(Cast.Of(style.Kind), Cast.LookOf(style), scene.Motion.At(time).Seen(whole, card), card, Math.Max(0, RadiusOf(pose) - border), scene.Width, scene.Height, out stage, backing);
         }
 
         /// <summary>Its card, the border and the character itself</summary>
         void Card(Scene scene, Pose pose, Surface character, Area stage)
         {
+            double card = CardOf(scene, pose);
             Constants c = NewConstants(scene);
-            if (!Cover(scene, ref c, pose.Camera)) return;
-            CharacterPainter.DrawCard(gpu, ref c, Cast.LookOf(scene.Project.Character), pose.Camera, RadiusOf(pose));
-            CameraBorder(scene, pose, 1);
+            if (card > 0 && Cover(scene, ref c, pose.Camera))
+            {
+                CharacterPainter.DrawCard(gpu, ref c, Cast.LookOf(scene.Project.Character), pose.Camera, RadiusOf(pose), card);
+                CameraBorder(scene, pose, card);
+            }
             if (character == null) return;
+            if (card < 1) Halo(scene, pose, stage, 1 - card);
             c = NewConstants(scene);
             CharacterPainter.DrawPicture(gpu, ref c, character, stage);
+        }
+
+        /// <summary>What a card has around it, for somebody without one: the shadow, and the border as a line along the outline.</summary>
+        void Halo(Scene scene, Pose pose, Area stage, double much)
+        {
+            CameraStyle style = scene.Project.CameraStyle;
+            double side = pose.Camera.Width, line = BorderOf(scene, pose) * much, soft = Math.Max(1.5, side * 0.035), fall = side * 0.02, shadow = style.Shadow ? 0.5 * much : 0;
+            Constants c = NewConstants(scene);
+            if (line == 0 && shadow == 0 || !Cover(scene, ref c, stage.Inset(-line - fall - 2.5 * soft))) return;
+            CharacterPainter.DrawHalo(gpu, ref c, characters.Outline, stage, scene.Width, scene.Height, line, Linear(style.BorderColor), soft, fall, shadow);
         }
 
         /// <summary>The same as one picture, which can fade: otherwise the card would be seen through the character.</summary>

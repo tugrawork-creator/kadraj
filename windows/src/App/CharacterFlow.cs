@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Kadraj.Characters;
@@ -186,6 +187,7 @@ namespace Kadraj.App
             ShootPage(w, "character-nobody");
             FrameworkElement page = w.Inspector.Page;
             Check(((Tile)Button(page, "Kendi Kameram")).IsChosen && !((Tile)Button(page, "Kedi")).IsChosen, "önce kendi kamerası seçili");
+            Check(Has(page, "Yüz Üstte, Ekran Altta") && !Has(page, "Karakter Üstte, Ekran Altta") && !Has(page, "Renkli kart"), "karakter yokken yalnızca yüzden söz ediliyor");
             Area place = PlaceIn(w, 2.05, 0.4);
             int usual = Played(w, 0.5);
             m.Seek(2.05);
@@ -196,6 +198,7 @@ namespace Kadraj.App
             CharacterStyle cat = m.Project.Character;
             Check(cat != null && cat.Kind == CharacterKind.Cat && cat.Look == 0 && m.Project.CameraStyle.Visible, "kedi seçildi");
             Check(((Tile)Button(page, "Kedi")).IsChosen && !((Tile)Button(page, "Kendi Kameram")).IsChosen, "seçili görünen de o");
+            Check(Has(page, "Karakter Üstte, Ekran Altta") && !Has(page, "Yüz Üstte, Ekran Altta") && Has(page, "Renkli kart"), "dikey klip de karakterden söz ediyor");
             Check(WaitFor(() => m.Events.Motion != null, 20000), "ses dinlendi: " + (Capture.RecordingClock.Now - begin) / 10000 + " ms");
             Check(WaitFor(() => ShowsCat(w, 2.05), 20000), "önizlemede göründü: " + (Capture.RecordingClock.Now - begin) / 10000 + " ms");
             byte[] seen = Settled(w);
@@ -217,6 +220,22 @@ namespace Kadraj.App
             Compare(seen, ginger, w.Player.Picture.PixelWidth, place, out inside, out outside);
             Check(inside > 5 && outside < 0.5, "önizlemede de değişti: " + Math.Round(inside, 1) + ", dışarıda " + Math.Round(outside, 2));
             ShootPage(w, "character-ginger");
+
+            // Without a card it stands in front of the recording, and so does the next one.
+            Press(Button(page, "Renkli kart"));
+            Check(m.Project.IsCutOut && m.Project.Character.Look == 1, "kartı gitti, rengi aynı");
+            byte[] free = Settled(w);
+            Compare(ginger, free, w.Player.Picture.PixelWidth, place, out inside, out outside);
+            Check(inside > 5 && outside < 0.5, "önizlemede kartsız: " + Math.Round(inside, 1) + ", dışarıda " + Math.Round(outside, 2));
+            Check(!All<TextBlock>(page).Any(t => t.IsVisible && t.Text == Text.Get("Şekil")) && All<TextBlock>(page).Any(t => t.IsVisible && t.Text == Text.Get("Kenar mesafesi")), "biçimi sorulmuyor, yeri soruluyor");
+            Shoot(w, "character-free");
+            ShootPage(w, "character-free");
+            Press(Button(page, "Tilki"));
+            Check(m.Project.Character.Kind == CharacterKind.Fox && m.Project.IsCutOut, "sonraki de kartsız duruyor");
+            m.Undo();
+            Check(m.Project.Character.Kind == CharacterKind.Cat && m.Project.IsCutOut, "geri al kediyi geri getiriyor");
+            m.Undo();
+            Check(!m.Project.IsCutOut && ((ToggleButton)Button(page, "Renkli kart")).IsChecked == true, "bir daha geri al kartını da");
             m.Undo();
             Check(m.Project.Character.Look == 0, "geri al rengi geri getiriyor");
             m.Undo();

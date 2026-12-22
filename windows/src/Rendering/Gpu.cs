@@ -265,12 +265,18 @@ namespace Kadraj.Rendering
         }
 
         /// <summary>A canvas of 8 bit sRGB colours. Drawing into it and reading from it happens in linear light.</summary>
-        public Surface CreateCanvas(int width, int height)
+        /// <param name="hasCopies">With room for smaller and smaller copies, each half as large as the one before: GenerateMips(View) makes them.</param>
+        public Surface CreateCanvas(int width, int height, bool hasCopies = false)
         {
             Surface s = new Surface(width, height, D3D.FormatBgra8Srgb);
             TextureDesc d = new TextureDesc(width, height, D3D.FormatBgra8Typeless, D3D.BindShader | D3D.BindTarget);
+            if (hasCopies)
+            {
+                d.MipLevels = 0;
+                d.Misc = D3D.MiscGenerateMips;
+            }
             s.Texture = CreateTexture(ref d, IntPtr.Zero);
-            s.View = CreateView(s.Texture, D3D.FormatBgra8Srgb);
+            s.View = CreateView(s.Texture, D3D.FormatBgra8Srgb, hasCopies ? uint.MaxValue : 1);
             s.Raw = CreateView(s.Texture, D3D.FormatBgra8);
             s.Target = CreateTarget(s.Texture, D3D.FormatBgra8Srgb);
             return s;
@@ -377,7 +383,7 @@ namespace Kadraj.Rendering
 
         unsafe void CreateStates()
         {
-            vertexShader = Compile("Shaders.hlsl", "QuadVertex", "vs_4_0", delegate(IntPtr code, IntPtr length) { return Device.CreateVertexShader(code, length, IntPtr.Zero); });
+            vertexShader = Compile(DrawFile, "QuadVertex", "vs_4_0", delegate(IntPtr code, IntPtr length) { return Device.CreateVertexShader(code, length, IntPtr.Zero); });
 
             BufferDesc b = new BufferDesc();
             b.ByteWidth = (uint)sizeof(Constants);
@@ -425,7 +431,7 @@ namespace Kadraj.Rendering
         /// <summary>One of the program's shaders as graphics cards want it. The first time that takes a moment.</summary>
         public static byte[] Translated(string file, string entry, string target)
         {
-            string key = file + " " + entry + " " + target;
+            string key = KeyOf(file, entry, target);
             Lazy<byte[]> code;
             lock (translated)
                 if (!translated.TryGetValue(key, out code)) translated[key] = code = new Lazy<byte[]>(() => Translate(file, entry, target));
@@ -439,6 +445,25 @@ namespace Kadraj.Rendering
                 lock (translated) translated.Remove(key);
                 throw;
             }
+        }
+
+        /// <summary>One of the shaders for Draw, before somebody needs it who holds the graphics card.</summary>
+        public static void Prepare(string entry)
+        {
+            Translated(DrawFile, entry, DrawTarget);
+        }
+
+        public static bool IsPrepared(string entry)
+        {
+            Lazy<byte[]> code;
+            lock (translated) return translated.TryGetValue(KeyOf(DrawFile, entry, DrawTarget), out code) && code.IsValueCreated;
+        }
+
+        const string DrawFile = "Shaders.hlsl", DrawTarget = "ps_4_0";
+
+        static string KeyOf(string file, string entry, string target)
+        {
+            return file + " " + entry + " " + target;
         }
 
         static byte[] Translate(string file, string entry, string target)
@@ -474,7 +499,7 @@ namespace Kadraj.Rendering
         {
             IntPtr shader;
             if (!pixelShaders.TryGetValue(entry, out shader))
-                pixelShaders[entry] = shader = Compile("Shaders.hlsl", entry, "ps_4_0", delegate(IntPtr code, IntPtr length) { return Device.CreatePixelShader(code, length, IntPtr.Zero); });
+                pixelShaders[entry] = shader = Compile(DrawFile, entry, DrawTarget, delegate(IntPtr code, IntPtr length) { return Device.CreatePixelShader(code, length, IntPtr.Zero); });
             return shader;
         }
 
