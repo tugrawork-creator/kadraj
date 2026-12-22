@@ -296,9 +296,18 @@ namespace Kadraj.Design
             return t;
         }
 
+        /// <summary>A sign stands beside its word, or on something that has a name. Nobody is helped by hearing its number.</summary>
+        sealed class Sign : TextBlock
+        {
+            protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+            {
+                return null;
+            }
+        }
+
         public static TextBlock Icon(string glyph, double size = 15, Brush color = null)
         {
-            TextBlock t = new TextBlock
+            TextBlock t = new Sign
             {
                 Text = glyph, FontFamily = Theme.Icons, FontSize = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
             };

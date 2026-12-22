@@ -85,6 +85,7 @@ namespace Kadraj.Recorder
             IsHitTestVisible = Focusable = opens;
             ToolTip = title;
             AutomationProperties.SetName(this, title);
+            Ui.Show(this, title.Length > 0);
             line.InvalidateMeasure();
         }
     }

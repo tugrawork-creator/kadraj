@@ -138,7 +138,7 @@ namespace Kadraj.Recorder
             for (int i = 0; isSame && i < tiles.Count; i++) isSame = tiles[i].Window.Handle == windows[i].Handle && tiles[i].Window.Title == windows[i].Title;
             if (!isSame) Build(windows, pictureOf);
             foreach (Tile t in tiles) t.IsChecked = chosen != null && t.Window.Handle == chosen.Handle;
-            question.Opacity = windows.Count > 0 ? 1 : 0;
+            question.Visibility = windows.Count > 0 ? Visibility.Visible : Visibility.Hidden;
             isFilling = false;
         }
 
