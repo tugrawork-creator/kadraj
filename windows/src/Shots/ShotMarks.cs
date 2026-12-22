@@ -37,7 +37,7 @@ namespace Kadraj.Shots
                     d.DrawGeometry(color, Round(color, round), arrow);
                     break;
                 case MarkKind.Frame:
-                    double line = Math.Max(1, Math.Round(Line * unit * m.Size));
+                    double line = LineOf(m, unit);
                     Rect r = RectOf(m);
                     // Lines with an odd width run through the middle of a pixel: so their edges are sharp.
                     if (line % 2 == 1) r.Offset(0.5, 0.5);
@@ -53,6 +53,12 @@ namespace Kadraj.Shots
                     if (!isWritten) d.DrawText(Written(m, unit), new Point(all.X + inset.X, all.Y + inset.Y));
                     break;
             }
+        }
+
+        /// <summary>How thick the line of a frame is</summary>
+        public static double LineOf(ShotMark m, double unit)
+        {
+            return Math.Max(1, Math.Round(Line * unit * m.Size));
         }
 
         static Pen Round(Brush brush, double width)

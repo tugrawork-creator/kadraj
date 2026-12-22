@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Interop;
+using Kadraj.Library;
 using Kadraj.Models;
 using Kadraj.Shots;
 using Keys = System.Windows.Input.Key;
@@ -97,16 +98,24 @@ namespace Kadraj.App
             ShotStage stage = window.Stage;
             Shoot(window, "shot-edit-empty");
             Check(!model.HasNews && !model.CanUndo, "başta değişiklik yok");
+            string hint = stage.Hint;
+            Check(hint != null, "ne yapılacağı yazıyor: " + hint);
+            Sized(window, 1000, 560);
+            Shoot(window, "shot-edit-empty-small");
+            Sized(window, 1240, 800);
 
             // An arrow, a frame, a text
             Drag(stage, 1100, 500, 720, 232);
+            Check(stage.Hint == null, "bir kez çizilince o yazı gidiyor");
             ShotMark arrow = model.Selected;
             Check(model.Edit.Marks.Count == 1 && arrow != null && arrow.Kind == MarkKind.Arrow && IsNear(arrow.X1, 1100) && IsNear(arrow.Y2, 232), "ok çizildi");
             Check(window.React(Keys.D2, ModifierKeys.None) && model.Tool == ShotTool.Frame && model.Selected == null, "2 tuşu: çerçeve");
+            Check(stage.Hint != null && stage.Hint != hint, "onunki de yazıyor: " + stage.Hint);
             Press(window.Tools.ColorTile(1));
             Drag(stage, 340, 430, 830, 510);
             Check(model.Edit.Marks.Count == 2 && model.Selected.Kind == MarkKind.Frame && Json.Same(model.Selected.Color, ShotMark.Colors[1]), "sarı çerçeve");
-            window.React(Keys.D3, ModifierKeys.None);
+            Press(Button(window.Rail, "Yazı"));
+            Check(model.Tool == ShotTool.Text, "yandaki düğme: yazı");
             Press(window.Tools.ColorTile(0));
             stage.Press(stage.Seen(1120, 520));
             stage.Release();
@@ -166,6 +175,8 @@ namespace Kadraj.App
             Check(WaitFor(() => window.File != null, 10000) && Path.GetFileName(window.File) == "Sohbet 2026-12-22 21.14.05 (" + Text.Get("düzenlendi") + ").png", "kaydedildi: " + Path.GetFileName(window.File));
             Check(WaitFor(() => Has(window, "Kaydedildi") && Has(window, "Klasörde Göster"), 1000), "düğme söylüyor, klasörü de açılabiliyor");
             string path = window.File;
+            Press(Button(window, "Görüntüler"));
+            Check(WaitFor(() => Open<LibraryWindow>() != null && All<ShotTile>(Open<LibraryWindow>()).Any(t => t.IsSelected && t.File.Path == path), 5000), "kütüphanede, seçili olarak");
             Shot first = OpenShotFile(path);
             Check(first.Width == 1600 && first.Height == 760 && Differing(first, chat) > 10000, "dosyada çizilenler var");
             Check(original.SequenceEqual(chat.Pixels), "ekran görüntüsünün kendisi değişmedi");
@@ -180,7 +191,18 @@ namespace Kadraj.App
             Drag(stage, 1300, 300, 1200, 400);
             Save(window);
             Check(window.File != path && File.ReadAllText(path) == "başkasının" && ShotFiles.Length == 2, "başkası değiştirdiyse yanına: " + Path.GetFileName(window.File));
-            using (File.Open(window.File, FileMode.Open, FileAccess.Read, FileShare.None))
+            FileStream held = null;
+            Func<bool> hold = delegate
+            {
+                try
+                {
+                    held = File.Open(window.File, FileMode.Open, FileAccess.Read, FileShare.None);
+                    return true;
+                }
+                catch (IOException) { return false; }           // the library is just looking at it
+            };
+            Check(WaitFor(hold, 5000), "dosya elimizde");
+            using (held)
             {
                 string open = window.File;
                 Drag(stage, 1300, 500, 1200, 600);
@@ -201,6 +223,11 @@ namespace Kadraj.App
             Check(WaitFor(() => stage.IsPainted, 5000) && model.Edit.Style.Background.Kind == BackgroundKind.Gradient, "gradyan");
             Wait(200);
             Shoot(window, "shot-edit-gradient");
+            Sized(window, 1000, 560);
+            Shoot(window, "shot-edit-gradient-small");
+            Sized(window, 1600, 1000);
+            Shoot(window, "shot-edit-gradient-large");
+            Sized(window, 1240, 800);
             Point seen = stage.Seen(350, 290);
             // The background is drawn as it will be in the file, and the marks lie where they were drawn.
             Save(window);
@@ -235,6 +262,9 @@ namespace Kadraj.App
             Drag(stage, 1240, 330, 1300, 330);
             Check(IsNear(model.Cropping.Right, 1300, 2) && model.Cropping.Left == 280, "kenarından büyüyor");
             Shoot(window, "shot-edit-crop");
+            Sized(window, 1000, 560);
+            Shoot(window, "shot-edit-crop-small");
+            Sized(window, 1240, 800);
             window.React(Keys.Escape, ModifierKeys.None);
             Check(!model.IsCropping && model.Edit.CropWidth == 0 && model.Tool == ShotTool.Arrow, "Esc: vazgeçildi");
             window.React(Keys.D5, ModifierKeys.None);

@@ -277,6 +277,8 @@ namespace Kadraj.App
             if (!CanOpenShots || IsShotOpen(name)) return;
             ShotWindow window = new ShotWindow(shot, name);
             shots.Add(window);
+            // What was made of it is a screenshot, too.
+            window.Saved += delegate { if (library != null) library.RefreshShots(); };
             window.Closed += delegate
             {
                 shots.Remove(window);

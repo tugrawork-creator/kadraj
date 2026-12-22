@@ -130,7 +130,7 @@ namespace Kadraj.Library
             ShotTile tile;
             if (tiles.TryGetValue(file, out tile)) return tile;
             tile = tiles[file] = new ShotTile(file);
-            tile.Opened += delegate { Open(file); };
+            tile.Opened += delegate { Edit(file); };
             tile.Wanted += delegate { Copy(file); };
             tile.Asked += delegate(FrameworkElement at)
             {
@@ -144,7 +144,7 @@ namespace Kadraj.Library
                 e.Handled = true;
                 tile.Focus();
                 Select(tile);
-                if (e.ClickCount == 2) Open(file);
+                if (e.ClickCount == 2) Edit(file);
             };
             tile.MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e)
             {
@@ -207,8 +207,10 @@ namespace Kadraj.Library
         public ContextMenu MenuFor(ShotFile file)
         {
             ContextMenu menu = new ContextMenu();
-            menu.Items.Add(Ui.MenuItem(Text.Get("Aç"), delegate { Open(file); }, Glyph.Outside, "Enter"));
+            menu.Items.Add(Ui.MenuItem(Text.Get("Düzenle"), delegate { Edit(file); }, Glyph.Edit, "Enter"));
             menu.Items.Add(Ui.MenuItem(Text.Get("Kopyala"), delegate { Copy(file); }, Glyph.Copy, "Ctrl+C"));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Ui.MenuItem(Text.Get("Varsayılan Uygulamada Aç"), delegate { Open(file); }, Glyph.Outside));
             menu.Items.Add(Ui.MenuItem(Text.Get("Dosya Gezgini'nde Göster"), delegate { ProjectStore.Reveal(file.Path); }, Glyph.Folder));
             menu.Items.Add(new Separator());
             MenuItem delete = Ui.MenuItem(Text.Get("Sil…"), delegate { Delete(file); }, Glyph.Delete, "Delete");
@@ -221,12 +223,18 @@ namespace Kadraj.Library
         public void OnKey(KeyEventArgs e)
         {
             if (selected == null || !selected.IsKeyboardFocused) return;
-            if (e.Key == Key.Enter) Open(selected.File);
+            if (e.Key == Key.Enter) Edit(selected.File);
             else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control) Copy(selected.File);
             else if (e.Key == Key.Delete) Delete(selected.File);
             else if (e.Key == Key.Apps || e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) OpenMenu(selected, selected, PlacementMode.Center);
             else return;
             e.Handled = true;
+        }
+
+        /// <summary>In a window of its own, where one can draw on it.</summary>
+        static void Edit(ShotFile file)
+        {
+            KadrajApp.OpenShot(file.Path);
         }
 
         /// <summary>With whatever program the user has for pictures.</summary>

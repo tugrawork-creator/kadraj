@@ -18,7 +18,7 @@ namespace Kadraj.Design
             Dashes = MakePen(Theme.Knob, 1.5, 4);
         /// <summary>On a black picture this is all that can be seen of the shape of what floats over it.</summary>
         public static readonly Brush GlassEdge = (Brush)Theme.Glass["Line"];
-        static readonly Pen LabelEdge = MakePen(GlassEdge, 1);
+        public static readonly Pen Rim = MakePen(GlassEdge, 1);
         static readonly Pen Corner = MakePen(Theme.Knob, 4), CornerRim = MakePen(Theme.Ink, 7);
 
         /// <summary>How high a hint is, and how much air it needs to the edge of the picture.</summary>
@@ -107,7 +107,7 @@ namespace Kadraj.Design
             FormattedText t = Paint.Label(text, 14, true, Theme.Knob, scale);
             double width = t.Width + 24, x = Math.Max(6, Math.Min(Math.Max(6, room.Width - 6 - width), at.X - width * share));
             double y = Math.Max(6, Math.Min(Math.Max(6, room.Height - 6 - LabelHeight), at.Y - LabelHeight / 2));
-            d.DrawRoundedRectangle(Theme.Well, LabelEdge, new Rect(x + 0.5, y + 0.5, width - 1, LabelHeight - 1), LabelHeight / 2, LabelHeight / 2);
+            d.DrawRoundedRectangle(Theme.Well, Rim, new Rect(x + 0.5, y + 0.5, width - 1, LabelHeight - 1), LabelHeight / 2, LabelHeight / 2);
             d.DrawText(t, new Point(x + (width - t.Width) / 2, y + (LabelHeight - t.Height) / 2));
         }
 

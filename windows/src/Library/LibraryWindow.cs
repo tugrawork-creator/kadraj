@@ -304,6 +304,12 @@ namespace Kadraj.Library
             shots.Refresh(path);
         }
 
+        /// <summary>There is another one, or one looks different.</summary>
+        public void RefreshShots()
+        {
+            shots.Refresh();
+        }
+
         // ------------------------------------------------------------------ Recordings
 
         public void Refresh()

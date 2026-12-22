@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using Kadraj.App;
 using Kadraj.Design;
 
@@ -43,6 +44,7 @@ namespace Kadraj.Editor
                 sign.ClearValue(TextBlock.ForegroundProperty);
                 RadioButton b = buttons[i] = new RadioButton { Style = Theme.Style("Tab"), Content = Ui.Column(5, sign, name), GroupName = "tabs", Margin = new Thickness(0, Between / 2, 0, Between / 2) };
                 AutomationProperties.SetName(b, names[i]);
+                KeyboardNavigation.SetAcceptsReturn(b, true);
                 b.Checked += delegate { Show(tab); };
                 Ui.Show(b, !isLeftOut[i]);
                 rail.Children.Add(b);

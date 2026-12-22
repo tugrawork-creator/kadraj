@@ -540,12 +540,22 @@
 "Başka bir programa sürükleyebilirsin" = "You can drag it into another program";
 
 /* Editing a screenshot */
-"Düzenle" = "Edit";
+"Bütün ekran görüntülerini gösterir" = "Shows all your screenshots";
+"Varsayılan Uygulamada Aç" = "Open in the Default App";
 "Düzenlemek için tıkla. Başka bir programa da sürükleyebilirsin." = "Click to edit it. You can also drag it into another program.";
+"Ok" = "Arrow";
+"Çerçeve" = "Frame";
+"Gizle" = "Hide";
+"Kırpma" = "Crop";
 "Ok çiz" = "Draw an arrow";
 "Çerçeve çiz" = "Draw a frame";
 "Yazı yaz" = "Write a text";
-"Gizle" = "Hide a part";
+"Bir yeri okunmaz yap" = "Make a part unreadable";
+"Göstermek istediğin yere doğru sürükle" = "Drag towards what you want to point at";
+"Öne çıkarmak istediğin yerin üstünde sürükle" = "Drag over what should stand out";
+"Yazmak istediğin yere tıkla" = "Click where you want to write";
+"Görünmesini istemediğin yerin üstünde sürükle" = "Drag over what nobody should see";
+"Köşelerden çek ya da kalacak yeri çiz" = "Pull the corners, or draw the part that stays";
 "Nasıl gizlensin" = "How to hide it";
 "Kırmızı" = "Red";
 "Sarı" = "Yellow";
@@ -557,7 +567,16 @@
 "Normal" = "Normal";
 "Kalın" = "Thick";
 "Çok kalın" = "Very thick";
-"Uygula" = "Apply";
+"Kalınlık" = "Thickness";
+"Küçük" = "Small";
+"Büyük" = "Large";
+"Çok büyük" = "Very large";
+"Seçili işareti siler (Delete)" = "Deletes the selected mark (Delete)";
+"Bitmiş görüntünün boyutu" = "Size of the finished picture";
+"Çerçevenin içi kalır" = "What is in the frame stays";
+"Görüntünün Biçimi" = "Shape of the Picture";
+"Görüntünün kendi en boy oranı" = "The screenshot's own proportions";
+"Arkasına koymak için birine tıkla." = "Click one to put it behind.";
 "Bitmiş hâlini panoya kopyalar (Ctrl+C)" = "Copies the finished picture to the clipboard (Ctrl+C)";
 "Ekran görüntülerinin klasörüne yeni bir dosya olarak kaydeder (Ctrl+S)" = "Saves it as a new file in the folder of your screenshots (Ctrl+S)";
 "düzenlendi" = "edited";

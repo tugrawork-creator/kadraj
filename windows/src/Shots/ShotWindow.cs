@@ -9,13 +9,14 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Editor;
 using Kadraj.Library;
 
 namespace Kadraj.Shots
 {
     /// <summary>
-    /// The window for one screenshot: the picture, the tools below it, and beside it what it lies on. What is made of it goes to
-    /// the clipboard or into a file of its own; the screenshot stays as it is.
+    /// The window for one screenshot: the picture, the tools at its left, below it how what they make looks, and at its right
+    /// what it lies on. What is made of it goes to the clipboard or into a file of its own; the screenshot stays as it is.
     /// </summary>
     sealed class ShotWindow : KadrajWindow
     {
@@ -24,9 +25,11 @@ namespace Kadraj.Shots
         readonly ShotModel model;
         readonly ShotStage stage;
         readonly ShotToolbar tools;
+        readonly HeadBar bar;
         readonly string name;
-        readonly Button undo, redo, show, save, copy;
-        readonly Action<string> tellSaved, tellCopied;
+        readonly ToolButton undo, redo, show;
+        readonly Button save, copy;
+        readonly Action tellSaved, tellCopied;
         /// <summary>The file that this window has made; null = none yet</summary>
         ShotStore.Written file;
         /// <summary>The finished picture is on its way to the clipboard or into a file.</summary>
@@ -39,12 +42,15 @@ namespace Kadraj.Shots
 
         public ShotModel Model { get { return model; } }
         public ShotStage Stage { get { return stage; } }
+        public ShotRail Rail { get; private set; }
         public ShotToolbar Tools { get { return tools; } }
         public ShotBackground Beside { get; private set; }
         public string File { get { return file == null ? null : file.Path; } }
+        /// <summary>There is a file, or it is another one than before.</summary>
+        public event Action Saved;
 
         /// <param name="name">Of the screenshot, without folder and ending</param>
-        public ShotWindow(Shot shot, string name) : base(name, ResizeMode.CanResize, Theme.Studio)
+        public ShotWindow(Shot shot, string name) : base(name, ResizeMode.CanResize, Theme.Studio, HeadBar.Room)
         {
             this.name = name;
             MinWidth = 1000;
@@ -52,49 +58,59 @@ namespace Kadraj.Shots
             Settings.Shared.Place(this, "shot", 1240, 800);
             model = new ShotModel(shot, Settings.Shared.ShotHabits);
             stage = new ShotStage(model);
+            Rail = new ShotRail(model, stage);
             tools = new ShotToolbar(model, stage);
             Beside = new ShotBackground(model);
 
             // Title bar
-            TextBlock title = Ui.Text(name, 13, FontWeights.SemiBold);
-            title.MaxWidth = 420;
-            undo = Ui.IconButton(Glyph.Undo, Text.Get("Geri Al") + " (Ctrl+Z)", Undo);
-            redo = Ui.IconButton(Glyph.Redo, Text.Get("Yinele") + " (Ctrl+Y)", Redo);
-            show = Ui.IconButton(Glyph.Folder, Text.Get("Klasörde Göster"), delegate { ProjectStore.Reveal(file.Path); });
-            save = Ui.Button(Text.Get("Kaydet"), Save, "Button", Glyph.Save);
+            ToolButton others = new ToolButton(Text.Get("Görüntüler"), Glyph.Picture, ShowOthers);
+            Ui.Explain(others, Text.Get("Bütün ekran görüntülerini gösterir"));
+            TextBlock title = Ui.Text(name, 15, FontWeights.Bold);
+            title.MaxWidth = 300;
+            title.ToolTip = name;
+            undo = new ToolButton(Text.Get("Geri Al"), Glyph.Undo, Undo);
+            redo = new ToolButton(Text.Get("Yinele"), Glyph.Redo, Redo);
+            Ui.Explain(undo, Text.Get("Geri Al") + " (Ctrl+Z)");
+            Ui.Explain(redo, Text.Get("Yinele") + " (Ctrl+Y)");
+            show = new ToolButton(Text.Get("Klasörde Göster"), Glyph.Folder, delegate { ProjectStore.Reveal(file.Path); });
+            save = HeadBar.Main(Text.Get("Kaydet"), Glyph.Save, Save, "Button");
             Ui.Explain(save, Text.Get("Ekran görüntülerinin klasörüne yeni bir dosya olarak kaydeder (Ctrl+S)"));
-            copy = Ui.Button(Text.Get("Kopyala"), Copy, "AccentButton", Glyph.Copy);
+            copy = HeadBar.Main(Text.Get("Kopyala"), Glyph.Copy, Copy, "AccentButton");
             Ui.Explain(copy, Text.Get("Bitmiş hâlini panoya kopyalar (Ctrl+C)"));
-            // What they tell afterwards is a little longer.
-            save.MinWidth = 104;
-            copy.MinWidth = 118;
-            tellSaved = NewsOf(save, Text.Get("Kaydet"), Glyph.Save);
-            tellCopied = NewsOf(copy, Text.Get("Kopyala"), Glyph.Copy);
-            Stack left = Ui.Row(4, title, Ui.Margin(new Border(), 4, 0, 0, 0), undo, redo), right = Ui.Row(8, show, save, copy);
-            left.HorizontalAlignment = HorizontalAlignment.Left;
-            Stack bar = Ui.Row(12, Ui.Stretch(left), right);
-            bar.Margin = new Thickness(18, 0, CaptionWidth + 12, 0);
-            foreach (FrameworkElement e in new FrameworkElement[] { undo, redo, show, save, copy }) Clickable(Ui.Middle(e));
-            TitleBar.Children.Insert(0, bar);
+            tellSaved = NewsOf(save, Text.Get("Kaydet"), Glyph.Save, Text.Get("Kaydedildi"));
+            tellCopied = NewsOf(copy, Text.Get("Kopyala"), Glyph.Copy, Text.Get("Kopyalandı"));
+            foreach (ToolButton t in new[] { others, undo, redo, show }) t.Height = HeadBar.ToolHeight;
+            foreach (FrameworkElement e in new FrameworkElement[] { others, undo, redo, show, save, copy }) Clickable(Ui.Middle(e));
+            bar = new HeadBar(Ui.Row(4, others, Ui.Margin(title, 8, 0, 14, 0), undo, redo), null, Ui.Row(8, show, save, copy))
+            {
+                Height = HeadBar.Room, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(HeadBar.Edge, 0, CaptionWidth + 16, 0)
+            };
+            bar.Give(ToolButton.Bare, undo, redo);
+            bar.Give(ToolButton.Bare, show);
+            bar.Give(ToolButton.Bare, others);
+            Root.Children.Add(bar);
 
             // Content
-            Grid workspace = new Grid { Margin = new Thickness(Theme.Gap, TitleHeight + 2, Theme.Gap, Theme.Gap) };
+            Grid workspace = new Grid { Margin = new Thickness(HeadBar.Edge, HeadBar.Room, HeadBar.Edge, HeadBar.Edge) };
+            workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             workspace.ColumnDefinitions.Add(new ColumnDefinition());
-            workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelWidth + Theme.Gap) });
-            workspace.RowDefinitions.Add(new RowDefinition());
-            workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Border panel = Ui.Panel(Beside, Theme.PanelRadius, 0);
-            panel.Margin = new Thickness(Theme.Gap, 0, 0, 0);
+            workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelWidth) });
+            Grid well = new Grid { Margin = new Thickness(Theme.Gap, 0, Theme.Gap, 0) };
+            well.RowDefinitions.Add(new RowDefinition());
+            well.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Border ground = new Border { Background = Theme.Well, CornerRadius = new CornerRadius(Theme.PanelRadius) };
+            Grid.SetRowSpan(ground, 2);
             Grid.SetRow(tools, 1);
-            Grid.SetColumn(panel, 1);
-            Grid.SetRowSpan(panel, 2);
-            workspace.Children.Add(stage);
-            workspace.Children.Add(tools);
-            workspace.Children.Add(panel);
+            foreach (UIElement e in new UIElement[] { ground, stage, tools }) well.Children.Add(e);
+            Border panel = Theme.Paint(new Border { CornerRadius = new CornerRadius(Theme.PanelRadius), Child = Beside }, Border.BackgroundProperty, Theme.Card);
+            Grid.SetColumn(well, 1);
+            Grid.SetColumn(panel, 2);
+            foreach (UIElement e in new UIElement[] { Rail, well, panel }) workspace.Children.Add(e);
             Root.Children.Add(workspace);
 
             model.Changed += Update;
             Update();
+            ShowFile();
             PreviewKeyDown += delegate(object sender, KeyEventArgs e) { e.Handled = React(e.Key, Keyboard.Modifiers, e.IsRepeat); };
             GotKeyboardFocus += delegate { isFocusFromKeys = InputManager.Current.MostRecentInputDevice is KeyboardDevice; };
             PreviewMouseDown += delegate { StopWriting(); };
@@ -106,25 +122,41 @@ namespace Kadraj.Shots
         {
             undo.IsEnabled = model.CanUndo;
             redo.IsEnabled = model.CanRedo;
+        }
+
+        /// <summary>There is a new file.</summary>
+        void ShowFile()
+        {
             Ui.Show(show, file != null);
+            if (file != null) Ui.Explain(show, System.IO.Path.GetFileName(file.Path));
+            bar.UpdateLayout();             // it reckons with the widths of now
+            bar.MakeRoom();
         }
 
         /// <summary>For a moment the button tells that it is done.</summary>
-        Action<string> NewsOf(Button button, string title, string glyph)
+        Action NewsOf(Button button, string title, string glyph, string news)
         {
+            // It is as wide as both of its words need it, so that nothing beside it moves.
+            button.MinWidth = Math.Ceiling(Math.Max(HeadBar.WidthOf(title), HeadBar.WidthOf(news)));
             DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
             timer.Tick += delegate
             {
                 timer.Stop();
-                Ui.SetContent(button, title, glyph);
+                HeadBar.Say(button, title, glyph);
             };
             Closed += delegate { timer.Stop(); };
-            return delegate(string news)
+            return delegate
             {
                 timer.Stop();
-                Ui.SetContent(button, news, Glyph.Check);
+                HeadBar.Say(button, news, Glyph.Check);
                 timer.Start();
             };
+        }
+
+        /// <summary>The page of the library where all of them are, with this one chosen.</summary>
+        void ShowOthers()
+        {
+            KadrajApp.ShowShot(File ?? System.IO.Path.Combine(ShotStore.Folder, name + ".png"));
         }
 
         // ------------------------------------------------------------------ Mouse and keyboard
@@ -191,8 +223,8 @@ namespace Kadraj.Shots
                 return stage.Nudge(key == Key.Left ? -step : key == Key.Right ? step : 0, key == Key.Up ? -step : key == Key.Down ? step : 0, isHeld);
             }
             else if (modifiers != ModifierKeys.None) return false;
-            else if (key >= Key.D1 && key <= Key.D5) tools.Choose((ShotTool)(key - Key.D1));
-            else if (key >= Key.NumPad1 && key <= Key.NumPad5) tools.Choose((ShotTool)(key - Key.NumPad1));
+            else if (key >= Key.D1 && key <= Key.D5) Rail.Choose((ShotTool)(key - Key.D1));
+            else if (key >= Key.NumPad1 && key <= Key.NumPad5) Rail.Choose((ShotTool)(key - Key.NumPad1));
             else
                 switch (key)
                 {
@@ -290,18 +322,24 @@ namespace Kadraj.Shots
                     await Task.Run(() => Parallel.Invoke(() => png = ShotStore.Png(picture), () => bitmap = ShotStore.Bitmap(picture)));
                     if (!Ui.CopyPicture(png, bitmap, picture.Width + "x" + picture.Height)) return Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene.");
                 }
-                else file = await Task.Run(() => ShotStore.SaveEdited(ShotStore.Png(picture), name, file));
+                else Keep(await Task.Run(() => ShotStore.SaveEdited(ShotStore.Png(picture), name, file)));
             }
             catch (Exception e)
             {
                 return Describe(e);
             }
             model.Keep(edit);
-            Update();
-            (toClipboard ? tellCopied : tellSaved)(toClipboard ? Text.Get("Kopyalandı") : Text.Get("Kaydedildi"));
+            (toClipboard ? tellCopied : tellSaved)();
             KeepHabits();
             Settings.Shared.Save();
             return null;
+        }
+
+        void Keep(ShotStore.Written written)
+        {
+            file = written;
+            ShowFile();
+            if (Saved != null) Saved();
         }
 
         static string Describe(Exception e)
@@ -317,7 +355,7 @@ namespace Kadraj.Shots
             {
                 ShotEdit edit = model.Edit;
                 Shot picture = Marked(Task.Run(() => stage.Painter.Finish(model.Shot, edit)).GetAwaiter().GetResult(), edit);
-                file = ShotStore.SaveEdited(ShotStore.Png(picture), name, file);
+                Keep(ShotStore.SaveEdited(ShotStore.Png(picture), name, file));
                 model.Keep(edit);
                 return null;
             }

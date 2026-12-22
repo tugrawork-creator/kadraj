@@ -65,7 +65,7 @@ namespace Kadraj.App
             ShotTile second = tiles()[1], later = tiles()[4];
             CheckRows(library, 1080);
             Over(later, true);
-            Check(Has(later, "Kopyala") && Has(later, "Aç"), "üstüne gelince düğmeleri var");
+            Check(Has(later, "Kopyala") && Has(later, "Düzenle"), "üstüne gelince düğmeleri var");
             ShootPart(later, "library-shot-card", 2);
             Over(later, false);
             Check(!Has(later, "Kopyala") && Has(second, "Kopyala"), "fare gidince gidiyor; en yenilerde hep duruyor");
@@ -79,8 +79,12 @@ namespace Kadraj.App
             ContextMenu menu = page.MenuFor(later.File);
             Shoot(Laid(menu), "library-shot-menu");
             Kadraj.Library.ShotsPage.Opened = null;
-            Item(menu, Text.Get("Aç")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Item(menu, Text.Get("Varsayılan Uygulamada Aç")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(Kadraj.Library.ShotsPage.Opened == later.File.Path, "açılacak dosya: " + Path.GetFileName(Kadraj.Library.ShotsPage.Opened));
+            Item(menu, Text.Get("Düzenle")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(WaitFor(() => Open<ShotWindow>() != null, 10000) && Open<ShotWindow>().Title == Path.GetFileNameWithoutExtension(later.File.Path), "düzenleme penceresi: " + later.File.Title);
+            Open<ShotWindow>().Close();
+            Pick(later);                    // the windows of the tests are never active: nobody brings the focus back
             Shoot(Laid(library.BuildMenu(library)), "library-shots-more");
 
             string asked = null;

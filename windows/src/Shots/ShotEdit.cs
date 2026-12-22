@@ -123,6 +123,8 @@ namespace Kadraj.Shots
         public MaskKind Hiding = MaskKind.Blur;
         /// <summary>For the moment when a background is wanted. Without that a screenshot has none.</summary>
         public StyleSettings Style = new StyleSettings();
+        /// <summary>The tools that have been used before, one bit for each ShotTool: they need no explanation any more.</summary>
+        public int Known;
     }
 
     /// <summary>
@@ -213,6 +215,7 @@ namespace Kadraj.Shots
         Rgba color = ShotMark.Colors[0];
         double size = 1;
         MaskKind hiding = MaskKind.Blur;
+        int known;
 
         /// <summary>After each change of anything here.</summary>
         public event Action Changed;
@@ -226,11 +229,12 @@ namespace Kadraj.Shots
             color = habits.Color;
             size = habits.Size;
             hiding = habits.Hiding;
+            known = habits.Known;
             edit.Style = Json.Copy(habits.Style);
         }
 
         /// <summary>For the next one</summary>
-        public ShotHabits Habits { get { return new ShotHabits { Color = color, Size = size, Hiding = hiding, Style = Json.Copy(edit.Style) }; } }
+        public ShotHabits Habits { get { return new ShotHabits { Color = color, Size = size, Hiding = hiding, Known = known, Style = Json.Copy(edit.Style) }; } }
 
         /// <summary>Only to be read: every change makes a new one.</summary>
         public ShotEdit Edit { get { return edit; } }
@@ -346,6 +350,7 @@ namespace Kadraj.Shots
         /// <summary>Puts one on top and selects it.</summary>
         public void Add(ShotMark mark)
         {
+            Learn((ShotTool)(int)mark.Kind);
             selected = edit.Marks.Count;        // told together
             Update(e => e.Marks.Add(mark));
         }
@@ -359,6 +364,17 @@ namespace Kadraj.Shots
         }
 
         // ------------------------------------------------------------------ What the user has in the hand
+
+        /// <summary>The user has already made something with it.</summary>
+        public bool IsKnown(ShotTool which)
+        {
+            return (known & 1 << (int)which) != 0;
+        }
+
+        void Learn(ShotTool which)
+        {
+            known |= 1 << (int)which;
+        }
 
         /// <summary>Colour, size and kind belong to the selected mark, and to all that come after it.</summary>
         public Rgba Color
@@ -430,7 +446,8 @@ namespace Kadraj.Shots
         {
             if (!IsCropping) return;
             tool = toolBefore;
-            RectI part = cropping;
+            RectI part = cropping, old = edit.PartOf(Shot.Width, Shot.Height);
+            if (part.Left != old.Left || part.Top != old.Top || part.Right != old.Right || part.Bottom != old.Bottom) Learn(ShotTool.Crop);
             Update(e => e.Crop(part, Shot.Width, Shot.Height, m => ShotMarks.Bounds(m, Unit)));
             Tell();
         }

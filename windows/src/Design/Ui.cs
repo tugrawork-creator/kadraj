@@ -15,15 +15,20 @@ namespace Kadraj.Design
 {
     /// <summary>
     /// Children in a row or a column with a distance between them. Hidden ones take no room. Those marked with
-    /// Fill share what is left.
+    /// Fill share what is left. A row that is too narrow leaves out those that have a number in GivesWay.
     /// </summary>
     sealed class Stack : Panel
     {
         public static readonly DependencyProperty FillProperty = DependencyProperty.RegisterAttached("Fill", typeof(bool), typeof(Stack),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
+        /// <summary>The lowest number goes first, and those with the same one go together. 0 always stays.</summary>
+        public static readonly DependencyProperty GivesWayProperty = DependencyProperty.RegisterAttached("GivesWay", typeof(int), typeof(Stack),
+            new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
 
         readonly bool vertical;
         double spacing;
+        /// <summary>There is no room for those with a number up to this one.</summary>
+        int without;
 
         public Stack(bool vertical, double spacing)
         {
@@ -46,13 +51,39 @@ namespace Kadraj.Design
             return (bool)e.GetValue(FillProperty);
         }
 
+        static int OrderOf(UIElement e)
+        {
+            return (int)e.GetValue(GivesWayProperty);
+        }
+
+        bool IsOut(UIElement e)
+        {
+            return e.Visibility == Visibility.Collapsed || OrderOf(e) > 0 && OrderOf(e) <= without;
+        }
+
+        void MakeRoom(Size available)
+        {
+            without = 0;
+            int last = 0;
+            foreach (UIElement e in InternalChildren) if (e.Visibility != Visibility.Collapsed) last = Math.Max(last, OrderOf(e));
+            if (vertical || last == 0) return;
+            foreach (UIElement e in InternalChildren) if (e.Visibility != Visibility.Collapsed && !Fills(e)) e.Measure(new Size(double.PositiveInfinity, available.Height));
+            for (; without < last; without++)
+            {
+                double wanted = -spacing;
+                foreach (UIElement e in InternalChildren) if (!IsOut(e)) wanted += spacing + (Fills(e) ? 0 : e.DesiredSize.Width);
+                if (wanted <= available.Width) return;
+            }
+        }
+
         protected override Size MeasureOverride(Size available)
         {
+            MakeRoom(available);
             double along = 0, across = 0, limit = vertical ? available.Height : available.Width;
             int count = 0, fillers = 0;
             foreach (UIElement e in InternalChildren)
             {
-                if (e.Visibility == Visibility.Collapsed) continue;
+                if (IsOut(e)) continue;
                 count++;
                 if (Fills(e))
                 {
@@ -69,7 +100,7 @@ namespace Kadraj.Design
             double share = fillers > 0 ? Math.Max(0, limit - along) / fillers : 0, filled = 0;
             foreach (UIElement e in InternalChildren)
             {
-                if (e.Visibility == Visibility.Collapsed || !Fills(e)) continue;
+                if (IsOut(e) || !Fills(e)) continue;
                 e.Measure(vertical ? new Size(available.Width, share) : new Size(share, available.Height));
                 filled += vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
                 across = Math.Max(across, vertical ? e.DesiredSize.Width : e.DesiredSize.Height);
@@ -84,7 +115,7 @@ namespace Kadraj.Design
             int count = 0, fillers = 0;
             foreach (UIElement e in InternalChildren)
             {
-                if (e.Visibility == Visibility.Collapsed) continue;
+                if (IsOut(e)) continue;
                 count++;
                 if (Fills(e)) fillers++;
                 else used += vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
@@ -94,6 +125,11 @@ namespace Kadraj.Design
             foreach (UIElement e in InternalChildren)
             {
                 if (e.Visibility == Visibility.Collapsed) continue;
+                if (IsOut(e))
+                {
+                    e.Arrange(new Rect());          // cut off to nothing
+                    continue;
+                }
                 double length = Fills(e) ? share : vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
                 e.Arrange(vertical ? new Rect(0, at, final.Width, length) : new Rect(at, 0, length, final.Height));
                 at += length + spacing;
@@ -177,6 +213,13 @@ namespace Kadraj.Design
         public static T Stretch<T>(T element) where T : UIElement
         {
             element.SetValue(Stack.FillProperty, true);
+            return element;
+        }
+
+        /// <summary>If its row is too narrow it is left out: those with the lowest number first, and those with the same one together.</summary>
+        public static T GivesWay<T>(T element, int order) where T : UIElement
+        {
+            element.SetValue(Stack.GivesWayProperty, order);
             return element;
         }
 

@@ -45,6 +45,12 @@ namespace Kadraj.Editor
             return b;
         }
 
+        /// <summary>How wide such a button is.</summary>
+        public static double WidthOf(string title)
+        {
+            return 18 + 17 + 8 + ToolButton.WidthOf(title, 15) + 20;
+        }
+
         /// <summary>Other words on such a button.</summary>
         public static void Say(Button b, string title, string glyph)
         {

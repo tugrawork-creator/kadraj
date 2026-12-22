@@ -75,7 +75,7 @@ namespace Kadraj.Library
             top.Resources.MergedDictionaries.Add(Theme.Glass);
             Border ground = Theme.Paint(new Border { CornerRadius = new CornerRadius(Radius, Radius, 0, 0) }, Border.BackgroundProperty, Theme.Ground);
             picture = new Border();
-            Button open = Ui.Button(Text.Get("Aç"), delegate { if (Opened != null) Opened(); }, "AccentButton", Glyph.Outside);
+            Button open = Ui.Button(Text.Get("Düzenle"), delegate { if (Opened != null) Opened(); }, "AccentButton", Glyph.Edit);
             Button more = Ui.IconButton(Glyph.More, Text.Get("Görüntünün seçenekleri"), null, "RoundButton", 15);
             more.Click += delegate { if (Asked != null) Asked(more); };
             copy.Click += delegate { if (Wanted != null) Wanted(); };
