@@ -58,27 +58,32 @@ namespace Kadraj.Shield
         /// <summary>The rest of it was not read; or it is somebody at a computer.</summary>
         static readonly Regex mailBegin = Rule(@"(?<![\p{L}\p{Nd}/@])[\p{L}\p{Nd}._+\-]{2,64}@[\p{L}][\p{L}\p{Nd}\-]{2,}", Any);
         /// <summary>The same with a sign that was not read as one, before one of the places where most people have their mail. Compared in the form that Alike gives.</summary>
-        static readonly Regex mailPlace = Rule(@"[^ ]{2}(gmaii|hotmaii|outiook|yahoo|icioud|yandex|proton|protonmaii|mynet|windowsiive|iive|msn|gmx|aoi)[.,·•\- ]{0,2}(com|net|org|de|ru|me|fr|co|tr|ch)( ?[.,·•] ?(tr|uk|br|ar|mx))?(?![a-z])", Any);
+        static readonly Regex mailPlace = Rule(@"[^ ]{2}(gma ?i ?i|hotma ?i ?i|outiook|yahoo|icioud|yandex|proton|protonmaii|mynet|windowsiive|iive|msn|gmx|aoi)[.,·•\- ]{0,3}(c[oce]m|net|org|de|ru|me|fr|co|tr|ch)( ?[.,·•] ?(tr|uk|br|ar|mx))?(?![a-z])", Any);
 
         /// <summary>The point was lost.</summary>
         static readonly Regex mailWithoutPoint = Rule(@"[\p{L}\p{Nd}._+\-–—]{2,64}(@|©|®) ?[\p{L}\p{Nd}\-–—]{3,60}(com|net|org|edu|gov|tr|de|uk|fr|ru|io|gg|tv)(?![\p{L}\p{Nd}])", Any);
         /// <summary>Its sign was not read at all, but it says what it is.</summary>
         static readonly Regex mailLabel = Rule(@"\b(e ?[\-–—]? ?posta|e ?[\-–—]? ?mail|mail|kimden|kime|from|giriş yapan|signed in as|logged in as)\b( adresi| address)? *[:=]? *(?<what>[^ ]*( [^ ]+)? ?[.,·•] ?([^ .,·•]{2,}( ?[.,·•] ?[^ .,·•]{2,}){0,2} ?[.,·•]? ?)?" + Ending + @")(?![\p{L}\p{Nd}])", Any);
         /// <summary>The sign was read as another one that has no place in the middle of a word.</summary>
-        static readonly Regex mailStar = Rule(@"(?<![\p{L}\p{Nd}/])[\p{L}\p{Nd}._+\-]{2,40}[*§#&$%][\p{L}\p{Nd}\-]{2,40}( ?[.,·•] ?[\p{L}\p{Nd}\-]{2,40}){0,3} ?[.,·•] ?" + Ending + @"(?![\p{L}\p{Nd}])", Any);
+        static readonly Regex mailStar = Rule(@"(?<![\p{L}\p{Nd}/])[\p{L}\p{Nd}._+\-]{2,40}([*§#$%]|& ?)[\p{L}\p{Nd}\-]{2,40}( ?[.,·•] ?[\p{L}\p{Nd}\-]{2,40}){0,3}( ?[.,·•]){1,2} ?" + Ending + @"(?![\p{L}\p{Nd}])", Any);
+        /// <summary>The same with a letter that nobody writes there: only without any space, for æ is one of the Danish.</summary>
+        static readonly Regex mailLetter = Rule(@"(?<![\p{L}\p{Nd}/.@])(?!www[.,])[\p{L}\p{Nd}._+\-]{2,40}(æ|(?<=[a-z0-9])Q)[a-z0-9\-]{3,40}([.,][a-z0-9\-]{2,40}){0,2}[.,]" + Ending + @"(?![\p{L}\p{Nd}])", Plain);
+        /// <summary>The rest of a place that was read as two words</summary>
+        static readonly Regex mailRest = Rule(@"^[\p{L}\p{Nd}\-–—]{1,40}([.,][\p{L}\p{Nd}\-–—]{1,40}){0,3}[.,]" + Ending + @"[.,;)]?$", Any);
         /// <summary>The pieces that a number may be written in</summary>
         static readonly Regex piece = Rule(@"[^ :;=,“”""']+", Plain);
         static readonly Regex date = Rule(@"^\d{1,2}[.\-/ ]\d{1,2}[.\-/ ](19|20)\d\d|^(19|20)\d\d[.\-/ ]\d{1,2}[.\-/ ]\d{1,2}", Plain);
         /// <summary>The country and two digits, and then pieces of up to four signs</summary>
-        static readonly Regex account = Rule(@"(?<![\p{L}\p{Nd}])[A-Z][A-Za-z] ?[\-–—]? ?" + D + @"{2}(?:[ .·]{0,3}[\p{L}\p{Nd}|%]{1,5}){3,9}(?![\p{L}\p{Nd}])", Plain);
+        static readonly Regex account = Rule(@"(?:(?<![\p{L}\p{Nd}])|(?<=[I1l]BAN))[A-Z][A-Za-z] ?[\-–—]? ?" + D + @"{2}(?:[ .·]{0,3}[\p{L}\p{Nd}|%]{1,5}){3,9}(?![\p{L}\p{Nd}])", Plain);
         /// <summary>So many digits in a row are never harmless, whatever stands around them.</summary>
         static readonly Regex longNumber = Rule(@"\d{14,}", Plain);
-        static readonly Regex internet = Rule(@"(?<![\p{L}\p{Nd}.])(" + N + @"{1,3}) ?[.,·•\-] ?(" + N + @"{1,3}) ?[.,·•\-] ?(" + N + @"{1,3}) ?[.,·•\-] ?(" + N + @"{1,3})(?:(?: " + D + @"{1,2})? ?[:•] ?" + D + @"{2,5})?(?![\p{L}\p{Nd}])", Plain);
+        static readonly Regex internet = Rule(@"(?<![\p{L}\p{Nd}.])(" + N + @"{1,3}) ?[.,·•\-] ?(" + N + @"{1,3}) ?[.,·•\-](?: ?[.,·•])? ?(" + N + @"{1,3}) ?[.,·•\-](?: ?[.,·•])? ?(" + N + @"{1,3})(?:(?: " + D + @"{1,2})? ?[:•] ?" + D + @"{2,5})?(?![\p{L}\p{Nd}])", Plain);
         /// <summary>The number of the port is glued to it; and the one that most servers of a game have, whatever is left of the rest.</summary>
         static readonly Regex internetGlued = Rule(@"(?<![\p{L}\p{Nd}.])(1[1-9]|[2-9]\d|1\d\d|2[0-5]\d)([.,·•]\d{1,3}){2}[.,·•]\d{5,8}(?![\p{L}\p{Nd}.])|(?<![\p{L}\p{Nd}.])\d[\d.,·•\-]{5,15} ?[:\-–] ?25565(?!\d)|" +
             // One of its points was lost.
             @"(?<![\p{L}\p{Nd}.])(\d{4,6}[.,](3[2-9]|[4-9]\d|\d{3})[.,]\d{1,3}|(1[1-9]|[2-9]\d|\d{3})[.,]\d{4}[.,]\d{1,3})(?![\p{L}\p{Nd}.])", Plain);
-        /// <summary>Four groups of four of which one was not read as digits; and a number with its country and a bracket</summary>
+        /// <summary>A British one: two letters and two digits, the four letters of the bank, and the digits. The second was read as anything.</summary>
+        static readonly Regex accountBroken = Rule(@"(?<![\p{L}\p{Nd}])[A-Z]{2}[^ ]{0,3} [A-Z]{4} " + D + "{4} " + D + "{4} " + D + "{4} " + D + @"{2}(?![\p{L}\p{Nd}])", Plain);
         static readonly Regex cardBroken = Rule(@"(?<![\p{L}\p{Nd}])(\d{4}[ \-–—]\d{4}[ \-–—][^ \-–—]{3,6}[ \-–—]\d{4}|\d{4}[ \-–—][^ \-–—]{3,6}[ \-–—]\d{4}[ \-–—]\d{4}|(?=[^ ]*[\d|])[^ \-–—:]{3,6}[ \-–—]\d{4}[ \-–—]\d{4}[ \-–—]\d{4})(?![\p{L}\p{Nd}])", Plain);
         static readonly Regex phoneBroken = Rule(@"\+ ?\d{1,3} ?\(\d{2,4}\) ?[^ ]{2,9}( [^ ]{2,6})?", Plain);
         static readonly Regex years = Rule(@"^((19|20)\d\d[^\d]*)+$", Plain), noughts = Rule(@"([eoOD0])\1{3,}", Plain);
@@ -89,9 +94,15 @@ namespace Kadraj.Shield
         static readonly Regex token = Rule(@"[^ ]{16,}", Plain);
         /// <summary>Only capitals, and digits in the middle of them</summary>
         static readonly Regex capitals = Rule(@"(?<![\p{L}\p{Nd}])(?=[A-Z0-9]*[A-Z][0-9]+[A-Z])[A-Z0-9]{16,}(?![\p{L}\p{Nd}])", Plain);
-        static readonly Regex knownKey = Rule(@"(?<![\p{L}\p{Nd}])(live[_\-–— ]\d{5}|[s5] ?[kK] ?[\-–—_] ?(ant|proj|live|test|us|eu)(?= ?[\-–—_]| [^ ]{12,})|[s5][kK] (ant|proj|live|test|us|eu)(?= ?[\-–—_]| [^ ]{12,})|[gG]h[porsu][_\- ]|github[_ ]pat|xox[abpr][\-–—]|A[KXH][Il1]A[A-Z0-9 ol]{10}|A[Il1]za[\w\-]|ey[Jj][\w\-]{8}|rtmps?://)", Plain);
+        static readonly Regex knownKey = Rule(@"(?<![\p{L}\p{Nd}])(live[_\-–— ]\d{5}|[s5] ?[kK] ?[\-–—_] ?(ant|proj|live|test|us|eu)(?= ?[\-–—_]| [^ ]{12,})|[s5][kK] (ant|proj|live|test|us|eu)(?= ?[\-–—_]| [^ ]{12,})|[gG]h[porsu][_\- ]|github[_ ]pat|xox[abpr][\-–—]|A[KXH][Il1]A[A-Za-z0-9 ]{10}|A[Il1]za[\w\-]|ey[Jj][\w\-]{8}|rtmps?://)", Plain);
         /// <summary>Groups of the same length, as in the keys of YouTube, of games and of licences</summary>
         static readonly Regex groups = Rule(@"(?<![\p{L}\p{Nd}])([\p{L}\p{Nd}]{4,5}) ?[\-–—] ?([\p{L}\p{Nd}]{4,5}) ?[\-–—] ?([\p{L}\p{Nd}]{4,5})(?: ?[\-–—] ?([\p{L}\p{Nd}]{4,5})){0,4}(?![\p{L}\p{Nd}])", Plain);
+
+        /// <summary>Five groups of four: the key of a stream on YouTube, even if there is hardly a digit in it</summary>
+        static bool IsStreamKey(Match m)
+        {
+            return m.Groups[4].Captures.Count >= 2 && m.Value.Any(char.IsLetter) && m.Value.Any(char.IsDigit) && Enumerable.Range(1, 4).All(i => m.Groups[i].Captures.Cast<System.Text.RegularExpressions.Capture>().All(c => c.Length == 4));
+        }
 
         static readonly Regex denseGroups = Rule(@"[\p{L}\p{Nd}""']{3,6}([\-–—][\p{L}\p{Nd}""']{3,6}){3,6}", Plain);
 
@@ -157,6 +168,94 @@ namespace Kadraj.Shield
             if (m.Groups["account"].Success) return PrivateKind.Account;
             if (m.Groups["card"].Success) return PrivateKind.Card;
             return m.Groups["net"].Success ? PrivateKind.Internet : PrivateKind.Address;
+        }
+
+        /// <summary>What a zero with a stroke through it is read as where Windows reads in English; and a dash that hangs too high</summary>
+        static readonly char[] strange = { 'ø', 'Ø', '€', '¯' };
+        /// <summary>€592 €55 01 83: no price, but a number that begins with a zero. These two never look at more than a few letters: they need no limit.</summary>
+        static readonly Regex phoneZero = new Regex(@"(?<![^ :(])€(?=\(?[2-5]\d{2}\)? ?[\d€]{3} ?[\d€]{2} ?[\d€]{2}(?![\p{L}\p{Nd}.,€]))", Plain);
+        /// <summary>2@26-12-22</summary>
+        static readonly Regex yearZero = new Regex(@"(?<=(?<![\p{L}\p{Nd}])2)[eEoO@](?=\d\d ?[\-–—.] ?\d\d ?[\-–—.] ?\d\d)", Plain);
+
+        /// <summary>
+        /// Fonts for code have a stroke through their zeros, and where Windows reads in English, it takes them for letters of the
+        /// Danish and for euros. With zeros in their place again, and as long as before.
+        /// </summary>
+        public static string Straight(string text)
+        {
+            return yearZero.Replace(text.IndexOfAny(strange) < 0 ? text : WithZeros(text), "0");
+        }
+
+        static string WithZeros(string text)
+        {
+            char[] c = text.Replace('¯', '-').ToCharArray();
+            for (int i = 0; i < c.Length; i++)
+            {
+                if (c[i] != 'ø' && c[i] != 'Ø') continue;
+                int from = i, to = i;
+                while (from > 0 && c[from - 1] != ' ') from--;
+                while (to + 1 < c.Length && c[to + 1] != ' ') to++;
+                // Beside other letters it is one: København. But no word is as long as a key.
+                if (to - from + 1 >= 16 || !IsLetter(c, i - 1) && !IsLetter(c, i + 1)) c[i] = '0';
+            }
+            string s = new string(c);
+            if (s.IndexOf('€') >= 0)
+            {
+                s = phoneZero.Replace(s, "0");
+                c = s.ToCharArray();
+                for (int i = 0; i < c.Length; i++)
+                {
+                    if (c[i] != '€') continue;
+                    char before = i > 0 ? c[i - 1] : ' ', next = i + 1 < c.Length ? c[i + 1] : ' ';
+                    // 90€162, 203.€.113.5. What stands behind a number is what it costs: 50€, 50 €
+                    bool isIn = (char.IsDigit(before) || before == '.' && i > 1 && char.IsDigit(c[i - 2])) && (char.IsDigit(next) || next == '€' || next == '.' && i + 2 < c.Length && char.IsDigit(c[i + 2]));
+                    // øøø€: whoever writes zeros like that has read this one like that as well.
+                    bool isLast = !char.IsLetterOrDigit(next) && i > 0 && text[i - 1] == 'ø';
+                    if (isIn || isLast || before == ' ' && IsPiece(s, c, i)) c[i] = '0';
+                }
+                s = new string(c);
+            }
+            return s;
+        }
+
+        /// <summary>A letter that does not look like a digit</summary>
+        static bool IsLetter(char[] c, int i)
+        {
+            return i >= 0 && i < c.Length && char.IsLetter(c[i]) && c[i] != 'ø' && c[i] != 'Ø' && D.IndexOf(c[i]) < 0;
+        }
+
+        /// <summary>Whether a euro at the beginning of a word is a digit: there are nothing but digits behind it, and another number right before it that is no price.</summary>
+        static bool IsPiece(string text, char[] c, int at)
+        {
+            int end = at + 1;
+            while (end < c.Length && (char.IsDigit(c[end]) || c[end] == '€')) end++;
+            if (end == at + 1 || end - at > 4 || end < c.Length && c[end] != ' ') return false;
+            int stop = at - 1;
+            for (int n = 0; n < 2 && stop > 0; n++)
+            {
+                int start = stop - 1;
+                while (start > 0 && text[start - 1] != ' ') start--;
+                // In a row of prices each has one.
+                if (text[start] == '€') return false;
+                int digits = 0;
+                for (int i = start; i < stop; i++) if (c[i] >= '0' && c[i] <= '9') digits++;
+                if (digits >= 2) return true;
+                // One of them may have been read as letters only: 3704 eeuu €532
+                if (stop - start > 4) return false;
+                stop = start - 1;
+            }
+            return false;
+        }
+
+        /// <summary>The same for a whole line.</summary>
+        public static ReadLine Straight(ReadLine line)
+        {
+            string text = string.Join(" ", line.Words.Select(w => w.Text)), straight = Straight(text);
+            if (straight == text) return line;
+            ReadWord[] words = new ReadWord[line.Words.Length];
+            for (int i = 0, at = 0; i < words.Length; at += words[i++].Text.Length + 1)
+                words[i] = new ReadWord { Text = straight.Substring(at, line.Words[i].Text.Length), Place = line.Words[i].Place };
+            return new ReadLine(words);
         }
 
         /// <summary>Where something private stands in a line. The areas are those of whole words.</summary>
@@ -232,6 +331,7 @@ namespace Kadraj.Shield
             string alike = Alike(text);
             foreach (Match m in mailPlace.Matches(alike)) take(m.Index, m.Length, PrivateKind.Mail);
             foreach (Match m in mailStar.Matches(text)) take(m.Index, m.Length, PrivateKind.Mail);
+            foreach (Match m in mailLetter.Matches(text)) take(m.Index, m.Length, PrivateKind.Mail);
             FindNamed(line.Words, starts, take);
             foreach (Match m in knownKey.Matches(text)) take(m.Index, WordEnd(text, m.Index + m.Length) - m.Index, PrivateKind.Key);
             foreach (Match m in account.Matches(text))
@@ -242,11 +342,12 @@ namespace Kadraj.Shield
                 int signs = number.Count(char.IsLetterOrDigit), digits = DigitsIn(number);
                 if (signs >= 14 && digits >= 10 && digits * 10 >= signs * 6) take(m.Index, number.Length, PrivateKind.Account);
             }
+            foreach (Match m in accountBroken.Matches(text)) if (DigitsIn(m.Value) >= 8) take(m.Index, m.Length, PrivateKind.Account);
             foreach (Match m in longNumber.Matches(text)) take(m.Index, m.Length, PrivateKind.Account);
             foreach (Match m in cardBroken.Matches(text)) if (DigitsIn(m.Value) >= 12 && !years.IsMatch(m.Value)) take(m.Index, m.Length, PrivateKind.Card);
             foreach (Match m in phoneBroken.Matches(text)) take(m.Index, m.Length, PrivateKind.Phone);
             FindGroups(text, take);
-            foreach (Match m in groups.Matches(text)) if (LooksLikeKey(m.Value, 12)) take(m.Index, m.Length, PrivateKind.Key);
+            foreach (Match m in groups.Matches(text)) if (LooksLikeKey(m.Value, 12) || IsStreamKey(m)) take(m.Index, m.Length, PrivateKind.Key);
             foreach (Match m in token.Matches(text)) if (LooksLikeKey(m.Value, 20)) take(m.Index, m.Length, PrivateKind.Key);
             foreach (Match m in capitals.Matches(text)) take(m.Index, m.Length, PrivateKind.Key);
             foreach (Match m in internet.Matches(text)) if (IsInternetAddress(m)) take(m.Index, m.Length, PrivateKind.Internet);
@@ -300,16 +401,21 @@ namespace Kadraj.Shield
                     string before = words[first - 1].Text, now = words[first].Text;
                     if (before.Length == 0 || now.Length == 0) break;
                     double gap = words[first].Place.Left - words[first - 1].Place.Right, high = Math.Max(words[first].Place.Height, words[first - 1].Place.Height);
-                    bool isCut = before.IndexOf('_') >= 0 || "._-–—".IndexOf(before[before.Length - 1]) >= 0 || "._-–—@".IndexOf(now[0]) >= 0;
+                    bool isCut = before.IndexOf('_') >= 0 || "._-–—".IndexOf(before[before.Length - 1]) >= 0 || "._-–—@".IndexOf(now[0]) >= 0 ||
+                        // "deni z_kaya@", "yi 1 maz_al@": a letter or two alone, which stand for others or in front of an underscore
+                        before.Length <= 2 && before.All(c => char.IsDigit(c) || D.IndexOf(c) > 0) || Enumerable.Range(1, Math.Min(2, now.Length - 1)).Any(i => "_—".IndexOf(now[i]) >= 0);
                     if (before.EndsWith(":") || !(gap < high * 0.3 || isCut && gap < high * 1.2)) break;
                     first--;
                 }
                 while (last + 1 < words.Length && IsBeside(words[last], words[last + 1]) && ending.IsMatch(words[last + 1].Text)) last++;
+                // info@demi r-ornek.example.net
+                int sign = words[last].Text.IndexOf('@');
+                if (sign > 0 && words[last].Text.IndexOf('.', sign) < 0 && last + 1 < words.Length && IsBeside(words[last], words[last + 1]) && mailRest.IsMatch(words[last + 1].Text)) last++;
             }
             else if (kind == PrivateKind.Phone)
             {
                 // 0(594) 517 46 99, of which the beginning was read as letters
-                while (first > 0 && IsBeside(words[first - 1], words[first]) && words[first - 1].Text.IndexOf('(') >= 0 && DigitsIn(words[first - 1].Text) >= 2) first--;
+                while (first > 0 && IsBeside(words[first - 1], words[first]) && (words[first - 1].Text.IndexOf('(') >= 0 && DigitsIn(words[first - 1].Text) >= 2 || words[first - 1].Text.IndexOf('+') >= 0)) first--;
             }
             else if (kind == PrivateKind.Key)
             {
@@ -322,6 +428,16 @@ namespace Kadraj.Shield
                 string s = first > 0 ? words[first - 1].Text : "";
                 if (s.Length >= 2 && s.Length <= 5 && char.IsUpper(s[0]) && char.IsUpper(s[1]) && !s.EndsWith(":") && Named(s) == null && IsBeside(words[first - 1], words[first])) first--;
                 if (first > 1 && country.IsMatch(words[first - 2].Text) && IsBeside(words[first - 1], words[first]) && IsBeside(words[first - 2], words[first - 1])) first -= 2;
+                // "IBAN a29 HK 6016 …": all that stands behind the word that says what it is
+                for (int i = first - 1; i >= 0 && i >= first - 3 && IsBeside(words[i], words[i + 1]); i--)
+                {
+                    string word = words[i].Text;
+                    PrivateKind? named = Named(word);
+                    bool isLabel = named == PrivateKind.Card || named == PrivateKind.Account || i > 0 && between.Contains(Alike(word.Trim(signs))) && Named(words[i - 1].Text) != null;
+                    if (isLabel) first = i + 1;
+                    // Only what may be a piece of it: digits, or a few capitals
+                    if (isLabel || !word.Any(char.IsDigit) && (word.Length > 5 || word.Any(char.IsLower))) break;
+                }
                 // A card has four groups, whatever was read there.
                 while (kind == PrivateKind.Card && last - first < 3 && last + 1 < words.Length && words[last + 1].Text.Length >= 3 && words[last + 1].Text.Length <= 6 && IsBeside(words[last], words[last + 1])) last++;
                 while (last + 1 < words.Length && words[last + 1].Text.Length <= 5 && (words[last + 1].Text.Length == 1 || IsLikeNumber(words[last + 1].Text)) && IsBeside(words[last], words[last + 1])) last++;
@@ -332,7 +448,10 @@ namespace Kadraj.Shield
 
         static bool IsBeside(ReadWord a, ReadWord b)
         {
-            return b.Place.Left - a.Place.Right < Math.Max(a.Place.Height, b.Place.Height) * 1.2;
+            // Where every letter is as wide as any other, spaces are wider than elsewhere, and the letters lower.
+            double high = Math.Max(a.Place.Height, b.Place.Height), wide = double.MaxValue;
+            foreach (ReadWord w in new[] { a, b }) if (w.Text.Length >= 3) wide = Math.Min(wide, w.Place.Width / w.Text.Length);
+            return b.Place.Left - a.Place.Right < Math.Max(high * 1.2, wide == double.MaxValue ? 0 : wide * 1.6);
         }
 
         /// <summary>A few letters beside a gap that nobody could read, which look as if they were a piece of the same key</summary>
@@ -386,7 +505,8 @@ namespace Kadraj.Shield
                     else if (D.IndexOf(c) > 0 && c != '-' && c != '[' && c != ']') alike++;
                     else if ("+().-–—/·•#*".IndexOf(c) < 0) other++;
                 }
-                bool isNumber = other == 0 && real > 0 && real >= alike, mayBe = other == 0 && real == 0 && alike > 0 && alike <= 4 && run.Count > 0;
+                // "e77ee 9oo154": two digits are enough for the first piece, one for those behind it.
+                bool isNumber = other == 0 && real > 0 && (real >= alike || value.Length <= 6 && (run.Count > 0 || real >= 2)), mayBe = other == 0 && real == 0 && alike > 0 && alike <= 4 && run.Count > 0;
                 // Only spaces lie between the pieces of one number.
                 if (run.Count > 0 && (!isNumber && !mayBe || text.Substring(end, m.Index - end).Trim().Length > 0))
                 {
@@ -493,7 +613,8 @@ namespace Kadraj.Shield
 
         static PrivateKind? Named(string word)
         {
-            string s = Alike(word.Trim(signs));
+            // "Kimi-ik"
+            string s = Alike(word.Trim(signs)).Replace("-", "");
             PrivateKind kind;
             if (names.TryGetValue(s, out kind)) return kind;
             // One letter of a longer word may be another one.
@@ -524,7 +645,7 @@ namespace Kadraj.Shield
                     continue;
                 }
                 int last = first - 1, digits = 0, all = 0, points = 0;
-                while (last + 1 < words.Length && (IsLikeNumber(words[last + 1].Text) || kind == PrivateKind.Card && words[last + 1].Text.Length <= 6 && words[last + 1].Text.Any(char.IsDigit) || kind == PrivateKind.Account && last + 1 == first && country.IsMatch(words[first].Text)))
+                while (last + 1 < words.Length && (IsLikeNumber(words[last + 1].Text) || kind == PrivateKind.Card && words[last + 1].Text.Length <= 6 && words[last + 1].Text.Any(char.IsDigit) || kind == PrivateKind.Account && (last + 1 == first && (country.IsMatch(words[first].Text) || first + 1 < words.Length && bank.IsMatch(words[first + 1].Text)) || last == first && bank.IsMatch(words[last + 1].Text))))
                 {
                     string s = words[++last].Text;
                     digits += DigitsIn(s);
@@ -539,9 +660,17 @@ namespace Kadraj.Shield
             }
         }
 
-        static readonly Regex country = Rule(@"^[A-Za-z]{2}[0-9OolI]{2}", Plain);
+        static readonly Regex country = Rule(@"^[A-Za-z]{2}[0-9OolI]{2}", Plain), bank = Rule(@"^[A-Z]{4}$", Plain);
 
         /// <summary>Digits, or letters that are read in place of digits; signs do not count.</summary>
+        static readonly Regex amount = Rule("^(?![0OoQD])" + D + "{1,3}(?:[.,]" + D + "{3}){2,3}$", Plain);
+
+        /// <summary>Millions with all their thousands, "1.250.000": nothing of this number is missing.</summary>
+        public static bool IsAmount(string s)
+        {
+            return amount.IsMatch(s);
+        }
+
         public static bool IsLikeNumber(string s)
         {
             int real = 0, alike = 0, other = 0;
@@ -563,8 +692,8 @@ namespace Kadraj.Shield
                 string s = Digits(m.Groups[i + 1].Value);
                 if (s.Length == 0 || s.Length > 3) return false;
                 parts[i] = int.Parse(s);
-                // A zero with a point in it is read as an 8.
-                if (parts[i] > 255) parts[i] = int.Parse(s.Replace('8', '0'));
+                // A zero with a point or a stroke in it is read as an 8 or a 6.
+                if (parts[i] > 255) parts[i] = int.Parse(s.Replace('8', '0').Replace('6', '0'));
                 if (parts[i] > 255) return false;
             }
             if (DigitsIn(m.Value) < 4) return false;
@@ -606,6 +735,8 @@ namespace Kadraj.Shield
             return digits >= 2 && changes * 100 >= length * 18 || upper >= 3 && lower >= 3 && changes * 100 >= length * 30;
         }
 
+        static readonly Regex isbn = Rule(@"(?<![\p{L}\p{Nd}])[I1l][S5s][B8]N(?!\p{L})", Plain);
+
         /// <summary>Groups of letters and digits with dashes between them, although spaces were read into them.</summary>
         static void FindGroups(string text, Action<int, int, PrivateKind> take)
         {
@@ -613,6 +744,8 @@ namespace Kadraj.Shield
             string dense = Dense(text, places);
             foreach (Match m in denseGroups.Matches(dense))
             {
+                // The number of a book has groups as well, and it stands in every shop.
+                if (isbn.IsMatch(text)) break;
                 string[] parts = m.Value.Split('-', '–', '—');
                 // What stands before it is part of the first group now: it begins with a word.
                 int usual = parts[1].Length, dash = m.Index + parts[0].Length, from = -1;
@@ -724,7 +857,7 @@ namespace Kadraj.Shield
                 switch (c[i])
                 {
                     case 'I': case 'l': case '1': case 'ı': case 'İ': case 'i': case '|': case '!': case 'L': case 'í': case 'ì': c[i] = 'i'; break;
-                    case '0': case 'O': case 'o': case 'Q': case 'ö': case 'Ö': case 'û': case 'ô': c[i] = 'o'; break;
+                    case '0': case 'O': case 'o': case 'Q': case 'ö': case 'Ö': case 'û': case 'ô': case 'ø': case 'Ø': c[i] = 'o'; break;
                     case '5': case 'S': case 's': case 'ş': case 'Ş': c[i] = 's'; break;
                     case '8': case 'B': c[i] = 'b'; break;
                     case 'ç': case 'Ç': c[i] = 'c'; break;

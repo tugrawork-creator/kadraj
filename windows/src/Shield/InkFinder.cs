@@ -19,6 +19,8 @@ namespace Kadraj.Shield
         const int Edge = 34;
         /// <summary>Steps in a row that are closer than this belong together: the space between two words of ordinary text.</summary>
         const int Reach = 11;
+        /// <summary>The words of a line do not stand further apart than this, in heights of their letters: so wide are the spaces of a typewriter.</summary>
+        public const double Space = 1.4;
         /// <summary>The last three for letters as large as they are on this display</summary>
         int highest, edge, reach;
 
@@ -162,14 +164,15 @@ namespace Kadraj.Shield
                 if (h < Lowest || h > highest || w < h / 2) continue;
                 // Letters have two to six steps for each stroke in a width of half their height; a picture has less, a pattern more.
                 double density = count[i] / (double)(w * h);
-                if (density < 0.05 || density > 0.62) continue;
+                // The most have zeros with a stroke in them, one beside the other.
+                if (density < 0.05 || density > 0.72) continue;
                 if (!IsOnPlainGround(p, left[i], top[i], right[i], bottom[i])) continue;
                 pieces.Add(new Area(left[i], top[i], right[i], bottom[i]));
             }
             return Lines(pieces, shortest);
         }
 
-        /// <summary>The words of a line stand further apart the larger they are: what is as close as its height belongs together.</summary>
+        /// <summary>The words of a line stand further apart the larger they are.</summary>
         static List<Area> Lines(List<Area> pieces, int shortest)
         {
             pieces.Sort((a, b) => a.Left.CompareTo(b.Left));
@@ -181,7 +184,7 @@ namespace Kadraj.Shield
                 {
                     Area l = lines[i];
                     double low = Math.Min(l.Height, p.Height), high = Math.Max(l.Height, p.Height);
-                    if (p.Left - l.Right > high || p.Left < l.Right - high || Math.Min(l.Bottom, p.Bottom) - Math.Max(l.Top, p.Top) < low * 0.6 || high > low * 2.2) continue;
+                    if (p.Left - l.Right > high * Space || p.Left < l.Right - high || Math.Min(l.Bottom, p.Bottom) - Math.Max(l.Top, p.Top) < low * 0.6 || high > low * 2.2) continue;
                     // Beside larger text two lines of smaller text may stand: neither of them goes on in it.
                     if (Math.Abs(l.Top - p.Top) > high * 0.35 || Math.Abs(l.Bottom - p.Bottom) > high * 0.35) continue;
                     p = new Area(l.Left, Math.Min(l.Top, p.Top), Math.Max(l.Right, p.Right), Math.Max(l.Bottom, p.Bottom));

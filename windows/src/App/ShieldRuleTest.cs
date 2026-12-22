@@ -35,7 +35,11 @@ namespace Kadraj.App
             "IP adresi: «203.0.113.77:25565»", "Server «198.51.100.23»", "Server «192.@.2.57»", "«198.51.1%.224»", "«2001:db8:85a3:8d3:1319:8a2e:370:7348»", "ping «192.0.2.109»",
             "Stream key: «" + Made("live_384920175_", 30) + "»", "«" + Made("ghp_", 36) + "»", "«" + Made("sk-ant-", 41) + "»", "API key «meah-t7mg-ecxn-gonk-vqcj»", "«AKIAIOSFODNN7EXAMPLE»", "Stream key: «xvqt-tIeh-cbsh-voci-mue3»",
             "Şifre: «hunter22»", "Password «Tr0ub4dor»", "Doğrulama kodunuz: «482 913»", "«739 204» is your Example verification code",
-            "«C:\\Users\\deniz\\Desktop»", "«C:XUsersXdenizXDesktop»"
+            "«C:\\Users\\deniz\\Desktop»", "«C:XUsersXdenizXDesktop»",
+            // The zeros of a font for code, as a Windows reads them that reads in English
+            "Kimlik «1øøøøøøø146»", "Kimlik «leøøøeee146»", "T.C. Kimlik No: «1øøeeeø€146»", "Kimi-ik «IOOO@0001U6»", "«ø(594) 555 ø1 99»", "«€592 €55 01 83»", "Tel «øs93 555 01 12»", "Tel «+9ø 591 555 ø1 47»", "Phone «077øø 9øø919»", "Ara: «ø77øø 9øø43ø»", "Ara: «e77ee see578»", "«+1 (2ø2) 555-ø142»",
+            "«198.51.1øø.92»", "«192.ø.2.158: 25565»", "«203.€.113.245:25565»", "«2ø3 .e. 113.1ø5»", "«198.51.10. .233»", "«3782 822463 leeøs»", "«4242¯4242 4242 4242»", "IBAN «DE89 37ø4 øø44 ø532 øgø ee»", "IBAN «TR33 øøø€ lees 1978 6457 8413 26»", "«DE89 3704 eeuu €532 0130 ee»", "«GBE NWBK se16 1331 9268 19»", "IBAN «a29 HK 6016 1331 9268 19»",
+            "«263.3.113.186»", "«AKIAIOSFODmoEXAMPLE»", "«IBANTR33 0006 1005 1978 6457 8413 26»", "«Phone+l (202) 555-0186»", "«elif.kayæexample.com»", "«deniz35Qexamp1e.org»", "«mehmet379& example . . org»", "«can_garciaOOegmaiI . ccm»", "Hesap «info@demi r-ornek.example.net»", "«izek-rpbn-mj7x- zmyv-fxce»"
         };
 
         static readonly string[] Common =
@@ -45,6 +49,7 @@ namespace Kadraj.App
             "Windows 11 26300.1742", "Kadraj 2.6.0", "v1.20.4-forge-49.0.30", "Chrome 131.0.6778.205", "10.0.19041.1", "127.0.0.1:3000", "192.168.1.20", "C:\\Projeler\\Kadraj\\windows\\src\\Program.cs:123", "https://kadraj.space/blog/ekran-kaydi-boyutu", "screen_recording_2026-12-22.mp4",
             "if (a[i] == b[i]) return x;", "#FF8800", "@kadraj", "ISBN 978-605-0000-00-0", "2023 2024 2025 2026", "1920x1080@60", "Ayarlar › Kamera › Görünüm", "Settings > Camera > Appearance", "Sunucu: Avrupa Batı", "Server 2022 Datacenter",
             "Hesap ayarları", "Kart oyunu başlıyor", "Telefon 15 Pro 256 GB", "Şifre yöneticisi", "Password manager", "API Secret değerini kopyala", "Anahtar kelimeler", "Key features", "Kimlik bilgileri kaydedildi", "Posta kutusu boş", "Adres çubuğu", "No, that is fine",
+            "Rødgrød med fløde på Østerbro", "SMØRREBRØD OG ØL", "Hjælp os. De kan læse mere", "Ø 12 mm", "Fiyat €1250", "€12.50 €15.00 €19.90", "Toplam 100€, 3 adet", "5.øø €", "3 @ 5.øø", "2ø26-12-22 17:45:ø3", "2@26-12-22 17:45:03", "screen_recording_2@26—12—22. mp4", "1ø.ø.19ø41.1", "127.ø.ø.1:3øøø", "192.168.1.2ø", "v1.2ø.4-forge-49.ø.3ø", "Fiyat 1.25ø.øøø altın", "ISBN 978-6ø5-øøøø-øø-ø", "Terms & Conditions", "Kaya & Oğulları",
             "Site haritası, blog ve iletişim", "Sokak lambaları yandı", "Kat kat giyin, hava soğuk", "Mesaj gönder", "3 arkadaş çevrimiçi", "Son 30 günde 1.284 indirme", "Tahmini teslim: 24-26 Aralık", "Akşam yedide buluşalım", "2.560 × 1.440", "%50 indirim, 3 gün", "Sezon 4 Bölüm 11"
         };
 
@@ -81,7 +86,7 @@ namespace Kadraj.App
                 bool[] isPrivate;
                 ReadLine line = LineOf(text, out isPrivate);
                 List<PrivatePlace> found = new List<PrivatePlace>();
-                PrivateText.Find(line, null, found);
+                PrivateText.Find(PrivateText.Straight(line), null, found);
                 List<string> left = new List<string>(), more = new List<string>();
                 for (int i = 0; i < line.Words.Length; i++)
                 {
@@ -109,6 +114,8 @@ namespace Kadraj.App
                 return found.Any(f => f.Kind == PrivateKind.Own);
             };
             Check(hides("Akşam Gölgeköy meydanında") && hides("akşam göIgeköy'de") && hides("Hoş geldin Deniz Kaya!") && hides("DENİZ KAYA") && hides("Sayın Kaya, siparişiniz"), "kullanıcının kendi kelimeleri, yanlış okunsa da bulunuyor");
+            Check(new[] { "1.250.000", "1.250.OOO", "12,500,000", "3.000.000.000" }.All(PrivateText.IsAmount) && !new[] { "1.250", "0.532.555", "185.125.190.36", "203.0.113", "1.250.00", "5555", "1.250.000.000.000" }.Any(PrivateText.IsAmount), "ne kadar olduğunu söyleyen sayılar tanınıyor");
+            Check(PrivateText.Straight("50€ 90€162 København €5") == "50€ 900162 København €5", "üstü çizili sıfırlar yeniden sıfır oluyor, para ve Danca kalıyor");
             Check(!hides("Kayalık bölgeye gidelim") && !hides("Deniz bugün çok güzel") && !hides("Kaynak kodu açık"), "benzeyen kelimeler açık kalıyor");
             CheckPatience();
         }
@@ -171,7 +178,7 @@ namespace Kadraj.App
             Check(missed == 0, Say("uzun bir satırın neresinde olursa olsun bulunuyor ({0} denemede {1} eksik)", tried, missed));
             // Lines that nobody would write: whatever is read, a rule must not fail.
             Random random = new Random(3);
-            const string signs = "  aAıİ0159.,:;-–—_/\\@%|()[]{}+*#\"'“”•·=?!$€₺©®\u00a0\u200b\ud83d\udc4d";
+            const string signs = "  aAıİ0159.,:;-–—_/\\@%|()[]{}+*#\"'“”•·=?!$€øØæ¯₺©®\u00a0\u200b\ud83d\udc4d";
             string[] pieces = { "mail", "tel", "no", "TR33", "sk-", "live_", "C:\\Users\\", "kimlik", "192.", "5555", "mah.", "sok", "password", "0591", "@gmail", ".com" };
             for (int i = 0; i < 20000; i++)
             {
@@ -185,6 +192,8 @@ namespace Kadraj.App
                 PrivateText.IsRest(s);
                 PrivateText.IsTime(s);
                 PrivateText.IsLikeNumber(s);
+                PrivateText.IsAmount(s);
+                if (PrivateText.Straight(s).Length != s.Length) problems++;
             }
             Check(PrivateText.Mistakes == 0, Say("20000 rastgele satırın hiçbirinde kurallar hata vermedi ({0})", PrivateText.Mistakes));
         }

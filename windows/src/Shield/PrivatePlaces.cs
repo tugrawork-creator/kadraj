@@ -60,7 +60,7 @@ namespace Kadraj.Shield
             int w = (int)(width * scale), h = (int)(height * scale);
             Enlarge(brightness, width, new Area(0, 0, width, height), ref large, w, h, 0, 0, w, h);
             List<ReadLine> lines = reader.Read(Exactly(large, w * h), w, h);
-            for (int i = 0; i < lines.Count; i++) lines[i] = Moved(lines[i], 0, 0, 1 / scale);
+            for (int i = 0; i < lines.Count; i++) lines[i] = PrivateText.Straight(Moved(lines[i], 0, 0, 1 / scale));
 
             List<Area> gaps = Gaps(brightness, width, height, lines);
             List<ReadLine> second = ReadAgain(brightness, width, height, gaps);
@@ -69,7 +69,7 @@ namespace Kadraj.Shield
                 if (second[i] != null) Join(lines, Filling(second[i], gaps[i]));
                 else Unread.Add(gaps[i]);
             JoinNeighbours(lines, runs);
-            FindBroken(lines, found);
+            FindBroken(brightness, width, height, lines, found);
             if (HidesUnread)
             {
                 List<Area>[] legible = Unread.ConvertAll(gap => Legible(brightness, width, gap)).ToArray();
@@ -83,7 +83,10 @@ namespace Kadraj.Shield
                     PrivateKind? kind = PrivateText.KindBehind(before);
                     // Behind a date stands a time: every line of a protocol begins like that.
                     if (gap.Width < gap.Height * 9 && PrivateText.IsTime(before.Substring(before.LastIndexOf(' ') + 1))) continue;
-                    if (kind != null) found.Add(new PrivatePlace { Place = WithRest(gap, lines), Kind = kind.Value });
+                    // "Kimden: deniz" and a hole behind it: the name goes on there.
+                    int cut = before.LastIndexOf(' ');
+                    bool isName = kind == null && cut > 0 && PrivateText.KindBehind(before.Substring(0, cut)) == PrivateKind.Mail;
+                    if (kind != null || isName) found.Add(new PrivatePlace { Place = WithRest(gap, lines, isName), Kind = kind ?? PrivateKind.Mail });
                     else if (gap.Height < Smallest || IsRowOfIcons(brightness, width, gap)) continue;
                     else if (foreign >= Foreign) foreach (Area part in legible[i]) found.Add(new PrivatePlace { Place = part, Kind = PrivateKind.Unread });
                     else if (gap.Width >= gap.Height * WorthHiding) found.Add(new PrivatePlace { Place = WithRest(gap, lines), Kind = PrivateKind.Unread });
@@ -114,7 +117,7 @@ namespace Kadraj.Shield
             foreach (Area run in runs)
             {
                 if (Math.Min(run.Bottom, place.Bottom) - Math.Max(run.Top, place.Top) < Math.Min(run.Height, place.Height) * 0.5) continue;
-                if (run.Right < place.Left - run.Height || run.Left > place.Right + run.Height) continue;
+                if (run.Right < place.Left - run.Height * InkFinder.Space || run.Left > place.Right + run.Height * InkFinder.Space) continue;
                 double left = Math.Min(run.Left, place.Left), right = Math.Max(run.Right, place.Right);
                 foreach (ReadLine line in lines)
                     foreach (ReadWord word in line.Words)
@@ -188,7 +191,7 @@ namespace Kadraj.Shield
         /// Numbers of which a piece could not be read, though it stands right there: they do not look like what they are any
         /// more. A few digits and a hole beside them are hidden.
         /// </summary>
-        void FindBroken(List<ReadLine> lines, List<PrivatePlace> found)
+        void FindBroken(byte[] brightness, int width, int height, List<ReadLine> lines, List<PrivatePlace> found)
         {
             if (!HidesUnread) return;
             List<Area> holes = new List<Area>(crumbs);
@@ -197,7 +200,7 @@ namespace Kadraj.Shield
             {
                 Area all = hole;
                 int digits = 0;
-                bool isTime = false;
+                bool isTime = false, isAmount = false;
                 HashSet<int> isIn = new HashSet<int>();
                 for (bool isMore = true; isMore; )
                 {
@@ -215,18 +218,39 @@ namespace Kadraj.Shield
                             digits += PrivateText.DigitsIn(word.Text);
                             // Its time stands beside a date.
                             isTime |= PrivateText.IsTime(word.Text);
+                            // 1.250.000 of something: only what stands right beside the number could be a piece of it, as in an address of the internet.
+                            isAmount = isIn.Count == 1 && PrivateText.IsAmount(word.Text) && IsApart(brightness, width, height, p, hole);
                             all = new Area(Math.Min(all.Left, p.Left), Math.Min(all.Top, p.Top), Math.Max(all.Right, p.Right), Math.Max(all.Bottom, p.Bottom));
                             isMore = true;
                         }
                 }
-                if (digits >= 4 && !isTime && all.Width >= all.Height * WorthHiding) found.Add(new PrivatePlace { Place = all, Kind = PrivateKind.Unread });
+                if (digits >= 4 && !isTime && !isAmount && all.Width >= all.Height * WorthHiding) found.Add(new PrivatePlace { Place = all, Kind = PrivateKind.Unread });
             }
+        }
+
+        /// <summary>Whether there is a space between a word and what stands beside it, not only the little room between two letters</summary>
+        static bool IsApart(byte[] brightness, int width, int height, Area word, Area other)
+        {
+            const int step = 24, unsure = 2;
+            bool isBehind = other.CenterX > word.CenterX;
+            int top = Math.Max(0, (int)word.Top), bottom = Math.Min(height, (int)Math.Ceiling(word.Bottom)), far = (int)Math.Ceiling(word.Height), empty = 0;
+            // The boxes of the words are not exact to the point.
+            for (int n = -unsure; n <= far; n++)
+            {
+                int x = isBehind ? (int)Math.Round(word.Right) + n : (int)Math.Round(word.Left) - 1 - n;
+                bool hasInk = false;
+                for (int y = top; y < bottom && x > 0 && x < width && !hasInk; y++) hasInk = Math.Abs(brightness[y * width + x] - brightness[y * width + x - 1]) > step;
+                if (!hasInk) empty++;
+                else if (n <= unsure) empty = 0;
+                else break;
+            }
+            return empty > word.Height * 0.33;
         }
 
         /// <summary>From so many lines on it is a page in another script.</summary>
         const int Foreign = 4;
 
-        /// <summary>Several pieces about as wide as they are high, all with more room between them than letters have</summary>
+        /// <summary>Several pieces about as wide as they are high, all with more room between them than letters have, those of a typewriter too</summary>
         static bool IsRowOfIcons(byte[] brightness, int width, Area gap)
         {
             int left = (int)gap.Left, right = Math.Min(width, (int)Math.Ceiling(gap.Right)), top = (int)gap.Top, bottom = (int)gap.Bottom, high = bottom - top;
@@ -241,7 +265,7 @@ namespace Kadraj.Shield
                     if (from < 0) from = x;
                     last = x;
                 }
-                if (from < 0 || x < right && x - last < high * 0.3) continue;
+                if (from < 0 || x < right && x - last < high * 0.45) continue;
                 int wide = last + 1 - from;
                 if (wide < high * 0.8 || wide > high * 1.8) return false;
                 count++;
@@ -261,14 +285,15 @@ namespace Kadraj.Shield
         }
 
         /// <summary>A gap and what looks like a piece of the same word right beside it</summary>
-        static Area WithRest(Area gap, List<ReadLine> lines)
+        /// <param name="isName">What stands right before it is a piece of it, whatever it looks like.</param>
+        static Area WithRest(Area gap, List<ReadLine> lines, bool isName = false)
         {
             double left = gap.Left, right = gap.Right, near = gap.Height * 0.7;
             foreach (ReadLine line in lines)
                 foreach (ReadWord word in line.Words)
                 {
                     Area p = word.Place;
-                    if (Math.Min(p.Bottom, gap.Bottom) - Math.Max(p.Top, gap.Top) < Math.Min(p.Height, gap.Height) * 0.4 || word.Text.EndsWith(":") || !PrivateText.IsRest(word.Text)) continue;
+                    if (Math.Min(p.Bottom, gap.Bottom) - Math.Max(p.Top, gap.Top) < Math.Min(p.Height, gap.Height) * 0.4 || word.Text.EndsWith(":") || !PrivateText.IsRest(word.Text) && !(isName && p.Right <= left + near)) continue;
                     if (p.Left >= right - near && p.Left - right < near) right = Math.Max(right, p.Right);
                     else if (p.Right <= left + near && left - p.Right < near) left = Math.Min(left, p.Left);
                 }
@@ -390,7 +415,7 @@ namespace Kadraj.Shield
                 {
                     Area g = Wider(gaps[i], width, height);
                     if (middle < tops[i] || middle > tops[i] + g.Height * scales[i]) continue;
-                    ReadLine own = Moved(line, g.Left * scales[i] - margin, g.Top * scales[i] - tops[i], 1 / scales[i]);
+                    ReadLine own = PrivateText.Straight(Moved(line, g.Left * scales[i] - margin, g.Top * scales[i] - tops[i], 1 / scales[i]));
                     // Only a little of it: that does not say what the rest is.
                     double covered = 0;
                     foreach (ReadWord word in own.Words) covered += word.Place.Width;
