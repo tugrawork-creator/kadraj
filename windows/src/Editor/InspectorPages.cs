@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Highlights;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
@@ -314,6 +315,7 @@ namespace Kadraj.Editor
                         ShownWhile(() => has() && Selected.Speed != 1, Info(Text.Get("Kayıttaki süresi"), () => TwoDigits(Of(c => c.SourceDuration))))),
                     Ui.Column(8, Split(), delete))),
                 Idle(),
+                Moments(),
                 Marked());
         }
 
@@ -364,6 +366,21 @@ namespace Kadraj.Editor
                 }, 10),
                 Info(Text.Get("Kalacak süre"), left),
                 keep));
+        }
+
+        /// <summary>The way to the best moments, for those who have opened the whole recording and look for its good parts.</summary>
+        Stack Moments()
+        {
+            Button find = Wide(Text.Get("En İyi Anları Bul"), HighlightsWindow.Star, delegate
+            {
+                Model.Pause();
+                // What was cut out a second ago is no best moment, either.
+                Model.SaveNow();
+                KadrajApp.OpenHighlights(Project);
+            });
+            Ui.Explain(find, Text.Get("Kendi penceresinde açılır"));
+            return ShownWhile(() => HighlightsWindow.CanOpen(Project), Section(Text.Get("En İyi Anlar"),
+                Small(Text.Get("Sesin yükseldiği ve ekranın hareketlendiği yerler bulunur; beğendiğini ayrı bir klip yaparsın. Bu video olduğu gibi kalır.")), find));
         }
 
         Stack Idle()

@@ -27,6 +27,17 @@
     </Setter>
   </Style>
 
+  <!-- For what reaches to the edges of a panel: the ring lies inside of it -->
+  <Style x:Key="PanelFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Rectangle Margin="4" RadiusX="16" RadiusY="16" Stroke="{DynamicResource Focus}" StrokeThickness="2"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- What one sees of an InlinePicker is lower than where it can be hit. -->
   <Style x:Key="InlineFocus">
     <Setter Property="Control.Template">

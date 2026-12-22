@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -10,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Highlights;
 using Kadraj.Recorder;
 
 namespace Kadraj.Library
@@ -217,6 +219,18 @@ namespace Kadraj.Library
             sign.Text = glyph;
             Theme.Paint(sign, TextBlock.ForegroundProperty, color);
             title.Text = words;
+        }
+    }
+
+    /// <summary>On the picture of a recording: opens its best moments.</summary>
+    sealed class MomentsButton : PlateButton
+    {
+        public MomentsButton(bool isLarge) : base(isLarge)
+        {
+            string words = Text.Get("En İyi Anlar");
+            Write(HighlightsWindow.Star, Theme.Text, words);
+            AutomationProperties.SetName(this, words);
+            Ui.Explain(this, Text.Get("Kaydın öne çıkan yerlerini bulur; beğendiğini tek tıkla klip yaparsın"));
         }
     }
 

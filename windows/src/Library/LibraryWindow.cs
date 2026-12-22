@@ -516,6 +516,7 @@ namespace Kadraj.Library
                 OpenMenu(card, at, PlacementMode.Bottom);
             };
             card.Wanted += delegate { CopyForChat(card.Project, Settings.Shared.ChatLimit); };
+            card.MomentsWanted += delegate { KadrajApp.OpenHighlights(card.Project); };
             card.GotKeyboardFocus += delegate { Select(card); };
             card.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {

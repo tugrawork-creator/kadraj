@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 using Kadraj.App;
 using Kadraj.Design;
 using Kadraj.Export;
+using Kadraj.Highlights;
 using Kadraj.Models;
 
 namespace Kadraj.Library
@@ -59,6 +60,7 @@ namespace Kadraj.Library
         readonly Stack parts;
         readonly Marking corners;
         readonly ChatButton chat;
+        readonly MomentsButton moments;
         bool isSelected, isOver, fitsChat, isChatBusy, isLoaded;
         string file;
         /// <summary>When the picture in the file was made.</summary>
@@ -73,6 +75,8 @@ namespace Kadraj.Library
         public event Action<FrameworkElement> Asked;
         /// <summary>It is wanted in a chat.</summary>
         public event Action Wanted;
+        /// <summary>Its best moments are wanted.</summary>
+        public event Action MomentsWanted;
         public event Action PictureChanged;
 
         public LibraryCard(bool isLarge = false)
@@ -108,9 +112,15 @@ namespace Kadraj.Library
                 Height = 26, CornerRadius = new CornerRadius(9), Padding = new Thickness(9, 0, 9, 1), Margin = chip.Margin, Child = length,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom
             };
-            chat = new ChatButton(isLarge) { Margin = chip.Margin, Focusable = false };
+            chat = new ChatButton(isLarge) { Focusable = false };
             chat.Click += delegate { if (Wanted != null) Wanted(); };
-            foreach (UIElement e in new UIElement[] { ground, bare, haze, picture, chip, Theme.Paint(plate, Border.BackgroundProperty, Theme.Ground), chat }) top.Children.Add(e);
+            moments = new MomentsButton(isLarge) { Focusable = false };
+            moments.Click += delegate { if (MomentsWanted != null) MomentsWanted(); };
+            Stack ways = Ui.Row(8, chat, moments);
+            ways.Margin = chip.Margin;
+            ways.HorizontalAlignment = HorizontalAlignment.Left;
+            ways.VerticalAlignment = VerticalAlignment.Bottom;
+            foreach (UIElement e in new UIElement[] { ground, bare, haze, picture, chip, Theme.Paint(plate, Border.BackgroundProperty, Theme.Ground), ways }) top.Children.Add(e);
             Children.Add(top);
 
             // The words
@@ -149,13 +159,13 @@ namespace Kadraj.Library
                     isOver = true;
                     Ui.Show(over, true);
                     Motion.From(over, OpacityProperty, 0, 0.14);
-                    ShowChatButton();
+                    ShowWays();
                 };
                 MouseLeave += delegate
                 {
                     isOver = false;
                     Ui.Show(over, false);
-                    ShowChatButton();
+                    ShowWays();
                 };
             }
 
@@ -229,13 +239,18 @@ namespace Kadraj.Library
             fitsChat = Project != null && !Fit.IsTooLong(limit * Exporter.Megabyte, Project.OutputDuration);
             isChatBusy = condition != ChatButton.Condition.Rests;
             chat.Say(condition, progress, limit);
-            ShowChatButton();
+            ShowWays();
         }
 
-        /// <summary>On the large card it is always there, on the others with the mouse, or as long as there is something to say.</summary>
-        void ShowChatButton()
+        /// <summary>
+        /// Into a chat, and to the best moments. On the large card they are always there, on the others with the mouse, or as long
+        /// as there is something to say. There it is only one of them: what is too long for a chat has parts that are not.
+        /// </summary>
+        void ShowWays()
         {
-            Ui.Show(chat, isChatBusy || fitsChat && (parts != null || isOver));
+            bool isLarge = parts != null, isChatThere = isChatBusy || fitsChat && (isLarge || isOver);
+            Ui.Show(chat, isChatThere);
+            Ui.Show(moments, Project != null && HighlightsWindow.CanOpen(Project) && (isLarge || isOver && !isChatThere));
         }
 
         /// <summary>What was recorded beside the picture: a sign and a word for each. Never empty.</summary>

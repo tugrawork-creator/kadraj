@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Kadraj.App;
@@ -24,13 +25,14 @@ namespace Kadraj.Highlights
     /// </summary>
     sealed class HighlightsWindow : KadrajWindow
     {
-        const double ListWidth = 392;
+        const double ListWidth = 374, PlaySize = 46;
         /// <summary>Whoever has recorded less than that has seen it all (seconds).</summary>
         const double Least = 30;
         /// <summary>A star. In both sets of signs that Windows has had.</summary>
         public const string Star = "\uE735";
 
         readonly string folder;
+        readonly RecordingEvents events;
         readonly HighlightModel model;
         readonly HighlightSearch search;
         readonly HighlightPictures pictures;
@@ -39,17 +41,20 @@ namespace Kadraj.Highlights
         readonly HighlightStage stage;
         readonly ClipStrip strip;
         readonly PulseStrip pulse;
-        readonly Segments shapes;
-        readonly ToggleButton face;
+        readonly ShapeRail shapes;
+        readonly HeadBar bar;
         readonly Button play, make, copy, summary, together, clear;
-        readonly TextBlock name, clock, heading, state = Ui.Note("", 12);
-        readonly FrameworkElement headRow, stateRow, faceRow, hint, listPanel;
+        readonly TextBlock name, time, total, count, chosen, state = Ui.Note("", 13);
+        readonly ProgressBar progress;
+        readonly FrameworkElement pick, chosenRow, stateRow, transport, edges, hint, listPanel;
         readonly StackPanel list = new StackPanel();
         readonly ScrollViewer scroller;
         readonly List<HighlightCard> cards = new List<HighlightCard>();
-        readonly TextBlock chatState = Ui.Text("", 12.5, null, Theme.Text2);
+        readonly TextBlock chatState = Ui.Text("", 13, null, Theme.Text2);
         /// <summary>What was made here already: what is seen → which clip it is in the library</summary>
         readonly Dictionary<string, Guid> made = new Dictionary<string, Guid>();
+        /// <summary>The clips of a single moment, and where that one is at its best (seconds of the recording)</summary>
+        readonly Dictionary<Guid, double> clipped = new Dictionary<Guid, double>();
         HighlightReport taken;
         bool wasRunning;
         string lastProblem;
@@ -57,7 +62,7 @@ namespace Kadraj.Highlights
         bool isChanging;
         Job<Project> making;
         Job<Crop> looking;
-        bool hasLooked, wasPlaying, isFocusFromKeys, isClosed;
+        bool hasLooked, wasPlaying, isClosed;
         /// <summary>The clip that is on its way to the clipboard; and whether its news is there already</summary>
         Guid copied;
         bool tellsProgress;
@@ -78,11 +83,11 @@ namespace Kadraj.Highlights
         public HighlightStage Stage { get { return stage; } }
         public ClipStrip Strip { get { return strip; } }
         public PulseStrip Pulse { get { return pulse; } }
-        public Segments Shapes { get { return shapes; } }
+        public ShapeRail Shapes { get { return shapes; } }
         public IList<HighlightCard> Cards { get { return cards.AsReadOnly(); } }
         public bool IsMaking { get { return making != null; } }
 
-        public HighlightsWindow(Project recording) : base(Text.Get("En İyi Anlar"), ResizeMode.CanResize)
+        public HighlightsWindow(Project recording) : base(Text.Get("En İyi Anlar"), ResizeMode.CanResize, Theme.Studio, HeadBar.Room)
         {
             MinWidth = 1000;
             MinHeight = 640;
@@ -91,94 +96,136 @@ namespace Kadraj.Highlights
             model = new HighlightModel(recording);
             search = new HighlightSearch(recording, folder);
             pictures = new HighlightPictures(Path.Combine(folder, recording.Screen.File));
-            preview = new PreviewPlayer(folder, ProjectStore.Shared.EventsOf(recording));
+            events = ProjectStore.Shared.EventsOf(recording);
+            preview = new PreviewPlayer(folder, events);
             player = new ClipPlayer(preview);
 
             // Title bar
-            name = Ui.Text(recording.Name, 13, null, Theme.Text2);
-            Stack bar = Ui.Row(9, Ui.Icon(Star, 14, Theme.Orange), Ui.Text(Text.Get("En İyi Anlar"), 13.5, FontWeights.SemiBold), Ui.Stretch(name));
-            bar.Margin = new Thickness(18, 0, CaptionWidth + 12, 0);
-            TitleBar.Children.Insert(0, bar);
+            ToolButton library = new ToolButton(Text.Get("Kütüphane"), Glyph.Library, KadrajApp.OpenLibrary) { Height = HeadBar.ToolHeight };
+            Ui.Explain(library, Text.Get("Bütün kayıtlarını gösterir"));
+            name = Ui.Text(recording.Name, 15, FontWeights.Bold);
+            name.ToolTip = recording.Name;
+            copy = HeadBar.Main(Text.Get("Discord için Kopyala"), Glyph.Copy, Copy, "Button");
+            Ui.Explain(copy, Text.Get("Discord'a sığacak kadar küçültüp panoya koyar; klip kütüphanene de eklenir (Ctrl+C)"));
+            make = HeadBar.Main(Text.Get("Klip Yap"), Glyph.Film, Make, "AccentButton");
+            Ui.Explain(make, Text.Get("Klibi gördüğün hâliyle kütüphanene ekler; kaydın olduğu gibi kalır (Enter)"));
+            foreach (FrameworkElement e in new FrameworkElement[] { library, copy, make }) Clickable(Ui.Middle(e));
+            bar = new HeadBar(Ui.Row(12, library, name, OnLineOf(name, Ui.Text(Text.Get("En İyi Anlar"), 14, null, Theme.Text2))), null, Ui.Row(8, copy, make))
+            {
+                Height = HeadBar.Room, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(HeadBar.Edge, 0, CaptionWidth + 16, 0)
+            };
+            bar.Give(ToolButton.Bare, library);
+            Root.Children.Add(bar);
+            SizeChanged += delegate
+            {
+                // In a low window the clip needs the room more than the pulse does.
+                pulse.Height = ActualHeight < 720 ? PulseStrip.Low : PulseStrip.Tall;
+                FitBar();
+            };
 
-            // The clip
-            stage = new HighlightStage(recording, preview, player);
-            play = Ui.IconButton(Glyph.Play, "", player.Toggle, "AccentButton", 15);
-            play.Width = play.Height = 40;
-            play.Padding = new Thickness(0);
-            play.Focusable = false;
-            Look.SetRadius(play, new CornerRadius(20));
-            clock = Ui.Text("", 13, FontWeights.SemiBold);
-            clock.Width = 100;
-            strip = new ClipStrip(model, player, pictures);
-            Grid film = new Grid { Margin = new Thickness(18, 0, 8, 0) };
-            foreach (GridLength w in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) }) film.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-            Grid.SetColumn(clock, 1);
-            Grid.SetColumn(strip, 2);
-            film.Children.Add(play);
-            film.Children.Add(Ui.Margin(clock, 14, 0, 0, 0));
-            film.Children.Add(strip);
-
-            // What becomes of it
-            shapes = new Segments(new[] { Text.Get("Yatay"), Text.Get("Dikey"), Text.Get("Dikey, kırpmadan") }, 0);
-            shapes.VerticalAlignment = VerticalAlignment.Center;
-            shapes.MinWidth = 384;
+            // Which shape the clip gets
+            shapes = new ShapeRail();
             shapes.Changed += delegate(int i)
             {
                 Change(delegate { model.Shape = (ClipShape)i; }, () => player.Time, player.IsPlaying);
                 LookForFace();
             };
-            face = Ui.Switch(Text.Get("Yüzün üstte"), true, on => Change(delegate { model.ShowsFace = on; }, () => player.Time, player.IsPlaying));
-            faceRow = Ui.Middle(face);
-            copy = Ui.Button(Text.Get("Discord'a Kopyala"), Copy, "Button", Glyph.Copy);
-            Ui.Explain(copy, Text.Get("Discord'a sığacak kadar küçültüp panoya koyar; sohbete yapıştırman yeter (Ctrl+C)"));
-            make = Ui.Button(Text.Get("Klip Yap"), Make, "AccentButton", Glyph.Film);
-            Ui.Explain(make, Text.Get("Gördüğün gibi kütüphanene ekler; kaydın olduğu gibi kalır (Enter)"));
-            TwoEnds work = new TwoEnds(Ui.Row(12, shapes, faceRow), Ui.Row(10, copy, make)) { Margin = new Thickness(18, 12, 8, 12) };
+            shapes.FaceChanged += on => Change(delegate { model.ShowsFace = on; }, () => player.Time, player.IsPlaying);
+
+            // The clip
+            stage = new HighlightStage(recording, preview, player);
+            play = Ui.IconButton(Glyph.Play, "", player.Toggle, "AccentButton", 18);
+            play.Width = play.Height = PlaySize;
+            play.Padding = new Thickness(0);
+            Look.SetRadius(play, new CornerRadius(PlaySize / 2));
+            time = Ui.Text("", 22, FontWeights.ExtraBold);
+            total = Ui.Text("", 15, null, Theme.Text2);
+            foreach (TextBlock t in new[] { time, total }) Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
+            OnLineOf(time, total);
+            edges = Ui.GivesWay(Ui.Text(Text.Get("Uçlarından çekerek klibi uzat ya da kısalt"), 13, null, Theme.Text2), 1);
+            strip = new ClipStrip(model, player, pictures);
+            Ui.Explain(strip, Text.Get("I: klip gördüğün yerden başlasın. O: orada bitsin. Shift ile birlikte klibi birer saniye uzatırlar."));
+            transport = Ui.Column(8, Ui.Margin(Ui.Row(14, play, Ui.Middle(Ui.Row(8, time, total)), Ui.Spacer(), edges), HighlightStage.Side, 0, HighlightStage.Side, 0),
+                Ui.Margin(strip, HighlightStage.Side - ClipStrip.Side, 0, HighlightStage.Side - ClipStrip.Side, 0));
+            transport.Margin = new Thickness(0, 0, 0, 14);
+            // Whoever came to its button with the Tab key goes through the clip from there.
+            transport.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                bool isFar = Keyboard.Modifiers == ModifierKeys.Shift;
+                if (!e.Handled && (isFar || Keyboard.Modifiers == ModifierKeys.None)) e.Handled = Go(e.Key, isFar);
+            };
+            Grid well = new Grid { Margin = new Thickness(Theme.Gap, 0, 0, 0) };
+            well.RowDefinitions.Add(new RowDefinition());
+            well.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Border ground = new Border { Background = Theme.Well, CornerRadius = new CornerRadius(Theme.PanelRadius) };
+            Grid.SetRowSpan(ground, 2);
+            Grid.SetRow(transport, 1);
+            foreach (UIElement e in new UIElement[] { ground, stage, transport }) well.Children.Add(e);
+            // The light of the picture ends where the well does.
+            well.SizeChanged += delegate { well.Clip = new RectangleGeometry(new Rect(well.RenderSize), Theme.PanelRadius, Theme.PanelRadius); };
 
             // The list
-            heading = Ui.Text("", 15, FontWeights.SemiBold);
-            summary = Ui.Button(Text.Get("60 sn Özet"), Summarize, "Button", Glyph.Wand);
-            Ui.Explain(summary, Text.Get("En iyi anları bir dakikayı geçmeyen tek videoda birleştirir"));
+            count = Ui.Text("", 17, FontWeights.ExtraBold, Theme.Text2);
+            pick = Ui.GivesWay(Ui.Text(Text.Get("birleştirmek için seç"), 13, null, Theme.Text2), 1);
+            Stack head = Ui.Row(8, PanelPage.Heading(Text.Get("Anlar")), count, Ui.Spacer(), pick);
+            summary = PanelPage.Wide(Text.Get("1 Dakikalık Özet"), Glyph.Wand, Summarize);
+            Ui.Explain(summary, Text.Get("En iyi anlardan bir dakikaya sığanları seçer, art arda oynatır"));
+            chosen = Ui.Text("", 14, FontWeights.Bold);
+            Typography.SetNumeralAlignment(chosen, FontNumeralAlignment.Tabular);
             together = Ui.Button(Text.Get("Hepsini İzle"), delegate { Change(model.Join, () => 0, true); });
+            together.Height = 30;
+            Look.SetRadius(together, new CornerRadius(9));
             clear = Ui.IconButton(Glyph.Close, Text.Get("Seçimi temizle (Esc)"), delegate { Change(model.TickNone, () => 0, false); }, "IconButton", 12);
-            Stack top = Ui.Row(6, Ui.Stretch(heading), summary, together, clear);
-            top.Height = 32;
-            headRow = Ui.Margin(top, 16, 0, 12, 8);
-            stateRow = Ui.Margin(Ui.Row(9, new Spinner(14), Ui.Stretch(state)), 16, 4, 14, 8);
-            TextBlock more = Ui.Note(Text.Get("Gözden kaçan bir yer mi var? Aşağıdaki nabızda oraya tıkla."), 12);
+            clear.Width = clear.Height = 30;
+            Look.SetRadius(clear, new CornerRadius(9));
+            chosenRow = Theme.Paint(new Border { Height = summary.Height, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 0, 4, 0), Child = Ui.Row(4, Ui.Stretch(chosen), together, clear) }, Border.BackgroundProperty, Theme.Fill);
+            progress = new ProgressBar { Maximum = 1, Height = 4 };
+            AutomationProperties.SetLabeledBy(progress, state);
+            // At the foot: when it goes, nothing moves away under the mouse.
+            stateRow = Ui.Margin(Ui.Column(8, state, progress), 18, 12, 22, 16);
+            Stack above = Ui.Column(12, head, summary, chosenRow);
+            above.Margin = new Thickness(18, 16, 22, 10);
+            TextBlock more = Ui.Note(Text.Get("Gözden kaçan bir yer mi var? Aşağıdaki nabızda oraya tıkla."), 13);
             more.TextAlignment = TextAlignment.Center;
-            more.MaxWidth = 205;
-            hint = Ui.Margin(more, 0, 14, 0, 6);
-            Stack rows = Ui.Column(0, list, hint);
-            rows.Margin = new Thickness(8, 0, 8, 10);
-            scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = rows, Focusable = false };
-            DockPanel side = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-            DockPanel.SetDock(headRow, Dock.Top);
-            DockPanel.SetDock(stateRow, Dock.Top);
-            side.Children.Add(headRow);
+            more.MaxWidth = 250;
+            hint = Ui.Margin(more, 0, 16, 0, 8);
+            scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = Ui.Margin(Ui.Column(0, list, hint), 8, 0, 12, 12), Focusable = false };
+            // One stop for the Tab key. Inside of it the arrows go from circle to circle.
+            KeyboardNavigation.SetTabNavigation(list, KeyboardNavigationMode.Once);
+            KeyboardNavigation.SetDirectionalNavigation(list, KeyboardNavigationMode.Contained);
+            DockPanel side = new DockPanel();
+            DockPanel.SetDock(above, Dock.Top);
+            DockPanel.SetDock(stateRow, Dock.Bottom);
+            side.Children.Add(above);
             side.Children.Add(stateRow);
             side.Children.Add(scroller);
             listPanel = Surface(side);
             listPanel.Width = ListWidth;
             listPanel.Margin = new Thickness(Theme.Gap, 0, 0, 0);
 
-            // The whole recording
+            // The whole recording. Its name is as wide as what lies above it.
             pulse = new PulseStrip(model, player);
-            Border below = Surface(pulse);
+            TextBlock pulseName = Ui.Text(Text.Get("Kaydın nabzı"), 13, null, Theme.Text2);
+            pulseName.TextAlignment = TextAlignment.Center;
+            pulseName.TextWrapping = TextWrapping.Wrap;
+            pulseName.HorizontalAlignment = HorizontalAlignment.Center;
+            pulseName.MaxWidth = 80;
+            Stack label = Ui.Middle(Ui.Column(8, new Beat(38, false), pulseName));
+            label.Width = ShapeRail.Wide;
+            Border below = Surface(Ui.Row(0, label, Ui.Stretch(pulse)));
             below.Margin = new Thickness(0, Theme.Gap, 0, 0);
 
-            Grid workspace = new Grid { Margin = new Thickness(Theme.Gap, TitleHeight + 2, Theme.Gap, Theme.Gap) };
+            Grid workspace = new Grid { Margin = new Thickness(HeadBar.Edge, HeadBar.Room, HeadBar.Edge, HeadBar.Edge) };
+            workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             workspace.ColumnDefinitions.Add(new ColumnDefinition());
             workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             workspace.RowDefinitions.Add(new RowDefinition());
-            for (int i = 0; i < 3; i++) workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(film, 1);
-            Grid.SetRow(work, 2);
-            Grid.SetColumn(listPanel, 1);
-            Grid.SetRowSpan(listPanel, 3);
-            Grid.SetRow(below, 3);
-            Grid.SetColumnSpan(below, 2);
-            foreach (UIElement e in new UIElement[] { stage, film, work, listPanel, below }) workspace.Children.Add(e);
+            workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetColumn(well, 1);
+            Grid.SetColumn(listPanel, 2);
+            Grid.SetRow(below, 1);
+            Grid.SetColumnSpan(below, 3);
+            foreach (UIElement e in new UIElement[] { shapes, well, listPanel, below }) workspace.Children.Add(e);
             Root.Children.Add(workspace);
 
             model.Changed += OnModel;
@@ -197,7 +244,6 @@ namespace Kadraj.Highlights
             ProjectStore.Shared.Renamed += OnRenamed;
             ProjectStore.Shared.Deleted += OnDeleted;
             PreviewKeyDown += delegate(object sender, KeyEventArgs e) { e.Handled = React(e.Key, Keyboard.Modifiers, e.IsRepeat); };
-            GotKeyboardFocus += delegate { isFocusFromKeys = InputManager.Current.MostRecentInputDevice is KeyboardDevice; };
             Loaded += delegate { Focus(); };
             Activated += delegate { LookAgain(); };
             IsVisibleChanged += delegate { OnVisible(); };
@@ -205,6 +251,21 @@ namespace Kadraj.Highlights
             OnSearch();
             OnModel();
             ShowTime();
+        }
+
+        /// <summary>Smaller letters on one line with the larger ones beside them, not in their middle</summary>
+        static TextBlock OnLineOf(TextBlock larger, TextBlock smaller)
+        {
+            smaller.Margin = new Thickness(0, 2 * (larger.FontSize - smaller.FontSize) * (Theme.Font.Baseline - Theme.Font.LineSpacing / 2), 0, 0);
+            return smaller;
+        }
+
+        /// <summary>The name of the recording gets what the rest of the title bar leaves.</summary>
+        void FitBar()
+        {
+            name.MaxWidth = Math.Max(200, Math.Min(640, ActualWidth - 800));
+            bar.UpdateLayout();             // it reckons with the widths of now
+            bar.MakeRoom();
         }
 
         static Border Surface(UIElement content)
@@ -220,7 +281,9 @@ namespace Kadraj.Highlights
             isChanging = true;
             change();
             isChanging = false;
-            if (player.Clip != model.Clip) player.Show(model.Clip, model.Clip == null ? 0 : time(), plays);
+            if (player.Clip == model.Clip) return;
+            stage.Forget();
+            player.Show(model.Clip, model.Clip == null ? 0 : time(), plays);
         }
 
         void OnModel()
@@ -235,19 +298,30 @@ namespace Kadraj.Highlights
         {
             Change(delegate { model.Select(h); }, () => 0, true);
             if (player.Clip != null && !(player.IsPlaying && player.Time < 0.5)) player.Show(model.Clip, 0, true);
+            ShowCard();
+        }
+
+        /// <summary>The card of what is looked at may be outside of what is seen of the list.</summary>
+        void ShowCard()
+        {
+            int at = model.Moments.IndexOf(model.Selected);
+            if (at < 0 || at >= cards.Count) return;
+            scroller.UpdateLayout();        // it may be new
+            cards[at].BringIntoView(new Rect(0, -8, cards[at].ActualWidth, cards[at].ActualHeight + 16));
         }
 
         /// <summary>What was going on there? Kadraj may have missed something.</summary>
         void LookAt(double at)
         {
-            if (!search.IsComplete && model.Moments.Count == 0) return;     // it is still listening
+            if (taken == null) return;      // it is still listening
             bool isThere = false;
             Change(delegate { isThere = model.Point(at); }, () => 0, true);
             if (!isThere) stage.Tell(News(Glyph.Cut, Text.Get("Burayı düzenlerken kesmişsin"), Text.Get("Geri getirmek için kaydı düzenleyicide aç."), Ui.Button(Text.Get("Düzenle"), delegate
             {
                 player.Pause();
                 KadrajApp.OpenEditor(model.Recording);
-            })), 7);
+            })), 7, true);
+            else ShowCard();
         }
 
         void Tick(Highlight h, bool isTicked)
@@ -274,18 +348,25 @@ namespace Kadraj.Highlights
         /// <summary>The picture shows where it begins or ends now.</summary>
         void OnStretched(Highlight h, double from, double until, bool isBeginning)
         {
+            // Where all of it is cut out, nothing would be left to take hold of. The end stays where it is.
+            if (!(HighlightClips.Length(model.Recording, new[] { new Highlight { From = from, Until = until } }) > 0)) return;
             isChanging = true;
             model.Stretch(h, from, until);
             isChanging = false;
+            stage.Forget();
             if (model.Clip != null) player.Show(model.Clip, isBeginning ? 0 : Math.Max(0, model.Clip.OutputDuration - 0.02), false);
         }
 
         void ShowTime()
         {
-            clock.Text = player.Clip == null ? "" : Format.Clock(player.Time) + " / " + Format.Clock(Math.Round(player.Duration));
-            ((TextBlock)play.Content).Text = player.IsPlaying ? Glyph.Pause : Glyph.Play;
+            time.Text = Format.Clock(player.Time);
+            total.Text = "/ " + Format.Clock(Math.Round(player.Duration));
+            string sign = player.IsPlaying ? Glyph.Pause : Glyph.Play;
+            TextBlock seen = (TextBlock)play.Content;
+            // While it plays this is called with every picture.
+            if (seen.Text == sign && play.ToolTip != null) return;
+            seen.Text = sign;
             Ui.Tip(play, player.IsPlaying ? Text.Get("Duraklat (Boşluk)") : Text.Get("Oynat (Boşluk)"));
-            play.IsEnabled = player.Clip != null;
         }
 
         // ------------------------------------------------------------------ The list
@@ -293,7 +374,8 @@ namespace Kadraj.Highlights
         void OnSearch()
         {
             string percent = Text.Percent(Math.Floor(search.Progress * 100) / 100);
-            state.Text = search.Found != null ? Text.Format("Ekrandaki yazılara da bakılıyor, sıra değişebilir… %@", percent) : Text.Format("Kaydın dinleniyor… %@", percent);
+            state.Text = search.Found != null ? Text.Format("Ekrandaki yazılara da bakılıyor, liste değişebilir… %@", percent) : Text.Format("Kaydının sesine bakılıyor… %@", percent);
+            progress.Value = search.Progress;
             pulse.Progress = search.IsRunning && search.Found == null ? search.Progress : 1;
             // Most of the time it has only got a bit further.
             if (search.Found == taken && search.IsRunning == wasRunning && search.Problem == lastProblem) return;
@@ -306,6 +388,7 @@ namespace Kadraj.Highlights
                 pulse.Curve = taken.Curve;
                 if (player.IsPlaying || player.Time > 0) model.Hold();
                 Change(delegate { model.Take(taken.Moments); }, () => player.Time, player.IsPlaying);
+                if (IsLoaded && model.Moments.Count > 0) Ui.Announce(count, Text.Format("%lld an bulundu", model.Moments.Count));
             }
             UpdateList();
             UpdateWork();
@@ -322,22 +405,26 @@ namespace Kadraj.Highlights
                 stage.Message = null;
                 return;
             }
-            Stack all = Ui.Column(12);
+            Stack all = Ui.Column(16);
             bool isBusy = next == "listening" || next == "reading";
-            if (isBusy) all.Children.Add(new Spinner(34));
+            if (isBusy) all.Children.Add(new Beat(150, true));
             else all.Children.Add(Ui.Icon(next == "problem" ? Glyph.Warning : Star, 34, next == "problem" ? Theme.Warning : Theme.Text3));
-            string title = next == "problem" ? Text.Get("Kayda bakılamadı") : next == "nothing" ? Text.Get("Öne çıkan bir an bulamadım") : next == "reading" ? Text.Get("Ekrandaki yazılara bakılıyor…") : Text.Get("En iyi anların aranıyor…");
+            string title = next == "problem" ? Text.Get("Kayda bakılamadı") : next == "nothing" ? Text.Get("Öne çıkan bir an bulunamadı") : next == "reading" ? Text.Get("Ekrandaki yazılara bakılıyor…") : Text.Get("En iyi anların aranıyor…");
             string detail = next == "problem" ? search.Problem
                 : next == "nothing" ? Text.Get("Aşağıdaki nabızda bir yere tıkla, kendi anını seç.")
-                    + (HotKeys.CanMark ? "\n" + Text.Format("Oynarken %@ ile işaretlediğin anlar burada hep en başta çıkar.", HotKeys.MarkName) : "")
-                : Text.Get("Sesin, oyunun sesi ve ekranda olanlar birlikte değerlendiriliyor. Her şey bu bilgisayarda kalıyor.");
-            TextBlock large = Ui.Text(title, 20, FontWeights.SemiBold), small = Ui.Note(detail, 13);
-            large.HorizontalAlignment = HorizontalAlignment.Center;
-            small.TextAlignment = TextAlignment.Center;
-            all.Children.Add(large);
-            all.Children.Add(small);
-            if (next == "problem") all.Children.Add(Ui.Centered(Ui.Button(Text.Get("Tekrar Dene"), search.Start, "AccentButton")));
-            all.MaxWidth = 460;
+                    + (HotKeys.CanMark ? "\n" + Text.Format("Kaydederken %@ ile işaretlediğin anlar burada en başta çıkar.", HotKeys.MarkName) : "")
+                : Text.Get("Nerede ses yükselmiş, ekranda neler olmuş, hepsine bakılıyor. Her şey bu bilgisayarda kalıyor.");
+            TextBlock large = Ui.Text(title, 22, FontWeights.ExtraBold), small = Ui.Note(detail, 14);
+            large.TextAlignment = small.TextAlignment = TextAlignment.Center;
+            large.TextWrapping = TextWrapping.Wrap;
+            large.Loaded += delegate { Ui.Announce(large, isBusy ? title : title + ". " + detail); };
+            all.Children.Add(Ui.Column(6, large, small));
+            if (next == "problem")
+            {
+                Button again = HeadBar.Main(Text.Get("Tekrar Dene"), Glyph.Refresh, search.Start, "AccentButton");
+                all.Children.Add(Ui.Centered(again));
+            }
+            all.MaxWidth = 470;
             stage.Message = Ui.Centered(all);
         }
 
@@ -345,11 +432,15 @@ namespace Kadraj.Highlights
         {
             IList<Highlight> moments = model.Moments;
             int ticked = model.TickedCount;
-            heading.Text = ticked > 0 ? Text.Format("%lld an seçili", ticked) + " · " + Format.Clock(Math.Round(model.TickedLength)) : moments.Count > 0 ? Text.Format("%lld an", moments.Count) : "";
+            // The button that was pressed may be hidden now.
+            Button had = new[] { summary, together, clear }.FirstOrDefault(b => b.IsKeyboardFocused);
+            count.Text = moments.Count > 0 ? moments.Count.ToString(Text.Culture) : "";
+            Ui.Show(pick, ticked == 0 && moments.Count > 1);
             Ui.Show(summary, ticked == 0 && model.CanSummarize);
+            Ui.Show(chosenRow, ticked > 0);
+            chosen.Text = Text.Format("%lld an seçili", ticked) + " · " + Format.Clock(Math.Round(model.TickedLength));
             Ui.Show(together, ticked > 1 && !model.IsJoined);
-            Ui.Show(clear, ticked > 0);
-            Ui.Show(headRow, moments.Count > 0);
+            if (had != null && !had.IsVisible) (ticked > 0 ? clear : summary).Focus();
             Ui.Show(hint, search.IsComplete && moments.Count > 0);
             // Without a list the stage has all the room.
             Ui.Show(listPanel, moments.Count > 0 || search.IsRunning);
@@ -358,22 +449,35 @@ namespace Kadraj.Highlights
             {
                 while (cards.Count > moments.Count) cards.RemoveAt(cards.Count - 1);
                 while (cards.Count < moments.Count) cards.Add(MakeCard());
-                list.Children.Clear();
-                foreach (HighlightCard c in cards) list.Children.Add(c);
-                for (int i = 0; i < coming; i++) list.Children.Add(Placeholder(i));
+                List<UIElement> rows = new List<UIElement>(cards);
+                for (int i = 0; i < coming; i++) rows.Add(Placeholder(i));
+                Ui.SetChildren(list, rows);
             }
+            HashSet<Highlight> done = Clipped();
             for (int i = 0; i < cards.Count; i++)
             {
                 Highlight h = moments[i];
-                cards[i].Show(h, i + 1, model.Shown.Contains(h), model.IsTicked(h));
+                cards[i].Show(h, model.NumberOf(h), model.Shown.Contains(h), model.IsTicked(h), done.Contains(h));
                 cards[i].Renew(pictures);
             }
             WantPictures();
         }
 
+        /// <summary>The moments of which there is a clip by now. Two of them may lie over each other: it is of the nearer one.</summary>
+        HashSet<Highlight> Clipped()
+        {
+            HashSet<Highlight> all = new HashSet<Highlight>();
+            foreach (KeyValuePair<Guid, double> c in clipped)
+            {
+                Highlight h = model.Moments.OrderBy(m => Math.Abs(m.Best - c.Value)).FirstOrDefault();
+                if (h != null && c.Value >= h.From && c.Value <= h.Until) all.Add(h);
+            }
+            return all;
+        }
+
         HighlightCard MakeCard()
         {
-            HighlightCard card = new HighlightCard { Focusable = false, Margin = new Thickness(0, 0, 0, 2) };
+            HighlightCard card = new HighlightCard(model.Recording.Screen) { Margin = new Thickness(0, 0, 0, 4) };
             card.Chosen += delegate { Choose(card.Moment); };
             card.Ticked += delegate(bool isTicked) { Tick(card.Moment, isTicked); };
             return card;
@@ -382,12 +486,16 @@ namespace Kadraj.Highlights
         /// <summary>There will be something here soon.</summary>
         static UIElement Placeholder(int number)
         {
-            Grid g = new Grid { Height = 88, Margin = new Thickness(52, 9, 9, 11), Opacity = 1 - number * 0.18 };
-            g.Children.Add(new Border { Width = 156, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(10), Background = Theme.Fill });
-            Stack lines = Ui.Column(9, new Border { Width = 96, Height = 11, CornerRadius = new CornerRadius(5), Background = Theme.Fill }, new Border { Width = 46, Height = 11, CornerRadius = new CornerRadius(5), Background = Theme.Fill });
-            foreach (FrameworkElement line in lines.Children) line.HorizontalAlignment = HorizontalAlignment.Left;
-            g.Children.Add(Ui.Margin(Ui.Middle(lines), 168, 0, 0, 0));
-            return g;
+            Stack lines = Ui.Column(10, Blank(104, 12, 6), Blank(52, 12, 6));
+            Stack all = Ui.Row(14, Blank(HighlightCard.PictureWidth, HighlightCard.PictureHeight, HighlightCard.Round), Ui.Middle(lines));
+            all.Margin = new Thickness(HighlightCard.Room, HighlightCard.Room, HighlightCard.Room, HighlightCard.Room + 4);
+            all.Opacity = 1 - number * 0.18;
+            return all;
+        }
+
+        static Border Blank(double width, double height, double round)
+        {
+            return Theme.Paint(new Border { Width = width, Height = height, CornerRadius = new CornerRadius(round), HorizontalAlignment = HorizontalAlignment.Left }, Border.BackgroundProperty, Theme.Fill);
         }
 
         /// <summary>What is seen first comes first.</summary>
@@ -411,8 +519,19 @@ namespace Kadraj.Highlights
             bool isThere = model.Clip != null;
             Ui.Show(shapes, model.CanTurn);
             shapes.IsEnabled = isThere;
-            Ui.Show(faceRow, model.Shape == ClipShape.Upright && model.HasFace);
-            Ui.SetContent(make, model.IsJoined ? Text.Format("%lld Anı Birleştir", model.TickedCount) : Text.Get("Klip Yap"), Glyph.Film);
+            shapes.ShowFace(model.Shape == ClipShape.Upright && model.HasFace, model.HasFace && model.ShowsFace);
+            Ui.Show(transport, isThere);
+            Ui.Show(edges, !model.IsJoined);
+            ToolTipService.SetIsEnabled(strip, !model.IsJoined);
+            pulse.IsEnabled = taken != null;
+            // Whoever has ticked others would take a mere "make a clip" for a clip of them.
+            bool isOnlyThis = model.TickedCount > (model.IsTicked(model.Selected) ? 1 : 0);
+            string title = model.IsJoined ? Text.Format("%lld Andan Tek Klip Yap", model.TickedCount) : isOnlyThis ? Text.Get("Bunu Klip Yap") : Text.Get("Klip Yap");
+            if (AutomationProperties.GetName(make) != title)
+            {
+                HeadBar.Say(make, title, Glyph.Film);
+                FitBar();
+            }
             make.IsEnabled = copy.IsEnabled = isThere && making == null;
             ShowMessage();
         }
@@ -447,7 +566,9 @@ namespace Kadraj.Highlights
                     player.Pause();
                     KadrajApp.OpenEditor(there);
                 });
-                stage.Tell(News(Glyph.Check, Text.Format("“%@” kütüphanende", clip.Name), null, edit), 9);
+                // The name may be long, so the way from here to TikTok has lines of its own.
+                TextBlock[] notes = { Ui.Note(clip.Name, 13), Ui.Note(Text.Get("TikTok ya da YouTube için: Düzenle, sonra Dışa Aktar"), 13) };
+                stage.Tell(NewsOf(Ui.Icon(Glyph.Check, 18, Theme.Good), Text.Get("Klip kütüphanende"), notes, edit), 12, true);
             });
         }
 
@@ -456,9 +577,12 @@ namespace Kadraj.Highlights
         {
             Make(delegate(Project clip)
             {
-                copied = clip.Id;
+                // Another one may be on its way still. That it is given up is told before the new one begins.
+                copied = Guid.Empty;
                 tellsProgress = false;
                 ChatCopy.Shared.Start(clip, Settings.Shared.ChatLimit);
+                copied = clip.Id;
+                FollowChat();
             });
         }
 
@@ -481,6 +605,9 @@ namespace Kadraj.Highlights
             clip.CreatedAt = Timestamp.Now;
             string root = store.Root, place = store.FolderOf(clip.Id);
             double best = model.Best;
+            bool isSingle = !model.IsJoined;
+            // Both cannot be pressed meanwhile, and lose the keyboard.
+            Button pressed = make.IsKeyboardFocused ? make : copy.IsKeyboardFocused ? copy : null;
             making = new Job<Project>("Clip", delegate(System.Threading.CancellationToken cancel, Action<int, double> progress)
             {
                 HighlightClips.Make(root, place, folder, clip, best);
@@ -491,6 +618,7 @@ namespace Kadraj.Highlights
                 store.Reload();
                 if (isClosed) return;
                 UpdateWork();
+                if (pressed != null && IsActive && (Keyboard.FocusedElement == null || IsKeyboardFocused)) pressed.Focus();
                 if (problem != null)
                 {
                     if (!(problem is UserException)) CrashLog.Write(problem);
@@ -498,26 +626,44 @@ namespace Kadraj.Highlights
                     return;
                 }
                 made[seen] = clip.Id;
+                if (isSingle) clipped[clip.Id] = best;
+                UpdateList();
                 then(store.Projects.Find(p => p.Id == clip.Id) ?? clip);
             });
             UpdateWork();
         }
 
-        static UIElement News(string glyph, string title, string detail, params UIElement[] buttons)
+        /// <summary>What has just happened, and what can be done about it</summary>
+        static UIElement News(string glyph, string title, string detail, params Button[] buttons)
         {
-            TextBlock t = Ui.Text(title, 13, FontWeights.SemiBold);
-            t.MaxWidth = 340;
-            Stack words = Ui.Column(2, t);
-            if (detail != null)
+            return NewsOf(Ui.Icon(glyph, 18, glyph == Glyph.Warning ? Theme.Warning : glyph == Glyph.Check ? Theme.Good : Theme.Text), title, new[] { Ui.Note(detail, 13) }, buttons);
+        }
+
+        static UIElement NewsOf(UIElement sign, string title, TextBlock[] notes, params Button[] buttons)
+        {
+            // In the smallest window there is not more room on the stage beside a button.
+            const double widest = 320;
+            TextBlock t = Ui.Text(title, 14.5, FontWeights.Bold);
+            t.MaxWidth = widest;
+            t.HorizontalAlignment = HorizontalAlignment.Left;
+            string all = title + ". " + string.Join(". ", notes.Select(n => n.Text));
+            t.Loaded += delegate { Ui.Announce(t, all); };
+            Stack words = Ui.Column(1, t);
+            foreach (TextBlock note in notes)
             {
-                TextBlock note = Ui.Note(detail, 12);
-                note.MaxWidth = 340;
+                note.MaxWidth = widest;
+                // Not more than two lines of a name that somebody has given.
+                note.MaxHeight = 2 * 18 + 1;
                 note.HorizontalAlignment = HorizontalAlignment.Left;
                 words.Children.Add(note);
             }
-            Stack row = Ui.Row(11, glyph == null ? (UIElement)new Spinner(18) : Ui.Icon(glyph, 15, glyph == Glyph.Warning ? Theme.Warning : Theme.Accent), Ui.Middle(words));
-            foreach (UIElement b in buttons) row.Children.Add(b);
-            if (buttons.Length == 0) row.Margin = new Thickness(0, 0, 6, 0);
+            Stack row = Ui.Row(14, sign, Ui.Margin(Ui.Middle(words), 0, 0, buttons.Length == 0 ? 10 : 6, 0));
+            foreach (Button b in buttons)
+            {
+                b.Height = 40;
+                Look.SetRadius(b, new CornerRadius(20));
+                row.Children.Add(Ui.Middle(b));
+            }
             return row;
         }
 
@@ -540,8 +686,14 @@ namespace Kadraj.Highlights
                 tellsProgress = true;
                 Panel before = chatState.Parent as Panel;
                 if (before != null) before.Children.Remove(chatState);
-                Stack words = Ui.Column(2, Ui.Text(Text.Get("Discord için hazırlanıyor"), 13, FontWeights.SemiBold), chatState);
-                stage.Tell(Ui.Row(11, new Spinner(18), Ui.Middle(words), Ui.Button(Text.Get("Vazgeç"), chat.Cancel)), 0);
+                Button cancel = Ui.Button(Text.Get("Vazgeç"), delegate
+                {
+                    // It goes with its news.
+                    bool had = stage.News.IsKeyboardFocusWithin;
+                    chat.Cancel();
+                    if (had) copy.Focus();
+                });
+                stage.Tell(NewsOf(new Spinner(22), Text.Get("Discord için hazırlanıyor"), new[] { chatState }, cancel), 0);
                 return;
             }
             tellsProgress = false;
@@ -552,14 +704,20 @@ namespace Kadraj.Highlights
                 stage.Quiet();
             }
             else if (!chat.IsCopied)
-                stage.Tell(News(Glyph.Copy, Text.Get("Video hazır"), Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."), Ui.Button(Text.Get("Kopyala"), chat.CopyAgain, "AccentButton")), 0);
-            else stage.Tell(News(Glyph.Check, Text.Get("Panoda, yapıştırman yeter"), Text.Get("Discord'da sohbeti aç, Ctrl+V ile yapıştır.") + " " + Format.FileSize(chat.Ready.Bytes)), 12);
+                stage.Tell(News(Glyph.Copy, Text.Get("Klip hazır"), Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."), Ui.Button(Text.Get("Kopyala"), chat.CopyAgain, "AccentButton")), 0);
+            else stage.Tell(News(Glyph.Check, Text.Get("Klip panoda ve kütüphanende"), Text.Get("Discord'da sohbeti aç, Ctrl+V ile yapıştır.") + " " + Format.FileSize(chat.Ready.Bytes)), 12);
         }
 
         /// <summary>The library does not have to tell it once more.</summary>
         void OnNewsSeen()
         {
-            if (copied == Guid.Empty || ChatCopy.Shared.Id != copied || ChatCopy.Shared.IsRunning) return;
+            if (copied == Guid.Empty || ChatCopy.Shared.Id != copied) return;
+            if (ChatCopy.Shared.IsRunning)
+            {
+                // Something else was more important for a while. The next step is told again.
+                tellsProgress = false;
+                return;
+            }
             copied = Guid.Empty;
             ChatCopy.Shared.Forget();
         }
@@ -570,6 +728,8 @@ namespace Kadraj.Highlights
         /// <param name="isHeld">It went down some time ago, and repeats itself.</param>
         public bool React(Key key, ModifierKeys modifiers, bool isHeld = false)
         {
+            // The mouse is changing the clip.
+            if (strip.IsEndHeld) return key != Key.System;
             bool control = modifiers == ModifierKeys.Control, shift = modifiers == ModifierKeys.Shift;
             if (control && key == Key.C)
             {
@@ -581,8 +741,9 @@ namespace Kadraj.Highlights
                 if (!isHeld && model.Selected != null && !model.IsJoined) Tick(model.Selected, !model.IsTicked(model.Selected));
                 return true;
             }
+            // The pulse is no button, but Enter means the place to which the arrows have led.
+            if (key == Key.Enter && (RobotFocus ?? Keyboard.FocusedElement as DependencyObject) == pulse && IsForControl(Key.Left)) return false;
             if (modifiers != ModifierKeys.None && !shift || IsForControl(key)) return false;
-            double step = shift ? 5 : 1;
             switch (key)
             {
                 case Key.Space:
@@ -595,24 +756,24 @@ namespace Kadraj.Highlights
                 case Key.Down:
                     if (model.Moments.Count == 0) return false;
                     Change(delegate { model.Step(key == Key.Up ? -1 : 1); }, () => 0, true);
-                    int at = model.Moments.IndexOf(model.Selected);
-                    if (at >= 0 && at < cards.Count) cards[at].BringIntoView();
+                    ShowCard();
                     break;
                 case Key.Left:
-                    player.Seek(player.Time - step);
-                    break;
                 case Key.Right:
-                    player.Seek(player.Time + step);
-                    break;
                 case Key.Home:
-                    player.Seek(0);
-                    break;
                 case Key.End:
-                    player.Seek(player.Duration);
+                    return Go(key, shift);
+                case Key.D1:
+                case Key.D2:
+                case Key.D3:
+                    if (!model.CanTurn || model.Clip == null) return false;
+                    shapes.Choose(key - Key.D1);
                     break;
                 case Key.I:
                 case Key.O:
-                    CutHere(key == Key.I);
+                    if (shift) Lengthen(key == Key.I);
+                    // Held down, O would go on cutting: what is seen then is a little before the end.
+                    else if (!isHeld) CutHere(key == Key.I);
                     break;
                 case Key.Escape:
                     if (model.TickedCount == 0) return false;       // the window stays
@@ -621,6 +782,28 @@ namespace Kadraj.Highlights
                 default: return false;
             }
             return true;
+        }
+
+        /// <summary>The arrows go through the clip, with Shift in larger steps. True if the key is one of them.</summary>
+        bool Go(Key key, bool isFar)
+        {
+            double step = isFar ? 5 : 1;
+            switch (key)
+            {
+                case Key.Left: player.Seek(player.Time - step); return true;
+                case Key.Right: player.Seek(player.Time + step); return true;
+                case Key.Home: player.Seek(0); return true;
+                case Key.End: player.Seek(player.Duration); return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>What was before and after the clip cannot be seen in it, so the end does not go to a picture but a second further.</summary>
+        void Lengthen(bool isBeginning)
+        {
+            if (model.Clip == null || model.IsJoined) return;
+            Highlight h = model.Selected;
+            OnStretched(h, isBeginning ? h.From - 1 : h.From, isBeginning ? h.Until : h.Until + 1, isBeginning);
         }
 
         /// <summary>The moment begins or ends with the picture that is seen now.</summary>
@@ -633,13 +816,6 @@ namespace Kadraj.Highlights
             OnStretched(h, isBeginning ? at : h.From, isBeginning ? h.Until : at, isBeginning);
         }
 
-        /// <summary>Somebody who goes from control to control with the Tab key wants to use them with the keys.</summary>
-        bool IsForControl(Key key)
-        {
-            if (!isFocusFromKeys || !(Keyboard.FocusedElement is Control) || Keyboard.FocusedElement == this) return false;
-            return key == Key.Space || key == Key.Enter || key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down;
-        }
-
         // ------------------------------------------------------------------ The recording
 
         /// <summary>It may have been changed in the editor meanwhile.</summary>
@@ -648,6 +824,8 @@ namespace Kadraj.Highlights
             if (isClosed) return;
             Project latest = ProjectStore.Shared.Latest(model.Recording);
             if (Json.Same(latest, model.Recording)) return;
+            // The subtitles, too
+            events.LoadText(latest, folder);
             Change(delegate { model.Recording = latest; }, () => 0, false);
         }
 
@@ -655,14 +833,21 @@ namespace Kadraj.Highlights
         {
             if (p.Id != model.Recording.Id) return;
             name.Text = p.Name;
+            name.ToolTip = p.Name;
             LookAgain();
         }
 
         /// <summary>The folder moves as soon as this returns: all files have to be closed by then.</summary>
         void OnDeleted(Project p)
         {
-            if (p.Id != model.Recording.Id) return;
+            if (p.Id != model.Recording.Id)
+            {
+                if (clipped.Remove(p.Id)) UpdateList();
+                return;
+            }
             if (making != null) making.Wait(10000);
+            // A window that closes is hidden first, and then the search would be stopped without waiting for it.
+            search.Stop(true);
             Close();
         }
 
@@ -693,43 +878,6 @@ namespace Kadraj.Highlights
             }
             pictures.Dispose();
             preview.Dispose();
-        }
-    }
-
-    /// <summary>Something at the left of a row and something at its right. Where there is no room for both, the second one lies below.</summary>
-    sealed class TwoEnds : Panel
-    {
-        const double Between = 12, Below = 10;
-        readonly UIElement left, right;
-
-        public TwoEnds(UIElement left, UIElement right)
-        {
-            this.left = left;
-            this.right = right;
-            Children.Add(left);
-            Children.Add(right);
-        }
-
-        bool IsOneRow(double width)
-        {
-            return left.DesiredSize.Width + Between + right.DesiredSize.Width <= width;
-        }
-
-        protected override Size MeasureOverride(Size available)
-        {
-            left.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            right.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Size a = left.DesiredSize, b = right.DesiredSize;
-            return IsOneRow(available.Width) ? new Size(a.Width + Between + b.Width, Math.Max(a.Height, b.Height)) : new Size(Math.Min(available.Width, Math.Max(a.Width, b.Width)), a.Height + Below + b.Height);
-        }
-
-        protected override Size ArrangeOverride(Size final)
-        {
-            Size a = left.DesiredSize, b = right.DesiredSize;
-            bool isOneRow = IsOneRow(final.Width);
-            left.Arrange(new Rect(0, isOneRow ? (final.Height - a.Height) / 2 : 0, a.Width, a.Height));
-            right.Arrange(new Rect(Math.Max(0, final.Width - b.Width), isOneRow ? (final.Height - b.Height) / 2 : a.Height + Below, b.Width, b.Height));
-            return final;
         }
     }
 }

@@ -170,6 +170,17 @@ In the window (`HighlightsWindow`) whatever is looked at is what will be made: o
 - `PulseStrip` shows the whole recording at once (`HighlightReport.Curve`). A click there makes a moment where Kadraj has
   found none. `ClipStrip` is the film of the clip, with handles. What moves along them is a visual of its own
   (`MarkedStrip`): nothing else is drawn while something is playing.
+- A moment has one number everywhere: on its card (`HighlightCard`), in the film and in the pulse (`NumberSign`). One that the
+  user has pointed to has a pin instead. White corners are around what is looked at, as in the whole app. `ShapeRail` chooses
+  the shape, and `Beat` is the sign of the pulse, on which a light runs while Kadraj listens.
+- The button says what it makes: the moment that is looked at, only that one although others are ticked, or all ticked ones as
+  one video. What happened to a clip is told on the stage (`HighlightStage.Tell`) and goes when another one is looked at; what
+  is on its way to the clipboard stays.
+- Everything works without a mouse, too: I and O set the ends to the picture that is seen, with Shift they make the clip longer,
+  which is not possible from within it. The list and the pulse are one stop for the Tab key each. What appears by itself is said
+  to screen readers (`Ui.Announce`).
+- The ways in: `MomentsButton` on a card of the library, its menu, the page Klip of the editor (`ClipPage`), and the message
+  after a game.
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,

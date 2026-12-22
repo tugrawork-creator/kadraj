@@ -64,6 +64,12 @@ namespace Kadraj.Highlights
             return h.Reasons == 0;
         }
 
+        /// <summary>Its place among the best; 0 = the user has pointed to it.</summary>
+        public int NumberOf(Highlight h)
+        {
+            return IsOwn(h) ? 0 : moments.IndexOf(h) + 1;
+        }
+
         /// <summary>What is looked at</summary>
         public IList<Highlight> Shown
         {

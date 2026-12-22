@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -364,6 +365,21 @@ namespace Kadraj.Design
             element.ToolTip = text;
             ToolTipService.SetShowOnDisabled(element, true);
             return element;
+        }
+
+        /// <summary>For the automatic tests: what was said last</summary>
+        public static string Announced;
+
+        /// <summary>
+        /// Says something to those who listen to the screen. What appears without having the keyboard they would only find by
+        /// chance.
+        /// </summary>
+        /// <param name="at">Where it is written</param>
+        public static void Announce(UIElement at, string words)
+        {
+            Announced = words;
+            AutomationPeer p = UIElementAutomationPeer.CreatePeerForElement(at);
+            if (p != null) p.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.ImportantMostRecent, words, "news");
         }
 
         /// <summary>For the automatic tests, which leave the clipboard of the user alone: what would be in it</summary>
