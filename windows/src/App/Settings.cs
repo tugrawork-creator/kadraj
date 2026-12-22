@@ -18,6 +18,8 @@ namespace Kadraj.App
         public string CameraId = "", CameraName = "", MicrophoneId = "", MicrophoneName = "";
         public bool SystemAudio = true, Countdown = true, Shortcuts;
         public int Fps = 60;
+        /// <summary>Who stands in for the camera in new recordings, as Cast.Write says it; empty: nobody. The camera keeps its settings.</summary>
+        public string Character = "";
         /// <summary>The last recording was one of the camera alone.</summary>
         public bool CameraOnly;
         /// <summary>Screens and windows are recorded as games are, see RecordingOptions.</summary>

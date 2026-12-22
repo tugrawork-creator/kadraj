@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Kadraj.App;
+using Kadraj.Characters;
 
 namespace Kadraj.Models
 {
@@ -264,6 +265,20 @@ namespace Kadraj.Models
         BubblePlace IPlacement.Place { get { return Place; } set { Place = value; } }
     }
 
+    /// <summary>The characters that there are, see Cast.</summary>
+    enum CharacterKind { Cat }
+
+    /// <summary>
+    /// A character in place of the camera. It speaks with the voice of the recording and looks at what the mouse does. Nothing
+    /// of it was recorded, so it can join any recording, and leave it again.
+    /// </summary>
+    sealed class CharacterStyle : Model
+    {
+        public CharacterKind Kind = CharacterKind.Cat;
+        /// <summary>Which of its colours, from 0</summary>
+        public int Look;
+    }
+
     sealed class CursorStyle : Model
     {
         public bool Visible = true;
@@ -445,6 +460,8 @@ namespace Kadraj.Models
         /// camera that has a film of its own. Null: there is none, or nobody has said where.
         /// </summary>
         public Crop Face;
+        /// <summary>Is seen where the camera would be. Null: nobody, a camera shows what it has recorded.</summary>
+        public CharacterStyle Character;
         public StyleSettings Style = new StyleSettings();
         public CameraStyle CameraStyle = new CameraStyle();
         public CursorStyle CursorStyle = new CursorStyle();
@@ -470,11 +487,13 @@ namespace Kadraj.Models
             return p;
         }
 
-        /// <summary>The camera can be shown: it has a film of its own, or its place in the film of the screen is known.</summary>
-        public bool HasCameraVideo { get { return HasCameraFilm || Face != null; } }
+        /// <summary>There is a camera to be shown: with a film of its own, at a known place in the film of the screen, or a character instead of it.</summary>
+        public bool HasCameraVideo { get { return HasCameraFilm || Face != null || Character != null; } }
         public bool HasCameraFilm { get { return Camera != null && Camera.HasVideo; } }
-        /// <summary>The camera is a part of the screen's film.</summary>
-        public bool IsFaceInFilm { get { return Face != null && !HasCameraFilm; } }
+        /// <summary>The film of the camera is what one sees, and not a character in its place.</summary>
+        public bool ShowsCameraFilm { get { return HasCameraFilm && Character == null; } }
+        /// <summary>The camera that one sees is a part of the screen's film.</summary>
+        public bool IsFaceInFilm { get { return Face != null && !HasCameraFilm && Character == null; } }
         public bool HasMicAudio { get { return Camera != null && Camera.HasAudio; } }
         public TimeMap TimeMap { get { return new TimeMap(Clips); } }
 
@@ -700,6 +719,8 @@ namespace Kadraj.Models
         [Transient] public volatile SpokenText Spoken;
         /// <summary>There is a text, but its file could not be opened.</summary>
         [Transient] public bool IsTextBusy;
+        /// <summary>What a character does in this recording; null as long as nobody has listened to the voice for it.</summary>
+        [Transient] public volatile CharacterMotion Motion;
 
         /// <summary>What there is to find again: the marks and the reactions, in order.</summary>
         public List<double> Moments

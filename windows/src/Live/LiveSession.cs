@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -60,6 +61,8 @@ namespace Kadraj.Live
         public LiveOutput Output { get { return output; } }
         /// <summary>The computer's sound and the microphone go here (their Listener).</summary>
         public SoundMixer Mixer { get { return mixer; } }
+        /// <summary>Who stands in for the camera; the microphone goes to its Hear as well. Null: nobody.</summary>
+        public LiveCharacter Character { get; private set; }
         /// <summary>Pictures the graphics card could not take in time.</summary>
         public int Skipped { get; private set; }
 
@@ -77,6 +80,11 @@ namespace Kadraj.Live
             this.clock = clock;
             this.look = look;
             this.settings = settings;
+            if (look.Character != null)
+            {
+                Character = new LiveCharacter(look.Screen.HasPointer);
+                mixer.VoiceDelay = LiveCharacter.Late;
+            }
             try
             {
                 audio = new AudioEncoder(2, settings.AudioBitRate, delegate(byte[] data, long first)
@@ -102,7 +110,7 @@ namespace Kadraj.Live
                 Project still = Piece(look, 2, 0, null);
                 still.CameraStyle.Visible = false;
                 pauseScene = new Scene(still, new RecordingEvents(), settings.Width, settings.Height);
-                if (camera != null) cameraFeed = new CameraPreview(camera, 720, OnCamera);
+                if (camera != null && look.ShowsCameraFilm) cameraFeed = new CameraPreview(camera, 720, OnCamera);
             }
             catch
             {
@@ -136,6 +144,7 @@ namespace Kadraj.Live
             long interval = Second / settings.Fps;
             long next = 0, lastScene = long.MinValue, lastKey = long.MinValue;
             Scene scene = null;
+            RecordingEvents events = null;
             double start = 0;
             try
             {
@@ -162,7 +171,8 @@ namespace Kadraj.Live
                     if (!paused && (scene == null || now - lastScene >= Second / 10))
                     {
                         start = Math.Max(0, seconds - Memory);
-                        RecordingEvents events = Events(start);
+                        events = Events(start);
+                        events.Motion = Character;
                         if (settings.ZoomOnClick) zooms.Follow(events, start);
                         scene = new Scene(SceneProject(seconds - start + 1, start), events, settings.Width, settings.Height);
                         lastScene = now;
@@ -178,6 +188,7 @@ namespace Kadraj.Live
                     else
                     {
                         bool hasCamera = UpdatePictures();
+                        if (Character != null) Character.Advance(now / (double)Second, events, start);
                         renderer.Draw(scene, screenPicture, hasCamera ? cameraPicture : null, Math.Min(seconds - start, scene.Project.Duration), canvas);
                     }
                     lock (gpu.Sync) FrameRenderer.ToNv12(gpu, canvas, f.Luma, f.Chroma);
@@ -414,7 +425,12 @@ namespace Kadraj.Live
             public double Ahead;
             /// <summary>Samples since a piece was last made longer or shorter, up to Spacing: no more is saved up.</summary>
             public int Since;
+            /// <summary>So much later than it came it is heard, in samples.</summary>
+            public int Delay;
         }
+
+        /// <summary>The voice waits so long for somebody whose mouth can only move after it was heard (seconds). Before the first sound.</summary>
+        public double VoiceDelay { set { lock (gate) microphone.Delay = (int)(value * AudioEncoder.Rate); } }
 
         public void Computer(float[] samples, int frames, int channels, long position)
         {
@@ -435,10 +451,10 @@ namespace Kadraj.Live
             lock (gate)
             {
                 // A piece arrives when it is over; it began this much before.
-                long ahead = s.At - (streamNow - frames);
+                long due = streamNow - frames + s.Delay, ahead = s.At - due;
                 if (s.At < 0 || Math.Abs(ahead) > AudioEncoder.Rate / 10)
                 {
-                    s.At = streamNow - frames;
+                    s.At = due;
                     s.Ahead = 0;
                 }
                 else s.Ahead += (ahead - s.Ahead) * Math.Min(1, frames / (double)AudioEncoder.Rate);

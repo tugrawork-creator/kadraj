@@ -244,6 +244,20 @@ float4 Fill(float4 position : SV_Position) : SV_Target
     return float4(C.rgb, 1) * C.a * alpha;
 }
 
+/// What a character looks out of: two colours, and light around its head.
+/// A: rounded rectangle.  B: radius, opacity  C, D: colours at the top and at the bottom
+float4 Backdrop(float4 position : SV_Position) : SV_Target
+{
+    float2 p = At(position), u = (p - A.xy) / (A.zw - A.xy);
+    float alpha = Coverage(RoundedDistance(p, A, B.x)) * B.y;
+    float3 c = lerp(C.rgb, D.rgb, smoothstep(0, 1, u.y));
+    float glow = saturate(1 - length((p - lerp(A.xy, A.zw, float2(0.5, 0.40))) / (A.w - A.y)) / 0.62);
+    c += (C.rgb * 0.55 + 0.05) * glow * glow;
+    // A little grain, always the same: otherwise so soft a run of colours shows steps.
+    c *= 1 + (frac(52.9829189 * frac(dot(floor(p), float2(0.06711056, 0.00583715)))) - 0.5) * 0.018;
+    return float4(c, 1) * alpha;
+}
+
 float2 Erf(float2 x)
 {
     float2 s = sign(x), a = abs(x);

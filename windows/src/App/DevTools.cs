@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Media.Imaging;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Export;
 using Kadraj.Media;
 using Kadraj.Models;
@@ -52,6 +53,7 @@ namespace Kadraj.App
                     case "--live-test":
                         LiveTest.TrustTestServer();
                         if (Array.IndexOf(a, "session") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "session" ? a[3] : "test", Path.GetFullPath("livesession"));
+                        if (Array.IndexOf(a, "character") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "character" ? a[3] : "test", Path.GetFullPath("livesession"), true);
                         if (Array.IndexOf(a, "scene") > 0) return LiveTest.RunScene(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "scene" ? a[3] : "test");
                         return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");
                     case "--media-test": return MediaTest.Run(a[1]);
@@ -61,6 +63,9 @@ namespace Kadraj.App
                     case "--highlights": return HighlightTest.Show(a[1]);
                     case "--highlight-test": return HighlightTest.Run();
                     case "--fit-test": return FitTest.Run(a[1]);
+                    case "--character-test": return CharacterTest.Run();
+                    case "--character": return CharacterTest.Show(a[1]);
+                    case "--character-voice": return CharacterTest.Listen(a[1], a[2], a.Length > 3 && a[3] != "-" ? a[3] : null, a.Length > 4 ? Number(a[4]) : 0);
                     case "--shot-test": return ShotTest.Run();
                     case "--own-windows": return OwnWindowsTest.Run(a[1]);
                     case "--face-test": return FaceTest.Run(a[1]);
@@ -94,6 +99,7 @@ namespace Kadraj.App
                     case "--ui-chat": return UiTest.ChatFlow(a[1]);
                     case "--ui-screenshot": return UiTest.ScreenshotFlow(a[1]);
                     case "--ui-highlights": return UiTest.HighlightFlow(a[1], a.Length > 2 ? Path.GetFullPath(a[2]) : null);
+                    case "--ui-character": return UiTest.CharacterFlow(a[1]);
                     case "--ui-films": return UiTest.FilmFlow(a[1], a.Skip(2).ToArray());
                     default:
                         Console.WriteLine(Usage);
@@ -129,7 +135,7 @@ namespace Kadraj.App
   Kadraj --own-windows <klasör>                          kayıt çubuğunun, kartın ve işaretin hiçbir resme girmediğini sınar (pencere açıp tıklar: yalnızca GitHub'da)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
-  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı
+  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session|character]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı, character: aynısı, kameranın yerinde bir karakterle
   Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
@@ -151,6 +157,7 @@ namespace Kadraj.App
   Kadraj --ui-chat <klasör>                              bir kaydı Discord'a sığdırıp panoya koymayı dener (görünmez, sessiz; panoya dokunmaz)
   Kadraj --ui-screenshot <klasör>                        ekran görüntüsünü kısayoldan dosyaya, yapma bir masaüstünde dener (görünmez, sessiz; panoya dokunmaz)
   Kadraj --ui-highlights <klasör> [proje-klasörü]        bir oyunun en iyi anlarını pencerede arar, klip yapar (görünmez, sessiz; panoya dokunmaz); kayıt verilirse yalnızca resim çeker
+  Kadraj --ui-character <klasör>                         kameranın yerine bir karakter seçer, geri alır, önizlemede konuşturur (görünmez, sessiz)
   Kadraj --ui-films <klasör> <video>...                  hazır videoları kütüphaneye bırakır, düzenler ve siler (görünmez, sessiz)
   Kadraj --ui-claude <klasör>                            Claude'a bağlanma yolunu menüden dener (görünmez)
   Kadraj --ui-text <klasör>                              konuşmayı yazıya dökmeyi, metinden kesmeyi ve altyazıyı pencerede sınar (*)
@@ -220,11 +227,12 @@ namespace Kadraj.App
             Project p = Load(folder, out events);
             int width, height;
             Scene.CanvasSize(p, longSide, out width, out height);
+            if (p.Character != null) CharacterMotion.Of(p, events, folder, CancellationToken.None);
             using (Gpu gpu = new Gpu())
             using (FrameRenderer renderer = new FrameRenderer(gpu))
             using (Surface canvas = gpu.CreateCanvas(width, height))
             using (VideoReader screen = new VideoReader(gpu, Path.Combine(folder, p.Screen.File)))
-            using (VideoReader camera = p.HasCameraFilm ? new VideoReader(gpu, Path.Combine(folder, p.Camera.File)) : null)
+            using (VideoReader camera = p.ShowsCameraFilm ? new VideoReader(gpu, Path.Combine(folder, p.Camera.File)) : null)
             {
                 TimeMap map = p.TimeMap;
                 double t = Math.Min(Math.Max(seconds, 0), Math.Max(0, map.OutputDuration - 1.0 / 60)), source = map.SourceTime(t);

@@ -31,6 +31,9 @@ this file covers what is different here.
   seconds before.
 - `Highlights/` — the best moments of a recording: `RecordingPulse` (how lively it is), `ScreenWords`, `HighlightFinder`,
   `HighlightClips` (what becomes of them), `HighlightNotes` (`highlights.json`), and their window (`HighlightsWindow`).
+- `Characters/` — somebody in place of the camera: `Figure` (what they look like), `CharacterPainter` (draws them), `VoiceEar`
+  and `VoiceScale` (what the mouth does), `CharacterMind` (everything else they do), `CharacterMotion` and `LiveCharacter`
+  (all of that for a recording and for a stream), `CharacterView` (one of them in a window).
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -165,6 +168,25 @@ In the window (`HighlightsWindow`) whatever is looked at is what will be made: o
   found none. `ClipStrip` is the film of the clip, with handles. What moves along them is a visual of its own
   (`MarkedStrip`): nothing else is drawn while something is playing.
 
+## Somebody in place of the camera
+A character (`Project.Character`) is seen where the camera would be, speaks with the voice of the microphone and looks at the
+mouse. It is a setting of the project, so it can be given to a recording that is old already, and nothing more is recorded for
+it. A film of the camera is not even opened then. What there is of it is all in the code: no models, no pictures, no network.
+- `VoiceEar` hears sixty times a second how loud the voice is and how its sound lies in six bands. That tells an open mouth
+  from a round or a wide one, and an "s" from both; it does not tell what was said. `VoiceScale` compares it with how this
+  voice usually sounds, so nobody has to set anything. It stays in memory: nothing of the voice is written down.
+- `CharacterMind` makes a pose of the mouth, the mouse, clicks and shortcuts: looks, blinks, breathes, taps along, jumps when
+  somebody shouts. It takes steps of a sixtieth of a second and has no real chance in it, so the same recording always gives
+  the same character. `RecordedMotion` has the poses of all of a recording; the preview, the video and Claude's pictures ask it.
+- A stream does not know what comes, so there the mouth is later (`LiveCharacter.Late`), and the voice waits for it in the
+  mixer (`SoundMixer.VoiceDelay`). `--character-test` measures it.
+- Bodies are formulas that say how far away their surface is (`Solids`). `SolidMesh` makes triangles of them, once for each
+  figure and in less than a second. Eyes, mouth and fur are painted onto them by the shader (`Characters.hlsl`). A figure is
+  drawn with multisampling as large as it is in the video, transparent around it, and laid over its card pixel by pixel.
+- `CharacterView` shows one in a window: a thread that ends when nobody looks (`CharacterStudio`) draws it. It never listens
+  itself; whoever has a microphone open tells it how loud that is.
+- A new figure needs a class (`Figure`), a shader, a value in `CharacterKind` and a name in `Cast`. Older versions show the cat.
+
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
 Windows would delete it at once without a word (the flag `FOF_WANTNUKEWARNING` helps only in the second case). Kadraj
@@ -287,7 +309,8 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 `Kadraj.exe --help` lists the commands. Most of them need no window:
 `--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`,
 `--reactions <project> [seconds]` (where in a recording the user got loud enough for a clip), `--highlights <project>` (its best
-moments; nothing is changed).
+moments; nothing is changed), `--character <dir>` (all characters and their poses), `--character-voice <dir> <sound>` (how one
+of them says something).
 
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
@@ -295,6 +318,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--highlight-test` (which moments are the
 best ones, with made-up recordings and a made-up game; silent), `--ui-highlights <dir>` (the same game in its window, and the
 clips of it; nothing can be seen or heard. With a recording as a second argument it only makes pictures of the window),
+`--character-test` (a mouth and a made-up voice, in a recording and in a stream; the pictures of all characters; silent),
+`--ui-character <dir>` (choosing one in the editor, what the preview shows then; nothing can be seen or heard),
 `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
 `--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is, and whether those from

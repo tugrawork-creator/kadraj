@@ -23,6 +23,7 @@ namespace Kadraj.Editor
             Func<bool> hasBubble = () => has() && HasAny(LayoutKind.Bubble), hasFrame = () => hasBubble() || has() && HasAny(LayoutKind.Split);
             Add(
                 ShownWhile(() => !has(), Hint(Text.Get("Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse Kadraj onu bulur ve kamera gibi kullanır."), Glyph.Video)),
+                Card(Text.Get("Karakter"), CharacterPicker.Sign, CharacterPicker.Make(this, model)),
                 Upright(),
                 ShownWhile(has, Card(() => Text.Get(isPart() ? "Seçili Görünüm" : "Ekran ve Kamera"), Glyph.Layout,
                     Kinds(),
@@ -53,7 +54,7 @@ namespace Kadraj.Editor
                     Slider(Text.Get("Kenar mesafesi"), Text.Get("Kamera kenar mesafesi"), 0, 0.15, 0.005, Percent, p => p.CameraStyle.Margin, (p, v) => p.CameraStyle.Margin = v, 0.04),
                     Switch(Text.Get("Gölge"), Text.Get("Kamera gölgesi"), p => p.CameraStyle.Shadow, (p, v) => p.CameraStyle.Shadow = v))),
                 ShownWhile(() => hasFrame() || has() && HasAny(LayoutKind.Camera), Card(Text.Get("Kamera Görüntüsü"), Glyph.Picture,
-                    ShownWhile(() => Project.HasCameraFilm, Switch(Text.Get("Aynala"), Text.Get("Kamerayı aynala"), p => p.CameraStyle.Mirror, (p, v) => p.CameraStyle.Mirror = v, Text.Get("Görüntüyü yatay olarak çevirir"))),
+                    ShownWhile(() => Project.ShowsCameraFilm, Switch(Text.Get("Aynala"), Text.Get("Kamerayı aynala"), p => p.CameraStyle.Mirror, (p, v) => p.CameraStyle.Mirror = v, Text.Get("Görüntüyü yatay olarak çevirir"))),
                     ShownWhile(hasFrame, Ui.Column(12,
                         Slider(Text.Get("Çerçeve kalınlığı"), Text.Get("Kamera çerçeve kalınlığı"), 0, 20, 0.5, Format.Pixels, p => p.CameraStyle.BorderWidth, (p, v) => p.CameraStyle.BorderWidth = v, 0),
                         ShownWhile(() => Project.CameraStyle.BorderWidth > 0, Colour(Text.Get("Çerçeve rengi"), Text.Get("Kamera çerçeve rengi"), true, p => p.CameraStyle.BorderColor, (p, c) => p.CameraStyle.BorderColor = c)))))));

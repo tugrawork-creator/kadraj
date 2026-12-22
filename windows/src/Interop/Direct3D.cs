@@ -18,15 +18,18 @@ namespace Kadraj.Interop
 
         public const uint FormatRgba16Float = 10, FormatRgba8 = 28, FormatR32Float = 41, FormatRg8 = 49, FormatR8 = 61,
             FormatBgra8 = 87, FormatBgra8Typeless = 90, FormatBgra8Srgb = 91, FormatNv12 = 103, FormatP010 = 104,
-            FormatR16 = 56, FormatRg16 = 35;
+            FormatR16 = 56, FormatRg16 = 35, FormatDepth32 = 40, FormatRgba32Float = 2, FormatIndex32 = 42;
 
-        public const uint BindConstant = 4, BindShader = 8, BindTarget = 0x20;
+        public const uint BindVertex = 1, BindIndex = 2, BindConstant = 4, BindShader = 8, BindTarget = 0x20, BindDepth = 0x40;
         public const uint UsageDefault = 0, UsageImmutable = 1, UsageDynamic = 2, UsageStaging = 3;
         public const uint CpuWrite = 0x10000, CpuRead = 0x20000;
         public const uint MiscGenerateMips = 1, MiscShared = 2;
         public const uint MapRead = 1, MapWrite = 2, MapWriteDiscard = 4;
-        public const uint TriangleStrip = 5;
+        public const uint TriangleList = 4, TriangleStrip = 5;
         public const uint DimensionTexture2D = 4, DimensionTexture2DArray = 5;
+        /// <summary>For targets with several samples per pixel</summary>
+        public const uint TargetMultisampled = 6;
+        public const uint ClearDepth = 1;
 
         public static readonly Guid IidTexture2D = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
 
@@ -132,6 +135,24 @@ namespace Kadraj.Interop
         public int DepthClip, Scissor, Multisample, AntialiasedLine;
     }
 
+    /// <summary>What one number group of a corner is called in the shader, and where it lies.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    struct InputElement
+    {
+        [MarshalAs(UnmanagedType.LPStr)] public string Name;
+        public uint Index, Format, Slot, Offset, PerInstance, StepRate;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct DepthDesc
+    {
+        public int Enable;
+        public uint WriteMask, Comparison;
+        public int StencilEnable;
+        public byte StencilReadMask, StencilWriteMask;
+        public uint FrontFail, FrontDepthFail, FrontPass, FrontComparison, BackFail, BackDepthFail, BackPass, BackComparison;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     struct QueryDesc
     {
@@ -170,20 +191,22 @@ namespace Kadraj.Interop
         IntPtr CreateShaderResourceView(IntPtr resource, ref ShaderViewDesc desc);
         void _VtblGap3_1();
         IntPtr CreateRenderTargetView(IntPtr resource, ref TargetViewDesc desc);
-        void _VtblGap4_2();
+        IntPtr CreateDepthStencilView(IntPtr resource, IntPtr desc);
+        IntPtr CreateInputLayout([In, MarshalAs(UnmanagedType.LPArray)] InputElement[] elements, uint count, IntPtr code, IntPtr length);
         IntPtr CreateVertexShader(IntPtr code, IntPtr length, IntPtr linkage);
         void _VtblGap5_2();
         IntPtr CreatePixelShader(IntPtr code, IntPtr length, IntPtr linkage);
         void _VtblGap6_4();
         IntPtr CreateBlendState(ref BlendDesc desc);
-        void _VtblGap7_1();
+        IntPtr CreateDepthStencilState(ref DepthDesc desc);
         IntPtr CreateRasterizerState(ref RasterizerDesc desc);
         IntPtr CreateSamplerState(ref SamplerDesc desc);
         IntPtr CreateQuery(ref QueryDesc desc);
         void _VtblGap8_3();
         IntPtr OpenSharedResource(IntPtr handle, [MarshalAs(UnmanagedType.LPStruct)] Guid riid);
         [PreserveSig] int CheckFormatSupport(uint format, out uint support);
-        void _VtblGap9_7();
+        [PreserveSig] int CheckMultisampleQualityLevels(uint format, uint samples, out uint levels);
+        void _VtblGap9_6();
         [PreserveSig] int GetFeatureLevel();
         [PreserveSig] uint GetCreationFlags();
         [PreserveSig] int GetDeviceRemovedReason();
@@ -198,12 +221,15 @@ namespace Kadraj.Interop
         [PreserveSig] void PSSetShader(IntPtr shader, IntPtr instances, uint count);
         [PreserveSig] void PSSetSamplers(uint slot, uint count, [In, MarshalAs(UnmanagedType.LPArray)] IntPtr[] samplers);
         [PreserveSig] void VSSetShader(IntPtr shader, IntPtr instances, uint count);
-        void _VtblGap2_1();
+        [PreserveSig] void DrawIndexed(uint indexCount, uint start, int firstVertex);
         [PreserveSig] void Draw(uint vertexCount, uint start);
         [PreserveSig] int Map(IntPtr resource, uint subresource, uint mapType, uint flags, out MappedSubresource mapped);
         [PreserveSig] void Unmap(IntPtr resource, uint subresource);
         [PreserveSig] void PSSetConstantBuffers(uint slot, uint count, ref IntPtr buffers);
-        void _VtblGap3_7();
+        [PreserveSig] void IASetInputLayout(IntPtr layout);
+        [PreserveSig] void IASetVertexBuffers(uint slot, uint count, ref IntPtr buffers, ref uint strides, ref uint offsets);
+        [PreserveSig] void IASetIndexBuffer(IntPtr buffer, uint format, uint offset);
+        void _VtblGap3_4();
         [PreserveSig] void IASetPrimitiveTopology(uint topology);
         void _VtblGap4_2();
         [PreserveSig] void Begin(IntPtr query);
@@ -213,7 +239,8 @@ namespace Kadraj.Interop
         [PreserveSig] void OMSetRenderTargets(uint count, [In, MarshalAs(UnmanagedType.LPArray)] IntPtr[] targets, IntPtr depth);
         void _VtblGap6_1();
         [PreserveSig] void OMSetBlendState(IntPtr state, [In, MarshalAs(UnmanagedType.LPArray)] float[] factor, uint sampleMask);
-        void _VtblGap7_7();
+        [PreserveSig] void OMSetDepthStencilState(IntPtr state, uint stencil);
+        void _VtblGap7_6();
         [PreserveSig] void RSSetState(IntPtr state);
         [PreserveSig] void RSSetViewports(uint count, ref Viewport viewport);
         [PreserveSig] void RSSetScissorRects(uint count, ref RectI rect);
@@ -223,9 +250,12 @@ namespace Kadraj.Interop
         [PreserveSig] void UpdateSubresource(IntPtr destination, uint subresource, IntPtr box, IntPtr data, uint rowPitch, uint depthPitch);
         void _VtblGap8_1();
         [PreserveSig] void ClearRenderTargetView(IntPtr target, [In, MarshalAs(UnmanagedType.LPArray)] float[] color);
-        void _VtblGap9_3();
+        void _VtblGap9_2();
+        [PreserveSig] void ClearDepthStencilView(IntPtr view, uint flags, float depth, byte stencil);
         [PreserveSig] void GenerateMips(IntPtr view);
-        void _VtblGap10_55();
+        void _VtblGap10_2();
+        [PreserveSig] void ResolveSubresource(IntPtr destination, uint destinationSubresource, IntPtr source, uint sourceSubresource, uint format);
+        void _VtblGap11_52();
         [PreserveSig] void ClearState();
         [PreserveSig] void Flush();
     }

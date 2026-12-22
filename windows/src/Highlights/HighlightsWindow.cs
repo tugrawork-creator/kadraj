@@ -127,7 +127,7 @@ namespace Kadraj.Highlights
                 Change(delegate { model.Shape = (ClipShape)i; }, () => player.Time, player.IsPlaying);
                 LookForFace();
             };
-            face = Ui.Switch(Text.Get("Yüzün üstte"), true, on => Change(delegate { model.ShowsFace = on; }, () => player.Time, player.IsPlaying));
+            face = Ui.Switch(Text.Get(recording.Character != null ? "Karakter üstte" : "Yüzün üstte"), true, on => Change(delegate { model.ShowsFace = on; }, () => player.Time, player.IsPlaying));
             faceRow = Ui.Middle(face);
             copy = Ui.Button(Text.Get("Discord'a Kopyala"), Copy, "Button", Glyph.Copy);
             Ui.Explain(copy, Text.Get("Discord'a sığacak kadar küçültüp panoya koyar; sohbete yapıştırman yeter (Ctrl+C)"));

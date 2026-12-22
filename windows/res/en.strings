@@ -344,6 +344,7 @@
 "Yatay" = "Horizontal";
 "Dikey, kırpmadan" = "Vertical, uncropped";
 "Yüzün üstte" = "Face on top";
+"Karakter üstte" = "Character on top";
 "Klip Yap" = "Make Clip";
 "%lld Anı Birleştir" = "Join %lld Highlights";
 "Gördüğün gibi kütüphanene ekler; kaydın olduğu gibi kalır (Enter)" = "Adds it to your library just as you see it. Your recording stays as it is (Enter)";
@@ -355,3 +356,13 @@
 "Discord için hazırlanamadı" = "Couldn't get it ready for Discord";
 "Video hazır" = "The video is ready";
 "Panoda, yapıştırman yeter" = "On the clipboard, ready to paste";
+
+/* Somebody in place of the camera */
+"Karakter" = "Character";
+"Kedi" = "Cat";
+"Gri" = "Gray";
+"Sarman" = "Ginger";
+"Kendi Kameram" = "My Camera";
+"Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez." = "Takes the place of your camera: its mouth moves with your voice and its eyes follow your mouse. Nothing goes online for that.";
+"Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez." = "Takes the place of your camera: its mouth moves with your voice and its eyes are on the game. Nothing goes online for that.";
+"Bu kayıtta mikrofon sesi yok, o yüzden konuşmaz; ama etrafa bakar ve göz kırpar." = "There is no microphone in this recording, so it won't talk. It still looks around and blinks.";

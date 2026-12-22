@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Kadraj.Characters;
 using Kadraj.Models;
 using Kadraj.Rendering;
 using Kadraj.Speech;
@@ -81,7 +82,9 @@ namespace Kadraj.Claude
             List<string> parts = new List<string>();
             string size = " " + p.Screen.PixelWidth + "x" + p.Screen.PixelHeight;
             parts.Add((p.Screen.IsFilm ? "ready video" : p.Screen.IsCamera ? "camera alone" : p.Screen.Game ? "game" : p.Screen.Kind == "window" ? "window" : "screen") + size);
-            if (p.HasCameraVideo) parts.Add(p.IsFaceInFilm ? "face inside of the picture" : "camera");
+            if (p.HasCameraFilm) parts.Add("camera");
+            else if (p.Face != null) parts.Add("face inside of the picture");
+            if (p.Character != null) parts.Add("a character (" + Cast.Write(p.Character) + ") in place of the camera");
             if (p.HasMicAudio) parts.Add(p.Screen.IsFilm ? "sound" : "microphone");
             if (p.Screen.HasSystemAudio) parts.Add("sound of the computer");
             parts.Add(hasText ? "text of what is said" : "no text");
@@ -345,6 +348,7 @@ namespace Kadraj.Claude
                 }
                 if (map.Entries.Length > MostEvents) b.Append("  ... and " + (map.Entries.Length - MostEvents) + " more\n");
             }
+            if (p.Character != null) b.Append("character: " + Cast.Write(p.Character) + (p.HasMicAudio ? ", speaks with the recorded voice\n" : ", does not speak: there is no microphone in this recording\n"));
             if (p.IsFaceInFilm) b.Append("face: " + Sides(Scene.FaceOf(p)) + " of the recording counts as the camera\n");
             if (p.HasCameraVideo)
             {

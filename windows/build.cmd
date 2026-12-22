@@ -17,6 +17,7 @@ if not exist build mkdir build
  /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll ^
  /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd /r:Windows.Security.winmd /r:Windows.Media.winmd /r:Windows.Storage.winmd /r:Windows.Globalization.winmd ^
  /res:src\Rendering\Shaders.hlsl,Shaders.hlsl ^
+ /res:src\Characters\Characters.hlsl,Characters.hlsl ^
  /res:src\Design\Styles.xaml,Styles.xaml ^
  /res:..\Resources\en.lproj\Localizable.strings,en.strings ^
  /res:..\Resources\en.lproj\Localizable.stringsdict,en.stringsdict ^

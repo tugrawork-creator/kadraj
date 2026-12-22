@@ -33,6 +33,7 @@ namespace Kadraj.Recorder
         public bool SystemAudio, Camera, Microphone;
         /// <summary>It was recorded as a game, see RecordingOptions.</summary>
         public bool Game;
+        public CharacterStyle Character;
 
         /// <summary>Null if there is none or it cannot be read.</summary>
         public static RecordingMarker Load(string folder)
@@ -278,7 +279,7 @@ namespace Kadraj.Recorder
                 catch (UnauthorizedAccessException) { }
 
                 Timestamp created = marker != null ? marker.CreatedAt : Timestamp.From(Directory.GetCreationTimeUtc(folder));
-                return MakeProject(id, created, duration, screen, CameraSourceOf(gpu, folder), events);
+                return MakeProject(id, created, duration, screen, CameraSourceOf(gpu, folder), events, marker != null ? marker.Character : null);
             }
         }
 
@@ -332,12 +333,15 @@ namespace Kadraj.Recorder
         }
 
         /// <summary>The project of a fresh recording, not saved yet.</summary>
-        public static Project MakeProject(Guid id, Timestamp createdAt, double duration, ScreenSource screen, CameraSource camera, RecordingEvents events)
+        /// <param name="character">Who is seen in place of the camera; null: nobody</param>
+        public static Project MakeProject(Guid id, Timestamp createdAt, double duration, ScreenSource screen, CameraSource camera, RecordingEvents events, CharacterStyle character = null)
         {
             string name = Text.Format("Kayıt %@", createdAt.Local.ToString("d MMM yyyy HH.mm", Text.Culture));
             Project p = Project.New(name, duration, screen, camera);
             p.Id = id;
             p.CreatedAt = createdAt;
+            // What the camera alone has seen has no place for somebody else.
+            if (character != null && !screen.IsCamera) p.Character = Json.Copy(character);
             SavedStyle standard = SavedStyles.Shared.Standard;
             // What a camera has seen fills the picture, unless the user wants every new recording to look their way. A game and
             // a video from elsewhere always do: nobody wants a margin around them.

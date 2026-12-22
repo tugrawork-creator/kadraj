@@ -37,6 +37,11 @@ namespace Kadraj.Recorder
         public string CameraId, MicrophoneId;
         /// <summary>What the camera is called, for a recording of it alone.</summary>
         public string CameraName = "";
+        /// <summary>
+        /// Somebody who is seen in place of the camera and speaks with the voice of the microphone; null = nobody. Then no
+        /// camera is needed, and none should be on.
+        /// </summary>
+        public CharacterStyle Character;
         public bool SystemAudio = true, Countdown = true;
         /// <summary>Notes keyboard shortcuts, to show them in the video.</summary>
         public bool Shortcuts;
@@ -378,13 +383,16 @@ namespace Kadraj.Recorder
             if (target == null || screen == null) return;
             try
             {
-                CameraSource cameraLook = camera != null ? new CameraSource { HasVideo = true, HasAudio = false, PixelWidth = camera.Width, PixelHeight = camera.Height } : null;
-                Project look = RecordingRebuilder.MakeProject(Id, CreatedAt, 1, ScreenSourceOf(), cameraLook, new RecordingEvents());
+                // Behind a character nobody has to know what the camera sees: the stream does not even get it.
+                CameraCapture seen = options.Character == null ? camera : null;
+                CameraSource cameraLook = seen != null ? new CameraSource { HasVideo = true, HasAudio = false, PixelWidth = seen.Width, PixelHeight = seen.Height } : null;
+                Project look = RecordingRebuilder.MakeProject(Id, CreatedAt, 1, ScreenSourceOf(), cameraLook, new RecordingEvents(), options.Character);
                 ScreenRecorder s = screen;
-                live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, camera, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
+                live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, seen, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
                     RtmpAddress.Parse(target.Url), target.Key);
                 screen.Listener += live.Mixer.Computer;
                 if (cameraFile != null) cameraFile.Listener += live.Mixer.Microphone;
+                if (cameraFile != null && live.Character != null) cameraFile.Listener += live.Character.Hear;
             }
             catch (Exception e)
             {
@@ -402,6 +410,7 @@ namespace Kadraj.Recorder
             live = null;
             if (screen != null) screen.Listener -= l.Mixer.Computer;
             if (cameraFile != null) cameraFile.Listener -= l.Mixer.Microphone;
+            if (cameraFile != null && l.Character != null) cameraFile.Listener -= l.Character.Hear;
             l.Dispose();
         }
 
@@ -463,7 +472,8 @@ namespace Kadraj.Recorder
                 Id = id, CreatedAt = createdAt, Kind = s.IsWindow ? "window" : "display", Title = s.Title, Scale = scale,
                 PixelWidth = screen.Width, PixelHeight = screen.Height,
                 PointWidth = input != null ? input.Width : pointWidth, PointHeight = input != null ? input.Height : pointHeight,
-                SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null, Game = options.Game
+                SystemAudio = options.SystemAudio, Camera = camera != null, Microphone = options.MicrophoneId != null, Game = options.Game,
+                Character = options.Character
             };
         }
 
@@ -633,7 +643,7 @@ namespace Kadraj.Recorder
                     if (cameraFile != null && (hasFace || cameraFile.HasSound))
                         recorded = new CameraSource { HasVideo = hasFace, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
                     else RecordingFolder.Remove(cameraPath);
-                    Project p = RecordingRebuilder.MakeProject(id, time, (until - from) / (double)Second, ScreenSourceOf(), recorded, events);
+                    Project p = RecordingRebuilder.MakeProject(id, time, (until - from) / (double)Second, ScreenSourceOf(), recorded, events, options.Character);
                     // Two of them can easily fall into the same minute.
                     string when = time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture);
                     p.Name = reaction != null ? Text.Format("Tepki %@", when) : Text.Format("Klip %@", when);
@@ -721,7 +731,7 @@ namespace Kadraj.Recorder
                 if (cameraProblem != null || cameraFile != null && cameraFile.Failure != null) recorded = Rescued();
                 else if (cameraFile != null && (cameraFile.HasPictures || cameraFile.HasSound))
                     recorded = new CameraSource { HasVideo = cameraFile.HasPictures, HasAudio = cameraFile.HasSound, PixelWidth = cameraFile.Width, PixelHeight = cameraFile.Height };
-                result.Project = RecordingRebuilder.MakeProject(Id, CreatedAt, duration, ScreenSourceOf(), recorded, events);
+                result.Project = RecordingRebuilder.MakeProject(Id, CreatedAt, duration, ScreenSourceOf(), recorded, events, options.Character);
                 WriteThumbnail(gpu, Folder);
             }
             else
@@ -766,7 +776,7 @@ namespace Kadraj.Recorder
         void Judge(RecordingResult result, RecordingStatus devices)
         {
             // A recording of the camera alone ends with its camera, and that is said where it ends.
-            result.CameraMissing = film == null && camera != null && !result.Project.HasCameraVideo;
+            result.CameraMissing = film == null && camera != null && !result.Project.HasCameraFilm;
             result.SoundMissing = options.MicrophoneId != null && (!result.Project.HasMicAudio || cameraFile.Loudest < 0.0001f);
             result.CameraCut = film == null && !result.CameraMissing && devices.Camera == DeviceState.Lost;
             result.SoundCut = !result.SoundMissing && devices.Microphone == DeviceState.Lost;

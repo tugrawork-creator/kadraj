@@ -48,7 +48,7 @@ namespace Kadraj.Claude
         readonly Stream output;
         readonly object writing = new object();
         readonly string instructions = Resources.Text("claude.instructions.txt").Replace("\r\n", "\n").Trim();
-        readonly List<object> tools = (List<object>)Json.Parse(Resources.Text("claude.tools.json"));
+        readonly List<object> tools = Tools();
         readonly Toolbox toolbox = new Toolbox();
         /// <summary>What is being worked on, by the id of the request.</summary>
         readonly Dictionary<string, CancellationTokenSource> running = new Dictionary<string, CancellationTokenSource>();
@@ -56,6 +56,21 @@ namespace Kadraj.Claude
         McpServer(Stream output)
         {
             this.output = output;
+        }
+
+        /// <summary>What Claude is told about the tools. The Mac has the same ones; what only this program can do is added here.</summary>
+        static List<object> Tools()
+        {
+            List<object> tools = (List<object>)Json.Parse(Resources.Text("claude.tools.json"));
+            foreach (Dictionary<string, object> tool in tools)
+                if ((string)tool["name"] == "edit_recording")
+                    ((Dictionary<string, object>)((Dictionary<string, object>)tool["inputSchema"])["properties"])["character"] = new Dictionary<string, object>
+                    {
+                        { "type", "string" }, { "enum", new List<object>(EditPlan.Characters()) },
+                        { "description", "An animated figure in place of the camera, for somebody who does not want to show their face: it speaks with the recorded voice and looks at the mouse. "
+                            + EditPlan.DescribeCharacters() + ". none: the camera again, or nobody. camera says where it is seen, as with a real one. Only if the user wants one." }
+                    };
+            return tools;
         }
 
         /// <summary>The sign that a process only answers questions here. It may go on for days, also when Kadraj was renewed meanwhile.</summary>

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using Kadraj.Characters;
 using Kadraj.Editor;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -51,6 +53,7 @@ namespace Kadraj.Claude
             // The shape first: it decides on which side of the screen there is room for a camera.
             ReadShape();
             ReadFrame();
+            ReadCharacter();
             ReadFace();
             ReadCamera();
             ReadCameraParts();
@@ -124,6 +127,40 @@ namespace Kadraj.Claude
 
         // ------------------------------------------------------------------ The camera
 
+        const string Nobody = "none";
+
+        /// <summary>Everybody who can stand in for the camera, each in all of their looks</summary>
+        static IEnumerable<CharacterStyle> Everybody()
+        {
+            foreach (CharacterKind kind in Cast.All)
+                for (int i = 0; i < Cast.Of(kind).Looks.Length; i++) yield return new CharacterStyle { Kind = kind, Look = i };
+        }
+
+        /// <summary>What "character" can be</summary>
+        public static string[] Characters()
+        {
+            return new[] { Nobody }.Concat(Everybody().Select(Cast.Write)).ToArray();
+        }
+
+        /// <summary>"cat is grey, cat 2 is ginger"</summary>
+        public static string DescribeCharacters()
+        {
+            return string.Join(", ", Everybody().Select(c => Cast.Write(c) + " is " + Cast.LookOf(c).Word));
+        }
+
+        void ReadCharacter()
+        {
+            int chosen = wanted.Choice("character", Characters());
+            if (chosen < 0) return;
+            if (project.Screen.IsCamera)
+            {
+                wanted.Complain("character", "this recording is one of the camera alone, there is no place for somebody else");
+                return;
+            }
+            Cast.Put(project, chosen == 0 ? null : Everybody().ElementAt(chosen - 1));
+            if (chosen > 0 && !project.HasMicAudio) Notes.Add("There is no microphone in this recording, so the character does not speak. It only looks around.");
+        }
+
         /// <summary>Where the face is in a recording that shows it together with everything else.</summary>
         void ReadFace()
         {
@@ -132,6 +169,7 @@ namespace Kadraj.Claude
             if (face == null || !face.Rectangle(EditorModel.SmallestCrop, out area)) return;
             if (project.HasCameraFilm) wanted.Complain("face", "the camera has a picture of its own in this recording, camera says how it is seen");
             else if (project.Screen.IsCamera) wanted.Complain("face", "this recording is one of the camera alone");
+            else if (project.Character != null) wanted.Complain("face", "a character stands in for the camera, so the face would not be seen. character \"none\" takes it away");
             else
             {
                 project.Face = area.ToCrop();
@@ -155,7 +193,7 @@ namespace Kadraj.Claude
             int shape = camera.Choice("shape", "circle", "rounded", "square");
             if (shape >= 0) style.Shape = (CameraShape)shape;
             style.Mirror = camera.Flag("mirrored") ?? style.Mirror;
-            if (project.IsFaceInFilm && camera.Has("mirrored")) Notes.Add("The face is a part of the recording and is never mirrored, so mirrored changes nothing.");
+            if (!project.ShowsCameraFilm && camera.Has("mirrored")) Notes.Add((project.Character != null ? "A character is" : "The face is a part of the recording and is") + " never mirrored, so mirrored changes nothing.");
             style.Transition = camera.Number("transition", 0, 2) ?? style.Transition;
         }
 
