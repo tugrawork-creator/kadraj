@@ -37,10 +37,16 @@ namespace Kadraj.Library
             Color = Theme.Brush(color);
         }
 
+        /// <summary>Kadraj 2.6 did not note that something is a clip. But it gave it a name with the date, as it does today.</summary>
+        static bool IsNamedAsClip(string name)
+        {
+            return name.Length > 5 && char.IsDigit(name[5]) && (name.StartsWith("Klip ", StringComparison.Ordinal) || name.StartsWith("Clip ", StringComparison.Ordinal));
+        }
+
         public static RecordingSort Of(Project p)
         {
             ScreenSource s = p.Screen;
-            return s.Live ? Stream : s.Clip ? Clip : s.IsCamera ? Camera : s.IsFilm ? Film : s.Game ? Game : s.Kind == ScreenSource.WindowKind ? Program : Display;
+            return s.Live ? Stream : s.Clip || s.Game && IsNamedAsClip(p.Name) ? Clip : s.IsCamera ? Camera : s.IsFilm ? Film : s.Game ? Game : s.Kind == ScreenSource.WindowKind ? Program : Display;
         }
     }
 
@@ -59,8 +65,11 @@ namespace Kadraj.Library
         readonly Stack parts;
         readonly Marking corners;
         readonly ChatButton chat;
-        bool isSelected, isOver, fitsChat, isChatBusy;
-        string file, loaded;
+        bool isSelected, isOver, fitsChat, isChatBusy, isLoaded;
+        string file;
+        /// <summary>When the picture in the file was made.</summary>
+        DateTime drawn;
+        int readings;
 
         public Project Project { get; private set; }
         /// <summary>Frozen; null until it is there, or if there is none.</summary>
@@ -85,6 +94,8 @@ namespace Kadraj.Library
             Button edit = Ui.Button(Text.Get("Düzenle"), delegate { if (Opened != null) Opened(); }, "AccentButton", Glyph.Edit);
             Button more = Ui.IconButton(Glyph.More, Text.Get("Kaydın seçenekleri"), null, "RoundButton", 15);
             more.Click += delegate { if (Asked != null) Asked(more); };
+            // All of this can be done with the keyboard as well, on the card itself. So the arrows go from card to card.
+            edit.Focusable = more.Focusable = false;
 
             // The picture. Where pictures are looked at it is always dark.
             Grid top = new Grid();
@@ -103,7 +114,7 @@ namespace Kadraj.Library
                 Height = 26, CornerRadius = new CornerRadius(9), Padding = new Thickness(9, 0, 9, 1), Margin = chip.Margin, Child = length,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom
             };
-            chat = new ChatButton(isLarge) { Margin = chip.Margin, Focusable = isLarge };
+            chat = new ChatButton(isLarge) { Margin = chip.Margin, Focusable = false };
             chat.Click += delegate { if (Wanted != null) Wanted(); };
             foreach (UIElement e in new UIElement[] { ground, bare, haze, picture, chip, Theme.Paint(plate, Border.BackgroundProperty, Theme.Ground), chat }) top.Children.Add(e);
             Children.Add(top);
@@ -125,12 +136,11 @@ namespace Kadraj.Library
             }
             else
             {
-                sources = Ui.Text("", 13, null, Theme.Text3);
+                sources = Ui.Text("", 13, null, Theme.Text2);
                 body.Child = Ui.Margin(Ui.Column(0, name, date, sources), 13, 8, 13, 0);
-                // Both can be done with the keyboard as well, on the card itself.
-                edit.Focusable = more.Focusable = false;
-                more.Width = more.Height = 32;
-                more.Margin = new Thickness(7);
+                more.Width = more.Height = 40;
+                Look.SetRadius(more, new CornerRadius(20));
+                more.Margin = new Thickness(6);
                 more.HorizontalAlignment = HorizontalAlignment.Right;
                 more.VerticalAlignment = VerticalAlignment.Top;
                 Grid buttons = new Grid();
@@ -164,7 +174,8 @@ namespace Kadraj.Library
             }
         }
 
-        public void Show(Project p, string folder)
+        /// <param name="isNews">Something has changed on the disk, perhaps also the picture: Claude has a new one drawn when it changes its version.</param>
+        public void Show(Project p, string folder, bool isNews)
         {
             Project = p;
             RecordingSort sort = RecordingSort.Of(p);
@@ -184,7 +195,8 @@ namespace Kadraj.Library
             AutomationProperties.SetHelpText(this, sort.Name + ", " + date.Text + ", " + length.Text + ". " + all);
             if (sources != null)
             {
-                sources.Text = all;
+                // For the usual three there is a line of their own: the longer words of some languages do not fit.
+                sources.Text = found.Count == 3 ? Text.Get("Kamera, mikrofon, bilgisayar sesi") : all;
                 sources.ToolTip = all;
             }
             else
@@ -195,9 +207,24 @@ namespace Kadraj.Library
             }
 
             string path = Path.Combine(folder, Project.ThumbnailFileName);
-            if (file == path) return;
+            if (file == path && !isNews) return;
+            DateTime at = TimeOf(path);
+            if (file != path) Forget();
+            // The old picture stays until the new one is there.
+            else if (at != drawn) isLoaded = false;
             file = path;
-            Forget();
+            drawn = at;
+        }
+
+        static DateTime TimeOf(string path)
+        {
+            try
+            {
+                return File.GetLastWriteTimeUtc(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return new DateTime();
         }
 
         /// <summary>What becomes of the copy for a chat, if it is this recording that is being copied.</summary>
@@ -246,15 +273,18 @@ namespace Kadraj.Library
 
         async void Load()
         {
-            if (loaded == file) return;
-            string wanted = loaded = file;
+            if (isLoaded) return;
+            isLoaded = true;
+            string wanted = file;
+            int mine = ++readings;
             BitmapSource b = await Task.Run(delegate { return Thumbnail(wanted, pixels); });
-            if (loaded == wanted && b != null) Put(b);
+            if (mine == readings && b != null) Put(b);
         }
 
         void Forget()
         {
-            loaded = null;
+            isLoaded = false;
+            readings++;
             if (Picture != null) Put(null);
         }
 

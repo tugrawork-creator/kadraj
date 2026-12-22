@@ -45,11 +45,18 @@ namespace Kadraj.Library
             if (newest != null) wanted.Add(next);
             large = newest;
             others = cards;
-            bool same = wanted.Count == Children.Count;
-            for (int i = 0; same && i < wanted.Count; i++) same = Children[i] == wanted[i];
-            if (same) return;
-            Children.Clear();
-            foreach (UIElement e in wanted) Children.Add(e);
+            Ui.SetChildren(this, wanted);
+        }
+
+        /// <summary>From the newest to the oldest.</summary>
+        public List<LibraryCard> Cards
+        {
+            get
+            {
+                List<LibraryCard> all = new List<LibraryCard>(others);
+                if (large != null) all.Insert(0, large);
+                return all;
+            }
         }
 
         /// <summary>The pictures of those that are seen, or nearly, are loaded; those of others let go.</summary>
@@ -63,11 +70,6 @@ namespace Kadraj.Library
         static double AwayFrom(Rect place, double from, double height)
         {
             return Math.Max(0, Math.Max(from - place.Bottom, place.Top - from - height)) / height;
-        }
-
-        public bool Holds(LibraryCard card)
-        {
-            return card == large || others.Contains(card);
         }
 
         /// <summary>Where the newest one is.</summary>
@@ -94,12 +96,15 @@ namespace Kadraj.Library
             return below < 0 ? PlaceOf(2 + card % beside, card / beside) : PlaceOf(below % columns, 2 + below / columns);
         }
 
-        /// <summary>The rest of the row in which the next recording would stand, or of both; empty if they are full.</summary>
+        /// <summary>
+        /// Where the next recording would stand; as large as the newest one while that is alone, and empty if both rows are full.
+        /// Never all that is left in a wide window: then the hole would be what one sees first.
+        /// </summary>
         Rect PlaceOfNext()
         {
             int beside = columns - 2, count = others.Count;
-            if (count == 0) return PlaceOf(2, 0, beside, 2);
-            return count >= 2 * beside ? new Rect() : PlaceOf(2 + count % beside, count / beside, beside - count % beside);
+            if (count == 0) return PlaceOf(2, 0, Math.Min(2, beside), 2);
+            return count >= 2 * beside ? new Rect() : PlaceOf(2 + count % beside, count / beside);
         }
 
         protected override Size MeasureOverride(Size available)
@@ -254,7 +259,7 @@ namespace Kadraj.Library
             TextBlock title = Ui.Text(Text.Get("Henüz kayıt yok"), 26, FontWeights.ExtraBold), text = Ui.Note("", 15);
             title.HorizontalAlignment = HorizontalAlignment.Center;
             text.TextAlignment = TextAlignment.Center;
-            string hint = Text.Get("Kaydettiklerin burada durur.") + (HotKeys.IsAvailable ? " " + Text.Format("%@ her yerden kaydı başlatır.", HotKeys.RecordName) : "");
+            string hint = Text.Get("Kaydettiklerin burada durur.") + (HotKeys.IsAvailable ? " " + Text.Format("%@ her yerden kayıt penceresini açar.", HotKeys.RecordName) : "");
             Ui.Emphasize(text, hint, HotKeys.RecordName);
             Button film = Ui.Button(Text.Get("Video Aç…"), open, "Button", Glyph.Film);
             film.Height = 44;

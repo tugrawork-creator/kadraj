@@ -53,15 +53,21 @@ namespace Kadraj.Library
         readonly TextBlock filmTitle = Ui.Text("", 14.5, FontWeights.Bold), filmState = Ui.Note("", 13.5);
         readonly TextBlock chatTitle = Ui.Text("", 14.5, FontWeights.Bold), chatState = Ui.Note("", 13.5);
         readonly Border filmNotice, chatNotice;
-        readonly TextBlock nothingFound;
+        readonly TextBlock nothingFound = Ui.Text("", 16, null, Theme.Text2);
+        /// <summary>What was looked for is not among the chosen kind, but elsewhere.</summary>
+        readonly Button inAllSorts;
+        readonly Stack nothing;
         readonly TextBox search = new TextBox();
         readonly DispatcherTimer settling;
         readonly Dictionary<Guid, LibraryCard> cards = new Dictionary<Guid, LibraryCard>();
         readonly LibraryCard large = new LibraryCard(true);
 
         LibraryCard selected;
+        /// <summary>The chosen recording got another card while the window was in the back. The keyboard goes there when it comes back.</summary>
+        LibraryCard moved;
         RecordingSort sort;
-        double newest = double.PositiveInfinity;
+        /// <summary>All recordings that have ever been here; null before the first look.</summary>
+        HashSet<Guid> seen;
         List<UnfinishedRecording> unfinished = new List<UnfinishedRecording>();
         bool isRecovering, isScanning, isDragWanted, willWatch, isWhole;
         /// <summary>The next screenshot was asked for here: it is shown as soon as it is there.</summary>
@@ -84,6 +90,7 @@ namespace Kadraj.Library
             search.TextChanged += delegate
             {
                 ShowCards();
+                scroller.ScrollToTop();
                 if (IsOnShots) shots.Seek(search.Text);
             };
             TextBlock lens = Ui.Icon(Glyph.Search, 15, Theme.Text2);
@@ -132,15 +139,24 @@ namespace Kadraj.Library
             showcase.Placed += WatchSoon;
             scroller = new ScrollViewer { Content = showcase, Background = Brushes.Transparent };
             scroller.ScrollChanged += delegate { WatchSoon(); };
+            // The arrows go from one to the next. With the Tab key they are one stop, however many there are.
             KeyboardNavigation.SetDirectionalNavigation(showcase, KeyboardNavigationMode.Contained);
+            KeyboardNavigation.SetTabNavigation(showcase, KeyboardNavigationMode.Once);
             scroller.MouseLeftButtonDown += delegate { Select(null); };
             Connect(large);
             large.PictureChanged += Shine;
-            nothingFound = Ui.Centered(Ui.Text("", 16, null, Theme.Text2));
+            nothingFound.HorizontalAlignment = HorizontalAlignment.Center;
+            inAllSorts = Ui.Button("", delegate { allSorts.IsChecked = true; });
+            inAllSorts.Height = 44;
+            inAllSorts.FontSize = 15;
+            inAllSorts.Padding = new Thickness(22, 0, 22, 0);
+            inAllSorts.HorizontalAlignment = HorizontalAlignment.Center;
+            Look.SetRadius(inAllSorts, new CornerRadius(22));
+            nothing = Ui.Centered(Ui.Column(16, nothingFound, inAllSorts));
             empty = new EmptyLibrary(KadrajApp.OpenRecorder, ChooseFilms);
             filmNotice = Notice(Glyph.Film, filmTitle, filmState, new Spinner(16), Ui.Button(Text.Get("Vazgeç"), Films.Cancel));
             chatNotice = Notice(Glyph.Copy, chatTitle, chatState, new Spinner(16), Ui.Button(Text.Get("Vazgeç"), Chat.Cancel));
-            foreach (UIElement e in new UIElement[] { scroller, nothingFound, empty }) shown.Children.Add(e);
+            foreach (UIElement e in new UIElement[] { scroller, nothing, empty }) shown.Children.Add(e);
             shots = new ShotsPage(Edge, TakeShot);
             shots.Changed += delegate
             {
@@ -173,7 +189,7 @@ namespace Kadraj.Library
             IsVisibleChanged += delegate { if (IsVisible) isOurShot = false; };
             Action themeChanged = delegate { Shine(); };
             Theme.Changed += themeChanged;
-            Store.Changed += ShowCards;
+            Store.Changed += FollowStore;
             UpdateChecker.Shared.Changed += ShowNotices;
             Films.Changed += FollowFilms;
             Films.Opened += Open;
@@ -184,13 +200,22 @@ namespace Kadraj.Library
                 Shots.ShotTaker.Shared.Saved -= OnShot;
                 settling.Stop();
                 Theme.Changed -= themeChanged;
-                Store.Changed -= ShowCards;
+                Store.Changed -= FollowStore;
                 UpdateChecker.Shared.Changed -= ShowNotices;
                 Films.Changed -= FollowFilms;
                 Films.Opened -= Open;
                 Chat.Changed -= FollowChat;
             };
-            Activated += delegate { Refresh(); };
+            Activated += delegate
+            {
+                // First Windows gives the keyboard back to the card that had it.
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, (Action)delegate
+                {
+                    if (moved != null && large.IsKeyboardFocused && showcase.Cards.Contains(moved)) moved.Focus();
+                    moved = null;
+                    Refresh();
+                });
+            };
             PreviewKeyDown += OnKey;
             AllowDrop = true;
             PreviewDragEnter += delegate(object sender, DragEventArgs e)
@@ -230,7 +255,10 @@ namespace Kadraj.Library
         {
             Ui.Show(shown, !IsOnShots);
             Ui.Show(shots, IsOnShots);
-            Look.SetPlaceholder(search, IsOnShots ? Text.Get("Görüntülerde ara") : Text.Get("Kayıtlarda ara"));
+            string hint = IsOnShots ? Text.Get("Görüntülerde ara") : Text.Get("Kayıtlarda ara");
+            Look.SetPlaceholder(search, hint);
+            AutomationProperties.SetName(search, hint);
+            Ui.Explain(search, hint + " (Ctrl+F)");
             // What one is looking for stays the same.
             if (IsOnShots) shots.Seek(search.Text);
             ShowCards();
@@ -290,20 +318,32 @@ namespace Kadraj.Library
             search.Text = name;
         }
 
-        void ShowCards()
+        void FollowStore()
+        {
+            ShowCards(true);
+        }
+
+        /// <param name="isNews">Something has changed on the disk</param>
+        void ShowCards(bool isNews = false)
         {
             List<Project> all = Store.Projects;
-            double latest = all.Count > 0 ? all[0].CreatedAt.Seconds : 0;
-            bool hasCome = latest > newest;
-            newest = latest;
-            if (hasCome)
+            // By what it is and not by its date: the clock of the computer may have been wrong once.
+            bool isFirst = seen == null, hasCome = false;
+            if (isFirst) seen = new HashSet<Guid>();
+            foreach (Project p in all) hasCome |= seen.Add(p.Id) && !p.Screen.IsFilm;
+            if (hasCome && !isFirst && !search.IsKeyboardFocused)
             {
-                // Whatever one was looking for: what has just been recorded has to be seen.
+                // Whatever one was looking for: what has just been recorded has to be seen. A notice tells about a video that was
+                // opened, and nobody loses the word that they are just typing.
                 sort = null;
                 search.Text = "";
                 pages.Choose(0);
+                scroller.ScrollToTop();
             }
 
+            Guid chosen = selected != null ? selected.Project.Id : Guid.Empty;
+            int place = selected != null ? showcase.Cards.IndexOf(selected) : -1;
+            bool hasKeyboard = selected != null && selected.IsKeyboardFocused;
             string query = search.Text.Trim(), wanted = Plain(query);
             ShowSorts(all);
             List<Project> visible = query.Length == 0 && sort == null ? all : all.FindAll(delegate(Project p)
@@ -330,23 +370,43 @@ namespace Kadraj.Library
                     }
                     others.Add(card);
                 }
-                card.Show(p, Store.FolderOf(p));
+                card.Show(p, Store.FolderOf(p), isNews);
                 ShowChatOn(card);
             }
             showcase.Show(first, others);
-            if (selected != null && !showcase.Holds(selected)) Select(null);
+            if (selected != null) FollowSelected(chosen, known.Contains(chosen) ? -1 : place, hasKeyboard);
 
             Ui.Show(empty, all.Count == 0);
             Ui.Show(scroller, visible.Count > 0);
             FitBar();
-            Ui.Show(nothingFound, all.Count > 0 && visible.Count == 0);
-            nothingFound.Text = Text.Format("“%@” için sonuç yok", query);
+            Ui.Show(nothing, all.Count > 0 && visible.Count == 0);
+            nothingFound.Text = sort == null ? Text.Format("“%@” için sonuç yok", query) : Text.Format("“%@” için %@ türünde sonuç yok", query, sort.Name);
+            int elsewhere = sort == null || visible.Count > 0 ? 0 : all.FindAll(delegate(Project p) { return Plain(p.Name).Contains(wanted); }).Count;
+            Ui.Show(inAllSorts, elsewhere > 0);
+            if (elsewhere > 0) Ui.SetContent(inAllSorts, Text.Format("Bütün Türlerde Göster (%lld)", elsewhere), null);
             if (isWhole != (first != null))
             {
                 isWhole = first != null;
                 Shine();
             }
             WatchSoon();
+        }
+
+        /// <summary>
+        /// The newest recording stands on another card while one is looking for something, and as soon as there is a newer one: the
+        /// chosen recording stays the same.
+        /// </summary>
+        /// <param name="instead">It was deleted: it goes on with the one that stands at this place now. Otherwise -1</param>
+        void FollowSelected(Guid chosen, int instead, bool hasKeyboard)
+        {
+            LibraryCard before = selected;
+            List<LibraryCard> there = showcase.Cards;
+            LibraryCard now = there.Find(delegate(LibraryCard c) { return c.Project.Id == chosen; });
+            if (now == null && instead >= 0 && there.Count > 0) now = there[Math.Min(instead, there.Count - 1)];
+            Select(now);
+            if (now == null || now == before) return;
+            if (hasKeyboard) now.Focus();
+            else if (!IsActive && FocusManager.GetFocusedElement(this) == before) moved = now;
         }
 
         RadioButton Chip(string name, RecordingSort of)
@@ -424,7 +484,12 @@ namespace Kadraj.Library
         void Connect(LibraryCard card)
         {
             card.Opened += delegate { Open(card.Project); };
-            card.Asked += delegate(FrameworkElement at) { OpenMenu(card, at, PlacementMode.Bottom); };
+            card.Asked += delegate(FrameworkElement at)
+            {
+                // The keys that the menu names work on the card afterwards.
+                card.Focus();
+                OpenMenu(card, at, PlacementMode.Bottom);
+            };
             card.Wanted += delegate { CopyForChat(card.Project, Settings.Shared.ChatLimit); };
             card.GotKeyboardFocus += delegate { Select(card); };
             card.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
@@ -496,10 +561,12 @@ namespace Kadraj.Library
             if (control && e.Key == Key.N) KadrajApp.OpenRecorder();
             else if (control && e.Key == Key.O) ChooseFilms();
             else if (control && e.Key == Key.F) { search.Focus(); search.SelectAll(); }
-            else if (e.Key == Key.Escape && search.IsKeyboardFocused)
+            else if (search.IsKeyboardFocused && (e.Key == Key.Escape || e.Key == Key.Enter || e.Key == Key.Down))
             {
-                search.Text = "";
-                scroller.Focus();
+                // On to what was found, or back to all of them.
+                if (e.Key == Key.Escape) search.Text = "";
+                if (IsOnShots) shots.FocusFirst();
+                else if (showcase.Cards.Count > 0) showcase.Cards[0].Focus();
             }
             else if (IsOnShots && !search.IsKeyboardFocused)
             {
@@ -525,7 +592,9 @@ namespace Kadraj.Library
                 Title = Text.Get("Video Aç"), Multiselect = true, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
                 Filter = Text.Get("Videolar") + "|*.mp4;*.mov;*.m4v;*.mkv;*.webm|" + Text.Get("Tüm dosyalar") + "|*.*"
             };
-            if (d.ShowDialog(this) == true) Films.Add(d.FileNames);
+            if (d.ShowDialog(this) != true) return;
+            pages.Choose(0);
+            Films.Add(d.FileNames);
         }
 
         /// <summary>The files in what is dragged; folders don't count.</summary>
@@ -649,7 +718,10 @@ namespace Kadraj.Library
         {
             bool isForGood;
             string described = p.Screen.IsFilm ? Text.Get("Yalnızca Kadraj'daki kopyası silinir; açtığın dosyaya dokunulmaz.") + "\n\n" : "";
-            if (AskToDelete(Text.Format("“%@” silinsin mi?", p.Name), described, Store.FolderOf(p), out isForGood) && !Store.Delete(p, isForGood)) ReportKept(isForGood);
+            if (!AskToDelete(Text.Format("“%@” silinsin mi?", p.Name), described, Store.FolderOf(p), out isForGood)) return;
+            if (!Store.Delete(p, isForGood)) ReportKept(isForGood);
+            // The keys go on with what is chosen now.
+            if (selected != null) selected.Focus();
         }
 
         bool AskToDelete(string title, string described, string folder, out bool isForGood)

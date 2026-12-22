@@ -33,8 +33,10 @@
 "Sıradaki kaydın" = "Your next recording";
 "Başlatmak için tıkla" = "Click to start";
 "Kaydettiklerin burada durur." = "What you record is kept here.";
-"%@ her yerden kaydı başlatır." = "%@ starts a recording from anywhere.";
+"%@ her yerden kayıt penceresini açar." = "%@ opens the recorder from anywhere.";
 "“%@” için sonuç yok" = "No results for “%@”";
+"“%@” için %@ türünde sonuç yok" = "No results for “%@” under %@";
+"Bütün Türlerde Göster (%lld)" = "Show in All Kinds (%lld)";
 "Dosya Gezgini'nde Göster" = "Show in File Explorer";
 "Kayıt dosyaları Geri Dönüşüm Kutusu'na taşınır; oradan geri alabilirsin." = "The recording's files move to the Recycle Bin, where you can get them back.";
 "Kayıt Geri Dönüşüm Kutusu'na taşınamadı" = "The recording could not be moved to the Recycle Bin";
@@ -123,6 +125,7 @@
 "kamera" = "camera";
 "mikrofon" = "microphone";
 "bilgisayar sesi" = "computer sound";
+"Kamera, mikrofon, bilgisayar sesi" = "Camera, mic, computer sound";
 "%@ ve %@" = "%@ and %@";
 "%@ kaydedilecek." = "%@ will be recorded.";
 "%@ kaydedilecek ve yayınlanacak." = "%@ will be recorded and streamed.";

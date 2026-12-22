@@ -44,7 +44,8 @@ namespace Kadraj.Design
                 for (int k = 0; k < 3; k++) c[k] = (near[k][i] * 0.5 + far[k][i]) / weight;
                 GiveColor(c);
                 for (int k = 0; k < 3; k++) c[k] = back[k] + (c[k] * (isLight ? 1 : 0.85) - back[k]) * m;
-                if (!isLight) Dim(c, 0.05);
+                if (isLight) Lift(c, 0.6);
+                else Dim(c, 0.05);
                 for (int k = 0; k < 3; k++) cells[k][i] = (float)Math.Max(0, Math.Min(255, c[k]));
             }
             return Enlarge(cells, w, h, (int)Math.Round(ground.Width * scale), (int)Math.Round(ground.Height * scale), scale);
@@ -91,12 +92,28 @@ namespace Kadraj.Design
             return Math.Max(c[0], Math.Max(c[1], c[2])) - Math.Min(c[0], Math.Min(c[1], c[2]));
         }
 
+        static double Luminance(double[] c)
+        {
+            return 0.2126 * Math.Pow(c[0] / 255, 2.2) + 0.7152 * Math.Pow(c[1] / 255, 2.2) + 0.0722 * Math.Pow(c[2] / 255, 2.2);
+        }
+
+        /// <summary>Light letters stand on it.</summary>
         static void Dim(double[] c, double most)
         {
-            double l = 0.2126 * Math.Pow(c[0] / 255, 2.2) + 0.7152 * Math.Pow(c[1] / 255, 2.2) + 0.0722 * Math.Pow(c[2] / 255, 2.2);
+            double l = Luminance(c);
             if (l <= most) return;
             double k = Math.Pow(most / l, 1 / 2.2);
             for (int i = 0; i < 3; i++) c[i] *= k;
+        }
+
+        /// <summary>Dark letters stand on it: as much white comes into the colour as they need.</summary>
+        static void Lift(double[] c, double least)
+        {
+            for (int i = 0; i < 3; i++) c[i] = Math.Max(0, Math.Min(255, c[i]));
+            double l = Luminance(c);
+            if (l >= least) return;
+            double white = (least - l) / (1 - l);
+            for (int i = 0; i < 3; i++) c[i] = 255 * Math.Pow(Math.Pow(c[i] / 255, 2.2) * (1 - white) + white, 1 / 2.2);
         }
 
         /// <summary>Three times the mean of 2 r + 1 cells in both directions: hardly to be told from a true blur.</summary>
@@ -168,6 +185,7 @@ namespace Kadraj.Design
     sealed class LitGround : Grid
     {
         Image light;
+        bool hasShone;
         int last;
 
         public LitGround()
@@ -198,16 +216,24 @@ namespace Kadraj.Design
         {
             Image old = light;
             light = null;
-            Action gone = delegate { if (old != null) Children.Remove(old); };
             if (source == null)
             {
-                if (old != null) Motion.To(old, OpacityProperty, 0, 0.4, gone);
+                // Also one that is still there from before: a movement that another one replaces does not always say that it is over.
+                UIElement[] all = new UIElement[Children.Count];
+                Children.CopyTo(all, 0);
+                foreach (UIElement e in all) PutOut(e);
                 return;
             }
             light = new Image { Source = source, Stretch = Stretch.Fill };
             Children.Add(light);
-            // The first one is simply there. The old one stays below the new one until that covers it.
-            if (old != null) Motion.From(light, OpacityProperty, 0, 0.4, gone);
+            // The first one is simply there. An old one stays below the new one until that covers it.
+            if (hasShone) Motion.From(light, OpacityProperty, 0, 0.4, delegate { if (old != null) Children.Remove(old); });
+            hasShone = true;
+        }
+
+        void PutOut(UIElement one)
+        {
+            Motion.To(one, OpacityProperty, 0, 0.4, delegate { Children.Remove(one); });
         }
     }
 }

@@ -61,6 +61,7 @@ namespace Kadraj.Library
             };
             scroller.MouseLeftButtonDown += delegate { Select(null); };
             KeyboardNavigation.SetDirectionalNavigation(rows, KeyboardNavigationMode.Contained);
+            KeyboardNavigation.SetTabNavigation(rows, KeyboardNavigationMode.Once);
             empty = new EmptyShots(take);
             foreach (UIElement e in new UIElement[] { scroller, nothingFound, empty }) Children.Add(e);
             afterCopy.Tick += delegate { ShowCopied(null); };
@@ -99,8 +100,16 @@ namespace Kadraj.Library
             found = query.Length == 0 ? all : all.FindAll(delegate(ShotFile f) { return LibraryWindow.Plain(f.Title).Contains(wanted); });
             List<ShotTile> shown = new List<ShotTile>();
             for (int i = 0; i < Math.Min(most, found.Count); i++) shown.Add(TileOf(found[i]));
+            int place = selected != null ? rows.IndexOf(selected) : -1;
+            bool hasKeyboard = selected != null && selected.IsKeyboardFocused;
             rows.Show(shown, query.Length == 0);
-            if (selected != null && !shown.Contains(selected)) Select(null);
+            if (selected != null && !shown.Contains(selected))
+            {
+                // After deleting it goes on with the one that stands there now.
+                bool isGone = !all.Contains(selected.File) && shown.Count > 0;
+                Select(isGone ? shown[Math.Max(0, Math.Min(place, shown.Count - 1))] : null);
+                if (isGone && hasKeyboard) selected.Focus();
+            }
             Ui.Show(empty, all.Count == 0);
             Ui.Show(scroller, shown.Count > 0);
             Ui.Show(nothingFound, all.Count > 0 && shown.Count == 0);
@@ -123,7 +132,11 @@ namespace Kadraj.Library
             tile = tiles[file] = new ShotTile(file);
             tile.Opened += delegate { Open(file); };
             tile.Wanted += delegate { Copy(file); };
-            tile.Asked += delegate(FrameworkElement at) { OpenMenu(tile, at, PlacementMode.Bottom); };
+            tile.Asked += delegate(FrameworkElement at)
+            {
+                tile.Focus();
+                OpenMenu(tile, at, PlacementMode.Bottom);
+            };
             tile.PictureChanged += delegate { if (rows.First == tile && Changed != null) Changed(); };
             tile.GotKeyboardFocus += delegate { Select(tile); };
             tile.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
@@ -174,6 +187,12 @@ namespace Kadraj.Library
             if (selected != null) selected.IsSelected = false;
             selected = tile;
             if (tile != null) tile.IsSelected = true;
+        }
+
+        /// <summary>From the search on to what was found.</summary>
+        public void FocusFirst()
+        {
+            if (found.Count > 0) TileOf(found[0]).Focus();
         }
 
         void OpenMenu(ShotTile tile, FrameworkElement at, PlacementMode where)

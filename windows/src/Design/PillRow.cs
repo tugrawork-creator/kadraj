@@ -41,8 +41,8 @@ namespace Kadraj.Design
             int index = all.Count;
             // They take the colour of the button, which changes with the pill.
             TextBlock sign = Ui.Icon(glyph, 18), word = Ui.Text(title, 15.5), count = Ui.Text("", 14);
-            foreach (TextBlock t in new[] { sign, word, count }) t.ClearValue(TextBlock.ForegroundProperty);
-            count.Opacity = 0.62;
+            foreach (TextBlock t in new[] { sign, word }) t.ClearValue(TextBlock.ForegroundProperty);
+            Theme.Paint(count, TextBlock.ForegroundProperty, Theme.Text2);
             Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
             Ui.Show(count, false);
             RadioButton r = new RadioButton { Style = Theme.Style("Kind"), GroupName = group, Content = Ui.Row(9, sign, word, count), IsChecked = index == Chosen };

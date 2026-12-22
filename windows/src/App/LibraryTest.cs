@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -127,14 +128,156 @@ namespace Kadraj.App
             Shoot(library, "library-found");
             library.Seek("böyle bir şey yok");
             Wait(200);
-            Check(!cards().Any() && Says(library, Text.Format("“%@” için sonuç yok", "böyle bir şey yok")), "bulunamayınca söyleniyor");
+            Check(!cards().Any() && Says(library, Text.Format("“%@” için %@ türünde sonuç yok", "böyle bir şey yok", Text.Get("Klip"))), "bulunamayınca nerede arandığı da söyleniyor");
             Shoot(library, "library-nothing");
-            Invent("Yeni gelen", -0.01, "15:00", 30, "display", screens[0], "m");
-            Wait(400);
-            Check(cards().Any(c => c.Project.Name == "Yeni gelen") && store.Projects.Count == 50 && cards().Count() == 50, "yeni kayıt gelince arama ve tür sıfırlandı");
+            library.Seek("kanal tanit");
+            Wait(200);
+            string elsewhere = Text.Format("Bütün Türlerde Göster (%lld)", 1);
+            Check(!cards().Any() && Has(library, elsewhere), "başka bir türde varsa oraya götüren düğme var");
+            Shoot(library, "library-elsewhere");
+            Press(Button(library, elsewhere));
+            Wait(200);
+            Check(cards().Count() == 1 && cards().First().Project.Name == "Kanal tanıtımı", "düğme bütün türlerde arattı");
+            library.Seek("böyle bir şey yok");
+            Wait(200);
+            Check(Says(library, Text.Format("“%@” için sonuç yok", "böyle bir şey yok")) && !Has(library, elsewhere), "hiçbir türde yoksa düğme de yok");
+            Follow(library, screens, windows);
             Shelf(library);
             library.Close();
             return Finish();
+        }
+
+        /// <summary>What is chosen, what is looked for and what the keys do while recordings come and go.</summary>
+        static void Follow(LibraryWindow library, List<BitmapSource> screens, List<BitmapSource> windows)
+        {
+            Console.WriteLine("Gelen ve giden kayıtlar");
+            ProjectStore store = ProjectStore.Shared;
+            Func<List<LibraryCard>> cards = delegate { return All<LibraryCard>(library).Where(c => c.IsVisible).ToList(); };
+            Func<LibraryCard> chosen = delegate { return cards().SingleOrDefault(c => c.IsSelected); };
+            TextBox search = All<TextBox>(library).First(t => t.IsVisible);
+            ScrollViewer scroller = (ScrollViewer)Field(library, "scroller");
+            Panel ground = (Panel)Field(library, "ground");
+
+            // The keys
+            search.Focus();
+            Strike(library, search, System.Windows.Input.Key.Escape);
+            Wait(200);
+            Check(search.Text == "" && cards().Count == store.Projects.Count && cards()[0].IsKeyboardFocused && chosen() == cards()[0], "Esc aramayı temizledi, klavye ilk kayıtta");
+            string newest = chosen().Project.Name;
+            Wait(600);
+            Check(ground.Children.Count == 1, "ışık geri geldi: " + ground.Children.Count);
+            search.Focus();
+            library.Seek("mercek");
+            Wait(200);
+            Check(cards().Count == 1 && chosen() == cards()[0] && chosen().Project.Name == newest && !chosen().IsKeyboardFocused, "aranan kayıt başka bir kartta da seçili");
+            Strike(library, search, System.Windows.Input.Key.Down);
+            Check(cards()[0].IsKeyboardFocused, "aşağı ok bulunana geçti");
+            Wait(600);
+            Check(ground.Children.Count == 0, "ararken ışık sönüyor: " + ground.Children.Count);
+            for (int i = 0; i < 5; i++)
+            {
+                library.Seek(i % 2 == 0 ? "" : "mercek");
+                Wait(60);
+            }
+            Wait(700);
+            Check(ground.Children.Count == 1 && chosen() == cards()[0] && chosen().IsKeyboardFocused, "arama silinince seçim ve klavye büyük karta döndü; tek ışık var: " + ground.Children.Count);
+            Check(cards()[0].PredictFocus(FocusNavigationDirection.Right) == cards()[1], "sağ ok yandaki kayda gidiyor");
+            List<DependencyObject> stops = Stops(library);
+            int at = stops.IndexOf(search), first = stops.FindIndex(s => s is LibraryCard);
+            Check(at >= 0 && at < first && stops.Count(s => s is LibraryCard) == 1, "sekme tuşu: arama " + (at + 1) + ", kayıtlar " + (first + 1) + ", toplam " + stops.Count + " durak");
+
+            // A picture that is drawn again
+            LibraryCard large = cards()[0];
+            BitmapSource before = large.Picture;
+            string file = Path.Combine(store.FolderOf(large.Project), Project.ThumbnailFileName);
+            Pictures.Save(windows[2], file);
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(5));
+            bool wasEmpty = false;
+            Action look = delegate { wasEmpty |= large.Picture == null; };
+            large.PictureChanged += look;
+            library.Refresh();
+            Check(large.Picture == before && WaitFor(() => large.Picture != before, 5000) && !wasEmpty, "yeniden çizilen resim geldi, arada boş kalmadı");
+            large.PictureChanged -= look;
+
+            // A video that was opened disturbs nobody
+            Press(Button(library, "Klip"));
+            library.Seek("final");
+            Wait(200);
+            int found = cards().Count;
+            Invent("Eklenen video", -0.01, "15:00", 30, ScreenSource.FilmKind, windows[1], "m");
+            Wait(200);
+            Check(found > 0 && cards().Count == found && search.Text == "final", "eklenen video aramayı ve türü bozmadı");
+            library.Seek("");
+            Press(Button(library, "Hepsi"));
+            Wait(200);
+            Check(cards()[0].Project.Name == "Eklenen video", "eklenen video başta");
+
+            // A new recording has to be seen
+            Pick(cards()[2]);
+            string followed = chosen().Project.Name;
+            scroller.ScrollToEnd();
+            Wait(200);
+            Check(scroller.VerticalOffset > 100, "aşağıda");
+            Invent("Yeni gelen", -0.02, "15:00", 30, "display", screens[0], "m");
+            Wait(300);
+            Check(scroller.VerticalOffset == 0 && cards()[0].Project.Name == "Yeni gelen", "yeni kayıt görünüyor");
+            Check(chosen().Project.Name == followed, "seçili kayıt aynı kaldı: " + chosen().Project.Name);
+            Pick(cards()[0]);
+            Invent("Saati yanlış", -300, "10:00", 30, "display", screens[0], "m");
+            Wait(200);
+            Check(cards()[0].Project.Name == "Saati yanlış" && chosen().Project.Name == "Yeni gelen" && chosen() == cards()[1], "büyük karttaki seçim küçük karta geçti");
+            Press(Button(library, "Klip"));
+            Invent("Ondan sonra", -0.03, "16:00", 30, "display", screens[0], "m");
+            Wait(200);
+            Check(cards().Count == store.Projects.Count, "tarihi ileride olan bir kayıt sonrakileri gizlemiyor");
+            Shoot(library, "library-followed");
+
+            // What is deleted leaves its place to the next one
+            cards()[3].Focus();
+            string next = cards()[4].Project.Name;
+            store.Delete(chosen().Project, true);
+            Wait(200);
+            Check(chosen() == cards()[3] && chosen().Project.Name == next && chosen().IsKeyboardFocused, "silinenin yerindeki kayıt seçildi: " + chosen().Project.Name);
+            next = cards()[4].Project.Name;
+            Dialog.Robot = (title, buttons) => 0;
+            Strike(library, chosen(), System.Windows.Input.Key.Delete);
+            Dialog.Robot = null;
+            Wait(200);
+            Check(chosen() == cards()[3] && chosen().Project.Name == next && chosen().IsKeyboardFocused, "Delete tuşundan sonra da");
+            LibraryCard last = cards().Last();
+            last.Focus();
+            store.Delete(last.Project, true);
+            Wait(200);
+            Check(chosen() == cards().Last(), "sonuncudan sonra bir önceki");
+
+            // Kadraj 2.6 did not write down that something is a clip.
+            Invent(Text.Get("Klip") + " 3 " + "Ara 21.14", 400, "21:14", 30, "display", screens[2], "s", p => p.Screen.Game = true);
+            Invent("Klipler hakkında", 401, "21:14", 30, "display", screens[2], "s", p => p.Screen.Game = true);
+            Wait(200);
+            Func<string, string> sort = name => RecordingSort.Of(store.Projects.First(p => p.Name.StartsWith(name))).Name;
+            Check(sort(Text.Get("Klip") + " 3") == Text.Get("Klip") && sort("Klipler") == Text.Get("Oyun"), "2.6'nın klipleri de klip");
+            search.Focus();
+            Strike(library, search, System.Windows.Input.Key.Escape);
+        }
+
+        /// <summary>A key as the window sees it, before what has the keyboard.</summary>
+        static void Strike(Window w, UIElement at, Key key)
+        {
+            at.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w), 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Wait(30);
+        }
+
+        /// <summary>Everything that the Tab key reaches, in its order.</summary>
+        static List<DependencyObject> Stops(Window w)
+        {
+            List<DependencyObject> stops = new List<DependencyObject>();
+            w.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            for (DependencyObject now = Keyboard.FocusedElement as DependencyObject; now != null && !stops.Contains(now) && stops.Count < 200; now = Keyboard.FocusedElement as DependencyObject)
+            {
+                stops.Add(now);
+                ((UIElement)now).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            }
+            return stops;
         }
 
         static void Sized(Window w, double width, double height)

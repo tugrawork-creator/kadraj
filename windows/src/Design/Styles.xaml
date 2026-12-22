@@ -555,7 +555,7 @@
               <ContentPresenter x:Name="Icon" ContentSource="Icon" VerticalAlignment="Center" HorizontalAlignment="Left"/>
               <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed"/>
               <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center"/>
-              <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Text3}" FontSize="13" Margin="28,0,0,0" VerticalAlignment="Center"/>
+              <TextBlock x:Name="Keys" Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Text3}" FontSize="13" Margin="28,0,0,0" VerticalAlignment="Center"/>
               <TextBlock x:Name="More" Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="10" Foreground="{DynamicResource Text2}"
                          Margin="28,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
               <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-4" VerticalOffset="-10" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
@@ -573,6 +573,7 @@
             </Trigger>
             <Trigger Property="IsHighlighted" Value="True">
               <Setter TargetName="Back" Property="Background" Value="{DynamicResource FillOver}"/>
+              <Setter TargetName="Keys" Property="Foreground" Value="{DynamicResource Text2}"/>
             </Trigger>
             <Trigger Property="k:Look.IsDangerous" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource Danger}"/>

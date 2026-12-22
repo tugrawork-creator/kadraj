@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -216,6 +217,22 @@ namespace Kadraj.Design
         public static void Show(UIElement element, bool visible)
         {
             element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// The panel holds these afterwards, in this order. Only what differs is taken out or put in: anything else would be laid
+        /// out anew down to the last letter, and would lose the keyboard.
+        /// </summary>
+        public static void SetChildren(Panel panel, IList<UIElement> wanted)
+        {
+            HashSet<UIElement> stay = new HashSet<UIElement>(wanted);
+            for (int i = panel.Children.Count - 1; i >= 0; i--) if (!stay.Contains(panel.Children[i])) panel.Children.RemoveAt(i);
+            for (int i = 0; i < wanted.Count; i++)
+            {
+                if (i < panel.Children.Count && panel.Children[i] == wanted[i]) continue;
+                panel.Children.Remove(wanted[i]);
+                panel.Children.Insert(i, wanted[i]);
+            }
         }
 
         // ------------------------------------------------------------------ Text

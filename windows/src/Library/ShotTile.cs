@@ -273,11 +273,17 @@ namespace Kadraj.Library
             if (isSame) return;
             tiles = wanted;
             this.isWhole = isWhole;
-            Children.Clear();
-            foreach (ShotTile t in tiles) Children.Add(t);
-            Children.Add(next);
+            List<UIElement> all = new List<UIElement>(tiles);
+            all.Add(next);
+            Ui.SetChildren(this, all);
             laid = -1;
             InvalidateMeasure();
+        }
+
+        /// <summary>Counted from 0; -1: it is not here</summary>
+        public int IndexOf(ShotTile tile)
+        {
+            return tiles.IndexOf(tile);
         }
 
         public ShotTile First { get { return tiles.Count > 0 && isWhole ? tiles[0] : null; } }
@@ -344,7 +350,12 @@ namespace Kadraj.Library
                 {
                     // The last row. What is nearly full is filled; the first one leaves its rest to the next screenshot.
                     double left = all - WidthOf(from, i, wanted, all) - Gap;
-                    if (isFirst && left >= 200) rest = new Rect(all - left, y, left, Math.Round(wanted) + ShotTile.Words);
+                    if (isFirst && left >= 200)
+                    {
+                        // As wide as the picture of a display, not all of a wide window: then the hole would be what one sees first.
+                        double display = Math.Round(wanted * 16 / 9);
+                        rest = new Rect(all - left, y, left < display * 1.3 ? left : display, Math.Round(wanted) + ShotTile.Words);
+                    }
                     else if (left < all * 0.2) shown = HeightOf(from, i, low, high, all);
                 }
                 shown = Math.Round(shown);

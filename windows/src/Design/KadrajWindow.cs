@@ -68,6 +68,10 @@ namespace Kadraj.Design
             frame.Child = inner;
             inner.Children.Add(Root);
             inner.Children.Add(TitleBar);
+            // It lies over the rest, but with the Tab key one begins there.
+            foreach (Grid part in new[] { TitleBar, Root }) KeyboardNavigation.SetTabNavigation(part, KeyboardNavigationMode.Local);
+            KeyboardNavigation.SetTabIndex(TitleBar, 0);
+            KeyboardNavigation.SetTabIndex(Root, 1);
 
             StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
             if (kind != ResizeMode.NoResize) buttons.Children.Add(CaptionButton(Glyph.Minimize, Text.Get("Simge durumuna küçült"), delegate { WindowState = WindowState.Minimized; }));

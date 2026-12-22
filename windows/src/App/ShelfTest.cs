@@ -95,6 +95,7 @@ namespace Kadraj.App
             Press(Button(library, "Tamam"));
             page.Delete(later.File);
             Check(WaitFor(() => All<ShotTile>(library).Count() == 13, 5000) && !File.Exists(later.File.Path), "silindi");
+            Check(tiles()[4].IsSelected && tiles()[4] != later && tiles()[4].IsKeyboardFocused, "yerindeki görüntü seçildi: " + tiles()[4].File.Title);
 
             foreach (double width in new double[] { 800, 900, 1280, 1720 })
             {
@@ -107,6 +108,12 @@ namespace Kadraj.App
             Wait(400);
             Check(tiles().Count > 1 && tiles().All(t => t.File.Title.StartsWith("Rüzgâr")) && !Has(library, "Sıradaki görüntün"), "aranan bulundu");
             Shoot(library, "library-shots-found");
+            TextBox search = All<TextBox>(library).First(t => t.IsVisible);
+            search.Focus();
+            Strike(library, search, System.Windows.Input.Key.Enter);
+            Check(tiles()[0].IsKeyboardFocused && tiles()[0].IsSelected, "Enter bulunana geçti");
+            List<DependencyObject> stops = Stops(library);
+            Check(stops.IndexOf(search) < stops.FindIndex(s => s is ShotTile) && stops.Count(s => s is ShotTile) == 1, "sekme tuşu görüntülerde bir kez duruyor: " + stops.Count + " durak");
             library.Seek("böyle bir şey yok");
             Wait(200);
             Check(tiles().Count == 0 && Says(library, Text.Format("“%@” için sonuç yok", "böyle bir şey yok")), "bulunamayınca söyleniyor");
