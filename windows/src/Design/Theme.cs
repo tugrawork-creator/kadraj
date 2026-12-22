@@ -113,7 +113,7 @@ namespace Kadraj.Design
             Settings = "\uE713", ChevronDown = "\uE70D", ChevronUp = "\uE70E", ChevronLeft = "\uE76B", ChevronRight = "\uE76C", Minimize = "\uE921",
             Maximize = "\uE922", Restore = "\uE923", CloseWindow = "\uE8BB", Library = "\uE8F1", Wand = "\uF4A5",
             Lightning = "\uE945", Question = "\uE897", Sliders = "\uE9E9", Back = "\uE72B", Pin = "\uE718", Globe = "\uE774", Exit = "\uE7E8",
-            Layout = "\uE90D", Letters = "\uE8D2", Game = "\uE7FC", Flag = "\uE7C1", History = "\uE81C", Live = "\uE93E";
+            Layout = "\uE90D", Letters = "\uE8D2", Game = "\uE7FC", Flag = "\uE7C1", History = "\uE81C", Live = "\uE93E", Swap = "\uE8AB";
 
         /// <summary>Scissors and a frame; not in the oldest Windows 10.</summary>
         public static readonly string Shot = Exists("\uF406") ? "\uF406" : Crop;

@@ -36,21 +36,32 @@ namespace Kadraj.Rendering
         }
 
         /// <summary>Upright, premultiplied BGRA, with sides of at most the given length.</summary>
-        public static BitmapSource Open(string path, int largestSide)
+        /// <param name="isPremultiplied">False: with the colours as they are, whatever the opacity</param>
+        /// <param name="mostPixels">Of a file that says it has more nothing else is read: it could need all the memory there is.</param>
+        public static BitmapSource Open(string path, int largestSide, bool isPremultiplied = true, long mostPixels = long.MaxValue)
         {
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
                 BitmapFrame frame;
                 using (FileStream s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (mostPixels < long.MaxValue)
+                    {
+                        BitmapFrame head = BitmapDecoder.Create(s, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+                        if ((long)head.PixelWidth * head.PixelHeight > mostPixels) return null;
+                        s.Position = 0;
+                    }
                     frame = BitmapFrame.Create(s, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+                }
                 BitmapSource b = frame;
                 double k = Math.Min(1, largestSide / (double)Math.Max(b.PixelWidth, b.PixelHeight));
                 TransformGroup t = new TransformGroup();
                 if (k < 1) t.Children.Add(new ScaleTransform(k, k));
                 Orient(t, Orientation(frame));
-                if (t.Children.Count > 0) b = new TransformedBitmap(b, t);
-                b = new FormatConvertedBitmap(b, PixelFormats.Pbgra32, null, 0);
+                // What is transparent may have any colour, and must not mix with what is not.
+                if (t.Children.Count > 0) b = new TransformedBitmap(isPremultiplied ? b : new FormatConvertedBitmap(b, PixelFormats.Pbgra32, null, 0), t);
+                b = new FormatConvertedBitmap(b, isPremultiplied ? PixelFormats.Pbgra32 : PixelFormats.Bgra32, null, 0);
                 b.Freeze();
                 return b;
             }
@@ -59,6 +70,16 @@ namespace Kadraj.Rendering
                 // Damaged files make the decoders throw nearly anything; for Kadraj they all mean "no picture".
                 return null;
             }
+        }
+
+        /// <summary>The same in another size, in the same format.</summary>
+        public static BitmapSource Sized(BitmapSource picture, int width, int height)
+        {
+            BitmapSource b = picture.Format == PixelFormats.Bgra32 ? new FormatConvertedBitmap(picture, PixelFormats.Pbgra32, null, 0) : picture;
+            b = new TransformedBitmap(b, new ScaleTransform((double)width / picture.PixelWidth, (double)height / picture.PixelHeight));
+            if (b.Format != picture.Format) b = new FormatConvertedBitmap(b, picture.Format, null, 0);
+            b.Freeze();
+            return b;
         }
 
         static int Orientation(BitmapFrame frame)

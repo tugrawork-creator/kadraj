@@ -37,8 +37,8 @@ namespace Kadraj.Characters
         }
 
         public readonly List<Part> Parts = new List<Part>();
-        /// <summary>The name of its shader in Characters.hlsl</summary>
-        public string Shader;
+        /// <summary>The names of its shaders in Characters.hlsl</summary>
+        public string Shader, VertexShader = "FigureVertex";
         /// <summary>What the head, the ears and the arms turn around; the right ones are mirrored.</summary>
         public Vec3 Neck = new Vec3(0, -0.40, -0.05), EarRoot = new Vec3(0.33, 0.34, 0), Elbow = new Vec3(0.52, -1.36, 0.10), Hinge = new Vec3(0, -0.14, -0.06);
         /// <summary>How far a jaw of its own goes down when the mouth is wide open (radians)</summary>
@@ -74,7 +74,7 @@ namespace Kadraj.Characters
             Add(stuff, left, cell, Mirrored(body), -x1, y0, z0, -x0, y1, z1);
         }
 
-        public const string ShaderFile = "Characters.hlsl", VertexShader = "FigureVertex";
+        public const string ShaderFile = "Characters.hlsl";
 
         /// <summary>All of it as triangles, once it is ready</summary>
         public float[] Points { get; private set; }
@@ -133,7 +133,8 @@ namespace Kadraj.Characters
             });
         }
 
-        void Build()
+        /// <summary>For Put</summary>
+        protected virtual void Build()
         {
             SolidGrid[] grids = new SolidGrid[Parts.Count];
             Quietly.For(Parts.Count, 1, i => grids[i] = new SolidGrid(Parts[i].Body, Parts[i].From, Parts[i].To, Parts[i].Cell));
@@ -156,9 +157,14 @@ namespace Kadraj.Characters
                 at += m.Points.Length;
                 corner += m.Corners.Length;
             }
+            Put(points, corners, corners.Length - hairs.Sum(m => m.Corners.Length));
+        }
+
+        protected void Put(float[] points, int[] corners, int bodyCorners)
+        {
             Points = points;
             Corners = corners;
-            BodyCorners = corners.Length - hairs.Sum(m => m.Corners.Length);
+            BodyCorners = bodyCorners;
         }
 
         // ------------------------------------------------------------------ What all of them wear

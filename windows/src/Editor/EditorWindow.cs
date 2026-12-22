@@ -411,6 +411,7 @@ namespace Kadraj.Editor
             Model.Idle.Dispose();
             Model.Speech.Dispose();
             Model.StopLooking(true);
+            Model.LetCharactersGo();
             Inspector.TextPage.Stop();
         }
 

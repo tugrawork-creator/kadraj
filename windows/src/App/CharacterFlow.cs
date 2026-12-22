@@ -104,6 +104,7 @@ namespace Kadraj.App
             Project own = AddSample("Kameralı", true), voice = AddSample("Kamerasız", false);
             ChooseCharacter(own);
             ChooseWithoutCamera(voice);
+            ChooseOwn(own, voice);
             LiveViews();
             return Finish();
         }

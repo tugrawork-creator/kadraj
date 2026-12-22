@@ -89,7 +89,7 @@ namespace Kadraj.Live
             {
                 Character = new LiveCharacter(look.Screen.HasPointer);
                 mixer.VoiceDelay = LiveCharacter.Late;
-                figure = Cast.Of(look.Character.Kind);
+                figure = Cast.Of(look.Character, Character.Folder);
                 figure.StartGettingReady();
             }
             try

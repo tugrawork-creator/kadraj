@@ -319,26 +319,38 @@ namespace Kadraj.Rendering
         /// <summary>A still picture: rows of sRGB BGRA bytes, premultiplied where it is transparent.</summary>
         public Surface CreatePicture(byte[] bgra, int width, int height)
         {
-            GCHandle pin = GCHandle.Alloc(bgra, GCHandleType.Pinned);
-            SubresourceData data = new SubresourceData();
-            data.Data = pin.AddrOfPinnedObject();
-            data.RowPitch = (uint)width * 4;
-            IntPtr pointer = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(SubresourceData)));
+            return CreatePicture(new[] { bgra }, width, height);
+        }
+
+        /// <param name="sizes">The picture, and the same smaller and smaller: each half as large as the one before, rounded down.</param>
+        public Surface CreatePicture(IList<byte[]> sizes, int width, int height)
+        {
+            List<GCHandle> pins = new List<GCHandle>();
+            int size = Marshal.SizeOf(typeof(SubresourceData));
+            IntPtr pointer = Marshal.AllocHGlobal(size * sizes.Count);
             try
             {
-                Marshal.StructureToPtr(data, pointer, false);
+                for (int i = 0; i < sizes.Count; i++)
+                {
+                    int wide = Math.Max(1, width >> i), high = Math.Max(1, height >> i);
+                    if (sizes[i].Length < wide * high * 4) throw new ArgumentException("Too few pixels");
+                    GCHandle pin = GCHandle.Alloc(sizes[i], GCHandleType.Pinned);
+                    pins.Add(pin);
+                    Marshal.StructureToPtr(new SubresourceData { Data = pin.AddrOfPinnedObject(), RowPitch = (uint)wide * 4 }, IntPtr.Add(pointer, i * size), false);
+                }
                 Surface s = new Surface(width, height, D3D.FormatBgra8Srgb);
                 TextureDesc d = new TextureDesc(width, height, D3D.FormatBgra8Typeless, D3D.BindShader);
+                d.MipLevels = (uint)sizes.Count;
                 d.Usage = D3D.UsageImmutable;
                 s.Texture = CreateTexture(ref d, pointer);
-                s.View = CreateView(s.Texture, D3D.FormatBgra8Srgb);
+                s.View = CreateView(s.Texture, D3D.FormatBgra8Srgb, (uint)sizes.Count);
                 s.Raw = CreateView(s.Texture, D3D.FormatBgra8);
                 return s;
             }
             finally
             {
                 Marshal.FreeHGlobal(pointer);
-                pin.Free();
+                foreach (GCHandle pin in pins) pin.Free();
             }
         }
 

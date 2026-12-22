@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using Kadraj.App;
+using Kadraj.Characters;
 using Kadraj.Interop;
 using Kadraj.Models;
 
@@ -210,6 +211,8 @@ namespace Kadraj.Library
             if (!Directory.Exists(folder)) return new UserException(Text.Get("Kaydın klasörü bulunamadı. Silinmiş ya da taşınmış olabilir."));
             try
             {
+                // A recording is complete by itself.
+                OwnCharacters.Give(p.Character, folder);
                 Files.WriteSafely(Path.Combine(folder, Project.FileName), p.ToText());
                 return null;
             }

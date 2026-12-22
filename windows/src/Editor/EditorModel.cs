@@ -1106,6 +1106,15 @@ namespace Kadraj.Editor
             Update(Text.Get("Karakter"), p => Cast.Put(p, who), false);
         }
 
+        /// <summary>The editor is closed: the pictures of characters that were only tried go.</summary>
+        public void LetCharactersGo()
+        {
+            // What could not be saved is still another one in the file, and that one needs its pictures.
+            if (isUnsaved || IsDeleted) return;
+            CharacterStyle who = Project.Character;
+            OwnCharacters.Tidy(Folder, who == null || who.Own == null ? new List<string>() : who.Own.Files);
+        }
+
         // ------------------------------------------------------------------ Selection
 
         public bool CanDelete

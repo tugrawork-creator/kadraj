@@ -582,3 +582,51 @@ float4 Skull(Spot v) : SV_Target
     }
     return Finish(s, v, n, to);
 }
+
+// ---------------------------------------------------------------------------------------------- What the user has drawn
+
+/// A picture on a grid that bends as if it were made of jelly. Its lower edge stays where it is.
+cbuffer Drawing : register(b2)
+{
+    float4 Place;       // where it lies when nothing moves: left, top, right, bottom, pixels
+    float4 Way;         // 1 / width, 1 / height of the surface; how far it goes on below its lower edge, how far it is up, pixels
+    float4 Sway;        // how it bends and how it is turned to the right (radians), how much wider and how much higher it is
+    float4 Frame;       // the rectangle that cuts it off, pixels
+    float4 FrameMore;   // its radius; how far the head may look out above it; how much of that there is (0 ... 1)
+};
+
+Texture2D<float4> Drawn : register(t0);
+SamplerState Linear : register(s0);
+
+struct Dot
+{
+    float4 position : SV_Position;
+    float2 at : PLACE;
+};
+
+Dot PictureVertex(Corner c)
+{
+    float2 size = Place.zw - Place.xy;
+    float x = c.place.x * size.x, high = c.place.y > 0 ? c.place.y : -Way.z / size.y;
+    Dot d;
+    d.at = float2(c.place.x + 0.5, 1 - high);
+    // Its middle is an arc, and everything beside it stays at right angles to that.
+    float angle = Sway.x * high;
+    float2 middle = abs(Sway.x) < 0.0001 ? float2(0, high) : float2(1 - cos(angle), sin(angle)) / Sway.x;
+    float turn = Sway.y * smoothstep(0, 0.5, high), near = 1 + x * sin(turn) / (3 * size.y);
+    x *= Sway.z * cos(turn) * near;
+    middle.y *= near;
+    float2 p = middle * size.y * Sway.w + x * float2(cos(angle), -sin(angle));
+    p = float2((Place.x + Place.z) * 0.5 + p.x, Place.w - Way.w - p.y);
+    d.position = float4(p.x * Way.x * 2 - 1, 1 - p.y * Way.y * 2, 0.5, 1);
+    return d;
+}
+
+float4 Picture(Dot d) : SV_Target
+{
+    // Four looks for each pixel, and each of them at a sharper copy than it would need alone.
+    float2 x = ddx(d.at), y = ddy(d.at);
+    float4 c = Drawn.SampleBias(Linear, d.at + 0.125 * x + 0.375 * y, -1) + Drawn.SampleBias(Linear, d.at - 0.375 * x + 0.125 * y, -1)
+        + Drawn.SampleBias(Linear, d.at + 0.375 * x - 0.125 * y, -1) + Drawn.SampleBias(Linear, d.at - 0.125 * x - 0.375 * y, -1);
+    return c * 0.25 * lerp(1, saturate(0.5 - RoundedDistance(d.position.xy, Frame - float4(0, FrameMore.y, 0, 0), FrameMore.x)), FrameMore.z);
+}

@@ -70,7 +70,8 @@ namespace Kadraj.Claude
                     {
                         { "type", "string" }, { "enum", new List<object>(EditPlan.Characters()) },
                         { "description", "An animated figure in place of the camera, for somebody who does not want to show their face: it speaks with the recorded voice and looks at the mouse. "
-                            + EditPlan.DescribeCharacters() + ". none: the camera again, or nobody. camera says where it is seen, as with a real one. Only if the user wants one." }
+                            + EditPlan.DescribeCharacters() + ". own, own 2 ... are those that the user has drawn, list_recordings tells which ones there are. none: the camera again, or nobody. "
+                            + "camera says where it is seen, as with a real one. Only if the user wants one." }
                     };
                     properties["character_card"] = new Dictionary<string, object>
                     {

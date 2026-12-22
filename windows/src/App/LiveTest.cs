@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Live;
 using Kadraj.Library;
 using Kadraj.Media;
@@ -150,6 +152,11 @@ namespace Kadraj.App
                 if (!wasLive && !unreachable) { failures++; Console.WriteLine("HATA: yayın hiç başlamadı"); }
                 if (r.Project == null || problem != null || Math.Abs(r.Project.Duration - length) > 0.3) { failures++; Console.WriteLine("HATA: kayıt " + problem + ", süre " + length.ToString("0.00")); }
                 if (character != null && (r.Project == null || !Json.Same(r.Project.Character, character) || !r.Project.CameraStyle.Visible)) { failures++; Console.WriteLine("HATA: karakter kayda geçmedi"); }
+                if (character != null && character.Own != null && r.Project != null && character.Own.Files.Any(n => n.Length > 0 && !File.Exists(Path.Combine(store.FolderOf(r.Project), n))))
+                {
+                    failures++;
+                    Console.WriteLine("HATA: karakterin resimleri kaydın yanında değil");
+                }
                 if (r.Project != null && !r.Project.HasMicAudio) { failures++; Console.WriteLine("HATA: kayıtta mikrofon yok"); }
                 if (s.Live != null) { failures++; Console.WriteLine("HATA: yayın kayıtla bitmedi"); }
                 // Both use the same graphics card. What the stream needs for its first pictures must not stop the recording.
@@ -163,6 +170,13 @@ namespace Kadraj.App
             }
             Console.WriteLine(failures == 0 ? "TÜMÜ GEÇTİ" : failures + " SORUN");
             return failures;
+        }
+
+        /// <summary>Somebody as a user would draw them. The list of the user stays as it is: this one only has a list in the folder of the test.</summary>
+        public static CharacterStyle Drawn(string folder)
+        {
+            Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(folder, "settings", "settings.json"));
+            return OwnCharacters.Make(new[] { DrawingTools.Save(folder, "mavi ağzı kapalı.png", DrawingTools.Face.Quiet), DrawingTools.Save(folder, "mavi ağzı açık.png", DrawingTools.Face.Speaks) });
         }
 
         /// <summary>The longest time between two pictures of a film in its first seconds. The test window never stands still.</summary>

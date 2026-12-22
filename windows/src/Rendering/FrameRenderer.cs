@@ -659,6 +659,12 @@ namespace Kadraj.Rendering
 
         // ------------------------------------------------------------------ A character in place of the camera
 
+        /// <summary>
+        /// Waits until a character is ready to be drawn. Otherwise only its card is seen until then, and somebody else has to get
+        /// it ready.
+        /// </summary>
+        public bool IsPatient = true;
+
         /// <summary>How much of a card is behind it. One that has none gets it where a camera would have a place of its own.</summary>
         static double CardOf(Scene scene, Pose pose)
         {
@@ -680,8 +686,14 @@ namespace Kadraj.Rendering
             double backing = CardOf(scene, pose), border = BorderOf(scene, pose) * backing;
             Area card = pose.Camera.Inset(border);
             CharacterStyle style = scene.Project.Character;
+            Figure figure = Cast.Of(style, scene.Motion.Folder);
+            if (!IsPatient && !figure.IsReady)
+            {
+                stage = new Area();
+                return null;
+            }
             if (characters == null) characters = new CharacterPainter(gpu);
-            return characters.Draw(Cast.Of(style.Kind), Cast.LookOf(style), scene.Motion.At(time).Seen(whole, card), card, Math.Max(0, RadiusOf(pose) - border), scene.Width, scene.Height, out stage, backing);
+            return characters.Draw(figure, Cast.LookOf(style), scene.Motion.At(time).Seen(whole, card), card, Math.Max(0, RadiusOf(pose) - border), scene.Width, scene.Height, out stage, backing);
         }
 
         /// <summary>Its card, the border and the character itself</summary>

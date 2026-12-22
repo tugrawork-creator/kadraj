@@ -259,7 +259,7 @@ namespace Kadraj.Recorder
                 }
                 CheckSource(options.Source);
                 // Whoever stands in for the camera in a stream has the time of the countdown to get ready.
-                if (options.Live != null && options.Character != null) Cast.Of(options.Character.Kind).StartGettingReady();
+                if (options.Live != null && options.Character != null) Cast.Of(options.Character, null).StartGettingReady();
                 scale = options.Source.Scale;
                 RectI area = options.Source.Bounds;
                 options.Source.Locate(ref area);
@@ -428,6 +428,8 @@ namespace Kadraj.Recorder
             ListenForReactions();
             StartLive();
             if (IsKeeping) return;
+            // Whatever happens to the user's list while this goes on
+            OwnCharacters.Give(options.Character, Folder);
             journal = new RecordingJournal(Folder);
             try
             {

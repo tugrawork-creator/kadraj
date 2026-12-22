@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Kadraj.Interop;
 using Kadraj.Media;
@@ -18,21 +19,52 @@ namespace Kadraj.Characters
         public Float4 Lamp, Edge, Lids, Look, Voice, EyePlace, EyeShape, MouthPlace, EarFrom, EarTo, Card, CardMore, HeadBall, LeftBall, RightBall;
     }
 
+    /// <summary>The same for a picture that the user has drawn</summary>
+    [StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct DrawingNumbers
+    {
+        public Float4 Place, Way, Sway, Frame, FrameMore;
+    }
+
     /// <summary>
     /// Draws characters. Their triangles are made once and stay on the graphics card; a picture is one call with some forty
     /// thousand of them, so it costs next to nothing beside a game. MTA threads only.
     /// </summary>
     sealed class CharacterPainter : IDisposable
     {
-        sealed class Body
+        sealed class Body : IDisposable
         {
-            public IntPtr Points, Corners, Shader;
+            public IntPtr Points, Corners, VertexShader, Shader;
             public int Count, WithoutHairs;
+            /// <summary>Of an OwnFigure: its pictures as far as they have been needed, all of them in the same size (see SizeFor).</summary>
+            public Surface[] Pictures = new Surface[OwnPictures.Faces];
+            public int Size;
+
+            public void DropPictures()
+            {
+                for (int i = 0; i < Pictures.Length; i++)
+                {
+                    if (Pictures[i] != null) Pictures[i].Dispose();
+                    Pictures[i] = null;
+                }
+            }
+
+            public void Dispose()
+            {
+                DropPictures();
+                D3D.Release(ref Points);
+                D3D.Release(ref Corners);
+                D3D.Release(ref VertexShader);
+                D3D.Release(ref Shader);
+            }
         }
 
         readonly Gpu gpu;
         readonly Dictionary<Figure, Body> bodies = new Dictionary<Figure, Body>();
-        IntPtr vertexShader, layout, numbers, depthState, blendState, rasterizer;
+        /// <summary>Those of the user, the last one that was needed at the end. They can be changed as often as one likes, so only some stay.</summary>
+        readonly List<OwnFigure> own = new List<OwnFigure>();
+        const int MostOwn = 3;
+        IntPtr layout, numbers, drawing, depthState, blendState, rasterizer;
         /// <summary>So many samples for each pixel, if the picture is not too large for that.</summary>
         uint samples;
         const int LargeForSamples = 2000000, FewSamples = 4;
@@ -60,16 +92,6 @@ namespace Kadraj.Characters
         unsafe void Prepare()
         {
             if (numbers != IntPtr.Zero) return;
-            vertexShader = Gpu.Compile(Figure.ShaderFile, Figure.VertexShader, "vs_4_0", (code, length) =>
-            {
-                InputElement[] elements =
-                {
-                    new InputElement { Name = "PLACE", Format = D3D.FormatRgba32Float },
-                    new InputElement { Name = "NORMAL", Format = D3D.FormatRgba32Float, Offset = 16 },
-                };
-                layout = gpu.Device.CreateInputLayout(elements, (uint)elements.Length, code, length);
-                return gpu.Device.CreateVertexShader(code, length, IntPtr.Zero);
-            });
             DepthDesc d = new DepthDesc();
             d.Enable = 1;
             d.WriteMask = 1;
@@ -101,10 +123,12 @@ namespace Kadraj.Characters
             // By the processor eight of them cost twice as much as four, and nobody sees it.
             if (gpu.IsSoftware) samples = Math.Min(samples, FewSamples);
             BufferDesc c = new BufferDesc();
-            c.ByteWidth = (uint)sizeof(FigureNumbers);
+            c.ByteWidth = (uint)sizeof(DrawingNumbers);
             c.Usage = D3D.UsageDynamic;
             c.BindFlags = D3D.BindConstant;
             c.CpuAccess = D3D.CpuWrite;
+            drawing = gpu.Device.CreateBuffer(ref c, IntPtr.Zero);
+            c.ByteWidth = (uint)sizeof(FigureNumbers);
             numbers = gpu.Device.CreateBuffer(ref c, IntPtr.Zero);
         }
 
@@ -121,8 +145,40 @@ namespace Kadraj.Characters
             b = new Body { Count = corners.Length, WithoutHairs = figure.BodyCorners };
             b.Points = gpu.CreateBuffer(points, points.Length * 4, D3D.BindVertex);
             b.Corners = gpu.CreateBuffer(corners, corners.Length * 4, D3D.BindIndex);
+            b.VertexShader = Gpu.Compile(Figure.ShaderFile, figure.VertexShader, "vs_4_0", (code, length) =>
+            {
+                // All of them take the same corners.
+                if (layout == IntPtr.Zero)
+                {
+                    InputElement[] elements =
+                    {
+                        new InputElement { Name = "PLACE", Format = D3D.FormatRgba32Float },
+                        new InputElement { Name = "NORMAL", Format = D3D.FormatRgba32Float, Offset = 16 },
+                    };
+                    layout = gpu.Device.CreateInputLayout(elements, (uint)elements.Length, code, length);
+                }
+                return gpu.Device.CreateVertexShader(code, length, IntPtr.Zero);
+            });
             b.Shader = Gpu.Compile(Figure.ShaderFile, figure.Shader, "ps_4_0", (code, length) => gpu.Device.CreatePixelShader(code, length, IntPtr.Zero));
             return bodies[figure] = b;
+        }
+
+        /// <summary>The picture for this pose, large enough for so many pixels.</summary>
+        Surface PictureOf(OwnFigure figure, Body body, CharacterPose pose, double drawn)
+        {
+            own.Remove(figure);
+            own.Add(figure);
+            if (own.Count > MostOwn)
+            {
+                bodies[own[0]].Dispose();
+                bodies.Remove(own[0]);
+                own.RemoveAt(0);
+            }
+            int face = (int)figure.FaceOf(pose), size = figure.SizeFor(drawn);
+            // The lower the number, the larger it is. One that is too large stays: the camera may be growing and shrinking.
+            if (size < body.Size) body.DropPictures();
+            if (size < body.Size || body.Pictures.All(p => p == null)) body.Size = size;
+            return body.Pictures[face] ?? (body.Pictures[face] = figure.Upload(gpu, (OwnFace)face, body.Size));
         }
 
         void Resize(int width, int height)
@@ -200,6 +256,7 @@ namespace Kadraj.Characters
         /// <param name="backing">1: the card is there and cuts the character off. 0: it is not, the character stands there by itself.</param>
         public unsafe Surface Draw(Figure figure, Colouring colours, CharacterPose pose, Area card, double radius, int canvasWidth, int canvasHeight, out Area place, double backing = 1)
         {
+            if (figure is OwnFigure) return Draw((OwnFigure)figure, pose, card, radius, canvasWidth, canvasHeight, out place, backing);
             double above = Math.Max(0, card.Top), below = canvasHeight - card.Bottom, lift, unit = Fit(figure, card, radius * backing, above, below, out lift), floor = card.Bottom - lift;
             // It may jump, but it stays within the card's sides.
             double left = Math.Max(card.Left, card.CenterX - 1.1 * unit), right = Math.Min(card.Right, card.CenterX + 1.1 * unit), over = above + 4;
@@ -233,20 +290,7 @@ namespace Kadraj.Characters
                 gpu.Context.Unmap(numbers, 0);
 
                 ID3D11DeviceContext c = gpu.Context;
-                gpu.Begin(colorsTarget, width, height);
-                c.ClearRenderTargetView(colorsTarget, new float[4]);
-                c.ClearDepthStencilView(depthView, D3D.ClearDepth, 1, 0);
-                c.OMSetRenderTargets(1, new[] { colorsTarget }, depthView);
-                c.OMSetDepthStencilState(depthState, 0);
-                c.OMSetBlendState(blendState, null, 0xFFFFFFFF);
-                c.RSSetState(rasterizer);
-                c.IASetPrimitiveTopology(D3D.TriangleList);
-                c.IASetInputLayout(layout);
-                uint stride = SolidMesh.Stride * 4, offset = 0;
-                c.IASetVertexBuffers(0, 1, ref body.Points, ref stride, ref offset);
-                c.IASetIndexBuffer(body.Corners, D3D.FormatIndex32, 0);
-                c.VSSetShader(vertexShader, IntPtr.Zero, 0);
-                c.PSSetShader(body.Shader, IntPtr.Zero, 0);
+                Begin(body, width, height);
                 c.VSSetConstantBuffers(1, 1, ref numbers);
                 c.PSSetConstantBuffers(1, 1, ref numbers);
                 int first = backing < 1 ? body.WithoutHairs : body.Count;
@@ -258,10 +302,99 @@ namespace Kadraj.Characters
                     Copy(Outline = hairless);
                     c.DrawIndexed((uint)(body.Count - first), (uint)first, 0);
                 }
-                gpu.End();
-                c.IASetInputLayout(IntPtr.Zero);
-                c.OMSetDepthStencilState(IntPtr.Zero, 0);
-                Copy(result);
+                End();
+                return result;
+            }
+        }
+
+        /// <summary>Everything that is the same for all of them. Then only their numbers are missing.</summary>
+        void Begin(Body body, int width, int height)
+        {
+            ID3D11DeviceContext c = gpu.Context;
+            gpu.Begin(colorsTarget, width, height);
+            c.ClearRenderTargetView(colorsTarget, new float[4]);
+            c.ClearDepthStencilView(depthView, D3D.ClearDepth, 1, 0);
+            c.OMSetRenderTargets(1, new[] { colorsTarget }, depthView);
+            c.OMSetDepthStencilState(depthState, 0);
+            c.OMSetBlendState(blendState, null, 0xFFFFFFFF);
+            c.RSSetState(rasterizer);
+            c.IASetPrimitiveTopology(D3D.TriangleList);
+            c.IASetInputLayout(layout);
+            uint stride = SolidMesh.Stride * 4, offset = 0;
+            c.IASetVertexBuffers(0, 1, ref body.Points, ref stride, ref offset);
+            c.IASetIndexBuffer(body.Corners, D3D.FormatIndex32, 0);
+            c.VSSetShader(body.VertexShader, IntPtr.Zero, 0);
+            c.PSSetShader(body.Shader, IntPtr.Zero, 0);
+        }
+
+        void End()
+        {
+            gpu.End();
+            gpu.Context.IASetInputLayout(IntPtr.Zero);
+            gpu.Context.OMSetDepthStencilState(IntPtr.Zero, 0);
+            Copy(result);
+        }
+
+        /// <summary>
+        /// The same for a picture that the user has drawn. It stands on the lower edge of the card, or of its place without one, and
+        /// moves as if it were made of jelly: it leans to where it looks, gets taller with the voice, and hops at a shout.
+        /// </summary>
+        unsafe Surface Draw(OwnFigure figure, CharacterPose pose, Area card, double radius, int canvasWidth, int canvasHeight, out Area place, double backing)
+        {
+            place = new Area();
+            figure.GetReady();
+            if (figure.IsEmpty || card.IsEmpty) return null;
+            double above = Math.Max(0, card.Top), below = Math.Max(0, canvasHeight - card.Bottom);
+            Area rest = Area.Lerp(figure.Fit(card, radius, above, false), figure.Fit(card, radius, above, true), backing);
+            // What was cut off below stays where it is, and stretches instead.
+            // And a photo hardly moves: it would come away from the edges of the card.
+            double calm = figure.IsPhoto ? 0.3 : 1, up = 1.5 * pose.Rise, bend = calm * (1.1 * pose.Tilt + 1.6 * pose.Lean + 0.16 * pose.Turn);
+            double stretch = 1 + calm * (0.008 * pose.Breath + 0.045 * pose.Glow + 0.10 * pose.Nod + (figure.IsCutBelow ? up : 0));
+            if (figure.IsCutBelow) up = 0;
+            double over = above + 4, much = backing;
+            Area frame = card;
+            if (figure.IsPhoto) much = 1;
+            else if (backing < 1 && figure.IsCutBelow)
+            {
+                // Where it was cut off it ends in an arc, but not at the lower edge of the video: there it stands behind that edge.
+                Area seen = figure.SeenIn(rest);
+                double arc = Math.Min(0.45 * seen.Width, 5 * below), wide = seen.Width / 2 + 0.06 * rest.Height;
+                frame = Area.Lerp(new Area(card.CenterX - wide, card.Top, card.CenterX + wide, card.Bottom), card, backing);
+                radius = arc + (radius - arc) * backing;
+                over += arc;
+                much = 1;
+            }
+            double beside = (0.55 * Math.Abs(bend) + 0.02) * rest.Height * stretch + 0.04 * rest.Width, over_ = (stretch - 1 + Math.Max(0, up) + 0.04) * rest.Height + 0.5 * Math.Abs(bend) * rest.Width;
+            place = new Area(rest.Left - beside, rest.Top - over_, rest.Right + beside, rest.Bottom + 3);
+            if (much == 1) place = place.Intersect(new Area(frame.Left, place.Top, frame.Right, frame.Bottom));
+            place = place.Outward().Intersect(new Area(0, 0, canvasWidth, canvasHeight));
+            if (place.IsEmpty) return null;
+            int width = (int)place.Width, height = (int)place.Height;
+            lock (gpu.Sync)
+            {
+                Prepare();
+                Body body = BodyOf(figure);
+                Surface picture = PictureOf(figure, body, pose, rest.Height * stretch);
+                Resize(width, height);
+                DrawingNumbers n = new DrawingNumbers();
+                n.Place = rest.Offset(-place.Left, -place.Top).ToFloat4();
+                n.Way = new Float4(1.0 / width, 1.0 / height, figure.IsCutBelow ? 3 : 0, up * rest.Height);
+                n.Sway = new Float4(bend, figure.IsPhoto ? 0 : 0.35 * pose.Turn, 1 / Math.Sqrt(stretch), stretch);
+                n.Frame = frame.Offset(-place.Left, -place.Top).ToFloat4();
+                n.FrameMore = new Float4(radius, figure.IsPhoto ? 0 : over, much, 0);
+                MappedSubresource m;
+                MF.Check(gpu.Context.Map(drawing, 0, D3D.MapWriteDiscard, 0, out m));
+                *(DrawingNumbers*)m.Data = n;
+                gpu.Context.Unmap(drawing, 0);
+
+                ID3D11DeviceContext c = gpu.Context;
+                Begin(body, width, height);
+                c.VSSetConstantBuffers(2, 1, ref drawing);
+                c.PSSetConstantBuffers(2, 1, ref drawing);
+                c.PSSetShaderResources(0, 1, new[] { picture.View });
+                c.DrawIndexed((uint)body.Count, 0, 0);
+                Outline = result;
+                End();
                 return result;
             }
         }
@@ -403,16 +536,12 @@ namespace Kadraj.Characters
             lock (gpu.Sync)
             {
                 Release();
-                foreach (Body b in bodies.Values)
-                {
-                    D3D.Release(ref b.Points);
-                    D3D.Release(ref b.Corners);
-                    D3D.Release(ref b.Shader);
-                }
+                foreach (Body b in bodies.Values) b.Dispose();
                 bodies.Clear();
-                D3D.Release(ref vertexShader);
+                own.Clear();
                 D3D.Release(ref layout);
                 D3D.Release(ref numbers);
+                D3D.Release(ref drawing);
                 D3D.Release(ref depthState);
                 D3D.Release(ref blendState);
                 D3D.Release(ref rasterizer);

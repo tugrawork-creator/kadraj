@@ -282,6 +282,68 @@ namespace Kadraj.Models
         /// bubble. In a place of its own, beside the recording, it always has one.
         /// </summary>
         public bool HasCard = true;
+        /// <summary>One of the user's own. Then Kind means nothing. Null: one of those that Kadraj brings along.</summary>
+        public OwnPictures Own;
+    }
+
+    /// <summary>When a picture of the user's own character is seen: its place in OwnPictures.Files.</summary>
+    enum OwnFace { Quiet, Speaking, Blinking, SpeakingBlinking, Shouting }
+
+    /// <summary>
+    /// The pictures of a character that the user has brought along. They lie beside the films of the recording, so it is
+    /// complete by itself; see OwnCharacters.
+    /// </summary>
+    sealed class OwnPictures : Model
+    {
+        public const int Faces = 5;
+        /// <summary>For looking them up in a folder. Not everything that is found this way IsName.</summary>
+        public const string Pattern = Begin + "*" + End;
+        const string Begin = "character-", End = ".png";
+        const int Digits = 32, LongestName = 40;
+
+        /// <summary>The same character in the list of the user's own</summary>
+        public Guid Id;
+        public string Name = "";
+        /// <summary>One for each OwnFace. Empty: there is none, and another one does for it.</summary>
+        public List<string> Files = new List<string>(new string[] { "", "", "", "", "" });
+        /// <summary>It looks the other way.</summary>
+        public bool IsFlipped;
+
+        /// <summary>A picture is named after what is in it.</summary>
+        public static string NameOf(byte[] hash)
+        {
+            return Begin + BitConverter.ToString(hash).Replace("-", "").Substring(0, Digits).ToLowerInvariant() + End;
+        }
+
+        /// <summary>Only names that Kadraj has given itself. Any other one comes from a damaged or prepared file, and is never opened.</summary>
+        public static bool IsName(string name)
+        {
+            if (name == null || name.Length != Begin.Length + Digits + End.Length || !name.StartsWith(Begin, StringComparison.Ordinal) || !name.EndsWith(End, StringComparison.Ordinal)) return false;
+            for (int i = Begin.Length; i < Begin.Length + Digits; i++) if ("0123456789abcdef".IndexOf(name[i]) < 0) return false;
+            return true;
+        }
+
+        public string this[OwnFace face]
+        {
+            get { return Files[(int)face]; }
+            set { Files[(int)face] = value ?? ""; }
+        }
+
+        public bool IsEmpty { get { return Files.TrueForAll(string.IsNullOrEmpty); } }
+
+        /// <summary>A name that fits everywhere</summary>
+        public static string Short(string name)
+        {
+            return name.Length <= LongestName ? name : name.Substring(0, LongestName).TrimEnd();
+        }
+
+        public override void WasRead()
+        {
+            Name = Short(Name);
+            for (int i = 0; i < Files.Count; i++) if (!IsName(Files[i])) Files[i] = "";
+            while (Files.Count < Faces) Files.Add("");
+            if (Files.Count > Faces) Files.RemoveRange(Faces, Files.Count - Faces);
+        }
     }
 
     sealed class CursorStyle : Model
@@ -499,6 +561,8 @@ namespace Kadraj.Models
         public bool ShowsCameraFilm { get { return HasCameraFilm && Character == null; } }
         /// <summary>A character without a card</summary>
         public bool IsCutOut { get { return Character != null && !Character.HasCard; } }
+        /// <summary>The user's own character</summary>
+        public bool HasOwnCharacter { get { return Character != null && Character.Own != null; } }
         /// <summary>The camera that one sees is a part of the screen's film.</summary>
         public bool IsFaceInFilm { get { return Face != null && !HasCameraFilm && Character == null; } }
         public bool HasMicAudio { get { return Camera != null && Camera.HasAudio; } }

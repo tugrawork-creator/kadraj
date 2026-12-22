@@ -7,6 +7,8 @@ namespace Kadraj.Characters
     {
         /// <summary>The mouth: how far open (0 ... 1), round or wide (-1 ... 1), teeth as with s and f (0 ... 1), corners (-1 ... 1)</summary>
         public double Open, Wide, Teeth, Smile;
+        /// <summary>For a mouth that can only be open (1) or closed: it follows the syllables, but never faster than one can see.</summary>
+        public double Speaks;
         /// <summary>The eyes: closed (0 ... 1) left and right, laughing (0 ... 1), torn open (0 ... 1)</summary>
         public double LeftLid, RightLid, Laugh, Wonder;
         /// <summary>Where it looks: right and up (-1 ... 1)</summary>

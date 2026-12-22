@@ -20,6 +20,11 @@ namespace Kadraj.Characters
         public static readonly CharacterKind[] All = (CharacterKind[])Enum.GetValues(typeof(CharacterKind));
 
         /// <summary>In the language of the interface</summary>
+        public static string NameOf(CharacterStyle character)
+        {
+            return character.Own == null ? NameOf(character.Kind) : character.Own.Name.Length > 0 ? character.Own.Name : Text.Get("Karakterim");
+        }
+
         public static string NameOf(CharacterKind kind)
         {
             switch (kind)
@@ -45,25 +50,41 @@ namespace Kadraj.Characters
             if (((IPlacement)p.CameraStyle).Kind == LayoutKind.Camera) p.CameraStyle.Layout = LayoutKind.Bubble;
         }
 
-        /// <summary>"cat", or "cat 2" for the second of its looks</summary>
+        /// <summary>
+        /// Whoever is chosen next stands there as the one before, with a card or without. The user's own say for themselves how they
+        /// want to stand, so that tells nothing about the others.
+        /// </summary>
+        public static bool HasCardAfter(CharacterStyle before)
+        {
+            return before == null || before.Own != null || before.HasCard;
+        }
+
+        /// <summary>"cat", or "cat 2" for the second of its looks; "own" for one of the user's own</summary>
         public static string Word(CharacterStyle character)
         {
-            string name = character.Kind.ToString().ToLowerInvariant();
+            string name = character.Own != null ? Own : character.Kind.ToString().ToLowerInvariant();
             return character.Look <= 0 ? name : name + " " + (character.Look + 1).ToString(CultureInfo.InvariantCulture);
         }
 
-        const string CutOut = "cutout";
+        const string CutOut = "cutout", Own = "own";
 
-        /// <summary>As the settings keep a choice: its word, and "cutout" if it has no card. Empty: nobody.</summary>
+        /// <summary>
+        /// As the settings keep a choice: its word, and "cutout" if it has no card. One of the user's own: "own" and its number, the
+        /// rest is in their list. Empty: nobody.
+        /// </summary>
         public static string Write(CharacterStyle character)
         {
-            return character == null ? "" : character.HasCard ? Word(character) : Word(character) + " " + CutOut;
+            if (character == null) return "";
+            if (character.Own != null) return Own + " " + character.Own.Id.ToString("N");
+            return character.HasCard ? Word(character) : Word(character) + " " + CutOut;
         }
 
-        /// <summary>Null for nobody, and for one that this version does not know.</summary>
+        /// <summary>Null for nobody, and for one that this version does not know or that the user has removed.</summary>
         public static CharacterStyle Read(string text)
         {
             string[] parts = (text ?? "").Trim().Split(' ');
+            Guid id;
+            if (string.Equals(parts[0], Own, StringComparison.OrdinalIgnoreCase)) return parts.Length > 1 && Guid.TryParse(parts[1], out id) ? OwnCharacters.Find(id) : null;
             foreach (CharacterKind kind in All)
             {
                 if (!string.Equals(parts[0], kind.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
@@ -75,15 +96,26 @@ namespace Kadraj.Characters
             return null;
         }
 
+        /// <param name="folder">That of the recording, where the pictures of one of the user's own may lie; null: there is none yet.</param>
+        public static Figure Of(CharacterStyle character, string folder)
+        {
+            return character.Own != null ? OwnFigure.Of(character.Own, folder) : Of(character.Kind);
+        }
+
         public static Figure Of(CharacterKind kind)
         {
             int i = (int)kind;
             return figures[i >= 0 && i < figures.Length ? i : 0].Value;
         }
 
+        public static Colouring[] LooksOf(CharacterStyle character)
+        {
+            return character.Own != null ? OwnFigure.Cards : Of(character.Kind).Looks;
+        }
+
         public static Colouring LookOf(CharacterStyle character)
         {
-            Colouring[] all = Of(character.Kind).Looks;
+            Colouring[] all = LooksOf(character);
             return all[(int)Maths.Clamp(character.Look, 0, all.Length - 1)];
         }
     }
