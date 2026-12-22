@@ -146,6 +146,9 @@ namespace Kadraj.App
         /// <summary>The preview shows what is wanted by now, and has stopped changing.</summary>
         static byte[] Settled(EditorWindow w)
         {
+            // Until its pictures have been read nobody is there.
+            Project p = w.Model.Project;
+            if (p.Character != null) WaitFor(() => Cast.Of(p.Character, w.Model.Folder).IsReady, 20000);
             // A machine with much to do needs long for a picture, and the old one is seen until then. Every wish has its answer:
             // the first one may still belong to what was wanted before, the second one does not.
             int answers = 0;

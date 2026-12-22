@@ -137,7 +137,7 @@ namespace Kadraj.Recorder
             options.Opens += delegate { live.IsOpen = false; };
             live.Changed += delegate
             {
-                options.Show(Kind, IsStreaming);
+                ShowStreaming();
                 ShowStart();
             };
             start.Click += delegate { Start(false); };
@@ -374,7 +374,13 @@ namespace Kadraj.Recorder
         void ShowLive()
         {
             live.Forbidden = IsCameraOnly ? Text.Get("Yalnızca kamerada kullanılamaz") : IsKeeping ? Text.Get("Son saniyeler saklanırken kullanılamaz") : null;
+            ShowStreaming();
+        }
+
+        void ShowStreaming()
+        {
             options.Show(Kind, IsStreaming);
+            finder.IsStreaming = IsStreaming;
         }
 
         void ShowSource()
@@ -532,10 +538,23 @@ namespace Kadraj.Recorder
         void PickCharacter(CharacterStyle who)
         {
             Settings.Character = Cast.Write(who);
-            // Making one ready takes a moment, and meanwhile a recording may have begun.
-            if (!IsVisible) return;
+            // Making one ready takes a moment, and meanwhile a recording may have begun. When this window comes back the camera
+            // must not light up first.
+            if (!IsVisible)
+            {
+                Watch();
+                return;
+            }
             ShowDevices();
             ShowSource();
+        }
+
+        /// <summary>Says which camera has to be on while somebody looks at this window.</summary>
+        void Watch()
+        {
+            string id = CameraId;
+            bool isMissing = devicesListed && id.Length > 0 && !IsConnected(cameras, id);
+            camera.Choose(isMissing || !devicesListed ? "" : id, isMissing);
         }
 
         void PickCamera(string id)
@@ -577,14 +596,13 @@ namespace Kadraj.Recorder
             standIn = Cast.Read(Settings.Character);
             string id = CameraId;
             CharacterStyle who = Character;
-            bool isMissing = devicesListed && id.Length > 0 && !IsConnected(cameras, id);
             cameraCard.Call(Text.Get(who != null ? "Karakter" : "Kamera"), Text.Get(who != null ? "Karakteri göster" : "Kamerayı kaydet"));
             cameraCard.Power.IsChecked = id.Length > 0 || who != null;
             cameraCard.Power.IsEnabled = id.Length > 0 || who != null || cameras.Count > 0 || Cast.Read(Settings.LastCharacter) != null;
             string noCamera = devicesListed && cameras.Count == 0 ? Text.Get("Bulunamadı") : Text.Get("Kapalı");
             cameraPicker.Show(cameras, id, id.Length == 0 ? noCamera : CameraName.Length > 0 ? CameraName : Text.Get("Seçtiğin kamera"), !IsCameraOnly, who);
             cameraCard.ShowPicker();
-            camera.Choose(isMissing ? "" : devicesListed ? id : "", isMissing);
+            Watch();
             ShowCamera();
 
             string microphone = Settings.MicrophoneId;

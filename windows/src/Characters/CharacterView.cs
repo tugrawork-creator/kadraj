@@ -127,6 +127,12 @@ namespace Kadraj.Characters
         public CharacterPose Pose { get; private set; }
         public int Drawn { get; private set; }
 
+        /// <summary>It is the same one, but its pictures are not.</summary>
+        public void Renew()
+        {
+            if (character != null) Expire();
+        }
+
         void Expire()
         {
             isStale = true;

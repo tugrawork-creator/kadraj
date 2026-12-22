@@ -379,6 +379,13 @@ namespace Kadraj.App
             string beside = Text.Get("Karakterin oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.");
             Check(!large.IsVisible && small.IsVisible && wanted().Character != null && Says(finder, beside) && Says(card, Text.Get("Oyunu örtmez")), "oyunun üstünü örtmüyor, kayda yine giriyor, nerede olduğu yazıyor");
             Shoot(recorder, "recorder-character-game");
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            Wait(200);
+            Check(Says(finder, Text.Get("Karakterin oyununu örtmez, videoda ve yayında görünür. Bastığın tuşlar izlenmez.")), "yayın açılınca orada da göründüğü yazıyor");
+            Shoot(recorder, "recorder-character-game-live");
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            Wait(100);
+            Check(Says(finder, beside), "yayın kapanınca yalnızca videoda");
             Press(Button(recorder, "Yalnızca Kamera"));
             Wait(200);
             o = wanted();
@@ -436,6 +443,7 @@ namespace Kadraj.App
             Press(Button(recorder, "Kaydederken canlı yayın yap"));
             cameras.Clear();
             cameras.Add(web);
+            Shortcuts(recorder);
             DrawnStandsIn(recorder, card, picker, level => voice = level);
             settings.Character = settings.LastCharacter = settings.CameraId = settings.MicrophoneId = "";
 
@@ -532,12 +540,17 @@ namespace Kadraj.App
             Type(Keys.Right);
             Type(Keys.Enter);
             Check(picker.IsOpen && settings.Character.StartsWith("fox") && focused() == fox, "Enter birini seçiyor, pano açık kalıyor: " + settings.Character);
+            Type(Keys.Left);
+            Type(Keys.Space, 3);
+            Check(picker.IsOpen && settings.Character.StartsWith("cat") && focused() == cat, "Boşluk da, basılı tutulunca da: " + settings.Character);
+            Type(Keys.Right);
+            Type(Keys.Space);
             for (int i = 0; i < 2; i++) Type(Keys.Down);
             Check(focused() == Cast.Of(CharacterKind.Fox).Looks[0].Name || focused() == Cast.Of(CharacterKind.Fox).Looks[1].Name, "aşağıda renkleri var: " + focused());
             Type(Keys.Down);
             bool hadCard = Cast.Read(settings.Character).HasCard;
             Type(Keys.Space);
-            Check(focused() == Text.Get("Renkli zemin") && Cast.Read(settings.Character).HasCard != hadCard, "en altta zemini: " + settings.Character);
+            Check(picker.IsOpen && focused() == Text.Get("Renkli zemin") && Cast.Read(settings.Character).HasCard != hadCard, "en altta zemini, pano yine açık: " + settings.Character);
             Type(Keys.Escape);
             Check(recorder.IsVisible && !picker.IsOpen, "Esc yine yalnızca panoyu kapatıyor");
 
@@ -570,6 +583,56 @@ namespace Kadraj.App
             message.SetValue(null, new MSG(), null);
             w.PreviewKeyDown -= asks;
             Check(held == "-- rh -- r- ", "tuşu başka bir program bırakılırken görmüşse yeni basış basılı tutulan sayılmıyor: " + held);
+        }
+
+        /// <summary>What the shortcut and the tray do before they record like the last time. A recording is not made here.</summary>
+        static void Shortcuts(RecorderWindow recorder)
+        {
+            // Who is seen and heard is as it was chosen last, whatever that recording had.
+            Func<string, string> chosen = delegate(string text)
+            {
+                // Is the camera alone, and which camera and character it had; then what is in the settings: camera, character, microphone, sound
+                string[] parts = text.Split(' ').Select(t => t == "-" ? "" : t).ToArray();
+                Func<string, string> orNull = t => t == "" ? null : t;
+                RecordingOptions o = new RecordingOptions { CameraOnly = parts[0] == "yalnız", CameraId = orNull(parts[1]), CameraName = parts[1], Character = Cast.Read(parts[2]), MicrophoneId = "eski", SystemAudio = true };
+                RecordingCoordinator.TakeDevices(o, new Settings { CameraId = parts[3], CameraName = parts[3], Character = parts[4], MicrophoneId = parts[5], SystemAudio = parts[6] == "ses" });
+                return (o.CameraId ?? "-") + " " + (o.Character == null ? "-" : Cast.Write(o.Character)) + " " + (o.MicrophoneId ?? "-") + " " + (o.SystemAudio ? "ses" : "-") + " " + o.CameraName;
+            };
+            string[,] cases =
+            {
+                { "ekran k1 - k1 - m1 ses", "k1 - m1 ses k1" }, { "ekran k1 - k1 cat m1 ses", "- cat m1 ses k1" }, { "ekran - cat k1 - m1 ses", "k1 - m1 ses k1" }, { "ekran k1 - k2 - - -", "k2 - - - k2" },
+                { "ekran k1 - - - m1 ses", "- - m1 ses k1" }, { "ekran - fox k1 nobody m1 ses", "- - m1 ses k1" }, { "yalnız k1 - - - - -", "k1 - - ses k1" }, { "yalnız k1 - k2 cat m2 ses", "k2 - m2 ses k2" }
+            };
+            string wrong = "";
+            for (int i = 0; i < cases.GetLength(0); i++) if (chosen(cases[i, 0]) != cases[i, 1]) wrong += cases[i, 0] + " → " + chosen(cases[i, 0]) + "; ";
+            Check(wrong == "", "kısayol en son seçilenlerle kaydediyor: " + cases.GetLength(0) + " durum " + wrong);
+
+            // A question that is still open would stay on the desktop. It goes, and that is no yes.
+            Func<string, string[], int> usual = Dialog.Robot;
+            Dialog.Robot = null;
+            Func<int> open = () => Application.Current.Windows.OfType<Dialog>().Count();
+            int seen = 0, inner = -1;
+            Action begin = delegate
+            {
+                seen = open();
+                KadrajApp.CloseQuestions(new Window[] { recorder });
+            };
+            Action another = delegate
+            {
+                recorder.Dispatcher.BeginInvoke(DispatcherPriority.Background, begin);
+                inner = Dialog.Ask(Open<Dialog>(), "Sorunun sorusu", "", new[] { "Evet", "Vazgeç" }, 1, 0);
+            };
+            recorder.Dispatcher.BeginInvoke(DispatcherPriority.Background, another);
+            int outer = Dialog.Ask(recorder, "Soru", "", new[] { "Evet", "Vazgeç" }, 1, 0);
+            Dialog.Robot = usual;
+            Check(seen == 2 && outer == 1 && inner == 1 && open() == 0 && Desktop.IsWindowEnabled(recorder.Handle), "kayıt başlayınca açık kalan sorular kapanıyor, evet sayılmıyor: " + seen + ", " + outer + ", " + inner);
+            KadrajApp.CloseQuestions(new Window[] { recorder });
+            Wait(100);
+            Check(recorder.IsVisible, "soru yokken pencereye dokunmuyor");
+            // After a question Windows gives the keyboard back to the window that somebody works in. Nobody works in this one, and
+            // without the keyboard no pop-up above it gets any key.
+            recorder.Focus();
+            Check(Keyboard.FocusedElement == recorder, "tuşlar yine pencerede");
         }
 
         /// <summary>What was used last. Only a real one sets that itself.</summary>

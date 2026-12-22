@@ -535,6 +535,7 @@ namespace Kadraj.App
                 wasInFront = ActiveWindow != null;
                 foreach (Window w in Application.Current.Windows)
                     if (w is KadrajWindow && !(w is Dialog) && w.IsVisible) hidden.Add(w);
+                CloseQuestions(hidden);
                 foreach (Window w in hidden) w.Hide();
             }
             if (hotKeys != null) hotKeys.ListenWhileRecording(Coordinator.Phase == RecordingPhase.Recording, !Coordinator.IsKeeping);
@@ -545,6 +546,21 @@ namespace Kadraj.App
             ShowWindows();
             // Not at once: after a recording that worked out the window is closed, and the camera would light up for nothing.
             Application.Current.Dispatcher.BeginInvoke((Action)delegate { if (!Coordinator.IsBusy && recorder != null) recorder.ResumePreview(); }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        /// <summary>
+        /// A question that is still open would stay on the desktop, and be in the recording. So would a window of Windows in which
+        /// files are chosen. Whoever begins to record has thought better of it.
+        /// </summary>
+        /// <param name="windows">Those above which there may be one</param>
+        internal static void CloseQuestions(IEnumerable<Window> windows)
+        {
+            foreach (Dialog d in Application.Current.Windows.OfType<Dialog>().Reverse().ToList()) d.Close();
+            foreach (Window w in windows)
+            {
+                IntPtr own = new WindowInteropHelper(w).Handle, above = Desktop.GetLastActivePopup(own);
+                if (above != own && !Desktop.IsWindowEnabled(own)) Desktop.AskToClose(above);
+            }
         }
 
         /// <summary>For a screenshot from a button or a menu, which shall not show Kadraj itself. The result brings the windows back.</summary>

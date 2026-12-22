@@ -45,11 +45,11 @@ namespace Kadraj.Editor
         {
             CharacterTiles tiles = new CharacterTiles(2, High, Side, Wide, model.Folder);
             OwnCharacterPicker own = tiles.Own;
-            tiles.Picked += delegate(CharacterStyle who)
+            tiles.Picked += delegate(CharacterStyle who, OwnCharacters.Turn turn)
             {
                 CharacterStyle now = model.Project.Character;
-                if (now == null || !Json.Same(Cast.OnCard(now), Cast.OnCard(who))) model.SetCharacter(who);
-                else if (now.HasCard != who.HasCard) model.Update(Text.Get("Karakterin zemini"), p => p.Character = who, false);
+                if (now == null || !Json.Same(Cast.OnCard(now), Cast.OnCard(who))) model.SetCharacter(who, turn);
+                else if (now.HasCard != who.HasCard) model.Update(Text.Get("Karakterin zemini"), p => p.Character = who, false, turn);
             };
             // Whoever closes the editor meanwhile does not want it any more.
             RoutedEventHandler begin = null;
@@ -85,6 +85,7 @@ namespace Kadraj.Editor
                     : Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez.");
             };
             tiles.Known += tell;
+            tiles.Known += model.ShowAgain;
             page.WhenChanged(delegate
             {
                 Project p = model.Project;

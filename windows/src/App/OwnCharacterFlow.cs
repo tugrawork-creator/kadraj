@@ -268,11 +268,37 @@ namespace Kadraj.App
             Press(card.Power);
             Check(wanted().CameraId == web && settings.Character == "", "düğmesine basınca açılıyor");
 
+            // A recording may begin meanwhile, and then this window is hidden. Nobody is disturbed until it is back.
+            Action<string[]> bringHidden = delegate(string[] files)
+            {
+                OpenUnseen(picker);
+                PictureFiles.Robot = files;
+                tile(word).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                recorder.Hide();
+            };
+            Func<string> lens = () => (string)Field(Field(recorder, "camera"), "wanted");
+            bringHidden(new[] { broken });
+            Wait(1200);
+            string early = heard();
+            recorder.Show();
+            Check(WaitFor(() => said != "", 5000) && early == "" && heard() == Text.Get("Karakter eklenemedi") + "|" && !picker.IsOpen, "gizliyken söylemiyor, geri gelince söylüyor " + early);
+            string before = lens();
+            bringHidden(new[] { speaks, quiet });
+            Check(WaitFor(() => settings.Character != "", 10000) && before == web && lens() == "", "gizliyken biri eklenince pencere kamerayla geri gelmiyor: " + before + ", " + lens());
+            recorder.Show();
+            Wait(200);
+            Check(Says(card, "Mavi") && wanted().Character != null && wanted().CameraId == null && heard() == "", "geri gelince kartta o var");
+            Press(card.Power);
+            settings.Character = settings.LastCharacter = "";
+            recorder.Refresh();
+            Wait(200);
+
             // Closed while one is made ready: nobody waits for that any more.
             int count = OwnCharacters.All().Count;
             PictureFiles.Robot = new[] { shouts };
             OpenUnseen(picker);
-            Press(tile(word));
+            // Nothing in between: a fast machine is ready at once.
+            tile(word).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Check(Says(board, Text.Get("Hazırlanıyor…")), "hazırlanırken söylüyor");
             recorder.Close();
             Wait(1500);
@@ -472,7 +498,158 @@ namespace Kadraj.App
             w.Close();
             Wait(200);
             Check(PicturesIn(ProjectStore.Shared.FolderOf(other)).Length == 0 && heard() == "", "denenen iz bırakmıyor");
+            ListFollows(other, id);
             Dialog.Robot = usual;
+        }
+
+        /// <summary>
+        /// Somebody is changed in a recording, and the same becomes of them in the user's list: no more than that, and not for good
+        /// when it is taken back. And what is still to come goes to the one for whom it was meant.
+        /// </summary>
+        /// <param name="id">Somebody in the list, with their mouth closed and open</param>
+        static void ListFollows(Project p, Guid id)
+        {
+            Console.WriteLine("Kendi resmi: kayıtta ve listede");
+            string drawings = Path.Combine(folder, "cizimler"), speaks = Text.Get("Konuşurken"), quiet = Text.Get("Susarken"), both = Text.Get("Göz kırparken") + ": " + speaks, gone = ": " + Text.Get("Kaldır");
+            EditorWindow w = OpenAtCamera(p);
+            EditorModel m = w.Model;
+            FrameworkElement page = w.Inspector.Page;
+            Func<string, Tile> tile = n => (Tile)Named(page, n);
+            Func<CharacterStyle> here = () => m.Project.Character, there = () => OwnCharacters.Find(id);
+            Func<Func<CharacterStyle, string>, string> now = f => f(here()) + f(there()) + " ";
+            Press(tile("Derin Mavi"));
+
+            // The list has got another picture meanwhile, as in the editor of another recording.
+            CharacterStyle listed = there();
+            string extra = OwnCharacters.Take(DrawingTools.Save(drawings, "ikisi.png", DrawingTools.Face.Speaks | DrawingTools.Face.Blinks));
+            listed.Own[OwnFace.SpeakingBlinking] = extra;
+            OwnCharacters.Put(listed);
+            Wait(100);
+            Func<CharacterStyle, string> look = c => c.Look.ToString();
+            string way = now(look);
+            Press(Button(page, "Pembe"));
+            way += now(look);
+            m.Undo();
+            way += now(look);
+            m.Redo();
+            way += now(look);
+            Check(way == "33 22 33 22 " && here().Own[OwnFace.SpeakingBlinking] == "" && there().Own[OwnFace.SpeakingBlinking] == extra, "zemini iki yerde de değişiyor, geri alınınca ikisinde de dönüyor, listenin yeni resmi kalıyor: " + way);
+            Func<CharacterStyle, string> mouth = c => c.Own[OwnFace.Speaking] == "" ? "-" : "+";
+            way = now(mouth);
+            Press(Named(page, speaks + gone));
+            way += now(mouth);
+            m.Undo();
+            way += now(mouth);
+            m.Redo();
+            way += now(mouth);
+            m.Undo();
+            way += now(mouth);
+            Check(way == "++ -- ++ -- ++ ", "kaldırılan resim geri alınınca listeye de dönüyor: " + way);
+
+            // With something selected in the timeline these keys are for the picture all the same. The first one cannot be missing,
+            // and nothing else goes in its place.
+            m.Seek(6);
+            m.Split();
+            m.AddLayout(2);
+            int clips = m.Project.Clips.Count, views = m.Project.Layouts.Count;
+            Func<string> all = () => now(mouth).Trim() + (m.Project.Clips.Count - clips) + (m.Project.Layouts.Count - views) + " ";
+            foreach (Part part in new[] { new Part(PartKind.Clip, m.Project.Clips[0].Id), new Part(PartKind.Layout, m.Project.Layouts[0].Id) })
+            {
+                m.Selection = part;
+                w.Inspector.Tab = InspectorTab.Camera;
+                Wait(100);
+                way = "";
+                WithKeys(delegate
+                {
+                    foreach (System.Windows.Input.Key key in new[] { System.Windows.Input.Key.Delete, System.Windows.Input.Key.Back })
+                    {
+                        tile(speaks).Focus();
+                        Type(key);
+                        way += all();
+                        m.Undo();
+                        tile(quiet).Focus();
+                        Type(key);
+                        way += all();
+                    }
+                });
+                Check(way == "--00 ++00 --00 ++00 " && m.CanDelete, "seçili " + (part.Kind == PartKind.Clip ? "klip" : "görünüm") + " varken Delete de Backspace de resmin: " + way);
+            }
+            // Whoever clicks in the timeline means what is selected there.
+            InputDevice device = InputManager.Current.MostRecentInputDevice;
+            Use(Mouse.PrimaryDevice);
+            Keyboard.ClearFocus();
+            tile(speaks).Focus();
+            Type(System.Windows.Input.Key.Delete);
+            way = all();
+            m.Undo();
+            Use(device);
+            Check(way == "++0-1 " && all() == "++00 ", "fareyle seçilen görünüm yine Delete ile gidiyor: " + way);
+
+            // A picture becomes ready while the name is typed.
+            Func<string, string[], int> robot = Dialog.Robot;
+            Func<CharacterStyle, string> third = c => c.Own[OwnFace.SpeakingBlinking] == "" ? "-" : "+";
+            ContextMenu menu = tile("Derin Mavi").ContextMenu;
+            PictureFiles.Robot = new[] { DrawingTools.Save(drawings, "ikisi de.png", DrawingTools.Face.Shouts | DrawingTools.Face.Blinks) };
+            Dialog.Robot = delegate
+            {
+                WaitFor(() => third(here()) == "+", 10000);
+                return 0;
+            };
+            Dialog.RobotText = "Koyu Mavi";
+            tile(both).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Choose(menu, "Yeniden Adlandır…");
+            Dialog.Robot = robot;
+            Check(here().Own.Name == "Koyu Mavi" && there().Own.Name == "Koyu Mavi" && now(third) == "++ " && here().Own[OwnFace.SpeakingBlinking] == there().Own[OwnFace.SpeakingBlinking] && there().Own[OwnFace.SpeakingBlinking] != extra,
+                "ad yazılırken gelen resim de duruyor: " + now(third));
+
+            // Or while somebody else has been chosen.
+            CharacterStyle twin = there();
+            twin.Own.Id = Guid.NewGuid();
+            twin.Own.Name = "Kardeşi";
+            twin.Own[OwnFace.SpeakingBlinking] = "";
+            OwnCharacters.Put(twin);
+            Press(Named(page, both + gone));
+            Func<bool> isWaiting = () => All<TextBlock>(tile(both)).Any(t => t.Text == Glyph.Timer);
+            way = now(third);
+            tile(both).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            bool first = isWaiting();
+            tile("Kardeşi").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            bool second = isWaiting();
+            Check(WaitFor(() => third(there()) == "+", 10000) && way == "-- " && first && !second && here().Own.Id == twin.Own.Id && third(here()) == "-" && third(OwnCharacters.Find(twin.Own.Id)) == "-", "beklenen resim, o sırada başkası seçilse de sahibine gidiyor: " + first + ", " + second);
+            m.Undo();
+            Check(here().Own.Id == id && third(here()) == "-" && third(there()) == "+", "başkasını seçmeyi geri almak listeye dokunmuyor");
+
+            // The only picture of somebody is lost, and then taken once more.
+            string only = DrawingTools.Save(drawings, "Tek.png", DrawingTools.Face.Quiet);
+            PictureFiles.Robot = new[] { only };
+            Press(Button(page, "Kendi Resmin"));
+            Check(WaitFor(() => here().Own.Name == "Tek", 10000), "tek resimli biri");
+            string picture = here().Own[OwnFace.Quiet];
+            w.Close();
+            Wait(200);
+            foreach (string place in OwnCharacters.PlacesOf(picture, ProjectStore.Shared.FolderOf(p))) File.Delete(place);
+            OwnFigure.Forget(picture);
+            w = OpenAtCamera(ProjectStore.Shared.Projects.Find(x => x.Id == p.Id));
+            m = w.Model;
+            page = w.Inspector.Page;
+            Func<bool> isMissing = () => All<TextBlock>(tile(quiet)).Any(t => t.Text == Glyph.Warning);
+            bool wasMissing = WaitFor(isMissing, 5000) && WaitFor(() => m.Events.Motion != null, 20000);
+            Settled(w);
+            double lost = Share(w, BlueFace);
+            Shoot(w, "own-editor-lost");
+            ShootPage(w, "own-lost");
+            Press(tile(quiet));
+            bool isBack = WaitFor(() => !isMissing(), 10000);
+            // Nothing else is touched in between: the preview has to know it by itself.
+            WaitFor(() => Share(w, BlueFace) > 15, 5000);
+            AllDrawn(page);
+            Shoot(w, "own-editor-found");
+            ShootPage(w, "own-found");
+            Check(wasMissing && isBack && lost < 1 && Share(w, BlueFace) > 15, "kaybolan resim aynı dosyayla geri geliyor, önizlemede de: " + lost + "%, " + Share(w, BlueFace) + "%");
+            Press(Button(page, "Yok"));
+            w.Close();
+            Wait(200);
+            foreach (CharacterStyle one in OwnCharacters.All()) OwnCharacters.Remove(one.Own.Id);
         }
     }
 }

@@ -95,6 +95,73 @@ namespace Kadraj.Characters
             Put(who);
         }
 
+        /// <summary>What has become of somebody in the list, for undo.</summary>
+        public sealed class Turn
+        {
+            public CharacterStyle Before, After;
+        }
+
+        /// <summary>
+        /// The user has changed something about somebody whom a recording may show as they were long ago. The same is changed here,
+        /// and nothing else: the rest may be another one since. Throws like Put.
+        /// </summary>
+        /// <param name="folder">That of the recording, which may still have a picture that is not here any more; null: there is none.</param>
+        /// <returns>Null: nothing has changed here, or they are not in the list.</returns>
+        public static Turn Follow(CharacterStyle before, CharacterStyle after, string folder)
+        {
+            return Follow(before, after, folder, true);
+        }
+
+        /// <summary>Undo, or the same once more: only what is still as it was left then. If it cannot be saved, the list stays as it is.</summary>
+        public static void Return(Turn turn, bool isBack, string folder)
+        {
+            try
+            {
+                Follow(isBack ? turn.After : turn.Before, isBack ? turn.Before : turn.After, folder, false);
+            }
+            catch (IOException e)
+            {
+                CrashLog.Write(e);
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                CrashLog.Write(e);
+            }
+        }
+
+        static Turn Follow(CharacterStyle before, CharacterStyle after, string folder, bool isNew)
+        {
+            CharacterStyle there = Find(after.Own.Id);
+            if (there == null) return null;
+            Turn turn = new Turn { Before = there, After = Json.Copy(there) };
+            TakeOver(turn.After, before, after, isNew);
+            if (Json.Same(turn.Before, turn.After)) return null;
+            Give(turn.After, Folder, folder);
+            Put(turn.After);
+            return turn;
+        }
+
+        /// <summary>Changes about somebody what is different between the two others.</summary>
+        /// <param name="isNew">
+        /// The user has just chosen it, and that counts whatever was there. Only a picture that goes, or changes its place, must
+        /// be the same one here: another one is newer than this recording.
+        /// </param>
+        static void TakeOver(CharacterStyle who, CharacterStyle before, CharacterStyle after, bool isNew)
+        {
+            OwnPictures own = who.Own, was = before.Own, now = after.Own;
+            if ((before.Look != after.Look || before.HasCard != after.HasCard) && (isNew || who.Look == before.Look && who.HasCard == before.HasCard))
+            {
+                who.Look = after.Look;
+                who.HasCard = after.HasCard;
+            }
+            if (was.Name != now.Name && (isNew || own.Name == was.Name)) own.Name = now.Name;
+            if (was.IsFlipped != now.IsFlipped) own.IsFlipped = now.IsFlipped;
+            List<int> others = Enumerable.Range(0, OwnPictures.Faces).Where(i => was.Files[i] != now.Files[i]).ToList();
+            bool isSame = others.All(i => own.Files[i] == was.Files[i]);
+            foreach (int i in others)
+                if (isSame || isNew && now.Files[i].Length > 0 && !was.Files.Contains(now.Files[i])) own.Files[i] = now.Files[i];
+        }
+
         /// <summary>Recordings with this one keep it.</summary>
         public static void Remove(Guid id)
         {
@@ -111,11 +178,12 @@ namespace Kadraj.Characters
                 change(next.Characters);
                 List<string> now = NamesIn(next);
                 Directory.CreateDirectory(Folder);
-                // Somebody may want to repair what we could not read.
-                if (isDamaged) File.Copy(file, file + ".bak", true);
+                // Somebody may want to repair what we could not read. As long as this copy is there, all the pictures are, too.
+                string unread = file + ".bak";
+                if (isDamaged) File.Copy(file, unread, true);
                 Files.WriteSafely(file, Json.Write(Json.From(next)));
                 foreach (string name in before.Except(now)) Keep(Path.Combine(Folder, name));
-                if (!isDamaged) Tidy(Folder, now, Patience);
+                if (!File.Exists(unread)) Tidy(Folder, now, Patience);
             }
             if (Changed != null) Changed();
         }
@@ -220,11 +288,28 @@ namespace Kadraj.Characters
             {
                 Directory.CreateDirectory(Folder);
                 string to = Path.Combine(Folder, name);
-                FileInfo there = new FileInfo(to);
-                if (there.Exists && there.Length == bytes.Length) Keep(to);
-                else Write(to, temporary => File.WriteAllBytes(temporary, bytes));
+                if (IsThere(to, bytes)) Keep(to);
+                else
+                {
+                    Write(to, temporary => File.WriteAllBytes(temporary, bytes));
+                    // Whoever was read while it was missing has to be read again.
+                    OwnFigure.Forget(name);
+                }
             }
             return name;
+        }
+
+        static bool IsThere(string path, byte[] bytes)
+        {
+            FileInfo file = new FileInfo(path);
+            if (!file.Exists || file.Length != bytes.Length) return false;
+            try
+            {
+                return File.ReadAllBytes(path).SequenceEqual(bytes);
+            }
+            catch (IOException) { }                 // somebody else has it right now
+            catch (UnauthorizedAccessException) { }
+            return true;
         }
 
         /// <summary>

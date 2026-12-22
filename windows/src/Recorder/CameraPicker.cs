@@ -74,7 +74,7 @@ namespace Kadraj.Recorder
             Content = closed;
             Click += delegate { Open(); };
 
-            tiles.Picked += delegate(CharacterStyle who) { if (CharacterPicked != null) CharacterPicked(who); };
+            tiles.Picked += delegate(CharacterStyle who, OwnCharacters.Turn turn) { if (CharacterPicked != null) CharacterPicked(who); };
             tiles.Known += ShowChosen;
             line = Ui.Margin(PanelPage.Divider(), 10, 6, 10, 6);
             about = PanelPage.Small(Text.Get("Birini seçersen kameran kapalı kalır, ağzı senin sesinle oynar."));
@@ -182,6 +182,19 @@ namespace Kadraj.Recorder
             popup.Closed += delegate { Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (!popup.IsOpen) IsHitTestVisible = canChoose; })); };
             // A recording begins, or the window goes: nothing may stay over the desktop.
             IsVisibleChanged += delegate { if (!IsVisible) Close(); };
+            // While Space is down a button keeps the mouse for itself. When it lets go of that, this would close as if somebody had
+            // clicked beside it. Enter does the same without the mouse.
+            board.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                ButtonBase button = e.OriginalSource as ButtonBase;
+                if (e.Key != Key.Space || button == null) return;
+                e.Handled = true;
+                if (KadrajWindow.IsHeld(e)) return;
+                bool takesEnter = KeyboardNavigation.GetAcceptsReturn(button);
+                KeyboardNavigation.SetAcceptsReturn(button, true);
+                button.RaiseEvent(new KeyEventArgs(e.KeyboardDevice, e.InputSource, e.Timestamp, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+                KeyboardNavigation.SetAcceptsReturn(button, takesEnter);
+            };
             board.KeyDown += delegate(object sender, KeyEventArgs e)
             {
                 if (e.Key != Key.Escape) return;

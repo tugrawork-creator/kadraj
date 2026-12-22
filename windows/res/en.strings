@@ -392,6 +392,8 @@
 "Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez." = "Only a small sign stands on top of the game; the keys you press are not watched.";
 "Karakterin oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez." = "Your character never covers the game, you only see it in the video. The keys you press are not watched.";
 "Kameran oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez." = "Your camera never covers the game, you only see it in the video. The keys you press are not watched.";
+"Karakterin oyununu örtmez, videoda ve yayında görünür. Bastığın tuşlar izlenmez." = "Your character is in the video and the stream, never over the game. The keys you press are not watched.";
+"Kameran oyununu örtmez, videoda ve yayında görünür. Bastığın tuşlar izlenmez." = "Your camera is in the video and the stream, never over the game. The keys you press are not watched.";
 "Son %@ bellekte bekler" = "The last %@ stay in memory";
 "%@ o anı klip olarak kaydeder" = "%@ saves the moment as a clip";
 "Yalnızca sesinin yüksekliğine bakar" = "It only checks how loud you are";

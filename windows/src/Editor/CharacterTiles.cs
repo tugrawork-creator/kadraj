@@ -49,8 +49,8 @@ namespace Kadraj.Editor
         /// <summary>Whoever comes next stands there as the last one did. The user's own say for themselves how they want to stand.</summary>
         bool hasCard = true;
 
-        /// <summary>The user wants this one, or the same one in another way.</summary>
-        public event Action<CharacterStyle> Picked;
+        /// <summary>The user wants this one, or the same one in another way. Then also: what that has changed in their own list, or null.</summary>
+        public event Action<CharacterStyle, OwnCharacters.Turn> Picked;
         /// <summary>There is something else to say about the chosen one, although it is the same: its pictures had to be read first.</summary>
         public event Action Known;
 
@@ -78,7 +78,7 @@ namespace Kadraj.Editor
                 All.Children.Add(tile);
             }
             Own = new OwnCharacterPicker(All, high, folder);
-            Own.Picked += delegate(CharacterStyle who) { if (Picked != null) Picked(who); };
+            Own.Picked += delegate(CharacterStyle who, OwnCharacters.Turn turn) { if (Picked != null) Picked(who, turn); };
             Own.Known += delegate
             {
                 ShowChosen();
@@ -101,9 +101,10 @@ namespace Kadraj.Editor
             CharacterStyle next = Json.Copy(who);
             next.Look = look;
             next.HasCard = hasCard;
+            OwnCharacters.Turn turn;
             // One of the user's own is like this everywhere from now on. If that does not work, everything stays as it was.
-            if (!Own.Remember(next)) ShowChosen();
-            else if (Picked != null) Picked(next);
+            if (!Own.Remember(who, next, out turn)) ShowChosen();
+            else if (Picked != null) Picked(next, turn);
         }
 
         /// <summary>It moves while the mouse is over it.</summary>

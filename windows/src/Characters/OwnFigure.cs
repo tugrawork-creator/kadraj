@@ -94,6 +94,13 @@ namespace Kadraj.Characters
             }
         }
 
+        /// <summary>This picture is another one than before, or is there again. Those who have it are read anew.</summary>
+        /// <param name="name">Of the file</param>
+        public static void Forget(string name)
+        {
+            lock (known) foreach (string key in known.Keys.Where(k => k.Contains(name)).ToList()) known.Remove(key);
+        }
+
         static OwnFigure Known(string key)
         {
             WeakReference there;

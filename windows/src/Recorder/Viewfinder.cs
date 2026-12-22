@@ -165,7 +165,7 @@ namespace Kadraj.Recorder
         RecordingKind kind;
         CaptureSource source;
         List<CaptureSource> windows = new List<CaptureSource>();
-        bool isListed, hasCameras, isMinimized;
+        bool isListed, hasCameras, isMinimized, isStreaming;
         string shownKey;
         BitmapSource snapshot;
         readonly DispatcherTimer snapshotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.6) };
@@ -427,6 +427,17 @@ namespace Kadraj.Recorder
             }
         }
 
+        /// <summary>Whoever is in the video of a game is in its stream, too.</summary>
+        public bool IsStreaming
+        {
+            set
+            {
+                if (isStreaming == value) return;
+                isStreaming = value;
+                ShowBubble();
+            }
+        }
+
         /// <summary>See CharacterView.Hear</summary>
         public void Hear(double loudest)
         {
@@ -444,8 +455,8 @@ namespace Kadraj.Recorder
             Ui.Show(bubble, on);
             // Whoever has just chosen somebody would look for them there.
             bool isSeen = camera.State == CameraState.Showing || camera.State == CameraState.Opening || camera.State == CameraState.Paused;
-            gameNote.Text = isCharacter ? Text.Get("Karakterin oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.")
-                : isSeen ? Text.Get("Kameran oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.")
+            gameNote.Text = isCharacter ? Text.Get(isStreaming ? "Karakterin oyununu örtmez, videoda ve yayında görünür. Bastığın tuşlar izlenmez." : "Karakterin oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.")
+                : isSeen ? Text.Get(isStreaming ? "Kameran oyununu örtmez, videoda ve yayında görünür. Bastığın tuşlar izlenmez." : "Kameran oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.")
                 : Text.Get("Oyunun üstünde yalnızca küçük bir kayıt işareti durur; bastığın tuşlar izlenmez.");
             if (!on) return;
             bool isSmall = kind == RecordingKind.Window, isFree = isCharacter && !character.Character.HasCard;

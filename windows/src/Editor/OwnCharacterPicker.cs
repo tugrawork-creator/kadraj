@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Characters;
 using Kadraj.Design;
@@ -61,16 +62,19 @@ namespace Kadraj.Editor
         readonly TextBlock addSign = Ui.Centered(Ui.Icon("", 17, Theme.Text2));
         readonly List<Entry> entries = new List<Entry>();
         readonly List<Slot> slots = new List<Slot>();
+        /// <summary>What these tiles lie in, also while another page is seen there</summary>
+        Window home;
         CharacterStyle now;
         OwnFigure figure;
         Job coming;
-        /// <summary>The place for which a picture is made ready; null: somebody new comes.</summary>
+        /// <summary>The place for which a picture is made ready, and whose it is; null: somebody new comes.</summary>
         OwnFace? waiting;
+        Guid waitingFor;
         /// <summary>What was dropped meanwhile</summary>
         readonly Queue<Action> later = new Queue<Action>();
 
-        /// <summary>The user wants this one, or has changed something about the chosen one.</summary>
-        public event Action<CharacterStyle> Picked;
+        /// <summary>The user wants this one, or has changed something about the chosen one. Then also: what that has changed in the list, or null.</summary>
+        public event Action<CharacterStyle, OwnCharacters.Turn> Picked;
         /// <summary>IsPhoto is another one, although the same one is chosen: its pictures had to be read first.</summary>
         public event Action Known;
         /// <summary>Somebody new is there, and chosen.</summary>
@@ -107,7 +111,7 @@ namespace Kadraj.Editor
             this.table = table;
             this.high = high;
             this.folder = folder;
-            Outside = open => open(Window.GetWindow(table));
+            Outside = open => open(home);
             table.Background = Brushes.Transparent;     // files can be dropped between the tiles as well
             Rectangle ground;
             Add = new Tile(Place(high, CharacterTiles.Round, addSign, out ground), "", CharacterTiles.Round, delegate
@@ -155,6 +159,7 @@ namespace Kadraj.Editor
             // Other windows may change the list. It outlives this one, which must not hold on to it.
             table.Loaded += delegate
             {
+                home = Window.GetWindow(table);
                 OwnCharacters.Changed -= Build;
                 OwnCharacters.Changed += Build;
                 Build();
@@ -177,24 +182,13 @@ namespace Kadraj.Editor
         {
             if (Json.Same(now, who)) return;
             now = Json.Copy(who);
-            OwnFigure next = IsChosen ? OwnFigure.Of(now.Own, folder) : null;
-            if (next != figure)
-            {
-                figure = next;
-                if (next != null && !next.IsReady) new Job<OwnFigure>("Character", delegate
-                {
-                    next.GetReady();
-                    return next;
-                }, delegate
-                {
-                    if (figure == next && Known != null) Known();
-                });
-            }
+            Read();
             Build();
             if (!IsChosen) return;
             foreach (Slot s in slots)
             {
                 if (s.Shown != now.Own[s.Face]) Load(s, now.Own[s.Face]);
+                else Show(s);
                 s.Picture.RenderTransform = new ScaleTransform(now.Own.IsFlipped ? -1 : 1, 1);
             }
             Func<OwnFace, bool> has = face => now.Own[face].Length > 0;
@@ -206,6 +200,22 @@ namespace Kadraj.Editor
                 : !has(OwnFace.SpeakingBlinking) ? Text.Get("Konuşurken göz kırptığı an için ağzı açık, gözü kapalı bir resim de ekleyebilirsin.") : "";
             Ui.Show(Hint, Hint.Text.Length > 0);
             Mirror.IsChecked = now.Own.IsFlipped;
+        }
+
+        /// <summary>What there is to know about the chosen one lies in its pictures.</summary>
+        void Read()
+        {
+            OwnFigure next = IsChosen ? OwnFigure.Of(now.Own, folder) : null;
+            if (next == figure) return;
+            figure = next;
+            if (next != null && !next.IsReady) new Job<OwnFigure>("Character", delegate
+            {
+                next.GetReady();
+                return next;
+            }, delegate
+            {
+                if (figure == next && Known != null) Known();
+            });
         }
 
         // ------------------------------------------------------------------ The list
@@ -285,7 +295,7 @@ namespace Kadraj.Editor
             CharacterStyle listed = OwnCharacters.Find(who.Own.Id) ?? who;
             if (!IsNow(who))
             {
-                Pick(listed);
+                Pick(listed, null);
                 return;
             }
             if (!Json.Same(now.Own, listed.Own))
@@ -293,14 +303,44 @@ namespace Kadraj.Editor
                 // It has become another one since this recording was made. How it stands here stays as it is.
                 listed.Look = now.Look;
                 listed.HasCard = now.HasCard;
-                Pick(listed);
+                Pick(listed, null);
             }
             if (Edit != null) Edit();
         }
 
-        void Pick(CharacterStyle who)
+        void Pick(CharacterStyle who, OwnCharacters.Turn turn)
         {
-            if (Picked != null) Picked(who);
+            if (Picked != null) Picked(who, turn);
+        }
+
+        /// <summary>As this one is by now: while a question or a window was open, a picture may have become ready.</summary>
+        CharacterStyle Latest(CharacterStyle who)
+        {
+            return IsNow(who) ? now : OwnCharacters.Find(who.Own.Id) ?? who;
+        }
+
+        /// <summary>
+        /// Something did not work. While something is recorded this window is not there, and nobody may be disturbed: then it is
+        /// said when the window comes back. If it is closed instead, nobody wants to know any more.
+        /// </summary>
+        void Tell(string title, string text)
+        {
+            Window hidden = null;
+            Outside(delegate(Window window)
+            {
+                if (window == null || window.IsVisible) Dialog.Tell(window, title, text);
+                else hidden = window;
+            });
+            if (hidden == null) return;
+            DependencyPropertyChangedEventHandler comes = null;
+            comes = delegate
+            {
+                if (!hidden.IsVisible) return;
+                hidden.IsVisibleChanged -= comes;
+                // Not at once: the others are still to come back.
+                hidden.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => Tell(title, text)));
+            };
+            hidden.IsVisibleChanged += comes;
         }
 
         /// <summary>False: that did not work, and the user knows.</summary>
@@ -314,7 +354,7 @@ namespace Kadraj.Editor
             catch (Exception e)
             {
                 if (!(e is IOException) && !(e is UnauthorizedAccessException)) throw;
-                Outside(window => Dialog.Tell(window, Text.Get("Karakter kaydedilemedi"), e.Message));
+                Tell(Text.Get("Karakter kaydedilemedi"), e.Message);
                 return false;
             }
         }
@@ -326,15 +366,12 @@ namespace Kadraj.Editor
             {
                 string name = null;
                 Outside(window => name = Dialog.Input(window, Text.Get("Karakterin Adı"), Cast.NameOf(who), Text.Get("Kaydet")));
-                if (string.IsNullOrEmpty(name)) return;
-                CharacterStyle next = Json.Copy(who);
-                next.Own.Name = OwnPictures.Short(name);
-                Keep(next);
+                if (!string.IsNullOrEmpty(name)) Change(who, o => o.Name = OwnPictures.Short(name));
             }, Glyph.Edit));
             menu.Items.Add(new Separator());
             if (!isListed)
             {
-                menu.Items.Add(Ui.MenuItem(Text.Get("Listeme Ekle"), delegate { Save(() => OwnCharacters.Adopt(who, folder)); }, Glyph.Add));
+                menu.Items.Add(Ui.MenuItem(Text.Get("Listeme Ekle"), delegate { Save(() => OwnCharacters.Adopt(Latest(who), folder)); }, Glyph.Add));
                 return menu;
             }
             MenuItem remove = Ui.MenuItem(Text.Get("Listemden Kaldır…"), delegate
@@ -349,29 +386,43 @@ namespace Kadraj.Editor
             return menu;
         }
 
-        /// <summary>If this is somebody in the list, they are like this there from now on. False: that did not work, and the user knows.</summary>
-        public bool Remember(CharacterStyle who)
+        /// <summary>If this is somebody in the list, the same is changed there. False: that did not work, and the user knows.</summary>
+        /// <param name="turn">What has become of them there; null: nothing</param>
+        public bool Remember(CharacterStyle before, CharacterStyle after, out OwnCharacters.Turn turn)
         {
-            return who.Own == null || OwnCharacters.Find(who.Own.Id) == null || Save(() => OwnCharacters.Put(who));
+            OwnCharacters.Turn made = null;
+            bool isDone = after.Own == null || Save(() => made = OwnCharacters.Follow(before, after, folder));
+            turn = made;
+            return isDone;
         }
 
         /// <summary>Somebody is another one now: in the list, and in the recording if they are the chosen one.</summary>
-        void Keep(CharacterStyle next)
+        void Keep(CharacterStyle before, CharacterStyle after)
         {
-            if (Remember(next) && IsNow(next)) Pick(next);
+            OwnCharacters.Turn turn;
+            if (Remember(before, after, out turn) && IsNow(after)) Pick(after, turn);
+        }
+
+        void Change(CharacterStyle who, Action<OwnPictures> change)
+        {
+            CharacterStyle before = Latest(who), after = Json.Copy(before);
+            change(after.Own);
+            Keep(before, after);
         }
 
         // ------------------------------------------------------------------ Something new
 
-        /// <summary>One thing after the other: what is done with the result belongs to what is chosen then.</summary>
-        void Begin(OwnFace? face, Func<CharacterStyle> work, Action<CharacterStyle> done, string failed)
+        /// <summary>One thing after the other.</summary>
+        /// <param name="face">The place that a picture is for, and whose it is; null: somebody new comes.</param>
+        void Begin(OwnFace? face, Guid whose, Func<CharacterStyle> work, Action<CharacterStyle> done, string failed)
         {
             if (coming != null)
             {
-                later.Enqueue(() => Begin(face, work, done, failed));
+                later.Enqueue(() => Begin(face, whose, work, done, failed));
                 return;
             }
             waiting = face;
+            waitingFor = whose;
             coming = new Job<CharacterStyle>("Character", (cancel, tell) => work(), delegate(CharacterStyle result, Exception problem)
             {
                 coming = null;
@@ -380,7 +431,7 @@ namespace Kadraj.Editor
                 else
                 {
                     if (!(problem is UserException)) CrashLog.Write(problem);
-                    Outside(window => Dialog.Tell(window, failed, UserException.Describe(problem, Text.Get("Resimler okunamadı."))));
+                    Tell(failed, UserException.Describe(problem, Text.Get("Resimler okunamadı.")));
                 }
                 if (coming == null && later.Count > 0) later.Dequeue()();
             });
@@ -410,10 +461,10 @@ namespace Kadraj.Editor
         /// <summary>Somebody new, out of these files</summary>
         void Bring(string[] files)
         {
-            Begin(null, () => OwnCharacters.Make(files), delegate(CharacterStyle who)
+            Begin(null, Guid.Empty, () => OwnCharacters.Make(files), delegate(CharacterStyle who)
             {
                 if (!Save(() => OwnCharacters.Put(who))) return;
-                Pick(who);
+                Pick(who, null);
                 if (Added != null) Added();
             }, Text.Get("Karakter eklenemedi"));
         }
@@ -444,16 +495,19 @@ namespace Kadraj.Editor
             s.Tile = new Tile(box, name, Round, delegate
             {
                 string[] files = null;
+                // Somebody new may be ready before that window is closed.
+                CharacterStyle who = now;
                 Outside(window => files = PictureFiles.Choose(window, name, false));
-                if (files != null && files.Length > 0) Take(face, files[0]);
+                if (files != null && files.Length > 0) Take(who, face, files[0]);
             }, title);
-            PictureFiles.Accept(s.Tile, files => Take(face, files[0]), on => s.Tile.IsChosen = on);
+            PictureFiles.Accept(s.Tile, files => Take(now, face, files[0]), on => s.Tile.IsChosen = on);
             Grid whole = new Grid();
             whole.Children.Add(s.Tile);
-            // This key means something else for the whole window.
+            // These keys mean something else for the whole window.
+            KadrajWindow.SetDeletes(s.Tile, true);
             s.Tile.KeyDown += delegate(object sender, KeyEventArgs e)
             {
-                if (e.Key != Key.Delete) return;
+                if (e.Key != Key.Delete && e.Key != Key.Back) return;
                 e.Handled = true;
                 if (s.Clear != null && s.Shown.Length > 0) Change(o => o[face] = "");
             };
@@ -478,7 +532,7 @@ namespace Kadraj.Editor
 
         void Show(Slot s)
         {
-            bool isWaiting = coming != null && waiting == s.Face, isFree = s.Shown.Length == 0;
+            bool isWaiting = coming != null && waiting == s.Face && IsChosen && now.Own.Id == waitingFor, isFree = s.Shown.Length == 0;
             s.Sign.Text = isWaiting ? Glyph.Timer : isFree ? Glyph.Add : s.IsMissing ? Glyph.Warning : "";
             s.Picture.Opacity = isWaiting ? 0.25 : 1;
             s.Ground.StrokeThickness = isFree ? 1.5 : 0;
@@ -505,24 +559,32 @@ namespace Kadraj.Editor
             Show(s);
         }
 
-        void Take(OwnFace face, string file)
+        /// <summary>It belongs to this one, also if somebody else is chosen before it is ready.</summary>
+        void Take(CharacterStyle who, OwnFace face, string file)
         {
-            CharacterStyle who = now;
-            Begin(face, () => OwnCharacters.With(who, face, file, folder), delegate(CharacterStyle next)
+            Begin(face, who.Own.Id, () => OwnCharacters.With(who, face, file, folder), delegate(CharacterStyle made)
             {
-                if (!IsNow(who)) return;
-                CharacterStyle latest = Json.Copy(now);
-                latest.Own[face] = next.Own[face];
-                latest.HasCard |= next.HasCard;
-                Keep(latest);
+                CharacterStyle before = Latest(who), after = Json.Copy(before);
+                after.Own[face] = made.Own[face];
+                after.HasCard |= made.HasCard && !who.HasCard;
+                Keep(before, after);
+                if (Json.Same(before, after)) Renew(made.Own[face]);
             }, Text.Get("Resim eklenemedi"));
+        }
+
+        /// <summary>The same picture as before: one that was missing is there again.</summary>
+        void Renew(string name)
+        {
+            Read();
+            foreach (Slot s in slots) if (s.IsMissing && s.Shown == name) Load(s, name);
+            foreach (Entry e in entries) if (e.Who.Own.Files.Contains(name)) e.View.Renew();
+            // Whoever made it ready may have read it already, and then Read has nothing to tell.
+            if (Known != null) Known();
         }
 
         void Change(Action<OwnPictures> change)
         {
-            CharacterStyle next = Json.Copy(now);
-            change(next.Own);
-            Keep(next);
+            Change(now, change);
         }
 
         /// <summary>Those with an open mouth had it closed, and the other way round.</summary>

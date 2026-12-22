@@ -244,8 +244,11 @@ network.
   colors that they were drawn with, so there is no switch: the grounds stand in a row, and the first one is none. It has a place
   for each of the five pictures, too: in the editor below the wall, in the recorder on a second page of its board. Which one
   speaks was only a guess, so a button between the first two exchanges them. That board is
-  above everything, so it closes while a question or a window of Windows is open (`OwnCharacterPicker.Outside`). What is changed
-  about one of them is so everywhere from then on; a recording keeps what it had until somebody presses that one again.
+  above everything, so it closes while a question or a window of Windows is open (`OwnCharacterPicker.Outside`).
+- A recording may show one of them as they were long ago. What is changed about them there is changed in the list, too, but
+  nothing else of it (`OwnCharacters.Follow`), and undo takes both back (`EditorModel.Step`). Other recordings keep what they had
+  until somebody presses that one again. As long as a list that could not be read is kept (`characters.json.bak`), all the
+  pictures are.
 - A camera never goes on by itself. As long as the settings name somebody in its place it stays off, also when that one is gone
   from the list (`RecorderWindow.CameraId`).
 - A new figure needs a class in `Figures`, a shader, a value at the end of `CharacterKind` and a name in `Cast`; everything else
@@ -347,10 +350,11 @@ WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which
 draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Everything can be used with the keyboard and has a
 name for screen readers (`Ui.Tip`). The keys of the editors work wherever one is, but whoever has gone to a control with the
 Tab key uses that with them: `KadrajWindow.IsForControl` says whose a key is, and `IsHeld` whether it only repeats itself. One
-press closes, deletes or makes one thing. Lists are `Picker`s, which give the keyboard back when something was chosen with the
-mouse, and keep it when it was chosen with the keys; `CameraPicker` does the same. As long as such a board is open the keys must
-stay in it: in the window behind Enter starts a recording. Tests type with `UiTest.Type`, which goes the way of real keys
-without touching the keyboard.
+press closes, deletes or makes one thing. A control out of which Delete takes something says so (`KadrajWindow.SetDeletes`):
+otherwise the clip that is chosen in the editor would go instead. Lists are `Picker`s, which give the keyboard back when
+something was chosen with the mouse, and keep it when it was chosen with the keys; `CameraPicker` does the same. As long as such
+a board is open the keys must stay in it: in the window behind Enter starts a recording. Tests type with `UiTest.Type`, which
+goes the way of real keys without touching the keyboard.
 
 The idea of the look is the viewfinder. What holds it together:
 - **Four corners** (`Design/Corners.cs`). Red ones stand only around what is recorded, white ones mark what is chosen among
@@ -381,8 +385,10 @@ The idea of the look is the viewfinder. What holds it together:
 
 Before a recording Kadraj looks and listens only while somebody can see that it does: the camera (`CameraWatch`) and the
 microphone (`SoundLevels`) are on while the recorder is in sight and the window in use, and nothing of either is kept. As long
-as the recorder is open, the shortcut begins what is chosen there, as if one had pressed its button; otherwise it begins what
-was recorded last.
+as the recorder is open, the shortcut begins what is chosen there, as if one had pressed its button; otherwise it records what
+was recorded last, with the camera, the character and the sound that are chosen by now (`RecordingCoordinator.TakeDevices`).
+All windows of Kadraj go away then, also questions that are still open: they would be in the recording
+(`KadrajApp.CloseQuestions`).
 
 What Kadraj shows beside a recording (`OverlayWindow`: the bar, the camera, the signs, the card of a screenshot) is in no
 picture. Windows Server 2022 refuses that for windows that WPF makes transparent, and Windows 10 is so close to it that it
@@ -459,6 +465,10 @@ while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its addre
 settings, the clipboard or the installation of the user: `UiTest.Start` chooses another library, and stops if somebody has
 opened one before. So nothing that needs `ProjectStore.Shared` may be a `static readonly` field. Their output is Turkish
 and ends with "TÜMÜ GEÇTİ" or the number of problems.
+A test that types into a window gets the keyboard from Windows, wherever that window lies, and whoever works or plays on this
+computer loses it. So all that begin with `--ui-`, except the two that record the screen, start themselves once more on a desktop
+of their own (`Interop/Apart.cs`), where there is no taskbar either. `KADRAJ_TEST_DESKTOP=1` keeps them on the one that everybody
+sees, and on GitHub's machines (`CI=true`) they always run there.
 `scripts/claude_test.py <exe> <sample> <folder>` tries `Kadraj mcp` from outside, with a recording of `--make-sample`.
 `scripts/film_test.py <exe> <sample> <folder>` makes films like those of phones and other recorders, and broken ones, opens
 them (`--film <video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of

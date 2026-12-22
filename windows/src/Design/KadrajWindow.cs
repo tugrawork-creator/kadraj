@@ -104,6 +104,14 @@ namespace Kadraj.Design
             ShowActivated = ShowInTaskbar = false;
         }
 
+        /// <summary>A control that takes away what is in it with Delete or Backspace. For the rest of the window they mean something else.</summary>
+        public static readonly DependencyProperty DeletesProperty = DependencyProperty.RegisterAttached("Deletes", typeof(bool), typeof(KadrajWindow), new PropertyMetadata(false));
+
+        public static void SetDeletes(DependencyObject control, bool value)
+        {
+            control.SetValue(DeletesProperty, value);
+        }
+
         /// <summary>
         /// This key is not for the window. Somebody who goes from control to control with the Tab key wants to use them with
         /// the keys, and a menu or a palette that is open above the window has all of them for itself.
@@ -113,7 +121,9 @@ namespace Kadraj.Design
             DependencyObject focused = RobotFocus ?? Keyboard.FocusedElement as DependencyObject;
             if (focused == null || focused == this) return false;
             if (GetWindow(focused) != this) return true;
-            if (!isFocusFromKeys && RobotFocus == null) return false;
+            bool deletes = (key == Key.Delete || key == Key.Back) && (bool)focused.GetValue(DeletesProperty);
+            // Whoever clicks something in the window afterwards means that, although the focus stays where it is.
+            if (!isFocusFromKeys && RobotFocus == null) return deletes && focused is UIElement && ((UIElement)focused).IsMouseOver;
             switch (key)
             {
                 case Key.Space:
@@ -126,7 +136,7 @@ namespace Kadraj.Design
                 case Key.End: return true;
                 case Key.PageUp:
                 case Key.PageDown: return focused is ValueSlider;
-                default: return false;
+                default: return deletes;
             }
         }
 
