@@ -152,7 +152,7 @@ namespace Kadraj.Recorder
             normal = Ui.Row(0, Ui.Margin(microphone.All, 0, 0, 18, 0), Ui.Margin(camera.All, 0, 0, 18, 0), marks, Ui.Margin(pauseButton, 6, 0, 0, 0), Ui.Margin(stop, 8, 0, 0, 0),
                 Ui.Margin(Ui.VerticalLine(28), 9, 0, 3, 0), remove);
 
-            Button yes = Ui.Button(Text.Get("Sil"), delegate { Task t = coordinator.Cancel(); }, "RecordButton", Glyph.Delete), no = Ui.Button(Text.Get("Vazgeç"), delegate { Ask(false); });
+            Button yes = Ui.Button(Text.Get("Sil"), delegate { Task t = coordinator.Cancel(); }, "DangerButton", Glyph.Delete), no = Ui.Button(Text.Get("Vazgeç"), delegate { Ask(false); });
             Enlarge(yes, 20);
             Enlarge(no, 20);
             question = Ui.Row(8, Ui.Margin(Ui.Column(0, Ui.Text(Text.Get("Kayıt silinsin mi?"), 15, FontWeights.Bold), Ui.Text(Text.Get("Geri Dönüşüm Kutusu'ndan geri alabilirsin."), 13, null, Theme.Text2)), 0, 0, 12, 0), no, yes);

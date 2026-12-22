@@ -85,7 +85,7 @@ namespace Kadraj.Design
         /// <summary>Only what records or streams is red. White letters on it would be too faint: they are of ink.</summary>
         public static readonly Brush Record = Named("Record", 0xFFFF4A35, 0xFFFF4A35, 0xFFFF4A35, 0xFFFF4A35), OnRecord = Named("OnRecord", 0xFF1C0705, 0xFF1C0705, 0xFF1C0705, 0xFF1C0705);
         public static readonly Brush Warning = Named("Warning", 0xFF8A5A00, 0xFFFFC23D, 0xFFFFC23D, 0xFFFFC23D), Orange = Named("Orange", 0xFFA64400, 0xFFFFA94D, 0xFFFFA94D, 0xFFFFA94D),
-            Danger = Named("Danger", 0xFFB8230F, 0xFFFF8A7A, 0xFFFF8A7A, 0xFFFF8A7A);
+            Danger = Named("Danger", 0xFFB8230F, 0xFFFF8A7A, 0xFFFF8A7A, 0xFFFF8A7A), DangerFill = Named("DangerFill", 0xFFFBDFDA, 0xFF4E241F, 0xFF4E241F, 0xFF4E241F);
         /// <summary>
         /// The editor: where the video is looked at, and the lanes of the timeline. Zooms, layouts and masks have a colour of
         /// their own everywhere: in their lane, and on the button that adds one. What is written on them is of ink.

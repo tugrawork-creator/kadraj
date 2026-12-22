@@ -78,6 +78,12 @@
     <Setter Property="Foreground" Value="{DynamicResource OnRecord}"/>
   </Style>
 
+  <!-- What cannot be taken back, or not easily. Not the red of a recording. -->
+  <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource Button}">
+    <Setter Property="Background" Value="{DynamicResource DangerFill}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Danger}"/>
+  </Style>
+
   <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource Button}">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
