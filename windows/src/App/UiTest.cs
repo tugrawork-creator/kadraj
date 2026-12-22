@@ -41,6 +41,7 @@ namespace Kadraj.App
             if (ProjectStore.IsOpen) throw new InvalidOperationException("Kütüphane denemeden önce açılmış; kullanıcının kütüphanesi olabilir.");
             KadrajWindow.IsTest = true;
             RecycleBin.IsBypassed = true;
+            Shield.Programs.Open = MadeUpPrograms;
             KadrajApp.Create();
             HotKeys.IsAvailable = true;
             if (File.Exists(CrashLog.FileName)) File.Delete(CrashLog.FileName);

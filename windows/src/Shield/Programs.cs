@@ -49,7 +49,12 @@ namespace Kadraj.Shield
             // Some games do not let anybody ask them. Their name is known nevertheless.
             try
             {
-                using (Process p = Process.GetProcessById((int)process)) return KeyOf(p.ProcessName + ".exe");
+                using (Process p = Process.GetProcessById((int)process))
+                {
+                    string key = KeyOf(p.ProcessName + ".exe");
+                    // The frame of any app from the Store: which one it is nobody knows now.
+                    return key == "applicationframehost.exe" ? null : key;
+                }
             }
             catch (ArgumentException) { }          // has ended
             catch (InvalidOperationException) { }
@@ -63,12 +68,68 @@ namespace Kadraj.Shield
             return version.Replace(path, "*").Replace('/', '\\').ToLowerInvariant();
         }
 
+        static readonly string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).ToLowerInvariant() + "\\";
+
+        /// <summary>The desktop, the start menu, what one selects a part of the screen with: they may fill a display, but nobody plays them.</summary>
+        public static bool IsOfWindows(string key)
+        {
+            return key != null && (key.StartsWith("windows|", StringComparison.Ordinal) || key.StartsWith(windows, StringComparison.Ordinal) || key.IndexOf("screenclippinghost", StringComparison.Ordinal) >= 0
+                || key.IndexOf("snippingtool", StringComparison.Ordinal) >= 0);
+        }
+
+        /// <summary>What comes and goes with Windows itself. Nobody has to be asked about that, as one is about a folder or the editor.</summary>
+        public static bool IsPartOfWindows(string key)
+        {
+            return key != null && (key.StartsWith("windows|", StringComparison.Ordinal) || key.StartsWith(windows + "systemapps\\", StringComparison.Ordinal) || key == windows + "system32\\lockapp.exe");
+        }
+
         static readonly HashSet<string> browsers = new HashSet<string> { "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "zen", "librewolf", "arc", "iexplore", "browser" };
 
         /// <summary>One that shows pages, also when it fills the whole display.</summary>
         public static bool IsBrowser(string key)
         {
             return key != null && browsers.Contains(Path.GetFileNameWithoutExtension(key.Replace('*', '_').Replace('|', '_')));
+        }
+
+        /// <summary>A program for the list of those that a stream may show.</summary>
+        public sealed class Shown
+        {
+            public string Key = "", Name = "";
+            /// <summary>It has a window now, perhaps in the taskbar.</summary>
+            public bool IsOpen;
+            /// <summary>Its sign; null: it has none, or nobody knows where it lies.</summary>
+            public System.Windows.Media.Imaging.BitmapSource Sign;
+        }
+
+        /// <summary>For tests, which must not look at the desktop: what there is instead of the open programs.</summary>
+        public static Func<List<Shown>> Open = AllOpen;
+
+        /// <summary>Everybody who has a window that one can switch to, by name; the desktop and the taskbar at the end. Not on the thread of the interface: it takes a moment.</summary>
+        static List<Shown> AllOpen()
+        {
+            uint own = (uint)Process.GetCurrentProcess().Id;
+            Dictionary<string, Shown> all = new Dictionary<string, Shown>();
+            Desktop.WindowCallback callback = delegate(IntPtr window, IntPtr data)
+            {
+                uint process = Desktop.ProcessOf(window);
+                if (process == own || !CaptureSource.CanBeRecorded(window, true) || Desktop.WindowText(window).Length == 0) return true;
+                string key = KeyOf(window, process);
+                if (key != null && !IsPartOfWindows(key) && !all.ContainsKey(key)) all[key] = new Shown { Key = key, Name = NameOf(key), Sign = SignOf(key), IsOpen = true };
+                return true;
+            };
+            Desktop.EnumWindows(callback, IntPtr.Zero);
+            GC.KeepAlive(callback);
+            List<Shown> sorted = new List<Shown>(all.Values);
+            sorted.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+            foreach (string key in new[] { TheDesktop, TheTaskbar }) sorted.Add(new Shown { Key = key, Name = NameOf(key), IsOpen = true });
+            return sorted;
+        }
+
+        static System.Windows.Media.Imaging.BitmapSource SignOf(string key)
+        {
+            string path;
+            lock (paths) if (!paths.TryGetValue(key, out path)) return null;
+            return Desktop.SignOf(path, 48);
         }
 
         /// <summary>A name for the user: the one the program gives itself.</summary>

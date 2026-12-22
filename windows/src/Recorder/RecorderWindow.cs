@@ -55,6 +55,7 @@ namespace Kadraj.Recorder
         readonly DeviceCard cameraCard, microphoneCard, computerCard;
         readonly CameraPicker cameraPicker;
         readonly LiveCard live;
+        readonly ShieldCard shield;
         readonly OptionsCard options = new OptionsCard();
         readonly StartButton start = new StartButton();
         readonly TextBlock sentence = Ui.Note("", 14), hint = Ui.Note("", 13.5);
@@ -133,8 +134,10 @@ namespace Kadraj.Recorder
 
             // Beside it
             live = new LiveCard(this);
-            live.Opens += delegate { options.IsOpen = false; };
-            options.Opens += delegate { live.IsOpen = false; };
+            shield = new ShieldCard(this);
+            live.Opens += delegate { options.IsOpen = shield.IsOpen = false; };
+            shield.Opens += delegate { options.IsOpen = live.IsOpen = false; };
+            options.Opens += delegate { live.IsOpen = shield.IsOpen = false; };
             live.Changed += delegate
             {
                 ShowStreaming();
@@ -146,7 +149,7 @@ namespace Kadraj.Recorder
             sentence.LineHeight = 21;
             sentence.IsHitTestVisible = false;
             sentence.Margin = new Thickness(14, 0, 14, 0);
-            SideColumn side = new SideColumn(Ui.Column(Theme.Gap, live, options), sentence, start, hint);
+            SideColumn side = new SideColumn(Ui.Column(Theme.Gap, live, shield, options), sentence, start, hint);
 
             Root.Children.Add(ground);
             Root.Children.Add(Ui.At(new Mark(24), 28, 18));
@@ -380,6 +383,7 @@ namespace Kadraj.Recorder
         void ShowStreaming()
         {
             options.Show(Kind, IsStreaming);
+            shield.Show(Kind, IsStreaming);
             finder.IsStreaming = IsStreaming;
         }
 
@@ -778,7 +782,8 @@ namespace Kadraj.Recorder
             bool cameraOnly = IsCameraOnly;
             if (isStarting || coordinator.IsBusy || source == null || cameraOnly && !HasCamera) return;
             LiveTarget target = null;
-            if (IsStreaming && (target = live.Chosen()) == null) return;
+            if (IsStreaming && ((target = live.Chosen()) == null || !shield.IsReady())) return;
+            if (target != null) target.Settings.Shield = shield.Rules();
             isStarting = true;
             ShowStart();
             Settings.Save();

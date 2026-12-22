@@ -11,6 +11,7 @@ using Kadraj.Design;
 using Kadraj.Interop;
 using Kadraj.Library;
 using Kadraj.Models;
+using Kadraj.Shield;
 
 namespace Kadraj.Recorder
 {
@@ -53,6 +54,7 @@ namespace Kadraj.Recorder
         long lastPress;
         int clips;
         bool isSaving, clipFailed;
+        ShieldRules shield;
 
         public RecordingPhase Phase { get; private set; }
         public RecordingStatus Status { get; private set; }
@@ -62,6 +64,8 @@ namespace Kadraj.Recorder
         public bool HadBegun { get; private set; }
 
         public event Action PhaseChanged, StatusChanged;
+        /// <summary>The user has allowed a program to be seen in the stream, or taken that back.</summary>
+        public event Action ShieldChanged;
         /// <summary>The project is saved and can be opened.</summary>
         public event Action<RecordingResult> Finished;
         /// <summary>Why there is no recording.</summary>
@@ -82,6 +86,25 @@ namespace Kadraj.Recorder
         public bool IsPaused { get { return Status.IsPaused; } }
         /// <summary>Not all of the game is recorded: its last seconds wait in memory until the user wants to have them.</summary>
         public bool IsKeeping { get { return Phase == RecordingPhase.Recording && session != null && session.IsKeeping; } }
+
+        /// <summary>What the stream of this recording may show; null: there is no stream, or nothing is hidden from it.</summary>
+        public ShieldRules Shield { get { return Phase == RecordingPhase.Recording ? shield : null; } }
+
+        /// <summary>Counts at once, and for the next streams, too.</summary>
+        /// <param name="key">See Programs.KeyOf</param>
+        public void LetStreamShow(string key, string name, bool isShown)
+        {
+            if (shield != null) shield.Set(key, isShown);
+            Settings.Shared.LetStreamsShow(key, name, isShown);
+            if (ShieldChanged != null) ShieldChanged();
+        }
+
+        /// <summary>Opens or closes the list of what the stream shows.</summary>
+        /// <param name="above">See ShieldPanelWindow</param>
+        public void ToggleShieldPanel(Desktop.PointI? above = null)
+        {
+            if (Shield != null) overlays.ToggleShieldPanel(this, LastOptions.Source, above);
+        }
 
         void SetPhase(RecordingPhase phase)
         {
@@ -121,6 +144,7 @@ namespace Kadraj.Recorder
             // The shortcut and the tray start again with these, maybe a day later: never live then, nor is the key kept in
             // memory. A stream begins only where the user chooses it.
             LastOptions.Live = null;
+            shield = options.Live != null ? options.Live.Settings.Shield : null;
             wantsToCancel = sourceIsGone = clipFailed = false;
             clips = 0;
             lastPress = long.MinValue / 2;

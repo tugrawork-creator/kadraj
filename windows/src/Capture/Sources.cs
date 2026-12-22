@@ -168,10 +168,11 @@ namespace Kadraj.Capture
             return s;
         }
 
-        static bool CanBeRecorded(IntPtr window)
+        /// <param name="isAway">Also one that waits in the taskbar</param>
+        public static bool CanBeRecorded(IntPtr window, bool isAway = false)
         {
             const uint owner = 4;
-            if (!Desktop.IsWindowVisible(window) || Desktop.IsIconic(window) || Desktop.IsCloaked(window)) return false;
+            if (!Desktop.IsWindowVisible(window) || !isAway && Desktop.IsIconic(window) || Desktop.IsCloaked(window)) return false;
             long style = Desktop.GetWindowLongPtr(window, Desktop.ExStyle).ToInt64();
             if ((style & Desktop.ToolWindow) != 0) return false;
             // Those that one cannot switch to: some versions of Windows do not let them be recorded.

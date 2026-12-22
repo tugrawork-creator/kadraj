@@ -85,6 +85,8 @@ namespace Kadraj.App
                     case "--shield-film": return ShieldTools.Search(a[1], a.Length > 2 ? Number(a[2]) : 1, a.Length > 3 ? a[3] : null);
                     case "--shield-find": return ShieldTools.Find(a[1], a[2], a.Length > 3 ? a[3] : null, a.Length > 4 ? Number(a[4]) : 1);
                     case "--own-windows": return OwnWindowsTest.Run(a[1]);
+                    case "--shield-desk": return ShieldDeskTest.Run(a[1]);
+                    case "--shield-actor": return ShieldDeskTest.Act(a[1]);
                     case "--face-test": return FaceTest.Run(a[1]);
                     case "--encoder-test": return MediaTest.RunEndings(a.Length > 1 ? (int)Number(a[1]) : 200);
                     case "--media-info": return MediaTest.Inspect(a[1]);
@@ -120,6 +122,7 @@ namespace Kadraj.App
                     case "--ui-highlights": return UiTest.HighlightFlow(a[1], a.Length > 2 ? Path.GetFullPath(a[2]) : null);
                     case "--ui-character": return UiTest.CharacterFlow(a[1]);
                     case "--ui-shield": return UiTest.ShieldFlow(a[1]);
+                    case "--ui-shield-panel": return UiTest.ShieldPanel(a[1]);
                     case "--ui-films": return UiTest.FilmFlow(a[1], a.Skip(2).ToArray());
                     default:
                         Console.WriteLine(Usage);
@@ -166,6 +169,7 @@ namespace Kadraj.App
   Kadraj --highlights <proje-klasörü>                    bir kaydın en iyi anlarını yazar
   Kadraj --fit-test <klasör>                             videoları bir dosya boyutuna sığdırmayı sınar (görünmez, sessiz)
   Kadraj --shot-test                                     ekran görüntüsünün kurallarını, dosyasını, panosunu ve hızını sınar (görünmez, sessiz)
+  Kadraj --shield-desk <klasör>                          Yayın Kalkanı'nı başka programların gerçek pencereleriyle sınar (pencere açar: yalnızca GitHub'da)
   Kadraj --own-windows <klasör>                          kayıt çubuğunun, kartın ve işaretin hiçbir resme girmediğini sınar (pencere açıp tıklar: yalnızca GitHub'da)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
@@ -201,6 +205,7 @@ namespace Kadraj.App
   Kadraj --ui-screenshot <klasör>                        ekran görüntüsünü kısayoldan dosyaya, yapma bir masaüstünde dener (görünmez, sessiz; panoya dokunmaz)
   Kadraj --ui-highlights <klasör> [proje-klasörü]        bir oyunun en iyi anlarını pencerede arar, klip yapar (görünmez, sessiz; panoya dokunmaz); kayıt verilirse yalnızca resim çeker
   Kadraj --ui-character <klasör>                         kameranın yerine bir karakter seçer, geri alır, önizlemede konuşturur (görünmez, sessiz)
+  Kadraj --ui-shield-panel <klasör>                      Yayın Kalkanı'nın kartını, listesini ve yayın sürerken sorduğunu dener (görünmez, sessiz)
   Kadraj --ui-shield <klasör>                            Yayın Kalkanı'nın görünen yanını dener: düzenleyicide kapalı yerler (görünmez, sessiz)
   Kadraj --ui-films <klasör> <video>...                  hazır videoları kütüphaneye bırakır, düzenler ve siler (görünmez, sessiz)
   Kadraj --ui-claude <klasör>                            Claude'a bağlanma yolunu menüden dener (görünmez)

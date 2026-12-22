@@ -10,6 +10,7 @@ using Kadraj.Design;
 using Kadraj.Highlights;
 using Kadraj.Models;
 using Kadraj.Rendering;
+using Kadraj.Shield;
 
 namespace Kadraj.Editor
 {
@@ -251,12 +252,25 @@ namespace Kadraj.Editor
             };
             return Section(Text.Get("Özel bilgiler"),
                 Small(Text.Get("E-posta, telefon, IBAN, kart ve anahtar gibi yazılar bütün videoda aranır ve kapatılır. Bunun için hiçbir şey internete gitmez.")),
-                ShownWhile(() => !search.IsSearching, UsableWhile(() => !Model.IsCropping, find)),
+                ShownWhile(() => !search.IsSearching, Ui.Column(8, UsableWhile(() => !Model.IsCropping, find), NeverShownWords())),
                 ShownWhile(() => search.IsSearching, Ui.Column(10, Info(Text.Get("Aranıyor…"), share), bar, Wide(Text.Get("Aramayı Durdur"), Glyph.Close, search.Stop))),
                 ShownWhile(() => search.State == PrivateSearchState.Finished && search.Count == 0,
                     Hint(Text.Get("Özel bilgiye benzeyen başka bir yazı bulunamadı. Gözden kaçan olabilir; paylaşmadan önce sen de bir bak."), Glyph.Info)),
                 ShownWhile(now(PrivateSearchState.Failed), Hint(Told(() => search.Problem ?? ""), Ui.Icon(Glyph.Info, 18), null, null)),
                 Doorway(MaskOrigin.Finder));
+        }
+
+        /// <summary>What the search finds besides: words that the user has chosen, the same as for streams.</summary>
+        Button NeverShownWords()
+        {
+            Button b = null;
+            b = Wide("", Glyph.Hide, delegate
+            {
+                if (NeverShown.Edit(Window.GetWindow(b))) Expire();
+            });
+            Ui.Explain(b, Text.Get("Adın ya da sokağın gibi, hiç görünmemesini istediğin sözler"));
+            OnUpdate(delegate { if (AutomationProperties.GetName(b) != NeverShown.Title) Ui.SetContent(b, NeverShown.Title, Glyph.Hide); });
+            return b;
         }
 
         /// <summary>The way to what was covered without the user, while nothing is chosen.</summary>

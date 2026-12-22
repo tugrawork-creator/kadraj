@@ -63,7 +63,7 @@ namespace Kadraj.Live
         /// <summary>A stream that ends sooner than this after it began was probably not wanted by the service.</summary>
         const long QuickEnd = 5 * RecordingClock.Second;
         /// <summary>A stream that could not begin for so long will not begin by waiting: the user should hear why.</summary>
-        const long GiveUp = 20 * RecordingClock.Second;
+        internal static long GiveUp = 20 * RecordingClock.Second;
         bool stopping, droppingVideo = true;
         volatile bool wantsKey = true;
         volatile LiveState state = LiveState.Connecting;

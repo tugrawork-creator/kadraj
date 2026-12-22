@@ -57,6 +57,8 @@ namespace Kadraj.Live
         VideoPicture screenPicture;
         /// <summary>For tests: every picture as it is sent, its time in the stream and the moment it shows (100 ns). On the thread of the pictures.</summary>
         internal Action<Surface, long, long> Drawn;
+        /// <summary>For tests: where those pictures are.</summary>
+        internal Gpu Gpu { get { return gpu; } }
         /// <summary>For tests: the sound as it is sent, frames of it and the number of the first one. On the thread of the sound.</summary>
         internal Action<float[], int, long> Mixed;
         readonly Stopwatch time = new Stopwatch();

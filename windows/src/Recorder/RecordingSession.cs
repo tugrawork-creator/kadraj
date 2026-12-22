@@ -103,7 +103,7 @@ namespace Kadraj.Recorder
             {
                 if (ClipFailed) return Text.Get("Klip kaydedilemedi");
                 if (DiskLow) return Text.Get("Diskte yer azalıyor");
-                return DeviceWarning ?? LiveWarning;
+                return DeviceWarning ?? LiveWarning ?? (Shield != null && Shield.CannotRead ? Text.Get("Özel yazılar kapatılamıyor: Windows yazıları okuyamıyor") : null);
             }
         }
 

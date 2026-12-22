@@ -271,13 +271,20 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
   start menu. `Divide` cuts the picture into the parts that belong to one window each. What belongs to nobody, or to somebody
   unknown, is hidden, and so is everything if the list cannot be made. A window that clicks go through (a frame counter) counts
   as a part of what lies below; the user hears whose it is (`ShieldStatus.Glasses`).
+- The user chooses in the recorder (`ShieldCard`), and while it streams in a panel above the bar or from the menu beside the clock
+  (`ShieldPanelWindow`); both have the same `ShieldList`. A permission counts at once, one that is taken back also for what
+  still waits. Programs are known by `Programs.KeyOf`, not by the titles of their windows. A program in front of the user that
+  viewers cannot see is asked about in the bar after a second, once in a stream (`ShieldStatus.Front`, `ShieldQuestion`).
+- Who records a game does not have to choose it: the first program that fills the display for a second and a half is let in
+  (`ShieldRules.LetsGameIn`), never a browser or something of Windows, and never a second one. A tool that selects a part of the
+  screen fills it, too, with a picture of everything that is open.
 - `StreamShield` looks 25 times a second on a thread of its own. A picture shows a place only if all looks around its time say
   that it may. When nothing may be seen a card is shown; camera, character and sound go on. If a look fails everything is
   covered until one succeeds again.
 - `ShieldPainter` paints the covers into the waiting picture itself, before anything else reads it. Their colour comes from
   what may be seen around them, never from what is below: `--shield-test cover` compares the result bit by bit.
 - `TextWatch` helps with what stands in windows that may be seen: mail addresses, telephone and card numbers, keys, codes,
-  addresses, and words that the user has named. It is a help, no promise, and has to be called that everywhere. `ScreenReader`
+  addresses, and words that the user has named (`NeverShown`, in Windows' store of passwords and never in a file). It is a help, no promise, and has to be called that everywhere. `ScreenReader`
   is the text recognition of Windows; nothing leaves the computer and nothing that was read is written down. `InkFinder` finds
   lines of text without reading them: what looks like text and cannot be read is hidden as well.
 - A page is read when it has changed (`TileMap` compares tiles of 32 points), in three pieces at the same time. While it is
@@ -309,6 +316,8 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
   takes that back first, or everything would always be new. What cannot be read stays as it is, unless a label tells what it
   is: in a game hardly anything can be read, and the user can look at the result. A name like `Player@Guild` is no mail address
   there. Several parts of the film are searched at the same time, as many as half of the free memory is enough for.
+- In a screenshot the same reader works once ("Özel Yerleri Bul", `ShotPrivacy`) and adds a hiding place for each of its finds;
+  all of them are one step of undo.
 - What was found is one step of undo, and a new search takes its place. A mask that the user has changed has no origin any more
   and stays.
 - If the recording is cut off, `hidden.json` knows what was hidden up to ten seconds before. The whole picture is blurred after

@@ -33,6 +33,7 @@ namespace Kadraj.App
             if (part == null || part == "windows") CheckWindows();
             if (part == null || part == "moments") CheckMoments();
             if (part == null || part == "moments") CheckBlind();
+            if (part == null || part == "moments") CheckGame();
             if (part == null || part == "cover") CheckCover();
             if (part == null || part == "delay") CheckDelay();
             if (part == null || part == "stream") CheckStream();

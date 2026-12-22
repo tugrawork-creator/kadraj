@@ -657,5 +657,35 @@ namespace Kadraj.Interop
             ulong available, total, free;
             return GetDiskFreeSpaceEx(folder, out available, out total, out free) ? (long)Math.Min(total, long.MaxValue) : -1;
         }
+
+        // ------------------------------------------------------------------ Signs of programs
+
+        [DllImport("user32.dll", EntryPoint = "PrivateExtractIconsW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern uint PrivateExtractIcons(string file, int index, int width, int height, out IntPtr icon, out uint id, uint count, uint flags);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern bool DestroyIcon(IntPtr icon);
+
+        /// <summary>The first picture in the file of a program; null: it has none. Any thread.</summary>
+        public static System.Windows.Media.Imaging.BitmapSource SignOf(string file, int side)
+        {
+            IntPtr icon;
+            uint id, found = PrivateExtractIcons(file, 0, side, side, out icon, out id, 1, 0);
+            if (found == 0 || found == uint.MaxValue || icon == IntPtr.Zero) return null;
+            try
+            {
+                System.Windows.Media.Imaging.BitmapSource b = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon, System.Windows.Int32Rect.Empty, null);
+                b.Freeze();
+                return b;
+            }
+            catch (COMException)
+            {
+                return null;
+            }
+            finally
+            {
+                DestroyIcon(icon);
+            }
+        }
     }
 }

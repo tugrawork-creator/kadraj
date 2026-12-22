@@ -17,7 +17,7 @@ namespace Kadraj.Shield
         volatile HashSet<string> programs;
         volatile int withdrawn;
         volatile string[] never = new string[0];
-        volatile bool readsTexts;
+        volatile bool readsTexts, letsGameIn;
 
         /// <param name="programs">Whose windows may be seen (Programs.KeyOf); null: everything may, only texts are looked at.</param>
         public ShieldRules(IEnumerable<string> programs)
@@ -38,6 +38,26 @@ namespace Kadraj.Shield
         {
             get { return readsTexts; }
             set { readsTexts = value; }
+        }
+
+        /// <summary>
+        /// Who records a game wants to show it: the first program that fills the display for a while may be seen, without having
+        /// been chosen. Only that one: later something else could lie over all of it, a picture of the whole desktop for example.
+        /// </summary>
+        public bool LetsGameIn
+        {
+            get { return letsGameIn; }
+            set { letsGameIn = value; }
+        }
+
+        /// <summary>The game that was let in by itself; null: none so far.</summary>
+        public string Game { get; private set; }
+
+        internal void LetIn(string game)
+        {
+            letsGameIn = false;
+            Game = game;
+            Set(game, true);
         }
 
         /// <summary>Words that the user never wants to be seen; for ReadsTexts. Another array each time: nobody changes one.</summary>
@@ -81,6 +101,8 @@ namespace Kadraj.Shield
         public string[] Hidden = new string[0];
         /// <summary>Nothing of what may be seen is there: the viewers see a card.</summary>
         public bool IsAway;
+        /// <summary>The program that the user is probably looking at, although the viewers cannot see it; null: there is none.</summary>
+        public string Front;
         /// <summary>They draw over others and cannot be covered alone.</summary>
         public string[] Glasses = new string[0];
         /// <summary>So many private texts are covered in what may be seen.</summary>
@@ -109,6 +131,10 @@ namespace Kadraj.Shield
         const long Memory = 8 * Second;
         /// <summary>With less than this part of the picture left there is nothing to see.</summary>
         const double Nothing = 0.03;
+        /// <summary>So much of the picture a window takes that is worth a question.</summary>
+        const double Notable = 0.08;
+        /// <summary>A game fills the display for longer than something that only passes.</summary>
+        const long Staying = 3 * Second / 2;
 
         /// <summary>What was seen from one moment to another.</summary>
         sealed class View
@@ -167,6 +193,9 @@ namespace Kadraj.Shield
         /// <summary>The newest picture whose texts are noted</summary>
         long noted = long.MinValue;
         int withdrawn;
+        /// <summary>What might be the game, and since when it fills the display</summary>
+        string candidate;
+        long candidateSince;
 
         /// <summary>What was hidden, for the recording. It outlives the stream.</summary>
         public ShieldNotes Notes { get { return notes; } }
@@ -260,9 +289,9 @@ namespace Kadraj.Shield
                     p.IsAllowed = true;
                     parts[i] = p;
                 }
-            string game = null;
+            string game = null, front = null;
             foreach (SeenWindow w in seen)
-                if (w.IsBare && !w.Flies && w.Program != null && ShotRules.IsFullScreen(w.Place, place, false) && !Programs.IsBrowser(w.Program))
+                if (w.IsBare && !w.Flies && w.Program != null && ShotRules.IsFullScreen(w.Place, place, false) && !Programs.IsBrowser(w.Program) && !Programs.IsOfWindows(w.Program))
                 {
                     game = w.Program;
                     break;
@@ -307,9 +336,28 @@ namespace Kadraj.Shield
                 hidden.TryGetValue(who, out before);
                 hidden[who] = before + size;
             }
+            // The top one of those that take some room
+            foreach (SeenWindow w in seen)
+            {
+                double size;
+                if (w.Flies || w.Program == null || rules.Allows(w.Program)) continue;
+                if (Programs.IsPartOfWindows(w.Program) || !hidden.TryGetValue(w.Program, out size) || size < Notable) continue;
+                front = w.Program;
+                break;
+            }
+            // Also one that was chosen before counts as the game: nobody else is let in then.
+            if (game != null && parts.Where(p => p.Program == game).Sum(p => p.Place.Width * (double)p.Place.Height) < whole / 2) game = null;
+            if (game != candidate)
+            {
+                candidate = game;
+                candidateSince = until;
+            }
+            else if (game != null && rules.LetsGameIn && until - candidateSince >= Staying) rules.LetIn(game);
+            // It is not worth a question yet.
+            if (rules.LetsGameIn && front != null && front == game) front = null;
             status = new ShieldStatus
             {
-                Hidden = hidden.OrderByDescending(h => h.Value).Select(h => h.Key.Length == 0 ? null : h.Key).ToArray(),
+                Front = front, Hidden = hidden.OrderByDescending(h => h.Value).Select(h => h.Key.Length == 0 ? null : h.Key).ToArray(),
                 IsAway = open < Nothing, Glasses = watch.Glasses.ToArray(), Texts = rules.ReadsTexts ? covered : 0, CannotRead = rules.ReadsTexts && cannotRead
             };
         }

@@ -68,6 +68,7 @@ namespace Kadraj.Shots
             PrivatePlaces places = PrivatePlaces.Create();
             if (places == null) throw new UserException(PrivatePlaces.CannotRead);
             places.HidesUnread = false;
+            places.Own = NeverShown.Words;
             // Without the display nobody knows; most are like this one.
             places.Letters = shot.Source == null ? 1 : Maths.Sane(shot.Source.Scale, 0.5, 8, 1);
             byte[] light = new byte[shot.Width * shot.Height];

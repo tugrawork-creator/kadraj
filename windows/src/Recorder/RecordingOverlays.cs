@@ -424,6 +424,7 @@ namespace Kadraj.Recorder
         CameraView view;
         ControlBarWindow bar;
         RecordingSignWindow sign;
+        ShieldPanelWindow panel;
 
         public readonly Dispatcher Dispatcher = Dispatcher.CurrentDispatcher;
 
@@ -502,9 +503,24 @@ namespace Kadraj.Recorder
             bar.Show();
         }
 
+        /// <param name="above">See ShieldPanelWindow</param>
+        public void ToggleShieldPanel(RecordingCoordinator coordinator, CaptureSource source, Desktop.PointI? above)
+        {
+            if (panel != null)
+            {
+                panel.Close();
+                return;
+            }
+            Appears(typeof(ShieldPanelWindow));
+            panel = new ShieldPanelWindow(coordinator, source, above);
+            panel.Closed += delegate { panel = null; };
+            panel.Show();
+        }
+
         public Task Hide()
         {
             CancelCountdown();
+            if (panel != null) panel.Close();
             if (bar != null) bar.Close();
             if (bubble != null) bubble.Close();
             if (stage != null) stage.Close();

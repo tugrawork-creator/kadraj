@@ -6,6 +6,7 @@ using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Interop;
+using Kadraj.Shield;
 
 namespace Kadraj.Recorder
 {
@@ -25,6 +26,7 @@ namespace Kadraj.Recorder
         long newsUntil;
         int clips;
         bool wasSaving, hasFailed, wasFine = true;
+        readonly ShieldQuestion question = new ShieldQuestion();
 
         public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(480, 44, source)
         {
@@ -73,6 +75,13 @@ namespace Kadraj.Recorder
                 string problem = s.ClipFailed || s.WarnsOfLive ? null : s.Warning;
                 if (problem != null && problem != told) Say(problem, 5);
                 told = problem;
+                // In a game there is no button to press. Whoever wants to change it finds the list in the menu beside the clock.
+                string hidden = question.About(s.Shield, RecordingClock.Now);
+                if (hidden != null && problem == null)
+                {
+                    Say(Text.Format("Yayında gizli: %@", Programs.NameOf(hidden)), 5);
+                    question.Answer(hidden);
+                }
             }
             clips = s.Clips;
             wasSaving = s.IsSaving;

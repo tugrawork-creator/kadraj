@@ -458,13 +458,14 @@ namespace Kadraj.Design
         }
 
         /// <summary>Asks for a line of text. Null = cancelled</summary>
-        public static string Input(Window owner, string title, string value, string button)
+        /// <param name="note">What this is about, if the title does not say it all</param>
+        public static string Input(Window owner, string title, string value, string button, string note = null)
         {
             if (Robot != null) return Robot(title, new[] { button }) == 0 ? RobotText : null;
             TextBox box = new TextBox { Text = value, Width = 400, Height = 44, FontSize = 15, Padding = new Thickness(13, 0, 13, 0) };
             Look.SetRadius(box, new CornerRadius(12));
             System.Windows.Automation.AutomationProperties.SetName(box, title);
-            Dialog d = new Dialog(owner, title, Plain(title, null, box), new[] { button, Text.Get("Vazgeç") }, 1, -1, true);
+            Dialog d = new Dialog(owner, title, Plain(title, note, box), new[] { button, Text.Get("Vazgeç") }, 1, -1, true);
             d.Loaded += delegate
             {
                 box.Focus();

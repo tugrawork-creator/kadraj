@@ -77,6 +77,12 @@ namespace Kadraj.App
             }
             Check(wrong == 0, Say("500 uydurma masaüstünde {0} noktanın hepsinde en üstteki pencere sayıldı (en çok {1} parça)", points, most));
 
+            // The open programs of this computer. Their names are nobody's business, not even in the output of a test.
+            Stopwatch asked = Stopwatch.StartNew();
+            List<Programs.Shown> open = Programs.Open();
+            Check(open.Select(p => p.Key).Distinct().Count() == open.Count && open.TrueForAll(p => p.IsOpen && p.Name.Length > 0) && open.Count >= 2 && open[open.Count - 2].Key == Programs.TheDesktop && open[open.Count - 1].Key == Programs.TheTaskbar,
+                Say("açık programlar sayılabiliyor: {0}, {1} tanesinin simgesi var, {2} ms", open.Count, open.Count(p => p.Sign != null), asked.ElapsedMilliseconds));
+
             List<SeenWindow> confetti = new List<SeenWindow>();
             for (int n = 0; n < 6000; n++)
             {
@@ -200,6 +206,61 @@ namespace Kadraj.App
                     Directory.Delete(folder, true);
                 }
                 catch (IOException) { }
+            }
+        }
+
+        /// <summary>The game is let in by itself, what lies over all of it later is not. And who is in front of the user although the viewers cannot see it?</summary>
+        static void CheckGame()
+        {
+            Console.WriteLine("Oyun kendiliğinden görünüyor");
+            string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).ToLowerInvariant();
+            RectI display = new RectI(0, 0, 1920, 1080), half = new RectI(100, 100, 1200, 800), small = new RectI(100, 100, 300, 200);
+            SeenWindow desktop = new SeenWindow { Place = display, Program = Programs.TheDesktop, IsBare = true };
+            List<SeenWindow> now = new List<SeenWindow> { desktop };
+            ShieldRules rules = new ShieldRules(new[] { "chat" }) { LetsGameIn = true };
+            using (Gpu gpu = new Gpu())
+            using (StreamShield shield = new StreamShield(gpu, () => display, () => Area.Unit, rules, () => now))
+            {
+                Func<Func<bool>, int, bool> comes = delegate(Func<bool> what, int milliseconds)
+                {
+                    Stopwatch w = Stopwatch.StartNew();
+                    while (w.ElapsedMilliseconds < milliseconds)
+                    {
+                        if (what()) return true;
+                        Thread.Sleep(10);
+                    }
+                    return what();
+                };
+                Check(!comes(() => rules.Game != null, 2200) && shield.Status.IsAway, "masaüstü oyun sayılmıyor");
+                now = new List<SeenWindow> { new SeenWindow { Place = display, Program = "flash", IsBare = true }, desktop };
+                Thread.Sleep(700);
+                now = new List<SeenWindow> { new SeenWindow { Place = display, Program = windows + "\\systemapps\\shell\\snip.exe", IsBare = true }, desktop };
+                Check(!comes(() => rules.Game != null, 2200), "bir anlığına ekranı kaplayan ve Windows'un kendi pencereleri de sayılmıyor");
+                now = new List<SeenWindow> { new SeenWindow { Place = display, Program = "game", IsBare = true }, desktop };
+                Stopwatch watch = Stopwatch.StartNew();
+                bool isIn = comes(() => rules.Game == "game", 4000);
+                Check(isIn && watch.ElapsedMilliseconds > 1300 && rules.Allows("game"), Say("tam ekran oyun kendiliğinden görünüyor ({0} ms sonra)", watch.ElapsedMilliseconds));
+                Check(comes(() => !shield.Status.IsAway && shield.Status.Front == null, 1000), "izleyicin onu görüyor, sorulacak bir şey yok");
+                now = new List<SeenWindow> { new SeenWindow { Place = display, Program = "other", IsBare = true }, new SeenWindow { Place = display, Program = "game", IsBare = true }, desktop };
+                Check(!comes(() => rules.Allows("other"), 2500) && shield.Status.IsAway && shield.Status.Front == "other", "sonradan üstünü kaplayan başka bir şey görünmüyor");
+                rules.Set("game", false);
+                now = new List<SeenWindow> { new SeenWindow { Place = display, Program = "game", IsBare = true }, desktop };
+                Check(!comes(() => rules.Allows("game"), 2200), "izni geri alınan oyun gizli kalıyor");
+
+                now = new List<SeenWindow> { new SeenWindow { Place = small, Program = "small" }, new SeenWindow { Place = half, Program = "chat" }, new SeenWindow { Place = half, Program = "under" }, desktop };
+                Check(comes(() => shield.Status.Front == null, 1000), "küçük, altta kalan ve Windows'a ait pencereler sorulmuyor");
+                now = new List<SeenWindow> { new SeenWindow { Place = half, Program = "mail" }, new SeenWindow { Place = display, Program = "back" }, desktop };
+                Check(comes(() => shield.Status.Front == "mail", 1000), "en üstteki gizli program soruluyor: " + shield.Status.Front);
+            }
+            rules = new ShieldRules(new[] { "chosen" }) { LetsGameIn = true };
+            now = new List<SeenWindow> { new SeenWindow { Place = display, Program = "chosen", IsBare = true } };
+            using (Gpu gpu = new Gpu())
+            using (StreamShield shield = new StreamShield(gpu, () => display, () => Area.Unit, rules, () => now))
+            {
+                Thread.Sleep(2300);
+                now = new List<SeenWindow> { new SeenWindow { Place = display, Program = "other", IsBare = true } };
+                Thread.Sleep(2300);
+                Check(!rules.Allows("other"), "oyunu önceden seçilmişse başkası kendiliğinden görünmüyor");
             }
         }
 

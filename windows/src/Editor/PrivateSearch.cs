@@ -62,7 +62,7 @@ namespace Kadraj.Editor
                 string problem = null;
                 try
                 {
-                    found = FilmSearch.Find(path, duration, letters, new string[0], delegate(double share)
+                    found = FilmSearch.Find(path, duration, letters, NeverShown.Words, delegate(double share)
                     {
                         mine.Share = share;
                         // Thirty times a second and part of the film would only keep the window busy.

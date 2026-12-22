@@ -44,6 +44,25 @@ namespace Kadraj.App
         public string LiveYouTube = "", LiveKick = "", LiveOther = "";
         /// <summary>The stream zooms in where the user clicks.</summary>
         public bool LiveZoom = true;
+        /// <summary>The viewers see only what the user has allowed (StreamShield): these programs, or everything but private texts.</summary>
+        public bool Shield, ShieldShowsAll;
+        /// <summary>In what may be seen, private texts are covered nevertheless.</summary>
+        public bool ShieldTexts = true;
+        public List<ShownProgram> ShieldPrograms = new List<ShownProgram>();
+
+        /// <summary>One that a stream may show: see Programs.KeyOf. The name is for the list, also when nobody knows where the program lies.</summary>
+        public sealed class ShownProgram : Model
+        {
+            public string Key = "", Name = "";
+        }
+
+        /// <summary>Remembers whether streams may show a program.</summary>
+        public void LetStreamsShow(string key, string name, bool isShown)
+        {
+            ShieldPrograms.RemoveAll(delegate(ShownProgram p) { return p.Key == key; });
+            if (isShown) ShieldPrograms.Add(new ShownProgram { Key = key, Name = name });
+            Save();
+        }
 
         // Export
         /// <summary>Where the last file went.</summary>
