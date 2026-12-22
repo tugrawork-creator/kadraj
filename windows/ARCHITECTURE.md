@@ -114,8 +114,9 @@ clipboard -> `ShotStore` (the file) -> `ShotCardWindow`, or in a game only `Shot
   size from the first bytes of the file, and leaves files alone that are only in the cloud. `ShotRows` puts the pictures into
   rows, each in its own proportions; only those near the visible part are in memory.
 
-Drawing on one: `ShotWindow` with `ShotStage` (the picture, mouse and letters), `ShotToolbar` and `ShotBackground`, all of
-them around one `ShotModel`. As in the editor each change makes a new `ShotEdit`, and undo goes back to the old one.
+Drawing on one: `ShotWindow` with `ShotRail` (the tools), `ShotStage` (the picture, mouse and letters), `ShotToolbar` (how that
+looks what the tool makes) and `ShotBackground`, all of them around one `ShotModel`. As in the editor each change makes a new
+`ShotEdit`, and undo goes back to the old one.
 - A `ShotEdit` is only what was done: marks in pixels of the screenshot, the shown part, the background. The screenshot itself
   never changes, neither in memory nor its file; what was made of it gets a file of its own beside it.
 - `ShotPainter` (MTA, with a `Gpu` of its own) makes what lies below the marks. The background is that of the videos:
@@ -125,6 +126,7 @@ them around one `ShotModel`. As in the editor each change makes a new `ShotEdit`
   to exactly these colors? So only the averages of large pieces are taken from the original, several letters in each, and even
   those are moved by chance. The finer pattern is nothing but chance. `--shot-test` lets a guesser loose on it.
 - What was copied counts as kept: the window only asks when something would be lost.
+- Above the picture stands what to do with a tool, until something has been made with it (`ShotHabits.Known`).
 
 ## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
@@ -205,8 +207,15 @@ large or much smaller than allowed. A made-up encoder is enough to try the rules
 ## Editor
 `EditorModel` never changes a project in place: each edit makes a copy, undo goes back to the old one. Drags coalesce into
 one step. `PreviewPlayer` draws and plays on its own thread; the last wish of the interface counts. `Tracks` is the
-timeline, `PreviewOverlays` what can be moved in the picture (camera, crop, masks, zoom), `InspectorPages` and
-`CameraPage` the panel on the right. `IdleRules` has the rules of `IdleParts.swift`.
+timeline, `PreviewOverlays` what can be moved in the picture (camera, crop, masks, zoom), `Inspector` the panel on the right
+with a page for everything that can be set (`InspectorPages`, `CameraPage`, `TextPage`). What is selected in the timeline brings
+its page along. `IdleRules` has the rules of `IdleParts.swift`.
+
+- The pages are made of the rows of `PanelPage`. A row shows what there is after every change, and dragging its slider is one
+  step of undo, however long it takes.
+- A choice shows what it does on the user's own video. `Glimpse` is the one picture of it for all of the panel.
+- What the windows for videos and for screenshots have in common is written once: `BackgroundParts` (what lies behind them),
+  `HeadBar` (the tools in the title bar) and `Design/Finder.cs` (corners, knobs, crop and labels over a picture).
 
 ## Interface
 WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which is read when the program starts. Windows
@@ -232,12 +241,22 @@ The idea of the look is the viewfinder. What holds it together:
 - What can be done with something stands on it: the ways to a clip below the picture of the game (`Viewfinder`), the copy for a
   chat on the picture of a recording (`ChatButton`, only if it is short enough), "Kopyala" on a screenshot. A menu may repeat it,
   but it is not the only way. Pictures can be dragged into other programs (`DragOut`).
+- A window that gets narrow loses words, never a way. The tools in a title bar give up theirs group by group (`HeadBar.Give`)
+  and keep their signs and their tips; in a row what only explains goes (`Ui.GivesWay`).
+- A list or a set of pictures is one stop for the Tab key, and the arrows go on inside of it.
+
+Before a recording Kadraj looks and listens only while somebody can see that it does: the camera (`CameraWatch`) and the
+microphone (`SoundLevels`) are on while the recorder is in sight and the window in use, and nothing of either is kept. As long
+as the recorder is open, the shortcut begins what is chosen there, as if one had pressed its button; otherwise it begins what
+was recorded last.
 
 What Kadraj shows beside a recording (`OverlayWindow`: the bar, the camera, the signs, the card of a screenshot) is in no
 picture. Windows Server 2022 refuses that for windows that WPF makes transparent, and Windows 10 is so close to it that it
 probably does, too (`Desktop.CanHideLayered`). There these windows are glass, which Windows makes transparent itself. Glass
 does not let clicks through, so it is cut to what can be seen of it, and a sign goes away while the pointer is on it. Tooltips
-cannot be glass: there are none while something is recorded. `--own-windows` looks at all of that on GitHub's machines.
+cannot be glass: there are none while something is recorded. So every new `OverlayWindow` has to say how round it is and how
+far its shadow goes (`Corner`, `Shade`), and whether it is only there to be seen (`IsOnlySeen`). `--own-windows` looks at all of
+that on GitHub's machines.
 
 Things that cost time once: in a `Window`, `Resources` and `Text` are members of WPF, so write `Rendering.Resources` and
 `App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from
@@ -287,7 +306,9 @@ and clicks, only on GitHub's machines),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
 which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`, `--ui-library <dir>` (the library
-with made-up recordings and screenshots, from none to many) and `--ui-live <dir>` (what a recording and a stream look like, in every state),
+with made-up recordings and screenshots, from none to many), `--ui-live <dir>` (what a recording and a stream look like, in every
+state), `--ui-editor <dir>` (the editor: its panel, the timeline and the window for exporting; it presses what stands there) and
+`--ui-shots <dir> <camera video>` (one picture of every other window),
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-game <dir> <camera video>` (the
 same for games: what is on top of them, and their clips), `--ui-edit <dir>` (edits the recording
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
