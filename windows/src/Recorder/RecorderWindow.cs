@@ -192,10 +192,10 @@ namespace Kadraj.Recorder
                 Refresh();
                 e.Handled = true;
             };
-            // A list that is open takes this key for itself.
+            // A list that is open takes this key for itself, and whoever goes on holding it has closed enough.
             KeyDown += delegate(object sender, KeyEventArgs e)
             {
-                if (e.Key != Key.Escape) return;
+                if (e.Key != Key.Escape || IsHeld(e)) return;
                 e.Handled = true;
                 Close();
             };

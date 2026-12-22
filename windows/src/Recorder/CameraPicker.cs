@@ -172,10 +172,11 @@ namespace Kadraj.Recorder
             List<CaptureDevice> all = new List<CaptureDevice>(devices);
             CaptureDevice camera = who != null ? null : all.Find(delegate(CaptureDevice d) { return d.Id == id; });
             if (camera == null && who == null && id.Length > 0) all.Insert(0, camera = new CaptureDevice { Id = id, Name = name });
-            bool hadKeys = false;
+            // The camera on which the keys are, if its line is made anew
+            string here = null;
             if (!all.Select(d => d.Id + "\n" + d.Name).SequenceEqual(cameras.Select(d => d.Id + "\n" + d.Name)))
             {
-                hadKeys = rows.IsKeyboardFocusWithin;
+                for (int i = 0; i < cameras.Count; i++) if (rows.Children[i].IsKeyboardFocusWithin) here = cameras[i].Id;
                 cameras = all;
                 rows.Children.Clear();
                 foreach (CaptureDevice d in all) rows.Children.Add(Row(d));
@@ -189,7 +190,11 @@ namespace Kadraj.Recorder
             Ui.Show(chosenOne, who != null);
             Ui.Show(about, who == null);
             // Otherwise the window behind would get the keys, and there Enter starts a recording.
-            if (hadKeys) (First(false) ?? board).Focus();
+            if (here != null)
+            {
+                int at = all.FindIndex(d => d.Id == here);
+                (at >= 0 ? rows.Children[at] : First(false) ?? board).Focus();
+            }
 
             string called = who != null ? Cast.NameOf(who.Kind) : camera != null ? camera.Name : name;
             chosen.Text = called;

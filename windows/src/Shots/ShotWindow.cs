@@ -120,7 +120,7 @@ namespace Kadraj.Shots
             model.Changed += Update;
             Update();
             ShowFile();
-            PreviewKeyDown += delegate(object sender, KeyEventArgs e) { e.Handled = React(e.Key, Keyboard.Modifiers, e.IsRepeat); };
+            PreviewKeyDown += delegate(object sender, KeyEventArgs e) { e.Handled = React(e.Key, Keyboard.Modifiers, IsHeld(e)); };
             PreviewMouseDown += delegate { StopWriting(); };
             Loaded += delegate { Focus(); };
             Closed += delegate { stage.Close(); };

@@ -130,6 +130,17 @@ namespace Kadraj.Design
             }
         }
 
+        /// <summary>
+        /// The key went down some time ago, and repeats itself. IsRepeat is also true for one that goes down anew if another program
+        /// has seen it go up the last time; Windows knows whether it was down.
+        /// </summary>
+        public static bool IsHeld(KeyEventArgs e)
+        {
+            const long wasDown = 1 << 30;
+            MSG message = ComponentDispatcher.CurrentKeyboardMessage;
+            return e.IsRepeat && (message.message == 0 || ((long)message.lParam & wasDown) != 0);
+        }
+
         /// <summary>The room the buttons of the window take at the right end of the title bar.</summary>
         protected double CaptionWidth { get; private set; }
 

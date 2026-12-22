@@ -85,7 +85,7 @@ namespace Kadraj.Shots
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (!e.Handled) e.Handled = React(e.Key, Keyboard.Modifiers, e.IsRepeat);
+            if (!e.Handled) e.Handled = React(e.Key, Keyboard.Modifiers, KadrajWindow.IsHeld(e));
         }
 
         void Update()

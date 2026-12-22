@@ -505,8 +505,21 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(300);
             Check(picker.IsOpen && focused() == second.Name && All<RadioButton>(picker.Board).Count(r => r.IsVisible) == 3, "o sırada kamera takılınca tuşlar panoda kalıyor: " + focused());
-            Type(Keys.Escape);
-            Check(recorder.IsVisible && !picker.IsOpen && focused() == "seçici", "Esc yalnızca panoyu kapatıyor: " + focused());
+            Type(Keys.Down);
+            string there = focused();
+            cameras.Remove(first);
+            recorder.Refresh();
+            Wait(300);
+            Check(there == third.Name && focused() == there && All<RadioButton>(picker.Board).Count(r => r.IsVisible) == 2, "başka bir kamera çıkarılınca halka yerinden oynamıyor: " + focused());
+            cameras.Remove(third);
+            recorder.Refresh();
+            Wait(300);
+            Check(focused() == second.Name, "üstünde durduğu çıkarılınca seçili olana dönüyor: " + focused());
+            // Held down it repeats itself, and would go on with whatever has the keyboard then.
+            Type(Keys.Escape, 3);
+            Check(recorder.IsVisible && !picker.IsOpen && focused() == "seçici", "Esc yalnızca panoyu kapatıyor, basılı tutulunca da: " + focused());
+
+            KnowsHeldKeys(recorder);
 
             Press(Button(recorder, "Kamerayı kaydet"));
             Button(card, "Karakter Seç").Focus();
@@ -537,6 +550,24 @@ namespace Kadraj.App
             start.IsDefault = true;
         }
 
+        /// <summary>A key goes down twice, and what Windows says about the second time is whether somebody has let go of it meanwhile.</summary>
+        static void KnowsHeldKeys(Window w)
+        {
+            const int down = 0x100, wasDown = 1 << 30;
+            PropertyInfo message = typeof(ComponentDispatcher).GetProperty("UnsecureCurrentKeyboardMessage", BindingFlags.Static | BindingFlags.NonPublic);
+            string held = "";
+            KeyEventHandler asks = delegate(object sender, KeyEventArgs e) { held += (e.IsRepeat ? "r" : "-") + (KadrajWindow.IsHeld(e) ? "h " : "- "); };
+            w.PreviewKeyDown += asks;
+            foreach (int bits in new[] { wasDown, 0 })
+            {
+                message.SetValue(null, new MSG { message = down, lParam = new IntPtr(bits) }, null);
+                Type(Keys.F13, 2);
+            }
+            message.SetValue(null, new MSG(), null);
+            w.PreviewKeyDown -= asks;
+            Check(held == "-- rh -- r- ", "tuşu başka bir program bırakılırken görmüşse yeni basış basılı tutulan sayılmıyor: " + held);
+        }
+
         /// <summary>What was used last. Only a real one sets that itself.</summary>
         static void Use(InputDevice device)
         {
@@ -544,10 +575,11 @@ namespace Kadraj.App
         }
 
         /// <summary>A key as Windows sends it: whoever has the focus gets it, and what nobody wants may move the focus.</summary>
-        static void Type(Keys key)
+        /// <param name="times">It goes down so often before it goes up: somebody holds it.</param>
+        static void Type(Keys key, int times = 1)
         {
             Use(Keyboard.PrimaryDevice);
-            foreach (RoutedEvent way in new[] { Keyboard.PreviewKeyDownEvent, Keyboard.PreviewKeyUpEvent })
+            foreach (RoutedEvent way in Enumerable.Repeat(Keyboard.PreviewKeyDownEvent, times).Concat(new[] { Keyboard.PreviewKeyUpEvent }))
             {
                 Visual at = (Visual)Keyboard.FocusedElement;
                 InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(at), Environment.TickCount, key) { RoutedEvent = way });

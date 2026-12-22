@@ -394,7 +394,7 @@ namespace Kadraj.Highlights
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (!e.Handled) e.Handled = e.Key == Key.Enter && e.IsRepeat || React(e.Key, Keyboard.Modifiers);
+            if (!e.Handled) e.Handled = e.Key == Key.Enter && KadrajWindow.IsHeld(e) || React(e.Key, Keyboard.Modifiers);
         }
 
         /// <summary>It begins at what is seen now.</summary>

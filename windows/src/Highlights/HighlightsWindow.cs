@@ -271,7 +271,7 @@ namespace Kadraj.Highlights
             ChatCopy.Shared.Changed += FollowChat;
             ProjectStore.Shared.Renamed += OnRenamed;
             ProjectStore.Shared.Deleted += OnDeleted;
-            PreviewKeyDown += delegate(object sender, KeyEventArgs e) { e.Handled = React(e.Key, Keyboard.Modifiers, e.IsRepeat); };
+            PreviewKeyDown += delegate(object sender, KeyEventArgs e) { e.Handled = React(e.Key, Keyboard.Modifiers, IsHeld(e)); };
             Loaded += delegate { Focus(); };
             Activated += delegate { LookAgain(); };
             IsVisibleChanged += delegate { OnVisible(); };

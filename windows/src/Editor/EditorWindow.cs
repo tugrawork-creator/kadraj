@@ -288,8 +288,8 @@ namespace Kadraj.Editor
 
         void OnKey(object sender, KeyEventArgs e)
         {
-            // A key that is held deletes only once: the next time it would put the words back.
-            if (e.IsRepeat && (e.Key == Key.Delete || e.Key == Key.Back) && !IsWriting) e.Handled = true;
+            // A key that is held deletes only once: the next time it would put the words back. And it closes one thing, not all.
+            if (IsHeld(e) && (e.Key == Key.Delete || e.Key == Key.Back || e.Key == Key.Escape) && !IsWriting) e.Handled = true;
             else e.Handled = React(e.Key, Keyboard.Modifiers);
         }
 

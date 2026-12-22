@@ -100,6 +100,21 @@ namespace Kadraj.App
             code.Text = "yeşil";
             Tap(w, code, System.Windows.Input.Key.Return);
             Check(solid() == "#10A37F" && code.Text == "#10A37F", "kod olmayan bir şey rengi değiştirmiyor");
+            m.Selection = new Part(PartKind.Clip, m.Project.Clips[0].Id);
+            w.Inspector.Tab = InspectorTab.Background;
+            Wait(80);
+            well.Palette.Opacity = 0;
+            WithKeys(delegate
+            {
+                well.Focus();
+                Type(System.Windows.Input.Key.Enter);
+                bool isOpen = well.Palette.IsKeyboardFocused;
+                Type(System.Windows.Input.Key.Escape, 3);
+                Check(isOpen && !well.Palette.IsVisible && well.IsKeyboardFocused && m.SelectedClip != null, "Esc paleti kapatıyor, basılı tutulunca da yalnızca onu");
+                Type(System.Windows.Input.Key.Escape);
+                Check(m.SelectedClip == null, "bir daha basılınca seçimi bırakıyor");
+            });
+            well.Palette.Opacity = 1;
             while (solid() != "#2F6BFF" && m.CanUndo) m.Undo();
             Wait(30);
             Check(isMarked("#2F6BFF") && ColorWell.Code(well.Color) == "#2F6BFF", "geri alındı");

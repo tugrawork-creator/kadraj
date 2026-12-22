@@ -117,7 +117,7 @@ namespace Kadraj.Highlights
             base.OnKeyDown(e);
             if (e.Handled || e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
             e.Handled = true;
-            if (!e.IsRepeat) Choose();
+            if (!KadrajWindow.IsHeld(e)) Choose();
         }
 
         /// <summary>For words on the picture</summary>
