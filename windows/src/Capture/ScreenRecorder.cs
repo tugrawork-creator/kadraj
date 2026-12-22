@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Kadraj.App;
 using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Rendering;
@@ -41,7 +42,7 @@ namespace Kadraj.Capture
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly ManualResetEvent firstPicture = new ManualResetEvent(false);
         readonly IDirect3DDevice device;
-        readonly GraphicsCaptureItem item;
+        GraphicsCaptureItem item;
         readonly Thread thread;
         Direct3D11CaptureFramePool pool;
         GraphicsCaptureSession session;
@@ -61,6 +62,12 @@ namespace Kadraj.Capture
         long sizeAt, windowAt;
         /// <summary>The yellow frame around what is being recorded.</summary>
         bool hasFrame;
+        /// <summary>When the last picture came, when it was last looked whether there still are any, and how long to wait for the next look</summary>
+        long pictureAt, lookedAt, patience = 2 * Second;
+        /// <summary>The program of Windows that puts the picture of the screen together, while this was opened</summary>
+        int painter;
+        /// <summary>It was opened again, and nothing has come since.</summary>
+        bool isAwaited;
         volatile bool closing;
         bool isGone;
         Area content = Area.Unit;
@@ -96,7 +103,7 @@ namespace Kadraj.Capture
             resampler = new Resampler(gpu);
             try
             {
-                item = source.IsWindow ? GraphicsCapture.ForWindow(source.Handle) : GraphicsCapture.ForMonitor(source.Handle);
+                item = NewItem();
                 room = size = window = item.Size;
                 if (size.Width < 2 || size.Height < 2) throw new InvalidOperationException("GraphicsCaptureItem " + size.Width + "x" + size.Height);
 
@@ -214,10 +221,13 @@ namespace Kadraj.Capture
 
         void TakeNewest()
         {
-            while (true)
+            while (pool != null)
             {
                 Direct3D11CaptureFrame next = pool.TryGetNextFrame();
                 if (next == null) break;
+                pictureAt = RecordingClock.Now;
+                isAwaited = false;
+                patience = 2 * Second;
                 SizeInt32 now = next.ContentSize;
                 if (IsNew(now, size))
                 {
@@ -229,7 +239,7 @@ namespace Kadraj.Capture
                     // New textures cost some pictures. With these, the window can become as large as its display.
                     next.Dispose();
                     MakeRoom();
-                    pool.Recreate(device, format, Buffers, room);
+                    if (!Try(delegate { pool.Recreate(device, format, Buffers, room); })) break;
                     late = Buffers + 1;
                     continue;
                 }
@@ -248,7 +258,78 @@ namespace Kadraj.Capture
                 pendingSize = size;
                 pendingTime = next.SystemRelativeTime.Ticks;
             }
-            if (HasLostSize()) Reopen();
+            if (HasEnded()) OpenAgain();
+            else if (!isAwaited && HasLostSize()) Reopen();
+        }
+
+        GraphicsCaptureItem NewItem()
+        {
+            return source.IsWindow ? GraphicsCapture.ForWindow(source.Handle) : GraphicsCapture.ForMonitor(source.Handle);
+        }
+
+        /// <summary>
+        /// The pictures come from two other programs of Windows, its capture service and its window manager. If one of them
+        /// crashes, Windows starts it again, but nobody tells us: there simply is no picture any more, as if nothing moved.
+        /// </summary>
+        bool HasEnded()
+        {
+            long now = RecordingClock.Now;
+            if (now - pictureAt < Second * 3 / 2 || now - lookedAt < patience) return false;
+            lookedAt = now;
+            if (isAwaited) return true;
+            SizeInt32 s;
+            if (!AskSize(out s)) return true;
+            int p = GraphicsCapture.Painter();
+            return p != 0 && painter != 0 && p != painter;
+        }
+
+        /// <summary>False: the capture service does not know it any more.</summary>
+        bool AskSize(out SizeInt32 now)
+        {
+            now = size;
+            try
+            {
+                now = item.Size;
+                return true;
+            }
+            // .NET makes a plain Exception of this one.
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>What was recorded so far stays, and the last picture until there is a new one.</summary>
+        void OpenAgain()
+        {
+            // The first picture comes at once, also if nothing moves; but not from a window that is minimised.
+            if (isAwaited) patience = Math.Min(30 * Second, patience * 2);
+            isAwaited = true;
+            Try(delegate
+            {
+                GraphicsCaptureItem next = NewItem();
+                CloseSession();
+                item = next;
+                window = size = item.Size;
+                sizeAt = RecordingClock.Now;
+                windowAt = 0;
+                MakeRoom();
+                OpenSession();
+            });
+        }
+
+        /// <summary>Whatever goes wrong with a capture while it runs, the recording goes on, and it is opened again in a moment.</summary>
+        bool Try(Action open)
+        {
+            try
+            {
+                open();
+                return true;
+            }
+            catch (Exception e)
+            {
+                CrashLog.Write(e);
+                CloseSession();
+                isAwaited = true;
+                return false;
+            }
         }
 
         /// <summary>
@@ -259,7 +340,8 @@ namespace Kadraj.Capture
         {
             if (hasFrame || !source.IsWindow) return false;
             long now = RecordingClock.Now;
-            SizeInt32 s = item.Size;
+            SizeInt32 s;
+            if (!AskSize(out s)) return false;
             if (IsNew(s, window))
             {
                 window = s;
@@ -281,7 +363,7 @@ namespace Kadraj.Capture
             sizeAt = RecordingClock.Now;
             MakeRoom();
             hasFrame = true;
-            OpenSession();
+            Try(OpenSession);
         }
 
         void MakeRoom()
@@ -292,6 +374,7 @@ namespace Kadraj.Capture
 
         void OpenSession()
         {
+            painter = GraphicsCapture.Painter();
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, Buffers, room);
             pool.FrameArrived += OnFrame;
             session = pool.CreateCaptureSession(item);
@@ -528,14 +611,29 @@ namespace Kadraj.Capture
             file.Finish(clock.Position(long.MaxValue));
         }
 
+        /// <summary>
+        /// The part of Windows that takes the pictures runs elsewhere and may have ended by itself. Then nothing here can be
+        /// closed any more, and that must not cost the recording.
+        /// </summary>
         void CloseSession()
         {
-            if (session != null) session.Dispose();
+            GraphicsCaptureSession oldSession = session;
+            Direct3D11CaptureFramePool oldPool = pool;
             session = null;
-            if (pool == null) return;
-            pool.FrameArrived -= OnFrame;
-            pool.Dispose();
             pool = null;
+            Quietly(delegate { if (oldSession != null) oldSession.Dispose(); });
+            Quietly(delegate { if (oldPool != null) oldPool.FrameArrived -= OnFrame; });
+            Quietly(delegate { if (oldPool != null) oldPool.Dispose(); });
+        }
+
+        static void Quietly(Action close)
+        {
+            try
+            {
+                close();
+            }
+            // .NET makes a plain Exception of some errors of Windows.
+            catch (Exception e) { CrashLog.Write(e); }
         }
 
         public void Dispose()
@@ -544,13 +642,8 @@ namespace Kadraj.Capture
             wake.Set();
             if (thread != null) thread.Join(5000);
             if (sound != null) sound.Dispose();
-            try
-            {
-                CloseSession();
-            }
-            catch (COMException) { }
-            catch (ObjectDisposedException) { }
-            if (pending != null) pending.Dispose();
+            CloseSession();
+            Quietly(delegate { if (pending != null) pending.Dispose(); });
             pending = null;
             if (file != null) file.Dispose();
             if (raw != null) raw.Dispose();

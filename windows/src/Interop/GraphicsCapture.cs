@@ -40,6 +40,24 @@ namespace Kadraj.Interop
             }
         }
 
+        /// <summary>The process of the window manager in this session (0: unknown). Another one than before: it has crashed since.</summary>
+        public static int Painter()
+        {
+            int own;
+            using (System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess()) own = me.SessionId;
+            int found = 0;
+            foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("dwm"))
+                using (p)
+                {
+                    try
+                    {
+                        if (p.SessionId == own) found = p.Id;
+                    }
+                    catch (InvalidOperationException) { }       // it ends right now
+                }
+            return found;
+        }
+
         /// <summary>
         /// Windows 11 draws a yellow frame around what is being captured. It leaves that out if one has asked before; the
         /// answer comes at once, out of the privacy settings. Returns the answer, or null where there is nothing to ask for.

@@ -222,6 +222,12 @@ jobs:
           powershell -NoProfile -Command "Expand-Archive older/Kadraj-windows-x64.zip older"
           cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop ..\\older\\Kadraj.exe"
 
+      # Takes away what shows the desktop: nothing else may come after it.
+      - name: Windows' own capture programs crash
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
+        timeout-minutes: 4
+        run: '"$BIN" --capture-lost "$RUNNER_TEMP/lost"'
+
       - name: Upload the pictures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
