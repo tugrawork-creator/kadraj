@@ -22,8 +22,11 @@ namespace Kadraj.Capture
         const int Block = AudioEncoder.BlockLength;
         /// <summary>So many programs are listened to at once, and so many files are made.</summary>
         const int Most = 12;
-        /// <summary>Softer than any sound, louder than the noise of numbers.</summary>
-        const float Audible = 1e-5f;
+        /// <summary>
+        /// Softer than any sound (-80 dB), louder than the hiss that silence becomes on its way through 16 bits or a decoder:
+        /// a program that says nothing gets no file for that.
+        /// </summary>
+        const float Audible = 1e-4f;
         const int BitRate = 160000;
 
         /// <summary>A program that can be heard. Its process may end and begin again.</summary>
