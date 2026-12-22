@@ -263,6 +263,12 @@ namespace Kadraj.App
             Check(model.Edit.Marks.Count == 1 && model.Edit.Marks[0].Id == arrow.Id && Says(window, Text.Format("%@ sn önce", model.Edit.Back.ToString("0.00", Text.Culture))), "ok yerinde duruyor, şeritte ne kadar önce olduğu yazıyor");
             Wait(100);
             Shoot(window, "shot-past-back");
+            Sized(window, 1000, 560);
+            Shoot(window, "shot-past-back-small");
+            Check(Button(window, "Önceki kare (←)").IsVisible && window.Moments.Film.ActualWidth >= 200, "küçük pencerede de şerit " + window.Moments.Film.ActualWidth.ToString("0") + " genişliğinde");
+            Sized(window, 1720, 1000);
+            Shoot(window, "shot-past-back-large");
+            Sized(window, 1240, 800);
             window.React(Keys.Z, ModifierKeys.Control);
             Check(model.Edit.Back == 0 && model.Edit.Marks.Count == 1 && WaitFor(() => model.ShownBack == 0, 5000) && Differing(model.Shot, last) == 0, "bütün sürükleyiş tek adım: geri alınca çekildiği an");
             window.React(Keys.Y, ModifierKeys.Control);

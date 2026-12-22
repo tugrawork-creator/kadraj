@@ -265,8 +265,8 @@ namespace Kadraj.Rendering
                 h = availableHeight;
                 w = h * aspect;
             }
-            w = Maths.Round(w);
-            h = Maths.Round(h);
+            w = Arrangement.Filled(Maths.Round(w), width, padding);
+            h = Arrangement.Filled(Maths.Round(h), height, padding);
             // The Mac counts from the bottom: round there, so that the result is the same.
             double left = Maths.Round(width / 2 - w / 2), top = height - h - Maths.Round(height / 2 - h / 2);
             return new Area(left, top, left + w, top + h);

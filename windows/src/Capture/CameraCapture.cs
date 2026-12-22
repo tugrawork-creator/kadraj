@@ -374,7 +374,7 @@ namespace Kadraj.Capture
     /// <summary>Small pictures of the camera for the screen, in main memory.</summary>
     sealed class CameraPreview : IDisposable
     {
-        readonly int height;
+        volatile int height;
         readonly Action<byte[], int, int> output;
         readonly CameraCapture camera;
         readonly Resampler resampler;
@@ -391,6 +391,9 @@ namespace Kadraj.Capture
             resampler = new Resampler(camera.Gpu);
             camera.SetPreview(this);
         }
+
+        /// <summary>Of the pictures from now on, pixels.</summary>
+        public int Height { set { height = value; } }
 
         internal void OnPicture(VideoPicture picture, long now)
         {

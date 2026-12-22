@@ -1,38 +1,46 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Models;
 
 namespace Kadraj.Highlights
 {
     /// <summary>
-    /// One of the best moments in the list: its place as a large number, a picture that goes through the moment under the mouse,
-    /// and why it is there. The circle takes it into a video of several moments.
+    /// One of the best moments in the list: a picture that goes through the moment under the mouse, on it the number that it has
+    /// everywhere in the window, and beside it why it is there and when it was. The circle takes it into a video of several moments.
     /// </summary>
     sealed class HighlightCard : Border
     {
         /// <summary>So many pictures it goes through</summary>
         public const int Views = 8;
-        const double PictureWidth = 156, PictureHeight = 88;
+        public const double PictureWidth = 132, PictureHeight = 74, Round = 10;
+        /// <summary>Around the picture: in it lie the corners of the one that is looked at.</summary>
+        public const double Room = 10;
 
-        readonly RankSign rank = new RankSign { Width = 51 };
+        readonly NumberSign sign = new NumberSign();
         readonly ImageBrush image = new ImageBrush { Stretch = Stretch.UniformToFill };
-        readonly Border picture, way;
-        readonly TextBlock title = Ui.Text("", 13.5, FontWeights.SemiBold), time = Ui.Text("", 12.5, null, Theme.Text2), length = Ui.Text("", 11.5, FontWeights.SemiBold);
-        readonly Stack signs = Ui.Row(7);
+        readonly Marking corners = new Marking(Round + 4.5, 3, Round + 9) { Margin = new Thickness(-6) };
+        readonly ScreenSource screen;
+        /// <summary>At the lower edge of the picture: how far the mouse is, how long the moment is, and that there is a clip of it</summary>
+        readonly Border way, plate, done;
+        /// <summary>The flag that a mark has in the editor, too</summary>
+        readonly TextBlock flag = Ui.Icon(Glyph.Flag, 13);
+        readonly TextBlock title = Ui.Text("", 14.5, FontWeights.Bold), about = Ui.Note("", 13), length = Ui.Text("", 12.5, FontWeights.Bold);
         readonly ToggleButton tick;
-        bool isSelected;
-        int view = -1;
+        bool isSelected, hasClip;
+        int number, view = -1;
         double[] views = new double[0];
 
         public Highlight Moment { get; private set; }
@@ -41,55 +49,53 @@ namespace Kadraj.Highlights
         /// <summary>It shall be a part of the video of several moments, or not any more.</summary>
         public event Action<bool> Ticked;
 
-        public HighlightCard()
+        /// <param name="screen">Of the recording. What is heard in it has another name in a game than in a lesson.</param>
+        public HighlightCard(ScreenSource screen)
         {
-            CornerRadius = new CornerRadius(14);
-            Padding = new Thickness(4, 8, 8, 8);
-            BorderThickness = new Thickness(1);
-            Background = BorderBrush = Brushes.Transparent;
+            this.screen = screen;
+            CornerRadius = new CornerRadius(16);
+            Padding = new Thickness(Room, Room, 2, Room);
+            Background = Brushes.Transparent;
             Cursor = Cursors.Hand;
-            Focusable = true;
-            FocusVisualStyle = null;
+            Focusable = false;
 
+            // The picture. Where pictures are looked at it is always dark.
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-            picture = new Border { CornerRadius = new CornerRadius(10), Background = image };
-            way = new Border { Height = 3, Background = Theme.Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 8, 5), CornerRadius = new CornerRadius(1.5) };
-            Ui.Show(way, false);
             Grid view = new Grid { Width = PictureWidth, Height = PictureHeight };
-            view.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = Theme.Brush(0xFF1B1B26) });
-            view.Children.Add(picture);
-            view.Children.Add(new Border
+            way = new Border { Height = 3, Background = Theme.Knob, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 8, 6), CornerRadius = new CornerRadius(1.5) };
+            Ui.Show(way, false);
+            length.Foreground = Theme.Knob;
+            Typography.SetNumeralAlignment(length, FontNumeralAlignment.Tabular);
+            plate = Plate(length, HorizontalAlignment.Right);
+            TextBlock clip = Ui.Text(Text.Get("Klip"), 12.5, FontWeights.Bold);
+            clip.Foreground = Theme.Knob;
+            done = Plate(Ui.Row(5, Ui.Icon(Glyph.Check, 11, Theme.Good), clip), HorizontalAlignment.Left);
+            Ui.Show(done, false);
+            sign.HorizontalAlignment = HorizontalAlignment.Left;
+            sign.VerticalAlignment = VerticalAlignment.Top;
+            sign.Margin = new Thickness(5);
+            Border rim = new Border { CornerRadius = new CornerRadius(Round), BorderBrush = Finder.GlassEdge, BorderThickness = new Thickness(1), IsHitTestVisible = false };
+            foreach (UIElement e in new UIElement[]
             {
-                Background = Theme.Brush(0xC0101018), CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 1, 7, 2), Margin = new Thickness(7), Child = length,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom
-            });
-            view.Children.Add(way);
-            view.Children.Add(new Border { CornerRadius = new CornerRadius(10), BorderBrush = Theme.Brush(0x2EFFFFFF), BorderThickness = new Thickness(1) });
-            view.MouseMove += delegate(object sender, MouseEventArgs e) { Look_(e.GetPosition(view).X / PictureWidth); };
-            view.MouseLeave += delegate { Look_(-1); };
+                new Border { CornerRadius = new CornerRadius(Round), Background = Theme.Lane }, new Border { CornerRadius = new CornerRadius(Round), Background = image }, rim, sign, plate, done, way, corners
+            }) view.Children.Add(e);
+            view.MouseMove += delegate(object sender, MouseEventArgs e) { Browse(e.GetPosition(view).X / PictureWidth); };
+            view.MouseLeave += delegate { Browse(-1); };
 
             tick = new SwitchButton { Style = TickStyle, VerticalAlignment = VerticalAlignment.Center };
-            Ui.Tip(tick, Text.Get("Birden çok anı tek videoda birleştirmek için seç"));
+            Ui.Explain(tick, Text.Get("Tek videoda birleştirmek istediğin anları seç. Ctrl+Boşluk bakılanı seçer."));
+            // Space ticks it, as with every such button. Enter is for the moment itself, see OnKeyDown.
+            KeyboardNavigation.SetAcceptsReturn(tick, false);
             tick.Click += delegate { if (Ticked != null) Ticked(tick.IsChecked == true); };
 
-            title.TextWrapping = TextWrapping.Wrap;
+            title.TextWrapping = about.TextWrapping = TextWrapping.Wrap;
+            title.LineHeight = 19;
             title.MaxHeight = 38;
-            Stack words = Ui.Column(4, title, time, signs);
-            words.VerticalAlignment = VerticalAlignment.Center;
-            // The number lies below the picture, which covers a bit of it.
-            Grid all = new Grid();
-            all.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(47) });
-            all.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PictureWidth) });
-            all.ColumnDefinitions.Add(new ColumnDefinition());
-            all.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            rank.HorizontalAlignment = HorizontalAlignment.Left;
-            Grid.SetColumnSpan(rank, 2);
-            Grid.SetColumn(view, 1);
-            Grid.SetColumn(words, 2);
-            Grid.SetColumn(tick, 3);
-            words.Margin = new Thickness(12, 0, 6, 0);
-            foreach (UIElement e in new UIElement[] { rank, view, words, tick }) all.Children.Add(e);
-            Child = all;
+            about.LineHeight = 18;
+            about.MaxHeight = 36;
+            foreach (TextBlock t in new[] { title, about }) t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            Typography.SetNumeralAlignment(about, FontNumeralAlignment.Tabular);
+            Child = Ui.Row(0, Ui.Margin(view, 0, 0, 14, 0), Ui.Stretch(Ui.Middle(Ui.Column(2, Ui.Row(6, flag, Ui.Stretch(title)), about))), tick);
 
             MouseEnter += delegate { Paint(); };
             MouseLeave += delegate { Paint(); };
@@ -105,6 +111,25 @@ namespace Kadraj.Highlights
             if (Chosen != null) Chosen();
         }
 
+        /// <summary>For whoever came to the circle with the keys: Enter does what a click on the card does.</summary>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.Handled || e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
+            e.Handled = true;
+            if (!KadrajWindow.IsHeld(e)) Choose();
+        }
+
+        /// <summary>For words on the picture</summary>
+        static Border Plate(UIElement content, HorizontalAlignment side)
+        {
+            return new Border
+            {
+                Background = Theme.Brush(0xE00B0B0B), CornerRadius = new CornerRadius(8), Height = 21, Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(5), Child = content,
+                HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Bottom
+            };
+        }
+
         static Style tickStyle;
 
         /// <summary>A circle; with a check when it is chosen</summary>
@@ -113,18 +138,21 @@ namespace Kadraj.Highlights
             get
             {
                 if (tickStyle != null) return tickStyle;
-                FrameworkElementFactory room = new FrameworkElementFactory(typeof(Grid)), circle = new FrameworkElementFactory(typeof(Border), "circle"), sign = new FrameworkElementFactory(typeof(TextBlock), "sign");
+                const double size = 26;
+                FrameworkElementFactory room = new FrameworkElementFactory(typeof(Grid)), circle = new FrameworkElementFactory(typeof(Border), "circle"), sign = new FrameworkElementFactory(typeof(Path), "sign");
                 room.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
-                circle.SetValue(WidthProperty, 24.0);
-                circle.SetValue(HeightProperty, 24.0);
-                circle.SetValue(CornerRadiusProperty, new CornerRadius(12));
-                circle.SetValue(BorderThicknessProperty, new Thickness(1.5));
-                circle.SetValue(BorderBrushProperty, Theme.Brush(0x59FFFFFF));
-                circle.SetValue(BackgroundProperty, Theme.Brush(0x14FFFFFF));
-                sign.SetValue(TextBlock.TextProperty, Glyph.Check);
-                sign.SetValue(TextBlock.FontFamilyProperty, Theme.Icons);
-                sign.SetValue(TextBlock.FontSizeProperty, 12.0);
-                sign.SetValue(TextBlock.ForegroundProperty, Theme.Text);
+                circle.SetValue(WidthProperty, size);
+                circle.SetValue(HeightProperty, size);
+                circle.SetValue(CornerRadiusProperty, new CornerRadius(size / 2));
+                circle.SetValue(BorderThicknessProperty, new Thickness(2));
+                circle.SetResourceReference(BorderBrushProperty, "Text3");
+                circle.SetValue(BackgroundProperty, Brushes.Transparent);
+                sign.SetValue(Path.DataProperty, Geometry.Parse("M0,4.5 L4,8.5 L11.5,0"));
+                sign.SetValue(Shape.StrokeThicknessProperty, 2.2);
+                sign.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Round);
+                sign.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Round);
+                sign.SetValue(Shape.StrokeLineJoinProperty, PenLineJoin.Round);
+                sign.SetResourceReference(Shape.StrokeProperty, "Text");
                 sign.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
                 sign.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
                 sign.SetValue(OpacityProperty, 0.0);
@@ -132,23 +160,23 @@ namespace Kadraj.Highlights
                 room.AppendChild(sign);
                 ControlTemplate template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = room };
                 Trigger over = new Trigger { Property = IsMouseOverProperty, Value = true };
-                over.Setters.Add(new Setter(BorderBrushProperty, Theme.Brush(0xB3FFFFFF), "circle"));
-                over.Setters.Add(new Setter(OpacityProperty, 0.55, "sign"));
+                over.Setters.Add(new Setter(BorderBrushProperty, new DynamicResourceExtension("Text"), "circle"));
+                over.Setters.Add(new Setter(OpacityProperty, 0.6, "sign"));
                 Trigger on = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-                on.Setters.Add(new Setter(BackgroundProperty, Theme.Accent, "circle"));
-                on.Setters.Add(new Setter(BorderBrushProperty, Theme.Accent, "circle"));
+                on.Setters.Add(new Setter(BackgroundProperty, new DynamicResourceExtension("Accent"), "circle"));
+                // The edge of one brush on another of the same colour can still be seen.
+                on.Setters.Add(new Setter(BorderThicknessProperty, new Thickness(0), "circle"));
+                on.Setters.Add(new Setter(Shape.StrokeProperty, new DynamicResourceExtension("OnAccent"), "sign"));
                 on.Setters.Add(new Setter(OpacityProperty, 1.0, "sign"));
-                Trigger focus = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
-                focus.Setters.Add(new Setter(BorderBrushProperty, Theme.Text, "circle"));
                 template.Triggers.Add(over);
                 template.Triggers.Add(on);
-                template.Triggers.Add(focus);
                 Style s = new Style(typeof(ToggleButton));
+                s.Setters.Add(new Setter(OverridesDefaultStyleProperty, true));
                 s.Setters.Add(new Setter(Control.TemplateProperty, template));
-                s.Setters.Add(new Setter(WidthProperty, 32.0));
+                s.Setters.Add(new Setter(WidthProperty, 44.0));
                 s.Setters.Add(new Setter(HeightProperty, 44.0));
                 s.Setters.Add(new Setter(CursorProperty, Cursors.Hand));
-                s.Setters.Add(new Setter(FocusVisualStyleProperty, null));
+                s.Setters.Add(new Setter(FocusVisualStyleProperty, Theme.Style("CircleFocus")));
                 s.Seal();
                 return tickStyle = s;
             }
@@ -158,53 +186,68 @@ namespace Kadraj.Highlights
 
         static readonly HighlightReason[] Order = { HighlightReason.Mark, HighlightReason.Voice, HighlightReason.News, HighlightReason.Game };
 
-        public static string TitleOf(HighlightReason reason)
+        string TitleOf(HighlightReason reason)
         {
             switch (reason)
             {
                 case HighlightReason.Mark: return Text.Get("İşaretledin");
-                case HighlightReason.Voice: return Text.Get("Sesin yükseldi");
+                // An opened video has one sound only, and nobody knows whose voice is in it.
+                case HighlightReason.Voice: return screen.IsFilm ? Text.Get("Ses yükseldi") : Text.Get("Sesin yükseldi");
                 case HighlightReason.News: return Text.Get("Ekran hareketlendi");
-                case HighlightReason.Game: return Text.Get("Oyunun sesi yükseldi");
-                default: return Text.Get("Senin seçtiğin");
+                case HighlightReason.Game: return screen.Game ? Text.Get("Oyunun sesi yükseldi") : Text.Get("Bilgisayar sesi yükseldi");
+                default: return Text.Get("Sen buldun");
             }
         }
 
-        static string SignOf(HighlightReason reason)
+        /// <summary>What else there was, in a word or two: the best moments have the most reasons.</summary>
+        string ShortOf(HighlightReason reason)
         {
-            return reason == HighlightReason.Mark ? Glyph.Flag : reason == HighlightReason.Voice ? Glyph.Microphone : reason == HighlightReason.News ? Glyph.Lightning : Glyph.Speaker;
+            return reason == HighlightReason.Voice ? Text.Get("sesin") : reason == HighlightReason.News ? Text.Get("hareket") : screen.Game ? Text.Get("oyunun sesi") : Text.Get("bilgisayar sesi");
         }
 
-        /// <param name="number">Its place in the list</param>
-        public void Show(Highlight h, int number, bool isSelected, bool isTicked)
+        /// <param name="number">Its place among the best; 0 = the user has pointed to it.</param>
+        /// <param name="hasClip">It is in the library by now.</param>
+        /// <param name="seconds">How long it is as a video: without what is cut out of it, and as fast as it is played</param>
+        /// <param name="kept">The nearest second that the user has not cut out</param>
+        public void Show(Highlight h, int number, bool isSelected, bool isTicked, bool hasClip, double seconds, Func<double, double> kept)
         {
-            if (Moment != h || h.From != from || h.Until != until)
+            double[] next = Enumerable.Range(0, Views).Select(i => kept(h.From + (h.Until - h.From) * (i + 0.5) / Views)).ToArray();
+            if (Moment != h || !views.SequenceEqual(next))
             {
-                from = h.From;
-                until = h.Until;
-                views = Enumerable.Range(0, Views).Select(i => from + (until - from) * (i + 0.5) / Views).ToArray();
-                view = -1;
+                views = next;
+                Browse(-1);
             }
+            first = kept(h.Best);
             Moment = h;
+            this.number = number;
+            sign.Show(number, isSelected);
             List<HighlightReason> reasons = Order.Where(r => (h.Reasons & r) != 0).ToList();
-            bool isOwn = HighlightModel.IsOwn(h);
-            rank.Number = isOwn ? 0 : number;
-            title.Text = TitleOf(isOwn ? 0 : reasons[0]);
-            time.Text = Format.Clock(h.Best);
-            length.Text = Format.Clock(Math.Round(h.Until - h.From));
-            signs.Children.Clear();
-            // The first reason is told in words, the others only with their signs.
-            foreach (HighlightReason r in reasons.Skip(1)) signs.Children.Add(Ui.Tip(Ui.Icon(SignOf(r), 12.5, Theme.Text2), TitleOf(r)));
-            Ui.Show(signs, signs.Children.Count > 0);
+            title.Text = TitleOf(reasons.Count > 0 ? reasons[0] : 0);
+            Ui.Show(flag, (h.Reasons & HighlightReason.Mark) != 0);
+            // The first reason is the title. A line ends between two of the others, not in the middle of one.
+            about.Text = Format.Clock(h.Best) + (reasons.Count > 1 ? " · " + string.Join(", ", reasons.Skip(1).Select(r => ShortOf(r).Replace(' ', '\u00A0'))) : "");
+            seconds = Math.Max(1, Math.Round(seconds));
+            length.Text = seconds < 60 ? Text.Format("%lld sn", (int)seconds) : Format.Clock(seconds);
             if (tick.IsChecked != isTicked) tick.IsChecked = isTicked;
             this.isSelected = isSelected;
+            this.hasClip = hasClip;
+            Ui.Show(done, hasClip && view < 0);
+            corners.Color = isSelected ? Theme.Knob : null;
+            AutomationProperties.SetName(tick, Words);
+            AutomationProperties.SetItemStatus(this, isSelected ? Text.Get("Seçili") : "");
             Paint();
         }
 
-        double from, until;
+        /// <summary>For those who listen to the screen</summary>
+        public string Words
+        {
+            get { return (number > 0 ? number + ". " : "") + title.Text + ", " + about.Text + ", " + length.Text + (hasClip ? ", " + Text.Get("Klip") : ""); }
+        }
+
+        double first;
 
         /// <summary>The moments of its pictures (seconds of the recording): the one that is seen first, and those that it goes through</summary>
-        public double First { get { return Moment.Best; } }
+        public double First { get { return first; } }
         public IList<double> Others { get { return views; } }
 
         /// <summary>There may be another picture now.</summary>
@@ -218,25 +261,29 @@ namespace Kadraj.Highlights
         HighlightPictures shown;
 
         /// <param name="part">Where the mouse is on the picture (0 ... 1); less than 0: nowhere</param>
-        public void Look_(double part)
+        public void Browse(double part)
         {
             int next = part < 0 ? -1 : Math.Min(Views - 1, (int)(part * Views));
             if (next == view) return;
             view = next;
             Ui.Show(way, view >= 0);
+            Ui.Show(plate, view < 0);
+            Ui.Show(done, hasClip && view < 0);
             way.Width = (PictureWidth - 16) * (view + 1) / Views;
             if (shown != null) Renew(shown);
         }
 
         void Paint()
         {
-            Background = isSelected ? Theme.Brush(0x332F86FF) : IsMouseOver ? Theme.Brush(0x12FFFFFF) : Brushes.Transparent;
-            BorderBrush = isSelected ? Theme.Brush(0xB32F86FF) : Brushes.Transparent;
+            if (isSelected) Theme.Paint(this, BackgroundProperty, Theme.FillOver);
+            else if (IsMouseOver) Theme.Paint(this, BackgroundProperty, Theme.Fill);
+            else Background = Brushes.Transparent;
         }
 
         /// <summary>For the automatic tests</summary>
         public ToggleButton Circle { get { return tick; } }
         public bool HasPicture { get { return image.ImageSource != null; } }
+        public bool SaysClip { get { return done.Visibility == Visibility.Visible; } }
 
         // For screen readers: an item that can be chosen.
         protected override AutomationPeer OnCreateAutomationPeer()
@@ -254,8 +301,7 @@ namespace Kadraj.Highlights
 
             protected override string GetNameCore()
             {
-                HighlightCard card = (HighlightCard)Owner;
-                return (card.rank.Number > 0 ? card.rank.Number + ". " : "") + card.title.Text + ", " + card.time.Text;
+                return ((HighlightCard)Owner).Words;
             }
 
             public void Invoke()
@@ -263,62 +309,6 @@ namespace Kadraj.Highlights
                 HighlightCard card = (HighlightCard)Owner;
                 card.Dispatcher.BeginInvoke((Action)card.Choose);
             }
-        }
-    }
-
-    /// <summary>A large number as in a list of the best. The first three are warm, the others only have an edge.</summary>
-    sealed class RankSign : FrameworkElement
-    {
-        static readonly Pen Edge = Make(0x80FFFFFF), Bright = Make(0xFFFFD9A8);
-        static readonly Brush Glow = Vertical(0xFFFFC35C, 0xFFFF6F61, 0xFFC2399B), Dim = Theme.Brush(0x12FFFFFF);
-        int number;
-
-        public RankSign()
-        {
-            IsHitTestVisible = false;
-        }
-
-        static Pen Make(uint color)
-        {
-            Pen p = new Pen(Theme.Brush(color), 1.5) { LineJoin = PenLineJoin.Round };
-            p.Freeze();
-            return p;
-        }
-
-        static Brush Vertical(params uint[] colors)
-        {
-            LinearGradientBrush b = new LinearGradientBrush { StartPoint = new Point(0.3, 0), EndPoint = new Point(0.7, 1) };
-            for (int i = 0; i < colors.Length; i++) b.GradientStops.Add(new GradientStop(Theme.Brush(colors[i]).Color, i / (double)(colors.Length - 1)));
-            b.Freeze();
-            return b;
-        }
-
-        /// <summary>0 = one that the user has chosen by themself</summary>
-        public int Number
-        {
-            get { return number; }
-            set
-            {
-                if (number == value) return;
-                number = value;
-                InvalidateVisual();
-            }
-        }
-
-        protected override void OnRender(DrawingContext d)
-        {
-            string text = number > 0 ? number.ToString(CultureInfo.InvariantCulture) : "+";
-            Typeface face = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Black, FontStretches.Normal);
-            FormattedText letters = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, number > 9 ? 44 : 74, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            if (number > 9) letters.SetFontStretch(FontStretches.Condensed);
-            Geometry g = letters.BuildGeometry(new Point());
-            Rect b = g.Bounds;
-            if (b.IsEmpty) return;
-            // Its right edge goes below the picture.
-            d.PushTransform(new TranslateTransform(Math.Max(-b.Left + 1, ActualWidth - b.Right), (ActualHeight - b.Height) / 2 - b.Top));
-            bool isTop = number >= 1 && number <= 3;
-            d.DrawGeometry(isTop ? Glow : Dim, isTop ? Bright : Edge, g);
-            d.Pop();
         }
     }
 }

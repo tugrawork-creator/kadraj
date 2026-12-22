@@ -57,6 +57,8 @@ namespace Kadraj.Highlights
 
         public void Show(Project clip, double time, bool plays)
         {
+            // The preview would go on with the last one, and nobody could stop it.
+            if (clip == null) Pause();
             Clip = clip;
             Go(time, plays);
         }

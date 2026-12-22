@@ -30,6 +30,7 @@ namespace Kadraj.App
                 CheckOwnList(Path.Combine(folder, "b"));
                 CheckOwnPictures(Path.Combine(folder, "c"));
                 CheckOwnRecording(Path.Combine(folder, "d"));
+                CheckOwnChanges(Path.Combine(folder, "e"));
             }
             finally
             {
@@ -197,7 +198,30 @@ namespace Kadraj.App
             string kept = Path.Combine(OwnCharacters.Folder, OwnCharacters.Take(DrawingTools.Save(folder, "buyuk.jpg", pixels, w, h)));
             System.Windows.Media.Imaging.BitmapSource small = Pictures.Open(kept, 9999);
             Check(small.PixelWidth == OwnFigure.Largest && small.PixelHeight == OwnFigure.Largest * h / w && !Encoding.ASCII.GetString(File.ReadAllBytes(kept)).Contains("tEXt"), "büyük fotoğraf küçülüyor: " + small.PixelWidth + "x" + small.PixelHeight);
-            Check(OwnCharacters.Take(fine) == OwnCharacters.Take(fine) && OwnPictures.IsName(OwnCharacters.Take(fine)), "aynı resmin adı hep aynı");
+            string name = OwnCharacters.Take(fine), stored = Path.Combine(OwnCharacters.Folder, name);
+            Check(OwnCharacters.Take(fine) == name && OwnPictures.IsName(name), "aynı resmin adı hep aynı");
+
+            // Whoever misses a picture takes the same one again, and it is seen again.
+            OwnPictures own = new OwnPictures { Id = Guid.NewGuid() };
+            own[OwnFace.Quiet] = name;
+            byte[] right = File.ReadAllBytes(stored);
+            Func<bool> isSeen = delegate
+            {
+                OwnFigure figure = OwnFigure.Of(own, folder);
+                figure.GetReady();
+                return !figure.IsEmpty;
+            };
+            string seen = "";
+            foreach (byte[] instead in new[] { null, new byte[right.Length], right })
+            {
+                OwnFigure.Forget(name);
+                File.Delete(stored);
+                if (instead != null) File.WriteAllBytes(stored, instead);
+                bool was = isSeen();
+                OwnCharacters.Take(fine);
+                seen += (was ? "+" : "-") + (isSeen() ? "+" : "-") + (File.ReadAllBytes(stored).SequenceEqual(right) ? " " : "! ");
+            }
+            Check(seen == "-+ -+ ++ ", "kayıp ya da bozuk resim, aynısı yeniden seçilince geri geliyor: " + seen);
         }
 
         // ------------------------------------------------------------------ The list
@@ -262,6 +286,24 @@ namespace Kadraj.App
                 OwnCharacters.Put(second);
                 if (!isEmpty || OwnCharacters.All().Count != 1 || !File.Exists(shared) || damaged != "[]" && File.ReadAllText(list + ".bak") != damaged) Check(false, "bozuk liste: " + damaged.Substring(0, 3));
             }
+            // As long as its copy is there somebody may repair it, and needs the pictures for that.
+            OwnCharacters.Put(who);
+            string whole = File.ReadAllText(list), rest = Path.Combine(OwnCharacters.Folder, who.Own[OwnFace.Speaking]);
+            Action age = delegate { foreach (string f in Directory.GetFiles(OwnCharacters.Folder, "*.png")) File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-3)); };
+            File.WriteAllText(list, whole.Substring(0, whole.Length - 9));
+            bool isThere = File.Exists(rest);
+            for (int i = 0; i < 3; i++)
+            {
+                age();
+                second.Look = i;
+                OwnCharacters.Put(second);
+                isThere &= File.Exists(rest);
+            }
+            File.Delete(list + ".bak");
+            age();
+            second.Look = 3;
+            OwnCharacters.Put(second);
+            Check(isThere && !File.Exists(rest) && File.Exists(shared) && OwnCharacters.All().Count == 1, "okunamayan listenin kopyası durdukça resimleri de duruyor");
             File.WriteAllText(list, "{ \"characters\": [ {}, { \"own\": {} }, { \"own\": { \"files\": [\"..\\\\..\\\\x.png\"] } }, 5, null ] }");
             Check(OwnCharacters.All().Count == 0, "bozuk listeyle de çalışıyor, onu saklıyor");
             OwnCharacters.Changed -= count;
@@ -385,6 +427,110 @@ namespace Kadraj.App
                     half[at + 3] = (byte)(opacity / 4);
                 }
             return half;
+        }
+
+        // ------------------------------------------------------------------ Changed in an old recording
+
+        /// <summary>
+        /// A recording may show somebody as they were long ago. What the user changes there is changed in the list, and nothing else
+        /// is; and the same when they take it back.
+        /// </summary>
+        static void CheckOwnChanges(string folder)
+        {
+            // The last two, f and g, are photos: they need a ground.
+            string[] pictures = new[] { Face.Quiet, Face.Speaks, Face.Blinks, Face.Speaks | Face.Blinks, Face.Shouts }.Select((f, n) => DrawingTools.Save(folder, n + ".png", f))
+                .Concat(new[] { Face.Quiet, Face.Speaks }.Select((f, n) => DrawingTools.Save(folder, n + ".jpg", DrawingTools.Pixels(f, true)))).Select(OwnCharacters.Take).ToArray();
+            Guid id = Guid.NewGuid();
+            // Name, colour, with a ground or without, mirrored; and which picture is in each place
+            Func<string, CharacterStyle> read = delegate(string text)
+            {
+                string[] parts = text.Split(' ');
+                CharacterStyle c = new CharacterStyle { Look = parts[1][0] - '0', HasCard = parts[1].Contains("+"), Own = new OwnPictures { Id = id, Name = parts[0], IsFlipped = parts[1].Contains("m") } };
+                for (int i = 0; i < OwnPictures.Faces; i++) c.Own.Files[i] = parts[2][i] == '-' ? "" : pictures[parts[2][i] - 'a'];
+                return c;
+            };
+            Func<CharacterStyle, string> write = c => c == null ? "yok" : c.Own.Name + " " + c.Look + (c.HasCard ? "+" : "-") + (c.Own.IsFlipped ? "m" : "") + " "
+                + string.Concat(c.Own.Files.Select(n => n == "" ? "-" : ((char)('a' + Array.IndexOf(pictures, n))).ToString()));
+            Func<string> listed = () => write(OwnCharacters.Find(id));
+            string[][] changes =
+            {
+                // In the list; in the recording before and after; in the list then
+                new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 2+ ab---", "Mavi 2+ abc--", "zemin" }, new[] { "Derin 1- abc--", "Mavi 0- ab---", "Mavi 0-m ab---", "Derin 1-m abc--", "ayna" },
+                new[] { "Derin 0+ abc--", "Mavi 0- ab---", "Koyu 0- ab---", "Koyu 0+ abc--", "ad" }, new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ab--e", "Mavi 0- abc-e", "yeni resim" },
+                new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- abd--", "Mavi 0- abd--", "başka resim" }, new[] { "Mavi 0- abc--", "Mavi 0- abd--", "Mavi 0- ab---", "Mavi 0- abc--", "eski resmin gitmesi" },
+                new[] { "Mavi 0- abc--", "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ab---", "resmin gitmesi" }, new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ba---", "Mavi 0- bac--", "yer değiştirme" },
+                new[] { "Mavi 0- adc--", "Mavi 0- ab---", "Mavi 0- ba---", "Mavi 0- adc--", "eskilerin yer değiştirmesi" }, new[] { "Mavi 0- abcd-", "Mavi 0- abcd-", "Mavi 0- badc-", "Mavi 0- badc-", "dördünün yer değiştirmesi" },
+                new[] { "Mavi 0- abed-", "Mavi 0- abcd-", "Mavi 0- badc-", "Mavi 0- baed-", "gözü kapalılardan biri başkayken yer değiştirme" }, new[] { "Mavi 0- ac---", "Mavi 0- ab---", "Mavi 0- aa---", "Mavi 0- aa---", "aynı resim iki yerde" },
+                new[] { "Mavi 1+ fb---", "Mavi 0+ ab---", "Mavi 0- ab---", "Mavi 0+ fb---", "zeminsiz, listede fotoğraf varken" }, new[] { "Mavi 1+ ac---", "Mavi 0+ ab---", "Mavi 0- ab---", "Mavi 0- ac---", "zeminsiz, listede aynı çizim varken" },
+                new[] { "Mavi 0- ab---", "Mavi 0+ ab---", "Mavi 0+ fb---", "Mavi 0+ fb---", "fotoğraf, listede zemini yokken" }, new[] { "Mavi 0- ab---", "Mavi 0+ ab---", "Mavi 0+ cb---", "Mavi 0- cb---", "çizim, listede zemini yokken", "çizim" },
+                new[] { "Mavi 0- ab---", "Mavi 2+ ab---", "Mavi 2+ ba---", "Mavi 0- ba---", "yer değiştirme, listede zemini yokken" }, new[] { "Mavi 1+ ba---", "Mavi 1+ ab---", "Mavi 1- ab---", "Mavi 1- ba---", "zeminsiz, listede ters sırayla" },
+                new[] { "Mavi 0- abc--", "Mavi 1- ab---", "Mavi 1- ab---", "Mavi 0- abc--", "hiçbir şey" }
+            };
+            string wrong = "";
+            foreach (string[] c in changes)
+            {
+                OwnCharacters.Put(read(c[0]));
+                OwnCharacters.Turn turn = OwnCharacters.Follow(read(c[1]), read(c[2]), null, c.Length > 5);
+                string then = listed();
+                if (then != c[3] || (turn == null) != (c[0] == c[3])) wrong += c[4] + ": " + then + "; ";
+                if (turn == null) continue;
+                OwnCharacters.Return(turn, true, null);
+                string back = listed();
+                OwnCharacters.Return(turn, false, null);
+                if (back != c[0] || listed() != c[3]) wrong += c[4] + ", geri: " + back + ", yine: " + listed() + "; ";
+            }
+            Check(wrong == "", "eski bir kayıtta yalnızca değiştirilen, listede de değişiyor; geri alınca o da dönüyor: " + changes.Length + " türlü " + wrong);
+
+            // Somebody has changed the same in the list meanwhile. Undo in the recording leaves that alone.
+            string[][] later =
+            {
+                new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 2+ ab---", "Derin 4+ abc-e", "Derin 4+ abc-e" }, new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ab--e", "Derin 3+ ab--d", "Derin 3+ ab--d" },
+                new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Mavi 0- ab--e", "Derin 3+ dbc-e", "Derin 3+ dbc--" }, new[] { "Mavi 0- abc--", "Mavi 0- ab---", "Koyu 0- ab---", "Koyu 1+ ab---", "Mavi 1+ ab---" },
+                new[] { "Mavi 0- ab---", "Mavi 0- ab---", "Mavi 0+ fb---", "Mavi 0+ gb---", "Mavi 0+ gb---" }, new[] { "Mavi 0- ab---", "Mavi 0- ab---", "Mavi 2+ ab---", "Mavi 2+ ad---", "Mavi 0- ad---" },
+                new[] { "Mavi 0- abcd-", "Mavi 0- abcd-", "Mavi 0- badc-", "Mavi 0- baec-", "Mavi 0- abec-" }
+            };
+            foreach (string[] c in later)
+            {
+                OwnCharacters.Put(read(c[0]));
+                OwnCharacters.Turn turn = OwnCharacters.Follow(read(c[1]), read(c[2]), null);
+                OwnCharacters.Put(read(c[3]));
+                OwnCharacters.Return(turn, true, null);
+                if (listed() != c[4]) wrong += c[3] + " yerine " + c[4] + " olmalıydı: " + listed() + "; ";
+            }
+            Check(wrong == "", "geri almak listenin sonraki hâline dokunmuyor " + wrong);
+
+            // A picture that only the recording has comes along.
+            string home = Path.Combine(folder, "kayit"), last = Path.Combine(OwnCharacters.Folder, pictures[4]);
+            Directory.CreateDirectory(home);
+            File.Move(last, Path.Combine(home, pictures[4]));
+            OwnCharacters.Put(read("Mavi 0- ab---"));
+            OwnCharacters.Follow(read("Mavi 0- ab---"), read("Mavi 0- ab--e"), home);
+            Check(listed() == "Mavi 0- ab--e" && File.Exists(last), "yalnızca kayıtta olan resim listeye dosyasıyla geliyor");
+
+            // Whoever is not in the list does not get into it that way, and whoever has left it does not come back.
+            OwnCharacters.Turn gone = OwnCharacters.Follow(read("Mavi 0- ab--e"), read("Mavi 1- ab--e"), home);
+            OwnCharacters.Remove(id);
+            OwnCharacters.Return(gone, true, home);
+            Check(OwnCharacters.Follow(read("Mavi 0- ab---"), read("Mavi 1- ab---"), home) == null && listed() == "yok", "listede olmayan, değişince de listeye girmiyor");
+
+            // An editor that has been open for days: what its first step replaced may be tidied away by now.
+            string old = Path.Combine(OwnCharacters.Folder, pictures[1]);
+            OwnCharacters.Put(read("Mavi 0- ab---"));
+            OwnCharacters.Turn late = OwnCharacters.Follow(read("Mavi 0- ab---"), read("Mavi 1- ac---"), home);
+            File.Copy(old, Path.Combine(home, pictures[1]));
+            File.Delete(old);
+            OwnCharacters.Return(late, true, null);
+            string without = listed();
+            OwnCharacters.Return(late, false, null);
+            OwnCharacters.Return(late, true, home);
+            Check(without == "Mavi 0- ac---" && listed() == "Mavi 0- ab---" && File.Exists(old), "geri alınca hiçbir yerde kalmamış resim gelmiyor, kayıtta duran geliyor: " + without + ", " + listed());
+
+            // Two lists of the same length, written so fast that the clock has not moved
+            string file = Path.Combine(OwnCharacters.Folder, "characters.json");
+            DateTime moment = File.GetLastWriteTimeUtc(file);
+            OwnCharacters.Put(read("Mavi 0- ae---"));
+            File.SetLastWriteTimeUtc(file, moment);
+            Check(listed() == "Mavi 0- ae---", "aynı anda yazılan iki listeden sonuncusu okunuyor");
         }
 
         // ------------------------------------------------------------------ In a recording

@@ -107,10 +107,10 @@ namespace Kadraj.App
             return Number(value, "0.#") + " px";
         }
 
-        /// <summary>"0,03 $", "12,50 $"; what is less than a cent is said to be that.</summary>
+        /// <summary>"0,03 $", "12,50 $"; what is less than a cent is said to be that. It is never torn apart at the end of a line.</summary>
         public static string Dollars(double value)
         {
-            return value > 0 && value < 0.00995 ? Text.Get("1 sentten az") : Text.Format("%@ $", Number(Math.Max(0, value), "0.00"));
+            return (value > 0 && value < 0.00995 ? Text.Get("1 sentten az") : Text.Format("%@ $", Number(Math.Max(0, value), "0.00"))).Replace(' ', '\u00A0');
         }
 
         /// <summary>The size of a file, with three digits: "850 KB", "46,6 MB", "1,25 GB"</summary>
@@ -125,6 +125,17 @@ namespace Kadraj.App
                 unit++;
             }
             return Number(value, unit == 0 || value >= 99.95 ? "0" : value >= 9.995 ? "0.#" : "0.##") + " " + units[unit];
+        }
+
+        /// <summary>As one says it: "Bugün 14:32", "Dün 22:10", "18 Ara 21:00", "18 Ara 2025"</summary>
+        public static string When(Timestamp t)
+        {
+            DateTime local = t.Local, today = DateTime.Today;
+            string time = local.ToString("t", Text.Culture);
+            if (local.Date == today) return Text.Format("Bugün %@", time);
+            if (local.Date == today.AddDays(-1)) return Text.Format("Dün %@", time);
+            if (local.Year == today.Year) return local.ToString(Text.IsTurkish ? "d MMM" : "MMM d", Text.Culture) + " " + time;
+            return local.ToString(Text.IsTurkish ? "d MMM yyyy" : "MMM d, yyyy", Text.Culture);
         }
 
         /// <summary>"12 Ara 2026 19:46"</summary>

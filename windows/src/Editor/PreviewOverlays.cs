@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -67,11 +66,11 @@ namespace Kadraj.Editor
         }
     }
 
-    /// <summary>What is drawn over the preview, and takes the mouse there.</summary>
+    /// <summary>What is drawn over the preview, and takes the mouse there. All of it speaks the language of a viewfinder, see Finder.</summary>
     abstract class PreviewOverlay : FrameworkElement
     {
-        protected static readonly Brush Dim = Theme.Brush(0x6B000000);
-        protected static readonly Pen WhiteLine = MakePen(0xF2FFFFFF, 1.5), ShadeLine = MakePen(0x66000000, 3.5), FaintLine = MakePen(0x40FFFFFF, 1, 4);
+        /// <summary>How close the mouse has to be to take hold of an edge or a corner.</summary>
+        protected const double Reach = 12;
 
         protected readonly EditorModel Model;
 
@@ -83,34 +82,8 @@ namespace Kadraj.Editor
 
         protected CanvasMap Map { get { return new CanvasMap(Model.Shown, RenderSize, Model.ShownSource); } }
 
-        protected static Pen MakePen(uint color, double width, double dash = 0)
-        {
-            Pen p = new Pen(Theme.Brush(color), width);
-            if (dash > 0) p.DashStyle = new DashStyle(new[] { dash, dash }, 0);
-            p.Freeze();
-            return p;
-        }
-
-        /// <summary>Everything except a hole.</summary>
-        protected void DrawAround(DrawingContext d, Rect hole, double radius)
-        {
-            GeometryGroup g = new GeometryGroup { FillRule = FillRule.EvenOdd };
-            g.Children.Add(new RectangleGeometry(new Rect(RenderSize)));
-            g.Children.Add(new RectangleGeometry(hole, radius, radius));
-            d.DrawGeometry(Dim, null, g);
-        }
-
-        protected static void DrawLabel(DrawingContext d, string text, Point middle)
-        {
-            FormattedText t = Label(text);
-            d.DrawRoundedRectangle(Theme.Brush(0xB3000000), null, new Rect(middle.X - t.Width / 2 - 7, middle.Y - 10, t.Width + 14, 20), 10, 10);
-            d.DrawText(t, new Point(middle.X - t.Width / 2, middle.Y - t.Height / 2));
-        }
-
-        static FormattedText Label(string text)
-        {
-            return new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 11, Brushes.White, 1);
-        }
+        /// <summary>Pixels per point of the display</summary>
+        protected double Density { get { return VisualTreeHelper.GetDpi(this).PixelsPerDip; } }
 
         protected override void OnRenderSizeChanged(SizeChangedInfo info)
         {
@@ -120,20 +93,22 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ Dragging
 
-        protected virtual void DragBegins(Point p) { }
-        protected virtual void DragMoves(Point p) { }
-        protected virtual void DragEnds() { }
+        /// <summary>These three are what dragging consists of, also for the automatic tests.</summary>
+        public abstract void Press(Point p);
+        public abstract void Drag(Point p);
+        public abstract void Release();
+
         protected virtual void Hovers(Point p) { }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             e.Handled = true;
-            if (CaptureMouse()) DragBegins(e.GetPosition(this));
+            if (CaptureMouse()) Press(e.GetPosition(this));
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            if (IsMouseCaptured) DragMoves(e.GetPosition(this));
+            if (IsMouseCaptured) Drag(e.GetPosition(this));
             else Hovers(e.GetPosition(this));
         }
 
@@ -145,19 +120,50 @@ namespace Kadraj.Editor
 
         protected override void OnLostMouseCapture(MouseEventArgs e)
         {
-            DragEnds();
+            Release();
         }
     }
 
-    /// <summary>The fixed point of the selected zoom and what will be seen of the canvas. A click or drag moves it.</summary>
+    /// <summary>
+    /// The fixed point of the selected zoom and what will be seen of the canvas. A click or drag moves the point; pulling
+    /// a corner makes the zoom stronger or weaker.
+    /// </summary>
     sealed class FocusOverlay : PreviewOverlay
     {
-        static readonly Brush Dot = Theme.Accent;
-        static readonly Pen Ring = MakePen(0xFFFFFFFF, 2), RingShade = MakePen(0x80000000, 4), Tick = MakePen(0xFFFFFFFF, 1.5);
+        const double Ring = 13;
+
+        /// <summary>The corner that is held; none = the point.</summary>
+        Grip corner;
+        /// <summary>From the mouse to that corner: it does not jump when it is taken hold of.</summary>
+        Vector beside;
 
         public FocusOverlay(EditorModel model) : base(model)
         {
             Cursor = Cursors.Cross;
+        }
+
+        /// <summary>Also where nothing is drawn, inside the frame.</summary>
+        protected override HitTestResult HitTestCore(PointHitTestParameters p)
+        {
+            return new PointHitTestResult(this, p.HitPoint);
+        }
+
+        /// <summary>What the zoom shows, in a preview of that size. Null: there is nothing to choose.</summary>
+        public Rect? FrameIn(Size size)
+        {
+            Zoom zoom = Model.EditedFocus;
+            if (zoom == null) return null;
+            CanvasMap map = new CanvasMap(Model.Shown, size, Model.ShownSource);
+            return map.HasScreen ? ViewOf(zoom, map, zoom.Scale) : (Rect?)null;
+        }
+
+        /// <summary>The rule of the renderer: canvas / scale around the point, without leaving the canvas.</summary>
+        static Rect ViewOf(Zoom zoom, CanvasMap map, double scale)
+        {
+            Point focus = map.ToView(new Vec(zoom.Focus.X, zoom.Focus.Y));
+            Rect all = map.Stage;
+            double s = Math.Max(1, scale), w = all.Width / s, h = all.Height / s;
+            return new Rect(Maths.Clamp(focus.X - w / 2, all.Left, all.Right - w), Maths.Clamp(focus.Y - h / 2, all.Top, all.Bottom - h), w, h);
         }
 
         protected override void OnRender(DrawingContext d)
@@ -167,42 +173,92 @@ namespace Kadraj.Editor
             CanvasMap map = Map;
             if (!map.HasScreen) return;
             Point focus = map.ToView(new Vec(zoom.Focus.X, zoom.Focus.Y));
-            // The rule of the renderer: canvas / scale around the point, without leaving the canvas.
-            Rect all = map.Stage;
-            double s = Math.Max(1, zoom.Scale), w = all.Width / s, h = all.Height / s;
-            Rect view = new Rect(Maths.Clamp(focus.X - w / 2, all.Left, all.Right - w), Maths.Clamp(focus.Y - h / 2, all.Top, all.Bottom - h), w, h);
+            Rect view = ViewOf(zoom, map, zoom.Scale), line = view;
+            // At the edge of the picture only half of the corners would be seen.
+            line.Intersect(new Rect(3.5, 3.5, Math.Max(1, ActualWidth - 7), Math.Max(1, ActualHeight - 7)));
 
-            DrawAround(d, view, 4);
-            d.DrawRectangle(null, FaintLine, map.Screen);
-            d.DrawRoundedRectangle(null, ShadeLine, view, 4, 4);
-            d.DrawRoundedRectangle(null, WhiteLine, view, 4, 4);
-            DrawLabel(d, Format.Factor(Math.Round(zoom.Scale, 1)), new Point(Maths.Clamp(view.Left + 26, 26, Math.Max(26, ActualWidth - 26)), Maths.Clamp(view.Top + 16, 16, Math.Max(16, ActualHeight - 16))));
-            d.DrawEllipse(null, RingShade, focus, 14, 14);
-            d.DrawEllipse(null, Ring, focus, 14, 14);
-            d.DrawEllipse(Dot, null, focus, 3.5, 3.5);
-            for (int side = -1; side <= 1; side += 2)
+            Finder.DrawAround(d, new Rect(RenderSize), view, 4);
+            d.DrawRoundedRectangle(null, Finder.ThinShade, line, 4, 4);
+            d.DrawRoundedRectangle(null, Finder.ThinLine, line, 4, 4);
+            Finder.DrawCorners(d, line, 20, false);
+            foreach (Pen pen in new[] { Finder.InkLine, Finder.WhiteLine })
             {
-                d.DrawLine(Tick, new Point(focus.X + side * 14, focus.Y), new Point(focus.X + side * 26, focus.Y));
-                d.DrawLine(Tick, new Point(focus.X, focus.Y + side * 14), new Point(focus.X, focus.Y + side * 26));
+                d.DrawEllipse(null, pen, focus, Ring, Ring);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    d.DrawLine(pen, new Point(focus.X + side * Ring, focus.Y), new Point(focus.X + side * (Ring + 9), focus.Y));
+                    d.DrawLine(pen, new Point(focus.X, focus.Y + side * Ring), new Point(focus.X, focus.Y + side * (Ring + 9)));
+                }
+            }
+            d.DrawEllipse(Theme.Ink, null, focus, 5.5, 5.5);
+            d.DrawEllipse(Theme.Knob, null, focus, 4, 4);
+            string factor = Format.Factor(zoom.Scale);
+            if (view.Width < 180 || view.Height < 130) Finder.DrawBeside(d, RenderSize, factor, view, Density);
+            // In the corner, or in the next one if the point is there.
+            else if (focus.X > view.Left + 110 || focus.Y > view.Top + 80) Finder.DrawLabel(d, RenderSize, factor, new Point(view.Left + 16, view.Top + 30), 0, Density);
+            else Finder.DrawLabel(d, RenderSize, factor, new Point(view.Right - 16, view.Top + 30), 1, Density);
+        }
+
+        Grip CornerAt(Point p)
+        {
+            Rect? view = FrameIn(RenderSize);
+            return view.HasValue ? Grip.FindCorner(view.Value, p, Reach) : new Grip();
+        }
+
+        protected override void Hovers(Point p)
+        {
+            Cursor = CornerAt(p).Cursor ?? Cursors.Cross;
+        }
+
+        public override void Press(Point p)
+        {
+            corner = CornerAt(p);
+            Model.BeginDrag();
+            if (corner.IsNone) Drag(p);
+            else
+            {
+                Rect view = FrameIn(RenderSize).Value;
+                beside = new Point(corner.X < 0 ? view.Left : view.Right, corner.Y < 0 ? view.Top : view.Bottom) - p;
             }
         }
 
-        protected override void DragBegins(Point p)
-        {
-            Model.BeginDrag();
-            DragMoves(p);
-        }
-
-        protected override void DragMoves(Point p)
+        public override void Drag(Point p)
         {
             Zoom zoom = Model.EditedFocus;
             if (zoom == null) return;
-            Vec at = Map.FromView(p).Clamp01();
-            Model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = ZoomFocus.At(at.X, at.Y); });
+            CanvasMap map = Map;
+            if (corner.IsNone)
+            {
+                Vec at = map.FromView(p).Clamp01();
+                Model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = ZoomFocus.At(at.X, at.Y); });
+                return;
+            }
+            double scale = Math.Round(ScaleFor(zoom, map, p + beside) * 20) / 20;
+            if (scale != zoom.Scale) Model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Scale = scale; });
         }
 
-        protected override void DragEnds()
+        /// <summary>
+        /// The scale with which the held corner lies under the mouse. The view grows around the point, but stops at the edge
+        /// of the canvas and then grows to the other side only: so the scale is looked for, not worked out.
+        /// </summary>
+        double ScaleFor(Zoom zoom, CanvasMap map, Point p)
         {
+            double weak = EditorModel.SmallestScale, strong = EditorModel.LargestScale;
+            for (int i = 0; i < 24; i++)
+            {
+                double s = (weak + strong) / 2;
+                Rect view = ViewOf(zoom, map, s);
+                double x = corner.X * (p.X - (corner.X < 0 ? view.Left : view.Right)), y = corner.Y * (p.Y - (corner.Y < 0 ? view.Top : view.Bottom));
+                // Both directions count for half, as with a frame that keeps its shape.
+                if (x * map.Stage.Height + y * map.Stage.Width > 0) strong = s;
+                else weak = s;
+            }
+            return (weak + strong) / 2;
+        }
+
+        public override void Release()
+        {
+            corner = new Grip();
             Model.EndDrag();
         }
     }
@@ -227,6 +283,13 @@ namespace Kadraj.Editor
             g.Y = p.Y < r.Top + y ? -1 : p.Y > r.Bottom - y ? 1 : 0;
             g.IsBody = g.X == 0 && g.Y == 0;
             return g;
+        }
+
+        /// <summary>One of the four corners, or nothing.</summary>
+        public static Grip FindCorner(Rect r, Point p, double reach)
+        {
+            Grip g = Find(r, p, reach);
+            return g.X != 0 && g.Y != 0 ? g : new Grip();
         }
 
         public Cursor Cursor
@@ -272,9 +335,6 @@ namespace Kadraj.Editor
     /// <summary>The selected mask: can be moved and resized where it lies.</summary>
     sealed class MaskOverlay : PreviewOverlay
     {
-        const double Reach = 9;
-        static readonly Pen Frame = MakePen(0xFF2F86FF, 2), Absent = MakePen(0xB3FFFFFF, 1.5, 3), KnobLine = MakePen(0xFF2F86FF, 1.5);
-
         Grip grip;
         Area before;
         Vec start;
@@ -286,7 +346,7 @@ namespace Kadraj.Editor
             return new Area(m.X, m.Y, m.X + m.Width, m.Y + m.Height);
         }
 
-        /// <summary>Only the mask and its knobs take the mouse.</summary>
+        /// <summary>Only the mask and its corners take the mouse.</summary>
         protected override HitTestResult HitTestCore(PointHitTestParameters p)
         {
             Mask m = Model.EditedMask;
@@ -302,12 +362,10 @@ namespace Kadraj.Editor
             Rect r = map.ToView(Of(m));
             double source = Model.ShownSource;
             bool isThere = source >= m.Start && source < m.End;
-            d.DrawRectangle(null, ShadeLine, r);
-            d.DrawRectangle(null, isThere ? Frame : Absent, r);
-            for (int x = -1; x <= 1; x++)
-                for (int y = -1; y <= 1; y++)
-                    if (x != 0 || y != 0)
-                        d.DrawEllipse(Brushes.White, KnobLine, new Point(r.Left + r.Width * (x + 1) / 2, r.Top + r.Height * (y + 1) / 2), x != 0 && y != 0 ? 5 : 3.5, x != 0 && y != 0 ? 5 : 3.5);
+            d.DrawRoundedRectangle(null, Finder.ThinShade, r, 4, 4);
+            // At other times of the video nothing is hidden here, only the place is shown.
+            d.DrawRoundedRectangle(null, isThere ? Finder.ThinLine : Finder.Dashes, r, 4, 4);
+            Finder.DrawCorners(d, r, 16, true);
         }
 
         protected override void Hovers(Point p)
@@ -316,7 +374,7 @@ namespace Kadraj.Editor
             if (m != null) Cursor = Grip.Find(Map.ToView(Of(m)), p, Reach).Cursor;
         }
 
-        protected override void DragBegins(Point p)
+        public override void Press(Point p)
         {
             Mask m = Model.EditedMask;
             if (m == null) return;
@@ -326,7 +384,7 @@ namespace Kadraj.Editor
             Model.BeginDrag();
         }
 
-        protected override void DragMoves(Point p)
+        public override void Drag(Point p)
         {
             Mask m = Model.EditedMask;
             if (m == null || grip.IsNone) return;
@@ -341,23 +399,30 @@ namespace Kadraj.Editor
             });
         }
 
-        protected override void DragEnds()
+        public override void Release()
         {
             grip = new Grip();
             Model.EndDrag();
         }
     }
 
-    /// <summary>The bubble of the camera can be put anywhere by dragging it.</summary>
+    /// <summary>
+    /// The bubble of the camera can be put anywhere by dragging it, and pulling a corner makes it larger or smaller. The
+    /// corners are there as soon as the mouse comes to the picture: nobody has to find out that they exist.
+    /// </summary>
     sealed class BubbleOverlay : PreviewOverlay
     {
         /// <summary>From this close it jumps to the edge or the middle.</summary>
-        const double Reach = 9;
-        static readonly Pen Guide = MakePen(0xFF2F86FF, 1.25, 4), GuideShade = MakePen(0x40000000, 3);
+        const double Jump = 9;
+        /// <summary>Fractions of the short side of the video, as in the panel.</summary>
+        const double Smallest = 0.1, Largest = 0.6;
 
-        Vec grip;
+        /// <summary>The corner that is held; none = the whole bubble.</summary>
+        Grip corner;
+        Vec grip, place;
         Point origin;
-        bool isHeld, isMoving;
+        Rect before;
+        bool isHeld, isMoving, isOffered;
 
         /// <summary>It was clicked and not moved.</summary>
         public event Action Clicked;
@@ -365,64 +430,75 @@ namespace Kadraj.Editor
         public BubbleOverlay(EditorModel model) : base(model)
         {
             Cursor = Cursors.SizeAll;
-            Ui.Tip(this, Text.Get("Kamerayı taşımak için sürükle"));
+            Ui.Tip(this, Text.Get("Taşımak için sürükle, boyutu için köşesinden çek"));
             MouseEnter += delegate { InvalidateVisual(); };
             MouseLeave += delegate { InvalidateVisual(); };
         }
 
-        /// <summary>Only the bubble takes the mouse.</summary>
+        /// <summary>The mouse is over the picture.</summary>
+        public bool IsOffered
+        {
+            get { return isOffered; }
+            set
+            {
+                isOffered = value;
+                InvalidateVisual();
+            }
+        }
+
+        /// <summary>Only the bubble and its corners take the mouse.</summary>
         protected override HitTestResult HitTestCore(PointHitTestParameters p)
         {
             CanvasMap map = Map;
             if (!map.Bubble.HasValue) return null;
-            return new RectangleGeometry(map.Bubble.Value, map.BubbleRadius, map.BubbleRadius).FillContains(p.HitPoint) ? new PointHitTestResult(this, p.HitPoint) : null;
+            bool isHit = !Grip.FindCorner(map.Bubble.Value, p.HitPoint, Reach).IsNone || new RectangleGeometry(map.Bubble.Value, map.BubbleRadius, map.BubbleRadius).FillContains(p.HitPoint);
+            return isHit ? new PointHitTestResult(this, p.HitPoint) : null;
         }
 
         protected override void OnRender(DrawingContext d)
         {
             CanvasMap map = Map;
-            if (!map.Bubble.HasValue || !isMoving && !IsMouseOver) return;
-            Rect r = map.Bubble.Value;
-            if (isMoving)
+            if (!map.Bubble.HasValue || !isMoving && !isOffered && !IsMouseOver) return;
+            Rect r = map.Bubble.Value, around = r;
+            if (isMoving && corner.IsNone)
             {
-                Vec place = Arrangement.PlaceOf(Model.EditedLayout);
+                Vec at = Arrangement.PlaceOf(Model.EditedLayout);
                 double x = r.Left + r.Width / 2, y = r.Top + r.Height / 2;
-                foreach (Pen pen in new[] { GuideShade, Guide })
+                foreach (Pen pen in new[] { Finder.ThinShade, Finder.Dashes })
                 {
-                    if (place.X == 0.5) d.DrawLine(pen, new Point(x, 0), new Point(x, ActualHeight));
-                    if (place.Y == 0.5) d.DrawLine(pen, new Point(0, y), new Point(ActualWidth, y));
+                    if (at.X == 0.5) d.DrawLine(pen, new Point(x, 0), new Point(x, ActualHeight));
+                    if (at.Y == 0.5) d.DrawLine(pen, new Point(0, y), new Point(ActualWidth, y));
                 }
             }
-            d.DrawRoundedRectangle(null, ShadeLine, r, map.BubbleRadius, map.BubbleRadius);
-            d.DrawRoundedRectangle(null, WhiteLine, r, map.BubbleRadius, map.BubbleRadius);
+            if (isMoving || IsMouseOver)
+            {
+                d.DrawRoundedRectangle(null, Finder.InkLine, r, map.BubbleRadius, map.BubbleRadius);
+                d.DrawRoundedRectangle(null, Finder.WhiteLine, r, map.BubbleRadius, map.BubbleRadius);
+            }
+            // A little outside, like a viewfinder that has found a face, but never beyond the picture.
+            around.Inflate(4, 4);
+            around.Intersect(new Rect(3.5, 3.5, Math.Max(1, ActualWidth - 7), Math.Max(1, ActualHeight - 7)));
+            Finder.DrawCorners(d, around, 16, false);
         }
 
-        protected override void DragBegins(Point p)
+        protected override void Hovers(Point p)
         {
-            Press(p);
+            Rect? r = Map.Bubble;
+            Cursor = (r.HasValue ? Grip.FindCorner(r.Value, p, Reach) : new Grip()).Cursor ?? Cursors.SizeAll;
         }
 
-        protected override void DragMoves(Point p)
-        {
-            Drag(p);
-        }
-
-        protected override void DragEnds()
-        {
-            Release();
-        }
-
-        /// <summary>These three are what dragging consists of, also for the automatic tests.</summary>
-        public void Press(Point p)
+        public override void Press(Point p)
         {
             Rect? r = Map.Bubble;
             isHeld = r.HasValue;
             if (!isHeld) return;
             origin = p;
-            grip = new Vec(p.X - r.Value.Left - r.Value.Width / 2, p.Y - r.Value.Top - r.Value.Height / 2);
+            before = r.Value;
+            corner = Grip.FindCorner(before, p, Reach);
+            grip = new Vec(p.X - before.Left - before.Width / 2, p.Y - before.Top - before.Height / 2);
         }
 
-        public void Drag(Point p)
+        public override void Drag(Point p)
         {
             if (!isHeld) return;
             if (!isMoving)
@@ -430,20 +506,51 @@ namespace Kadraj.Editor
                 if (Math.Abs(p.X - origin.X) < 3 && Math.Abs(p.Y - origin.Y) < 3) return;
                 isMoving = true;
                 Model.SelectLayoutHere();
+                place = Arrangement.PlaceOf(Model.EditedLayout);
                 Model.BeginDrag();
             }
             int width, height;
             Scene.CanvasSize(Model.Shown, 4000, out width, out height);
+            if (corner.IsNone) Move(p, width, height);
+            else Resize(p, width, height);
+            InvalidateVisual();
+        }
+
+        void Move(Point p, int width, int height)
+        {
             double scale = Map.Scale;
             Vec middle = new Vec((p.X - grip.X) / scale, (p.Y - grip.Y) / scale);
             Model.ChangeLayout(Text.Get("Kamera konumu"), delegate(IPlacement at)
             {
-                Arrangement.SetPlace(at, Arrangement.PlaceAt(Model.Project, at, middle, width, height, Reach / scale));
+                Arrangement.SetPlace(at, Arrangement.PlaceAt(Model.Project, at, middle, width, height, Jump / scale));
             });
-            InvalidateVisual();
         }
 
-        public void Release()
+        /// <summary>
+        /// The held corner goes with the mouse. A bubble at an edge or in the middle stays there; otherwise it is the
+        /// opposite corner that does not move.
+        /// </summary>
+        void Resize(Point p, int width, int height)
+        {
+            double scale = Map.Scale, shortSide = Math.Min(width, height) * scale;
+            // Around its middle it grows to both sides. Both directions count for half, as with a frame that keeps its shape.
+            double x = corner.X * (p.X - origin.X) * (place.X == 0.5 ? 2 : 1), y = corner.Y * (p.Y - origin.Y) * (place.Y == 0.5 ? 2 : 1);
+            double size = Maths.Clamp(Math.Round((before.Width + (x + y) / 2) / shortSide * 200) / 200, Smallest, Largest), half = size * shortSide / 2;
+            Vec middle = new Vec((corner.X < 0 ? before.Right - half : before.Left + half) / scale, (corner.Y < 0 ? before.Bottom - half : before.Top + half) / scale);
+            Model.ChangeLayout(Text.Get("Kamera boyutu"), delegate(IPlacement at)
+            {
+                at.Size = size;
+                Vec there = Arrangement.PlaceAt(Model.Project, at, middle, width, height, 0);
+                Arrangement.SetPlace(at, new Vec(IsStuck(place.X) ? place.X : there.X, IsStuck(place.Y) ? place.Y : there.Y));
+            });
+        }
+
+        static bool IsStuck(double place)
+        {
+            return place == 0 || place == 0.5 || place == 1;
+        }
+
+        public override void Release()
         {
             bool wasClicked = isHeld && !isMoving;
             if (isMoving) Model.EndDrag();
@@ -459,9 +566,6 @@ namespace Kadraj.Editor
     /// <summary>Chooses the part of the recording that is kept. Nothing is changed before Apply.</summary>
     sealed class CropOverlay : PreviewOverlay
     {
-        const double Reach = 12, Corner = 18;
-        static readonly Pen Edge = MakePen(0xE6FFFFFF, 1), Handle = MakePen(0xFFFFFFFF, 4), HandleShade = MakePen(0x59000000, 6);
-
         Area area = Area.Unit, before;
         Grip grip;
         Vec start;
@@ -494,35 +598,8 @@ namespace Kadraj.Editor
         {
             if (!Model.IsCropping || ActualWidth < 2) return;
             Rect r = Map.ToView(area);
-            DrawAround(d, r, 0);
-            if (!grip.IsNone)
-                for (int i = 1; i < 3; i++)
-                {
-                    d.DrawLine(FaintLine, new Point(r.Left + r.Width * i / 3, r.Top), new Point(r.Left + r.Width * i / 3, r.Bottom));
-                    d.DrawLine(FaintLine, new Point(r.Left, r.Top + r.Height * i / 3), new Point(r.Right, r.Top + r.Height * i / 3));
-                }
-            d.DrawRectangle(null, Edge, r);
-            Handles(d, HandleShade, r);
-            Handles(d, Handle, r);
-        }
-
-        static void Handles(DrawingContext d, Pen pen, Rect r)
-        {
-            // Inside the frame, because it may reach to the edge of the preview.
-            Rect i = r;
-            if (i.Width > 8 && i.Height > 8) i.Inflate(-2, -2);
-            double x = Math.Min(Corner, i.Width / 3), y = Math.Min(Corner, i.Height / 3);
-            foreach (double left in new[] { i.Left, i.Right })
-                foreach (double top in new[] { i.Top, i.Bottom })
-                {
-                    d.DrawLine(pen, new Point(left, top), new Point(left == i.Left ? left + x : left - x, top));
-                    d.DrawLine(pen, new Point(left, top), new Point(left, top == i.Top ? top + y : top - y));
-                }
-            double cx = i.Left + i.Width / 2, cy = i.Top + i.Height / 2;
-            d.DrawLine(pen, new Point(cx - x / 2, i.Top), new Point(cx + x / 2, i.Top));
-            d.DrawLine(pen, new Point(cx - x / 2, i.Bottom), new Point(cx + x / 2, i.Bottom));
-            d.DrawLine(pen, new Point(i.Left, cy - y / 2), new Point(i.Left, cy + y / 2));
-            d.DrawLine(pen, new Point(i.Right, cy - y / 2), new Point(i.Right, cy + y / 2));
+            Finder.DrawCrop(d, new Rect(RenderSize), r, !grip.IsNone);
+            if (!Model.IsChoosingFace) Finder.DrawSize(d, RenderSize, area.Width * Model.Project.Screen.PixelWidth, area.Height * Model.Project.Screen.PixelHeight, r, Density);
         }
 
         protected override void Hovers(Point p)
@@ -530,14 +607,14 @@ namespace Kadraj.Editor
             Cursor = Grip.Find(Map.ToView(area), p, Reach).Cursor;
         }
 
-        protected override void DragBegins(Point p)
+        public override void Press(Point p)
         {
             before = area;
             start = Map.FromView(p);
             grip = Grip.Find(Map.ToView(area), p, Reach);
         }
 
-        protected override void DragMoves(Point p)
+        public override void Drag(Point p)
         {
             if (grip.IsNone) return;
             Vec now = Map.FromView(p);
@@ -545,10 +622,16 @@ namespace Kadraj.Editor
             Area = Ratio.HasValue ? grip.DragInShape(before, dx, dy, EditorModel.SmallestCrop, Ratio.Value) : grip.Drag(before, dx, dy, EditorModel.SmallestCrop, EditorModel.SmallestCrop);
         }
 
-        protected override void DragEnds()
+        public override void Release()
         {
             grip = new Grip();
             InvalidateVisual();
+        }
+
+        /// <summary>What is kept, in a preview of that size.</summary>
+        public Rect FrameIn(Size size)
+        {
+            return new CanvasMap(Model.Shown, size, Model.ShownSource).ToView(area);
         }
     }
 }

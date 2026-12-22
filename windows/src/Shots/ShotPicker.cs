@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -153,7 +153,8 @@ namespace Kadraj.Shots
         public readonly Shot Shot;
         readonly ShotPicker picker;
         readonly Veil veil = new Veil();
-        readonly Border hint;
+        readonly Border hint, size;
+        readonly TextBlock sizeText = Ui.Text("", 15, FontWeights.Bold);
 
         public PickerWindow(ShotPicker picker, Shot shot)
         {
@@ -172,31 +173,50 @@ namespace Kadraj.Shots
             Width = shot.Bounds.Width / shot.Source.Scale;
             Height = shot.Bounds.Height / shot.Source.Scale;
 
+            // The darkness is ours, whatever Windows is set to.
+            Resources.MergedDictionaries.Add(Theme.Glass);
+            FontFamily = Theme.Font;
+            FontSize = 14;
+            UseLayoutRounding = true;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
             Image picture = new Image { Source = Pictures.FromPixels(shot.Pixels, shot.Width, shot.Height), Stretch = Stretch.Fill };
             RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.NearestNeighbor);
-            Stack words = Ui.Row(18, Hint(null, Text.Get("Alan için sürükle")), Hint(null, Text.Get("Pencere için tıkla")), Hint("Enter", Text.Get("Bütün ekran")), Hint("Esc", Text.Get("Vazgeç")));
-            hint = new Border
-            {
-                Background = Theme.Brush(0xF01B1B25), BorderBrush = Theme.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(20), Height = 40,
-                Padding = new Thickness(20, 0, 20, 0), Margin = new Thickness(0, 28, 0, 0), HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Top, Child = words, IsHitTestVisible = false
-            };
-            TextBlock.SetFontFamily(hint, Theme.Font);
+            hint = Plate(Ui.Row(24, Hint(Sign(Glyph.Crop), Text.Get("Alan için sürükle")), Hint(Sign(Glyph.Window), Text.Get("Pencere için tıkla")), Hint(KeyCap("Enter"), Text.Get("Bütün ekran")), Hint(KeyCap("Esc"), Text.Get("Vazgeç"))), 54, 24);
+            hint.HorizontalAlignment = HorizontalAlignment.Center;
+            hint.Margin = new Thickness(0, 30, 0, 0);
+            // The figures change all the time: they must not push each other about.
+            Typography.SetNumeralAlignment(sizeText, FontNumeralAlignment.Tabular);
+            size = Plate(sizeText, 34, 13);
+            size.HorizontalAlignment = HorizontalAlignment.Left;
             Grid all = new Grid();
-            all.Children.Add(picture);
-            all.Children.Add(veil);
-            all.Children.Add(hint);
+            foreach (UIElement e in new UIElement[] { picture, veil, size, hint }) all.Children.Add(e);
             Content = all;
         }
 
-        static UIElement Hint(string key, string what)
+        static Border Plate(UIElement content, double height, double edge)
         {
-            TextBlock t = Ui.Text(what, 13);
-            if (key == null) return t;
-            return Ui.Row(7, new Border
+            Border b = new Border
             {
-                Background = Theme.FillOver, CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 1, 6, 2), VerticalAlignment = VerticalAlignment.Center, Child = Ui.Text(key, 11.5, FontWeights.SemiBold)
-            }, t);
+                Background = Theme.Brush(0xF209080B), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Math.Min(20, height / 2)), Height = height, Padding = new Thickness(edge, 0, edge, 1),
+                VerticalAlignment = VerticalAlignment.Top, Child = content, IsHitTestVisible = false
+            };
+            return Theme.Paint(b, Border.BorderBrushProperty, Theme.Rim);
+        }
+
+        static UIElement Hint(UIElement sign, string what)
+        {
+            return Ui.Row(9, sign, Ui.Text(what, 14.5, FontWeights.Bold));
+        }
+
+        static UIElement Sign(string glyph)
+        {
+            return Ui.Icon(glyph, 17, Theme.Text2);
+        }
+
+        static UIElement KeyCap(string name)
+        {
+            Border b = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 2, 8, 3), VerticalAlignment = VerticalAlignment.Center, Child = Ui.Text(name, 13, FontWeights.Bold) };
+            return Theme.Paint(b, Border.BackgroundProperty, Theme.FillOver);
         }
 
         IntPtr Handle { get { return new WindowInteropHelper(this).Handle; } }
@@ -238,12 +258,29 @@ namespace Kadraj.Shots
             double x = Width / Shot.Bounds.Width, y = Height / Shot.Bounds.Height;
             bool isLit = area.Width > 0, isWhole = isLit && area.Width == Shot.Bounds.Width && area.Height == Shot.Bounds.Height;
             Rect light = isLit ? new Rect((area.Left - Shot.Bounds.Left) * x, (area.Top - Shot.Bounds.Top) * y, area.Width * x, area.Height * y) : Rect.Empty;
+            veil.Show(light, isWhole && !isPressed);
             RectI pixels = isLit ? ShotRules.InPicture(area, Shot) : new RectI();
-            veil.Show(light, isWhole && !isPressed ? null : pixels.Width + " × " + pixels.Height);
+            sizeText.Text = pixels.Width + " × " + pixels.Height;
+            size.Visibility = isLit && (!isWhole || isPressed) ? Visibility.Visible : Visibility.Hidden;
+            if (isLit) PlaceSize(light);
             // The words must not hide what somebody wants to point at.
             Point at = new Point((pointer.X - Shot.Bounds.Left) * x, (pointer.Y - Shot.Bounds.Top) * y);
             bool isNear = at.Y < 110 && Math.Abs(at.X - Width / 2) < hint.ActualWidth / 2 + 40;
             hint.Visibility = isLit && !isPressed && !isNear ? Visibility.Visible : Visibility.Hidden;
+        }
+
+        /// <summary>Below the right end of what is chosen; at the edge of the display within it.</summary>
+        void PlaceSize(Rect light)
+        {
+            const double away = 14;
+            size.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double wide = size.DesiredSize.Width - size.Margin.Left, x = light.Right - wide, y = light.Bottom + away;
+            if (y + size.Height > Height - 6)
+            {
+                y = light.Bottom - size.Height - away;
+                x -= away;
+            }
+            size.Margin = new Thickness(Math.Max(6, Math.Min(x, Width - wide - 6)), Math.Max(6, y), 0, 0);
         }
 
         // ------------------------------------------------------------------ Mouse and keyboard
@@ -309,32 +346,30 @@ namespace Kadraj.Shots
         }
     }
 
-    /// <summary>Darkness with a hole in it, and how large the hole is.</summary>
+    /// <summary>Darkness with a hole in it, and the corners of the viewfinder around that: what is between them will be in the picture.</summary>
     sealed class Veil : FrameworkElement
     {
-        static readonly Brush Dark = Theme.Brush(0x8C000000), Plate = Theme.Brush(0xF01B1B25);
-        static readonly Pen Edge = Line(Theme.Accent, 2);
+        /// <summary>The corners, and the darkness between them and what they stand around: that can be white as well.</summary>
+        const double Thick = 4.5, Away = 4;
+        static readonly Brush Dark = Theme.Brush(0x99000000);
+        static readonly Pen Edge = Corners.Pen(Theme.Brush(0xB3F6F4F8), 1), Corner = Corners.Pen(Theme.Brush(0xFFF6F4F8), Thick);
+        /// <summary>Around a whole display nothing is dark: there they need an edge of their own.</summary>
+        static readonly Pen Shade = Corners.Pen(Theme.Brush(0x73000000), 13), Large = Corners.Pen(Theme.Brush(0xFFF6F4F8), 8);
+        static readonly Geometry LargeCorner = Corners.UpperLeft(96, 16);
         Rect light = Rect.Empty;
-        string size;
+        bool isWhole;
 
         public Veil()
         {
             IsHitTestVisible = false;
         }
 
-        static Pen Line(Brush brush, double width)
+        /// <param name="isWhole">The hole is everything there is.</param>
+        public void Show(Rect hole, bool isWhole)
         {
-            Pen p = new Pen(brush, width);
-            p.Freeze();
-            return p;
-        }
-
-        /// <param name="text">null: the hole is everything there is, and needs no edge.</param>
-        public void Show(Rect hole, string text)
-        {
-            if (light == hole && size == text) return;
+            if (light == hole && this.isWhole == isWhole) return;
             light = hole;
-            size = text;
+            this.isWhole = isWhole;
             InvalidateVisual();
         }
 
@@ -346,23 +381,26 @@ namespace Kadraj.Shots
                 d.DrawRectangle(Dark, null, new Rect(0, 0, w, h));
                 return;
             }
+            if (isWhole)
+            {
+                Rect inside = Rect.Inflate(new Rect(0, 0, w, h), -Math.Min(22, w / 8), -Math.Min(22, h / 8));
+                Corners.Draw(d, inside, LargeCorner, Shade);
+                Corners.Draw(d, inside, LargeCorner, Large);
+                return;
+            }
             if (light.Top > 0) d.DrawRectangle(Dark, null, new Rect(0, 0, w, light.Top));
             if (light.Bottom < h) d.DrawRectangle(Dark, null, new Rect(0, light.Bottom, w, h - light.Bottom));
             if (light.Left > 0) d.DrawRectangle(Dark, null, new Rect(0, light.Top, light.Left, light.Height));
             if (light.Right < w) d.DrawRectangle(Dark, null, new Rect(light.Right, light.Top, w - light.Right, light.Height));
-            if (size == null) return;
             // Around the hole, not over what will be in the picture; at the edge of the display there is no other place.
-            Rect edge = Rect.Inflate(light, 1, 1);
-            edge.Intersect(new Rect(1, 1, Math.Max(0, w - 2), Math.Max(0, h - 2)));
+            Rect edge = Rect.Inflate(light, 0.5, 0.5);
+            edge.Intersect(new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
             if (!edge.IsEmpty) d.DrawRectangle(null, Edge, edge);
-
-            FormattedText t = new FormattedText(size, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 12.5, Theme.Text,
-                VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            double wide = Math.Ceiling(t.Width) + 18, high = 24;
-            double x = Math.Max(4, Math.Min(light.Right - wide, w - wide - 4)), y = light.Bottom + 8;
-            if (y + high > h - 4) y = light.Bottom - high - 8;
-            d.DrawRoundedRectangle(Plate, null, new Rect(x, y, wide, high), 7, 7);
-            d.DrawText(t, new Point(x + 9, y + (high - t.Height) / 2));
+            double shorter = Math.Min(light.Width, light.Height);
+            if (shorter < 16) return;
+            Rect around = Rect.Inflate(light, Away + Thick / 2, Away + Thick / 2);
+            around.Intersect(new Rect(Thick / 2, Thick / 2, Math.Max(0, w - Thick), Math.Max(0, h - Thick)));
+            if (!around.IsEmpty) Corners.Draw(d, around, Corners.UpperLeft(Math.Min(34, shorter / 2.6), Math.Min(5, shorter / 8)), Corner);
         }
     }
 }

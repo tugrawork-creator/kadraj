@@ -46,12 +46,14 @@ namespace Kadraj.Editor
         public const double NewZoomLength = 2, NewMaskLength = 3, NewLayoutLength = 4;
         const int UndoLevels = 200;
         /// <summary>Edits of the same name that follow each other faster than this are one step of undo.</summary>
-        const double Together = 0.6;
+        public const double Together = 0.6;
 
         sealed class Step
         {
             public string Name;
             public Project Project, Chosen;
+            /// <summary>What it has changed about somebody in the user's own list; null: nothing.</summary>
+            public OwnCharacters.Turn Turn;
         }
 
         public readonly string Folder;
@@ -182,7 +184,8 @@ namespace Kadraj.Editor
         /// <summary>The only way to change the project.</summary>
         /// <param name="name">For undo</param>
         /// <param name="together">Several in a row make one step (sliders); false for actions that stand for themselves</param>
-        public void Update(string name, Action<Project> change, bool together = true)
+        /// <param name="turn">What has been changed in the user's own list with it. Only for an action that stands for itself.</param>
+        public void Update(string name, Action<Project> change, bool together = true, OwnCharacters.Turn turn = null)
         {
             if (IsDeleted) return;
             Project old = Project, next = Json.Copy(old);
@@ -195,7 +198,7 @@ namespace Kadraj.Editor
             bool continues = together && name == lastName && past.Count > 0 && (isDragging || now - lastChange < Together * 1e7);
             if (!continues)
             {
-                past.Add(new Step { Name = name, Project = old, Chosen = chosen });
+                past.Add(new Step { Name = name, Project = old, Chosen = chosen, Turn = turn });
                 if (past.Count > UndoLevels) past.RemoveAt(0);
             }
             if (isChosen || !Arrangement.IsFilled(chosen)) chosen = next;
@@ -247,7 +250,7 @@ namespace Kadraj.Editor
             if (from.Count == 0 || IsDeleted) return;
             Step step = from[from.Count - 1];
             from.RemoveAt(from.Count - 1);
-            Step back = new Step { Name = step.Name, Project = Project, Chosen = chosen };
+            Step back = new Step { Name = step.Name, Project = Project, Chosen = chosen, Turn = step.Turn };
             to.Add(back);
             chosen = step.Chosen;
             lastName = null;
@@ -259,6 +262,7 @@ namespace Kadraj.Editor
                 next.Name = Project.Name;
             }
             Commit(next);
+            if (step.Turn != null) OwnCharacters.Return(step.Turn, from == past, Folder);
         }
 
         void Commit(Project next)
@@ -801,7 +805,7 @@ namespace Kadraj.Editor
 
         public void DeleteZoom(Guid id)
         {
-            Update(Text.Get("Zoomu Sil"), delegate(Project p) { p.Zooms.RemoveAll(delegate(Zoom z) { return z.Id == id; }); }, false);
+            Update(Text.Get("Zoom'u Sil"), delegate(Project p) { p.Zooms.RemoveAll(delegate(Zoom z) { return z.Id == id; }); }, false);
         }
 
         /// <summary>Makes the automatic zooms anew; those made by hand stay and win where both are.</summary>
@@ -1101,9 +1105,16 @@ namespace Kadraj.Editor
         // ------------------------------------------------------------------ A character in place of the camera
 
         /// <param name="who">Null: the camera again, or nobody</param>
-        public void SetCharacter(CharacterStyle who)
+        /// <param name="turn">See Update</param>
+        public void SetCharacter(CharacterStyle who, OwnCharacters.Turn turn = null)
         {
-            Update(Text.Get("Karakter"), p => Cast.Put(p, who), false);
+            Update(Text.Get("Karakter"), p => Cast.Put(p, who), false, turn);
+        }
+
+        /// <summary>The project is the same, but what is known about its character is not.</summary>
+        public void ShowAgain()
+        {
+            Sync(false);
         }
 
         /// <summary>The editor is closed: the pictures of characters that were only tried go.</summary>

@@ -319,6 +319,22 @@ namespace Kadraj.App
             Press(Button(page, "Kes"));
             m.Undo();
             Check(Near(m.Duration, whole) && m.Speech.Kept.All(k => k || true) && m.Speech.Kept[first], "geri alındı");
+            // The words of a sentence are out, but not the long pause behind them: one press still brings the sentence back.
+            int longest = -1;
+            for (int i = 1; i < spoken.Items.Length; i++)
+                if (spoken.Items[i].IsPause && m.Speech.Kept[i] && (longest < 0 || spoken.Items[i].Length > spoken.Items[longest].Length)) longest = i;
+            int sentence = spoken.SentenceAt(longest), from = spoken.FirstItem(sentence), to = spoken.FirstItem(sentence + 1) - 1;
+            bool[] said = new bool[spoken.Items.Length];
+            for (int i = from; i <= to; i++) said[i] = !spoken.Items[i].IsPause;
+            m.CutItems(said, "a");
+            double without = m.Duration;
+            Check(without < whole && m.Speech.Kept[longest], "sözleri kesilen cümlenin " + spoken.Items[longest].Length.ToString("0.0") + " saniyelik sessizliği duruyor");
+            list.CutAll(new ItemRange(from, to));
+            Check(Near(m.Duration, whole) && m.Project.Clips.Count == 1, "cümlenin düğmesi tek basışta hepsini geri getiriyor");
+            list.CutAll(new ItemRange(from, to));
+            Check(m.Duration < without && m.IsMarkedCut, "sonraki basış sessizliğiyle birlikte kesiyor");
+            list.CutAll(new ItemRange(from, to));
+            Check(Near(m.Duration, whole), "ve geri getiriyor");
             m.Selection = new Part(PartKind.Clip, m.Project.Clips[0].Id);
             Check(!m.Marked.HasValue, "çizelgede seçilen şey metindeki seçimi kaldırıyor");
             w.Inspector.Tab = InspectorTab.Text;

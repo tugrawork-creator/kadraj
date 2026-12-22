@@ -6,14 +6,15 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Media;
+using Kadraj.Models;
 using Kadraj.Rendering;
 
 namespace Kadraj.Highlights
 {
     /// <summary>
     /// Small pictures of moments of a film, in the order in which they are wanted. Those that need no other picture are much
-    /// quicker to have, so it is one of them, as near as possible. A thread of its own makes them, with a graphics device that is
-    /// given back when nothing more is wanted for a while.
+    /// quicker to have, so it is one of them, as near as possible, but never one that the user has cut out. A thread of its own
+    /// makes them, with a graphics device that is given back when nothing more is wanted for a while.
     /// </summary>
     sealed class HighlightPictures : IDisposable
     {
@@ -21,6 +22,25 @@ namespace Kadraj.Highlights
         const int Side = 360, Most = 240;
         /// <summary>A picture may be so far away from the moment (seconds).</summary>
         const double Near = 1.5;
+
+        /// <summary>A part of the film with nothing cut out of it (seconds)</summary>
+        sealed class Piece
+        {
+            public double From, Until;
+
+            public bool Has(double time)
+            {
+                // Times are rounded in many places.
+                return time >= From - 0.01 && time <= Until + 0.01;
+            }
+        }
+
+        sealed class Made
+        {
+            public BitmapSource Picture;
+            /// <summary>Of which second it is</summary>
+            public double At;
+        }
 
         /// <summary>What it takes to read them</summary>
         sealed class Source : IDisposable
@@ -35,7 +55,7 @@ namespace Kadraj.Highlights
             {
                 try
                 {
-                    keys = Mp4Info.Read(path).Keys.ToArray();
+                    keys = Mp4Info.Read(path, RecordingPulse.Step).Keys.ToArray();
                     resampler = new Resampler(gpu);
                     reader = new VideoReader(gpu, path);
                 }
@@ -46,14 +66,19 @@ namespace Kadraj.Highlights
                 }
             }
 
-            public BitmapSource At(double time)
+            /// <param name="piece">Another part of the film must not be seen; null = nothing is cut out there.</param>
+            /// <param name="seen">Of which second the picture is</param>
+            public BitmapSource At(double time, Piece piece, out double seen)
             {
                 int after = Array.BinarySearch(keys, time);
                 if (after < 0) after = ~after;
                 double best = double.MaxValue;
-                for (int i = Math.Max(0, after - 1); i <= after && i < keys.Length; i++) if (Math.Abs(keys[i] - time) < Math.Abs(best - time)) best = keys[i];
+                for (int i = Math.Max(0, after - 1); i <= after && i < keys.Length; i++)
+                    if ((piece == null || keys[i] >= piece.From && keys[i] < piece.Until) && Math.Abs(keys[i] - time) < Math.Abs(best - time)) best = keys[i];
+                bool isNear = Math.Abs(best - time) <= Near;
+                seen = isNear ? best : time;
                 // Not before it begins: times are rounded in many places.
-                VideoPicture p = reader.At(Math.Abs(best - time) <= Near ? best + 0.002 : time);
+                VideoPicture p = reader.At(isNear ? best + 0.002 : time);
                 if (p == null) return null;
                 if (canvas == null)
                 {
@@ -75,7 +100,8 @@ namespace Kadraj.Highlights
 
         readonly string path;
         readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-        readonly Dictionary<double, BitmapSource> made = new Dictionary<double, BitmapSource>();
+        readonly Dictionary<double, Made> made = new Dictionary<double, Made>();
+        volatile Piece[] pieces = new Piece[0];
         readonly List<double> wanted = new List<double>();
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly Thread thread;
@@ -98,13 +124,30 @@ namespace Kadraj.Highlights
         /// <summary>The picture of this moment; null = there is none (yet).</summary>
         public BitmapSource At(double time)
         {
-            BitmapSource b;
-            return made.TryGetValue(time, out b) ? b : null;
+            Made m;
+            return made.TryGetValue(time, out m) ? m.Picture : null;
+        }
+
+        /// <summary>For the automatic tests: of which second that picture is</summary>
+        public double SecondOf(double time)
+        {
+            return made[time].At;
         }
 
         /// <summary>From now on these are wanted and nothing else, the first one first.</summary>
-        public void Want(IEnumerable<double> times)
+        /// <param name="kept">What is still a part of the recording</param>
+        public void Want(IEnumerable<double> times, IEnumerable<Clip> kept)
         {
+            List<Piece> next = new List<Piece>();
+            foreach (Clip c in kept.OrderBy(c => c.SourceStart))
+            {
+                Piece last = next.Count > 0 ? next[next.Count - 1] : null;
+                // What was only divided is still one.
+                if (last != null && last.Has(c.SourceStart)) last.Until = Math.Max(last.Until, c.SourceEnd);
+                else next.Add(new Piece { From = c.SourceStart, Until = c.SourceEnd });
+            }
+            pieces = next.ToArray();
+            foreach (double old in made.Where(m => !IsStillThere(m.Key, m.Value.At)).Select(m => m.Key).ToList()) made.Remove(old);
             List<double> all = times.Distinct().ToList();
             if (made.Count > Most) foreach (double old in made.Keys.Except(all).ToList()) made.Remove(old);
             lock (wanted)
@@ -113,6 +156,18 @@ namespace Kadraj.Highlights
                 wanted.AddRange(all.Where(t => !made.ContainsKey(t)));
             }
             wake.Set();
+        }
+
+        Piece PieceOf(double time)
+        {
+            return Array.Find(pieces, p => p.Has(time));
+        }
+
+        /// <summary>Nothing was cut out between a moment and its picture.</summary>
+        bool IsStillThere(double time, double seen)
+        {
+            Piece piece = PieceOf(time);
+            return piece == null || piece.Has(seen);
         }
 
         /// <summary>Returns once the file is closed.</summary>
@@ -146,12 +201,12 @@ namespace Kadraj.Highlights
                     source = null;
                     continue;
                 }
-                double time = next.Value;
+                double time = next.Value, seen = time;
                 BitmapSource picture = null;
                 try
                 {
                     if (source == null) source = new Source(path);
-                    picture = source.At(time);
+                    picture = source.At(time, PieceOf(time), out seen);
                 }
                 catch (Exception e)
                 {
@@ -163,8 +218,9 @@ namespace Kadraj.Highlights
                 }
                 dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate
                 {
-                    if (closing) return;
-                    made[time] = picture;
+                    // If something was cut out meanwhile, it is wanted once more already.
+                    if (closing || !IsStillThere(time, seen)) return;
+                    made[time] = new Made { Picture = picture, At = seen };
                     if (picture != null && Added != null) Added();
                 }));
             }

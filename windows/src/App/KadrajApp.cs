@@ -190,6 +190,7 @@ namespace Kadraj.App
                 if (tray != null) tray.Tell(Text.Get("Klip kaydedilemedi"), Coordinator.IsKeeping ? problem + " " + Text.Get("Son saniyeler saklanmaya devam ediyor.") : problem);
             };
             Coordinator.KeepingEnded += OnKeepingEnded;
+            ChatCopy.Ended += OnCopyEnded;
             app.SessionEnding += delegate
             {
                 // This first: it needs the network, and goes on while the rest is done.
@@ -227,7 +228,7 @@ namespace Kadraj.App
 
         public static void OpenLibrary()
         {
-            if (hidden.Count > 0) return;       // not into a running recording
+            if (Coordinator.IsBusy || hidden.Count > 0) return;     // not into a running recording
             if (library == null)
             {
                 library = new LibraryWindow();
@@ -252,9 +253,10 @@ namespace Kadraj.App
             recorder.Reveal();
         }
 
-        public static void OpenEditor(Project p)
+        /// <summary>Null: not now, something is being recorded.</summary>
+        public static EditorWindow OpenEditor(Project p)
         {
-            if (Coordinator.IsBusy) return;
+            if (Coordinator.IsBusy) return null;
             EditorWindow editor;
             if (!editors.TryGetValue(p.Id, out editor))
             {
@@ -267,6 +269,36 @@ namespace Kadraj.App
                 };
             }
             editor.Reveal();
+            return editor;
+        }
+
+        /// <summary>What is done in an editor is written down half a second later. This is for whoever needs it now.</summary>
+        public static void SaveEditors()
+        {
+            foreach (EditorWindow e in editors.Values) e.SaveDone();
+        }
+
+        /// <summary>For something that has no window any more</summary>
+        public static void Tell(string title, string text)
+        {
+            if (KadrajWindow.IsTest) Told = title;
+            if (tray != null) tray.Tell(title, text);
+        }
+
+        /// <summary>For the automatic tests: what was told last</summary>
+        public static string Told;
+
+        /// <summary>
+        /// Somebody waits for a video that they want to paste into a chat. The window that says that it is there may be closed by
+        /// now. During a recording the message would be in it: then the library says it later.
+        /// </summary>
+        static void OnCopyEnded()
+        {
+            if (library != null || Coordinator.IsBusy || highlights.Values.Any(w => w.TellsOfCopy)) return;
+            string title, text;
+            // Windows cuts a title after 63 letters.
+            ChatCopy.Shared.Describe(out title, out text, 63);
+            Tell(title, text);
         }
 
         /// <summary>The best moments of a recording</summary>
@@ -305,6 +337,8 @@ namespace Kadraj.App
             if (!CanOpenShots || IsShotOpen(name)) return;
             ShotWindow window = new ShotWindow(shot, name);
             shots.Add(window);
+            // What was made of it is a screenshot, too.
+            window.Saved += delegate { if (library != null) library.RefreshShots(); };
             window.Closed += delegate
             {
                 shots.Remove(window);
@@ -349,8 +383,15 @@ namespace Kadraj.App
             Settings.Shared.ToldAboutTray = true;
             Settings.Shared.Save();
             tray.Tell(Text.Get("Kadraj burada bekliyor"), HotKeys.IsAvailable
-                ? Text.Format("%@ ile istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla.", HotKeys.RecordName)
+                ? Text.Format("Kayıt için istediğin an %@ tuşlarına bas. Kapatmak için simgeye tıkla.", HotKeys.RecordName)
                 : Text.Get("Buradan istediğin an kayıt başlatabilirsin. Kapatmak için simgeye tıkla."));
+        }
+
+        /// <summary>A screenshot, on the page of the library where they all are</summary>
+        public static void ShowShot(string path)
+        {
+            OpenLibrary();
+            if (library != null) library.ShowShot(path);
         }
 
         public static MenuItem ShotItem()
@@ -389,7 +430,7 @@ namespace Kadraj.App
             // Windows 11 opens its own tool with that key, and keeps it for that.
             int answer = Dialog.Ask(owner, Text.Format("%@ dolu", wish), Text.Get("Bu tuşu Windows ya da başka bir program kullanıyor. Windows kullanıyorsa: Ayarlar > Erişilebilirlik > Klavye bölümünde “Print Screen” tuşunun ekran yakalamayı açmasını kapat, sonra burada yeniden seç.") + until,
                 new[] { Text.Get("Tamam"), Text.Get("Klavye Ayarlarını Aç") }, 0);
-            if (answer == 1) Process.Start(new ProcessStartInfo("ms-settings:easeofaccess-keyboard") { UseShellExecute = true });
+            if (answer == 1) Outside.Open("ms-settings:easeofaccess-keyboard");
         }
 
         public static void AddUpdateItems(ContextMenu menu)
@@ -439,12 +480,14 @@ namespace Kadraj.App
             isQuitting = true;
             if (Coordinator.Phase == RecordingPhase.Recording) await Coordinator.Stop();
             else if (Coordinator.Phase != RecordingPhase.Finishing) await Coordinator.Cancel();
-            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || highlights.Values.Any(w => w.IsMaking)) await Task.Delay(100);
+            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || HighlightsWindow.IsAnyMaking) await Task.Delay(100);
             foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).ToList())
             {
                 w.Close();
-                if (!w.IsVisible) continue;
-                isQuitting = false;         // an export shall go on, or something is not saved yet
+                if (w.Handle == IntPtr.Zero) continue;
+                // An export shall go on, or something is not saved yet. If a recording has begun instead of an answer, the window
+                // is only hidden.
+                isQuitting = false;
                 return;
             }
             FilmQueue.Shared.Cancel();
@@ -457,12 +500,27 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ Recording
 
-        /// <summary>The shortcut. The camera may be in use for the preview in the recorder window.</summary>
-        static async void Record()
+        /// <summary>As long as it is open, the shortcut begins what is chosen there.</summary>
+        public static bool IsRecorderOpen { get { return recorder != null; } }
+
+        /// <summary>The shortcut.</summary>
+        static void Record()
+        {
+            if (Coordinator.Phase == RecordingPhase.Idle && recorder != null)
+            {
+                ShotTaker.Shared.Abandon();
+                recorder.StartByShortcut();
+            }
+            else RecordAgain();
+        }
+
+        /// <summary>Begins once more what was recorded last, or ends what is running. The camera may be in use for the preview in the recorder window.</summary>
+        public static async void RecordAgain()
         {
             ShotTaker.Shared.Abandon();
             if (Coordinator.Phase == RecordingPhase.Idle && recorder != null)
             {
+                if (recorder.IsStarting) return;        // it begins in a moment
                 Capture.CameraCapture camera = await recorder.GiveCamera();
                 if (camera != null) await Task.Run(delegate { camera.Dispose(); });
             }
@@ -479,6 +537,7 @@ namespace Kadraj.App
                 wasInFront = ActiveWindow != null;
                 foreach (Window w in Application.Current.Windows)
                     if (w is KadrajWindow && !(w is Dialog) && w.IsVisible) hidden.Add(w);
+                CloseQuestions(hidden);
                 foreach (Window w in hidden) w.Hide();
             }
             if (hotKeys != null) hotKeys.ListenWhileRecording(Coordinator.Phase == RecordingPhase.Recording, !Coordinator.IsKeeping);
@@ -487,7 +546,23 @@ namespace Kadraj.App
                 tray.Tell(Text.Get("Klip tuşu başka bir programda"), Text.Get("Klipleri görev çubuğundaki Kadraj simgesinin menüsünden kaydedebilirsin."));
             if (isBusy) return;
             ShowWindows();
-            if (recorder != null) recorder.ResumePreview();
+            // Not at once: after a recording that worked out the window is closed, and the camera would light up for nothing.
+            Application.Current.Dispatcher.BeginInvoke((Action)delegate { if (!Coordinator.IsBusy && recorder != null) recorder.ResumePreview(); }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        /// <summary>
+        /// A question that is still open would stay on the desktop, and be in the recording. So would a window of Windows in which
+        /// files are chosen. Whoever begins to record has thought better of it.
+        /// </summary>
+        /// <param name="windows">Those above which there may be one</param>
+        internal static void CloseQuestions(IEnumerable<Window> windows)
+        {
+            foreach (Dialog d in Application.Current.Windows.OfType<Dialog>().Reverse().ToList()) d.Close();
+            foreach (Window w in windows)
+            {
+                IntPtr own = new WindowInteropHelper(w).Handle, above = Desktop.GetLastActivePopup(own);
+                if (above != own && !Desktop.IsWindowEnabled(own)) Desktop.AskToClose(above);
+            }
         }
 
         /// <summary>For a screenshot from a button or a menu, which shall not show Kadraj itself. The result brings the windows back.</summary>
@@ -554,7 +629,13 @@ namespace Kadraj.App
         {
             // As after a recording: the window that began it has done its duty.
             if (recorder != null && clips > 0) recorder.Close();
-            if (tray == null || clips == 0 && reason == null) return;
+            if (tray == null) return;
+            if (clips == 0 && reason == null)
+            {
+                // Whoever looks for a clip now did not find the key for it.
+                if (!isQuitting && HotKeys.CanMark) tray.Tell(Text.Get("Hiç klip almadın"), Text.Format("Bir anı klip yapmak için hemen ardından %@ tuşlarına bas.", HotKeys.MarkName));
+                return;
+            }
             string made = clips > 0 ? Text.Format("%lld klip kütüphanede", clips) : null;
             if (reason == null) tray.Tell(made, Text.Get("Kütüphaneyi açmak için buraya tıkla."));
             else tray.Tell(Text.Get("Son saniyeler artık saklanmıyor"), made != null ? reason + " " + made + "." : reason);

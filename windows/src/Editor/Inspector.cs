@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using Kadraj.App;
 using Kadraj.Design;
 
@@ -10,9 +11,13 @@ namespace Kadraj.Editor
 {
     enum InspectorTab { Background, Camera, Cursor, Zoom, Mask, Clip, Sound, Text }
 
-    /// <summary>The panel on the right: everything that can be set. What is selected in the timeline brings its tab along.</summary>
+    /// <summary>
+    /// The panel on the right: everything that can be set. The names of its pages stand at the side, all of them in sight.
+    /// What is selected in the timeline brings its page along.
+    /// </summary>
     sealed class Inspector : Grid
     {
+        const double ButtonHeight = 66, Between = 6;
         static readonly string[] Signs = { Glyph.Picture, Glyph.Video, Glyph.Mouse, Glyph.ZoomIn, Glyph.Hide, Glyph.Film, Glyph.Speaker, Glyph.Letters };
 
         readonly EditorModel model;
@@ -23,50 +28,49 @@ namespace Kadraj.Editor
         public Inspector(EditorModel model, Thumbnails thumbnails)
         {
             this.model = model;
-            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            RowDefinitions.Add(new RowDefinition());
-
-            // The tabs share the width by the length of their names.
+            ColumnDefinitions.Add(new ColumnDefinition());
+            ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             string[] names = { Text.Get("Arka Plan"), Text.Get("Kamera"), Text.Get("İmleç"), Text.Get("Zoom"), Text.Get("Maske"), Text.Get("Klip"), Text.Get("Ses"), Text.Get("Yazı") };
-            Grid bar = new Grid { Margin = new Thickness(7, 7, 7, 6) };
+            // What a camera has seen has no second picture, and neither that nor a film nor a game have a pointer: the pages
+            // would have nothing to set.
+            bool[] isLeftOut = new bool[names.Length];
+            isLeftOut[(int)InspectorTab.Camera] = model.Project.Screen.IsCamera;
+            isLeftOut[(int)InspectorTab.Cursor] = !model.Project.Screen.HasPointer;
+            UniformGrid rail = Ui.OneStop(new UniformGrid { Columns = 1, Margin = new Thickness(6, 3, 6, 3) });
             for (int i = 0; i < names.Length; i++)
             {
                 InspectorTab tab = (InspectorTab)i;
-                TextBlock sign = Ui.Icon(Signs[i], 15), name = new TextBlock { Text = names[i], FontFamily = Theme.Font, FontSize = 10.5, HorizontalAlignment = HorizontalAlignment.Center };
+                TextBlock sign = Ui.Icon(Signs[i], 20), name = new TextBlock { Text = names[i], HorizontalAlignment = HorizontalAlignment.Center };
                 sign.ClearValue(TextBlock.ForegroundProperty);
-                RadioButton b = buttons[i] = new RadioButton { Style = Theme.Style("Tab"), Content = Ui.Column(4, sign, name), GroupName = "tabs" };
+                RadioButton b = buttons[i] = new RadioButton { Style = Theme.Style("Tab"), Content = Ui.Column(5, sign, name), GroupName = "tabs", Margin = new Thickness(0, Between / 2, 0, Between / 2) };
                 AutomationProperties.SetName(b, names[i]);
-                name.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(name.DesiredSize.Width + 13, GridUnitType.Star) });
+                KeyboardNavigation.SetAcceptsReturn(b, true);
                 b.Checked += delegate { Show(tab); };
-                SetColumn(b, i);
-                bar.Children.Add(b);
+                Ui.Show(b, !isLeftOut[i]);
+                rail.Children.Add(b);
             }
-            Children.Add(bar);
-            Border line = new Border { Height = 1, Background = Theme.Brush(0x17FFFFFF), VerticalAlignment = VerticalAlignment.Bottom };
-            Children.Add(line);
+            // In a low window the buttons move together; a high one leaves room below them.
+            Grid side = new Grid();
+            double all = rail.Margin.Top + rail.Margin.Bottom + Array.FindAll(isLeftOut, isOut => !isOut).Length * (ButtonHeight + Between);
+            side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1000, GridUnitType.Star), MaxHeight = all });
+            side.RowDefinitions.Add(new RowDefinition());
+            side.Children.Add(rail);
+            Border edge = Theme.Paint(new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left }, Border.BackgroundProperty, Theme.Line);
+            SetRowSpan(edge, 2);
+            side.Children.Add(edge);
+            SetColumn(side, 1);
+            Children.Add(side);
 
-            TextPage = new TextPage(model);
+            TextPage = new TextPage(model, thumbnails);
+            Glimpse own = new Glimpse(model, thumbnails);
             pages = new FrameworkElement[]
             {
-                new BackgroundPage(model), new CameraPage(model), new CursorPage(model), new ZoomPage(model, thumbnails), new MaskPage(model), new ClipPage(model), new SoundPage(model), TextPage
+                new BackgroundPage(model, own), new CameraPage(model, own), new CursorPage(model), new ZoomPage(model, thumbnails), new MaskPage(model, own), new ClipPage(model), new SoundPage(model), TextPage
             };
             foreach (FrameworkElement p in pages)
             {
                 p.Visibility = Visibility.Collapsed;
-                SetRow(p, 1);
                 Children.Add(p);
-            }
-            // What a camera has seen has no second picture, and neither that nor a film nor a game have a pointer: the pages
-            // would have nothing to set.
-            bool[] isLeftOut = new bool[buttons.Length];
-            isLeftOut[(int)InspectorTab.Camera] = model.Project.Screen.IsCamera;
-            isLeftOut[(int)InspectorTab.Cursor] = !model.Project.Screen.HasPointer;
-            for (int n = 0; n < isLeftOut.Length; n++)
-            {
-                if (!isLeftOut[n]) continue;
-                Ui.Show(buttons[n], false);
-                bar.ColumnDefinitions[n].Width = new GridLength(0);
             }
             Tab = InspectorTab.Background;
             model.StateChanged += Follow;

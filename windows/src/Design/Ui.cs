@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
@@ -12,15 +16,20 @@ namespace Kadraj.Design
 {
     /// <summary>
     /// Children in a row or a column with a distance between them. Hidden ones take no room. Those marked with
-    /// Fill share what is left.
+    /// Fill share what is left. A row that is too narrow leaves out those that have a number in GivesWay.
     /// </summary>
     sealed class Stack : Panel
     {
         public static readonly DependencyProperty FillProperty = DependencyProperty.RegisterAttached("Fill", typeof(bool), typeof(Stack),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
+        /// <summary>The lowest number goes first, and those with the same one go together. 0 always stays.</summary>
+        public static readonly DependencyProperty GivesWayProperty = DependencyProperty.RegisterAttached("GivesWay", typeof(int), typeof(Stack),
+            new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
 
         readonly bool vertical;
         double spacing;
+        /// <summary>There is no room for those with a number up to this one.</summary>
+        int without;
 
         public Stack(bool vertical, double spacing)
         {
@@ -43,13 +52,39 @@ namespace Kadraj.Design
             return (bool)e.GetValue(FillProperty);
         }
 
+        static int OrderOf(UIElement e)
+        {
+            return (int)e.GetValue(GivesWayProperty);
+        }
+
+        bool IsOut(UIElement e)
+        {
+            return e.Visibility == Visibility.Collapsed || OrderOf(e) > 0 && OrderOf(e) <= without;
+        }
+
+        void MakeRoom(Size available)
+        {
+            without = 0;
+            int last = 0;
+            foreach (UIElement e in InternalChildren) if (e.Visibility != Visibility.Collapsed) last = Math.Max(last, OrderOf(e));
+            if (vertical || last == 0) return;
+            foreach (UIElement e in InternalChildren) if (e.Visibility != Visibility.Collapsed && !Fills(e)) e.Measure(new Size(double.PositiveInfinity, available.Height));
+            for (; without < last; without++)
+            {
+                double wanted = -spacing;
+                foreach (UIElement e in InternalChildren) if (!IsOut(e)) wanted += spacing + (Fills(e) ? 0 : e.DesiredSize.Width);
+                if (wanted <= available.Width) return;
+            }
+        }
+
         protected override Size MeasureOverride(Size available)
         {
+            MakeRoom(available);
             double along = 0, across = 0, limit = vertical ? available.Height : available.Width;
             int count = 0, fillers = 0;
             foreach (UIElement e in InternalChildren)
             {
-                if (e.Visibility == Visibility.Collapsed) continue;
+                if (IsOut(e)) continue;
                 count++;
                 if (Fills(e))
                 {
@@ -66,7 +101,7 @@ namespace Kadraj.Design
             double share = fillers > 0 ? Math.Max(0, limit - along) / fillers : 0, filled = 0;
             foreach (UIElement e in InternalChildren)
             {
-                if (e.Visibility == Visibility.Collapsed || !Fills(e)) continue;
+                if (IsOut(e) || !Fills(e)) continue;
                 e.Measure(vertical ? new Size(available.Width, share) : new Size(share, available.Height));
                 filled += vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
                 across = Math.Max(across, vertical ? e.DesiredSize.Width : e.DesiredSize.Height);
@@ -81,7 +116,7 @@ namespace Kadraj.Design
             int count = 0, fillers = 0;
             foreach (UIElement e in InternalChildren)
             {
-                if (e.Visibility == Visibility.Collapsed) continue;
+                if (IsOut(e)) continue;
                 count++;
                 if (Fills(e)) fillers++;
                 else used += vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
@@ -91,59 +126,14 @@ namespace Kadraj.Design
             foreach (UIElement e in InternalChildren)
             {
                 if (e.Visibility == Visibility.Collapsed) continue;
+                if (IsOut(e))
+                {
+                    e.Arrange(new Rect());          // cut off to nothing
+                    continue;
+                }
                 double length = Fills(e) ? share : vertical ? e.DesiredSize.Height : e.DesiredSize.Width;
                 e.Arrange(vertical ? new Rect(0, at, final.Width, length) : new Rect(at, 0, length, final.Height));
                 at += length + spacing;
-            }
-            return final;
-        }
-    }
-
-    /// <summary>As many equal columns as fit, like the grid of recordings.</summary>
-    sealed class AdaptiveGrid : Panel
-    {
-        readonly double narrowest, widest, spacing;
-
-        public AdaptiveGrid(double narrowest, double widest, double spacing)
-        {
-            this.narrowest = narrowest;
-            this.widest = widest;
-            this.spacing = spacing;
-        }
-
-        public int Columns { get; private set; }
-
-        double ColumnWidth(double available)
-        {
-            if (double.IsInfinity(available)) available = narrowest;
-            Columns = Math.Max(1, (int)((available + spacing) / (narrowest + spacing)));
-            return Math.Max(0, Math.Min(widest, (available - spacing * (Columns - 1)) / Columns));
-        }
-
-        protected override Size MeasureOverride(Size available)
-        {
-            double width = ColumnWidth(available.Width), height = 0, row = 0;
-            for (int i = 0; i < InternalChildren.Count; i++)
-            {
-                InternalChildren[i].Measure(new Size(width, double.PositiveInfinity));
-                row = Math.Max(row, InternalChildren[i].DesiredSize.Height);
-                if (i % Columns != Columns - 1 && i != InternalChildren.Count - 1) continue;
-                height += row + (height > 0 ? spacing : 0);
-                row = 0;
-            }
-            return new Size(double.IsInfinity(available.Width) ? width : available.Width, height);
-        }
-
-        protected override Size ArrangeOverride(Size final)
-        {
-            double width = ColumnWidth(final.Width), y = 0;
-            for (int first = 0; first < InternalChildren.Count; first += Columns)
-            {
-                int end = Math.Min(first + Columns, InternalChildren.Count);
-                double row = 0;
-                for (int i = first; i < end; i++) row = Math.Max(row, InternalChildren[i].DesiredSize.Height);
-                for (int i = first; i < end; i++) InternalChildren[i].Arrange(new Rect((i - first) * (width + spacing), y, width, row));
-                y += row + spacing;
             }
             return final;
         }
@@ -177,6 +167,38 @@ namespace Kadraj.Design
             return element;
         }
 
+        /// <summary>If its row is too narrow it is left out: those with the lowest number first, and those with the same one together.</summary>
+        public static T GivesWay<T>(T element, int order) where T : UIElement
+        {
+            element.SetValue(Stack.GivesWayProperty, order);
+            return element;
+        }
+
+        /// <summary>
+        /// How wide something would like to be, with all that was just changed inside of it. Until the next layout only the
+        /// nearest parent of that knows about it, and the others repeat what they said last.
+        /// </summary>
+        public static double WidthOf(UIElement element)
+        {
+            AskAgain(element);
+            element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return element.DesiredSize.Width;
+        }
+
+        /// <summary>Whoever has something new inside will measure again. Whether this one has.</summary>
+        static bool AskAgain(UIElement element)
+        {
+            if (element.Visibility == Visibility.Collapsed) return false;
+            bool hasNews = !element.IsMeasureValid;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            {
+                UIElement child = VisualTreeHelper.GetChild(element, i) as UIElement;
+                if (child != null) hasNews |= AskAgain(child);
+            }
+            if (hasNews) element.InvalidateMeasure();
+            return hasNews;
+        }
+
         public static UIElement Spacer()
         {
             return Stretch(new Border { IsHitTestVisible = false });
@@ -201,23 +223,73 @@ namespace Kadraj.Design
             return element;
         }
 
+        /// <summary>At a fixed place in a Grid. Without a size it keeps its own.</summary>
+        public static T At<T>(T element, double x, double y, double width = double.NaN, double height = double.NaN) where T : FrameworkElement
+        {
+            element.HorizontalAlignment = HorizontalAlignment.Left;
+            element.VerticalAlignment = VerticalAlignment.Top;
+            element.Margin = new Thickness(x, y, 0, 0);
+            if (!double.IsNaN(width)) element.Width = width;
+            if (!double.IsNaN(height)) element.Height = height;
+            return element;
+        }
+
         public static void Show(UIElement element, bool visible)
         {
             element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        /// <summary>
+        /// The panel holds these afterwards, in this order. Only what differs is taken out or put in: anything else would be laid
+        /// out anew down to the last letter, and would lose the keyboard.
+        /// </summary>
+        public static void SetChildren(Panel panel, IList<UIElement> wanted)
+        {
+            HashSet<UIElement> stay = new HashSet<UIElement>(wanted);
+            for (int i = panel.Children.Count - 1; i >= 0; i--) if (!stay.Contains(panel.Children[i])) panel.Children.RemoveAt(i);
+            for (int i = 0; i < wanted.Count; i++)
+            {
+                if (i < panel.Children.Count && panel.Children[i] == wanted[i]) continue;
+                panel.Children.Remove(wanted[i]);
+                panel.Children.Insert(i, wanted[i]);
+            }
+        }
+
         // ------------------------------------------------------------------ Text
 
-        public static TextBlock Text(string text, double size = 13, FontWeight? weight = null, Brush color = null)
+        public static TextBlock Text(string text, double size = 14, FontWeight? weight = null, Brush color = null)
         {
-            TextBlock t = new TextBlock { Text = text, FontSize = size, Foreground = color ?? Theme.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            TextBlock t = new TextBlock { Text = text, FontSize = size, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             if (weight.HasValue) t.FontWeight = weight.Value;
-            if (size >= 18) t.FontFamily = Theme.Display;
-            return t;
+            return Theme.Paint(t, TextBlock.ForegroundProperty, color ?? Theme.Text);
+        }
+
+        /// <summary>Sets a text in which some words are stronger, like the names of keys.</summary>
+        public static void Emphasize(TextBlock block, string text, params string[] strong)
+        {
+            block.Inlines.Clear();
+            for (int at = 0; at < text.Length; )
+            {
+                int next = text.Length;
+                string found = null;
+                foreach (string s in strong)
+                {
+                    int i = string.IsNullOrEmpty(s) ? -1 : text.IndexOf(s, at, StringComparison.Ordinal);
+                    if (i < 0 || i >= next) continue;
+                    next = i;
+                    found = s;
+                }
+                if (next > at) block.Inlines.Add(new Run(text.Substring(at, next - at)));
+                if (found == null) return;
+                Run r = new Run(found) { FontWeight = FontWeights.Bold };
+                r.SetResourceReference(TextElement.ForegroundProperty, "Text");
+                block.Inlines.Add(r);
+                at = next + found.Length;
+            }
         }
 
         /// <summary>Several lines, quieter.</summary>
-        public static TextBlock Note(string text, double size = 12)
+        public static TextBlock Note(string text, double size = 13)
         {
             TextBlock t = Text(text, size, null, Theme.Text2);
             t.TextWrapping = TextWrapping.Wrap;
@@ -225,13 +297,22 @@ namespace Kadraj.Design
             return t;
         }
 
+        /// <summary>A sign stands beside its word, or on something that has a name. Nobody is helped by hearing its number.</summary>
+        sealed class Sign : TextBlock
+        {
+            protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+            {
+                return null;
+            }
+        }
+
         public static TextBlock Icon(string glyph, double size = 15, Brush color = null)
         {
-            return new TextBlock
+            TextBlock t = new Sign
             {
-                Text = glyph, FontFamily = Theme.Icons, FontSize = size, Foreground = color ?? Theme.Text,
-                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
+                Text = glyph, FontFamily = Theme.Icons, FontSize = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
             };
+            return Theme.Paint(t, TextBlock.ForegroundProperty, color ?? Theme.Text);
         }
 
         // ------------------------------------------------------------------ Controls
@@ -247,17 +328,16 @@ namespace Kadraj.Design
         public static void SetContent(Button b, string title, string glyph)
         {
             AutomationProperties.SetName(b, title);
-            TextBlock t = Text(title, b.FontSize);
-            t.Foreground = null;
+            TextBlock t = AsButton(Text(title));
+            b.Content = glyph == null ? (object)t : Row(7, AsButton(Icon(glyph)), t);
+        }
+
+        /// <summary>In the colour and as large as the letters of the button that it stands in, also if those change later.</summary>
+        static TextBlock AsButton(TextBlock t)
+        {
             t.ClearValue(TextBlock.ForegroundProperty);
-            if (glyph == null)
-            {
-                b.Content = t;
-                return;
-            }
-            TextBlock icon = Icon(glyph, 13);
-            icon.ClearValue(TextBlock.ForegroundProperty);
-            b.Content = Row(7, icon, t);
+            t.ClearValue(TextBlock.FontSizeProperty);
+            return t;
         }
 
         /// <summary>A button with nothing but a sign; the tip tells what it does.</summary>
@@ -287,8 +367,39 @@ namespace Kadraj.Design
             return element;
         }
 
-        /// <summary>For the automatic tests, which leave the clipboard of the user alone: what would be in it</summary>
+        /// <summary>
+        /// Things of which one is chosen: all of them together are one stop for the Tab key, and the arrows go on from there. One
+        /// arrives where the TabIndex is lowest, and that is the chosen one. Whatever is no RadioButton sees to that itself.
+        /// </summary>
+        public static T OneStop<T>(T set) where T : Panel
+        {
+            KeyboardNavigation.SetTabNavigation(set, KeyboardNavigationMode.Once);
+            Action<RadioButton> mark = r => { if (r != null) r.TabIndex = r.IsChecked == true ? 0 : int.MaxValue; };
+            RoutedEventHandler changed = (sender, e) => mark(e.OriginalSource as RadioButton);
+            set.AddHandler(ToggleButton.CheckedEvent, changed);
+            set.AddHandler(ToggleButton.UncheckedEvent, changed);
+            set.Loaded += delegate { foreach (UIElement each in set.Children) mark(each as RadioButton); };
+            return set;
+        }
+
+        /// <summary>For the automatic tests: what was said last</summary>
+        public static string Announced;
+
+        /// <summary>
+        /// Says something to those who listen to the screen. What appears without having the keyboard they would only find by
+        /// chance.
+        /// </summary>
+        /// <param name="at">Where it is written</param>
+        public static void Announce(UIElement at, string words)
+        {
+            Announced = words;
+            AutomationPeer p = UIElementAutomationPeer.CreatePeerForElement(at);
+            if (p != null) p.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.ImportantMostRecent, words, "news");
+        }
+
+        /// <summary>For the automatic tests, which leave the clipboard of the user alone: what would be in it, and whether another program holds it</summary>
         public static string Copied;
+        public static bool IsClipboardHeld;
 
         /// <summary>False if another program holds the clipboard.</summary>
         public static bool Copy(string text)
@@ -322,8 +433,8 @@ namespace Kadraj.Design
         {
             if (KadrajWindow.IsTest)
             {
-                Copied = shown;
-                return true;
+                if (!IsClipboardHeld) Copied = shown;
+                return !IsClipboardHeld;
             }
             try
             {
@@ -345,7 +456,7 @@ namespace Kadraj.Design
                 Content = glyph == null ? (object)t : Row(8, new Border { Width = 18, Child = Icon(glyph, 14, Theme.Text2) }, t)
             };
             AutomationProperties.SetName(b, title);
-            b.Click += delegate { changed(b.IsChecked == true); };
+            if (changed != null) b.Click += delegate { changed(b.IsChecked == true); };
             return b;
         }
 
@@ -360,14 +471,12 @@ namespace Kadraj.Design
 
         // ------------------------------------------------------------------ Surfaces
 
-        /// <summary>A panel of smoked glass.</summary>
-        public static Border Glass(UIElement content, double radius = Theme.CardRadius, double padding = 16)
+        /// <summary>A panel on the ground of the window.</summary>
+        public static Border Panel(UIElement content, double radius = Theme.CardRadius, double padding = 16)
         {
-            return new Border
-            {
-                Background = Theme.Glass, BorderBrush = Theme.Rim, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(radius),
-                Padding = new Thickness(padding), Child = content
-            };
+            Border b = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(radius), Padding = new Thickness(padding), Child = content };
+            Theme.Paint(b, Border.BackgroundProperty, Theme.Card);
+            return Theme.Paint(b, Border.BorderBrushProperty, Theme.Rim);
         }
 
         /// <summary>The heading of a panel.</summary>
@@ -381,12 +490,12 @@ namespace Kadraj.Design
         {
             Stack all = Column(12, Heading(title, glyph));
             foreach (UIElement e in content) if (e != null) all.Children.Add(e);
-            return Glass(all);
+            return Panel(all);
         }
 
         public static Rectangle VerticalLine(double height)
         {
-            return new Rectangle { Width = 1, Height = height, Fill = Theme.Line, VerticalAlignment = VerticalAlignment.Center };
+            return Theme.Paint(new Rectangle { Width = 1, Height = height, VerticalAlignment = VerticalAlignment.Center }, Shape.FillProperty, Theme.Line);
         }
 
         // ------------------------------------------------------------------ Motion
@@ -406,36 +515,44 @@ namespace Kadraj.Design
         /// <summary>Equal columns if all names have room in them; otherwise long names get more than short ones.</summary>
         sealed class Columns : Panel
         {
+            /// <summary>How wide the names are when nothing is cut off, and of all of them the widest and the sum.</summary>
+            double[] natural = new double[0];
+            double widest, sum;
+
             protected override Size MeasureOverride(Size available)
             {
-                double widest = 0, sum = 0, height = 0;
-                foreach (UIElement e in InternalChildren)
+                int count = InternalChildren.Count;
+                double height = 0;
+                natural = new double[count];
+                widest = sum = 0;
+                for (int i = 0; i < count; i++)
                 {
-                    e.Measure(new Size(double.PositiveInfinity, available.Height));
-                    widest = Math.Max(widest, e.DesiredSize.Width);
-                    sum += e.DesiredSize.Width;
-                    height = Math.Max(height, e.DesiredSize.Height);
+                    InternalChildren[i].Measure(new Size(double.PositiveInfinity, available.Height));
+                    Size wanted = InternalChildren[i].DesiredSize;
+                    natural[i] = wanted.Width;
+                    widest = Math.Max(widest, wanted.Width);
+                    sum += wanted.Width;
+                    height = Math.Max(height, wanted.Height);
                 }
-                return new Size(Math.Min(widest * InternalChildren.Count, double.IsInfinity(available.Width) ? double.MaxValue : Math.Max(Math.Min(sum, available.Width), available.Width)), height);
+                // The names are cut to what they get. This has to happen here: to measure them while they are arranged would
+                // make them ask for a new layout, again and again.
+                if (sum > available.Width) for (int i = 0; i < count; i++) InternalChildren[i].Measure(new Size(WidthOf(i, available.Width), available.Height));
+                return new Size(Math.Min(widest * count, available.Width), height);
+            }
+
+            double WidthOf(int index, double all)
+            {
+                int count = natural.Length;
+                return widest <= all / count + 0.01 ? all / count : sum <= all ? natural[index] + (all - sum) / count : natural[index] * all / sum;
             }
 
             protected override Size ArrangeOverride(Size final)
             {
-                int count = InternalChildren.Count;
-                if (count == 0) return final;
-                double widest = 0, sum = 0, x = 0;
-                foreach (UIElement e in InternalChildren)
+                double x = 0;
+                for (int i = 0; i < natural.Length; i++)
                 {
-                    widest = Math.Max(widest, e.DesiredSize.Width);
-                    sum += e.DesiredSize.Width;
-                }
-                bool isEqual = widest <= final.Width / count + 0.01;
-                foreach (UIElement e in InternalChildren)
-                {
-                    double width = isEqual ? final.Width / count : sum <= final.Width ? e.DesiredSize.Width + (final.Width - sum) / count : e.DesiredSize.Width * final.Width / sum;
-                    // The name is cut to what it gets.
-                    if (width < e.DesiredSize.Width) e.Measure(new Size(width, final.Height));
-                    e.Arrange(new Rect(x, 0, width, final.Height));
+                    double width = WidthOf(i, final.Width);
+                    InternalChildren[i].Arrange(new Rect(x, 0, width, final.Height));
                     x += width;
                 }
                 return final;
@@ -450,15 +567,17 @@ namespace Kadraj.Design
         /// <param name="names">Texts; or signs with a tip: "glyph|tip"</param>
         public Segments(string[] names, int selected)
         {
-            Background = Theme.Brush(0x17FFFFFF);
-            CornerRadius = new CornerRadius(9);
-            Padding = new Thickness(2);
-            Child = grid;
+            Theme.Paint(this, BackgroundProperty, Theme.Fill);
+            CornerRadius = new CornerRadius(12);
+            Padding = new Thickness(3);
+            Child = Ui.OneStop(grid);
             string group = Guid.NewGuid().ToString();
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i, bar = names[i].IndexOf('|');
                 RadioButton r = new RadioButton { Style = Theme.Style("Segment"), GroupName = group };
+                // Otherwise this key would press the main button of the window.
+                KeyboardNavigation.SetAcceptsReturn(r, true);
                 if (bar < 0) r.Content = new TextBlock { Text = names[i], TextTrimming = TextTrimming.CharacterEllipsis };
                 else
                 {
@@ -492,6 +611,12 @@ namespace Kadraj.Design
         {
             ((RadioButton)grid.Children[index]).IsEnabled = enabled;
         }
+
+        /// <summary>More about one of the values.</summary>
+        public void Explain(int index, string text)
+        {
+            Ui.Explain((RadioButton)grid.Children[index], text);
+        }
     }
 
     /// <summary>Turns as long as something takes.</summary>
@@ -501,15 +626,16 @@ namespace Kadraj.Design
         {
             Width = Height = size;
             double line = Math.Max(1.5, size / 9);
-            Ellipse ring = new Ellipse { Stroke = Theme.Brush(0x33FFFFFF), StrokeThickness = line };
+            Ellipse ring = Theme.Paint(new Ellipse { StrokeThickness = line }, Shape.StrokeProperty, Theme.FillStrong);
             double r = (size - line) / 2, c = size / 2;
             PathFigure figure = new PathFigure { StartPoint = new Point(c, line / 2) };
             figure.Segments.Add(new ArcSegment(new Point(size - line / 2, c), new Size(r, r), 0, false, SweepDirection.Clockwise, true));
             Path arc = new Path
             {
-                Stroke = Theme.Text, StrokeThickness = line, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                StrokeThickness = line, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
                 Data = new PathGeometry(new[] { figure }), RenderTransform = new RotateTransform(0, c, c)
             };
+            Theme.Paint(arc, Shape.StrokeProperty, Theme.Text);
             Children.Add(ring);
             Children.Add(arc);
             IsVisibleChanged += delegate

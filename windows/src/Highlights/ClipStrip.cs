@@ -20,12 +20,15 @@ namespace Kadraj.Highlights
     sealed class ClipStrip : MarkedStrip
     {
         /// <summary>Room at both ends for the handles, above and below for the marker, and between two moments</summary>
-        const double Side = 14, Rim = 4, Gap = 5, Corner = 8, HandleWidth = 11;
+        public const double Side = 22, Above = 9;
+        const double Below = 5, Gap = 6, Corner = 9, HandleWidth = 14, FilmHeight = 52, MarkerWidth = 3, MarkerHead = 11;
+        /// <summary>From a number to the edges of its piece of film</summary>
+        const double Away = 5;
         /// <summary>At least so much of what was before and after a moment is seen (seconds).</summary>
         const double Around = 5;
 
-        static readonly Brush Dark = Theme.Brush(0xB4090910), Cut = Theme.Brush(0xCC090910), Pointed = Theme.Brush(0x8CFFFFFF), Empty = Theme.Brush(0x1AFFFFFF), Hot = Theme.Brush(0xFFFFB04D);
-        static readonly Pen Edge = Line(0x2EFFFFFF, 1), Frame = Line(Theme.Accent, 2.5), Grip = Line(White, 2), Ring = Line(0xA6000000, 1.5);
+        static readonly Brush Dark = Theme.Brush(0xB00B0B0B), Cut = Theme.Brush(0xC80B0B0B), Pointed = Theme.Brush(0x8CFFFFFF);
+        static readonly Pen Frame = Line(Theme.Knob, 3), Grip = Line(Theme.Ink, 2), Between = Line(Theme.Well, 2);
 
         /// <summary>What lies side by side: seconds of the recording, and where they are seen</summary>
         sealed class Piece
@@ -57,8 +60,12 @@ namespace Kadraj.Highlights
         double from, until;
         /// <summary>What the mouse holds: -1 the beginning, 1 the end, 2 the marker, 0 nothing</summary>
         int held;
+        /// <summary>It played before the marker was taken, and shall go on from where it is let go.</summary>
+        bool goesOn;
         double offset;
         double? pointed;
+        /// <summary>The one with the marker; null = there is no marker.</summary>
+        Piece current;
 
         /// <summary>Other small pictures are needed, see Wanted.</summary>
         public event Action WantsPictures;
@@ -74,7 +81,7 @@ namespace Kadraj.Highlights
             this.model = model;
             this.player = player;
             this.pictures = pictures;
-            Height = 56;
+            Height = FilmHeight + Above + Below;
             MinWidth = 160;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
             System.Windows.Automation.AutomationProperties.SetName(this, Text.Get("Klibin filmi: başını ve sonunu buradan ayarlarsın"));
@@ -90,7 +97,7 @@ namespace Kadraj.Highlights
         public IList<double> Wanted { get { return wanted; } }
 
         double Long { get { return Math.Max(1, ActualWidth - 2 * Side); } }
-        double High { get { return Math.Max(1, ActualHeight - 2 * Rim); } }
+        double High { get { return Math.Max(1, ActualHeight - Above - Below); } }
 
         void Follow()
         {
@@ -121,7 +128,7 @@ namespace Kadraj.Highlights
         protected override void OnRenderSizeChanged(SizeChangedInfo info)
         {
             base.OnRenderSizeChanged(info);
-            SetMarker(4, 1.5, ActualHeight - 1.5);
+            SetMarker(MarkerWidth, 1.5, ActualHeight - 1.5, MarkerHead);
             Lay();
         }
 
@@ -147,12 +154,13 @@ namespace Kadraj.Highlights
             {
                 int count = Math.Max(1, Math.Min(24, (int)Math.Round(p.Width / (High * shape))));
                 for (int i = 0; i < count; i++)
-                    slots.Add(new KeyValuePair<double, Rect>(p.From + (p.Until - p.From) * (i + 0.5) / count, new Rect(p.Left + p.Width * i / count, Rim, p.Width / count, High)));
+                    slots.Add(new KeyValuePair<double, Rect>(model.Kept(p.From, p.Until, p.From + (p.Until - p.From) * (i + 0.5) / count), new Rect(p.Left + p.Width * i / count, Above, p.Width / count, High)));
             }
             List<double> next = slots.Select(s => s.Key).ToList();
             bool isNew = ActualWidth > 0 && !next.SequenceEqual(wanted);
             if (isNew) wanted = next;
             InvalidateVisual();
+            InvalidateTop();
             PlaceMarker();
             if (isNew && WantsPictures != null) WantsPictures();
         }
@@ -160,13 +168,38 @@ namespace Kadraj.Highlights
         /// <summary>The place of the beginning and the end of a single moment. For the automatic tests, too.</summary>
         public double PlaceOf(double time)
         {
-            Piece p = pieces.FirstOrDefault(q => time >= q.From && time <= q.Until) ?? pieces.FirstOrDefault();
+            Piece p = PieceOf(time);
             return p == null ? 0 : p.PlaceOf(time);
         }
 
         void PlaceMarker()
         {
-            Marker = held == -1 || held == 1 || map == null || player.Clip != mapped || pieces.Count == 0 ? (double?)null : PlaceOf(map.SourceTime(player.Time));
+            if (IsEndHeld || map == null || player.Clip != mapped || pieces.Count == 0)
+            {
+                Marker = null;
+                SetCurrent(null);
+                return;
+            }
+            // All of it lies between the handles: at the beginning and at the end it would cover one of them.
+            const double half = MarkerWidth / 2 + 1.5;
+            double time = map.SourceTime(player.Time);
+            Piece p = PieceOf(time);
+            double left = single != null ? p.PlaceOf(single.From) : p.Left, right = single != null ? p.PlaceOf(single.Until) : p.Left + p.Width;
+            Marker = Math.Max(left + half, Math.Min(right - half, p.PlaceOf(time)));
+            SetCurrent(p);
+        }
+
+        void SetCurrent(Piece p)
+        {
+            if (p == current) return;
+            current = p;
+            InvalidateTop();
+        }
+
+        /// <summary>The one in which this moment of the recording lies. Never null if there is one at all.</summary>
+        Piece PieceOf(double time)
+        {
+            return pieces.FirstOrDefault(p => time >= p.From && time <= p.Until) ?? pieces.FirstOrDefault();
         }
 
         Piece PieceAt(double x)
@@ -181,10 +214,15 @@ namespace Kadraj.Highlights
             d.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));       // so that the mouse is heard everywhere
             foreach (Piece p in pieces)
             {
-                Rect place = new Rect(p.Left, Rim, p.Width, High);
+                Rect place = new Rect(p.Left, Above, p.Width, High), edge = place;
                 d.PushClip(new RectangleGeometry(place, Corner, Corner));
-                d.DrawRectangle(Empty, null, place);
-                foreach (KeyValuePair<double, Rect> slot in slots) if (slot.Value.Left >= place.Left - 0.01 && slot.Value.Right <= place.Right + 0.01) DrawPicture(d, slot);
+                d.DrawRectangle(Theme.Lane, null, place);
+                foreach (KeyValuePair<double, Rect> slot in slots)
+                {
+                    if (slot.Value.Left < place.Left - 0.01 || slot.Value.Right > place.Right + 0.01) continue;
+                    DrawPicture(d, slot);
+                    if (slot.Value.Left > place.Left + 1) d.DrawLine(Between, slot.Value.TopLeft, slot.Value.BottomLeft);
+                }
                 DrawCuts(d, p);
                 if (single != null)
                 {
@@ -193,21 +231,41 @@ namespace Kadraj.Highlights
                     d.DrawRectangle(Dark, null, new Rect(right, place.Top, Math.Max(0, place.Right - right), place.Height));
                 }
                 d.Pop();
-                d.DrawRoundedRectangle(null, Edge, place, Corner, Corner);
+                if (edge.Width > 1) edge.Inflate(-0.5, -0.5);
+                d.DrawRoundedRectangle(null, Finder.Rim, edge, Corner - 0.5, Corner - 0.5);       // a dark picture would have no end
             }
             if (single != null && pieces.Count > 0) DrawHandles(d, pieces[0].PlaceOf(single.From), pieces[0].PlaceOf(single.Until));
-            foreach (Piece p in pieces)
-            {
-                // The moment itself
-                double x = p.PlaceOf(p.Moment.Best);
-                if (!HighlightModel.IsOwn(p.Moment)) d.DrawEllipse(Hot, Ring, new Point(x, Rim), 3.5, 3.5);
-            }
         }
 
-        /// <summary>Where the mouse is</summary>
+        /// <summary>Of the clip itself, without what is seen around it</summary>
+        double LeftOf(Piece p) { return single != null ? p.PlaceOf(single.From) + 3 : p.Left; }
+        double RightOf(Piece p) { return single != null ? p.PlaceOf(single.Until) - 3 : p.Left + p.Width; }
+
+        bool HasRoom(Piece p)
+        {
+            return RightOf(p) - LeftOf(p) >= NumberSign.Wide + 2 * Away;
+        }
+
+        /// <summary>The number of the moment, where it is at its best: whoever makes the clip shorter sees what must stay in it.</summary>
+        void DrawNumber(DrawingContext d, Piece p, double dpi)
+        {
+            const double high = 20;
+            double left = LeftOf(p), right = RightOf(p);
+            double x = HasRoom(p) ? Math.Max(left + Away, Math.Min(right - Away - NumberSign.Wide, p.PlaceOf(p.Moment.Best) - NumberSign.Wide / 2))
+                : Math.Max(Side, Math.Min(Side + Long - NumberSign.Wide, (left + right - NumberSign.Wide) / 2));
+            NumberSign.Draw(d, new Rect(x, Above + Away, NumberSign.Wide, high), model.NumberOf(p.Moment), true, false, false, dpi);
+        }
+
+        /// <summary>
+        /// Where the mouse is, and the numbers: the marker goes behind them. Among many moments the one that is seen now has its
+        /// number, however narrow it is.
+        /// </summary>
         protected override void OnRenderTop(DrawingContext d)
         {
-            if (pointed != null && held == 0 && pieces.Count > 0 && HandleAt(pointed.Value) == 0) d.DrawRectangle(Pointed, null, new Rect(pointed.Value - 0.75, Rim, 1.5, High));
+            if (pointed != null && held == 0 && pieces.Count > 0 && HandleAt(pointed.Value) == 0) d.DrawRectangle(Pointed, null, new Rect(pointed.Value - 0.75, Above, 1.5, High));
+            double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            foreach (Piece p in pieces) if (HasRoom(p)) DrawNumber(d, p, dpi);
+            if (single == null && current != null && !HasRoom(current)) DrawNumber(d, current, dpi);
         }
 
         void DrawPicture(DrawingContext d, KeyValuePair<double, Rect> slot)
@@ -227,14 +285,19 @@ namespace Kadraj.Highlights
             foreach (Highlight cut in model.CutBetween(p.From, p.Until))
             {
                 double left = p.PlaceOf(cut.From);
-                d.DrawRectangle(Cut, null, new Rect(left, Rim, Math.Max(0, p.PlaceOf(cut.Until) - left), High));
+                Rect place = new Rect(left, Above, Math.Max(0, p.PlaceOf(cut.Until) - left), High);
+                d.DrawRectangle(Cut, null, place);
+                d.DrawRectangle(Hatch, null, place);
             }
         }
 
+        /// <summary>A white frame around the clip. Its two ends are thick, and there it can be pulled.</summary>
         void DrawHandles(DrawingContext d, double left, double right)
         {
-            Rect frame = new Rect(left - HandleWidth / 2, Rim, Math.Max(1, right - left + HandleWidth), High);
-            d.DrawRoundedRectangle(null, Frame, Rect.Inflate(frame, 0, -1.25), 7, 7);
+            const double round = 8;
+            double top = Above, bottom = Above + High;
+            d.DrawLine(Frame, new Point(left - 1, top + 1.5), new Point(right + 1, top + 1.5));
+            d.DrawLine(Frame, new Point(left - 1, bottom - 1.5), new Point(right + 1, bottom - 1.5));
             foreach (int end in new[] { -1, 1 })
             {
                 double x = end < 0 ? left - HandleWidth : right;
@@ -242,18 +305,19 @@ namespace Kadraj.Highlights
                 StreamGeometry g = new StreamGeometry();
                 using (StreamGeometryContext c = g.Open())
                 {
-                    double top = Rim, bottom = Rim + High, inner = end < 0 ? x + HandleWidth : x, outer = end < 0 ? x : x + HandleWidth, round = end * 7;
+                    double inner = end < 0 ? x + HandleWidth : x, outer = end < 0 ? x : x + HandleWidth;
                     SweepDirection turn = end < 0 ? SweepDirection.Counterclockwise : SweepDirection.Clockwise;
                     c.BeginFigure(new Point(inner, top), true, true);
-                    c.LineTo(new Point(outer - round, top), true, false);
-                    c.ArcTo(new Point(outer, top + 7), new Size(7, 7), 0, false, turn, true, false);
-                    c.LineTo(new Point(outer, bottom - 7), true, false);
-                    c.ArcTo(new Point(outer - round, bottom), new Size(7, 7), 0, false, turn, true, false);
+                    c.LineTo(new Point(outer - end * round, top), true, false);
+                    c.ArcTo(new Point(outer, top + round), new Size(round, round), 0, false, turn, true, false);
+                    c.LineTo(new Point(outer, bottom - round), true, false);
+                    c.ArcTo(new Point(outer - end * round, bottom), new Size(round, round), 0, false, turn, true, false);
                     c.LineTo(new Point(inner, bottom), true, false);
                 }
                 g.Freeze();
-                d.DrawGeometry(Theme.Accent, null, g);
-                d.DrawLine(Grip, new Point(x + HandleWidth / 2, Rim + High / 2 - 7), new Point(x + HandleWidth / 2, Rim + High / 2 + 7));
+                d.DrawGeometry(Theme.Knob, null, g);
+                foreach (int side in new[] { -1, 1 })
+                    d.DrawLine(Grip, new Point(x + HandleWidth / 2 + side * 2, Above + High / 2 - 7), new Point(x + HandleWidth / 2 + side * 2, Above + High / 2 + 7));
             }
         }
 
@@ -263,18 +327,27 @@ namespace Kadraj.Highlights
         int HandleAt(double x)
         {
             if (single == null || pieces.Count == 0) return 0;
-            const double near = 5;
+            const double near = 9;
             double left = pieces[0].PlaceOf(single.From), right = pieces[0].PlaceOf(single.Until);
             if (x >= right - 1 && x <= right + HandleWidth + near) return 1;
             if (x <= left + 1 && x >= left - HandleWidth - near) return -1;
             return 0;
         }
 
+        /// <summary>The mouse holds the beginning or the end of the clip. Nothing else may change it meanwhile.</summary>
+        public bool IsEndHeld { get { return held == -1 || held == 1; } }
+
         public void Press(double x)
         {
             if (pieces.Count == 0) return;
             held = HandleAt(x);
-            if (held == 0) held = 2;
+            if (held == 0)
+            {
+                held = 2;
+                // It would begin to play anew at every step of the mouse, and would run away from it in between.
+                goesOn = player.IsPlaying;
+                player.Pause();
+            }
             else
             {
                 offset = x - pieces[0].PlaceOf(held < 0 ? single.From : single.Until);
@@ -287,25 +360,27 @@ namespace Kadraj.Highlights
         {
             pointed = x;
             if (held == 2) Seek(x);
-            else if (held != 0)
+            else if (held != 0 && single != null && pieces.Count > 0)
             {
                 double at = pieces[0].At(x - offset);
                 if (held < 0) at = Math.Min(at, single.Until - HighlightModel.Shortest);
                 else at = Math.Max(at, single.From + HighlightModel.Shortest);
                 if (Stretched != null) Stretched(single, held < 0 ? at : single.From, held < 0 ? single.Until : at, held < 0);
             }
-            Cursor = held == 1 || held == -1 || held == 0 && HandleAt(x) != 0 ? Cursors.SizeWE : Cursors.Hand;
+            Cursor = IsEndHeld || held == 0 && HandleAt(x) != 0 ? Cursors.SizeWE : Cursors.Hand;
             InvalidateTop();
         }
 
         public void Release()
         {
             if (held == 0) return;
-            bool wasHandle = held != 2;
+            bool wasEnd = IsEndHeld;
             held = 0;
-            if (wasHandle && Held != null) Held(false);
+            if (wasEnd && Held != null) Held(false);
             Follow();
             InvalidateTop();
+            // At the end of the clip it would begin once more.
+            if (!wasEnd && goesOn && IsVisible && player.Time < player.Duration - 0.05) player.Play();
         }
 
         void Seek(double x)

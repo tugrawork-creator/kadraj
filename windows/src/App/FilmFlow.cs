@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Library;
@@ -77,7 +76,7 @@ namespace Kadraj.App
             m.Undo();
             editor.Inspector.Tab = InspectorTab.Sound;
             Wait(150);
-            Check(Says(editor.Inspector, Text.Get("Videonun Sesi")) && !Says(editor.Inspector, Text.Get("Mikrofon")) && !Says(editor.Inspector, Text.Get("Sistem Sesi")), "tek ses: videonun sesi");
+            Check(Says(editor.Inspector, Text.Get("Videonun Sesi")) && !Says(editor.Inspector, Text.Get("Mikrofon")) && !Says(editor.Inspector, Text.Get("Bilgisayar Sesi")), "tek ses: videonun sesi");
             Shoot(editor, "film-sound");
             editor.Inspector.Tab = InspectorTab.Clip;
             Wait(150);
@@ -153,7 +152,7 @@ namespace Kadraj.App
             EditorModel m = editor.Model;
             editor.Inspector.Tab = InspectorTab.Camera;
             Wait(150);
-            Check(Has(editor.Inspector, "Yüz Üstte, Oyun Altta") && !Has(editor.Inspector, "Kaldır") && !Has(editor.Inspector, "Oyunun Görünen Yerini Seç"), "yüzün yeri bilinmiyor, tek düğme var");
+            Check(Has(editor.Inspector, "Yüz Üstte, Oyun Altta") && !Has(editor.Inspector, "Kaldır") && !Has(editor.Inspector, "Oyunu Kırp"), "yüzün yeri bilinmiyor, tek düğme var");
             Shoot(editor, "face-page");
             Project before = m.Project;
             Press(Button(editor.Inspector, "Yüz Üstte, Oyun Altta"));
@@ -184,7 +183,7 @@ namespace Kadraj.App
             Project stacked = m.Project;
 
             Console.WriteLine("Oyunun görünen yeri");
-            Press(Button(editor.Inspector, "Oyunun Görünen Yerini Seç"));
+            Press(Button(editor.Inspector, "Oyunu Kırp"));
             Wait(400);
             CropOverlay frame = editor.Preview.CropFrame;
             Check(m.IsCropping && !m.IsChoosingFace && Button(editor, "Boşluksuz") is System.Windows.Controls.Primitives.ToggleButton && frame.Ratio.HasValue && !Says(editor.Preview, hint), "çerçeve oyunun yerinin biçiminde");
@@ -206,7 +205,7 @@ namespace Kadraj.App
             Check(Arrangement.IsStacked(m.Project) && m.Project.Crop.Width < stacked.Crop.Width - 0.05 && m.Project.Crop.X > stacked.Crop.X + 0.1, "küçültülüp yana alındı, boşluk yok");
             Shoot(editor, "face-game-moved");
             Keep(editor);
-            Press(Button(editor.Inspector, "Oyunun Görünen Yerini Seç"));
+            Press(Button(editor.Inspector, "Oyunu Kırp"));
             Wait(100);
             Press(Button(editor, "Boşluksuz"));
             Check(!frame.Ratio.HasValue, "istenince çerçeve serbest");
@@ -254,7 +253,7 @@ namespace Kadraj.App
             undo();
 
             CropOverlay frame = editor.Preview.CropFrame;
-            Press(Button(editor.Inspector, "Oyunun Görünen Yerini Seç"));
+            Press(Button(editor.Inspector, "Oyunu Kırp"));
             Wait(100);
             m.SetAspect(AspectRatio.Square);
             Wait(100);

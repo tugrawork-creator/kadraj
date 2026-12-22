@@ -21,7 +21,9 @@ namespace Kadraj.Highlights
     /// </summary>
     sealed class HighlightStage : Panel
     {
-        const double Corner = 12, Side = 30, Above = 10, Below = 26;
+        /// <summary>From the picture to the edges of the well, as in the editor</summary>
+        public const double Side = 22, Above = 20, Below = 12;
+        const double Corner = 10, PlaySize = 72;
         /// <summary>So far the light reaches beyond the picture.</summary>
         const double Reach = 110;
 
@@ -33,9 +35,16 @@ namespace Kadraj.Highlights
         readonly Border shadow, news, note;
         readonly Rectangle screen;
         readonly Button play;
-        readonly DispatcherTimer timer = new DispatcherTimer();
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.5) };
         UIElement message;
-        bool isHeld;
+        /// <summary>It has been played before: nobody has to be told any more that a click on the picture does it.</summary>
+        bool isHeld, wasPlayed;
+        /// <summary>The news is about the clip that is seen.</summary>
+        bool isOfClip;
+        /// <summary>So long the news is still to be seen (seconds)</summary>
+        double left;
+        /// <summary>The window was not in front a moment ago.</summary>
+        bool wasAway;
 
         /// <summary>The news has been seen long enough.</summary>
         public event Action NewsSeen;
@@ -60,32 +69,38 @@ namespace Kadraj.Highlights
                 e.Handled = true;
                 player.Toggle();
             };
-            play = Ui.IconButton(Glyph.Play, Text.Get("Oynat (Boşluk)"), player.Play, "RoundButton", 26);
-            play.Width = play.Height = 72;
+            play = Ui.IconButton(Glyph.Play, Text.Get("Oynat (Boşluk)"), player.Play, "RoundButton", 28);
+            play.Width = play.Height = PlaySize;
+            // There is another one below the picture.
             play.Focusable = false;
-            play.Background = Theme.Brush(0xB8181822);
-            play.BorderBrush = Theme.Brush(0x4DFFFFFF);
-            Look.SetRadius(play, new CornerRadius(36));
-            note = Pill();
+            play.Background = Theme.Brush(0xD90B0B0B);
+            play.BorderBrush = Finder.GlassEdge;
+            play.BorderThickness = new Thickness(1);
+            Look.SetRadius(play, new CornerRadius(PlaySize / 2));
+            note = Finder.Pill(null, new Thickness(16, 9, 18, 9));
             note.IsHitTestVisible = false;
-            news = Pill();
+            Ui.Show(note, false);
+            news = Theme.Paint(new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(18, 12, 12, 12) }, Border.BackgroundProperty, Theme.Menu);
+            news.SetResourceReference(EffectProperty, "Shadow");
+            Ui.Show(news, false);
             foreach (UIElement e in new UIElement[] { light, shadow, screen, play, note, news }) Children.Add(e);
-            timer.Tick += delegate { Quiet(); };
+            timer.Tick += delegate
+            {
+                // Whoever comes back to the window has to find it there, and to read it.
+                if (!IsSeen) wasAway = true;
+                else if (wasAway)
+                {
+                    wasAway = false;
+                    left = Math.Max(left, 6);
+                }
+                else if (left > 0) left -= timer.Interval.TotalSeconds;
+                // Not while somebody is about to press its button. Whoever has clicked there has the keyboard there, too, but does not need it.
+                else if (!news.IsMouseOver && !(news.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice)) Quiet();
+            };
             preview.Changed += Update;
             player.Changed += Update;
             Unloaded += delegate { timer.Stop(); };
             Update();
-        }
-
-        static Border Pill()
-        {
-            Border b = new Border
-            {
-                Background = Theme.Brush(0xF01B1B26), BorderBrush = Theme.Rim, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 9, 9, 9),
-                Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = 0.45, Color = Colors.Black }
-            };
-            Ui.Show(b, false);
-            return b;
         }
 
         /// <summary>What is said instead of a picture; null = nothing.</summary>
@@ -107,52 +122,74 @@ namespace Kadraj.Highlights
             set
             {
                 isHeld = value;
+                news.Opacity = value ? 0 : 1;
+                news.IsHitTestVisible = !value;
                 Update();
             }
         }
 
         void Update()
         {
+            wasPlayed |= player.IsPlaying;
             picture.ImageSource = preview.Picture;
             bool isThere = preview.Picture != null && player.Clip != null;
             Ui.Show(screen, isThere);
             Ui.Show(shadow, isThere);
             Ui.Show(light, isThere && !preview.IsSlow);
-            Ui.Show(play, isThere && !player.IsPlaying && !isHeld);
+            Ui.Show(play, isThere && !wasPlayed && !isHeld);
             string problem = player.Clip == null ? null : preview.LoadError ?? preview.Issue;
             bool isWaiting = player.Clip != null && preview.IsLoading;
             Ui.Show(note, message == null && (problem != null || isWaiting));
-            if (problem != null) note.Child = Ui.Margin(Ui.Row(8, Ui.Icon(Glyph.Warning, 14, Theme.Warning), Ui.Text(problem, 12.5, null, Theme.Warning)), 0, 0, 5, 0);
-            else if (isWaiting) note.Child = Ui.Margin(Ui.Row(10, new Spinner(18), Ui.Text(Text.Get("Önizleme hazırlanıyor…"), 13, null, Theme.Text2)), 0, 0, 5, 0);
+            if (problem != null)
+            {
+                TextBlock words = Ui.Text(problem, 14, FontWeights.Bold, Theme.Warning);
+                words.TextWrapping = TextWrapping.Wrap;
+                words.MaxWidth = 460;
+                note.Child = Ui.Row(10, Ui.Icon(Glyph.Warning, 16, Theme.Warning), words);
+            }
+            else if (isWaiting) note.Child = Ui.Row(12, new Spinner(18), Ui.Text(Text.Get("Önizleme hazırlanıyor…"), 14, null, Theme.Text2));
             else note.Child = null;
             InvalidateArrange();
         }
 
         // ------------------------------------------------------------------ What has just happened
 
-        /// <param name="seconds">So long it is seen; 0 = until there is something newer</param>
-        public void Tell(UIElement content, double seconds)
+        /// <summary>The window is in front. During a recording it is not even there.</summary>
+        bool IsSeen
+        {
+            get
+            {
+                Window window = Window.GetWindow(this);
+                return IsVisible && window != null && (window.IsActive || KadrajWindow.IsTest);
+            }
+        }
+
+        /// <param name="seconds">So long it is seen, not counting the time in which the window is not in front; 0 = until there is something newer</param>
+        /// <param name="isOfClip">It is about the clip that is seen, and goes with it.</param>
+        public void Tell(UIElement content, double seconds, bool isOfClip = false)
         {
             timer.Stop();
+            wasAway = !IsSeen;
+            left = seconds;
+            this.isOfClip = isOfClip;
             news.Child = content;
             Ui.Show(news, true);
             news.BeginAnimation(OpacityProperty, null);
             InvalidateMeasure();
-            if (seconds <= 0) return;
-            timer.Interval = TimeSpan.FromSeconds(seconds);
-            timer.Start();
+            if (seconds > 0) timer.Start();
         }
 
+        /// <summary>Another clip is seen now. What was said about the last one would be taken for something about this one.</summary>
+        public void Forget()
+        {
+            if (isOfClip) Quiet();
+        }
+
+        /// <summary>The news has been seen, or is not true any more.</summary>
         public void Quiet()
         {
             timer.Stop();
-            // Not while somebody is about to press its button.
-            if (news.IsMouseOver && news.Visibility == Visibility.Visible)
-            {
-                timer.Interval = TimeSpan.FromSeconds(1);
-                timer.Start();
-                return;
-            }
+            isOfClip = false;
             if (news.Visibility != Visibility.Visible) return;
             UIElement last = news.Child;
             Ui.Fade(news, 0, 0.25, delegate
@@ -163,6 +200,9 @@ namespace Kadraj.Highlights
             });
             if (NewsSeen != null) NewsSeen();
         }
+
+        /// <summary>What is said just now; null = nothing</summary>
+        public UIElement Told { get { return news.Child; } }
 
         /// <summary>For the automatic tests</summary>
         public FrameworkElement News { get { return news; } }
@@ -194,7 +234,7 @@ namespace Kadraj.Highlights
                 if (e == light) e.Arrange(Rect.Inflate(r, Reach, Reach));
                 else if (e == play) e.Arrange(new Rect(middle - s.Width / 2, r.Top + (r.Height - s.Height) / 2, s.Width, s.Height));
                 else if (e == note) e.Arrange(new Rect(middle - s.Width / 2, r.Top + (r.Height - s.Height) / 2, s.Width, s.Height));
-                else if (e == news) e.Arrange(new Rect(Math.Max(0, middle - s.Width / 2), Math.Max(0, r.Bottom - s.Height - 14), Math.Min(final.Width, s.Width), s.Height));
+                else if (e == news) e.Arrange(new Rect(Math.Max(0, middle - s.Width / 2), Math.Max(0, r.Bottom - s.Height - 16), Math.Min(final.Width, s.Width), s.Height));
                 else if (e == message) e.Arrange(new Rect(final));
                 else e.Arrange(r);
             }

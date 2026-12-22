@@ -103,9 +103,29 @@ namespace Kadraj.Recorder
             {
                 if (ClipFailed) return Text.Get("Klip kaydedilemedi");
                 if (DiskLow) return Text.Get("Diskte yer azalıyor");
+                return DeviceWarning ?? LiveWarning;
+            }
+        }
+
+        /// <summary>That line is about the stream, which has a sign of its own as well.</summary>
+        public bool WarnsOfLive { get { return !ClipFailed && !DiskLow && DeviceWarning == null && LiveWarning != null; } }
+
+        string LiveWarning
+        {
+            get
+            {
                 if (Live == LiveState.Failed) return Text.Get("Yayın durdu, kayıt sürüyor");
                 if (Live == LiveState.Reconnecting) return Text.Get("Yayın bağlantısı koptu, yeniden deneniyor");
                 if (Live == LiveState.Connecting && LiveProblem != null) return Text.Get("Yayına bağlanılamıyor, yeniden deneniyor");
+                return null;
+            }
+        }
+
+        /// <summary>These come first: nothing else says that the camera or the microphone is missing.</summary>
+        string DeviceWarning
+        {
+            get
+            {
                 bool camera = Camera == DeviceState.Lost, microphone = Microphone == DeviceState.Lost;
                 if (camera && microphone) return CameraFileFailed ? Text.Get("Kamera ve sesin artık kaydedilmiyor") : Text.Get("Kamera ve mikrofon yanıt vermiyor");
                 if (camera) return CameraFileFailed ? Text.Get("Kamera artık kaydedilmiyor") : Text.Get("Kameradan görüntü gelmiyor");
@@ -691,6 +711,7 @@ namespace Kadraj.Recorder
                     // Two of them can easily fall into the same minute.
                     string when = time.Local.ToString("d MMM yyyy HH.mm.ss", Text.Culture);
                     p.Name = reaction != null ? Text.Format("Tepki %@", when) : Text.Format("Klip %@", when);
+                    p.Screen.Clip = true;
                     own.Finish(events);
                     WriteThumbnailAside(folder, events.Hidden);
                     return new RecordingClip(p, own);
@@ -803,6 +824,7 @@ namespace Kadraj.Recorder
                     return result;
                 }
             }
+            result.Project.Screen.Live = liveBegan;
             Judge(result, devices);
             return result;
         }
@@ -813,7 +835,7 @@ namespace Kadraj.Recorder
                 return new ScreenSource { PixelWidth = film.Width, PixelHeight = film.Height, Scale = 1, Kind = ScreenSource.CameraKind, Title = options.CameraName, HasSystemAudio = false };
             return new ScreenSource
             {
-                PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? "window" : "display",
+                PixelWidth = screen.Width, PixelHeight = screen.Height, Scale = scale, Kind = options.Source.IsWindow ? ScreenSource.WindowKind : "display",
                 Title = options.Source.Title, HasSystemAudio = options.SystemAudio, Game = options.Game
             };
         }

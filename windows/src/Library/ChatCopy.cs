@@ -49,13 +49,13 @@ namespace Kadraj.Library
         readonly Dictionary<string, ChatVideo> known = new Dictionary<string, ChatVideo>(StringComparer.OrdinalIgnoreCase);
 
         Job<ChatVideo> job;
-        Guid id;
-
         /// <summary>Something has begun, gone on or ended.</summary>
         public event Action Changed;
+        /// <summary>One has ended, well or not, and whoever listens to Changed knows it by now.</summary>
+        public static event Action Ended;
 
         /// <summary>The recording that it is about, or was the last time</summary>
-        public Guid Id { get { return id; } }
+        public Guid Id { get; private set; }
         public string Name { get; private set; }
         /// <summary>Megabytes</summary>
         public int Limit { get; private set; }
@@ -70,13 +70,15 @@ namespace Kadraj.Library
         public bool IsCopied { get; private set; }
         /// <summary>Why there is none; null = nothing went wrong, or the user knows about it.</summary>
         public string Problem { get; private set; }
+        /// <summary>The number of the last wish</summary>
+        public int Wish { get; private set; }
 
         ChatCopy()
         {
             // The folder of a recording can only go when nothing in it is open.
             ProjectStore.Shared.Deleted += delegate(Project p)
             {
-                if (p.Id != id) return;
+                if (p.Id != Id) return;
                 Job running = job;
                 Cancel();
                 Forget();
@@ -84,14 +86,24 @@ namespace Kadraj.Library
             };
         }
 
+        /// <summary>
+        /// For whoever has to make something before it can start: gives the number of this wish. If there is another one when it
+        /// is made, the user wants something else by now.
+        /// </summary>
+        public int Ask()
+        {
+            return ++Wish;
+        }
+
         /// <param name="limit">Megabytes</param>
         public void Start(Project p, int limit)
         {
-            if (job != null && p.Id == id && limit == Limit) return;
+            Ask();
+            if (job != null && p.Id == Id && limit == Limit) return;
             Cancel();
             Ready = null;
             Problem = Path = null;
-            id = p.Id;
+            Id = p.Id;
             Name = p.Name;
             Limit = limit;
             string folder = ProjectStore.Shared.FolderOf(p);
@@ -112,6 +124,19 @@ namespace Kadraj.Library
             job.Cancel();
             job = null;
             Tell();
+        }
+
+        /// <summary>How it ended, in words</summary>
+        /// <param name="longest">So many letters may the title have. The name is shortened if it is longer.</param>
+        public void Describe(out string title, out string text, int longest = int.MaxValue)
+        {
+            Func<string, string> about = n => Text.Format(Problem != null ? "“%@” hazırlanamadı" : IsCopied ? "“%@” panoda" : "“%@” hazır", n);
+            string name = Name;
+            int room = longest - about("").Length;
+            // An emoji is two letters, half of one is nothing.
+            if (name.Length > room) name = name.Substring(0, room - (char.IsHighSurrogate(name[room - 2]) ? 2 : 1)).TrimEnd() + "…";
+            title = about(name);
+            text = Problem ?? Text.Get(IsCopied ? "Discord'da sohbeti aç, Ctrl+V ile yapıştır." : "Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene.");
         }
 
         /// <summary>The user knows how it ended.</summary>
@@ -137,6 +162,7 @@ namespace Kadraj.Library
                 Problem = UserException.Describe(e, Text.Get("Video hazırlanamadı."));
             }
             Tell();
+            if (Ended != null) Ended();
         }
 
         /// <summary>Another try, when the clipboard was held by another program.</summary>

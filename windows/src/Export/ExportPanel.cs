@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,7 +10,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Shell;
 using System.Windows.Threading;
@@ -26,34 +26,62 @@ using Path = System.IO.Path;
 namespace Kadraj.Export
 {
     /// <summary>
-    /// The sheet over the editor: what the file shall be like, how far it is, and what has become of it. Only this editor
-    /// has to wait for it; the other windows of Kadraj can be used meanwhile.
+    /// The sheet over the editor: what the file shall be like, how far it is, and what has become of it. On the left there is
+    /// always the video as one gets it, and below it, in large figures, what comes out. Only this editor has to wait for it;
+    /// the other windows of Kadraj can be used meanwhile.
     /// </summary>
     sealed class ExportPanel : Grid
     {
+        /// <summary>What has become of an export.</summary>
+        public sealed class Outcome
+        {
+            public string File;
+            /// <summary>Not the name that was chosen, see Exporter.Place.</summary>
+            public bool HasOtherName;
+            /// <summary>Bytes; negative: nobody knows</summary>
+            public long Length = -1;
+            public double Seconds;
+            /// <summary>The subtitles beside it, or why there are none. Both null: nobody wanted them.</summary>
+            public string Subtitles, SubtitleProblem;
+            /// <summary>What Kadraj has chosen itself, because the file had to be small. 0: it is as the user wanted it.</summary>
+            public int Width, Height, Fps;
+        }
+
+        const double Wide = 760, PictureWidth = 320, Edge = 24, Gap = 28;
+        /// <summary>So much of the edge belongs to what scrolls: the bar stands there, beside what can be chosen.</summary>
+        const double BarRoom = 18;
+        /// <summary>The title bar of the editor stays in front of everything: the sheet keeps out of its way.</summary>
+        const double TitleBar = 60;
+        /// <summary>Around what scrolls, so that the ring of what has the keyboard is not cut off.</summary>
+        const double RingRoom = 4, SideRoom = 8;
         static Task<int> hevc;
 
         readonly EditorModel model;
-        readonly Border body = new Border { Padding = new Thickness(20, 18, 20, 18) };
-        readonly Grid footer = new Grid { Margin = new Thickness(20, 13, 20, 14) };
+        readonly VideoPicture picture = new VideoPicture();
+        /// <summary>What stands beside the picture.</summary>
+        readonly Border page = new Border { Margin = new Thickness(SideRoom, RingRoom, BarRoom, RingRoom) };
+        readonly Figure size = new Figure(Text.Get("Çözünürlük")), length = new Figure(Text.Get("Süre")), bytes = new Figure("");
+        readonly Stack figures, buttons = Ui.Row(10);
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        PreviewPlayer player;
 
         // Settings
-        Segments format, limit, quality, fps;
-        TextBlock formatNote, limitNote, qualityNote;
-        UIElement limitField, qualityField, fpsField, empty, subtitleField;
-        ToggleButton subtitles;
-        Action updateSummary;
-        Button begin;
+        readonly FrameworkElement settings, limitRow, qualityRow, fpsRow, message, loop;
+        readonly FormatTile[] formats;
+        readonly Segments limit, quality, fps;
+        /// <summary>Who allows so much.</summary>
+        readonly TextBlock limitOf = Ui.Text("", 13, null, Theme.Text2);
+        readonly TextBlock messageSign = Ui.Icon("", 15), messageText = Ui.Note("", 14), formatNote = Ui.Note(""), limitNote = Ui.Note(""), qualityNote = Ui.Note("");
+        readonly ToggleButton subtitles;
+        bool wasCancelled;
         /// <summary>The highest picture that this computer can write as HEVC.</summary>
         int hevcRows = int.MaxValue;
+        Button begin;
 
         // Running
-        TextBlock stage, percent, remaining;
-        ProgressBar bar;
-        string destination, subtitleFile, subtitleProblem;
-        /// <summary>What Kadraj has chosen itself, because the file had to be small</summary>
-        volatile string chosen;
+        TextBlock stage, remaining;
+        ProgressDisc disc;
+        string destination;
         Task work;
         CancellationTokenSource cancel;
         readonly Stopwatch watch = new Stopwatch();
@@ -73,40 +101,97 @@ namespace Kadraj.Export
             this.model = model;
             KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetDirectionalNavigation(this, KeyboardNavigationMode.Contained);
-            Children.Add(new Border { Background = Theme.Brush(0xA807070B) });
 
-            Border sign = new Border
+            formats = new[]
             {
-                Width = 38, Height = 38, CornerRadius = new CornerRadius(10), Background = Theme.Gradient(0xFF4B97FF, 0xFF1F6FEB), Child = Ui.Icon(Glyph.Share, 17)
+                Tile(ExportFormat.Mp4H264, "MP4", Text.Get("Her yerde açılır"), Text.Get("H.264 ile sıkıştırılır; bütün telefonlar, bilgisayarlar ve siteler açar.")),
+                Tile(ExportFormat.Mp4HEVC, "MP4 HEVC", Text.Get("Daha küçük dosya"), Text.Get("Aynı görüntü daha az yer kaplar; eski telefon ve bilgisayarlarda açılmayabilir.")),
+                Tile(ExportFormat.Gif, "GIF", Text.Get("Sessiz, kısa döngü"), Text.Get("Birkaç saniyelik anlar için; uzun kayıtta dosya çok büyür."))
             };
-            TextBlock name = Ui.Text(model.Project.Name, 12.5, null, Theme.Text2);
-            Stack header = Ui.Row(12, sign, Ui.Stretch(Ui.Middle(Ui.Column(1, Ui.Text(Text.Get("Dışa Aktar"), 16, FontWeights.SemiBold), name))));
-            header.Margin = new Thickness(20, 16, 20, 15);
+            UniformGrid kinds = Ui.OneStop(new UniformGrid { Rows = 1, Margin = new Thickness(-5, 18, -5, 0) });
+            foreach (FormatTile t in formats) kinds.Children.Add(Ui.Margin(t, 5, 0, 5, 0));
+            AutomationProperties.SetName(kinds, Text.Get("Biçim"));
+
+            string[] limits = Array.ConvertAll(ChatCopy.Limits, l => l + " MB");
+            limit = new Segments(new[] { Text.Get("Sınırsız"), limits[0], limits[1], limits[2], limits[3] }, -1) { Height = 40 };
+            limit.Changed += i => Change(e => e.SizeLimit = i == 0 ? 0 : ChatCopy.Limits[i - 1]);
+            AutomationProperties.SetName(limit, Text.Get("Dosya boyutu"));
+            limitRow = Ui.Column(8, Ui.Row(12, Ui.Stretch(Ui.Text(Text.Get("Dosya boyutu"), 14.5, FontWeights.Bold)), limitOf), limit);
+            quality = new Segments(Titles.Names<ExportQuality>(Titles.Of), -1) { Width = 272 };
+            fps = new Segments(new[] { "30 fps", "60 fps" }, -1) { Width = 152 };
+            foreach (ExportQuality q in Enum.GetValues(typeof(ExportQuality))) quality.Explain((int)q, GoodFor(q));
+            quality.Changed += i => Change(e => e.Quality = (ExportQuality)i);
+            fps.Changed += i => Change(e => e.Fps = i == 0 ? 30 : 60);
+            qualityRow = Row(Text.Get("Kalite"), quality);
+            fpsRow = Ui.Explain(Row(Text.Get("Kare hızı"), fps), Text.Get("Saniyedeki görüntü sayısı. 60 daha akıcı görünür."));
+            // Room for two lines, whatever there is to say: the rows below stay where they are.
+            qualityNote.MinHeight = 2 * qualityNote.LineHeight;
+
+            subtitles = Ui.Switch(Text.Get("Altyazı dosyası"), false, on => Change(e => e.SubtitleFile = on));
+            subtitles.Content = Ui.Column(1, Ui.Text(Text.Get("Altyazı dosyası"), 14.5, FontWeights.Bold), Ui.Note(Text.Get("Videonun yanına .srt olarak konur; YouTube'a ayrıca yükleyebilirsin.")));
+            loop = Ui.Column(0, Fact(Glyph.Muted, Text.Get("Ses içermez")), Fact(Glyph.Refresh, Text.Get("Sonsuz döngüde oynar")), Fact(Glyph.FullScreen, Text.Get("En fazla 960 piksel, saniyede 15 kare")),
+                Ui.Margin(Ui.Note(Text.Get("Birkaç saniyelik anlar için; uzun kayıtta dosya çok büyür.")), 0, 10, 0, 0));
+            messageSign.VerticalAlignment = VerticalAlignment.Top;
+            messageSign.Margin = new Thickness(0, 3, 0, 0);
+            message = Ui.Row(9, messageSign, Ui.Stretch(messageText));
+            settings = Ui.Column(0, Heading(Text.Get("Dışa Aktar")), Ui.Margin(message, 0, 8, 0, 0), kinds, Ui.Margin(formatNote, 0, 8, 0, 0),
+                Ui.Margin(limitRow, 0, 18, 0, 0), Ui.Margin(limitNote, 0, 7, 0, 0), Ui.Margin(qualityRow, 0, 18, 0, 0),
+                Ui.Margin(qualityNote, 0, 7, 0, 0), Ui.Margin(fpsRow, 0, 12, 0, 0), Ui.Margin(subtitles, 0, 14, 0, 0), Ui.Margin(loop, 0, 16, 0, 0));
+
+            ScrollViewer scroller = new ScrollViewer { Content = page, Focusable = false, Margin = new Thickness(Gap - SideRoom, -RingRoom, -BarRoom, -RingRoom) };
+            Grid body = new Grid();
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PictureWidth) });
+            body.ColumnDefinitions.Add(new ColumnDefinition());
+            SetColumn(scroller, 1);
+            body.Children.Add(picture);
+            body.Children.Add(scroller);
+            figures = Ui.Row(30, size.All, length.All, bytes.All);
+            figures.HorizontalAlignment = HorizontalAlignment.Left;
+            buttons.HorizontalAlignment = HorizontalAlignment.Right;
+            buttons.VerticalAlignment = VerticalAlignment.Center;
+            Grid footer = new Grid { MinHeight = 48, Margin = new Thickness(0, Edge - 2, 0, 0) };
+            footer.Children.Add(figures);
+            footer.Children.Add(buttons);
+            SetRow(footer, 1);
+            Grid sheet = new Grid();
+            sheet.RowDefinitions.Add(new RowDefinition());
+            sheet.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            sheet.Children.Add(body);
+            sheet.Children.Add(footer);
             Border surface = new Border
             {
-                Width = 460, CornerRadius = new CornerRadius(Theme.PanelRadius), Background = Theme.Brush(0xFA1C1C27), BorderBrush = Theme.Rim, BorderThickness = new Thickness(1),
-                Child = Ui.Column(0, header, Line(), body, Line(), footer)
+                Width = Wide, CornerRadius = new CornerRadius(24), Padding = new Thickness(Edge, Edge, Edge, Edge - 2), Margin = new Thickness(12, TitleBar + 6, 12, 12),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = sheet
             };
-            // The shadow is a thing of its own, so that it is not drawn anew whenever the bar moves.
-            Border shadow = new Border
-            {
-                CornerRadius = surface.CornerRadius, Background = Brushes.Black, CacheMode = new BitmapCache(),
-                Effect = new DropShadowEffect { BlurRadius = 60, ShadowDepth = 18, Direction = 270, Opacity = 0.6, Color = Colors.Black }
-            };
-            Grid sheet = new Grid();
-            sheet.Children.Add(shadow);
-            sheet.Children.Add(surface);
-            Children.Add(Ui.Centered(sheet));
+            Theme.Paint(surface, Border.BackgroundProperty, Theme.Card);
+            Children.Add(new Border { Background = Theme.Brush(0xB8000000) });
+            Children.Add(surface);
 
+            Loaded += delegate
+            {
+                Watch(true);
+                picture.Hold();
+            };
+            Unloaded += delegate { Watch(false); };
             timer.Tick += delegate { UpdateProgress(); };
             model.Changed += UpdateSettings;
             ShowSettings(false);
             LookForHevc();
         }
 
-        static Rectangle Line()
+        /// <summary>The video as the editor shows it at this moment. It may still be on its way.</summary>
+        void Watch(bool on)
         {
-            return new Rectangle { Height = 1, Fill = Theme.Brush(0x17FFFFFF) };
+            EditorWindow editor = on ? Window.GetWindow(this) as EditorWindow : null;
+            if (player != null) player.Changed -= ShowPicture;
+            player = editor != null ? editor.Player : null;
+            if (player != null) player.Changed += ShowPicture;
+            ShowPicture();
+        }
+
+        void ShowPicture()
+        {
+            picture.Show(player != null ? player.Picture : null, Scene.Aspect(model.Project));
         }
 
         public void Close()
@@ -125,33 +210,42 @@ namespace Kadraj.Export
             Close();
         }
 
-        /// <param name="left">null = nothing there</param>
-        /// <param name="buttons">The last one is the one for the Return key.</param>
-        void ShowPage(UIElement content, UIElement left, params Button[] buttons)
+        /// <param name="main">What the Return key does; null: nothing</param>
+        void ShowPage(FrameworkElement content, bool hasFigures, Button main, params Button[] others)
         {
-            body.Child = content;
-            footer.Children.Clear();
-            Stack row = Ui.Row(8);
-            row.HorizontalAlignment = HorizontalAlignment.Right;
-            // Given with the main one last, shown in Windows' order, as Dialog shows its buttons: the main one first.
-            for (int i = buttons.Length - 1; i >= 0; i--) row.Children.Add(buttons[i]);
-            if (left != null)
-            {
-                ((FrameworkElement)left).HorizontalAlignment = HorizontalAlignment.Left;
-                footer.Children.Add(left);
-            }
-            footer.Children.Add(row);
-            if (buttons.Length == 0) return;
-            Button first = buttons[buttons.Length - 1];
-            first.IsDefault = true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, (Action)delegate { if (first.IsVisible) first.Focus(); });
+            KeepHeight();
+            page.Child = content;
+            Motion.From(page, OpacityProperty, 0, 0.16);
+            Ui.Show(figures, hasFigures);
+            buttons.Children.Clear();
+            if (main != null) buttons.Children.Add(main);
+            foreach (Button b in others) buttons.Children.Add(b);
+            if (main == null) return;
+            main.IsDefault = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, (Action)delegate { if (main.IsVisible) main.Focus(); });
         }
 
-        static Button Action(string title, Action action, string style = "Button", double width = 84)
+        /// <summary>The sheet does not get smaller while it is open: so it does not jump from one page to the next.</summary>
+        void KeepHeight()
+        {
+            page.MinHeight = Math.Max(page.MinHeight, page.ActualHeight);
+        }
+
+        static Button Action(string title, Action action, string style = "Button")
         {
             Button b = Ui.Button(title, action, style);
-            b.MinWidth = width;
+            b.Height = 42;
+            b.MinWidth = 92;
+            b.Padding = new Thickness(20, 0, 20, 0);
+            Look.SetRadius(b, new CornerRadius(21));
             return b;
+        }
+
+        static TextBlock Heading(string text)
+        {
+            TextBlock t = Ui.Text(text, 22, FontWeights.ExtraBold);
+            t.TextWrapping = TextWrapping.Wrap;
+            return t;
         }
 
         // ------------------------------------------------------------------ Settings
@@ -176,80 +270,42 @@ namespace Kadraj.Export
             UpdateSettings();
         }
 
-        void ShowSettings(bool wasCancelled)
+        FormatTile Tile(ExportFormat format, string name, string words, string tip)
         {
-            format = new Segments(Titles.Names<ExportFormat>(Titles.Of), -1);
-            string[] limits = Array.ConvertAll(ChatCopy.Limits, l => l + " MB");
-            limit = new Segments(new[] { Text.Get("Sınırsız"), limits[0], limits[1], limits[2], limits[3] }, -1);
-            quality = new Segments(Titles.Names<ExportQuality>(Titles.Of), -1);
-            fps = new Segments(new[] { "30 fps", "60 fps" }, -1);
-            format.Changed += i => Change(e => e.Format = (ExportFormat)i);
-            limit.Changed += i => Change(e => e.SizeLimit = i == 0 ? 0 : ChatCopy.Limits[i - 1]);
-            quality.Changed += i => Change(e => e.Quality = (ExportQuality)i);
-            fps.Changed += i => Change(e => e.Fps = i == 0 ? 30 : 60);
-            formatNote = Ui.Note("", 11.5);
-            limitNote = Ui.Note("", 11.5);
-            qualityNote = Ui.Note("", 11.5);
-            limitField = Field(Text.Get("Dosya boyutu"), limit, limitNote);
-            qualityField = Field(Text.Get("Kalite"), quality, qualityNote);
-            fpsField = Field(Text.Get("Kare hızı"), fps, null);
-            subtitles = Ui.Switch(Text.Get("Altyazı dosyası"), false, on => Change(e => e.SubtitleFile = on));
-            subtitles.FontSize = 12.5;
-            subtitleField = Ui.Column(3, subtitles, Ui.Note(Text.Get("Videonun yanına .srt olarak konur; YouTube'a ayrıca yükleyebilirsin."), 11.5));
-            empty = Banner(Glyph.Warning, Text.Get("Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı."));
-            begin = Action(Text.Get("Dışa Aktar…"), Begin, "AccentButton", 112);
-            ShowPage(Ui.Column(16,
-                wasCancelled ? Banner(Glyph.Info, Text.Get("Dışa aktarma iptal edildi. Ayarları değiştirip yeniden deneyebilirsin.")) : null,
-                Field(Text.Get("Biçim"), format, formatNote), limitField, qualityField, fpsField, subtitleField, Summary(), empty),
-                null, Action(Text.Get("Vazgeç"), Close), begin);
-            UpdateSettings();
+            return new FormatTile(words, name, Titles.Of(format), tip, delegate { if (model.Project.Export.Format != format) Change(e => e.Format = format); });
         }
 
-        static UIElement Field(string title, Segments choice, TextBlock note)
+        static FrameworkElement Row(string title, Segments choice)
         {
             AutomationProperties.SetName(choice, title);
-            return Ui.Column(7, Ui.Text(title, 12.5, null, Theme.Text2), choice, note);
+            choice.Height = 40;
+            return Ui.Row(12, Ui.Stretch(Ui.Text(title, 14.5, FontWeights.Bold)), choice);
         }
 
-        static Border Banner(string glyph, string text)
+        static UIElement Fact(string glyph, string text)
         {
-            TextBlock sign = Ui.Icon(glyph, 14, Theme.Orange);
-            sign.VerticalAlignment = VerticalAlignment.Top;
-            sign.Margin = new Thickness(0, 2, 0, 0);
-            TextBlock note = Ui.Note(text, 12);
-            note.Foreground = Theme.Text;
-            return new Border { Background = Theme.Brush(0x1FFFA94D), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 12, 10), Child = Ui.Row(9, sign, Ui.Stretch(note)) };
+            Stack row = Ui.Row(10, new Border { Width = 20, Child = Ui.Icon(glyph, 15, Theme.Text2) }, Ui.Text(text));
+            row.Height = 40;
+            return row;
         }
 
-        UIElement Summary()
+        static string GoodFor(ExportQuality q)
         {
-            TextBlock size = Value(), length = Value(), rate = Value(), bytes = Value();
-            updateSummary = delegate
+            switch (q)
             {
-                Project p = model.Project;
-                int width, height;
-                Scene.CanvasSize(p, Exporter.LongSide(p), out width, out height);
-                size.Text = Exporter.IsLimited(p) ? Text.Format("en fazla %@", width + " × " + height + " px") : width + " × " + height + " px";
-                length.Text = Format.Clock(p.OutputDuration);
-                rate.Text = Exporter.IsLimited(p) ? Text.Format("en fazla %@", Exporter.Fps(p) + " fps") : Exporter.Fps(p) + " fps";
-                bytes.Text = Exporter.IsLimited(p) ? Text.Format("en fazla %@", p.Export.SizeLimit + " MB") : "≈ " + Format.FileSize(Exporter.Estimate(p));
-            };
-            return new Border
-            {
-                Background = Theme.Brush(0x0DFFFFFF), BorderBrush = Theme.Brush(0x14FFFFFF), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11), Padding = new Thickness(13, 11, 13, 12),
-                Child = Ui.Column(8, Row(Glyph.FullScreen, Text.Get("Çözünürlük"), size), Row(Glyph.Timer, Text.Get("Süre"), length), Row(Glyph.Film, Text.Get("Kare hızı"), rate),
-                    Row(Glyph.Save, Text.Get("Tahmini boyut"), bytes))
-            };
+                case ExportQuality.Hd720: return Text.Get("Küçük dosya; mesajla göndermek için yeter.");
+                case ExportQuality.Fhd1080: return Text.Get("Çoğu ekran ve paylaşım için en iyi seçim.");
+                case ExportQuality.Qhd1440: return Text.Get("Büyük ekranda daha net; dosya da büyür.");
+                default: return Text.Get("En net görüntü, en büyük dosya.");
+            }
         }
 
-        static TextBlock Value()
+        public void ShowSettings(bool wasCancelled)
         {
-            return Ui.Text("", 12.5);
-        }
-
-        static UIElement Row(string glyph, string title, TextBlock value)
-        {
-            return Ui.Row(9, new Border { Width = 16, Child = Ui.Icon(glyph, 12.5, Theme.Text2) }, Ui.Text(title, 12.5, null, Theme.Text2), Ui.Spacer(), value);
+            this.wasCancelled = wasCancelled;
+            begin = Action(Text.Get("Dışa Aktar…"), Begin, "AccentButton");
+            ShowPage(settings, true, begin, Action(Text.Get("Vazgeç"), Close));
+            UpdateSettings();
         }
 
         void Change(Action<ExportSettings> change)
@@ -259,38 +315,50 @@ namespace Kadraj.Export
 
         void UpdateSettings()
         {
-            if (IsRunning) return;
+            // The other pages show what has been written, whatever happens to the video meanwhile.
+            if (page.Child != settings) return;
+            KeepHeight();
             ExportSettings e = model.Project.Export;
-            bool isGif = e.Format == ExportFormat.Gif, isLimited = Exporter.IsLimited(model.Project);
-            format.Selected = (int)e.Format;
-            format.Enable((int)ExportFormat.Mp4HEVC, hevcRows > 0);
+            bool isGif = e.Format == ExportFormat.Gif, hasContent = model.Duration > 0.01, isLimited = Exporter.IsLimited(model.Project);
+            bool isTooLong = isLimited && Fit.IsTooLong(e.SizeLimit * Exporter.Megabyte, model.Duration);
+            for (int i = 0; i < formats.Length; i++) formats[i].IsChecked = i == (int)e.Format;
+            formats[(int)ExportFormat.Mp4HEVC].IsEnabled = hevcRows > 0;
+            quality.Selected = (int)e.Quality;
+            fps.Selected = e.Fps == 30 ? 0 : e.Fps == 60 ? 1 : -1;
+            subtitles.IsChecked = e.SubtitleFile;
             int known = Array.IndexOf(ChatCopy.Limits, e.SizeLimit);
             limit.Selected = e.SizeLimit <= 0 ? 0 : known < 0 ? -1 : known + 1;
-            Ui.Show(limitField, !isGif);
-            Ui.Show(qualityField, !isLimited);
-            quality.Selected = (int)e.Quality;
-            quality.IsEnabled = !isGif;
-            quality.Opacity = isGif ? 0.45 : 1;
-            fps.Selected = e.Fps == 30 ? 0 : e.Fps == 60 ? 1 : -1;
-            Ui.Show(fpsField, !isGif);
-            subtitles.IsChecked = e.SubtitleFile;
-            Ui.Show(subtitleField, !isGif && model.Speech.Spoken != null);
-            double side = Exporter.LongSide(model.Project);
+            limitOf.Text = !isLimited ? "" : e.SizeLimit == 20 ? Text.Get("Discord, ücretsiz") : e.SizeLimit == 50 ? "Discord Nitro Basic" : "";
+            Say(limitNote, isTooLong ? Fit.WhyTooLong(e.SizeLimit * Exporter.Megabyte) : isLimited ? Text.Get("Kadraj klibe bakar, bu boyuta sığan en iyi çözünürlüğü seçer.") : null);
+            Theme.Paint(limitNote, TextBlock.ForegroundProperty, isTooLong ? Theme.Orange : Theme.Text2);
+            foreach (UIElement row in new UIElement[] { limitRow, fpsRow }) Ui.Show(row, !isGif);
+            foreach (UIElement row in new UIElement[] { qualityRow, qualityNote }) Ui.Show(row, !isGif && !isLimited);
+            Ui.Show(subtitles, !isGif && model.Speech.Spoken != null);
+            Ui.Show(loop, isGif);
+
+            double side = Exporter.LongSide(model.Project), shown, drawn;
             int width, height;
             Scene.CanvasSize(model.Project, side, out width, out height);
-            Say(formatNote, isGif ? Text.Get("GIF'ler 15 fps ile ve sonsuz döngüde oluşturulur; ses içermez.")
+            Say(formatNote, isGif ? null
                 : hevcRows == 0 ? Text.Get("Bu bilgisayarda HEVC kodlayıcı yok; videolar H.264 ile oluşturulur.")
                 : e.Format == ExportFormat.Mp4HEVC && height > hevcRows ? Text.Get("Bu bilgisayar bu boyutta HEVC oluşturamıyor; video H.264 ile oluşturulur.") : null);
-            double shown, drawn;
-            Say(qualityNote, isGif ? Text.Get("GIF en fazla 960px")
-                : Exporter.IsEnlarged(model.Project, out shown, out drawn) ? Text.Format("Kaydın gösterilen bölümü %@ px genişliğinde; videoda %@ px'e büyütülür, bu onu keskinleştirmez.", shown, drawn)
-                : side + 0.5 < Exporter.LongSideOf(e.Quality) ? Text.Format("Kayıt çözünürlüğü daha düşük olduğu için çıktı %@ px ile sınırlanır.", side) : null);
-            bool hasContent = model.Duration > 0.01, isTooLong = isLimited && Fit.IsTooLong(e.SizeLimit * Exporter.Megabyte, model.Duration);
-            Say(limitNote, isTooLong ? Fit.WhyTooLong(e.SizeLimit * Exporter.Megabyte) : isLimited ? Text.Get("Kadraj klibe bakar, bu boyuta sığan en iyi çözünürlüğü seçer.") : null);
-            limitNote.Foreground = isTooLong ? Theme.Orange : Theme.Text2;
-            Ui.Show(empty, !hasContent);
+            qualityNote.Text = Exporter.IsEnlarged(model.Project, out shown, out drawn) ? Text.Format("Kaydın gösterilen bölümü %@ px genişliğinde; videoda %@ px'e büyütülür, bu onu keskinleştirmez.", shown, drawn)
+                : side + 0.5 < Exporter.LongSideOf(e.Quality) ? Text.Format("Kayıt çözünürlüğü daha düşük olduğu için çıktı %@ px ile sınırlanır.", side) : GoodFor(e.Quality);
+
+            Say(messageText, !hasContent ? Text.Get("Dışa aktarılacak içerik yok. Zaman çizelgesinde en az bir klip bulunmalı.")
+                : wasCancelled ? Text.Get("Dışa aktarma iptal edildi.") : null);
+            Ui.Show(message, messageText.Text.Length > 0);
+            messageSign.Text = hasContent ? Glyph.Info : Glyph.Warning;
+            Theme.Paint(messageSign, TextBlock.ForegroundProperty, hasContent ? Theme.Text2 : Theme.Orange);
             begin.IsEnabled = hasContent && !isTooLong;
-            updateSummary();
+
+            picture.Say(FileName(model.Project.Name) + Extension, null);
+            size.Value.Text = width + " × " + height;
+            size.Title.Text = isLimited ? Text.Get("En yüksek çözünürlük") : Text.Get("Çözünürlük");
+            length.Value.Text = Format.Clock(model.Project.OutputDuration);
+            bytes.Value.Text = isLimited ? Text.Format("en fazla %@", e.SizeLimit + " MB") : "≈ " + Format.FileSize(Exporter.Estimate(model.Project));
+            bytes.Title.Text = isLimited ? Text.Get("Dosya boyutu") : Text.Get("Tahmini boyut");
+            Ui.Show(bytes.All, true);
         }
 
         static void Say(TextBlock note, string text)
@@ -310,10 +378,10 @@ namespace Kadraj.Export
 
         string AskForDestination()
         {
-            bool isGif = model.Project.Export.Format == ExportFormat.Gif;
-            string extension = isGif ? ".gif" : ".mp4";
-            return Destination.Ask(Window.GetWindow(this), Text.Get("Dışa Aktar"), FileName(model.Project.Name) + extension, extension, isGif ? Text.Get("GIF görüntüsü") : Text.Get("MP4 videosu"));
+            return Destination.Ask(Window.GetWindow(this), Text.Get("Dışa Aktar"), FileName(model.Project.Name) + Extension, Extension, Extension == ".gif" ? Text.Get("GIF görüntüsü") : Text.Get("MP4 videosu"));
         }
+
+        string Extension { get { return model.Project.Export.Format == ExportFormat.Gif ? ".gif" : ".mp4"; } }
 
         /// <summary>Longer ones are cut: with all the folders in front of it, a path may only have 259 characters.</summary>
         const int LongestName = 100;
@@ -344,7 +412,8 @@ namespace Kadraj.Export
             cancel = new CancellationTokenSource();
             CancellationToken token = cancel.Token;
             watch.Restart();
-            ShowRunning();
+            ShowRunning(path);
+            UpdateProgress();
             timer.Start();
 
             Project project = model.Project;
@@ -357,32 +426,37 @@ namespace Kadraj.Export
             last.SizeLimit = 0;
             Settings.Shared.LastExport = last;
             Settings.Shared.Save();
-            string written = null;
-            chosen = null;
-            Action<int, int, int> sized = Exporter.IsLimited(project) ? (width, height, rate) => chosen = width + " × " + height + " · " + rate + " fps · " : (Action<int, int, int>)null;
-            subtitleFile = subtitleProblem = null;
+            Outcome outcome = new Outcome();
+            Action<int, int, int> sized = null;
+            if (Exporter.IsLimited(project)) sized = delegate(int width, int height, int rate)
+            {
+                outcome.Width = width;
+                outcome.Height = height;
+                outcome.Fps = rate;
+            };
             work = Task.Run(delegate
             {
                 // The user was asked about it, but not about a file that somebody puts there while it is being written: that
                 // stays, and this one gets another name.
                 bool isThere = File.Exists(path);
-                written = Exporter.Run(project, events, folder, path, v => progress = (float)v, token, isThere, sized);
+                outcome.File = Exporter.Run(project, events, folder, path, v => progress = (float)v, token, isThere, sized);
+                outcome.HasOtherName = outcome.File != path;
                 try
                 {
-                    subtitleFile = SubtitleFile.WriteBeside(written, isThere && written == path, project, spoken);
+                    outcome.Subtitles = SubtitleFile.WriteBeside(outcome.File, isThere && !outcome.HasOtherName, project, spoken);
                 }
                 catch (Exception e)
                 {
                     // The video is there, and it is what took so long.
                     if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                    subtitleProblem = e.Message.Trim();
+                    outcome.SubtitleProblem = e.Message.Trim();
                 }
             });
             bool wasCancelled = false;
             try
             {
                 await work;
-                Result = destination = written;
+                Result = outcome.File;
             }
             catch (OperationCanceledException)
             {
@@ -399,8 +473,17 @@ namespace Kadraj.Export
             ShowInTaskbar(TaskbarItemProgressState.None);
             if (Closed == null) return;         // the window is gone
             if (wasCancelled) ShowSettings(true);
-            else if (Problem != null) ShowFailed();
-            else ShowFinished(written != path);
+            else if (Problem != null) ShowFailed(Problem);
+            else
+            {
+                outcome.Seconds = watch.Elapsed.TotalSeconds;
+                try
+                {
+                    outcome.Length = new FileInfo(outcome.File).Length;
+                }
+                catch (IOException) { }
+                ShowFinished(outcome);
+            }
             Window window = Window.GetWindow(this);
             if (!wasCancelled && window != null && !window.IsActive && !KadrajWindow.IsTest) Desktop.Flash(((KadrajWindow)window).Handle);
         }
@@ -423,85 +506,120 @@ namespace Kadraj.Export
         {
             Window window = Window.GetWindow(this);
             if (window == null) return;
-            if (window.TaskbarItemInfo == null) window.TaskbarItemInfo = new TaskbarItemInfo();
-            window.TaskbarItemInfo.ProgressState = state;
-            window.TaskbarItemInfo.ProgressValue = progress;
+            try
+            {
+                if (window.TaskbarItemInfo == null) window.TaskbarItemInfo = new TaskbarItemInfo();
+                window.TaskbarItemInfo.ProgressState = state;
+                window.TaskbarItemInfo.ProgressValue = progress;
+            }
+            catch (Exception e)
+            {
+                // There is no taskbar while Explorer starts again. The video does not wait for that.
+                if (!(e is NotImplementedException || e is COMException)) throw;
+            }
         }
 
-        void ShowRunning()
+        /// <summary>The page while a file is written. It says what it is told by ShowProgress: the tests show it without writing anything.</summary>
+        public void ShowRunning(string path)
         {
-            stage = Ui.Text("", 14, FontWeights.SemiBold);
-            percent = Ui.Text("", 21, FontWeights.SemiBold);
-            bar = new ProgressBar { Maximum = 1 };
-            remaining = Ui.Text("", 12, null, Theme.Text2);
-            TextBlock file = Ui.Text(Path.GetFileName(destination), 12, null, Theme.Text2);
-            file.ToolTip = destination;
-            TextBlock note = Ui.Note(Text.Get("Bu sırada kütüphaneyi kullanabilir, yeni bir kayıt başlatabilirsin."), 11.5);
-            note.Foreground = Theme.Text3;
+            destination = path;
+            disc = Ui.Centered(new ProgressDisc());
+            stage = Centered(Ui.Text("", 17, FontWeights.ExtraBold));
+            remaining = Centered(Ui.Text("", 14, null, Theme.Text2));
+            TextBlock note = Ui.Note(Text.Get("Bu sırada kütüphaneyi kullanabilir, yeni bir kayıt başlatabilirsin."));
+            note.TextAlignment = TextAlignment.Center;
+            note.MaxWidth = 228;
+            Theme.Paint(note, TextBlock.ForegroundProperty, Theme.Text3);
             Button stop = null;
             stop = Action(Text.Get("İptal"), delegate
             {
                 cancel.Cancel();
                 stop.IsEnabled = false;
-                stage.Text = Text.Get("Durduruluyor…");
+                UpdateProgress();
             });
-            ShowPage(Ui.Column(12, Ui.Row(10, stage, Ui.Spacer(), percent), bar, Ui.Row(14, Ui.Icon(Glyph.Film, 12.5, Theme.Text2), Ui.Stretch(file), remaining), note), null, new Button[0]);
-            stop.HorizontalAlignment = HorizontalAlignment.Right;
-            footer.Children.Add(stop);
-            UpdateProgress();
+            picture.Say(Path.GetFileName(path), path);
+            // The Return key does nothing: what has taken long would be gone too easily.
+            ShowPage(Ui.Middle(Ui.Column(0, disc, Ui.Margin(stage, 0, 16, 0, 0), Ui.Margin(remaining, 0, 3, 0, 0), Ui.Margin(note, 0, 14, 0, 0))), true, null, stop);
+        }
+
+        static TextBlock Centered(TextBlock t)
+        {
+            t.HorizontalAlignment = HorizontalAlignment.Center;
+            return t;
         }
 
         void UpdateProgress()
         {
-            double p = Maths.Clamp(progress, 0, 1);
-            if (!cancel.IsCancellationRequested) stage.Text = p < 0.001 ? Text.Get("Hazırlanıyor…") : Text.Get("Dışa aktarılıyor…");
-            percent.Text = Text.Percent(Math.Floor(p * 100) / 100);
-            bar.Value = p;
-            remaining.Text = p < 0.02 ? Text.Get("Kalan süre hesaplanıyor…") : Text.Format("Kalan süre: %@", Format.Roughly(watch.Elapsed.TotalSeconds * (1 - p) / p));
+            ShowProgress(progress, watch.Elapsed.TotalSeconds, cancel.IsCancellationRequested);
             ShowInTaskbar(TaskbarItemProgressState.Normal);
+        }
+
+        /// <param name="share">0 ... 1</param>
+        /// <param name="passed">Seconds since it began</param>
+        public void ShowProgress(double share, double passed, bool isStopping)
+        {
+            double p = Maths.Clamp(share, 0, 1);
+            disc.Value = p;
+            stage.Text = isStopping ? Text.Get("Durduruluyor…") : p < 0.001 ? Text.Get("Hazırlanıyor…") : Text.Get("Dışa aktarılıyor…");
+            AutomationProperties.SetName(disc, stage.Text);
+            remaining.Text = p < 0.02 ? Text.Get("Kalan süre hesaplanıyor…") : Text.Format("Kalan süre: %@", Format.Roughly(passed * (1 - p) / p));
+            remaining.Opacity = isStopping ? 0 : 1;
         }
 
         // ------------------------------------------------------------------ Afterwards
 
-        /// <param name="isOther">Not the name that was chosen, see Exporter.Place</param>
-        void ShowFinished(bool isOther)
+        /// <summary>What has become of it, beside its sign: a tick that is green, or an orange warning.</summary>
+        static UIElement Verdict(string glyph, Brush color, Brush ink, string text)
         {
-            string details = Format.Roughly(watch.Elapsed.TotalSeconds), folder = Path.GetFileName(Path.GetDirectoryName(destination));
-            details = Text.Format("%@ sürdü", details) + (folder.Length > 0 ? " · " + folder : "");
-            try
-            {
-                details = Format.FileSize(new FileInfo(destination).Length) + " · " + chosen + details;
-            }
-            catch (IOException) { }
-            Border sign = new Border { Width = 50, Height = 50, CornerRadius = new CornerRadius(25), Background = Theme.Brush(0xFF2EBD6B), HorizontalAlignment = HorizontalAlignment.Center, Child = Ui.Icon(Glyph.Check, 22) };
-            TextBlock name = Middle(Ui.Text(Path.GetFileName(destination), 13)), about = Middle(Ui.Text(details, 12, null, Theme.Text2));
-            name.ToolTip = about.ToolTip = destination;
-            Button copy = null;
-            copy = Ui.Button(Text.Get("Kopyala"), delegate { Copy(copy); }, "Button", Glyph.Copy);
-            Ui.Explain(copy, Text.Get("Dosyayı panoya kopyalar; bir klasöre ya da sohbete yapıştırabilirsin."));
-            Stack actions = Ui.Row(8, Ui.Button(Text.Get("Oynat"), Play, "Button", Glyph.Play), Ui.Button(Text.Get("Klasörde Göster"), delegate { ProjectStore.Reveal(destination); }, "Button", Glyph.Folder), copy);
-            actions.HorizontalAlignment = HorizontalAlignment.Center;
-            TextBlock note = Ui.Note(Text.Get("Aynı adlı eski dosya başka bir programda açık olduğu için video bu adla kaydedildi."), 12);
-            note.TextAlignment = TextAlignment.Center;
-            Ui.Show(note, isOther);
-            TextBlock beside = Ui.Note(subtitleFile != null ? Text.Format("Altyazı dosyası yanında: %@", Path.GetFileName(subtitleFile)) : Text.Format("Altyazı dosyası kaydedilemedi: %@", subtitleProblem), 12);
-            beside.TextAlignment = TextAlignment.Center;
-            Ui.Show(beside, subtitleFile != null || subtitleProblem != null);
-            ShowPage(Ui.Margin(Ui.Column(15, sign, Ui.Column(4, Middle(Ui.Text(Text.Get("Dışa aktarma tamamlandı"), 15, FontWeights.SemiBold)), name, about, beside, note), actions), 0, 6, 0, 4),
-                Action(Text.Get("Yeniden Dışa Aktar"), delegate { ShowSettings(false); }), Action(Text.Get("Kapat"), Close, "AccentButton"));
+            Grid sign = new Grid { Width = 44, Height = 44, VerticalAlignment = VerticalAlignment.Top };
+            sign.Children.Add(Theme.Paint(new Ellipse(), Shape.FillProperty, color));
+            sign.Children.Add(Ui.Icon(glyph, 20, ink));
+            return Ui.Row(14, sign, Ui.Stretch(Ui.Middle(Heading(text))));
         }
 
-        static TextBlock Middle(TextBlock t)
+        public void ShowFinished(Outcome o)
         {
-            t.HorizontalAlignment = HorizontalAlignment.Center;
-            return t;
+            destination = o.File;
+            string place = Path.GetDirectoryName(o.File), folder = Path.GetFileName(place);
+            TextBlock about = Ui.Text(Text.Format("“%@” klasöründe", folder.Length > 0 ? folder : place) + " · " + Text.Format("%@ sürdü", Format.Roughly(o.Seconds)) + (o.Fps > 0 ? " · " + o.Fps + " fps" : ""), 14, null, Theme.Text2);
+            about.ToolTip = o.File;
+            TextBlock name = Ui.Note(Text.Get("Aynı adlı eski dosya başka bir programda açık olduğu için video bu adla kaydedildi.")), beside = Ui.Note("");
+            Ui.Show(name, o.HasOtherName);
+            Say(beside, o.Subtitles != null ? Text.Format("Altyazı dosyası yanında: %@", Path.GetFileName(o.Subtitles)) : o.SubtitleProblem != null ? Text.Format("Altyazı dosyası kaydedilemedi: %@", o.SubtitleProblem) : null);
+            Button copy = null;
+            copy = Next(Text.Get("Kopyala"), delegate { Copy(copy); }, Glyph.Copy);
+            Ui.Explain(copy, Text.Get("Dosyayı panoya kopyalar; bir klasöre ya da sohbete yapıştırabilirsin."));
+
+            picture.Say(Path.GetFileName(o.File), o.File);
+            if (o.Width > 0) size.Value.Text = o.Width + " × " + o.Height;
+            size.Title.Text = Text.Get("Çözünürlük");
+            bytes.Value.Text = Format.FileSize(o.Length);
+            bytes.Title.Text = Text.Get("Dosya boyutu");
+            Ui.Show(bytes.All, o.Length >= 0);
+            picture.Hold();
+            ShowPage(Ui.Middle(Ui.Column(0, Verdict(Glyph.Check, Theme.On, Theme.Knob, Text.Get("Dışa aktarma tamamlandı")), Ui.Margin(about, 0, 12, 0, 0), Ui.Margin(beside, 0, 4, 0, 0), Ui.Margin(name, 0, 4, 0, 0),
+                Ui.Margin(Ui.Column(8, Next(Text.Get("Oynat"), Play, Glyph.Play), Next(Text.Get("Klasörde Göster"), delegate { ProjectStore.Reveal(destination); }, Glyph.Folder), copy), 0, 18, 0, 0))),
+                true, Action(Text.Get("Kapat"), Close, "AccentButton"), Action(Text.Get("Yeniden Dışa Aktar"), delegate { ShowSettings(false); }));
+        }
+
+        /// <summary>What one may want to do with the file: as wide as the page.</summary>
+        static Button Next(string title, Action action, string glyph)
+        {
+            Button b = Ui.Button("", action);
+            Say(b, title, glyph);
+            b.Height = 46;
+            b.Padding = new Thickness(16, 0, 16, 0);
+            b.HorizontalContentAlignment = HorizontalAlignment.Left;
+            b.FocusVisualStyle = Theme.Style("RoundedFocus");
+            Look.SetRadius(b, new CornerRadius(14));
+            return Theme.Paint(b, Control.BackgroundProperty, Theme.Fill);
         }
 
         void Play()
         {
             try
             {
-                Process.Start(destination);
+                Outside.Open(destination);
             }
             catch (System.ComponentModel.Win32Exception e)
             {
@@ -517,17 +635,29 @@ namespace Kadraj.Export
         async void Copy(Button b)
         {
             if (!Ui.CopyFile(destination)) return;          // the button still says "copy"
-            Ui.SetContent(b, Text.Get("Kopyalandı"), Glyph.Check);
+            Say(b, Text.Get("Kopyalandı"), Glyph.Check);
             await Task.Delay(1800);
-            Ui.SetContent(b, Text.Get("Kopyala"), Glyph.Copy);
+            Say(b, Text.Get("Kopyala"), Glyph.Copy);
         }
 
-        void ShowFailed()
+        /// <summary>The signs stand below each other in a column of their own.</summary>
+        static void Say(Button b, string title, string glyph)
         {
-            TextBlock sign = Ui.Icon(Glyph.Warning, 40, Theme.Orange), text = Ui.Note(Problem, 12.5);
-            text.TextAlignment = TextAlignment.Center;
-            ShowPage(Ui.Margin(Ui.Column(12, sign, Middle(Ui.Text(Text.Get("Dışa aktarma başarısız oldu"), 15, FontWeights.SemiBold)), text), 0, 6, 0, 6),
-                Action(Text.Get("Kapat"), Close), Action(Text.Get("Ayarlara Dön"), delegate { ShowSettings(false); }), Action(Text.Get("Tekrar Dene"), delegate { Start(destination); }, "AccentButton"));
+            Ui.SetContent(b, title, glyph);
+            Stack row = (Stack)b.Content;
+            TextBlock sign = (TextBlock)row.Children[0];
+            row.Spacing = 12;
+            sign.FontSize = 16;
+            sign.Width = 20;
+        }
+
+        public void ShowFailed(string problem)
+        {
+            TextBlock text = Ui.Note(problem, 14);
+            text.LineHeight = 21;
+            Theme.Paint(text, TextBlock.ForegroundProperty, Theme.Text);
+            ShowPage(Ui.Middle(Ui.Column(16, Verdict(Glyph.Warning, Theme.Orange, Theme.Ink, Text.Get("Dışa aktarma başarısız oldu")), text)), false,
+                Action(Text.Get("Tekrar Dene"), delegate { Start(destination); }, "AccentButton"), Action(Text.Get("Ayarlara Dön"), delegate { ShowSettings(false); }), Action(Text.Get("Kapat"), Close));
         }
     }
 }

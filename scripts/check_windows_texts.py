@@ -20,7 +20,7 @@ CALL = re.compile(r"\bText\.(Get|Format)\(")
 TABLES = [re.compile(r'\bAdd\("((?:[^"\\]|\\.)*)", GradientCategory\.'), re.compile(r'\bAdd\(all, "((?:[^"\\]|\\.)*)"')]
 COMMENT = re.compile(r"^\s*//.*$|(?<=[;{}(,]) *//.*$", re.M)
 TURKISH = re.compile("[çğıöşüÇĞİÖŞÜ]")
-TOOLS = re.compile(r"(Test|Tools|Check|Flow)\.cs$")
+TOOLS = re.compile(r"(Test|Tools|Check|Flow|PaintedSources)\.cs$")
 # Words of languages that rules are about, not texts of the program
 WORDS = {"CueMaker.cs", "Fillers.cs", "PrivateText.cs", "WordHabits.cs"}
 # The same in every language, or only letters

@@ -8,6 +8,9 @@ set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
 set DEBUG=/debug:pdbonly
 if "%~1"=="release" set DEBUG=/debug-
 if not exist build mkdir build
+rem WPF finds fonts inside a program only under this name, and in the form that ResourceWriter makes.
+powershell -NoProfile -NonInteractive -Command "$ErrorActionPreference = 'Stop'; $w = New-Object System.Resources.ResourceWriter (Join-Path (Get-Location) 'build\Kadraj.g.resources'); foreach ($f in Get-ChildItem res\fonts\*.ttf) { $w.AddResource('fonts/' + $f.Name, [IO.Stream][IO.File]::OpenRead($f.FullName)) }; $w.Close()"
+if errorlevel 1 exit /b 1
 "%FW%\csc.exe" /nologo /noconfig /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe %DEBUG% ^
  /warn:4 /nowarn:0649 /out:build\Kadraj.exe /win32manifest:res\app.manifest /win32icon:res\kadraj.ico ^
  "/lib:%FW%,%FW%\WPF,%WINDIR%\System32\WinMetadata" ^
@@ -16,6 +19,7 @@ if not exist build mkdir build
  /r:UIAutomationTypes.dll /r:UIAutomationProvider.dll ^
  /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll ^
  /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd /r:Windows.Security.winmd /r:Windows.Media.winmd /r:Windows.Storage.winmd /r:Windows.Globalization.winmd ^
+ /res:build\Kadraj.g.resources,Kadraj.g.resources ^
  /res:src\Rendering\Shaders.hlsl,Shaders.hlsl ^
  /res:src\Characters\Characters.hlsl,Characters.hlsl ^
  /res:src\Design\Styles.xaml,Styles.xaml ^

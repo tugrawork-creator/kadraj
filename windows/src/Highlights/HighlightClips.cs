@@ -53,6 +53,12 @@ namespace Kadraj.Highlights
             return Parts(recording, moments).Sum(c => c.OutputDuration);
         }
 
+        /// <summary>How much of a moment is not cut out (seconds of the recording, however fast that is played)</summary>
+        public static double Left(Project recording, Highlight moment)
+        {
+            return Parts(recording, new[] { moment }).Sum(c => c.SourceDuration);
+        }
+
         /// <summary>What the user has cut out stays out, and what they have made faster stays fast.</summary>
         static List<Clip> Parts(Project recording, IEnumerable<Highlight> moments)
         {
@@ -102,6 +108,51 @@ namespace Kadraj.Highlights
         }
 
         // ------------------------------------------------------------------ Into the library
+
+        /// <summary>
+        /// Whether this was made of the same film. No clip says where it comes from, but no two recordings are equally long to the
+        /// last digit.
+        /// </summary>
+        public static bool IsOfSameFilm(Project clip, Project recording)
+        {
+            return clip.Id != recording.Id && clip.Duration == recording.Duration && clip.Clips.Count > 0 && Json.Same(clip.Screen, recording.Screen);
+        }
+
+        /// <summary>
+        /// The middle of a clip of one moment that somebody has made of this recording before (seconds of the recording). Null: it
+        /// is something else.
+        /// </summary>
+        /// <param name="moments">All that are known. Where something is left out between two of them, it is a video of several.</param>
+        public static double? MiddleOf(Project clip, Project recording, IEnumerable<Highlight> moments)
+        {
+            double from = clip.Clips.Min(c => c.SourceStart), until = clip.Clips.Max(c => c.SourceEnd);
+            // A copy of (nearly) all of it, or several moments with something between them that was not cut out of the recording
+            if (until - from > 0.7 * recording.Duration || clip.Clips.Sum(c => c.SourceDuration) < 0.6 * Left(recording, new Highlight { From = from, Until = until })) return null;
+            if (moments.Select(h => PartWith(clip, h.Best)).Where(part => part >= 0).Distinct().Count() > 1) return null;
+            return (from + until) / 2;
+        }
+
+        /// <summary>A clip has parts where something is left out in between. This is the one with that second; -1 = it is not in there.</summary>
+        static int PartWith(Project clip, double at)
+        {
+            int part = 0;
+            double end = double.NaN;
+            foreach (Clip c in clip.Clips.OrderBy(x => x.SourceStart))
+            {
+                if (c.SourceStart - end >= Scrap) part++;
+                if (at >= c.SourceStart && at <= c.SourceEnd) return part;
+                end = c.SourceEnd;
+            }
+            return -1;
+        }
+
+        /// <summary>Tells whether a clip still looks as it was made. Its name does not count, nor how it was exported.</summary>
+        public static string PrintOf(Project clip)
+        {
+            Project p = Json.Copy(clip);
+            p.Export = new ExportSettings();
+            return Versions.PrintOf(p);
+        }
 
         /// <param name="number">Its place in the list; 0 = several in one video</param>
         public static string NameOf(Project recording, int number, bool isUpright)

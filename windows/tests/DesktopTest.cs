@@ -232,6 +232,10 @@ static class DesktopTest
         AutomationElement recorder = Window("Yeni Kayıt", 8);
         Thread.Sleep(1200);
         Shot("kayit-paneli");
+        StandIn(recorder, work);
+        Console.WriteLine("Kaydı başlatma");
+        Click(Find(recorder, "Ayarlar", 3));
+        Thread.Sleep(600);
         Click(Find(recorder, "Klavye kısayollarını kaydet", 3));
         Thread.Sleep(300);
         Click(Find(recorder, "Kaydı Başlat", 3));
@@ -267,7 +271,7 @@ static class DesktopTest
         double paused = Now;
         Keys(Control, Alt, 'P');
         Thread.Sleep(600);
-        Check(FindAnywhere("Devam et", 2) != null, "kısayolla duraklatıldı");
+        Check(FindAnywhere("Devam Et", 2) != null, "kısayolla duraklatıldı");
         Move(document.Place(Green), 0.4);
         Press();
         Thread.Sleep(500);
@@ -472,6 +476,72 @@ static class DesktopTest
         Leave();
         Check(File.Exists(settings), "ayarlar kaydedildi");
         document.End();
+    }
+
+    /// <summary>
+    /// Somebody in place of the camera, which these machines do not have: chosen on a board above the window, and made of a picture.
+    /// The board is there again when Windows has shown a window of its own, and the double click in that one does not close it.
+    /// </summary>
+    static void StandIn(AutomationElement recorder, string work)
+    {
+        Console.WriteLine("Kameranın yerine karakter");
+        string drawings = Path.Combine(work, "cizimler");
+        Directory.CreateDirectory(drawings);
+        using (Bitmap b = new Bitmap(300, 320, PixelFormat.Format32bppArgb))
+        {
+            using (Graphics g = Graphics.FromImage(b))
+            using (SolidBrush body = new SolidBrush(Color.FromArgb(68, 136, 255)))
+            {
+                g.FillEllipse(body, 45, 25, 210, 210);
+                g.FillRectangle(body, 60, 225, 180, 95);
+                foreach (int x in new[] { 94, 170 }) g.FillEllipse(Brushes.White, x, 102, 36, 36);
+            }
+            b.Save(Path.Combine(drawings, "cizim.png"), ImageFormat.Png);
+        }
+        AutomationElement open = Find(recorder, "Karakter Seç", 5), cat = null, file = null;
+        Check(open != null, "kamera yokken karakter öneriyor");
+        if (open == null) return;
+        Click(open);
+        Check((cat = FindAnywhere("Kedi", 5)) != null, "pano açıldı");
+        if (cat == null) return;
+        Click(cat);
+        Thread.Sleep(1200);
+        Shot("karakter");
+        Check(FindAnywhere("Renkli zemin", 0) != null, "birini seçince açık kalıyor");
+
+        Click(FindAnywhere("Kendi Resmin", 2));
+        Check(Until(delegate { return Focused() == "Edit"; }, 30), "dosya penceresi açıldı");
+        Thread.Sleep(700);
+        Check(FindAnywhere("Renkli zemin", 0) == null, "pano o sırada çekiliyor");
+        Keys(Control, 'A');
+        Type(drawings);
+        Keys(0x0D);
+        Until(delegate { return (file = FindAnywhere("cizim.png", 0) ?? FindAnywhere("cizim", 0)) != null; }, 6);
+        Thread.Sleep(500);
+        Shot("resim-sec");
+        Check(file != null, "resim listede");
+        if (file == null)
+        {
+            Keys(0x1B);
+            return;
+        }
+        Rectangle at = Bounds(file);
+        Move(new Point(at.Left + at.Width / 2, at.Top + at.Height / 2), 0.2);
+        Press();
+        Press();
+        Check(FindAnywhere("Susarken", 10) != null, "çift tıklayınca pano resimleriyle geri geldi");
+        Thread.Sleep(1200);
+        Shot("kendi-resmin");
+        Check(FindAnywhere("Susarken", 0) != null, "fare bırakılınca kapanmıyor");
+        Keys(0x1B);
+        Check(FindAnywhere("Zeminsiz", 2) != null && FindAnywhere("Susarken", 0) == null, "Esc bir sayfa geri gidiyor");
+        Keys(0x1B);
+        Thread.Sleep(500);
+        Check(FindAnywhere("Zeminsiz", 0) == null && Window("Yeni Kayıt", 0) != null, "bir Esc daha yalnızca panoyu kapatıyor");
+        Shot("karakter-secildi");
+        // What comes now is about the whole screen: nobody may stand in front of it.
+        Click(Find(recorder, "Karakteri göster", 2));
+        Thread.Sleep(300);
     }
 
     // ------------------------------------------------------------------ Screenshots

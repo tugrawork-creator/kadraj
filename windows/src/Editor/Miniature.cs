@@ -9,24 +9,41 @@ using Kadraj.Rendering;
 
 namespace Kadraj.Editor
 {
-    /// <summary>A made-up window and somebody in front of the camera: what small pictures of a look consist of.</summary>
+    /// <summary>The recording and somebody in front of the camera: what small pictures of a look consist of.</summary>
     static class Miniature
     {
-        static readonly Brush Paper = Theme.Brush(0xFFF1F3F7), Bar = Theme.Brush(0xFFD9DEE7), Line = Theme.Brush(0xFFC3CAD6), Person = Theme.Brush(0xB3FFFFFF),
-            Room = Theme.Gradient(0xFF6E7BFF, 0xFFB65CF2), Blurred = Theme.Gradient(0xFF8B909A, 0xFF62676F);
+        /// <summary>A made-up window, as long as there is no picture of the recording.</summary>
+        static readonly Brush Paper = Theme.Brush(0xFFF1F1F1), Bar = Theme.Brush(0xFFDADADA), Line = Theme.Brush(0xFFC4C4C4);
+        static readonly Brush Room = Theme.Brush(0xFF4B5563), Person = Theme.Brush(0xFFE5E7EB), Haze = Theme.Brush(0xFF6B6B6B);
+        static readonly Brush Sky = Theme.Brush(0xFF9FD0F5), Sun = Theme.Brush(0xFFFFE38A), Hill = Theme.Brush(0xFF5DA271), NearHill = Theme.Brush(0xFF3E7D55);
 
         /// <summary>The numbers of a look are for a picture twenty times as large: corners and shadows would not be seen.</summary>
         public const double Exaggeration = 2.4;
 
         /// <param name="photo">The picture of the background, if it is one and could be read</param>
-        public static Brush Behind(BackgroundStyle b, Brush photo)
+        public static Brush Behind(BackgroundStyle b, Brush photo, Glimpse own)
         {
-            if (b.Kind == BackgroundKind.None) return Brushes.Black;
-            if (b.Kind == BackgroundKind.Solid) return Theme.Brush(ColorWell.ToColor(b.Solid));
-            if (b.Kind == BackgroundKind.Video) return Blurred;
+            return Behind(b, b.Kind, photo, own);
+        }
+
+        /// <summary>What lies behind the video if the background is of this kind and everything else as it is.</summary>
+        public static Brush Behind(BackgroundStyle b, BackgroundKind kind, Brush photo, Glimpse own)
+        {
+            if (kind == BackgroundKind.None) return Brushes.Black;
+            if (kind == BackgroundKind.Solid) return Theme.Brush(ColorWell.ToColor(b.Solid));
+            if (kind == BackgroundKind.Video) return own.Coarse ?? Haze;
             if (photo != null) return photo;
             BitmapSource s = Swatches.At(Backgrounds.At(b.GradientIndex).Index);
-            return s == null ? (Brush)Theme.Fill : new ImageBrush(s) { Stretch = Stretch.UniformToFill };
+            return s == null ? Haze : new ImageBrush(s) { Stretch = Stretch.UniformToFill };
+        }
+
+        /// <summary>A picture that nobody has taken: for the kind of background that one has yet to choose.</summary>
+        public static void Landscape(DrawingContext d, Rect r)
+        {
+            d.DrawRectangle(Sky, null, r);
+            d.DrawEllipse(Sun, null, new Point(r.X + r.Width * 0.8, r.Y + r.Height * 0.2), r.Height * 0.13, r.Height * 0.13);
+            d.DrawEllipse(Hill, null, new Point(r.X + r.Width * 0.2, r.Bottom + r.Height * 0.2), r.Width * 0.6, r.Height * 0.62);
+            d.DrawEllipse(NearHill, null, new Point(r.X + r.Width * 0.9, r.Bottom + r.Height * 0.3), r.Width * 0.6, r.Height * 0.6);
         }
 
         public static void Shadow(DrawingContext d, StyleSettings s, Rect r, double corner)
@@ -41,8 +58,14 @@ namespace Kadraj.Editor
             }
         }
 
-        public static void Screen(DrawingContext d, Rect window, double corner)
+        /// <param name="own">The picture of the recording; null: there is none yet</param>
+        public static void Screen(DrawingContext d, Rect window, double corner, Brush own)
         {
+            if (own != null)
+            {
+                d.DrawRoundedRectangle(own, null, window, corner, corner);
+                return;
+            }
             d.PushClip(new RectangleGeometry(window, corner, corner));
             d.DrawRectangle(Paper, null, window);
             d.DrawRectangle(Bar, null, new Rect(window.X, window.Y, window.Width, window.Height * 0.17));
@@ -57,12 +80,38 @@ namespace Kadraj.Editor
 
         public static void Camera(DrawingContext d, Rect r, double corner)
         {
-            d.PushClip(new RectangleGeometry(r, corner, corner));
-            d.DrawRectangle(Room, null, r);
+            Camera(d, r, corner, Room, Person);
+        }
+
+        /// <summary>Where somebody could be, but nobody is.</summary>
+        public static void Nobody(DrawingContext d, Rect r, double corner)
+        {
+            Camera(d, r, corner, (Brush)Theme.Studio["Fill"], (Brush)Theme.Studio["FillStrong"]);
+        }
+
+        static void Camera(DrawingContext d, Rect r, double corner, Brush room, Brush person)
+        {
             double size = Math.Min(r.Height, r.Width * 1.6), x = r.X + r.Width / 2;
-            d.DrawEllipse(Person, null, new Point(x, r.Bottom - size * 0.58), size * 0.17, size * 0.19);
-            d.DrawEllipse(Person, null, new Point(x, r.Bottom), size * 0.34, size * 0.32);
-            d.Pop();
+            d.DrawRoundedRectangle(room, null, r, corner, corner);
+            // One shape: where two of them lie over each other, a brush that lets something through would be brighter.
+            Geometry head = new EllipseGeometry(new Point(x, r.Bottom - size * 0.58), size * 0.17, size * 0.19), body = new EllipseGeometry(new Point(x, r.Bottom), size * 0.34, size * 0.32);
+            Geometry all = Geometry.Combine(new CombinedGeometry(GeometryCombineMode.Union, head, body), new RectangleGeometry(r, corner, corner), GeometryCombineMode.Intersect, null);
+            d.DrawGeometry(person, null, all);
+        }
+
+        /// <summary>The camera where it lies over the recording, or whoever stands there without a card.</summary>
+        public static void Bubble(DrawingContext d, Project p, Rect r, double corner, double unit)
+        {
+            if (!p.IsCutOut)
+            {
+                Border(d, p.CameraStyle, r, corner, unit);
+                Camera(d, r, corner);
+                return;
+            }
+            // A large head, as all of them have, and nothing behind it.
+            double size = Math.Min(r.Width, r.Height), x = r.X + r.Width / 2;
+            Geometry head = new EllipseGeometry(new Point(x, r.Bottom - size * 0.62), size * 0.36, size * 0.33), body = new EllipseGeometry(new Point(x, r.Bottom - size * 0.06), size * 0.40, size * 0.30);
+            d.DrawGeometry(Person, new Pen(Room, Math.Max(1, size * 0.05)), Geometry.Combine(head, body, GeometryCombineMode.Union, null));
         }
 
         public static void Border(DrawingContext d, CameraStyle c, Rect r, double corner, double unit)
@@ -73,6 +122,21 @@ namespace Kadraj.Editor
             d.DrawRoundedRectangle(Theme.Brush(ColorWell.ToColor(c.BorderColor)), null, r, corner + width, corner + width);
         }
 
+        /// <summary>
+        /// The place of a video in a small picture, and nothing is drawn beyond it until the next Pop. Wide ones fill the
+        /// picture; upright ones lie on its plain surface, with corners of their own.
+        /// </summary>
+        /// <param name="ratio">Null: that of the picture</param>
+        public static Rect Video(DrawingContext d, Rect all, double? ratio)
+        {
+            const double gap = 4, corner = 4;
+            bool isFilled = !ratio.HasValue || Within(all, ratio.Value).Width > all.Width * 0.85;
+            if (!isFilled) all.Inflate(0, -gap);
+            Rect video = isFilled ? all : Within(all, ratio.Value);
+            d.PushClip(new RectangleGeometry(video, isFilled ? 0 : corner, isFilled ? 0 : corner));
+            return video;
+        }
+
         public static Rect Within(Rect r, double ratio)
         {
             double w = Math.Min(r.Width, r.Height * ratio), h = Math.Min(r.Height, r.Width / ratio);
@@ -80,7 +144,7 @@ namespace Kadraj.Editor
         }
 
         /// <summary>Screen and camera where an arrangement puts them, in this part of the picture.</summary>
-        public static void Draw(DrawingContext d, Project p, IPlacement placement, Rect video)
+        public static void Draw(DrawingContext d, Project p, IPlacement placement, Rect video, Brush own)
         {
             const double side = 2000;       // everything lies on whole pixels
             double ratio = video.Width / video.Height, width = ratio >= 1 ? side : side * ratio, height = ratio >= 1 ? side / ratio : side, scale = video.Width / width;
@@ -92,14 +156,22 @@ namespace Kadraj.Editor
                 Rect r = place(a.Screen.Value);
                 double corner = Math.Min(a.ScreenRadius * scale * Exaggeration, Math.Min(r.Width, r.Height) / 2);
                 Shadow(d, p.Style, r, corner);
-                Screen(d, r, corner);
+                Screen(d, r, corner, own);
             }
             if (a.Camera.HasValue)
             {
                 Rect r = place(a.Camera.Value);
                 double corner = Math.Min(a.CameraRadius * scale * (a.Kind == LayoutKind.Split ? Exaggeration : 1), Math.Min(r.Width, r.Height) / 2);
-                if (a.Kind == LayoutKind.Split) Shadow(d, p.Style, r, corner);
-                if (a.Kind != LayoutKind.Camera) Border(d, p.CameraStyle, r, corner, unit);
+                if (a.Kind == LayoutKind.Bubble)
+                {
+                    Bubble(d, p, r, corner, unit);
+                    return;
+                }
+                if (a.Kind == LayoutKind.Split)
+                {
+                    Shadow(d, p.Style, r, corner);
+                    Border(d, p.CameraStyle, r, corner, unit);
+                }
                 Camera(d, r, corner);
             }
         }
@@ -119,9 +191,13 @@ namespace Kadraj.Editor
             this.whenRead = whenRead;
         }
 
-        public async void Open(BackgroundStyle background)
+        public void Open(BackgroundStyle background)
         {
-            string wanted = background.Kind == BackgroundKind.Image ? background.ImagePath : null;
+            Open(background.Kind == BackgroundKind.Image ? background.ImagePath : null);
+        }
+
+        public async void Open(string wanted)
+        {
             if (wanted == path) return;
             path = wanted;
             Brush = null;
@@ -134,16 +210,15 @@ namespace Kadraj.Editor
     }
 
     /// <summary>The video that is being edited, in small and with another layout.</summary>
-    sealed class LayoutPicture : FrameworkElement
+    sealed class LayoutPicture : SmallPicture
     {
         readonly SmallPhoto photo;
         Project project;
         IPlacement placement;
 
-        public LayoutPicture(SmallPhoto photo)
+        public LayoutPicture(Glimpse own, SmallPhoto photo) : base(own, 66)
         {
             this.photo = photo;
-            Height = 62;
             Swatches.WhenReady(InvalidateVisual);
         }
 
@@ -154,18 +229,14 @@ namespace Kadraj.Editor
             InvalidateVisual();
         }
 
-        protected override void OnRender(DrawingContext d)
+        protected override void Draw(DrawingContext d, Rect all)
         {
-            Rect all = new Rect(0, 0, ActualWidth, ActualHeight);
-            if (project == null || all.Width < 8 || all.Height < 8) return;
-            d.DrawRoundedRectangle(Theme.Fill, null, all, 7, 7);
-            all.Inflate(-5, -5);
+            if (project == null) return;
             int width, height;
             Scene.CanvasSize(project, 1000, out width, out height);
-            Rect video = Miniature.Within(all, width / (double)height);
-            d.PushClip(new RectangleGeometry(video, 4, 4));
-            d.DrawRectangle(Miniature.Behind(project.Style.Background, photo.Brush), null, video);
-            Miniature.Draw(d, project, placement, video);
+            Rect video = Miniature.Video(d, all, width / (double)height);
+            d.DrawRectangle(Miniature.Behind(project.Style.Background, photo.Brush, Own), null, video);
+            Miniature.Draw(d, project, placement, video, Own.Picture);
             d.Pop();
         }
     }

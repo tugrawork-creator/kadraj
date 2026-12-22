@@ -50,6 +50,12 @@ namespace Kadraj.Characters
             if (((IPlacement)p.CameraStyle).Kind == LayoutKind.Camera) p.CameraStyle.Layout = LayoutKind.Bubble;
         }
 
+        /// <summary>The same one with its card, for small pictures of it. Null: nobody.</summary>
+        public static CharacterStyle OnCard(CharacterStyle character)
+        {
+            return character == null ? null : new CharacterStyle { Kind = character.Kind, Own = character.Own, Look = character.Look };
+        }
+
         /// <summary>
         /// Whoever is chosen next stands there as the one before, with a card or without. The user's own say for themselves how they
         /// want to stand, so that tells nothing about the others.

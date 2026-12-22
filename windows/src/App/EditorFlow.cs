@@ -465,6 +465,7 @@ namespace Kadraj.App
             Check(Near(m.Time, 59 / 30.0), "bir saniye ileri");
 
             Looks(w, answerWith);
+            Panel(w);
             questions.Clear();
             w.Inspector.Tab = InspectorTab.Clip;
 
@@ -528,7 +529,7 @@ namespace Kadraj.App
             Check(w.Inspector.Tab == InspectorTab.Mask, "ayar paneli maskeye geçti");
             Press(Button(w.Inspector, "Düz"));
             Check(m.SelectedMask.Kind == MaskKind.Cover, "düz maske");
-            Press(Button(w.Inspector, "Tüm videoya uygula"));
+            Press(Button(w.Inspector, "Tüm Videoya Uygula"));
             Check(m.SelectedMask.Start == 0 && Near(m.SelectedMask.End, m.Project.Duration, 0.001), "tüm videoya");
 
             Layouts(w, whole);

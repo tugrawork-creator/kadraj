@@ -161,7 +161,9 @@ namespace Kadraj.Shots
             if (Math.Max(layout.Width, layout.Height) > LongestSide) throw new UserException(Text.Get("Görüntü bu arka plan için çok büyük. Kenar boşluğunu azalt."));
             Project p = Project.New("", 1, new ScreenSource { File = "-", PixelWidth = picture.Width, PixelHeight = picture.Height }, null);
             p.Style = Json.Copy(edit.Style);
-            p.Style.Padding = layout.Padding;
+            // Never quite zero: then a line that is left over on the canvas would be filled (Arrangement.Filled). But the pixels of
+            // a screenshot stay what they are.
+            p.Style.Padding = Math.Max(layout.Padding, 1e-9);
             Scene scene = new Scene(p, new RecordingEvents(), width, height);
             screen = new Area(scene.Screen.Left / width, scene.Screen.Top / height, scene.Screen.Right / width, scene.Screen.Bottom / height);
             using (Surface canvas = gpu.CreateCanvas(width, height))

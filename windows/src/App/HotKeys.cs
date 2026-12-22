@@ -21,12 +21,15 @@ namespace Kadraj.App
         public const string RecordName = "Ctrl+Alt+R", PauseName = "Ctrl+Alt+P";
         const string MarkLetters = "MKJ";
         static char mark = MarkLetters[0];
-        static bool hasMark = true;
+        static bool hasMark = true, canPause = true;
 
         /// <summary>The first of its letters that no other program has.</summary>
         public static string MarkName { get { return "Ctrl+Alt+" + mark; } }
         /// <summary>False when other programs have all of them.</summary>
         public static bool CanMark { get { return hasMark; } }
+
+        /// <summary>False when another program had that shortcut as the last recording began.</summary>
+        public static bool CanPause { get { return canPause; } }
 
         const string ShotLetters = "FSGH", CtrlPrint = "Ctrl+PrtSc";
         public const string Print = "PrtSc", NoShotKey = "none";
@@ -39,7 +42,8 @@ namespace Kadraj.App
         /// <summary>Pausing and stopping the recording are no part of what it shows.</summary>
         public static bool IsOwn(List<string> keys)
         {
-            return ShotName != null && string.Join("+", keys) == ShotName || keys.SequenceEqual(RecordKeys) && IsAvailable || keys.SequenceEqual(PauseKeys) || keys.SequenceEqual(new[] { "Ctrl", "Alt", mark.ToString() });
+            return ShotName != null && string.Join("+", keys) == ShotName || keys.SequenceEqual(RecordKeys) && IsAvailable || keys.SequenceEqual(PauseKeys) && canPause
+                || keys.SequenceEqual(new[] { "Ctrl", "Alt", mark.ToString() }) && hasMark;
         }
 
         readonly HwndSource window;
@@ -104,7 +108,7 @@ namespace Kadraj.App
             Desktop.UnregisterHotKey(window.Handle, Pause);
             Desktop.UnregisterHotKey(window.Handle, Mark);
             if (!on) return;
-            if (pausing) Desktop.RegisterHotKey(window.Handle, Pause, Control | Alt | NoRepeat, 'P');
+            if (pausing) canPause = Desktop.RegisterHotKey(window.Handle, Pause, Control | Alt | NoRepeat, 'P');
             TakeMark();
         }
 

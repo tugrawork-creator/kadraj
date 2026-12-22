@@ -53,11 +53,12 @@ namespace Kadraj.App
             Wait(400);
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();
-            Press(Button(recorder, "Pencere"));
+            Press(Button(recorder, "Oyun"));
+            Press(Button(recorder, "Ayarlar"));
             recorder.Refresh();
             Wait(900);
-            Press(Button(recorder, "Oyun kaydı"));
-            Check(Settings.Shared.Game && !Has(recorder, "3 sn geri sayım") && !Has(recorder, "Klavye kısayollarını kaydet"), "anahtar açıldı; geri sayım ve kısayol seçenekleri gizlendi");
+            ChooseGame(recorder);
+            Check(Settings.Shared.Game && Has(recorder, "60 fps") && !Has(recorder, "3 saniye geri sayım") && !Has(recorder, "Klavye kısayollarını kaydet"), "tür seçildi; geri sayım ve kısayol seçenekleri gizlendi");
             Shoot(recorder, "game-recorder");
             Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "kayıt başlatılabilir");
             Wait(1200);
@@ -120,6 +121,14 @@ namespace Kadraj.App
             return Finish();
         }
 
+        /// <summary>The window among the sources above the viewfinder: the last of them.</summary>
+        static void ChooseGame(RecorderWindow recorder)
+        {
+            System.Windows.Controls.ItemCollection sources = recorder.BuildSources().Items;
+            ((System.Windows.Controls.MenuItem)sources[sources.Count - 1]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+            Wait(100);
+        }
+
         /// <summary>Somebody plays with both hands and shouts: that alone makes a clip. The microphone is a file.</summary>
         static void Shouts(LibraryWindow library, List<string> questions)
         {
@@ -133,14 +142,14 @@ namespace Kadraj.App
             Settings.Shared.MicrophoneId = microphone;
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();
-            Press(Button(recorder, "Pencere"));
             recorder.Refresh();
             Wait(900);
+            ChooseGame(recorder);
             Press(Button(recorder, "Bağırınca kendiliğinden klip al"));
             Shoot(recorder, "replay-shout");
-            Check(IsInReach(recorder, "Saklamaya Başla"), "düğme ekranda, pencere " + recorder.ActualHeight.ToString("0") + " yüksekliğinde");
-            Check(WaitFor(delegate { return Button(recorder, "Saklamaya Başla").IsEnabled; }, 5000), "saklama başlatılabilir");
-            Press(Button(recorder, "Saklamaya Başla"));
+            Check(IsInReach(recorder, "Son Anları Sakla"), "düğme ekranda, pencere " + recorder.ActualHeight.ToString("0") + " yüksekliğinde");
+            Check(WaitFor(delegate { return Button(recorder, "Son Anları Sakla").IsEnabled; }, 5000), "saklama başlatılabilir");
+            Press(Button(recorder, "Son Anları Sakla"));
             if (!Reaches(RecordingPhase.Recording)) return;
             Wait((int)((from - 3) * 1000));
             Check(Coordinator.Status.Clips == 0 && !Coordinator.Status.IsSaving && store.Projects.Count == before, "konuşurken klip yok");
@@ -173,34 +182,33 @@ namespace Kadraj.App
             Start(output);
             RecorderWindow.CameraList = delegate { return new List<CaptureDevice>(); };
             RecorderWindow.MicrophoneList = delegate { return new List<CaptureDevice> { new CaptureDevice { Id = "other", Name = "Mikrofon (USB Audio)" } }; };
-            CaptureSource display = new CaptureSource { Device = "1", Title = "Dahili Ekran", Bounds = new RectI { Right = 2560, Bottom = 1600 }, IsPrimary = true };
-            RecorderWindow.DisplayList = delegate { return new List<CaptureSource> { display }; };
+            RecorderWindow.DisplayList = delegate { return PaintedSources.Displays().GetRange(1, 1); };
             RecorderWindow.WindowList = delegate { return new List<CaptureSource>(); };
+            SourceViews.Painter = PaintedSources.Paint;
             Settings.Shared.DidPickDefaults = Settings.Shared.Game = Settings.Shared.Replay = true;
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();
             recorder.Refresh();
             Wait(1200);
-            ButtonBase shout = Button(recorder, "Bağırınca kendiliğinden klip al");
-            System.Windows.Controls.ComboBox microphone = (System.Windows.Controls.ComboBox)Field(recorder, "microphonePicker");
-            System.Windows.Controls.TextBlock note = (System.Windows.Controls.TextBlock)Field(recorder, "gameNote");
-            string without = note.Text;
-            Check(!shout.IsEnabled && (string)shout.ToolTip == Text.Get("Bunun için bir mikrofon seç"), "mikrofonsuz seçilemiyor, nedeni yazıyor");
+            ButtonBase shout = Button(recorder, "Bağırınca kendiliğinden klip al"), microphone = Button(recorder, "Mikrofonu kaydet");
+            string why = Text.Get("Önce mikrofonu aç");
+            Check(!shout.IsEnabled && Says(recorder, why), "mikrofonsuz seçilemiyor, nedeni yazıyor");
             Shoot(recorder, "replay-silent");
-            microphone.SelectedIndex = 1;
+            Press(microphone);
             Wait(200);
-            Check(shout.IsEnabled && shout.ToolTip == null && note.Text == without, "mikrofon seçilince açılıyor");
+            Check(shout.IsEnabled && !Says(recorder, why), "mikrofon açılınca açılıyor");
             Press(shout);
             Wait(300);
-            Check(Settings.Shared.Reactions && note.Text != without, "seçildi, açıklama değişti");
+            Check(Settings.Shared.Reactions, "seçildi");
             Shoot(recorder, "replay-shout");
-            microphone.SelectedIndex = 0;
+            Press(microphone);
             Wait(200);
-            Check(!shout.IsEnabled && note.Text == without, "mikrofon kapanınca yine kapalı");
-            microphone.SelectedIndex = 1;
-            Press(Button(recorder, "Yalnızca son saniyeleri sakla"));
+            Check(!shout.IsEnabled && Says(recorder, why), "mikrofon kapanınca yine kapalı");
+            Press(microphone);
+            Press(Button(recorder, "Oyunun tamamı"));
             Wait(200);
             Check(!shout.IsVisible, "saniyeler saklanmayınca görünmüyor");
+            Shoot(recorder, "replay-whole");
             recorder.Close();
             return Finish();
         }
@@ -220,17 +228,17 @@ namespace Kadraj.App
             };
             KadrajApp.OpenRecorder();
             RecorderWindow recorder = Open<RecorderWindow>();
-            Press(Button(recorder, "Pencere"));
             recorder.Refresh();
             Wait(900);
-            Press(Button(recorder, "Yalnızca son saniyeleri sakla"));
+            ChooseGame(recorder);
+            Press(Button(recorder, "Yalnızca son saniyeler"));
             Press(Button(recorder, Format.Roughly(15)));
-            Check(Settings.Shared.Replay && Settings.Shared.ReplayLength == 15 && Has(recorder, "Saklamaya Başla") && !Has(recorder, "Kaydı Başlat"), "anahtar ve süre seçildi, düğme değişti");
-            Check(IsInReach(recorder, "Saklamaya Başla"), "düğme ekranda, pencere " + recorder.ActualHeight.ToString("0") + " yüksekliğinde");
+            Check(Settings.Shared.Replay && Settings.Shared.ReplayLength == 15 && Has(recorder, "Son Anları Sakla") && !Has(recorder, "Kaydı Başlat"), "tür ve süre seçildi, düğme değişti");
+            Check(IsInReach(recorder, "Son Anları Sakla"), "düğme ekranda, pencere " + recorder.ActualHeight.ToString("0") + " yüksekliğinde");
             Shoot(recorder, "replay-recorder");
-            Check(WaitFor(delegate { return Button(recorder, "Saklamaya Başla").IsEnabled; }, 5000), "saklama başlatılabilir");
+            Check(WaitFor(delegate { return Button(recorder, "Son Anları Sakla").IsEnabled; }, 5000), "saklama başlatılabilir");
             Wait(1200);
-            Press(Button(recorder, "Saklamaya Başla"));
+            Press(Button(recorder, "Son Anları Sakla"));
             if (!Reaches(RecordingPhase.Recording)) return;
             Wait(600);
             int folders = Directory.GetDirectories(store.Root).Length;

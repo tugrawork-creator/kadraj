@@ -52,21 +52,20 @@ namespace Kadraj.Shots
 
         enum Holding { Nothing, New, Body, Knob, Crop, NewCrop }
 
-        /// <summary>Room around the picture; how far beside a line or a knob the pointer still counts; how far it may slip during a click</summary>
-        const double Edge = 26, Reach = 8, Slip = 4;
+        /// <summary>Room around the picture; how far beside a line, and beside something that can be pulled, the pointer still counts; how far it may slip during a click</summary>
+        const double Edge = 26, Reach = 8, Hold = 11, Slip = 4;
+        /// <summary>From something to the line that holds it from outside</summary>
+        const double Beside = 5;
         /// <summary>Screenshots smaller than this cannot be cut out.</summary>
         const int Smallest = 8;
-        static readonly Pen Rim = MakePen(0x2EFFFFFF, 1), Line = MakePen(0xFF2F86FF, 1.5), LineShade = MakePen(0x73000000, 3.5), Corner = MakePen(0xFFFFFFFF, 4), CornerShade = MakePen(0x59000000, 6),
-            Third = MakePen(0x4DFFFFFF, 1);
-        static readonly Brush Outside = Theme.Brush(0xA6000000);
 
         readonly ShotModel model;
         /// <summary>The picture of the model</summary>
         BitmapSource whole;
         readonly Layer picture, marks;
         readonly TextBox field = new TextBox();
-        readonly Border problem;
-        readonly TextBlock problemText = Ui.Text("", 12.5);
+        readonly Border hint, problem;
+        readonly TextBlock hintText = Ui.Text("", 14, FontWeights.Bold), problemText = Ui.Text("", 14, FontWeights.Bold, Theme.Warning);
         readonly Dictionary<Guid, Cover> covers = new Dictionary<Guid, Cover>();
 
         // What lies below the marks if there is a background
@@ -87,6 +86,8 @@ namespace Kadraj.Shots
         // What the mouse holds
         Holding holding;
         bool hasMoved, isNewText;
+        /// <summary>Nobody has written anything here yet: how one gets a second line is told meanwhile.</summary>
+        bool isFirstText;
         Point pressed;
         Vec start;
         Grip grip;
@@ -139,13 +140,18 @@ namespace Kadraj.Shots
             board.Children.Add(field);
             Children.Add(board);
 
-            problem = Ui.Glass(Ui.Row(8, Ui.Icon(Glyph.Warning, 13, Theme.Orange), problemText), 11, 9);
-            problem.HorizontalAlignment = HorizontalAlignment.Center;
-            problem.VerticalAlignment = VerticalAlignment.Top;
-            problem.Margin = new Thickness(0, 10, 0, 0);
-            problem.Background = Theme.Brush(0xF2191A22);
-            Ui.Show(problem, false);
-            Children.Add(problem);
+            hint = Finder.Hint(hintText, new Thickness(18, 0, 18, 0));
+            hint.VerticalAlignment = VerticalAlignment.Top;
+            problemText.TextWrapping = TextWrapping.Wrap;
+            problem = Finder.Pill(Ui.Row(10, Ui.Icon(Glyph.Warning, 16, Theme.Warning), problemText), new Thickness(16, 9, 18, 9));
+            problem.VerticalAlignment = VerticalAlignment.Bottom;
+            problem.Margin = new Thickness(Edge, 0, Edge, Finder.HintAir);
+            foreach (Border b in new[] { hint, problem })
+            {
+                b.IsHitTestVisible = false;
+                Ui.Show(b, false);
+                Children.Add(b);
+            }
 
             rest.Tick += delegate
             {
@@ -154,13 +160,6 @@ namespace Kadraj.Shots
             };
             model.Changed += Follow;
             SizeChanged += delegate { Follow(); };
-        }
-
-        static Pen MakePen(uint color, double width)
-        {
-            Pen p = new Pen(Theme.Brush(color), width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            p.Freeze();
-            return p;
         }
 
         /// <summary>Gives back what the graphics card holds.</summary>
@@ -212,6 +211,13 @@ namespace Kadraj.Shots
             }
         }
 
+        /// <summary>On a display with another scale the picture has other pixels to lie on.</summary>
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            Dispatcher.BeginInvoke(new Action(Follow));
+        }
+
         ShotLayout Wished()
         {
             if (model.IsCropping) return new ShotLayout(new ShotEdit(), model.Shot.Width, model.Shot.Height);
@@ -236,6 +242,28 @@ namespace Kadraj.Shots
             Hover(Mouse.GetPosition(this));
         }
 
+        /// <summary>What the tool is there for, until something has been made with it. Whoever holds something knows it already.</summary>
+        void Explain()
+        {
+            ShotTool tool = model.Tool;
+            Ui.Show(hint, IsWriting ? isFirstText : !model.IsKnown(tool) && holding == Holding.Nothing && model.Selected == null);
+            hintText.Text = IsWriting ? Text.Get("Enter bitirir, Shift+Enter yeni satır açar")
+                : tool == ShotTool.Arrow ? Text.Get("Göstermek istediğin yere doğru sürükle")
+                : tool == ShotTool.Frame ? Text.Get("Öne çıkarmak istediğin yerin üstünde sürükle")
+                : tool == ShotTool.Text ? Text.Get("Yazmak istediğin yere tıkla")
+                : tool == ShotTool.Hide ? Text.Get("Görünmesini istemediğin yerin üstünde sürükle")
+                : Text.Get("Köşelerden çek ya da kalacak yeri çiz");
+            // Above the picture if there is room for it, otherwise on its upper edge, or on the lower one if somebody writes just there.
+            double free = origin.Y - Finder.HintHeight, top = origin.Y + Finder.HintAir;
+            if (free >= 12) top = Math.Round(free / 2);
+            else if (IsWriting && System.Windows.Controls.Canvas.GetTop(field) < top + Finder.HintHeight + Finder.HintAir)
+                top = origin.Y + layout.Height * scale - Finder.HintAir - Finder.HintHeight;
+            hint.Margin = new Thickness(0, top, 0, 0);
+        }
+
+        /// <summary>For the automatic tests: what is explained right now; null: nothing</summary>
+        public string Hint { get { return hint.Visibility == Visibility.Visible ? hintText.Text : null; } }
+
         void Place()
         {
             layout = Wished();
@@ -247,6 +275,7 @@ namespace Kadraj.Shots
             picture.InvalidateVisual();
             marks.InvalidateVisual();
             PlaceField();
+            Explain();
         }
 
         Point ToView(double x, double y)
@@ -301,7 +330,7 @@ namespace Kadraj.Shots
             }
             Rect rim = all;
             rim.Inflate(0.5, 0.5);
-            d.DrawRectangle(null, Rim, rim);
+            d.DrawRectangle(null, Finder.Rim, rim);
         }
 
         // ------------------------------------------------------------------ The seconds before
@@ -455,40 +484,34 @@ namespace Kadraj.Shots
             d.DrawImage(c.Picture, whole);
         }
 
+        /// <summary>White corners hold what can be pulled, as everywhere in Kadraj.</summary>
         void DrawSelection(DrawingContext d, ShotMark m)
         {
             if (m.Kind == MarkKind.Arrow)
             {
-                foreach (Vec v in new[] { m.From, m.To }) DrawKnob(d, ToView(v.X, v.Y), 5.5);
+                foreach (Vec v in new[] { m.From, m.To }) Finder.DrawKnob(d, ToView(v.X, v.Y));
                 return;
             }
             Rect r = Around(m);
             if (m.Kind == MarkKind.Text)
             {
-                r.Inflate(3, 3);
-                double round = ShotMarks.LetterHeight(m, model.Unit) * 0.34 * scale + 3;
-                d.DrawRoundedRectangle(null, LineShade, r, round, round);
-                d.DrawRoundedRectangle(null, Line, r, round, round);
+                double round = ShotMarks.LetterHeight(m, model.Unit) * 0.34 * scale + Beside;
+                d.DrawRoundedRectangle(null, Finder.InkLine, r, round, round);
+                d.DrawRoundedRectangle(null, Finder.WhiteLine, r, round, round);
                 return;
             }
-            d.DrawRectangle(null, LineShade, r);
-            d.DrawRectangle(null, Line, r);
-            for (int x = -1; x <= 1; x++)
-                for (int y = -1; y <= 1; y++)
-                    if ((x != 0 || y != 0) && (x == 0 || r.Height > 30 || y != 0) && (y == 0 || r.Width > 30 || x != 0))
-                        DrawKnob(d, new Point(r.Left + r.Width * (x + 1) / 2, r.Top + r.Height * (y + 1) / 2), x != 0 && y != 0 ? 5 : 3.5);
+            d.DrawRectangle(null, Finder.ThinShade, r);
+            d.DrawRectangle(null, Finder.ThinLine, r);
+            Finder.DrawCorners(d, r, 16, true);
         }
 
-        static void DrawKnob(DrawingContext d, Point p, double radius)
-        {
-            d.DrawEllipse(null, LineShade, p, radius, radius);
-            d.DrawEllipse(Brushes.White, Line, p, radius, radius);
-        }
-
+        /// <summary>Where one sees that it is selected, and can pull it. Texts and frames are held from outside, so that their own colour can be seen.</summary>
         Rect Around(ShotMark m)
         {
-            Rect r = ShotMarks.PlaceOf(m, model.Unit);
-            return ToView(r.Left, r.Top, r.Right, r.Bottom);
+            Rect r = ShotMarks.PlaceOf(m, model.Unit), seen = ToView(r.Left, r.Top, r.Right, r.Bottom);
+            double beside = m.Kind == MarkKind.Text ? Beside : m.Kind == MarkKind.Frame ? ShotMarks.LineOf(m, model.Unit) * scale / 2 + Beside : 0;
+            seen.Inflate(beside, beside);
+            return seen;
         }
 
         // ------------------------------------------------------------------ Cutting
@@ -497,30 +520,8 @@ namespace Kadraj.Shots
         {
             RectI c = model.Cropping;
             Rect all = ToView(0, 0, model.Shot.Width, model.Shot.Height), r = ToView(c.Left, c.Top, c.Right, c.Bottom);
-            d.DrawGeometry(Outside, null, new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(all), new RectangleGeometry(r)));
-            if (holding == Holding.Crop || holding == Holding.NewCrop)
-                for (int i = 1; i < 3; i++)
-                {
-                    d.DrawLine(Third, new Point(r.Left + r.Width * i / 3, r.Top), new Point(r.Left + r.Width * i / 3, r.Bottom));
-                    d.DrawLine(Third, new Point(r.Left, r.Top + r.Height * i / 3), new Point(r.Right, r.Top + r.Height * i / 3));
-                }
-            d.DrawRectangle(null, new Pen(Brushes.White, 1), r);
-            foreach (Pen pen in new[] { CornerShade, Corner })
-            {
-                double x = Math.Min(18, r.Width / 3), y = Math.Min(18, r.Height / 3);
-                foreach (int sx in new[] { -1, 1 })
-                    foreach (int sy in new[] { -1, 1 })
-                    {
-                        Point p = new Point(sx < 0 ? r.Left : r.Right, sy < 0 ? r.Top : r.Bottom);
-                        d.DrawLine(pen, p, new Point(p.X - sx * x, p.Y));
-                        d.DrawLine(pen, p, new Point(p.X, p.Y - sy * y));
-                    }
-                double cx = (r.Left + r.Right) / 2, cy = (r.Top + r.Bottom) / 2;
-                d.DrawLine(pen, new Point(cx - x / 2, r.Top), new Point(cx + x / 2, r.Top));
-                d.DrawLine(pen, new Point(cx - x / 2, r.Bottom), new Point(cx + x / 2, r.Bottom));
-                d.DrawLine(pen, new Point(r.Left, cy - y / 2), new Point(r.Left, cy + y / 2));
-                d.DrawLine(pen, new Point(r.Right, cy - y / 2), new Point(r.Right, cy + y / 2));
-            }
+            Finder.DrawCrop(d, all, r, holding == Holding.Crop || holding == Holding.NewCrop);
+            Finder.DrawSize(d, marks.RenderSize, c.Width, c.Height, r, Density);
         }
 
         /// <summary>Nothing is cut away yet: then the first stroke draws the part, and there is nothing that could be moved.</summary>
@@ -529,7 +530,7 @@ namespace Kadraj.Shots
         Grip CropGrip(Point p)
         {
             RectI c = model.Cropping;
-            return Grip.Find(ToView(c.Left, c.Top, c.Right, c.Bottom), p, 14);
+            return Grip.Find(ToView(c.Left, c.Top, c.Right, c.Bottom), p, Hold + 3);
         }
 
         // ------------------------------------------------------------------ Mouse
@@ -541,11 +542,11 @@ namespace Kadraj.Shots
             if (m == null || m.Kind == MarkKind.Text) return g;
             if (m.Kind == MarkKind.Arrow)
             {
-                if ((p - ToView(m.X2, m.Y2)).Length <= Reach + 2) g.X = 1;
-                else if ((p - ToView(m.X1, m.Y1)).Length <= Reach + 2) g.X = -1;
+                if ((p - ToView(m.X2, m.Y2)).Length <= Hold) g.X = 1;
+                else if ((p - ToView(m.X1, m.Y1)).Length <= Hold) g.X = -1;
                 return g;
             }
-            g = Grip.Find(Around(m), p, Reach);
+            g = Grip.Find(Around(m), p, Hold);
             g.IsBody = false;
             return g;
         }
@@ -572,6 +573,7 @@ namespace Kadraj.Shots
             e.Handled = true;
             Press(e.GetPosition(this), e.ClickCount);
             if (holding != Holding.Nothing && !CaptureMouse()) LetGo();
+            Explain();
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -633,6 +635,7 @@ namespace Kadraj.Shots
             }
             // Whoever clicks beside a text has finished it, and does not want another one yet.
             if (wasWriting || !Canvas.Contains(start.X, start.Y)) return;
+            isFirstText |= !model.IsKnown(ShotTool.Text);
             ShotMark text = model.NewMark(MarkKind.Text);
             Rect place = ShotMarks.PlaceOf(text, model.Unit);
             text.X1 = Math.Round(start.X - ShotMarks.Inset(text, model.Unit).X);
@@ -677,6 +680,7 @@ namespace Kadraj.Shots
         {
             Holding held = holding;
             holding = Holding.Nothing;
+            Explain();
             if (held == Holding.Crop || held == Holding.NewCrop) marks.InvalidateVisual();
             // Whoever writes texts and clicks on one wants to go on writing in it.
             if (held == Holding.Body && !hasMoved && model.Tool == ShotTool.Text && model.Selected != null && model.Selected.Kind == MarkKind.Text) Write(false);
@@ -702,6 +706,7 @@ namespace Kadraj.Shots
             if (held == Holding.Crop || held == Holding.NewCrop) model.Cropping = cropBefore;
             else if (hasMoved) model.CancelDrag();
             ReleaseMouseCapture();
+            Explain();
             return true;
         }
 
@@ -847,6 +852,7 @@ namespace Kadraj.Shots
             marks.InvalidateVisual();
             field.CaretIndex = field.Text.Length;
             field.Focus();
+            Explain();
             if (WritingChanged != null) WritingChanged();
         }
 
@@ -865,6 +871,7 @@ namespace Kadraj.Shots
             field.Visibility = Visibility.Collapsed;
             if (text.Length > 0)
             {
+                isFirstText = false;
                 model.UpdateSelected(m => m.Text = text);
                 model.EndDrag();
             }
@@ -875,6 +882,7 @@ namespace Kadraj.Shots
                 model.EndDrag();
             }
             marks.InvalidateVisual();
+            Explain();
             if (WritingChanged != null) WritingChanged();
         }
 

@@ -62,23 +62,27 @@ namespace Kadraj.App
                     return false;
                 }
                 if (IsUpToDate()) return Open();    // the download was opened once more
-                return Ask(null, Text.Get("Kadraj güncellensin mi?"),
-                    Text.Format("Kurulu olan %@, açtığın dosya %@. Kayıtların, stillerin ve ayarların yerinde kalır.", Short(VersionOf(InstalledFile)), Short(VersionOf(OwnFile))),
+                return Present(null, Text.Get("Kadraj güncellensin mi?"), delegate { return Welcome.ToUpdate(Short(VersionOf(InstalledFile)), Short(VersionOf(OwnFile))); },
                     new[] { Text.Get("Güncelle"), Text.Get("Kurmadan Aç") }) == 0 && Replace();
             }
         }
 
-        static int Ask(Window owner, string title, string text, string[] buttons, int cancel = -1, int dangerous = -1)
+        static int Ask(string title, string text, string[] buttons)
         {
             KadrajApp.Create();
-            return Dialog.Ask(owner, title, text, buttons, cancel, dangerous);
+            return Dialog.Ask(null, title, text, buttons);
+        }
+
+        /// <summary>One of the questions of Welcome.</summary>
+        static int Present(Window owner, string title, Func<UIElement> content, string[] buttons, int cancel = -1, int dangerous = -1)
+        {
+            KadrajApp.Create();
+            return Dialog.Present(owner, title, content, buttons, cancel, dangerous);
         }
 
         static bool WantsToInstall(Window owner)
         {
-            return Ask(owner, Text.Get("Kadraj kurulsun mu?"),
-                Text.Get("Başlat menüsüne eklenir, yeni sürümlere geçmek kolaylaşır. Yönetici izni gerekmez; istediğin zaman Windows'un uygulama listesinden kaldırabilirsin."),
-                new[] { Text.Get("Kur"), Text.Get("Kurmadan Kullan") }) == 0;
+            return Present(owner, Text.Get("Kadraj kurulsun mu?"), Welcome.ToInstall, new[] { Text.Get("Kur"), Text.Get("Kurmadan Kullan") }) == 0;
         }
 
         /// <summary>From the menu of a Kadraj that runs from somewhere else.</summary>
@@ -102,7 +106,7 @@ namespace Kadraj.App
                 if (!CloseRunning()) return false;
                 string problem = Install();
                 if (problem == null) return Open();
-                if (Ask(null, Text.Get("Kadraj kurulamadı"), problem, new[] { Text.Get("Yeniden Dene"), Text.Get("Vazgeç") }) != 0) return false;
+                if (Ask(Text.Get("Kadraj kurulamadı"), problem, new[] { Text.Get("Yeniden Dene"), Text.Get("Vazgeç") }) != 0) return false;
             }
         }
 
@@ -113,7 +117,7 @@ namespace Kadraj.App
         public static bool CloseRunning()
         {
             while (!KadrajApp.QuitOther(8000))
-                if (Ask(null, Text.Get("Kadraj hâlâ açık"), Text.Get("Süren bir kaydı ya da dışa aktarmayı bitiriyor olabilir. Bitince yeniden dene."),
+                if (Ask(Text.Get("Kadraj hâlâ açık"), Text.Get("Süren bir kaydı ya da dışa aktarmayı bitiriyor olabilir. Bitince yeniden dene."),
                     new[] { Text.Get("Yeniden Dene"), Text.Get("Vazgeç") }) != 0)
                 {
                     IsLeftOpen = true;
@@ -283,8 +287,7 @@ namespace Kadraj.App
         /// <summary>Started by Windows, from the list of apps.</summary>
         public static int Uninstall()
         {
-            if (Ask(null, Text.Get("Kadraj kaldırılsın mı?"), Text.Format("Kayıtların silinmez, %@ klasöründe kalır.", ProjectStore.Shared.Root),
-                new[] { Text.Get("Kadraj'ı Kaldır"), Text.Get("Vazgeç") }, 1, 0) != 0) return 1;
+            if (Present(null, Text.Get("Kadraj kaldırılsın mı?"), delegate { return Welcome.ToRemove(ProjectStore.Shared.Root); }, new[] { Text.Get("Kadraj'ı Kaldır"), Text.Get("Vazgeç") }, 1, 0) != 0) return 1;
             if (!CloseRunning()) return 1;
             string problem = Clear();
             if (problem == null) return 0;

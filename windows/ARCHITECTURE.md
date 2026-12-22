@@ -1,12 +1,12 @@
 # Kadraj for Windows — architecture
 
-The Windows app has the features, the look and the project files of the Mac app, but no code in common with it. What both
-share (the model, times and coordinates, what a frame is made of) is described in [../ARCHITECTURE.md](../ARCHITECTURE.md);
-this file covers what is different here.
+The Windows app has the features and the project files of the Mac app, but a look of its own, and no code in common with it.
+What both share (the model, times and coordinates, what a frame is made of) is described in
+[../ARCHITECTURE.md](../ARCHITECTURE.md); this file covers what is different here.
 
 ## Build environment
 - `build.cmd` needs nothing but Windows: it calls the C# compiler of .NET Framework 4.8 (`csc.exe`) and references the
-  libraries of .NET and the `.winmd` files in `%WINDIR%\System32\WinMetadata`. Result: `build\Kadraj.exe`, about 1 MB,
+  libraries of .NET and the `.winmd` files in `%WINDIR%\System32\WinMetadata`. Result: `build\Kadraj.exe`, about 3 MB,
   one file without anything beside it. It takes a few seconds.
 - That compiler speaks **C# 5**: no `?.`, no `$"…"`, no `nameof`, no `=>` members, no `out var`, no tuples, no exception
   filters. `async`/`await` and lambdas are fine, `await` in `catch` and `finally` is not.
@@ -121,10 +121,14 @@ clipboard -> `ShotStore` (the file) -> `ShotCardWindow`, or in a game only `Shot
 - Ctrl+Alt is AltGr. A letter with which one of the user's keyboards writes something is never taken as the shortcut
   (`HotKeys.WritesSomething`): in Czech nobody could write "[" any more.
 - The clipboard gets a PNG and a bitmap without transparency. The files lie in `Pictures\Kadraj`, named after the program
-  and the time, never after the title of a window. Kadraj keeps no list of them.
+  and the time, never after the title of a window. Kadraj keeps no list of them: the page "Görüntüler" of the library
+  (`ShotsPage`) shows whatever PNG lies in the folder. `ShotShelf` reads what is on it and when that was from the name, and the
+  size from the first bytes of the file, and leaves files alone that are only in the cloud. `ShotRows` puts the pictures into
+  rows, each in its own proportions; only those near the visible part are in memory.
 
-Drawing on one: `ShotWindow` with `ShotStage` (the picture, mouse and letters), `ShotToolbar` and `ShotBackground`, all of
-them around one `ShotModel`. As in the editor each change makes a new `ShotEdit`, and undo goes back to the old one.
+Drawing on one: `ShotWindow` with `ShotRail` (the tools), `ShotStage` (the picture, mouse and letters), `ShotToolbar` (how that
+looks what the tool makes) and `ShotBackground`, all of them around one `ShotModel`. As in the editor each change makes a new
+`ShotEdit`, and undo goes back to the old one.
 - A `ShotEdit` is only what was done: marks in pixels of the screenshot, the shown part, the background. The screenshot itself
   never changes, neither in memory nor its file; what was made of it gets a file of its own beside it.
 - `ShotPainter` (MTA, with a `Gpu` of its own) makes what lies below the marks. The background is that of the videos:
@@ -134,13 +138,15 @@ them around one `ShotModel`. As in the editor each change makes a new `ShotEdit`
   to exactly these colors? So only the averages of large pieces are taken from the original, several letters in each, and even
   those are moved by chance. The finer pattern is nothing but chance. `--shot-test` lets a guesser loose on it.
 - What was copied counts as kept: the window only asks when something would be lost.
+- Above the picture stands what to do with a tool, until something has been made with it (`ShotHabits.Known`).
 
 Pressed too late: while the last seconds of a game are kept in memory, each screenshot also gets the five seconds before it
-(`RecordingSession.SavePast` -> `ShotPast` -> `ShotMoments`, the strip in the window).
+(`RecordingSession.SavePast` -> `ShotPast` -> `ShotMoments`, the strip in the window). The strip speaks the language of the
+editor's timeline: the same marker on the moment that is shown, and on its plate how long before the press that was.
 - It is a small film without sound, from the pieces that are there already: nothing is encoded again, so it takes some
   milliseconds. It is saved from the moment of the press, before the user chooses, and goes again if nothing comes of it.
 - It lies in `%LOCALAPPDATA%\Kadraj\moments` under the name of the screenshot, never among the pictures of the user, and goes
-  after a week, with its screenshot, or when all of them take more than 1 GB. Whoever deletes a screenshot calls `ShotPast.Forget`.
+  after a week, with its screenshot, or when all of them take more than 1 GB. Whoever deletes a screenshot calls `ShotPast.Forget`, as `ShotShelf.Delete` does.
 - `PastFilm.PlaceOf` knows where the screenshot lies in the film. If some of it was not filmed there is no strip.
 - Another moment is another picture below the same marks (`ShotEdit.Back`, `ShotModel.Shot`), and undo brings the old one back.
 - While somebody looks for the right one, 2560 x 1440 is 15 MB for each picture. So there is one surface, one way out of the
@@ -166,13 +172,29 @@ In the window (`HighlightsWindow`) whatever is looked at is what will be made: o
   project of that: a copy of the recording that only has these moments, so everything the user has chosen for the recording
   stays, and what they have cut out stays out. The preview is that of the editor (`PreviewPlayer`).
 - `HighlightSearch` listens first (some seconds for an hour), so there is a list soon, and then reads the screen (some minutes
-  for an hour). The list may change then, but not what the user is looking at. It rests while the window is hidden, which is
-  so during a recording. What was found lies beside the recording as `highlights.json`: times and reasons, no words.
+  for an hour). The list may change then, but not what the user is looking at or has made longer or shorter: `HighlightModel`
+  keeps that together with what was found of the same moment, which is seen only while the user has cut out theirs. It rests
+  while the window is hidden, which is so during a recording, and goes on reading where it was. What was found lies beside the
+  recording as `highlights.json`: times and reasons, no words.
 - `HighlightClips.Make` puts a clip into the library as Claude's versions are (`Versions.Make`): a folder of its own in which
   the film is a second name of the same file, so it takes no room. If the recording is deleted the clip still has it.
 - `PulseStrip` shows the whole recording at once (`HighlightReport.Curve`). A click there makes a moment where Kadraj has
   found none. `ClipStrip` is the film of the clip, with handles. What moves along them is a visual of its own
   (`MarkedStrip`): nothing else is drawn while something is playing.
+- A moment has one number everywhere: on its card (`HighlightCard`), in the film and in the pulse (`NumberSign`). One that the
+  user has pointed to has a pin instead. White corners are around what is looked at, as in the whole app. `ShapeRail` chooses
+  the shape, and `Beat` is the sign of the pulse, on which a light runs while Kadraj listens.
+- Both buttons say what they make: the moment that is looked at, only that one although others are ticked, or all ticked ones
+  as one video. What happened to a clip is told on the stage (`HighlightStage.Tell`), with the way to a file for TikTok or
+  YouTube (`EditorWindow.ExportSoon`), and goes when another one is looked at; what is on its way to the clipboard stays. That
+  there is a clip of a moment stands on its card, also the next time: the clips in the library do not say where they come from,
+  but `HighlightClips.MiddleOf` recognizes them. Whoever closes the window at once still gets the copy, and if no window is left
+  to say so the icon beside the clock does (`ChatCopy.Ended`).
+- Everything works without a mouse, too: I and O set the ends to the picture that is seen, with Shift they make the clip longer,
+  which is not possible from within it. The list and the pulse are one stop for the Tab key each. What appears by itself is said
+  to screen readers (`Ui.Announce`).
+- The ways in: `MomentsButton` on a card of the library, its menu, the page Klip of the editor (`ClipPage`), and the message
+  after a game.
 
 ## Somebody in place of the camera
 A character (`Project.Character`) is seen where the camera would be, speaks with the voice of the microphone and looks at the
@@ -211,7 +233,29 @@ network.
   follows the syllables and does not flicker.
 - `CharacterView` shows one in a window: a thread that ends when nobody looks (`CharacterStudio`) draws it, and goes on with
   the others while somebody is made ready for the first time. It never listens itself; whoever has a microphone open tells it
-  how loud that is.
+  how loud that is. Without a card it wants to know the edge on which it stands (`CharacterView.Ground`). It rests while the
+  user works in another program, except where it floats above all of them: while something is recorded no window of Kadraj has
+  the focus. A test sees that only with `KadrajWindow.PretendsFocus = false`.
+- `CharacterTiles` lets the user choose: a wall of faces, the colors of the chosen one, and the switch for its card. Users read
+  of a colored ground there: a card is what draws their games. Whoever comes next stands there as the one before. It is in the
+  editor (`CharacterPicker`) and in the recorder, where the card of the camera opens it below the cameras (`CameraPicker`,
+  `Settings.Character`). Then no camera is opened, and that card is called after the character (`DeviceCard.Call`). In the
+  viewfinder it moves with the level of the microphone card, and in the bubble on the desktop with the status of the recording.
+  Nothing covers a game, so there it is not in the viewfinder either: a line below the picture says so. Without a card it is
+  there as in the video: on the lower edge of the viewfinder's picture, and on the taskbar until somebody drags it away. When a
+  program covers the taskbar it goes down to the end of the display (`CameraBubbleWindow.Stand`). The camera alone has no place
+  for it: there the camera counts, whatever is chosen.
+- The user's own are on the same wall, and behind them a place for bringing another one (`OwnCharacterPicker`). They have the
+  colors that they were drawn with, so there is no switch: the grounds stand in a row, and the first one is none. It has a place
+  for each of the five pictures, too: in the editor below the wall, in the recorder on a second page of its board. Which one
+  speaks was only a guess, so a button between the first two exchanges them. That board is
+  above everything, so it closes while a question or a window of Windows is open (`OwnCharacterPicker.Outside`).
+- A recording may show one of them as they were long ago. What is changed about them there is changed in the list, too, but
+  nothing else of it (`OwnCharacters.Follow`), and undo takes both back (`EditorModel.Step`). A photo in the list keeps its card
+  if the recording shows a drawing without one. Other recordings keep what they had until somebody presses that one again. As
+  long as a list that could not be read is kept (`characters.json.bak`), all the pictures are.
+- A camera never goes on by itself. As long as the settings name somebody in its place it stays off, also when that one is gone
+  from the list (`RecorderWindow.CameraId`).
 - A new figure needs a class in `Figures`, a shader, a value at the end of `CharacterKind` and a name in `Cast`; everything else
   goes through `Cast.All`. A jaw can be a bone of its own (`JawTurn`); all others open a painted mouth. Older versions of Kadraj
   show the cat instead, and the Mac app, which has no characters yet, the camera. `--character <dir> <name>` draws only the new
@@ -338,23 +382,75 @@ large or much smaller than allowed. A made-up encoder is enough to try the rules
 ## Editor
 `EditorModel` never changes a project in place: each edit makes a copy, undo goes back to the old one. Drags coalesce into
 one step. `PreviewPlayer` draws and plays on its own thread; the last wish of the interface counts. `Tracks` is the
-timeline, `PreviewOverlays` what can be moved in the picture (camera, crop, masks, zoom), `InspectorPages` and
-`CameraPage` the panel on the right. `IdleRules` has the rules of `IdleParts.swift`.
+timeline, `PreviewOverlays` what can be moved in the picture (camera, crop, masks, zoom), `Inspector` the panel on the right
+with a page for everything that can be set (`InspectorPages`, `CameraPage`, `TextPage`). What is selected in the timeline brings
+its page along. `IdleRules` has the rules of `IdleParts.swift`.
+
+- The pages are made of the rows of `PanelPage`. A row shows what there is after every change, and dragging its slider is one
+  step of undo, however long it takes.
+- A choice shows what it does on the user's own video. `Glimpse` is the one picture of it for all of the panel.
+- What the windows for videos and for screenshots have in common is written once: `BackgroundParts` (what lies behind them),
+  `HeadBar` (the tools in the title bar) and `Design/Finder.cs` (corners, knobs, crop and labels over a picture).
 
 ## Interface
 WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which is read when the program starts. Windows
-draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Fonts are those of Windows 11 with those of
-Windows 10 behind them. Everything can be used with the keyboard and has a name for screen readers (`Ui.Tip`).
+draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Everything can be used with the keyboard and has a
+name for screen readers (`Ui.Tip`). The keys of the editors work wherever one is, but whoever has gone to a control with the
+Tab key uses that with them: `KadrajWindow.IsForControl` says whose a key is, and `IsHeld` whether it only repeats itself. One
+press closes, deletes or makes one thing. A control out of which Delete takes something says so (`KadrajWindow.SetDeletes`):
+otherwise the clip that is chosen in the editor would go instead. Lists are `Picker`s, which give the keyboard back when
+something was chosen with the mouse, and keep it when it was chosen with the keys; `CameraPicker` does the same. As long as such
+a board is open the keys must stay in it: in the window behind Enter starts a recording. Tests type with `UiTest.Type`, which
+goes the way of real keys without touching the keyboard.
+
+The idea of the look is the viewfinder. What holds it together:
+- **Four corners** (`Design/Corners.cs`). Red ones stand only around what is recorded, white ones mark what is chosen among
+  pictures.
+- **Colours have names** (`Design/Theme.cs`), and there are four sets of them: `Day` and `Night` for windows, as Windows is set
+  for programs; `Glass` for the viewfinder and for what floats over a recording; `Studio`, neutral greys, for the editor, so that
+  it does not colour what one looks at. `Theme.Paint` gives an element the name of a colour instead of the colour: it takes the
+  one of the place where it stands, also when Windows changes from light to dark. What draws itself has a dependency property
+  for each colour.
+- **A colour means something.** Red records or streams, green is on or works, what is chosen is a light plate with dark letters.
+  Only one thing in the title bar of a window may be the lightest: in the library that is the button that makes something new, so
+  the row of its pages (`PillRow`) is quiet there.
+  In the editor zooms are blue, layouts yellow and masks green, in the timeline as on the button that adds one.
+- Nothing is told by colour alone, and a sign that not every program has gets a word beside it.
+- The font is Manrope, in three weights and inside the program (`res/fonts`, made by `scripts/make_windows_fonts.py`; the
+  SIL Open Font License beside them). Signs come from the icon font of Windows 11, or that of Windows 10 (`Glyph`).
+- What moves is short and shows what goes where (`Design/Motion.cs`); if Windows is set to do without, so does Kadraj.
+- What can be done with something stands on it: the ways to a clip below the picture of the game (`Viewfinder`), the copy for a
+  chat on the picture of a recording (`ChatButton`, only if it is short enough), "Kopyala" on a screenshot. A menu may repeat it,
+  but it is not the only way. Pictures can be dragged into other programs (`DragOut`).
+- A window that gets narrow loses words, never a way. The tools in a title bar give up theirs group by group (`HeadBar.Give`)
+  and keep their signs and their tips; in a row what only explains goes (`Ui.GivesWay`).
+- A list is one stop for the Tab key, and so are things of which one is chosen (`Ui.OneStop`): one arrives at the chosen one,
+  and the arrows go on from there.
+- The ring around what has the keyboard (`FocusRing`) has the corners of what it surrounds: it takes them from `Look.Radius`, and
+  without that both of its ends are round. Where something scrolls, what gets the keyboard comes into view with some room around
+  it (`Theme.GiveRoom`). `UiTest.RingsAreWhole` goes through a window with the Tab key and finds the rings that something cuts off.
+
+Before a recording Kadraj looks and listens only while somebody can see that it does: the camera (`CameraWatch`) and the
+microphone (`SoundLevels`) are on while the recorder is in sight and the window in use, and nothing of either is kept. As long
+as the recorder is open, the shortcut begins what is chosen there, as if one had pressed its button; otherwise it records what
+was recorded last, with the camera, the character and the sound that are chosen by now (`RecordingCoordinator.TakeDevices`).
+All windows of Kadraj go away then, also questions that are still open: they would be in the recording
+(`KadrajApp.CloseQuestions`).
 
 What Kadraj shows beside a recording (`OverlayWindow`: the bar, the camera, the signs, the card of a screenshot) is in no
 picture. Windows Server 2022 refuses that for windows that WPF makes transparent, and Windows 10 is so close to it that it
 probably does, too (`Desktop.CanHideLayered`). There these windows are glass, which Windows makes transparent itself. Glass
 does not let clicks through, so it is cut to what can be seen of it, and a sign goes away while the pointer is on it. Tooltips
-cannot be glass: there are none while something is recorded. `--own-windows` looks at all of that on GitHub's machines.
+cannot be glass: there are none while something is recorded. So every new `OverlayWindow` has to say how round it is and how
+far its shadow goes (`Corner`, `Shade`), and whether it is only there to be seen (`IsOnlySeen`). `--own-windows` looks at all of
+that on GitHub's machines.
 
 Things that cost time once: in a `Window`, `Resources` and `Text` are members of WPF, so write `Rendering.Resources` and
 `App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from
-`MeasureOverride`; `ShowDialog` disables every window of the thread.
+`MeasureOverride`; `ShowDialog` disables every window of the thread; menus and tips are windows of their own and get neither
+the font nor the colours of the one they belong to (`Theme.Install`). Measuring a child or `InvalidateVisual` inside of
+`ArrangeOverride` asks for the next layout at once, forever: everything works, at a tenth of the speed. What `UI Automation`
+presses raises `Checked`, not `Click`.
 
 ## What is said
 As on the Mac (see there for the rules), with one engine: Windows itself brings nothing that understands Turkish, so it is
@@ -408,7 +504,10 @@ and clicks, only on GitHub's machines),
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
-which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`,
+which is a film; nothing of it can be seen or heard), `--ui-idle <dir>`, `--ui-setup <dir>`, `--ui-library <dir>` (the library
+with made-up recordings and screenshots, from none to many), `--ui-live <dir>` (what a recording and a stream look like, in every
+state), `--ui-editor <dir>` (the editor: its panel, the timeline and the window for exporting; it presses what stands there) and
+`--ui-shots <dir> <camera video>` (one picture of every other window),
 `--ui-test <dir> <camera video>` (the whole interface, off the edge of the desktop), `--ui-game <dir> <camera video>` (the
 same for games: what is on top of them, and their clips), `--ui-edit <dir>` (edits the recording
 of the library in that folder, exports and deletes it), `--speech-test <dir>` and `--ui-text <dir>` (everything about the text,
@@ -416,18 +515,25 @@ while `scripts/fake_wiro.py <dir>` plays Wiro and `KADRAJ_WIRO_URL` is its addre
 settings, the clipboard or the installation of the user: `UiTest.Start` chooses another library, and stops if somebody has
 opened one before. So nothing that needs `ProjectStore.Shared` may be a `static readonly` field. Their output is Turkish
 and ends with "TÜMÜ GEÇTİ" or the number of problems.
+A test that types into a window gets the keyboard from Windows, wherever that window lies, and whoever works or plays on this
+computer loses it. So all that begin with `--ui-`, except the two that record the screen, start themselves once more on a desktop
+of their own (`Interop/Apart.cs`), where there is no taskbar either. `KADRAJ_TEST_DESKTOP=1` keeps them on the one that everybody
+sees, and on GitHub's machines (`CI=true`) they always run there. What Kadraj opens outside of itself (a folder, a page in the
+browser, the Claude app) would still come up in front of that person. All of it goes through `Outside.Open`, and there a test
+only writes it down.
 `scripts/claude_test.py <exe> <sample> <folder>` tries `Kadraj mcp` from outside, with a recording of `--make-sample`.
 `scripts/film_test.py <exe> <sample> <folder>` makes films like those of phones and other recorders, and broken ones, opens
 them (`--film <video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of
 the library.
 
 `tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, takes screenshots of
-the real desktop and of something like a game, records, edits, exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
+the real desktop and of something like a game, puts somebody in the place of the camera, records, edits, exports, updates
+(from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
 
 The workflow "Windows" runs all of them twice: on Windows Server 2025, a relative of Windows 11, and on Windows
 Server 2022, the nearest relative of Windows 10 that GitHub has.
 
-Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_LIBRARY=<folder>`, `KADRAJ_SETTINGS=<file>`,
-`KADRAJ_SHOTS=<folder>` (screenshots), `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering),
-`KADRAJ_SOFTWARE_ENCODER=1`, `KADRAJ_HDR=1` (captures as from an HDR display), `KADRAJ_GLASS=1` (as if Windows did not hide
-transparent windows).
+Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_THEME=light|dark`, `KADRAJ_LIBRARY=<folder>`,
+`KADRAJ_SETTINGS=<file>`, `KADRAJ_SHOTS=<folder>` (screenshots), `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software
+rendering), `KADRAJ_SOFTWARE_ENCODER=1`, `KADRAJ_HDR=1` (captures as from an HDR display), `KADRAJ_GLASS=1` (as if Windows
+did not hide transparent windows).

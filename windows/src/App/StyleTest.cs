@@ -85,7 +85,7 @@ namespace Kadraj.App
 
             answerWith(0);
             Dialog.RobotText = "Benim Stilim";
-            Press(Button(page, "Görünümü Stil Olarak Kaydet…"));
+            Press(Button(page, "Stil Olarak Kaydet…"));
             Check(all.All.Count == 1 && chosen() == Text.Get("Benim Stilim"), "kaydedildi: " + chosen());
             Press(tile("Yalın"));
             Check(chosen() == Text.Get("Yalın") && m.Project.CursorStyle.Size == 1.6, "başka stil");
@@ -93,6 +93,7 @@ namespace Kadraj.App
             Check(chosen() == Text.Get("Benim Stilim") && m.Project.Style.Padding == 0.1234567 && m.Project.CursorStyle.Size == 2.3, "kendi stili geri geldi");
             Choose(page.MenuFor(all.All[0]), "Yeni Kayıtlarda Kullan");
             Check(all.Standard != null && TextOf(tile("Benim Stilim")).Contains("·") && !TextOf(tile("Varsayılan")).Contains("·"), "yeni kayıtların stili");
+            Check((string)All<ComboBox>(page).First().SelectedItem == "Benim Stilim", "listede de o yazıyor");
             SavedStyles again = new SavedStyles(Path.Combine(folder, "styles.json"));
             Check(again.All.Count == 1 && again.Standard != null && again.Standard.Matches(m.Project), "dosyadan aynısı okunuyor");
             RecordingEvents events = new RecordingEvents();

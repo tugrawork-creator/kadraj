@@ -80,8 +80,14 @@ namespace Kadraj.Editor
         public void CutMarked()
         {
             if (!marked.HasValue) return;
-            if (IsMarkedCut) Update(Text.Get("Sözleri Geri Getir"), delegate(Project p) { p.Clips = Speech.Spoken.Restore(p.Clips, MarkedItems); }, false);
+            if (IsMarkedCut) RestoreMarked();
             else CutItems(MarkedItems, Text.Get("Sözleri Kes"));
+        }
+
+        /// <summary>Whatever of it is not in the video comes back.</summary>
+        public void RestoreMarked()
+        {
+            if (marked.HasValue) Update(Text.Get("Sözleri Geri Getir"), delegate(Project p) { p.Clips = Speech.Spoken.Restore(p.Clips, MarkedItems); }, false);
         }
 
         /// <param name="chosen">For each item of the text whether it shall go</param>

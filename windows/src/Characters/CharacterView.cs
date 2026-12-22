@@ -13,13 +13,14 @@ namespace Kadraj.Characters
 {
     /// <summary>
     /// A character in a window. Its card is as large as the element; the ears look out above it and the paws a little below,
-    /// so there should be some room (about a fifth and a tenth of its height). It blinks, looks at the mouse, and speaks along
-    /// with a sound level that somebody else measures. It only moves while it can be seen and a window of Kadraj is in front.
+    /// so there should be some room (about a fifth and a tenth of its height). Without its card it reaches a little beyond both
+    /// sides as well. It blinks, looks at the mouse, and speaks along with a sound level that somebody else measures. It only
+    /// moves while it can be seen: in a window that floats above all others always, in the other ones while Kadraj is in front.
     /// </summary>
     sealed class CharacterView : FrameworkElement
     {
-        /// <summary>The room that the picture has beyond the card, in parts of its height</summary>
-        const double Above = 0.26, Below = 0.12;
+        /// <summary>The room that the picture has beyond the card, in parts of its height; at the sides only without a card</summary>
+        public const double Above = 0.26, Below = 0.12, Beside = 0.26;
         /// <summary>The mouse moves on a piece of the screen that is so many units wide and high, with the character in its middle.</summary>
         const double Wide = 1900, High = 1200;
 
@@ -31,8 +32,8 @@ namespace Kadraj.Characters
         readonly LiveVoice voice = new LiveVoice();
         CharacterMind mind;
         CharacterStyle character;
+        double radius = double.NaN, ground = double.NaN;
         string folder;
-        double radius = double.NaN;
         bool isStill, isDrawing, isStale = true;
         WriteableBitmap picture;
         Rect place;
@@ -83,6 +84,21 @@ namespace Kadraj.Characters
             }
         }
 
+        /// <summary>
+        /// For somebody without a card: so far below this element (units) is the edge on which they stand. At 0 it cuts them off,
+        /// as the edge of a video does. NaN: there is none near, and their body ends in an arc.
+        /// </summary>
+        public double Ground
+        {
+            get { return ground; }
+            set
+            {
+                if (ground.Equals(value)) return;
+                ground = value;
+                if (character != null && !character.HasCard) Expire();
+            }
+        }
+
         /// <summary>One picture that does not move: for lists and buttons.</summary>
         public bool IsStill
         {
@@ -110,6 +126,12 @@ namespace Kadraj.Characters
         public bool HasPicture { get { return picture != null && !isStale; } }
         public CharacterPose Pose { get; private set; }
         public int Drawn { get; private set; }
+
+        /// <summary>It is the same one, but its pictures are not.</summary>
+        public void Renew()
+        {
+            if (character != null) Expire();
+        }
 
         void Expire()
         {
@@ -151,11 +173,17 @@ namespace Kadraj.Characters
         /// <summary>Somebody who has switched off movements in Windows only sees the mouth move.</summary>
         static bool IsCalm { get { return !SystemParameters.ClientAreaAnimation; } }
 
-        static bool IsLookedAt
+        /// <summary>
+        /// Whoever works in another program has the windows of Kadraj behind that. While something is recorded no window of Kadraj
+        /// has the focus, and yet the character on the desktop is what the user speaks through.
+        /// </summary>
+        bool IsLookedAt
         {
             get
             {
-                if (KadrajWindow.IsTest || Application.Current == null) return true;
+                Window own = Window.GetWindow(this);
+                if (own == null || own.Topmost || Application.Current == null) return true;
+                if (KadrajWindow.IsTest) return KadrajWindow.PretendsFocus;
                 foreach (Window w in Application.Current.Windows) if (w.IsActive) return true;
                 return false;
             }
@@ -201,16 +229,19 @@ namespace Kadraj.Characters
             double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
             int width = (int)Math.Round(ActualWidth * scale), height = (int)Math.Round(ActualHeight * scale), above = (int)Math.Ceiling(height * Above), below = (int)Math.Ceiling(height * Below);
             if (width < 4 || height < 4) return;
+            bool isFree = !character.HasCard;
+            int beside = isFree ? (int)Math.Ceiling(height * Beside) : 0, wide = beside + width + beside;
+            if (isFree && ground >= 0) below = Math.Min(below, (int)Math.Round(ground * scale));
             double round = Math.Min(width, height) / 2.0;
-            Rect where = new Rect(0, -above / scale, width / scale, (above + height + below) / scale);
+            Rect where = new Rect(-beside / scale, -above / scale, wide / scale, (above + height + below) / scale);
             isDrawing = true;
             isStale = false;
             Pose = pose;
             CharacterStudio.Draw(new CharacterStudio.Order
             {
-                Who = character, Folder = folder, Pose = pose, Width = width, Height = above + height + below, Card = new Area(0, above, width, above + height),
+                Who = character, Folder = folder, Pose = pose, Width = wide, Height = above + height + below, Card = new Area(beside, above, beside + width, above + height),
                 Radius = double.IsNaN(radius) ? round : Math.Min(round, radius * scale),
-                Done = pixels => Dispatcher.BeginInvoke(DispatcherPriority.Render, (Action)delegate { Take(pixels, width, above + height + below, where); })
+                Done = pixels => Dispatcher.BeginInvoke(DispatcherPriority.Render, (Action)delegate { Take(pixels, wide, above + height + below, where); })
             });
         }
 
@@ -238,12 +269,17 @@ namespace Kadraj.Characters
                 d.DrawImage(picture, place);
                 return;
             }
-            // The first picture takes a moment. Its card is there already.
+            // The first picture takes a moment. Its card is there already, if it has one.
             if (!character.HasCard) return;
-            Colouring c = Cast.LookOf(character);
             double round = Math.Min(ActualWidth, ActualHeight) / 2;
             if (!double.IsNaN(radius)) round = Math.Min(round, radius);
-            d.DrawRoundedRectangle(new LinearGradientBrush(ToColor(c.Top), ToColor(c.Bottom), 90), null, new Rect(RenderSize), round, round);
+            d.DrawRoundedRectangle(GroundOf(Cast.LookOf(character)), null, new Rect(RenderSize), round, round);
+        }
+
+        /// <summary>The card without anybody on it</summary>
+        internal static Brush GroundOf(Colouring colour)
+        {
+            return new LinearGradientBrush(ToColor(colour.Top), ToColor(colour.Bottom), 90);
         }
 
         static Color ToColor(Rgba c)

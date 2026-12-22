@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Kadraj.App;
@@ -90,7 +89,7 @@ namespace Kadraj.Recorder
         {
             try
             {
-                Process.Start(microphone ? "ms-settings:privacy-microphone" : "ms-settings:privacy-webcam");
+                Outside.Open(microphone ? "ms-settings:privacy-microphone" : "ms-settings:privacy-webcam");
             }
             catch (System.ComponentModel.Win32Exception) { }
         }
@@ -129,7 +128,7 @@ namespace Kadraj.Recorder
                 if (CameraProblem == DeviceProblem.Busy) why = Text.Get("Başka bir program kullanıyor olabilir; onu kapatıp yeniden deneyebilirsin.") + " " + why;
                 bool isDenied = CameraProblem == DeviceProblem.NoPermission;
                 string title = isDenied ? Text.Get("Kamera izni yok") : CameraProblem == DeviceProblem.NotConnected ? Text.Get("Kamera bağlı değil") : Text.Get("Kamera açılamadı");
-                int pressed = ask(title, why, isDenied ? new[] { Text.Get("Ayarları Aç"), Text.Get("Vazgeç") } : new[] { Text.Get("Tamam") });
+                int pressed = ask(title, why, isDenied ? new[] { Text.Get("Windows Ayarları"), Text.Get("Vazgeç") } : new[] { Text.Get("Tamam") });
                 // Only the camera's page of the settings helps here.
                 MicrophoneProblem = DeviceProblem.None;
                 return isDenied && pressed == 0 ? Answer.OpenSettings : Answer.Cancel;
@@ -140,7 +139,7 @@ namespace Kadraj.Recorder
             if (CameraProblem == DeviceProblem.Busy || MicrophoneProblem == DeviceProblem.Busy)
                 text = Text.Get("Başka bir program kullanıyor olabilir; onu kapatıp yeniden deneyebilirsin.") + " " + text;
             List<string> buttons = new List<string> { goOn };
-            if (IsDenied) buttons.Add(Text.Get("Ayarları Aç"));
+            if (IsDenied) buttons.Add(Text.Get("Windows Ayarları"));
             buttons.Add(Text.Get("Vazgeç"));
             int index = ask(Title, text, buttons.ToArray());
             if (index == 0) return Answer.RecordWithout;

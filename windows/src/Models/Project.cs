@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using Kadraj.App;
 using Kadraj.Characters;
 
@@ -498,8 +499,10 @@ namespace Kadraj.Models
 
         /// <summary>It was recorded as a game: the pointer and the keys were left alone, so there is nothing of them to show.</summary>
         public bool Game;
+        /// <summary>Only for the library: the last seconds of a game, kept while it went on; and what was streamed as it was recorded.</summary>
+        public bool Clip, Live;
 
-        public const string CameraKind = "camera", FilmKind = "film";
+        public const string WindowKind = "window", CameraKind = "camera", FilmKind = "film";
         /// <summary>The video is what a camera has seen: there is no pointer in it, no click and no key.</summary>
         public bool IsCamera { get { return Kind == CameraKind; } }
         /// <summary>A video that was not recorded with Kadraj. Nothing is known but picture and sound, which lie in one file.</summary>
@@ -630,8 +633,12 @@ namespace Kadraj.Models
                 p.Clips.Add(new Clip { SourceStart = 0, SourceEnd = p.Duration });
             }
             if (p.Name.Length == 0) p.Name = Text.Get("Adsız Kayıt");
+            // Kadraj 2.6 did not note this. But it gave a clip a name with the date.
+            p.Screen.Clip |= p.Screen.Game && OldClip.IsMatch(p.Name);
             return p;
         }
+
+        static readonly Regex OldClip = new Regex(@"^(Klip|Clip) \d{1,2} \S+ \d{4} \d\d\.\d\d\.\d\d$");
 
         static bool IsTime(double t)
         {

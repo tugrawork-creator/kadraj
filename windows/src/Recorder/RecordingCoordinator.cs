@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Interop;
 using Kadraj.Library;
@@ -203,6 +204,11 @@ namespace Kadraj.Recorder
         {
             if (!o.CameraOnly && o.Source.IsWindow) Desktop.SetForegroundWindow(o.Source.Handle);
             if (o.CameraOnly) await Show(delegate { return overlays.ShowStage(session.Camera, o.Source); });
+            else if (o.Character != null && !o.Game) await Show(delegate
+            {
+                overlays.ShowBubble(o.Character, this, o.Source);
+                return Task.FromResult(0);
+            });
             else if (session.HasCamera && !o.Game) await Show(delegate { return overlays.ShowBubble(session.Camera, o.Source); });
             // Over a game nothing appears that could push it out of the front.
             if (!wantsToCancel && o.Countdown && !o.Game)
@@ -592,6 +598,7 @@ namespace Kadraj.Recorder
                         RecordingOptions o = LastOptions.Copy();
                         o.Source = source;
                         o.Countdown = true;     // the shortcut may have been meant for another program
+                        TakeDevices(o, Settings.Shared);
                         task = Start(o, null);
                         break;
                     }
@@ -599,6 +606,30 @@ namespace Kadraj.Recorder
                     if (wanted != null) wanted();
                     break;
             }
+        }
+
+        /// <summary>
+        /// Who is seen and heard is as it was chosen last. Since that recording the user may have switched something off in the
+        /// recorder, or put somebody in their own place, and closed it again.
+        /// </summary>
+        internal static void TakeDevices(RecordingOptions o, Settings chosen)
+        {
+            o.MicrophoneId = chosen.MicrophoneId.Length > 0 ? chosen.MicrophoneId : null;
+            string camera = chosen.CameraId;
+            if (o.CameraOnly)
+            {
+                // There the camera is the video, also when it is off otherwise.
+                if (camera.Length == 0) return;
+            }
+            else
+            {
+                o.SystemAudio = chosen.SystemAudio;
+                o.Character = Cast.Read(chosen.Character);
+                // As in the recorder: whoever has put somebody in their own place is not seen, also when that one is gone.
+                if (chosen.Character.Length > 0) camera = "";
+            }
+            o.CameraId = camera.Length > 0 ? camera : null;
+            if (chosen.CameraName.Length > 0) o.CameraName = chosen.CameraName;
         }
 
         /// <summary>Windows is shutting down, there are only seconds: what is not saved by then is recovered next time.</summary>

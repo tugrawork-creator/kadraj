@@ -20,11 +20,20 @@ namespace Kadraj.Highlights
         /// <summary>More only if the user has set more marks.</summary>
         const int Most = 12;
 
-        /// <summary>All that was found, also what the user has cut out, and those of them that are shown; the best one comes first.</summary>
-        readonly List<Highlight> known = new List<Highlight>(), moments = new List<Highlight>();
+        /// <summary>
+        /// All that was found, also what the user has cut out; the best one comes first. Of a moment that was found once more there
+        /// are several versions, and what the user already had of it comes before that.
+        /// </summary>
+        readonly List<List<Highlight>> known = new List<List<Highlight>>();
+        /// <summary>Those of them that are shown</summary>
+        readonly List<Highlight> moments = new List<Highlight>();
         readonly List<Highlight> ticked = new List<Highlight>();
+        /// <summary>Those that the user has made longer or shorter, and where each of them is at its best: an end may be pulled over that place and back.</summary>
+        readonly Dictionary<Highlight, double> stretched = new Dictionary<Highlight, double>();
         Project recording;
-        string recordingText;
+        /// <summary>What it looks like, see HighlightClips.PrintOf</summary>
+        string print;
+        DateTime spokenAt;
         ClipShape shape;
         Crop foundFace;
         bool showsFace = true;
@@ -37,7 +46,7 @@ namespace Kadraj.Highlights
         public HighlightModel(Project recording)
         {
             this.recording = recording;
-            recordingText = recording.ToText();
+            print = HighlightClips.PrintOf(recording);
         }
 
         // ------------------------------------------------------------------ The moments
@@ -64,6 +73,12 @@ namespace Kadraj.Highlights
             return h.Reasons == 0;
         }
 
+        /// <summary>Its place among the best; 0 = the user has pointed to it.</summary>
+        public int NumberOf(Highlight h)
+        {
+            return IsOwn(h) ? 0 : moments.IndexOf(h) + 1;
+        }
+
         /// <summary>What is looked at</summary>
         public IList<Highlight> Shown
         {
@@ -71,46 +86,88 @@ namespace Kadraj.Highlights
         }
 
         /// <summary>
-        /// The list, or a better one that has taken longer. What the user is looking at and what they have ticked stays, and stays
-        /// as it is.
+        /// The list, or a better one that has taken longer. What the user is looking at, what they have ticked and what they have
+        /// made longer or shorter stays, and stays as it is.
         /// </summary>
         public void Take(IEnumerable<Highlight> found)
         {
+            // Also what is cut out just now: the user may take the cut back.
+            List<List<Highlight>> stay = known.Select(versions => versions.Where(IsUsed).ToList()).Where(versions => versions.Count > 0).ToList();
             known.Clear();
-            known.AddRange(found);
-            List<Highlight> kept = new List<Highlight>();
-            foreach (Highlight old in moments.Where(m => wasUsed && m == Selected || ticked.Contains(m)))
+            known.AddRange(found.Select(h => new List<Highlight> { h }));
+            foreach (List<Highlight> mine in stay)
             {
-                int same = known.FindIndex(h => !kept.Contains(h) && (h.Best >= old.From && h.Best <= old.Until || old.Best >= h.From && old.Best <= h.Until));
-                if (same < 0) known.Add(old);
-                else
+                int same = -1;
+                double nearest = double.MaxValue;
+                for (int i = 0; i < known.Count; i++)
                 {
-                    old.Score = known[same].Score;
-                    old.Reasons = known[same].Reasons;
-                    known[same] = old;
+                    if (stay.Contains(known[i])) continue;
+                    Highlight h = known[i][0];
+                    foreach (Highlight old in mine)
+                    {
+                        // One that was made longer may reach over its neighbour. It is still the one that it was.
+                        double best;
+                        if (!stretched.TryGetValue(old, out best)) best = old.Best;
+                        if (Math.Abs(h.Best - best) >= nearest || !(h.Best >= old.From && h.Best <= old.Until || old.Best >= h.From && old.Best <= h.Until)) continue;
+                        nearest = Math.Abs(h.Best - best);
+                        same = i;
+                    }
                 }
-                kept.Add(old);
+                if (same < 0)
+                {
+                    known.Add(mine);
+                    continue;
+                }
+                Highlight again = known[same][0];
+                foreach (Highlight old in mine)
+                {
+                    old.Score = again.Score;
+                    old.Reasons = again.Reasons;
+                }
+                if (!mine.Contains(again)) mine.Add(again);
+                known[same] = mine;
             }
             Sift();
         }
 
-        /// <summary>Of all that is known, what is still a part of the recording, and not more than anybody wants to look at</summary>
+        /// <summary>The user has ticked it, or made it longer or shorter.</summary>
+        bool IsSet(Highlight h)
+        {
+            return ticked.Contains(h) || stretched.ContainsKey(h);
+        }
+
+        /// <summary>... or is looking at it.</summary>
+        bool IsUsed(Highlight h)
+        {
+            return wasUsed && h == Selected || IsSet(h);
+        }
+
+        /// <summary>
+        /// Of all that is known, what is still a part of the recording, and not more than anybody wants to look at. Of each moment
+        /// there is the first version of which something is left, and another one only if the user has worked on that, too.
+        /// </summary>
         void Sift()
         {
-            List<Highlight> left = known.Where(IsLeft).ToList();
+            List<Highlight> left = known.SelectMany(versions => versions.Where(IsLeft).Where((h, i) => i == 0 || IsSet(h))).ToList();
             int most = Math.Max(Most, left.Count(h => (h.Reasons & HighlightReason.Mark) != 0));
             moments.Clear();
-            moments.AddRange(left.Where((h, i) => i < most || IsOwn(h) || wasUsed && h == Selected || ticked.Contains(h)));
+            moments.AddRange(left.Where((h, i) => i < most || IsOwn(h) || IsUsed(h)));
             ticked.RemoveAll(h => !moments.Contains(h));
             IsJoined &= ticked.Count > 1;
-            if (!wasUsed || !moments.Contains(Selected)) Selected = moments.FirstOrDefault();
+            // Whoever is looking at a moment goes on with the version of it that there is now.
+            if (!moments.Contains(Selected)) Selected = known.Where(versions => versions.Contains(Selected)).SelectMany(versions => versions).FirstOrDefault(moments.Contains);
+            if (!wasUsed || Selected == null) Selected = moments.FirstOrDefault();
             Renew();
         }
 
-        /// <summary>The user has not cut out (nearly) all of it.</summary>
+        /// <summary>
+        /// The user has not cut out (nearly) all of it. One that they have made very short themself is still one. Whatever was made
+        /// faster counts as long as it was, and whatever was made slower as long as it is.
+        /// </summary>
         bool IsLeft(Highlight h)
         {
-            return HighlightClips.Length(recording, new[] { h }) >= Math.Min(Least, recording.OutputDuration);
+            double left = Math.Max(HighlightClips.Left(recording, h), HighlightClips.Length(recording, new[] { h }));
+            return left >= Math.Min(Math.Min(Least, 0.9 * (h.Until - h.From)), recording.Clips.Sum(c => c.SourceDuration));
         }
 
         /// <summary>
@@ -159,9 +216,9 @@ namespace Kadraj.Highlights
         {
             Highlight own = new Highlight { Best = at, From = Math.Max(0, at - HighlightFinder.Before), Until = Math.Min(recording.Duration, at + HighlightFinder.After) };
             if (CutBetween(at, at).Count > 0 || !IsLeft(own)) return false;
-            // One is enough for looking around. Those that are ticked stay.
-            known.RemoveAll(h => IsOwn(h) && !ticked.Contains(h));
-            known.Add(own);
+            // One is enough for looking around. Those that are ticked, longer or shorter stay.
+            known.RemoveAll(versions => versions.All(h => IsOwn(h) && !IsSet(h)));
+            known.Add(new List<Highlight> { own });
             wasUsed = true;
             Selected = own;
             IsJoined = false;
@@ -214,6 +271,9 @@ namespace Kadraj.Highlights
         /// <summary>There is more than one of them.</summary>
         public bool CanSummarize { get { return InAMinute().Count > 1; } }
 
+        /// <summary>A minute has room for everything that was found: nothing is left out.</summary>
+        public bool HasRoomForAll { get { return InAMinute().Count == moments.Count(h => !IsOwn(h)); } }
+
         /// <summary>The best moments of the game in a minute</summary>
         public void Summarize()
         {
@@ -231,9 +291,11 @@ namespace Kadraj.Highlights
         {
             if (!moments.Contains(h)) return;
             wasUsed = true;
+            double best;
+            if (!stretched.TryGetValue(h, out best)) stretched[h] = best = h.Best;
             h.From = Math.Max(0, Math.Min(from, recording.Duration - Shortest));
             h.Until = Math.Min(recording.Duration, Math.Max(until, h.From + Shortest));
-            h.Best = Math.Max(h.From, Math.Min(h.Until, h.Best));
+            h.Best = Math.Max(h.From, Math.Min(h.Until, best));
             Renew();
         }
 
@@ -246,8 +308,20 @@ namespace Kadraj.Highlights
             set
             {
                 recording = value;
-                recordingText = value.ToText();
+                print = HighlightClips.PrintOf(value);
                 Sift();
+            }
+        }
+
+        /// <summary>When what is said in it was written down. The recording itself does not say that there is another text now.</summary>
+        public DateTime SpokenAt
+        {
+            get { return spokenAt; }
+            set
+            {
+                if (spokenAt == value) return;
+                spokenAt = value;
+                Renew();
             }
         }
 
@@ -259,6 +333,7 @@ namespace Kadraj.Highlights
             get { return CanTurn ? shape : ClipShape.Same; }
             set
             {
+                Hold();
                 shape = value;
                 Renew();
             }
@@ -287,6 +362,7 @@ namespace Kadraj.Highlights
             get { return showsFace; }
             set
             {
+                Hold();
                 showsFace = value;
                 Renew();
             }
@@ -304,13 +380,47 @@ namespace Kadraj.Highlights
         public string Name { get { return HighlightClips.NameOf(recording, IsJoined ? 0 : moments.IndexOf(Selected) + 1, Shape != ClipShape.Same); } }
 
         /// <summary>The moment that its picture in the library shows (seconds of the recording)</summary>
-        public double Best { get { return IsJoined ? moments.First(ticked.Contains).Best : Selected.Best; } }
+        public double Best
+        {
+            get
+            {
+                Highlight h = IsJoined ? moments.First(ticked.Contains) : Selected;
+                return Kept(h, h.Best);
+            }
+        }
+
+        /// <summary>
+        /// This second of a moment, or the nearest one that is still a part of the recording: no picture of a moment may show what
+        /// the user has cut out.
+        /// </summary>
+        public double Kept(Highlight h, double at)
+        {
+            return Kept(h.From, h.Until, at);
+        }
+
+        /// <summary>The same for something else than a moment, between these two seconds</summary>
+        public double Kept(double first, double last, double at)
+        {
+            // The picture at the very end of a piece is the first one that is gone.
+            const double before = 0.05;
+            double nearest = at, distance = double.PositiveInfinity;
+            foreach (Clip c in recording.Clips)
+            {
+                double from = Math.Max(c.SourceStart, first), until = Math.Min(c.SourceEnd, last);
+                if (until <= from) continue;
+                double there = at < from ? from : at > until - before ? Math.Max(from, until - before) : at;
+                if (Math.Abs(there - at) >= distance) continue;
+                distance = Math.Abs(there - at);
+                nearest = there;
+            }
+            return nearest;
+        }
 
         void Renew()
         {
             IList<Highlight> shown = Shown;
             string key = shown.Count == 0 ? null : string.Join(" ", shown.Select(h => Say(h.From, h.Until))) + "\n" + Shape + "\n"
-                + (Shape != ClipShape.Upright ? "" : showsFace + (foundFace == null ? "" : " " + Say(foundFace.X, foundFace.Y, foundFace.Width, foundFace.Height))) + "\n" + recordingText;
+                + (Shape != ClipShape.Upright ? "" : showsFace + (foundFace == null ? "" : " " + Say(foundFace.X, foundFace.Y, foundFace.Width, foundFace.Height))) + "\n" + spokenAt.Ticks + "\n" + print;
             // The same one stays the same: it may just be playing.
             if (key != Key)
             {

@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Threading.Tasks;
 using System.Windows;
 using Kadraj.Design;
+using Kadraj.Interop;
 using Kadraj.Models;
 using Kadraj.Recorder;
 
@@ -65,7 +65,7 @@ namespace Kadraj.App
 
         public static void OpenDownloadPage()
         {
-            Process.Start(DownloadPage);
+            Outside.Open(DownloadPage);
         }
 
         /// <summary>"Later": hides the notice about this version for a week.</summary>

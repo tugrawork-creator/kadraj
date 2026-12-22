@@ -1,8 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Characters;
 using Kadraj.Design;
@@ -16,128 +16,88 @@ namespace Kadraj.Editor
         /// <summary>A face, from the signs of Windows</summary>
         public const string Sign = "\uE76E";
 
-        public static UIElement Make(CameraPage page, EditorModel model)
+        /// <summary>Of a large picture, and of the round ones of the colours; the width of the page</summary>
+        const double High = 70, Side = 46, Wide = 255;
+
+        /// <summary>What is there without a character: the user before the camera, or an empty place.</summary>
+        sealed class OwnPlace : FrameworkElement
         {
-            UniformGrid who = new UniformGrid { Columns = 3, Margin = new Thickness(-3) };
-            TextBlock own = Name("");
-            TextBlock sign = Ui.Centered(Ui.Icon("", 17, Theme.Text2));
-            Tile nobody = new Tile(Ui.Column(4, new Border { Height = 72, CornerRadius = new CornerRadius(8), Background = Theme.Fill, Child = sign }, own), "", 8, () => model.SetCharacter(null));
-            page.WhenChanged(delegate
+            bool isTaken;
+
+            public bool IsTaken
             {
-                bool hasFilm = model.Project.HasCameraFilm;
-                own.Text = Text.Get(hasFilm ? "Kendi Kameram" : "Yok");
-                sign.Text = hasFilm ? Glyph.Video : Glyph.Close;
-                Ui.Tip(nobody, own.Text);
-                nobody.IsChosen = model.Project.Character == null;
-            });
-            who.Children.Add(nobody);
-            Func<CharacterKind, bool> isChosen = k => model.Project.Character != null && model.Project.Character.Own == null && model.Project.Character.Kind == k;
-            foreach (CharacterKind each in Cast.All)
-            {
-                CharacterKind kind = each;
-                CharacterView view = new CharacterView { Height = 58, Radius = 8, Margin = new Thickness(0, 14, 0, 0), IsStill = true, Character = new CharacterStyle { Kind = kind } };
-                Tile tile = new Tile(Ui.Column(4, view, Name(Cast.NameOf(kind))), Cast.NameOf(kind), 8, delegate
+                set
                 {
-                    if (!isChosen(kind)) model.SetCharacter(new CharacterStyle { Kind = kind, Look = view.Character.Look, HasCard = Cast.HasCardAfter(model.Project.Character) });
-                });
-                Wake(tile, view);
-                page.WhenChanged(delegate
-                {
-                    tile.IsChosen = isChosen(kind);
-                    // It keeps its colour when somebody looks at another one.
-                    if (tile.IsChosen) view.Character = new CharacterStyle { Kind = kind, Look = model.Project.Character.Look };
-                });
-                who.Children.Add(tile);
+                    if (isTaken == value) return;
+                    isTaken = value;
+                    InvalidateVisual();
+                }
             }
 
-            OwnCharacterPicker mine = new OwnCharacterPicker(who, model.Folder);
-            mine.Picked += model.SetCharacter;
-            page.WhenChanged(() => mine.Show(model.Project.Character));
-
-            // What is changed about one of the user's own is so everywhere from then on.
-            Action<string, Action<CharacterStyle>> change = delegate(string name, Action<CharacterStyle> with)
+            protected override void OnRender(DrawingContext d)
             {
-                CharacterStyle next = Json.Copy(model.Project.Character);
-                with(next);
-                if (mine.Remember(next)) model.Update(name, p => p.Character = next, false);
+                if (isTaken) Miniature.Camera(d, new Rect(RenderSize), CharacterTiles.Round);
+                else Miniature.Nobody(d, new Rect(RenderSize), CharacterTiles.Round);
+            }
+        }
+
+        public static UIElement Make(CameraPage page, EditorModel model)
+        {
+            CharacterTiles tiles = new CharacterTiles(2, High, Side, Wide, model.Folder);
+            OwnCharacterPicker own = tiles.Own;
+            tiles.Picked += delegate(CharacterStyle who, OwnCharacters.Turn turn)
+            {
+                CharacterStyle now = model.Project.Character;
+                if (now == null || !Json.Same(Cast.OnCard(now), Cast.OnCard(who))) model.SetCharacter(who, turn);
+                else if (now.HasCard != who.HasCard) model.Update(Text.Get("Karakterin zemini"), p => p.Character = who, false, turn);
             };
-            UIElement looks = Looks(page, model, mine, change);
-            ToggleButton card = Ui.Switch(Text.Get("Renkli kart"), true, on => change(Text.Get("Karakterin kartı"), c => c.HasCard = on));
-            card.FontSize = 12.5;
-            TextBlock note = InspectorPage.Small("");
+            // Whoever closes the editor meanwhile does not want it any more.
+            RoutedEventHandler begin = null;
+            begin = delegate
+            {
+                tiles.All.Loaded -= begin;
+                Window.GetWindow(tiles.All).Closed += delegate { own.Forget(); };
+            };
+            tiles.All.Loaded += begin;
+            foreach (ContentControl c in new ContentControl[] { tiles.Card, own.Mirror }) ((TextBlock)c.Content).FontWeight = FontWeights.Bold;
+            OwnPlace place = new OwnPlace { Height = High };
+            Tile nobody = new Tile(place, "", CharacterTiles.Round, () => model.SetCharacter(null), "") { Margin = new Thickness(0, CharacterTiles.Air, 0, 0) };
+            tiles.All.Children.Insert(0, nobody);
+
+            Stack pictures = Ui.Column(9, Ui.Row(8, PanelPage.Caption(Text.Get("Karakterin resimleri")), Ui.Spacer(), own.More), own.Places, own.Hint, own.Mirror);
+            // Which picture is which was only a guess: one should see what came out.
+            own.Added += delegate { page.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(pictures.BringIntoView)); };
+            TextBlock colour = PanelPage.Caption(""), note = PanelPage.Small("");
+            Stack looks = Ui.Column(9, colour, tiles.Colours);
             Action tell = delegate
             {
                 Project p = model.Project;
-                Ui.Show(card, p.Character != null && !mine.IsPhoto);
-                card.IsChecked = !p.IsCutOut;
-                note.Text = mine.IsPhoto ? Text.Get("Resmin arka planı olduğu için kartın içinde duruyor. Arka planı saydam bir PNG, kaydın önünde kartsız da durabilir.")
-                    : p.IsCutOut ? Text.Get("Kartı yokken kaydın önünde durur, köşede videonun alt kenarına yaslanır. Çerçeve verirsen çizgi onun etrafını dolaşır. Yan yana görünümde kartı geri gelir.")
+                Ui.Show(pictures, own.IsChosen);
+                Ui.Show(looks, tiles.HasColours);
+                Ui.Show(tiles.Card, tiles.HasSwitch);
+                colour.Text = Text.Get(own.IsChosen ? "Zemin" : "Renk");
+                note.Text = own.IsPhoto ? Text.Get("Resmin arka planı olduğu için balonun içinde duruyor. Arka planı saydam bir PNG seçersen doğrudan kaydın önünde de durabilir.")
+                    : p.IsCutOut ? Text.Get("Zemini yokken doğrudan kaydın önünde, videonun alt kenarında durur. Yan yana görünümde zemini geri gelir.")
                     : p.HasOwnCharacter && !p.HasMicAudio ? Text.Get("Bu kayıtta mikrofon sesi yok, o yüzden ağzı kapalı kalır.")
                     : p.Character != null && !p.HasMicAudio ? Text.Get("Bu kayıtta mikrofon sesi yok, o yüzden konuşmaz; ama etrafa bakar ve göz kırpar.")
                     : p.HasOwnCharacter ? Text.Get("Kameranın yerine geçer ve senin sesinle konuşur. Bundan sonra bütün kayıtlarında hazır. Resimlerin ve sesin bu bilgisayarda kalır.")
                     : p.Screen.HasPointer ? Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez.")
                     : Text.Get("Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez.");
             };
-            page.WhenChanged(tell);
-            mine.Known += tell;
-            return Ui.Column(12, who, mine.Parts, looks, card, note);
-        }
-
-        internal static TextBlock Name(string text)
-        {
-            TextBlock name = Ui.Text(text, 11.5);
-            name.HorizontalAlignment = HorizontalAlignment.Center;
-            return name;
-        }
-
-        /// <summary>It moves while the mouse is over it.</summary>
-        internal static void Wake(Tile tile, CharacterView view)
-        {
-            tile.MouseEnter += delegate { view.IsStill = false; };
-            tile.MouseLeave += delegate { view.IsStill = true; };
-        }
-
-        /// <summary>The colours of the chosen one, or of the card behind one of the user's own</summary>
-        static UIElement Looks(CameraPage page, EditorModel model, OwnCharacterPicker mine, Action<string, Action<CharacterStyle>> change)
-        {
-            Stack row = Ui.Row(4);
-            TextBlock title = InspectorPage.Caption("");
-            Stack all = Ui.Column(4, title, row);
-            CharacterStyle shown = null;
-            List<Tile> tiles = new List<Tile>();
-            Action show = delegate
+            tiles.Known += tell;
+            tiles.Known += model.ShowAgain;
+            page.WhenChanged(delegate
             {
-                CharacterStyle now = model.Project.Character;
-                // Nobody would see the card behind a photo.
-                Ui.Show(all, now != null && (now.Own == null || now.HasCard && !mine.IsPhoto) && Cast.LooksOf(now).Length > 1);
-                if (now == null) return;
-                title.Text = Text.Get(now.Own == null ? "Renk" : "Kartın rengi");
-                Colouring[] looks = Cast.LooksOf(now);
-                if (shown == null || shown.Kind != now.Kind || !Json.Same(shown.Own, now.Own))
-                {
-                    shown = now;
-                    row.Children.Clear();
-                    tiles.Clear();
-                    double side = looks.Length > 4 ? 40 : 44;
-                    for (int i = 0; i < looks.Length; i++)
-                    {
-                        int look = i;
-                        CharacterView view = new CharacterView
-                        {
-                            Width = side, Height = side, Margin = new Thickness(0, 10, 0, 3), IsStill = true, Folder = model.Folder, Character = new CharacterStyle { Kind = now.Kind, Own = now.Own, Look = i }
-                        };
-                        Tile tile = new Tile(view, looks[i].Name, 22, () => change(Text.Get("Karakter"), c => c.Look = look));
-                        Wake(tile, view);
-                        tiles.Add(tile);
-                        row.Children.Add(tile);
-                    }
-                }
-                Colouring chosen = Cast.LookOf(now);
-                for (int i = 0; i < tiles.Count; i++) tiles[i].IsChosen = looks[i] == chosen;
-            };
-            page.WhenChanged(show);
-            mine.Known += show;
-            return all;
+                Project p = model.Project;
+                string name = Text.Get(p.HasCameraFilm ? "Kendi Kameran" : "Yok");
+                place.IsTaken = p.HasCameraFilm;
+                nobody.Title = name;
+                Ui.Tip(nobody, name);
+                nobody.IsChosen = p.Character == null;
+                tiles.Show(p.Character);
+                tell();
+            });
+            return Ui.Column(16, tiles.All, pictures, looks, tiles.Card, note);
         }
     }
 }

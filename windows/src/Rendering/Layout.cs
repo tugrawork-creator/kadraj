@@ -160,6 +160,16 @@ namespace Kadraj.Rendering
 
             double cameraWidth = Math.Max(2, Maths.Round(w)), cameraHeight = Math.Max(2, Maths.Round(h));
             double screenWidth = Math.Max(2, Maths.Round(isBeside ? screenLength : depth)), screenHeight = Math.Max(2, Maths.Round(isBeside ? depth : screenLength));
+            if (isBeside)
+            {
+                cameraHeight = Filled(cameraHeight, height, padding);
+                screenHeight = Filled(screenHeight, height, padding);
+            }
+            else
+            {
+                cameraWidth = Filled(cameraWidth, width, padding);
+                screenWidth = Filled(screenWidth, width, padding);
+            }
             double gap = Maths.Round(padding * Gap);
             double x = Maths.Round((width - screenWidth) / 2), y = Maths.Round((height - screenHeight) / 2);
             double cameraX = Maths.Round((width - cameraWidth) / 2), cameraY = Maths.Round((height - cameraHeight) / 2);
@@ -177,6 +187,15 @@ namespace Kadraj.Rendering
             }
             screen = new Area(x, y, x + screenWidth, y + screenHeight);
             camera = new Area(cameraX, cameraY, cameraX + cameraWidth, cameraY + cameraHeight);
+        }
+
+        /// <summary>
+        /// Both the canvas and what lies on it have whole pixels. If there is nothing around a recording that has the shape of its
+        /// place, one or two of them could be left over, and a line of the background would be seen there: it is made wider by them.
+        /// </summary>
+        public static double Filled(double size, double room, double padding)
+        {
+            return padding == 0 && room - size <= 2 ? room : size;
         }
 
         /// <summary>Between camera and screen, in parts of the padding around them.</summary>

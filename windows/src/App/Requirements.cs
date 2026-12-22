@@ -1,7 +1,7 @@
 using System;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kadraj.Design;
+using Kadraj.Interop;
 
 namespace Kadraj.App
 {
@@ -41,7 +41,7 @@ namespace Kadraj.App
             {
                 try
                 {
-                    Process.Start("ms-settings:optionalfeatures");
+                    Outside.Open("ms-settings:optionalfeatures");
                 }
                 catch (System.ComponentModel.Win32Exception) { }
             }
@@ -51,15 +51,13 @@ namespace Kadraj.App
         public static void TellAboutWindows()
         {
             KadrajApp.Create();
-            Dialog.Tell(null, Text.Get("Kadraj bu Windows'ta çalışmaz"), Text.Get("Windows 11 ya da Windows 10'un 2004 veya daha yeni bir sürümü gerekir. Windows'u güncelleyip yeniden dene."));
+            Dialog.Present(null, Text.Get("Kadraj bu Windows'ta çalışmaz"), Welcome.AboutWindows, new[] { Text.Get("Tamam") });
         }
 
         public static bool WantsMediaFoundation()
         {
             KadrajApp.Create();
-            return Dialog.Ask(null, Text.Get("Windows'un video parçaları eksik"),
-                Text.Get("Windows'un “N” sürümleri, Kadraj'ın kayıt ve oynatma için kullandığı parçalar olmadan gelir. Ayarlar'daki isteğe bağlı özelliklerden “Medya Özellik Paketi”ni (Media Feature Pack) ekle, bilgisayarı yeniden başlat ve Kadraj'ı tekrar aç."),
-                new[] { Text.Get("Ayarları Aç"), Text.Get("Kapat") }) == 0;
+            return Dialog.Present(null, Text.Get("Windows'un video parçaları eksik"), Welcome.AboutMedia, new[] { Text.Get("Windows Ayarları"), Text.Get("Kapat") }) == 0;
         }
     }
 }

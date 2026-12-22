@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -52,6 +53,13 @@ namespace Kadraj.App
             return store.Projects.Find(x => x.Id == p.Id);
         }
 
+        /// <summary>Leaves three seconds of the chosen moment. GitHub's machines have no graphics card and need minutes for a whole one.</summary>
+        static void Shorten(HighlightsWindow w)
+        {
+            Highlight h = w.Model.Selected;
+            w.Model.Stretch(h, h.Best - 1.5, h.Best + 1.5);
+        }
+
         static HighlightsWindow OpenHighlights(Project p)
         {
             KadrajApp.OpenHighlights(p);
@@ -87,20 +95,25 @@ namespace Kadraj.App
                 ShowHighlights(existing);
                 return Finish();
             }
-            Project p = AddGame("Oyun", film => Task.Run(delegate { using (Gpu gpu = new Gpu()) HighlightTest.WriteGame(gpu, film); }).Wait(), 25);
+            // Whoever plays with friends gives long names.
+            Project p = AddGame("Cumartesi gecesi arkadaşlarla uzun kampanya turu, ikinci bölüm", film => Task.Run(delegate { using (Gpu gpu = new Gpu()) HighlightTest.WriteGame(gpu, film); }).Wait(), 25);
             string own = store.FolderOf(p);
 
             KadrajApp.OpenLibrary();
             LibraryWindow library = Open<LibraryWindow>();
             Wait(300);
             Console.WriteLine("Aramak");
-            Choose(Item(library.MenuFor(p), Text.Get("En İyi Anlar…")));
+            Check(Item(library.MenuFor(p), Text.Get("En İyi Anlar…")) != null, "sağ tık menüsünde var");
+            Press(Button(library, "En İyi Anlar"));
             HighlightsWindow w = Open<HighlightsWindow>();
-            Check(w != null && w.Search.IsRunning && w.Cards.Count == 0 && w.Model.Clip == null && Says(w, Text.Get("En iyi anların aranıyor…")), "kütüphaneden açıldı, hemen arıyor");
+            Check(w != null && w.Search.IsRunning && w.Cards.Count == 0 && w.Model.Clip == null && Says(w, Text.Get("En iyi anların aranıyor…")), "kütüphanedeki karttan açıldı, hemen arıyor");
             Shoot(w, "highlights-listening");
+            Check(!w.Pulse.IsEnabled && !w.React(Keys.Down, ModifierKeys.None), "dinlenirken nabza tıklanamıyor");
             Check(WaitFor(() => w.Model.Moments.Count > 0, 30000), "ilk liste: " + Say(w.Model.Moments));
+            Check(w.Pulse.IsEnabled && Ui.Announced == Text.Format("%lld an bulundu", w.Model.Moments.Count), "ekran okuyucuya söyleniyor: " + Ui.Announced);
             Highlight mark = w.Model.Moments[0];
             Check(mark.Reasons == HighlightReason.Mark && w.Model.Selected == mark && w.Player.Clip != null && !w.Player.IsPlaying, "işaret en başta, kendiliğinden oynamıyor");
+            Check(All<ButtonBase>(w).Any(b => b.IsVisible && b.Focusable && AutomationProperties.GetName(b) == Text.Get("Oynat (Boşluk)")), "oynatma düğmesinin adı baştan var");
             if (w.Search.IsRunning) Shoot(w, "highlights-reading");
             Check(WaitFor(() => w.Search.IsComplete, 90000) && w.Search.Problem == null, "bitti " + w.Search.Problem);
             // Not every Windows can read what stands on the screen.
@@ -108,7 +121,9 @@ namespace Kadraj.App
             mark = w.Model.Moments[0];
             Check(string.Join(" ", w.Model.Moments.Select(h => h.Reasons)) == (canRead ? "Mark News Game" : "Mark Game"), Say(w.Model.Moments));
             Check(w.Cards.Count == w.Model.Moments.Count && IsDrawn(w), "kartların ve filmin resimleri geldi");
+            Check(w.Cards.Select((c, i) => AutomationProperties.GetName(c.Circle).StartsWith(i + 1 + ". ") && AutomationProperties.GetItemStatus(c) == (i == 0 ? Text.Get("Seçili") : "")).All(x => x), "dairelerin adı anın adı: " + AutomationProperties.GetName(w.Cards[0].Circle));
             Shoot(w, "highlights");
+            RingsAreWhole(w, w, "en iyi anlar");
 
             Console.WriteLine("Bakmak");
             Highlight second = w.Model.Moments[1];
@@ -131,6 +146,21 @@ namespace Kadraj.App
             Check(IsDrawn(w) && WaitFor(() => { w.UpdateLayout(); return w.Stage.Place.Height > 1.6 * w.Stage.Place.Width; }, 3000), "dikey görünüyor: " + w.Stage.Place);
             Wait(300);
             Shoot(w, "highlights-upright");
+            // As if one had been found in the picture
+            Check(!Has(w.Shapes, "Yüzün üstte"), "yüz yoksa düğmesi de yok");
+            w.Model.FoundFace = new Crop { X = 0.02, Y = 0.7, Width = 0.18, Height = 0.24 };
+            Check(Has(w.Shapes, "Yüzün üstte") && IsDrawn(w), "yüz bulununca üstte duruyor, düğmesi geliyor");
+            Wait(300);
+            Shoot(w, "highlights-face");
+            string with = w.Model.Key;
+            Press(Button(w.Shapes, "Yüzün üstte"));
+            Check(!w.Model.ShowsFace && w.Model.Key != with && Has(w.Shapes, "Yüzün üstte"), "istenmezse yalnızca oyun");
+            w.React(Keys.D3, ModifierKeys.None);
+            Check(w.Model.Shape == ClipShape.UprightWhole && !Has(w.Shapes, "Yüzün üstte"), "3: kırpmadan dikey");
+            w.React(Keys.D2, ModifierKeys.None);
+            w.Model.ShowsFace = true;
+            w.Model.FoundFace = null;
+            Check(w.Model.Shape == ClipShape.Upright && !w.Model.HasFace, "2: dikey");
 
             Console.WriteLine("Klip yapmak");
             Press(Button(w, "Klip Yap"));
@@ -139,10 +169,13 @@ namespace Kadraj.App
             Project clip = store.Projects.Find(x => x.Id != p.Id);
             Check(clip.Name == HighlightClips.NameOf(p, 2, true) && clip.OutputDuration < 60 && IsNear(clip.OutputDuration, w.Player.Duration, 0.001), clip.Name + ", " + clip.OutputDuration.ToString("0.0") + " sn");
             Wait(300);
-            Check(Says(w, Text.Format("“%@” kütüphanende", clip.Name)), "söyleniyor");
+            Check(Says(w, Text.Get("Klip kütüphanende")) && Says(w, clip.Name) && Ui.Announced.StartsWith(Text.Get("Klip kütüphanende")), "söyleniyor: " + Ui.Announced);
+            Check(w.Cards[1].SaysClip && !w.Cards[0].SaysClip && w.Cards[1].Words.EndsWith(Text.Get("Klip")), "kartında yazıyor: " + w.Cards[1].Words);
             Shoot(w, "highlights-made");
             // Not a second time, also after something else was looked at.
             w.React(Keys.Up, ModifierKeys.None);
+            Wait(500);
+            Check(!w.Stage.News.IsVisible, "başka bir ana geçince söylenen kalkıyor");
             w.React(Keys.Down, ModifierKeys.None);
             w.React(Keys.Space, ModifierKeys.None);
             w.React(Keys.Enter, ModifierKeys.None);
@@ -150,8 +183,23 @@ namespace Kadraj.App
             Check(!w.IsMaking && store.Projects.Count == 2 && !w.Player.IsPlaying, "ikinci kez yapılmıyor");
             Press(Button(w, "Düzenle"));
             EditorWindow editor = Open<EditorWindow>();
-            Check(editor != null && editor.Model.Project.Id == clip.Id, "düzenleyicide açılıyor");
+            Check(editor != null && editor.Model.Project.Id == clip.Id && editor.Export == null, "düzenleyicide açılıyor");
             editor.Close();
+            Press(Button(w.Stage, "Dışa Aktar"));
+            editor = Open<EditorWindow>();
+            Check(editor != null && editor.Model.Project.Id == clip.Id && WaitFor(() => editor.Export != null, 20000), "bir düğmeyle dışa aktarma sayfasında");
+            editor.Close();
+            // Whoever has changed it since does not get that one for what is seen here.
+            KadrajApp.OpenEditor(clip);
+            editor = Open<EditorWindow>();
+            editor.Model.Update("kısalt", q => q.Clips[0].SourceEnd -= 2);
+            w.LookAgain();
+            Press(Button(w, "Klip Yap"));
+            Check(WaitFor(() => !w.IsMaking, 20000) && store.Projects.Count == 3, "düzenleyicide değişen klibin yerine yenisi yapılıyor");
+            Project anew = store.Projects.Find(x => x.Id != p.Id && x.Id != clip.Id);
+            Check(anew != null && anew.Name != clip.Name && IsNear(anew.OutputDuration, w.Player.Duration, 0.001), "görünen klip: " + (anew == null ? "yok" : anew.Name + ", " + anew.OutputDuration.ToString("0.0") + " sn"));
+            editor.Close();
+            store.Delete(anew);
             Press(Button(w.Shapes, "Yatay"));
 
             Console.WriteLine("Birden çok an");
@@ -159,32 +207,38 @@ namespace Kadraj.App
             Check(w.Model.TickedCount == 1 && !w.Model.IsJoined && w.Model.Selected == second && !w.Player.IsPlaying, "biri seçili");
             Press(w.Cards[0].Circle);
             Check(w.Model.IsJoined && w.Model.Clip.Clips.Count == 2 && w.Model.Clip.Clips[0].SourceStart < w.Model.Clip.Clips[1].SourceStart && IsNear(w.Player.Duration, w.Model.TickedLength, 0.001), "ikisi tek video: " + w.Player.Duration);
-            string join = Text.Format("%lld Anı Birleştir", 2);
+            string join = Text.Format("%lld Andan Tek Klip Yap", 2);
             Check(Named(w, join) != null && IsDrawn(w), join);
             Wait(300);
             Shoot(w, "highlights-joined");
-            // Not every display is wide. The buttons take a row of their own then.
+            // Not every display is wide. Then the bar gives up words, but no button.
             Size size = new Size(w.Width, w.Height);
             w.Width = w.MinWidth;
             w.Height = w.MinHeight;
             Wait(200);
-            ButtonBase make = Named(w, join);
-            Point corner = make.TranslatePoint(new Point(make.ActualWidth, 0), w.Shapes);
-            Check(corner.Y > w.Shapes.ActualHeight && make.TranslatePoint(new Point(make.ActualWidth, 0), w).X < w.Cards[0].TranslatePoint(new Point(), w).X && IsDrawn(w), "dar pencerede düğmeler alt satırda");
+            ButtonBase make = Named(w, join), send = Named(w, Text.Get("Hepsini Discord için Kopyala"));
+            Func<FrameworkElement, Rect> place_ = e => new Rect(e.TranslatePoint(new Point(), w), e.RenderSize);
+            Check(make != null && send != null && place_(send).Right < place_(make).Left && place_(make).Right < w.ActualWidth && place_(w.Shapes).Bottom < place_(w.Pulse).Top && IsDrawn(w), "dar pencerede de her şey yerinde");
             Wait(200);
             Shoot(w, "highlights-small");
+            Press(Named(w, join));
+            Check(WaitFor(() => !w.IsMaking, 20000) && store.Projects.Count == 3 && store.Projects.Any(x => x.Name == HighlightClips.NameOf(p, 0, false) && x.Clips.Count == 2), "birleşik klip kütüphanede");
+            Wait(300);
+            Rect told = place_(w.Stage.News), stage = place_(w.Stage);
+            Check(told.Left >= stage.Left && told.Right <= stage.Right && All<ButtonBase>(w.Stage.News).Count(b => b.IsVisible && told.Contains(place_(b)) && IsNear(b.DesiredSize.Width, b.ActualWidth, 1)) == 2, "uzun adla dar pencerede de iki düğmesi yerinde");
+            Shoot(w, "highlights-small-made");
             w.Width = size.Width;
             w.Height = size.Height;
             Wait(100);
-            Press(Named(w, join));
-            Check(WaitFor(() => !w.IsMaking, 20000) && store.Projects.Count == 3 && store.Projects.Any(x => x.Name == HighlightClips.NameOf(p, 0, false) && x.Clips.Count == 2), "birleşik klip kütüphanede");
             Invoke(w.Cards[1]);
-            Check(!w.Model.IsJoined && w.Model.TickedCount == 2 && Named(w, Text.Get("Klip Yap")) != null && Has(w, "Hepsini İzle"), "karta bakarken seçilenler kalıyor");
+            Check(!w.Model.IsJoined && w.Model.TickedCount == 2 && Named(w, Text.Get("Bunu Klip Yap")) != null && Named(w, Text.Get("Bunu Discord için Kopyala")) != null && Has(w, "Hepsini İzle"), "karta bakarken seçilenler kalıyor, düğme yalnızca bunu diyor");
+            Shoot(w, "highlights-one-of-them");
             Press(Button(w, "Hepsini İzle"));
             Check(w.Model.IsJoined && w.Player.IsPlaying, "yeniden birlikte");
             Press(Button(w, "Seçimi temizle (Esc)"));
             Check(w.Model.TickedCount == 0 && !w.Player.IsPlaying && w.Player.Clip == w.Model.Clip, "seçim temizlendi");
-            Press(Button(w, "60 sn Özet"));
+            Check(!Has(w, "1 Dakikalık Özet"), "hepsi bir dakikaya sığınca özet denmiyor");
+            Press(Button(w, "Hepsini Birleştir"));
             Check(w.Model.TickedCount == w.Model.Moments.Count && w.Model.TickedLength <= HighlightModel.Minute && w.Player.IsPlaying, "özet: " + w.Model.TickedCount + " an, " + w.Model.TickedLength.ToString("0.0") + " sn");
             w.React(Keys.Escape, ModifierKeys.None);
             Check(w.Model.TickedCount == 0 && w.IsVisible, "Esc seçimi temizliyor, pencere duruyor");
@@ -192,13 +246,22 @@ namespace Kadraj.App
             Console.WriteLine("Kendi anı");
             double free = Enumerable.Range(12, 70).Select(i => (double)i).First(t => w.Model.Moments.All(h => t < h.From - 1 || t > h.Until + 1));
             int count = w.Model.Moments.Count;
+            w.Height = w.MinHeight;
+            Wait(100);
             w.Pulse.Click(new Point(w.Pulse.PlaceOf(free), 100));
             Highlight mine = w.Model.Selected;
+            Wait(100);
+            ScrollViewer view = All<ScrollViewer>(w).First(v => v.IsAncestorOf(w.Cards[0]));
+            Func<HighlightCard, bool> isSeen = c => c.TranslatePoint(new Point(), view).Y >= 0 && c.TranslatePoint(new Point(0, c.ActualHeight), view).Y <= view.ViewportHeight;
+            Check(isSeen(w.Cards[count]) && !isSeen(w.Cards[0]), "seçilen anın kartı görünür yere geliyor");
+            w.Height = size.Height;
+            Wait(100);
             Check(HighlightModel.IsOwn(mine) && IsNear(mine.Best, free, 0.2) && w.Model.Moments.Count == count + 1 && w.Player.IsPlaying, "nabızda bir yere tıklayınca orası: " + Say(new[] { mine }));
             w.Player.Pause();
             IsDrawn(w);
             Wait(300);
             Shoot(w, "highlights-own");
+            Check(w.Pulse.Pins.Count == count + 1 && w.Pulse.Pins.OrderBy(x => x).Zip(w.Pulse.Pins.OrderBy(x => x).Skip(1), (a, b) => b - a).All(d => d > NumberSign.Wide), "numaralar üst üste binmiyor");
             w.Pulse.Click(new Point(w.Pulse.PlaceOf(second.Best), 100));
             Check(w.Model.Selected == second, "bulunmuş bir ana tıklayınca o");
             w.Pulse.Click(new Point(w.Pulse.PlaceOf(free), 100));
@@ -230,7 +293,45 @@ namespace Kadraj.App
             Check(IsNear(mine.Until, mine.From + 3, 0.001), "O: burada bitiyor");
             w.Strip.Press(w.Strip.PlaceOf(mine.From + 1));
             w.Strip.Release();
-            Check(IsNear(w.Player.Time, 1, 0.1), "filmde bir yere tıklayınca orası: " + w.Player.Time);
+            Check(IsNear(w.Player.Time, 1, 0.1) && !w.Player.IsPlaying, "filmde bir yere tıklayınca orası: " + w.Player.Time);
+            w.Player.Play();
+            w.Strip.Press(w.Strip.PlaceOf(mine.From + 0.5));
+            Check(!w.Player.IsPlaying, "film sürüklenirken oynamıyor");
+            w.Strip.Move(w.Strip.PlaceOf(mine.From + 1.5));
+            Check(IsNear(w.Player.Time, 1.5, 0.1) && !w.Player.IsPlaying, "farenin altındaki görünüyor: " + w.Player.Time);
+            w.Strip.Release();
+            Check(w.Player.IsPlaying, "bırakınca sürüyor");
+            w.Player.Pause();
+            // The keys, for whoever has no mouse
+            w.React(Keys.O, ModifierKeys.None);
+            until = mine.Until;
+            for (int i = 0; i < 5; i++) w.React(Keys.O, ModifierKeys.None, true);
+            Check(mine.Until == until, "basılı tutulan O kesmeyi sürdürmüyor");
+            from = mine.From;
+            w.React(Keys.I, ModifierKeys.Shift);
+            w.React(Keys.O, ModifierKeys.Shift);
+            Check(IsNear(mine.From, from - 1, 0.001) && IsNear(mine.Until, until + 1, 0.001), "Shift ile I ve O birer saniye uzatıyor: " + Say(new[] { mine }));
+            w.Strip.Press(w.Strip.PlaceOf(mine.Until) + 3);
+            Check(w.React(Keys.Down, ModifierKeys.None) && w.React(Keys.Space, ModifierKeys.Control) && w.React(Keys.Enter, ModifierKeys.None) && w.Model.Selected == mine && w.Model.TickedCount == 0 && !w.IsMaking, "bir ucu tutarken tuşlar başka bir şey yapmıyor");
+            w.Strip.Move(w.Strip.PlaceOf(mine.Until) + 3);
+            w.Strip.Release();
+            w.Player.Pause();
+            KadrajWindow.RobotFocus = w.Pulse;
+            Check(!w.React(Keys.Left, ModifierKeys.None) && !w.React(Keys.Enter, ModifierKeys.None) && w.React(Keys.Space, ModifierKeys.None), "nabza Tab ile gelince oklar ve Enter onun, boşluk yine oynatıyor");
+            w.Player.Pause();
+            w.Pulse.React(Keys.Home, ModifierKeys.None);
+            string first = w.Pulse.Words;
+            w.Pulse.React(Keys.PageDown, ModifierKeys.None);
+            Highlight earliest = w.Model.Moments.OrderBy(h => h.Best).First();
+            Check(first.StartsWith(Format.Clock(0)) && w.Pulse.Words != first, "ilk ana gidiyor: " + first + " → " + w.Pulse.Words);
+            Wait(100);
+            Shoot(w, "highlights-keys");
+            w.Pulse.React(Keys.Enter, ModifierKeys.None);
+            Check(w.Model.Selected == earliest && w.Player.IsPlaying, "Enter oradaki anı oynatıyor");
+            KadrajWindow.RobotFocus = null;
+            w.Pulse.Hover(null);
+            Invoke(w.Cards[w.Model.Moments.IndexOf(mine)]);
+            w.Player.Pause();
 
             Console.WriteLine("Discord");
             Ui.Copied = null;
@@ -241,28 +342,128 @@ namespace Kadraj.App
             if (chat.IsRunning) Shoot(w, "highlights-chat-running");
             Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == chat.Path && chat.Ready.Bytes < 20 * Exporter.Megabyte, "panoda: " + chat.Problem);
             Wait(300);
-            Check(Says(w, Text.Get("Panoda, yapıştırman yeter")), "ne yapacağı yazıyor");
+            Check(Says(w, Text.Get("Klip panoda ve kütüphanende")), "ne yapacağı yazıyor");
             Shoot(w, "highlights-chat");
             Check(store.Projects.Count == 4, "klibi de kütüphanede");
             w.Stage.Quiet();
             Wait(500);
             Check(chat.Ready == null && !Says(library, Text.Get("Tamam")), "kütüphane bir daha söylemiyor");
+            // Another one while the first is still on its way
+            Ui.Copied = null;
+            Invoke(w.Cards[0]);
+            w.Player.Pause();
+            w.Copy();
+            Check(WaitFor(() => chat.IsRunning, 20000), "bir an daha");
+            Guid before = chat.Id;
+            Invoke(w.Cards[1]);
+            w.Player.Pause();
+            Shorten(w);
+            w.Copy();
+            Check(WaitFor(() => !w.IsMaking && chat.Id != before, 20000) && Says(w, Text.Get("Discord için hazırlanıyor")), "ilki sürerken ikincisi istendi");
+            Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == chat.Path && Says(w, Text.Get("Klip panoda ve kütüphanende")), "ikincinin haberi geliyor " + chat.Problem);
+            w.Shapes.Choose(1);
+            w.Copy();
+            Check(WaitFor(() => chat.IsRunning && Has(w, "Vazgeç"), 20000), "bir de dikey");
+            Press(Button(w, "Vazgeç"));
+            Wait(500);
+            Check(!chat.IsRunning && chat.Ready == null && !w.Stage.News.IsVisible, "vazgeçince haberi de kalkıyor");
+            w.Shapes.Choose(0);
+            // Another program holds the clipboard, and meanwhile something else is told.
+            Ui.IsClipboardHeld = true;
+            w.Copy();
+            Check(WaitFor(() => Says(w, Text.Get("Klip hazır")), 90000) && Has(w, "Kopyala"), "pano doluysa bir düğme");
+            w.Make();
+            bool isOver = Says(w, Text.Get("Klip kütüphanende")) && !Says(w, Text.Get("Klip hazır"));
+            w.Stage.Quiet();
+            Check(isOver && chat.Ready != null && Says(w, Text.Get("Klip hazır")), "araya giren haberden sonra düğme geri geliyor");
+            Ui.IsClipboardHeld = false;
+            Ui.Copied = null;
+            Press(Button(w, "Kopyala"));
+            Check(Ui.Copied == chat.Path && Says(w, Text.Get("Klip panoda ve kütüphanende")), "düğme kopyalıyor");
+            chat.Start(clip, 10);
+            Wait(500);
+            Check(!w.Stage.News.IsVisible, "başka bir şey kopyalanınca panodakinin haberi kalkıyor");
+            // A clip takes a moment, and in that moment somebody asks for something else.
+            HashSet<Guid> known = new HashSet<Guid>(store.Projects.Select(x => x.Id));
+            w.Shapes.Choose(2);
+            w.Copy();
+            bool isMaking = w.IsMaking;
+            chat.Start(clip, 20);
+            Check(isMaking && WaitFor(() => !w.IsMaking, 20000) && chat.Id == clip.Id && Says(w, Text.Get("Klip kütüphanende")), "panoya son istenen gidiyor");
+            chat.Cancel();
+            Wait(300);                  // the library is just reading its picture
+            store.Delete(store.Projects.First(x => !known.Contains(x.Id)));
+            Wait(500);
+            Check(!w.Stage.News.IsVisible, "klip silinince haberi de kalkıyor");
+            w.Shapes.Choose(0);
+            // How the recording is exported does not change what is seen of it.
+            Project slower = Json.Copy(store.Latest(p));
+            slower.Export.Fps = 30;
+            store.Save(slower);
+            Project same = w.Model.Clip;
+            w.LookAgain();
+            w.Make();
+            Check(w.Model.Recording.Export.Fps == 30 && w.Model.Clip == same && !w.IsMaking && store.Projects.Count == known.Count, "başka dışa aktarma ayarıyla ikinci kez yapılmıyor");
+            Check(w.Cards[0].SaysClip && w.Cards[1].SaysClip, "ikisinin de klibi var");
+            double best = w.Model.Moments[0].Best;
+            foreach (Project one in store.Projects.Where(x => x.Id != p.Id && x.Clips.Count == 1 && x.Clips[0].SourceStart <= best && x.Clips[0].SourceEnd >= best).ToList()) store.Delete(one);
+            Check(!w.Cards[0].SaysClip && w.Cards[1].SaysClip, "klibi silinince kartında da yazmıyor");
+            // What somebody has made very short is still a moment when the list changes.
+            w.Model.Select(second);
+            w.Model.Stretch(second, second.Best, second.Best + 1);
+            w.Model.Tick(second, true);
+            double free2 = Enumerable.Range(12, 70).Select(i => (double)i).First(t => w.Model.Moments.All(h => t < h.From - 1 || t > h.Until + 1));
+            w.Pulse.Click(new Point(w.Pulse.PlaceOf(free2), 100));
+            Check(IsNear(w.Model.Selected.Best, free2, 0.2) && w.Model.Moments.Contains(second) && w.Model.IsTicked(second), "kısacık yapılan an listede kalıyor");
 
             Console.WriteLine("Yeniden açmak");
             w.Close();
             Wait(100);
             Check(Open<HighlightsWindow>() == null, "kapandı");
+            KadrajApp.OpenEditor(p);
+            editor = Open<EditorWindow>();
+            editor.Inspector.Tab = InspectorTab.Clip;
+            Wait(300);
+            Shoot(editor, "highlights-editor");
+            Press(Button(editor, "En İyi Anları Bul"));
+            Check((w = Open<HighlightsWindow>()) != null && w.Model.Recording.Id == p.Id, "düzenleyiciden de açılıyor");
+            w.Close();
+            editor.Close();
+            Wait(100);
             Stopwatch clock = Stopwatch.StartNew();
             w = OpenHighlights(p);
             Check(w.Search.IsComplete && !w.Search.IsRunning && w.Cards.Count == count && w.Model.Moments.All(h => !HighlightModel.IsOwn(h)), "yeniden aranmıyor: " + clock.ElapsedMilliseconds + " ms");
             Check(OpenHighlights(p) == w, "ikinci pencere açılmıyor");
-            // What is cut out of the recording in the editor is not in its best moments, either.
-            Project changed = Json.Copy(store.Latest(p));
-            Highlight last = w.Model.Moments[count - 1];
-            changed.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = last.From - 1 } };
-            store.Save(changed);
+            Check(w.Cards.Select(c => c.SaysClip).SequenceEqual(w.Cards.Select((c, i) => i == 1)), "hangisinin klibi olduğu yeniden açınca da yazıyor: " + string.Join(" ", w.Cards.Select(c => c.SaysClip)));
+            // The text of a recording is not in the recording itself.
+            Project shown = w.Model.Clip;
             w.LookAgain();
-            Check(w.Cards.Count == count - 1 && !w.Model.Moments.Contains(last), "kesilen yer listeden çıkıyor");
+            bool isSame = w.Model.Clip == shown;
+            Files.WriteSafely(Path.Combine(own, Project.TranscriptFileName), Json.Write(Json.From(new Transcript { Language = "tr" })));
+            w.LookAgain();
+            Check(isSame && w.Model.Clip != shown && w.Player.Clip == w.Model.Clip, "yazıya dökülünce görünen yenileniyor");
+            // What is cut out of the recording in the editor is not in its best moments, either: at once, before it is saved by itself.
+            Highlight last = w.Model.Moments[count - 1];
+            KadrajApp.OpenEditor(p);
+            editor = Open<EditorWindow>();
+            editor.Model.Update("kes", q => q.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = last.From - 1 } });
+            w.LookAgain();
+            Check(w.Cards.Count == count - 1 && !w.Model.Moments.Contains(last), "düzenleyicide kesilen yer hemen listeden çıkıyor");
+            string called = editor.Model.Project.Name;
+            editor.Model.Rename("Kısa ad");
+            w.LookAgain();
+            bool isRenamed = Says(w, "Kısa ad") && !Says(w, called);
+            editor.Model.Rename(called);
+            w.LookAgain();
+            Check(isRenamed && Says(w, called) && !Says(w, "Kısa ad"), "düzenleyicide değişen ad burada da değişiyor");
+            All<TextBox>(editor).First(t => AutomationProperties.GetName(t) == Text.Get("Proje adı")).Text = "Yazılan ad";
+            w.LookAgain();
+            isRenamed = Says(w, "Yazılan ad");
+            editor.Model.Rename(called);
+            w.LookAgain();
+            Check(isRenamed && Says(w, called), "Enter'a basmadan yazılan ad da");
+            editor.Close();
+            Project changed = Json.Copy(store.Latest(p));
             Point gone = new Point(w.Pulse.PlaceOf(last.Best + 2), 60);
             w.Pulse.Hover(gone);
             w.Pulse.Click(gone);
@@ -270,11 +471,76 @@ namespace Kadraj.App
             IsDrawn(w);
             Wait(200);
             Shoot(w, "highlights-cut");
+            Func<double, bool> isKept = t => changed.Clips.Any(c => t >= c.SourceStart && t <= c.SourceEnd);
+            // The nearest picture that is quick to have may lie on the other side of a cut.
+            Highlight begun = w.Model.Moments[0];
+            double whole = Math.Floor(begun.Best);
+            changed.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = whole + 0.7 }, new Clip { SourceStart = whole + 3.4, SourceEnd = p.Duration } };
+            store.Save(changed);
+            w.LookAgain();
+            List<double> seconds = w.Cards.SelectMany(c => c.Others.Concat(new[] { c.First })).Concat(w.Strip.Wanted).ToList();
+            Check(WaitFor(() => seconds.All(t => w.Pictures.At(t) != null), 20000) && seconds.All(t => isKept(t) && isKept(w.Pictures.SecondOf(t))), "hiçbir küçük resim kesilen yerden değil: "
+                + string.Join(" ", seconds.Where(t => !isKept(w.Pictures.SecondOf(t))).Select(t => t.ToString("0.00") + "→" + w.Pictures.SecondOf(t).ToString("0.00"))));
+            int left = (int)Math.Round(HighlightClips.Length(changed, new[] { begun }));
+            Check(left < Math.Round(begun.Until - begun.From) && w.Cards[0].Words.Contains(", " + Text.Format("%lld sn", left)), "kartında kalan süre yazıyor: " + w.Cards[0].Words + " / " + (begun.Until - begun.From).ToString("0.0"));
+            // The one who stands in for the camera may be chosen while this window is open.
+            w.Shapes.Choose(1);
+            bool wasThere = Has(w.Shapes, "Karakter üstte");
+            changed.Character = new CharacterStyle { Kind = CharacterKind.Fox };
+            store.Save(changed);
+            w.LookAgain();
+            Check(!wasThere && Has(w.Shapes, "Karakter üstte") && !Has(w.Shapes, "Yüzün üstte"), "karakter seçilince düğmesi onu söylüyor");
+            changed.Character = null;
+            w.Shapes.Choose(0);
+            // A cut that begins in the middle of a moment: nothing of it can be made a clip of its own.
+            changed.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = begun.Best } };
+            store.Save(changed);
+            w.LookAgain();
+            Check(w.Cards.All(c => isKept(c.First) && c.Others.All(isKept)), "kartlarda kesilen yerin resmi yok");
+            Invoke(w.Cards[w.Model.Moments.IndexOf(begun)]);
+            w.Player.Pause();
+            w.React(Keys.End, ModifierKeys.None);
+            from = begun.From;
+            w.Strip.Press(w.Strip.PlaceOf(from) - 3);
+            w.Strip.Move(w.Strip.PlaceOf(begun.Until) - 3);
+            w.Strip.Release();
+            Check(w.Model.Clip != null && begun.From < begun.Best && w.Strip.IsVisible, "kesilen yerin içine çekilemiyor: " + Say(new[] { begun }));
+            // Two moments, and the beginning of the later one is cut out
             changed.Clips = Json.Copy(p).Clips;
             store.Save(changed);
             w.LookAgain();
             Check(w.Cards.Count == count && w.Model.Moments.Contains(last), "geri gelince listede de geri geliyor");
+            Highlight[] two = w.Model.Moments.OrderBy(h => h.From).Take(2).ToArray();
+            changed.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = two[1].From - 0.2 }, new Clip { SourceStart = two[1].From + 1.5, SourceEnd = p.Duration } };
+            store.Save(changed);
+            w.LookAgain();
+            foreach (Highlight h in two) Press(w.Cards[w.Model.Moments.IndexOf(h)].Circle);
+            Check(w.Model.IsJoined && w.Player.Time > 1 && IsNear(w.Player.Time, HighlightClips.Length(changed, two.Take(1)), 0.1), "başı kesik an eklenince kendi yerinden görünüyor: " + w.Player.Time.ToString("0.0"));
+            w.React(Keys.Escape, ModifierKeys.None);
+            changed.Clips = Json.Copy(p).Clips;
+            store.Save(changed);
+            w.LookAgain();
+            // Whoever closes the window at once has still asked for it.
+            Ui.Copied = null;
+            Invoke(w.Cards[0]);
+            w.Player.Pause();
+            Shorten(w);
+            w.Shapes.Choose(2);
+            before = chat.Id;
+            w.Copy();
+            bool wasMaking = w.IsMaking;
             w.Close();
+            Check(wasMaking && WaitFor(() => chat.Id != before, 20000) && WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == chat.Path, "pencere hemen kapatılınca da kopyalanıyor: " + chat.Problem);
+            chat.Forget();
+            // Unless somebody has asked for something else since. Kadraj does not end before the clip is there.
+            w = OpenHighlights(p);
+            w.Shapes.Choose(1);
+            w.Copy();
+            wasMaking = w.IsMaking;
+            w.Close();
+            chat.Start(clip, 10);
+            Check(wasMaking && HighlightsWindow.IsAnyMaking && WaitFor(() => !HighlightsWindow.IsAnyMaking, 20000) && chat.Id == clip.Id, "pencere kapalıyken de panoya son istenen gidiyor");
+            chat.Cancel();
 
             Console.WriteLine("Gizlenince ve silinince");
             string film2 = Path.Combine(own, "screen.mp4");
@@ -287,6 +553,26 @@ namespace Kadraj.App
             w.Reveal();
             Wait(50);
             Check(w.Search.IsRunning && WaitFor(() => w.Model.Moments.Count > 0, 30000), "görününce sürüyor");
+            if (canRead)
+            {
+                Check(WaitFor(() => w.Search.IsReading && w.Search.Progress > 0.2, 60000), "ekran okunuyor");
+                double far = w.Search.Progress;
+                w.Stage.Tell(Ui.Text("Deneme", 14), 0.3);
+                w.Hide();
+                Wait(1600);
+                w.Reveal();
+                Check(w.Search.IsReading && w.Search.Progress >= far, "yeniden görününce okuma baştan başlamıyor: " + far.ToString("0.00") + " → " + w.Search.Progress.ToString("0.00"));
+                Wait(1600);
+                Check(w.Stage.News.IsVisible, "gizliyken söylenen dönünce duruyor");
+                w.Stage.Quiet();
+                Check(WaitFor(() => w.Search.IsComplete, 90000) && string.Join(" ", w.Model.Moments.Select(h => h.Reasons)) == "News Game", "sonuç aynı: " + Say(w.Model.Moments));
+            }
+            w.Hide();
+            w.Stage.Tell(Ui.Text("Deneme", 14), 0.3);
+            w.Reveal();
+            Wait(1600);
+            Check(w.Stage.News.IsVisible, "pencere öne gelmeden söylenen de okunacak kadar duruyor");
+            w.Stage.Quiet();
             Invoke(w.Cards[0]);
             WaitFor(() => w.Player.Time > 0.2, 5000);
             string folderOfOther = store.FolderOf(other);
@@ -297,14 +583,20 @@ namespace Kadraj.App
             Project calm = AddGame("Sakin oyun", film => File.Copy(film2, film));
             HighlightNotes.Save(store.FolderOf(calm), calm, new HighlightReport { Curve = Enumerable.Range(0, 60).Select(i => (float)(0.1 + 0.1 * Math.Sin(i / 5.0))).ToArray() });
             w = OpenHighlights(calm);
-            Check(w.Cards.Count == 0 && Says(w, Text.Get("Öne çıkan bir an bulamadım")) && !Button(w, "Klip Yap").IsEnabled, "söyleniyor");
+            Check(w.Cards.Count == 0 && Says(w, Text.Get("Öne çıkan bir an bulunamadı")) && !Button(w, "Klip Yap").IsEnabled, "söyleniyor");
             Wait(200);
             Shoot(w, "highlights-nothing");
             double wide = w.Stage.ActualWidth;
             w.Pulse.Click(new Point(w.Pulse.PlaceOf(30), 100));
-            Check(w.Cards.Count == 1 && w.Player.IsPlaying && !Says(w, Text.Get("Öne çıkan bir an bulamadım")), "yine de bir an seçilebiliyor");
+            Check(w.Cards.Count == 1 && w.Player.IsPlaying && !Says(w, Text.Get("Öne çıkan bir an bulunamadı")), "yine de bir an seçilebiliyor");
             w.UpdateLayout();
-            Check(wide > w.ActualWidth - 60 && w.Stage.ActualWidth < wide - 300 && w.Cards[0].ActualWidth > 300, "boş liste yer kaplamıyor, dolunca geliyor");
+            Check(wide > w.ActualWidth - w.Shapes.ActualWidth - 60 && w.Stage.ActualWidth < wide - 300 && w.Cards[0].ActualWidth > 300, "boş liste yer kaplamıyor, dolunca geliyor");
+            Project shorter = Json.Copy(store.Latest(calm));
+            shorter.Clips = new List<Clip> { new Clip { SourceStart = 60, SourceEnd = calm.Duration } };
+            bool wasPlaying = w.Player.IsPlaying;
+            store.Save(shorter);
+            w.LookAgain();
+            Check(wasPlaying && w.Model.Clip == null && !w.Player.IsPlaying && w.Cards.Count == 0, "görünen an kesilince ses de susuyor");
             w.Close();
             Project lost = AddGame("Kayıp film", film => { });
             w = OpenHighlights(lost);
@@ -316,7 +608,16 @@ namespace Kadraj.App
             Check(WaitFor(() => w.Model.Moments.Count > 0, 30000) && w.Search.Problem == null, "yeniden denenebiliyor");
             w.Close();
             Check(!library.MenuFor(clip).Items.OfType<MenuItem>().Any(i => (string)i.Header == Text.Get("En İyi Anlar…")), "kısa bir klipte menüde yok");
+            Check(KadrajApp.Told == null, "pencereler varken saatin yanında bir şey söylenmiyor: " + KadrajApp.Told);
             library.Close();
+            // Whoever copies a clip and closes everything still wants to know when it can be pasted.
+            chat.Start(clip, 10);
+            Check(WaitFor(() => !chat.IsRunning, 90000) && KadrajApp.Told != null && KadrajApp.Told.Length < 64 && KadrajApp.Told.EndsWith("…" + Text.Format("“%@” panoda", "").Substring(1)), "pencere kalmayınca söyleniyor: " + KadrajApp.Told);
+            string failed, why, ending = Text.Format("“%@” hazırlanamadı", "").Substring(1);
+            typeof(ChatCopy).GetProperty("Problem").SetValue(chat, "-", null);
+            chat.Describe(out failed, out why, 63);
+            Check(failed.Length > 60 && failed.Length <= 63 && failed.EndsWith("…" + ending) && why == "-", "olmadığını söyleyen de sığıyor: " + failed);
+            chat.Forget();
             return Finish();
         }
 
@@ -390,7 +691,10 @@ namespace Kadraj.App
             Check(w.Model.Moments.Count > 0 && IsDrawn(w), "resimler geldi: " + clock.ElapsedMilliseconds + " ms");
             Wait(1200);
             Shoot(w, "real");
+            clock.Restart();
             Invoke(w.Cards[Math.Min(1, w.Cards.Count - 1)]);
+            IsDrawn(w);
+            Console.WriteLine("  bir anın şeridi: " + clock.ElapsedMilliseconds + " ms, " + w.Strip.Wanted.Count() + " resim");
             WaitFor(() => w.Player.Time > 2, 8000);
             w.Pulse.Hover(new Point(w.Pulse.PlaceOf(w.Model.Recording.Duration * 0.8), 60));
             Shoot(w, "real-playing");

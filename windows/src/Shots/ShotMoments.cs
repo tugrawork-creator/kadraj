@@ -1,7 +1,9 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -11,16 +13,17 @@ using Kadraj.Design;
 namespace Kadraj.Shots
 {
     /// <summary>
-    /// The bar with the seconds before a screenshot: small pictures in a row, as on a film, and a marker on the moment that is
-    /// shown. Whoever pressed too late goes back here.
+    /// The seconds before a screenshot, for whoever pressed too late: small pictures in a row, as on a film, and on the moment
+    /// that is shown the marker that the timeline of a video has as well. Its plate says how long before that was.
     /// </summary>
     sealed class ShotMoments : Border
     {
+        const double Side = 22, Target = 40, PlateHeight = 28;
+
         readonly ShotModel model;
-        readonly TextBlock when = Ui.Text("", 12.5, FontWeights.SemiBold);
+        readonly TextBlock when = Ui.Text("", 14, FontWeights.ExtraBold, Theme.Ink);
+        readonly Border plate;
         readonly Button previous, next;
-        /// <summary>Until then it says what it is good for.</summary>
-        bool wasUsed;
 
         public readonly Strip Film;
 
@@ -28,28 +31,80 @@ namespace Kadraj.Shots
         {
             this.model = model;
             Film = new Strip(model);
-            Ui.Tip(Film, Text.Get("Geri gidip doğru kareyi seç"));
-            when.Width = 98;
-            previous = Ui.IconButton(Glyph.ChevronLeft, Text.Get("Önceki kare (←)"), delegate { model.MoveBy(-1); });
-            next = Ui.IconButton(Glyph.ChevronRight, Text.Get("Sonraki kare (→)"), delegate { model.MoveBy(1); });
-            Stack row = Ui.Row(6, Ui.Margin(Ui.Middle(Ui.Icon(Glyph.History, 14, Theme.Text2)), 8, 0, 2, 0), Ui.Middle(when), Ui.Middle(previous), Ui.Stretch(Film), Ui.Middle(next));
-            Child = Ui.Glass(row, 14, 6);
-            MaxWidth = 980;
-            Margin = new Thickness(0, 0, 0, 8);
+            Ui.Explain(Film, Text.Get("Sürükle ya da farenin tekerleğini çevir. ← ve → tuşları kare kare gider."));
+            Typography.SetNumeralAlignment(when, FontNumeralAlignment.Tabular);
+            plate = new Border
+            {
+                Height = PlateHeight, MinWidth = 104, Padding = new Thickness(10, 0, 10, 1), CornerRadius = new CornerRadius(9.5), Child = Ui.Centered(when),
+                Background = Theme.Knob, BorderBrush = Theme.Ink, BorderThickness = new Thickness(1.5)
+            };
+            // Between the picture and the film: there is air around the picture anyway.
+            Canvas above = new Canvas { IsHitTestVisible = false };
+            Canvas.SetTop(plate, Strip.Rim - PlateHeight);
+            above.Children.Add(plate);
+            Grid film = new Grid { MinWidth = 200 };
+            film.Children.Add(Film);
+            film.Children.Add(above);
+
+            previous = Step(Glyph.ChevronLeft, Text.Get("Önceki kare (←)"), -1);
+            next = Step(Glyph.ChevronRight, Text.Get("Sonraki kare (→)"), 1);
+            Stack words = Ui.Column(1, Ui.Text(Text.Get("Geç mi bastın?"), 14, FontWeights.Bold), Ui.Text(Text.Get("Geri gidip doğru kareyi seç"), 13, null, Theme.Text2));
+            Child = Ui.Row(4, Ui.GivesWay(Ui.Margin(Ui.Middle(words), 0, 0, 12, 0), 1), previous, Ui.Stretch(film), next);
+            Margin = new Thickness(Side, 8, Side - 8, 0);
             model.Changed += Update;
+            Film.SizeChanged += delegate { PlacePlate(); };
             Update();
             Look();
+        }
+
+        Button Step(string glyph, string tip, int pictures)
+        {
+            Button b = Ui.IconButton(glyph, tip, delegate { model.MoveBy(pictures); }, "IconButton", 16);
+            b.Width = b.Height = Target;
+            Kadraj.Design.Look.SetRadius(b, new CornerRadius(Target / 2));
+            return Ui.Middle(b);
+        }
+
+        /// <summary>From picture to picture, with Shift by ten of them. True if the key means something here.</summary>
+        public bool React(Key key, ModifierKeys modifiers, bool isHeld)
+        {
+            if (modifiers != ModifierKeys.None && modifiers != ModifierKeys.Shift) return false;
+            int step = modifiers == ModifierKeys.Shift ? 10 : 1;
+            switch (key)
+            {
+                case Key.Left: model.MoveBy(-step, isHeld); break;
+                case Key.Right: model.MoveBy(step, isHeld); break;
+                case Key.Home: model.GoBack(model.Before.Length); break;
+                case Key.End: model.GoBack(0); break;
+                default: return false;
+            }
+            return true;
+        }
+
+        /// <summary>For whoever came here with the Tab key. Otherwise the window has seen the key before.</summary>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (!e.Handled) e.Handled = React(e.Key, Keyboard.Modifiers, KadrajWindow.IsHeld(e));
         }
 
         void Update()
         {
             double back = model.Edit.Back;
-            wasUsed |= back > 0;
-            when.Text = back > 0 ? Text.Format("%@ sn önce", back.ToString("0.00", Text.Culture)) : wasUsed ? Text.Get("Çekildiği an") : Text.Get("Geç mi bastın?");
+            when.Text = back > 0 ? Text.Format("%@ sn önce", back.ToString("0.00", Text.Culture)) : Text.Get("Çekildiği an");
             double[] stops = model.Before.Stops;
             previous.IsEnabled = stops != null && back < stops[0];
             next.IsEnabled = back > 0;
             Film.InvalidateVisual();
+            PlacePlate();
+        }
+
+        /// <summary>Over the marker, but never beyond the ends of the film.</summary>
+        void PlacePlate()
+        {
+            plate.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double width = plate.DesiredSize.Width;
+            Canvas.SetLeft(plate, Math.Max(0, Math.Min(Film.ActualWidth - width, Math.Round(Film.PlaceOf(model.Edit.Back) - width / 2))));
         }
 
         /// <summary>Has a look at all of it. It can be used before that is done, though not yet from picture to picture.</summary>
@@ -74,13 +129,14 @@ namespace Kadraj.Shots
         public sealed class Strip : FrameworkElement
         {
             /// <summary>So many small pictures, and how large they may be on a fine display</summary>
-            public const int Slots = 12, SlotWidth = 160, SlotHeight = 80, Largest = 480;
+            public const int Slots = 12, SlotWidth = 200, SlotHeight = 100, Largest = 480;
             /// <summary>Room for the marker at both ends, and above and below</summary>
-            const double Side = 5, Rim = 3;
+            public const double Rim = 5;
+            const double Side = 5, FilmHeight = 48, Round = 9;
             /// <summary>So close to the right end it is the screenshot itself.</summary>
             const double Catch = 6;
-            static readonly Brush Shade = Theme.Brush(0x8C000000), White = Theme.Brush(0xFFF6F7FC), Pointed = Theme.Brush(0x8CFFFFFF);
-            static readonly Pen Gap = Make(0x66000000, 1), Edge = Make(0x2EFFFFFF, 1);
+            static readonly Brush Pointed = Theme.Brush(0x8CFFFFFF);
+            static readonly Pen Gap = Make(Theme.Well, 2);
 
             readonly ShotModel model;
             readonly BitmapSource[] pictures = new BitmapSource[Slots];
@@ -91,16 +147,15 @@ namespace Kadraj.Shots
             public Strip(ShotModel model)
             {
                 this.model = model;
-                Height = 44;
-                MinWidth = 120;
+                Height = FilmHeight + 2 * Rim;
                 Cursor = Cursors.Hand;
                 RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-                System.Windows.Automation.AutomationProperties.SetName(this, Text.Get("Çekilmeden önceki saniyeler"));
+                AutomationProperties.SetName(this, Text.Get("Çekilmeden önceki saniyeler"));
             }
 
-            static Pen Make(uint color, double width)
+            static Pen Make(Brush color, double width)
             {
-                Pen p = new Pen(Theme.Brush(color), width);
+                Pen p = new Pen(color, width);
                 p.Freeze();
                 return p;
             }
@@ -134,8 +189,8 @@ namespace Kadraj.Shots
             {
                 Rect all = new Rect(Side, Rim, Long, Math.Max(1, ActualHeight - 2 * Rim));
                 d.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));       // so that the mouse is heard everywhere
-                d.PushClip(new RectangleGeometry(all, 7, 7));
-                d.DrawRectangle(Theme.Fill, null, all);
+                d.PushClip(new RectangleGeometry(all, Round, Round));
+                d.DrawRectangle(Theme.Lane, null, all);
                 double w = all.Width / Slots;
                 for (int i = 0; i < Slots; i++)
                 {
@@ -151,11 +206,14 @@ namespace Kadraj.Shots
                     if (i > 0) d.DrawLine(Gap, slot.TopLeft, slot.BottomLeft);
                 }
                 d.Pop();
-                d.DrawRoundedRectangle(null, Edge, all, 7, 7);
+                Rect edge = all;
+                edge.Inflate(-0.5, -0.5);
+                d.DrawRoundedRectangle(null, Finder.Rim, edge, Round - 0.5, Round - 0.5);       // a dark picture would have no end
                 if (pointed != null && !isDragging) d.DrawRectangle(Pointed, null, new Rect(Math.Max(all.Left, Math.Min(all.Right, pointed.Value)) - 0.75, all.Top, 1.5, all.Height));
-                double x = PlaceOf(model.Edit.Back);
-                d.DrawRoundedRectangle(Shade, null, new Rect(x - 3.5, 0, 7, ActualHeight), 3.5, 3.5);
-                d.DrawRoundedRectangle(White, null, new Rect(x - 2, 1.5, 4, ActualHeight - 3), 2, 2);
+                Rect line = new Rect(PlaceOf(model.Edit.Back) - 2.5, 0, 5, ActualHeight - 1.5), rim = line;
+                rim.Inflate(1.5, 1.5);
+                d.DrawRoundedRectangle(Theme.Ink, null, rim, 3.5, 3.5);
+                d.DrawRoundedRectangle(Theme.Knob, null, line, 2, 2);
             }
 
             // ------------------------------------------------------------------ Mouse

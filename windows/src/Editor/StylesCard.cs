@@ -13,51 +13,45 @@ using Kadraj.Rendering;
 
 namespace Kadraj.Editor
 {
-    /// <summary>A look in small, with a made-up window and somebody in front of the camera.</summary>
-    sealed class StylePicture : FrameworkElement
+    /// <summary>What the recording would look like with a style, and somebody in front of the camera.</summary>
+    sealed class StylePicture : SmallPicture
     {
         readonly SavedStyle look;
         readonly SmallPhoto photo;
 
-        public StylePicture(SavedStyle look)
+        public StylePicture(SavedStyle look, Glimpse own) : base(own, 48)
         {
             this.look = look;
-            Height = 48;
             BackgroundStyle b = look.Style.Background;
             if (b.Kind == BackgroundKind.Gradient || b.Kind == BackgroundKind.Image) Swatches.WhenReady(InvalidateVisual);
             photo = new SmallPhoto(InvalidateVisual);
             photo.Open(b);
         }
 
-        protected override void OnRender(DrawingContext d)
+        protected override void Draw(DrawingContext d, Rect all)
         {
-            const double own = 16.0 / 10;
-            Rect all = new Rect(0, 0, ActualWidth, ActualHeight);
-            if (all.Width < 8 || all.Height < 8) return;
             StyleSettings s = look.Style;
-            d.DrawRoundedRectangle(Theme.Fill, null, all, 7, 7);
             double? ratio = Scene.Ratio(s.Aspect);
-            Rect video = ratio.HasValue ? Miniature.Within(all, ratio.Value) : all;
-            double unit = Math.Min(video.Width, video.Height), round = ratio.HasValue ? 4 : 7;
-            d.PushClip(new RectangleGeometry(video, round, round));
-            d.DrawRectangle(Miniature.Behind(s.Background, photo.Brush), null, video);
+            Rect video = Miniature.Video(d, all, ratio);
+            double unit = Math.Min(video.Width, video.Height);
+            d.DrawRectangle(Miniature.Behind(s.Background, photo.Brush, Own), null, video);
 
             IPlacement placement = look.CameraStyle;
             if (placement.Kind == LayoutKind.Split || placement.Kind == LayoutKind.Camera)
             {
                 Project p = new Project { Style = s, CameraStyle = look.CameraStyle, Camera = new CameraSource { HasVideo = true } };
-                p.Screen.PixelWidth = 1600;
+                p.Screen.PixelWidth = (int)(1000 * Own.Ratio);
                 p.Screen.PixelHeight = 1000;
-                Miniature.Draw(d, p, placement, video);
+                Miniature.Draw(d, p, placement, video, Own.Picture);
                 d.Pop();
                 return;
             }
             Rect room = video;
             room.Inflate(-s.Padding * unit, -s.Padding * unit);
-            Rect window = s.Padding < 0.005 && !ratio.HasValue ? room : Miniature.Within(room, own);
+            Rect window = s.Padding < 0.005 && !ratio.HasValue ? room : Miniature.Within(room, Own.Ratio);
             double corner = s.CornerRadius / 1080 * unit * Miniature.Exaggeration;
             Miniature.Shadow(d, s, window, corner);
-            Miniature.Screen(d, window, corner);
+            Miniature.Screen(d, window, corner, Own.Picture);
             if (placement.Kind == LayoutKind.Bubble) DrawBubble(d, video, unit);
             d.Pop();
         }
@@ -77,34 +71,53 @@ namespace Kadraj.Editor
 
     sealed partial class BackgroundPage
     {
-        /// <summary>The looks that come with Kadraj and those of the user.</summary>
-        Border Styles()
+        /// <summary>The looks that come with Kadraj and those of the user. The last tile keeps the present one.</summary>
+        Stack Styles()
         {
-            UniformGrid grid = new UniformGrid { Columns = 3, Margin = new Thickness(-3) };
-            List<KeyValuePair<SavedStyle, Tile>> tiles = new List<KeyValuePair<SavedStyle, Tile>>();
+            UniformGrid grid = Tile.Table(3, true);
+            Picker standard = new Picker(true) { HorizontalAlignment = HorizontalAlignment.Right };
+            TextBlock note = Small(Text.Get("Kendi stilini değiştirmek ya da silmek için üstüne sağ tıkla."));
+            List<SavedStyle> all = new List<SavedStyle>();
+            List<Tile> tiles = new List<Tile>();
+            List<string> names = new List<string>();
+            bool isBuilding = false;
             Action mark = delegate
             {
-                bool isFound = false;
-                foreach (KeyValuePair<SavedStyle, Tile> t in tiles)
-                {
-                    t.Value.IsChosen = !isFound && t.Key.Matches(Project);
-                    isFound |= t.Value.IsChosen;
-                }
+                int chosen = all.FindIndex(s => s.Matches(Project));
+                for (int i = 0; i < tiles.Count; i++) tiles[i].IsChosen = i == chosen;
             };
             Action build = delegate
             {
-                grid.Children.Clear();
+                isBuilding = true;
+                all.Clear();
+                all.AddRange(SavedStyles.Shared.All.Reverse().Concat(SavedStyle.BuiltIn));
                 tiles.Clear();
-                foreach (SavedStyle s in SavedStyles.Shared.All.Reverse().Concat(SavedStyle.BuiltIn))
+                grid.Children.Clear();
+                foreach (SavedStyle s in all)
                 {
                     Tile t = TileOf(s);
-                    tiles.Add(new KeyValuePair<SavedStyle, Tile>(s, t));
+                    tiles.Add(t);
                     grid.Children.Add(t);
                 }
+                grid.Children.Add(NewStyle());
+                List<string> now = all.ConvertAll(s => s.Name);
+                if (!now.SequenceEqual(names)) standard.ItemsSource = names = now;
+                standard.SelectedIndex = all.FindIndex(SavedStyles.Shared.IsStandard);
+                Ui.Show(note, SavedStyles.Shared.All.Any());
+                isBuilding = false;
                 mark();
             };
             build();
             OnUpdate(mark);
+            standard.SelectionChanged += delegate
+            {
+                if (isBuilding || standard.SelectedIndex < 0) return;
+                SavedStyle s = all[standard.SelectedIndex];
+                Keep(() => SavedStyles.Shared.SetStandard(s));
+                // It may not have been possible to keep that.
+                if (!SavedStyles.Shared.IsStandard(s)) build();
+            };
+            Ui.Tip(standard, Text.Get("Yeni kayıtlar bu stille başlar"));
             // Other windows may change them. The list outlives this one, which must not hold on to it.
             Loaded += delegate
             {
@@ -113,27 +126,23 @@ namespace Kadraj.Editor
                 build();
             };
             Unloaded += delegate { SavedStyles.Shared.Changed -= build; };
-            Button save = Wide(Text.Get("Görünümü Stil Olarak Kaydet…"), Glyph.Add, SaveStyle);
-            Ui.Explain(save, Text.Get("Arka planı, yerleşimi, gölgeyi, kamerayı, imleci ve zoom ayarlarını bir arada saklar"));
-            return Card(Text.Get("Stiller"), Glyph.Wand, grid, save, Small(Text.Get("Adını değiştirmek, silmek ya da yeni kayıtlarda kullanmak için bir stile sağ tıkla.")));
+            return Section(Text.Get("Stiller"), grid, Ui.Row(8, Ui.Text(Text.Get("Yeni kayıtlarda"), 14, null, Theme.Text2), Ui.Stretch(standard)), note);
         }
 
         Tile TileOf(SavedStyle s)
         {
-            bool isStandard = SavedStyles.Shared.IsStandard(s);
-            TextBlock name = Ui.Text(s.Name, 11.5);
-            name.TextTrimming = TextTrimming.CharacterEllipsis;
-            name.HorizontalAlignment = HorizontalAlignment.Center;
-            Grid picture = new Grid();
-            picture.Children.Add(new StylePicture(s));
-            if (isStandard) picture.Children.Add(new Border
-            {
-                Background = Theme.Brush(0xB3000000), CornerRadius = new CornerRadius(8), Width = 16, Height = 16, Margin = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Top, Child = Ui.Centered(Ui.Icon(Glyph.Pin, 8.5))
-            });
-            Tile tile = new Tile(Ui.Column(4, picture, name), s.Name + (isStandard ? " · " + Text.Get("yeni kayıtlar böyle başlar") : ""), 8, () => Model.Apply(s));
+            string tip = s.Name + (SavedStyles.Shared.IsStandard(s) ? " · " + Text.Get("yeni kayıtlar böyle başlar") : "");
+            Tile tile = new Tile(new StylePicture(s, own), tip, 9, () => Model.Apply(s), s.Name);
             tile.ContextMenu = MenuFor(s);
             return tile;
+        }
+
+        Tile NewStyle()
+        {
+            Border plus = new Border { Height = 48, CornerRadius = new CornerRadius(9), Child = Ui.Icon(Glyph.Add, 18) };
+            Theme.Paint(plus, Border.BackgroundProperty, Theme.Fill);
+            Tile tile = new Tile(plus, Text.Get("Stil Olarak Kaydet…"), 9, SaveStyle, Text.Get("Yeni Stil"));
+            return Ui.Explain(tile, Text.Get("Videonun şimdiki görünümünü saklar: arka plan, kenarlar, gölge, kamera, imleç ve zoom ayarları"));
         }
 
         public ContextMenu MenuFor(SavedStyle s)

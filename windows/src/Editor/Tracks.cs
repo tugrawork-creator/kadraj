@@ -22,15 +22,27 @@ namespace Kadraj.Editor
     /// </summary>
     sealed partial class Tracks : FrameworkElement
     {
-        public const double Leading = 16, Trailing = 48;
-        const double Ruler = 26, ClipTop = 32, ClipHeight = 70, ZoomTop = 110, ZoomHeight = 36, ThinHeight = 28, Gap = 6;
-        const double Handle = 9, Threshold = 3, Snapping = 7;
+        /// <summary>What stays free before the beginning of the video and behind its end.</summary>
+        public const double Leading = 4, Trailing = 20;
+        const double Ruler = 26, Threshold = 3, Snapping = 7;
+
+        /// <summary>From the top to the bottom, in points: the strip of the clips and the lanes below it.</summary>
+        sealed class Measures
+        {
+            public double ClipTop, ClipHeight, LaneTop, LaneHeight, Gap;
+        }
+
+        static readonly Measures Usual = new Measures { ClipTop = 32, ClipHeight = 66, LaneTop = 114, LaneHeight = 36, Gap = 10 },
+            Low = new Measures { ClipTop = 30, ClipHeight = 48, LaneTop = 86, LaneHeight = 30, Gap = 6 };
 
         readonly EditorModel model;
         readonly Thumbnails thumbnails;
         readonly DispatcherTimer scrolling = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         double offset, scale = 80;
         List<Bar> bars;
+        List<Pause> pauses;
+        List<Flag> flags;
+        Measures measures = Usual;
 
         /// <summary>The view was moved from inside, by dragging beyond its edge.</summary>
         public event Action Scrolled;
@@ -53,7 +65,9 @@ namespace Kadraj.Editor
             this.model = model;
             this.thumbnails = thumbnails;
             ClipToBounds = true;
+            RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
             thumbnails.Added += InvalidateVisual;
+            model.Idle.Changed += Refresh;
             model.Changed += Refresh;
             model.StateChanged += Refresh;
             scrolling.Tick += delegate { ScrollWhileDragging(); };
@@ -67,26 +81,40 @@ namespace Kadraj.Editor
             return kind != PartKind.Mask || model.Project.Masks.Count > 0;
         }
 
+        /// <summary>For a window that is too low for the usual heights.</summary>
+        public bool IsLow
+        {
+            get { return measures == Low; }
+            set
+            {
+                if (value == IsLow) return;
+                measures = value ? Low : Usual;
+                Refresh();
+            }
+        }
+
         double TopOf(PartKind kind)
         {
-            if (kind == PartKind.Clip) return ClipTop;
-            if (kind == PartKind.Zoom) return ZoomTop;
-            double top = ZoomTop + ZoomHeight + Gap;
-            return kind == PartKind.Mask && Has(PartKind.Layout) ? top + ThinHeight + Gap : top;
+            if (kind == PartKind.Clip) return measures.ClipTop;
+            int above = kind == PartKind.Zoom ? 0 : kind == PartKind.Mask && Has(PartKind.Layout) ? 2 : 1;
+            return measures.LaneTop + above * (measures.LaneHeight + measures.Gap);
         }
 
-        static double HeightOf(PartKind kind)
+        double HeightOf(PartKind kind)
         {
-            return kind == PartKind.Clip ? ClipHeight : kind == PartKind.Zoom ? ZoomHeight : ThinHeight;
+            return kind == PartKind.Clip ? measures.ClipHeight : measures.LaneHeight;
         }
 
-        public double FullHeight
+        public double FullHeight { get { return HeightWith(measures); } }
+
+        /// <summary>What it needs if nothing has to be saved.</summary>
+        public double UsualHeight { get { return HeightWith(Usual); } }
+
+        double HeightWith(Measures m)
         {
-            get
-            {
-                PartKind last = Has(PartKind.Mask) ? PartKind.Mask : Has(PartKind.Layout) ? PartKind.Layout : PartKind.Zoom;
-                return TopOf(last) + HeightOf(last);
-            }
+            int lanes = 1 + (Has(PartKind.Layout) ? 1 : 0) + (Has(PartKind.Mask) ? 1 : 0);
+            // The last three are for the frame around something in the last lane.
+            return m.LaneTop + lanes * (m.LaneHeight + m.Gap) - m.Gap + 3;
         }
 
         /// <summary>The middle of a track.</summary>
@@ -95,16 +123,18 @@ namespace Kadraj.Editor
             return TopOf(kind) + HeightOf(kind) / 2;
         }
 
-        /// <summary>The bars lie in their tracks with a little room around them.</summary>
+        /// <summary>The bars are as high as their tracks. Between two that follow each other there is a little room.</summary>
         Rect Span(PartKind kind, double from, double to)
         {
             double left = X(from) + 1;
-            return new Rect(left, TopOf(kind) + 2, Math.Max(6, X(to) - 1 - left), HeightOf(kind) - 4);
+            return new Rect(left, TopOf(kind), Math.Max(6, X(to) - 1 - left), HeightOf(kind));
         }
 
         void Refresh()
         {
             bars = null;
+            pauses = null;
+            flags = null;
             if (grab == Grab.None) Hover(hoverPoint);
             InvalidateVisual();
         }
@@ -185,7 +215,8 @@ namespace Kadraj.Editor
             foreach (Bar b in Bars())
                 if (b.Rect.Contains(p) && (found == null || !IsSelected(found))) found = b;
             if (found == null) return null;
-            double width = found.Rect.Width, reach = width < 12 ? 0 : Math.Min(Handle, Math.Max(width / 4, 3));
+            // As far as the grips of what is chosen reach, see TracksDrawing.
+            double width = found.Rect.Width, reach = width < 12 ? 0 : Math.Min(found.Clip != null ? ClipGrip : LaneGrip, Math.Max(width / 4, 3));
             if (p.X < found.Rect.Left + reach) edge = Edge.Start;
             else if (p.X > found.Rect.Right - reach) edge = Edge.End;
             return found;
@@ -211,7 +242,8 @@ namespace Kadraj.Editor
         Bar held;
         Edge heldEdge;
         Point origin, last;
-        double originOffset, heldStart, heldEnd, playhead, returnTo;
+        /// <summary>beside = how far the mouse is from the line of the playhead that it holds.</summary>
+        double originOffset, heldStart, heldEnd, playhead, returnTo, beside;
         TimeMap heldMap;
         bool hasMoved, wasPlaying;
 
@@ -279,7 +311,22 @@ namespace Kadraj.Editor
             return false;
         }
 
-        void Hover(Point p)
+        /// <summary>The plate of the playhead on the ruler: it can be taken hold of all over.</summary>
+        bool IsOnPlayhead(Point p)
+        {
+            return p.Y < Ruler && Math.Abs(p.X - Playhead.MiddleOfPlate(X(model.Time), 0, ActualWidth, Playhead.PlateWidth)) <= Playhead.PlateWidth / 2;
+        }
+
+        /// <summary>The marked moment whose flag or name is there.</summary>
+        double? MarkAt(Point p)
+        {
+            double? found = null;
+            foreach (Flag f in Flags()) if (f.Room.Contains(p)) found = f.Time;
+            return found;
+        }
+
+        /// <summary>The mouse is there, but no button is down. The pictures for the tests call it too.</summary>
+        public void Hover(Point p)
         {
             hoverPoint = p;
             Edge edge = Edge.None;
@@ -297,17 +344,29 @@ namespace Kadraj.Editor
             hovered = b;
             ghostStart = start;
             ghostEnd = end;
-            bool isInRuler = p.Y >= 0 && p.Y < Ruler;
-            Cursor = edge != Edge.None || isInRuler && Math.Abs(p.X - X(model.Time)) <= 11 ? Cursors.SizeWE : null;
-            ToolTip = b != null ? Describe(b, edge) : isInRuler ? Text.Get("Oynatma konumunu değiştirmek için tıkla veya sürükle") : null;
+            bool isInRuler = p.Y >= 0 && p.Y < Ruler, isOnPlayhead = isInRuler && IsOnPlayhead(p);
+            double? mark = isInRuler && !isOnPlayhead ? MarkAt(p) : null;
+            Cursor = edge != Edge.None || isOnPlayhead ? Cursors.SizeWE : mark.HasValue ? Cursors.Hand : null;
+            ToolTip = b != null ? Describe(b, edge) + DescribeIdle(b, edge, p.X)
+                : mark.HasValue ? Text.Format(model.Events.Reactions.Count == 0 ? "İşaretlediğin an · %@" : "Sesinin yükseldiği an · %@", Format.Timecode(mark.Value))
+                    + "\n" + Text.Get("Oraya gitmek için tıkla. Page Up ve Page Down işaretler arasında gezer.")
+                : isInRuler ? Text.Get("Oynatma konumunu değiştirmek için tıkla veya sürükle") : null;
             if (changes) InvalidateVisual();
+        }
+
+        /// <summary>One more line if nothing happens at this place of a clip.</summary>
+        string DescribeIdle(Bar b, Edge edge, double x)
+        {
+            if (b.Clip != null && edge == Edge.None)
+                foreach (Pause p in Pauses()) if (x >= p.Left && x < p.Right) return "\n" + p.Name + " · " + Format.Length(p.Seconds);
+            return "";
         }
 
         static string Describe(Bar b, Edge edge)
         {
             if (b.Clip != null && edge != Edge.None) return Text.Get(edge == Edge.Start ? "Başlangıcı kırpmak için sürükle" : "Sonu kırpmak için sürükle");
             if (b.Clip != null) return Text.Format("Klip · %@", Format.Length(b.Clip.OutputDuration)) + (b.Clip.Speed != 1 ? " · " + Format.Factor(b.Clip.Speed) : "");
-            if (b.Zoom != null) return Text.Format(b.Zoom.IsAuto ? "Otomatik zoom · %@" : "Zoom · %@", Format.Factor(Math.Round(b.Zoom.Scale, 1)));
+            if (b.Zoom != null) return Text.Format(b.Zoom.IsAuto ? "Otomatik zoom · %@" : "Zoom · %@", Format.Factor(b.Zoom.Scale));
             if (b.Layout != null) return Text.Format("Görünüm · %@", Titles.Of(b.Layout.Layout, b.Layout.Side));
             return Text.Format("Maske · %@", Titles.Of(b.Mask.Kind));
         }
@@ -333,7 +392,11 @@ namespace Kadraj.Editor
             {
                 grab = Grab.Playhead;
                 model.Pause();
-                model.Seek(TimeAt(p.X));
+                // Whoever takes hold of its plate beside the line does not want it to jump, and a flag stands for its very moment.
+                bool isOnPlayhead = IsOnPlayhead(p);
+                double? mark = isOnPlayhead ? null : MarkAt(p);
+                if (!isOnPlayhead) model.Seek(mark ?? TimeAt(p.X));
+                beside = isOnPlayhead || mark.HasValue ? X(model.Time) - p.X : 0;
                 return;
             }
             held = BarAt(p, out heldEdge);
@@ -362,8 +425,14 @@ namespace Kadraj.Editor
         public void Drag(Point p)
         {
             last = p;
-            if (grab == Grab.Playhead) model.Seek(TimeAt(p.X));
             double moved = p.X - origin.X + offset - originOffset;
+            if (grab == Grab.Playhead)
+            {
+                if (!hasMoved && beside != 0 && Math.Abs(moved) < Threshold) return;
+                hasMoved = true;
+                model.Seek(TimeAt(p.X + beside));
+                return;
+            }
             if (!hasMoved)
             {
                 if (Math.Abs(moved) < Threshold) return;
@@ -501,7 +570,7 @@ namespace Kadraj.Editor
 
         void AddItems(ContextMenu menu, Zoom zoom)
         {
-            MenuItem scales = new MenuItem { Header = Text.Get("Ölçek"), Icon = Ui.Icon(Glyph.Zoom, 13, Theme.Text2) };
+            MenuItem scales = new MenuItem { Header = Text.Get("Büyütme"), Icon = Ui.Icon(Glyph.Zoom, 13, Theme.Text2) };
             foreach (double each in Scales)
             {
                 double scale = each;
@@ -513,14 +582,14 @@ namespace Kadraj.Editor
             if (model.Project.Screen.HasPointer || !zoom.Focus.Manual)
             {
                 menu.Items.Add(Choice(Text.Get("İmleci Takip Et"), !zoom.Focus.Manual, delegate { model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = new ZoomFocus(); }); }));
-                menu.Items.Add(Choice(Text.Get("Sabit Odak"), zoom.Focus.Manual, delegate
+                menu.Items.Add(Choice(Text.Get("Sabit Nokta"), zoom.Focus.Manual, delegate
                 {
                     ZoomFocus at = zoom.Focus.Manual ? zoom.Focus : model.CursorAt(zoom);
                     model.UpdateZoom(zoom.Id, delegate(Zoom z) { z.Focus = at; });
                 }));
                 menu.Items.Add(new Separator());
             }
-            menu.Items.Add(Deletion(Text.Get("Zoomu Sil"), delegate { model.DeleteZoom(zoom.Id); }, true));
+            menu.Items.Add(Deletion(Text.Get("Zoom'u Sil"), delegate { model.DeleteZoom(zoom.Id); }, true));
         }
 
         void AddItems(ContextMenu menu, Mask mask)

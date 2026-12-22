@@ -20,6 +20,46 @@ namespace Kadraj.App
     static partial class UiTest
     {
         /// <summary>An upright video may be larger than the part of the recording that it shows; nothing else may.</summary>
+        /// <summary>
+        /// Nothing of the background is seen beside a recording that has the shape of its place, whatever the size of the video. The
+        /// same as in the test of the Mac app (SelfTests.swift).
+        /// </summary>
+        static void WholeCanvas()
+        {
+            int tried = 0, open = 0;
+            string worst = "";
+            foreach (int[] screen in new[] { new[] { 1920, 1080 }, new[] { 2560, 1440 }, new[] { 3840, 2160 }, new[] { 3440, 1440 }, new[] { 2560, 1600 }, new[] { 1366, 768 } })
+                foreach (AspectRatio aspect in Enum.GetValues(typeof(AspectRatio)))
+                    foreach (bool hasCamera in new[] { false, true })
+                    {
+                        CameraSource camera = hasCamera ? new CameraSource { PixelWidth = 1280, PixelHeight = 720 } : null;
+                        Project p = Project.New("Deneme", 10, new ScreenSource { PixelWidth = screen[0], PixelHeight = screen[1] }, camera);
+                        p.Style.Aspect = aspect;
+                        p.Style.Padding = 0;
+                        p.CameraStyle.Layout = hasCamera ? LayoutKind.Split : LayoutKind.Screen;
+                        p.CameraStyle.Side = CameraSide.Top;
+                        p.CameraStyle.Share = 0.35;
+                        // With a camera above it, the place of the screen has a shape of its own only on a canvas with a shape of its own.
+                        if (hasCamera && Arrangement.PlaceAspect(p) == null) continue;
+                        p.Crop = Arrangement.CropToCanvas(p) ?? p.Crop;
+                        for (int side = 120; side <= 3840; side += 2)
+                        {
+                            int w, h;
+                            Scene.CanvasSize(p, side, out w, out h);
+                            Arrangement a = new Arrangement(p, p.CameraStyle, w, h);
+                            Area s = a.Screen.Value;
+                            bool isWhole = s.Left <= 0 && s.Right >= w && s.Bottom >= h && (hasCamera ? a.Camera.Value.Top <= 0 && a.Camera.Value.Bottom >= s.Top : s.Top <= 0);
+                            // Above an upright game the camera is as wide as the video. On a broader canvas it is not: it would be a strip.
+                            if (hasCamera && aspect == AspectRatio.Portrait9x16) isWhole &= a.Camera.Value.Left <= 0 && a.Camera.Value.Right >= w;
+                            tried++;
+                            if (isWhole) continue;
+                            open++;
+                            if (worst.Length == 0) worst = ", ilk " + screen[0] + "x" + screen[1] + " " + aspect + " " + w + "x" + h + (hasCamera ? " kameralı" : "");
+                        }
+                    }
+            Check(open == 0 && tried > 50000, "dolu tuvalin kenarında çizgi yok: " + tried + " boyuttan " + open + " tanesinde" + worst);
+        }
+
         static void ExportSizes()
         {
             Console.WriteLine("Dikey video");
@@ -77,13 +117,11 @@ namespace Kadraj.App
             Check(size() == "1920x1080" && !Exporter.IsEnlarged(p, out from, out to), "büyük kayıt küçülüyor: " + size());
         }
 
-        /// <summary>The recorder on a laptop whose display is lower than everything that can be chosen there.</summary>
+        /// <summary>The recorder on a laptop whose display is smaller than the window: then everything in it is smaller.</summary>
         static RecorderWindow LowDisplay(RecorderWindow recorder)
         {
             Console.WriteLine("Alçak ekran");
-            // Full HD at 150 %, without the taskbar.
-            const double low = 672;
-            string[] switches = { "Oyun kaydı", "Yalnızca son saniyeleri sakla" };
+            double width = recorder.ActualWidth, height = recorder.ActualHeight;
             Func<double, RecorderWindow> open = delegate(double room)
             {
                 Open<RecorderWindow>().Close();
@@ -95,45 +133,20 @@ namespace Kadraj.App
                 Wait(900);
                 return w;
             };
-            Func<RecorderWindow, ScrollViewer> middle = delegate(RecorderWindow w) { return All<ScrollViewer>(w).First(s => s.IsVisible && All<Segments>(s).Any()); };
-
-            // The window stands on the lower edge of the room: whatever it grows by, it has to move up by. A stream opens the
-            // most options, though the display may stop the window before all of them fit (in CI it is 768 pixels high, and
-            // the window 777 before). Keeping the last seconds hides the stream's card, so that window is measured afterwards.
-            recorder = open(1000);
-            double before = recorder.ActualHeight;
-            recorder.Top += 1000 - before;
-            Wait(50);
-            double top = recorder.Top;
-            const string stream = "Kaydederken canlı yayın yap";
-            Press(Button(recorder, stream));
-            Wait(200);
-            double grown = recorder.ActualHeight - before;
-            Check(grown > 1 && Near(top - recorder.Top, grown, 1.5) && IsInReach(recorder, "Kayda ve Yayına Başla"),
-                "seçenekler artınca pencere yukarı kayıyor: " + before.ToString("0") + " → " + recorder.ActualHeight.ToString("0") + ", "
-                + (top - recorder.Top).ToString("0") + " yukarı");
-            Press(Button(recorder, stream));
-            foreach (string s in switches) Press(Button(recorder, s));
-            Wait(200);
-            double whole = recorder.ActualHeight;
-            Check(!Settings.Shared.Live && middle(recorder).ScrollableHeight < 1 && IsInReach(recorder, "Saklamaya Başla"),
-                "saklarken yayın kartı yok, pencere sığıyor: " + whole.ToString("0") + " yüksekliğinde");
-
-            recorder = open(low);
-            ScrollViewer cards = middle(recorder);
-            Check(whole > low && recorder.ActualHeight <= low + 0.5 && IsInReach(recorder, "Saklamaya Başla"), whole.ToString("0") + " yerine " + recorder.ActualHeight.ToString("0") + " yüksekliğinde, başlatma düğmesi ekranda");
-            Check(cards.ScrollableHeight >= whole - low - 1 && cards.ActualWidth > recorder.ActualWidth - 20, "kartlar kaydırılabiliyor: " + cards.ScrollableHeight.ToString("0"));
+            recorder = open(560);
+            double k = recorder.ActualHeight / height;
+            Check(recorder.ActualHeight <= 560.5 && k < 0.95 && Near(recorder.ActualWidth / width, k, 0.01), "560 noktalık ekranda pencere küçülüyor: " + recorder.ActualWidth.ToString("0") + " x " + recorder.ActualHeight.ToString("0"));
+            string[] all = { "Ekran", "Pencere", "Oyun", "Yalnızca Kamera", "Kütüphane", "Mikrofonu kaydet", "Bilgisayar sesini kaydet", "Canlı Yayın", "Ayarlar", "Kaydı Başlat" };
+            Check(all.All(name => IsInReach(recorder, name)), "bütün düğmeler ekranda");
+            // The longest that can open beside the button.
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            Press(Button(recorder, "YouTube"));
+            Wait(500);
+            Check(IsInReach(recorder, "Kayda ve Yayına Başla") && IsInReach(recorder, "YouTube Studio'yu Aç"), "yayın kartı açıkken de");
             Shoot(recorder, "recorder-low");
-            Press(Button(recorder, switches[1]));
-            Press(Button(recorder, switches[1]));
-            Wait(200);
-            TextBlock note = All<TextBlock>(recorder).First(t => t.IsVisible && t.Text.Contains(HotKeys.MarkName));
-            double end = note.TranslatePoint(new Point(0, note.ActualHeight), cards).Y;
-            Check(cards.VerticalOffset > 50 && end <= cards.ActualHeight + 1, "açılınca süreye ve kısayolu söyleyen nota kayıyor: " + cards.VerticalOffset.ToString("0"));
-            Shoot(recorder, "recorder-low-end");
-            foreach (string s in switches.Reverse()) Press(Button(recorder, s));
-            Wait(200);
-            Check(!Settings.Shared.Game && !Settings.Shared.Replay && IsInReach(recorder, "Kaydı Başlat"), "anahtarlar kapatılınca düğme yine ekranda");
+            Press(Button(recorder, "Twitch"));
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            Check(!Settings.Shared.Live, "yayın kapandı");
             return open(0);
         }
 
@@ -329,31 +342,68 @@ namespace Kadraj.App
             RecorderWindow recorder = Open<RecorderWindow>();
             recorder.Refresh();
             Wait(900);
-            Check(has(recorder, "Sistem sesini kaydet") && has(recorder, "Klavye kısayollarını kaydet"), "ekran kaydının seçenekleri görünüyor");
-            // The switch for games: what it shows and hides. Recording one needs a window, which this test does not open.
-            Check(has(recorder, "Oyun kaydı") && !Settings.Shared.Game, "oyun kaydı anahtarı var, kapalı");
-            Press(Button(recorder, "Oyun kaydı"));
+            Check(!has(recorder, "Klavye kısayollarını kaydet"), "ayarlar kapalı");
+            Press(Button(recorder, "Ayarlar"));
+            Wait(400);
+            Check(has(recorder, "Bilgisayar sesini kaydet") && has(recorder, "Klavye kısayollarını kaydet") && has(recorder, "60 fps") && has(recorder, "3 saniye geri sayım"), "açılınca ekran kaydının seçenekleri görünüyor");
+            // Games: what is shown and hidden. Recording one needs a window, which this test does not open.
+            Check(has(recorder, "Oyun") && !Settings.Shared.Game, "oyun türü var, seçili değil");
+            Press(Button(recorder, "Oyun"));
             Wait(100);
             string note = Text.IsTurkish ? "Oyunun üstünde" : "Only a small sign";
-            Check(Settings.Shared.Game && !has(recorder, "3 sn geri sayım") && !has(recorder, "Klavye kısayollarını kaydet") && All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
-                "açılınca geri sayım ve kısayol seçenekleri gidiyor, ne olacağı yazıyor");
-            Shoot(recorder, "game-switch");
-            Press(Button(recorder, "Oyun kaydı"));
+            Check(Settings.Shared.Game && !has(recorder, "3 saniye geri sayım") && !has(recorder, "Klavye kısayollarını kaydet") && has(recorder, "60 fps") && All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
+                "seçilince geri sayım ve kısayol seçenekleri gidiyor, ne olacağı yazıyor");
+            Shoot(recorder, "game-kind");
+            // What cannot be: a stream of the last seconds.
+            Press(Button(recorder, "Yalnızca son saniyeler"));
             Wait(100);
-            Check(!Settings.Shared.Game && has(recorder, "3 sn geri sayım") && has(recorder, "Klavye kısayollarını kaydet") && !All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
-                "kapatınca seçenekler geri geliyor");
+            Check(!Button(recorder, "Kaydederken canlı yayın yap").IsEnabled && has(recorder, "Son Anları Sakla") && Says(recorder, Text.Get("Son saniyeler saklanırken kullanılamaz")), "saklarken yayın yapılamıyor, nedeni yazıyor");
+            Press(Button(recorder, "Oyunun tamamı"));
+            Press(Button(recorder, "Ekran"));
+            Wait(100);
+            Check(!Settings.Shared.Game && !Settings.Shared.Replay && has(recorder, "3 saniye geri sayım") && has(recorder, "Klavye kısayollarını kaydet") && !All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text.StartsWith(note)),
+                "başka tür seçilince seçenekler geri geliyor");
             recorder = LowDisplay(recorder);
-            Press(Button(recorder, "Kamera"));
-            Wait(200);
-            Func<string, bool> says = delegate(string turkish) { return All<TextBlock>(recorder).Any(t => t.IsVisible && t.Text == Text.Get(turkish)); };
-            Check(!Button(recorder, "Kaydı Başlat").IsEnabled && says("Önce aşağıdan bir kamera seç. Ekran kaydedilmez."), "kamera seçilmeden başlatılamıyor, nedeni yazıyor");
-            Check(!has(recorder, "Sistem sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, "Oyun kaydı") && has(recorder, "3 sn geri sayım"),
-                "ekrana ait seçenekler gizlendi, geri sayım duruyor");
+            // With a camera it says where that is seen: it is not in the viewfinder.
+            Settings.Shared.CameraId = "file:" + film;
+            Press(Button(recorder, "Oyun"));
+            Check(WaitFor(delegate { return Says(recorder, Text.Get("Oyunu örtmez")); }, 8000) && Says(recorder, Text.Get("Kameran oyununu örtmez, yalnızca videoda görünür. Bastığın tuşlar izlenmez.")), "oyunda kameranın nerede görüneceği yazıyor");
+            Shoot(recorder, "game-camera");
+            Settings.Shared.CameraId = "";
+            Press(Button(recorder, "Ekran"));
+            Wait(100);
+
+            // Without a camera there is nothing to record; with one it is the first, and off again with the next kind.
+            Func<List<CaptureDevice>> devices = RecorderWindow.CameraList;
+            RecorderWindow.CameraList = delegate { return new List<CaptureDevice>(); };
+            recorder.Refresh();
+            Press(Button(recorder, "Yalnızca Kamera"));
+            Wait(400);
+            Check(!Button(recorder, "Kaydı Başlat").IsEnabled && Says(recorder, Text.Get("Önce bir kamera bağla")) && Says(recorder, Text.Get("Bir kamera bağla; Kadraj onu kendiliğinden görür.")), "kamerasız başlatılamıyor, nedeni yazıyor");
             Shoot(recorder, "camera-none");
-            ComboBox cameras = All<ComboBox>(recorder).First(b => b.IsVisible && TextOf(b) == Text.Get("Kamera"));
-            cameras.SelectedIndex = 1;
-            Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000) && says("Ekran kaydedilmez. Video, kameranın gördüğü olur."), "kamera seçilince başlatılabiliyor");
-            Check(Settings.Shared.CameraOnly, "seçim hatırlanıyor");
+            RecorderWindow.CameraList = devices;
+            recorder.Refresh();
+            Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "kamera bağlanınca başlatılabiliyor");
+            // Whoever is quicker than the camera: the recording gets the one that is just opening, whatever happens to the window meanwhile.
+            CameraWatch watch = (CameraWatch)Field(recorder, "camera");
+            Func<bool> rests = delegate { return !(bool)Field(watch, "isWorking"); };
+            WaitFor(delegate { return watch.State == CameraState.Showing; }, 8000);
+            watch.Choose("", false);
+            WaitFor(rests, 5000);
+            watch.Choose("file:" + film, false);
+            Check(!rests(), "kamera açılıyor");
+            System.Threading.Tasks.Task<CameraCapture> given = watch.Give();
+            watch.Update();
+            Check(WaitFor(delegate { return given.IsCompleted; }, 10000) && given.Result != null && given.Result.Width == width, "daha açılırken başlayan kayıt da kamerayı alıyor");
+            if (given.Result != null) System.Threading.Tasks.Task.Run((Action)given.Result.Dispose).Wait();
+            watch.Resume();
+            Check(WaitFor(delegate { return watch.State == CameraState.Showing; }, 8000), "kayıt bırakınca görüntü geri geliyor");
+            Press(Button(recorder, "Ayarlar"));
+            Wait(400);
+            Check(!has(recorder, "Bilgisayar sesini kaydet") && !has(recorder, "Klavye kısayollarını kaydet") && !has(recorder, "60 fps") && !has(recorder, "Kamerayı kaydet") && has(recorder, "3 saniye geri sayım"),
+                "ekrana ait seçenekler gizlendi, geri sayım duruyor");
+            Check(Settings.Shared.CameraOnly && Settings.Shared.CameraId.Length == 0, "tür hatırlanıyor; öteki türlerde kamera kapalı kalacak");
+            RingsAreWhole(recorder, recorder, "ayarlar açıkken");
             Wait(2200);
             Shoot(recorder, "camera-chosen");
 
@@ -376,8 +426,8 @@ namespace Kadraj.App
             Shoot(bar, "camera-bar", 2);
             RecordingStatus status = Coordinator.Status;
             Check(status.Camera == DeviceState.On && status.Microphone == DeviceState.Off && status.Warning == null, "kamera kaydediliyor, uyarı yok " + status.Warning);
-            Coordinator.Mark();         // the shortcut
-            Check(Coordinator.Status.Marks == 1, "an işaretlendi");
+            Press(Button(bar, "İşaretle"));
+            Check(WaitFor(delegate { return Coordinator.Status.Marks == 1; }, 1000), "an işaretlendi");
             Wait(200);
             Shoot(bar, "camera-bar-mark", 2);
             Press(Button(bar, "Duraklat"));
@@ -389,7 +439,7 @@ namespace Kadraj.App
             Check(Math.Abs(Coordinator.Status.Elapsed - paused) < 0.02, "süre duruyor");
             Coordinator.Mark();
             Check(Coordinator.Status.Marks == 1, "duraklatılmışken işaret konmuyor");
-            Press(Button(bar, "Devam et"));
+            Press(Button(bar, "Devam Et"));
             Wait(2600);
             Coordinator.Mark();
             Check(Coordinator.Status.Marks == 2, "ikinci an işaretlendi");
@@ -420,6 +470,9 @@ namespace Kadraj.App
             Check(m.Project.Zooms.Count == 1 && m.Project.Zooms[0].Focus.Manual && m.Project.Zooms[0].Focus.Y < 0.5, "yeni zoom yüzün olduğu yere bakıyor");
             Wait(900);
             Shoot(editor, "camera-zoom");
+            PreviewPane pane = All<PreviewPane>(editor).Single();
+            Border told = (Border)Field(pane, "zoomHint");
+            Check(told.IsVisible && !IsShown(pane, "zoomButton") && told.Padding.Left == told.Padding.Right, "imleci olmayan kayıtta yazının iki yanı eşit");
             m.Undo();
             Check(m.Project.Zooms.Count == 0, "geri alındı");
             Console.WriteLine("İşaretler");
@@ -454,6 +507,7 @@ namespace Kadraj.App
                 Check(m.Project.Clips.Count == 1 && m.Marks.Count == 2, "tek adımda geri alındı");
             }
             ExportSizes();
+            WholeCanvas();
             // The same in the window: a face cut to 9:16 leaves as 1080 x 1920, and the page says what that means.
             m.Update("deneme", delegate(Project x)
             {
@@ -463,11 +517,11 @@ namespace Kadraj.App
             });
             editor.Inspector.Tab = InspectorTab.Background;
             Wait(150);
-            Check(m.CanCropToCanvas && has(editor.Inspector, "Tuvale Göre Kırp"), "dikey tuvalde yatay film: düğme görünüyor");
+            Check(m.CanCropToCanvas && has(editor.Inspector, "Biçime Göre Kırp"), "dikey tuvalde yatay film: düğme görünüyor");
             Shoot(editor, "camera-upright-bars");
-            if (has(editor.Inspector, "Tuvale Göre Kırp")) Press(Button(editor.Inspector, "Tuvale Göre Kırp"));
+            if (has(editor.Inspector, "Biçime Göre Kırp")) Press(Button(editor.Inspector, "Biçime Göre Kırp"));
             Wait(150);
-            Check(m.Project.Crop != null && Near(m.Project.Crop.Width, 0.31640625, 1e-6) && !m.CanCropToCanvas && !has(editor.Inspector, "Tuvale Göre Kırp"),
+            Check(m.Project.Crop != null && Near(m.Project.Crop.Width, 0.31640625, 1e-6) && !m.CanCropToCanvas && !has(editor.Inspector, "Biçime Göre Kırp"),
                 "tek tıkla ortasından kırpıldı, düğme gitti");
             Wait(600);
             Shoot(editor, "camera-upright");
@@ -477,7 +531,10 @@ namespace Kadraj.App
             if (editor.Export != null)
             {
                 List<string> said = All<TextBlock>(editor.Export).Where(t => t.IsVisible).Select(t => t.Text).ToList();
-                Check(said.Contains("1080 × 1920 px") && said.Any(t => t.Contains("1080 px'e büyütülür")), "sayfa 1080 × 1920 diyor ve görüntünün büyütüldüğünü söylüyor");
+                double shown, drawn;
+                Check(Exporter.IsEnlarged(m.Project, out shown, out drawn) && Math.Round(drawn) == 1080 && said.Contains("1080 × 1920")
+                    && said.Contains(Text.Format("Kaydın gösterilen bölümü %@ px genişliğinde; videoda %@ px'e büyütülür, bu onu keskinleştirmez.", shown, drawn)),
+                    "sayfa 1080 × 1920 diyor ve görüntünün büyütüldüğünü söylüyor");
                 Shoot(editor, "camera-upright-export");
                 Press(Button(editor.Export, "Vazgeç"));
                 Check(editor.Export == null, "sayfa kapandı");
@@ -504,10 +561,19 @@ namespace Kadraj.App
             recorder = Open<RecorderWindow>();
             recorder.Refresh();
             Wait(600);
-            Check(!has(recorder, "Sistem sesini kaydet") && !Button(recorder, "Kaydı Başlat").IsEnabled, "pencere yine Kamera ile açıldı; eski kamera bağlı değil, başlatılamıyor");
-            cameras = All<ComboBox>(recorder).First(b => b.IsVisible && TextOf(b) == Text.Get("Kamera"));
-            cameras.SelectedIndex = cameras.Items.Count - 1;
-            Check(WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "yeni kamera seçildi");
+            Check(!has(recorder, "Bilgisayar sesini kaydet") && WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "pencere yine yalnızca kamerayla açıldı; eskisi bağlı değil, bağlı olan alındı");
+            // A camera that is chosen for all kinds and is gone: nobody else's is taken instead.
+            Settings.Shared.CameraId = "file:" + film;
+            Settings.Shared.CameraName = "Web kamerası";
+            recorder.Refresh();
+            Wait(600);
+            Check(!Button(recorder, "Kaydı Başlat").IsEnabled && Says(recorder, Text.Get("Bağlı değil")), "seçilen kamera bağlı değil: başlatılamıyor");
+            CameraPicker cameras = All<CameraPicker>(recorder).Single();
+            OpenUnseen(cameras);
+            string offered = string.Join(", ", All<RadioButton>(cameras.Board).Where(r => r.IsVisible).Select(r => r.Content + (r.IsChecked == true ? " (seçili)" : "")));
+            Check(offered == "Web kamerası (seçili), Kısa kamera" && !All<Tile>(cameras.Board).Any(t => t.IsVisible), "listede ikisi de var, karakterler burada yok: " + offered);
+            Press(All<RadioButton>(cameras.Board).Last());
+            Check(!cameras.IsOpen && WaitFor(delegate { return Button(recorder, "Kaydı Başlat").IsEnabled; }, 5000), "yeni kamera seçildi");
             questions.Clear();
             Press(Button(recorder, "Kaydı Başlat"));
             if (!Reaches(RecordingPhase.Recording)) return 1;

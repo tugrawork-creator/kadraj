@@ -97,6 +97,24 @@ namespace Kadraj.Interop
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool IsWindow(IntPtr window);
 
+        /// <summary>False: another window of the program waits for an answer first.</summary>
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool IsWindowEnabled(IntPtr window);
+
+        /// <summary>The one of the windows above it that was used last; if there is none, it is the same one.</summary>
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern IntPtr GetLastActivePopup(IntPtr window);
+
+        [DllImport("user32.dll", EntryPoint = "PostMessageW", ExactSpelling = true)]
+        static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+
+        /// <summary>As with the button in its corner. It may take its time, or say no.</summary>
+        public static void AskToClose(IntPtr window)
+        {
+            const uint close = 0x10;
+            PostMessage(window, close, IntPtr.Zero, IntPtr.Zero);
+        }
+
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", ExactSpelling = true)]
         public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
 
@@ -230,6 +248,12 @@ namespace Kadraj.Interop
             // The right and lower edge of a round one do not belong to it. Windows keeps the region.
             bool isNowhere = area.Width <= 0 || area.Height <= 0;
             SetWindowRgn(window, isNowhere ? CreateRectRgn(0, 0, 0, 0) : CreateRoundRectRgn(area.Left, area.Top, area.Right + 1, area.Bottom + 1, 2 * corner, 2 * corner), true);
+        }
+
+        /// <summary>From now on it is in recordings and screenshots again.</summary>
+        public static void ShowToCapture(IntPtr window)
+        {
+            SetWindowDisplayAffinity(window, 0);
         }
 
         [DllImport("user32.dll", ExactSpelling = true)]

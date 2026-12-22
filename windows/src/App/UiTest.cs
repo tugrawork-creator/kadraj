@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -13,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Claude;
 using Kadraj.Design;
 using Kadraj.Interop;
@@ -187,25 +187,61 @@ namespace Kadraj.App
             RecorderWindow recorder = Open<RecorderWindow>();
             recorder.Refresh();
             Wait(2500);
-            Shoot(recorder, "recorder");
+            Shoot(recorder, "recorder", 2);
             foreach (ComboBox box in All<ComboBox>(recorder).Where(b => b.IsVisible).ToList()) ShootList(box, "list-" + box.Items.Count);
+            Shoot(Laid(recorder.BuildSources()), "menu-displays");
             if (Environment.GetEnvironmentVariable("KADRAJ_DUMP") != null) Dump(recorder, 9);
+            Press(Button(recorder, "Ayarlar"));
+            Wait(400);
+            Shoot(recorder, "recorder-options");
+            Press(Button(recorder, "Ayarlar"));
+            Settings.Shared.Character = "cat 2";
+            recorder.Refresh();
+            Wait(1500);
+            Shoot(recorder, "recorder-character");
+            CameraPicker people = All<CameraPicker>(recorder).First();
+            OpenUnseen(people);
+            ShootUnseen(people.Board, "list-with-characters");
+            people.Close();
+            Settings.Shared.Character = "";
+            recorder.Refresh();
+            // The other kinds of recordings, one after the other.
             Press(Button(recorder, "Pencere"));
+            Wait(900);
+            Shoot(recorder, "recorder-window");
+            Settings.Shared.CameraId = Settings.Shared.MicrophoneId = "";
+            RecorderWindow.WindowList = delegate { return PaintedSources.Windows(8); };
+            recorder.Refresh();
+            Wait(1200);
+            Shoot(recorder, "recorder-windows");
+            RecorderWindow.WindowList = delegate { return new List<CaptureSource>(); };
+            recorder.Refresh();
+            Wait(600);
+            Shoot(recorder, "recorder-window-none");
+            Pretend(video);
+            Press(Button(recorder, "Oyun"));
+            Press(Button(recorder, "Kamerayı kaydet"));
+            Press(Button(recorder, "Mikrofonu kaydet"));
+            recorder.Refresh();
+            Wait(1500);
+            Shoot(recorder, "recorder-game");
+            Shoot(Laid(recorder.BuildSources()), "menu-sources");
+            Press(Button(recorder, "Yalnızca son saniyeler"));
+            Wait(400);
+            Shoot(recorder, "recorder-game-keeping");
+            Press(Button(recorder, "Oyunun tamamı"));
+            Press(Button(recorder, "Yalnızca Kamera"));
+            Wait(1500);
+            Shoot(recorder, "recorder-camera");
+            RecorderWindow.CameraList = delegate { return new List<CaptureDevice>(); };
             Settings.Shared.CameraId = "";
             recorder.Refresh();
             Wait(600);
-            Shoot(recorder, "recorder-window");
-            // The options of a game, and the camera alone.
-            Press(Button(recorder, "Oyun kaydı"));
-            Wait(300);
-            Shoot(recorder, "recorder-game");
-            Press(Button(recorder, "Oyun kaydı"));
-            Press(Button(recorder, "Kamera"));
-            Wait(300);
-            Shoot(recorder, "recorder-camera");
-            Press(Button(recorder, "Tüm Ekran"));
+            Shoot(recorder, "recorder-camera-none");
+            Pretend(video);
+            Press(Button(recorder, "Ekran"));
             recorder.Close();
-            // A laptop whose taskbar leaves little room: what lies between the title and the button scrolls.
+            // A laptop whose taskbar leaves little room: then everything is smaller.
             RecorderWindow.LowDisplay = 560;
             KadrajApp.OpenRecorder();
             recorder = Open<RecorderWindow>();
@@ -218,7 +254,16 @@ namespace Kadraj.App
             Shoot(Laid(library.MenuFor(ProjectStore.Shared.Projects[0])), "menu-recording");
             Shoot(Laid(library.BuildMenu(library)), "menu-library");
             Shoot(Laid(TrayIcon.BuildMenu()), "menu-tray");
+            RecordingStatus status = new RecordingStatus { Elapsed = 754, Kept = 42 };
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Recording, false, status)), "menu-tray-recording");
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Recording, true, status)), "menu-tray-keeping");
+            status.IsPaused = true;
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Recording, false, status)), "menu-tray-paused");
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Countdown, false, status)), "menu-tray-countdown");
+            Shoot(Laid(TrayIcon.BuildMenu(RecordingPhase.Finishing, false, status)), "menu-tray-saving");
             ShootDialog("dialog-message", delegate { Dialog.Tell(library, "Kamera ve mikrofon kaydedilmedi", "İkisinden de bir şey alınamadı. Kaydın geri kalanı tamam."); });
+            // As much text as there is anywhere, and three buttons.
+            ShootDialog("dialog-long", delegate { Introduction.Choose(library); });
             ShootDialog("dialog-delete", delegate { library.Delete(ProjectStore.Shared.Projects[0]); });
             ShootDialog("dialog-rename", delegate { library.Rename(ProjectStore.Shared.Projects[0]); });
             library.Close();
@@ -234,10 +279,13 @@ namespace Kadraj.App
             LibraryWindow library = Open<LibraryWindow>();
             Wait(500);
             Shoot(Laid(library.BuildMenu(library)), "menu-library");
+            Introduction.IsAppThere = false;
             ShootDialog("claude-setup", delegate { Introduction.Begin(library); });
             ShootDialog("claude-choice", delegate { Introduction.Choose(library); });
             ShootDialog("claude-app", delegate { Introduction.GiveExtension(library); });
-            ShootDialog("claude-confirm", delegate { Introduction.WantsFolder(library); });
+            bool wantsFolder = true;
+            ShootDialog("claude-confirm", delegate { wantsFolder = Introduction.WantsFolder(library); });
+            Check(!wantsFolder && Outside.Opened.Count == 0, "yanıtlanmadan kapanan soru klasör açmıyor");
             ShootDialog("claude-code", delegate { Introduction.GiveCommand(library); });
 
             List<string> asked = new List<string>();
@@ -255,32 +303,83 @@ namespace Kadraj.App
             answers = new[] { 1, 0 };
             Introduction.Choose(library);
             Check(asked.Count == 2 && Ui.Copied == Introduction.CommandLine, "Claude Code: komut kopyalandı");
-            asked.Clear();
-            answers = new[] { 0, 1 };
-            File.Delete(Introduction.ExtensionFile);
-            Introduction.Choose(library);
-            Check(asked.Count == 2 && File.Exists(Introduction.ExtensionFile), "Claude uygulaması: uzantı hazır");
+            // Without and with a Claude app, and what is answered then: only whoever wants the folder gets to see it.
+            string way = "", file = Introduction.ExtensionFile;
+            foreach (int[] one in new[] { new[] { 0, 1 }, new[] { 0, 0 }, new[] { 1, 0 }, new[] { 1, 1 } })
+            {
+                asked.Clear();
+                Outside.Opened.Clear();
+                Introduction.IsAppThere = one[0] == 1;
+                answers = new[] { 0, one[1] };
+                File.Delete(file);
+                Introduction.Choose(library);
+                way += asked.Count + (File.Exists(file) ? "+" : "-") + string.Concat(Outside.Opened.Select(o => !o.Contains(file) ? "?" : o.Contains("explorer.exe /select") ? "klasör" : o.Contains("claude-desktop.exe") ? "Claude " : "?")) + ", ";
+            }
+            Check(way == "2+, 2+klasör, 2+Claude , 2+Claude klasör, ", "Claude uygulaması: uzantı hazır, klasör yalnızca istenince açılıyor: " + way);
+            Introduction.IsAppThere = null;
             Dialog.Robot = null;
             library.Close();
+
+            // A version that Claude has made with 2.6.0, and the print beside it, made by that program. Whoever adds a field to a
+            // project sees here that it has to be left out of the print as long as nobody uses it (Versions.PrintOf).
+            const string id = "6F1A2C3D-0000-4000-8000-00000000000";
+            Project version = Project.FromText(("{'id':'" + id + "1','name':'Kesilmiş','duration':12.5,'screen':{'file':'screen.mp4','pixelWidth':1920,'pixelHeight':1080,'game':true},"
+                + "'camera':{'file':'camera.mp4'},'clips':[{'id':'" + id + "2','sourceStart':1,'sourceEnd':9}],'zooms':[{'id':'" + id + "3','start':2,'end':4}],"
+                + "'masks':[{'id':'" + id + "4','start':2,'end':4,'x':0.1,'y':0.1,'width':0.2,'height':0.2}],'layouts':[{'id':'" + id + "5','start':5,'end':7}],"
+                + "'crop':{'width':0.9},'face':{'width':0.2,'height':0.2}}").Replace('\'', '"'));
+            const string print = "rmkroIh6dK39PQjj0g8xiSxEwiqg079LryR+uRqi1rg=";
+            Check(Kadraj.Claude.Versions.PrintOf(version) == print, "2.6.0'da yapılan sürüm değişmemiş sayılıyor");
+            version.Name = "Başka ad";
+            Check(Kadraj.Claude.Versions.PrintOf(version) == print, "adı değişince de");
+            version.Export.SizeLimit = 20;
+            string limited = Kadraj.Claude.Versions.PrintOf(version);
+            version.Export.SizeLimit = 0;
+            version.Zooms[0].End = 5;
+            Check(limited != print && Kadraj.Claude.Versions.PrintOf(version) != print, "kullanıcının değiştirdiği fark ediliyor");
             return Finish();
         }
 
         static FrameworkElement Laid(FrameworkElement e)
         {
-            e.Measure(new Size(2000, 2000));
+            // A text in it that has changed since tells its new size only now.
+            e.UpdateLayout();
+            e.Measure(new Size(2000, 5000));
             e.Arrange(new Rect(e.DesiredSize));
             return e;
         }
 
         static void ShootList(ComboBox box, string name)
         {
+            FrameworkElement list = (FrameworkElement)((Popup)box.Template.FindName("PART_Popup", box)).Child;
+            list.Opacity = 0;
             box.IsDropDownOpen = true;
             Wait(400);
-            FrameworkElement list = (FrameworkElement)((Popup)box.Template.FindName("PART_Popup", box)).Child;
-            for (FrameworkElement e = list; e != null; e = VisualTreeHelper.GetParent(e) as FrameworkElement) list = e;
-            Shoot(list, name);
+            ShootUnseen(list, name);
             box.IsDropDownOpen = false;
             Wait(200);
+            list.Opacity = 1;
+        }
+
+        /// <summary>
+        /// A picture of what a pop-up shows. Windows brings pop-ups onto the desktop although their windows are beyond its edge,
+        /// so they have an opacity of 0 as long as they are open, and only the picture gets to see them.
+        /// </summary>
+        static void ShootUnseen(FrameworkElement content, string name)
+        {
+            FrameworkElement all = content;
+            for (FrameworkElement e = content; e != null; e = VisualTreeHelper.GetParent(e) as FrameworkElement) all = e;
+            content.Opacity = 1;
+            Shoot(all, name);
+            content.Opacity = 0;
+        }
+
+        /// <summary>Opens the cameras and whoever stands in for them, unseen.</summary>
+        static void OpenUnseen(CameraPicker picker)
+        {
+            picker.Board.Opacity = 0;
+            picker.Open();
+            Wait(200);
+            WaitFor(() => All<CharacterView>(picker.Board).All(v => !v.IsVisible || v.HasPicture), 15000);
         }
 
         static void ShootDialog(string name, Action open)
@@ -348,7 +447,7 @@ namespace Kadraj.App
             LibraryWindow library = Open<LibraryWindow>();
             Wait(500);
             Shoot(library, "empty");
-            Press(Button(library, "Yeni Kayıt"));
+            Press(Button(library, "İlk Kaydını Başlat"));
             RecorderWindow recorder = Open<RecorderWindow>();
             Check(recorder != null, "kayıt penceresi açıldı");
             Press(Button(recorder, "Pencere"));
@@ -373,8 +472,8 @@ namespace Kadraj.App
             double paused = Coordinator.Status.Elapsed;
             Wait(800);
             Check(Math.Abs(Coordinator.Status.Elapsed - paused) < 0.02, "süre duruyor");
-            Press(Button(bar, "Devam et"));
-            Press(Button(bar, "Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı"));
+            Press(Button(bar, "Devam Et"));
+            Press(Button(bar, "Kaydı sil"));
             Wait(200);
             Shoot(bar, "bar-question", 2);
             Press(Button(bar, "Vazgeç"));
@@ -413,7 +512,7 @@ namespace Kadraj.App
             Reaches(RecordingPhase.Recording);
             Wait(800);
             bar = Open<ControlBarWindow>();
-            Press(Button(bar, "Kaydı iptal et ve Geri Dönüşüm Kutusu'na taşı"));
+            Press(Button(bar, "Kaydı sil"));
             Press(Button(bar, "Sil"));
             Reaches(RecordingPhase.Idle);
             Wait(300);
@@ -470,22 +569,11 @@ namespace Kadraj.App
             {
                 return new List<CaptureDevice> { new CaptureDevice { Id = SoundCapture.LoopbackId, Name = "Mikrofon (USB Audio)" }, new CaptureDevice { Id = "other", Name = "Kulaklıklı Mikrofon (Bluetooth)" } };
             };
-            RecorderWindow.DisplayList = delegate
-            {
-                return new List<CaptureSource>
-                {
-                    new CaptureSource { Device = "1", Title = "Dahili Ekran", Bounds = new RectI { Right = 2560, Bottom = 1600 }, IsPrimary = true },
-                    new CaptureSource { Device = "2", Title = "DELL U2723QE", Bounds = new RectI { Left = 2560, Right = 2560 + 3840, Bottom = 2160 } }
-                };
-            };
-            RecorderWindow.WindowList = delegate
-            {
-                return new List<CaptureSource>
-                {
-                    new CaptureSource { IsWindow = true, Handle = new IntPtr(1), Program = "Hesap Makinesi", Title = "Hesap Makinesi" },
-                    new CaptureSource { IsWindow = true, Handle = new IntPtr(2), Program = "Not Defteri", Title = "Alışveriş listesi.txt" }
-                };
-            };
+            RecorderWindow.DisplayList = PaintedSources.Displays;
+            RecorderWindow.WindowList = delegate { return PaintedSources.Windows(4); };
+            SourceViews.Painter = PaintedSources.Paint;
+            // Somebody speaks, and music plays quietly.
+            SoundLevels.Pretended = delegate(string microphone) { return microphone == null ? 0.02f : 0.2f; };
         }
 
         /// <summary>All signs with their names: a wrong number shows at once.</summary>
@@ -493,7 +581,7 @@ namespace Kadraj.App
         {
             foreach (string font in new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
             {
-                UniformGrid grid = new UniformGrid { Columns = 10, Background = Theme.Brush(Theme.Stage), Width = 1100 };
+                UniformGrid grid = new UniformGrid { Columns = 10, Background = Theme.Ground, Width = 1100 };
                 foreach (System.Reflection.FieldInfo f in typeof(Glyph).GetFields())
                 {
                     TextBlock sign = Ui.Icon((string)f.GetValue(null), 26);
