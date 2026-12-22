@@ -149,6 +149,7 @@ namespace Kadraj.App
                     byte[] grey = Enumerable.Repeat((byte)128, 300 * 200 * 4).ToArray();
                     CheckWindow(ui, camera, display, "kart", "card", false, () => new ShotCardWindow(Pictures.FromPixels(grey, 300, 200), null, true, null, display), 296 * 200);
                     CheckWindow(ui, camera, display, "kayıt çubuğu", "bar", false, () => new ControlBarWindow(RecordingCoordinator.Shared, display), 200 * 50);
+                    CheckWindow(ui, camera, display, "yayın masası", "desk", false, () => new DeskWindow(RecordingCoordinator.Shared, display, null), 300 * 200);
                     CheckWindow(ui, camera, display, "oyundaki işaret", "sign", true, () => new RecordingSignWindow(RecordingCoordinator.Shared, display), 50 * 20);
                     using (ChatTest.Pretend(":tmi.twitch.tv ROOMSTATE #ornek_kanal", "@display-name=Deneme :a!a@a PRIVMSG #ornek_kanal :bunu yalnızca yayıncı görür", "@display-name=Örnek;color=#FF69B4 :b!b@b PRIVMSG #ornek_kanal :izleyici görmez"))
                         CheckWindow(ui, camera, display, "sohbet", "chat", true, () => new ChatWindow(new ChatOptions { Channel = "ornek_kanal" }, new Kadraj.Live.TwitchChat("ornek_kanal"), () => false, display), 340 * 50, w => ((ChatWindow)w).Room.Messages.Count == 2);

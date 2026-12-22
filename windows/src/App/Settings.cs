@@ -57,6 +57,10 @@ namespace Kadraj.App
         /// <summary>In what may be seen, private texts are covered nevertheless.</summary>
         public bool ShieldTexts = true;
         public List<ShownProgram> ShieldPrograms = new List<ShownProgram>();
+        /// <summary>Viewers do not hear these programs; the recording does.</summary>
+        public List<ShownProgram> LiveQuiet = new List<ShownProgram>();
+        /// <summary>Whoever records a game and has another display finds the desk of the stream there. Off once it was closed there.</summary>
+        public bool LiveDesk = true;
 
         /// <summary>One that a stream may show: see Programs.KeyOf. The name is for the list, also when nobody knows where the program lies.</summary>
         public sealed class ShownProgram : Model
@@ -69,6 +73,14 @@ namespace Kadraj.App
         {
             ShieldPrograms.RemoveAll(delegate(ShownProgram p) { return p.Key == key; });
             if (isShown) ShieldPrograms.Add(new ShownProgram { Key = key, Name = name });
+            Save();
+        }
+
+        /// <summary>Remembers whether streams may have the sound of a program. The empty key is all of them, see LiveSounds.Everything: "on" lets everybody be heard again.</summary>
+        public void LetStreamsHear(string key, string name, bool isHeard)
+        {
+            LiveQuiet.RemoveAll(delegate(ShownProgram p) { return p.Key == key || isHeard && key.Length == 0; });
+            if (!isHeard && key.Length > 0) LiveQuiet.Add(new ShownProgram { Key = key, Name = name });
             Save();
         }
 

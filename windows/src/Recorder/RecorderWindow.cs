@@ -800,7 +800,12 @@ namespace Kadraj.Recorder
             if (isStarting || coordinator.IsBusy || source == null || cameraOnly && !HasCamera) return;
             LiveTarget target = null;
             if (IsStreaming && ((target = live.Chosen()) == null || !shield.IsReady() || !chat.IsReady())) return;
-            if (target != null) target.Settings.Shield = shield.Rules();
+            if (target != null)
+            {
+                target.Settings.Shield = shield.Rules();
+                target.Settings.Sounds = new LiveSounds(Settings.LiveQuiet.Select(p => new LiveSounds.Heard { Key = p.Key, Name = p.Name }));
+                target.Settings.Mirror = new LiveMirror();
+            }
             isStarting = true;
             ShowStart();
             Settings.Save();

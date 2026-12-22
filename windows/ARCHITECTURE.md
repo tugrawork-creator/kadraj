@@ -284,6 +284,20 @@ what each program has played into a file of its own (`sound-1.m4a` …), so that
 - `--sounds-test <dir>` tries it with files that stand for programs, and with two processes of ours that play a tone which
   nobody can hear. `--ui-sounds <dir>` is about the page in the editor.
 
+## The desk of a stream
+`DeskWindow` shows what viewers get, and lets the user take a program out of it: out of the picture (`ShieldList`, only with a
+shield) or out of the sound (`SoundList`). It stands above the bar; during a game it opens by itself on another display, if
+there is one (`Settings.LiveDesk`, off once the user has closed it there).
+- `LiveMirror` makes the small picture from the one that was just sent, at most twelve times a second and only while somebody
+  looks (`Rows`). It is read back without waiting: the stream shares its graphics device with the recording.
+- `LiveSounds` says who is heard. As long as nobody is left out, the stream has the computer's sound as a whole. If somebody is,
+  it is put together from the single programs (`ProgramSounds.Listener`), and a switch fades within 10 ms. The recording always
+  has everything. Then missing in the stream: the alert sounds of Windows and whoever comes after the twelfth program; a program
+  that is new is heard about half a second late.
+- If Windows cannot tell the programs apart, a program that was left out must not be heard by mistake: viewers get nothing of the
+  computer's sound, and the bar says so. The user can let all of it be heard again.
+- Programs that were left out are remembered (`Settings.LiveQuiet`). The microphone is not: every stream begins with it.
+
 ## What a stream may show
 With a shield (`LiveSettings.Shield`) viewers only see the windows of programs that the user has allowed. It is a rule about
 who may be seen, not a list of what is dangerous: a program that nobody has thought of stays hidden.
@@ -294,8 +308,8 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
   start menu. `Divide` cuts the picture into the parts that belong to one window each. What belongs to nobody, or to somebody
   unknown, is hidden, and so is everything if the list cannot be made. A window that clicks go through (a frame counter) counts
   as a part of what lies below; the user hears whose it is (`ShieldStatus.Glasses`).
-- The user chooses in the recorder (`ShieldCard`), and while it streams in a panel above the bar or from the menu beside the clock
-  (`ShieldPanelWindow`); both have the same `ShieldList`. A permission counts at once, one that is taken back also for what
+- The user chooses in the recorder (`ShieldCard`), and while it streams at the desk (`DeskWindow`, above the bar or from the menu
+  beside the clock); both have the same `ShieldList`. A permission counts at once, one that is taken back also for what
   still waits. Programs are known by `Programs.KeyOf`, not by the titles of their windows. A program in front of the user that
   viewers cannot see is asked about in the bar after a second, once in a stream (`ShieldStatus.Front`, `ShieldQuestion`).
 - Who records a game does not have to choose it: the first program that fills the display for a second and a half is let in

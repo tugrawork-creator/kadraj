@@ -8,6 +8,7 @@ using System.Threading;
 using Kadraj.Capture;
 using Kadraj.Interop;
 using Kadraj.Library;
+using Kadraj.Live;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Recorder;
@@ -41,6 +42,8 @@ namespace Kadraj.App
             Edited();
             CutOff();
             Recorded();
+            Turned();
+            Streamed();
             Real();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             return problems == 0 ? 0 : 1;
@@ -365,6 +368,151 @@ namespace Kadraj.App
                 RecordingSession.Listened = null;
                 window.End();
             }
+        }
+
+        /// <summary>What happens to the sound of the stream when a program is left out, sample by sample.</summary>
+        static void Turned()
+        {
+            Console.WriteLine("Yayından çıkarırken");
+            LiveSounds heard = new LiveSounds();
+            SoundMixer mixer = new SoundMixer { Sounds = heard };
+            object game = new object(), music = new object();
+            const int block = 480, late = 9600;
+            float[] a = new float[block * 2], b = new float[block * 2], both = new float[block * 2], voice = new float[block], read = new float[block * 2];
+            List<float> sent = new List<float>();
+            for (int n = 0; n < 700; n++)
+            {
+                long at = n * (long)block;
+                if (n == 200) heard.Set("müzik", false);
+                if (n == 400) heard.Set("müzik", true);
+                if (n == 550) heard.IsMicrophoneOff = true;
+                for (int i = 0; i < block; i++)
+                {
+                    a[2 * i] = a[2 * i + 1] = (float)(0.2 * Math.Sin(2 * Math.PI * 440 * (at + i) / 48000));
+                    b[2 * i] = b[2 * i + 1] = (float)(0.2 * Math.Sin(2 * Math.PI * 880 * (at + i) / 48000));
+                    both[2 * i] = both[2 * i + 1] = a[2 * i] + b[2 * i];
+                    voice[i] = (float)(0.1 * Math.Sin(2 * Math.PI * 1320 * (at + i) / 48000));
+                }
+                mixer.Tell(at + block);
+                mixer.Computer(both, block, 2, 0);
+                mixer.Program(game, "oyun", a, block);
+                mixer.Program(music, "müzik", b, block);
+                mixer.Microphone(voice, block, 1, 0);
+                if (at < late) continue;
+                mixer.Read(at - late, block, read, at + block);
+                for (int i = 0; i < block; i++) sent.Add(read[2 * i]);
+            }
+            Func<double, double, double> level = delegate(double pitch, double from)
+            {
+                float[] part = new float[24000 * 2];
+                for (int i = 0; i < 24000; i++) part[2 * i] = part[2 * i + 1] = sent[(int)(from * 48000) + i];
+                return MediaTest.Strength(part, pitch);
+            };
+            Check(Math.Abs(level(440, 1) - 0.2) < 0.005 && Math.Abs(level(880, 1) - 0.2) < 0.005, "önce ikisi de duyuluyor");
+            Check(Math.Abs(level(440, 3) - 0.2) < 0.005 && level(880, 3) < 0.0005, "müzik çıkınca oyun aynı düzeyde kalıyor: " + level(440, 3).ToString("0.000") + ", " + level(880, 3).ToString("0.0000"));
+            Check(Math.Abs(level(440, 5) - 0.2) < 0.005 && Math.Abs(level(880, 5) - 0.2) < 0.005, "geri alınınca ikisi de");
+            Check(Math.Abs(level(1320, 1) - 0.1) < 0.005 && level(1320, 6) < 0.0005 && Math.Abs(level(440, 6) - 0.2) < 0.005, "mikrofon kapanınca yalnızca ses gidiyor");
+            double steepest = 0;
+            for (int i = 1; i < sent.Count; i++) steepest = Math.Max(steepest, Math.Abs(sent[i] - sent[i - 1]));
+            // The steepest that these three tones get by themselves.
+            double own = 2 * Math.PI * (0.2 * 440 + 0.2 * 880 + 0.1 * 1320) / 48000;
+            Check(steepest < own * 1.1, "çıt yok: en dik adım " + steepest.ToString("0.0000") + ", seslerin kendisinde " + own.ToString("0.0000"));
+        }
+
+        /// <summary>A recording that is streamed, to nobody: the music is left out of the stream and stays in the recording.</summary>
+        static void Streamed()
+        {
+            Console.WriteLine("Yayında duyulan ve görülen");
+            ProjectStore store = new ProjectStore(Path.Combine(folder, "library"));
+            Pretend(Tone("l.m4a", 440, 0.2, 0, 20, 20), Tone("m.m4a", 880, 0.2, 0, 20, 20));
+            RecordingSession.Listened = () => List("1|Oyun", "2|Müzik");
+            TestWindow window = TestWindow.Open(0, false, !ShotTest.IsOnGitHub);
+            try
+            {
+                LiveTarget nobody = LiveTarget.Nobody;
+                LiveSounds heard = nobody.Settings.Sounds = new LiveSounds(new[] { new LiveSounds.Heard { Key = "müzik", Name = "Müzik" } });
+                LiveMirror mirror = nobody.Settings.Mirror = new LiveMirror();
+                RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = false, SeparateSounds = true, Fps = 30, Live = nobody };
+                Guid id = Guid.NewGuid();
+                RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), null);
+                s.WaitForDevices(3000);
+                s.Begin();
+                Check(s.Live != null, "yayın başladı " + s.LiveFailure);
+                if (s.Live == null)
+                {
+                    s.Discard();
+                    return;
+                }
+                List<float> sent = new List<float>();
+                s.Live.Mixed = delegate(float[] samples, int frames, long first)
+                {
+                    lock (sent) for (int i = 0; i < frames * 2; i++) sent.Add(samples[i]);
+                };
+                // The small picture belongs to the one that was drawn when it was asked for: the last but one, mostly.
+                Queue<double> drawn = new Queue<double>();
+                int pictures = 0, wide = 0, high = 0;
+                double worst = 0;
+                Gpu gpu = s.Live.Gpu;
+                s.Live.Drawn = delegate(Surface canvas, long inStream, long moment)
+                {
+                    drawn.Enqueue(Mean(gpu.ReadPixels(canvas)));
+                    while (drawn.Count > 6) drawn.Dequeue();
+                };
+                mirror.Seen += delegate(byte[] pixels, int w, int h)
+                {
+                    double mean = Mean(pixels);
+                    pictures++;
+                    wide = w;
+                    high = h;
+                    worst = Math.Max(worst, drawn.Min(d => Math.Abs(d - mean)));
+                };
+                Wait(s, 1);
+                Check(pictures == 0, "kimse bakmazken küçük görüntü çizilmiyor");
+                mirror.Rows = 180;
+                Wait(s, 3);
+                Func<double, double> level = delegate(double pitch)
+                {
+                    float[] last = new float[24000 * 2];
+                    lock (sent) sent.CopyTo(sent.Count - last.Length, last, 0, last.Length);
+                    return MediaTest.Strength(last, pitch);
+                };
+                double game = level(440), music = level(880);
+                Check(game > 0.15 && music < 0.001, "müzik yayında yok, oyun var: " + game.ToString("0.000") + ", " + music.ToString("0.0000"));
+                Check(heard.All.Length == 2 && heard.All.All(h => h.Plays), "ikisi de masadaki listede");
+                heard.Set("müzik", true);
+                heard.Set("oyun", false);
+                Wait(s, 5);
+                game = level(440);
+                music = level(880);
+                Check(game < 0.001 && music > 0.15, "değiştirince yer değiştiriyorlar: " + game.ToString("0.0000") + ", " + music.ToString("0.000"));
+                Check(pictures > 8 && wide == 320 && high == 180, "küçük görüntü geliyor: " + pictures + " kez, " + wide + " × " + high);
+                Check(worst < 3, "gönderilenle aynı: ortalama renk farkı en çok " + worst.ToString("0.0"));
+                mirror.Rows = 0;
+                Wait(s, 5.2);
+                int until = pictures;
+                Wait(s, 5.8);
+                Check(pictures == until, "masa kapanınca duruyor");
+                RecordingResult r = s.Finish();
+                Exception problem = r.Project == null ? null : store.Save(r.Project);
+                s.Close(r.Project != null && problem == null);
+                Check(r.Project != null && r.Project.Sounds.Count == 2, "kayıtta ikisi de var " + r.Reason + problem);
+                if (r.Project == null) return;
+                string place = store.FolderOf(r.Project);
+                foreach (ProgramSound p in r.Project.Sounds)
+                    Check(Strength(Path.Combine(place, p.File), p.Name == "Oyun" ? 440 : 880, 1, 3.5) > 0.15, "kayıtta baştan sona duyuluyor: " + p.Name);
+            }
+            finally
+            {
+                RecordingSession.Listened = null;
+                window.End();
+            }
+        }
+
+        static double Mean(byte[] bgra)
+        {
+            long sum = 0;
+            for (int i = 0; i < bgra.Length; i += 4) sum += bgra[i] + bgra[i + 1] + bgra[i + 2];
+            return sum / (bgra.Length * 0.75);
         }
 
         static void Wait(RecordingSession s, double until)

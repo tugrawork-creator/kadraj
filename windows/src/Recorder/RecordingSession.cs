@@ -102,6 +102,10 @@ namespace Kadraj.Recorder
         public string LiveProblem;
         /// <summary>What the viewers do not get to see; null: the stream has no shield.</summary>
         public ShieldStatus Shield;
+        /// <summary>The user has switched the microphone off for the viewers.</summary>
+        public bool IsUnheard;
+        /// <summary>See LiveSounds.IsSilent</summary>
+        public bool IsComputerUnheard;
 
         /// <summary>One short line; null = all is well.</summary>
         public string Warning
@@ -110,7 +114,7 @@ namespace Kadraj.Recorder
             {
                 if (ClipFailed) return Text.Get("Klip kaydedilemedi");
                 if (DiskLow) return Text.Get("Diskte yer azalıyor");
-                return DeviceWarning ?? LiveWarning ?? (Shield != null && Shield.CannotRead ? Text.Get("Özel yazılar kapatılamıyor: Windows yazıları okuyamıyor") : null);
+                return DeviceWarning ?? LiveWarning ?? (IsComputerUnheard ? Text.Get("İzleyicin bilgisayarın sesini duymuyor: programlar ayrılamıyor") : null) ?? (Shield != null && Shield.CannotRead ? Text.Get("Özel yazılar kapatılamıyor: Windows yazıları okuyamıyor") : null);
             }
         }
 
@@ -462,6 +466,7 @@ namespace Kadraj.Recorder
                 screen.Listener += live.Mixer.Computer;
                 if (cameraFile != null) cameraFile.Listener += live.Mixer.Microphone;
                 if (cameraFile != null && live.Character != null) cameraFile.Listener += live.Hear;
+                if (programs != null && target.Settings.Sounds != null) programs.Listener = HearProgram;
             }
             catch (Exception e)
             {
@@ -474,10 +479,19 @@ namespace Kadraj.Recorder
             }
         }
 
+        void HearProgram(object who, string key, string name, float[] samples, int frames, bool isAudible)
+        {
+            LiveSession l = live;
+            if (l == null) return;
+            if (isAudible) options.Live.Settings.Sounds.Meet(key, name);
+            l.Mixer.Program(who, key, samples, frames);
+        }
+
         void StopLive()
         {
             LiveSession l = live;
             if (l == null) return;
+            if (programs != null) programs.Listener = null;
             live = null;
             if (screen != null) screen.Listener -= l.Mixer.Computer;
             if (cameraFile != null) cameraFile.Listener -= l.Mixer.Microphone;
@@ -610,6 +624,13 @@ namespace Kadraj.Recorder
                         s.LiveProblem = o.Problem;
                         s.LiveDropped = o.DroppedPictures + l.Skipped;
                         if (l.Shield != null) s.Shield = l.Shield.Status;
+                        LiveSounds heard = options.Live.Settings.Sounds;
+                        if (heard != null)
+                        {
+                            heard.CannotSeparate = programs == null || programs.HasFailed;
+                            s.IsUnheard = heard.IsMicrophoneOff && options.MicrophoneId != null;
+                            s.IsComputerUnheard = heard.IsSilent && options.SystemAudio;
+                        }
                         long now = RecordingClock.Now, sent = o.BytesSent;
                         if (now - liveCountedAt >= Second)
                         {

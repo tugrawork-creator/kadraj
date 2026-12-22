@@ -110,6 +110,7 @@ namespace Kadraj.Live
             this.mouse = mouse;
             delay = (long)(Maths.Sane(settings.Delay, shield != null ? shield.Delay : 0, LiveSettings.LongestDelay, shield != null ? shield.Delay : 0) * Second);
             zooms = new LiveZooms(look.ZoomSettings, delay / (double)Second);
+            mixer.Sounds = settings.Sounds;
             this.clock = clock;
             this.look = look;
             this.settings = settings;
@@ -176,6 +177,8 @@ namespace Kadraj.Live
         public void Hear(float[] samples, int frames, int channels, long position)
         {
             if (Character == null) return;
+            // Nor does the mouth tell that there is something to hear.
+            if (settings.Sounds != null && settings.Sounds.IsMicrophoneOff) samples = new float[frames * channels];
             if (delay == 0) Character.Hear(samples, frames, channels, position);
             else voice.Add(samples, frames, channels, position, StreamTime);
         }
@@ -285,6 +288,7 @@ namespace Kadraj.Live
                     }
                     lock (gpu.Sync) FrameRenderer.ToNv12(gpu, canvas, f.Luma, f.Chroma);
                     if (Drawn != null) Drawn(canvas, now, moment);
+                    if (settings.Mirror != null) settings.Mirror.Take(gpu, canvas);
                     bool key = output.WantsKey && now - lastKey >= Second;
                     if (key) lastKey = now;
                     video.Encode(f, now, key);
@@ -473,6 +477,7 @@ namespace Kadraj.Live
             if (audio != null) audio.Dispose();
             if (output != null) output.Dispose();
             if (renderer != null) renderer.Dispose();
+            if (settings.Mirror != null) settings.Mirror.Release();
             if (canvas != null) canvas.Dispose();
             if (screens != null) screens.Dispose();
             if (cameras != null) cameras.Dispose();
@@ -554,6 +559,8 @@ namespace Kadraj.Live
         readonly float[] ring = new float[Frames * 2];
         readonly object gate = new object();
         readonly Source computer = new Source(), microphone = new Source();
+        /// <summary>By what they are called with, see Program.</summary>
+        readonly Dictionary<object, Source> programs = new Dictionary<object, Source>();
         long read;
         /// <summary>Where the stream is, in samples; given with every Read.</summary>
         long streamNow;
@@ -568,29 +575,56 @@ namespace Kadraj.Live
             public int Since;
             /// <summary>So much later than it came it is heard, in samples.</summary>
             public int Delay;
+            /// <summary>How loud it is right now; -1: it has not been heard yet.</summary>
+            public float Loud = -1;
         }
+
+        /// <summary>What is switched on or off takes so many samples for it: a step would click.</summary>
+        const int Turning = AudioEncoder.Rate / 100;
+
+        /// <summary>Who is heard; null: everybody. Before the first sound.</summary>
+        public LiveSounds Sounds;
 
         /// <summary>The voice waits so long for somebody whose mouth can only move after it was heard (seconds). Before the first sound.</summary>
         public double VoiceDelay { set { lock (gate) microphone.Delay = (int)(value * AudioEncoder.Rate); } }
 
+        /// <summary>All that the computer plays: heard as long as no program is left out.</summary>
         public void Computer(float[] samples, int frames, int channels, long position)
         {
-            Add(samples, frames, channels, computer);
+            Add(samples, frames, channels, computer, Sounds == null || !Sounds.IsApart);
+        }
+
+        /// <summary>One program by itself: heard in place of all of them, if it may be.</summary>
+        /// <param name="who">Always the same one for the same source</param>
+        /// <param name="key">See LiveSounds.Hears</param>
+        public void Program(object who, string key, float[] samples, int frames)
+        {
+            Source s;
+            lock (gate) if (!programs.TryGetValue(who, out s)) programs[who] = s = new Source();
+            Add(samples, frames, 2, s, Sounds != null && Sounds.IsApart && Sounds.Hears(key));
         }
 
         public void Microphone(float[] samples, int frames, int channels, long position)
         {
-            Add(samples, frames, channels, microphone);
+            Add(samples, frames, channels, microphone, Sounds == null || !Sounds.IsMicrophoneOff);
         }
 
         /// <summary>How far the computer's sound and the microphone are ahead of the stream, in milliseconds.</summary>
         public double ComputerAhead { get { lock (gate) return computer.Ahead * 1000 / AudioEncoder.Rate; } }
         public double MicrophoneAhead { get { lock (gate) return microphone.Ahead * 1000 / AudioEncoder.Rate; } }
 
-        void Add(float[] samples, int frames, int channels, Source s)
+        void Add(float[] samples, int frames, int channels, Source s, bool isHeard)
         {
+            float loud = isHeard ? 1 : 0;
             lock (gate)
             {
+                if (s.Loud < 0) s.Loud = loud;
+                if (s.Loud == 0 && loud == 0)
+                {
+                    // Nothing of it goes out. Where it belongs is found out again when it is heard.
+                    s.At = -1;
+                    return;
+                }
                 // A piece arrives when it is over; it began this much before.
                 long due = streamNow - frames + s.Delay, ahead = s.At - due;
                 if (s.At < 0 || Math.Abs(ahead) > AudioEncoder.Rate / 10)
@@ -629,6 +663,9 @@ namespace Kadraj.Live
                         left = samples[i * channels] + (samples[next * channels] - samples[i * channels]) * f;
                         right = channels > 1 ? samples[i * channels + 1] + (samples[next * channels + 1] - samples[i * channels + 1]) * f : left;
                     }
+                    if (s.Loud != loud) s.Loud = loud > s.Loud ? Math.Min(loud, s.Loud + 1f / Turning) : Math.Max(loud, s.Loud - 1f / Turning);
+                    left *= s.Loud;
+                    right *= s.Loud;
                     int slot = (int)(s.At % Frames) * 2;
                     ring[slot] += left;
                     ring[slot + 1] += right;

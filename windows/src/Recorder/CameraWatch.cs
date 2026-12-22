@@ -9,15 +9,13 @@ using Kadraj.Design;
 
 namespace Kadraj.Recorder
 {
-    /// <summary>The moving picture of a camera, for the screen. However many views show it, there is one bitmap.</summary>
-    sealed class CameraPicture : IDisposable
+    /// <summary>Pictures that come one after the other on another thread, for the screen. However many views show them, there is one bitmap.</summary>
+    class MovingPicture
     {
         readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
         readonly object sync = new object();
-        CameraPreview preview;
         byte[] next;
         int width, height;
-        volatile int rows;
         bool isWaiting;
 
         /// <summary>Null until the first picture is there.</summary>
@@ -25,33 +23,8 @@ namespace Kadraj.Recorder
         /// <summary>There is another bitmap, or none any more. Not raised for what moves in it.</summary>
         public event Action Changed;
 
-        /// <summary>Begins to show the camera.</summary>
-        /// <param name="pixels">How high the pictures have to be</param>
-        public Task Show(CameraCapture camera, int pixels)
-        {
-            rows = pixels;
-            return Task.Run(delegate
-            {
-                CameraPreview p = new CameraPreview(camera, pixels, OnPicture);
-                preview = p;
-                p.Height = rows;
-            });
-        }
-
-        /// <summary>How high the pictures have to be from now on.</summary>
-        public int Rows
-        {
-            get { return rows; }
-            set
-            {
-                rows = value;
-                CameraPreview p = preview;
-                if (p != null) p.Height = value;
-            }
-        }
-
-        /// <summary>On a thread of the camera.</summary>
-        void OnPicture(byte[] pixels, int w, int h)
+        /// <summary>The next one: rows of BGRA. Any thread; if several come before the screen is ready, the last one counts.</summary>
+        public void Give(byte[] pixels, int w, int h)
         {
             lock (sync)
             {
@@ -90,6 +63,38 @@ namespace Kadraj.Recorder
             if (Bitmap == null) return;
             Bitmap = null;
             if (Changed != null) Changed();
+        }
+    }
+
+    /// <summary>The moving picture of a camera.</summary>
+    sealed class CameraPicture : MovingPicture, IDisposable
+    {
+        CameraPreview preview;
+        volatile int rows;
+
+        /// <summary>Begins to show the camera.</summary>
+        /// <param name="pixels">How high the pictures have to be</param>
+        public Task Show(CameraCapture camera, int pixels)
+        {
+            rows = pixels;
+            return Task.Run(delegate
+            {
+                CameraPreview p = new CameraPreview(camera, pixels, Give);
+                preview = p;
+                p.Height = rows;
+            });
+        }
+
+        /// <summary>How high the pictures have to be from now on.</summary>
+        public int Rows
+        {
+            get { return rows; }
+            set
+            {
+                rows = value;
+                CameraPreview p = preview;
+                if (p != null) p.Height = value;
+            }
         }
 
         /// <summary>MTA threads, before the camera is closed.</summary>

@@ -199,19 +199,24 @@ namespace Kadraj.App
             RecordingCoordinator c = RecordingCoordinator.Shared;
             Settings.Shared.ShieldPrograms.Clear();
             ShieldRules rules = new ShieldRules(new[] { "made-up-5" });
-            typeof(RecordingCoordinator).GetField("shield", Inner).SetValue(c, rules);
-            Check(c.Shield == null, "kayıt yokken kalkan da yok");
+            LiveSounds heard = new LiveSounds(new[] { new LiveSounds.Heard { Key = "made-up-3", Name = "Müzik Kutusu" } });
+            LiveSettings stream = new LiveSettings { Shield = rules, Sounds = heard, Mirror = new LiveMirror() };
+            Programs.Sign = key => MadeUpSign(key[key.Length - 1] - '0');
+            typeof(RecordingCoordinator).GetField("stream", Inner).SetValue(c, stream);
+            Check(c.Shield == null && c.Sounds == null && c.Mirror == null, "kayıt yokken kalkan da masa da yok");
             typeof(RecordingCoordinator).GetField("<Phase>k__BackingField", Inner).SetValue(c, RecordingPhase.Recording);
             MethodInfo set = typeof(RecordingCoordinator).GetMethod("SetStatus", Inner);
             Action<ShieldStatus> tell = delegate(ShieldStatus s)
             {
-                set.Invoke(c, new object[] { new RecordingStatus { Elapsed = 754, Microphone = DeviceState.On, Peak = 0.1f, Live = LiveState.Live, LiveName = "Twitch", LiveRate = 5.8, Shield = s } });
+                set.Invoke(c, new object[] { new RecordingStatus { Elapsed = 754, Microphone = DeviceState.On, Peak = 0.1f, Live = LiveState.Live, LiveName = "Twitch", LiveRate = 5.8, Shield = s, IsUnheard = heard.IsMicrophoneOff, IsComputerUnheard = heard.IsSilent } });
             };
             ControlBarWindow bar = new ControlBarWindow(c, display);
             RecordingSignWindow sign = new RecordingSignWindow(c, display);
-            Button tile = (Button)Field(bar, "shieldButton");
+            Button tile = (Button)Field(bar, "deskButton");
+            set.Invoke(c, new object[] { new RecordingStatus { Elapsed = 754 } });
+            Check(tile.Visibility != Visibility.Visible, "yayınsız kayıtta masanın düğmesi yok");
             tell(null);
-            Check(tile.Visibility != Visibility.Visible, "kalkansız yayında düğmesi yok");
+            Check(tile.Visibility == Visibility.Visible, "kalkansız yayında da var");
             tell(new ShieldStatus());
             Check(tile.Visibility == Visibility.Visible && !IsShown(bar, "shieldRow"), "kalkanlı yayında var, soru yok");
             ShootFloating(bar, "bar-shield");
@@ -247,21 +252,24 @@ namespace Kadraj.App
             Press(UnseenButton(bar, "Göster"));
             Check(rules.Allows("made-up-6") && Settings.Shared.ShieldPrograms.Exists(p => p.Key == "made-up-6") && !IsShown(bar, "shieldRow"), "“Göster”: hemen görünüyor, sonraki yayında da");
             tell(new ShieldStatus());
-            Check(SaysUnseen((DependencyObject)bar.Content, Text.Get("Kalkan")), "sonra yine kalkan");
+            Check(SaysUnseen((DependencyObject)bar.Content, Text.Get("Masa")), "sonra yine masa");
             tell(new ShieldStatus { CannotRead = true });
             Check(c.Status.Warning == Text.Get("Özel yazılar kapatılamıyor: Windows yazıları okuyamıyor"), "okuyamayan Windows'ta uyarı var");
             ShootFloating(bar, "bar-shield-cannot-read");
 
-            Console.WriteLine("Yayındaki liste");
+            Console.WriteLine("Yayın masası");
             tell(new ShieldStatus { Texts = 3, Glasses = new[] { "c:\\programs\\made-up\\overlay.exe" } });
             Desktop.PointI above = new Desktop.PointI(1280, 1400);
-            ShieldPanelWindow panel = new ShieldPanelWindow(c, display, above);
+            DeskWindow panel = new DeskWindow(c, display, above);
             ShieldList list = (ShieldList)Field(panel, "list");
             WaitFor(() => list.All != null, 3000);
             Wait(100);
-            Shoot(Laid((FrameworkElement)panel.Content), "panel-shield-first");
+            Shoot(Laid((FrameworkElement)panel.Content), "desk-first");
+            Check(SaysUnseen((DependencyObject)panel.Content, Text.Get("Görüntü birazdan burada")) && stream.Mirror.Rows > 0, "görüntü gelene kadar yeri belli, istenmeye başladı: " + stream.Mirror.Rows + " satır");
+            ShowSent(stream.Mirror);
+            WaitFor(() => ((Border)Field(Field(panel, "preview"), "film")).Background != null, 3000);
             Wait(300);
-            ShootFloating(panel, "panel-shield");
+            ShootFloating(panel, "desk");
             ToggleButton[] switches = All<ToggleButton>(list).ToArray();
             Check(switches.Length == 9 && switches[0].IsChecked == true && switches[1].IsChecked == true && switches.Count(b => b.IsChecked == true) == 2, "liste yayının gösterdiğini gösteriyor, onlar başta");
             Press(switches[4]);
@@ -271,26 +279,132 @@ namespace Kadraj.App
             Press(switches[0]);
             Check(!rules.Allows("made-up-5") && rules.Withdrawn == withdrawn + 1, "kapatılan hemen gizleniyor");
             Check(((TextBlock)Field(panel, "news")).Text.Split('\n')[0] == Text.Format("Şu an %lld özel yazı kapalı.", 3), "kaç yazının kapalı olduğu yazıyor");
-            object place = typeof(ShieldPanelWindow).GetMethod("Position", Inner).Invoke(panel, new object[] { 400, 500 });
+            object place = typeof(DeskWindow).GetMethod("Position", Inner).Invoke(panel, new object[] { 400, 500 });
             Desktop.PointI at = (Desktop.PointI)place;
             Check(at.X == 1080 && at.Y > 850 && at.Y + 500 < 1440, "düğmenin üstünde duruyor: " + at.X + ", " + at.Y);
+            HearChosen(c, stream, bar, sign, panel, delegate
+            {
+                tell(new ShieldStatus());
+                LaidAgain(panel);
+            });
             panel.Close();
+            Check(stream.Mirror.Rows == 0, "masa kapanınca görüntü istenmiyor");
             ContextMenu menu = TrayIcon.BuildMenu(RecordingPhase.Recording, false, c.Status);
-            Check(menu.Items.OfType<MenuItem>().Any(i => Text.Get("Yayında Görünenler…").Equals(i.Header)), "saatin yanındaki menüde de var");
+            Check(menu.Items.OfType<MenuItem>().Any(i => Text.Get("Yayın Masası…").Equals(i.Header)), "saatin yanındaki menüde de var");
             ShootMenu(menu, "menu-shield");
 
             ShieldRules everything = new ShieldRules(null);
-            typeof(RecordingCoordinator).GetField("shield", Inner).SetValue(c, everything);
-            panel = new ShieldPanelWindow(c, display, above);
+            stream.Shield = everything;
+            tell(new ShieldStatus());
+            panel = new DeskWindow(c, display, above);
             Wait(200);
-            ShootFloating(panel, "panel-shield-all");
-            Check(!All<ToggleButton>((DependencyObject)panel.Content).Any(), "“Her şey” seçiliyken seçilecek program yok");
+            ShootFloating(panel, "desk-all");
+            Check(!Unseen<ToggleButton>((DependencyObject)panel.Content).Any(b => !(b is RadioButton)), "“Her şey” seçiliyken seçilecek program yok");
             panel.Close();
-            typeof(RecordingCoordinator).GetField("shield", Inner).SetValue(c, null);
+            stream.Shield = null;
+            tell(null);
+            panel = new DeskWindow(c, display, above);
+            ShowSent(stream.Mirror);
+            Wait(300);
+            ShootFloating(panel, "desk-sounds-only");
+            Check(!Unseen<RadioButton>((DependencyObject)panel.Content).Any() && Unseen<ToggleButton>((DependencyObject)panel.Content).Count() == 4, "kalkansız yayında yalnızca sesler var");
+            panel.Close();
+            // A small display: everything is still inside, and the picture is not gone.
+            panel = new DeskWindow(c, new CaptureSource { Bounds = display.Bounds }, new Desktop.PointI(400, 560));
+            Laid((FrameworkElement)panel.Content);
+            Check(panel.Height < 600 && ((FrameworkElement)Field(panel, "preview")).Height >= 90, "küçük ekranda da sığıyor: " + Say(panel.Height) + ", görüntü " + Say(((FrameworkElement)Field(panel, "preview")).Height));
+            panel.Close();
+            typeof(RecordingCoordinator).GetField("stream", Inner).SetValue(c, null);
             typeof(RecordingCoordinator).GetField("<Phase>k__BackingField", Inner).SetValue(c, RecordingPhase.Idle);
             set.Invoke(c, new object[] { new RecordingStatus() });
             bar.Close();
             sign.Close();
+        }
+
+        /// <summary>A made-up picture, as if it had just been sent.</summary>
+        static void ShowSent(LiveMirror mirror)
+        {
+            int h = mirror.Rows, w = h * 16 / 9;
+            byte[] pixels = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = (y * w + x) * 4;
+                    double hill = h * (0.62 + 0.1 * Math.Sin(x / (double)w * 9) + 0.04 * Math.Sin(x / (double)w * 31));
+                    bool isSky = y < hill, isCovered = x > w * 0.62 && x < w * 0.9 && y > h * 0.16 && y < h * 0.5;
+                    pixels[i] = (byte)(isCovered ? 58 : isSky ? 150 - 60 * y / h : 60);
+                    pixels[i + 1] = (byte)(isCovered ? 48 : isSky ? 90 + 80 * y / h : 120 - 60 * (y - hill) / h);
+                    pixels[i + 2] = (byte)(isCovered ? 46 : isSky ? 60 + 170 * y / h : 50);
+                }
+            Action<byte[], int, int> seen = (Action<byte[], int, int>)typeof(LiveMirror).GetField("Seen", Inner).GetValue(mirror);
+            seen(pixels, w, h);
+        }
+
+        /// <summary>What was in a scene (ShootFloating) and is back in a window that nobody has shown lies still for WPF: what changes there appears only in another one.</summary>
+        static void LaidAgain(Window window)
+        {
+            object content = window.Content;
+            window.Content = null;
+            ContentControl host = new ContentControl { Content = content };
+            Laid(host);
+            host.Content = null;
+            window.Content = content;
+        }
+
+        /// <summary>What the viewers hear is chosen on the second page of the desk.</summary>
+        static void HearChosen(RecordingCoordinator c, LiveSettings stream, ControlBarWindow bar, RecordingSignWindow sign, DeskWindow panel, Action tell)
+        {
+            LiveSounds heard = stream.Sounds;
+            DependencyObject all = (DependencyObject)panel.Content;
+            Unseen<RadioButton>(all).Last().IsChecked = true;
+            SoundList list = (SoundList)Field(panel, "sounds");
+            tell();
+            Check(SaysUnseen(list, Text.Get("Mikrofon")) && SaysUnseen(list, "Müzik Kutusu") && SaysUnseen(list, Text.Get("Henüz ses çıkarmadı")) && SaysUnseen(list, Text.Get("Ses çıkaran programlar burada görünecek.")), "daha önce çıkarılan program baştan listede");
+            heard.Meet("made-up-5", "Ork Vadisi");
+            heard.Meet("made-up-2", "Lonca Sohbet");
+            heard.Meet("made-up-3", "Müzik Kutusu");
+            tell();
+            Wait(300);
+            LaidAgain(panel);
+            ToggleButton[] rows = Unseen<ToggleButton>(list).ToArray();
+            Check(rows.Length == 4 && rows.Count(r => r.IsChecked == true) == 3 && rows[1].IsChecked == false, "mikrofon ve üç program; çıkarılan kapalı, yeni gelenler sonda");
+            ShootFloating(panel, "desk-sounds");
+            ToggleButton first = rows[1];
+            Press(rows[2]);
+            Check(!heard.Hears("made-up-2") && Settings.Shared.LiveQuiet.Exists(p => p.Key == "made-up-2" && p.Name == "Lonca Sohbet"), "kapatılan hemen susuyor, sonraki yayında da");
+            tell();
+            Check(Unseen<ToggleButton>(list).ToArray()[1] == first, "satırlar yerinde duruyor");
+            Press(Unseen<ToggleButton>(list).ToArray()[1]);
+            tell();
+            Press(Unseen<ToggleButton>(list).ToArray()[2]);
+            Check(!heard.IsApart && Settings.Shared.LiveQuiet.Count == 0, "hepsi açılınca yayın yine bilgisayarın bütün sesini alıyor");
+            tell();
+            Press(Unseen<ToggleButton>(list).First());
+            tell();
+            Check(heard.IsMicrophoneOff && SaysUnseen((DependencyObject)bar.Content, Text.Get("Sessizsin")), "mikrofon kapanınca çubuk söylüyor");
+            Check(((TextBlock)Field(sign, "clock")).Text == Text.Get("İzleyicin seni duymuyor"), "oyunun üstündeki işaret de");
+            ShootFloating(bar, "bar-unheard");
+            Press(Unseen<ToggleButton>(list).First());
+            tell();
+            Check(!heard.IsMicrophoneOff && !SaysUnseen((DependencyObject)bar.Content, Text.Get("Sessizsin")), "açınca geçiyor");
+
+            c.LetStreamHear("made-up-3", "Müzik Kutusu", false);
+            heard.CannotSeparate = true;
+            tell();
+            Check(heard.IsSilent && !heard.Hears("made-up-5") && c.Status.Warning == Text.Get("İzleyicin bilgisayarın sesini duymuyor: programlar ayrılamıyor"), "Windows ayıramazsa çıkarılan duyulmuyor, uyarı var");
+            rows = Unseen<ToggleButton>(list).ToArray();
+            Check(rows.Length == 2 && rows[1].IsChecked == false, "tek satır kalıyor: bilgisayarın sesi");
+            ShootFloating(panel, "desk-sounds-whole");
+            Press(rows[1]);
+            tell();
+            Check(!heard.IsApart && c.Status.Warning == null && Settings.Shared.LiveQuiet.Count == 0, "açınca hepsi duyuluyor");
+            Press(Unseen<ToggleButton>(list).ToArray()[1]);
+            tell();
+            Check(heard.IsApart && !heard.IsSilent && c.Status.Warning == null, "bilerek kapatınca uyarı yok");
+            Press(Unseen<ToggleButton>(list).ToArray()[1]);
+            heard.CannotSeparate = false;
+            tell();
+            Unseen<RadioButton>(all).First().IsChecked = true;
         }
     }
 }

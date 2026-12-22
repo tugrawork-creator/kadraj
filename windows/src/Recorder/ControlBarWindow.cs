@@ -119,14 +119,14 @@ namespace Kadraj.Recorder
         readonly LiveBadge live = new LiveBadge(12.5, 26);
         readonly TextBlock liveRate = Ui.Text("", 14, FontWeights.Bold);
         readonly LevelMeter meter = new LevelMeter();
-        readonly Cell microphone, camera, mark, pause, shield;
-        readonly Button pauseButton, shieldButton;
+        readonly Cell microphone, camera, mark, pause, desk;
+        readonly Button pauseButton, deskButton;
         /// <summary>Whether the viewers may see the program that the user has just gone to</summary>
         readonly Border shieldRow;
         readonly TextBlock shieldTitle = Ui.Text("", 14, FontWeights.Bold);
         readonly ShieldQuestion shieldQuestion = new ShieldQuestion();
         string askedAbout;
-        bool? wasAway;
+        bool? wasAway, wasUnheard;
         readonly TextBlock markCount = Ui.Text("", 11, FontWeights.ExtraBold, Theme.OnRecord);
         readonly Border markBadge, warningRow;
         readonly TextBlock warning = Ui.Text("", 14, FontWeights.Bold, Theme.OnRecord);
@@ -166,8 +166,8 @@ namespace Kadraj.Recorder
             marks.Children.Add(Explained(Tile(mark, coordinator.Mark), Text.Get("Bu anı işaretler; düzenleyicide kolayca bulursun."), HotKeys.CanMark ? HotKeys.MarkName : null));
             marks.Children.Add(markBadge);
             pauseButton = Tile(pause, coordinator.TogglePause);
-            shield = new Cell(Glyph.Shield, Text.Get("Kalkan"), null);
-            shieldButton = Tile(shield, OpenShield);
+            desk = new Cell(Glyph.Live, Text.Get("Masa"), null);
+            deskButton = Tile(desk, OpenDesk);
 
             Button stop = Ui.Button(Text.Get("Durdur"), delegate { Task t = coordinator.Stop(); }, "RecordButton");
             Border square = Ui.Middle(new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3.5), Background = Theme.OnRecord });
@@ -178,7 +178,7 @@ namespace Kadraj.Recorder
             Button remove = Tile(new Cell(Glyph.Delete, Text.Get("Kaydı sil"), null), delegate { Ask(true); });
             remove.Background = Brushes.Transparent;
             Ui.Explain(remove, Text.Get("Geri Dönüşüm Kutusu'na taşır; önce sorar"));
-            normal = Ui.Row(0, Ui.Margin(microphone.All, 0, 0, 18, 0), Ui.Margin(camera.All, 0, 0, 18, 0), Ui.Margin(shieldButton, 0, 0, 6, 0), marks, Ui.Margin(pauseButton, 6, 0, 0, 0), Ui.Margin(stop, 8, 0, 0, 0),
+            normal = Ui.Row(0, Ui.Margin(microphone.All, 0, 0, 18, 0), Ui.Margin(camera.All, 0, 0, 18, 0), Ui.Margin(deskButton, 0, 0, 6, 0), marks, Ui.Margin(pauseButton, 6, 0, 0, 0), Ui.Margin(stop, 8, 0, 0, 0),
                 Ui.Margin(Ui.VerticalLine(28), 9, 0, 3, 0), remove);
 
             Button yes = Ui.Button(Text.Get("Sil"), delegate { Task t = coordinator.Cancel(); }, "Button", Glyph.Delete), no = Ui.Button(Text.Get("Vazgeç"), delegate { Ask(false); });
@@ -191,7 +191,7 @@ namespace Kadraj.Recorder
             Stack asked = Ui.Margin(Ui.Column(0, questionTitle, Ui.Text(Text.Get("Geri Dönüşüm Kutusu'ndan geri alabilirsin."), 13, null, Theme.Text2)), 0, 0, 12, 0);
             asked.VerticalAlignment = VerticalAlignment.Center;
             question = Ui.Row(8, Ui.Stretch(asked), yes, no);
-            foreach (UIElement e in new UIElement[] { question, waits, paused, markBadge, liveRate, shieldButton }) Ui.Show(e, false);
+            foreach (UIElement e in new UIElement[] { question, waits, paused, markBadge, liveRate, deskButton }) Ui.Show(e, false);
 
             Grid bar = Plate(Ui.Row(0, time, stream, Ui.Stretch(new Border { MinWidth = 26 }), normal, question), new Thickness(20, 0, 8, 0));
             bar.Height = High;
@@ -232,10 +232,10 @@ namespace Kadraj.Recorder
             Update();
         }
 
-        void OpenShield()
+        void OpenDesk()
         {
-            Point p = shieldButton.PointToScreen(new Point(shieldButton.ActualWidth / 2, 0));
-            coordinator.ToggleShieldPanel(new Desktop.PointI((int)p.X, (int)p.Y));
+            Point p = deskButton.PointToScreen(new Point(deskButton.ActualWidth / 2, 0));
+            coordinator.ToggleDesk(new Desktop.PointI((int)p.X, (int)p.Y));
         }
 
         void AnswerShield(bool isShown)
@@ -250,7 +250,6 @@ namespace Kadraj.Recorder
         /// <summary>What the viewers see is told where one looks anyway; a question comes only about something in front of the user.</summary>
         void ShowShield(ShieldStatus s)
         {
-            Ui.Show(shieldButton, s != null);
             string about = shieldQuestion.About(s, RecordingClock.Now);
             if (about != askedAbout)
             {
@@ -258,18 +257,18 @@ namespace Kadraj.Recorder
                 if (about != null) shieldTitle.Text = Text.Format("%@ yayında gizli", Programs.NameOf(about));
                 Ui.Show(shieldRow, about != null);
             }
-            if (s == null) return;
-            if (wasAway != s.IsAway)
+            bool isAway = s != null && s.IsAway;
+            if (wasAway != isAway)
             {
-                wasAway = s.IsAway;
-                shield.Name.Text = s.IsAway ? Text.Get("Gizlisin") : Text.Get("Kalkan");
-                Theme.Paint(shieldButton, BackgroundProperty, s.IsAway ? Theme.Warning : Theme.Fill);
-                Theme.Paint(shieldButton, ForegroundProperty, s.IsAway ? Theme.OnRecord : Theme.Text);
+                wasAway = isAway;
+                desk.Name.Text = isAway ? Text.Get("Gizlisin") : Text.Get("Masa");
+                Theme.Paint(deskButton, BackgroundProperty, isAway ? Theme.Warning : Theme.Fill);
+                Theme.Paint(deskButton, ForegroundProperty, isAway ? Theme.OnRecord : Theme.Text);
             }
-            string[] names = s.Hidden.Where(k => k != null).Select(Programs.NameOf).Distinct().Take(6).ToArray();
-            string tip = s.IsAway ? Text.Get("İzleyicin şu an yalnızca “Birazdan dönüyorum” kartını görüyor.") : names.Length > 0 ? Text.Format("Yayında gizli: %@", string.Join(", ", names))
-                : Text.Get("Yayında neyin göründüğünü değiştir");
-            if ((string)shieldButton.ToolTip != tip) shieldButton.ToolTip = tip;
+            string[] names = s == null ? new string[0] : s.Hidden.Where(k => k != null).Select(Programs.NameOf).Distinct().Take(6).ToArray();
+            string tip = isAway ? Text.Get("İzleyicin şu an yalnızca “Birazdan dönüyorum” kartını görüyor.") : names.Length > 0 ? Text.Format("Yayında gizli: %@", string.Join(", ", names))
+                : Text.Get("İzleyicinin gördüğü ve duyduğu");
+            if ((string)deskButton.ToolTip != tip) deskButton.ToolTip = tip;
         }
 
         static void Enlarge(Button b, double padding)
@@ -330,7 +329,14 @@ namespace Kadraj.Recorder
             if (wasPaused != s.IsPaused) ShowPaused(s.IsPaused);
             if (question.Visibility == Visibility.Visible && RecordingClock.Now > asksUntil) Ask(false);
 
-            Tell(microphone, s.Microphone, Glyph.Microphone, Glyph.MicrophoneOff, Text.Get("Mikrofon kaydediliyor"), Text.Get("Mikrofon kaydedilmiyor"));
+            if (wasUnheard != s.IsUnheard)
+            {
+                // Somebody who has forgotten it would talk to nobody.
+                wasUnheard = s.IsUnheard;
+                microphone.State = null;
+                microphone.Name.Text = s.IsUnheard ? Text.Get("Sessizsin") : Text.Get("Mikrofon");
+            }
+            Tell(microphone, s.Microphone, Glyph.Microphone, Glyph.MicrophoneOff, s.IsUnheard ? Text.Get("Kaydediliyor, ama izleyicin duymuyor") : Text.Get("Mikrofon kaydediliyor"), Text.Get("Mikrofon kaydedilmiyor"), s.IsUnheard);
             Tell(camera, s.Camera, Glyph.Video, Glyph.VideoOff, Text.Get("Kamera kaydediliyor"), Text.Get("Kamera kaydedilmiyor"));
             Ui.Show(meter, s.Microphone == DeviceState.On);
             if (!s.IsPaused) meter.Feed(s.Peak);
@@ -339,6 +345,7 @@ namespace Kadraj.Recorder
             if (markCount.Text != s.Marks.ToString()) markCount.Text = s.Marks.ToString();
 
             live.Show(s);
+            Ui.Show(deskButton, s.Live != null);
             ShowShield(s.Shield);
             // How much goes out tells at a glance whether the stream flows.
             Ui.Show(liveRate, isWide && s.Live == LiveState.Live);
@@ -369,15 +376,15 @@ namespace Kadraj.Recorder
             Theme.Paint(pauseButton, ForegroundProperty, isPaused ? Theme.OnAccent : Theme.Text);
         }
 
-        static void Tell(Cell cell, DeviceState state, string on, string off, string works, string doesNot)
+        static void Tell(Cell cell, DeviceState state, string on, string off, string works, string doesNot, bool isMuted = false)
         {
             if (cell.State == state) return;
             cell.State = state;
-            Brush color = state == DeviceState.Lost ? Theme.Warning : state == DeviceState.On ? Theme.Text : Theme.Text3;
-            cell.Sign.Text = state == DeviceState.On ? on : off;
+            Brush color = state == DeviceState.Lost || isMuted ? Theme.Warning : state == DeviceState.On ? Theme.Text : Theme.Text3;
+            cell.Sign.Text = state == DeviceState.On && !isMuted ? on : off;
             cell.All.ToolTip = state == DeviceState.On ? works : doesNot;
             Theme.Paint(cell.Sign, TextBlock.ForegroundProperty, color);
-            Theme.Paint(cell.Name, TextBlock.ForegroundProperty, state == DeviceState.On ? Theme.Text2 : color);
+            Theme.Paint(cell.Name, TextBlock.ForegroundProperty, state == DeviceState.On && !isMuted ? Theme.Text2 : color);
         }
     }
 

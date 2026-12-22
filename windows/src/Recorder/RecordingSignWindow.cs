@@ -25,7 +25,7 @@ namespace Kadraj.Recorder
         string news, told;
         long newsUntil;
         int clips;
-        bool wasSaving, hasFailed, wasFine = true;
+        bool wasSaving, hasFailed, wasUnheard, wasFine = true;
         readonly ShieldQuestion question = new ShieldQuestion();
 
         public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(480, 44, source)
@@ -76,6 +76,7 @@ namespace Kadraj.Recorder
                 if (problem != null && problem != told) Say(problem, 5);
                 told = problem;
                 // In a game there is no button to press. Whoever wants to change it finds the list in the menu beside the clock.
+                if (s.IsUnheard && !wasUnheard && problem == null) Say(Text.Get("İzleyicin seni duymuyor"), 5);
                 string hidden = question.About(s.Shield, RecordingClock.Now);
                 if (hidden != null && problem == null)
                 {
@@ -84,6 +85,7 @@ namespace Kadraj.Recorder
                 }
             }
             clips = s.Clips;
+            wasUnheard = s.IsUnheard;
             wasSaving = s.IsSaving;
             hasFailed = s.ClipFailed;
             string time = coordinator.IsKeeping ? Format.Last(s.Kept) : Format.Clock(s.Elapsed);

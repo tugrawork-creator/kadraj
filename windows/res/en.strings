@@ -463,7 +463,7 @@
 
 /* What the shield has covered, in the editor */
 "Kalkan" = "Shield";
-"Yayında Görünenler…" = "What the Stream Shows…";
+"Yayın Masası…" = "Stream Desk…";
 "Göster" = "Show";
 "Gizli Kalsın" = "Keep Hidden";
 "İzleyicin bu programı görür, sonraki yayınlarda da" = "Your viewers will see this program, in later streams, too";
@@ -472,7 +472,22 @@
 "Gizlisin" = "Hidden";
 "İzleyicin şu an yalnızca “Birazdan dönüyorum” kartını görüyor." = "Right now your viewers see only the card “Back in a moment”.";
 "Yayında gizli: %@" = "Hidden from the stream: %@";
-"Yayında neyin göründüğünü değiştir" = "Change what the stream shows";
+"Yayın masası" = "Stream desk";
+"Masa" = "Desk";
+"İzleyicinin gördüğü ve duyduğu" = "What viewers see and hear";
+"İzleyicinin gördüğü görüntü" = "The picture viewers see";
+"Görüntü birazdan burada" = "The picture will be here in a moment";
+"Görünenler" = "Seen";
+"Duyulanlar" = "Heard";
+"Kapattığın kayıtta kalır, izleyicin duymaz." = "What you turn off stays in the recording, but viewers don't hear it.";
+"Bilgisayarın sesi" = "Computer sound";
+"Bilgisayarın sesi kaydedilmiyor." = "The computer's sound is not being recorded.";
+"Ses çıkaran programlar burada görünecek." = "Programs that make a sound will appear here.";
+"Henüz ses çıkarmadı" = "No sound yet";
+"Sessizsin" = "Muted";
+"Kaydediliyor, ama izleyicin duymuyor" = "Being recorded, but viewers don't hear it";
+"İzleyicin seni duymuyor" = "Viewers can't hear you";
+"İzleyicin bilgisayarın sesini duymuyor: programlar ayrılamıyor" = "Viewers can't hear the computer: programs can't be told apart";
 "Özel yazılar kapatılamıyor: Windows yazıları okuyamıyor" = "Private texts can't be covered: Windows can't read text";
 "Yayın Kalkanı" = "Stream Shield";
 "Seçtiklerim" = "What I choose";

@@ -16,7 +16,7 @@ namespace Kadraj.Recorder
     /// <summary>Which programs a stream may show: those that are open now, and those that were allowed before. Each has a switch.</summary>
     sealed class ShieldList : ScrollViewer
     {
-        const double High = 46;
+        public const double High = 46;
         readonly Stack rows = Ui.Column(0);
         /// <summary>How often the list was asked for: only the last answer counts.</summary>
         int turn;
@@ -35,6 +35,8 @@ namespace Kadraj.Recorder
         }
 
         public List<Programs.Shown> All { get; private set; }
+        /// <summary>Those that the lines were made for.</summary>
+        List<Programs.Shown> filled;
         /// <summary>Whether a program (Programs.KeyOf) may be seen. While it streams, a game has been let in that no setting knows.</summary>
         public Func<string, bool> Shows = key => Settings.Shared.ShieldPrograms.Exists(p => p.Key == key);
 
@@ -56,17 +58,32 @@ namespace Kadraj.Recorder
         public void Fill()
         {
             if (All == null) return;
-            rows.Children.Clear();
-            foreach (Programs.Shown p in All) rows.Children.Add(Row(p, Shows(p.Key)));
+            if (filled != All)
+            {
+                filled = All;
+                rows.Children.Clear();
+                foreach (Programs.Shown p in All) rows.Children.Add(Row(p, Shows(p.Key)));
+                return;
+            }
+            // The same lines: only what has changed moves.
+            for (int i = 0; i < All.Count; i++) ((ToggleButton)rows.Children[i]).IsChecked = Shows(All[i].Key);
         }
 
         ToggleButton Row(Programs.Shown p, bool isShown)
         {
-            ToggleButton b = Ui.Switch(p.Name, isShown, delegate(bool on) { if (Changed != null) Changed(p.Key, p.Name, on); });
-            TextBlock name = Ui.Text(p.Name, 14.5, FontWeights.Bold);
+            return Line(p.Name, p.IsOpen ? null : Text.Get("Şu an açık değil"), Sign(p, 24), isShown, delegate(bool on) { if (Changed != null) Changed(p.Key, p.Name, on); });
+        }
+
+        /// <summary>A line with a switch, as in all of these lists.</summary>
+        /// <param name="more">Below the name; null: nothing</param>
+        public static ToggleButton Line(string title, string more, FrameworkElement sign, bool isOn, Action<bool> changed)
+        {
+            ToggleButton b = Ui.Switch(title, isOn, changed);
+            TextBlock name = Ui.Text(title, 14.5, FontWeights.Bold);
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
             UIElement what = name;
-            if (!p.IsOpen) what = Ui.Column(0, name, Ui.Text(Text.Get("Şu an açık değil"), 12.5, null, Theme.Text2));
-            b.Content = Ui.Row(11, Sign(p, 24), Ui.Stretch(Ui.Middle((FrameworkElement)what)));
+            if (more != null) what = Ui.Column(0, name, Ui.Text(more, 12.5, null, Theme.Text2));
+            b.Content = Ui.Row(11, sign, Ui.Stretch(Ui.Middle((FrameworkElement)what)));
             b.Height = High;
             b.FocusVisualStyle = Theme.Style("LineSwitchFocus");
             return b;
@@ -113,86 +130,6 @@ namespace Kadraj.Recorder
         public void Answer(string key)
         {
             answered.Add(key);
-        }
-    }
-
-    /// <summary>
-    /// While it streams: who may be seen, above the bar or beside the clock. A switch counts at once, also for the moment that
-    /// still waits to be sent.
-    /// </summary>
-    sealed class ShieldPanelWindow : OverlayWindow
-    {
-        const double Room = 24, Wide = 372, High = 560;
-        readonly RecordingCoordinator coordinator;
-        readonly ShieldList list = new ShieldList(6.5);
-        readonly TextBlock news = Ui.Note("", 13.5);
-        /// <summary>See ShieldRules.Game</summary>
-        string game;
-        /// <summary>Above this it stands (pixels of the desktop); null: where the clock of Windows is</summary>
-        readonly Interop.Desktop.PointI? above;
-
-        public ShieldPanelWindow(RecordingCoordinator coordinator, Kadraj.Capture.CaptureSource source, Interop.Desktop.PointI? above) : base(Wide + 2 * Room, High, source)
-        {
-            this.coordinator = coordinator;
-            this.above = above;
-            Button close = Ui.IconButton(Glyph.Close, Text.Get("Kapat"), Close);
-            close.Focusable = false;
-            bool showsAll = coordinator.Shield != null && coordinator.Shield.AllowsAll;
-            TextBlock what = Ui.Note(Text.Get(showsAll ? "Her şey görünüyor; e-posta, telefon, kart gibi özel yazılar kapatılıyor." : "Kapalı olanları izleyicin görmez."), 13.5);
-            Stack all = Ui.Column(0, Ui.Row(8, Ui.Stretch(Ui.Text(Text.Get("Yayında görünenler"), 17, FontWeights.ExtraBold)), close), what);
-            if (!showsAll) all.Children.Add(Ui.Margin(list, 0, 8, -10, 0));
-            all.Children.Add(Ui.Margin(news, 0, 8, 0, 0));
-            Grid plate = Plate(all, new Thickness(18, 12, 12, 16));
-            plate.Width = Wide;
-            plate.VerticalAlignment = VerticalAlignment.Bottom;
-            plate.Margin = new Thickness(Room);
-            Content = plate;
-            Corner = 20;
-            Shade = Room;
-            list.Shows = key => coordinator.Shield != null && coordinator.Shield.Allows(key);
-            list.Changed += coordinator.LetStreamShow;
-            coordinator.StatusChanged += Update;
-            coordinator.ShieldChanged += list.Fill;
-            Closed += delegate
-            {
-                coordinator.StatusChanged -= Update;
-                coordinator.ShieldChanged -= list.Fill;
-            };
-            Update();
-            list.Load();
-        }
-
-        protected override Interop.Desktop.PointI Position(int width, int height)
-        {
-            int left = Area.Right - width, top = Area.Bottom - height;
-            if (above.HasValue)
-            {
-                left = above.Value.X - width / 2;
-                top = above.Value.Y - height + (int)((Room - 10) * Scale);
-            }
-            return new Interop.Desktop.PointI(Math.Max(Area.Left, Math.Min(left, Area.Right - width)), Math.Max(Area.Top, Math.Min(top, Area.Bottom - height)));
-        }
-
-        void Update()
-        {
-            ShieldStatus s = coordinator.Status.Shield;
-            if (coordinator.Shield != null && coordinator.Shield.Game != game)
-            {
-                game = coordinator.Shield.Game;
-                list.Fill();
-            }
-            List<string> lines = new List<string>();
-            if (s != null)
-            {
-                if (s.IsAway) lines.Add(Text.Get("İzleyicin şu an yalnızca “Birazdan dönüyorum” kartını görüyor."));
-                if (s.CannotRead) lines.Add(PrivatePlaces.CannotRead);
-                else if (s.Texts > 0) lines.Add(Text.Format("Şu an %lld özel yazı kapalı.", s.Texts));
-                // What draws over a game cannot be told apart from it.
-                if (s.Glasses.Length > 0 && !s.IsAway) lines.Add(Text.Format("Başkalarının üstüne çizdiği için kapatılamıyor: %@", string.Join(", ", s.Glasses.Select(Programs.NameOf).Distinct())));
-            }
-            string text = string.Join("\n", lines);
-            if (news.Text != text) news.Text = text;
-            Ui.Show(news, text.Length > 0);
         }
     }
 }

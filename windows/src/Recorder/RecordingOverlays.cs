@@ -424,7 +424,7 @@ namespace Kadraj.Recorder
         CameraView view;
         ControlBarWindow bar;
         RecordingSignWindow sign;
-        ShieldPanelWindow panel;
+        DeskWindow desk;
         ChatWindow chat;
 
         public readonly Dispatcher Dispatcher = Dispatcher.CurrentDispatcher;
@@ -520,24 +520,29 @@ namespace Kadraj.Recorder
             chat.Show();
         }
 
-        /// <param name="above">See ShieldPanelWindow</param>
-        public void ToggleShieldPanel(RecordingCoordinator coordinator, CaptureSource source, Desktop.PointI? above)
+        public bool HasDesk { get { return desk != null; } }
+        /// <summary>It stands on another display than what is recorded.</summary>
+        public bool IsDeskElsewhere { get; private set; }
+
+        /// <param name="above">See DeskWindow</param>
+        public void ToggleDesk(RecordingCoordinator coordinator, CaptureSource source, Desktop.PointI? above, bool isElsewhere)
         {
-            if (panel != null)
+            if (desk != null)
             {
-                panel.Close();
+                desk.Close();
                 return;
             }
-            Appears(typeof(ShieldPanelWindow));
-            panel = new ShieldPanelWindow(coordinator, source, above);
-            panel.Closed += delegate { panel = null; };
-            panel.Show();
+            Appears(typeof(DeskWindow));
+            IsDeskElsewhere = isElsewhere;
+            desk = new DeskWindow(coordinator, source, above);
+            desk.Closed += delegate { desk = null; };
+            desk.Show();
         }
 
         public Task Hide()
         {
             CancelCountdown();
-            if (panel != null) panel.Close();
+            if (desk != null) desk.Close();
             if (bar != null) bar.Close();
             if (bubble != null) bubble.Close();
             if (stage != null) stage.Close();

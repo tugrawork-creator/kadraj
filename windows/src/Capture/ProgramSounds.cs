@@ -7,6 +7,7 @@ using Kadraj.App;
 using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Models;
+using Kadraj.Shield;
 
 namespace Kadraj.Capture
 {
@@ -29,6 +30,8 @@ namespace Kadraj.Capture
         sealed class Voice
         {
             public string Key, Name, File;
+            /// <summary>See Programs.KeyOf</summary>
+            public string Program;
             /// <summary>Belongs to one capture at a time; held while its samples are taken.</summary>
             public MovieFile Movie;
             /// <summary>Of the recording, when the file begins: at a block of sound.</summary>
@@ -56,12 +59,22 @@ namespace Kadraj.Capture
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         readonly Thread thread;
         /// <summary>Windows cannot do it, or did not want to several times.</summary>
-        int failures;
+        volatile int failures;
         /// <summary>What Windows plays on.</summary>
         string device;
         /// <summary>Guarded by voices</summary>
         int holds;
         volatile bool isOver;
+
+        /// <summary>
+        /// Everything that is heard while the recording runs: a thing that stands for the source, the program (Programs.KeyOf), its
+        /// name, samples, frames, and whether they are more than silence. On the threads of the sound.
+        /// </summary>
+        public Action<object, string, string, float[], int, bool> Listener;
+
+        /// <summary>Windows does not tell the programs apart, or not any more.</summary>
+        public bool HasFailed { get { return failures >= 3; } }
+
         /// <summary>For tests, whose sounds nobody is to hear: they are made louder here.</summary>
         internal static float Gain = 1;
         /// <summary>For tests: files in place of programs</summary>
@@ -130,7 +143,7 @@ namespace Kadraj.Capture
                 lock (voices)
                 {
                     voice = voices.Find(v => v.Key == p.Key && !ears.Exists(e => e.Voice == v));
-                    if (voice == null) voices.Add(voice = new Voice { Key = p.Key, Name = p.Name, Holds = holds });
+                    if (voice == null) voices.Add(voice = new Voice { Key = p.Key, Name = p.Name, Program = Programs.Meet(p.Key), Holds = holds });
                 }
                 ears.Add(new Ear { Process = p.Process, Voice = voice, Capture = Open(p.Process, (s, frames, time, jumped) => Hear(voice, s, frames, time, jumped)) });
             }
@@ -192,6 +205,8 @@ namespace Kadraj.Capture
             if (Gain != 1) for (int i = 0; i < frames * 2; i++) samples[i] *= Gain;
             bool isAudible = false;
             for (int i = 0; i < frames * 2 && !isAudible; i++) isAudible = Math.Abs(samples[i]) > Audible;
+            Action<object, string, string, float[], int, bool> listener = Listener;
+            if (listener != null && !isOver) listener(v, v.Program, v.Name, samples, frames, isAudible);
             lock (v)
             {
                 if (v.HasFailed || isOver || v.Movie == null && !isAudible) return;

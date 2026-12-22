@@ -21,6 +21,10 @@ namespace Kadraj.Live
         public const double LongestDelay = 3;
         /// <summary>What a stream may show; null: everything. With it the stream is as far behind the screen as the shield needs (StreamShield.Delay).</summary>
         public ShieldRules Shield;
+        /// <summary>What the viewers hear; null: everything that is recorded.</summary>
+        public LiveSounds Sounds;
+        /// <summary>Shows the user what is sent; null: nobody will want to see it.</summary>
+        public LiveMirror Mirror;
         public int Width, Height, Fps = 30, AudioBitRate = 160000, Channels = 2;
         public double VideoBitRate = 6e6;
     }

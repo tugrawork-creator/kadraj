@@ -10,6 +10,7 @@ using Kadraj.Characters;
 using Kadraj.Design;
 using Kadraj.Interop;
 using Kadraj.Library;
+using Kadraj.Live;
 using Kadraj.Models;
 using Kadraj.Shield;
 
@@ -54,7 +55,8 @@ namespace Kadraj.Recorder
         long lastPress;
         int clips;
         bool isSaving, clipFailed;
-        ShieldRules shield;
+        /// <summary>How this recording is streamed; null: it is not.</summary>
+        LiveSettings stream;
 
         public RecordingPhase Phase { get; private set; }
         public RecordingStatus Status { get; private set; }
@@ -88,22 +90,53 @@ namespace Kadraj.Recorder
         public bool IsKeeping { get { return Phase == RecordingPhase.Recording && session != null && session.IsKeeping; } }
 
         /// <summary>What the stream of this recording may show; null: there is no stream, or nothing is hidden from it.</summary>
-        public ShieldRules Shield { get { return Phase == RecordingPhase.Recording ? shield : null; } }
+        public ShieldRules Shield { get { return HasDesk ? stream.Shield : null; } }
+        /// <summary>What the viewers hear; null: there is no stream.</summary>
+        public LiveSounds Sounds { get { return HasDesk ? stream.Sounds : null; } }
+        /// <summary>The picture of the stream; null: there is none.</summary>
+        public LiveMirror Mirror { get { return HasDesk ? stream.Mirror : null; } }
+        /// <summary>It is streamed, so there is something for the desk to show.</summary>
+        public bool HasDesk { get { return Phase == RecordingPhase.Recording && stream != null; } }
 
         /// <summary>Counts at once, and for the next streams, too.</summary>
         /// <param name="key">See Programs.KeyOf</param>
         public void LetStreamShow(string key, string name, bool isShown)
         {
-            if (shield != null) shield.Set(key, isShown);
+            if (stream != null && stream.Shield != null) stream.Shield.Set(key, isShown);
             Settings.Shared.LetStreamsShow(key, name, isShown);
             if (ShieldChanged != null) ShieldChanged();
         }
 
-        /// <summary>Opens or closes the list of what the stream shows.</summary>
-        /// <param name="above">See ShieldPanelWindow</param>
-        public void ToggleShieldPanel(Desktop.PointI? above = null)
+        /// <summary>The same for the ears.</summary>
+        /// <param name="key">See LiveSounds.Set</param>
+        public void LetStreamHear(string key, string name, bool isHeard)
         {
-            if (Shield != null) overlays.ToggleShieldPanel(this, LastOptions.Source, above);
+            if (stream != null && stream.Sounds != null) stream.Sounds.Set(key, isHeard);
+            Settings.Shared.LetStreamsHear(key, name, isHeard);
+        }
+
+        /// <summary>
+        /// Opens or closes the desk of the stream. It stands above the bar, or else on another display if there is one; whether
+        /// the user wants to have it there is remembered for the next game.
+        /// </summary>
+        /// <param name="above">See DeskWindow</param>
+        public void ToggleDesk(Desktop.PointI? above = null)
+        {
+            if (!HasDesk) return;
+            CaptureSource other = above.HasValue ? null : OtherDisplay(LastOptions.Source);
+            if (overlays.HasDesk && overlays.IsDeskElsewhere || !overlays.HasDesk && other != null)
+            {
+                Settings.Shared.LiveDesk = !overlays.HasDesk;
+                Settings.Shared.Save();
+            }
+            overlays.ToggleDesk(this, other ?? LastOptions.Source, above, other != null);
+        }
+
+        /// <summary>One where the recorded window or display is not; null: there is only one.</summary>
+        static CaptureSource OtherDisplay(CaptureSource recorded)
+        {
+            IntPtr monitor = recorded.Monitor;
+            return CaptureSource.Displays().Find(d => d.Monitor != monitor);
         }
 
         void SetPhase(RecordingPhase phase)
@@ -144,7 +177,7 @@ namespace Kadraj.Recorder
             // The shortcut and the tray start again with these, maybe a day later: never live then, nor is the key kept in
             // memory. A stream begins only where the user chooses it.
             LastOptions.Live = null;
-            shield = options.Live != null ? options.Live.Settings.Shield : null;
+            stream = options.Live != null ? options.Live.Settings : null;
             wantsToCancel = sourceIsGone = clipFailed = false;
             clips = 0;
             lastPress = long.MinValue / 2;
@@ -271,6 +304,11 @@ namespace Kadraj.Recorder
             if (o.Live != null && o.Chat != null) await Show(delegate
             {
                 overlays.ShowChat(this, o.Source, o.Chat);
+                return Task.FromResult(0);
+            });
+            if (o.Live != null && o.Game && Settings.Shared.LiveDesk && OtherDisplay(o.Source) != null) await Show(delegate
+            {
+                ToggleDesk();
                 return Task.FromResult(0);
             });
             Watch(begun);

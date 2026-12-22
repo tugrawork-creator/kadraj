@@ -68,6 +68,14 @@ namespace Kadraj.Shield
             return version.Replace(path, "*").Replace('/', '\\').ToLowerInvariant();
         }
 
+        /// <summary>The same for a program that is known by its file. Its name and its sign are found by the key from now on.</summary>
+        public static string Meet(string path)
+        {
+            string key = KeyOf(path);
+            lock (paths) paths[key] = path;
+            return key;
+        }
+
         static readonly string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).ToLowerInvariant() + "\\";
 
         /// <summary>The desktop, the start menu, what one selects a part of the screen with: they may fill a display, but nobody plays them.</summary>
@@ -125,6 +133,10 @@ namespace Kadraj.Shield
             return sorted;
         }
 
+        /// <summary>For tests, whose programs lie nowhere.</summary>
+        internal static Func<string, System.Windows.Media.Imaging.BitmapSource> Sign = SignOf;
+
+        /// <summary>null: it has none, or nobody knows where the program lies. Not on the thread of the interface.</summary>
         static System.Windows.Media.Imaging.BitmapSource SignOf(string key)
         {
             string path;
