@@ -1,0 +1,80 @@
+<!--
+{
+ "kind": "guide",
+ "order": 8,
+ "twin": "/kamerasiz-yayin",
+ "title": "Stream without a face cam: a character with your voice",
+ "description": "How to stream or make videos without showing your face: a character whose mouth moves with your microphone. Four free programs, your own drawing, and OBS.",
+ "h1": "How do you stream without a face cam?",
+ "crumb": "Stream without a face cam",
+ "og_title": "Stream without a face cam",
+ "og_alt": "The title “Stream without a face cam” on a colorful gradient, with the name Tuğra Avcı",
+ "date": "2026-12-23",
+ "card": "A character that talks with your voice in place of your face: programs, your own drawing, settings.",
+ "related": ["/en/record-gameplay-on-pc", "/en/how-to-clip-on-pc"]
+}
+-->
+<p class="answer">To stream without a face cam, put a character in its place whose mouth moves with your microphone. People call this a PNGtuber: two pictures are enough, one with the mouth closed and one with it open, and you need no camera. If you stream with OBS, a program such as veadotube mini hands the character to it. On Windows, Kadraj has six characters built in, with no second program, and you can add them to an old recording, too.</p>
+
+<h2 id="programs">Which program should you use to stream without a camera?</h2>
+<p>If your stream is set up in OBS, start with veadotube mini. If you want a model that also shows the expressions of your face, look at VTube Studio, but that one mainly works with a camera. If you want the recording, the stream and the character in one program, use Kadraj.</p>
+<div class="scroll"><table>
+<caption>Free programs that move a character with your voice</caption>
+<thead><tr><th scope="col">Program</th><th scope="col">The character</th><th scope="col">What moves it</th><th scope="col">Systems</th><th scope="col">How it gets into the stream</th></tr></thead>
+<tbody>
+<tr><th scope="row">veadotube mini</th><td>Your own pictures: PNG, GIF, WebP</td><td>The microphone</td><td>Windows, macOS, Linux</td><td>As a source in OBS</td></tr>
+<tr><th scope="row">PNGTuber Plus</th><td>Your own PNGs, in several parts</td><td>Talking and blinking</td><td>Windows, macOS, Linux</td><td>As a source in OBS, transparent or with a green background</td></tr>
+<tr><th scope="row">VTube Studio</th><td>A Live2D model</td><td>A webcam or a phone; the lips can use the microphone</td><td>Windows, macOS</td><td>As a source in OBS</td></tr>
+<tr><th scope="row">Kadraj 2.7</th><td>Six built-in characters or your own PNGs</td><td>The microphone and the mouse</td><td>Windows</td><td>In Kadraj’s own stream and recording</td></tr>
+</tbody>
+</table></div>
+<p>VTube Studio is free; it shows a watermark while webcam tracking is on, and removing it costs money. For veadotube mini and PNGTuber Plus you name your own price, which can be zero. The latest version on the page of PNGTuber Plus is from March 2024.</p>
+
+<h2 id="pictures">How many pictures does your own character need?</h2>
+<p>Start with two: mouth closed and mouth open. Draw both again with the eyes closed, and the character blinks.</p>
+<ul>
+  <li><b>Make them all the same size.</b> Keep the character in the same place in every picture, or it jumps while you talk.</li>
+  <li><b>Leave the background transparent.</b> Save them as PNG; JPEG can’t be transparent.</li>
+  <li><b>Use a square canvas.</b> The documentation of veadotube suggests about 1024 × 1024 pixels and allows up to 2048 × 2048.</li>
+  <li><b>Use a drawing that is yours.</b> If somebody else drew it, get their permission to show it on stream.</li>
+</ul>
+
+<h2 id="obs">How do you add the character to OBS?</h2>
+<p>You leave the character program open and add its window to OBS as a source. On Windows with veadotube mini, the short way is this:</p>
+<ol>
+  <li>In veadotube mini, pick your microphone, put your pictures in their places and make the background transparent.</li>
+  <li>In OBS, add a <b>Game Capture</b> source, choose <b>Capture specific window</b> and pick the window of veadotube.</li>
+  <li>Switch on <b>Allow Transparency</b> in the source’s properties. It is off by default, and without it the character has a black background.</li>
+  <li>Make the character smaller and move it to a corner where it covers nothing important in the game.</li>
+</ol>
+<p>Window Capture has no transparency. If you use that, give the character a background in a single color and remove it with OBS’s color key filter.</p>
+
+<h2 id="kadraj">How do you put a character in the camera’s place in Kadraj?</h2>
+<p><a href="/en/windows#character">Kadraj for Windows</a> 2.7 comes with a cat, a fox, a robot, a frog, a ghost and a skull. Their mouths move with your voice, their eyes follow your mouse, and they jump when you shout. Your camera is never switched on.</p>
+<figure><img src="/assets/characters.webp" alt="Six characters side by side in front of a drawn game: a fox, a cat, a robot, a ghost, a frog and a skull, all with headphones"><figcaption>Kadraj’s six characters. Each comes in three colors; the game was drawn for this picture.</figcaption></figure>
+<ol>
+  <li>In <b>New Recording</b>, open the camera card and choose one under <b>Pick a Character</b>.</li>
+  <li>For a drawing of your own, click <b>Your Picture</b> and drop your PNGs there. One is enough; you can give up to five, for talking, blinking and shouting.</li>
+  <li>Switch off <b>Colored Backdrop</b> if the character should stand right in front of the game.</li>
+  <li>If you also want to stream, switch on <b>Live Stream</b>, choose Twitch, YouTube or Kick and paste your stream key.</li>
+  <li>Click <b>Start Recording</b> or <b>Start Recording and Stream</b>. While you record a game, the character isn’t in front of it on your screen; only your viewers see it.</li>
+</ol>
+<p>After the recording, you can change the character on the <b>Camera</b> tab of the editor. That tab also adds one to your old recordings; to talk, it needs your microphone in that recording.</p>
+<figure><img src="/assets/editor-character-en.webp" alt="The Kadraj editor: an orange cat with headphones in front of a drawn game, the six characters and Your Picture on the right, and a timeline below"><figcaption>The color, the size and the place of the character can still be changed after recording.</figcaption></figure>
+<p>Kadraj has no hand movements, no expressions that change with a key and no Live2D models. If you need those, use OBS with one of the programs above. The Mac version has no characters.</p>
+
+<h2 id="mouth">What if the mouth doesn’t follow your voice?</h2>
+<ul>
+  <li><b>It doesn’t move at all:</b> The program may use the wrong microphone. On Windows, also check the permission under <b>Settings › Privacy &amp; security › Microphone</b>.</li>
+  <li><b>It moves while you’re silent:</b> The microphone hears the game or your keyboard. Wear headphones, move the microphone closer to your mouth and turn its level down.</li>
+  <li><b>It moves too late:</b> If you gave your microphone a delay in OBS, give the character the same delay.</li>
+</ul>
+
+<h2 id="sources">Sources</h2>
+<ul class="sources">
+<li><a href="https://olmewe.itch.io/veadotube-mini">olmewe: veadotube mini</a>, read on December 23, 2026</li>
+<li><a href="https://veado.tube/docs/usage/mini/">veadotube: mini guide</a> and <a href="https://veado.tube/docs/usage/obs/">OBS page</a>, read on December 23, 2026</li>
+<li><a href="https://kaiakairos.itch.io/pngtuber-plus">kaiakairos: PNGTuber Plus</a>, read on December 23, 2026</li>
+<li><a href="https://store.steampowered.com/app/1325860/VTube_Studio/">Steam: VTube Studio</a>, read on December 23, 2026</li>
+<li><a href="https://obsproject.com/kb/game-capture-source">OBS Project: Game Capture Source</a>, read on December 23, 2026</li>
+</ul>

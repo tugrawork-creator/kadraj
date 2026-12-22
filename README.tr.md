@@ -11,14 +11,15 @@ düzenlemeni sağlar: imleci takip eden otomatik zoom'lar, yumuşatılmış imle
 gradyan arka planlar, balon olarak ya da ekranın yanında kamera, altyazılar ve söylediklerinin metni: metinden bir
 cümleyi sildiğinde video da kesilir. MP4 ya da GIF olarak dışa aktarır.
 
-Proje dosyaları ve özellikleri aynı olan iki yerel uygulama var; yalnızca canlı yayını Windows uygulaması yapar. Mac uygulaması Swift ile, SwiftUI,
+Aynı proje dosyalarını kullanan iki yerel uygulama var. Karakterler, En İyi Anlar, ekran görüntüsü ve canlı yayın gibi bazı
+özellikler yalnızca Windows'ta; aşağıda yanlarında yazıyor. Mac uygulaması Swift ile, SwiftUI,
 ScreenCaptureKit ve AVFoundation üzerine yazıldı ve macOS 26'nın Liquid Glass tasarım dilini kullanıyor. Windows
 uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direct3D 11 ve Media Foundation.
 İkisinin de üçüncü taraf bağımlılığı yok. Arayüz Türkçe ve İngilizce.
 
 ## Özellikler
 
-![Windows'ta düzenleyici: renkli arka plan üstünde bir kayıt, bulanıklaştırılmış bir alan ve altta otomatik zoom'larla maskenin durduğu zaman çizelgesi](docs/editor-windows-tr.webp)
+![Windows'ta düzenleyici: çizilmiş bir oyunun önünde turuncu bir kedi, sağda altı karakter, altta bir işaretle iki zoom'un durduğu zaman çizelgesi](docs/editor-windows-tr.webp)
 
 **Kayıt**
 
@@ -27,9 +28,13 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 - **Oyun kaydı**: oyunun üstünde yalnızca küçük bir kayıt işareti durur, fare ve tuşlar izlenmez, kayıt sen isteyene
   kadar kütüphanede bekler
 - **Klip**: oyunun yalnızca son 15 ile 120 saniyesini sakla, güzel bir şey olunca tek kısayolla kaydet (⌥⌘M, Windows'ta
-  Ctrl+Alt+M). O ana kadar diske hiçbir şey yazılmaz
+  Ctrl+Alt+M). O ana kadar diske hiçbir şey yazılmaz. Windows'ta istersen bağırınca da klip alır: Kadraj yalnızca sesinin
+  yüksekliğine bakar
 - Windows'ta **canlı yayın**: kaydederken Twitch, YouTube, Kick ya da başka bir RTMP adresine kayıttaki görünümle yayın
   yap. Kayıt her zamanki gibi kaydedilir; yayın koparsa kayıt sürer. Yayın anahtarı Windows'un kimlik kasasında durur
+- Windows'ta **ekran görüntüsü**, Ctrl+Alt+F ya da Print Screen ile: bir alan, bir pencere ya da bütün ekran; tam ekran
+  oyunda hiç sormadan. Üstüne ok, çerçeve, yazı ve arka plan koy ya da bir yeri geri gelmeyecek biçimde gizle. Oyunun son
+  saniyelerini saklarken geç bastıysan önceki beş saniyeden bir kare seç
 - Duraklat, sürdür; aralar videoda yer almaz
 - Kaydederken **bir anı işaretle** (⌥⌘M, Windows'ta Ctrl+Alt+M), düzenleyicide yeniden bul: işaretten işarete geç ya da
   yalnızca çevrelerini tut
@@ -40,6 +45,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 - İstersen **Claude senin yerine kurgular**: [kendi Claude'una](#claude-ile-kurgu) “son kaydımı bir dakikaya indir” yaz.
   Kurgusu kütüphanene yeni bir kayıt olarak gelir, seninki olduğu gibi kalır
+- Windows'ta **En İyi Anlar**: Kadraj uzun bir kaydın güzel yerlerini işaretlerinden, bağırdığın yerlerden, ekranda bir anda
+  beliren yazılardan ve oyunun sesinden bulur. Klip yap, birleştir ya da bir dakikalık özet iste. Hepsi bilgisayarında olur
 - **Başka yerden gelen videolar** da düzenlenir: MP4 ya da MOV, Windows'ta MKV dosyasını da aç ya da kütüphanenin
   üstüne bırak. Dosyanın kendisi olduğu gibi kalır
 - **Otomatik zoom** tıklamalarından üretilir; zaman çizelgesine elle zoom da eklenir
@@ -66,6 +73,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 - **Kamera** görüntünün istediğin yerinde bir balon olur, ekranın yanına, üstüne ya da altına geçer ya da tek başına
   görünür. Videonun her bölümü başka türlü olabilir; birinden ötekine yumuşakça geçilir
+- Windows'ta **kamera yerine karakter**: kedi, tilki, robot, kurbağa, hayalet ya da kuru kafa senin sesinle konuşur, fareni
+  izler; kayıtta da yayında da. Eski bir kayda sonradan ekle ya da kendi PNG resimlerini kullan
 - **Yüz üstte, oyun altta**: tek düğmeyle oyundan Shorts, Reels ya da TikTok için dikey klip çıkar. Kameran
   yayınlardaki gibi zaten görüntünün içindeyse Kadraj onu arar
 - 42 gradyan arka plan (mesh, pastel, koyu, klasik), düz renk, görsel ya da **kaydın kendisi, büyütülmüş ve bulanık**:
@@ -76,6 +85,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 **Dışa aktarma**
 
 - 4K'ya kadar, 30 ya da 60 fps H.264 / HEVC MP4 veya GIF
+- Windows'ta **Discord için Kopyala**: klibi 10, 20, 50 ya da 100 MB'a sığdırıp panoya koyar. Dışa aktarırken de dosya
+  boyutuna sınır koyabilirsin
 - Telefon için dikey videolar, gösterdikleri bölüm daha dar olsa da 1080 × 1920 (9:16) ya da 1080 × 1350 (4:5) çıkar
 
 ![Hazır arka planlar](docs/backgrounds.png)
@@ -169,8 +180,8 @@ konuşan başka programlar da aynı araçları kullanabilir: `Kadraj mcp` komutu
 
 ### Gizlilik
 
-Kayıtların bilgisayarında, `~/Movies/Kadraj` ya da `Videolar\Kadraj` klasöründe durur; Kadraj hiçbir
-veri toplamaz. İnternete yalnızca şunlar için çıkar:
+Kayıtların bilgisayarında, `~/Movies/Kadraj` ya da `Videolar\Kadraj` klasöründe, ekran görüntülerin `Resimler\Kadraj`
+klasöründe durur; Kadraj hiçbir veri toplamaz. İnternete yalnızca şunlar için çıkar:
 
 - Günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sorar. Bunu **Güncellemeleri Otomatik Denetle** ile
   kapatabilirsin: Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.
