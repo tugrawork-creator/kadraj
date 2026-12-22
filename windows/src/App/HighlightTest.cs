@@ -406,6 +406,13 @@ namespace Kadraj.App
                 p.Duration = 700;
                 Check(HighlightNotes.Load(folder, p) == null, "başka uzunlukta bir kaydın notu sayılmıyor");
                 p.Duration = 600;
+                File.WriteAllText(file, whole + new string(' ', 1 << 20));
+                Check(HighlightNotes.Load(folder, p) == null, "dev bir not okunmuyor");
+                report.Moments = Enumerable.Range(0, 1000).Select(i => new Highlight { From = i * 0.4 + 0.123, Until = i * 0.4 + 12.345, Best = i * 0.4 + 6.789, Score = 1.234, Reasons = (HighlightReason)15 }).ToList();
+                report.Curve = Enumerable.Repeat(1f, HighlightFinder.MostOfCurve).ToArray();
+                HighlightNotes.Save(folder, p, report);
+                read = HighlightNotes.Load(folder, p);
+                Check(read != null && read.Moments.Count == 1000 && read.Curve.Length == HighlightFinder.MostOfCurve, "bin işaretli bir oyunun notu okunuyor: " + new FileInfo(file).Length / 1000 + " KB");
 
                 Random random = new Random(23);
                 string wrong = null;

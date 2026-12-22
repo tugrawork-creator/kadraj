@@ -19,6 +19,8 @@ namespace Kadraj.Highlights
         const int CurrentRules = 1;
         /// <summary>Nobody sets so many marks. The file may come from anywhere.</summary>
         const int Most = 1000;
+        /// <summary>So many marks do not need a quarter of it (bytes). More is not even read.</summary>
+        const long Largest = 1 << 20;
 
         [Required] public int Rules;
         /// <summary>Length of the recording that it is about (seconds)</summary>
@@ -42,9 +44,9 @@ namespace Kadraj.Highlights
         {
             try
             {
-                string file = Path.Combine(folder, FileName);
-                if (!File.Exists(file)) return null;
-                HighlightNotes notes = Json.To<HighlightNotes>(Json.Parse(File.ReadAllText(file)));
+                FileInfo file = new FileInfo(Path.Combine(folder, FileName));
+                if (!file.Exists || file.Length > Largest) return null;
+                HighlightNotes notes = Json.To<HighlightNotes>(Json.Parse(File.ReadAllText(file.FullName)));
                 if (notes == null || notes.Rules != CurrentRules || Math.Abs(notes.Duration - p.Duration) > 0.5 || notes.Moments.Count > Most) return null;
                 HighlightReport report = new HighlightReport();
                 foreach (Moment m in notes.Moments)
