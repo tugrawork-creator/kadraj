@@ -297,6 +297,12 @@ namespace Kadraj.App
             clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Same);
             Check(Say(clip) == "100-105 + 108-114 ×2" && IsInOrder(clip) && IsNear(HighlightClips.Length(p, new[] { At(100, 114) }), 8), "kullanıcının kestiği dışarıda, hızlandırdığı hızlı: " + Say(clip));
             Check(HighlightClips.Length(p, new[] { At(20, 40) }) == 0 && HighlightClips.Length(p, new[] { At(300, 320) }) == 0, "tümü kesilmişse geriye bir şey kalmıyor");
+            p.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 103 }, new Clip { SourceStart = 108.5, SourceEnd = 600 } };
+            clip = HighlightClips.Of(p, new[] { At(100, 112) }, ClipShape.Same);
+            clip.Id = Guid.NewGuid();
+            Project several = HighlightClips.Of(p, new[] { At(100, 112), At(150, 162) }, ClipShape.Same);
+            several.Id = Guid.NewGuid();
+            Check(HighlightClips.MiddleOf(clip, p) == 106 && HighlightClips.MiddleOf(several, p) == null, "ortası kesik anın klibi de tanınıyor, birleşik klip o anın değil");
 
             p = Recorded(false);
             clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Upright);
@@ -374,6 +380,28 @@ namespace Kadraj.App
             model.Stretch(own, own.From, own.Until + 5);
             model.Point(500);
             Check(model.Moments.Contains(own) && model.Moments.Count == 5, "ucu ayarlanan kendi anı bakınırken kaybolmuyor");
+            // The better list may come while such a moment is cut out, and one that was made longer may reach over the next one.
+            Highlight longer = At(100, 112), beside = At(116, 128);
+            model = new HighlightModel(p);
+            model.Take(new[] { longer, beside });
+            model.Stretch(longer, 100, 126);
+            model.Take(new[] { At(117, 127), At(101, 111) });
+            Check(model.Moments.Count == 2 && model.Moments[0].From == 117 && model.Moments[1] == longer && longer.Until == 126, "uzatılan an komşusunun yerine geçmiyor: " + Say(model.Moments.ToList()));
+            Project without = Json.Copy(p);
+            without.Clips = new List<Clip> { new Clip { SourceStart = 200, SourceEnd = 600 } };
+            model.Recording = without;
+            bool isGone = !model.Moments.Contains(longer);
+            model.Take(new[] { At(300, 312), At(101, 111) });
+            model.Recording = p;
+            Check(isGone && model.Moments.Contains(longer) && model.Moments.Count == 2 && longer.Until == 126, "kesmeyi geri alan, ayarladığı ucu yeni listede de buluyor: " + Say(model.Moments.ToList()));
+            // Seconds of the recording are not seconds of a video that was made faster.
+            Project fast = Json.Copy(p);
+            fast.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 600, Speed = 4 } };
+            Highlight brief = At(100, 112);
+            model = new HighlightModel(fast);
+            model.Take(new[] { brief, At(300, 312) });
+            model.Stretch(brief, 105, 108);
+            Check(model.Point(400) && model.Moments.Contains(brief) && model.Point(1), "hızlandırılmış kayıtta kısa an listede kalıyor, en başa da tıklanıyor");
             // A shape is a choice, too.
             model = new HighlightModel(p);
             model.Take(new[] { first });

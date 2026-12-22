@@ -154,7 +154,7 @@ namespace Kadraj.Highlights
             {
                 int count = Math.Max(1, Math.Min(24, (int)Math.Round(p.Width / (High * shape))));
                 for (int i = 0; i < count; i++)
-                    slots.Add(new KeyValuePair<double, Rect>(p.From + (p.Until - p.From) * (i + 0.5) / count, new Rect(p.Left + p.Width * i / count, Above, p.Width / count, High)));
+                    slots.Add(new KeyValuePair<double, Rect>(model.Kept(p.From, p.Until, p.From + (p.Until - p.From) * (i + 0.5) / count), new Rect(p.Left + p.Width * i / count, Above, p.Width / count, High)));
             }
             List<double> next = slots.Select(s => s.Key).ToList();
             bool isNew = ActualWidth > 0 && !next.SequenceEqual(wanted);

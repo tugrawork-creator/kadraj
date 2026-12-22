@@ -190,6 +190,7 @@ namespace Kadraj.App
                 if (tray != null) tray.Tell(Text.Get("Klip kaydedilemedi"), Coordinator.IsKeeping ? problem + " " + Text.Get("Son saniyeler saklanmaya devam ediyor.") : problem);
             };
             Coordinator.KeepingEnded += OnKeepingEnded;
+            ChatCopy.Ended += OnCopyEnded;
             app.SessionEnding += delegate
             {
                 // This first: it needs the network, and goes on while the rest is done.
@@ -271,19 +272,33 @@ namespace Kadraj.App
             return editor;
         }
 
-        /// <summary>
-        /// What is done in an editor is written down half a second later. This is for whoever needs it now. Words that are still
-        /// being written are not done: to take them the editor would get the keyboard back, and its window with it.
-        /// </summary>
+        /// <summary>What is done in an editor is written down half a second later. This is for whoever needs it now.</summary>
         public static void SaveEditors()
         {
-            foreach (EditorWindow e in editors.Values) e.Model.SaveNow();
+            foreach (EditorWindow e in editors.Values) e.SaveDone();
         }
 
         /// <summary>For something that has no window any more</summary>
         public static void Tell(string title, string text)
         {
+            if (KadrajWindow.IsTest) Told = title;
             if (tray != null) tray.Tell(title, text);
+        }
+
+        /// <summary>For the automatic tests: what was told last</summary>
+        public static string Told;
+
+        /// <summary>
+        /// Somebody waits for a video that they want to paste into a chat. The window that says that it is there may be closed by
+        /// now. During a recording the message would be in it: then the library says it later.
+        /// </summary>
+        static void OnCopyEnded()
+        {
+            if (library != null || Coordinator.IsBusy || highlights.Values.Any(w => w.TellsOfCopy)) return;
+            string title, text;
+            // Windows cuts a title after 63 letters.
+            ChatCopy.Shared.Describe(out title, out text, 40);
+            Tell(title, text);
         }
 
         /// <summary>The best moments of a recording</summary>
@@ -465,7 +480,7 @@ namespace Kadraj.App
             isQuitting = true;
             if (Coordinator.Phase == RecordingPhase.Recording) await Coordinator.Stop();
             else if (Coordinator.Phase != RecordingPhase.Finishing) await Coordinator.Cancel();
-            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || highlights.Values.Any(w => w.IsMaking)) await Task.Delay(100);
+            while (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || HighlightsWindow.IsAnyMaking) await Task.Delay(100);
             foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).ToList())
             {
                 w.Close();

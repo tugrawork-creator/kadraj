@@ -723,14 +723,14 @@ namespace Kadraj.Library
 
         Border ChatNews()
         {
+            string title, text;
+            Chat.Describe(out title, out text);
             Button done = Ui.Button(Text.Get("Tamam"), Chat.Forget);
-            if (Chat.Problem != null) return Notice(Glyph.Warning, Text.Format("“%@” hazırlanamadı", Chat.Name), Chat.Problem, done);
+            if (Chat.Problem != null) return Notice(Glyph.Warning, title, text, done);
             ChatVideo made = Chat.Ready;
             Button show = Ui.Button(Text.Get("Klasörde Göster"), delegate { ProjectStore.Reveal(Chat.Path); });
-            if (!Chat.IsCopied)
-                return Notice(Glyph.Copy, Text.Format("“%@” hazır", Chat.Name), Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."), Ui.Button(Text.Get("Kopyala"), Chat.CopyAgain, "AccentButton"), show, done);
-            return Notice(Glyph.Check, Text.Format("“%@” panoda", Chat.Name),
-                Text.Get("Discord'da sohbeti aç, Ctrl+V ile yapıştır.") + " " + Format.FileSize(made.Bytes) + " · " + made.Width + " × " + made.Height + " · " + made.Fps + " fps", show, done);
+            if (!Chat.IsCopied) return Notice(Glyph.Copy, title, text, Ui.Button(Text.Get("Kopyala"), Chat.CopyAgain, "AccentButton"), show, done);
+            return Notice(Glyph.Check, title, text + " " + Format.FileSize(made.Bytes) + " · " + made.Width + " × " + made.Height + " · " + made.Fps + " fps", show, done);
         }
 
         // ------------------------------------------------------------------ What one can do with them

@@ -64,12 +64,16 @@ namespace Kadraj.Highlights
         Job<Project> making;
         Job<Crop> looking;
         bool hasLooked, wasPlaying, isClosed;
-        /// <summary>The clip that is on its way to the clipboard; and whether its news is there already</summary>
+        /// <summary>The clip that is on its way to the clipboard; and whether it is told already how far it is</summary>
         Guid copied;
         bool tellsProgress;
-        /// <summary>The news that offers to copy it once more, because another program held the clipboard</summary>
-        UIElement offer;
+        /// <summary>What was said last about the clipboard. It is not true any more as soon as something else is copied.</summary>
+        UIElement chatNews;
+        /// <summary>What was said last about a clip that was made, and which one that is</summary>
+        KeyValuePair<Guid, UIElement> clipNews;
         string saying;
+        /// <summary>Clips that are being made, also those whose windows were closed since</summary>
+        static int makingCount;
 
         /// <summary>It is long enough for having best moments, and more than somebody who talks to a camera.</summary>
         public static bool CanOpen(Project p)
@@ -89,6 +93,12 @@ namespace Kadraj.Highlights
         public ShapeRail Shapes { get { return shapes; } }
         public IList<HighlightCard> Cards { get { return cards.AsReadOnly(); } }
         public bool IsMaking { get { return making != null; } }
+
+        /// <summary>It says how the last copy for a chat has ended.</summary>
+        public bool TellsOfCopy { get { return copied != Guid.Empty && copied == ChatCopy.Shared.Id; } }
+
+        /// <summary>A clip is not in the library yet. Its window may be closed already.</summary>
+        public static bool IsAnyMaking { get { return makingCount > 0; } }
 
         public HighlightsWindow(Project recording) : base(Text.Get("En İyi Anlar"), ResizeMode.CanResize, Theme.Studio, HeadBar.Room)
         {
@@ -133,7 +143,7 @@ namespace Kadraj.Highlights
             };
 
             // Which shape the clip gets
-            shapes = new ShapeRail(recording.Character != null);
+            shapes = new ShapeRail();
             shapes.Changed += delegate(int i)
             {
                 Change(delegate { model.Shape = (ClipShape)i; }, () => player.Time, player.IsPlaying);
@@ -496,7 +506,7 @@ namespace Kadraj.Highlights
             for (int i = 0; i < cards.Count; i++)
             {
                 Highlight h = moments[i];
-                cards[i].Show(h, model.NumberOf(h), model.Shown.Contains(h), model.IsTicked(h), done.Contains(h), at => model.Kept(h, at));
+                cards[i].Show(h, model.NumberOf(h), model.Shown.Contains(h), model.IsTicked(h), done.Contains(h), HighlightClips.Length(model.Recording, new[] { h }), at => model.Kept(h, at));
                 cards[i].Renew(pictures);
             }
             WantPictures();
@@ -543,7 +553,7 @@ namespace Kadraj.Highlights
             List<double> times = cards.Select(c => c.First).ToList();
             times.AddRange(strip.Wanted);
             foreach (HighlightCard c in cards) times.AddRange(c.Others);
-            pictures.Want(times);
+            pictures.Want(times, model.Recording.Clips);
         }
 
         void RenewPictures()
@@ -558,7 +568,7 @@ namespace Kadraj.Highlights
             bool isThere = model.Clip != null;
             Ui.Show(shapes, model.CanTurn);
             shapes.IsEnabled = isThere;
-            shapes.ShowFace(model.Shape == ClipShape.Upright && model.HasFace, model.HasFace && model.ShowsFace);
+            shapes.ShowFace(model.Shape == ClipShape.Upright && model.HasFace, model.HasFace && model.ShowsFace, model.Recording.Character != null);
             Ui.Show(transport, isThere);
             Ui.Show(edges, !model.IsJoined);
             ToolTipService.SetIsEnabled(strip, !model.IsJoined);
@@ -596,47 +606,64 @@ namespace Kadraj.Highlights
             });
         }
 
+        bool CanMake { get { return making == null && model.Clip != null; } }
+
+        /// <summary>The clip as it is seen, in the library.</summary>
         public void Make()
         {
-            Make(delegate(Project clip)
+            Make(TellMade);
+        }
+
+        /// <summary>It is in the library, and what one can do with it there.</summary>
+        void TellMade(Project clip)
+        {
+            Func<EditorWindow> open = delegate
             {
-                Func<EditorWindow> open = delegate
-                {
-                    Project there = ProjectStore.Shared.Projects.Find(p => p.Id == clip.Id);
-                    if (there == null) return null;
-                    player.Pause();
-                    return KadrajApp.OpenEditor(there);
-                };
-                Button edit = Ui.Button(Text.Get("Düzenle"), delegate { open(); }), export = Ui.Button(Text.Get("Dışa Aktar"), delegate
-                {
-                    EditorWindow editor = open();
-                    if (editor != null) editor.ExportSoon();
-                }, "AccentButton");
-                Ui.Explain(export, Text.Get("TikTok ya da YouTube'a yüklemek için video dosyası yapar"));
-                stage.Tell(News(Glyph.Check, Text.Get("Klip kütüphanende"), clip.Name, edit, export), 12, true);
-            });
+                Project there = ProjectStore.Shared.Projects.Find(p => p.Id == clip.Id);
+                if (there == null) return null;
+                player.Pause();
+                return KadrajApp.OpenEditor(there);
+            };
+            Button edit = Ui.Button(Text.Get("Düzenle"), delegate { open(); }), export = Ui.Button(Text.Get("Dışa Aktar"), delegate
+            {
+                EditorWindow editor = open();
+                if (editor != null) editor.ExportSoon();
+            }, "AccentButton");
+            Ui.Explain(export, Text.Get("TikTok ya da YouTube'a yüklemek için video dosyası yapar"));
+            clipNews = new KeyValuePair<Guid, UIElement>(clip.Id, News(Glyph.Check, Text.Get("Klip kütüphanende"), clip.Name, edit, export));
+            stage.Tell(clipNews.Value, 12, true);
         }
 
         /// <summary>The clip as it is seen, small enough for a chat and on the clipboard. It is in the library, too.</summary>
         public void Copy()
         {
-            Action<Project> start = clip => ChatCopy.Shared.Start(clip, Settings.Shared.ChatLimit);
+            if (!CanMake) return;
+            ChatCopy chat = ChatCopy.Shared;
+            int limit = Settings.Shared.ChatLimit, wish = chat.Ask();
             Make(delegate(Project clip)
             {
+                if (chat.Wish != wish)
+                {
+                    TellMade(clip);
+                    return;
+                }
                 // Another one may be on its way still. That it is given up is told before the new one begins.
                 copied = Guid.Empty;
                 tellsProgress = false;
-                start(clip);
+                chat.Start(clip, limit);
                 copied = clip.Id;
                 FollowChat();
-            }, start);
+            }, delegate(Project clip)
+            {
+                if (chat.Wish == wish) chat.Start(clip, limit);
+            });
         }
 
         /// <summary>Puts what is seen into the library. If it is there already, it is not made a second time.</summary>
         /// <param name="late">If the window is closed before it is there: what still has to be done; null = nothing</param>
         void Make(Action<Project> then, Action<Project> late = null)
         {
-            if (making != null || model.Clip == null) return;
+            if (!CanMake) return;
             model.Hold();
             string seen = model.Key;
             ProjectStore store = ProjectStore.Shared;
@@ -652,11 +679,14 @@ namespace Kadraj.Highlights
             clip.Id = Guid.NewGuid();
             clip.Name = Versions.FreeName(store, model.Name);
             clip.CreatedAt = Timestamp.Now;
+            // How the recording is exported may have changed since. For the picture that is no matter.
+            clip.Export = Json.Copy(model.Recording.Export);
             string root = store.Root, place = store.FolderOf(clip.Id);
             double best = model.Best;
             bool isSingle = !model.IsJoined;
             // Both cannot be pressed meanwhile, and lose the keyboard.
             Button pressed = make.IsKeyboardFocused ? make : copy.IsKeyboardFocused ? copy : null;
+            makingCount++;
             making = new Job<Project>("Clip", delegate(System.Threading.CancellationToken cancel, Action<int, double> progress)
             {
                 HighlightClips.Make(root, place, folder, clip, best);
@@ -664,6 +694,7 @@ namespace Kadraj.Highlights
             }, delegate(Project done, Exception problem)
             {
                 making = null;
+                makingCount--;
                 store.Reload();
                 if (!isClosed)
                 {
@@ -740,11 +771,10 @@ namespace Kadraj.Highlights
             if (copied == Guid.Empty) return;
             if (chat.Id != copied)
             {
-                // Somebody has asked for another one meanwhile, in the library. The button would copy that one.
+                // Somebody has asked for another one meanwhile, in the library. The button would copy that one, and Ctrl+V paste it.
                 copied = Guid.Empty;
-                if (tellsProgress || offer != null && stage.Told == offer) stage.Quiet();
                 tellsProgress = false;
-                offer = null;
+                QuietChat();
                 return;
             }
             if (chat.IsRunning)
@@ -761,7 +791,8 @@ namespace Kadraj.Highlights
                     chat.Cancel();
                     if (had) copy.Focus();
                 });
-                stage.Tell(NewsOf(new Spinner(22), Text.Get("Discord için hazırlanıyor"), new[] { chatState }, cancel), 0);
+                chatNews = NewsOf(new Spinner(22), Text.Get("Discord için hazırlanıyor"), new[] { chatState }, cancel);
+                stage.Tell(chatNews, 0);
                 return;
             }
             tellsProgress = false;
@@ -769,28 +800,46 @@ namespace Kadraj.Highlights
             else if (chat.Ready == null)
             {
                 copied = Guid.Empty;
-                stage.Quiet();
+                QuietChat();
             }
             else if (!chat.IsCopied)
             {
-                offer = News(Glyph.Copy, Text.Get("Klip hazır"), Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."), Ui.Button(Text.Get("Kopyala"), chat.CopyAgain, "AccentButton"));
-                stage.Tell(offer, 0);
+                chatNews = News(Glyph.Copy, Text.Get("Klip hazır"), Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."), Ui.Button(Text.Get("Kopyala"), chat.CopyAgain, "AccentButton"));
+                stage.Tell(chatNews, 0);
             }
-            else stage.Tell(News(Glyph.Check, Text.Get("Klip panoda ve kütüphanende"), Text.Get("Discord'da sohbeti aç, Ctrl+V ile yapıştır.") + " " + Format.FileSize(chat.Ready.Bytes)), 12);
+            else
+            {
+                chatNews = News(Glyph.Check, Text.Get("Klip panoda ve kütüphanende"), Text.Get("Discord'da sohbeti aç, Ctrl+V ile yapıştır.") + " " + Format.FileSize(chat.Ready.Bytes));
+                stage.Tell(chatNews, 12);
+            }
+        }
+
+        /// <summary>What was said about the clipboard is not true any more. Other news stays.</summary>
+        void QuietChat()
+        {
+            if (chatNews != null && stage.Told == chatNews) stage.Quiet();
+            chatNews = null;
         }
 
         /// <summary>The library does not have to tell it once more.</summary>
         void OnNewsSeen()
         {
-            if (copied == Guid.Empty || ChatCopy.Shared.Id != copied) return;
-            if (ChatCopy.Shared.IsRunning)
+            ChatCopy chat = ChatCopy.Shared;
+            if (copied == Guid.Empty || chat.Id != copied) return;
+            if (chat.IsRunning)
             {
                 // Something else was more important for a while. The next step is told again.
                 tellsProgress = false;
                 return;
             }
+            if (chat.Ready != null && !chat.IsCopied)
+            {
+                // Something else was: the clip still has to get onto the clipboard.
+                FollowChat();
+                return;
+            }
             copied = Guid.Empty;
-            ChatCopy.Shared.Forget();
+            chat.Forget();
         }
 
         // ------------------------------------------------------------------ Keyboard
@@ -933,6 +982,7 @@ namespace Kadraj.Highlights
             if (p.Id != model.Recording.Id)
             {
                 if (clipped.Remove(p.Id)) UpdateList();
+                if (clipNews.Key == p.Id && stage.Told == clipNews.Value) stage.Quiet();
                 return;
             }
             if (making != null) making.Wait(10000);

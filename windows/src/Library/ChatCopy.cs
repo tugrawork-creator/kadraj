@@ -51,6 +51,8 @@ namespace Kadraj.Library
         Job<ChatVideo> job;
         /// <summary>Something has begun, gone on or ended.</summary>
         public event Action Changed;
+        /// <summary>One has ended, well or not, and whoever listens to Changed knows it by now.</summary>
+        public static event Action Ended;
 
         /// <summary>The recording that it is about, or was the last time</summary>
         public Guid Id { get; private set; }
@@ -68,6 +70,8 @@ namespace Kadraj.Library
         public bool IsCopied { get; private set; }
         /// <summary>Why there is none; null = nothing went wrong, or the user knows about it.</summary>
         public string Problem { get; private set; }
+        /// <summary>The number of the last wish</summary>
+        public int Wish { get; private set; }
 
         ChatCopy()
         {
@@ -82,9 +86,19 @@ namespace Kadraj.Library
             };
         }
 
+        /// <summary>
+        /// For whoever has to make something before it can start: gives the number of this wish. If there is another one when it
+        /// is made, the user wants something else by now.
+        /// </summary>
+        public int Ask()
+        {
+            return ++Wish;
+        }
+
         /// <param name="limit">Megabytes</param>
         public void Start(Project p, int limit)
         {
+            Ask();
             if (job != null && p.Id == Id && limit == Limit) return;
             Cancel();
             Ready = null;
@@ -112,6 +126,17 @@ namespace Kadraj.Library
             Tell();
         }
 
+        /// <summary>How it ended, in words</summary>
+        /// <param name="longest">So many letters of the name have room.</param>
+        public void Describe(out string title, out string text, int longest = int.MaxValue)
+        {
+            string name = Name;
+            // An emoji is two letters, half of one is nothing.
+            if (name.Length > longest) name = name.Substring(0, longest - (char.IsHighSurrogate(name[longest - 2]) ? 2 : 1)).TrimEnd() + "…";
+            title = Text.Format(Problem != null ? "“%@” hazırlanamadı" : IsCopied ? "“%@” panoda" : "“%@” hazır", name);
+            text = Problem ?? Text.Get(IsCopied ? "Discord'da sohbeti aç, Ctrl+V ile yapıştır." : "Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene.");
+        }
+
         /// <summary>The user knows how it ended.</summary>
         public void Forget()
         {
@@ -135,6 +160,7 @@ namespace Kadraj.Library
                 Problem = UserException.Describe(e, Text.Get("Video hazırlanamadı."));
             }
             Tell();
+            if (Ended != null) Ended();
         }
 
         /// <summary>Another try, when the clipboard was held by another program.</summary>

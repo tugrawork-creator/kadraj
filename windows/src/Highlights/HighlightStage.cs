@@ -35,13 +35,15 @@ namespace Kadraj.Highlights
         readonly Border shadow, news, note;
         readonly Rectangle screen;
         readonly Button play;
-        readonly DispatcherTimer timer = new DispatcherTimer();
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.5) };
         UIElement message;
         /// <summary>It has been played before: nobody has to be told any more that a click on the picture does it.</summary>
         bool isHeld, wasPlayed;
         /// <summary>The news is about the clip that is seen.</summary>
         bool isOfClip;
-        /// <summary>The window was not in front when the news should have gone.</summary>
+        /// <summary>So long the news is still to be seen (seconds)</summary>
+        double left;
+        /// <summary>The window was not in front a moment ago.</summary>
         bool wasAway;
 
         /// <summary>The news has been seen long enough.</summary>
@@ -85,15 +87,15 @@ namespace Kadraj.Highlights
             timer.Tick += delegate
             {
                 // Whoever comes back to the window has to find it there, and to read it.
-                if (!IsSeen || wasAway)
+                if (!IsSeen) wasAway = true;
+                else if (wasAway)
                 {
-                    wasAway = !IsSeen;
-                    timer.Interval = TimeSpan.FromSeconds(wasAway ? 1 : 6);
-                    return;
+                    wasAway = false;
+                    left = Math.Max(left, 6);
                 }
+                else if (left > 0) left -= timer.Interval.TotalSeconds;
                 // Not while somebody is about to press its button. Whoever has clicked there has the keyboard there, too, but does not need it.
-                if (news.IsMouseOver || news.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice) timer.Interval = TimeSpan.FromSeconds(1);
-                else Quiet();
+                else if (!news.IsMouseOver && !(news.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice)) Quiet();
             };
             preview.Changed += Update;
             player.Changed += Update;
@@ -162,20 +164,19 @@ namespace Kadraj.Highlights
             }
         }
 
-        /// <param name="seconds">So long it is seen; 0 = until there is something newer</param>
+        /// <param name="seconds">So long it is seen, not counting the time in which the window is not in front; 0 = until there is something newer</param>
         /// <param name="isOfClip">It is about the clip that is seen, and goes with it.</param>
         public void Tell(UIElement content, double seconds, bool isOfClip = false)
         {
             timer.Stop();
-            wasAway = false;
+            wasAway = !IsSeen;
+            left = seconds;
             this.isOfClip = isOfClip;
             news.Child = content;
             Ui.Show(news, true);
             news.BeginAnimation(OpacityProperty, null);
             InvalidateMeasure();
-            if (seconds <= 0) return;
-            timer.Interval = TimeSpan.FromSeconds(seconds);
-            timer.Start();
+            if (seconds > 0) timer.Start();
         }
 
         /// <summary>Another clip is seen now. What was said about the last one would be taken for something about this one.</summary>

@@ -53,6 +53,12 @@ namespace Kadraj.Highlights
             return Parts(recording, moments).Sum(c => c.OutputDuration);
         }
 
+        /// <summary>How much of a moment is not cut out (seconds of the recording, however fast that is played)</summary>
+        public static double Left(Project recording, Highlight moment)
+        {
+            return Parts(recording, new[] { moment }).Sum(c => c.SourceDuration);
+        }
+
         /// <summary>What the user has cut out stays out, and what they have made faster stays fast.</summary>
         static List<Clip> Parts(Project recording, IEnumerable<Highlight> moments)
         {
@@ -111,8 +117,8 @@ namespace Kadraj.Highlights
         {
             if (clip.Id == recording.Id || clip.Duration != recording.Duration || clip.Clips.Count == 0 || !Json.Same(clip.Screen, recording.Screen)) return null;
             double from = clip.Clips.Min(c => c.SourceStart), until = clip.Clips.Max(c => c.SourceEnd);
-            // A copy of (nearly) all of it, or several moments with something between them
-            if (until - from > 0.7 * recording.Duration || clip.Clips.Sum(c => c.SourceDuration) < 0.6 * (until - from)) return null;
+            // A copy of (nearly) all of it, or several moments with something between them that was not cut out of the recording
+            if (until - from > 0.7 * recording.Duration || clip.Clips.Sum(c => c.SourceDuration) < 0.6 * Left(recording, new Highlight { From = from, Until = until })) return null;
             return (from + until) / 2;
         }
 

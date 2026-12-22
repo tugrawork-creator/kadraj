@@ -207,8 +207,9 @@ namespace Kadraj.Highlights
 
         /// <param name="number">Its place among the best; 0 = the user has pointed to it.</param>
         /// <param name="hasClip">It is in the library by now.</param>
+        /// <param name="seconds">How long it is as a video: without what is cut out of it, and as fast as it is played</param>
         /// <param name="kept">The nearest second that the user has not cut out</param>
-        public void Show(Highlight h, int number, bool isSelected, bool isTicked, bool hasClip, Func<double, double> kept)
+        public void Show(Highlight h, int number, bool isSelected, bool isTicked, bool hasClip, double seconds, Func<double, double> kept)
         {
             double[] next = Enumerable.Range(0, Views).Select(i => kept(h.From + (h.Until - h.From) * (i + 0.5) / Views)).ToArray();
             if (Moment != h || !views.SequenceEqual(next))
@@ -225,7 +226,7 @@ namespace Kadraj.Highlights
             Ui.Show(flag, (h.Reasons & HighlightReason.Mark) != 0);
             // The first reason is the title. A line ends between two of the others, not in the middle of one.
             about.Text = Format.Clock(h.Best) + (reasons.Count > 1 ? " · " + string.Join(", ", reasons.Skip(1).Select(r => ShortOf(r).Replace(' ', '\u00A0'))) : "");
-            double seconds = Math.Round(h.Until - h.From);
+            seconds = Math.Max(1, Math.Round(seconds));
             length.Text = seconds < 60 ? Text.Format("%lld sn", (int)seconds) : Format.Clock(seconds);
             if (tick.IsChecked != isTicked) tick.IsChecked = isTicked;
             this.isSelected = isSelected;

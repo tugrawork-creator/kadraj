@@ -360,7 +360,17 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ Saving and closing
 
-        /// <summary>The computer is shut down, or another window needs what has just been done here.</summary>
+        /// <summary>
+        /// Another window needs what has just been done here. Words of the text that are still being written are not done: to take
+        /// them this window would get the keyboard back, and come to the front with it.
+        /// </summary>
+        public void SaveDone()
+        {
+            name.Commit();
+            Model.SaveNow();
+        }
+
+        /// <summary>The computer is shut down.</summary>
         public void SaveNow()
         {
             name.Commit();

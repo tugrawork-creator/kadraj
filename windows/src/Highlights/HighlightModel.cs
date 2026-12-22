@@ -26,7 +26,8 @@ namespace Kadraj.Highlights
         /// <summary>Those that the user has made longer or shorter, and where each of them is at its best: an end may be pulled over that place and back.</summary>
         readonly Dictionary<Highlight, double> stretched = new Dictionary<Highlight, double>();
         Project recording;
-        string recordingText;
+        /// <summary>What it looks like, see HighlightClips.PrintOf</summary>
+        string print;
         DateTime spokenAt;
         ClipShape shape;
         Crop foundFace;
@@ -40,7 +41,7 @@ namespace Kadraj.Highlights
         public HighlightModel(Project recording)
         {
             this.recording = recording;
-            recordingText = recording.ToText();
+            print = HighlightClips.PrintOf(recording);
         }
 
         // ------------------------------------------------------------------ The moments
@@ -85,12 +86,22 @@ namespace Kadraj.Highlights
         /// </summary>
         public void Take(IEnumerable<Highlight> found)
         {
+            // Also one that is cut out just now: the user may take the cut back.
+            List<Highlight> stay = known.Where(m => wasUsed && m == Selected || ticked.Contains(m) || stretched.ContainsKey(m)).ToList(), kept = new List<Highlight>();
             known.Clear();
             known.AddRange(found);
-            List<Highlight> kept = new List<Highlight>();
-            foreach (Highlight old in moments.Where(m => wasUsed && m == Selected || ticked.Contains(m) || stretched.ContainsKey(m)))
+            foreach (Highlight old in stay)
             {
-                int same = known.FindIndex(h => !kept.Contains(h) && (h.Best >= old.From && h.Best <= old.Until || old.Best >= h.From && old.Best <= h.Until));
+                // One that was made longer may reach over its neighbour. It is still the one that it was.
+                double best;
+                if (!stretched.TryGetValue(old, out best)) best = old.Best;
+                int same = -1;
+                for (int i = 0; i < known.Count; i++)
+                {
+                    Highlight h = known[i];
+                    if (kept.Contains(h) || !(h.Best >= old.From && h.Best <= old.Until || old.Best >= h.From && old.Best <= h.Until)) continue;
+                    if (same < 0 || Math.Abs(h.Best - best) < Math.Abs(known[same].Best - best)) same = i;
+                }
                 if (same < 0) known.Add(old);
                 else
                 {
@@ -119,7 +130,7 @@ namespace Kadraj.Highlights
         /// <summary>The user has not cut out (nearly) all of it. One that they have made very short themself is still one.</summary>
         bool IsLeft(Highlight h)
         {
-            return HighlightClips.Length(recording, new[] { h }) >= Math.Min(Math.Min(Least, 0.9 * (h.Until - h.From)), recording.OutputDuration);
+            return HighlightClips.Left(recording, h) >= Math.Min(Math.Min(Least, 0.9 * (h.Until - h.From)), recording.Clips.Sum(c => c.SourceDuration));
         }
 
         /// <summary>
@@ -260,7 +271,7 @@ namespace Kadraj.Highlights
             set
             {
                 recording = value;
-                recordingText = value.ToText();
+                print = HighlightClips.PrintOf(value);
                 Sift();
             }
         }
@@ -347,12 +358,18 @@ namespace Kadraj.Highlights
         /// </summary>
         public double Kept(Highlight h, double at)
         {
+            return Kept(h.From, h.Until, at);
+        }
+
+        /// <summary>The same for something else than a moment, between these two seconds</summary>
+        public double Kept(double first, double last, double at)
+        {
             // The picture at the very end of a piece is the first one that is gone.
             const double before = 0.05;
             double nearest = at, distance = double.PositiveInfinity;
             foreach (Clip c in recording.Clips)
             {
-                double from = Math.Max(c.SourceStart, h.From), until = Math.Min(c.SourceEnd, h.Until);
+                double from = Math.Max(c.SourceStart, first), until = Math.Min(c.SourceEnd, last);
                 if (until <= from) continue;
                 double there = at < from ? from : at > until - before ? Math.Max(from, until - before) : at;
                 if (Math.Abs(there - at) >= distance) continue;
@@ -366,7 +383,7 @@ namespace Kadraj.Highlights
         {
             IList<Highlight> shown = Shown;
             string key = shown.Count == 0 ? null : string.Join(" ", shown.Select(h => Say(h.From, h.Until))) + "\n" + Shape + "\n"
-                + (Shape != ClipShape.Upright ? "" : showsFace + (foundFace == null ? "" : " " + Say(foundFace.X, foundFace.Y, foundFace.Width, foundFace.Height))) + "\n" + spokenAt.Ticks + "\n" + recordingText;
+                + (Shape != ClipShape.Upright ? "" : showsFace + (foundFace == null ? "" : " " + Say(foundFace.X, foundFace.Y, foundFace.Width, foundFace.Height))) + "\n" + spokenAt.Ticks + "\n" + print;
             // The same one stays the same: it may just be playing.
             if (key != Key)
             {

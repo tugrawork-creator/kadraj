@@ -182,7 +182,8 @@ In the window (`HighlightsWindow`) whatever is looked at is what will be made: o
   as one video. What happened to a clip is told on the stage (`HighlightStage.Tell`), with the way to a file for TikTok or
   YouTube (`EditorWindow.ExportSoon`), and goes when another one is looked at; what is on its way to the clipboard stays. That
   there is a clip of a moment stands on its card, also the next time: the clips in the library do not say where they come from,
-  but `HighlightClips.MiddleOf` recognizes them.
+  but `HighlightClips.MiddleOf` recognizes them. Whoever closes the window at once still gets the copy, and if no window is left
+  to say so the icon beside the clock does (`ChatCopy.Ended`).
 - Everything works without a mouse, too: I and O set the ends to the picture that is seen, with Shift they make the clip longer,
   which is not possible from within it. The list and the pulse are one stop for the Tab key each. What appears by itself is said
   to screen readers (`Ui.Announce`).

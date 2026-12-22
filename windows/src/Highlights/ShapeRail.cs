@@ -29,6 +29,7 @@ namespace Kadraj.Highlights
         readonly UIElement[] stacked, filled;
         readonly ToggleButton face;
         readonly FrameworkElement faceBox;
+        readonly TextBlock faceWords;
         bool isFollowing;
 
         /// <summary>See ClipShape</summary>
@@ -36,8 +37,7 @@ namespace Kadraj.Highlights
         /// <summary>The face shall be above the game, or not.</summary>
         public event Action<bool> FaceChanged;
 
-        /// <param name="hasCharacter">Not the user's own face is above the game: somebody stands in for it.</param>
-        public ShapeRail(bool hasCharacter)
+        public ShapeRail()
         {
             string[] names = { Text.Get("Yatay"), Text.Get("Dikey"), Text.Get("Dikey, kırpmadan") };
             string[] tips =
@@ -88,17 +88,16 @@ namespace Kadraj.Highlights
             }
 
             // The switch belongs to the shape above it: it says how upright looks.
-            string above = Text.Get(hasCharacter ? "Karakter üstte" : "Yüzün üstte");
-            face = Ui.Switch(above, true, delegate(bool on) { if (FaceChanged != null) FaceChanged(on); });
+            face = Ui.Switch("", true, delegate(bool on) { if (FaceChanged != null) FaceChanged(on); });
             face.Content = null;
             face.HorizontalAlignment = HorizontalAlignment.Center;
             // Its style keeps this distance to words, which stand above it here.
             face.Margin = new Thickness(-12, 0, 0, 0);
-            TextBlock words = Ui.Text(above, 13, FontWeights.SemiBold);
-            words.HorizontalAlignment = HorizontalAlignment.Center;
-            words.TextWrapping = TextWrapping.Wrap;
-            words.TextAlignment = TextAlignment.Center;
-            Stack box = Ui.Column(7, words, face);
+            faceWords = Ui.Text("", 13, FontWeights.SemiBold);
+            faceWords.HorizontalAlignment = HorizontalAlignment.Center;
+            faceWords.TextWrapping = TextWrapping.Wrap;
+            faceWords.TextAlignment = TextAlignment.Center;
+            Stack box = Ui.Column(7, faceWords, face);
             box.Background = Brushes.Transparent;
             box.Margin = new Thickness(0, 10, 0, 8);
             box.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
@@ -118,7 +117,7 @@ namespace Kadraj.Highlights
             isFollowing = true;
             buttons[0].IsChecked = true;
             isFollowing = false;
-            ShowFace(false, false);
+            ShowFace(false, false, false);
             IsEnabledChanged += delegate
             {
                 all.Opacity = IsEnabled ? 1 : 0.4;
@@ -134,8 +133,11 @@ namespace Kadraj.Highlights
 
         /// <param name="isOffered">It can be chosen now.</param>
         /// <param name="isAbove">Upright, the face is above the game. The sign shows it.</param>
-        public void ShowFace(bool isOffered, bool isAbove)
+        /// <param name="isCharacter">Not the user's own face: somebody stands in for it.</param>
+        public void ShowFace(bool isOffered, bool isAbove, bool isCharacter)
         {
+            faceWords.Text = Text.Get(isCharacter ? "Karakter üstte" : "Yüzün üstte");
+            AutomationProperties.SetName(face, faceWords.Text);
             Ui.Show(faceBox, isOffered);
             foreach (UIElement e in stacked) Ui.Show(e, isAbove);
             foreach (UIElement e in filled) Ui.Show(e, !isAbove);

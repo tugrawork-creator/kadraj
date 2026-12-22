@@ -382,8 +382,9 @@ namespace Kadraj.Design
             if (p != null) p.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.ImportantMostRecent, words, "news");
         }
 
-        /// <summary>For the automatic tests, which leave the clipboard of the user alone: what would be in it</summary>
+        /// <summary>For the automatic tests, which leave the clipboard of the user alone: what would be in it, and whether another program holds it</summary>
         public static string Copied;
+        public static bool IsClipboardHeld;
 
         /// <summary>False if another program holds the clipboard.</summary>
         public static bool Copy(string text)
@@ -417,8 +418,8 @@ namespace Kadraj.Design
         {
             if (KadrajWindow.IsTest)
             {
-                Copied = shown;
-                return true;
+                if (!IsClipboardHeld) Copied = shown;
+                return !IsClipboardHeld;
             }
             try
             {
