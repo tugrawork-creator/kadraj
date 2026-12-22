@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
@@ -56,6 +57,8 @@ namespace Kadraj.Recorder
         readonly CameraPicker cameraPicker;
         readonly LiveCard live;
         readonly ShieldCard shield;
+        readonly ChatCard chat;
+        readonly FoldCard[] cards;
         readonly OptionsCard options = new OptionsCard();
         readonly StartButton start = new StartButton();
         readonly TextBlock sentence = Ui.Note("", 14), hint = Ui.Note("", 13.5);
@@ -135,9 +138,14 @@ namespace Kadraj.Recorder
             // Beside it
             live = new LiveCard(this);
             shield = new ShieldCard(this);
-            live.Opens += delegate { options.IsOpen = shield.IsOpen = false; };
-            shield.Opens += delegate { options.IsOpen = live.IsOpen = false; };
-            options.Opens += delegate { live.IsOpen = shield.IsOpen = false; };
+            chat = new ChatCard(this);
+            cards = new FoldCard[] { live, shield, chat, options };
+            foreach (FoldCard card in cards)
+            {
+                FoldCard opened = card;
+                card.Opens += delegate { foreach (FoldCard c in cards) if (c != opened) c.IsOpen = false; };
+                card.Folded += ShareRoom;
+            }
             live.Changed += delegate
             {
                 ShowStreaming();
@@ -149,7 +157,7 @@ namespace Kadraj.Recorder
             sentence.LineHeight = 21;
             sentence.IsHitTestVisible = false;
             sentence.Margin = new Thickness(14, 0, 14, 0);
-            SideColumn side = new SideColumn(Ui.Column(Theme.Gap, live, shield, options), sentence, start, hint);
+            SideColumn side = new SideColumn(Ui.Column(Theme.Gap, live, shield, chat, options), sentence, start, hint);
 
             Root.Children.Add(ground);
             Root.Children.Add(Ui.At(new Mark(24), 28, 18));
@@ -384,7 +392,16 @@ namespace Kadraj.Recorder
         {
             options.Show(Kind, IsStreaming);
             shield.Show(Kind, IsStreaming);
+            chat.Show(IsStreaming && LiveCard.GoesTo(LiveServices.Twitch));
+            ShareRoom();
             finder.IsStreaming = IsStreaming;
+        }
+
+        /// <summary>All four cards have room beside the button only if those that are closed say no more than their titles while one is open.</summary>
+        void ShareRoom()
+        {
+            bool isTight = cards.Count(c => c.Visibility == Visibility.Visible) == cards.Length && cards.Any(c => c.IsOpen);
+            foreach (FoldCard c in cards) c.IsSlim = isTight && !c.IsOpen;
         }
 
         void ShowSource()
@@ -782,7 +799,7 @@ namespace Kadraj.Recorder
             bool cameraOnly = IsCameraOnly;
             if (isStarting || coordinator.IsBusy || source == null || cameraOnly && !HasCamera) return;
             LiveTarget target = null;
-            if (IsStreaming && ((target = live.Chosen()) == null || !shield.IsReady())) return;
+            if (IsStreaming && ((target = live.Chosen()) == null || !shield.IsReady() || !chat.IsReady())) return;
             if (target != null) target.Settings.Shield = shield.Rules();
             isStarting = true;
             ShowStart();
@@ -814,7 +831,7 @@ namespace Kadraj.Recorder
             {
                 Source = source, CameraOnly = IsCameraOnly, CameraName = CameraName.Length > 0 ? CameraName : Text.Get("Kamera"),
                 Game = IsGame, Replay = IsKeeping ? Settings.ReplayLength : 0, Reactions = IsKeeping && Settings.Reactions, SystemAudio = !IsCameraOnly && Settings.SystemAudio,
-                Countdown = Settings.Countdown || byShortcut, Shortcuts = !IsCameraOnly && !IsGame && Settings.Shortcuts, Fps = Settings.Fps, Live = target,
+                Countdown = Settings.Countdown || byShortcut, Shortcuts = !IsCameraOnly && !IsGame && Settings.Shortcuts, Fps = Settings.Fps, Live = target, Chat = target != null ? chat.Chosen() : null,
                 CameraId = cameraId.Length > 0 ? cameraId : null, MicrophoneId = Settings.MicrophoneId.Length > 0 ? Settings.MicrophoneId : null, Character = Character
             };
         }

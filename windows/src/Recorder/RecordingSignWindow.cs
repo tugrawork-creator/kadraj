@@ -72,7 +72,7 @@ namespace Kadraj.Recorder
             else
             {
                 // Nothing else is there to say what is wrong. The stream has its own sign, and a clip was dealt with above.
-                string problem = s.ClipFailed || s.WarnsOfLive ? null : s.Warning;
+                string problem = s.ClipFailed || s.WarnsOfLiveOnly ? null : s.Warning;
                 if (problem != null && problem != told) Say(problem, 5);
                 told = problem;
                 // In a game there is no button to press. Whoever wants to change it finds the list in the menu beside the clock.

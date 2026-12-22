@@ -54,6 +54,8 @@ namespace Kadraj.App
                         return 0;
                     case "--live-zoom": return LiveTest.ZoomCheck();
                     case "--live-evil": return LiveEvilTest.Run();
+                    case "--chat-test": return ChatTest.Run();
+                    case "--chat-read": return ChatTest.Read(a[1], a.Length > 2 ? (int)Number(a[2]) : 15);
                     case "--quit-other":
                         // Asks the Kadraj that runs with the same library to quit, as an update does; not while it records.
                         Console.WriteLine(KadrajApp.QuitOther(10000) ? "kapandı" : "hâlâ açık");
@@ -182,6 +184,8 @@ namespace Kadraj.App
   Kadraj --shield-cover <resim> <çıktı.png> <sol,üst,sağ,alt>...  bu yerler kapalıyken izleyicinin gördüğünü çizer
   Kadraj --shield-windows                                ekranda kaç pencere göründüğünü ve bunu bulmanın ne kadar sürdüğünü yazar (hangileri olduğunu yazmaz)
   Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar
+  Kadraj --chat-test                                     Twitch sohbetini okuyanı bu bilgisayardaki uydurma bir sunucuyla sınar (görünmez, sessiz)
+  Kadraj --chat-read <kanal> [saniye]                    bir Twitch kanalının sohbetinde kaç mesaj geldiğini sayar; mesajları ve yazanları söylemez
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
   Kadraj --capture-test <klasör> [ekran] [mouse] [pointer]  kendi penceresini kaydedip zamanları karşılaştırır

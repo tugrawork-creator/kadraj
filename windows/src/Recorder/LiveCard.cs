@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -28,6 +29,9 @@ namespace Kadraj.Recorder
         readonly Border keptRow;
         readonly TextBlock note = Ui.Note("", 13);
         readonly Button page;
+        /// <summary>The other services that are ready: the stream can go to them at the same time.</summary>
+        readonly WrapPanel others = new WrapPanel();
+        readonly Stack othersRow;
         /// <summary>The service whose address is in the field; what is typed there is kept for it when the field is left.</summary>
         string shownService;
         /// <summary>What has just been done with something that was pasted.</summary>
@@ -116,11 +120,14 @@ namespace Kadraj.Recorder
             page.FontWeight = FontWeights.Bold;
             page.HorizontalAlignment = HorizontalAlignment.Left;
             note.LineHeight = 18;
+            TextBlock also = Ui.Middle(Ui.Text(Text.Get("Bunlara da"), 13.5, FontWeights.Bold));
+            othersRow = Ui.Row(6, also, Ui.Stretch(others));
 
             rows.Children.Add(service);
             rows.Children.Add(Ui.Margin(addressRow, 0, 10, 0, 0));
             rows.Children.Add(Ui.Margin(key, 0, 10, 0, 0));
             rows.Children.Add(Ui.Margin(keptRow, 0, 10, 0, 0));
+            rows.Children.Add(Ui.Margin(othersRow, 3, 8, 0, 0));
             rows.Children.Add(Ui.Margin(note, 3, 7, 3, 0));
             rows.Children.Add(Ui.Margin(page, -5, 3, 0, 0));
             Show();
@@ -165,6 +172,7 @@ namespace Kadraj.Recorder
         {
             string name = LiveServices.Name(Settings.LiveService);
             Second.Text = forbidden ?? (!Settings.Live ? "Twitch, YouTube, Kick" : IsOpen ? Text.Get("Kayıt diske de yazılır")
+                : Also().Length > 0 ? string.Join(" + ", new[] { Settings.LiveService }.Concat(Also()).Select(LiveServices.Name))
                 : LiveServices.Key(Settings.LiveService) != null ? Text.Format("%@ · anahtar kayıtlı", name) : Text.Format("%@ · anahtar eksik", name));
             // It can be opened again.
             if (IsOn && !IsOpen) Second.Inlines.Add(new System.Windows.Documents.Run("  " + Glyph.ChevronDown) { FontFamily = Theme.Icons, FontSize = 9 });
@@ -203,6 +211,60 @@ namespace Kadraj.Recorder
             bool kept = LiveServices.Key(shownService) != null;
             Ui.Show(keptRow, kept);
             Ui.Show(key, !kept);
+            ShowOthers(kept);
+        }
+
+        // ------------------------------------------------------------------ Several services at once
+
+        /// <summary>The services that get the stream as well, in the order of the buttons.</summary>
+        public static bool GoesTo(string service)
+        {
+            return Settings.LiveService == service || Also().Contains(service);
+        }
+
+        static string[] Also()
+        {
+            if (LiveServices.TargetOf(Settings, Settings.LiveService) == null) return new string[0];
+            return LiveServices.All.Where(s => s != Settings.LiveService && Settings.LiveAlso.Contains(s) && LiveServices.TargetOf(Settings, s) != null).ToArray();
+        }
+
+        /// <summary>Only what is ready can be chosen: an address and a key are entered where the service is chosen.</summary>
+        void ShowOthers(bool isReady)
+        {
+            others.Children.Clear();
+            if (isReady)
+                foreach (string s in LiveServices.All)
+                {
+                    if (s == shownService || LiveServices.TargetOf(Settings, s) == null) continue;
+                    string other = s;
+                    ToggleButton b = new SwitchButton
+                    {
+                        Style = Theme.Style("Chip"), Height = 32, FontSize = 13.5, Margin = new Thickness(0, 0, 5, 0), IsChecked = Settings.LiveAlso.Contains(s),
+                        Content = new TextBlock { Text = LiveServices.Name(s) }
+                    };
+                    AutomationProperties.SetName(b, Text.Format("%@ servisine de yayınla", LiveServices.Name(s)));
+                    b.Click += delegate
+                    {
+                        Settings.LiveAlso.Remove(other);
+                        if (b.IsChecked == true) Settings.LiveAlso.Add(other);
+                        ShowNote();
+                        Describe();
+                        if (Changed != null) Changed();
+                    };
+                    others.Children.Add(b);
+                }
+            Ui.Show(othersRow, others.Children.Count > 0);
+        }
+
+        /// <summary>What one should know before a stream goes to several services.</summary>
+        static string AboutSeveral(string[] also)
+        {
+            LiveSettings sent = new LiveTarget().Settings;
+            string all = Text.Format("Toplam %@ Mb/sn gönderilir, internetin buna yetmeli.", ((sent.VideoBitRate + sent.AudioBitRate) * (also.Length + 1) / 1e6).ToString("0.#", Text.Culture));
+            string[] services = also.Concat(new[] { Settings.LiveService }).ToArray();
+            // What Kick writes to its partners (help.kick.com, "Multistreaming and the Kick Partner Program", read on 23 December 2026)
+            bool isPaidLess = services.Contains(LiveServices.Kick) && (services.Contains(LiveServices.Twitch) || services.Contains(LiveServices.YouTube));
+            return isPaidLess ? all + " " + Text.Get("Kick ortağıysan yayındayken Kick'te “Multistreaming”i aç.") : all;
         }
 
         void ShowNote()
@@ -212,7 +274,8 @@ namespace Kadraj.Recorder
             Theme.Paint(note, TextBlock.ForegroundProperty, isPlain ? Theme.Warning : Theme.Text2);
             if (isPlain) note.Text = Text.Get("Şifresiz adres: anahtarın ağda görülebilir. Servis veriyorsa rtmps:// ile başlayanı kullan.");
             else if (news != null) note.Text = news;
-            else if (kept) note.Text = Text.Get("Windows'un kimlik kasasında saklı.");
+            else if (kept) note.Text = Also().Length > 0 ? AboutSeveral(Also()) : others.Children.Count > 0 ? Text.Get("Windows'un kimlik kasasında saklı.")
+                : Text.Get("Windows'un kimlik kasasında saklı. Bir servis daha eklersen ikisine birden yayınlayabilirsin.");
             else
                 switch (shownService)
                 {
@@ -299,26 +362,22 @@ namespace Kadraj.Recorder
         {
             if (!KeepKey() || !KeepAddress()) return null;
             string chosen = Settings.LiveService;
-            string url = LiveServices.Address(Settings, chosen), secret = LiveServices.Key(chosen), pastedAddress, pastedKey;
-            // Some services give the address with the key at its end.
-            if (secret == null && LiveServices.Split(url, out pastedAddress, out pastedKey))
+            LiveTarget target = LiveServices.TargetOf(Settings, chosen);
+            if (target == null)
             {
-                url = pastedAddress;
-                secret = pastedKey;
+                string url = LiveServices.Address(Settings, chosen);
+                if (string.IsNullOrEmpty(url)) return Missing(Text.Get("Yayın adresi eksik"), LiveServices.Where(chosen));
+                try
+                {
+                    RtmpAddress.Parse(url);
+                }
+                catch (FormatException)
+                {
+                    return Missing(Text.Get("Bu bir yayın adresi değil"), Text.Get("Adres rtmp:// ya da rtmps:// ile başlamalı.") + "\n\n" + LiveServices.Where(chosen));
+                }
+                return Missing(Text.Get("Yayın anahtarı eksik"), LiveServices.Where(chosen));
             }
-            if (string.IsNullOrEmpty(url)) return Missing(Text.Get("Yayın adresi eksik"), LiveServices.Where(chosen));
-            RtmpAddress server;
-            try
-            {
-                server = RtmpAddress.Parse(url);
-            }
-            catch (FormatException)
-            {
-                return Missing(Text.Get("Bu bir yayın adresi değil"), Text.Get("Adres rtmp:// ya da rtmps:// ile başlamalı.") + "\n\n" + LiveServices.Where(chosen));
-            }
-            if (secret == null) return Missing(Text.Get("Yayın anahtarı eksik"), LiveServices.Where(chosen));
-            // The bar says where it streams to: another service by its server, not by the name of its button.
-            LiveTarget target = new LiveTarget { Url = url, Key = secret, Name = chosen == LiveServices.Other ? server.Host : LiveServices.Name(chosen) };
+            target.Also = Also().Select(s => LiveServices.TargetOf(Settings, s)).ToArray();
             target.Settings.Fps = Settings.Fps;
             target.Settings.ZoomOnClick = Settings.LiveZoom;
             return target;

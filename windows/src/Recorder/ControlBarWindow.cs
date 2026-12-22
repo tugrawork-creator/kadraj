@@ -55,7 +55,20 @@ namespace Kadraj.Recorder
                     tip = s.LiveProblem != null ? Text.Format("Yayın durdu: %@", s.LiveProblem) : Text.Get("Yayın durdu");
                     break;
             }
+            if (s.LiveParts.Length > 1) tip = string.Join("\n", s.LiveParts.Select(Tell)) + (s.Live == LiveState.Live ? "\n" + Text.Format("Toplam %@ Mb/sn", s.LiveRate.ToString("0.0", Text.Culture)) : "");
             if ((string)ToolTip != tip) ToolTip = tip;
+        }
+
+        /// <summary>One of several services</summary>
+        static string Tell(LivePart p)
+        {
+            switch (p.State)
+            {
+                case LiveState.Connecting: return p.Name + ": " + (p.Problem != null ? Text.Format("bağlantı kurulamadı, yeniden deneniyor. %@", p.Problem) : Text.Get("bağlantı kuruluyor…"));
+                case LiveState.Live: return p.Name + ": " + (p.Dropped > 0 ? Text.Format("yayında, %@ kare gönderilemedi", p.Dropped.ToString(Text.Culture)) : Text.Get("yayında"));
+                case LiveState.Reconnecting: return p.Name + ": " + (p.Problem != null ? Text.Format("bağlantı koptu, yeniden deneniyor. %@", p.Problem) : Text.Get("bağlantı koptu, yeniden deneniyor"));
+                default: return p.Name + ": " + (p.Problem != null ? Text.Format("durdu. %@", p.Problem) : Text.Get("durdu"));
+            }
         }
 
         void Say(string text, Brush back, Brush color)

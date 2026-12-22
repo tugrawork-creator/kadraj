@@ -564,6 +564,26 @@ namespace Kadraj.Design
 
         public event Action<int> Changed;
 
+        /// <summary>In place of a name: a small display with something in one of its corners (0 = top left, 1 = top right, 2 and 3 below).</summary>
+        public void ShowCorner(int index, int corner)
+        {
+            RadioButton r = (RadioButton)grid.Children[index];
+            Border display = new Border { Width = 24, Height = 17, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(4), Padding = new Thickness(1.5) };
+            Border thing = new Border
+            {
+                Width = 9, Height = 6, CornerRadius = new CornerRadius(1.5),
+                HorizontalAlignment = corner % 2 == 1 ? HorizontalAlignment.Right : HorizontalAlignment.Left, VerticalAlignment = corner > 1 ? VerticalAlignment.Bottom : VerticalAlignment.Top
+            };
+            System.Windows.Data.Binding color = new System.Windows.Data.Binding("Foreground") { Source = r };
+            display.SetBinding(Border.BorderBrushProperty, color);
+            thing.SetBinding(Border.BackgroundProperty, color);
+            display.Child = thing;
+            string name = ((TextBlock)r.Content).Text;
+            System.Windows.Automation.AutomationProperties.SetName(r, name);
+            Ui.Explain(r, name);
+            r.Content = display;
+        }
+
         /// <param name="names">Texts; or signs with a tip: "glyph|tip"</param>
         public Segments(string[] names, int selected)
         {

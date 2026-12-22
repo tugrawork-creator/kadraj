@@ -113,7 +113,7 @@ namespace Kadraj.App
                     current = gpu.CreatePicture(pixels, Width, Height);
                     StreamShield shield = desk == null ? null : new StreamShield(gpu, () => new RectI(0, 0, Width, Height), () => Area.Unit, desk.Rules, () => desk.Windows(time.Elapsed.TotalSeconds));
                     // Nobody is at home at this address. The pictures are made nevertheless.
-                    using (LiveSession live = new LiveSession(gpu, () => current, Width, Height, null, null, clock, look, settings, RtmpAddress.Parse("rtmp://127.0.0.1:9/live"), "test", shield))
+                    using (LiveSession live = new LiveSession(gpu, () => current, Width, Height, null, null, clock, look, settings, LiveTarget.Nobody.All, shield))
                     {
                         live.Drawn = delegate(Surface canvas, long inStream, long moment)
                         {

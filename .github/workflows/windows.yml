@@ -101,6 +101,8 @@ jobs:
           "$BIN" --face-test check/face
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
+          "$BIN" --live-evil
+          "$BIN" --chat-test
 
       # Nothing of this goes to wiro.ai: a script of ours answers in its place.
       - name: Speech and text

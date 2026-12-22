@@ -684,7 +684,7 @@ namespace Kadraj.App
             if (r.LiveProblem != null)
             {
                 // The recording is fine; the stream is what has to be put right before the next one.
-                title = r.LiveBegan ? Text.Get("Yayın yarıda kaldı") : Text.Get("Yayın başlamadı");
+                title = r.LiveGoesOn ? Text.Get("Yayın her servise ulaşmadı") : r.LiveBegan ? Text.Get("Yayın yarıda kaldı") : Text.Get("Yayın başlamadı");
                 text = Text.Format("%@ Kayıt tamam ve kütüphanende.", Sentence(r.LiveProblem));
                 return true;
             }

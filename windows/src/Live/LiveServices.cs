@@ -85,6 +85,31 @@ namespace Kadraj.Live
             }
         }
 
+        /// <summary>
+        /// Where a service takes the stream; null: its address or its key is missing, or the address is none.
+        /// The bar says where it streams to: another service by its server, not by the name of its button.
+        /// </summary>
+        public static LiveTarget TargetOf(Settings settings, string service)
+        {
+            string url = Address(settings, service), secret = Key(service), pastedAddress, pastedKey;
+            // Some services give the address with the key at its end.
+            if (secret == null && Split(url, out pastedAddress, out pastedKey))
+            {
+                url = pastedAddress;
+                secret = pastedKey;
+            }
+            if (string.IsNullOrEmpty(url) || secret == null) return null;
+            try
+            {
+                string host = RtmpAddress.Parse(url).Host;
+                return new LiveTarget { Url = url, Key = secret, Name = service == Other ? host : Name(service) };
+            }
+            catch (FormatException)
+            {
+                return null;
+            }
+        }
+
         static string Target(string service)
         {
             return "Kadraj/live/" + service;

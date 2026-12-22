@@ -40,8 +40,14 @@ namespace Kadraj.App
         /// <summary>A recording of the screen is streamed as well, to LiveService (see LiveServices). The keys are not here.</summary>
         public bool Live;
         public string LiveService = "twitch";
+        /// <summary>To these it goes at the same time, as soon as their address and key are known.</summary>
+        public List<string> LiveAlso = new List<string>();
         /// <summary>The addresses the user pasted; Twitch has one for everybody.</summary>
         public string LiveYouTube = "", LiveKick = "", LiveOther = "";
+        /// <summary>The chat of the user's channel on Twitch stands over the game while it is streamed there: in this corner, and these may ask for clips (ChatOptions).</summary>
+        public bool Chat;
+        public string ChatChannel = "", ChatClips = "trusted";
+        public int ChatCorner;
         /// <summary>The stream zooms in where the user clicks.</summary>
         public bool LiveZoom = true;
         /// <summary>The viewers see only what the user has allowed (StreamShield): these programs, or everything but private texts.</summary>

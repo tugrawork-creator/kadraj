@@ -6,6 +6,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using Kadraj.Live;
+using Kadraj.Models;
+using Kadraj.Recorder;
+using Kadraj.Rendering;
 
 namespace Kadraj.App
 {
@@ -40,6 +43,7 @@ namespace Kadraj.App
                 });
                 failures += Check(refused != null && refused.ClosedAfter == "releaseStream", "komuttan önce kapanan bağlantı: servis kapattı diye bitti");
                 RtmpClient.Trace = null;
+                failures += Several();
                 failures += Refused(listener, address, "65 kanal", delegate(Server s)
                 {
                     for (int channel = 3; channel < 3 + 65; channel++) s.Send(channel, 20, Amf((object)null));
@@ -100,6 +104,98 @@ namespace Kadraj.App
                 server.Dispose();
             }
             return failures;
+        }
+
+        /// <summary>
+        /// One stream for three services: one takes it, one refuses the key, and at the third nobody is at home. The first must
+        /// not notice the others. Then its connection breaks, and it gets the stream back.
+        /// </summary>
+        static int Several()
+        {
+            int failures = 0;
+            TcpListener good = new TcpListener(IPAddress.Loopback, 0), strict = new TcpListener(IPAddress.Loopback, 0);
+            good.Start();
+            strict.Start();
+            List<Server> taken = new List<Server>();
+            Thread takes = new Thread(delegate()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        Server s = new Server(good);
+                        lock (taken) taken.Add(s);
+                        Welcome(s);
+                        s.Command("onStatus", 0.0, null, Status("status", "NetStream.Publish.Start", "Publishing"));
+                    }
+                }
+                catch (Exception)
+                {
+                    // The listener was stopped.
+                }
+            }) { IsBackground = true }, refuses = new Thread(delegate()
+            {
+                try
+                {
+                    Server s = new Server(strict);
+                    Welcome(s);
+                    // As a service does: after it was asked for the stream (connect, releaseStream, FCPublish, createStream, publish).
+                    SpinWait.SpinUntil(() => s.Commands >= 5, 5000);
+                    s.Command("onStatus", 0.0, null, Status("error", "NetStream.Publish.BadName", "Bad name"));
+                }
+                catch (Exception)
+                {
+                    // The listener was stopped.
+                }
+            }) { IsBackground = true };
+            takes.Start();
+            refuses.Start();
+            const int Width = 320, Height = 180;
+            LiveTarget[] targets =
+            {
+                new LiveTarget { Url = "rtmp://127.0.0.1:" + ((IPEndPoint)good.LocalEndpoint).Port + "/app", Key = Key, Name = "Alan" },
+                new LiveTarget { Url = "rtmp://127.0.0.1:" + ((IPEndPoint)strict.LocalEndpoint).Port + "/app", Key = Key, Name = "Reddeden" },
+                new LiveTarget { Url = "rtmp://127.0.0.1:9/app", Key = Key, Name = "Olmayan" }
+            };
+            Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1, new ScreenSource { PixelWidth = Width, PixelHeight = Height, Scale = 1 }, null, new RecordingEvents());
+            using (Gpu gpu = new Gpu())
+            using (Surface screen = gpu.CreatePicture(new byte[Width * Height * 4], Width, Height))
+            using (LiveSession live = new LiveSession(gpu, delegate { return screen; }, Width, Height, null, null, null, look, new LiveSettings { Width = Width, Height = Height, VideoBitRate = 1e6 }, targets))
+            {
+                LiveOutputs o = live.Output;
+                Thread.Sleep(8500);
+                Server first;
+                lock (taken) first = taken.Count > 0 ? taken[0] : null;
+                LivePart[] parts = o.Parts;
+                failures += Check(first != null && first.Pictures > 100, "alan servise " + (first == null ? 0 : first.Pictures) + " resim ulaştı");
+                // Every two seconds one, and one to begin with
+                failures += Check(first != null && first.Keys <= 7, "ulaşılamayan servis ötekine fazladan anahtar kare yaptırmıyor: " + (first == null ? 0 : first.Keys));
+                failures += Check(parts[0].State == LiveState.Live && parts[1].State == LiveState.Failed && parts[2].State == LiveState.Connecting && o.State == LiveState.Live,
+                    "her servisin durumu ayrı: " + string.Join(", ", Array.ConvertAll(parts, p => p.Name + " " + p.State)));
+                failures += Check(o.Failure != null && !o.Failure.Contains("Alan") && o.Failure.Contains("Reddeden: ") && o.Failure.Contains("Olmayan: ") && o.GoesOn, "kimin almadığı söyleniyor");
+                if (first != null) first.Dispose();
+                Stopwatch wait = Stopwatch.StartNew();
+                Server second = null;
+                while ((second == null || second.Pictures < 30) && wait.ElapsedMilliseconds < 12000)
+                {
+                    Thread.Sleep(50);
+                    lock (taken) second = taken.Count > 1 ? taken[1] : null;
+                }
+                failures += Check(second != null && second.Pictures >= 30 && second.StartsWithKey, "bağlantısı kopan servis yayını anahtar kareyle geri aldı (" + wait.ElapsedMilliseconds + " ms)");
+                Stopwatch end = Stopwatch.StartNew();
+                live.Finish();
+                failures += Check(end.ElapsedMilliseconds < 8000 && o.Parts[0].State == LiveState.Ended, "hepsiyle birlikte " + end.ElapsedMilliseconds + " ms içinde bitti");
+            }
+            good.Stop();
+            strict.Stop();
+            lock (taken) foreach (Server s in taken) s.Dispose();
+            return failures;
+        }
+
+        static void Welcome(Server s)
+        {
+            s.Command("_result", 1.0, Status("status", "NetConnection.Connect.Success", "Connected"), null);
+            s.Command("_result", 4.0, null, 1.0);
         }
 
         /// <summary>A connection that the server breaks before it answers: connecting must end with "broken".</summary>
@@ -191,6 +287,9 @@ namespace Kadraj.App
             readonly AutoResetEvent pong = new AutoResetEvent(false);
             /// <summary>A command has come.</summary>
             public readonly AutoResetEvent Asked = new AutoResetEvent(false);
+            /// <summary>Of the stream, by now</summary>
+            public volatile int Pictures, Keys, Commands;
+            public volatile bool StartsWithKey;
 
             public Server(TcpListener listener)
             {
@@ -243,7 +342,18 @@ namespace Kadraj.App
                         m.SetLength(0);
                         if (type[channel] == 1) chunk = message[0] << 24 | message[1] << 16 | message[2] << 8 | message[3];
                         else if (type[channel] == 4 && message.Length >= 2 && message[1] == 7) pong.Set();
-                        else if (type[channel] == 20) Asked.Set();
+                        else if (type[channel] == 20)
+                        {
+                            Commands++;
+                            Asked.Set();
+                        }
+                        else if (type[channel] == 9 && message.Length > 1 && message[1] == 1)
+                        {
+                            bool isKey = message[0] >> 4 == 1;
+                            if (Pictures == 0) StartsWithKey = isKey;
+                            if (isKey) Keys++;
+                            Pictures++;
+                        }
                     }
                 }
                 catch (Exception)

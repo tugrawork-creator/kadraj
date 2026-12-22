@@ -508,7 +508,7 @@ namespace Kadraj.App
                 {
                     Interlocked.Increment(ref drawn);
                     return screen;
-                }, width, height, null, null, null, look, settings, RtmpAddress.Parse("rtmp://127.0.0.1:9/live"), "test"))
+                }, width, height, null, null, null, look, settings, LiveTarget.Nobody.All))
                 {
                     bool goesOn = SpinWait.SpinUntil(() => drawn > 5, 20000);
                     Check(goesOn && !figure.IsReady, "yayın hazırlanan karakteri beklemiyor");

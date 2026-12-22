@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Threading;
@@ -31,6 +32,15 @@ namespace Kadraj.Live
         /// <summary>Of the service, for the user.</summary>
         public string Name = "";
         public LiveSettings Settings = new LiveSettings { Width = 1920, Height = 1080, Fps = 30, VideoBitRate = 6e6 };
+        /// <summary>The same stream goes to these as well, at the same time. Their Settings do not count.</summary>
+        public LiveTarget[] Also = new LiveTarget[0];
+
+        public LiveTarget[] All { get { return new[] { this }.Concat(Also).ToArray(); } }
+        /// <summary>Of all services</summary>
+        public string Names { get { return string.Join(" + ", All.Select(t => t.Name)); } }
+
+        /// <summary>For tests: nobody is at home at this address.</summary>
+        internal static LiveTarget Nobody { get { return new LiveTarget { Url = "rtmp://127.0.0.1:9/live", Key = "test", Name = "Deneme" }; } }
     }
 
     enum LiveState { Connecting, Live, Reconnecting, Ended, Failed }

@@ -190,7 +190,7 @@ namespace Kadraj.Recorder
         protected override void Describe()
         {
             int many = Settings.ShieldPrograms.Count;
-            Second.Text = !Settings.Shield ? Text.Get("İzleyicin yalnızca seçtiğini görür") : !IsAboutPrograms ? Text.Get("Özel yazılar kapanır")
+            Second.Text = !Settings.Shield ? Text.Get("Yalnızca seçtiğin görünür") : !IsAboutPrograms ? Text.Get("Özel yazılar kapanır")
                 : kind == RecordingKind.Game ? many == 0 ? Text.Get("Yalnızca oyunun görünür") : Text.Format("Oyunun ve %lld program", many)
                 : many == 0 ? Text.Get("Henüz program seçilmedi") : Text.Format("%lld program görünür", many);
             if (Settings.Shield && !IsOpen) Second.Inlines.Add(new Run("  " + Glyph.ChevronDown) { FontFamily = Theme.Icons, FontSize = 9 });

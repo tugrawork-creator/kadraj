@@ -268,6 +268,11 @@ namespace Kadraj.Recorder
                 else overlays.ShowBar(this, o.Source);
                 return Task.FromResult(0);
             });
+            if (o.Live != null && o.Chat != null) await Show(delegate
+            {
+                overlays.ShowChat(this, o.Source, o.Chat);
+                return Task.FromResult(0);
+            });
             Watch(begun);
         }
 
@@ -362,15 +367,22 @@ namespace Kadraj.Recorder
         /// </summary>
         public void Mark()
         {
-            if (Phase != RecordingPhase.Recording || session == null) return;
+            TryMark();
+        }
+
+        /// <returns>False: there is nothing to mark right now.</returns>
+        public bool TryMark()
+        {
+            if (Phase != RecordingPhase.Recording || session == null) return false;
             if (session.IsKeeping)
             {
                 AskForClip(session);
-                return;
+                return true;
             }
-            if (!session.Mark()) return;
+            if (!session.Mark()) return false;
             Status.Marks = session.MarkCount;
             SetStatus(Status);
+            return true;
         }
 
         /// <summary>The user got loud, and it is over again. Any thread.</summary>

@@ -13,13 +13,16 @@ namespace Kadraj.Recorder
     /// <summary>A card that says in two lines how things stand, and opens to change them.</summary>
     class FoldCard : Border
     {
-        const double Head = 64;
+        const double Head = 64, Slim = 46;
 
         readonly Fold fold;
         readonly Button header;
         readonly TextBlock sign, name;
+        readonly Grid row;
         /// <summary>It opens: another one may have to close for that.</summary>
         public event Action Opens;
+        /// <summary>It has opened or closed.</summary>
+        public event Action Folded;
 
         /// <summary>Below the title: how things stand.</summary>
         protected readonly TextBlock Second = Ui.Note("", 13.5);
@@ -36,7 +39,7 @@ namespace Kadraj.Recorder
             right.HorizontalAlignment = HorizontalAlignment.Right;
             right.VerticalAlignment = VerticalAlignment.Center;
             right.Margin = new Thickness(0, 0, isPart ? 18 : 14, 0);
-            Grid row = new Grid { MinHeight = Head, Background = Brushes.Transparent };
+            row = new Grid { MinHeight = Head, Background = Brushes.Transparent };
             Border over = new Border { CornerRadius = new CornerRadius(Theme.CardRadius), Opacity = 0 };
             Theme.Paint(over, BackgroundProperty, Theme.Fill);
             sign.HorizontalAlignment = HorizontalAlignment.Left;
@@ -65,6 +68,16 @@ namespace Kadraj.Recorder
 
         protected virtual void Describe() { }
 
+        /// <summary>Only its title, to make room for one that is open.</summary>
+        public bool IsSlim
+        {
+            set
+            {
+                row.MinHeight = value ? Slim : Head;
+                Ui.Show(Second, !value);
+            }
+        }
+
         /// <summary>Whether there is something to do here at all. If not, the second line says why.</summary>
         protected bool IsPossible
         {
@@ -84,6 +97,7 @@ namespace Kadraj.Recorder
                 fold.IsOpen = value;
                 Describe();
                 if (value && Opens != null) Opens();
+                if (Folded != null) Folded();
             }
         }
     }

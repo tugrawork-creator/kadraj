@@ -150,6 +150,8 @@ namespace Kadraj.App
                     CheckWindow(ui, camera, display, "kart", "card", false, () => new ShotCardWindow(Pictures.FromPixels(grey, 300, 200), null, true, null, display), 296 * 200);
                     CheckWindow(ui, camera, display, "kayıt çubuğu", "bar", false, () => new ControlBarWindow(RecordingCoordinator.Shared, display), 200 * 50);
                     CheckWindow(ui, camera, display, "oyundaki işaret", "sign", true, () => new RecordingSignWindow(RecordingCoordinator.Shared, display), 50 * 20);
+                    using (ChatTest.Pretend(":tmi.twitch.tv ROOMSTATE #ornek_kanal", "@display-name=Deneme :a!a@a PRIVMSG #ornek_kanal :bunu yalnızca yayıncı görür", "@display-name=Örnek;color=#FF69B4 :b!b@b PRIVMSG #ornek_kanal :izleyici görmez"))
+                        CheckWindow(ui, camera, display, "sohbet", "chat", true, () => new ChatWindow(new ChatOptions { Channel = "ornek_kanal" }, new Kadraj.Live.TwitchChat("ornek_kanal"), () => false, display), 340 * 50);
                 }
             }
             ui.InvokeShutdown();
@@ -176,6 +178,14 @@ namespace Kadraj.App
                 handle = new WindowInteropHelper(window).Handle;
             });
             Thread.Sleep(500);
+            // A chat grows until all that was said stands in it.
+            double high = -1, was = -2;
+            for (int i = 0; i < 20 && high != was; i++)
+            {
+                was = high;
+                Thread.Sleep(300);
+                ui.Invoke((Action)delegate { high = ((FrameworkElement)window.Content).ActualHeight; });
+            }
             ui.Invoke((Action)delegate
             {
                 Desktop.GetWindowRect(handle, out place);

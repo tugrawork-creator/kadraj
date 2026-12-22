@@ -425,6 +425,7 @@ namespace Kadraj.Recorder
         ControlBarWindow bar;
         RecordingSignWindow sign;
         ShieldPanelWindow panel;
+        ChatWindow chat;
 
         public readonly Dispatcher Dispatcher = Dispatcher.CurrentDispatcher;
 
@@ -503,6 +504,22 @@ namespace Kadraj.Recorder
             bar.Show();
         }
 
+        public void ShowChat(RecordingCoordinator coordinator, CaptureSource source, ChatOptions options)
+        {
+            Appears(typeof(ChatWindow));
+            Kadraj.Live.TwitchChat reads = new Kadraj.Live.TwitchChat(options.Channel);
+            try
+            {
+                chat = new ChatWindow(options, reads, coordinator.TryMark, source);
+            }
+            catch (Exception)
+            {
+                reads.Dispose();
+                throw;
+            }
+            chat.Show();
+        }
+
         /// <param name="above">See ShieldPanelWindow</param>
         public void ToggleShieldPanel(RecordingCoordinator coordinator, CaptureSource source, Desktop.PointI? above)
         {
@@ -525,6 +542,8 @@ namespace Kadraj.Recorder
             if (bubble != null) bubble.Close();
             if (stage != null) stage.Close();
             if (sign != null) sign.Close();
+            if (chat != null) chat.Close();
+            chat = null;
             sign = null;
             bar = null;
             bubble = null;

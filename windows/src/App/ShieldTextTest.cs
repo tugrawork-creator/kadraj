@@ -149,7 +149,7 @@ namespace Kadraj.App
                     SeenWindow window = new SeenWindow { Place = new RectI(0, 0, Width, Height), Program = "browser" };
                     StreamShield shield = new StreamShield(gpu, () => window.Place, () => Area.Unit, Rules, () => new List<SeenWindow> { window });
                     CannotRead = shield.Status.CannotRead;
-                    using (LiveSession live = new LiveSession(gpu, () => current, Width, Height, null, null, clock, look, settings, RtmpAddress.Parse("rtmp://127.0.0.1:9/live"), "test", shield, times))
+                    using (LiveSession live = new LiveSession(gpu, () => current, Width, Height, null, null, clock, look, settings, LiveTarget.Nobody.All, shield, times))
                     {
                         int count = 0;
                         live.Drawn = delegate(Surface canvas, long inStream, long moment)

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -19,6 +21,206 @@ namespace Kadraj.App
 {
     static partial class UiTest
     {
+        /// <summary>The card for the chat: only with a stream to Twitch, and with room for all four of them.</summary>
+        static void ChatCardShots(RecorderWindow recorder, LiveCard live)
+        {
+            Settings all = Settings.Shared;
+            ChatCard card = (ChatCard)Field(recorder, "chat");
+            Check(card.Visibility == Visibility.Collapsed && card.Chosen() == null, "yayın yokken sohbet kartı yok");
+            LiveServices.SaveKey(LiveServices.Twitch, "test_key_for_nobody_0000");
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            Press(Button(recorder, "YouTube"));
+            Wait(200);
+            Check(card.Visibility == Visibility.Collapsed, "yalnızca YouTube'a yayında Twitch sohbeti yok");
+            Press(Button(recorder, "Twitch"));
+            Wait(300);
+            Check(card.Visibility == Visibility.Visible && !all.Chat && card.Chosen() == null, "Twitch'e yayında öneriliyor, kendiliğinden açılmıyor");
+            StartButton start = (StartButton)Field(recorder, "start");
+            Action<string> fits = delegate(string which)
+            {
+                Rect button = start.TransformToAncestor(recorder).TransformBounds(new Rect(start.RenderSize));
+                FrameworkElement last = (FrameworkElement)Field(recorder, "options");
+                double end = last.TransformToAncestor(recorder).TransformBounds(new Rect(last.RenderSize)).Bottom;
+                Check(end <= button.Top, which + " açıkken düğmeye yer var: " + (int)end + " ≤ " + (int)button.Top);
+            };
+            live.IsOpen = true;
+            Wait(400);
+            fits("yayın kartı");
+            Shoot(recorder, "recorder-chat-live-open");
+            // The highest it gets: another service that is ready, and chosen
+            all.LiveKick = "rtmps://ingest.example.org/app";
+            LiveServices.SaveKey(LiveServices.Kick, "test_key_for_nobody_1111");
+            all.LiveAlso.Add(LiveServices.Kick);
+            Press(Button(recorder, "YouTube"));
+            Press(Button(recorder, "Twitch"));
+            Wait(300);
+            fits("iki servisli yayın kartı");
+            all.LiveAlso.Clear();
+            LiveServices.ForgetKey(LiveServices.Kick);
+            Press(Button(recorder, "YouTube"));
+            Press(Button(recorder, "Twitch"));
+            Press(Button(recorder, "Twitch sohbetini göster"));
+            Wait(400);
+            Check(card.IsOpen && !live.IsOpen && all.Chat, "sohbet açıldı, öteki kart kapandı");
+            string title = null;
+            Dialog.Robot = delegate(string t, string[] buttons)
+            {
+                title = t;
+                return 0;
+            };
+            Check(!card.IsReady() && title == Text.Get("Kimin sohbeti görünsün?"), "kanal adı yokken soruyor");
+            TextBox channel = (TextBox)Field(card, "channel");
+            channel.Text = "iki kelime";
+            Check(!card.IsReady() && channel.Text == "iki kelime" && all.ChatChannel == "", "ad olmayan şey yerinde duruyor, ayarlara yazılmıyor");
+            channel.Text = "https://www.twitch.tv/Ornek_Kanal";
+            Check(card.IsReady() && channel.Text == "ornek_kanal" && all.ChatChannel == "ornek_kanal", "adresten kanal adı çıktı: " + channel.Text);
+            Press(Button(recorder, "Sağ üst"));
+            ChatOptions chosen = card.Chosen();
+            Check(chosen != null && chosen.Channel == "ornek_kanal" && chosen.Corner == 1 && chosen.Clips == ChatOptions.Trusted, "seçilenler kayda gidiyor");
+            Wait(300);
+            fits("sohbet kartı");
+            Shoot(recorder, "recorder-chat-open");
+            RingsAreWhole(recorder, recorder, "sohbet kartı");
+            ((FoldCard)Field(recorder, "shield")).IsOpen = true;
+            Wait(400);
+            fits("kalkan kartı");
+            Shoot(recorder, "recorder-chat-shield-open");
+            ((FoldCard)Field(recorder, "options")).IsOpen = true;
+            Wait(400);
+            fits("ayarlar kartı");
+            Shoot(recorder, "recorder-chat-options-open");
+            ((FoldCard)Field(recorder, "options")).IsOpen = false;
+            Wait(400);
+            Shoot(recorder, "recorder-chat-closed");
+            all.Chat = false;
+            LiveServices.ForgetKey(LiveServices.Twitch);
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+        }
+
+        static bool IsWritten(DependencyObject root, string text)
+        {
+            return All<TextBlock>(root).Any(t => t.IsVisible && new TextRange(t.ContentStart, t.ContentEnd).Text.Contains(text));
+        }
+
+        /// <summary>The chat over a game. The server is on this computer, and whoever writes is made up.</summary>
+        static void ChatShots(CaptureSource display)
+        {
+            System.Net.Sockets.TcpListener listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port, clips = 0;
+            TwitchChat.Server = () => new System.Net.Sockets.TcpClient("127.0.0.1", port).GetStream();
+            try
+            {
+                ChatWindow window = new ChatWindow(new ChatOptions { Channel = "ornek_kanal" }, new TwitchChat("ornek_kanal"), delegate { clips++; return true; }, display);
+                window.Show();
+                using (System.Net.Sockets.TcpClient c = listener.AcceptTcpClient())
+                using (StreamWriter server = new StreamWriter(c.GetStream(), new System.Text.UTF8Encoding(false)) { NewLine = "\r\n", AutoFlush = true })
+                {
+                    int id = 0;
+                    Action<string, string, string> says = delegate(string name, string tags, string text)
+                    {
+                        server.WriteLine("@display-name=" + name + ";id=m" + ++id + ";user-id=" + name.Length + ";" + tags + " :a!a@a PRIVMSG #ornek_kanal :" + text);
+                    };
+                    server.WriteLine("@room-id=1 :tmi.twitch.tv ROOMSTATE #ornek_kanal");
+                    WaitFor(() => Says(window, "ornek_kanal"), 3000);
+                    ShootFloating(window, "chat-begin");
+                    says("Mavi_Baykuş", "color=#0000FF", "selam herkese, bugün hangi harita?");
+                    says("deneme42", "color=", "buz haritası olsun");
+                    says("AyIşığı", "color=#FF69B4;subscriber=1;badges=subscriber/6", "o son atış neydi öyle, ekranın karşısında bağırdım resmen, komşular uyandı, bunu bir daha yapabilirsen beş arkadaşımı daha getiriyorum buraya, söz veriyorum, hem de hemen bu akşam gelirler, hepsi seni izlemek istiyor");
+                    says("TestYetkili", "color=#008000;mod=1;badges=moderator/1", "!klip");
+                    says("kum_saati", "color=#8B4513", "\u0001ACTION alkışlıyor\u0001");
+                    says("silinecek", "color=", "kötü bir söz");
+                    WaitFor(() => IsWritten(window, "kötü bir söz"), 3000);
+                    Check(clips == 1 && window.Room.Clipped != null && window.Room.Clipped.Name == "TestYetkili", "yetkilinin !klip'i klip oldu");
+                    Check(!Says(window, Text.Format("%@ sohbeti burada görünecek", "ornek_kanal")), "mesaj gelince karşılama yazısı gidiyor");
+                    server.WriteLine("@target-msg-id=m6 :tmi.twitch.tv CLEARMSG #ornek_kanal :kötü bir söz");
+                    bool wasWritten = IsWritten(window, "kötü bir söz");
+                    WaitFor(() => !IsWritten(window, "kötü bir söz"), 3000);
+                    Check(wasWritten && !IsWritten(window, "kötü bir söz") && IsWritten(window, "alkışlıyor"), "silinen mesaj ekrandan da gidiyor");
+                    ShootFloating(window, "chat");
+                    for (int i = 0; i < 40; i++) says("sel" + i, "color=", "hızlı yazılan mesaj " + i);
+                    WaitFor(() => IsWritten(window, "mesaj 39"), 3000);
+                    Wait(100);
+                    FrameworkElement plate = (FrameworkElement)window.Content;
+                    Check(plate.ActualHeight <= window.Height && IsWritten(window, "mesaj 39") && !IsWritten(window, "mesaj 5"), "hızlı sohbette yalnızca sığanlar, en yenileri: " + (int)plate.ActualHeight);
+                    ShootFloating(window, "chat-full");
+                    server.WriteLine(":tmi.twitch.tv CLEARCHAT #ornek_kanal");
+                    WaitFor(() => plate.Visibility != Visibility.Visible, 3000);
+                    Check(plate.Visibility != Visibility.Visible, "boş sohbetten ekranda bir şey kalmıyor");
+                }
+                WaitFor(() => Says(window, Text.Get("Sohbete yeniden bağlanılıyor…")), 3000);
+                Check(Says(window, Text.Get("Sohbete yeniden bağlanılıyor…")), "kopunca söyleniyor");
+                window.Close();
+            }
+            finally
+            {
+                TwitchChat.Server = null;
+                listener.Stop();
+            }
+        }
+
+        /// <summary>One stream for several services: only those that are ready are offered, and only the chosen ones get it.</summary>
+        static void SeveralServices(RecorderWindow recorder, LiveCard card)
+        {
+            Settings all = Settings.Shared;
+            foreach (string s in LiveServices.All) LiveServices.ForgetKey(s);
+            all.LiveAlso.Clear();
+            LiveServices.SaveKey(LiveServices.Twitch, "test_key_for_nobody_0000");
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+            Press(Button(recorder, "YouTube"));
+            Press(Button(recorder, "Twitch"));
+            Wait(200);
+            WrapPanel others = (WrapPanel)Field(card, "others");
+            Check(others.Children.Count == 0 && !IsShown(card, "othersRow"), "tek servis hazırken başka servis önerilmiyor");
+            Check(Says(card, Text.Get("Windows'un kimlik kasasında saklı. Bir servis daha eklersen ikisine birden yayınlayabilirsin.")), "ikincisinin de eklenebileceği söyleniyor");
+            Shoot(recorder, "recorder-live-one");
+            LiveServices.SaveKey(LiveServices.Kick, "test_key_for_nobody_1111");
+            all.LiveKick = "";
+            Press(Button(recorder, "YouTube"));
+            Press(Button(recorder, "Twitch"));
+            Wait(200);
+            Check(others.Children.Count == 0, "adresi eksik olan servis önerilmiyor");
+            all.LiveKick = "rtmps://ingest.example.org/app";
+            LiveServices.SaveKey(LiveServices.YouTube, "test-key-for-nobody-2222");
+            Press(Button(recorder, "YouTube"));
+            Press(Button(recorder, "Twitch"));
+            Wait(200);
+            ToggleButton[] chips = others.Children.Cast<ToggleButton>().ToArray();
+            Check(chips.Length == 2 && chips.All(c => c.IsChecked == false) && card.Chosen().All.Length == 1, "hazır olanlar öneriliyor, kendiliğinden seçilmiyor: " + chips.Length);
+            Press(chips[1]);
+            Wait(100);
+            LiveTarget target = card.Chosen();
+            Check(target.Names == "Twitch + Kick" && target.All[1].Key == "test_key_for_nobody_1111" && target.All[1].Url == all.LiveKick, "seçilen servis de alıyor: " + target.Names);
+            Check(((TextBlock)Field(card, "note")).Text.Contains((12.3).ToString("0.#", Text.Culture)) && ((TextBlock)Field(card, "note")).Text.Contains("Multistreaming"), "toplam hız ve Kick'in kuralı söyleniyor");
+            Shoot(recorder, "recorder-live-several");
+            card.IsOpen = false;
+            Wait(400);
+            Check(All<TextBlock>(card).Any(t => new TextRange(t.ContentStart, t.ContentEnd).Text.StartsWith("Twitch + Kick")), "kapalı kart ikisini de söylüyor");
+            Shoot(recorder, "recorder-live-several-closed");
+            card.IsOpen = true;
+            Press(Button(recorder, "Kick"));
+            Wait(200);
+            target = card.Chosen();
+            Check(target.Names == "Kick" && all.LiveAlso.Contains(LiveServices.Kick), "ana servis olarak seçilen iki kez gönderilmiyor: " + target.Names);
+            Press(Button(recorder, "Twitch"));
+            LiveServices.ForgetKey(LiveServices.Kick);
+            Check(card.Chosen().Names == "Twitch", "anahtarı silinen servise gönderilmiyor");
+            foreach (string s in LiveServices.All) LiveServices.ForgetKey(s);
+            all.LiveAlso.Clear();
+            Press(Button(recorder, "Kaydederken canlı yayın yap"));
+
+            // While it runs: one of two services has trouble.
+            RecordingStatus runs = new RecordingStatus { Live = LiveState.Live, LiveName = "Twitch + Kick" };
+            Func<LiveState, string, RecordingStatus> with = delegate(LiveState state, string problem)
+            {
+                runs.LiveParts = new[] { new LivePart { Name = "Twitch", State = LiveState.Live }, new LivePart { Name = "Kick", State = state, Problem = problem } };
+                return runs;
+            };
+            Check(with(LiveState.Live, null).Warning == null && with(LiveState.Connecting, null).Warning == null, "ikisi de iyiyken uyarı yok");
+            Check(with(LiveState.Failed, "x").Warning == Text.Format("%@ yayını durdu, %@ sürüyor", "Kick", "Twitch") && runs.WarnsOfLive && !runs.WarnsOfLiveOnly, "biri durunca hangisi olduğu söyleniyor: " + runs.Warning);
+            Check(with(LiveState.Reconnecting, null).Warning == Text.Format("%@ yayınına bağlanılamıyor, yeniden deneniyor", "Kick"), "kopan servis söyleniyor: " + runs.Warning);
+        }
+
         /// <summary>
         /// "--ui-live": what can be seen of a stream: its card in the recorder and its sign in the control bar and on a game,
         /// and what becomes of a pasted address. With the settings of a test, keys stay in memory (LiveServices), never in
@@ -132,6 +334,9 @@ namespace Kadraj.App
             Wait(200);
             Check(!Settings.Shared.Live && Button(recorder, "Kaydı Başlat") != null, "yayın kapandı, düğme yine kaydı söylüyor");
             Shoot(recorder, "recorder-live-off");
+            SeveralServices(recorder, card);
+            ChatCardShots(recorder, card);
+            ChatShots(display);
             recorder.Close();
             Dialog.Robot = null;
             RecorderAnswers();
@@ -194,6 +399,18 @@ namespace Kadraj.App
             }
             Check(new RecordingStatus { Live = LiveState.Connecting, LiveProblem = unreachable }.Warning == Text.Get("Yayına bağlanılamıyor, yeniden deneniyor"),
                 "bağlanamayan yayın uyarısı");
+
+            // One of two services has given up.
+            RecordingStatus two = new RecordingStatus
+            {
+                Elapsed = 754, Microphone = DeviceState.On, Peak = 0.3f, Live = LiveState.Live, LiveName = "Twitch + Kick", LiveRate = 6.1,
+                LiveParts = new[] { new LivePart { Name = "Twitch", State = LiveState.Live, Dropped = 3 }, new LivePart { Name = "Kick", State = LiveState.Failed, Problem = wrongKey } }
+            };
+            set.Invoke(RecordingCoordinator.Shared, new object[] { two });
+            ShootFloating(bar, "bar-several");
+            Shoot(Laid((FrameworkElement)sign.Content), "sign-several");
+            string bothTold = ((FrameworkElement)warningRow.GetValue(bar)).ToolTip as string ?? "";
+            Check(bothTold.Contains("Twitch: ") && bothTold.Contains("Kick: ") && bothTold.Contains(wrongKey), "çubuktaki ipucu her servisi ayrı anlatıyor: " + bothTold.Replace("\n", " | "));
 
             // The same bar without a stream, while it waits, and when it asks. And how all of it stands on a display.
             RecordingStatus plain = new RecordingStatus { Elapsed = 3725, Microphone = DeviceState.On, Camera = DeviceState.On, Peak = 0.1f, Marks = 2 };

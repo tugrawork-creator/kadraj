@@ -41,7 +41,7 @@ namespace Kadraj.Live
         readonly LiveSettings settings;
         readonly SoundMixer mixer = new SoundMixer();
         readonly AudioEncoder audio;
-        readonly LiveOutput output;
+        readonly LiveOutputs output;
         readonly VideoEncoder video;
         readonly FrameRenderer renderer;
         readonly Surface canvas;
@@ -78,7 +78,7 @@ namespace Kadraj.Live
         bool cameraFresh;
         volatile bool stopping;
 
-        public LiveOutput Output { get { return output; } }
+        public LiveOutputs Output { get { return output; } }
         /// <summary>The computer's sound and the microphone go here (their Listener).</summary>
         public SoundMixer Mixer { get { return mixer; } }
         /// <summary>Who stands in for the camera; the microphone goes to its Hear as well. Null: nobody.</summary>
@@ -97,10 +97,11 @@ namespace Kadraj.Live
         /// <param name="latest">The newest picture of the screen (ScreenRecorder.Latest), called under gpu.Sync</param>
         /// <param name="clock">That of the recording, for the pointer; null: no pointer</param>
         /// <param name="look">The project a fresh recording gets, for its style; its duration does not count</param>
+        /// <param name="targets">Everybody gets the same stream. Throws FormatException if an address cannot be read.</param>
         /// <param name="shield">Whatever the screen shows passes through it. It goes with this stream.</param>
         /// <param name="times">When the pictures came to the screen (ScreenRecorder.Times); null: nobody knows</param>
         public LiveSession(Gpu gpu, Func<Surface> latest, int screenWidth, int screenHeight, CameraCapture camera, Func<double, RecordingEvents> mouse, RecordingClock clock,
-            Project look, LiveSettings settings, RtmpAddress address, string key, StreamShield shield = null, PictureTimes times = null)
+            Project look, LiveSettings settings, IList<LiveTarget> targets, StreamShield shield = null, PictureTimes times = null)
         {
             Shield = shield;
             this.gpu = gpu;
@@ -123,10 +124,10 @@ namespace Kadraj.Live
             {
                 audio = new AudioEncoder(2, settings.AudioBitRate, delegate(byte[] data, long first)
                 {
-                    LiveOutput o = output;
+                    LiveOutputs o = output;
                     if (o != null) o.AddAudio(data, first);
                 });
-                output = new LiveOutput(address, key, settings, audio.Configuration);
+                output = new LiveOutputs(targets, settings, audio.Configuration);
                 video = new VideoEncoder(gpu, new VideoSettings
                 {
                     Codec = VideoCodec.H264, Width = settings.Width, Height = settings.Height, Fps = settings.Fps,

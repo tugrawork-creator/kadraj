@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -50,6 +51,8 @@ namespace Kadraj.Recorder
         public int Fps = 60;
         /// <summary>null = not streamed. A stream is also a recording, as always.</summary>
         public LiveTarget Live;
+        /// <summary>The chat of the stream, for the user alone; null = not shown</summary>
+        public ChatOptions Chat;
 
         public RecordingOptions Copy()
         {
@@ -88,6 +91,8 @@ namespace Kadraj.Recorder
         public LiveState? Live;
         /// <summary>Of the service, for the user.</summary>
         public string LiveName = "";
+        /// <summary>How it goes with each service.</summary>
+        public LivePart[] LiveParts = new LivePart[0];
         /// <summary>Megabits a second, lately; and how many pictures did not go out in time.</summary>
         public double LiveRate;
         public int LiveDropped;
@@ -107,8 +112,9 @@ namespace Kadraj.Recorder
             }
         }
 
-        /// <summary>That line is about the stream, which has a sign of its own as well.</summary>
         public bool WarnsOfLive { get { return !ClipFailed && !DiskLow && DeviceWarning == null && LiveWarning != null; } }
+        /// <summary>That line is about the stream, and the sign of the stream says so as well: not if it only has trouble with one of several services.</summary>
+        public bool WarnsOfLiveOnly { get { return WarnsOfLive && Live != LiveState.Live; } }
 
         string LiveWarning
         {
@@ -117,8 +123,18 @@ namespace Kadraj.Recorder
                 if (Live == LiveState.Failed) return Text.Get("Yayın durdu, kayıt sürüyor");
                 if (Live == LiveState.Reconnecting) return Text.Get("Yayın bağlantısı koptu, yeniden deneniyor");
                 if (Live == LiveState.Connecting && LiveProblem != null) return Text.Get("Yayına bağlanılamıyor, yeniden deneniyor");
+                if (Live != LiveState.Live || LiveParts.Length < 2) return null;
+                // Somebody sees the stream, but not everybody.
+                string stopped = Names(LiveState.Failed), waits = string.Join(", ", LiveParts.Where(p => p.State == LiveState.Reconnecting || p.State == LiveState.Connecting && p.Problem != null).Select(p => p.Name));
+                if (stopped.Length > 0) return Text.Format("%@ yayını durdu, %@ sürüyor", stopped, Names(LiveState.Live));
+                if (waits.Length > 0) return Text.Format("%@ yayınına bağlanılamıyor, yeniden deneniyor", waits);
                 return null;
             }
+        }
+
+        string Names(LiveState state)
+        {
+            return string.Join(", ", LiveParts.Where(p => p.State == state).Select(p => p.Name));
         }
 
         /// <summary>These come first: nothing else says that the camera or the microphone is missing.</summary>
@@ -160,6 +176,8 @@ namespace Kadraj.Recorder
         /// <summary>Why the stream did not go on to the end, or did not begin (LiveBegan); null: it went well, or there was none.</summary>
         public string LiveProblem;
         public bool LiveBegan;
+        /// <summary>It had several services, and one of them got it to the end.</summary>
+        public bool LiveGoesOn;
     }
 
     /// <summary>The last seconds of a game as a recording of their own, see RecordingSession.SaveLast.</summary>
@@ -432,7 +450,7 @@ namespace Kadraj.Recorder
                     if (IsKeeping) hidden.Memory = (long)((options.Replay + 60.0) * Second);
                 }
                 live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, seen, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
-                    RtmpAddress.Parse(target.Url), target.Key, shield, s.Times);
+                    target.All, shield, s.Times);
                 screen.Listener += live.Mixer.Computer;
                 if (cameraFile != null) cameraFile.Listener += live.Mixer.Microphone;
                 if (cameraFile != null && live.Character != null) cameraFile.Listener += live.Hear;
@@ -570,7 +588,7 @@ namespace Kadraj.Recorder
                 LiveSession l = live;
                 if (l != null || LiveFailure != null)
                 {
-                    s.LiveName = options.Live.Name;
+                    s.LiveName = options.Live.Names;
                     if (l == null)
                     {
                         s.Live = LiveState.Failed;
@@ -578,8 +596,9 @@ namespace Kadraj.Recorder
                     }
                     else
                     {
-                        LiveOutput o = l.Output;
+                        LiveOutputs o = l.Output;
                         s.Live = o.State;
+                        s.LiveParts = o.Parts;
                         s.LiveProblem = o.Problem;
                         s.LiveDropped = o.DroppedPictures + l.Skipped;
                         if (l.Shield != null) s.Shield = l.Shield.Status;
@@ -754,14 +773,15 @@ namespace Kadraj.Recorder
             // The recording ends when the user says so; saying goodbye to a streaming service may take a moment longer.
             Clock.Stop(RecordingClock.Now);
             string liveProblem = null;
-            bool liveBegan = false;
+            bool liveBegan = false, liveGoesOn = false;
             LiveSession l = live;
             if (LiveFailure != null) liveProblem = LiveFailure;
             else if (l != null)
             {
-                LiveOutput o = l.Output;
+                LiveOutputs o = l.Output;
                 liveBegan = o.Began;
-                if (o.State == LiveState.Failed || !o.Began) liveProblem = o.Problem ?? (o.Began ? null : Text.Get("Servise bağlanılamadı."));
+                liveProblem = o.Failure;
+                liveGoesOn = o.GoesOn;
                 // The shield looks at everything that gets into the film.
                 if (l.Shield != null && screen != null) screen.WaitForLast(1000);
             }
@@ -778,6 +798,7 @@ namespace Kadraj.Recorder
             RecordingResult result = new RecordingResult();
             result.LiveProblem = liveProblem;
             result.LiveBegan = liveBegan;
+            result.LiveGoesOn = liveGoesOn;
             if (spaceIsCritical) result.Reason = Text.Get("Diskte yer azaldı.");
 
             Exception screenProblem, cameraProblem;

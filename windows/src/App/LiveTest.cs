@@ -228,7 +228,7 @@ namespace Kadraj.App
                 lock (gpu.Sync) current = gpu.CreatePicture(pixels, width, height);
                 Stopwatch mouseClock = Stopwatch.StartNew();
                 using (LiveSession live = new LiveSession(gpu, delegate { return current; }, width, height, null,
-                    delegate(double from) { return Mouse(from, mouseClock.Elapsed.TotalSeconds, width, height); }, null, look, settings, address, key))
+                    delegate(double from) { return Mouse(from, mouseClock.Elapsed.TotalSeconds, width, height); }, null, look, settings, new[] { new LiveTarget { Url = url, Key = key, Name = "Deneme" } }))
                 {
                     // KADRAJ_TEST_SKEW: so many millionths faster the microphone runs, and slower the computer, as sound cards
                     // with clocks of their own do.
@@ -272,7 +272,7 @@ namespace Kadraj.App
                         for (int i = 0; i < count; i++, sample++)
                             tone[2 * i] = tone[2 * i + 1] = (float)(0.2 * Math.Sin(2 * Math.PI * 440 * sample / AudioEncoder.Rate));
                         live.Mixer.Computer(tone, count, 2, 0);
-                        LiveOutput o = live.Output;
+                        LiveOutputs o = live.Output;
                         if (n % fps == 0)
                             Console.WriteLine(n / fps + " s: " + o.State + ", " + o.BytesSent / 1024 + " KB, " + o.Behind + " ms geride, " + o.DroppedPictures + " kare düştü, " + live.Skipped + " atlandı" +
                                 (o.Problem != null ? " (" + o.Problem + ")" : ""));
@@ -284,7 +284,7 @@ namespace Kadraj.App
                     voice.Join(1000);
                     Console.WriteLine("Akışın önünde: bilgisayar " + live.Mixer.ComputerAhead.ToString("0.0") + " ms, mikrofon " + live.Mixer.MicrophoneAhead.ToString("0.0") + " ms");
                     live.Finish();
-                    LiveOutput end = live.Output;
+                    LiveOutputs end = live.Output;
                     Console.WriteLine("Bitti: " + end.State + ", " + end.BytesSent / 1024 + " KB, " + end.DroppedPictures + " kare düştü, " + live.Skipped + " atlandı");
                     if (end.State != LiveState.Ended) failures++;
                 }
