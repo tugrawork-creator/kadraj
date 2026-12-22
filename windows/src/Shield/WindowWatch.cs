@@ -18,6 +18,9 @@ namespace Kadraj.Shield
         public bool IsClear;
         /// <summary>It has no title bar.</summary>
         public bool IsBare;
+        /// <summary>It has moved since the look before, or right before that. Wherever it was meanwhile lies in Around, and it was all over Within.</summary>
+        public bool Moves;
+        public RectI Around, Within;
     }
 
     /// <summary>A part of the recorded area, and who is seen there.</summary>
@@ -50,8 +53,13 @@ namespace Kadraj.Shield
             public bool IsOrdinary;
             public Look Was;
             public RectI Place;
+            /// <summary>Between the last two looks it has gone so far.</summary>
+            public Desktop.PointI Step;
             public int Turn;
         }
+
+        /// <summary>Nobody drags a window further than this between two looks (pixels). What is further has jumped.</summary>
+        const int Farthest = 200;
 
         /// <summary>More windows than anybody has: then something is wrong, and what is missing counts as hidden.</summary>
         const int Most = 20000;
@@ -97,6 +105,9 @@ namespace Kadraj.Shield
                     bool isGlass, isClear, isBare = (Desktop.GetWindowLongPtr(window, Desktop.Style).ToInt64() & Desktop.Caption) != Desktop.Caption;
                     if (IsNothing(window, out isGlass, out isClear)) continue;
                     if (!Desktop.VisibleBounds(window, out place) && !Desktop.GetWindowRect(window, out place) || place.Width <= 0 || place.Height <= 0) continue;
+                    SeenWindow w = new SeenWindow { Place = place, IsClear = false, IsBare = isBare };
+                    if (was == Look.Seen) k.Step = Move(ref w, k.Place, k.Step);
+                    else k.Step = new Desktop.PointI(0, 0);
                     k.Place = place;
                     if (k.Program == null) k.Program = Programs.KeyOf(window, process);
                     if (isGlass)
@@ -104,13 +115,35 @@ namespace Kadraj.Shield
                         if (k.Program != null) Glasses.Add(k.Program);
                         continue;
                     }
-                    seen.Add(new SeenWindow { Place = place, Program = k.Program, Flies = flies, IsClear = isClear, IsBare = isBare });
+                    w.Program = k.Program;
+                    w.Flies = flies;
+                    w.IsClear = isClear;
+                    seen.Add(w);
                     continue;
                 }
                 if (flies) seen.Add(new SeenWindow { Place = k.Place, Program = k.Program, Flies = true });
             }
             if (known.Count > 2 * handles.Count + 64 || turn % 256 == 0) Forget();
             return seen;
+        }
+
+        /// <summary>
+        /// A window that is dragged is somewhere else in every picture, and between two looks there are some. It may even have
+        /// turned back meanwhile: then it was as much further as it has gone from one look to the other.
+        /// </summary>
+        /// <param name="was">Where it was at the look before</param>
+        /// <param name="step">How far it had come by then</param>
+        /// <returns>How far it has come now</returns>
+        internal static Desktop.PointI Move(ref SeenWindow w, RectI was, Desktop.PointI step)
+        {
+            RectI now = w.Place;
+            Desktop.PointI way = new Desktop.PointI(Math.Min(Farthest, Math.Max(Math.Abs(now.Left - was.Left), Math.Abs(now.Right - was.Right))),
+                Math.Min(Farthest, Math.Max(Math.Abs(now.Top - was.Top), Math.Abs(now.Bottom - was.Bottom))));
+            int x = Math.Max(way.X, step.X), y = Math.Max(way.Y, step.Y);
+            w.Moves = x > 0 || y > 0;
+            w.Around = new RectI(Math.Min(now.Left, was.Left) - x, Math.Min(now.Top, was.Top) - y, Math.Max(now.Right, was.Right) + x, Math.Max(now.Bottom, was.Bottom) + y);
+            w.Within = new RectI(Math.Max(now.Left, was.Left) + x, Math.Max(now.Top, was.Top) + y, Math.Min(now.Right, was.Right) - x, Math.Min(now.Bottom, was.Bottom) - y);
+            return way;
         }
 
         /// <summary>
@@ -203,7 +236,7 @@ namespace Kadraj.Shield
             foreach (SeenWindow w in windows)
             {
                 bool isAllowed = w.Program != null && allows(w.Program);
-                RectI meets;
+                RectI meets, place = !w.Moves ? w.Place : isAllowed ? w.Within : w.Around;
                 // Nobody tells which way it takes.
                 if (w.Flies && !isAllowed && Meet(w.Place, area, out meets)) parts.Add(new SeenPart { Place = area, Program = w.Program });
                 // One that may be seen opens nothing as long as something can be seen through it.
@@ -212,7 +245,7 @@ namespace Kadraj.Shield
                 foreach (RectI f in free)
                 {
                     RectI part;
-                    if (!Meet(w.Place, f, out part))
+                    if (!Meet(place, f, out part))
                     {
                         next.Add(f);
                         continue;

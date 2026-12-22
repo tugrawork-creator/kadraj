@@ -281,6 +281,9 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
 - `StreamShield` looks 25 times a second on a thread of its own. A picture shows a place only if all looks around its time say
   that it may. When nothing may be seen a card is shown; camera, character and sound go on. If a look fails everything is
   covered until one succeeds again.
+- Between two looks a window that is dragged is somewhere else in every picture, and it may turn back meanwhile. So as long as
+  it moves, a hidden one covers its whole way and once more as much (`WindowWatch.Move`), and one that may be seen opens only
+  what it covered all the time. `--shield-desk` tries that with real windows on GitHub's machines.
 - `ShieldPainter` paints the covers into the waiting picture itself, before anything else reads it. Their colour comes from
   what may be seen around them, never from what is below: `--shield-test cover` compares the result bit by bit.
 - `TextWatch` helps with what stands in windows that may be seen: mail addresses, telephone and card numbers, keys, codes,

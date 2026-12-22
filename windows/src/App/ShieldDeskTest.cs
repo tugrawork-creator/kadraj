@@ -377,7 +377,7 @@ namespace Kadraj.App
             Exception problem = r.Project == null ? new UserException(r.Reason) : store.Save(r.Project);
             s.Close(problem == null);
 
-            List<Sent> all = viewer.All, before = all.Where(p => p.Moment < allowed).ToList(), leaks = before.Where(Viewer.IsLeak).ToList();
+            List<Sent> all = viewer.All, before = all.Where(p => p.Moment >= began[0] && p.Moment < allowed).ToList(), leaks = before.Where(Viewer.IsLeak).ToList();
             Check(isKnown && front == other.Key, "gizli pencere gerçekten açıktı ve en öndeydi: " + (front ?? "kimse"));
             for (int i = 0; i < steps.Count; i++)
             {
@@ -416,14 +416,16 @@ namespace Kadraj.App
                 for (double t = 0; t < allowed - 0.1; t += 0.1)
                 {
                     string where, open;
-                    int real = Others(without.At(t), null, out where);
+                    System.Windows.Media.Imaging.BitmapSource bareOne = without.At(t);
+                    int real = Others(bareOne, null, null, out where);
                     if (real < 50) continue;
                     there++;
                     if (covered.Masks.Exists(m => m.Kind == MaskKind.Blur && m.Start <= t && m.End >= t)) blurred++;
                     else
                     {
-                        // A cover has the mean colour of its place, which is that of the other program. What counts is what lies beside it.
-                        int left = Others(with.At(t), covered.Masks.Where(m => m.Start <= t && m.End >= t).ToList(), out open);
+                        // A cover has the mean colour of its place, which is that of the other program. What counts is what lies beside it,
+                        // and only where the window really is: at its edge a cover mixes with the game.
+                        int left = Others(with.At(t), bareOne, covered.Masks.Where(m => m.Start <= t && m.End >= t).ToList(), out open);
                         if (left == 0) continue;
                         seen++;
                         if (seen <= 25) Console.WriteLine(Say("      {0:0.00} s: {1} / {2} nokta, pencere {3}, açık {4}, kapaklar {5}", t, left, real, where, open,
@@ -433,16 +435,22 @@ namespace Kadraj.App
             Check(there > 20 && seen == 0 && blurred < there / 2, Say("kayıtta {0} resimde var, kapaklarla {1} tanesinde görünüyor, {2} tanesi bulanık ({3} kapak)", there, seen, blurred, covered.Masks.Count));
         }
 
-        static int Others(System.Windows.Media.Imaging.BitmapSource picture, List<Mask> covers, out string where)
+        static byte[] Pixels(System.Windows.Media.Imaging.BitmapSource picture)
         {
             System.Windows.Media.Imaging.FormatConvertedBitmap c = new System.Windows.Media.Imaging.FormatConvertedBitmap(picture, System.Windows.Media.PixelFormats.Bgra32, null, 0);
             byte[] p = new byte[picture.PixelWidth * picture.PixelHeight * 4];
             c.CopyPixels(p, picture.PixelWidth * 4, 0);
+            return p;
+        }
+
+        static int Others(System.Windows.Media.Imaging.BitmapSource picture, System.Windows.Media.Imaging.BitmapSource and, List<Mask> covers, out string where)
+        {
+            byte[] p = Pixels(picture), q = and == null ? p : Pixels(and);
             int count = 0;
             Box box = new Box(picture.PixelWidth, picture.PixelHeight);
             for (int i = 0; i < p.Length; i += 4)
             {
-                if (!IsOther(p, i)) continue;
+                if (!IsOther(p, i) || !IsOther(q, i)) continue;
                 double x = (i / 4 % picture.PixelWidth + 0.5) / picture.PixelWidth, y = (i / 4 / picture.PixelWidth + 0.5) / picture.PixelHeight;
                 if (covers != null && covers.Exists(m => x >= m.X && x <= m.X + m.Width && y >= m.Y && y <= m.Y + m.Height)) continue;
                 count++;

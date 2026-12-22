@@ -51,6 +51,8 @@ namespace Kadraj.App
             parts = WindowWatch.Divide(display, new[] { new SeenWindow { Place = display, Program = "chat", Flies = true }, new SeenWindow { Place = toast, Program = "news" }, new SeenWindow { Place = display, Program = "game" } }, allows);
             Check(parts.Where(p => !p.IsAllowed).Sum(p => Size(p.Place)) == Size(toast), "yoldaki izinli pencere hiçbir yeri açmıyor");
 
+            CheckDragged(allows, display, toast);
+
             // Many made-up desktops, point by point: who is on top?
             Random random = new Random(1);
             RectI area = new RectI(-20, 10, 40, 50);
@@ -103,6 +105,53 @@ namespace Kadraj.App
                 for (int x = 1; x < 20; x++)
                     if (!places.Any(p => p.Contains(what.Left + what.Width * x / 20, what.Top + what.Height * y / 20))) return false;
             return true;
+        }
+
+        static void CheckDragged(Func<string, bool> allows, RectI display, RectI toast)
+        {
+            // Dragged back and forth, with a look every few pictures: also where it was in between nothing may be open.
+            Random hand = new Random(7);
+            int open = 0, unsteady = 0, pictures = 0;
+            for (int n = 0; n < 200; n++)
+            {
+                RectI dragged = new RectI(700, 400, 1200, 700), before = dragged;
+                Desktop.PointI step = new Desktop.PointI(0, 0);
+                int dx = hand.Next(-30, 31), dy = hand.Next(-30, 31);
+                for (int look = 0; look < 12; look++)
+                {
+                    List<RectI> between = new List<RectI> { dragged };
+                    // Three pictures from one look to the next. It turns back at most once meanwhile, not while it has only begun.
+                    int turns = look > 0 && look % 3 == 0 ? hand.Next(3) : -1;
+                    for (int picture = 0; picture < 3; picture++)
+                    {
+                        if (picture == turns)
+                        {
+                            dx = -dx;
+                            dy = -dy;
+                        }
+                        dragged = new RectI(dragged.Left + dx, dragged.Top + dy, dragged.Right + dx, dragged.Bottom + dy);
+                        between.Add(dragged);
+                    }
+                    SeenWindow hiddenOne = new SeenWindow { Place = dragged, Program = "news" }, shownOne = new SeenWindow { Place = dragged, Program = "chat" };
+                    Desktop.PointI way = WindowWatch.Move(ref hiddenOne, before, step);
+                    WindowWatch.Move(ref shownOne, before, step);
+                    step = way;
+                    before = dragged;
+                    List<SeenPart> covers = WindowWatch.Divide(display, new[] { hiddenOne, new SeenWindow { Place = display, Program = "game" } }, allows),
+                        opens = WindowWatch.Divide(display, new[] { shownOne }, allows);
+                    foreach (RectI r in between)
+                    {
+                        pictures++;
+                        if (covers.Where(p => p.IsAllowed).Any(p => p.Place.Left < r.Right && p.Place.Right > r.Left && p.Place.Top < r.Bottom && p.Place.Bottom > r.Top)) open++;
+                        if (opens.Where(p => p.IsAllowed).Any(p => p.Place.Left < r.Left || p.Place.Right > r.Right || p.Place.Top < r.Top || p.Place.Bottom > r.Bottom)) unsteady++;
+                    }
+                }
+            }
+            Check(open == 0, "sürüklenen gizli pencere iki bakış arasında da kapalı: " + pictures + " resmin " + open + " tanesinde açık");
+            Check(unsteady == 0, "sürüklenen izinli pencere, altındakini açmıyor: " + unsteady);
+            SeenWindow still = new SeenWindow { Place = toast, Program = "news" };
+            WindowWatch.Move(ref still, toast, new Desktop.PointI(0, 0));
+            Check(!still.Moves, "duran pencerenin yalnızca kendi yeri kapanıyor");
         }
 
         static void CheckMoments()

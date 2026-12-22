@@ -131,6 +131,8 @@ namespace Kadraj.Shield
         const long Memory = 8 * Second;
         /// <summary>With less than this part of the picture left there is nothing to see.</summary>
         const double Nothing = 0.03;
+        /// <summary>So many pixels more are covered in the recording. The stream has a margin of its own (ShieldPainter).</summary>
+        const int Edge = 2;
         /// <summary>So much of the picture a window takes that is worth a question.</summary>
         const double Notable = 0.08;
         /// <summary>A game fills the display for longer than something that only passes.</summary>
@@ -372,7 +374,9 @@ namespace Kadraj.Shield
             foreach (SeenPart p in v.Parts)
                 if (p.IsAllowed) open += p.Place.Width * (double)p.Place.Height / whole;
                 else closed.Add(v.In(p.Place));
-            return open < Nothing ? everything : ShieldNotes.Tidy(closed);
+            // A little more all around: at an edge the video mixes both sides of it.
+            double x = Edge * v.Content.Width / v.Area.Width, y = Edge * v.Content.Height / v.Area.Height;
+            return open < Nothing ? everything : ShieldNotes.Tidy(closed).ConvertAll(a => new Area(a.Left - x, a.Top - y, a.Right + x, a.Bottom + y).Intersect(Kadraj.Rendering.Area.Unit));
         }
 
         // ------------------------------------------------------------------ For a picture
