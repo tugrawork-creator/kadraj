@@ -11,14 +11,14 @@ recording in the same app: automatic zooms that follow the cursor, a smoothed cu
 ripples, gradient backgrounds, the camera as a bubble or beside the screen, subtitles, and a text of what you
 say: delete a sentence from it and the video is cut. Export to MP4 or GIF.
 
-There are two native apps with the same project files and the same features, except that only the Windows app streams. The Mac app is written in Swift
-with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
+There are two native apps with the same project files. The Windows app has some features of its own, which are marked
+below: characters, highlights, screenshots and live streaming. The Mac app is written in Swift with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
 Windows app is written in C# on top of what Windows brings along: WPF, Direct3D 11 and Media Foundation.
 Neither has third-party dependencies. The interface is in English and Turkish.
 
 ## Features
 
-![The editor on Windows: a recording on a colorful background, a blurred area, and below it the timeline with automatic zooms and a mask](docs/editor-windows.webp)
+![The editor on Windows: a drawn game with an orange cat in front of it, the six characters on the right, and below them the timeline with a mark and two zooms](docs/editor-windows.webp)
 
 **Recording**
 
@@ -27,10 +27,14 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - **Game recording**: only a small sign stands on top of the game, nothing follows the mouse or the keys, and the
   recording waits in the library until you want it
 - **Clips**: keep only the last 15 to 120 seconds of a game and save them with one shortcut when something good happens
-  (⌥⌘M, on Windows Ctrl+Alt+M). Until then nothing is written to the disk
+  (⌥⌘M, on Windows Ctrl+Alt+M). Until then nothing is written to the disk. On Windows a shout can take the clip, too,
+  if you switch that on: Kadraj only looks at how loud you are
 - **Live streaming** on Windows: while you record, stream to Twitch, YouTube, Kick or any other RTMP address with the
   look of the recording. The recording is saved as always; if the stream drops, it goes on. The stream key stays in
   Windows Credential Manager
+- **Screenshots** on Windows, with Ctrl+Alt+F or the Print Screen key: an area, a window or a display, and a game in full
+  screen at once. Add arrows, frames, text and a background, or hide a part for good. If you pressed too late while the last
+  seconds of a game are being kept, choose a picture from the five seconds before
 - Pause and resume; the breaks are not in the video
 - **Mark a moment** while you record (⌥⌘M, on Windows Ctrl+Alt+M) and find it again in the editor: go from mark to
   mark, or keep only what is around them
@@ -42,6 +46,9 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 - **Claude edits it for you**, if you like: write “cut my last recording down to one minute” to
   [your own Claude](#editing-with-claude). Its edit is a new recording in the library, and yours stays as it is
+- **Highlights** on Windows: Kadraj looks for the best moments of a long recording by your marks, your shouts, words that
+  suddenly appear on the screen and the sound of the game. Make clips of them, join them or ask for a one-minute recap.
+  It all happens on your computer
 - **Videos from elsewhere** can be edited too: open an MP4 or MOV file, on Windows also MKV, or drop it on the library.
   The file itself stays as it is
 - **Auto zoom** generated from your clicks, plus manual zoom segments on the timeline
@@ -68,6 +75,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 
 - **Camera** as a bubble anywhere in the picture, beside the screen (left, right, above or below) or all alone. Each part
   of the video can have its own layout, with a smooth transition from one to the next
+- **A character instead of the camera** on Windows: a cat, a fox, a robot, a frog, a ghost or a skull talks with your voice
+  and looks at your mouse, in recordings and in streams. Add one to an old recording, or use PNG pictures of your own
 - **Your face above, the game below**: one button turns a game into an upright clip for Shorts, Reels or TikTok. Where
   your camera is in the picture already, as in a stream, Kadraj looks for it
 - 42 gradient backgrounds (mesh, pastel, dark, classic), a color, a picture or **the recording itself, enlarged and
@@ -78,6 +87,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 **Export**
 
 - H.264 / HEVC MP4 up to 4K at 30 or 60 fps, or GIF
+- **Copy for Discord** on Windows: fits a clip into 10, 20, 50 or 100 MB and puts it on the clipboard. The export can keep to
+  a file size, too
 - Upright videos for the phone leave at 1080 × 1920 (9:16) or 1080 × 1350 (4:5), even where the part of the recording
   that they show is narrower
 
@@ -172,7 +183,8 @@ programs that speak MCP (Model Context Protocol) can use the same tools: they st
 
 ### Privacy
 
-Recordings stay on your computer, in `~/Movies/Kadraj` or `Videos\Kadraj`; Kadraj collects nothing. It goes online only
+Recordings stay on your computer, in `~/Movies/Kadraj` or `Videos\Kadraj`, screenshots in `Pictures\Kadraj`; Kadraj
+collects nothing. It goes online only
 for this:
 
 - At most once a day it asks GitHub whether there is a new version. You can switch that off with **Check for Updates

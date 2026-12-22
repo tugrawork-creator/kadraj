@@ -54,7 +54,7 @@
    "publisher": {
     "@id": "https://kadraj.space/#org"
    },
-   "dateModified": "2026-12-21T09:00:00+03:00"
+   "dateModified": "2026-12-23T09:00:00+03:00"
   },
   {
    "@type": "BreadcrumbList",
@@ -131,7 +131,7 @@
       <a href="/en/edit-videos-with-claude"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Edit with Claude</b><span>Say what you want, your Claude edits</span></a>
       <a href="/en/gamers"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Game clips</b><span>Keep what just happened with one key</span></a>
       <a href="/en/features#vertical"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Vertical video</b><span>For Shorts, Reels and TikTok</span></a>
-      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 0.9 MB</span></a>
+      <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 1.4 MB</span></a>
       <a href="/en/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Kadraj for Mac</b><span>Apple silicon Macs, 3.7 MB</span></a>
       <a class="row" href="/en/features"><b>All features</b></a>
     </div></details>
@@ -161,17 +161,24 @@
 <p>Tuğra Avcı runs Kadraj and kadraj.space alone and is the data controller. What you send to Wiro never reaches Tuğra Avcı; it is <a href="#wiro-responsible">processed in your own Wiro account</a>. The way to get in touch is <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn</a>.</p>
 
 <h2 id="app">What does the Kadraj app send?</h2>
-<p>These are all the places Kadraj 2.6.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, a file address below <code>wiro.ai</code> to download the finished text, and, if you stream on Windows, the <a href="#streaming">streaming server</a> of the service you chose. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
+<p>These are all the places Kadraj 2.7.0 can connect to: <code>api.github.com</code> to ask about a new version, <code>api.wiro.ai</code> when you have speech transcribed or YouTube suggestions written, a file address below <code>wiro.ai</code> to download the finished text, and, if you stream on Windows, the <a href="#streaming">streaming server</a> of the service you chose. On a Mac the version question follows a redirect if GitHub answers with one; on Windows it does not. On a Mac, macOS may download the language files for its speech recognition from Apple; the system does that, not Kadraj. The app has no account, no usage counting and no crash reporting.</p>
 <p>The only network request Kadraj makes by itself is to ask GitHub, at most once a day, whether there is a new version. The request carries the name “Kadraj” and neither your version nor your system. Mac versions before 2.3 add your preferred languages to it, too. As with every request on the internet, GitHub sees your IP address.</p>
 <p>You can turn it off: <b>Check for Updates Automatically</b>, in the Kadraj menu on the Mac and in the ••• menu of the library on Windows.</p>
 <p>If something unexpected goes wrong on Windows, the details are written to <code>%LOCALAPPDATA%\<wbr>Kadraj\<wbr>log.txt</code> on your computer. That file isn’t sent anywhere either.</p>
-<p>Looking for your camera inside of a picture happens on your computer as well. While only the last seconds of a game are kept, they stay in memory, and nothing is written to the disk until you press the shortcut for a clip.</p>
+<p>Looking for your camera inside of a picture happens on your computer as well. While only the last seconds of a game are kept, they stay in memory, and nothing is written to the disk until you take a clip. If you switched on <b>Make a clip when I shout</b>, a shout takes one, too. The film for <b>Too late?</b> below is the only exception.</p>
+<p>What version 2.7 adds on Windows sends nothing to the internet either:</p>
+<ul>
+  <li><b>Highlights</b> reads the words on the screen with the text recognition of Windows and only counts them. The file <code>highlights.json</code> in the folder of the recording has the times of the moments and the reasons for them, not the words.</li>
+  <li><b>Clips when you shout</b> and the mouth of a character are worked out on your computer from the sound of your microphone. Kadraj doesn’t try to understand what you say and keeps nothing of this.</li>
+  <li>The pictures of a character of your own are kept beside your settings and as a copy in the folders of the recordings that use it.</li>
+  <li>Screenshots go to <code>Pictures\<wbr>Kadraj</code> and to the clipboard. If you take one while the last seconds of a game are being kept, the five seconds before it are written to <code>%LOCALAPPDATA%\<wbr>Kadraj\<wbr>moments</code> as a short film. It is deleted after a week or together with the screenshot, and all of them take at most 1 GB.</li>
+</ul>
 
 <h3 id="wiro">What goes to Wiro, and when?</h3>
 <p>On Windows only wiro.ai can transcribe speech; on a Mac it does so if you choose <b>Wiro</b>. It also writes the suggestions for a YouTube title, description and chapters. For that you need a Wiro account of your own and its API key, and you pay Wiro. Kadraj has no account there and takes no share. The sound passes through no other server: it goes straight from your computer to Wiro.</p>
 <p>No request goes to Wiro until you press a button. Opening Kadraj or the <b>Text</b> tab sends nothing either. Except for the download of the result file, every request goes to <code>https://<wbr>api.wiro.ai/<wbr>v1/</code>:</p>
 <div class="scroll"><table>
-  <caption>What Kadraj 2.6.0 sends to Wiro</caption>
+  <caption>What Kadraj 2.7.0 sends to Wiro</caption>
   <thead><tr><th scope="col">When</th><th scope="col">What goes</th><th scope="col">What comes back</th></tr></thead>
   <tbody>
     <tr><th scope="row"><b>Connect</b></th><td>Two questions: <code>Wallet/<wbr>List</code> and <code>SpendLimit/<wbr>List</code></td><td>Your balance and what your key is allowed to do</td></tr>
@@ -257,7 +264,7 @@
 <p>If the GDPR applies to you, the legal basis is Article 6(1)(f). You can ask for access, correction, deletion or restriction, and you can complain to the data protection authority of your country. Vercel <a href="https://vercel.com/legal/privacy-notice">states</a> that it is certified under the EU-U.S. Data Privacy Framework.</p>
 <p><b>You can object to this processing at any time</b>, for reasons that have to do with your own situation (Article 21 GDPR).</p>
 
-<p class="fine">Last updated: <time datetime="2026-12-21">December 21, 2026</time></p>
+<p class="fine">Last updated: <time datetime="2026-12-23">December 23, 2026</time></p>
 </article>
 </main>
 
@@ -304,6 +311,7 @@
       <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
       <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
       <li><a href="/en/horizontal-video-to-vertical">Horizontal video to vertical</a></li>
+      <li><a href="/en/stream-without-face-cam">Stream without a face cam</a></li>
     </ul>
   </div>
   <div>

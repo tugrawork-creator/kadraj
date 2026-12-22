@@ -1,0 +1,80 @@
+<!--
+{
+ "kind": "guide",
+ "order": 7,
+ "twin": "/en/stream-without-face-cam",
+ "title": "Kamera açmadan yayın ve video: sesinle konuşan karakter",
+ "description": "Yüzünü göstermeden yayın yapmanın ya da video çekmenin yolu: mikrofonunla ağzı oynayan bir karakter. Dört ücretsiz program, kendi çizimini kullanma ve ayarlar.",
+ "h1": "Kamera açmadan yayın nasıl yapılır?",
+ "crumb": "Kamerasız yayın",
+ "og_title": "Kamera açmadan yayın yapmak",
+ "og_alt": "Renkli bir gradyan üzerinde “Kamera açmadan yayın yapmak” başlığı ve Tuğra Avcı adı",
+ "date": "2026-12-23",
+ "card": "Yüzünün yerine sesinle konuşan bir karakter: programlar, kendi çizimin ve ayarlar.",
+ "related": ["/oyun-oynarken-ekran-kaydi", "/yatay-videoyu-dikey-yapma"]
+}
+-->
+<p class="answer">Kamera açmadan yayın yapmak için yüzünün yerine, ağzı mikrofonundaki sesinle oynayan bir karakter koyarsın. Buna PNGtuber deniyor: ağzı kapalı ve ağzı açık iki resim yeter, kamera gerekmez. OBS'te yayın yapıyorsan veadotube mini gibi bir program karakteri OBS'e verir. Windows'ta ayrı program kurmak istemiyorsan Kadraj'da hazır altı karakter var, onları eski bir kayda sonradan da eklersin.</p>
+
+<h2 id="programlar">Kamerasız yayın için hangi programı kullanmalısın?</h2>
+<p>Yayınını OBS'te kuruyorsan veadotube mini ile başla. Yüz ifadelerini de taşıyan bir model istiyorsan VTube Studio'ya bak, ama o asıl olarak kamerayla çalışır. Kayıt, yayın ve karakter tek programda olsun istiyorsan Kadraj'ı seç.</p>
+<div class="scroll"><table>
+<caption>Karakteri sesinle oynatan ücretsiz programlar</caption>
+<thead><tr><th scope="col">Program</th><th scope="col">Karakter</th><th scope="col">Ne oynatır?</th><th scope="col">Sistem</th><th scope="col">Yayına nasıl girer?</th></tr></thead>
+<tbody>
+<tr><th scope="row">veadotube mini</th><td>Kendi resimlerin: PNG, GIF, WebP</td><td>Mikrofon</td><td>Windows, macOS, Linux</td><td>OBS'te kaynak olarak</td></tr>
+<tr><th scope="row">PNGTuber Plus</th><td>Kendi PNG'lerin, parça parça</td><td>Konuşma ve göz kırpma</td><td>Windows, macOS, Linux</td><td>OBS'te kaynak olarak, saydam ya da yeşil zeminle</td></tr>
+<tr><th scope="row">VTube Studio</th><td>Live2D modeli</td><td>Web kamerası ya da telefon; dudaklar için mikrofon da olur</td><td>Windows, macOS</td><td>OBS'te kaynak olarak</td></tr>
+<tr><th scope="row">Kadraj 2.7</th><td>Hazır altı karakter ya da kendi PNG'lerin</td><td>Mikrofon ve fare</td><td>Windows</td><td>Kadraj'ın kendi yayınında ve kaydında</td></tr>
+</tbody>
+</table></div>
+<p>VTube Studio ücretsizdir; web kamerasıyla izleme açıkken görüntüye filigran koyar, kaldırmak paralıdır. veadotube mini ile PNGTuber Plus'ı <b>istediğin kadar öde</b> yöntemiyle indirirsin, sıfır da yazabilirsin. PNGTuber Plus'ın sayfasındaki son sürüm Mart 2024'ten.</p>
+
+<h2 id="resimler">Kendi karakterin için kaç resim gerekir?</h2>
+<p>İki resimle başla: ağzı kapalı ve ağzı açık. Gözü kapalı hâllerini de çizersen karakter göz kırpar.</p>
+<ul>
+  <li><b>Hepsi aynı boyda olsun.</b> Karakter her resimde aynı yerde dursun, yoksa konuşurken zıplar.</li>
+  <li><b>Arka plan saydam olsun.</b> PNG olarak kaydet; JPEG saydamlık tutmaz.</li>
+  <li><b>Kare bir tuval seç.</b> veadotube'un belgesi yaklaşık 1024 × 1024 pikseli önerir, en çok 2048 × 2048 kabul eder.</li>
+  <li><b>Çizim senin olsun.</b> Başkasının çizimini kullanacaksan yayında göstermek için iznini al.</li>
+</ul>
+
+<h2 id="obs">Karakter OBS'e nasıl eklenir?</h2>
+<p>Karakter programını açık bırakır, OBS'e onun penceresini kaynak olarak eklersin. Windows'ta veadotube mini ile en kısa yol şu:</p>
+<ol>
+  <li>veadotube mini'de mikrofonunu seç, resimlerini yerlerine koy ve arka planı saydam yap.</li>
+  <li>OBS'te <b>Oyun Yakalama</b> kaynağı ekle, belirli bir pencereyi yakalamayı seç ve veadotube'un penceresini göster.</li>
+  <li>Kaynağın ayarlarında <b>saydamlığa izin ver</b> seçeneğini aç. OBS'te bu kapalı gelir; açmazsan karakterin arkası siyah kalır.</li>
+  <li>Karakteri küçült, oyunun önemli bir yerini örtmeyen bir köşeye taşı.</li>
+</ol>
+<p>Pencere Yakalama saydamlık vermez. Onu kullanacaksan karakterin arkasını tek renk yap ve OBS'in renk anahtarı filtresiyle sil.</p>
+
+<h2 id="kadraj">Kadraj'da kameranın yerine karakter nasıl konur?</h2>
+<p><a href="/windows#karakter">Windows için Kadraj</a> 2.7'de kedi, tilki, robot, kurbağa, hayalet ve kuru kafa hazır gelir. Ağızları sesinle oynar, gözleri fareni izler, bağırınca zıplarlar. Kameran hiç açılmaz.</p>
+<figure><img src="/assets/characters.webp" alt="Çizilmiş bir oyunun önünde yan yana altı karakter: tilki, kedi, robot, hayalet, kurbağa ve kuru kafa; hepsi kulaklıklı"><figcaption>Kadraj'ın altı karakteri. Her birinin üç rengi var; oyun bu resim için çizildi.</figcaption></figure>
+<ol>
+  <li><b>Yeni Kayıt</b>'ta kamera kartını aç, <b>Karakter Seç</b>'in altından birini seç.</li>
+  <li>Kendi çizimini istiyorsan <b>Kendi Resmin</b>'e bas ve PNG'lerini bırak. Bir tane bile yeter; konuşma, göz kırpma ve bağırma için en çok beş resim verebilirsin.</li>
+  <li>Karakter doğrudan oyunun önünde dursun istiyorsan <b>Renkli zemin</b>'i kapat.</li>
+  <li>Yayın da yapacaksan <b>Canlı Yayın</b>'ı aç, Twitch, YouTube ya da Kick'i seç ve yayın anahtarını yapıştır.</li>
+  <li><b>Kaydı Başlat</b>'a ya da <b>Kayda ve Yayına Başla</b>'ya bas. Oyun kaydederken karakter oyununun önünde durmaz, yalnızca izleyenler görür.</li>
+</ol>
+<p>Kayıt bitince karakteri düzenleyicinin <b>Kamera</b> sekmesinden değiştirirsin. Aynı sekmeden eski kayıtlarına da eklersin; konuşması için o kayıtta mikrofonunun sesi olmalı.</p>
+<figure><img src="/assets/editor-character.webp" alt="Kadraj düzenleyicisi: çizilmiş bir oyunun önünde kulaklıklı turuncu bir kedi, sağda altı karakter ve Kendi Resmin seçeneği, altta zaman çizelgesi"><figcaption>Kayıt bittikten sonra da karakterin rengini, boyunu ve yerini değiştirirsin.</figcaption></figure>
+<p>Kadraj'da el hareketleri, tuşla değişen yüz ifadeleri ve Live2D modelleri yok. Onlar gerekiyorsa OBS ile yukarıdaki programlardan birini kullan. Mac sürümünde karakter yok.</p>
+
+<h2 id="agiz">Ağız sesine uymuyorsa ne yapmalısın?</h2>
+<ul>
+  <li><b>Hiç oynamıyor:</b> Programda yanlış mikrofon seçili olabilir. Windows'ta <b>Ayarlar › Gizlilik ve güvenlik › Mikrofon</b>'dan iznine de bak.</li>
+  <li><b>Sen susarken oynuyor:</b> Mikrofon oyunun sesini ya da klavyeni duyuyor. Kulaklık kullan, mikrofonu ağzına yaklaştır ve sesini kıs.</li>
+  <li><b>Geç oynuyor:</b> OBS'te mikrofona gecikme verdiysen karaktere de aynı gecikmeyi ver.</li>
+</ul>
+
+<h2 id="kaynaklar">Kaynaklar</h2>
+<ul class="sources">
+<li><a href="https://olmewe.itch.io/veadotube-mini">olmewe: veadotube mini</a> (İngilizce), 23 Aralık 2026'da okundu</li>
+<li><a href="https://veado.tube/docs/usage/mini/">veadotube: mini kullanım kılavuzu</a> ve <a href="https://veado.tube/docs/usage/obs/">OBS sayfası</a> (İngilizce), 23 Aralık 2026'da okundu</li>
+<li><a href="https://kaiakairos.itch.io/pngtuber-plus">kaiakairos: PNGTuber Plus</a> (İngilizce), 23 Aralık 2026'da okundu</li>
+<li><a href="https://store.steampowered.com/app/1325860/VTube_Studio/">Steam: VTube Studio</a> (İngilizce), 23 Aralık 2026'da okundu</li>
+<li><a href="https://obsproject.com/kb/game-capture-source">OBS Project: Game Capture Source</a> (İngilizce), 23 Aralık 2026'da okundu</li>
+</ul>
