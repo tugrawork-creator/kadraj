@@ -30,6 +30,8 @@ namespace Kadraj.App
         static int problems;
         static string folder;
         static volatile int clicksBelow, clicksHere;
+        /// <summary>The window that stands for another program</summary>
+        static IntPtr below;
         static readonly Color Green = Color.FromRgb(0, 200, 0);
 
         static void Check(bool condition, string what)
@@ -70,11 +72,25 @@ namespace Kadraj.App
             w.PreviewMouseLeftButtonDown += delegate { clicksBelow++; };
             w.SourceInitialized += delegate
             {
-                IntPtr handle = new WindowInteropHelper(w).Handle;
-                // Clicked on it must not come to the front.
-                Desktop.SetWindowLongPtr(handle, Desktop.ExStyle, new IntPtr(Desktop.GetWindowLongPtr(handle, Desktop.ExStyle).ToInt64() | Desktop.NoActivate));
+                below = new WindowInteropHelper(w).Handle;
+                // Clicked on it must not come to the front: it has to be above all others as well, to hide what else is on the desktop.
+                Desktop.SetWindowLongPtr(below, Desktop.ExStyle, new IntPtr(Desktop.GetWindowLongPtr(below, Desktop.ExStyle).ToInt64() | Desktop.NoActivate));
+                HwndSource.FromHwnd(below).AddHook(delegate(IntPtr window, int message, IntPtr a, IntPtr b, ref bool handled)
+                {
+                    const int mouseActivate = 0x21, doNotActivate = 3;
+                    if (message != mouseActivate) return IntPtr.Zero;
+                    handled = true;
+                    return new IntPtr(doNotActivate);
+                });
             };
             w.Show();
+        }
+
+        static bool IsAbove(IntPtr window, IntPtr other)
+        {
+            const uint next = 2;
+            for (IntPtr w = Desktop.GetWindow(window, next); w != IntPtr.Zero; w = Desktop.GetWindow(w, next)) if (w == other) return true;
+            return false;
         }
 
         static string Click(int x, int y)
@@ -175,8 +191,11 @@ namespace Kadraj.App
             Check(hidden == 0 && all > least, name + " resimde yok: " + hidden + "; izin verince " + all);
             Check(!isActive, name + " öne geçmedi");
 
-            string corner = Click(place.Left + 1, place.Top + 1), middle = Click((content.Left + content.Right) / 2, content.Top + 4);
-            Check(corner == "alttaki", name + ": saydam köşesine tıklayınca " + corner);
+            string corner = Click(place.Left + 1, place.Top + 1);
+            // Otherwise the next click would say nothing about the window.
+            bool isAbove = IsAbove(handle, below);
+            string middle = Click((content.Left + content.Right) / 2, content.Top + 4);
+            Check(corner == "alttaki" && isAbove, name + ": saydam köşesine tıklayınca " + corner + (isAbove ? "" : ", ve o öne geçti"));
             Check(middle == (isOnlySeen ? "alttaki" : "pencere"), name + ": üstüne tıklayınca " + middle);
             if (isOnlySeen)
             {
