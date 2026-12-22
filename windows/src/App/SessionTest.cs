@@ -267,7 +267,7 @@ namespace Kadraj.App
             TestWindow window = TestWindow.Open(0);
             SoundOutput output = Tone();
             bool audible = output.WaitUntilOpen(2000);
-            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = true, Game = true, Replay = length, MicrophoneId = SoundCapture.LoopbackId, Character = new CharacterStyle { Look = 1 } };
+            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = true, Game = true, Replay = length, MicrophoneId = SoundCapture.LoopbackId, Character = new CharacterStyle { Look = 1, HasCard = false } };
             RecordingSession s = new RecordingSession(Guid.NewGuid(), o, null, new CameraCapture("file:" + cameraFile, CameraFps));
             s.WaitForDevices(3000);
             List<string> before = store.Folders();
@@ -310,7 +310,7 @@ namespace Kadraj.App
             List<UnfinishedRecording> found = RecordingRecovery.Find(store.Folders(), out undecided);
             Check(problem == null && found.Count == 1 && found[0].Folder == folders[1], "kaydedilemeyen klip kurtarılacaklar arasında");
             Project saved = second.Project, recovered = found.Count == 1 ? RecordingRecovery.Recover(found[0], store.Root) : saved;
-            Check(Math.Abs(recovered.Duration - saved.Duration) < 0.1 && recovered.Screen.Game && recovered.HasCameraFilm && recovered.Character != null && recovered.Character.Look == 1, "karakteriyle kurtarıldı, süre " + recovered.Duration.ToString("0.000") + " / " + saved.Duration.ToString("0.000"));
+            Check(Math.Abs(recovered.Duration - saved.Duration) < 0.1 && recovered.Screen.Game && recovered.HasCameraFilm && recovered.IsCutOut && recovered.Character.Look == 1, "karakteriyle kurtarıldı, süre " + recovered.Duration.ToString("0.000") + " / " + saved.Duration.ToString("0.000"));
 
             double[] taken = new double[2];
             for (int i = 0; i < 2; i++)
@@ -319,7 +319,7 @@ namespace Kadraj.App
                 string name = (i + 1) + ". klip: ";
                 Check(p.Duration >= length && p.Duration < length + 1.06, name + p.Duration.ToString("0.000") + " sn");
                 Check(p.Name.StartsWith(Text.IsTurkish ? "Klip " : "Clip ") && p.Screen.Game && p.Screen.Kind == "window" && p.Style.Padding == 0 && p.Zooms.Count == 0, name + p.Name);
-                Check(p.HasCameraFilm && p.Character != null && p.Character.Look == 1 && (p.HasMicAudio && p.Screen.HasSystemAudio || !audible), name + "kamera, ses ve karakter projede");
+                Check(p.HasCameraFilm && p.IsCutOut && p.Character.Look == 1 && (p.HasMicAudio && p.Screen.HasSystemAudio || !audible), name + "kamera, ses ve karakter projede");
                 List<string> names = new List<string>();
                 foreach (string f in Directory.GetFiles(folders[i])) names.Add(Path.GetFileName(f).ToLowerInvariant());
                 names.Sort(StringComparer.Ordinal);

@@ -386,8 +386,18 @@ def test_editing():
         check("can be looked at, too", not is_error and len(pictures) == 1)
         for picture in pictures:
             (folder / "pictures" / "character, another.jpg").write_bytes(picture)
+        text, again, _ = edit(cat, character_card=False)
+        check("without a card", again == cat and project_of("versions", cat)["character"]["hasCard"] is False and "character: skull 3, without a card, speaks" in text, text)
+        text, again, _ = edit(cat, character="fox")
+        check("the next one stands there the same way", again == cat and project_of("versions", cat)["character"] == {"kind": "fox", "look": 0, "hasCard": False}, text)
+        _, pictures, is_error = k.use("look", recording=cat, view="video", count=1)
+        check("can be looked at without a card", not is_error and len(pictures) == 1)
+        for picture in pictures:
+            (folder / "pictures" / "character, without a card.jpg").write_bytes(picture)
         text, again, _ = edit(cat, character="none")
         check("and the camera again", again == cat and not project_of("versions", cat).get("character") and "character:" not in text, text)
+        text, _, is_error = edit(cat, character_card=False)
+        check("nobody has no card to take away", is_error and "character_card" in text, text)
         text, _, is_error = edit(cat, character="dog")
         check("only those that there are", is_error and "character" in text and "cat 3" in text and "robot" in text, text)
     text, _, is_error = edit(number, sound={"computer": 4.5})

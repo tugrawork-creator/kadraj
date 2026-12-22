@@ -97,7 +97,7 @@ namespace Kadraj.App
         /// The voice comes from a file as well, no real microphone and no sound of the computer are heard.
         /// </summary>
         /// <param name="character">Somebody stands in for the camera; what it sees must not get into the stream.</param>
-        public static int RunSession(string url, int seconds, string key, string folder, bool character = false)
+        public static int RunSession(string url, int seconds, string key, string folder, CharacterStyle character = null)
         {
             Directory.CreateDirectory(folder);
             string cameraFile = Path.Combine(folder, "kamera.mp4"), voice = Path.Combine(folder, "ses.wav");
@@ -108,7 +108,7 @@ namespace Kadraj.App
             ProjectStore store = new ProjectStore(Path.Combine(folder, "Kadraj"));
             TestWindow window = TestWindow.Open(0, false, true);
             RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), MicrophoneId = "file:" + voice, SystemAudio = false, Fps = 30, Countdown = false };
-            if (character) o.Character = new CharacterStyle();
+            o.Character = character;
             o.Live = new LiveTarget { Url = url, Key = key, Name = "Deneme" };
             o.Live.Settings.Fps = 30;
             Guid id = Guid.NewGuid();
@@ -149,7 +149,7 @@ namespace Kadraj.App
                 if (unreachable ? r.LiveProblem == null || r.LiveBegan : r.LiveProblem != null) { failures++; Console.WriteLine("HATA: yayının sonucu " + r.LiveProblem); }
                 if (!wasLive && !unreachable) { failures++; Console.WriteLine("HATA: yayın hiç başlamadı"); }
                 if (r.Project == null || problem != null || Math.Abs(r.Project.Duration - length) > 0.3) { failures++; Console.WriteLine("HATA: kayıt " + problem + ", süre " + length.ToString("0.00")); }
-                if (character && (r.Project == null || r.Project.Character == null || !r.Project.CameraStyle.Visible)) { failures++; Console.WriteLine("HATA: karakter kayda geçmedi"); }
+                if (character != null && (r.Project == null || !Json.Same(r.Project.Character, character) || !r.Project.CameraStyle.Visible)) { failures++; Console.WriteLine("HATA: karakter kayda geçmedi"); }
                 if (r.Project != null && !r.Project.HasMicAudio) { failures++; Console.WriteLine("HATA: kayıtta mikrofon yok"); }
                 if (s.Live != null) { failures++; Console.WriteLine("HATA: yayın kayıtla bitmedi"); }
                 // Both use the same graphics card. What the stream needs for its first pictures must not stop the recording.

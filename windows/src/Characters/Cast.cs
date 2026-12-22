@@ -45,12 +45,19 @@ namespace Kadraj.Characters
             if (((IPlacement)p.CameraStyle).Kind == LayoutKind.Camera) p.CameraStyle.Layout = LayoutKind.Bubble;
         }
 
-        /// <summary>As the settings keep a choice: "cat", or "cat 2" for the second of its looks. Empty: nobody.</summary>
-        public static string Write(CharacterStyle character)
+        /// <summary>"cat", or "cat 2" for the second of its looks</summary>
+        public static string Word(CharacterStyle character)
         {
-            if (character == null) return "";
             string name = character.Kind.ToString().ToLowerInvariant();
             return character.Look <= 0 ? name : name + " " + (character.Look + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        const string CutOut = "cutout";
+
+        /// <summary>As the settings keep a choice: its word, and "cutout" if it has no card. Empty: nobody.</summary>
+        public static string Write(CharacterStyle character)
+        {
+            return character == null ? "" : character.HasCard ? Word(character) : Word(character) + " " + CutOut;
         }
 
         /// <summary>Null for nobody, and for one that this version does not know.</summary>
@@ -62,14 +69,16 @@ namespace Kadraj.Characters
                 if (!string.Equals(parts[0], kind.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
                 int look;
                 if (parts.Length < 2 || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out look)) look = 1;
-                return new CharacterStyle { Kind = kind, Look = (int)Maths.Clamp(look - 1, 0, Of(kind).Looks.Length - 1) };
+                bool hasCard = !string.Equals(parts[parts.Length - 1], CutOut, StringComparison.OrdinalIgnoreCase);
+                return new CharacterStyle { Kind = kind, Look = (int)Maths.Clamp(look - 1, 0, Of(kind).Looks.Length - 1), HasCard = hasCard };
             }
             return null;
         }
 
         public static Figure Of(CharacterKind kind)
         {
-            return figures[(int)kind].Value;
+            int i = (int)kind;
+            return figures[i >= 0 && i < figures.Length ? i : 0].Value;
         }
 
         public static Colouring LookOf(CharacterStyle character)

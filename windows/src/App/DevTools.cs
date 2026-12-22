@@ -53,7 +53,8 @@ namespace Kadraj.App
                     case "--live-test":
                         LiveTest.TrustTestServer();
                         if (Array.IndexOf(a, "session") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "session" ? a[3] : "test", Path.GetFullPath("livesession"));
-                        if (Array.IndexOf(a, "character") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "character" ? a[3] : "test", Path.GetFullPath("livesession"), true);
+                        if (Array.IndexOf(a, "character") > 0) return LiveTest.RunSession(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "character" ? a[3] : "test", Path.GetFullPath("livesession"),
+                            new CharacterStyle { HasCard = Array.IndexOf(a, "cutout") < 0 });
                         if (Array.IndexOf(a, "scene") > 0) return LiveTest.RunScene(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 && a[3] != "scene" ? a[3] : "test");
                         return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");
                     case "--media-test": return MediaTest.Run(a[1]);
@@ -135,7 +136,7 @@ namespace Kadraj.App
   Kadraj --own-windows <klasör>                          kayıt çubuğunun, kartın ve işaretin hiçbir resme girmediğini sınar (pencere açıp tıklar: yalnızca GitHub'da)
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
-  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session|character]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı, character: aynısı, kameranın yerinde bir karakterle
+  Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session|character [cutout]]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı, character: aynısı, kameranın yerinde bir karakterle (cutout: kartsız)
   Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır

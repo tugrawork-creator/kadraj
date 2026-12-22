@@ -101,7 +101,9 @@ namespace Kadraj.Characters
                 if (delay != null) delay();
                 try
                 {
-                    Quietly.Together(Build, () => Gpu.Translated(ShaderFile, Shader, "ps_4_0"), () => Gpu.Translated(ShaderFile, VertexShader, "vs_4_0"));
+                    // The last two: the card behind it, or what is around it without one
+                    Quietly.Together(Build, () => Gpu.Translated(ShaderFile, Shader, "ps_4_0"), () => Gpu.Translated(ShaderFile, VertexShader, "vs_4_0"),
+                        () => Gpu.Prepare("Backdrop"), () => Gpu.Prepare("Halo"));
                 }
                 catch (AggregateException e)
                 {

@@ -345,6 +345,10 @@
 "Dikey, kırpmadan" = "Vertical, uncropped";
 "Yüzün üstte" = "Face on top";
 "Karakter üstte" = "Character on top";
+"Karakter Üstte, Oyun Altta" = "Character on Top, Game Below";
+"Karakter Üstte, Ekran Altta" = "Character on Top, Screen Below";
+"Shorts, Reels ve TikTok için 9:16 video: karakter üstte, oyun altında, yanlarda boşluk yok." = "A 9:16 video for Shorts, Reels and TikTok: the character on top, the game below it, and no empty space beside them.";
+"Shorts, Reels ve TikTok için 9:16 video: karakter üstte, ekran altında, yanlarda boşluk yok." = "A 9:16 video for Shorts, Reels and TikTok: the character on top, the screen below it, and no empty space beside them.";
 "Klip Yap" = "Make Clip";
 "%lld Anı Birleştir" = "Join %lld Highlights";
 "Gördüğün gibi kütüphanene ekler; kaydın olduğu gibi kalır (Enter)" = "Adds it to your library just as you see it. Your recording stays as it is (Enter)";
@@ -376,6 +380,9 @@
 "Gece" = "Night";
 "Altın" = "Gold";
 "Kendi Kameram" = "My Camera";
+"Renkli kart" = "Colored Card";
+"Karakterin kartı" = "Character Card";
+"Kartı yokken kaydın önünde durur, köşede videonun alt kenarına yaslanır. Çerçeve verirsen çizgi onun etrafını dolaşır. Yan yana görünümde kartı geri gelir." = "Without its card it stands in front of the recording, in a corner on the lower edge of the video. A border becomes a line around it. Side by side it has its card again.";
 "Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez." = "Takes the place of your camera: its mouth moves with your voice and its eyes follow your mouse. Nothing goes online for that.";
 "Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez." = "Takes the place of your camera: its mouth moves with your voice and its eyes are on the game. Nothing goes online for that.";
 "Bu kayıtta mikrofon sesi yok, o yüzden konuşmaz; ama etrafa bakar ve göz kırpar." = "There is no microphone in this recording, so it won't talk. It still looks around and blinks.";

@@ -48,8 +48,8 @@ namespace Kadraj.Editor
                     ShownWhile(() => Project.Layouts.Count > 0, Slider(Text.Get("Geçiş süresi"), Text.Get("Görünüm geçiş süresi"), 0, 2, 0.05, TwoDigits, p => p.CameraStyle.Transition, (p, v) => p.CameraStyle.Transition = v, 0.6)),
                     Small(Text.Get("Videonun istediğin bölümünde kamerayı yana al, tüm görüntüye yay ya da gizle. Bir görünümden ötekine yumuşakça geçilir.")))),
                 ShownWhile(hasBubble, Card(Text.Get("Kamera Balonu"), Glyph.Video,
-                    Ui.Column(6, Caption(Text.Get("Şekil")), Choice(Text.Get("Kamera şekli"), Titles.Names<CameraShape>(Titles.Of), p => (int)p.CameraStyle.Shape, (p, i) => p.CameraStyle.Shape = (CameraShape)i)),
-                    ShownWhile(() => Project.CameraStyle.Shape == CameraShape.RoundedRect,
+                    ShownWhile(() => !Project.IsCutOut, Ui.Column(6, Caption(Text.Get("Şekil")), Choice(Text.Get("Kamera şekli"), Titles.Names<CameraShape>(Titles.Of), p => (int)p.CameraStyle.Shape, (p, i) => p.CameraStyle.Shape = (CameraShape)i))),
+                    ShownWhile(() => Project.CameraStyle.Shape == CameraShape.RoundedRect && !Project.IsCutOut,
                         Slider(Text.Get("Köşe yuvarlaklığı"), Text.Get("Kamera köşe yuvarlaklığı"), 0, 0.5, 0.01, Percent, p => p.CameraStyle.Roundness, (p, v) => p.CameraStyle.Roundness = v, 0.22)),
                     Slider(Text.Get("Kenar mesafesi"), Text.Get("Kamera kenar mesafesi"), 0, 0.15, 0.005, Percent, p => p.CameraStyle.Margin, (p, v) => p.CameraStyle.Margin = v, 0.04),
                     Switch(Text.Get("Gölge"), Text.Get("Kamera gölgesi"), p => p.CameraStyle.Shadow, (p, v) => p.CameraStyle.Shadow = v))),
@@ -65,8 +65,18 @@ namespace Kadraj.Editor
         {
             Func<bool> isStacked = () => Arrangement.IsStacked(Project), isFree = () => !Model.IsCropping;
             bool isGame = !Project.Screen.HasPointer;
+            Button stack = Wide(Model.StackTitle, Glyph.Layout, Model.StackFace);
+            TextBlock about = Small("");
+            OnUpdate(delegate
+            {
+                Ui.SetContent(stack, Model.StackTitle, Glyph.Layout);
+                about.Text = Project.Character != null ? Text.Get(isGame ? "Shorts, Reels ve TikTok için 9:16 video: karakter üstte, oyun altında, yanlarda boşluk yok."
+                    : "Shorts, Reels ve TikTok için 9:16 video: karakter üstte, ekran altında, yanlarda boşluk yok.")
+                    : Text.Get(isGame ? "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, oyun altında, yanlarda boşluk yok."
+                    : "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, ekran altında, yanlarda boşluk yok.");
+            });
             return Card(Text.Get("Dikey Klip"), isGame ? Glyph.Game : Glyph.Layout,
-                ShownWhile(() => !isStacked(), UsableWhile(isFree, Wide(Model.StackTitle, Glyph.Layout, Model.StackFace))),
+                ShownWhile(() => !isStacked(), UsableWhile(isFree, stack)),
                 ShownWhile(() => Project.IsFaceInFilm, Ui.Column(7,
                     Info(Text.Get("Yüzün yeri"), delegate
                     {
@@ -76,8 +86,7 @@ namespace Kadraj.Editor
                     Ui.Row(7, Ui.Stretch(UsableWhile(isFree, Wide(Text.Get("Yerini Değiştir"), Glyph.Crop, delegate { Model.IsChoosingFace = true; }))),
                         UsableWhile(isFree, Wide(Text.Get("Kaldır"), Glyph.Close, Model.RemoveFace))))),
                 ShownWhile(isStacked, UsableWhile(isFree, Wide(Text.Get(isGame ? "Oyunun Görünen Yerini Seç" : "Ekranın Görünen Yerini Seç"), Glyph.Crop, delegate { Model.IsCropping = true; }))),
-                Small(Text.Get(isGame ? "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, oyun altında, yanlarda boşluk yok."
-                    : "Shorts, Reels ve TikTok için 9:16 video: yüzün üstte, ekran altında, yanlarda boşluk yok.")));
+                about);
         }
 
         public IPlacement Edited { get { return Model.EditedLayout; } }

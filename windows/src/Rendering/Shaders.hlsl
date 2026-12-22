@@ -258,6 +258,72 @@ float4 Backdrop(float4 position : SV_Position) : SV_Target
     return float4(c, 1) * alpha;
 }
 
+/// How much of the picture there is around p.  level: 0 looks at the picture itself, 1 at a copy half as large, and so on
+float Silhouette(float2 p, float level)
+{
+    // What the edge of the video has cut off goes on beyond it.
+    return First.SampleLevel(Linear, min(p * A.xy + A.zw, B.xy - A.xy * (1.5 * exp2(level) - 1)), level).a;
+}
+
+/// Whether there can be anything of the picture within a distance. In a copy that is small enough four looks tell: each of its
+/// points is the average of many.
+bool IsNear(float2 p, float distance)
+{
+    float level = ceil(log2(distance)), aside = distance * 0.5;
+    return Silhouette(p + float2(-aside, -aside), level) + Silhouette(p + float2(aside, -aside), level)
+        + Silhouette(p + float2(-aside, aside), level) + Silhouette(p + float2(aside, aside), level) > 0;
+}
+
+/// Whether a circle around p meets the silhouette. What is only seen in one direction does not count: that is a hair, and the
+/// line would fray at its end.
+float Meets(float2 p, float radius, int around)
+{
+    float2 to;
+    float most = 0, before = 0;
+    for (int i = 0; i <= around; i++)
+    {
+        sincos(i * 2 * Pi / around, to.y, to.x);
+        float now = Silhouette(p + to * radius, 0);
+        most = max(most, min(now, before));
+        before = now;
+    }
+    return saturate(most * 4 - 1);
+}
+
+/// Behind a picture that has an outline of its own: a soft shadow, and a line around it.
+/// A: texture position = p * A.xy + A.zw.  B: where the picture ends in the texture, width of the line, sigma of the shadow
+/// C: colour of the line  D: how far down the shadow falls, its opacity
+float4 Halo(float4 position : SV_Position) : SV_Target
+{
+    float2 p = At(position), above = p - float2(0, D.x), to;
+    float shade = 0, ring = 0;
+    // Nobody sees what is behind it.
+    if (Silhouette(p, 0) > 0.997) return 0;
+    if (D.y > 0 && IsNear(above, B.w * 2.3))
+    {
+        // The copy it looks at is a little soft itself. That makes up for the few looks, and for a part of sigma.
+        const int Few = 12;
+        float sum = 0, level = log2(B.w);
+        for (int i = 0; i < Few; i++)
+        {
+            float u = (i + 0.5) / Few, weight = exp(-2.645 * u);
+            sincos(i * 2.39996323, to.y, to.x);
+            shade += Silhouette(above + to * (B.w * 2 * sqrt(u)), level) * weight;
+            sum += weight;
+        }
+        shade *= D.y / sum;
+    }
+    if (B.z > 0 && IsNear(p, B.z + 1))
+    {
+        // Without a hole inside, and smooth outside
+        float outside = Meets(p, B.z + 0.25, 24);
+        ring = max(Meets(p, B.z / 3, 12), Meets(p, B.z * 2 / 3, 16));
+        if (ring < 1 && outside > 0) ring = max(ring, (outside + Meets(p, B.z - 0.125, 24) + Meets(p, B.z - 0.5, 24)) / 3);
+        ring *= C.a;
+    }
+    return float4(C.rgb * ring, ring + shade * (1 - ring));
+}
+
 float2 Erf(float2 x)
 {
     float2 s = sign(x), a = abs(x);

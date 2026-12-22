@@ -277,6 +277,11 @@ namespace Kadraj.Models
         public CharacterKind Kind = CharacterKind.Cat;
         /// <summary>Which of its colours, from 0</summary>
         public int Look;
+        /// <summary>
+        /// It looks out of a card in its colours. Without one it stands in front of the recording where a camera would be a
+        /// bubble. In a place of its own, beside the recording, it always has one.
+        /// </summary>
+        public bool HasCard = true;
     }
 
     sealed class CursorStyle : Model
@@ -492,6 +497,8 @@ namespace Kadraj.Models
         public bool HasCameraFilm { get { return Camera != null && Camera.HasVideo; } }
         /// <summary>The film of the camera is what one sees, and not a character in its place.</summary>
         public bool ShowsCameraFilm { get { return HasCameraFilm && Character == null; } }
+        /// <summary>A character without a card</summary>
+        public bool IsCutOut { get { return Character != null && !Character.HasCard; } }
         /// <summary>The camera that one sees is a part of the screen's film.</summary>
         public bool IsFaceInFilm { get { return Face != null && !HasCameraFilm && Character == null; } }
         public bool HasMicAudio { get { return Camera != null && Camera.HasAudio; } }

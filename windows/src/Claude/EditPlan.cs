@@ -139,26 +139,34 @@ namespace Kadraj.Claude
         /// <summary>What "character" can be</summary>
         public static string[] Characters()
         {
-            return new[] { Nobody }.Concat(Everybody().Select(Cast.Write)).ToArray();
+            return new[] { Nobody }.Concat(Everybody().Select(Cast.Word)).ToArray();
         }
 
         /// <summary>"cat is grey, cat 2 is ginger"</summary>
         public static string DescribeCharacters()
         {
-            return string.Join(", ", Everybody().Select(c => Cast.Write(c) + " is " + Cast.LookOf(c).Word));
+            return string.Join(", ", Everybody().Select(c => Cast.Word(c) + " is " + Cast.LookOf(c).Word));
         }
 
         void ReadCharacter()
         {
             int chosen = wanted.Choice("character", Characters());
-            if (chosen < 0) return;
-            if (project.Screen.IsCamera)
+            bool? hasCard = wanted.Flag("character_card");
+            if (chosen >= 0 && project.Screen.IsCamera)
             {
                 wanted.Complain("character", "this recording is one of the camera alone, there is no place for somebody else");
                 return;
             }
-            Cast.Put(project, chosen == 0 ? null : Everybody().ElementAt(chosen - 1));
-            if (chosen > 0 && !project.HasMicAudio) Notes.Add("There is no microphone in this recording, so the character does not speak. It only looks around.");
+            if (chosen >= 0)
+            {
+                CharacterStyle who = chosen == 0 ? null : Everybody().ElementAt(chosen - 1);
+                if (who != null) who.HasCard = !project.IsCutOut;
+                Cast.Put(project, who);
+                if (who != null && !project.HasMicAudio) Notes.Add("There is no microphone in this recording, so the character does not speak. It only looks around.");
+            }
+            if (!hasCard.HasValue) return;
+            if (project.Character != null) project.Character.HasCard = hasCard.Value;
+            else wanted.Complain("character_card", "there is no character in this video, say with character who it is");
         }
 
         /// <summary>Where the face is in a recording that shows it together with everything else.</summary>
