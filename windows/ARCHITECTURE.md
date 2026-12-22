@@ -167,9 +167,10 @@ In the window (`HighlightsWindow`) whatever is looked at is what will be made: o
   project of that: a copy of the recording that only has these moments, so everything the user has chosen for the recording
   stays, and what they have cut out stays out. The preview is that of the editor (`PreviewPlayer`).
 - `HighlightSearch` listens first (some seconds for an hour), so there is a list soon, and then reads the screen (some minutes
-  for an hour). The list may change then, but not what the user is looking at or has made longer or shorter. It rests while the
-  window is hidden, which is so during a recording, and goes on reading where it was. What was found lies beside the recording
-  as `highlights.json`: times and reasons, no words.
+  for an hour). The list may change then, but not what the user is looking at or has made longer or shorter: `HighlightModel`
+  keeps that together with what was found of the same moment, which is seen only while the user has cut out theirs. It rests
+  while the window is hidden, which is so during a recording, and goes on reading where it was. What was found lies beside the
+  recording as `highlights.json`: times and reasons, no words.
 - `HighlightClips.Make` puts a clip into the library as Claude's versions are (`Versions.Make`): a folder of its own in which
   the film is a second name of the same file, so it takes no room. If the recording is deleted the clip still has it.
 - `PulseStrip` shows the whole recording at once (`HighlightReport.Curve`). A click there makes a moment where Kadraj has

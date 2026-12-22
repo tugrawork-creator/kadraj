@@ -415,6 +415,28 @@ namespace Kadraj.App
             isGone = !model.Moments.Contains(shorter) && model.Moments.Contains(wide) && model.Moments.Count == 2;
             model.Recording = p;
             Check(isGone && model.Moments.Contains(shorter) && shorter.From == 101 && shorter.Until == 108, "kesilen an, kalan yeni anın yerini tutmuyor: " + Say(model.Moments.ToList()));
+            Check(model.Moments.Count == 2 && model.Moments[0] == shorter, "kesme geri alınınca aynı an listede iki kez durmuyor");
+            // Also if the better list was there before the cut.
+            model.Recording = without;
+            Check(model.Moments.Count == 2 && model.Moments[0] == wide, "yeniden kesilince yerine bulunan geliyor: " + Say(model.Moments.ToList()));
+            model.Tick(wide, true);
+            model.Recording = p;
+            Check(model.Moments.Count == 3 && model.IsTicked(wide) && model.Moments.Contains(shorter), "bu arada seçilen, kesme geri alınınca da kalıyor: " + Say(model.Moments.ToList()));
+            shorter = At(97, 109);
+            wide = At(75, 106);
+            model = new HighlightModel(p);
+            model.Take(new[] { shorter, second });
+            model.Stretch(shorter, 101, 108);
+            model.Take(new[] { wide, At(301, 311) });
+            bool isOne = model.Moments.Count == 2 && model.Moments[0] == shorter;
+            model.Recording = without;
+            Check(isOne && model.Moments.Count == 2 && model.Moments[0] == wide, "kesme yeni listeden sonra gelince de: " + Say(model.Moments.ToList()));
+            Highlight again = At(98, 110);
+            model.Take(new[] { At(300, 312), again });
+            bool isSame = model.Selected == wide && model.Moments.Count == 2 && model.Moments[1] == wide;
+            model.Recording = p;
+            Check(isSame && model.Moments.Count == 2 && model.Moments[1] == shorter && model.Moments[0].From == 300, "bir liste daha gelince de tek duruyor: " + Say(model.Moments.ToList()));
+            Check(model.Selected == shorter, "bakan, o anın geri gelen halinde kalıyor");
             // Seconds of the recording are not seconds of a video that was made faster.
             Project fast = Json.Copy(p);
             fast.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 600, Speed = 4 } };

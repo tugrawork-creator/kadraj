@@ -20,8 +20,13 @@ namespace Kadraj.Highlights
         /// <summary>More only if the user has set more marks.</summary>
         const int Most = 12;
 
-        /// <summary>All that was found, also what the user has cut out, and those of them that are shown; the best one comes first.</summary>
-        readonly List<Highlight> known = new List<Highlight>(), moments = new List<Highlight>();
+        /// <summary>
+        /// All that was found, also what the user has cut out; the best one comes first. Of a moment that was found once more there
+        /// are several versions, and what the user already had of it comes before that.
+        /// </summary>
+        readonly List<List<Highlight>> known = new List<List<Highlight>>();
+        /// <summary>Those of them that are shown</summary>
+        readonly List<Highlight> moments = new List<Highlight>();
         readonly List<Highlight> ticked = new List<Highlight>();
         /// <summary>Those that the user has made longer or shorter, and where each of them is at its best: an end may be pulled over that place and back.</summary>
         readonly Dictionary<Highlight, double> stretched = new Dictionary<Highlight, double>();
@@ -86,46 +91,72 @@ namespace Kadraj.Highlights
         /// </summary>
         public void Take(IEnumerable<Highlight> found)
         {
-            // Also one that is cut out just now: the user may take the cut back.
-            List<Highlight> stay = known.Where(m => wasUsed && m == Selected || ticked.Contains(m) || stretched.ContainsKey(m)).ToList(), kept = new List<Highlight>();
+            // Also what is cut out just now: the user may take the cut back.
+            List<List<Highlight>> stay = known.Select(versions => versions.Where(IsUsed).ToList()).Where(versions => versions.Count > 0).ToList();
             known.Clear();
-            known.AddRange(found);
-            foreach (Highlight old in stay)
+            known.AddRange(found.Select(h => new List<Highlight> { h }));
+            foreach (List<Highlight> mine in stay)
             {
-                // One that was made longer may reach over its neighbour. It is still the one that it was.
-                double best;
-                if (!stretched.TryGetValue(old, out best)) best = old.Best;
                 int same = -1;
+                double nearest = double.MaxValue;
                 for (int i = 0; i < known.Count; i++)
                 {
-                    Highlight h = known[i];
-                    if (kept.Contains(h) || !(h.Best >= old.From && h.Best <= old.Until || old.Best >= h.From && old.Best <= h.Until)) continue;
-                    if (same < 0 || Math.Abs(h.Best - best) < Math.Abs(known[same].Best - best)) same = i;
+                    if (stay.Contains(known[i])) continue;
+                    Highlight h = known[i][0];
+                    foreach (Highlight old in mine)
+                    {
+                        // One that was made longer may reach over its neighbour. It is still the one that it was.
+                        double best;
+                        if (!stretched.TryGetValue(old, out best)) best = old.Best;
+                        if (Math.Abs(h.Best - best) >= nearest || !(h.Best >= old.From && h.Best <= old.Until || old.Best >= h.From && old.Best <= h.Until)) continue;
+                        nearest = Math.Abs(h.Best - best);
+                        same = i;
+                    }
                 }
-                // What cannot be seen just now does not take the place of something that can.
-                if (same >= 0 && !IsLeft(old) && IsLeft(known[same])) same = -1;
-                if (same < 0) known.Add(old);
-                else
+                if (same < 0)
                 {
-                    old.Score = known[same].Score;
-                    old.Reasons = known[same].Reasons;
-                    known[same] = old;
+                    known.Add(mine);
+                    continue;
                 }
-                kept.Add(old);
+                Highlight again = known[same][0];
+                foreach (Highlight old in mine)
+                {
+                    old.Score = again.Score;
+                    old.Reasons = again.Reasons;
+                }
+                if (!mine.Contains(again)) mine.Add(again);
+                known[same] = mine;
             }
             Sift();
         }
 
-        /// <summary>Of all that is known, what is still a part of the recording, and not more than anybody wants to look at</summary>
+        /// <summary>The user has ticked it, or made it longer or shorter.</summary>
+        bool IsSet(Highlight h)
+        {
+            return ticked.Contains(h) || stretched.ContainsKey(h);
+        }
+
+        /// <summary>... or is looking at it.</summary>
+        bool IsUsed(Highlight h)
+        {
+            return wasUsed && h == Selected || IsSet(h);
+        }
+
+        /// <summary>
+        /// Of all that is known, what is still a part of the recording, and not more than anybody wants to look at. Of each moment
+        /// there is the first version of which something is left, and another one only if the user has worked on that, too.
+        /// </summary>
         void Sift()
         {
-            List<Highlight> left = known.Where(IsLeft).ToList();
+            List<Highlight> left = known.SelectMany(versions => versions.Where(IsLeft).Where((h, i) => i == 0 || IsSet(h))).ToList();
             int most = Math.Max(Most, left.Count(h => (h.Reasons & HighlightReason.Mark) != 0));
             moments.Clear();
-            moments.AddRange(left.Where((h, i) => i < most || IsOwn(h) || wasUsed && h == Selected || ticked.Contains(h) || stretched.ContainsKey(h)));
+            moments.AddRange(left.Where((h, i) => i < most || IsOwn(h) || IsUsed(h)));
             ticked.RemoveAll(h => !moments.Contains(h));
             IsJoined &= ticked.Count > 1;
-            if (!wasUsed || !moments.Contains(Selected)) Selected = moments.FirstOrDefault();
+            // Whoever is looking at a moment goes on with the version of it that there is now.
+            if (!moments.Contains(Selected)) Selected = known.Where(versions => versions.Contains(Selected)).SelectMany(versions => versions).FirstOrDefault(moments.Contains);
+            if (!wasUsed || Selected == null) Selected = moments.FirstOrDefault();
             Renew();
         }
 
@@ -186,8 +217,8 @@ namespace Kadraj.Highlights
             Highlight own = new Highlight { Best = at, From = Math.Max(0, at - HighlightFinder.Before), Until = Math.Min(recording.Duration, at + HighlightFinder.After) };
             if (CutBetween(at, at).Count > 0 || !IsLeft(own)) return false;
             // One is enough for looking around. Those that are ticked, longer or shorter stay.
-            known.RemoveAll(h => IsOwn(h) && !ticked.Contains(h) && !stretched.ContainsKey(h));
-            known.Add(own);
+            known.RemoveAll(versions => versions.All(h => IsOwn(h) && !IsSet(h)));
+            known.Add(new List<Highlight> { own });
             wasUsed = true;
             Selected = own;
             IsJoined = false;
