@@ -78,6 +78,8 @@ namespace Kadraj.Shots
             card.Margin = new Thickness(Room);
             card.VerticalAlignment = VerticalAlignment.Bottom;
             Content = card;
+            Corner = 16;
+            Shade = Room;
             card.Measure(new Size(Side + 2 * Room, double.PositiveInfinity));
             Height = Math.Ceiling(card.DesiredSize.Height);
 
@@ -148,6 +150,7 @@ namespace Kadraj.Shots
         {
             this.isLower = isLower;
             IsHitTestVisible = false;
+            IsOnlySeen = true;
             Content = new Border
             {
                 Background = Theme.Brush(0xD9101016), CornerRadius = new CornerRadius(11), Padding = new Thickness(10, 0, 11, 0), Height = 22,
@@ -158,13 +161,6 @@ namespace Kadraj.Shots
             timer.Tick += delegate { Close(); };
             Loaded += delegate { timer.Start(); };
             Closed += delegate { timer.Stop(); };
-        }
-
-        protected override void OnSourceInitialized(EventArgs e)
-        {
-            base.OnSourceInitialized(e);
-            long style = Desktop.GetWindowLongPtr(Handle, Desktop.ExStyle).ToInt64();
-            Desktop.SetWindowLongPtr(Handle, Desktop.ExStyle, new IntPtr(style | Desktop.Transparent));
         }
 
         protected override Desktop.PointI Position(int width, int height)

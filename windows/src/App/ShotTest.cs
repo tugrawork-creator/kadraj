@@ -39,6 +39,9 @@ namespace Kadraj.App
             return problems == 0 ? 0 : 1;
         }
 
+        /// <summary>There nobody works whom a window could disturb.</summary>
+        static bool IsOnGitHub { get { return Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"; } }
+
         static bool Is(RectI r, int left, int top, int right, int bottom)
         {
             return r.Left == left && r.Top == top && r.Right == right && r.Bottom == bottom;
@@ -182,7 +185,7 @@ namespace Kadraj.App
                 if ((layout.ToInt64() & 0xFFFF) == 0x41F) Check(Desktop.WrittenWithAltGr('Q', layout) == "@" || Desktop.WrittenWithAltGr('E', layout).Length > 0, "Türkçe klavyenin AltGr işaretleri görülüyor");
             }
             // A layout belongs to the user, except where nobody works.
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            if (!IsOnGitHub) return;
             Written("00000405", "Çekçe", "[]", "FG");
             Written("0000040E", "Macarca", "[]", "FG");
             Written("00000415", "Lehçe", "\u015B", "S");
@@ -244,7 +247,8 @@ namespace Kadraj.App
         static void CheckTaking()
         {
             Console.WriteLine("Resim");
-            TestWindow window = TestWindow.Open(0, false, true);
+            // Windows Server gives no pictures of a window that is almost transparent.
+            TestWindow window = TestWindow.Open(0, false, !IsOnGitHub);
             try
             {
                 List<CaptureSource> source = new List<CaptureSource> { CaptureSource.Window(window.Window) };

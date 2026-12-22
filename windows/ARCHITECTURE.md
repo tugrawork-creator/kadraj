@@ -198,6 +198,12 @@ WPF, built in code; the looks of the controls are in `Design/Styles.xaml`, which
 draw into their title bar (`KadrajWindow`), questions are `Dialog`s. Fonts are those of Windows 11 with those of
 Windows 10 behind them. Everything can be used with the keyboard and has a name for screen readers (`Ui.Tip`).
 
+What Kadraj shows beside a recording (`OverlayWindow`: the bar, the camera, the signs, the card of a screenshot) is in no
+picture. Windows Server 2022 refuses that for windows that WPF makes transparent, and Windows 10 is so close to it that it
+probably does, too (`Desktop.CanHideLayered`). There these windows are glass, which Windows makes transparent itself. Glass
+does not let clicks through, so it is cut to what can be seen of it, and a sign goes away while the pointer is on it. Tooltips
+cannot be glass: there are none while something is recorded. `--own-windows` looks at all of that on GitHub's machines.
+
 Things that cost time once: in a `Window`, `Resources` and `Text` are members of WPF, so write `Rendering.Resources` and
 `App.Text`; implicit styles do not reach derived classes; an element that only fills space returns an empty size from
 `MeasureOverride`; `ShowDialog` disables every window of the thread.
@@ -235,6 +241,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
 `--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is; silent) and
 `--ui-screenshot <dir>` (from the shortcut to the file, on a made-up desktop with two displays; nothing can be seen),
+`--own-windows <dir>` (what is shown beside a recording is in no picture and does not get in the way of the mouse; opens windows
+and clicks, only on GitHub's machines),
 `--ui-replay <dir>` (what can be chosen for the last seconds; nothing can be seen),
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
@@ -260,4 +268,5 @@ Server 2022, the nearest relative of Windows 10 that GitHub has.
 
 Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_LIBRARY=<folder>`, `KADRAJ_SETTINGS=<file>`,
 `KADRAJ_SHOTS=<folder>` (screenshots), `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering),
-`KADRAJ_SOFTWARE_ENCODER=1`, `KADRAJ_HDR=1` (captures as from an HDR display).
+`KADRAJ_SOFTWARE_ENCODER=1`, `KADRAJ_HDR=1` (captures as from an HDR display), `KADRAJ_GLASS=1` (as if Windows did not hide
+transparent windows).

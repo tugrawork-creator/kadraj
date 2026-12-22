@@ -639,6 +639,7 @@ static class DesktopTest
                     long late = Game.Read(b) - (pressed & 0xFFFF);
                     Console.WriteLine("         resim basıştan " + late + " ms sonrası");
                     Check(late > -200 && late < 2000, "resim o ana ait");
+                    if (late <= -200 || late >= 2000) b.Save(Path.Combine(pictures, "oyun-" + i + ".png"));
                 }
             }
         }
