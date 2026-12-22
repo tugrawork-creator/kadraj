@@ -212,7 +212,8 @@ namespace Kadraj.App
         {
             double w = Fit(d, place);
             uint[] grounds = { 0x22252B, 0xFFFDF4, 0, 0, 0x20262E, 0xFFFFFF, 0xEAF3F8, 0x2A1F33 }, heads = { 0x1A1D22, 0xEFE8D2, 0, 0, 0x161A20, 0x1F7A5C, 0xCFE1EC, 0x3C2A4A }, inks = { 0x3B404A, 0xCFC7AE, 0, 0, 0x5C6773, 0xC9D3CC, 0xA7C2D3, 0x6B5480 };
-            int i = which - 1;
+            // On GitHub's machines there are real windows as well.
+            int i = which >= 1 && which <= grounds.Length ? which - 1 : 4;
             Box(d, grounds[i], 0, 0, w, 800);
             Box(d, heads[i], 0, 0, w, 64);
             if (which == 1)

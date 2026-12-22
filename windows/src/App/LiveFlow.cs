@@ -164,7 +164,7 @@ namespace Kadraj.App
             long busy = tipAffinity();
             bool comesBusy = comes();
             phase.SetValue(RecordingCoordinator.Shared, RecordingPhase.Idle);
-            Check(idle == 0 && busy == 0x11, "ipucu yalnızca kayıt sürerken kayda girmiyor: " + idle + ", " + busy);
+            Check(idle == 0 && busy == (Desktop.CanHideLayered ? 0x11 : 0), "ipucu yalnızca kayıt sürerken kayda girmiyor: " + idle + ", " + busy);
             Check(comesIdle && comesBusy == Desktop.CanHideLayered, "Windows gizleyemiyorsa kayıt sürerken ipucu hiç çıkmıyor: " + comesBusy);
 
             // The signs, with statuses as a running stream gives them.

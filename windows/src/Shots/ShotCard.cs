@@ -54,7 +54,8 @@ namespace Kadraj.Shots
                 picture.ToolTip = open == null ? Text.Get("Başka bir programa sürükleyebilirsin") : path == null ? Text.Get("Düzenle") : Text.Get("Düzenlemek için tıkla. Başka bir programa da sürükleyebilirsin.");
                 picture.MouseEnter += delegate { corners.Color = Theme.Accent; };
                 picture.MouseLeave += delegate { corners.Color = null; };
-                DragOut.From(picture, delegate { return path; }, open);
+                // The time that has passed on the way does not count.
+                DragOut.From(picture, delegate { return path; }, open, delegate { if (IsVisible) Restart(2); });
             }
 
             // Whoever only glances at it has to see that one half is missing: the next thing that is copied takes its place.

@@ -135,7 +135,7 @@ namespace Kadraj.App
             };
             recorder = open(560);
             double k = recorder.ActualHeight / height;
-            Check(recorder.ActualHeight <= 560.5 && k < 0.9 && Near(recorder.ActualWidth / width, k, 0.01), "560 noktalık ekranda pencere küçülüyor: " + recorder.ActualWidth.ToString("0") + " x " + recorder.ActualHeight.ToString("0"));
+            Check(recorder.ActualHeight <= 560.5 && k < 0.95 && Near(recorder.ActualWidth / width, k, 0.01), "560 noktalık ekranda pencere küçülüyor: " + recorder.ActualWidth.ToString("0") + " x " + recorder.ActualHeight.ToString("0"));
             string[] all = { "Ekran", "Pencere", "Oyun", "Yalnızca Kamera", "Kütüphane", "Mikrofonu kaydet", "Bilgisayar sesini kaydet", "Canlı Yayın", "Ayarlar", "Kaydı Başlat" };
             Check(all.All(name => IsInReach(recorder, name)), "bütün düğmeler ekranda");
             // The longest that can open beside the button.

@@ -416,7 +416,8 @@ extension DevTools {
             var counts: [String: Int] = [:]
             for picture in shown { counts[picture.color, default: 0] += 1 }
             let isBlue = before.allSatisfy { $0.color == "mavi" }, isGreen = after.allSatisfy { $0.color == "yeşil" }
-            check(before.count > 12 && after.count > 12 && isBlue && isGreen && counts["kırmızı"] == nil,
+            // GitHub's machines sometimes deliver only ten pictures a second.
+            check(before.count > 8 && after.count > 8 && isBlue && isGreen && counts["kırmızı"] == nil,
                   "duraklatılmışken kameranın gördüğü filmde yok: \(counts)")
         } else {
             check(false, "film okunamadı")

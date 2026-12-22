@@ -180,6 +180,8 @@ namespace Kadraj.App
             Shoot(Laid(menu), "shot-menu");
             Check(Item(menu, Text.Get("Ekran Görüntüsü Al")).InputGestureText == "Ctrl+Alt+F", "menüde kısayoluyla");
             saved = null;
+            // In a narrow window, as a small display makes it, this button is not there.
+            Sized(library, 1080, 720);
             Press(Button(library, "Ekran görüntüsü al"));
             Check(!library.IsVisible, "kütüphane yoldan çekildi");
             Check(WaitFor(() => Application.Current.Windows.OfType<PickerWindow>().Any(), 5000), "oyun açıkken de soruyor");

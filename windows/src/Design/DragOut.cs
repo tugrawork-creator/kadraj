@@ -15,7 +15,8 @@ namespace Kadraj.Design
         /// <param name="picture">Whoever wants to know of its mouse button as well comes after this.</param>
         /// <param name="path">Asked as soon as it is dragged</param>
         /// <param name="clicked">The button went down and up in the same place; may be null</param>
-        public static void From(FrameworkElement picture, Func<string> path, Action clicked = null)
+        /// <param name="ended">It was dropped somewhere or given up; may be null</param>
+        public static void From(FrameworkElement picture, Func<string> path, Action clicked = null, Action ended = null)
         {
             Point? pressed = null;
             picture.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) { pressed = e.GetPosition(picture); };
@@ -45,6 +46,7 @@ namespace Kadraj.Design
                 {
                     IsRunning = false;
                 }
+                if (ended != null) ended();
             };
         }
     }

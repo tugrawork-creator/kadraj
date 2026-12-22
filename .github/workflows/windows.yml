@@ -31,11 +31,13 @@ defaults:
 
 jobs:
   app:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }}, ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022]
+        # Two halves at the same time: one after the other they take longer than anybody wants to wait.
+        part: [engine, interface]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
@@ -54,9 +56,10 @@ jobs:
         run: |
           cmd //c "windows\\build.cmd"
           ls -l "$BIN"
+          mkdir -p check
 
       - name: Upload the app
-        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' && matrix.part == 'engine' }}
         uses: actions/upload-artifact@v7
         with:
           name: Kadraj-windows-dev
@@ -80,7 +83,7 @@ jobs:
           }
 
       - name: What this machine has
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
         run: |
           "$BIN" --devices
           "$BIN" --capture-check
@@ -88,10 +91,9 @@ jobs:
           powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version; Get-CimInstance Win32_VideoController | Format-List Name"
 
       - name: Encoders, files and readers
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
         timeout-minutes: 8
         run: |
-          mkdir -p check
           "$BIN" --backgrounds check/backgrounds.png
           "$BIN" --media-test "$RUNNER_TEMP/media"
           "$BIN" --replay-test "$RUNNER_TEMP/replay"
@@ -102,7 +104,7 @@ jobs:
 
       # Nothing of this goes to wiro.ai: a script of ours answers in its place.
       - name: Speech and text
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
         timeout-minutes: 10
         run: |
           failed=0
@@ -123,7 +125,7 @@ jobs:
 
       # Claude edits recordings with the help of "Kadraj mcp". Here a script of ours is in its place.
       - name: The tools for Claude
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
         timeout-minutes: 15
         run: |
           "$BIN" --make-sample "$RUNNER_TEMP/sample"
@@ -134,7 +136,7 @@ jobs:
 
       # Videos that Kadraj has not recorded, first without its window, then dropped onto it.
       - name: Videos from elsewhere
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
         timeout-minutes: 12
         run: |
           python scripts/film_test.py "$BIN" "$RUNNER_TEMP/sample" "$RUNNER_TEMP/film" || failed=1
@@ -144,7 +146,7 @@ jobs:
 
       # So many megabytes and not more, with the encoder alone and then from the library to the clipboard.
       - name: Small enough for a chat
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
         timeout-minutes: 8
         run: |
           failed=0
@@ -154,7 +156,7 @@ jobs:
 
       # What is meant, what lands on the clipboard and in the folder, on a made-up desktop. The real one is used below.
       - name: Screenshots
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
         timeout-minutes: 5
         run: |
           failed=0
@@ -164,8 +166,8 @@ jobs:
           exit $failed
 
       - name: The best moments
-        if: ${{ !cancelled() }}
-        timeout-minutes: 5
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
+        timeout-minutes: 8
         run: |
           failed=0
           "$BIN" --highlight-test || failed=1
@@ -174,7 +176,7 @@ jobs:
 
       # A character that speaks with the user's voice: whether its mouth fits, and how it is chosen in the editor.
       - name: Somebody in place of the camera
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
         timeout-minutes: 5
         run: |
           failed=0
@@ -183,7 +185,7 @@ jobs:
           exit $failed
 
       - name: Record a window
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
         timeout-minutes: 5
         run: |
           failed=0
@@ -194,8 +196,8 @@ jobs:
       # From the button "new recording" to the exported file, then everything that can go wrong. The camera is the video
       # that the session test made.
       - name: Use the interface
-        if: ${{ !cancelled() }}
-        timeout-minutes: 7
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
+        timeout-minutes: 12
         run: |
           failed=0
           "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4" || failed=1
@@ -211,7 +213,7 @@ jobs:
       # The program as a user starts it, with the real mouse and keyboard: installs it, records the whole screen, edits,
       # exports, updates and removes it. The older one that has to make room is the first one for Windows as it was published.
       - name: Use the desktop
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ github.token }}
@@ -224,7 +226,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: windows-check${{ matrix.os == 'windows-2022' && '-2022' || '' }}
+          name: windows-check-${{ matrix.part }}${{ matrix.os == 'windows-2022' && '-2022' || '' }}
           path: |
             check/**/*.png
             check/**/*.jpg

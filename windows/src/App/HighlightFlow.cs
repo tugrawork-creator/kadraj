@@ -53,6 +53,13 @@ namespace Kadraj.App
             return store.Projects.Find(x => x.Id == p.Id);
         }
 
+        /// <summary>Leaves three seconds of the chosen moment. GitHub's machines have no graphics card and need minutes for a whole one.</summary>
+        static void Shorten(HighlightsWindow w)
+        {
+            Highlight h = w.Model.Selected;
+            w.Model.Stretch(h, h.Best - 1.5, h.Best + 1.5);
+        }
+
         static HighlightsWindow OpenHighlights(Project p)
         {
             KadrajApp.OpenHighlights(p);
@@ -350,6 +357,7 @@ namespace Kadraj.App
             Guid before = chat.Id;
             Invoke(w.Cards[1]);
             w.Player.Pause();
+            Shorten(w);
             w.Copy();
             Check(WaitFor(() => !w.IsMaking && chat.Id != before, 20000) && Says(w, Text.Get("Discord için hazırlanıyor")), "ilki sürerken ikincisi istendi");
             Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == chat.Path && Says(w, Text.Get("Klip panoda ve kütüphanende")), "ikincinin haberi geliyor " + chat.Problem);
@@ -516,6 +524,7 @@ namespace Kadraj.App
             Ui.Copied = null;
             Invoke(w.Cards[0]);
             w.Player.Pause();
+            Shorten(w);
             w.Shapes.Choose(2);
             before = chat.Id;
             w.Copy();
