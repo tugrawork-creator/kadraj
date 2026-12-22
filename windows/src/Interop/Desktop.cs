@@ -70,7 +70,9 @@ namespace Kadraj.Interop
 
         // ------------------------------------------------------------------ Windows
 
-        public const int ExStyle = -20;
+        public const int Style = -16, ExStyle = -20;
+        /// <summary>Of Style: the window has a title bar.</summary>
+        public const long Caption = 0xC00000;
         public const long ToolWindow = 0x80, AppWindow = 0x40000, NoActivate = 0x08000000, Layered = 0x80000, Transparent = 0x20;
 
         [DllImport("user32.dll", ExactSpelling = true)]
@@ -120,6 +122,22 @@ namespace Kadraj.Interop
 
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern IntPtr GetForegroundWindow();
+
+        public delegate void WindowEvent(IntPtr hook, uint what, IntPtr window, int item, int child, uint thread, uint time);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, WindowEvent callback, uint process, uint thread, uint flags);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        public static extern bool UnhookWinEvent(IntPtr hook);
+
+        /// <summary>Tells the calling thread, which has to take care of its messages, whenever another window comes to the front.</summary>
+        /// <param name="callback">Has to be kept alive until UnhookWinEvent.</param>
+        public static IntPtr WatchForeground(WindowEvent callback)
+        {
+            const uint foreground = 3, outOfContext = 0;
+            return SetWinEventHook(foreground, foreground, IntPtr.Zero, callback, 0, 0, outOfContext);
+        }
 
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern IntPtr WindowFromPoint(PointI point);
@@ -313,6 +331,44 @@ namespace Kadraj.Interop
 
         [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW", ExactSpelling = true)]
         public static extern uint MapVirtualKey(uint code, uint kind);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern int GetKeyboardLayoutList(int size, [Out, MarshalAs(UnmanagedType.LPArray)] IntPtr[] layouts);
+
+        /// <summary>The keyboard layouts between which the user can switch.</summary>
+        public static IntPtr[] KeyboardLayouts
+        {
+            get
+            {
+                IntPtr[] all = new IntPtr[Math.Max(1, GetKeyboardLayoutList(0, null))];
+                int count = GetKeyboardLayoutList(all.Length, all);
+                Array.Resize(ref all, Math.Min(count, all.Length));
+                return all;
+            }
+        }
+
+        [DllImport("user32.dll", EntryPoint = "MapVirtualKeyExW", ExactSpelling = true)]
+        static extern uint MapVirtualKeyEx(uint code, uint kind, IntPtr layout);
+
+        [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern int ToUnicodeEx(uint key, uint scanCode, [In, MarshalAs(UnmanagedType.LPArray)] byte[] keys, StringBuilder text, int size, uint flags, IntPtr layout);
+
+        /// <summary>
+        /// What Ctrl+Alt (AltGr) and this key write in a layout: "@" for Q in Turkish; "" = nothing. As a shortcut it would take
+        /// that sign away from all programs.
+        /// </summary>
+        public static string WrittenWithAltGr(char key, IntPtr layout)
+        {
+            const uint keepState = 4;           // or half an accent would remain for the next key
+            byte[] keys = new byte[256];
+            const byte down = 0x80;
+            keys[0x11] = keys[0x12] = keys[0xA2] = keys[0xA5] = down;       // Ctrl, Alt, the left Ctrl and the right Alt
+            StringBuilder text = new StringBuilder(8);
+            int count = ToUnicodeEx(key, MapVirtualKeyEx(key, 0, layout), keys, text, text.Capacity, keepState, layout);
+            if (count == 0) return "";
+            string written = text.ToString();
+            return written.Length > 0 && written[0] < ' ' ? "" : written;
+        }
 
         [DllImport("user32.dll", ExactSpelling = true)]
         public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);

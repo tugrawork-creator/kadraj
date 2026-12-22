@@ -56,15 +56,26 @@ namespace Kadraj.Interop
             catch (COMException e) { return e.Message; }
         }
 
+        /// <summary>The answer, once it was yes. Asking takes 20 milliseconds, and a screenshot has not got them.</summary>
+        static volatile string permission;
+
         /// <summary>On its own, because Windows 10 does not know the names in it: .NET looks them up when a method begins.</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         static string CaptureWithoutBorder(GraphicsCaptureSession session)
         {
+            if (permission != null)
+            {
+                if (session != null) session.IsBorderRequired = false;
+                return permission;
+            }
             Windows.Foundation.IAsyncOperation<Windows.Security.Authorization.AppCapabilityAccess.AppCapabilityAccessStatus> answer =
                 GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless);
             for (int i = 0; i < 200 && answer.Status == Windows.Foundation.AsyncStatus.Started; i++) System.Threading.Thread.Sleep(10);
             if (session != null) session.IsBorderRequired = false;
-            return answer.Status == Windows.Foundation.AsyncStatus.Completed ? answer.GetResults().ToString() : answer.Status.ToString();
+            if (answer.Status != Windows.Foundation.AsyncStatus.Completed) return answer.Status.ToString();
+            Windows.Security.Authorization.AppCapabilityAccess.AppCapabilityAccessStatus status = answer.GetResults();
+            if (status == Windows.Security.Authorization.AppCapabilityAccess.AppCapabilityAccessStatus.Allowed) permission = status.ToString();
+            return status.ToString();
         }
 
         delegate int Creator(IGraphicsCaptureItemInterop factory, out IntPtr item);

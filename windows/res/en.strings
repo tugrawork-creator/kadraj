@@ -234,3 +234,30 @@
 "Kadraj klibe bakar, bu boyuta sığan en iyi çözünürlüğü seçer." = "Kadraj looks at the clip and picks the best resolution that fits.";
 "Bu video %@'a sığmayacak kadar uzun. En fazla %@ olabilir: kısalt ya da daha büyük bir sınır seç." = "This video is too long for %@. It can last up to %@: shorten it or choose a larger limit.";
 "Bu video %@'a sığdırılamadı. Kısaltıp yeniden dene." = "This video could not be made to fit %@. Shorten it and try again.";
+
+/* Screenshots */
+"Ekran görüntüsü al" = "Take a screenshot";
+"Ekran Görüntüsü Al" = "Take Screenshot";
+"Ekran Görüntüsü Kısayolu" = "Screenshot Shortcut";
+"Ctrl+Alt ve boş bir harf" = "Ctrl+Alt and a free letter";
+"Kapalı" = "Off";
+"%@ dolu" = "%@ is taken";
+"Bu kısayolu başka bir program kullanıyor. Orada değiştir, sonra burada yeniden seç." = "Another program is using this shortcut. Change it there, then choose it here again.";
+"Bu tuşu Windows ya da başka bir program kullanıyor. Windows kullanıyorsa: Ayarlar > Erişilebilirlik > Klavye bölümünde “Print Screen” tuşunun ekran yakalamayı açmasını kapat, sonra burada yeniden seç." = "Windows or another program is using this key. If it is Windows: in Settings > Accessibility > Keyboard, stop the Print screen key from opening screen capture, then choose it here again.";
+"O zamana kadar kısayolun: %@" = "Until then your shortcut is %@";
+"Klavye Ayarlarını Aç" = "Open Keyboard Settings";
+"Alan için sürükle" = "Drag for an area";
+"Pencere için tıkla" = "Click a window";
+"Bütün ekran" = "Whole display";
+"Ekran Görüntüsü" = "Screenshot";
+"Panoya kopyalandı" = "Copied to the clipboard";
+"Ctrl+V ile yapıştır" = "Paste it with Ctrl+V";
+"Kaydedildi" = "Saved";
+"Başka bir programa sürükleyebilirsin" = "You can drag it into another program";
+"Geri Dönüşüm Kutusu'na taşı" = "Move to the Recycle Bin";
+"Görüntü panoda" = "Screenshot copied";
+"Görüntü kaydedildi" = "Screenshot saved";
+"Ekran görüntüsü alınamadı" = "Couldn't take the screenshot";
+"Ekran görüntüsü alınamadı." = "Couldn't take the screenshot.";
+"Ekran görüntüsü kaydedilemedi." = "Couldn't save the screenshot.";
+"Windows ekranın görüntüsünü vermedi. Biraz sonra tekrar dene." = "Windows didn't provide a picture of the screen. Try again in a moment.";

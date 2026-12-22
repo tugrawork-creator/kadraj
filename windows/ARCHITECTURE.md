@@ -26,6 +26,8 @@ this file covers what is different here.
 - `Rendering/` — frames: `Layout.cs` (screen and camera on the canvas, as in `Layout.swift`), `Scene` (everything else,
   for all of the video) and `FrameRenderer` (draws it), shaders in `Shaders.hlsl`.
 - `Editor/`, `Export/`, `Library/`, `Recorder/` — the windows and what is behind them.
+- `Shots/` — screenshots: `ShotTaker` leads, `ShotCamera` takes them, `DesktopNow` and `ShotRules` know what is meant,
+  `ShotPicker` lets the user choose, `ShotStore` has the files.
 - `Claude/` — what Claude can do with the recordings (`Kadraj mcp`): `McpServer` (the protocol), `Toolbox` (the five tools),
   `Digest` (a recording as text), `Hearing` (when somebody speaks, and where it gets loud), `Sheet` (moments in one picture),
   `Arguments` and `EditPlan` (read and carry out an edit), `Versions`, `Exports`. No window, no interface thread. Only
@@ -93,6 +95,23 @@ A disk can be busy for seconds, for example with a game that loads. Neither the 
 thread of its own writes (`DiskQueue`), and what it has not got to yet lies in memory, at most 200 MB for each film. The
 end of a recording waits for a slow disk as long as that takes anything (`Mp4Writer.Progress`), but not for one that hangs.
 
+## Screenshots
+`HotKeys` or a button -> `ShotTaker` (interface thread, leads) -> `DesktopNow` and `ShotCamera` (MTA) -> `ShotPicker` ->
+clipboard -> `ShotStore` (the file) -> `ShotCardWindow`, or in a game only `ShotSignWindow`.
+
+- The pictures come from Windows.Graphics.Capture, like recordings: a session for each one. All displays are taken before
+  anything of ours appears, and the user chooses on these pictures. So menus and hints are still there.
+- A window in front that covers its display and has no title bar is taken for a game (`ShotRules.IsFullScreen`). Then its
+  display is taken at once, and nothing comes to the front or gets the keyboard.
+- The first picture is a third of a second late, because the driver of the graphics card has to begin. As long as a game is
+  in front, `ShotCamera` is ready and holds on to it (35 MB); then it is some milliseconds. It also keeps one thing that
+  could be captured: without any, Windows puts its tools away and needs 70 ms to fetch them.
+- Ctrl+Alt is AltGr. A letter with which one of the user's keyboards writes something is never taken as the shortcut
+  (`HotKeys.WritesSomething`): in Czech nobody could write "[" any more.
+- The clipboard gets a PNG and a bitmap without transparency. The files lie in `Pictures\Kadraj`, named after the program
+  and the time, never after the title of a window. Kadraj keeps no list of them.
+
+## Deleting
 Deleted recordings go to the recycle bin (`RecycleBin`). Where there is none, or if the recording is larger than it,
 Windows would delete it at once without a word (the flag `FOF_WANTNUKEWARNING` helps only in the second case). Kadraj
 finds out before it asks and says so in the question.
@@ -214,6 +233,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--fit-test <dir>` (files that may not
 be larger than so much) and `--ui-chat <dir>` (the same from the library and in the export window; nothing can be seen),
+`--shot-test` (screenshots: what is meant, the files, the forms on the clipboard, how late the picture is; silent) and
+`--ui-screenshot <dir>` (from the shortcut to the file, on a made-up desktop with two displays; nothing can be seen),
 `--ui-replay <dir>` (what can be chosen for the last seconds; nothing can be seen),
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
@@ -231,11 +252,12 @@ and ends with "TÜMÜ GEÇTİ" or the number of problems.
 them (`--film <video> <library>`) and compares their pictures. `--ui-films <dir> <video>...` does the same with the window of
 the library.
 
-`tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, records, edits,
-exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
+`tests\desktop-test.cmd` uses the program like a person, with the real mouse and keyboard: installs it, takes screenshots of
+the real desktop and of something like a game, records, edits, exports, updates (from 2.0.0 as it was published) and removes it. It refuses to run anywhere but on GitHub's machines.
 
 The workflow "Windows" runs all of them twice: on Windows Server 2025, a relative of Windows 11, and on Windows
 Server 2022, the nearest relative of Windows 10 that GitHub has.
 
 Environment variables for trying things: `KADRAJ_LANGUAGE=tr|en`, `KADRAJ_LIBRARY=<folder>`, `KADRAJ_SETTINGS=<file>`,
-`KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering), `KADRAJ_SOFTWARE_ENCODER=1`.
+`KADRAJ_SHOTS=<folder>` (screenshots), `KADRAJ_SETUP=<folder>`, `KADRAJ_WARP=1` (software rendering),
+`KADRAJ_SOFTWARE_ENCODER=1`, `KADRAJ_HDR=1` (captures as from an HDR display).

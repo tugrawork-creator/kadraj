@@ -46,6 +46,9 @@ namespace Kadraj.App
         /// <summary>How many megabytes a video may have that is copied for a chat. Discord takes 20 from everybody (since August 2026).</summary>
         public int ChatLimit = 20;
 
+        /// <summary>The shortcut for screenshots, one of HotKeys.ShotChoices</summary>
+        public string ShotKey = "";
+
         // Speech. The key for wiro.ai is not here but where Windows keeps passwords.
         /// <summary>"tr" ..., "auto"; empty: nothing chosen yet</summary>
         public string SpeechLanguage = "";

@@ -67,9 +67,11 @@ namespace Kadraj.Library
             searchBox.Children.Add(lens);
             Button record = Ui.Button(Text.Get("Yeni Kayıt"), KadrajApp.OpenRecorder, "RecordButton", Glyph.Record);
             record.ToolTip = Text.Get("Yeni bir ekran kaydı başlat (Ctrl+N)");
+            Button shot = Ui.IconButton(Glyph.Shot, Text.Get("Ekran görüntüsü al"), Shots.ShotTaker.Shared.Begin, "RoundButton");
+            shot.ToolTipOpening += delegate { shot.ToolTip = Text.Get("Ekran görüntüsü al") + (HotKeys.ShotName != null ? " (" + HotKeys.ShotName + ")" : ""); };
             Button more = Ui.IconButton(Glyph.More, Text.Get("Diğer"), null, "RoundButton");
             more.Click += delegate { OpenMenu(more); };
-            Stack bar = Ui.Row(10, icon, Ui.Text("Kadraj", 14, FontWeights.SemiBold), subtitle, Ui.Spacer(), Clickable(searchBox), Clickable(record), Clickable(more));
+            Stack bar = Ui.Row(10, icon, Ui.Text("Kadraj", 14, FontWeights.SemiBold), subtitle, Ui.Spacer(), Clickable(searchBox), Clickable(shot), Clickable(record), Clickable(more));
             bar.Margin = new Thickness(16, 0, CaptionWidth + 12, 0);
             foreach (FrameworkElement e in bar.Children) e.VerticalAlignment = VerticalAlignment.Center;
             TitleBar.Children.Insert(0, bar);
@@ -413,6 +415,9 @@ namespace Kadraj.Library
             menu.Items.Add(Ui.MenuItem(Text.Get("Video Aç…"), ChooseFilms, Glyph.Film, "Ctrl+O"));
             menu.Items.Add(Ui.MenuItem(Text.Get("Kayıtların Klasörünü Aç"), Store.OpenFolder, Glyph.Folder));
             menu.Items.Add(Ui.MenuItem(Text.Get("Claude'a Bağla…"), delegate { Claude.Introduction.Begin(this); }, Glyph.Wand));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(KadrajApp.ShotItem());
+            menu.Items.Add(KadrajApp.ShotKeyItem(this));
             menu.Items.Add(new Separator());
             KadrajApp.AddUpdateItems(menu);
             menu.Items.Add(new Separator());

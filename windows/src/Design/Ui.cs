@@ -304,6 +304,20 @@ namespace Kadraj.Design
             return Copy(data, path);
         }
 
+        /// <summary>A picture: PNG for chats and browsers, and a bitmap for programs that know nothing newer.</summary>
+        public static bool CopyPicture(byte[] png, byte[] bitmap, string shown)
+        {
+            return Copy(PictureData(png, bitmap), shown);
+        }
+
+        public static DataObject PictureData(byte[] png, byte[] bitmap)
+        {
+            DataObject data = new DataObject();
+            data.SetData("PNG", new System.IO.MemoryStream(png), false);
+            data.SetData(DataFormats.Dib, new System.IO.MemoryStream(bitmap), false);
+            return data;
+        }
+
         static bool Copy(object data, string shown)
         {
             if (KadrajWindow.IsTest)
