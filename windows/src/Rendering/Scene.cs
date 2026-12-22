@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kadraj.Characters;
 using Kadraj.Models;
 
 namespace Kadraj.Rendering
@@ -123,6 +124,8 @@ namespace Kadraj.Rendering
         public readonly LayoutTimeline Layouts;
         /// <summary>The camera is seen at some time.</summary>
         public readonly bool HasCamera;
+        /// <summary>What the character does that is seen in its place. Null: there is none, or nobody knows yet what it does.</summary>
+        public readonly CharacterMotion Motion;
         /// <summary>Height of the cursor for each pixel that the shown part is wide.</summary>
         public readonly double CursorScale;
         public readonly bool HasCursor;
@@ -148,6 +151,7 @@ namespace Kadraj.Rendering
             Screen = ScreenArea(project, width, height);
             Layouts = new LayoutTimeline(project, width, height);
             HasCamera = Layouts.Any(a => a.Camera.HasValue);
+            Motion = MotionOf(project, events);
             spoken = events.Spoken;
             if (project.Subtitles.Visible && spoken != null)
                 Subtitles = previous != null && previous.Subtitles != null && previous.spoken == spoken && Subtitles.AreSame(previous.Project, project) ? previous.Subtitles
@@ -217,14 +221,24 @@ namespace Kadraj.Rendering
             return project.IsFaceInFilm ? AreaOf(project.Face) : Area.Unit;
         }
 
+        /// <summary>Null also while nobody has listened to the voice yet.</summary>
+        public static CharacterMotion MotionOf(Project project, RecordingEvents events)
+        {
+            return project.Character == null ? null : events.Motion;
+        }
+
         /// <summary>Width / height of what the camera shows</summary>
         public static double CameraAspect(Project project)
         {
+            if (project.Character != null) return CharacterAspect;
             Area face = FaceOf(project);
             double width = project.IsFaceInFilm ? project.Screen.PixelWidth * face.Width : project.Camera != null ? project.Camera.PixelWidth : 0;
             double height = project.IsFaceInFilm ? project.Screen.PixelHeight * face.Height : project.Camera != null ? project.Camera.PixelHeight : 0;
             return width > 0 && height > 0 ? width / height : 16.0 / 9;
         }
+
+        /// <summary>A character fills any card, but this one it fills best.</summary>
+        const double CharacterAspect = 1.25;
 
         public static Area AreaOf(Crop c)
         {

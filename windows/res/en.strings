@@ -667,6 +667,7 @@
 "Telefon için: boşluk kalmaz, görüntü iki yanından kırpılır; yüzün de kayıttaysa üstte durur. TikTok, Shorts ve Reels böyledir." = "For phones: no empty space, and the picture is cropped on both sides. If your face was recorded, it goes on top. TikTok, Shorts and Reels look like this.";
 "Telefon için, ama görüntü kırpılmaz; üstünü ve altını bulanık hâli doldurur." = "For phones, but nothing is cropped. A blurred copy fills the space above and below.";
 "Yüzün üstte" = "Face on top";
+"Karakter üstte" = "Character on top";
 "Klip Yap" = "Make Clip";
 "Bunu Klip Yap" = "Clip This One";
 "%lld Andan Tek Klip Yap" = "Join %lld Moments";
@@ -679,3 +680,13 @@
 "Discord için hazırlanamadı" = "Couldn't get it ready for Discord";
 "Klip hazır" = "The clip is ready";
 "Klip panoda ve kütüphanende" = "On the clipboard and in your library";
+
+/* Somebody in place of the camera */
+"Karakter" = "Character";
+"Kedi" = "Cat";
+"Gri" = "Gray";
+"Sarman" = "Ginger";
+"Kendi Kameram" = "My Camera";
+"Kameranın yerine geçer: ağzı senin sesinle oynar, gözü farende olur. Bunun için hiçbir şey internete gitmez." = "Takes the place of your camera: its mouth moves with your voice and its eyes follow your mouse. Nothing goes online for that.";
+"Kameranın yerine geçer: ağzı senin sesinle oynar, gözü oyunda olur. Bunun için hiçbir şey internete gitmez." = "Takes the place of your camera: its mouth moves with your voice and its eyes are on the game. Nothing goes online for that.";
+"Bu kayıtta mikrofon sesi yok, o yüzden konuşmaz; ama etrafa bakar ve göz kırpar." = "There is no microphone in this recording, so it won't talk. It still looks around and blinks.";

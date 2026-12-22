@@ -21,6 +21,7 @@ if errorlevel 1 exit /b 1
  /r:Windows.Foundation.winmd /r:Windows.Graphics.winmd /r:Windows.Security.winmd /r:Windows.Media.winmd /r:Windows.Storage.winmd /r:Windows.Globalization.winmd ^
  /res:build\Kadraj.g.resources,Kadraj.g.resources ^
  /res:src\Rendering\Shaders.hlsl,Shaders.hlsl ^
+ /res:src\Characters\Characters.hlsl,Characters.hlsl ^
  /res:src\Design\Styles.xaml,Styles.xaml ^
  /res:..\Resources\en.lproj\Localizable.strings,en.strings ^
  /res:..\Resources\en.lproj\Localizable.stringsdict,en.stringsdict ^

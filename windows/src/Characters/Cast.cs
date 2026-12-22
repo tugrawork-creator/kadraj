@@ -1,0 +1,72 @@
+using System;
+using System.Globalization;
+using Kadraj.App;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Characters
+{
+    /// <summary>All the characters. Each one is made when somebody wants to see it, and only once.</summary>
+    static class Cast
+    {
+        /// <summary>In the order of CharacterKind</summary>
+        static readonly Lazy<Figure>[] figures =
+        {
+            new Lazy<Figure>(() => new CatFigure())
+        };
+
+        /// <summary>For lists: what can be chosen, in this order.</summary>
+        public static readonly CharacterKind[] All = (CharacterKind[])Enum.GetValues(typeof(CharacterKind));
+
+        /// <summary>In the language of the interface</summary>
+        public static string NameOf(CharacterKind kind)
+        {
+            return Text.Get("Kedi");
+        }
+
+        /// <summary>Puts somebody in place of the camera, or gives the place back (null).</summary>
+        public static void Put(Project p, CharacterStyle who)
+        {
+            bool wasThere = p.Character != null;
+            p.Character = who;
+            if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
+            if (who == null || wasThere) return;
+            // Whoever chooses one wants to see it, and what it is about as well.
+            p.CameraStyle.Visible = true;
+            if (((IPlacement)p.CameraStyle).Kind == LayoutKind.Camera) p.CameraStyle.Layout = LayoutKind.Bubble;
+        }
+
+        /// <summary>As the settings keep a choice: "cat", or "cat 2" for the second of its looks. Empty: nobody.</summary>
+        public static string Write(CharacterStyle character)
+        {
+            if (character == null) return "";
+            string name = character.Kind.ToString().ToLowerInvariant();
+            return character.Look <= 0 ? name : name + " " + (character.Look + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Null for nobody, and for one that this version does not know.</summary>
+        public static CharacterStyle Read(string text)
+        {
+            string[] parts = (text ?? "").Trim().Split(' ');
+            foreach (CharacterKind kind in All)
+            {
+                if (!string.Equals(parts[0], kind.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
+                int look;
+                if (parts.Length < 2 || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out look)) look = 1;
+                return new CharacterStyle { Kind = kind, Look = (int)Maths.Clamp(look - 1, 0, Of(kind).Looks.Length - 1) };
+            }
+            return null;
+        }
+
+        public static Figure Of(CharacterKind kind)
+        {
+            return figures[(int)kind].Value;
+        }
+
+        public static Colouring LookOf(CharacterStyle character)
+        {
+            Colouring[] all = Of(character.Kind).Looks;
+            return all[(int)Maths.Clamp(character.Look, 0, all.Length - 1)];
+        }
+    }
+}

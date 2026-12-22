@@ -237,20 +237,21 @@ namespace Kadraj.App
         {
             Console.WriteLine("Oyun kaydı: imleç izlenmiyor, kamera kaydediliyor");
             TestWindow window = TestWindow.Open(0);
-            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = false, Shortcuts = true, Game = true };
+            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = false, Shortcuts = true, Game = true, Character = new CharacterStyle { Look = 2 } };
             Guid id = Guid.NewGuid();
             RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), new CameraCapture("file:" + cameraFile, CameraFps));
             s.WaitForDevices(3000);
             s.Begin();
             Wait(s, 2);
             RecordingMarker marker = RecordingMarker.Load(s.Folder);
-            Check(marker != null && marker.Game && marker.PointWidth == 640 && marker.Camera, "recording.json oyun olduğunu ve boyutu yazıyor");
+            Check(marker != null && marker.Game && marker.PointWidth == 640 && marker.Camera && marker.Character != null && marker.Character.Look == 2, "recording.json oyun olduğunu, boyutu ve karakteri yazıyor");
             Check(s.Poll().Camera == DeviceState.On, "kamera çalışıyor");
             Project p = Save(s);
             window.End();
             if (p == null) return;
             Check(p.Screen.Game && !p.Screen.HasPointer && !p.Screen.IsCamera && p.Screen.Kind == "window", "proje bir oyun kaydı");
-            Check(p.HasCameraVideo && p.CameraStyle.Visible, "kamera kaydedildi");
+            Check(p.HasCameraFilm && p.CameraStyle.Visible, "kamera kaydedildi");
+            Check(p.Character != null && p.Character.Look == 2 && !p.ShowsCameraFilm, "görünen karakter");
             Check(p.Style.Padding == 0 && p.Style.Background.Kind == BackgroundKind.None && p.Zooms.Count == 0, "yalın görünüm, zoom yok");
             RecordingEvents events = new ProjectStore(store.Root).EventsOf(p);
             Check(events.Cursor.Count == 0 && events.Clicks.Count == 0 && events.Keys.Count == 0 && events.CaptureWidth == 640, "imleç ve tuşlar izlenmedi; events.json yalnızca boyutu taşıyor");
@@ -266,7 +267,7 @@ namespace Kadraj.App
             TestWindow window = TestWindow.Open(0);
             SoundOutput output = Tone();
             bool audible = output.WaitUntilOpen(2000);
-            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = true, Game = true, Replay = length, MicrophoneId = SoundCapture.LoopbackId };
+            RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = true, Game = true, Replay = length, MicrophoneId = SoundCapture.LoopbackId, Character = new CharacterStyle { Look = 1 } };
             RecordingSession s = new RecordingSession(Guid.NewGuid(), o, null, new CameraCapture("file:" + cameraFile, CameraFps));
             s.WaitForDevices(3000);
             List<string> before = store.Folders();
@@ -309,7 +310,7 @@ namespace Kadraj.App
             List<UnfinishedRecording> found = RecordingRecovery.Find(store.Folders(), out undecided);
             Check(problem == null && found.Count == 1 && found[0].Folder == folders[1], "kaydedilemeyen klip kurtarılacaklar arasında");
             Project saved = second.Project, recovered = found.Count == 1 ? RecordingRecovery.Recover(found[0], store.Root) : saved;
-            Check(Math.Abs(recovered.Duration - saved.Duration) < 0.1 && recovered.Screen.Game && recovered.HasCameraVideo, "kurtarıldı, süre " + recovered.Duration.ToString("0.000") + " / " + saved.Duration.ToString("0.000"));
+            Check(Math.Abs(recovered.Duration - saved.Duration) < 0.1 && recovered.Screen.Game && recovered.HasCameraFilm && recovered.Character != null && recovered.Character.Look == 1, "karakteriyle kurtarıldı, süre " + recovered.Duration.ToString("0.000") + " / " + saved.Duration.ToString("0.000"));
 
             double[] taken = new double[2];
             for (int i = 0; i < 2; i++)
@@ -318,7 +319,7 @@ namespace Kadraj.App
                 string name = (i + 1) + ". klip: ";
                 Check(p.Duration >= length && p.Duration < length + 1.06, name + p.Duration.ToString("0.000") + " sn");
                 Check(p.Name.StartsWith(Text.IsTurkish ? "Klip " : "Clip ") && p.Screen.Game && p.Screen.Kind == "window" && p.Style.Padding == 0 && p.Zooms.Count == 0, name + p.Name);
-                Check(p.HasCameraVideo && (p.HasMicAudio && p.Screen.HasSystemAudio || !audible), name + "kamera ve ses projede");
+                Check(p.HasCameraFilm && p.Character != null && p.Character.Look == 1 && (p.HasMicAudio && p.Screen.HasSystemAudio || !audible), name + "kamera, ses ve karakter projede");
                 List<string> names = new List<string>();
                 foreach (string f in Directory.GetFiles(folders[i])) names.Add(Path.GetFileName(f).ToLowerInvariant());
                 names.Sort(StringComparer.Ordinal);

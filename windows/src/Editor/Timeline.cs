@@ -54,9 +54,7 @@ namespace Kadraj.Editor
                 Text.Get("Bu bölümde ekranı ve kamerayı başka türlü yerleştir (L)"), delegate { model.AddLayout(model.Time); });
             mask = Tool(Text.Get("Maske Ekle"), Titles.Of(PartKind.Mask), Glyph.Hide, Theme.Mask,
                 Text.Get("Görüntünün bir bölümünü bulanıklaştır (M)"), delegate { model.AddMask(model.Time); });
-            // Without a camera there is nothing to arrange.
-            Ui.Show(layout, model.Project.HasCameraVideo);
-            // And where nobody knows of a pointer, nobody knows of a click.
+            // Where nobody knows of a pointer, nobody knows of a click.
             Ui.Show(auto, model.Project.Screen.HasPointer);
 
             // How long a second is here. Without the word people took it for the zoom of the video.
@@ -201,6 +199,13 @@ namespace Kadraj.Editor
             split.IsEnabled = model.CanSplit && isComplete;
             delete.IsEnabled = isComplete && model.CanDelete;
             auto.IsEnabled = zoom.IsEnabled = mask.IsEnabled = layout.IsEnabled = isComplete;
+            // Without a camera there is nothing to arrange. A character can take its place at any time.
+            bool arranges = model.Project.HasCameraVideo;
+            if (arranges != (layout.Visibility == Visibility.Visible))
+            {
+                Ui.Show(layout, arranges);
+                if (ActualWidth > 0) savings.Make(FullWidth - ActualWidth);
+            }
             foreach (FrameworkElement name in names)
             {
                 PartKind kind = (PartKind)name.Tag;

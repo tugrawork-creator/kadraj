@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Library;
 using Kadraj.Media;
 using Kadraj.Models;
@@ -1087,6 +1088,14 @@ namespace Kadraj.Editor
                 p.Face = null;
                 if (!p.HasCameraVideo) p.CameraStyle.Visible = false;
             }, false);
+        }
+
+        // ------------------------------------------------------------------ A character in place of the camera
+
+        /// <param name="who">Null: the camera again, or nobody</param>
+        public void SetCharacter(CharacterStyle who)
+        {
+            Update(Text.Get("Karakter"), p => Cast.Put(p, who), false);
         }
 
         // ------------------------------------------------------------------ Selection

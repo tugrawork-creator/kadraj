@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Threading;
 using Kadraj.App;
+using Kadraj.Characters;
 using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Models;
@@ -127,6 +128,7 @@ namespace Kadraj.Export
             {
                 try
                 {
+                    if (project.Character != null) CharacterMotion.Of(project, events, folder, cancel);
                     if (project.Export.Format == ExportFormat.Gif) WriteGif(project, events, folder, temporary, progress, cancel);
                     else if (IsLimited(project)) WriteWithin(project, events, folder, temporary, progress, cancel, sized);
                     else WriteMovie(project, events, folder, temporary, null, progress, cancel, sized);
@@ -478,7 +480,7 @@ namespace Kadraj.Export
                     Canvas = Gpu.CreateCanvas(width, height);
                     screen = Open(folder, project.Screen.File);
                     scene = new Scene(project, events, width, height);
-                    if (scene.HasCamera && project.HasCameraFilm) camera = Open(folder, project.Camera.File);
+                    if (scene.HasCamera && project.ShowsCameraFilm) camera = Open(folder, project.Camera.File);
                     map = project.TimeMap;
                 }
                 catch

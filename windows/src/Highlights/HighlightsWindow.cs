@@ -124,7 +124,7 @@ namespace Kadraj.Highlights
             };
 
             // Which shape the clip gets
-            shapes = new ShapeRail();
+            shapes = new ShapeRail(recording.Character != null);
             shapes.Changed += delegate(int i)
             {
                 Change(delegate { model.Shape = (ClipShape)i; }, () => player.Time, player.IsPlaying);

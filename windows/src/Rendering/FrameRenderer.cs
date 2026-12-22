@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kadraj.Characters;
 using Kadraj.Models;
 
 namespace Kadraj.Rendering
@@ -18,6 +19,7 @@ namespace Kadraj.Rendering
         readonly KeyOverlay keys;
         readonly SubtitleOverlay subtitles;
         readonly Resampler resampler;
+        CharacterPainter characters;
         Surface baseLayer, plain, photo, grained;
         object[] baseKey, plainKey, photoKey;
 
@@ -35,12 +37,14 @@ namespace Kadraj.Rendering
             foreach (Surface s in new[] { baseLayer, plain, photo, grained }) if (s != null) s.Dispose();
             baseLayer = plain = photo = grained = null;
             baseKey = plainKey = photoKey = null;
+            if (characters != null) characters.Dispose();
+            characters = null;
             keys.Dispose();
             subtitles.Dispose();
         }
 
         /// <param name="screen">The decoded picture for this moment; null = none.</param>
-        /// <param name="camera">The same from the film of the camera. Not needed if the face is in the film of the screen.</param>
+        /// <param name="camera">The same from the film of the camera. Not needed if the face is in the film of the screen, or for a character.</param>
         /// <param name="time">SOURCE seconds</param>
         /// <param name="target">A canvas of the scene's size</param>
         public void Draw(Scene scene, VideoPicture screen, VideoPicture camera, double time, Surface target)
@@ -87,6 +91,14 @@ namespace Kadraj.Rendering
                             pose.Camera, time, FirstMask + (masks != null ? masks.Count : 0));
                     if (faceMasks != null && face.IsVisible && pose.CameraOpacity < 0.999) fading = Covered(scene, pose, face, faceMasks);
                 }
+                Surface character = null;
+                Area stage = new Area();
+                bool isCharacter = scene.Project.Character != null && pose.HasCamera;
+                if (isCharacter)
+                {
+                    if (scene.Motion != null) character = Character(scene, pose, time, out stage);
+                    if (pose.CameraOpacity < 0.999) fading = Together(scene, pose, character, stage);
+                }
 
                 gpu.Begin(target.Target, target.Width, target.Height);
                 Constants c = NewConstants(scene);
@@ -110,7 +122,8 @@ namespace Kadraj.Rendering
                 }
                 if (masks != null) foreach (MaskLayer m in masks) DrawMask(m, m.Place, frame, radius, scene.Width, scene.Height);
                 if (pose.HasScreen) Pointer(scene, pose, frame, radius, time);
-                if (pose.HasCamera) CameraPicture(scene, pose, face, faceMasks, fading);
+                if (isCharacter) CharacterPicture(scene, pose, character, stage, fading);
+                else if (pose.HasCamera) CameraPicture(scene, pose, face, faceMasks, fading);
                 keys.Draw(scene, time);
                 subtitles.Draw(scene, time);
                 gpu.End();
@@ -591,12 +604,9 @@ namespace Kadraj.Rendering
         {
             // Without a picture a bubble is left out, but a place of its own beside the screen must not stay empty.
             if (!picture.IsVisible && pose.Framing == 0) return;
-            CameraStyle style = scene.Project.CameraStyle;
             Area place = pose.Camera;
             double radius = RadiusOf(pose), opacity = pose.CameraOpacity;
-            // Over the screen it has a shadow of its own.
-            double own = pose.Framing < 0 ? 0 : (1 - pose.Framing) * opacity;
-            if (style.Shadow && own > 0) DrawShadow(scene, place.Offset(0, place.Width * 0.022), radius, Math.Max(2, place.Width * 0.045), 0.42 * own);
+            BubbleShadow(scene, pose);
             Constants c = NewConstants(scene);
             if (fading != null)
             {
@@ -617,14 +627,96 @@ namespace Kadraj.Rendering
             }
             if (masks != null) foreach (MaskLayer m in masks) DrawMask(m, m.Place, place, radius, scene.Width, scene.Height);
 
-            double border = Maths.Sane(style.BorderWidth, 0, 60, 0) * scene.Unit * pose.Border;
-            if (border < 0.5) return;
-            Cover(scene, ref c, place);
+            CameraBorder(scene, pose, opacity);
+        }
+
+        /// <summary>Over the screen the camera has a shadow of its own.</summary>
+        void BubbleShadow(Scene scene, Pose pose)
+        {
+            double own = pose.Framing < 0 ? 0 : (1 - pose.Framing) * pose.CameraOpacity, width = pose.Camera.Width;
+            if (scene.Project.CameraStyle.Shadow && own > 0) DrawShadow(scene, pose.Camera.Offset(0, width * 0.022), RadiusOf(pose), Math.Max(2, width * 0.045), 0.42 * own);
+        }
+
+        /// <summary>In pixels; 0: there is none</summary>
+        static double BorderOf(Scene scene, Pose pose)
+        {
+            double border = Maths.Sane(scene.Project.CameraStyle.BorderWidth, 0, 60, 0) * scene.Unit * pose.Border;
+            return border < 0.5 ? 0 : border;
+        }
+
+        void CameraBorder(Scene scene, Pose pose, double opacity)
+        {
+            double border = BorderOf(scene, pose);
+            Area place = pose.Camera;
+            Constants c = NewConstants(scene);
+            if (border == 0 || !Cover(scene, ref c, place)) return;
             c.A = place.ToFloat4();
-            c.B = new Float4(radius, Math.Min(place.Width, place.Height) - 2 * border > 1 ? border : 0, 0, 0);
-            c.C = Linear(style.BorderColor);
+            c.B = new Float4(RadiusOf(pose), Math.Min(place.Width, place.Height) - 2 * border > 1 ? border : 0, 0, 0);
+            c.C = Linear(scene.Project.CameraStyle.BorderColor);
             c.C.W *= (float)opacity;
             gpu.Draw("Fill", ref c, true);
+        }
+
+        // ------------------------------------------------------------------ A character in place of the camera
+
+        /// <summary>What it does at this moment, on a surface of its own.</summary>
+        /// <param name="stage">Where that belongs on the canvas</param>
+        Surface Character(Scene scene, Pose pose, double time, out Area stage)
+        {
+            // The mouse may point at something beside the shown part: this is where all of the recording would lie.
+            Area? whole = null;
+            if (pose.HasScreen)
+            {
+                double w = pose.Picture.Width / scene.Crop.Width, h = pose.Picture.Height / scene.Crop.Height, x = pose.Picture.Left - scene.Crop.Left * w, y = pose.Picture.Top - scene.Crop.Top * h;
+                whole = new Area(x, y, x + w, y + h);
+            }
+            // The body ends at the border. Ears and paws reach over it.
+            double border = BorderOf(scene, pose);
+            Area card = pose.Camera.Inset(border);
+            CharacterStyle style = scene.Project.Character;
+            if (characters == null) characters = new CharacterPainter(gpu);
+            return characters.Draw(Cast.Of(style.Kind), Cast.LookOf(style), scene.Motion.At(time).Seen(whole, card), card, Math.Max(0, RadiusOf(pose) - border), scene.Width, scene.Height, out stage);
+        }
+
+        /// <summary>Its card, the border and the character itself</summary>
+        void Card(Scene scene, Pose pose, Surface character, Area stage)
+        {
+            Constants c = NewConstants(scene);
+            if (!Cover(scene, ref c, pose.Camera)) return;
+            CharacterPainter.DrawCard(gpu, ref c, Cast.LookOf(scene.Project.Character), pose.Camera, RadiusOf(pose));
+            CameraBorder(scene, pose, 1);
+            if (character == null) return;
+            c = NewConstants(scene);
+            CharacterPainter.DrawPicture(gpu, ref c, character, stage);
+        }
+
+        /// <summary>The same as one picture, which can fade: otherwise the card would be seen through the character.</summary>
+        Surface Together(Scene scene, Pose pose, Surface character, Area stage)
+        {
+            Surface whole = resampler.Exactly(WholeCamera, scene.Width, scene.Height);
+            gpu.Begin(whole.Target, scene.Width, scene.Height);
+            Constants c = NewConstants(scene);
+            c.Quad = new Float4(0, 0, scene.Width, scene.Height);
+            c.C = new Float4();
+            gpu.Draw("Solid", ref c, false);
+            Card(scene, pose, character, stage);
+            return whole;
+        }
+
+        /// <param name="fading">See Together; null while it does not fade</param>
+        void CharacterPicture(Scene scene, Pose pose, Surface character, Area stage, Surface fading)
+        {
+            BubbleShadow(scene, pose);
+            if (fading == null)
+            {
+                Card(scene, pose, character, stage);
+                return;
+            }
+            Constants c = NewConstants(scene);
+            c.Quad = new Float4(0, 0, scene.Width, scene.Height);
+            c.A = new Float4(1.0 / scene.Width, 1.0 / scene.Height, 0, 0);
+            c.B = new Float4(pose.CameraOpacity, 0, 0, 0);
+            gpu.Draw("Copy", ref c, true, fading.View);
         }
     }
 }

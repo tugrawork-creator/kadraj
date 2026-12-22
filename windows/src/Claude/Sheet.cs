@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Kadraj.App;
+using Kadraj.Characters;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -31,9 +32,10 @@ namespace Kadraj.Claude
                 Scene.CanvasSize(p, longSide, out width, out height);
                 renderer = new FrameRenderer(gpu);
                 canvas = gpu.CreateCanvas(width, height);
+                if (p.Character != null) CharacterMotion.Of(p, events, folder, CancellationToken.None);
                 scene = new Scene(p, events, width, height);
                 screen = new VideoReader(gpu, Path.Combine(folder, p.Screen.File));
-                if (p.HasCameraFilm && scene.HasCamera) camera = new VideoReader(gpu, Path.Combine(folder, p.Camera.File));
+                if (p.ShowsCameraFilm && scene.HasCamera) camera = new VideoReader(gpu, Path.Combine(folder, p.Camera.File));
             }
             catch
             {
@@ -73,6 +75,7 @@ namespace Kadraj.Claude
         public static Project ScreenOnly(Project p, Crop area)
         {
             p = Json.Copy(p);
+            p.Character = null;
             p.CameraStyle.Visible = false;
             Plain(p);
             p.Crop = area;
@@ -84,6 +87,8 @@ namespace Kadraj.Claude
         public static Project CameraOnly(Project p)
         {
             p = Json.Copy(p);
+            // Whoever is seen in its place in the video is not what it saw.
+            if (p.HasCameraFilm || p.Face != null) p.Character = null;
             p.CameraStyle.Visible = true;
             p.CameraStyle.Layout = LayoutKind.Camera;
             Plain(p);

@@ -33,7 +33,8 @@ namespace Kadraj.Highlights
         /// <summary>The face shall be above the game, or not.</summary>
         public event Action<bool> FaceChanged;
 
-        public ShapeRail()
+        /// <param name="hasCharacter">Not the user's own face is above the game: somebody stands in for it.</param>
+        public ShapeRail(bool hasCharacter)
         {
             string[] names = { Text.Get("Yatay"), Text.Get("Dikey"), Text.Get("Dikey, kırpmadan") };
             string[] tips =
@@ -66,12 +67,13 @@ namespace Kadraj.Highlights
             }
 
             // The switch belongs to the shape above it: it says how upright looks.
-            face = Ui.Switch(Text.Get("Yüzün üstte"), true, delegate(bool on) { if (FaceChanged != null) FaceChanged(on); });
+            string above = Text.Get(hasCharacter ? "Karakter üstte" : "Yüzün üstte");
+            face = Ui.Switch(above, true, delegate(bool on) { if (FaceChanged != null) FaceChanged(on); });
             face.Content = null;
             face.HorizontalAlignment = HorizontalAlignment.Center;
             // Its style keeps this distance to words, which stand above it here.
             face.Margin = new Thickness(-12, 0, 0, 0);
-            TextBlock words = Ui.Text(Text.Get("Yüzün üstte"), 13, FontWeights.SemiBold);
+            TextBlock words = Ui.Text(above, 13, FontWeights.SemiBold);
             words.HorizontalAlignment = HorizontalAlignment.Center;
             words.TextWrapping = TextWrapping.Wrap;
             words.TextAlignment = TextAlignment.Center;

@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.App;
+using Kadraj.Characters;
 using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Models;
@@ -85,7 +86,30 @@ namespace Kadraj.Editor
             this.time = time;
             this.isPlaying = isPlaying;
             this.run = run;
+            if (project.Character != null) Listen();
             Send();
+        }
+
+        Job<CharacterMotion> listening;
+
+        /// <summary>A character needs to hear the voice of the whole recording first. Until then its card is empty.</summary>
+        void Listen()
+        {
+            if (events.Motion != null || listening != null || isClosed) return;
+            Project p = project;
+            listening = new Job<CharacterMotion>("Voice", delegate(CancellationToken cancel, Action<int, double> tell)
+            {
+                float[] points;
+                int[] corners;
+                Cast.Of(p.Character.Kind).Triangles(out points, out corners);
+                return CharacterMotion.Of(p, events, folder, cancel);
+            }, delegate(CharacterMotion motion, Exception problem)
+            {
+                // If that failed nobody tries again: it would fail each time.
+                if (problem != null) CrashLog.Write(problem);
+                else listening = null;
+                Send();
+            });
         }
 
         /// <summary>The room for the picture, in pixels of the display.</summary>
@@ -118,6 +142,11 @@ namespace Kadraj.Editor
         {
             if (isClosed) return;
             isClosed = closing = true;
+            if (listening != null)
+            {
+                listening.Cancel();
+                listening.Wait(5000);
+            }
             wake.Set();
             thread.Join(5000);
         }
@@ -355,9 +384,9 @@ namespace Kadraj.Editor
                 staging = gpu.CreateTexture(ref d, IntPtr.Zero);
                 pixels = Marshal.AllocHGlobal(width * 4 * height);
             }
-            if (scene == null || scene.Project != w.Project || scene.Width != width || scene.Height != height)
+            if (scene == null || scene.Project != w.Project || scene.Width != width || scene.Height != height || scene.Motion != Scene.MotionOf(w.Project, events))
                 scene = new Scene(w.Project, events, width, height, scene);
-            if (camera == null && scene.HasCamera && w.Project.HasCameraFilm) camera = Open(w.Project.Camera.File);
+            if (camera == null && scene.HasCamera && w.Project.ShowsCameraFilm) camera = Open(w.Project.Camera.File);
         }
 
         VideoReader Open(string file)

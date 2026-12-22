@@ -14,6 +14,7 @@ Both apps have to give the same answers. Only this is different on a Mac:
   - The films of a version are clones and have no second link. They share their blocks on the disk instead.
   - macOS may write something about itself to the standard error, so only the standard output has to be clean.
   - A version that is open in an editor is told by a lock, which is tried here. Windows goes by the title of a window.
+  - Nobody can stand in for the camera there yet.
 """
 import base64
 import hashlib
@@ -366,6 +367,22 @@ def test_editing():
     sound = project_of("versions", raised)["audio"]
     check("raises the sound of the computer and switches the microphone off", sound["systemVolume"] == 4 and not sound["systemMuted"] and sound["micMuted"]
           and "sound: microphone off, computer 4\n" in text + "\n", text)
+    if not IS_MAC:
+        text, cat, _ = edit(number, character="cat 2", camera={"view": "corner", "corner": "top left", "size": 0.3})
+        p = project_of("versions", cat)
+        check("somebody in place of the camera", p["character"]["kind"] == "cat" and p["character"]["look"] == 1 and p["cameraStyle"]["visible"] and p["cameraStyle"]["corner"] == "topLeft"
+              and "character: cat 2, speaks with the recorded voice\n" in text, text)
+        for view in ("video", "camera"):
+            _, pictures, is_error = k.use("look", recording=cat, view=view, count=4)
+            check("can be looked at: " + view, not is_error and len(pictures) == 1)
+            for picture in pictures:
+                (folder / "pictures" / ("character, %s.jpg" % view)).write_bytes(picture)
+        text, _, _ = k.use("list_recordings")
+        check("is in the list", "a character (cat 2) in place of the camera" in text, text)
+        text, again, _ = edit(cat, character="none")
+        check("and the camera again", again == cat and not project_of("versions", cat).get("character") and "character:" not in text, text)
+        text, _, is_error = edit(cat, character="dog")
+        check("only those that there are", is_error and "character" in text and "cat 3" in text, text)
     text, _, is_error = edit(number, sound={"computer": 4.5})
     check("not louder than that", is_error and "computer" in text, text)
     text, whole, _ = edit(number, fill=True)

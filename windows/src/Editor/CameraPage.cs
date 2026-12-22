@@ -26,10 +26,13 @@ namespace Kadraj.Editor
             Func<bool> hasBubble = () => has() && HasAny(LayoutKind.Bubble), hasFrame = () => hasBubble() || has() && HasAny(LayoutKind.Split);
             Button add = Adds(Text.Get("Görünüm Ekle"), Glyph.Layout, Theme.Layout, () => model.AddLayout(model.Time));
             Ui.Explain(add, Text.Get("Videoda durduğun yere görünüm ekler (L)"));
-            UIElement upright = Upright();
+            UIElement upright = Upright(), character = Section(Text.Get("Karakter"), CharacterPicker.Make(this, model));
             // A game without a camera has nothing else to set, and with one it is mostly made for this.
             bool isUprightFirst = !Project.Screen.HasPointer || !Project.HasCameraVideo;
             Add(ShownWhile(() => !has(), Section(Text.Get("Kamera"), Lead(Text.Get("Bu kayıtta ayrı bir kamera görüntüsü yok. Yüzün oyun görüntüsünün içindeyse Kadraj onu bulur ve kamera gibi kullanır.")))));
+            // Whoever was not filmed sees first who could be there instead.
+            bool isCharacterFirst = Project.Character != null || !Project.HasCameraVideo;
+            if (isCharacterFirst) Add(character);
             if (isUprightFirst) Add(upright);
             Add(
                 ShownWhile(has, Section(() => Text.Get(isPart() ? "Seçili Görünüm" : "Ekran ve Kamera"), Theme.Layout, () => isPart() ? Titles.Of(Edited.Kind, Edited.Side) : null,
@@ -56,10 +59,11 @@ namespace Kadraj.Editor
                     Slider(Text.Get("Kenar mesafesi"), Text.Get("Kamera kenar mesafesi"), 0, 0.15, 0.005, Percent, p => p.CameraStyle.Margin, (p, v) => p.CameraStyle.Margin = v, 0.04),
                     Switch(Text.Get("Gölge"), Text.Get("Kamera gölgesi"), p => p.CameraStyle.Shadow, (p, v) => p.CameraStyle.Shadow = v))),
                 ShownWhile(() => hasFrame() || has() && HasAny(LayoutKind.Camera), Section(Text.Get("Kamera Görüntüsü"),
-                    ShownWhile(() => Project.HasCameraFilm, Switch(Text.Get("Aynala"), Text.Get("Kamerayı aynala"), p => p.CameraStyle.Mirror, (p, v) => p.CameraStyle.Mirror = v, Text.Get("Görüntüyü yatay olarak çevirir"))),
+                    ShownWhile(() => Project.ShowsCameraFilm, Switch(Text.Get("Aynala"), Text.Get("Kamerayı aynala"), p => p.CameraStyle.Mirror, (p, v) => p.CameraStyle.Mirror = v, Text.Get("Görüntüyü yatay olarak çevirir"))),
                     ShownWhile(hasFrame, Ui.Column(14,
                         Slider(Text.Get("Çerçeve kalınlığı"), Text.Get("Kamera çerçeve kalınlığı"), 0, 20, 0.5, Format.Pixels, p => p.CameraStyle.BorderWidth, (p, v) => p.CameraStyle.BorderWidth = v, 0),
                         ShownWhile(() => Project.CameraStyle.BorderWidth > 0, Colour(Text.Get("Çerçeve rengi"), Text.Get("Kamera çerçeve rengi"), true, p => p.CameraStyle.BorderColor, (p, c) => p.CameraStyle.BorderColor = c)))))));
+            if (!isCharacterFirst) Add(character);
             if (!isUprightFirst) Add(upright);
         }
 

@@ -154,7 +154,11 @@ namespace Kadraj.Rendering
 
         IntPtr vertexShader, constants, opaque, blended, rasterizer, linearClamp, query;
         readonly Dictionary<string, IntPtr> pixelShaders = new Dictionary<string, IntPtr>();
-        readonly byte[] shaderSource;
+        /// <summary>
+        /// The shaders that have been translated already, for all devices of this program: every window has its own device, and
+        /// to translate a shader takes longer than to draw a hundred pictures with it.
+        /// </summary>
+        static readonly Dictionary<string, Lazy<byte[]>> translated = new Dictionary<string, Lazy<byte[]>>();
         readonly IntPtr[] noViews = new IntPtr[2];
         readonly IntPtr[] oneTarget = new IntPtr[1];
         bool disposed;
@@ -197,7 +201,6 @@ namespace Kadraj.Rendering
             MF.MFCreateDXGIDeviceManager(out token, out Manager);
             Manager.ResetDevice(Device, token);
 
-            shaderSource = Resources.Bytes("Shaders.hlsl");
             CreateStates();
         }
 
@@ -284,6 +287,29 @@ namespace Kadraj.Rendering
             return s;
         }
 
+        /// <summary>Corners, or their numbers: what never changes.</summary>
+        public IntPtr CreateBuffer(Array data, int size, uint bind)
+        {
+            GCHandle pin = GCHandle.Alloc(data, GCHandleType.Pinned);
+            SubresourceData content = new SubresourceData();
+            content.Data = pin.AddrOfPinnedObject();
+            IntPtr pointer = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(SubresourceData)));
+            try
+            {
+                Marshal.StructureToPtr(content, pointer, false);
+                BufferDesc b = new BufferDesc();
+                b.ByteWidth = (uint)size;
+                b.Usage = D3D.UsageImmutable;
+                b.BindFlags = bind;
+                return Device.CreateBuffer(ref b, pointer);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(pointer);
+                pin.Free();
+            }
+        }
+
         /// <summary>A still picture: rows of sRGB BGRA bytes, premultiplied where it is transparent.</summary>
         public Surface CreatePicture(byte[] bgra, int width, int height)
         {
@@ -351,7 +377,7 @@ namespace Kadraj.Rendering
 
         unsafe void CreateStates()
         {
-            vertexShader = Compile("QuadVertex", "vs_4_0", delegate(IntPtr code, IntPtr length) { return Device.CreateVertexShader(code, length, IntPtr.Zero); });
+            vertexShader = Compile("Shaders.hlsl", "QuadVertex", "vs_4_0", delegate(IntPtr code, IntPtr length) { return Device.CreateVertexShader(code, length, IntPtr.Zero); });
 
             BufferDesc b = new BufferDesc();
             b.ByteWidth = (uint)sizeof(Constants);
@@ -388,11 +414,34 @@ namespace Kadraj.Rendering
             query = Device.CreateQuery(ref q);
         }
 
-        IntPtr Compile(string entry, string target, Func<IntPtr, IntPtr, IntPtr> create)
+        /// <summary>Makes something out of one of the program's shaders.</summary>
+        /// <param name="file">See Resources</param>
+        public unsafe IntPtr Compile(string file, string entry, string target, Func<IntPtr, IntPtr, IntPtr> create)
         {
+            string key = file + " " + entry + " " + target;
+            Lazy<byte[]> code;
+            lock (translated)
+                if (!translated.TryGetValue(key, out code)) translated[key] = code = new Lazy<byte[]>(() => Translate(file, entry, target));
+            byte[] bytes;
+            try
+            {
+                bytes = code.Value;
+            }
+            catch
+            {
+                // The next one may have more luck, for example with memory.
+                lock (translated) translated.Remove(key);
+                throw;
+            }
+            fixed (byte* p = bytes) return create((IntPtr)p, (IntPtr)bytes.Length);
+        }
+
+        static byte[] Translate(string file, string entry, string target)
+        {
+            byte[] source = Resources.Bytes(file);
             IntPtr code, errors;
             const uint optimize = 1 << 15;
-            int hr = D3D.D3DCompile(shaderSource, (IntPtr)shaderSource.Length, "Shaders.hlsl", IntPtr.Zero, IntPtr.Zero, entry, target, optimize, 0, out code, out errors);
+            int hr = D3D.D3DCompile(source, (IntPtr)source.Length, file, IntPtr.Zero, IntPtr.Zero, entry, target, optimize, 0, out code, out errors);
             string message = "";
             if (errors != IntPtr.Zero)
             {
@@ -405,7 +454,9 @@ namespace Kadraj.Rendering
             ID3DBlob result = (ID3DBlob)Marshal.GetObjectForIUnknown(code);
             try
             {
-                return create(result.GetBufferPointer(), result.GetBufferSize());
+                byte[] bytes = new byte[(int)result.GetBufferSize()];
+                Marshal.Copy(result.GetBufferPointer(), bytes, 0, bytes.Length);
+                return bytes;
             }
             finally
             {
@@ -418,7 +469,7 @@ namespace Kadraj.Rendering
         {
             IntPtr shader;
             if (!pixelShaders.TryGetValue(entry, out shader))
-                pixelShaders[entry] = shader = Compile(entry, "ps_4_0", delegate(IntPtr code, IntPtr length) { return Device.CreatePixelShader(code, length, IntPtr.Zero); });
+                pixelShaders[entry] = shader = Compile("Shaders.hlsl", entry, "ps_4_0", delegate(IntPtr code, IntPtr length) { return Device.CreatePixelShader(code, length, IntPtr.Zero); });
             return shader;
         }
 
