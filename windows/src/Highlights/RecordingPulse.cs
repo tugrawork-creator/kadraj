@@ -17,7 +17,7 @@ namespace Kadraj.Highlights
     sealed class RecordingPulse
     {
         /// <summary>Seconds</summary>
-        public const double Step = 0.5;
+        public const double Step = 0.5, SpeechStep = 0.1;
         /// <summary>Nothing can be heard (dB).</summary>
         public const float Silence = -120;
 
@@ -29,6 +29,8 @@ namespace Kadraj.Highlights
         public double Duration;
         /// <summary>How loud each step is (dB, 0 = as loud as possible). Null: that was not recorded.</summary>
         public float[] Game, Voice;
+        /// <summary>The voice once more in steps of SpeechStep, fine enough to find the pauses between words</summary>
+        public float[] Speech;
         /// <summary>How many bytes the pictures of each step take. Null: unknown.</summary>
         public float[] Pace;
         /// <summary>How many words appear in a second that were not there before, see ScreenWords, and how many are on the screen.
@@ -52,7 +54,11 @@ namespace Kadraj.Highlights
             using (AudioReader voice = p.HasMicAudio && camera != null ? AudioReader.Open(camera) : null)
             {
                 if (game != null) pulse.Game = new float[pulse.Steps];
-                if (voice != null) pulse.Voice = new float[pulse.Steps];
+                if (voice != null)
+                {
+                    pulse.Voice = new float[pulse.Steps];
+                    pulse.Speech = new float[(int)(pulse.Duration / SpeechStep)];
+                }
                 pulse.Listen(game, voice, progress, cancel);
             }
             return pulse;
@@ -64,8 +70,8 @@ namespace Kadraj.Highlights
             ReactionListener listener = new ReactionListener(HighlightFinder.Before, new VoiceLevel());
             listener.Reacted += delegate(Reaction r) { Reactions.Add(r); };
             float[] samples = new float[Block * 2];
-            int perStep = (int)(Step * Rate / Block), count = 0, n = 0;
-            double played = 0, said = 0;
+            int perStep = (int)(Step * Rate / Block), perWord = (int)(SpeechStep * Rate / Block), count = 0, n = 0, blocks = 0;
+            double played = 0, said = 0, word = 0;
             long frames = (long)(Duration * Rate);
             for (long at = 0; at < frames; at += Block)
             {
@@ -80,7 +86,14 @@ namespace Kadraj.Highlights
                 {
                     voice.Read(at, samples, 0, Block);
                     listener.HearMicrophone(samples, Block, 2, position);
-                    said += Power(samples);
+                    double power = Power(samples);
+                    said += power;
+                    word += power;
+                    if (++blocks % perWord == 0)
+                    {
+                        if (blocks / perWord <= Speech.Length) Speech[blocks / perWord - 1] = Decibels(word / perWord);
+                        word = 0;
+                    }
                 }
                 if (++count < perStep && at + Block < frames) continue;
                 if (game != null) Game[n] = Decibels(played / count);

@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kadraj.App;
+using Kadraj.Claude;
+using Kadraj.Models;
+using Kadraj.Rendering;
+
+namespace Kadraj.Highlights
+{
+    /// <summary>The shape of a clip</summary>
+    enum ClipShape
+    {
+        /// <summary>That of the recording</summary>
+        Same,
+        /// <summary>Upright and filled by the game. A face that was recorded with it is above.</summary>
+        Upright,
+        /// <summary>Upright with all of the game. What is left free shows the same, blurred.</summary>
+        UprightWhole
+    }
+
+    /// <summary>
+    /// Makes clips of the best moments. A clip is a recording of its own in the library that shares the film with the one it
+    /// comes from: it is there at once, takes no room on the disk, and whoever wants it to begin a little earlier finds the
+    /// rest in the editor.
+    /// </summary>
+    static class HighlightClips
+    {
+        /// <summary>Shorter pieces are not worth a cut (seconds).</summary>
+        const double Scrap = 0.2;
+
+        /// <summary>The recording with nothing but these moments, in the order in which they happened.</summary>
+        /// <param name="face">Where the face is in a film that shows both. Null: there is none, or nobody knows.</param>
+        /// <param name="showsFace">Upright, the face is above the game. Otherwise there is nothing but the game.</param>
+        public static Project Of(Project recording, IEnumerable<Highlight> moments, ClipShape shape, Crop face = null, bool showsFace = true)
+        {
+            Project clip = Json.Copy(recording);
+            clip.Clips = Parts(recording, moments);
+            clip.VideoTexts = null;         // they tell about the whole recording
+            if (shape == ClipShape.Upright && !showsFace)
+            {
+                clip.CameraStyle.Visible = false;
+                clip.Layouts.Clear();       // they only say when the camera is where
+            }
+            else if (shape == ClipShape.Upright && face != null && !clip.HasCameraVideo) clip.Face = face;
+            Turn(clip, shape);
+            return clip;
+        }
+
+        /// <summary>How long a clip of these moments would be (seconds). 0: the user has cut out all of it.</summary>
+        public static double Length(Project recording, IEnumerable<Highlight> moments)
+        {
+            return Parts(recording, moments).Sum(c => c.OutputDuration);
+        }
+
+        /// <summary>What the user has cut out stays out, and what they have made faster stays fast.</summary>
+        static List<Clip> Parts(Project recording, IEnumerable<Highlight> moments)
+        {
+            List<Clip> parts = new List<Clip>();
+            double end = 0;
+            foreach (Highlight h in moments.OrderBy(m => m.From))
+            {
+                // Two moments may share some seconds. Nobody wants to see them twice.
+                double from = Math.Max(end, h.From);
+                foreach (Clip c in recording.Clips)
+                {
+                    double first = Math.Max(c.SourceStart, from), last = Math.Min(c.SourceEnd, h.Until);
+                    if (last - first < Scrap) continue;
+                    Clip before = parts.Count > 0 ? parts[parts.Count - 1] : null;
+                    if (before != null && before.Speed == c.Speed && first - before.SourceEnd < Scrap) before.SourceEnd = last;
+                    else parts.Add(new Clip { SourceStart = first, SourceEnd = last, Speed = c.Speed });
+                }
+                end = Math.Max(end, h.Until);
+            }
+            return parts;
+        }
+
+        /// <summary>There is a camera that the user wants to be seen.</summary>
+        public static bool ShowsFace(Project p)
+        {
+            return p.HasCameraVideo && !p.Screen.IsCamera && ((IPlacement)p.CameraStyle).Kind != LayoutKind.Screen;
+        }
+
+        static void Turn(Project clip, ClipShape shape)
+        {
+            if (shape == ClipShape.Same) return;
+            if (shape == ClipShape.Upright && ShowsFace(clip))
+            {
+                Arrangement.Stack(clip);
+                return;
+            }
+            Project before = Json.Copy(clip);
+            Arrangement.SetAspect(clip, AspectRatio.Portrait9x16);
+            clip.Style.Padding = clip.Style.CornerRadius = 0;
+            if (shape == ClipShape.UprightWhole)
+            {
+                clip.Style.Background.Kind = BackgroundKind.Video;
+                return;
+            }
+            Arrangement.KeepFilled(clip, before);
+            clip.Crop = Arrangement.CropToCanvas(clip) ?? clip.Crop;
+        }
+
+        // ------------------------------------------------------------------ Into the library
+
+        /// <param name="number">Its place in the list; 0 = several in one video</param>
+        public static string NameOf(Project recording, int number, bool isUpright)
+        {
+            if (number == 0) return isUpright ? Text.Format("En iyi anlar, dikey · %@", recording.Name) : Text.Format("En iyi anlar · %@", recording.Name);
+            return isUpright ? Text.Format("An %lld, dikey · %@", number, recording.Name) : Text.Format("An %lld · %@", number, recording.Name);
+        }
+
+        /// <summary>
+        /// Puts a clip into the library. That takes a moment, or as long as a copy of the film where the disk cannot do better.
+        /// The library sees it when it looks again. MTA threads.
+        /// </summary>
+        /// <param name="root">The folder of the library</param>
+        /// <param name="place">The folder that the clip gets there, see ProjectStore.FolderOf</param>
+        /// <param name="folder">That of the recording</param>
+        /// <param name="best">The moment that its picture in the library shows (seconds of the recording)</param>
+        public static void Make(string root, string place, string folder, Project clip, double best)
+        {
+            Versions.Make(root, place, folder, clip, null);
+            Versions.DrawThumbnail(clip, RecordingEvents.Of(clip, place), place, best);
+        }
+    }
+}

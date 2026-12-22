@@ -59,6 +59,7 @@ namespace Kadraj.Claude
     /// <summary>
     /// What Claude edits is never the recording of the user but a version of it: a recording of its own in the library,
     /// which shares the films with the original. It needs no room on the disk, and both can be deleted without the other.
+    /// Clips of the best moments are made the same way, without a note.
     /// </summary>
     static class Versions
     {
@@ -115,14 +116,23 @@ namespace Kadraj.Claude
         /// <param name="edited">With a new id</param>
         public static string Make(ProjectStore store, string folder, Project edited, VersionNote note)
         {
-            string place = store.FolderOf(edited.Id), unfinished = Path.ChangeExtension(place, ProjectStore.Unfinished);
-            ProjectStore.RemoveUnfinished(store.Root);
+            return Make(store.Root, store.FolderOf(edited.Id), folder, edited, note);
+        }
+
+        /// <summary>The same away from the thread of the library.</summary>
+        /// <param name="root">The folder of the library</param>
+        /// <param name="place">The folder of the copy in it</param>
+        /// <param name="note">Null: the user has made it, and hears in their language what goes wrong.</param>
+        public static string Make(string root, string place, string folder, Project edited, VersionNote note)
+        {
+            string unfinished = Path.ChangeExtension(place, ProjectStore.Unfinished);
+            ProjectStore.RemoveUnfinished(root);
             try
             {
                 Directory.CreateDirectory(unfinished);
-                Share(folder, unfinished, edited.Screen.File);
+                Share(folder, unfinished, edited.Screen.File, note != null);
                 // Picture and sound of a video from elsewhere are in one file.
-                if (edited.Camera != null && edited.Camera.File != edited.Screen.File) Share(folder, unfinished, edited.Camera.File);
+                if (edited.Camera != null && edited.Camera.File != edited.Screen.File) Share(folder, unfinished, edited.Camera.File, note != null);
                 foreach (string name in Copied)
                 {
                     string file = Path.Combine(folder, name);
@@ -135,8 +145,8 @@ namespace Kadraj.Claude
             catch (Exception e)
             {
                 RecordingFolder.RemoveFolder(unfinished);
-                if (e is IOException || e is UnauthorizedAccessException) throw new UserException("The new version could not be written into the library: " + e.Message);
-                throw;
+                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                throw new UserException(note != null ? "The new version could not be written into the library: " + e.Message : UserException.Describe(e, Text.Get("Klip kütüphaneye yazılamadı.")));
             }
         }
 
@@ -164,8 +174,11 @@ namespace Kadraj.Claude
 
         static void Write(string folder, Project edited, VersionNote note)
         {
-            edited = Prepared(edited, note);
-            note.Save(folder);
+            if (note != null)
+            {
+                edited = Prepared(edited, note);
+                note.Save(folder);
+            }
             Exception problem = ProjectStore.Write(edited, folder);
             if (problem != null) throw problem;
         }
@@ -182,12 +195,13 @@ namespace Kadraj.Claude
         }
 
         /// <summary>The library shows what was made of the recording, not the recording.</summary>
-        public static void DrawThumbnail(Project p, RecordingEvents events, string folder)
+        /// <param name="source">The moment of the recording that it shows; null = one from the first half</param>
+        public static void DrawThumbnail(Project p, RecordingEvents events, string folder, double? source = null)
         {
             try
             {
                 using (Painter painter = new Painter(p, events, folder, 640))
-                    Pictures.Save(painter.At(p.TimeMap.SourceTime(p.OutputDuration * 0.3)), Path.Combine(folder, Project.ThumbnailFileName));
+                    Pictures.Save(painter.At(source ?? p.TimeMap.SourceTime(p.OutputDuration * 0.3)), Path.Combine(folder, Project.ThumbnailFileName));
             }
             catch (Exception e)
             {
@@ -198,13 +212,15 @@ namespace Kadraj.Claude
         // ------------------------------------------------------------------ The films
 
         /// <summary>The same file under a second name. Only where the disk cannot do that it is copied.</summary>
-        static void Share(string from, string to, string name)
+        static void Share(string from, string to, string name, bool isForClaude)
         {
             string file = Path.Combine(from, name), second = Path.Combine(to, name);
             if (Files.Link(file, second)) return;
             string reason = new Win32Exception(Marshal.GetLastWin32Error()).Message;
             long size = new FileInfo(file).Length, free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(to))).AvailableFreeSpace;
-            if (free < size + Reserve) throw new UserException("There is not enough room on the disk to copy the film of this recording, and it cannot be shared here (" + reason + ").");
+            if (free < size + Reserve)
+                throw new UserException(isForClaude ? "There is not enough room on the disk to copy the film of this recording, and it cannot be shared here (" + reason + ")."
+                    : Text.Format("Diskte yeterli yer yok: %@ boş yer gerekiyor, şu anda %@ var.", Format.Bytes(size + Reserve), Format.Bytes(free)));
             File.Copy(file, second);
         }
     }

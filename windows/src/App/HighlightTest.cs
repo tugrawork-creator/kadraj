@@ -52,6 +52,9 @@ namespace Kadraj.App
             CheckLong();
             CheckOdd();
             CheckIndex();
+            CheckCuts();
+            CheckClips();
+            CheckNotes();
             CheckFilm();
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             return problems;
@@ -96,7 +99,7 @@ namespace Kadraj.App
             p.Marks.Add(100);
             p.Marks.Add(5);
             found = HighlightFinder.Find(p);
-            Check(found.Count == 2 && found.All(h => h.Reasons == HighlightReason.Mark) && found.Any(h => h.From == 88 && h.Until == 102) && found.Any(h => h.From == 0 && h.Until == 7), "işaretler, tuştan önceki saniyelerle: " + Say(found));
+            Check(found.Count == 2 && found.All(h => h.Reasons == HighlightReason.Mark) && found.Any(h => h.From == 88 && h.Until == 102) && found.Any(h => h.From == 0 && h.Until == 10), "işaretler, tuştan önceki saniyelerle: " + Say(found));
 
             p = Quiet(600);
             Set(p.News, 200, 210, 6);
@@ -212,6 +215,170 @@ namespace Kadraj.App
         static float[] Noise(Random random, double least, double most)
         {
             return Enumerable.Range(0, random.Next(900)).Select(i => (float)(least + (most - least) * random.NextDouble())).ToArray();
+        }
+
+        // ------------------------------------------------------------------ From a moment to a clip
+
+        static bool IsNear(double a, double b, double most = 0.001)
+        {
+            return Math.Abs(a - b) <= most;
+        }
+
+        /// <summary>Where the clip of a mark at 100 begins and ends (it would be 88 and 102) while somebody speaks, with pauses at these places</summary>
+        static Highlight Cut(float voice, params double[] pauses)
+        {
+            RecordingPulse p = Quiet(600);
+            p.Speech = Enumerable.Range(0, 6000).Select(i => voice + (i * 7 % 5 - 2)).ToArray();
+            foreach (double at in pauses) for (int i = -2; i < 2; i++) p.Speech[(int)Math.Round(at * 10) + i] = -58;
+            p.Marks.Add(100);
+            return HighlightFinder.Find(p).Single();
+        }
+
+        static void CheckCuts()
+        {
+            Console.WriteLine("Kesim yerleri");
+            Highlight h = Cut(-20, 87.4, 103.1);
+            Check(IsNear(h.From, 87.5) && IsNear(h.Until, 103), string.Format(CultureInfo.InvariantCulture, "konuşurken en yakın iki kelime arası: {0:0.0} - {1:0.0}", h.From, h.Until));
+            h = Cut(-20, 88, 102);
+            Check(h.From == 88 && h.Until == 102, "zaten iki kelimenin arasındaysa yerinde kalıyor");
+            h = Cut(-20, 80, 110);
+            Check(h.From == 88 && h.Until == 102, "yakında ara yoksa yerinde kalıyor");
+            h = Cut(-65);
+            Check(h.From == 88 && h.Until == 102, "kimse konuşmuyorsa yerinde kalıyor");
+            h = Cut(-20, 88.9, 100.2);
+            Check(h.From <= 100 && h.Until >= 100 && h.Until - h.From > 9, string.Format(CultureInfo.InvariantCulture, "an klibin içinde kalıyor: {0:0.0} - {1:0.0}", h.From, h.Until));
+            RecordingPulse p = Quiet(600);
+            Set(p.News, 200, 202, 6);
+            List<Highlight> found = HighlightFinder.Find(p);
+            Check(found.Count == 1 && found[0].Until - found[0].From >= 10 && found[0].From > 185 && found[0].Until < 215, "kısa bir an da en az on saniye: " + Say(found));
+            p = new RecordingPulse { Duration = 6 };
+            p.Marks.Add(4);
+            found = HighlightFinder.Find(p);
+            Check(found.Count == 1 && found[0].From == 0 && found[0].Until == 6, "altı saniyelik kayıt: " + Say(found));
+        }
+
+        static Highlight At(double from, double until)
+        {
+            return new Highlight { From = from, Until = until, Best = (from + until) / 2, Score = 1, Reasons = HighlightReason.Mark };
+        }
+
+        static Project Recorded(bool hasCamera)
+        {
+            Project p = Project.New("Oyun", 600, new ScreenSource { PixelWidth = 1920, PixelHeight = 1080, Game = true }, hasCamera ? new CameraSource { PixelWidth = 1280, PixelHeight = 720 } : null);
+            p.VideoTexts = new VideoTexts();
+            return p;
+        }
+
+        static string Say(Project p)
+        {
+            return string.Join(" + ", p.Clips.Select(c => string.Format(CultureInfo.InvariantCulture, "{0:0.#}-{1:0.#}{2}", c.SourceStart, c.SourceEnd, c.Speed == 1 ? "" : " ×" + c.Speed)));
+        }
+
+        /// <summary>The editor would leave it as it is.</summary>
+        static bool IsInOrder(Project clip)
+        {
+            Project tidy = Json.Copy(clip);
+            Editor.EditorModel.Normalize(tidy, clip);
+            return Json.Same(tidy, clip) && Json.Same(Project.FromText(clip.ToText()).Clips, clip.Clips);
+        }
+
+        static void CheckClips()
+        {
+            Console.WriteLine("Klipler");
+            Project p = Recorded(false);
+            string before = p.ToText();
+            Project clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Same);
+            Check(Say(clip) == "100-114" && clip.VideoTexts == null && Json.Same(clip.Style, p.Style) && IsInOrder(clip) && p.ToText() == before, "bir an, kaydın biçiminde: " + Say(clip));
+            clip = HighlightClips.Of(p, new[] { At(300, 312), At(100, 114), At(110, 124) }, ClipShape.Same);
+            Check(Say(clip) == "100-124 + 300-312" && IsInOrder(clip) && IsNear(HighlightClips.Length(p, new[] { At(300, 312), At(100, 114), At(110, 124) }), 36), "üç an tek videoda, oluş sırasıyla, ortak saniyeler bir kez: " + Say(clip));
+
+            p.Clips = new List<Clip> { new Clip { SourceStart = 50, SourceEnd = 105 }, new Clip { SourceStart = 108, SourceEnd = 200, Speed = 2 } };
+            clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Same);
+            Check(Say(clip) == "100-105 + 108-114 ×2" && IsInOrder(clip) && IsNear(HighlightClips.Length(p, new[] { At(100, 114) }), 8), "kullanıcının kestiği dışarıda, hızlandırdığı hızlı: " + Say(clip));
+            Check(HighlightClips.Length(p, new[] { At(20, 40) }) == 0 && HighlightClips.Length(p, new[] { At(300, 320) }) == 0, "tümü kesilmişse geriye bir şey kalmıyor");
+
+            p = Recorded(false);
+            clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Upright);
+            Check(clip.Style.Aspect == AspectRatio.Portrait9x16 && clip.Style.Padding == 0 && Arrangement.IsFilled(clip) && IsNear(clip.Crop.X + clip.Crop.Width / 2, 0.5) && IsInOrder(clip), "dikey, kamerasız: ortası dolduruyor");
+            clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.UprightWhole);
+            Check(clip.Style.Aspect == AspectRatio.Portrait9x16 && clip.Crop == null && clip.Style.Background.Kind == BackgroundKind.Video && IsInOrder(clip), "dikey, tamamı: boşlukta bulanık hâli");
+            p.Crop = new Crop { X = 0.1, Y = 0.1, Width = 0.5, Height = 0.5 };
+            clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Upright);
+            Check(Arrangement.IsFilled(clip) && clip.Crop.X >= 0.1 && clip.Crop.X + clip.Crop.Width <= 0.6 + 1e-9 && clip.Crop.Y >= 0.1 - 1e-9, "dikey: kullanıcının kırptığı yerin dışı görünmüyor");
+
+            p = Recorded(true);
+            clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Upright);
+            Check(Arrangement.IsStacked(clip) && IsInOrder(clip), "dikey, kameralı: yüz üstte, oyun altta");
+            p.CameraStyle.Visible = false;
+            clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Upright);
+            Check(!clip.CameraStyle.Visible && Arrangement.IsFilled(clip) && IsInOrder(clip), "kamerasını gizleyenin yüzü klipte de yok");
+
+            p = Recorded(false);
+            p.Screen.Kind = ScreenSource.FilmKind;
+            Crop face = new Crop { X = 0.02, Y = 0.7, Width = 0.2, Height = 0.25 };
+            clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Upright, face);
+            Check(clip.IsFaceInFilm && Arrangement.IsStacked(clip) && IsInOrder(clip), "yayın kaydında yüzün yeri biliniyorsa o üstte");
+            clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Same, face);
+            Check(clip.Face == null, "yatayda yüz ikinci kez konmuyor");
+            Check(HighlightClips.NameOf(p, 3, false) == Text.Format("An %lld · %@", 3, "Oyun") && HighlightClips.NameOf(p, 0, true).EndsWith("Oyun"), "adı: " + HighlightClips.NameOf(p, 3, true) + ", " + HighlightClips.NameOf(p, 0, false));
+        }
+
+        static void CheckNotes()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "kadraj-notes-" + Guid.NewGuid().ToString("N")), file = Path.Combine(folder, HighlightNotes.FileName);
+            Directory.CreateDirectory(folder);
+            try
+            {
+                Project p = Recorded(false);
+                Check(HighlightNotes.Load(folder, p) == null, "notu olmayan kayıt");
+                List<Highlight> all = new List<Highlight> { At(100, 114.12345), At(20, 30), At(590, 600) };
+                all[1].Reasons = HighlightReason.Voice | HighlightReason.News;
+                HighlightNotes.Save(folder, p, all);
+                List<Highlight> read = HighlightNotes.Load(folder, p);
+                Check(read != null && Say(read) == Say(all) && read[1].Reasons == all[1].Reasons, "yazılan geri okunuyor: " + (read == null ? "hiç" : Say(read)));
+                HighlightNotes.Save(folder, p, new Highlight[0]);
+                read = HighlightNotes.Load(folder, p);
+                Check(read != null && read.Count == 0, "“bir şey bulunamadı” da bir sonuç");
+                HighlightNotes.Save(folder, p, all);
+                string whole = File.ReadAllText(file);
+                p.Duration = 700;
+                Check(HighlightNotes.Load(folder, p) == null, "başka uzunlukta bir kaydın notu sayılmıyor");
+                p.Duration = 600;
+
+                Random random = new Random(23);
+                string wrong = null;
+                string[] odd = { "null", "-5", "1e300", "\"x\"", "[]", "{}", "700", "0", "true", "[[[[" };
+                for (int n = 0; n < 1000 && wrong == null; n++)
+                {
+                    string text = whole;
+                    if (n % 2 == 0)
+                    {
+                        // Another value in the place of a number
+                        System.Text.RegularExpressions.MatchCollection numbers = System.Text.RegularExpressions.Regex.Matches(whole, @"[0-9][0-9.]*");
+                        System.Text.RegularExpressions.Match m = numbers[random.Next(numbers.Count)];
+                        text = whole.Substring(0, m.Index) + odd[random.Next(odd.Length)] + whole.Substring(m.Index + m.Length);
+                    }
+                    else text = whole.Remove(random.Next(whole.Length), 1).Insert(random.Next(whole.Length - 1), ((char)random.Next(32, 126)).ToString());
+                    File.WriteAllText(file, text);
+                    try
+                    {
+                        read = HighlightNotes.Load(folder, p);
+                        if (read != null && read.Any(h => !(h.From >= 0 && h.Until <= 600 && h.Best >= h.From && h.Best <= h.Until && h.Until > h.From))) wrong = n + ": " + Say(read);
+                    }
+                    catch (Exception e)
+                    {
+                        wrong = n + ": " + e.GetType().Name + " " + text;
+                    }
+                }
+                Check(wrong == null, "1000 bozuk not" + (wrong == null ? "" : ", " + wrong));
+                Directory.Delete(folder, true);
+                HighlightNotes.Save(folder, p, all);
+                Check(!Directory.Exists(folder), "silinmiş bir kaydın klasörü geri gelmiyor");
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
         }
 
         // ------------------------------------------------------------------ The index of a film
@@ -374,16 +541,14 @@ namespace Kadraj.App
                     string.Format(CultureInfo.InvariantCulture, "dizindeki boyutlar: {0} adım, menüde {1:0} KB, oyunda {2:0} KB", pace.Length, menu / 1000, game / 1000));
                 Check(keys.Count >= Ends / 5 && keys[0] == 0 && Enumerable.Range(1, keys.Count - 1).All(i => keys[i] > keys[i - 1]) && keys[keys.Count - 1] < Ends, "anahtar kareler: " + keys.Count);
 
-                Project p = new Project { Duration = Ends };
-                p.Screen.File = "screen.mp4";
-                p.Screen.HasSystemAudio = true;
-                p.Camera = null;
+                Project p = Project.New("Oyun", Ends, new ScreenSource { File = "screen.mp4", PixelWidth = Width, PixelHeight = Height, HasSystemAudio = true, Game = true }, null);
                 RecordingEvents events = new RecordingEvents();
                 events.Marks.Add(25);
                 RecordingPulse pulse = RecordingPulse.Of(p, events, folder, delegate { }, CancellationToken.None);
                 Check(pulse.Game[4] < -90 && Math.Abs(pulse.Game[60] + 43) < 3 && Math.Abs(pulse.Game[(int)(Bang * 2) + 2] + 29) < 3 && pulse.Voice == null, "sesi duyuldu: " + pulse.Game[4] + " " + pulse.Game[60] + " " + pulse.Game[(int)(Bang * 2) + 2] + " dB");
                 List<Highlight> found = HighlightFinder.Find(pulse);
                 Check(string.Join(" ", found.Select(h => h.Reasons)) == "Mark Game" && Math.Abs(found[1].Best - Bang - 1.5) < 3, "yazılar okunmadan önce: " + Say(found));
+                CheckMaking(folder, p, events, found);
 
                 clock.Restart();
                 double most = 0;
@@ -417,6 +582,55 @@ namespace Kadraj.App
             {
                 Directory.Delete(folder, true);
             }
+        }
+
+        /// <summary>The clip as the library gets it</summary>
+        static void CheckMaking(string folder, Project p, RecordingEvents events, List<Highlight> found)
+        {
+            events.Save(Path.Combine(folder, Project.EventsFileName));
+            HighlightNotes.Save(folder, p, found);
+            string library = Path.Combine(folder, "library");
+            Directory.CreateDirectory(library);
+            Library.ProjectStore store = new Library.ProjectStore(library);
+            Project clip = HighlightClips.Of(p, found.Take(1), ClipShape.Upright);
+            clip.Id = Guid.NewGuid();
+            clip.Name = HighlightClips.NameOf(p, 1, true);
+            string place = store.FolderOf(clip.Id);
+            Stopwatch clock = Stopwatch.StartNew();
+            HighlightClips.Make(library, place, folder, clip, found[0].Best);
+            clock.Stop();
+            store.Reload();
+            string picture = Path.Combine(place, Project.ThumbnailFileName);
+            Check(store.Projects.Count == 1 && Json.Same(store.Projects[0], Project.FromText(clip.ToText())) && store.EventsOf(clip).Marks.Count == 1 && !File.Exists(Path.Combine(place, HighlightNotes.FileName)) && !File.Exists(Path.Combine(place, "claude.json"))
+                && Directory.GetDirectories(library).Length == 1 && File.Exists(picture), "klip kütüphanede: " + clip.Name + ", " + clock.ElapsedMilliseconds + " ms");
+            using (System.Drawing.Image image = System.Drawing.Image.FromFile(picture)) Check(image.Height > image.Width, "resmi dikey: " + image.Width + " × " + image.Height);
+            Check(Path.GetPathRoot(folder) != Path.GetPathRoot(library) || Links(Path.Combine(place, "screen.mp4")) == 2, "film diskte bir kez duruyor");
+            store.Delete(store.Projects[0], true);
+            Check(File.Exists(Path.Combine(folder, "screen.mp4")) && Links(Path.Combine(folder, "screen.mp4")) == 1 && Directory.GetDirectories(library).Length == 0, "klip silinince kaydın filmi duruyor");
+
+            // The film is gone: nothing half is left in the library.
+            string message = null;
+            Project lost = Json.Copy(clip);
+            lost.Screen.File = "gone.mp4";
+            try
+            {
+                HighlightClips.Make(library, place, folder, lost, 1);
+            }
+            catch (UserException e)
+            {
+                message = e.Message;
+            }
+            Check(message != null && message.StartsWith(Text.Get("Klip kütüphaneye yazılamadı.")) && Directory.GetFileSystemEntries(library).Length == 0, "filmi olmayan kayıttan klip: " + message);
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, [System.Runtime.InteropServices.Out] uint[] information);
+
+        /// <summary>How many names the file has</summary>
+        static uint Links(string path)
+        {
+            uint[] information = new uint[13];
+            using (FileStream f = File.OpenRead(path)) return GetFileInformationByHandle(f.SafeFileHandle, information) ? information[10] : 0;
         }
 
         /// <summary>A menu full of words, then a landscape that goes by with a few words in a corner. In a fight others flash up all the time.</summary>

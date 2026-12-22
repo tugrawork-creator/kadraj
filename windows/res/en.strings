@@ -303,3 +303,10 @@
 "Çekildiği an" = "As taken";
 "Çekilmeden önceki saniyeler" = "The seconds before it was taken";
 "Geçmişteki kare açılamadı" = "Couldn't open the earlier frame";
+
+/* The best moments of a recording */
+"Klip kütüphaneye yazılamadı." = "Couldn't put the clip into the library.";
+"En iyi anlar · %@" = "Best moments · %@";
+"En iyi anlar, dikey · %@" = "Best moments, vertical · %@";
+"An %lld · %@" = "Moment %lld · %@";
+"An %lld, dikey · %@" = "Moment %lld, vertical · %@";

@@ -43,8 +43,8 @@ namespace Kadraj.Highlights
         const double LongBefore = 18, LongAfter = 8;
         /// <summary>What such a clip shows before the first word and after the last one (seconds)</summary>
         const double LeadIn = 2, LeadOut = 3;
-        /// <summary>Moments that belong together do not become longer than this (seconds).</summary>
-        const double Longest = 45;
+        /// <summary>Moments that belong together do not become longer than this, and no clip is shorter than this (seconds).</summary>
+        const double Longest = 45, Shortest = 10;
         /// <summary>More only if the user has set more marks.</summary>
         const int Most = 12;
         /// <summary>Less than this is nothing to speak of.</summary>
@@ -85,7 +85,9 @@ namespace Kadraj.Highlights
                 double at = (i + 0.5) * Step;
                 all.Add(new Highlight { Best = at, From = at - Before, Until = at + After, Score = 0.4 * game[i], Reasons = HighlightReason.Game });
             }
-            return Choose(all, pulse.Duration);
+            List<Highlight> best = Choose(all, pulse.Duration);
+            foreach (Highlight h in best) Fit(h, pulse);
+            return best;
         }
 
         /// <summary>Steps that are higher than all within three seconds</summary>
@@ -139,6 +141,47 @@ namespace Kadraj.Highlights
             chosen = chosen.Where(h => h.Score >= Least && h.Until - h.From >= 3).OrderByDescending(h => h.Score).ThenBy(h => h.Best).ToList();
             return chosen.Take(Math.Max(Most, chosen.Count(h => (h.Reasons & HighlightReason.Mark) != 0))).ToList();
         }
+
+        // ------------------------------------------------------------------ Where the clip begins and ends
+
+        /// <summary>Long enough to understand what happens, and no word is cut in two.</summary>
+        static void Fit(Highlight h, RecordingPulse pulse)
+        {
+            // What led to it says more than what comes after it.
+            double missing = Shortest - (h.Until - h.From);
+            if (missing > 0)
+            {
+                h.Until = Math.Min(pulse.Duration, h.Until + missing / 3);
+                h.From = Math.Max(0, h.Until - Shortest);
+                h.Until = Math.Min(pulse.Duration, h.From + Shortest);
+            }
+            const double far = 2, near = 1;
+            double from = BesideWords(pulse.Speech, h.From, far, near), until = BesideWords(pulse.Speech, h.Until, near, far);
+            // The moment itself stays in it.
+            if (from <= h.Best) h.From = from;
+            if (until >= h.Best) h.Until = Math.Min(pulse.Duration, until);
+        }
+
+        /// <summary>The nearest pause of the voice; the same moment if there is none nearby, or nobody is speaking.</summary>
+        /// <param name="before">It may be so much earlier or later (seconds).</param>
+        static double BesideWords(float[] speech, double at, double before, double after)
+        {
+            // Between words the voice is so much quieter than it was just now (dB). What is below the second one is none.
+            const double quieter = 18, silent = -50;
+            const double step = RecordingPulse.SpeechStep;
+            int middle = (int)Math.Round(at / step), first = Math.Max(1, middle - (int)(before / step)), last = speech == null ? 0 : Math.Min(speech.Length - 1, middle + (int)(after / step));
+            if (speech == null || at <= 0 || middle < first || middle > last) return at;
+            double loudest = RecordingPulse.Silence;
+            for (int i = first - 1; i <= last; i++) loudest = Math.Max(loudest, speech[i]);
+            double quiet = Math.Max(silent, loudest - quieter);
+            for (int away = 0; away <= Math.Max(middle - first, last - middle); away++)
+                foreach (int i in new[] { middle - away, middle + away })
+                    // The cut lies between two steps.
+                    if (i >= first && i <= last && speech[i - 1] <= quiet && speech[i] <= quiet) return away == 0 ? at : i * step;
+            return at;
+        }
+
+        // ------------------------------------------------------------------ What stands out
 
         /// <summary>
         /// Where something is being played: a lot is new in the picture then. In a menu or on the desktop nearly nothing moves,
