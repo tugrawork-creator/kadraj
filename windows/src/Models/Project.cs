@@ -828,6 +828,48 @@ namespace Kadraj.Models
             throw new IOException(message);
         }
 
+        [StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+        struct FindData
+        {
+            public uint Attributes;
+            public long Created, Accessed, Written;
+            public uint SizeHigh, SizeLow, Tag, Reserved;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string Name;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)]
+            public string ShortName;
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "FindFirstFileW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern IntPtr FindFirstFile(string path, out FindData found);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        static extern bool FindClose(IntPtr search);
+
+        /// <summary>
+        /// A name that leads somewhere else: a junction or a symbolic link. What a cloud keeps in step has a mark of that kind as
+        /// well, but it is where it seems to be.
+        /// </summary>
+        public static bool IsLink(string path)
+        {
+            const uint reparsePoint = 0x400, isSurrogate = 0x20000000;
+            FindData found;
+            IntPtr search = FindFirstFile(path, out found);
+            if (search == new IntPtr(-1)) return false;
+            FindClose(search);
+            return (found.Attributes & reparsePoint) != 0 && (found.Tag & isSurrogate) != 0;
+        }
+
+        /// <summary>
+        /// Makes a folder inside of another one that may come from somebody else. If there is a link with this name, it goes, and
+        /// what it leads to stays as it is: otherwise things would be written and deleted there.
+        /// </summary>
+        public static void CreateFolder(string path)
+        {
+            if (IsLink(path)) Directory.Delete(path);
+            Directory.CreateDirectory(path);
+        }
+
         /// <summary>Gives a file a second name. False if the disk cannot do that; GetLastWin32Error tells why.</summary>
         public static bool Link(string file, string second)
         {

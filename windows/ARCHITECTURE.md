@@ -121,9 +121,10 @@ finds out before it asks and says so in the question.
 - `Mp4Info` and `Mp4Fragments` read files of strangers: sizes are compared before anything is added to them, boxes in boxes
   are followed 16 deep, and what an index promises is only believed as far as the file goes.
 - Not done: an MKV film that is marked as turned is shown lying, because Windows does not say so for MKV.
-- `share\` in the folder of a recording holds a video of it that is small enough for a chat (`ChatCopy`), and a note of
-  what it was made of (`chat.json`). Whoever pastes it needs a file that stays where it is, and the next time it is there
-  at once if nothing was changed. The note never says where a file is: a folder may come from somebody else.
+- `share\` in the folder of a recording holds a video of it that is small enough for a chat (`ChatCopy`): whoever pastes it
+  needs a file that stays where it is. The folder may come from somebody else. So `ChatCopy` only remembers as long as it
+  runs what the video was made of, and takes nothing for finished that it has not made itself; and if `share` is a link
+  that leads somewhere else, the link goes and nothing is written or deleted there (`Files.CreateFolder`).
 - Windows plays HEVC, AV1 and VP9 only with extensions from its store. Which one is missing is said by name.
 - Settings, saved styles: `%APPDATA%\Kadraj`. Log of unexpected errors, of all threads: `%LOCALAPPDATA%\Kadraj\log.txt`.
   The tests of the interface fail if there is anything in it.
