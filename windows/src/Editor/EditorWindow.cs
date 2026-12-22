@@ -253,6 +253,10 @@ namespace Kadraj.Editor
         public void OpenExport()
         {
             if (!CanEdit || Export != null || Model.IsDeleted) return;
+            if (Model.Privacy.IsSearching && Dialog.Ask(this, Text.Get("Özel bilgiler hâlâ aranıyor"), Text.Get("Şimdi dışa aktarırsan bulunacak yerler videoda açık kalır."),
+                new[] { Text.Get("Aramayı Bekle"), Text.Get("Yine de Dışa Aktar") }, 0) == 0) return;
+            // The question took a while.
+            if (!CanEdit || Export != null || Model.IsDeleted) return;
             Model.Pause();
             Preview.CancelCrop();
             name.Commit();
@@ -398,6 +402,7 @@ namespace Kadraj.Editor
             if (p.Id != Model.Project.Id) return;
             Model.WasDeleted();
             Model.Speech.Dispose();
+            Model.Privacy.Dispose();
             if (Export != null) Export.Stop();
             Close();
         }
@@ -414,6 +419,11 @@ namespace Kadraj.Editor
                     return;
                 }
                 if (Export != null) Export.Stop();
+            }
+            if (Model.Privacy.IsSearching && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Özel bilgiler hâlâ aranıyor"), Text.Get("Pencereyi kapatırsan arama durur ve hiçbir yer kapatılmaz."), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1) != 0)
+            {
+                e.Cancel = true;
+                return;
             }
             if (Model.Speech.IsRunning && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Konuşma yazıya dökülüyor"),
                 Text.Get("Pencereyi kapatırsan durur ve metin gelmez.") + " " + Text.Get("Wiro başlamış bir iş için yine de ücret alabilir.")
@@ -447,6 +457,7 @@ namespace Kadraj.Editor
             Thumbnails.Dispose();
             Player.Dispose();
             Model.Idle.Dispose();
+            Model.Privacy.Dispose();
             Model.Speech.Dispose();
             Model.StopLooking(true);
             Model.LetCharactersGo();

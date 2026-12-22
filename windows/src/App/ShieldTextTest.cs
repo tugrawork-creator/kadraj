@@ -112,7 +112,7 @@ namespace Kadraj.App
             readonly List<Screen> shown = new List<Screen>();
             readonly byte[][] noise = new byte[16][];
 
-            public void Run(double seconds, Func<double, Screen> screen, Action<double> acts, string pictures)
+            void MakeNoise()
             {
                 Random random = new Random(5);
                 for (int i = 0; i < noise.Length; i++)
@@ -129,6 +129,11 @@ namespace Kadraj.App
                             noise[i][at + 3] = 255;
                         }
                 }
+            }
+
+            public void Run(double seconds, Func<double, Screen> screen, Action<double> acts, string pictures)
+            {
+                MakeNoise();
                 Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1, new ScreenSource { PixelWidth = Width, PixelHeight = Height, Scale = 1 }, null, new RecordingEvents());
                 look.Style.Padding = look.Style.CornerRadius = look.Style.ShadowOpacity = 0;
                 LiveSettings settings = new LiveSettings { Width = Width, Height = Height, VideoBitRate = 2e6 };
@@ -183,6 +188,20 @@ namespace Kadraj.App
                     current.Dispose();
                     System.Runtime.InteropServices.Marshal.Release(staging);
                 }
+            }
+
+            /// <summary>The same as a film: no stream, and nobody waits.</summary>
+            public void Write(Gpu gpu, string path, double seconds, Func<double, Screen> screen)
+            {
+                MakeNoise();
+                byte[] pixels = new byte[Width * Height * 4];
+                SampleTools.WriteFilm(gpu, path, Width, Height, seconds, delegate(int n)
+                {
+                    Screen now = screen(n / (double)SampleTools.Fps);
+                    now.At = n / (double)SampleTools.Fps;
+                    Paint(pixels, now);
+                    return pixels;
+                }, t => 0);
             }
 
             void Paint(byte[] pixels, Screen s)

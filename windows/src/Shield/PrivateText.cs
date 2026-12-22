@@ -57,6 +57,8 @@ namespace Kadraj.Shield
         static readonly Regex mail = Rule(@"[\p{L}\p{Nd}._+\-–—]{1,64} ?(@|©|®|\(a\)|\(at\)|â\)|\[at\]) ?[\p{L}\p{Nd}\-–—]{1,63}(?: ?[\-–—] ?[\p{L}\p{Nd}]{1,30}){0,2}( ?[.,·•] ?[\p{L}\p{Nd}\-–—]{2,63}){1,4}", Any);
         /// <summary>The rest of it was not read; or it is somebody at a computer.</summary>
         static readonly Regex mailBegin = Rule(@"(?<![\p{L}\p{Nd}/@])[\p{L}\p{Nd}._+\-]{2,64}@[\p{L}][\p{L}\p{Nd}\-]{2,}", Any);
+        /// <summary>One of the places where most people have their mail</summary>
+        static readonly Regex mailHouse = Rule(@"@(gma[il]|hotm|outl|yaho|iclo|yand|proto|myne)", Any);
         /// <summary>The same with a sign that was not read as one, before one of the places where most people have their mail. Compared in the form that Alike gives.</summary>
         static readonly Regex mailPlace = Rule(@"[^ ]{2}(gma ?i ?i|hotma ?i ?i|outiook|yahoo|icioud|yandex|proton|protonmaii|mynet|windowsiive|iive|msn|gmx|aoi)[.,·•\- ]{0,3}(c[oce]m|net|org|de|ru|me|fr|co|tr|ch)( ?[.,·•] ?(tr|uk|br|ar|mx))?(?![a-z])", Any);
 
@@ -260,7 +262,8 @@ namespace Kadraj.Shield
 
         /// <summary>Where something private stands in a line. The areas are those of whole words.</summary>
         /// <param name="own">What the user never wants to be seen; null: nothing</param>
-        public static void Find(ReadLine line, IList<string> own, List<PrivatePlace> found)
+        /// <param name="takesNames">"Deniz@home" may be the beginning of an address of which the rest was not read. In games it is a player and their guild.</param>
+        public static void Find(ReadLine line, IList<string> own, List<PrivatePlace> found, bool takesNames = true)
         {
             ReadWord[] words = line.Words;
             for (int first = 0, end; first < words.Length; )
@@ -269,7 +272,7 @@ namespace Kadraj.Shield
                 for (end = first; end < words.Length && (end == first || length + words[end].Text.Length <= Longest); end++) length += words[end].Text.Length + 1;
                 try
                 {
-                    FindIn(end - first == words.Length ? line : new ReadLine(words.Skip(first).Take(end - first).ToArray()), own, found);
+                    FindIn(end - first == words.Length ? line : new ReadLine(words.Skip(first).Take(end - first).ToArray()), own, found, takesNames);
                 }
                 catch (Exception e)
                 {
@@ -288,7 +291,7 @@ namespace Kadraj.Shield
         /// <summary>For tests: so many lines were hidden because a rule failed.</summary>
         internal static int Mistakes { get { return mistakes; } }
 
-        static void FindIn(ReadLine line, IList<string> own, List<PrivatePlace> found)
+        static void FindIn(ReadLine line, IList<string> own, List<PrivatePlace> found, bool takesNames)
         {
             int[] starts = new int[line.Words.Length];
             StringBuilder b = new StringBuilder();
@@ -325,7 +328,7 @@ namespace Kadraj.Shield
                 if (place.Count(c => char.IsLetter(c) && "OoQSsIlBZze".IndexOf(c) < 0) >= 2) take(m.Index, m.Length, PrivateKind.Mail);
             }
             foreach (Match m in mailWithoutPoint.Matches(text)) take(m.Index, m.Length, PrivateKind.Mail);
-            foreach (Match m in mailBegin.Matches(text)) take(m.Index, m.Length, PrivateKind.Mail);
+            foreach (Match m in mailBegin.Matches(text)) if (takesNames || mailHouse.IsMatch(m.Value)) take(m.Index, m.Length, PrivateKind.Mail);
             // Behind "From" stands a name first, and that is no part of the address.
             foreach (Match m in mailLabel.Matches(text)) if (found.Count == before || "kKfF".IndexOf(m.Value[0]) < 0) take(m.Groups["what"].Index, m.Groups["what"].Length, PrivateKind.Mail);
             string alike = Alike(text);

@@ -82,6 +82,7 @@ namespace Kadraj.App
                     case "--shield-read": return ShieldTools.Read(a[1], a.Length > 3 ? Number(a[3]) : 1, a[2]);
                     case "--shield-windows": return ShieldTools.Windows();
                     case "--shield-cover": return ShieldTools.Cover(a[1], a[2], a.Skip(3));
+                    case "--shield-film": return ShieldTools.Search(a[1], a.Length > 2 ? Number(a[2]) : 1, a.Length > 3 ? a[3] : null);
                     case "--shield-find": return ShieldTools.Find(a[1], a[2], a.Length > 3 ? a[3] : null, a.Length > 4 ? Number(a[4]) : 1);
                     case "--own-windows": return OwnWindowsTest.Run(a[1]);
                     case "--face-test": return FaceTest.Run(a[1]);
@@ -171,6 +172,7 @@ namespace Kadraj.App
   Kadraj --shield-test [bölüm] [klasör]                  yayında yalnızca izin verilenin göründüğünü uydurma pencerelerle ve yazılarla sınar (görünmez, sessiz)
                                                          bölüm: rules, reading, windows, moments, cover, delay, stream, texts (klasöre izleyicinin gördüklerini koyar); time: hızını ölçer
   Kadraj --shield-find <klasör> <uzantı> [kelime;kelime] [ölçek]  klasördeki resimlerde neyin özel sayıldığını her birinin yanına yazar
+  Kadraj --shield-film <video> [ölçek] [çıktı.tsv]       bir videoda kaç yerin özel sayıldığını ve ne kadar sürdüğünü söyler, yazıları söylemez
   Kadraj --shield-read <resim> <çıktı.tsv> [ölçek]       bir resimde okunan kelimeleri ve yerlerini yazar
   Kadraj --shield-cover <resim> <çıktı.png> <sol,üst,sağ,alt>...  bu yerler kapalıyken izleyicinin gördüğünü çizer
   Kadraj --shield-windows                                ekranda kaç pencere göründüğünü ve bunu bulmanın ne kadar sürdüğünü yazar (hangileri olduğunu yazmaz)

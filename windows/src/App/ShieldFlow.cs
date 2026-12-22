@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Kadraj.Design;
 using Kadraj.Editor;
+using Kadraj.Library;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
@@ -20,6 +23,7 @@ namespace Kadraj.App
         {
             Start(output);
             EditCovered(AddSample("Yayın kaydı", true));
+            FindPrivate(AddSample("Hazır kayıt", false));
             return Finish();
         }
 
@@ -154,6 +158,84 @@ namespace Kadraj.App
             Wait(300);
             Shoot(w, "covered-many");
             w.Close();
+            Wait(300);
+            Dialog.Robot = null;
+        }
+
+        /// <summary>"Özel Bilgileri Bul" in a recording that was made without the shield.</summary>
+        static void FindPrivate(Project recording)
+        {
+            Console.WriteLine("Hazır bir kayıtta özel bilgiler aranıyor");
+            string path = Path.Combine(ProjectStore.Shared.FolderOf(recording), recording.Screen.File);
+            Func<List<HiddenPlace>, int> open = Task.Run(() => ShieldTest.WriteFilm(path)).Result;
+            List<string> asked = new List<string>();
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                asked.Add(title);
+                return 0;
+            };
+            EditorWindow w = OpenFirst(p => p.Id == recording.Id);
+            EditorModel m = w.Model;
+            WaitFor(() => w.Player.Picture != null, 15000);
+            Reset(m);
+            w.Inspector.Tab = InspectorTab.Mask;
+            m.Selection = null;
+            Wait(100);
+            ShootPage(w, "find");
+            PrivateSearch search = m.Privacy;
+
+            Press(Button(w.Inspector, "Özel Bilgileri Bul"));
+            Check(search.IsSearching && Has(w.Inspector, "Aramayı Durdur") && !Has(w.Inspector, "Özel Bilgileri Bul"), "aranıyor, durdurulabiliyor");
+            w.OpenExport();
+            Check(asked.Count == 1 && w.Export == null && search.IsSearching, "dışa aktarmadan önce soruyor, bekleyince arama sürüyor");
+            Press(Button(w.Inspector, "Aramayı Durdur"));
+            Check(!search.IsSearching && Has(w.Inspector, "Özel Bilgileri Bul"), "durdu");
+            Wait(1500);
+            Check(m.Project.Masks.Count == 0 && search.State == PrivateSearchState.None, "durdurulan arama sonradan bir şey eklemiyor");
+
+            Press(Button(w.Inspector, "Özel Bilgileri Bul"));
+            bool isSeen = WaitFor(() => search.Share > 0.05 || !search.IsSearching, 60000) && search.IsSearching;
+            ShootPage(w, "find-searching");
+            Check(isSeen, "ne kadarının bittiği görünüyor: " + Text.Percent(search.Share));
+            Check(WaitFor(() => !search.IsSearching, 240000) && search.State == PrivateSearchState.Finished, "bitti " + search.Problem);
+            Wait(100);
+            List<Mask> found = m.MasksBy(MaskOrigin.Finder);
+            Func<int> left = () => open(m.Project.Masks.ConvertAll(x => new HiddenPlace { Kind = HiddenKind.Text, Start = x.Start, End = x.End, X = x.X, Y = x.Y, Width = x.Width, Height = x.Height }));
+            int still = Task.Run(left).Result;
+            Check(found.Count > 5 && still == 0 && found.TrueForAll(x => x.Kind == MaskKind.Cover), "bulunanlar kapandı: " + found.Count + " yer, " + still + " kez açık");
+            Check(m.SelectedGroup == MaskOrigin.Finder && Says(w, "Gözden kaçan olabilir; paylaşmadan önce sen de bir bak."), "hepsi birden seçildi, bakmak gerektiği yazıyor");
+            Wait(300);
+            Shoot(w, "find-found");
+            ShootPage(w, "find-found");
+            ShootTimeline(w, "find");
+
+            // What is the user's own stays theirs, and nothing is there twice.
+            Guid mine = found[0].Id;
+            m.UpdateMask(mine, x => x.Kind = MaskKind.Pixelate);
+            m.Selection = null;
+            Press(Button(w.Inspector, "Özel Bilgileri Bul"));
+            WaitFor(() => !search.IsSearching, 240000);
+            Wait(100);
+            Check(m.MaskOf(mine) != null && m.MaskOf(mine).Origin == null && m.Project.Masks.Count == found.Count, "yeniden arayınca öncekilerin yerine geçiyor, kullanıcınınki duruyor: " + m.Project.Masks.Count);
+            m.Undo();
+            Check(m.Project.Masks.Count == found.Count && m.MaskOf(found[1].Id) != null, "tek adımda geri alınıyor");
+            w.OpenExport();
+            Check(asked.Count == 1 && w.Export != null, "arama yokken dışa aktarmak sormuyor");
+            w.Export.Close();
+            WaitFor(() => w.Export == null, 3000);
+            m.Selection = null;
+            Wait(100);
+            Press(Button(w.Inspector, "Özel Bilgileri Bul"));
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                asked.Add(title);
+                return 1;
+            };
+            w.Close();
+            Check(asked.Count == 2 && w.IsVisible && search.IsSearching, "arama sürerken kapatmadan önce soruyor");
+            WaitFor(() => search.Share > 0, 60000);
+            Stopwatch time = Stopwatch.StartNew();
+            Check(ProjectStore.Shared.Delete(m.Project, true) && asked.Count == 2, "arama sürerken de silinebiliyor: " + time.ElapsedMilliseconds + " ms");
             Wait(300);
             Dialog.Robot = null;
         }

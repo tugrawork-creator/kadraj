@@ -302,6 +302,15 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
 - In the editor all these places are one thing, however many there are: `EditorModel.GroupOf(MaskOrigin)` stands for them in
   `Selection`, the timeline shows one bar for each stretch of time, `HiddenOverlay` the places of the moment, and a click chooses
   one of them. The delete key does not uncover them all; that is asked first. A mask that the user changes is theirs from then on.
+- The same reader finds private texts in films that are there already ("Özel Bilgileri Bul", `PrivateSearch`, `FilmSearch`).
+  Nobody waits for the next picture there, so it is done more thoroughly: new text is read as soon as it stands still
+  (`TextWatch.IsPatient`), ten times a second while a page is scrolled, and `FilmTracks` goes after every private place back to
+  where it came up and ahead to where it is gone. Compression changes pixels on which nothing has happened; `SteadyPicture`
+  takes that back first, or everything would always be new. What cannot be read stays as it is, unless a label tells what it
+  is: in a game hardly anything can be read, and the user can look at the result. A name like `Player@Guild` is no mail address
+  there. Several parts of the film are searched at the same time, as many as half of the free memory is enough for.
+- What was found is one step of undo, and a new search takes its place. A mask that the user has changed has no origin any more
+  and stays.
 - If the recording is cut off, `hidden.json` knows what was hidden up to ten seconds before. The whole picture is blurred after
   that, because nobody can tell.
 

@@ -126,6 +126,14 @@ namespace Kadraj.Editor
             return t;
         }
 
+        /// <summary>The same for a remark.</summary>
+        protected TextBlock Told(Func<string> text)
+        {
+            TextBlock t = Ui.Note("", 13.5);
+            OnUpdate(delegate { t.Text = text(); });
+            return t;
+        }
+
         /// <summary>A remark with a sign, on a surface of its own.</summary>
         internal static Border Hint(string text, string glyph, bool isWarning = false)
         {

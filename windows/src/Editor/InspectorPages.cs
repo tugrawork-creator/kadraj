@@ -208,7 +208,8 @@ namespace Kadraj.Editor
                         : "Görünmesini istemediğin yeri kapat: parola, e-posta ya da bildirim.")),
                     UsableWhile(() => !model.IsCropping, add),
                     Small(Text.Get("Sonra videonun üstünde sürükleyip yerine koyarsın. Altında kalan, dışa aktardığın videoya girmez; kaydın kendisi değişmez.")))),
-                Doorway(MaskOrigin.Shield), Doorway(MaskOrigin.Finder),
+                Doorway(MaskOrigin.Shield),
+                ShownWhile(() => !has() && !isGroup() && !Project.Screen.IsCamera, Search()),
                 ShownWhile(isGroup, Group()),
                 ShownWhile(has, Section(() => Text.Get("Seçili Maske"), Theme.Mask, () => Titles.Of(Of(m => m.Kind)),
                     ShownWhile(isFound, Lead(() => Text.Get(Of(m => m.Origin) == MaskOrigin.Shield ? "Bunu kalkan kapattı: yayında izleyicilerin de görmedi." : "Bunu Kadraj kapattı: özel bir bilgiye benziyor."))),
@@ -227,6 +228,37 @@ namespace Kadraj.Editor
                         ShownWhile(isFound, Wide(Text.Get("Kapalı Yerlerin Hepsi"), Glyph.Back, delegate { if (isFound()) model.SelectGroup(Selected.Origin.Value, Selected.Start); }))))));
         }
 
+        /// <summary>Kadraj looks for what the user might have missed.</summary>
+        UIElement Search()
+        {
+            PrivateSearch search = Model.Privacy;
+            Func<PrivateSearchState, Func<bool>> now = state => () => search.State == state;
+            Button find = Adds(Text.Get("Özel Bilgileri Bul"), Glyph.Shield, Theme.Mask, Model.FindPrivate);
+            ProgressBar bar = new ProgressBar { Maximum = 1, Height = 4 };
+            TextBlock share = Value("");
+            AutomationProperties.SetName(bar, Text.Get("Özel bilgiler aranıyor"));
+            OnUpdate(delegate
+            {
+                bar.Value = search.Share;
+                share.Text = Text.Percent(search.Share);
+            });
+            search.Changed += delegate
+            {
+                Expire();
+                // Whoever has stayed here sees at once what it is about.
+                if (search.State == PrivateSearchState.Finished && search.Count > 0 && IsVisible && !Model.Selection.HasValue)
+                    Model.SelectGroup(MaskOrigin.Finder, Model.MasksBy(MaskOrigin.Finder)[0].Start);
+            };
+            return Section(Text.Get("Özel bilgiler"),
+                Small(Text.Get("E-posta, telefon, IBAN, kart ve anahtar gibi yazılar bütün videoda aranır ve kapatılır. Bunun için hiçbir şey internete gitmez.")),
+                ShownWhile(() => !search.IsSearching, UsableWhile(() => !Model.IsCropping, find)),
+                ShownWhile(() => search.IsSearching, Ui.Column(10, Info(Text.Get("Aranıyor…"), share), bar, Wide(Text.Get("Aramayı Durdur"), Glyph.Close, search.Stop))),
+                ShownWhile(() => search.State == PrivateSearchState.Finished && search.Count == 0,
+                    Hint(Text.Get("Özel bilgiye benzeyen başka bir yazı bulunamadı. Gözden kaçan olabilir; paylaşmadan önce sen de bir bak."), Glyph.Info)),
+                ShownWhile(now(PrivateSearchState.Failed), Hint(Told(() => search.Problem ?? ""), Ui.Icon(Glyph.Info, 18), null, null)),
+                Doorway(MaskOrigin.Finder));
+        }
+
         /// <summary>The way to what was covered without the user, while nothing is chosen.</summary>
         UIElement Doorway(MaskOrigin origin)
         {
@@ -243,6 +275,7 @@ namespace Kadraj.Editor
             return Section(() => Titles.Of(origin()), Theme.Mask, () => Model.MasksBy(origin()).Count.ToString(),
                 Lead(() => Text.Get(origin() == MaskOrigin.Shield ? "Yayında izleyicilerin görmediği yerler bu kayıtta da kapalı." : "Özel bir bilgiye benzeyen yerler kapatıldı.")),
                 Small(Text.Get("Yanlış kapanan bir yer varsa videonun üstünde ona tıkla. Kaydın kendisi değişmez.")),
+                ShownWhile(() => origin() == MaskOrigin.Finder, Small(Text.Get("Gözden kaçan olabilir; paylaşmadan önce sen de bir bak."))),
                 ShownWhile(hasFog, Hint(Text.Get("Bazı anlarda bütün görüntü bulanık: o sırada neyin gizlenmesi gerektiği bilinmiyor."), Glyph.Info)),
                 Ui.Column(8,
                     UsableWhile(() => Model.HiddenNow(origin()).Count > 0, Wide(Text.Get("Bu Andakileri Aç"), Glyph.Uncover, () => Model.Uncover(origin(), true))),

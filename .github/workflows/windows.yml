@@ -187,7 +187,7 @@ jobs:
       # That nobody sees more of a screen than the user has allowed; its windows and texts are made up.
       - name: What a stream may show
         if: ${{ !cancelled() && matrix.part == 'engine' }}
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: |
           failed=0
           "$BIN" --shield-test || failed=1

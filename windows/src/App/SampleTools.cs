@@ -14,7 +14,7 @@ namespace Kadraj.App
     static class SampleTools
     {
         const double Length = 12;
-        const int Fps = 30;
+        public const int Fps = 30;
 
         public static int Make(string folder)
         {

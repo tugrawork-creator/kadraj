@@ -39,6 +39,7 @@ namespace Kadraj.App
             if (part == null || part == "texts") CheckTexts(pictures);
             if (part == null || part == "notes") CheckNotes();
             if (part == null || part == "recording") CheckRecording();
+            if (part == null || part == "film") CheckFilm(pictures);
             if (part == "time") TimeCover();
             if (part == "time" || part == "texttime") TimeTexts();
             Console.WriteLine((problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN") + ", " + watch.ElapsedMilliseconds / 1000 + " s");

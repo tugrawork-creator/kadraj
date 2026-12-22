@@ -60,6 +60,8 @@ namespace Kadraj.Editor
         public readonly RecordingEvents Events;
         /// <summary>Where nothing happens in the recording.</summary>
         public readonly IdleParts Idle;
+        /// <summary>Looks for what nobody else should read.</summary>
+        public readonly PrivateSearch Privacy = new PrivateSearch();
         /// <summary>How long nobody has to speak for a pause of the voice (seconds), see IdleRules. No part of the project.</summary>
         public double ShortestPause = IdleRules.StandardPause;
         /// <summary>What is said in it.</summary>
@@ -97,6 +99,7 @@ namespace Kadraj.Editor
             Folder = ProjectStore.Shared.FolderOf(project);
             Events = ProjectStore.Shared.EventsOf(project);
             Idle = new IdleParts(Folder, Events);
+            Privacy.Found += CoverFound;
             Speech = new Transcription(this);
             Project = Json.Copy(project);
             Normalize(Project, project);
@@ -944,6 +947,33 @@ namespace Kadraj.Editor
         public void DeleteMask(Guid id)
         {
             Update(Text.Get("Maskeyi Sil"), delegate(Project p) { p.Masks.RemoveAll(delegate(Mask m) { return m.Id == id; }); }, false);
+        }
+
+        /// <summary>Looks through the whole recording, also through what was cut out: it may come back.</summary>
+        public void FindPrivate()
+        {
+            if (!Project.Screen.IsCamera) Privacy.Start(Folder, Project, Events);
+        }
+
+        /// <summary>
+        /// In place of what the last search has covered. What the user has changed is theirs and stays (it has no origin any
+        /// more), and nothing is covered twice.
+        /// </summary>
+        void CoverFound(List<HiddenPlace> places)
+        {
+            if (IsDeleted) return;
+            const double near = 0.002, soon = 0.05;
+            List<Mask> others = Project.Masks.FindAll(m => m.Origin != MaskOrigin.Finder);
+            List<Mask> found = Mask.Over(places, MaskOrigin.Finder);
+            found.RemoveAll(f => others.Exists(m => m.Start <= f.Start + soon && m.End >= f.End - soon && m.X <= f.X + near && m.Y <= f.Y + near
+                && m.X + m.Width >= f.X + f.Width - near && m.Y + m.Height >= f.Y + f.Height - near));
+            Privacy.Count = found.Count;
+            if (found.Count == 0 && MasksBy(MaskOrigin.Finder).Count == 0) return;
+            Update(Text.Get("Özel Bilgileri Bul"), delegate(Project p)
+            {
+                p.Masks.RemoveAll(m => m.Origin == MaskOrigin.Finder);
+                p.Masks.AddRange(found);
+            }, false);
         }
 
         /// <summary>What of it is covered in the picture that is shown.</summary>

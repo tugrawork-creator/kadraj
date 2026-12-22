@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using Kadraj.Capture;
 using Kadraj.Library;
 using Kadraj.Live;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Recorder;
 using Kadraj.Rendering;
@@ -158,6 +159,26 @@ namespace Kadraj.App
                 }
             }
             Console.WriteLine(paths.Length + " resim, ortalama " + all / Math.Max(1, paths.Length) + " ms, en uzun " + longest + " ms");
+            return 0;
+        }
+
+        /// <summary>How many places of a film count as private, how much of the picture they cover on the average, and how long the search takes. Tells no texts.</summary>
+        /// <param name="list">Where to write them down: kind, begin, end (seconds), left, top, width, height (fractions); null: nowhere</param>
+        public static int Search(string path, double letters, string list)
+        {
+            double length;
+            using (Gpu gpu = new Gpu())
+            using (VideoReader film = new VideoReader(gpu, path)) length = film.Duration;
+            Stopwatch watch = Stopwatch.StartNew();
+            List<HiddenPlace> found = FilmSearch.Find(path, length, letters, new string[0], delegate { }, () => false);
+            double took = watch.Elapsed.TotalSeconds;
+            foreach (HiddenKind kind in new[] { HiddenKind.Text, HiddenKind.Unread })
+            {
+                List<HiddenPlace> some = found.FindAll(h => h.Kind == kind);
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0}: {1} kapak, ortalama görüntünün %{2:0.00} kadarı", kind, some.Count, 100 * some.Sum(h => (h.End - h.Start) * h.Width * h.Height) / Math.Max(0.001, length)));
+            }
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0:0.0} saniyelik video {1:0.0} saniyede arandı", length, took));
+            if (list != null) File.WriteAllLines(list, found.Select(h => string.Format(CultureInfo.InvariantCulture, "{0}\t{1:0.00}\t{2:0.00}\t{3:0.0000}\t{4:0.0000}\t{5:0.0000}\t{6:0.0000}", h.Kind, h.Start, h.End, h.X, h.Y, h.Width, h.Height)));
             return 0;
         }
 

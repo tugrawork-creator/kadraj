@@ -618,6 +618,16 @@ namespace Kadraj.Interop
             }
         }
 
+        /// <summary>So many bytes the programs of this computer may still ask for; -1 = unknown.</summary>
+        public static long FreeMemory
+        {
+            get
+            {
+                MemoryInfo info = new MemoryInfo { Size = (uint)Marshal.SizeOf(typeof(MemoryInfo)) };
+                return GlobalMemoryStatusEx(ref info) ? (long)Math.Min(info.Available, info.AvailablePages) : -1;
+            }
+        }
+
         /// <summary>OneDrive or another cloud keeps this file or folder in step.</summary>
         public static bool IsInCloud(string path)
         {

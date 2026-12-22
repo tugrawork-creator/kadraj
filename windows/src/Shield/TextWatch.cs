@@ -25,7 +25,7 @@ namespace Kadraj.Shield
         /// <summary>A page is read in so many pieces at the same time. One of them is at least so high, and looks so far beyond its edges.</summary>
         const int Readers = 3, Lowest = 192, Beyond = 40;
         /// <summary>What has changed is read when it stands still for a moment; and now and then while it does not.</summary>
-        const long Still = Second / 10, Meanwhile = 4 * Second / 10;
+        const long Still = Second / 10, Meanwhile = 4 * Second / 10, Often = Second / 10;
         /// <summary>Where fewer tiles than this have changed, nothing was scrolled. And what is scrolled as well as something else has this part of its rows.</summary>
         const int Fewest = 4;
         const double Share = 0.25;
@@ -57,12 +57,20 @@ namespace Kadraj.Shield
             public volatile List<PrivatePlace> Places;
             /// <summary>A number for each of them. The same text keeps it from one reading to the next.</summary>
             public int[] Names;
+            /// <summary>Tiles that had something new in them and were not read, because they did not stand still; null: none</summary>
+            public bool[] NotRead;
         }
 
         static readonly int[] nowhere = new int[0];
 
         /// <summary>So much larger than usual is everything on the display (1.5 = 150 %).</summary>
         public double Letters = 1;
+        /// <summary>For a film: whoever looks waits for what is being read (Wait), so nothing is left out because there was no time.</summary>
+        public bool IsPatient;
+        /// <summary>Only for a film: somebody else has seen that a page is being scrolled. What was compressed a lot is not the same any more a little further up.</summary>
+        public bool Scrolls;
+        /// <summary>See PrivatePlaces.</summary>
+        public bool HidesUnread = true;
 
         readonly PlaneReader light;
         readonly PrivatePlaces[] finders;
@@ -85,6 +93,7 @@ namespace Kadraj.Shield
         bool[] lastFilm;
         /// <summary>For each tile: when it was another one for the last time, and since when it is so again and again.</summary>
         long[] changed = new long[0], restless = new long[0];
+        long begunAll = long.MinValue / 2;
         long begun = long.MinValue / 2;
         /// <summary>Nothing comes after it: it is read at once.</summary>
         bool isLast;
@@ -118,10 +127,12 @@ namespace Kadraj.Shield
         }
 
         /// <summary>Null: this Windows cannot read.</summary>
+        /// <param name="gpu">null for one that gets its pictures row by row</param>
         /// <param name="never">What the user never wants to be seen, by now; another array each time it has changed</param>
-        public static TextWatch Create(Gpu gpu, Func<string[]> never)
+        /// <param name="readers">So many pieces of a page are read at the same time.</param>
+        public static TextWatch Create(Gpu gpu, Func<string[]> never, int readers = Readers)
         {
-            PrivatePlaces[] finders = new PrivatePlaces[Readers];
+            PrivatePlaces[] finders = new PrivatePlaces[readers];
             for (int i = 0; i < finders.Length; i++)
             {
                 finders[i] = PrivatePlaces.Create();
@@ -172,15 +183,45 @@ namespace Kadraj.Shield
             isAsked = true;
         }
 
+        /// <summary>The picture of a film.</summary>
+        /// <param name="picture">Its brightness (16 ... 235), row by row. Nobody needs it any more when this returns.</param>
+        /// <param name="since">When it began to be seen</param>
+        /// <param name="first">When the first one was seen after the one that was looked at before</param>
+        public unsafe void Look(byte[] picture, int width, int height, long time, long since, long first)
+        {
+            askedTime = time;
+            askedSince = since;
+            askedFirst = Math.Min(first, since);
+            askedHidden = nothing;
+            askedLetters = Letters;
+            askedLeftOut = null;
+            fixed (byte* rows = picture) Take(rows, width, width, height);
+        }
+
+        static readonly List<Area> nothing = new List<Area>();
+
+        /// <summary>Until everything has been read that was there to be read. False: it was stopped.</summary>
+        public bool Wait(Func<bool> stops)
+        {
+            while (isReading)
+            {
+                if (stops()) return false;
+                Thread.Sleep(1);
+            }
+            return true;
+        }
+
         /// <summary>Of a screen with more points than this, what the stream keeps has to do.</summary>
         const long Largest = 3840 * 2160;
 
         void Add(Seen s)
         {
+            // Whoever looks at a film goes after the places without this (FilmTracks).
+            long memory = IsPatient ? 0 : Memory;
             seen.Add(s);
-            seen.RemoveAll(o => o.Time < s.Time - Memory);
+            seen.RemoveAll(o => o.Time < s.Time - memory);
             // The last one that was read counts, however old it is.
-            while (readings.Count > 1 && readings[1].From < s.Time - Memory && readings[1].Places != null) readings.RemoveAt(0);
+            while (readings.Count > 1 && readings[1].From < s.Time - memory && readings[1].Places != null) readings.RemoveAt(0);
         }
 
         /// <summary>The tiles that lie wholly in one of these places; null: none</summary>
@@ -199,8 +240,12 @@ namespace Kadraj.Shield
 
         unsafe void Take(IntPtr data, int pitch)
         {
-            byte* rows = (byte*)data;
-            TileMap map = TileMap.Of(rows, pitch, light.Width, light.Height, askedLeftOut, last, ref spare);
+            Take((byte*)data, pitch, light.Width, light.Height);
+        }
+
+        unsafe void Take(byte* rows, int pitch, int width, int height)
+        {
+            TileMap map = TileMap.Of(rows, pitch, width, height, askedLeftOut, last, ref spare);
             string[] words = never();
             Reading newest = readings.Count > 0 ? readings[readings.Count - 1] : null;
             if (newest != null && (!newest.Tiles.IsAsLargeAs(map) || newest.Never != words)) newest = null;
@@ -228,7 +273,7 @@ namespace Kadraj.Shield
             Add(new Seen { Time = askedTime, Since = askedSince, First = askedFirst, Tiles = map, IsFilm = film });
 
             bool isStill;
-            List<int[]> differs = Different(map, known, film, out isStill);
+            List<int[]> differs = Different(map, known, film, false, out isStill);
             if (differs.Count == 0)
             {
                 if (newest != null) newest.Until = askedTime;
@@ -237,14 +282,26 @@ namespace Kadraj.Shield
             if (isReading) return;
             // Reading must not take more than half of the time, or it would be felt.
             long lasted = Interlocked.Read(ref took);
-            if (!isLast && (askedTime - Interlocked.Read(ref ended) < Math.Min(lasted, Second / 2) || !isStill && askedTime - begun < Math.Max(Meanwhile, 2 * lasted))) return;
+            bool[] notRead = null;
+            if (IsPatient)
+            {
+                // Everything on a page that is scrolled; of a game only what stands still, and now and then the rest of it.
+                if (askedTime - begunAll >= (Scrolls || moves.Length > 0 && IsScrolled(map, newest.Tiles, known) ? Often : Meanwhile)) begunAll = askedTime;
+                else if (!isStill) return;
+                else
+                {
+                    differs = Different(map, known, film, true, out isStill);
+                    notRead = Without(map, known, differs);
+                }
+            }
+            else if (!isLast && (askedTime - Interlocked.Read(ref ended) < Math.Min(lasted, Second / 2) || !isStill && askedTime - begun < Math.Max(Meanwhile, 2 * lasted))) return;
             before = newest;
             parts = differs;
             scrolled = moves;
             letters = askedLetters;
             Copy(rows, pitch, map.Width, map.Height);
             begun = askedTime;
-            reading = new Reading { From = askedTime, Until = askedTime, Tiles = map, Never = words };
+            reading = new Reading { From = askedTime, Until = askedTime, Tiles = map, Never = words, NotRead = notRead };
             readings.Add(reading);
             isReading = true;
             begin.Set();
@@ -283,8 +340,9 @@ namespace Kadraj.Shield
             bool[] known = new bool[map.Marks.Length];
             for (int i = 0; i < known.Length; i++)
             {
-                known[i] = !map.HasInk[i] || by.Tiles.Marks[i] == map.Marks[i];
-                if (known[i]) continue;
+                known[i] = !map.HasInk[i] || by.Tiles.Marks[i] == map.Marks[i] && (by.NotRead == null || !by.NotRead[i]);
+                // Where it was before may be one of the places that nobody has read.
+                if (known[i] || by.NotRead != null) continue;
                 uint isIn = 0;
                 map.FindIn(by.Tiles, moves, i, ref isIn);
                 known[i] = map.IsAll(i, isIn);
@@ -294,8 +352,9 @@ namespace Kadraj.Shield
 
         /// <summary>Rows of tiles (first, end) with something to read that the last reading does not know, and the ones beside them: a line may lie in both.</summary>
         /// <param name="known">null: everything has to be read.</param>
+        /// <param name="onlyStill">Rows in which something has come to rest</param>
         /// <param name="isStill">Some of it has come to rest.</param>
-        List<int[]> Different(TileMap map, bool[] known, bool[] film, out bool isStill)
+        List<int[]> Different(TileMap map, bool[] known, bool[] film, bool onlyStill, out bool isStill)
         {
             List<int[]> all = new List<int[]>();
             isStill = false;
@@ -305,13 +364,41 @@ namespace Kadraj.Shield
                 for (int i = r * map.Columns; i < (r + 1) * map.Columns; i++)
                 {
                     if (!map.HasInk[i] || known != null && known[i] || film != null && film[i]) continue;
-                    differs = true;
-                    if (askedTime - changed[i] >= Still) isStill = true;
+                    bool rests = askedTime - changed[i] >= Still;
+                    differs |= rests || !onlyStill;
+                    isStill |= rests;
                 }
                 if (!differs) continue;
                 int first = Math.Max(0, r - 1), end = Math.Min(map.Rows, r + 2);
                 if (all.Count > 0 && first <= all[all.Count - 1][1] + 1) all[all.Count - 1][1] = end;
                 else all.Add(new[] { first, end });
+            }
+            return all;
+        }
+
+        /// <summary>A good part of what has changed is only somewhere else. In a game two rows of points are alike by chance.</summary>
+        static bool IsScrolled(TileMap map, TileMap before, bool[] known)
+        {
+            int moved = 0, others = 0;
+            for (int i = 0; i < map.Marks.Length; i++)
+            {
+                if (!map.HasInk[i] || map.Marks[i] == before.Marks[i]) continue;
+                if (known[i]) moved++;
+                else others++;
+            }
+            return moved * 10 >= others;
+        }
+
+        /// <summary>What nobody knows and nobody reads now either</summary>
+        static bool[] Without(TileMap map, bool[] known, List<int[]> parts)
+        {
+            bool[] all = null;
+            for (int i = 0; i < map.Marks.Length; i++)
+            {
+                int row = i / map.Columns;
+                if (!map.HasInk[i] || known != null && known[i] || parts.Exists(p => row >= p[0] && row < p[1])) continue;
+                if (all == null) all = new bool[map.Marks.Length];
+                all[i] = true;
             }
             return all;
         }
@@ -386,7 +473,7 @@ namespace Kadraj.Shield
             // What comes now is compared with it already.
             reading.Tiles.Prepare();
             // Pieces: the rows in them are theirs, and they see a little of the ones beside them.
-            int all = parts.Sum(p => p[1] - p[0]) * TileMap.Side, most = Math.Max(Lowest, (all + Readers - 1) / Readers);
+            int all = parts.Sum(p => p[1] - p[0]) * TileMap.Side, most = Math.Max(Lowest, (all + finders.Length - 1) / finders.Length);
             ConcurrentQueue<int[]> pieces = new ConcurrentQueue<int[]>();
             foreach (int[] part in parts)
                 for (int top = part[0] * TileMap.Side, bottom = Math.Min(height, part[1] * TileMap.Side); top < bottom;)
@@ -397,12 +484,13 @@ namespace Kadraj.Shield
                 }
             List<PrivatePlace> found = new List<PrivatePlace>();
             Exception problem = null;
-            Thread[] helpers = new Thread[Math.Min(Readers, pieces.Count)];
+            Thread[] helpers = new Thread[Math.Min(finders.Length, pieces.Count)];
             for (int n = 0; n < helpers.Length; n++)
             {
                 PrivatePlaces finder = finders[n];
                 finder.Own = reading.Never;
                 finder.Letters = letters;
+                finder.HidesUnread = HidesUnread;
                 helpers[n] = new Thread(delegate()
                 {
                     try
@@ -425,7 +513,7 @@ namespace Kadraj.Shield
                     {
                         problem = e;
                     }
-                }) { IsBackground = true, Name = "Shield text " + n };
+                }) { IsBackground = true, Name = "Shield text " + n, Priority = IsPatient ? ThreadPriority.BelowNormal : ThreadPriority.Normal };
                 helpers[n].SetApartmentState(ApartmentState.MTA);
                 helpers[n].Start();
             }

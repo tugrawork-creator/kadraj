@@ -31,7 +31,7 @@ namespace Kadraj.Shield
 
         /// <summary>What the user never wants to be seen</summary>
         public IList<string> Own;
-        /// <summary>Hides text that cannot be read as well.</summary>
+        /// <summary>Hides text that cannot be read as well. Otherwise only what stands behind a label ("Telefon:") or belongs to a number.</summary>
         public bool HidesUnread = true;
         /// <summary>So much larger than usual is everything on this display (1.5 = 150 %).</summary>
         public double Letters = 1;
@@ -70,34 +70,31 @@ namespace Kadraj.Shield
                 else Unread.Add(gaps[i]);
             JoinNeighbours(lines, runs);
             FindBroken(brightness, width, height, lines, found);
-            if (HidesUnread)
+            List<Area>[] legible = Unread.ConvertAll(gap => Legible(brightness, width, gap)).ToArray();
+            // Only where there is a lot of it: a letter or two with as many strokes prove nothing.
+            int foreign = 0;
+            for (int i = 0; i < legible.Length; i++) if (Unread[i].Width >= Unread[i].Height * WorthHiding && legible[i].Count == 0) foreign++;
+            for (int i = 0; i < legible.Length; i++)
             {
-                List<Area>[] legible = Unread.ConvertAll(gap => Legible(brightness, width, gap)).ToArray();
-                // Only where there is a lot of it: a letter or two with as many strokes prove nothing.
-                int foreign = 0;
-                for (int i = 0; i < legible.Length; i++) if (Unread[i].Width >= Unread[i].Height * WorthHiding && legible[i].Count == 0) foreign++;
-                for (int i = 0; i < legible.Length; i++)
-                {
-                    Area gap = Unread[i];
-                    string before = Before(gap, lines);
-                    PrivateKind? kind = PrivateText.KindBehind(before);
-                    // Behind a date stands a time: every line of a protocol begins like that.
-                    if (gap.Width < gap.Height * 9 && PrivateText.IsTime(before.Substring(before.LastIndexOf(' ') + 1))) continue;
-                    // "Kimden: deniz" and a hole behind it: the name goes on there.
-                    int cut = before.LastIndexOf(' ');
-                    bool isName = kind == null && cut > 0 && PrivateText.KindBehind(before.Substring(0, cut)) == PrivateKind.Mail;
-                    if (kind != null || isName) found.Add(new PrivatePlace { Place = WithRest(gap, lines, isName), Kind = kind ?? PrivateKind.Mail });
-                    else if (gap.Height < Smallest || IsRowOfIcons(brightness, width, gap)) continue;
-                    else if (foreign >= Foreign) foreach (Area part in legible[i]) found.Add(new PrivatePlace { Place = part, Kind = PrivateKind.Unread });
-                    else if (gap.Width >= gap.Height * WorthHiding) found.Add(new PrivatePlace { Place = WithRest(gap, lines), Kind = PrivateKind.Unread });
-                }
+                Area gap = Unread[i];
+                string before = Before(gap, lines);
+                PrivateKind? kind = PrivateText.KindBehind(before);
+                // Behind a date stands a time: every line of a protocol begins like that.
+                if (gap.Width < gap.Height * 9 && PrivateText.IsTime(before.Substring(before.LastIndexOf(' ') + 1))) continue;
+                // "Kimden: deniz" and a hole behind it: the name goes on there.
+                int cut = before.LastIndexOf(' ');
+                bool isName = kind == null && cut > 0 && PrivateText.KindBehind(before.Substring(0, cut)) == PrivateKind.Mail;
+                if (kind != null || isName) found.Add(new PrivatePlace { Place = WithRest(gap, lines, isName), Kind = kind ?? PrivateKind.Mail });
+                else if (!HidesUnread || gap.Height < Smallest || IsRowOfIcons(brightness, width, gap)) continue;
+                else if (foreign >= Foreign) foreach (Area part in legible[i]) found.Add(new PrivatePlace { Place = part, Kind = PrivateKind.Unread });
+                else if (gap.Width >= gap.Height * WorthHiding) found.Add(new PrivatePlace { Place = WithRest(gap, lines), Kind = PrivateKind.Unread });
             }
             for (int i = 0; i < lines.Count; i++) lines[i] = WithUnderscores(lines[i], brightness, width, height);
             Lines = lines;
             int first = found.Count;
             Stopwatch patience = Stopwatch.StartNew();
             foreach (ReadLine line in lines)
-                if (patience.ElapsedMilliseconds < Longest) PrivateText.Find(line, Own, found);
+                if (patience.ElapsedMilliseconds < Longest) PrivateText.Find(line, Own, found, HidesUnread);
                 else found.Add(new PrivatePlace { Place = line.Words.Select(word => word.Place).Aggregate(PrivateText.Around), Kind = PrivateKind.Unread });
             for (int i = 0; i < found.Count; i++)
             {
@@ -193,7 +190,6 @@ namespace Kadraj.Shield
         /// </summary>
         void FindBroken(byte[] brightness, int width, int height, List<ReadLine> lines, List<PrivatePlace> found)
         {
-            if (!HidesUnread) return;
             List<Area> holes = new List<Area>(crumbs);
             foreach (Area gap in Unread) if (gap.Width < gap.Height * WorthHiding) holes.Add(gap);
             foreach (Area hole in holes)
