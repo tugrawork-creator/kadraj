@@ -11,13 +11,9 @@ namespace Kadraj.Design
     /// </summary>
     sealed class Picker : ComboBox
     {
-        /// <summary>How an inline one shows what is chosen while it is closed. The open list may say more about it.</summary>
-        public DataTemplate Closed { get; set; }
-
         /// <param name="isInline">In a line of text: only the name of what is chosen, and a small arrow</param>
         public Picker(bool isInline = false)
         {
-            Closed = (DataTemplate)Theme.Styles["Trimmed"];
             Style = isInline ? Theme.Style("InlinePicker") : (Style)Theme.Styles[typeof(ComboBox)];
             if (isInline) ItemTemplate = (DataTemplate)Theme.Styles["Trimmed"];
         }

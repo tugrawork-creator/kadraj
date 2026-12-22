@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -10,6 +11,7 @@ using System.Windows.Threading;
 using Kadraj.Capture;
 using Kadraj.Characters;
 using Kadraj.Design;
+using Kadraj.Editor;
 using Kadraj.Live;
 using Kadraj.Models;
 using Kadraj.Recorder;
@@ -233,7 +235,7 @@ namespace Kadraj.App
         }
 
         /// <summary>
-        /// Who stands in for the camera is chosen in the list of the cameras, and then no camera is touched. A part of "--ui-live".
+        /// Who stands in for the camera is chosen where the cameras are, and then no camera is touched. A part of "--ui-live".
         /// Nobody listens here either: the level of the voice is made up.
         /// </summary>
         static void StandInAnswers(CaptureSource display)
@@ -259,15 +261,23 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(900);
             DeviceCard card = (DeviceCard)Field(recorder, "cameraCard");
-            ComboBox list = (ComboBox)Field(card, "picker");
+            CameraPicker picker = (CameraPicker)Field(card, "picker");
+            picker.Board.Opacity = 0;       // see ShootUnseen
             CameraWatch camera = (CameraWatch)Field(recorder, "camera");
             Viewfinder finder = (Viewfinder)Field(recorder, "finder");
             CharacterView small = All<CharacterView>(card).First(), large = All<CharacterView>(finder).First();
             TextBlock sentence = (TextBlock)Field(recorder, "sentence");
-            Func<string[]> lines = delegate { return list.Items.OfType<object>().Select(i => i is ComboBoxItem ? "-" : i.ToString()).ToArray(); };
-            Action<string> pick = delegate(string line)
+            // What can be chosen there: the cameras, whoever stands in for them, and the colours of the chosen one
+            Func<ButtonBase, string> nameOf = b => b is Tile ? AutomationProperties.GetName(b) : (string)b.Content;
+            Func<string[]> lines = delegate { return All<ButtonBase>(picker.Board).Where(b => b.IsVisible && (b is Tile || b is RadioButton)).Select(nameOf).ToArray(); };
+            Func<string> chosen = delegate
             {
-                list.SelectedItem = list.Items.OfType<object>().First(i => i.ToString() == line);
+                return string.Join(", ", All<ButtonBase>(picker.Board).Where(b => b.IsVisible && (b is Tile && ((Tile)b).IsChosen || b is RadioButton && ((RadioButton)b).IsChecked == true)).Select(nameOf));
+            };
+            Action<string> pick = delegate(string name)
+            {
+                if (!picker.IsOpen) OpenUnseen(picker);
+                Press(All<ButtonBase>(picker.Board).First(b => b.IsVisible && (b is Tile || b is RadioButton) && nameOf(b) == name));
                 Wait(100);
             };
             Func<RecordingOptions> wanted = delegate
@@ -275,14 +285,34 @@ namespace Kadraj.App
                 CaptureSource source = (CaptureSource)typeof(RecorderWindow).GetProperty("Chosen", Inner).GetValue(recorder, null);
                 return (RecordingOptions)typeof(RecorderWindow).GetMethod("Wanted", Inner).Invoke(recorder, new object[] { source, null, false });
             };
-            string cat = Text.Get("Kedi"), grey = cat + " · " + Text.Get("Gri"), ginger = cat + " · " + Text.Get("Sarman");
-            string stands = Text.Format("Kameranın yerini %@ alacak.", cat.ToLower(Text.Culture));
-            int looks = Cast.All.Sum(k => Cast.Of(k).Looks.Length);
-            Check(lines().Length == 2 + looks && lines()[0] == web.Name && lines()[1] == "-" && lines()[2] == grey && list.SelectedIndex == 0, "listede kameradan sonra bir çizgi ve karakterler: " + string.Join(", ", lines()));
-            Check(!((ComboBoxItem)list.Items[1]).IsEnabled && small.Character == null && !small.HasPicture, "çizgi seçilemiyor, kart da kamerayı gösteriyor");
+            string cat = Text.Get("Kedi"), ginger = Text.Get("Sarman"), fox = Text.Get("Tilki");
+            string stands = Text.Format("Kameranın yerini %@ alacak.", cat.ToLower(Text.Culture)), about = Text.Get("Kameran kapalı kalır; ağzı senin sesinle oynar.");
+            string[] everybody = Cast.All.Select(Cast.NameOf).ToArray();
+            // In a pop-up nothing may be cut off either.
+            Func<string> narrow = delegate { return string.Join(", ", All<TextBlock>(picker.Board).Where(t => t.IsVisible && IsCut(t)).Select(t => t.Text)); };
+            Press(picker);
+            WaitFor(() => All<CharacterView>(picker.Board).All(v => v.HasPicture), 15000);
+            Check(picker.IsOpen && lines().SequenceEqual(new[] { web.Name }.Concat(everybody)) && chosen() == web.Name, "tıklayınca kameralar ve yerine geçebilecek herkes: " + string.Join(", ", lines()));
+            Check(Says(picker.Board, about) && narrow() == "" && small.Character == null && !small.HasPicture, "neye yaradığı yazıyor, kart da kamerayı gösteriyor " + narrow());
+            ShootUnseen(picker.Board, "people");
 
+            pick(cat);
+            Check(picker.IsOpen && settings.Character == "cat" && chosen() == cat + ", " + Text.Get("Gri") && !Says(picker.Board, about), "seçince açık kalıyor, renkleri çıkıyor: " + chosen());
             pick(ginger);
-            Check(settings.Character == "cat 2" && settings.CameraId == web.Id && camera.State == CameraState.Off, "seçilince kamera kapanıyor, hangisi olduğu unutulmuyor: " + settings.Character + ", " + camera.State);
+            Check(picker.IsOpen && settings.Character == "cat 2" && chosen() == cat + ", " + ginger && Says(picker.Board, ginger), "rengi de seçiliyor: " + chosen());
+            pick(fox);
+            Check(settings.Character == "fox" && lines().Length == 1 + everybody.Length + Cast.Of(CharacterKind.Fox).Looks.Length, "başkası denenebiliyor: " + chosen());
+            pick(cat);
+            Check(settings.Character == "cat 2" && chosen() == cat + ", " + ginger, "geri dönünce rengi duruyor");
+            WaitFor(() => All<CharacterView>(picker.Board).All(v => !v.IsVisible || v.HasPicture), 15000);
+            Check(narrow() == "", "orada hiçbir yazı kesilmiyor " + narrow());
+            ShootUnseen(picker.Board, "people-chosen");
+            recorder.Hide();
+            Wait(100);
+            Check(!picker.IsOpen, "pencere gizlenince o da kapanıyor");
+            recorder.Show();
+            Wait(300);
+            Check(settings.CameraId == web.Id && camera.State == CameraState.Off, "kamera kapandı, hangisi olduğu unutulmuyor: " + camera.State);
             RecordingOptions o = wanted();
             Check(o.Character != null && Cast.Write(o.Character) == "cat 2" && o.CameraId == null && o.MicrophoneId == headset.Id, "kayıt kamerayı değil karakteri istiyor");
             Check(sentence.Text.EndsWith(stands) && !sentence.Text.Split('.')[0].Contains(Text.Get("kamera")), "düğmenin üstünde yazıyor: " + sentence.Text);
@@ -290,10 +320,9 @@ namespace Kadraj.App
             Check(WaitFor(() => small.HasPicture && large.HasPicture, 15000) && large.IsVisible, "kartta ve vizörde görünüyor");
             Check(WaitFor(() => small.Pose.Open > 0.2 && large.Pose.Open > 0.2, 4000), "ağzı mikrofonun sesiyle oynuyor: " + Math.Round(large.Pose.Open, 2));
             Shoot(recorder, "recorder-character");
-            ShootList(list, "list-characters");
-            // The closed list has no room for all that the open one says, and none of the words may be cut off.
+            // The card has no room for all that can be said, and none of the words may be cut off.
             Func<string> cut = delegate { return string.Join(", ", All<TextBlock>(card).Where(t => t.IsVisible && IsCut(t)).Select(t => t.Text)); };
-            Check(All<TextBlock>(list).Any(t => t.IsVisible && t.Text == cat) && cut() == "", "kartta adı kısa ve sığıyor " + cut());
+            Check(Says(picker, cat) && cut() == "" && AutomationProperties.GetName(picker).Contains(ginger), "kartta adı kısa ve sığıyor, okuyana hepsi söyleniyor: " + AutomationProperties.GetName(picker) + " " + cut());
             // The ears look out over the round card, and nothing cuts them off.
             Point top = small.TranslatePoint(new Point(0, -0.26 * small.ActualHeight), card), bottom = small.TranslatePoint(new Point(0, 1.12 * small.ActualHeight), card);
             Check(top.Y >= 0 && bottom.Y <= card.ActualHeight, "kulakları ve patileri karta sığıyor: " + top.Y.ToString("0.0") + ", " + bottom.Y.ToString("0.0"));
@@ -319,7 +348,8 @@ namespace Kadraj.App
             Press(Button(recorder, "Yalnızca Kamera"));
             Wait(200);
             o = wanted();
-            Check(o.Character == null && o.CameraId == web.Id && small.Character == null && !lines().Contains(ginger), "yalnızca kamerada gerçek kamera var");
+            OpenUnseen(picker);
+            Check(o.Character == null && o.CameraId == web.Id && small.Character == null && !picker.IsOpen, "yalnızca kamerada gerçek kamera var, tek kameraysa seçecek bir şey yok");
             Press(Button(recorder, "Pencere"));
             Wait(200);
             Check(small.Character != null && wanted().CameraId == null && settings.Character == "cat 2", "sonra karakter yine yerinde");
@@ -328,12 +358,16 @@ namespace Kadraj.App
             Press(Button(recorder, "Kamerayı kaydet"));
             o = wanted();
             Check(o.Character == null && o.CameraId == null && !sentence.Text.Contains(stands) && small.Character == null && !large.IsVisible, "kapatınca ne kamera var ne karakter");
-            Check(lines()[0] == Text.Get("Kapalı") && Says(card, Text.Get("Kapalı")) && lines().Contains(ginger), "kapalıyken de listeden seçilebiliyor: " + string.Join(", ", lines()));
-            ShootList(list, "list-characters-off");
+            Shoot(recorder, "recorder-character-off");
+            Press(Button(card, "Karakter Seç"));
+            Wait(200);
+            Check(Says(card, Text.Get("Kapalı")) && picker.IsOpen && chosen() == "" && lines().Contains(fox) && cut() == "", "kapalıyken karttaki düğme de açıyor " + cut());
+            ShootUnseen(picker.Board, "people-off");
+            picker.Close();
             Press(Button(recorder, "Kamerayı kaydet"));
             Check(settings.Character == "cat 2" && wanted().Character != null, "açınca en son görünen geri geliyor");
             pick(web.Name);
-            Check(settings.Character == "" && wanted().CameraId == web.Id && camera.State != CameraState.Off && small.Character == null, "kamera seçilince karakter gidiyor");
+            Check(!picker.IsOpen && settings.Character == "" && wanted().CameraId == web.Id && camera.State != CameraState.Off && small.Character == null, "kamera seçilince karakter gidiyor, liste kapanıyor");
             Press(Button(recorder, "Kamerayı kaydet"));
             Press(Button(recorder, "Kamerayı kaydet"));
             Check(settings.Character == "" && settings.CameraId == web.Id, "bu kez kamera geri geliyor");
@@ -344,15 +378,17 @@ namespace Kadraj.App
             cameras.Clear();
             recorder.Refresh();
             Wait(300);
-            Check(Says(card, Text.Get("Bulunamadı")) && Says(card, Text.Get("Yerine karakter seç")) && !IsShown(card, "dot") && !IsShown(card, "warning") && cut() == "", "kamera yoksa bir yolu olduğunu söylüyor " + cut());
+            Check(Says(card, Text.Get("Bulunamadı")) && Button(card, "Karakter Seç").IsVisible && !IsShown(card, "dot") && !IsShown(card, "warning") && cut() == "", "kamera yoksa bir yolu olduğunu söylüyor " + cut());
             Shoot(recorder, "recorder-no-camera");
-            pick(grey);
-            Check(settings.Character == "cat" && settings.CameraId == "" && wanted().Character != null && card.Power.IsEnabled, "kamerasız da seçiliyor");
+            pick(fox);
+            Check(settings.Character == "fox" && settings.CameraId == "" && wanted().Character != null && card.Power.IsEnabled && lines()[0] == cat, "kamerasız da seçiliyor");
+            ShootUnseen(picker.Board, "people-no-camera");
+            picker.Close();
             Press(Button(recorder, "Kamerayı kaydet"));
             Check(card.Power.IsEnabled && settings.Character == "", "kapanıyor");
             Press(Button(recorder, "Kamerayı kaydet"));
-            Check(settings.Character == "cat", "açılıyor");
-            settings.Character = "robot 7";
+            Check(settings.Character == "fox", "açılıyor");
+            settings.Character = "nobody 2";
             recorder.Refresh();
             Wait(300);
             Check(wanted().Character == null && wanted().CameraId == null && small.Character == null, "bu sürümün tanımadığı biri kimse sayılıyor");

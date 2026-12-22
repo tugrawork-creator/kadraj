@@ -53,6 +53,7 @@ namespace Kadraj.Recorder
         readonly Viewfinder finder;
         readonly CameraFace face;
         readonly DeviceCard cameraCard, microphoneCard, computerCard;
+        readonly CameraPicker cameraPicker;
         readonly LiveCard live;
         readonly OptionsCard options = new OptionsCard();
         readonly StartButton start = new StartButton();
@@ -116,9 +117,10 @@ namespace Kadraj.Recorder
             shade.Children.Add(shadow);
 
             face = Ui.At(new CameraFace(camera), 12, 14, 52, 52);
-            cameraCard = new DeviceCard(face, 74, Text.Get("Kamera"), Text.Get("Kamerayı kaydet"), false, SwitchCamera);
-            cameraCard.Picked += PickCamera;
-            cameraCard.CharacterPicked += PickCharacter;
+            cameraPicker = new CameraPicker(Text.Get("Kamera"));
+            cameraPicker.Picked += PickCamera;
+            cameraPicker.CharacterPicked += PickCharacter;
+            cameraCard = new DeviceCard(face, 74, Text.Get("Kamera"), Text.Get("Kamerayı kaydet"), false, SwitchCamera, cameraPicker);
             microphoneCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Microphone, 21), 16, 16), 48, Text.Get("Mikrofon"), Text.Get("Mikrofonu kaydet"), true, SwitchMicrophone);
             microphoneCard.Picked += PickMicrophone;
             computerCard = new DeviceCard(Ui.At(Ui.Icon(Glyph.Speaker, 21), 16, 16), 48, Text.Get("Bilgisayar sesi"), Text.Get("Bilgisayar sesini kaydet"), false, delegate(bool on)
@@ -567,8 +569,8 @@ namespace Kadraj.Recorder
             cameraCard.Power.IsChecked = id.Length > 0 || who != null;
             cameraCard.Power.IsEnabled = id.Length > 0 || who != null || cameras.Count > 0 || Cast.Read(Settings.LastCharacter) != null;
             string noCamera = devicesListed && cameras.Count == 0 ? Text.Get("Bulunamadı") : Text.Get("Kapalı");
-            if (IsCameraOnly && id.Length == 0) cameraCard.Say(noCamera);
-            else cameraCard.List(cameras, id, id.Length == 0 ? noCamera : CameraName.Length > 0 ? CameraName : Text.Get("Seçtiğin kamera"), IsCameraOnly ? null : Everybody(), who);
+            cameraPicker.Show(cameras, id, id.Length == 0 ? noCamera : CameraName.Length > 0 ? CameraName : Text.Get("Seçtiğin kamera"), !IsCameraOnly, who);
+            cameraCard.ShowPicker();
             camera.Choose(isMissing ? "" : devicesListed ? id : "", isMissing);
             ShowCamera();
 
@@ -590,15 +592,6 @@ namespace Kadraj.Recorder
             ShowStart();
         }
 
-        /// <summary>All who can stand in for the camera, in all their colours.</summary>
-        static List<CharacterStyle> Everybody()
-        {
-            List<CharacterStyle> all = new List<CharacterStyle>();
-            foreach (CharacterKind kind in Cast.All)
-                for (int i = 0; i < Cast.Of(kind).Looks.Length; i++) all.Add(new CharacterStyle { Kind = kind, Look = i });
-            return all;
-        }
-
         /// <summary>Whoever stands in for the camera speaks with the voice of the microphone.</summary>
         void ShowVoice()
         {
@@ -615,8 +608,8 @@ namespace Kadraj.Recorder
             {
                 case CameraState.Off:
                     if (Character != null) ShowVoice();
-                    // Whoever has no camera would not look for somebody in its list.
-                    else if (devicesListed && cameras.Count == 0 && !IsCameraOnly) cameraCard.Report(DeviceCard.Condition.Hint, Text.Get("Yerine karakter seç"));
+                    // Whoever does not want to be seen, or has no camera, would not look for somebody behind its name.
+                    else if (devicesListed && !IsCameraOnly) cameraCard.Report(DeviceCard.Condition.Hint, Text.Get("Karakter Seç"));
                     else cameraCard.Rest(false);
                     break;
                 case CameraState.Missing:

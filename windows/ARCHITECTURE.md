@@ -211,9 +211,11 @@ it. A film of the camera is not even opened then. What there is of it is all in 
 - `CharacterView` shows one in a window: a thread that ends when nobody looks (`CharacterStudio`) draws it, and goes on with
   the others while somebody is made ready for the first time. It never listens itself; whoever has a microphone open tells it
   how loud that is.
-- In the recorder it is chosen in the list of the cameras (`DeviceCard`, `Settings.Character`), below a line. Then no camera is
-  opened. In the viewfinder it moves with the level of the microphone card, and in the bubble on the desktop with the status of
-  the recording. The camera alone has no place for it: there the camera counts, whatever is chosen.
+- `CharacterTiles` lets the user choose: a wall of faces, and the colors of the chosen one. It is in the editor
+  (`CharacterPicker`) and in the recorder, where the card of the camera opens it below the cameras (`CameraPicker`,
+  `Settings.Character`). Then no camera is opened. In the viewfinder it moves with the level of the microphone card, and in the
+  bubble on the desktop with the status of the recording. The camera alone has no place for it: there the camera counts,
+  whatever is chosen.
 - A new figure needs a class in `Figures`, a shader, a value at the end of `CharacterKind` and a name in `Cast`; everything else
   goes through `Cast.All`. A jaw can be a bone of its own (`JawTurn`); all others open a painted mouth. Older versions of Kadraj
   show the cat instead. `--character <dir> <name>` draws only the new one.

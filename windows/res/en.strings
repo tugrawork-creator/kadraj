@@ -692,7 +692,8 @@
 "Kameranın yerini %@ alacak." = "The %@ takes your camera's place.";
 "Sesini duymuyor" = "Can't hear you";
 "Sesinle konuşuyor" = "Talks with your voice";
-"Yerine karakter seç" = "Pick a character instead";
+"Karakter Seç" = "Pick a Character";
+"Kameranın yerine" = "In place of your camera";
 "karakter" = "character";
 "Kedi" = "Cat";
 "Tilki" = "Fox";

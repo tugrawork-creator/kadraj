@@ -9,9 +9,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Kadraj.App;
 using Kadraj.Capture;
-using Kadraj.Characters;
 using Kadraj.Design;
-using Kadraj.Models;
 
 namespace Kadraj.Recorder
 {
@@ -65,18 +63,13 @@ namespace Kadraj.Recorder
     {
         public const double High = 80;
 
-        /// <summary>How it is with the device. Hint: there is none, and only something to know.</summary>
+        /// <summary>How it is with the device. Hint: there is none, but something to do instead.</summary>
         public enum Condition { Works, Waits, Fails, IsForbidden, Hint }
 
-        /// <summary>One line of the list that opens: a device, or somebody who stands in for it.</summary>
+        /// <summary>One line of the list that opens.</summary>
         sealed class Option
         {
-            public string Id, Tip;
-            public CharacterStyle Who;
-            // The list asks for these by their names. In the closed one the card shows already which of its looks it is.
-            public string Name { get; set; }
-            public string Called { get { return Who != null ? Cast.NameOf(Who.Kind) : Name; } }
-            public FrameworkElement Picture { get; set; }
+            public string Id, Name;
 
             public override string ToString()
             {
@@ -86,11 +79,13 @@ namespace Kadraj.Recorder
 
         public readonly ToggleButton Power;
         public readonly LevelSteps Levels = new LevelSteps();
-        readonly Picker picker = new Picker(true);
+        readonly Picker list = new Picker(true);
+        /// <summary>What opens in the second line: the list of devices, or something else that the card was given.</summary>
+        readonly Control picker;
         readonly TextBlock word = Ui.Text("", 14, null, Theme.Text2), status = Ui.Text("", 13);
         readonly Ellipse dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock warning = Ui.Icon(Glyph.Warning, 13, Theme.Warning), alarm = Ui.Icon(Glyph.Warning, 13, Theme.Warning);
-        readonly Button settings;
+        readonly Button settings, hint;
         readonly Stack report;
         readonly double left;
         bool isFilling;
@@ -99,15 +94,15 @@ namespace Kadraj.Recorder
 
         /// <summary>The user has chosen another device.</summary>
         public event Action<string> Picked;
-        /// <summary>The user has chosen somebody who stands in for it.</summary>
-        public event Action<CharacterStyle> CharacterPicked;
 
         /// <param name="sign">At the left; it places itself</param>
         /// <param name="left">Where the text begins</param>
         /// <param name="name">What the switch does, for those who listen to the screen</param>
-        public DeviceCard(FrameworkElement sign, double left, string title, string name, bool isMicrophone, Action<bool> switched)
+        /// <param name="cameras">In place of a list of devices</param>
+        public DeviceCard(FrameworkElement sign, double left, string title, string name, bool isMicrophone, Action<bool> switched, CameraPicker cameras = null)
         {
             this.left = left;
+            picker = cameras ?? (Control)list;
             Height = High;
             Border back = new Border { CornerRadius = new CornerRadius(Theme.CardRadius) };
             Theme.Paint(back, Border.BackgroundProperty, Theme.Card);
@@ -120,37 +115,39 @@ namespace Kadraj.Recorder
             AutomationProperties.SetName(Power, name);
 
             TextBlock heading = Ui.Text(title, 15.5, FontWeights.Bold);
-            AutomationProperties.SetName(picker, title);
-            picker.ItemTemplate = (DataTemplate)Theme.Styles["Pictured"];
-            picker.Closed = (DataTemplate)Theme.Styles["PicturedClosed"];
-            picker.SelectionChanged += delegate
+            AutomationProperties.SetName(list, title);
+            list.SelectionChanged += delegate
             {
-                Option o = picker.SelectedItem as Option;
-                if (o == null) return;
-                picker.ToolTip = o.Tip ?? o.Name;
-                if (isFilling) return;
-                if (o.Who != null)
-                {
-                    if (CharacterPicked != null) CharacterPicked(o.Who);
-                }
-                else if (o.Id.Length > 0 && Picked != null) Picked(o.Id);
+                Option o = list.SelectedItem as Option;
+                if (o != null) list.ToolTip = o.Name;
+                if (!isFilling && o != null && o.Id.Length > 0 && Picked != null) Picked(o.Id);
             };
-            settings = Ui.Button(Text.Get("Windows Ayarları"), delegate { RecordingDevices.OpenSettings(isMicrophone); });
-            settings.Height = 22;
-            settings.FontSize = 12.5;
-            settings.Padding = new Thickness(10, 0, 10, 0);
-            Look.SetRadius(settings, new CornerRadius(11));
-            report = Ui.Row(7, dot, warning, status, settings);
+            settings = Small(Text.Get("Windows Ayarları"), delegate { RecordingDevices.OpenSettings(isMicrophone); });
+            hint = Small("", delegate { if (cameras != null) cameras.Open(); });
+            // The click that closes what it has opened must not open that again.
+            if (cameras != null) cameras.IsHitTestVisibleChanged += delegate { hint.IsHitTestVisible = cameras.IsHitTestVisible; };
+            report = Ui.Row(7, dot, warning, status, settings, hint);
 
             foreach (UIElement e in new UIElement[] { back, sign, heading, alarm, word, picker, report, Levels, Power }) Children.Add(e);
-            Ui.At(heading, left, 11);
-            Ui.At(alarm, left, 35);
-            Ui.At(word, left, 32, double.NaN, 20);
-            Ui.At(picker, left, 22);
-            Ui.At(report, left, 49, double.NaN, 24);
-            Ui.At(Levels, left, 59, double.NaN, 7);
+            Ui.At(heading, left, 9);
+            Ui.At(alarm, left, 32);
+            Ui.At(word, left, 29, double.NaN, 20);
+            Ui.At(picker, left, 19);
+            Ui.At(report, left, 50, double.NaN, 24);
+            Ui.At(Levels, left, 60, double.NaN, 7);
             SizeChanged += delegate { Fit(); };
             Rest(false);
+        }
+
+        /// <summary>In the third line, where there is not much room</summary>
+        static Button Small(string title, Action action)
+        {
+            Button b = Ui.Button(title, action);
+            b.Height = 22;
+            b.FontSize = 12.5;
+            b.Padding = new Thickness(10, 0, 10, 0);
+            Look.SetRadius(b, new CornerRadius(11));
+            return b;
         }
 
         /// <summary>The second line ends at the switch, what is below has all the room.</summary>
@@ -180,7 +177,7 @@ namespace Kadraj.Recorder
         {
             word.Text = forbidden ?? said ?? "";
             word.FontWeight = forbidden != null ? FontWeights.Bold : FontWeights.Normal;
-            word.Margin = new Thickness(forbidden != null ? left + 20 : left, 32, 0, 0);
+            word.Margin = new Thickness(forbidden != null ? left + 20 : left, 29, 0, 0);
             Theme.Paint(word, TextBlock.ForegroundProperty, forbidden != null ? Theme.Text : Theme.Text2);
             Ui.Show(alarm, forbidden != null);
             Ui.Show(word, forbidden != null || said != null);
@@ -193,34 +190,27 @@ namespace Kadraj.Recorder
         /// </summary>
         /// <param name="id">Of the chosen one; empty: it is off</param>
         /// <param name="name">What the chosen one is called if it is not among the devices, or the word</param>
-        /// <param name="cast">Who else can be chosen, below a line; null: nobody</param>
-        /// <param name="who">One of these is chosen, and no device.</param>
-        public void List(List<CaptureDevice> devices, string id, string name, List<CharacterStyle> cast = null, CharacterStyle who = null)
+        public void List(List<CaptureDevice> devices, string id, string name)
         {
             isFilling = true;
-            picker.Items.Clear();
-            if (who == null && !devices.Exists(delegate(CaptureDevice d) { return d.Id == id; }))
+            list.Items.Clear();
+            if (!devices.Exists(delegate(CaptureDevice d) { return d.Id == id; }))
             {
-                picker.Items.Add(new Option { Id = id, Name = name });
-                picker.SelectedIndex = 0;
+                list.Items.Add(new Option { Id = id, Name = name });
+                list.SelectedIndex = 0;
             }
             foreach (CaptureDevice d in devices)
             {
-                picker.Items.Add(new Option { Id = d.Id, Name = Short(d.Name, devices) });
-                if (who == null && d.Id == id) picker.SelectedIndex = picker.Items.Count - 1;
-            }
-            if (cast != null)
-            {
-                if (picker.Items.Count > 0) picker.Items.Add(new ComboBoxItem { Style = Theme.Style("ListLine"), IsEnabled = false });
-                foreach (CharacterStyle c in cast)
-                {
-                    string called = Cast.NameOf(c.Kind) + " · " + Cast.LookOf(c).Name;
-                    CharacterView face = new CharacterView { Width = 26, Height = 26, Margin = new Thickness(0, 7, 11, 2), IsStill = true, Character = c };
-                    picker.Items.Add(new Option { Id = "", Who = c, Name = called, Picture = face, Tip = called + "\n" + Text.Get("Kameran kapalı kalır; ağzı senin sesinle oynar.") });
-                    if (Json.Same(c, who)) picker.SelectedIndex = picker.Items.Count - 1;
-                }
+                list.Items.Add(new Option { Id = d.Id, Name = Short(d.Name, devices) });
+                if (d.Id == id) list.SelectedIndex = list.Items.Count - 1;
             }
             isFilling = false;
+            ShowPicker();
+        }
+
+        /// <summary>In the second line there is something to choose, and no word of its own.</summary>
+        public void ShowPicker()
+        {
             said = null;
             ShowSecond();
         }
@@ -249,12 +239,14 @@ namespace Kadraj.Recorder
             Theme.Paint(status, TextBlock.ForegroundProperty, isProblem ? Theme.Text : Theme.Text2);
             Theme.Paint(dot, Shape.FillProperty, condition == Condition.Works ? Theme.Good : Theme.Text3);
             // Then the word stands in the second line, for below it is the button that helps.
-            bool isForbidden = condition == Condition.IsForbidden;
+            bool isForbidden = condition == Condition.IsForbidden, isHint = condition == Condition.Hint;
             Ui.Show(warning, isProblem && !isForbidden);
-            Ui.Show(dot, !isProblem && condition != Condition.Hint);
-            Ui.Show(status, !isForbidden);
+            Ui.Show(dot, !isProblem && !isHint);
+            Ui.Show(status, !isForbidden && !isHint);
             Ui.Show(settings, isForbidden);
-            report.Margin = new Thickness(left, isForbidden ? 50 : 49, 0, 0);
+            Ui.Show(hint, isHint);
+            if (isHint) Ui.SetContent(hint, text, null);
+            report.Margin = new Thickness(left, isForbidden || isHint ? 51 : 50, 0, 0);
             forbidden = isForbidden ? text : null;
             ShowSecond();
         }

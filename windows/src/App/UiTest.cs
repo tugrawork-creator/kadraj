@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kadraj.Capture;
+using Kadraj.Characters;
 using Kadraj.Claude;
 using Kadraj.Design;
 using Kadraj.Interop;
@@ -198,7 +199,10 @@ namespace Kadraj.App
             recorder.Refresh();
             Wait(1500);
             Shoot(recorder, "recorder-character");
-            foreach (ComboBox box in All<ComboBox>(recorder).Where(b => b.IsVisible).ToList()) ShootList(box, "list-with-characters-" + box.Items.Count);
+            CameraPicker people = All<CameraPicker>(recorder).First();
+            OpenUnseen(people);
+            ShootUnseen(people.Board, "list-with-characters");
+            people.Close();
             Settings.Shared.Character = "";
             recorder.Refresh();
             // The other kinds of recordings, one after the other.
@@ -334,13 +338,36 @@ namespace Kadraj.App
 
         static void ShootList(ComboBox box, string name)
         {
+            FrameworkElement list = (FrameworkElement)((Popup)box.Template.FindName("PART_Popup", box)).Child;
+            list.Opacity = 0;
             box.IsDropDownOpen = true;
             Wait(400);
-            FrameworkElement list = (FrameworkElement)((Popup)box.Template.FindName("PART_Popup", box)).Child;
-            for (FrameworkElement e = list; e != null; e = VisualTreeHelper.GetParent(e) as FrameworkElement) list = e;
-            Shoot(list, name);
+            ShootUnseen(list, name);
             box.IsDropDownOpen = false;
             Wait(200);
+            list.Opacity = 1;
+        }
+
+        /// <summary>
+        /// A picture of what a pop-up shows. Windows brings pop-ups onto the desktop although their windows are beyond its edge,
+        /// so they have an opacity of 0 as long as they are open, and only the picture gets to see them.
+        /// </summary>
+        static void ShootUnseen(FrameworkElement content, string name)
+        {
+            FrameworkElement all = content;
+            for (FrameworkElement e = content; e != null; e = VisualTreeHelper.GetParent(e) as FrameworkElement) all = e;
+            content.Opacity = 1;
+            Shoot(all, name);
+            content.Opacity = 0;
+        }
+
+        /// <summary>Opens the cameras and whoever stands in for them, unseen.</summary>
+        static void OpenUnseen(CameraPicker picker)
+        {
+            picker.Board.Opacity = 0;
+            picker.Open();
+            Wait(200);
+            WaitFor(() => All<CharacterView>(picker.Board).All(v => !v.IsVisible || v.HasPicture), 15000);
         }
 
         static void ShootDialog(string name, Action open)

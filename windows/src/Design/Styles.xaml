@@ -439,26 +439,34 @@
     <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
   </DataTemplate>
 
-  <!-- A line of an open list that may have a picture before its name, and the same in the closed one -->
-  <DataTemplate x:Key="Pictured">
-    <DockPanel>
-      <ContentPresenter DockPanel.Dock="Left" Content="{Binding Picture}"/>
-      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-    </DockPanel>
-  </DataTemplate>
-  <DataTemplate x:Key="PicturedClosed">
-    <TextBlock Text="{Binding Called}" TextTrimming="CharacterEllipsis"/>
-  </DataTemplate>
-
-  <!-- Between two groups of an open list -->
-  <Style x:Key="ListLine" TargetType="ComboBoxItem">
+  <!-- A line of a list that is not a ComboBox, see CameraPicker: it looks the same -->
+  <Style x:Key="ListRow" TargetType="RadioButton">
     <Setter Property="OverridesDefaultStyle" Value="True"/>
-    <Setter Property="Focusable" Value="False"/>
-    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
+    <Setter Property="KeyboardNavigation.AcceptsReturn" Value="True"/>
     <Setter Property="Template">
       <Setter.Value>
-        <ControlTemplate TargetType="ComboBoxItem">
-          <Rectangle Height="1" Fill="{DynamicResource Line}" Margin="10,6"/>
+        <ControlTemplate TargetType="RadioButton">
+          <Border x:Name="Back" Background="Transparent" CornerRadius="9" Padding="10,0,14,0" MinHeight="38">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="24"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="12" VerticalAlignment="Center" Visibility="Hidden"/>
+              <ContentPresenter Grid.Column="1" ContentTemplate="{StaticResource Trimmed}" VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{DynamicResource FillOver}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -572,7 +580,7 @@
             </ToggleButton>
             <DockPanel IsHitTestVisible="False">
               <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="9" Margin="7,2,0,0" VerticalAlignment="Center"/>
-              <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{Binding Closed, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"/>
+              <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center"/>
             </DockPanel>
             <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" HorizontalOffset="-16" VerticalOffset="-4" Focusable="False" PopupAnimation="Fade"
                    IsOpen="{TemplateBinding IsDropDownOpen}">
@@ -592,6 +600,33 @@
             </DataTrigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="All" Property="Opacity" Value="0.4"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- The same for a button that opens something else than a list -->
+  <Style x:Key="InlineButton" TargetType="Button">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="Height" Value="40"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource InlineFocus}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid>
+            <Grid Background="Transparent" Margin="-7,0">
+              <Border x:Name="Back" Background="Transparent" CornerRadius="8" Height="24"/>
+            </Grid>
+            <ContentPresenter VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{DynamicResource FillOver}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
