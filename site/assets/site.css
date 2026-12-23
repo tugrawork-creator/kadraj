@@ -686,6 +686,7 @@ pre code{padding:0!important;background:none;font-size:1em}
 @media (max-width:860px){
   .directed{grid-template-columns:1fr}.directed .heard{grid-row:2;padding:14px 14px 2px;gap:0 10px}.directed .track{height:74px}
   .directed .cues{grid-template-columns:1fr 1fr;padding:8px}.directed .cues b{font-size:16.5px}.directed .cues span{font-size:14px}.directed .cues button{padding:9px 8px 9px 20px;align-content:start}
+  .directed .cues{grid-auto-rows:auto}.directed .cues button::before{top:11px;margin-top:0}
   .burger{display:grid}html:not(.js) .burger{display:none}
   .bar{width:calc(100% - 24px);height:60px;padding-right:8px;border-radius:12px}
   .bar .btn{margin-left:auto}
@@ -737,6 +738,7 @@ pre code{padding:0!important;background:none;font-size:1em}
   .buffer .switch{display:flex;width:100%}.buffer .switch button{flex:1;padding:0 4px;font-size:14px;white-space:nowrap}.buffer .tools>.btn{width:100%}
   .wrap{width:calc(100% - 36px)}.article{width:calc(100% - 36px);padding-top:104px}
   .article .wide{width:calc(100vw - 36px)}
+  .directed .track path{stroke-width:1.2px}
   .both b{left:10px;bottom:10px;padding:5px 11px;font-size:12.5px}.both .theirs b{right:10px}
   .js .both>div,.js .both .theirs{height:100%}.js .both>div:first-child{height:auto}.js .both img{height:270px;object-fit:cover;object-position:100% 0}
   .js .both::after{width:44px;height:44px;margin:-22px 0 0 -22px;background-size:21px}
