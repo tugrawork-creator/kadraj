@@ -68,8 +68,6 @@ namespace Kadraj.App
                     CaptureTest t = new CaptureTest(gpu);
                     Probe.Start();
                     t.Record(window, folder, moveMouse);
-                    Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
-                    if (folder != "") return t.problems == 0 ? 0 : 1;
                     if (moveMouse || movePointer) t.RecordPointer(window, folder);
                     window.End();
                     window = TestWindow.Open(display, true);
@@ -184,7 +182,9 @@ namespace Kadraj.App
                     for (long k = 0; k <= played / toneEvery; k++) toneStarts.Add(now + (long)((k * toneEvery / 48000.0 - heard) * 1e7));
                 }
                 if (beside != null) beside();
+                long finished = RecordingClock.Now;
                 Probe.Stop();
+                Probe.Gaps(first, finished - 4 * Second / 10);
                 opened = RecordingClock.Now;
                 recorder.Finish();
                 Console.WriteLine("Dosya " + Ms(RecordingClock.Now - opened) + " ms'de kapandı, " + (new FileInfo(path).Length / 1e6).ToString("0.0") + " MB");

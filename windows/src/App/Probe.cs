@@ -29,6 +29,15 @@ namespace Kadraj.App
             thread.IsBackground = true;
             thread.Priority = ThreadPriority.Highest;
             thread.Start();
+            if (Environment.GetEnvironmentVariable("PROBE_FLUSH") == "1")
+            {
+                Thread flush = new Thread(delegate() { while (!ends) { if (DwmFlush() != 0) Thread.Sleep(10); Add(Second); } });
+                flush.IsBackground = true;
+                flush.Start();
+            }
+            Thread busy = new Thread(Busy);
+            busy.IsBackground = true;
+            busy.Start();
         }
 
         public static void Stop()
@@ -58,6 +67,48 @@ namespace Kadraj.App
             }
         }
 
+        static readonly List<KeyValuePair<long, string>> programs = new List<KeyValuePair<long, string>>();
+
+        /// <summary>Who has the processor, every half second. Only on GitHub's machines.</summary>
+        static void Busy()
+        {
+            Dictionary<int, double> last = new Dictionary<int, double>();
+            while (!ends)
+            {
+                long now = RecordingClock.Now;
+                List<KeyValuePair<double, string>> list = new List<KeyValuePair<double, string>>();
+                foreach (Process p in Process.GetProcesses())
+                    using (p)
+                        try
+                        {
+                            double ms = p.TotalProcessorTime.TotalMilliseconds, was;
+                            if (last.TryGetValue(p.Id, out was) && ms > was) list.Add(new KeyValuePair<double, string>(ms - was, p.ProcessName));
+                            last[p.Id] = ms;
+                        }
+                        catch (Exception) { }
+                list.Sort(delegate(KeyValuePair<double, string> a, KeyValuePair<double, string> b) { return b.Key.CompareTo(a.Key); });
+                string s = "";
+                for (int i = 0; i < Math.Min(5, list.Count); i++) s += " " + list[i].Value + " " + (int)list[i].Key;
+                programs.Add(new KeyValuePair<long, string>(now, s));
+                Thread.Sleep(500);
+            }
+        }
+
+        static long Gap(List<long> of, long from, long to)
+        {
+            long last = from, most = 0;
+            lock (of)
+                foreach (long t in of)
+                    if (t > from && t < to) { most = Math.Max(most, t - last); last = t; }
+            return Math.Max(most, to - last) / 10000;
+        }
+
+        /// <summary>One line for every recording: the longest time without one of each, up to the end.</summary>
+        public static void Gaps(long first, long end)
+        {
+            Console.WriteLine("  boşluk ms: çizim " + Gap(Paint, first, end) + ", dwm " + Gap(Second, first, end) + ", gelen " + Gap(Arrived, first, end) + ", alınan " + Gap(Taken, first, end) + ", döngü " + Gap(Loop, first, end));
+        }
+
         static int Count(List<long> of, long from, long to)
         {
             lock (of) return of.Count(delegate(long t) { return t >= from && t < to; });
@@ -65,7 +116,7 @@ namespace Kadraj.App
 
         public static void Print(RecordingClock clock, long first, double length)
         {
-            Console.WriteLine("  ölçüm: film | çizim | gelen | ikinci | alınan | yazılan | döngü | dwm kare | dwm piksel | tazeleme | işlemci % | dwm ms | örnek");
+            Console.WriteLine("  ölçüm: film | çizim | gelen | dwm | alınan | yazılan | döngü | dwm kare | dwm piksel | tazeleme | işlemci % | dwm ms | örnek");
             long step = RecordingClock.Second / 10;
             for (long t = first - 3 * step; t < first + (long)(length * 1e7) + 25 * step; t += step)
             {
@@ -75,10 +126,14 @@ namespace Kadraj.App
                 Console.WriteLine("  ölçüm: " + (clock.Position(t) / 1e7).ToString("0.0") + " | " + Count(Paint, t, t + step) + " | " + Count(Arrived, t, t + step) + " | " + Count(Second, t, t + step) + " | " + Count(Taken, t, t + step)
                     + " | " + Count(Wrote, t, t + step) + " | " + Count(Loop, t, t + step) + " | " + d + " | " + s.Count);
             }
+            foreach (KeyValuePair<long, string> p in programs) Console.WriteLine("  ölçüm programlar " + (clock.Position(p.Key) / 1e7).ToString("0.0") + ":" + p.Value);
         }
 
         [DllImport("dwmapi.dll", ExactSpelling = true)]
         static extern int DwmGetCompositionTimingInfo(IntPtr window, byte[] info);
+
+        [DllImport("dwmapi.dll", ExactSpelling = true)]
+        static extern int DwmFlush();
 
         [DllImport("kernel32.dll", ExactSpelling = true)]
         static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
