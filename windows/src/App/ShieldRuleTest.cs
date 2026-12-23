@@ -228,6 +228,16 @@ namespace Kadraj.App
                 }
                 Check(open.Count == 0 && closed.Count == 0, Say("%{0:0} büyüklükte beş özel yazı kapandı, altı sıradan satır açık{1}{2}", scale * 100, open.Count > 0 ? "; açıkta: " + string.Join(", ", open) : "", closed.Count > 0 ? "; boşuna: " + string.Join(", ", closed) : ""));
             }
+            // A game that needs all of the processor
+            List<Area> of;
+            byte[] calm = Paint(lines, "Segoe UI", 15, 900, 420, 1, out of);
+            finder.Letters = 1;
+            int usual = finder.Find(calm, 900, 420).Count;
+            finder.Own = new Interrupted { "olmayan bir kelime" };
+            Stopwatch clock = Stopwatch.StartNew();
+            int busy = finder.Find(calm, 900, 420).Count;
+            finder.Own = null;
+            Check(busy == usual && clock.ElapsedMilliseconds > 1100, Say("bilgisayar meşgulken de yalnızca özel yerler kapanıyor: {0} yerine {1}, {2} ms", usual, busy, clock.ElapsedMilliseconds));
             // A key in letters that are drawn so that no machine reads them, but everybody else does
             List<Area> at;
             byte[] script = Paint(new[] { "Şifre|gizli kelime burada", "Bugün hava çok güzel|" }, "Segoe Script", 17, 900, 100, 1, out at);
@@ -240,6 +250,16 @@ namespace Kadraj.App
             hidden = finder.Find(other, 900, 280);
             int covered = Enumerable.Range(0, 6).Count(i => Covered(at[2 * i], hidden) > 0.3);
             Check(covered <= 1 && Covered(at[13], hidden) >= 0.9, Say("Japonca bir sayfada altı satırdan {0} tanesi kapandı, posta adresinin %{1:0} kadarı", covered, 100 * Covered(at[13], hidden)));
+        }
+
+        /// <summary>Whoever goes through this list has to wait each time, as if other programs had their turn.</summary>
+        sealed class Interrupted : List<string>, IEnumerable<string>
+        {
+            IEnumerator<string> IEnumerable<string>.GetEnumerator()
+            {
+                Thread.Sleep(180);
+                return GetEnumerator();
+            }
         }
 
         static double Covered(Area place, List<PrivatePlace> found)

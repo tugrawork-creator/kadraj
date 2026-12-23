@@ -47,7 +47,37 @@ namespace Kadraj.Shield
         /// </summary>
         static Regex Rule(string pattern, RegexOptions options)
         {
-            return new Regex(pattern, options, TimeSpan.FromMilliseconds(100));
+            Regex rule = new Regex(pattern, options, TimeSpan.FromMilliseconds(100));
+            rules.Add(rule);
+            return rule;
+        }
+
+        // Before the first rule: they are made in the order in which they stand here.
+        static readonly List<Regex> rules = new List<Regex>();
+        static bool areReady;
+
+        /// <summary>
+        /// .NET translates a rule when it is used for the first time. For all of them that takes some tenths of a second, on a
+        /// busy computer much longer, and must not count as the work on a line.
+        /// </summary>
+        public static void Prepare()
+        {
+            lock (rules)
+            {
+                if (areReady) return;
+                foreach (Regex rule in rules)
+                    for (int i = 0; i < 3; i++)
+                        try
+                        {
+                            rule.Match("Ada: a@b.co, www.b.co/a_b-1 tel. +90 (5) 1.2.3.4 TR3 kart 4 No:1/2 sk. 12.01 a1:b2 $1 #a eyJ sk-1 ");
+                            break;
+                        }
+                        catch (RegexMatchTimeoutException)
+                        {
+                            // Now it is ready.
+                        }
+                areReady = true;
+            }
         }
 
         /// <summary>Longer lines are looked at in pieces of so many letters. Something private may lie across a cut: they overlap by so many.</summary>
@@ -268,11 +298,22 @@ namespace Kadraj.Shield
             ReadWord[] words = line.Words;
             for (int first = 0, end; first < words.Length; )
             {
-                int length = 0;
+                int length = 0, before = found.Count;
                 for (end = first; end < words.Length && (end == first || length + words[end].Text.Length <= Longest); end++) length += words[end].Text.Length + 1;
+                ReadLine piece = end - first == words.Length ? line : new ReadLine(words.Skip(first).Take(end - first).ToArray());
                 try
                 {
-                    FindIn(end - first == words.Length ? line : new ReadLine(words.Skip(first).Take(end - first).ToArray()), own, found, takesNames);
+                    try
+                    {
+                        FindIn(piece, own, found, takesNames);
+                    }
+                    catch (RegexMatchTimeoutException)
+                    {
+                        // The clock that stops a rule goes on while other programs have their turn, and while a rule is made ready
+                        // that is needed for the first time. A line that is made to keep it busy does so again.
+                        found.RemoveRange(before, found.Count - before);
+                        FindIn(piece, own, found, takesNames);
+                    }
                 }
                 catch (Exception e)
                 {
