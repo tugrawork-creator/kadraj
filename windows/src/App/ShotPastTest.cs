@@ -238,15 +238,21 @@ namespace Kadraj.App
                 List<int> late = new List<int>();
                 double[] backs = { stops[stops.Length - 2], 0.4, 1.3, stops[0], 0.9, stops[stops.Length / 2] };
                 Stopwatch going = Stopwatch.StartNew();
+                List<bool> right = new List<bool>();
                 foreach (double back in backs.Where(b => b <= film.Length))
                 {
                     Shot then = past.At(back);
                     if (then.Width != shot.Width || then.Height != shot.Height) isRight = false;
-                    if (part.Width == 0) late.Add(Lateness(then, window, pressed - (long)(back * RecordingClock.Second)));
+                    if (part.Width == 0)
+                    {
+                        late.Add(Lateness(then, window, pressed - (long)(back * RecordingClock.Second)));
+                        // Before the first one there is no other that could be nearer.
+                        right.Add(IsThen(late.Last(), back == stops[0] ? 2 * widest : widest));
+                    }
                     isRight &= Different(past.At(back), 0, 0, then, new RectI(0, 0, then.Width, then.Height)) == 0;
                 }
                 long each = going.ElapsedMilliseconds / (2 * late.Count + 1);
-                if (part.Width == 0) Check(isRight && late.All(l => IsThen(l, widest)), name + ": o andaki resim, sapması (ms) " + string.Join(" ", late) + "; biri " + each + " ms");
+                if (part.Width == 0) Check(isRight && right.All(r => r), name + ": o andaki resim, sapması (ms) " + string.Join(" ", late) + "; biri " + each + " ms");
                 else
                 {
                     // The same film as if all of it had been taken
