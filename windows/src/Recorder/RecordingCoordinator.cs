@@ -554,6 +554,8 @@ namespace Kadraj.Recorder
         {
             if (Phase != RecordingPhase.Recording || session == null) return;
             RecordingSession s = session;
+            // The film ends here, like a pause begins, and not when a busy computer has found the time for the rest.
+            if (!s.IsKeeping) s.Clock.Stop(RecordingClock.Now);
             SetPhase(RecordingPhase.Finishing);
             Desktop.KeepAwake(false);
             if (s.IsKeeping)
