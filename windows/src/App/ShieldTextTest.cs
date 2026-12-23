@@ -234,7 +234,8 @@ namespace Kadraj.App
             void Judge(byte[] sent, double now)
             {
                 int number = 0;
-                for (int bit = 0; bit < Bits; bit++) if (sent[(8 * Width + (2 * bit + 1) * Width / Bits / 2) * 4 + 1] >= 128) number |= 1 << bit;
+                // A cover on its way out of the page may lie on the number, but not on all of these rows.
+                for (int bit = 0; bit < Bits; bit++) if (new[] { 5, 32, 59 }.Count(y => sent[(y * Width + (2 * bit + 1) * Width / Bits / 2) * 4 + 1] >= 128) >= 2) number |= 1 << bit;
                 Screen s;
                 lock (shown)
                 {

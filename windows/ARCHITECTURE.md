@@ -335,6 +335,11 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
 - A page is read when it has changed (`TileMap` compares tiles of 32 points), in three pieces at the same time. While it is
   scrolled every picture is another one; then rows of points are found again, and the covers go along with what they lie on.
   What nobody has read yet is blurred. Films and games in full screen are not read.
+  A line that touched the edge of the page when it was read, or was only partly there, counts as unread: it was read wrong, and
+  nobody would look at it again. A line on the border of two pieces belongs to both. For a picture that nobody had time to look
+  at, the covers go all the way between the ones before and after it, and where nobody can tell how far a page was scrolled
+  (`Drift`), from top to bottom of what was scrolled. Such gaps are rare and depend on the moment: `--shield-test scroll` looks
+  for them by scrolling at random, `--shield-scrolls <first> <count>` does it hundreds of times.
 - The rules (`PrivateText`) expect that letters are mixed up and spaces are read where there are none, and hide rather one thing
   too many. Whoever writes a page must not be able to stop them: each has a time limit, and a line that reaches it is hidden.
   An English Windows reads a zero with a stroke in it as "ø" or "€"; `PrivateText.Straight` puts that right before the rules

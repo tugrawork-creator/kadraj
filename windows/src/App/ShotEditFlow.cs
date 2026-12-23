@@ -408,6 +408,14 @@ namespace Kadraj.App
             Check(model.Edit.Marks.Count == before + found.Count && Has(window.Tools, "Yeni bir yer yok"), "ikinci kez aynı yer eklenmiyor");
             window.React(Keys.Z, ModifierKeys.Control);
             Check(model.Edit.Marks.Count == before, "tek adımda geri alınıyor");
+            // Somebody draws while it is looking.
+            Press(find);
+            model.BeginDrag();
+            bool waits = !WaitFor(() => find.IsEnabled, 3000) && Has(window.Tools, "Aranıyor…") && model.Edit.Marks.Count == before;
+            model.EndDrag();
+            Check(waits && WaitFor(() => find.IsEnabled, 30000) && model.Edit.Marks.Count == before + found.Count, "o sırada bir şey çizilirken bulunanlar kaybolmuyor, çizim bitince geliyor");
+            window.React(Keys.Z, ModifierKeys.Control);
+            Check(model.Edit.Marks.Count == before, "o da tek adımda geri alınıyor");
         }
 
         static void CheckKeysBeside(ShotWindow window, ShotMark arrow)

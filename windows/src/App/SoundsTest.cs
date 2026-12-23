@@ -38,6 +38,7 @@ namespace Kadraj.App
         {
             SoundsTest.folder = folder;
             Directory.CreateDirectory(folder);
+            Listened();
             Written();
             Kept();
             Edited();
@@ -79,6 +80,30 @@ namespace Kadraj.App
             List<ProgramSounds.Program> all = new List<ProgramSounds.Program>();
             foreach (string n in names) all.Add(new ProgramSounds.Program { Process = uint.Parse(n.Split('|')[0]), Key = n.Split('|')[1], Name = n.Split('|')[1] });
             return all;
+        }
+
+        /// <summary>Who has started whom: "number name parent"</summary>
+        static string Listened(uint[] playing, params string[] running)
+        {
+            Dictionary<uint, Desktop.ProcessEntry> all = new Dictionary<uint, Desktop.ProcessEntry>();
+            foreach (string r in running)
+            {
+                string[] parts = r.Split(' ');
+                all.Add(uint.Parse(parts[0]), new Desktop.ProcessEntry { Name = parts[1], Parent = uint.Parse(parts[2]) });
+            }
+            return string.Join(", ", ProgramSounds.Listened(playing.ToList(), all, 99, p => null).Select(p => p.Name + " " + p.Process).OrderBy(x => x, StringComparer.Ordinal));
+        }
+
+        static void Listened()
+        {
+            Console.WriteLine("Kim dinleniyor");
+            string[] chat = { "1 windows.exe 0", "10 chat.exe 1", "11 chat.exe 10", "12 chat.exe 10", "20 browser.exe 10", "21 browser.exe 20" };
+            Check(Listened(new uint[] { 11 }, chat) == "chat 10", "tek başına çalan sohbet programı bütün olarak");
+            Check(Listened(new uint[] { 11, 21 }, chat) == "browser 20, chat 11", "sohbette tıklanan bağlantıyı açan tarayıcı çalınca sohbet susmuyor: " + Listened(new uint[] { 11, 21 }, chat));
+            Check(Listened(new uint[] { 11, 12, 21 }, chat) == "browser 20, chat 11, chat 12", "sohbetin iki ayrı sesi de duyuluyor");
+            Check(Listened(new uint[] { 10, 21 }, chat) == "browser 20", "oyunu açan başlatıcının kendi sesi oyunla iki kez duyulmuyor");
+            Check(Listened(new uint[] { 11, 13, 21 }, chat.Concat(new[] { "13 chat.exe 11" }).ToArray()) == "browser 20, chat 11", "iç içe iki süreç iki kez dinlenmiyor");
+            Check(Listened(new uint[] { 99, 11 }, chat.Concat(new[] { "99 kadraj.exe 1" }).ToArray()) == "chat 10", "Kadraj'ın kendisi dinlenmiyor");
         }
 
         static double Strength(string path, double pitch, double from, double length)

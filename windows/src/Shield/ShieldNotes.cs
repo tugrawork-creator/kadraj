@@ -153,7 +153,8 @@ namespace Kadraj.Shield
         /// <param name="since">When the screen began to look like that. The recording has it from then on, which can be a while before somebody looks.</param>
         /// <param name="first">Since when it had not looked any more as in the look before (Unseen.First)</param>
         /// <param name="lower">By how much things stood lower then (Unseen.Lower)</param>
-        public void AddTexts(long time, long since, long first, List<NamedPlace> places, List<Area> notRead, double[] lower)
+        /// <param name="drift">Where nobody knows by how much; null: nowhere</param>
+        public void AddTexts(long time, long since, long first, List<NamedPlace> places, List<Area> notRead, double[] lower, Drift drift = null)
         {
             if (places.Count > MostAtOnce) places = new List<NamedPlace> { new NamedPlace { Place = places.Select(p => p.Place).Aggregate(Both), Name = -1 } };
             lock (gate)
@@ -164,20 +165,21 @@ namespace Kadraj.Shield
                 {
                     first = since;
                     lower = null;
+                    drift = null;
                 }
                 else if (since - first > Short)
                 {
                     missed.Add(new[] { first, since });
                     if (Memory != long.MaxValue) missed.RemoveAll(m => m[1] < time - Memory);
                 }
-                Add(texts, time, first - Around, Around, places.ConvertAll(p => p.Place), places.ConvertAll(p => p.Name), lower);
-                Add(unread, time, first - Around, Around, notRead, null, lower);
+                Add(texts, time, first - Around, Around, places.ConvertAll(p => p.Place), places.ConvertAll(p => p.Name), lower, drift);
+                Add(unread, time, first - Around, Around, notRead, null, lower, drift);
                 appeared = since;
             }
         }
 
         /// <param name="lower">By how much things stood lower the last time; null: the recording has no other pictures between that and now.</param>
-        void Add(Track t, long time, long from, long after, List<Area> places, List<int> names, double[] lower)
+        void Add(Track t, long time, long from, long after, List<Area> places, List<int> names, double[] lower, Drift drift = null)
         {
             Step s = t.Steps.Count > 0 ? t.Steps[t.Steps.Count - 1] : null;
             // What is not known to have changed has stayed as it was.
@@ -197,7 +199,7 @@ namespace Kadraj.Shield
                     int was = names != null ? Partner(t.Given, t.GivenNames, p, names[i]) : t.Given.FindIndex(a => IsNear(a, p, 0));
                     if (was >= 0) way = Both(way, t.Given[was]);
                     if (was >= 0 && IsNear(places[i], t.Given[was], Near)) rests[was] = true;
-                    else way = Way(way, places[i], lower, 1);
+                    else way = Way(way, places[i], lower, 1, drift);
                 }
                 now.Add(p);
                 ways.Add(way.Intersect(Area.Unit));
@@ -217,9 +219,9 @@ namespace Kadraj.Shield
                 return;
             }
             // What has gone went the same way, perhaps under something else, where nobody finds it any more.
-            for (int i = 0; hasWays && lower.Length > 0 && i < rests.Length; i++)
+            for (int i = 0; hasWays && (lower.Length > 0 || drift != null) && i < rests.Length; i++)
             {
-                Area way = Way(t.Given[i], t.Given[i], lower, -1).Intersect(Area.Unit);
+                Area way = Way(t.Given[i], t.Given[i], lower, -1, drift).Intersect(Area.Unit);
                 if (rests[i] || way.IsEmpty) continue;
                 ways.Add(way);
                 if (names != null) whose.Add(t.GivenNames[i]);
@@ -243,8 +245,9 @@ namespace Kadraj.Shield
         }
 
         /// <summary>This and all of the way to where something was the last time (1), or to where it has gone since then (-1).</summary>
-        static Area Way(Area all, Area from, double[] lower, int direction)
+        static Area Way(Area all, Area from, double[] lower, int direction, Drift drift)
         {
+            if (drift != null) all = Both(all, drift.Way(from));
             foreach (double l in lower) all = Both(all, from.Offset(0, l * direction));
             return all;
         }
@@ -463,6 +466,8 @@ namespace Kadraj.Shield
             bool areTexts = t.Kind == HiddenKind.Text;
             foreach (Step s in t.Steps)
             {
+                // It was over before the clip has begun.
+                if (position(s.Until) <= 0 && position(s.Seen) + Around <= 0) continue;
                 double start = At(s.From, position), end = Math.Max(At(s.Until, position), At(s.Seen, position) + Lasts);
                 if (end <= start) continue;
                 List<int> now = new List<int>();

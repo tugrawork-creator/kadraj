@@ -342,10 +342,7 @@ namespace Kadraj.Shield
             {
                 known[i] = !map.HasInk[i] || by.Tiles.Marks[i] == map.Marks[i] && (by.NotRead == null || !by.NotRead[i]);
                 // Where it was before may be one of the places that nobody has read.
-                if (known[i] || by.NotRead != null) continue;
-                uint isIn = 0;
-                map.FindIn(by.Tiles, moves, i, ref isIn);
-                known[i] = map.IsAll(i, isIn);
+                if (!known[i] && by.NotRead == null) known[i] = map.IsIn(i, by.Tiles, moves);
             }
             return known;
         }
@@ -503,9 +500,8 @@ namespace Kadraj.Shield
                             Buffer.BlockCopy(page, top * width, rows, 0, rows.Length);
                             foreach (PrivatePlace p in finder.Find(rows, width, bottom - top))
                             {
-                                double middle = (p.Place.Top + p.Place.Bottom) / 2 + top;
-                                if (middle < piece[0] || middle >= piece[1]) continue;
-                                lock (found) found.Add(new PrivatePlace { Kind = p.Kind, Place = Part(p.Place.Left, p.Place.Top + top, p.Place.Right, p.Place.Bottom + top, width, height) });
+                                if (!IsOf(piece, p.Place.Top + top, p.Place.Bottom + top, top, bottom)) continue;
+                                lock (found) AddOnce(found, new PrivatePlace { Kind = p.Kind, Place = Part(p.Place.Left, p.Place.Top + top, p.Place.Right, p.Place.Bottom + top, width, height) });
                             }
                         }
                     }
@@ -521,6 +517,36 @@ namespace Kadraj.Shield
             if (problem != null) throw problem;
             if (before != null) TakeOver(found);
             return found;
+        }
+
+        /// <summary>
+        /// Whether a place belongs to a piece. One on the border belongs to both: each sees it a fraction of a point higher or
+        /// lower than the other, and if only its middle counted, each could take it for one of the other.
+        /// </summary>
+        /// <param name="first">What the piece has seen: from this row on, up to the row before end</param>
+        public static bool IsOf(int[] piece, double top, double bottom, int first, int end)
+        {
+            double middle = (top + bottom) / 2;
+            if (middle >= piece[0] && middle < piece[1]) return true;
+            // Of a line at the edge of what it has seen a part may be missing.
+            const int room = 3;
+            return bottom > piece[0] && top < piece[1] && top >= first + room && bottom <= end - room;
+        }
+
+        /// <summary>What two pieces have found is one place, as large as both say.</summary>
+        static void AddOnce(List<PrivatePlace> found, PrivatePlace p)
+        {
+            for (int i = 0; i < found.Count; i++)
+            {
+                Area a = found[i].Place, both = a.Intersect(p.Place);
+                if (both.IsEmpty || both.Width * both.Height < 0.6 * Math.Max(a.Width * a.Height, p.Place.Width * p.Place.Height)) continue;
+                // What is private matters more than that something could not be read.
+                if (found[i].Kind != PrivateKind.Unread) p.Kind = found[i].Kind;
+                p.Place = ShieldNotes.Both(a, p.Place);
+                found[i] = p;
+                return;
+            }
+            found.Add(p);
         }
 
         /// <summary>What was private in the last reading is so where it stands now, however it is read there. In the other rows nobody has read again.</summary>
@@ -606,7 +632,7 @@ namespace Kadraj.Shield
                 all.IsLook = true;
                 all.Since = s.Since;
                 all.First = s.First;
-                if ((isHidden || wasHidden) && told != null && s.First < s.Since) all.Lower = Lower(s, told);
+                if ((isHidden || wasHidden) && told != null && s.First < s.Since) all.Lower = Lower(s, told, out all.Drift);
                 told = s;
                 wasHidden = isHidden;
             }
@@ -617,9 +643,10 @@ namespace Kadraj.Shield
                 Judge(after, next.Places, ref next.Fog);
                 if (at >= 0 && (next.Places.Count > 0 || next.Fog != null || all.Places.Count > 0 || all.Fog != null))
                 {
-                    double[] lower = Lower(seen[after], seen[at]);
-                    all.Stretch(lower, -1);
-                    next.Stretch(lower, 1);
+                    Drift drift;
+                    double[] lower = Lower(seen[after], seen[at], out drift);
+                    all.Stretch(lower, -1, drift);
+                    next.Stretch(lower, 1, drift);
                 }
                 all.Add(next);
             }
@@ -627,11 +654,16 @@ namespace Kadraj.Shield
         }
 
         /// <summary>By how much things stood lower in an earlier picture (fractions of its height), what most of it says first.</summary>
-        double[] Lower(Seen s, Seen before)
+        /// <param name="drift">Where that does not explain what is seen; null: nowhere</param>
+        double[] Lower(Seen s, Seen before, out Drift drift)
         {
+            drift = null;
             if (s.Tiles == null || before.Tiles == null || s.Tiles == before.Tiles || !s.Tiles.IsAsLargeAs(before.Tiles) || !s.Tiles.DiffersIn(Fewest, before.Tiles)) return Unseen.Resting;
             index.Fill(before.Tiles);
-            return Array.ConvertAll(s.Tiles.Moves(before.Tiles, s.IsFilm, index, Share), rows => rows / (double)s.Tiles.Height);
+            int[] moves = s.Tiles.Moves(before.Tiles, s.IsFilm, index, Share);
+            // In lists the same words come again and again: after a long way another line may stand where one is looked for.
+            drift = Drift.Between(s.Tiles, before.Tiles, s.Time - before.Time > Second / 10 ? null : moves, s.IsFilm);
+            return Array.ConvertAll(moves, rows => rows / (double)s.Tiles.Height);
         }
 
         /// <summary>The pictures between these moments that were looked at (their times).</summary>
@@ -693,10 +725,7 @@ namespace Kadraj.Shield
             for (int i = 0; i < map.Marks.Length; i++)
             {
                 if (!map.HasInk[i] || old != null && old.Tiles.Marks[i] == map.Marks[i] || next != null && next.Tiles.Marks[i] == map.Marks[i] || s.IsFilm != null && s.IsFilm[i]) continue;
-                uint isIn = 0;
-                if (old != null) map.FindIn(old.Tiles, sinceOld, i, ref isIn);
-                if (next != null && next != old) map.FindIn(next.Tiles, untilNext, i, ref isIn);
-                if (map.IsAll(i, isIn)) continue;
+                if (map.IsIn(i, old == null ? null : old.Tiles, sinceOld, next == null || next == old ? null : next.Tiles, untilNext)) continue;
                 // Nobody has read it. If it only flashes up, and nothing private is near, it may be seen: a film, a letter that is being typed.
                 if (next != null && !isScrolled)
                 {
@@ -706,6 +735,7 @@ namespace Kadraj.Shield
                 if (fog == null) fog = new Fog(map);
                 if (fog.Tiles.Length == map.Marks.Length) fog.Tiles[i] = true;
             }
+            if (fog != null && isScrolled) fog.FillLines(map);
         }
 
         /// <summary>Whether a tile stood still around a picture for so long that somebody could read it.</summary>
@@ -799,19 +829,23 @@ namespace Kadraj.Shield
         public long Since, First;
         /// <summary>If there are such: by how much things stood lower in the look before (fractions of the height; above: less than 0), where something was scrolled</summary>
         public double[] Lower = Resting;
+        /// <summary>And where nobody knows by how much; null: nowhere</summary>
+        public Drift Drift;
 
         /// <summary>Also the ways that go up or down from it.</summary>
         /// <param name="direction">1: to where it was before, -1: to where it is afterwards</param>
-        public void Stretch(double[] lower, int direction)
+        /// <param name="drift">See Drift</param>
+        public void Stretch(double[] lower, int direction, Drift drift)
         {
             for (int i = 0; i < Places.Count; i++)
             {
                 NamedPlace p = Places[i];
                 Area from = p.Place;
                 foreach (double l in lower) p.Place = ShieldNotes.Both(p.Place, from.Offset(0, l * direction));
+                if (drift != null) p.Place = ShieldNotes.Both(p.Place, drift.Way(from));
                 Places[i] = p;
             }
-            if (Fog != null) Fog.Stretch(lower, direction);
+            if (Fog != null) Fog.Stretch(lower, direction, drift);
         }
 
         public void Add(Unseen other)
@@ -819,6 +853,132 @@ namespace Kadraj.Shield
             Places.AddRange(other.Places);
             if (Fog == null) Fog = other.Fog;
             else if (other.Fog != null) Fog.Add(other.Fog);
+        }
+    }
+
+    /// <summary>
+    /// The parts of a screen in which a page was scrolled between two pictures, and nobody can tell how far. Whatever stood in
+    /// one of them, or stands there now, may have been anywhere in it in between.
+    /// </summary>
+    sealed class Drift
+    {
+        /// <summary>So many tiles above each other, at least, are a page; and this part of what is written there is another one (Many / All).</summary>
+        const int Fewest = 2, Many = 3, All = 4;
+
+        readonly int columns, rows;
+        readonly double width, height;
+        /// <summary>Tiles that look different</summary>
+        readonly bool[] differs;
+        /// <summary>For each column of tiles: the first row, and the one after the last. The same: nothing there was scrolled.</summary>
+        readonly int[] first, end;
+
+        Drift(TileMap map)
+        {
+            columns = map.Columns;
+            rows = map.Rows;
+            width = TileMap.Side / (double)map.Width;
+            height = TileMap.Side / (double)map.Height;
+            differs = new bool[columns * rows];
+            first = new int[columns];
+            end = new int[columns];
+        }
+
+        /// <param name="moves">What is known about the way (TileMap.Moves); null: it is not to be trusted.</param>
+        /// <param name="isFilm">Tiles that are not asked; may be null</param>
+        public static Drift Between(TileMap map, TileMap before, int[] moves, bool[] isFilm)
+        {
+            Drift drift = new Drift(map);
+            bool isAnywhere = false;
+            bool[] isNew = new bool[drift.differs.Length], isAlone = new bool[drift.columns];
+            for (int i = 0; i < isNew.Length; i++)
+            {
+                if (map.Marks[i] == before.Marks[i] || isFilm != null && isFilm[i]) continue;
+                drift.differs[i] = true;
+                isNew[i] = moves == null ? map.HasInk[i] || before.HasInk[i] : map.HasInk[i] && !map.IsIn(i, before, moves);
+            }
+            for (int c = 0; c < drift.columns; c++)
+            {
+                int first = -1, last = -1, count = 0, written = 0, pictures = 0;
+                for (int r = 0; r < drift.rows; r++)
+                {
+                    if (!isNew[r * drift.columns + c]) continue;
+                    if (first < 0) first = r;
+                    last = r;
+                    count++;
+                }
+                isAlone[c] = count > 0 && count < Fewest;
+                if (count < Fewest) continue;
+                for (int i = first * drift.columns + c; i <= last * drift.columns + c; i += drift.columns)
+                    if (map.HasInk[i] || before.HasInk[i]) written++;
+                    else if (map.IsPicture(i)) pictures++;
+                // In a game everything is another one all the time, and next to nothing of it is text.
+                if (count * All < written * Many || pictures > written) continue;
+                drift.first[c] = first;
+                drift.end[c] = last + 1;
+                isAnywhere = true;
+            }
+            // The end of a line that is longer than the others went the way of what is beside it.
+            for (int c = 1; c < drift.columns; c++) drift.GoWith(c, c - 1, isAlone);
+            for (int c = drift.columns - 2; c >= 0; c--) drift.GoWith(c, c + 1, isAlone);
+            drift.Square();
+            return isAnywhere ? drift : null;
+        }
+
+        /// <summary>What is scrolled is a rectangle: columns beside each other go as far up and down as the ones with the most in them.</summary>
+        void Square()
+        {
+            for (int c = 0, next; c < columns; c = next)
+            {
+                next = c + 1;
+                if (end[c] == first[c]) continue;
+                int top = first[c], bottom = end[c];
+                for (; next < columns && end[next] > first[next]; next++)
+                {
+                    top = Math.Min(top, first[next]);
+                    bottom = Math.Max(bottom, end[next]);
+                }
+                for (int i = c; i < next; i++)
+                {
+                    first[i] = top;
+                    end[i] = bottom;
+                }
+            }
+        }
+
+        void GoWith(int column, int other, bool[] isAlone)
+        {
+            if (!isAlone[column] || end[column] > first[column]) return;
+            first[column] = first[other];
+            end[column] = end[other];
+        }
+
+        /// <summary>All of the way that something may have gone, with the place itself (fractions of the picture).</summary>
+        public Area Way(Area place)
+        {
+            Area all = place;
+            int top = Math.Max(0, (int)(place.Top / height)), bottom = Math.Min(rows - 1, (int)(place.Bottom / height));
+            for (int c = Math.Max(0, (int)(place.Left / width)), last = Math.Min(columns - 1, (int)(place.Right / width)); c <= last; c++)
+            {
+                if (end[c] == first[c]) continue;
+                for (int r = top; r <= bottom; r++)
+                    if (differs[r * columns + c])
+                    {
+                        all = ShieldNotes.Both(all, new Area(place.Left, first[c] * height, place.Right, Math.Min(1, end[c] * height)));
+                        break;
+                    }
+            }
+            return all;
+        }
+
+        /// <summary>The same for tiles</summary>
+        public void Stretch(bool[] tiles)
+        {
+            for (int c = 0; c < columns; c++)
+            {
+                bool isIn = false;
+                for (int r = 0; r < rows && end[c] > first[c]; r++) isIn |= tiles[r * columns + c] && differs[r * columns + c];
+                for (int r = first[c]; isIn && r < end[c]; r++) tiles[r * columns + c] = true;
+            }
         }
     }
 
@@ -844,10 +1004,36 @@ namespace Kadraj.Shield
             if (other.Tiles.Length == Tiles.Length) for (int i = 0; i < Tiles.Length; i++) Tiles[i] |= other.Tiles[i];
         }
 
+        /// <summary>A line is read as a whole: where nobody has read a part of it, small letters beside it do not count as read either.</summary>
+        public void FillLines(TileMap map)
+        {
+            bool[] hasInk = map.HasInk;
+            if (hasInk.Length != Tiles.Length) return;
+            for (int y = 0; y < Rows; y++)
+                for (int x = 0; x < Columns;)
+                {
+                    int first = y * Columns + x, end = first, last = (y + 1) * Columns;
+                    bool isFoggy = false;
+                    // Between two words may be a tile with nothing in it.
+                    while (end < last && (hasInk[end] || end > first && end + 1 < last && hasInk[end + 1])) isFoggy |= Tiles[end++];
+                    for (int i = first; isFoggy && i < end; i++) Tiles[i] = true;
+                    x = Math.Max(end, first + 1) - y * Columns;
+                }
+            // A few of its rows may reach into the tiles above and below.
+            bool[] from = (bool[])Tiles.Clone();
+            for (int i = 0; i < from.Length; i++)
+            {
+                if (!from[i]) continue;
+                if (i >= Columns && map.GoesOnBelow(i - Columns)) Tiles[i - Columns] = true;
+                if (i + Columns < from.Length && map.GoesOnBelow(i)) Tiles[i + Columns] = true;
+            }
+        }
+
         /// <summary>Also the tiles on the ways that go up or down from it (Unseen.Stretch).</summary>
-        public void Stretch(double[] lower, int direction)
+        public void Stretch(double[] lower, int direction, Drift drift)
         {
             bool[] from = (bool[])Tiles.Clone();
+            if (drift != null) drift.Stretch(Tiles);
             foreach (double l in lower)
             {
                 double way = l * direction / Height;
