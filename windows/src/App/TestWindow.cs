@@ -25,6 +25,19 @@ namespace Kadraj.App
         public Size Wanted;
         public IntPtr Window;
         long painted, pause;
+        readonly System.Collections.Generic.List<long> paints = new System.Collections.Generic.List<long>();
+
+        /// <summary>When it was drawn for the first time after this moment; long.MaxValue: never. A machine with much to do leaves it alone for a while.</summary>
+        public long PaintedAfter(long time)
+        {
+            lock (paints)
+            {
+                int at = paints.BinarySearch(time + 1);
+                if (at < 0) at = ~at;
+                return at < paints.Count ? paints[at] : long.MaxValue;
+            }
+        }
+
         /// <summary>The longest time between two of its pictures since this was last asked, in milliseconds. It counts up to now.</summary>
         public long LongestPause()
         {
@@ -85,6 +98,7 @@ namespace Kadraj.App
         protected override void OnPaint(PaintEventArgs e)
         {
             long now = RecordingClock.Now, ms = (now - Origin) / 10000, before = Interlocked.Exchange(ref painted, now);
+            lock (paints) paints.Add(now);
             if (before != 0) Interlocked.Exchange(ref pause, Math.Max(Interlocked.Read(ref pause), now - before));
             int w = ClientSize.Width, h = ClientSize.Height;
             for (int b = 0; b < Bars; b++)
