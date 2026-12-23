@@ -420,6 +420,28 @@ footer li a:hover{text-decoration:underline;text-decoration-thickness:1.5px;text
 .desks img+img{margin-top:clamp(26px,4vw,58px)}
 
 /* one moment, two pictures: drag the line. Without the script they stand below each other. */
+/* the director: a film, what was heard in it, and four places to go to */
+.directed{display:grid;grid-template-columns:minmax(0,1fr) clamp(230px,25%,310px);margin:0;overflow:hidden;border-radius:var(--round);background:var(--night);color:#fff;box-shadow:0 40px 70px -44px rgba(40,20,80,.7);
+  --c1:#9b7bff;--c2:#ffb627;--c3:#2fcf9b;--c4:var(--rec)}
+.directed .c1{--c:var(--c1)}.directed .c2{--c:var(--c2)}.directed .c3{--c:var(--c3)}.directed .c4{--c:var(--c4)}
+.directed .picture{position:relative;aspect-ratio:16/9;background:#141a3c}
+.directed .picture img,.directed video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.directed video{opacity:0}.directed .on video{opacity:1}
+.directed .pp{width:40px;height:40px}
+.directed .cues{display:grid;grid-auto-rows:1fr;margin:0;padding:10px;gap:4px;list-style:none}
+.directed .cues button{display:grid;align-content:center;gap:2px;width:100%;height:100%;padding:10px 14px 10px 22px;border:0;border-radius:20px;position:relative;font:inherit;text-align:left;color:#fff;background:none;cursor:pointer;transition:background .25s}
+.directed .cues button::before{content:"";position:absolute;left:8px;top:50%;width:5px;height:34px;margin-top:-17px;border-radius:3px;background:var(--c)}
+:root:not(.js) .directed button,:root:not(.js) .directed .track{cursor:default}
+.directed .cues button:hover{background:rgba(255,255,255,.06)}.directed .cues .now{background:rgba(255,255,255,.13)}
+.directed .cues b{font-size:18px;line-height:1.2;font-weight:800;letter-spacing:-.025em}
+.directed .cues span{color:#bdb7c7;font-size:15px;line-height:1.35}
+.directed .heard{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:1fr 1fr;align-items:center;gap:0 14px;padding:16px 20px 4px;color:#bdb7c7;font-size:14px;font-weight:700}
+.directed .track{position:relative;grid-column:2;grid-row:1/3;height:92px;cursor:pointer}
+.directed .track svg{display:block;width:100%;height:100%;border-radius:12px;background:rgba(255,255,255,.05)}
+.directed .track rect{fill:var(--c);opacity:.26}
+.directed .track path{fill:none;stroke:#fff;stroke-width:2.5px;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.js .directed .track::after{content:"";position:absolute;top:-5px;bottom:-5px;left:calc(var(--t,0)*100%);width:3px;margin-left:-1.5px;border-radius:2px;background:var(--rec);box-shadow:0 0 0 2px var(--night)}
+.directed figcaption{grid-column:1/-1;text-align:left;padding:10px 20px 18px;color:#a29cae;font-size:14.5px}
 .compare{margin:0}
 .compare figcaption{margin:16px 0 0;color:var(--muted);font-size:14.5px;line-height:1.55}
 .both{position:relative;display:grid;gap:12px;--x:50%}
@@ -594,6 +616,8 @@ pre code{padding:0!important;background:none;font-size:1em}
   footer{grid-template-columns:1fr 1fr 1fr}footer>div:first-child{grid-column:1/-1}
 }
 @media (max-width:860px){
+  .directed{grid-template-columns:1fr}.directed .heard{grid-row:2;padding:14px 14px 2px;gap:0 10px}.directed .track{height:74px}
+  .directed .cues{grid-template-columns:1fr 1fr;padding:8px}.directed .cues b{font-size:16.5px}.directed .cues span{font-size:14px}.directed .cues button{padding:9px 8px 9px 20px;align-content:start}
   .burger{display:grid}html:not(.js) .burger{display:none}
   .bar{width:calc(100% - 24px);height:60px;padding-right:8px;border-radius:19px}
   .bar .btn{margin-left:auto}

@@ -35,6 +35,9 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - **Stream Shield** on Windows: you choose which programs viewers see, and everything else on your screen is covered. On a
   small **stream desk** you see what goes out and switch programs off, by picture or by sound. **Twitch chat** can stand
   on top of your game, only for you
+- **Director** on Windows: your camera or your character grows when you speak on stream, goes back to its corner when the
+  game heats up and jumps forward when you shout. It does the same for a finished recording. **Show Replay** plays the
+  last four seconds to your viewers once more, in slow motion. After the stream, Kadraj looks for the best moments by itself
 - **Screenshots** on Windows, with Ctrl+Alt+F or the Print Screen key: an area, a window or a display, and a game in full
   screen at once. Add arrows, frames, text and a background, or hide a part for good. If you pressed too late while the last
   seconds of a game are being kept, choose a picture from the five seconds before

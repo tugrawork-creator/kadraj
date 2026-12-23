@@ -12,7 +12,7 @@
  "og_title": "İzleyicin yalnızca izin verdiğini görür",
  "og_alt": "Pembe bir zeminde oyuncak bir kalkan ve bir yayın kulesi; yanında “İzleyicin yalnızca izin verdiğini görür” yazısı, Kadraj ikonu ve Tuğra Avcı'nın adı",
  "date": "2026-12-23", "changed": "2026-12-23",
- "card": "Yayın Kalkanı, birkaç servise birden yayın, oyunun üstünde Twitch sohbeti."
+ "card": "Yayın Kalkanı, kameranı yöneten Yönetmen, birkaç servise birden yayın, Twitch sohbeti."
 }
 -->
 <p class="answer">Kadraj oyununu Twitch, YouTube, Kick ya da kendi adresine yayınlar ve aynı anda kaydeder. Yayında hangi programların görüneceğini sen seçersin; gelen mesaj, mail ve masaüstün izleyiciye gitmez. Yayın bitince elinde kurgulayabileceğin bir kayıt kalır.</p>
@@ -45,8 +45,8 @@
       <p>Mikrofonunu da buradan susturursun. Sessizken çubuk ve oyunun üstündeki işaret bunu yazar, dakikalarca boşa konuşmazsın.</p>
     </div>
     <div class="panel-c rose real desks">
-      <img src="/assets/stream-desk.webp" width="820" height="1300" loading="lazy" alt="Yayın masası, Görünenler: üstte izleyicinin gördüğü küçük görüntü, altında açık olan Zıplama Turu ve Tarayıcı, kapalı olan Lonca Sohbet ve Müzik Kutusu; en altta “Şu an 3 özel yazı kapalı.”">
-      <img src="/assets/stream-desk-sounds.webp" width="820" height="1196" loading="lazy" alt="Yayın masası, Duyulanlar: Mikrofon, Lonca Sohbet ve Zıplama Turu açık, Müzik Kutusu kapalı">
+      <img src="/assets/stream-desk-live.webp" width="820" height="1319" loading="lazy" alt="Yayın masası, Görünenler: üstte izleyicinin gördüğü küçük görüntü, altında açık olan Zıplama Turu ve Tarayıcı, kapalı olan Lonca Sohbet ve Müzik Kutusu; en altta “Şu an 3 özel yazı kapalı.”">
+      <img src="/assets/stream-desk-heard.webp" width="820" height="1196" loading="lazy" alt="Yayın masası, Duyulanlar: Mikrofon, Lonca Sohbet ve Zıplama Turu açık, Müzik Kutusu kapalı">
     </div>
   </div>
 </section>
@@ -63,6 +63,39 @@
   </div>
 </section>
 
+<section class="wrap" id="yonetmen">
+  <h2>Sen oyna. <em>Kameran yerini bulur.</em></h2>
+  <p class="under"><b>Yönetmen</b> senin sesini ve oyunun sesini dinler, kameranı ya da karakterini ona göre yerleştirir. Bu filmdeki bütün yerleri Kadraj seçti.</p>
+  <figure class="directed">
+    <div class="picture" data-loop>
+      <img src="/assets/director.webp" width="1280" height="720" loading="lazy" alt="Çizilmiş bir oyun solda duruyor, sağında kulaklıklı bir tilki konuşuyor">
+      <video width="1280" height="720" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/director-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/director.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Filmi oynat" data-pause="Filmi duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+    <ol class="cues">
+      <li><button type="button" class="c1" data-from="0.4" data-a="0.7" data-b="9"><b>Konuşuyorsun</b><span>Kameran büyür.</span></button></li>
+      <li><button type="button" class="c2" data-from="8.6" data-a="9" data-b="12.7"><b>Uzun uzun anlatıyorsun</b><span>Oyunun yanına geçer.</span></button></li>
+      <li><button type="button" class="c3" data-from="12.4" data-a="12.7" data-b="20.2"><b>Oyun kızışıyor</b><span>Köşesine çekilir.</span></button></li>
+      <li><button type="button" class="c4" data-from="19.6" data-a="20.2" data-b="22.4"><b>Bağırıyorsun</b><span>Öne çıkar.</span></button></li>
+    </ol>
+    <div class="heard" aria-hidden="true"><span>Sen</span><span>Oyun</span><div class="track"><svg viewBox="0 0 600 100" preserveAspectRatio="none"><rect class="c1" x="17.5" y="0" width="207.5" height="100"/><rect class="c2" x="225" y="0" width="92.5" height="100"/><rect class="c3" x="317.5" y="0" width="187.5" height="100"/><rect class="c4" x="505" y="0" width="55" height="100"/><path d="M2.5 23V25M7.5 23V25M12.5 23V25M17.5 23V25M22.5 23V25M27.5 8.68V39.3M32.5 8.07V39.9M37.5 9.57V38.4M42.5 7.97V40M47.5 8.2V39.8M52.5 11V37M57.5 23V25M62.5 23V25M67.5 9.61V38.4M72.5 7.53V40.5M77.5 8.06V39.9M82.5 9.09V38.9M87.5 9.98V38M92.5 10.8V37.2M97.5 16.6V31.4M102.5 23V25M107.5 23V25M112.5 23V25M117.5 19.1V28.9M122.5 9.38V38.6M127.5 8.57V39.4M132.5 8.58V39.4M137.5 10.7V37.3M142.5 8.52V39.5M147.5 9.09V38.9M152.5 8.61V39.4M157.5 9.44V38.6M162.5 13.3V34.7M167.5 23V25M172.5 12.6V35.4M177.5 10.1V37.9M182.5 9.52V38.5M187.5 10.7V37.3M192.5 10.4V37.6M197.5 23V25M202.5 23V25M207.5 23V25M212.5 20.9V27.1M217.5 8.08V39.9M222.5 9.12V38.9M227.5 7.91V40.1M232.5 10.9V37.1M237.5 9.96V38M242.5 11.2V36.8M247.5 19.4V28.6M252.5 23V25M257.5 23V25M262.5 23V25M267.5 8.45V39.6M272.5 8.96V39M277.5 9.87V38.1M282.5 7.74V40.3M287.5 10.7V37.3M292.5 8.17V39.8M297.5 9.97V38M302.5 11.3V36.7M307.5 14.1V33.9M312.5 22.6V25.4M317.5 23V25M322.5 23V25M327.5 23V25M332.5 23V25M337.5 23V25M342.5 23V25M347.5 23V25M352.5 23V25M357.5 23V25M362.5 23V25M367.5 23V25M372.5 23V25M377.5 23V25M382.5 23V25M387.5 23V25M392.5 23V25M397.5 23V25M402.5 23V25M407.5 23V25M412.5 23V25M417.5 23V25M422.5 23V25M427.5 23V25M432.5 23V25M437.5 23V25M442.5 23V25M447.5 23V25M452.5 23V25M457.5 23V25M462.5 23V25M467.5 23V25M472.5 23V25M477.5 23V25M482.5 23V25M487.5 23V25M492.5 23V25M497.5 23V25M502.5 23V25M507.5 5.46V42.5M512.5 4.59V43.4M517.5 4V44M522.5 4V44M527.5 4V44M532.5 20.1V27.9M537.5 23V25M542.5 23V25M547.5 23V25M552.5 23V25M557.5 23V25M562.5 23V25M567.5 23V25M572.5 23V25M577.5 23V25M582.5 23V25M587.5 23V25M592.5 23V25M597.5 23V25"/><path d="M2.5 74.4V77.6M7.5 73.9V78.1M12.5 75V77M17.5 73.7V78.3M22.5 75V77M27.5 74.4V77.6M32.5 73.9V78.1M37.5 75V77M42.5 73.7V78.3M47.5 75V77M52.5 74.4V77.6M57.5 73.9V78.1M62.5 75V77M67.5 73.7V78.3M72.5 75V77M77.5 74.4V77.6M82.5 73.9V78.1M87.5 75V77M92.5 73.6V78.4M97.5 75V77M102.5 74.4V77.6M107.5 73.9V78.1M112.5 75V77M117.5 73.6V78.4M122.5 75V77M127.5 74.4V77.6M132.5 73.9V78.1M137.5 75V77M142.5 73.7V78.3M147.5 75V77M152.5 74.4V77.6M157.5 73.9V78.1M162.5 75V77M167.5 73.7V78.3M172.5 75V77M177.5 74.4V77.6M182.5 73.9V78.1M187.5 75V77M192.5 73.6V78.4M197.5 75V77M202.5 74.4V77.6M207.5 73.9V78.1M212.5 75V77M217.5 73.6V78.4M222.5 75V77M227.5 74.4V77.6M232.5 73.9V78.1M237.5 75V77M242.5 73.7V78.3M247.5 75V77M252.5 74.4V77.6M257.5 73.9V78.1M262.5 75V77M267.5 73.7V78.3M272.5 75V77M277.5 74.4V77.6M282.5 73.9V78.1M287.5 75V77M292.5 73.7V78.3M297.5 75V77M302.5 74.4V77.6M307.5 71V81M312.5 65.5V86.5M317.5 62.3V89.7M322.5 63.6V88.4M327.5 59.4V92.6M332.5 61.5V90.5M337.5 64V88M342.5 62.2V89.8M347.5 59.6V92.4M352.5 61.8V90.2M357.5 62.5V89.5M362.5 64.1V87.9M367.5 62.3V89.7M372.5 63.6V88.4M377.5 59.4V92.6M382.5 61.6V90.4M387.5 64V88M392.5 62.3V89.7M397.5 63.6V88.4M402.5 63V89M407.5 62.5V89.5M412.5 64V88M417.5 59V93M422.5 63.3V88.7M427.5 63V89M432.5 62.6V89.4M437.5 64.1V87.9M442.5 62.3V89.7M447.5 59.2V92.8M452.5 62.8V89.2M457.5 62.5V89.5M462.5 64.1V87.9M467.5 62.3V89.7M472.5 63.6V88.4M477.5 59.2V92.8M482.5 62.4V89.6M487.5 64.1V87.9M492.5 62.3V89.7M497.5 63.6V88.4M502.5 63.1V88.9M507.5 59.1V92.9M512.5 63.2V88.8M517.5 62.3V89.7M522.5 63.6V88.4M527.5 63V89M532.5 62.6V89.4M537.5 64V88M542.5 62.3V89.7M547.5 63.7V88.3M552.5 63.1V88.9M557.5 62.6V89.4M562.5 64.1V87.9M567.5 62.5V89.5M572.5 64.1V87.9M577.5 63.9V88.1M582.5 63.8V88.2M587.5 65.7V86.3M592.5 64.4V87.6M597.5 66.1V85.9"/></svg></div></div>
+    <figcaption>Oyun ve ses uydurma, film sessizdir.</figcaption>
+  </figure>
+  <ol class="steps after">
+    <li class="step"><h3>Yayında</h3><p><b>Yeni Kayıt</b>'ta <b>Canlı Yayın</b> açıkken görüntünün köşesindeki <b>Yönetmen</b>'e bas. Yayın bunun için bir saniye geriden gider. Masadan istediğin an durdurursun.</p></li>
+    <li class="step"><h3>Eski kayıtta</h3><p>Düzenleyicide <b>Kamera</b> sekmesindeki <b>Kadraj Yönetsin</b> aynısını bitmiş bir kayda yapar. Koyduğu görünümler zaman çizelgesinde durur, beğenmediğini değiştirirsin.</p></li>
+    <li class="step"><h3>Neye bakar?</h3><p>Senin ve oyunun ne kadar yüksek olduğuna, bir de bağırdığın ana. Oyun dışındaki kayıtlarda farene de bakar. Hangi oyunu oynadığını bilmez, ne dediğini anlamaz, internete bir şey sormaz.</p></li>
+  </ol>
+  <p class="fine">Sınırları uydurma akşamlarla ve tek bir gerçek oyun kaydıyla ayarlandı, o yüzden arada yanlış yere geçebilir. Bunun için kayıtta mikrofonunun sesi ve kameran ya da karakterin olmalı.</p>
+</section>
+
+<section class="wrap" id="tekrar">
+  <div class="bento">
+    <div class="tile t3"><h3>Güzel an mı? Bir daha göster</h3><p><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd>'ye ya da masadaki <b>Tekrar Göster</b>'e bas: izleyicin son 4 saniyeyi ağır çekimde bir kez daha görür, sen canlı canlı anlatırsın. Tekrar 8 saniye sürer, o arada oynadığını izleyicin kaçırır. Bir daha basınca hemen canlıya dönersin.</p></div>
+    <div class="tile t3"><h3>Yayın bitti, klipler hazır</h3><p>Yayın bitince Kadraj kaydını kendisi tarar ve bulduklarını haber verir: bağırdığın, işaretlediğin, oyunun ve sohbetin coştuğu yerler. Beğendiklerini <a href="/oyuncular#en-iyi-anlar">En İyi Anlar</a> penceresinde klip yaparsın. Sohbetin sayılması için <b>Twitch Sohbeti</b> açık olmalı; kimin ne yazdığı saklanmaz.</p></div>
+  </div>
+</section>
+
 <section class="wrap" id="birlikte">
   <div class="two">
     <div class="text">
@@ -72,7 +105,7 @@
       <p>Kurallarına da bak. <a href="https://help.twitch.tv/s/article/simulcasting-guidelines?language=en_US">Twitch</a> başka yerde de yayınlamana izin verir, ama oradaki görüntü Twitch'tekinden iyi olamaz ve izleyicini başka yere çağıramazsın. <a href="https://help.kick.com/en/articles/11091744-multistreaming-and-the-kick-partner-program">Kick</a> ortağıysan yayındayken “Multistreaming”i açman gerekir. İkisini de 23 Aralık 2026'da okuduk.</p>
     </div>
     <div class="panel-c rose real">
-      <img class="win-live" src="/assets/recorder-several.webp" width="1600" height="954" loading="lazy" alt="Yeni Kayıt penceresi: Canlı Yayın kartında Twitch seçili, Bunlara da satırında Kick açık; altında toplam 12,3 Mb/sn gönderileceği yazıyor. Yayın Kalkanı açık, Karakter kartında bir tilki">
+      <img class="win-live" src="/assets/recorder-director.webp" width="1600" height="954" loading="lazy" alt="Yeni Kayıt penceresi: Canlı Yayın kartında Twitch seçili, Bunlara da satırında Kick açık; altında toplam 12,3 Mb/sn gönderileceği yazıyor. Yayın Kalkanı açık, Karakter kartında bir tilki">
       <img class="bar-live" src="/assets/live-bar-question.webp" width="1100" height="177" loading="lazy" alt="Kayıt çubuğu yayında soruyor: Posta yayında gizli, Gizli Kalsın ya da Göster">
     </div>
   </div>
@@ -84,7 +117,7 @@
     <div class="tile t2"><h3>Gizlenen gizli kalır</h3><p>Kalkanın yayında örttüğü yerler kayıtta da örtülüdür. Yanlış kapanan bir yer varsa düzenleyicide tıklayıp açarsın.</p></div>
     <div class="tile t2"><h3>Müziği sonradan çıkar</h3><p>Her programın sesi ayrı durur. Telifli şarkıyı klipten silersin, oyun ve arkadaşların kalır.</p></div>
     <div class="tile t2"><h3>Diske yalnızca klipler</h3><p>Uzun kaydı istemiyorsan <b>Yalnızca son saniyeler</b> ile yayın yap: diske yalnızca kısayolla aldığın klipler yazılır.</p></div>
-    <div class="tile t2"><h3>Klipler çıksın</h3><p><a href="/oyuncular#en-iyi-anlar">En İyi Anlar</a> uzun yayın kaydında bağırdığın, işaretlediğin ve oyunun coştuğu yerleri bulur.</p></div>
+    <div class="tile t2"><h3>Telefona dik klip</h3><p>Yayından çıkan klibi tek düğmeyle dikey yap: <a href="/oyuncular#dikey">yüzün üstte, oyun altta</a>.</p></div>
     <div class="tile t2"><h3>Kamera şart değil</h3><p>Yerine sesinle konuşan bir karakter geçer: tilki, kedi, robot. <a href="/kamerasiz-yayin">Kamerasız yayın</a></p></div>
     <div class="tile t2"><h3>Eski kayıtta da ara</h3><p><b>Özel Bilgileri Bul</b> bitmiş bir videoda e-posta, telefon ve kart numarası arar, bulduklarını örter.</p></div>
   </div>

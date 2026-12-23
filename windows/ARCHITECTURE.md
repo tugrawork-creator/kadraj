@@ -343,8 +343,8 @@ there is one (`Settings.LiveDesk`, off once the user has closed it there).
 ## The director
 The camera, or whoever stands in for it, comes forward when the user speaks, moves beside the screen when they talk for a while
 and nothing happens, goes back to its corner when things get busy, and jumps forward when they shout. `DirectorRules` decides
-that from four things: how loud the voice is, how loud the computer is compared with what is usual there, how much the mouse and
-the keys are used, and shouts (`Reactions`). It does not know which game it is, asks nobody on the internet and has learnt nothing.
+that from four things: how loud the voice is, how loud the computer is compared with what is usual there, how much the mouse is
+used (nobody watches it in a game), and shouts (`Reactions`). It does not know which game it is, asks nobody on the internet and has learnt nothing.
 - A look stays for at least 1.2 seconds. A shout alone is no speech. Where the computer has been heard, a mouse at rest is not
   enough for the camera to move beside the screen: many games are played without it. It has to be quieter than usual as well.
 - In a stream (`Settings.LiveDirector`, off at first) the rules look one second ahead, so the stream runs one second behind.

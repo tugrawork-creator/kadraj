@@ -130,6 +130,22 @@ addEventListener('DOMContentLoaded', () => {
     addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); snap(); } }); // the real shortcut works here, too
   }
 
+  /* ---- the directed film: where it is, and a way to each of its moments ---- */
+  document.querySelectorAll('.directed').forEach(box => {
+    const take = box.querySelector('video'), cues = [...box.querySelectorAll('.cues button')], track = box.querySelector('.track');
+    const long = () => take.duration || 24;
+    const show = () => {
+      const t = take.currentTime;
+      box.style.setProperty('--t', t / long());
+      cues.forEach(b => b.classList.toggle('now', t >= b.dataset.a && t < b.dataset.b));
+      if (!take.paused) requestAnimationFrame(show);
+    };
+    const go = t => { take.currentTime = t; take.play().catch(() => {}); };
+    ['play', 'seeked'].forEach(e => take.addEventListener(e, show));
+    cues.forEach(b => b.addEventListener('click', () => go(+b.dataset.from)));
+    track.addEventListener('click', e => { const { left, width } = track.getBoundingClientRect(); go((e.clientX - left) / width * long()); });
+  });
+
   /* ---- one moment, two pictures: the line between them follows the mouse, the finger or the arrow keys ---- */
   document.querySelectorAll('.both').forEach(box => {
     const line = box.querySelector('input');
