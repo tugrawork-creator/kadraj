@@ -61,6 +61,7 @@ namespace Kadraj.App
             Check(hidden.Count >= 2 && hidden.All(h => h.End > 49) && IsHidden(hidden, 53, 0.2, 0.5) && !IsHidden(hidden, 55, 0.2, 0.5), Say("yalnızca son saniyeler saklanırken eskisi unutuluyor ({0} kapak)", hidden.Count));
 
             CheckLongNotes();
+            CheckResumed();
             CheckUnseenPause();
 
             // Nobody looks at what is covered: the video does not zoom in there, either.
@@ -69,6 +70,20 @@ namespace Kadraj.App
             int before = AutoZoom.Generate(events, 20, 2).Count;
             events.Hidden.Add(new HiddenPlace { Start = 4, End = 8, X = 0.7, Y = 0.7, Width = 0.2, Height = 0.2 });
             Check(before == 1 && AutoZoom.Generate(events, 20, 2).Count == 0, "kapalı bir pencereye tıklanınca zoom yok");
+        }
+
+        /// <summary>The recorder waits for a new picture after a pause, and only then: at the beginning it would wait for ever.</summary>
+        static void CheckResumed()
+        {
+            long second = RecordingClock.Second, now = RecordingClock.Now, within = second / 5;
+            RecordingClock clock = new RecordingClock();
+            clock.Start(now);
+            bool atFirst = clock.HasJustResumed(now, within) || clock.HasJustResumed(now + second, within) || clock.HasResumed;
+            clock.Pause(now + second);
+            bool during = clock.HasJustResumed(now + second, within) || clock.HasResumed;
+            clock.Resume(now + 2 * second);
+            Check(!atFirst && !during && clock.HasResumed && clock.HasJustResumed(now + 2 * second + within / 2, within) && !clock.HasJustResumed(now + 2 * second + within, within),
+                "kaydedici yalnızca duraklatmanın hemen ardından yeni resim bekliyor");
         }
 
         /// <summary>The user pauses because something comes up, and the computer is so slow that nobody has looked by then.</summary>
@@ -92,6 +107,36 @@ namespace Kadraj.App
                 Check(isHidden == !isSeen && !IsHidden(hidden, 2.98, 0.8, 0.8) && !IsHidden(hidden, 3.4, 0.8, 0.8) && IsHidden(hidden, 3.1, 0.2, 0.12) && IsHidden(hidden, 4, 0.2, 0.12),
                     isSeen ? "duraklatılırken görülen yerde yalnızca özel olan kapalı" : "duraklatmadan önce kimsenin görmediği an kayıtta tümüyle kapalı");
             }
+
+            // The screen is as before again while the recording still stands. The film shows its last picture until the next one is due.
+            ShieldNotes back = new ShieldNotes { AreTextsRead = true };
+            for (int i = 0; i <= 75; i++) back.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), places, new List<Area>(), null);
+            back.AddTexts(at(3.95), at(3.6), at(3.17), places, new List<Area>(), Unseen.Resting);
+            back.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+            List<HiddenPlace> late = back.Of(position);
+            Check(IsHidden(late, 3.19, 0.8, 0.8) && IsHidden(late, 3.235, 0.8, 0.8) && !IsHidden(late, 3.3, 0.8, 0.8), "sonra da, film o resmi göstermeyi bırakana kadar");
+
+            // A slow computer gives the pictures of a pause so late that the recording gets one of them, and nobody has looked at that.
+            foreach (bool isSeen in new[] { false, true })
+            {
+                back = new ShieldNotes { AreTextsRead = true };
+                for (int i = 0; i <= 75; i++) back.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), places, new List<Area>(), null);
+                back.AddStray(at(3.7), at(3.91));
+                // This one still saw what was there before.
+                back.AddTexts(at(3.8), at(3), at(3), places, new List<Area>(), null);
+                back.AddTexts(at(3.95), at(isSeen ? 3.7 : 3.92), at(3.7), places, new List<Area>(), Unseen.Resting);
+                back.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+                late = back.Of(position);
+                Check(IsHidden(late, 3.21, 0.8, 0.8) == !isSeen && !IsHidden(late, 3.3, 0.8, 0.8), isSeen ? "ona biri baktıysa boşuna kapanan yok" : "duraklatma sırasından kalan bir resim kayda girerse kapalı");
+            }
+
+            // The same if somebody has seen it, and private texts are not looked for any more when it goes on.
+            back = new ShieldNotes { AreTextsRead = true };
+            for (int i = 0; i <= 80; i++) back.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), places, new List<Area>(), null);
+            back.AreTextsRead = false;
+            back.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+            late = back.Of(position);
+            Check(IsHidden(late, 3.235, 0.2, 0.12) && !IsHidden(late, 3.3, 0.2, 0.12) && !IsHidden(late, 3.235, 0.8, 0.8), "görülmüş olan da o zamana kadar kapalı");
         }
 
         /// <summary>Windows that come, go and are moved. The rule is that of the stream: from a moment before until they have faded away.</summary>

@@ -85,6 +85,14 @@ namespace Kadraj.Capture
         /// <summary>When that came to the screen, and the ones before it: the film has each of them from then on.</summary>
         internal readonly PictureTimes Times = new PictureTimes();
 
+        /// <summary>The film gets a picture that came to the screen during a pause: when that was, and now. Before anybody can see it in Latest.</summary>
+        internal Action<long, long> Stray;
+        /// <summary>
+        /// After a pause so long is waited for a newer picture than the last one of the pause. That may still show what the user has
+        /// paused for: a computer that has much to do gives the pictures late.
+        /// </summary>
+        const long Catching = Second * 3 / 20;
+
         /// <summary>The display was unplugged, the window closed, or the recording is not possible any more.</summary>
         public event Action Ended;
         /// <summary>Why it ended; null = the source is gone</summary>
@@ -418,6 +426,7 @@ namespace Kadraj.Capture
                 long shown = clock.Position(pendingTime, out belongs);
                 // What changes during a pause is not shown before it goes on; what came earlier has nothing to wait for.
                 if (clock.IsPaused) return belongs ? WritePending(shown, false) : Second / 50;
+                if (!belongs && clock.HasJustResumed(RecordingClock.Now, Catching)) return Second / 100;
                 if (shown >= due - Early) return WritePending(shown, false);
                 if (now >= due + Grace) return WritePending(due, false);
                 return due + Grace - now;
@@ -443,6 +452,10 @@ namespace Kadraj.Capture
             }
             // The encoder is busy: a newer picture will take the place of this one.
             if (f == null) return Second / 500;
+            bool belongs;
+            clock.Position(pendingTime, out belongs);
+            Action<long, long> stray = Stray;
+            if (!belongs && last >= 0 && stray != null && clock.HasResumed) stray(pendingTime, RecordingClock.Now);
             try
             {
                 Convert(pending);
