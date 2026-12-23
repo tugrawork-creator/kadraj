@@ -214,12 +214,7 @@ def replace_in_turn(new, path):
         turn = ctypes.c_void_p(kernel.CreateMutexW(None, False, name))
         kernel.WaitForSingleObject(turn, 1000)
     try:
-        for patience in range(100):
-            try:
-                return new.replace(path)
-            except PermissionError:   # Windows, while somebody reads it
-                time.sleep(0.01)
-        raise PermissionError(path)
+        return patiently(lambda: new.replace(path))
     finally:
         if turn:
             kernel.ReleaseMutex(turn)
@@ -234,8 +229,20 @@ def place_of(library, number):
     return next(p for p in (folder / library).iterdir() if p.name.lower().startswith(number))
 
 
+def patiently(do):
+    """Windows refuses a file for a moment while another program has it: Kadraj itself, or one that looks for viruses."""
+    end = time.time() + 5
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.time() > end:
+                raise
+            time.sleep(0.02)
+
+
 def project_of(library, number):
-    return json.loads((place_of(library, number) / "project.json").read_text("utf-8"))
+    return json.loads(patiently(lambda: (place_of(library, number) / "project.json").read_text("utf-8")))
 
 
 def place_on_disk(film):
@@ -367,7 +374,7 @@ def test_editing():
 
     def change(recording, how):
         path = place_of("versions", recording) / "project.json"
-        project = json.loads(path.read_text("utf-8"))
+        project = json.loads(patiently(lambda: path.read_text("utf-8")))
         how(project)
         # All at once, as the editor does it.
         whole = path.with_suffix(".new")
