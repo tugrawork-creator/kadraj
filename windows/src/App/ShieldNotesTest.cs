@@ -68,6 +68,7 @@ namespace Kadraj.App
             Check(!IsHidden(hidden, 0, 0.2, 0.5) && !IsHidden(hidden, 0, 0.8, 0.5) && IsHidden(hidden, 8, 0.2, 0.5) && !IsHidden(hidden, 8, 0.8, 0.5) && !IsHidden(hidden, 12, 0.2, 0.5), "klibin başında ondan önceki kapaklar yok, içindekiler var");
 
             CheckLongNotes();
+            CheckWays();
             CheckResumed();
             CheckUnseenPause();
 
@@ -77,6 +78,24 @@ namespace Kadraj.App
             int before = AutoZoom.Generate(events, 20, 2).Count;
             events.Hidden.Add(new HiddenPlace { Start = 4, End = 8, X = 0.7, Y = 0.7, Width = 0.2, Height = 0.2 });
             Check(before == 1 && AutoZoom.Generate(events, 20, 2).Count == 0, "kapalı bir pencereye tıklanınca zoom yok");
+        }
+
+        /// <summary>The way that something has gone while nobody looked is covered as long as the recording shows those pictures, and not for longer.</summary>
+        static void CheckWays()
+        {
+            long second = RecordingClock.Second, start = RecordingClock.Now - 20 * second;
+            Func<double, long> at = t => start + (long)(t * second);
+            Func<double, List<NamedPlace>> place = y => new List<NamedPlace> { new NamedPlace { Place = new Area(0.1, y, 0.3, y + 0.05) } };
+            Func<double, List<Area>> fog = y => new List<Area> { new Area(0.6, y, 0.8, y + 0.05) };
+            ShieldNotes notes = new ShieldNotes { AreTextsRead = true };
+            for (int i = 0; i <= 50; i++) notes.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), place(0.7), fog(0.7), null);
+            notes.AddTexts(at(2.35), at(2.3), at(2.05), place(0.1), fog(0.1), new[] { 0.6 });
+            for (int i = 0; i < 40; i++) notes.AddTexts(at(2.4 + 0.04 * i), at(2.39 + 0.04 * i), at(2.39 + 0.04 * i), place(0.1), fog(0.1), null);
+            notes.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+            List<HiddenPlace> hidden = notes.Of(t => t - start);
+            foreach (double x in new[] { 0.2, 0.7 })
+                Check(IsHidden(hidden, 1.9, x, 0.72) && !IsHidden(hidden, 1.9, x, 0.4) && new[] { 2.05, 2.17, 2.3 }.All(t => new[] { 0.12, 0.4, 0.72 }.All(y => IsHidden(hidden, t, x, y))) && !IsHidden(hidden, 2.36, x, 0.4) && IsHidden(hidden, 2.36, x, 0.12) && IsHidden(hidden, 3.5, x, 0.12),
+                    (x < 0.5 ? "özel bir yazının" : "okunmamış bir yerin") + " kimse bakmazken gittiği yol yalnızca o sırada kapalı");
         }
 
         /// <summary>The recorder waits for a new picture after a pause, and only then: at the beginning it would wait for ever.</summary>
@@ -585,9 +604,10 @@ namespace Kadraj.App
                         int there = Letters(b, line);
                         if (there < 50) continue;
                         shown++;
-                        if (Letters(a, line) <= there / 20) continue;
+                        int left = Letters(a, line, b);
+                        if (left <= there / 20) continue;
                         leaks++;
-                        times.Add(Say("{0:0.00} s ({1}. satır, {2} / {3})", t, line, Letters(a, line), there));
+                        times.Add(Say("{0:0.00} s ({1}. satır, {2} / {3})", t, line, left, there));
                     }
                     // Before the first text is read everything is covered, and a slow machine needs a second for that.
                     for (int line = 0; line < 4 && t >= 1 && t < known; line += 2)
@@ -610,12 +630,18 @@ namespace Kadraj.App
         }
 
         /// <summary>How much is written in a line of the test window (TestWindow.Says), behind the word that tells what it is.</summary>
-        static int Letters(byte[] pixels, int line)
+        /// <param name="bare">The same picture without covers: only what is in it, too, counts. Where one cover lies on another there is an edge, but no letter.</param>
+        static int Letters(byte[] pixels, int line, byte[] bare = null)
         {
             int left = line % 2 == 1 ? 332 + 66 : 332, count = 0;
             for (int x = left; x < 638; x++)
             {
-                int some = ReadingStream.Strokes(pixels, 640, new Kadraj.Interop.RectI(x, 192 + line * 30, x + 2, 216 + line * 30));
+                int some = 0;
+                for (int y = 192 + line * 30; y < 216 + line * 30; y++)
+                {
+                    Kadraj.Interop.RectI here = new Kadraj.Interop.RectI(x, y, x + 2, y + 1);
+                    if (ReadingStream.Strokes(pixels, 640, here) > 0 && (bare == null || ReadingStream.Strokes(bare, 640, here) > 0)) some++;
+                }
                 // From top to bottom: that is the edge of a cover.
                 if (some < 24) count += some;
             }

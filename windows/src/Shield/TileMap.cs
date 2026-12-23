@@ -250,33 +250,6 @@ namespace Kadraj.Shield
             return count <= 0;
         }
 
-        /// <summary>A word is at least so high, so many times one row of it is not like the one above it, and it lies in so many columns.</summary>
-        const int Lowest = 8, Bends = 3;
-        public const int Across = 3;
-
-        /// <summary>For each strip whether it belongs to a word that stands exactly where it stood in another picture.</summary>
-        public bool[] Resting(TileMap then)
-        {
-            bool[] lines = new bool[Strips.Length], words = new bool[Strips.Length];
-            for (int c = 0; c < Columns; c++)
-                for (int y = 0; y < Height; y++)
-                {
-                    int first = y, bends = 0;
-                    for (; y < Height && Strips[y * Columns + c] > Plain && Strips[y * Columns + c] == then.Strips[y * Columns + c]; y++)
-                        if (y > first && Strips[y * Columns + c] != Strips[(y - 1) * Columns + c]) bends++;
-                    // The edge of a window is the same in each row.
-                    if (y - first >= Lowest && bends >= Bends) for (int i = first; i < y; i++) lines[i * Columns + c] = true;
-                }
-            for (int y = 0; y < Height; y++)
-                for (int c = 0; c < Columns; c++)
-                {
-                    int first = c;
-                    while (c < Columns && lines[y * Columns + c]) c++;
-                    if (c - first >= Across) for (int i = first; i < c; i++) words[y * Columns + i] = true;
-                }
-            return words;
-        }
-
         /// <summary>What is not higher than so many rows is no text: a line.</summary>
         const int Few = 3;
 

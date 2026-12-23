@@ -662,7 +662,7 @@ namespace Kadraj.Shield
             index.Fill(before.Tiles);
             int[] moves = s.Tiles.Moves(before.Tiles, s.IsFilm, index, Share);
             // In lists the same words come again and again: after a long way another line may stand where one is looked for.
-            drift = Drift.Between(s.Tiles, before.Tiles, moves, s.Time - before.Time <= Second / 10, s.IsFilm);
+            drift = Drift.Between(s.Tiles, before.Tiles, s.Time - before.Time > Second / 10 ? null : moves, s.IsFilm);
             return Array.ConvertAll(moves, rows => rows / (double)s.Tiles.Height);
         }
 
@@ -871,14 +871,9 @@ namespace Kadraj.Shield
         readonly bool[] differs;
         /// <summary>For each column of tiles: the first row, and the one after the last. The same: nothing there was scrolled.</summary>
         readonly int[] first, end;
-        readonly TileMap map, before;
-        /// <summary>Words that have not moved (TileMap.Resting); null: something was scrolled for sure, and that they look the same is chance.</summary>
-        bool[] resting;
 
-        Drift(TileMap map, TileMap before)
+        Drift(TileMap map)
         {
-            this.map = map;
-            this.before = before;
             columns = map.Columns;
             rows = map.Rows;
             width = TileMap.Side / (double)map.Width;
@@ -888,19 +883,18 @@ namespace Kadraj.Shield
             end = new int[columns];
         }
 
-        /// <param name="moves">What is known about the way (TileMap.Moves)</param>
-        /// <param name="isSure">It can be trusted: the other picture was right before this one.</param>
+        /// <param name="moves">What is known about the way (TileMap.Moves); null: it is not to be trusted.</param>
         /// <param name="isFilm">Tiles that are not asked; may be null</param>
-        public static Drift Between(TileMap map, TileMap before, int[] moves, bool isSure, bool[] isFilm)
+        public static Drift Between(TileMap map, TileMap before, int[] moves, bool[] isFilm)
         {
-            Drift drift = new Drift(map, before);
+            Drift drift = new Drift(map);
             bool isAnywhere = false;
             bool[] isNew = new bool[drift.differs.Length], isAlone = new bool[drift.columns];
             for (int i = 0; i < isNew.Length; i++)
             {
                 if (map.Marks[i] == before.Marks[i] || isFilm != null && isFilm[i]) continue;
                 drift.differs[i] = true;
-                isNew[i] = isSure ? map.HasInk[i] && !map.IsIn(i, before, moves) : map.HasInk[i] || before.HasInk[i];
+                isNew[i] = moves == null ? map.HasInk[i] || before.HasInk[i] : map.HasInk[i] && !map.IsIn(i, before, moves);
             }
             for (int c = 0; c < drift.columns; c++)
             {
@@ -927,9 +921,7 @@ namespace Kadraj.Shield
             for (int c = 1; c < drift.columns; c++) drift.GoWith(c, c - 1, isAlone);
             for (int c = drift.columns - 2; c >= 0; c--) drift.GoWith(c, c + 1, isAlone);
             drift.Square();
-            if (!isAnywhere) return null;
-            if (moves.Length == 0) drift.resting = map.Resting(before);
-            return drift;
+            return isAnywhere ? drift : null;
         }
 
         /// <summary>What is scrolled is a rectangle: columns beside each other go as far up and down as the ones with the most in them.</summary>
@@ -960,42 +952,22 @@ namespace Kadraj.Shield
             end[column] = end[other];
         }
 
-        /// <summary>
-        /// All of the way that something may have gone, with the place itself (fractions of the picture). If nothing tells that a
-        /// page was scrolled, and a word above or below it has not moved, only something else stands there now: it did not go
-        /// past that word.
-        /// </summary>
+        /// <summary>All of the way that something may have gone, with the place itself (fractions of the picture).</summary>
         public Area Way(Area place)
         {
+            Area all = place;
             int top = Math.Max(0, (int)(place.Top / height)), bottom = Math.Min(rows - 1, (int)(place.Bottom / height));
-            int left = Math.Max(0, (int)(place.Left / width)), right = Math.Min(columns - 1, (int)(place.Right / width));
-            int from = int.MaxValue, until = 0;
-            for (int c = left; c <= right; c++)
+            for (int c = Math.Max(0, (int)(place.Left / width)), last = Math.Min(columns - 1, (int)(place.Right / width)); c <= last; c++)
             {
                 if (end[c] == first[c]) continue;
                 for (int r = top; r <= bottom; r++)
                     if (differs[r * columns + c])
                     {
-                        from = Math.Min(from, first[c] * TileMap.Side);
-                        until = Math.Max(until, Math.Min(map.Height, end[c] * TileMap.Side));
+                        all = ShieldNotes.Both(all, new Area(place.Left, first[c] * height, place.Right, Math.Min(1, end[c] * height)));
                         break;
                     }
             }
-            if (until == 0) return place;
-            if (resting != null)
-            {
-                int middle = Math.Max(0, Math.Min(map.Height - 1, (int)((place.Top + place.Bottom) / 2 * map.Height)));
-                for (int y = middle; y >= from; y--) if (Rests(y, left, right)) from = y + 1;
-                for (int y = middle; y < until; y++) if (Rests(y, left, right)) until = y;
-            }
-            return ShieldNotes.Both(place, new Area(place.Left, from / (double)map.Height, place.Right, until / (double)map.Height));
-        }
-
-        bool Rests(int y, int left, int right)
-        {
-            int count = 0;
-            for (int c = left; c <= right; c++) if (resting[y * columns + c]) count++;
-            return count >= Math.Min(TileMap.Across, right - left + 1);
+            return all;
         }
 
         /// <summary>The same for tiles</summary>
@@ -1004,42 +976,9 @@ namespace Kadraj.Shield
             for (int c = 0; c < columns; c++)
             {
                 bool isIn = false;
-                for (int r = 0; r < rows && end[c] > first[c]; r++)
-                {
-                    if (!tiles[r * columns + c] || !differs[r * columns + c]) continue;
-                    if (resting == null) isIn = true;
-                    else if (r >= first[c] && r < end[c]) reached.Add(r);
-                }
+                for (int r = 0; r < rows && end[c] > first[c]; r++) isIn |= tiles[r * columns + c] && differs[r * columns + c];
                 for (int r = first[c]; isIn && r < end[c]; r++) tiles[r * columns + c] = true;
-                foreach (int r in reached) Stretch(tiles, c, r);
-                reached.Clear();
             }
-        }
-
-        readonly List<int> reached = new List<int>();
-
-        /// <summary>From one tile up and down, up to the next word that has not moved.</summary>
-        void Stretch(bool[] tiles, int column, int row)
-        {
-            const int little = 8;
-            int top = row * TileMap.Side, bottom = Math.Min(map.Height, top + TileMap.Side), last = bottom - 1;
-            while (top < last && IsSame(top, column)) top++;
-            while (last > top && IsSame(last, column)) last--;
-            for (int y = top, free = 0; y >= first[column] * TileMap.Side && !resting[y * columns + column]; y--)
-            {
-                free = y % TileMap.Side == TileMap.Side - 1 ? 1 : free + 1;
-                if (free >= little) tiles[y / TileMap.Side * columns + column] = true;
-            }
-            for (int y = last, free = 0; y < Math.Min(map.Height, end[column] * TileMap.Side) && !resting[y * columns + column]; y++)
-            {
-                free = y % TileMap.Side == 0 ? 1 : free + 1;
-                if (free >= little) tiles[y / TileMap.Side * columns + column] = true;
-            }
-        }
-
-        bool IsSame(int y, int column)
-        {
-            return map.Strips[y * columns + column] == before.Strips[y * columns + column];
         }
     }
 

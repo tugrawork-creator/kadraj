@@ -22,7 +22,8 @@ namespace Kadraj.Shield
     ///
     /// What moves would need another cover in every picture. It is noted in steps of a quarter of a second instead, and each of
     /// them is as large as the way that was gone in it: rather too much is covered than a corner of something too little. The
-    /// recording has pictures that nobody has looked at: where there are such, the ways between two looks count as well.
+    /// recording has pictures that nobody has looked at: where there are such, the ways between two looks count as well, but only
+    /// for as long as the recording shows these pictures. Such a way can be as long as the screen is high.
     /// Times are those of RecordingClock, places are fractions of the picture. For any thread.
     /// </summary>
     sealed class ShieldNotes
@@ -38,8 +39,6 @@ namespace Kadraj.Shield
         const long Longest = 64 * Second;
         /// <summary>A place that is off by so little is still the same one: it was read again.</summary>
         const double Near = 0.004;
-        /// <summary>And by so much of the width the same line can be read longer or shorter.</summary>
-        const double Letters = 0.03;
         /// <summary>What changes back and forth within this time is one step.</summary>
         const long Short = Second / 10;
         /// <summary>What was noted for a picture is true so long before and after it.</summary>
@@ -79,21 +78,25 @@ namespace Kadraj.Shield
             public bool IsOpen;
             /// <summary>Of a step in which something moves</summary>
             public long Length = Second / 4;
+            /// <summary>Only the ways between two looks: mostly there is nothing from one step to the next.</summary>
+            public readonly bool AreWays;
 
-            public Track(HiddenKind kind)
+            public Track(HiddenKind kind, bool areWays = false)
             {
                 Kind = kind;
+                AreWays = areWays;
             }
 
             /// <summary>Without what only the next picture needs</summary>
             public Track Copy()
             {
-                return new Track(Kind) { Steps = Steps.ConvertAll(s => s.Copy()), GivenAt = GivenAt, Length = Length };
+                return new Track(Kind, AreWays) { Steps = Steps.ConvertAll(s => s.Copy()), GivenAt = GivenAt, Length = Length };
             }
         }
 
         readonly object gate = new object();
         readonly Track windows = new Track(HiddenKind.Window), texts = new Track(HiddenKind.Text), unread = new Track(HiddenKind.Unread);
+        readonly Track textWays = new Track(HiddenKind.Text, true), unreadWays = new Track(HiddenKind.Unread, true);
 
         /// <summary>What was longer ago is forgotten, where only the last moments are kept.</summary>
         public long Memory = long.MaxValue;
@@ -131,7 +134,7 @@ namespace Kadraj.Shield
         /// <summary>Whose windows these are must not be seen, at this moment and for a while before and after it. One call follows the other in time.</summary>
         public void AddWindows(long time, long before, long after, List<Area> places)
         {
-            lock (gate) Add(windows, time, windows.IsOpen && time - windows.GivenAt <= Second ? Math.Min(time - before, windows.GivenAt) : time - before, after, places, null, null);
+            lock (gate) Add(windows, time, windows.IsOpen && time - windows.GivenAt <= Second ? Math.Min(time - before, windows.GivenAt) : time - before, after, places, null);
         }
 
         /// <summary>
@@ -174,42 +177,80 @@ namespace Kadraj.Shield
                     missed.Add(new[] { first, since });
                     if (Memory != long.MaxValue) missed.RemoveAll(m => m[1] < time - Memory);
                 }
-                Add(texts, time, first - Around, Around, places.ConvertAll(p => p.Place), places.ConvertAll(p => p.Name), lower, drift);
-                Add(unread, time, first - Around, Around, notRead, null, lower, drift);
+                List<int> names = places.ConvertAll(p => p.Name);
+                AddWays(textWays, texts, first, since, places.ConvertAll(p => p.Place), names, lower, drift);
+                AddWays(unreadWays, unread, first, since, notRead, null, lower, drift);
+                Add(texts, time, first - Around, Around, places.ConvertAll(p => p.Place), names);
+                Add(unread, time, first - Around, Around, notRead, null);
                 appeared = since;
             }
         }
 
+        /// <summary>Where something may have been in the pictures between the last look and this one. To be called before Add.</summary>
+        /// <param name="t">Where the ways are kept</param>
+        /// <param name="of">What moves</param>
+        /// <param name="first">When the first of these pictures came; when "since" did, they were over.</param>
         /// <param name="lower">By how much things stood lower the last time; null: the recording has no other pictures between that and now.</param>
-        void Add(Track t, long time, long from, long after, List<Area> places, List<int> names, double[] lower, Drift drift = null)
+        void AddWays(Track t, Track of, long first, long since, List<Area> places, List<int> names, double[] lower, Drift drift)
+        {
+            if (lower == null || !of.IsOpen || of.Steps.Count == 0) return;
+            List<Area> ways = new List<Area>();
+            List<int> whose = names == null ? null : new List<int>();
+            bool[] rests = new bool[of.Given.Count];
+            for (int i = 0; i < places.Count; i++)
+            {
+                Area p = places[i].Intersect(Area.Unit), way = places[i];
+                if (p.IsEmpty) continue;
+                int was = names != null ? Partner(of.Given, of.GivenNames, p, names[i]) : of.Given.FindIndex(a => IsNear(a, p, 0));
+                if (was >= 0 && IsNear(places[i], of.Given[was], Near))
+                {
+                    rests[was] = true;
+                    continue;
+                }
+                if (was >= 0) way = Both(way, of.Given[was]);
+                ways.Add(Way(way, places[i], lower, 1, drift).Intersect(Area.Unit));
+                if (names != null) whose.Add(names[i]);
+            }
+            // What has gone went the same way, perhaps under something else, where nobody finds it any more.
+            for (int i = 0; i < rests.Length; i++)
+            {
+                Area way = Way(of.Given[i], of.Given[i], lower, -1, drift).Intersect(Area.Unit);
+                if (rests[i] || way.IsEmpty) continue;
+                ways.Add(way);
+                if (names != null) whose.Add(of.GivenNames[i]);
+            }
+            if (ways.Count == 0) return;
+            Step s = t.Steps.Count > 0 ? t.Steps[t.Steps.Count - 1] : null;
+            if (s != null && first - Around <= s.Until && since - s.Began < t.Length)
+            {
+                Unite(s, ways, whose);
+                s.Seen = since;
+                s.Until = Math.Max(s.Until, since + Around);
+            }
+            else Append(t, new Step { Began = first, From = first - Around, Until = since + Around, Seen = since, Places = ways, Names = whose }, since);
+        }
+
+        void Append(Track t, Step s, long time)
+        {
+            t.Steps.Add(s);
+            if (Memory != long.MaxValue) t.Steps.RemoveAll(o => o.Until < time - Memory);
+            if (t.Steps.Count > 4 * Most) Coarsen(t);
+        }
+
+        void Add(Track t, long time, long from, long after, List<Area> places, List<int> names)
         {
             Step s = t.Steps.Count > 0 ? t.Steps[t.Steps.Count - 1] : null;
             // What is not known to have changed has stayed as it was.
             bool goesOn = s != null && t.IsOpen;
             if (s == null) from = long.MinValue;
-            // Where they are, and with the way they have come since the last time.
-            List<Area> now = new List<Area>(), ways = new List<Area>();
-            List<int> who = names == null ? null : new List<int>(), whose = names == null ? null : new List<int>();
-            bool hasWays = goesOn && lower != null;
-            bool[] rests = new bool[goesOn ? t.Given.Count : 0];
+            List<Area> now = new List<Area>();
+            List<int> who = names == null ? null : new List<int>();
             for (int i = 0; i < places.Count; i++)
             {
-                Area p = places[i].Intersect(Area.Unit), way = places[i];
+                Area p = places[i].Intersect(Area.Unit);
                 if (p.IsEmpty) continue;
-                if (hasWays)
-                {
-                    int was = names != null ? Partner(t.Given, t.GivenNames, p, names[i]) : t.Given.FindIndex(a => IsNear(a, p, 0));
-                    if (was >= 0) way = Both(way, t.Given[was]);
-                    // Read again a little wider or narrower, although nothing there has moved: it was as wide before, too.
-                    if (was >= 0 && names != null && lower.Length == 0 && drift == null && IsReadAgain(places[i], t.Given[was])) Widen(s, p, names[i]);
-                    if (was >= 0 && IsNear(places[i], t.Given[was], Near)) rests[was] = true;
-                    else way = Way(way, places[i], lower, 1, drift);
-                }
                 now.Add(p);
-                ways.Add(way.Intersect(Area.Unit));
-                if (names == null) continue;
-                who.Add(names[i]);
-                whose.Add(names[i]);
+                if (names != null) who.Add(names[i]);
             }
             if (goesOn) s.Until = Math.Max(s.Until, time);
 
@@ -222,26 +263,13 @@ namespace Kadraj.Shield
                 t.GivenAt = time;
                 return;
             }
-            // What has gone went the same way, perhaps under something else, where nobody finds it any more.
-            for (int i = 0; hasWays && (lower.Length > 0 || drift != null) && i < rests.Length; i++)
-            {
-                Area way = Way(t.Given[i], t.Given[i], lower, -1, drift).Intersect(Area.Unit);
-                if (rests[i] || way.IsEmpty) continue;
-                ways.Add(way);
-                if (names != null) whose.Add(t.GivenNames[i]);
-            }
             if (goesOn && from >= s.From && time - s.Began < t.Length && (time - s.Began < Short || BringsMore(s, now, who)))
             {
-                Unite(s, ways, whose);
+                Unite(s, now, who);
                 s.Seen = time;
                 s.Until = Math.Max(s.Until, time + after);
             }
-            else
-            {
-                t.Steps.Add(new Step { Began = time, From = from, Until = time + after, Seen = time, Places = ways, Names = whose });
-                if (Memory != long.MaxValue) t.Steps.RemoveAll(o => o.Until < time - Memory);
-                if (t.Steps.Count > 4 * Most) Coarsen(t);
-            }
+            else Append(t, new Step { Began = time, From = from, Until = time + after, Seen = time, Places = now, Names = who }, time);
             t.Given = places;
             t.GivenNames = names;
             t.GivenAt = time;
@@ -340,17 +368,6 @@ namespace Kadraj.Shield
             return Math.Abs(a.Left - b.Left) <= by && Math.Abs(a.Top - b.Top) <= by && Math.Abs(a.Right - b.Right) <= by && Math.Abs(a.Bottom - b.Bottom) <= by;
         }
 
-        /// <summary>On the same line, and at most a few letters more or less of it</summary>
-        static bool IsReadAgain(Area a, Area b)
-        {
-            return Math.Abs(a.Top - b.Top) <= Near && Math.Abs(a.Bottom - b.Bottom) <= Near && Math.Abs(a.Left - b.Left) <= Letters && Math.Abs(a.Right - b.Right) <= Letters;
-        }
-
-        static void Widen(Step s, Area place, int name)
-        {
-            for (int i = 0; i < s.Places.Count; i++) if (s.Names[i] == name && IsReadAgain(s.Places[i], place)) s.Places[i] = Both(s.Places[i], place);
-        }
-
         static bool Contains(Area a, Area b)
         {
             return a.Left <= b.Left && a.Top <= b.Top && a.Right >= b.Right && a.Bottom >= b.Bottom;
@@ -374,7 +391,7 @@ namespace Kadraj.Shield
             foreach (Step s in t.Steps)
             {
                 Step before = all.Count > 0 ? all[all.Count - 1] : null;
-                if (before == null || s.From > before.Until || s.Until - before.Began > t.Length + Second)
+                if (before == null || (t.AreWays ? s.Until - before.Began > t.Length : s.From > before.Until || s.Until - before.Began > t.Length + Second))
                 {
                     all.Add(s);
                     continue;
@@ -421,13 +438,13 @@ namespace Kadraj.Shield
         {
             Func<long, long> whole = position;
             position = t => whole(t) - from;
-            Track[] tracks;
+            Track[] kept = { windows, texts, unread, textWays, unreadWays }, tracks;
             long[][] unknown, unseen;
             long looked;
             // Whoever streams must not wait for what comes now.
             lock (gate)
             {
-                tracks = new[] { windows.Copy(), texts.Copy(), unread.Copy() };
+                tracks = Array.ConvertAll(kept, t => t.Copy());
                 unknown = missed.ToArray();
                 unseen = strays.Where(s => s.Until > from).Select(s => new[] { Math.Max(0, s.From - from), s.Until == long.MaxValue ? s.Until : s.Until - from }).ToArray();
                 // What came to the screen after that nobody has seen yet.
@@ -449,8 +466,8 @@ namespace Kadraj.Shield
             }
             // The next time it need not be found out again how long the steps have to be.
             lock (gate)
-                foreach (Track t in new[] { windows, texts, unread })
-                    while (t.Length < tracks[(int)t.Kind].Length) Coarsen(t);
+                for (int i = 0; i < kept.Length; i++)
+                    while (kept[i].Length < tracks[i].Length) Coarsen(kept[i]);
             double end = At(RecordingClock.Now, position), known = At(tracks[0].GivenAt, position);
             if (tracks[0].Steps.Count > 0 && end - known > Gap / (double)Second) all.Add(new HiddenPlace { Start = known, End = HiddenPlace.Forever, Width = 1, Height = 1 });
             foreach (long[] m in unknown)
