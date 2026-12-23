@@ -20,6 +20,10 @@ namespace Kadraj.Recorder
         readonly Stack rows = Ui.Column(0);
         /// <summary>How often the list was asked for: only the last answer counts.</summary>
         int turn;
+        /// <summary>See Meet: for whom the list was made anew, when, and how often.</summary>
+        string met;
+        long metAt;
+        int meetings;
 
         /// <summary>The user has allowed something (key, name), or taken it back.</summary>
         public event Action<string, string, bool> Changed;
@@ -40,8 +44,23 @@ namespace Kadraj.Recorder
         /// <summary>Whether a program (Programs.KeyOf) may be seen. While it streams, a game has been let in that no setting knows.</summary>
         public Func<string, bool> Shows = key => Settings.Shared.ShieldPrograms.Exists(p => p.Key == key);
 
+        /// <summary>The user is at a program that was perhaps not open yet when the list was made: it gets a line, too.</summary>
+        /// <param name="key">Programs.KeyOf; null: nobody</param>
+        public void Meet(string key)
+        {
+            if (key == null || All == null || All.Exists(p => p.Key == key && p.IsOpen)) return;
+            // Windows may name it a moment later, or never.
+            long now = Capture.RecordingClock.Now;
+            if (key == met && (meetings >= 3 || now - metAt < 2 * Capture.RecordingClock.Second)) return;
+            meetings = key == met ? meetings + 1 : 1;
+            met = key;
+            metAt = now;
+            Load(true);
+        }
+
         /// <summary>Asks Windows which programs are open.</summary>
-        public async void Load()
+        /// <param name="isInUse">What is there stays in its order, and what is new comes first.</param>
+        public async void Load(bool isInUse = false)
         {
             int own = ++turn;
             List<Programs.Shown> open = await Task.Run(Programs.Open);
@@ -49,7 +68,9 @@ namespace Kadraj.Recorder
             foreach (Settings.ShownProgram p in Settings.Shared.ShieldPrograms)
                 if (!open.Exists(o => o.Key == p.Key)) open.Insert(Math.Max(0, open.FindIndex(o => o.Key == Programs.TheDesktop)), new Programs.Shown { Key = p.Key, Name = p.Name });
             // What the viewers see comes first. It stays where it is while the user goes through the list.
-            All = open.OrderBy(p => p.IsOpen && Shows(p.Key) ? 0 : p.Key == Programs.TheDesktop || p.Key == Programs.TheTaskbar ? 3 : p.IsOpen ? 1 : 2).ToList();
+            List<Programs.Shown> before = All;
+            if (isInUse && before != null) All = open.OrderBy(p => before.FindIndex(b => b.Key == p.Key)).ToList();
+            else All = open.OrderBy(p => p.IsOpen && Shows(p.Key) ? 0 : p.Key == Programs.TheDesktop || p.Key == Programs.TheTaskbar ? 3 : p.IsOpen ? 1 : 2).ToList();
             Fill();
             if (Known != null) Known();
         }

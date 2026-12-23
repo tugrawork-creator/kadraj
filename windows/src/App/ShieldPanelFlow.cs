@@ -281,6 +281,28 @@ namespace Kadraj.App
             Press(switches[0]);
             Check(!rules.Allows("made-up-5") && rules.Withdrawn == withdrawn + 1, "kapatılan hemen gizleniyor");
             Check(((TextBlock)Field(panel, "news")).Text.Split('\n')[0] == Text.Format("Şu an %lld özel yazı kapalı.", 3), "kaç yazının kapalı olduğu yazıyor");
+
+            // Something that was not open when the desk was made
+            Func<List<Programs.Shown>> known = Programs.Open;
+            string[] order = list.All.Select(p => p.Key).ToArray();
+            Programs.Open = delegate
+            {
+                List<Programs.Shown> more = known();
+                more.Insert(3, new Programs.Shown { Key = over.Front, Name = "Posta", IsOpen = true });
+                return more;
+            };
+            tell(over);
+            WaitFor(() => list.All.Count == 10, 3000);
+            LaidAgain(panel);
+            Check(list.All.Count == 10 && list.All[0].Key == over.Front && list.All.Skip(1).Select(p => p.Key).SequenceEqual(order) && Unseen<ToggleButton>(list).First().IsChecked == false,
+                "sonradan açılan program kendiliğinden başa geldi, öbürleri yerinde: " + list.All.Count);
+            List<Programs.Shown> same = list.All;
+            tell(over);
+            Wait(300);
+            Check(list.All == same, "bilinen program için bir daha sorulmuyor");
+            ShootFloating(panel, "desk-later");
+            Programs.Open = known;
+            tell(new ShieldStatus { Texts = 3 });
             object place = typeof(DeskWindow).GetMethod("Position", Inner).Invoke(panel, new object[] { 400, 500 });
             Desktop.PointI at = (Desktop.PointI)place;
             Check(at.X == above.X - 200 && at.Y + 500 > area.Bottom - 80 && at.Y + 500 < area.Bottom, "düğmenin üstünde duruyor: " + at.X + ", " + at.Y);
@@ -385,10 +407,17 @@ namespace Kadraj.App
             tell();
             Check(heard.IsMicrophoneOff && SaysUnseen((DependencyObject)bar.Content, Text.Get("Sessizsin")), "mikrofon kapanınca çubuk söylüyor");
             Check(((TextBlock)Field(sign, "clock")).Text == Text.Get("İzleyicin seni duymuyor"), "oyunun üstündeki işaret de");
+            Check(IsShown(sign, "unheard"), "ve mikrofonun simgesi orada kalıyor");
+            FieldInfo until = typeof(RecordingSignWindow).GetField("newsUntil", Inner);
+            until.SetValue(sign, 0L);
+            tell();
+            Check(((TextBlock)Field(sign, "clock")).Text == Format.Clock(754) && IsShown(sign, "unheard"), "saat geri geldi, simge duruyor");
+            Shoot(Laid((FrameworkElement)sign.Content), "sign-unheard");
             ShootFloating(bar, "bar-unheard");
             Press(Unseen<ToggleButton>(list).First());
             tell();
             Check(!heard.IsMicrophoneOff && !SaysUnseen((DependencyObject)bar.Content, Text.Get("Sessizsin")), "açınca geçiyor");
+            Check(!IsShown(sign, "unheard"), "simge de gitti");
 
             c.LetStreamHear("made-up-3", "Müzik Kutusu", false);
             heard.CannotSeparate = true;
