@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Library;
@@ -16,10 +18,65 @@ namespace Kadraj.App
     /// <summary>The search for parts in which nothing happens, with a recording made for it.</summary>
     static partial class UiTest
     {
+        /// <summary>
+        /// A sign that something takes a while turns in the window. What is not urgent gets its turn all the same, and as soon as
+        /// the sign is gone the window has nothing to draw any more.
+        /// </summary>
+        static void Waiting()
+        {
+            Console.WriteLine("Bekleme işareti");
+            StackPanel all = new StackPanel();
+            for (int i = 0; i < 4; i++) all.Children.Add(new Spinner(24));
+            KadrajWindow w = new KadrajWindow("Deneme", System.Windows.ResizeMode.NoResize) { Width = 300, Height = 200, Content = all };
+            w.Show();
+            PropertyInfo name = typeof(DispatcherOperation).GetProperty("Name", BindingFlags.Instance | BindingFlags.NonPublic);
+            int drawn = 0, turns = 0;
+            DispatcherHookEventHandler count = delegate(object sender, DispatcherHookEventArgs e)
+            {
+                if (((string)name.GetValue(e.Operation, null)).Contains("RenderMessageHandler")) drawn++;
+            };
+            DispatcherTimer patient = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
+            patient.Tick += delegate { turns++; };
+            // Counts for a second, with a timer that nothing holds up.
+            Action<double> second = delegate(double seconds)
+            {
+                drawn = turns = 0;
+                DispatcherFrame frame = new DispatcherFrame();
+                DispatcherTimer end = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromSeconds(seconds) };
+                end.Tick += delegate
+                {
+                    end.Stop();
+                    frame.Continue = false;
+                };
+                end.Start();
+                Dispatcher.PushFrame(frame);
+            };
+            w.Dispatcher.Hooks.OperationCompleted += count;
+            patient.Start();
+            second(0.3);
+            second(1);
+            Check(drawn >= 5 && turns >= 5, "dönerken: " + drawn + " resim, acelesi olmayana " + turns + " kez sıra geldi");
+            for (int i = 0; i < 3; i++)
+            {
+                Ui.Show(all, false);
+                second(0.1);
+                Ui.Show(all, true);
+                second(0.1);
+            }
+            Ui.Show(all, false);
+            second(0.3);
+            second(1);
+            Check(drawn <= 3 && turns >= 10, "gidince: " + drawn + " resim, acelesi olmayana " + turns + " kez sıra geldi");
+            patient.Stop();
+            w.Dispatcher.Hooks.OperationCompleted -= count;
+            w.Close();
+        }
+
         /// <summary>"--ui-idle"</summary>
         public static int Idle(string output)
         {
             Start(output);
+            Waiting();
             const double length = 14;
             string screen = Path.Combine(folder, "bos-ekran.mp4"), camera = Path.Combine(folder, "bos-ses.mp4");
             Task.Run(delegate

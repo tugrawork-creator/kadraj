@@ -658,11 +658,7 @@ namespace Kadraj.Design
             Theme.Paint(arc, Shape.StrokeProperty, Theme.Text);
             Children.Add(ring);
             Children.Add(arc);
-            IsVisibleChanged += delegate
-            {
-                DoubleAnimation turn = IsVisible ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever } : null;
-                arc.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, turn);
-            };
+            Motion.Repeat(this, arc.RenderTransform, RotateTransform.AngleProperty, 0, 360, 0.9);
         }
     }
 }

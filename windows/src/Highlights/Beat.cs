@@ -2,7 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Kadraj.Design;
 
@@ -27,8 +26,11 @@ namespace Kadraj.Highlights
             if (runs)
             {
                 all.Children.Add(Stroke(Theme.FillStrong));
-                if (Motion.IsOn) light.StrokeDashArray = new DoubleCollection { Bright, Long + Bright };
-                IsVisibleChanged += delegate { Run(); };
+                if (Motion.IsOn)
+                {
+                    light.StrokeDashArray = new DoubleCollection { Bright, Long + Bright };
+                    Motion.Repeat(this, light, Shape.StrokeDashOffsetProperty, Bright, -Long, 1.5);
+                }
             }
             all.Children.Add(light);
             Children.Add(new Viewbox { Width = width, Child = all });
@@ -60,12 +62,6 @@ namespace Kadraj.Highlights
                 }
             }
             return sum;
-        }
-
-        void Run()
-        {
-            if (!Motion.IsOn) return;
-            light.BeginAnimation(Shape.StrokeDashOffsetProperty, IsVisible ? new DoubleAnimation(Bright, -Long, TimeSpan.FromSeconds(1.5)) { RepeatBehavior = RepeatBehavior.Forever } : null);
         }
     }
 }
