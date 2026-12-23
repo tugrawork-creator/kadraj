@@ -92,10 +92,12 @@ addEventListener('DOMContentLoaded', () => {
     c.beginPath(); c.arc(49, -35, 2.4, 0, 7); c.fill(); c.beginPath(); c.arc(32.5, -41, 2.2, 0, 7); c.fill();
     c.restore();
   };
-  const draw = (c, w, h, m, clip) => {
+  const draw = (c, w, h, m, clip) => { // clip: null, or what was kept of the world
+    const { things: near, words: said } = clip || { things, words };
+    c.clearRect(0, 0, w, h); // behind it lies the still picture
     /* the picture is 16:9 and covers the place it has; on a high screen the land keeps to the ground */
     const phone = w < 700 && !clip, unit = clip ? h / 560 : Math.max(.62, Math.min(1.25, h / 820)), wide = Math.max(w, h * 16 / 9), high = wide * 9 / 16;
-    const base = h * (clip ? .82 : .775), at = w * (clip ? .30 : phone ? .24 : w < 861 ? .30 : .46), shift = m.way;
+    const base = h * (clip ? .82 : w > 860 && h < 800 ? .735 : .775), at = w * (clip ? .30 : phone ? .24 : w < 861 ? .30 : .46), shift = m.way;
     if (sky.complete && sky.naturalWidth) c.drawImage(sky, (w - wide) / 2, (h - high) * .5, wide, high);
     for (const { image, top, pace } of hills) {
       if (!image.complete || !image.naturalWidth) continue;
@@ -118,7 +120,7 @@ addEventListener('DOMContentLoaded', () => {
       c.beginPath(); c.moveTo(X - 6 * unit, Y + 2); c.lineTo(X - 5 * unit, Y - (7 + n * 13 % 6) * unit); c.lineTo(X - 1 * unit, Y); c.lineTo(X + 2 * unit, Y - (10 + n * 7 % 5) * unit); c.lineTo(X + 5 * unit, Y + 2); c.fill();
     }
     c.restore();
-    for (const t of things) {
+    for (const t of near) {
       if (t.x < from - 80 || t.x > to + 80) continue;
       const X = place(t.x);
       if (t.rock) {
@@ -138,7 +140,7 @@ addEventListener('DOMContentLoaded', () => {
     c.fillStyle = 'rgba(8,5,24,.34)'; c.beginPath(); c.ellipse(0, 2, 30 - Math.min(m.y / 9, 14), 4, 0, 0, 7); c.fill();
     fox(c, m); c.restore();
     c.textAlign = 'center';
-    for (const t of words) {
+    for (const t of said) {
       const age = m.step - t.from; if (age < 0 || age > (t.big ? 80 : 45)) continue;
       const p = age / (t.big ? 80 : 45), size = (t.big ? 46 : 24) * unit * (clip ? 1.3 : 1) * Math.min(1, .6 + age / 12);
       c.globalAlpha = p > .7 ? (1 - p) / .3 : 1; c.font = `800 ${size}px Manrope,sans-serif`; c.lineWidth = size / 5; c.lineJoin = 'round'; c.strokeStyle = 'rgba(30,16,60,.7)'; c.fillStyle = '#ffd86b';
@@ -147,7 +149,7 @@ addEventListener('DOMContentLoaded', () => {
   };
 
   /* ---------- on the screen ---------- */
-  const fit = (c, box) => { const k = Math.min(devicePixelRatio || 1, 1.75), r = box.getBoundingClientRect(), w = Math.round(r.width * k), h = Math.round(r.height * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return [r.width, r.height, k]; };
+  const fit = (c, box) => { const k = Math.min(devicePixelRatio || 1, 1.75), W = box.clientWidth, H = box.clientHeight, w = Math.round(W * k), h = Math.round(H * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return [W, H, k]; };
   const paint = (c, box, m, clip) => { const [w, h, k] = fit(c, box); if (!w) return; const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); draw(x, w, h, m, clip); };
   const faces = [...hero.querySelectorAll('.fox img')], tape = $('.tape i'), clock = $('.clock'), list = $('.clips'), told = $('output'), pause = $('.hold');
   const clips = [];
@@ -155,16 +157,18 @@ addEventListener('DOMContentLoaded', () => {
   const frame = now => {
     beat = 0;
     const running = !held && seen && !document.hidden;
+    let ran = 0; // steps, not pictures: a screen with 144 of them a second shows the same five seconds
     if (running) {
       rest = Math.min(rest + (last ? now - last : 16), 90); last = now;
-      for (; rest >= 1000 / FPS; rest -= 1000 / FPS) advance();
+      for (; rest >= 1000 / FPS; rest -= 1000 / FPS) { advance(); ran++; }
     } else last = 0;
     const m = past[past.length - 1]; if (!m) return;
-    paint(canvas, canvas, m, false);
+    if (running && !ran) { beat = requestAnimationFrame(frame); return; } // nothing has changed
+    paint(canvas, canvas, m, null);
     const want = step < faceUntil ? face : step % 260 > 252 ? 'blink' : 'calm';
     if (want !== shown) { shown = want; faces.forEach(f => f.classList.toggle('on', f.dataset.face === want)); }
-    if (step % 6 === 0 || !running) { const s = Math.floor(step / FPS); clock.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; tape.style.transform = `scaleX(${Math.min(1, past.length / KEEP)})`; }
-    for (const k of clips) if (!k.canvas.hidden) { k.at = (k.at + (running ? 1 : 0)) % (k.moments.length + 24); if (k.at % 2 === 0 || !running) { paint(k.canvas, k.canvas, k.moments[Math.min(k.at, k.moments.length - 1)], true); k.line.style.transform = `scaleX(${Math.min(1, k.at / k.moments.length)})`; } }
+    { const s = Math.floor(step / FPS), text = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (clock.textContent !== text) clock.textContent = text; tape.style.transform = `scaleX(${Math.min(1, past.length / KEEP)})`; }
+    for (const k of clips) if (!k.canvas.hidden) { k.at = (k.at + ran) % (k.moments.length + 24); paint(k.canvas, k.canvas, k.moments[Math.min(k.at, k.moments.length - 1)], k); k.line.style.transform = `scaleX(${Math.min(1, k.at / k.moments.length)})`; }
     if (running) beat = requestAnimationFrame(frame);
   };
   const go = () => { if (!beat) beat = requestAnimationFrame(frame); };
@@ -173,16 +177,21 @@ addEventListener('DOMContentLoaded', () => {
   /* ---------- the visitor plays ---------- */
   const start = () => { if (played) return; played = true; hero.classList.add('played'); score = 0; };
   const press = () => { if (held) hold(false); start(); jump(); };
-  $('.field').addEventListener('pointerdown', e => { if (e.button === 0) press(); });
-  $('.field').addEventListener('keydown', e => { if (e.code === 'Enter') { e.preventDefault(); if (!e.repeat) press(); } });
+  const field = $('.field');
+  let pressed = false; // a finger that goes down may only want to scroll: until somebody plays, only a tap counts
+  field.addEventListener('pointerdown', e => { pressed = e.button === 0 && !held && (played || e.pointerType === 'mouse'); if (pressed) press(); });
+  field.addEventListener('click', () => { if (!pressed) press(); pressed = false; });
+  field.addEventListener('keyup', e => { if (e.code === 'Space') e.preventDefault(); }); // or some browsers click as well
+  field.addEventListener('keydown', e => { if (e.code === 'Enter') { e.preventDefault(); if (!e.repeat) press(); } });
   addEventListener('keydown', e => {
     if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat && seen) { e.preventDefault(); keep(); return; } // the real shortcut works here, too
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    const on = document.activeElement, free = !on || on === document.body || on.classList.contains('field');
-    if ((e.code === 'Space' || e.code === 'ArrowUp') && seen && free && (played || on?.classList.contains('field'))) { e.preventDefault(); if (!e.repeat) press(); }
-    if (e.code === 'Escape' && played) { played = false; hero.classList.remove('played'); }
+    const on = document.activeElement, free = !on || on === document.body || on === field, here = seen && scrollY < innerHeight * .25;
+    if ((e.code === 'Space' || e.code === 'ArrowUp') && here && free && (played || on === field)) { e.preventDefault(); if (!e.repeat) press(); }
+    if (e.code === 'Escape' && played) { played = false; hero.classList.remove('played'); field.blur(); }
   });
-  pause.addEventListener('click', () => hold(!held));
+  const back = e => { if (e.detail && played) field.focus({ preventScroll: true }); }; // clicked with the mouse: the keys belong to the game again
+  pause.addEventListener('click', e => { hold(!held); back(e); });
 
   /* ---------- the clip ---------- */
   let count = 0;
@@ -192,14 +201,15 @@ addEventListener('DOMContentLoaded', () => {
     li.innerHTML = '<canvas aria-hidden="true"></canvas><s aria-hidden="true"></s><b></b><span></span>';
     li.querySelector('b').textContent = say.clip.replace('{n}', ++count);
     li.querySelector('span').textContent = say.length.replace('{s}', seconds);
-    clips.unshift({ moments, at: 0, canvas: li.firstChild, line: li.children[1], li });
+    const first = moments[0].way - 1200, end = moments[moments.length - 1].way + 1200;
+    clips.unshift({ moments, things: things.filter(t => t.x > first && t.x < end), words: [...words], at: 0, canvas: li.firstChild, line: li.children[1], li });
     list.prepend(li);
     while (clips.length > 3) clips.pop().li.remove();
     told.textContent = say.saved.replace('{n}', count).replace('{s}', seconds);
     hero.classList.remove('snap', 'now'); void hero.offsetWidth; hero.classList.add('snap', 'kept');
     go();
   };
-  $('.keep').addEventListener('click', keep);
+  $('.keep').addEventListener('click', e => { keep(); back(e); });
 
   /* ---------- begin ---------- */
   new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; go(); }, { threshold: .12 }).observe(hero);

@@ -97,7 +97,7 @@ addEventListener('DOMContentLoaded', () => {
   /* ---- on a phone: the address goes to the computer, the files wait behind a second button ---- */
   const turkish = document.documentElement.lang === 'tr';
   if (phone) {
-    const [send, copied, anyway, bar] = turkish ? ['Bilgisayarıma gönder', 'Bağlantı kopyalandı', 'Dosyayı yine de indir', 'Gönder'] : ['Send to my computer', 'Link copied', 'Download it here anyway', 'Send'];
+    const [send, copied, anyway, bar, done] = turkish ? ['Bilgisayarıma gönder', 'Bağlantı kopyalandı', 'Dosyayı yine de indir', 'Gönder', 'Kopyalandı'] : ['Send to my computer', 'Link copied', 'Download it here anyway', 'Send', 'Copied'];
     const address = location.origin + location.pathname;
     const give = async button => {
       count('Send to computer');
@@ -106,7 +106,7 @@ addEventListener('DOMContentLoaded', () => {
         else {
           await navigator.clipboard.writeText(address);
           const before = button.textContent;
-          button.textContent = copied;
+          button.textContent = button === $('get') ? done : copied; // little room in the menu bar
           setTimeout(() => { button.textContent = before; }, 2400);
         }
       } catch { /* closed again, or not allowed */ }

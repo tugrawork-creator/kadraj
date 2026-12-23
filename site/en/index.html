@@ -141,8 +141,8 @@
     <details class="drop"><summary>Guides</summary><div class="panel texts">
       <a href="/en/open-source-screen-recorder"><b>Open-source screen recorders</b><span>What each one does and where it runs, checked in its own documentation.</span></a>
       <a href="/en/how-to-clip-on-pc"><b>Clip on PC</b><span>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</span></a>
+      <a href="/en/record-gameplay-on-pc"><b>Record gameplay on PC</b><span>Record a game on Windows: settings, shortcuts, the effect on FPS, and disk space.</span></a>
       <a href="/en/screen-recording-for-youtube"><b>Screen recording for YouTube</b><span>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</span></a>
-      <a href="/en/mac-screen-recording-with-audio"><b>Mac screen recording with audio</b><span>Why the computer’s sound goes missing, and how to get it on each version of macOS.</span></a>
       <a href="/en/screen-studio-for-windows"><b>Screen Studio for Windows</b><span>Automatic zoom, smooth cursor and backgrounds on Windows, and how it differs from Screen Studio.</span></a>
       <a href="/en/blog"><b>All posts</b><span>File sizes, automatic zoom, checksums and more</span></a>
     </div></details>
@@ -166,7 +166,7 @@
         <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
         <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
       </div>
-      <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 1.4 MB<i> · </i></span><a href="#install">What to do about the first warning</a></p>
+      <p class="meta"><span class="long"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 1.4 MB<i> · </i></span><a href="#install">What to do about the first warning</a></span><span class="brief-one">Windows 10/11 or a Mac with Apple silicon (macOS 26)</span></p>
     </div>
     <div class="fox" aria-hidden="true"><p>Clip that!</p><img class="on" data-face="calm" src="/assets/land/fox-calm.webp" width="420" height="586" alt=""><img data-face="talk" src="/assets/land/fox-talk.webp" width="420" height="586" alt=""><img data-face="oh" src="/assets/land/fox-oh.webp" width="420" height="586" alt=""><img data-face="blink" src="/assets/land/fox-blink.webp" width="420" height="586" alt=""></div>
     <div class="shelf"><p class="slot" aria-hidden="true">Your clip lands here</p><ul class="clips" aria-label="Your clips"></ul></div>
@@ -192,15 +192,15 @@
 
 <section class="wrap" id="games">
   <h2>Game over. Your clip is ready.</h2>
-  <p class="under">All of this is on Windows, shown in Kadraj’s own windows.</p>
+  <p class="under">All of it runs on Windows, and vertical video on the Mac, too. The pictures come from Kadraj itself.</p>
   <div class="wall">
   <article class="pane w12 beside">
-    <div class="words"><h3>Missed the moment? Let Kadraj look.</h3><p>In a long recording it checks your marks, where you shouted, words that appear on the screen and the sound of the game, and puts the best one on top. Clip one, or put them all into one minute.</p><a class="to" href="/en/gamers#highlights">How highlights are found</a></div>
-    <img src="/assets/highlights-en.webp" width="1463" height="960" loading="lazy" alt="Kadraj’s Highlights window: a clip of a drawn game in the middle with a cat wearing headphones in its corner, three moments on the right, the pulse of the recording’s sound below">
+    <div class="words"><h3>Missed the moment? Let Kadraj look.</h3><p>In a long recording it checks your marks, where you shouted, words that appear on the screen and the sound of the game, and puts the best one on top. Clip one, or put the best of them into one minute.</p><a class="to" href="/en/gamers#highlights">How highlights are found</a></div>
+    <img src="/assets/highlights-en.webp" srcset="/assets/highlights-en-1000.webp 1000w, /assets/highlights-en.webp 1463w" sizes="(max-width: 860px) 85vw, 820px" width="1463" height="960" loading="lazy" alt="Kadraj’s Highlights window: a clip of a drawn game in the middle with a cat wearing headphones in its corner, three moments on the right, the pulse of the recording’s sound below">
   </article>
   <article class="pane w7 cast">
     <div class="words"><h3>No camera? Let a character talk.</h3><p>Its mouth moves with your voice, and it jumps when you shout. In recordings and in live streams. You can use a drawing of your own, too.</p><a class="to" href="/en/stream-without-face-cam">Streaming without a face cam</a></div>
-    <img src="/assets/characters.webp" width="1600" height="900" loading="lazy" alt="Kadraj’s six characters side by side in front of a game: fox, cat, robot, ghost, frog and skull, all wearing headphones">
+    <img src="/assets/characters.webp" srcset="/assets/characters-1000.webp 1000w, /assets/characters.webp 1600w" sizes="(max-width: 860px) 85vw, 820px" width="1600" height="900" loading="lazy" alt="Kadraj’s six characters side by side in front of a game: fox, cat, robot, ghost, frog and skull, all wearing headphones">
   </article>
   <article class="pane w5 onair">
     <div class="words"><h3>Record it and be live.</h3><p>Twitch, YouTube, Kick or your own RTMP address. No scenes to build, and if the stream drops, the recording goes on.</p><a class="to" href="/en/windows#streaming">How to go live</a></div>
@@ -208,7 +208,7 @@
   </article>
   <article class="pane w4 slim">
     <div class="words"><h3>Face on top, game below.</h3><p>One button makes a wide recording vertical for Shorts, Reels and TikTok.</p><a class="to" href="/en/horizontal-video-to-vertical">From wide to vertical</a></div>
-    <div class="peek"><img src="/assets/cut-upright-en.webp" width="334" height="592" loading="lazy" alt="A video made vertical in Kadraj: the game above and a drawn face below"></div>
+    <div class="peek"><img src="/assets/cut-wide.webp" width="720" height="405" loading="lazy" alt="The same recording in its wide form: the fox character in the bottom right corner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5.5 19.5 12 13 18.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><img src="/assets/cut-upright.webp" width="460" height="819" loading="lazy" alt="A video made vertical in Kadraj: the fox character with headphones above, the mountains of the game below"></div>
   </article>
   <article class="pane w4">
     <div class="words"><h3>Pressed too late?</h3><p>While the last moments are kept, a screenshot also has the five seconds before it. Pick the right picture.</p><a class="to" href="/en/windows#screenshots">Screenshots</a></div>
@@ -216,7 +216,7 @@
   </article>
   <article class="pane w4">
     <div class="words"><h3>Fits into Discord.</h3><p>Makes the clip fit into 10, 20, 50 or 100 MB and puts it on the clipboard. Paste it into the chat.</p><a class="to" href="/en/gamers#afterward">After the game</a></div>
-    <div class="peek"><img src="/assets/cut-export-en.webp" width="868" height="559" loading="lazy" alt="Kadraj’s export window: file format, sizes of 10, 20, 50 and 100 MB, quality and frame rate"></div>
+    <div class="peek"><img src="/assets/cut-export-en.webp" width="868" height="571" loading="lazy" alt="Kadraj’s export window: 20 MB is selected as the file size, beside it “Discord, free”, below it “up to 20 MB”"></div>
   </article>
   </div>
 </section>
@@ -274,7 +274,7 @@
   </article>
   <article class="pane w6 plain">
     <div class="words"><h3>Delete the sentence, cut the video.</h3><p>What you say is written down, and a sentence you take out of the text leaves the video. Kadraj finds filler words and long pauses, and the same text becomes your subtitles.</p><a class="to" href="/en/features#text">Editing by text</a></div>
-    <div class="said" aria-hidden="true"><p>To get past this part, <s>um,</s> take the shield first, <s>you know,</s> then run to the bridge.</p></div>
+    <div class="said" aria-hidden="true"><p>To get past this part, <s>um,</s> take the key first, <s>you know,</s> then run to the bridge.</p></div>
   </article>
   </div>
 </section>
@@ -345,6 +345,7 @@
     <a class="tile guide t2" href="/en/free-screen-recorders-for-windows"><div><h3>Free recorders for Windows</h3><p>Seven programs, their limits, and which one fits which job.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/how-to-clip-on-pc"><div><h3>Clip on PC</h3><p>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/kadraj-vs-obs"><div><h3>Kadraj vs OBS</h3><p>Scenes and plugins, or a recording that comes out edited.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide t2" href="/en/record-gameplay-on-pc"><div><h3>Record gameplay on PC</h3><p>Record a game on Windows: settings, shortcuts, the effect on FPS, and disk space.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/screen-recording-for-youtube"><div><h3>Screen recording for YouTube</h3><p>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</p></div><span class="go">Read ›</span></a>
   </div>
   <p class="all"><a href="/en/blog">All posts ›</a></p>
@@ -411,9 +412,9 @@
     <ul>
       <li><a href="/en/open-source-screen-recorder">Open-source screen recorders</a></li>
       <li><a href="/en/how-to-clip-on-pc">Clip on PC</a></li>
+      <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
       <li><a href="/en/screen-recording-for-youtube">Screen recording for YouTube</a></li>
       <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
-      <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
       <li><a href="/en/horizontal-video-to-vertical">Horizontal video to vertical</a></li>
       <li><a href="/en/stream-without-face-cam">Stream without a face cam</a></li>
     </ul>

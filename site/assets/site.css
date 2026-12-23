@@ -18,6 +18,8 @@ img,video{max-width:100%}
 button{font:inherit;letter-spacing:inherit;color:inherit}
 .wrap{width:min(1200px,100% - 48px);margin-inline:auto}
 :focus-visible{outline:3px solid var(--link);outline-offset:3px;border-radius:10px}
+.arena :focus-visible,.cover :focus-visible,.bar>.brand:focus-visible,.bar>.btn:focus-visible,.bar>.burger:focus-visible{outline-color:#fff}
+@media (min-width:861px){.bar summary:focus-visible,.bar .link:focus-visible{outline-color:#fff}}
 .hide-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* ---------- Buttons ---------- */
@@ -35,7 +37,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit}
 .meta span{white-space:nowrap}
 /* The visitor's system (site.js knows it; without it both are shown) */
 [data-os=mac] .get.win,[data-os=win] .get.mac{background:var(--paper);color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(23,20,28,.14)}
-[data-os=mac] .arena .get.win,[data-os=win] .arena .get.mac{background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.34)}
+[data-os=mac] .arena .get.win,[data-os=win] .arena .get.mac{background:rgba(15,12,48,.5);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.34)}
 [data-os=win] .get.win{order:-1}
 /* a phone cannot open Kadraj: it sends the page to the computer instead */
 [data-os=phone] .cta .get:not(.send){display:none}
@@ -44,8 +46,8 @@ button{font:inherit;letter-spacing:inherit;color:inherit}
 [data-os=win] .k-win{display:grid!important}
 
 /* ---------- Links in texts ---------- */
-.text a:not(.btn),.faq a,.tile p a,.article a:not(.btn,.tile),footer p a,.caption a,.meta a,.fine a{text-decoration:underline;text-decoration-color:rgba(23,20,28,.28);text-decoration-thickness:1.5px;text-underline-offset:3px;transition:text-decoration-color .2s}
-.text a:not(.btn):hover,.faq a:hover,.tile p a:hover,.article a:not(.btn,.tile):hover,footer p a:hover,.caption a:hover,.meta a:hover,.fine a:hover{text-decoration-color:currentColor}
+.text a:not(.btn),.faq a,.tile p a,.article a:not(.btn,.tile),footer p a,.caption a,.meta a,.fine a,.sources a,.scroll a,.group p a{text-decoration:underline;text-decoration-color:rgba(23,20,28,.28);text-decoration-thickness:1.5px;text-underline-offset:3px;transition:text-decoration-color .2s}
+.text a:not(.btn):hover,.faq a:hover,.tile p a:hover,.article a:not(.btn,.tile):hover,footer p a:hover,.caption a:hover,.meta a:hover,.fine a:hover,.sources a:hover,.scroll a:hover,.group p a:hover{text-decoration-color:currentColor}
 
 /* ---------- Menu ---------- */
 body>nav{position:fixed;inset:14px 0 auto;z-index:50;pointer-events:none}
@@ -84,7 +86,7 @@ body>nav{position:fixed;inset:14px 0 auto;z-index:50;pointer-events:none}
 .arena .back img{object-fit:cover}
 .arena>canvas{opacity:0;transition:opacity .5s}
 .arena.ready>canvas{opacity:1}
-.arena::before{content:"";position:absolute;z-index:1;inset:0;pointer-events:none;background:radial-gradient(90% 90% at 0 20%,rgba(15,12,48,.72),rgba(15,12,48,0) 70%)}
+.arena::before{content:"";position:absolute;z-index:1;inset:0;pointer-events:none;background:radial-gradient(90% 90% at 0 45%,rgba(15,12,48,.84),rgba(15,12,48,.7) 45%,rgba(15,12,48,0) 80%)}
 .arena .field{z-index:1;padding:0;border:0;border-radius:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .arena .field:focus-visible{outline-offset:-8px;outline-color:#fff}
 html:not(.js) .field,html:not(.js) .desk,html:not(.js) .shelf{display:none}
@@ -105,9 +107,10 @@ html:not(.js) .field,html:not(.js) .desk,html:not(.js) .shelf{display:none}
 .arena h1 b{display:block;font-size:clamp(46px,6.5vw,92px);line-height:.96;letter-spacing:-.058em;font-weight:800;text-wrap:balance}
 .arena .lead{margin:20px 0 24px;max-width:30em;font-size:clamp(17px,1.35vw,19.5px);line-height:1.5;font-weight:550;text-wrap:pretty}
 .arena .meta{color:#efe6ff;margin-top:14px}
+.arena .meta .brief-one{display:none}
 .arena .fox{position:absolute;right:-6px;bottom:0;width:min(27vh,258px);aspect-ratio:420/586;filter:drop-shadow(0 10px 30px rgba(10,6,30,.45));animation:sway 5.5s ease-in-out infinite;transform-origin:50% 100%}
 @keyframes sway{50%{transform:rotate(-1.4deg) scaleY(1.012)}}
-.arena .fox img{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.arena .fox img{position:absolute;inset:0;width:100%;height:100%;opacity:.001} /* not 0: a face that appears later would count as the page's largest picture */
 .arena .fox img.on{opacity:1}
 .arena.now .fox{animation:hop .5s var(--ease) 3}
 @keyframes hop{40%{transform:translateY(-22px) scaleY(1.03)}}
@@ -117,6 +120,8 @@ html:not(.js) .field,html:not(.js) .desk,html:not(.js) .shelf{display:none}
 .arena .clips{display:flex;justify-content:flex-end;gap:14px;margin:0;padding:0;list-style:none}
 .arena .clips li{position:relative;width:268px;flex:none;padding:6px 6px 11px;border-radius:16px;background:#fff;color:var(--ink);font-size:14px;line-height:1.3;box-shadow:0 26px 50px -20px rgba(8,4,30,.8);animation:land .6s var(--ease)}
 .arena .clips li:nth-child(n+3){display:none}
+@keyframes leave{to{opacity:0;transform:translateY(24px) scale(.9);visibility:hidden}}
+@keyframes lift{5%,96%{transform:translateY(-46px)}}
 @keyframes land{from{transform:translate(-60px,240px) scale(.4) rotate(-9deg);opacity:0}}
 .arena .clips canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:11px;background:#12143a}
 .arena .clips s{display:block;height:3px;margin:-9px 8px 8px;position:relative;border-radius:2px;background:var(--rec);transform-origin:0 50%}
@@ -187,8 +192,11 @@ html:not(.js) .field,html:not(.js) .desk,html:not(.js) .shelf{display:none}
 .pair img:first-child{width:min(88%,410px);margin-bottom:18px}
 .pair img:last-child{width:135%;border-radius:14px 0 0 14px;box-shadow:0 30px 60px -26px rgba(0,0,0,.9)}
 .pane .peek{margin-top:auto;height:262px;overflow:hidden}
-.w4 .peek img{width:calc(100% - 48px);margin:0 auto;border-radius:12px 12px 0 0;box-shadow:0 -10px 50px -10px rgba(0,0,0,.6)}
-.slim .peek img{width:min(64%,230px)}
+.w4 .peek img{width:calc(100% - 48px);margin:0 auto;border-radius:12px;box-shadow:0 -10px 50px -10px rgba(0,0,0,.6)}
+.slim .peek{display:flex;align-items:center;gap:12px;padding:0 24px 24px}
+.slim .peek img{height:auto;flex:1;min-width:0;margin:0;box-shadow:0 14px 34px -14px rgba(0,0,0,.6)}
+.slim .peek img:last-child{flex:none;width:134px}
+.slim .peek svg{flex:none;width:26px;height:26px}
 .wall .w4:nth-child(4){background:#8a3364}.wall .w4:nth-child(5){background:#4a2f8f}.wall .w4:nth-child(6){background:#234a86}
 .w4 p{color:#f0eaf8}
 .plain{justify-content:space-between}
@@ -219,7 +227,7 @@ html:not(.js) .field,html:not(.js) .desk,html:not(.js) .shelf{display:none}
 .cover .btn.soft:hover{background:#fff;color:var(--ink)}
 .cover .meta{color:#efe6ff}
 .cover .crumbs{color:#efe6ff}
-.cover .meta a{text-decoration-color:rgba(255,255,255,.55)}
+.cover .meta a,.arena .meta a{text-decoration-color:rgba(255,255,255,.55)}
 .cover .window{margin:0;width:min(132%,860px);border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 50px 90px -30px rgba(8,3,30,.95)}
 .cover .window img{display:block;width:100%;height:auto}
 
@@ -258,9 +266,9 @@ html:not(.js) .stage video{display:none}
 .ask li button{width:100%;padding:15px 18px;border:0;border-radius:11px;background:none;text-align:left;font-size:17px;font-weight:700;line-height:1.35;cursor:pointer;display:grid;grid-template-columns:22px 1fr;gap:12px;align-items:center}
 .ask li button::before{content:"";width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px #c0b8d2;transition:box-shadow .3s}
 .ask li:hover{background:#eae5f3}
-.ask li.on{background:#ffe9d8}
-.ask li.on button::before{box-shadow:inset 0 0 0 6px #e8662a}
-.ask li p{margin:0;padding:0 20px 17px 52px;font-size:15.5px;line-height:1.5;color:#6b3a1c}
+.ask li.on{background:#eae5f3}
+.ask li.on button::before{box-shadow:inset 0 0 0 6px var(--rec)}
+.ask li p{margin:0;padding:0 20px 17px 52px;font-size:15.5px;line-height:1.5;color:var(--muted)}
 .js .ask li:not(.on) p{display:none}
 .ask .left>p{margin:0;font-size:14.5px;color:var(--muted)}
 .ask .cta{margin-top:auto}
@@ -425,9 +433,10 @@ pre b{opacity:.5;font-weight:400;-webkit-user-select:none;user-select:none}
 /* ---------- Questions ---------- */
 .faq{display:grid;gap:8px;max-width:880px}
 @media (min-width:1081px){ /* the heading stays beside the questions */
-  #sorular,#questions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);grid-template-rows:auto 1fr;column-gap:56px}
+  #sorular,#questions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);grid-template-rows:auto 1fr auto;column-gap:56px}
   #sorular h2,#questions h2{position:sticky;top:120px;align-self:start}
   #sorular .faq,#questions .faq{grid-column:2;grid-row:1/3}
+  #sorular .fine,#questions .fine{grid-column:2;grid-row:3}
 }
 .faq details{border-radius:14px;background:var(--paper)}
 .faq summary{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 22px 20px 26px;border-radius:14px;list-style:none;cursor:pointer}
@@ -489,8 +498,8 @@ footer li a:hover{text-decoration:underline;text-decoration-thickness:1.5px;text
 .buffer .switch{margin:0;background:rgba(255,255,255,.1)}
 .buffer .switch button{min-height:38px;padding:0 16px;font-size:15px;color:rgba(255,255,255,.78)}
 .buffer .switch [aria-pressed=true]{background:#fff;color:var(--ink)}
-.buffer .btn{background:var(--rec);min-height:58px;padding:0 14px 0 26px}
-.buffer .btn kbd{padding:.55em .8em;border-radius:12px;background:rgba(255,255,255,.2);color:#fff;font-size:14px;box-shadow:none}
+.buffer .btn{background:var(--rec);color:#1d0703;min-height:58px;padding:0 14px 0 26px}
+.buffer .btn kbd{padding:.55em .8em;border-radius:12px;background:rgba(29,7,3,.13);color:inherit;font-size:14px;box-shadow:none}
 .buffer p{margin:0;color:rgba(255,255,255,.75);font-size:14.5px}
 .buffer output{display:block;margin:0 0 18px;font-size:17px;font-weight:650;color:#fff}
 html:not(.js) .buffer{display:none}
@@ -553,7 +562,7 @@ pre code{padding:0!important;background:none;font-size:1em}
 .article .more .guide{min-height:176px}
 .article .more h3,.more h3{margin:0 0 6px;font-size:20px}
 .article .more p{margin:0;font-size:15px}
-.combo{white-space:nowrap}
+.combo{white-space:nowrap}code .combo{white-space:normal;overflow-wrap:anywhere}
 /* what visitors can try out in a post: when clicks become zooms (zoom.js), how large a recording gets (size.js) */
 .article input,.article select{min-height:48px;padding:0 14px;border:1.5px solid #cfc8de;border-radius:14px;background:var(--paper);color:var(--ink);font:inherit}
 .article label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:7px;font-size:14.5px;font-weight:650;color:var(--muted)}
@@ -623,7 +632,8 @@ pre code{padding:0!important;background:none;font-size:1em}
 
 @media (max-width:1344px){.arena .corners i{width:24px;height:24px;border-width:3px 0 0 3px;border-radius:9px 0 0;left:9px;top:88px}.arena .corners i:nth-child(even){left:auto;right:9px}.arena .corners i:nth-child(n+3){top:auto;bottom:9px}}
 @media (max-width:1247px){.arena .corners{display:none}}
-@media (min-width:561px) and (max-width:860px){.arena .fox{width:170px!important}.arena .shelf{bottom:384px!important}.arena .clips li{width:220px!important}}
+@media (min-width:861px){.t2 .views{zoom:.54}}
+@media (min-width:561px) and (max-width:860px){.arena .fox{width:170px!important}.arena .words{padding-bottom:396px!important}.arena .clips li{width:220px!important}}
 @media (max-width:1180px) and (min-width:861px){.arena .words{max-width:500px}.arena .clips li:nth-child(n+2){display:none}.w4{grid-column:span 6}.w4:nth-child(6){grid-column:span 12}.w7,.w5{grid-column:span 6}}
 @media (max-width:1080px){
   .ask{grid-template-columns:1fr}
@@ -633,7 +643,7 @@ pre code{padding:0!important;background:none;font-size:1em}
   .burger{display:grid}html:not(.js) .burger{display:none}
   .bar{width:calc(100% - 24px);height:60px;padding-right:8px;border-radius:12px}
   .bar .btn{margin-left:auto}
-  .links{display:none;position:absolute;top:68px;left:0;right:0;padding:10px;border-radius:15px;background:var(--paper);box-shadow:0 34px 70px -20px rgba(40,24,80,.5);max-height:calc(100dvh - 96px);overflow:auto}
+  .links{display:none;position:absolute;top:68px;left:0;right:0;padding:10px;border-radius:15px;background:var(--paper);color:var(--ink);box-shadow:0 34px 70px -20px rgba(40,24,80,.5);max-height:calc(100dvh - 96px);overflow:auto}
   .open .links{display:block}
   .drop summary,.bar .link{height:54px;font-size:19px;font-weight:750;padding:0 14px}
   .bar summary::after{margin-left:auto}
@@ -648,15 +658,18 @@ pre code{padding:0!important;background:none;font-size:1em}
   .w12,.w7,.w6,.w5,.w4,.w4:nth-child(6){grid-column:span 12}
   .beside{display:flex}.beside .words{padding-right:clamp(24px,2.7vw,38px)}
   .beside>img{width:125%;margin:4px 0 -20px 24px}
-  .pane .peek{margin-top:0}
+  .pane .peek{margin-top:0;height:auto;padding-bottom:24px}
+  .slim .peek img:first-child{max-width:420px}.slim .peek{justify-content:center}.slim .peek img:last-child{width:min(36%,190px)}
+  .guide{min-height:0}
   .maker,.article .maker{grid-template-columns:1fr;gap:24px}.maker .bubble{order:-1;width:140px;height:140px}
   .article .maker .bubble{width:104px;height:104px}
   .faq details>p{padding-right:26px}
   /* the words stand in the sky, the game on the ground */
   .arena{height:auto;min-height:max(100svh,790px);max-height:none}
   .arena>.wrap{position:static;height:auto}
-  .arena::before{background:linear-gradient(rgba(15,12,48,.62),rgba(15,12,48,.44) 52%,rgba(15,12,48,0) 68%)}
-  .arena .words{position:relative;padding-top:96px;max-width:none}
+  .arena::before{background:linear-gradient(rgba(15,12,48,.62),rgba(15,12,48,.6) 56%,rgba(15,12,48,0) 74%)}
+  .arena .anyway{opacity:1}
+  .arena .words{position:relative;padding:96px 0 334px;max-width:none}
   .arena .words,.arena .fox,.arena .shelf,.arena .desk{z-index:2}
   .arena h1 b{font-size:clamp(44px,12.6vw,76px)}
   .arena .lead{margin:14px 0 18px;font-size:16.5px;line-height:1.45}
@@ -665,8 +678,11 @@ pre code{padding:0!important;background:none;font-size:1em}
   .arena .deck{gap:10px}.arena .tape{flex:1;width:auto}.arena .keep{padding:0 18px}.arena .keep .combo{display:none!important}
   .arena .fox{right:10px;bottom:137px;width:112px}
   .arena .fox p{top:-6%;font-size:15px}
-  .arena .shelf{top:auto;right:18px;bottom:304px;width:auto}
-  .arena .clips li,.arena .slot{width:158px}.arena .clips li:nth-child(n+2){display:none}.arena .clips li{padding:5px 5px 9px;font-size:13px}.arena .clips b{font-size:14.5px;margin-top:12px}
+  /* the fox lifts its clip for a while and puts it away */
+  .arena .shelf{top:auto;right:10px;bottom:141px;width:auto}
+  .arena .clips li{animation:land .6s var(--ease),leave .5s 10s ease-in forwards}
+  .arena.snap .fox{animation:lift 10.4s ease-in-out}
+  .arena .clips li,.arena .slot{width:150px}.arena .clips li:nth-child(n+2){display:none}.arena .clips li{padding:5px 5px 9px;font-size:13px}.arena .clips b{font-size:14.5px;margin-top:12px}
   .arena .slot{display:none}
   .arena .note-s{min-height:3em}
   .arena .tape em{display:none}
@@ -686,9 +702,10 @@ pre code{padding:0!important;background:none;font-size:1em}
   .art{height:176px}.views{zoom:.6}
   footer{grid-template-columns:1fr 1fr}
   .arena .tape b{font-size:13px}
-  .js .arena .meta{display:none}
+  .js .arena .meta .long{display:none}.js .arena .meta .brief-one{display:inline;white-space:nowrap}.arena .meta{margin-top:0;font-size:13.5px}
 }
-@media (max-width:400px){.buffer .switch{display:grid;grid-template-columns:1fr 1fr;border-radius:16px}}
+@media (max-width:380px){.arena .clips li,.arena .slot{width:138px!important}.arena .fox{width:102px}}
+@media (max-width:400px){.said{font-size:18px}.arena .tape b{font-size:11px;padding:0 4px;text-align:center}.buffer .switch{display:grid;grid-template-columns:1fr 1fr;border-radius:16px}}
 @media (max-width:360px){.size{grid-template-columns:1fr}.views{zoom:.5}}
 @media (max-height:760px) and (min-width:861px){.arena h1 b{font-size:clamp(40px,5vw,66px)}.arena .words,.arena .shelf{--y:104px}.arena .words{padding-top:104px}.arena .shelf{top:104px}.arena .lead{margin:14px 0 18px}}
 @media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}} /* pages fade into each other */
