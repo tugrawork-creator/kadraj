@@ -54,7 +54,7 @@
    "publisher": {
     "@id": "https://kadraj.space/#org"
    },
-   "dateModified": "2026-12-23T09:00:00+03:00"
+   "dateModified": "2026-12-24T09:00:00+03:00"
   },
   {
    "@type": "BreadcrumbList",
@@ -156,13 +156,13 @@
 <article class="article">
   <p class="crumbs"><a href="/">Kadraj</a></p>
   <h1>Gizlilik ve aydınlatma metni</h1>
-<p class="answer">Kadraj ile aldığın kayıtlar bilgisayarında kalır; uygulama onları kendiliğinden hiçbir yere göndermez, kullanım verisi de toplamaz. Üç istisna var, üçünü de sen başlatırsın. Konuşmayı kendi Wiro hesabınla yazıya döktürürsen ses, YouTube önerisi istersen videonun metni wiro.ai'ya gider. Kadraj'ı kendi Claude'una bağlarsan kayıtlarının metni ve baktığı anların resimleri Claude'a gider. Windows'ta canlı yayın açarsan görüntü ve ses, yayın sürerken seçtiğin yayın servisine gider. Video dosyaların hiçbir zaman gitmez. Bu site hesap açtırmaz, form doldurtmaz, çerez kullanmaz; ziyaretleri de çerezsiz sayar. Uygulamanın ve sitenin internette tam olarak ne yaptığı aşağıda yazıyor.</p>
+<p class="answer">Kadraj ile aldığın kayıtlar bilgisayarında kalır; uygulama onları kendiliğinden hiçbir yere göndermez, kullanım verisi de toplamaz. Dört istisna var, dördünü de sen başlatırsın. Konuşmayı kendi Wiro hesabınla yazıya döktürürsen ses, YouTube önerisi istersen videonun metni wiro.ai'ya gider. Kadraj'ı kendi Claude'una bağlarsan kayıtlarının metni ve baktığı anların resimleri Claude'a gider. Windows'ta düzenleyicinin <b>Yapay Zekâ</b> sayfasında bir iş yaptırırsan o kaydın metni ve küçük resimleri OpenAI'a ya da Anthropic'e gider. Windows'ta canlı yayın açarsan görüntü ve ses, yayın sürerken seçtiğin yayın servisine gider. Video dosyaların hiçbir zaman gitmez. Bu site hesap açtırmaz, form doldurtmaz, çerez kullanmaz; ziyaretleri de çerezsiz sayar. Uygulamanın ve sitenin internette tam olarak ne yaptığı aşağıda yazıyor.</p>
 
 <h2 id="kim">Veri sorumlusu kim?</h2>
 <p>Kadraj'ı ve kadraj.space'i Tuğra Avcı tek başına yürütüyor; veri sorumlusu da Tuğra Avcı. Wiro'ya gönderdiklerin Tuğra Avcı'ya ulaşmaz; onlar <a href="#wiro-sorumlu">senin Wiro hesabında işlenir</a>. Ulaşmak için <a rel="me" href="https://www.linkedin.com/in/tugravci/">LinkedIn'den</a> yazabilirsin.</p>
 
 <h2 id="uygulama">Kadraj uygulaması ne gönderir?</h2>
-<p>Kadraj 3.0.0'ın bağlanabildiği yerlerin hepsi şunlar: yeni sürümü sormak için <code>api.github.com</code>, senin isteğinle konuşmayı yazıya dökmek ya da YouTube önerisi yazdırmak için <code>api.wiro.ai</code>, hazır metni indirmek için <code>wiro.ai</code> altındaki bir dosya adresi, Windows'ta canlı yayın açarsan da seçtiğin servislerin <a href="#yayin">yayın sunucuları</a> ve, istersen, Twitch'in <a href="#sohbet">sohbet sunucusu</a>. Mac'te sürüm sorusu, GitHub başka bir adrese yönlendirirse oraya da gider; Windows'ta gitmez. Mac'te macOS, konuşma tanımanın dil dosyalarını Apple'dan indirebilir; bunu Kadraj değil sistem yapar. Uygulamada hesap, kullanım sayımı ya da hata raporu yoktur.</p>
+<p>Kadraj 3.0.0'ın bağlanabildiği yerlerin hepsi şunlar: yeni sürümü sormak için <code>api.github.com</code>, senin isteğinle konuşmayı yazıya dökmek ya da YouTube önerisi yazdırmak için <code>api.wiro.ai</code>, hazır metni indirmek için <code>wiro.ai</code> altındaki bir dosya adresi, Windows'ta düzenleyicinin <a href="#yapay-zeka">Yapay Zekâ</a> sayfası için <code>auth.openai.com</code> ve <code>api.openai.com</code> ya da <code>api.anthropic.com</code>, Windows'ta canlı yayın açarsan da seçtiğin servislerin <a href="#yayin">yayın sunucuları</a> ve, istersen, Twitch'in <a href="#sohbet">sohbet sunucusu</a>. Mac'te sürüm sorusu, GitHub başka bir adrese yönlendirirse oraya da gider; Windows'ta gitmez. Mac'te macOS, konuşma tanımanın dil dosyalarını Apple'dan indirebilir; bunu Kadraj değil sistem yapar. Uygulamada hesap, kullanım sayımı ya da hata raporu yoktur.</p>
 <p>Kadraj'ın kendi başına yaptığı tek ağ isteği, günde en fazla bir kez GitHub'a yeni sürüm olup olmadığını sormaktır. İstek kendini yalnızca “Kadraj” adıyla tanıtır; kullandığın sürüm ya da sistemin adı gitmez. 2.3'ten önceki Mac sürümleri isteğe dil tercihlerini de ekler. Her internet isteğinde olduğu gibi GitHub, IP adresini görür.</p>
 <p>Bunu kapatabilirsin: <b>Güncellemeleri Otomatik Denetle</b>, Mac'te Kadraj menüsünde, Windows'ta kütüphanedeki ••• menüsünde.</p>
 <p>Windows'ta beklenmedik bir hata olursa ayrıntısı bilgisayarındaki <code>%LOCALAPPDATA%\<wbr>Kadraj\<wbr>log.txt</code> dosyasına yazılır. Bu dosya da hiçbir yere gönderilmez.</p>
@@ -257,6 +257,15 @@
 <p>Resimlerde o an ekranında ne varsa o da görünür: mesajlar, adlar, dosyalar. Bağlı kaldığı sürece Claude kütüphanendeki her kayda bakabilir; hangisine bakacağını ona yazdıkların belirler. Konuşmayı yazıya dökmeyi Claude başlatamaz, bunun için <b>Yazıya Dök</b> düğmesine senin basman gerekir.</p>
 <p>Claude'a gidenler senin Claude hesabında, Anthropic ile senin aranızdaki koşullarla işlenir (<a href="https://www.anthropic.com/legal/privacy">Anthropic'in gizlilik politikası</a>); Tuğra Avcı bu veriyi görmez ve saklamaz. Bağlantıyı kaldırmak için Claude uygulamasının ayarlarından Kadraj uzantısını kaldır ya da terminalde <code>claude mcp remove kadraj <span class="combo">-s</span> user</code> komutunu çalıştır.</p>
 
+<h2 id="yapay-zeka">Yapay Zekâ sayfasında bir iş yaptırırsan ne gider?</h2>
+<p>Kadraj 3.0'ın Windows düzenleyicisindeki <b>Yapay Zekâ</b> sayfasında kaydını ChatGPT ya da Claude kurgular. Burada Kadraj internete kendisi çıkar ve senin hesabınla doğrudan şirketle konuşur: ChatGPT ya da OpenAI anahtarıyla OpenAI ile, Claude anahtarıyla Anthropic ile. Arada başka bir sunucu yoktur. Sayfayı açman bir şey göndermez; hesap bağladığında ve bir iş yaptırdığında gider.</p>
+<ul>
+  <li><b>İşi yaptırınca giden:</b> yazdığın istek; açık olan kaydın adı, süresi, metni, sessizlikleri, tıklama ve kısayol zamanları, işaretleri, seslerin ne zaman yükseldiği ve şimdiki kurgusu. Yani yukarıdaki tabloda “Bir kaydı okur” satırında ne varsa o. Kendi yaptığın karakterlerin adları da gider.</li>
+  <li><b>Modelin istediği anların resimleri:</b> bir seferde en çok 16 an, uzun kenarı en çok 1568 piksel olan tek bir JPEG'de. O an ekranında, kameranda ya da kurgulanmış videoda ne varsa resimde de görünür.</li>
+  <li><b>Gitmeyen:</b> video ve ses dosyaların, kütüphanendeki öteki kayıtlar.</li>
+</ul>
+<p>API anahtarın Windows'un kimlik kasasında durur ve yalnızca ait olduğu şirkete gönderilir. ChatGPT ile girdiysen giriş bilgisi, Windows'un yalnızca senin Windows hesabına açtığı şifreli bir dosyada, ayarlarının yanında durur. <b>Bağlantıyı Kaldır</b> ikisini de siler. Kadraj yazışmayı diske yazmaz; pencere kapanınca unutur. Gidenler senin hesabında, OpenAI (<a href="https://openai.com/policies/privacy-policy/">gizlilik politikası</a>) ya da Anthropic (<a href="https://www.anthropic.com/legal/privacy">gizlilik politikası</a>) ile senin aranızdaki koşullarla işlenir; Tuğra Avcı bu veriyi görmez ve saklamaz. Sayfadaki <b>Boş Yerleri Kes</b> bilgisayarında çalışır ve hiçbir şey göndermez.</p>
+
 <h2 id="site">kadraj.space ziyaretinde ne kaydedilir?</h2>
 <p>Ziyaretler Vercel Web Analytics ile sayılır: açılan sayfa, zaman, seni buraya getiren sayfanın adresi, bulunduğun ülke ve şehir, cihaz türü, sürümleriyle birlikte işletim sistemi ve tarayıcı. <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel'in açıklamasına göre</a> ziyaretçiler, tarayıcının gönderdiği istekten üretilen ve 24 saat sonra silinen bir kodla (hash) birbirinden ayırt edilir; kayıtlar IP adresine bağlanmaz. Vercel bu kayıtları en az 1 ay saklar, <a href="https://vercel.com/docs/analytics/limits-and-pricing">daha uzun da tutabilir</a>. İndirme düğmelerine ve telefondaki <b>Bilgisayarıma gönder</b>'e basılması da aynı yolla sayılır: hangi sayfada, indirmede bir de hangi sistem için. Kim olduğunu gösteren bir şey eklenmez.</p>
 <p>Siteyi Vercel barındırıyor. Sayfayı sana gönderebilmek için IP adresini otomatik olarak işler, verileri ABD'de ve başka ülkelerde işleyebilir (<a href="https://vercel.com/legal/privacy-notice">Vercel'in gizlilik bildirimi</a>).</p>
@@ -271,7 +280,7 @@
 <p>Avrupa Birliği'nde yaşıyorsan GDPR da geçerli olabilir. Hukuki sebep orada madde 6(1)(f)'dir. Verilerine erişmeyi, verilerin düzeltilmesini, silinmesini ya da işlemenin kısıtlanmasını isteyebilir, ülkendeki veri koruma kurumuna şikâyette bulunabilirsin. Vercel, <a href="https://vercel.com/legal/privacy-notice">kendi bildirimine göre</a> AB-ABD Veri Gizliliği Çerçevesi'ne (Data Privacy Framework) bağlıdır.</p>
 <p><b>Kendi durumunla ilgili sebeplerle bu işlemeye her zaman itiraz edebilirsin</b> (GDPR madde 21).</p>
 
-<p class="fine">Son güncelleme: <time datetime="2026-12-23">23 Aralık 2026</time></p>
+<p class="fine">Son güncelleme: <time datetime="2026-12-24">24 Aralık 2026</time></p>
 </article>
 </main>
 
