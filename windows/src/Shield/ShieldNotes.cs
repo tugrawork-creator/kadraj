@@ -178,8 +178,8 @@ namespace Kadraj.Shield
                     if (Memory != long.MaxValue) missed.RemoveAll(m => m[1] < time - Memory);
                 }
                 List<int> names = places.ConvertAll(p => p.Name);
-                AddWays(textWays, texts, first, since, places.ConvertAll(p => p.Place), names, lower, drift);
-                AddWays(unreadWays, unread, first, since, notRead, null, lower, drift);
+                AddWays(textWays, texts, time, since, first, places.ConvertAll(p => p.Place), names, lower, drift);
+                AddWays(unreadWays, unread, time, since, first, notRead, null, lower, drift);
                 Add(texts, time, first - Around, Around, places.ConvertAll(p => p.Place), names);
                 Add(unread, time, first - Around, Around, notRead, null);
                 appeared = since;
@@ -189,9 +189,10 @@ namespace Kadraj.Shield
         /// <summary>Where something may have been in the pictures between the last look and this one. To be called before Add.</summary>
         /// <param name="t">Where the ways are kept</param>
         /// <param name="of">What moves</param>
-        /// <param name="first">When the first of these pictures came; when "since" did, they were over.</param>
+        /// <param name="time">When somebody looked. The recording had that picture by then, and none of those before it goes on in it. On a slow computer they come late and are in it later than they were on the screen.</param>
+        /// <param name="first">When the first of these pictures came to the screen; when "since" did, they were over.</param>
         /// <param name="lower">By how much things stood lower the last time; null: the recording has no other pictures between that and now.</param>
-        void AddWays(Track t, Track of, long first, long since, List<Area> places, List<int> names, double[] lower, Drift drift)
+        void AddWays(Track t, Track of, long time, long since, long first, List<Area> places, List<int> names, double[] lower, Drift drift)
         {
             if (lower == null || !of.IsOpen || of.Steps.Count == 0) return;
             List<Area> ways = new List<Area>();
@@ -201,8 +202,17 @@ namespace Kadraj.Shield
             {
                 Area p = places[i].Intersect(Area.Unit), way = places[i];
                 if (p.IsEmpty) continue;
-                int was = names != null ? Partner(of.Given, of.GivenNames, p, names[i]) : of.Given.FindIndex(a => IsNear(a, p, 0));
-                if (was >= 0 && IsNear(places[i], of.Given[was], Near))
+                // The same one can be there twice: two readings have a say.
+                bool isAt = false;
+                for (int k = 0; k < rests.Length; k++)
+                {
+                    if (names != null ? names[i] != of.GivenNames[k] || !IsNear(way, of.Given[k], Near) : !IsNear(way, of.Given[k], 0)) continue;
+                    rests[k] = isAt = true;
+                }
+                if (isAt) continue;
+                int was = names != null ? Partner(of.Given, of.GivenNames, p, names[i]) : -1;
+                // It has another name: where something was scrolled that may be another one, which stands now where the first one stood.
+                if (was >= 0 && lower.Length == 0 && drift == null && IsNear(way, of.Given[was], Near))
                 {
                     rests[was] = true;
                     continue;
@@ -221,13 +231,14 @@ namespace Kadraj.Shield
             }
             if (ways.Count == 0) return;
             Step s = t.Steps.Count > 0 ? t.Steps[t.Steps.Count - 1] : null;
+            long until = Math.Max(since + Around, time);
             if (s != null && first - Around <= s.Until && since - s.Began < t.Length)
             {
                 Unite(s, ways, whose);
                 s.Seen = since;
-                s.Until = Math.Max(s.Until, since + Around);
+                s.Until = Math.Max(s.Until, until);
             }
-            else Append(t, new Step { Began = first, From = first - Around, Until = since + Around, Seen = since, Places = ways, Names = whose }, since);
+            else Append(t, new Step { Began = first, From = first - Around, Until = until, Seen = since, Places = ways, Names = whose }, time);
         }
 
         void Append(Track t, Step s, long time)
