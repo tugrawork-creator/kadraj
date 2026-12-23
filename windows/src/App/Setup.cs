@@ -304,8 +304,8 @@ namespace Kadraj.App
         public static bool IsInStoreToo { get { return File.Exists(Path.Combine(LocalFolder, StorePackage.Alias)); } }
 
         /// <summary>
-        /// Takes away what Install() made, the settings, the key for wiro.ai and the stream keys, unless another Kadraj still needs
-        /// those. Saved styles stay: somebody made them. Null, or what went wrong.
+        /// Takes away what Install() made, the settings, the key for wiro.ai, the stream keys and the words that are never to be
+        /// seen, unless another Kadraj still needs those. Saved styles stay: somebody made them. Null, or what went wrong.
         /// </summary>
         public static string Clear()
         {
@@ -316,6 +316,7 @@ namespace Kadraj.App
                 {
                     Speech.WiroKey.Delete();
                     foreach (string service in Kadraj.Live.LiveServices.All) Kadraj.Live.LiveServices.ForgetKey(service);
+                    Kadraj.Shield.NeverShown.Forget();
                 }
                 Environment.CurrentDirectory = Path.GetTempPath();          // a folder that somebody is in cannot be deleted
                 foreach (string file in isNeeded ? new[] { ShortcutFile } : new[] { ShortcutFile, Settings.FileName, CrashLog.FileName }) Patiently(delegate { if (File.Exists(file)) File.Delete(file); });

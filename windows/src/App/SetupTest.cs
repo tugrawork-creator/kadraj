@@ -108,9 +108,11 @@ namespace Kadraj.App
             running = LoadLibraryExW(Setup.InstalledFile, IntPtr.Zero, 0x20);
             Hold(Setup.ShortcutFile);
             new Speech.WiroKey("deneme-anahtar", "").Save();
+            Kadraj.Shield.NeverShown.Keep("Deneme Sokağı");
             Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
             Check(Setup.Uninstall() == 0 && questions.Count == 1, "kaldırıldı: " + string.Join(", ", questions));
             Check(Speech.WiroKey.Load() == null, "Wiro anahtarı da silindi");
+            Check(Kadraj.Shield.NeverShown.Words.Length == 0, "asla görünmesin denen sözler de");
             Check(Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) == null, "yayın anahtarı da silindi");
             FreeLibrary(running);
             Check(!Directory.Exists(Path.GetDirectoryName(Setup.InstalledFile)) && !File.Exists(Setup.ShortcutFile) && !File.Exists(Settings.FileName), "geride dosya kalmadı");
@@ -125,12 +127,15 @@ namespace Kadraj.App
             File.WriteAllBytes(alias, new byte[0]);
             Settings.Shared.Save();
             new Speech.WiroKey("deneme-anahtar", "").Save();
+            Kadraj.Shield.NeverShown.Keep("Deneme Sokağı");
             Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
             Dialog.Robot = null;
             ShootDialog("setup-remove-store", delegate { Check(Setup.Uninstall() == 1, "kapatılınca kaldırılmıyor"); });
             Dialog.Robot = delegate { return 0; };
             Check(Setup.Uninstall() == 0 && !File.Exists(Setup.InstalledFile), "mağazadaki kalırken bu kaldırıldı");
             Check(File.Exists(Settings.FileName) && Speech.WiroKey.Load() != null && Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) != null, "ayarlar ve anahtarlar ona kaldı");
+            Check(Kadraj.Shield.NeverShown.Words.Length == 1, "asla görünmesin denen sözler de");
+            Kadraj.Shield.NeverShown.Forget();
             Speech.WiroKey.Delete();
             Kadraj.Live.LiveServices.ForgetKey(Kadraj.Live.LiveServices.Twitch);
 
