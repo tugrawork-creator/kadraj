@@ -16,6 +16,7 @@ import json
 import mimetypes
 import pathlib
 import re
+import struct
 import sys
 import urllib.error
 import urllib.parse
@@ -25,6 +26,28 @@ import xml.etree.ElementTree
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "site"
 SITE = "https://kadraj.space"
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr", "path", "rect", "circle", "stop"}
+
+
+def picture_size(file):
+    """Width and height of a WebP, PNG or JPEG file, read from its header."""
+    b = file.read_bytes()
+    if b[8:12] == b"WEBP":
+        if b[12:16] == b"VP8X":
+            return 1 + int.from_bytes(b[24:27], "little"), 1 + int.from_bytes(b[27:30], "little")
+        if b[12:16] == b"VP8L":
+            n = int.from_bytes(b[21:25], "little")
+            return 1 + (n & 0x3FFF), 1 + (n >> 14 & 0x3FFF)
+        return tuple(n & 0x3FFF for n in struct.unpack("<HH", b[26:30]))
+    if b[:4] == b"\x89PNG":
+        return struct.unpack(">II", b[16:24])
+    if b[:2] == b"\xff\xd8":
+        i = 2
+        while i < len(b):
+            if b[i + 1] in (0xC0, 0xC1, 0xC2):
+                height, width = struct.unpack(">HH", b[i + 5:i + 9])
+                return width, height
+            i += 2 + int.from_bytes(b[i + 2:i + 4], "big")
+    return None
 
 
 class Page(html.parser.HTMLParser):
@@ -139,6 +162,10 @@ class Checks:
         self.need(len(p.all("main")) == 1 and len(p.all("footer")) == 1, p, "needs one main and one footer")
         for a, _ in p.all("img"):
             self.need("alt" in a and a.get("width") and a.get("height"), p, f"picture without alt, width or height: {a.get('src')}")
+            file = ROOT / a.get("src", "").lstrip("/")
+            real = picture_size(file) if file.suffix in (".webp", ".png", ".jpg") and file.is_file() and a.get("width") else None
+            if real:  # the browser keeps this space free until the picture is there, and the page jumps if it is wrong
+                self.need(abs(int(a["height"]) - int(a["width"]) * real[1] / real[0]) <= 1.5, p, f"picture is {real[0]} x {real[1]}, not {a['width']} x {a['height']}: {a['src']}")
         for a, _ in p.all("table"):
             self.need("<caption" in p.source and 'scope="col"' in p.source, p, "a table needs a caption and th with scope")
         for tag, a, text in p.elements:
