@@ -3,7 +3,8 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File windows\tests\store-test.ps1 <package> <Kadraj.exe> <folder> <later package>
 #
 # <Kadraj.exe> is the same program without a package, as people download it: it has been there first. The later
-# package is the one of the next version. The pictures and the protocols land in <folder>. Installs a program for all users and changes the settings of Kadraj: for GitHub's computers only.
+# package is the one of the next version. The pictures and the protocols land in <folder>. Installs a program for all users
+# and changes the settings of Kadraj: for GitHub's computers only.
 param([Parameter(Mandatory = $true)][string]$Package, [Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$Folder,
     [Parameter(Mandatory = $true)][string]$Later)
 $ErrorActionPreference = "Stop"
@@ -95,19 +96,24 @@ Shoot "started-again"
 $second | Stop-Process -Force
 Wait-Process -InputObject $second -Timeout 20 -ErrorAction SilentlyContinue
 
-# From here on as for somebody who has never downloaded Kadraj: the settings lie in the folder of the package.
-Remove-Item $plain
+# From here on as for somebody who has never downloaded Kadraj. While the folder of the downloaded one is there, Windows
+# puts new files into it, too, and not into the folder of the package.
+Remove-Item (Split-Path $plain) -Recurse -Force
 Run $alias "--store-test new `"$Temp`"" 60
-Check ((Test-Path $own) -and -not (Test-Path $plain)) "its settings are in the folder of the package"
+$kept = @($own, $plain | Where-Object { Test-Path $_ })
+Check ($kept.Count -eq 1) "its settings: $kept"
+if ($kept.Count -ne 1) { exit 1 }
+$kept = $kept[0]
+Check ($kept -eq $own) "they are in the folder of the package"
 
 # The Store does it like this when Kadraj is closed. Whoever has chosen something must not have to choose it again.
 Write-Output "==> updating"
-$before = (Get-FileHash $own).Hash
+$before = (Get-FileHash $kept).Hash
 Add-AppxPackage -Path $Later -AllowUnsigned
 $old = $app
 $app = Get-AppxPackage Kadraj.Test
 Check (@($app).Count -eq 1 -and [version]$app.Version -gt [version]$old.Version) "updated: $($old.Version) -> $($app.Version)"
-Check ((Test-Path $own) -and (Get-FileHash $own).Hash -eq $before) "its settings are as they were"
+Check ((Test-Path $kept) -and (Get-FileHash $kept).Hash -eq $before) "its settings are as they were"
 Run $alias "--store-test updated `"$Temp`"" 60
 explorer.exe $name
 Start-Sleep 15
