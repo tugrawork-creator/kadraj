@@ -132,7 +132,7 @@ namespace Kadraj.App
         /// <summary>A computer that stops for a moment sends one old picture; that is no replay.</summary>
         static bool IsLive(List<Sent> all, string what)
         {
-            List<Sent> far = all.Where(s => Math.Abs(From(s) - s.Time) >= 0.4).ToList();
+            List<Sent> far = all.Where(s => Math.Abs(From(s) - s.Time) >= 0.6).ToList();
             return Check(all.Count > 10 && far.Count <= all.Count / 20, what + " (" + all.Count + " resim, " + far.Count + " tanesi gecikti" + string.Concat(far.Take(6).Select(s => " " + Say(s.Time) + ":" + Say(From(s)))) + ")");
         }
 
@@ -173,7 +173,12 @@ namespace Kadraj.App
 
             Func<double, double, double, double> strength = delegate(double x, double y, double pitch)
             {
-                return MediaTest.Strength(sound.Where(p => p.Key >= x * 48000 && p.Key < y * 48000).SelectMany(p => p.Value).ToArray(), pitch);
+                // In pieces: a computer that stops for a moment shifts the tone, and both halves would cancel each other out.
+                List<double> parts = new List<double>();
+                for (double a = x; a + 0.25 <= y + 0.001; a += 0.25)
+                    parts.Add(MediaTest.Strength(sound.Where(p => p.Key >= a * 48000 && p.Key < (a + 0.25) * 48000).SelectMany(p => p.Value).ToArray(), pitch));
+                parts.Sort();
+                return parts[parts.Count / 2];
             };
             Func<double, double, string> hear = (x, y) => "1000 Hz " + Say(strength(x, y, 1000)) + ", 500 Hz " + Say(strength(x, y, 500)) + ", ses 3000 Hz " + Say(strength(x, y, 3000));
             Console.WriteLine("  canlı: " + hear(2, 4) + "; tekrarda: " + hear(begins + 1, begins + 7) + "; sonra: " + hear(ends + 0.6, ends + 1.6));

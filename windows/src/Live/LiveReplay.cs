@@ -82,6 +82,7 @@ namespace Kadraj.Live
         Surface first, second, badge;
         /// <summary>Milliseconds that the last one took to make: until the sign was painted, the film written, opened, and its first picture there</summary>
         internal readonly double[] Took = new double[4];
+        readonly Task painted;
         byte[] sign;
         int signWidth, signHeight;
         int shown;
@@ -92,6 +93,8 @@ namespace Kadraj.Live
             this.width = width;
             this.height = height;
             interval = Second / fps;
+            // The first letters that a program draws take a while, and the user does not want to wait when it matters.
+            painted = Task.Run(delegate { sign = Paint(height, out signWidth, out signHeight); });
         }
 
         /// <summary>A replay is on its way or running. Any thread.</summary>
@@ -312,7 +315,7 @@ namespace Kadraj.Live
         Film Make(long from, long until)
         {
             System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-            if (sign == null) sign = Paint(height, out signWidth, out signHeight);
+            painted.Wait();
             Took[0] = watch.Elapsed.TotalMilliseconds;
             long key = kept.KeyBefore(from);
             if (key < 0) return null;
