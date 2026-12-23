@@ -26,6 +26,12 @@ namespace Kadraj.Highlights
     /// </summary>
     static class HighlightClips
     {
+        /// <summary>
+        /// Clips that are being made anywhere, also for windows that were closed since: they are not in the library yet, so Kadraj
+        /// does not quit before. Thread of the interface: up before the job begins, down first of all when it is over.
+        /// </summary>
+        public static int Making;
+
         /// <summary>Shorter pieces are not worth a cut (seconds).</summary>
         const double Scrap = 0.2;
 

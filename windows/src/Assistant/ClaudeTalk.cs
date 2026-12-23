@@ -19,6 +19,43 @@ namespace Kadraj.Assistant
             new Mind("claude-haiku-5-5", "Claude Haiku 5.5", new[] { 0.1, 0.01, 0.125, 0.5 }, 100000, 5, 5)
         };
 
+        /// <summary>
+        /// What another model costs that has answered in the place of the one that was asked: Anthropic chooses it, and it is paid at
+        /// its own price. One that is not known here counts like the dearest of these.
+        /// </summary>
+        static readonly Mind[] Substitutes =
+        {
+            new Mind("claude-opus-5-5", "", new[] { 4, 0.2, 5, 20 }), new Mind("claude-opus-5", "", new[] { 5, 0.5, 6.25, 25 }), new Mind("claude-opus-4-8", "", new[] { 5, 0.5, 6.25, 25 }),
+            new Mind("claude-sonnet-5-5", "", new[] { 2, 0.1, 2.5, 10 }), new Mind("claude-sonnet-5", "", new[] { 2, 0.2, 2.5, 10 })
+        };
+
+        static double CostOf(string model, Dictionary<string, object> usage)
+        {
+            Mind mind = Array.Find(Minds, m => m.Id == model) ?? Array.Find(Substitutes, m => m.Id == model) ?? Substitutes[2];
+            return mind.Cost(Question.Number(usage, "input_tokens"), Question.Number(usage, "cache_read_input_tokens"), Question.Number(usage, "cache_creation_input_tokens"),
+                Question.Number(usage, "output_tokens"));
+        }
+
+        /// <summary>
+        /// What one question has cost (US dollars). If several models had a try, each of them is told by itself. One that has
+        /// refused before its first word is told as well, but only for some reasons it is paid.
+        /// </summary>
+        /// <param name="tries">usage.iterations</param>
+        /// <param name="reasons">Why each of those that gave up did so, in order</param>
+        static double CostOf(List<object> tries, List<string> reasons)
+        {
+            double all = 0;
+            for (int i = 0; i < tries.Count; i++)
+            {
+                Dictionary<string, object> one = tries[i] as Dictionary<string, object>;
+                if (one == null) continue;
+                string reason = i < reasons.Count ? reasons[i] : "";
+                bool isPaid = i >= reasons.Count || Question.Number(one, "output_tokens") > 0 || reason == "bio" || reason == "frontier_llm" || reason == "reasoning_extraction";
+                if (isPaid) all += CostOf(Question.Word(one, "model"), one);
+            }
+            return all;
+        }
+
         readonly string key;
 
         public ClaudeTalk(string key, Mind mind, string rules, List<object> tools) : base(mind, rules, tools)
@@ -81,16 +118,21 @@ namespace Kadraj.Assistant
 
             List<object> blocks = new List<object>();
             StringBuilder json = new StringBuilder(), said = new StringBuilder();
-            string end = null;
+            string end = null, model = null;
             bool isDone = false;
-            double fresh = 0, cached = 0, remembered = 0, written = 0;
+            // What the last word on it says counts; it need not repeat everything that the first one has said.
+            Dictionary<string, object> used = new Dictionary<string, object>();
+            List<object> tries = new List<object>();
+            List<string> reasons = new List<string>();
             Action<Dictionary<string, object>> count = delegate(Dictionary<string, object> usage)
             {
                 if (usage == null) return;
-                fresh = Math.Max(fresh, Question.Number(usage, "input_tokens"));
-                cached = Math.Max(cached, Question.Number(usage, "cache_read_input_tokens"));
-                remembered = Math.Max(remembered, Question.Number(usage, "cache_creation_input_tokens"));
-                written = Math.Max(written, Question.Number(usage, "output_tokens"));
+                foreach (string name in new[] { "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens" })
+                {
+                    object told;
+                    if (usage.TryGetValue(name, out told) && told is double) used[name] = told;
+                }
+                if (Question.List(usage, "iterations").Count > 0) tries = Question.List(usage, "iterations");
             };
             try
             {
@@ -100,12 +142,15 @@ namespace Kadraj.Assistant
                     switch (Question.Word(e, "type"))
                     {
                         case "message_start":
+                            model = Question.Word(Question.Part(e, "message"), "model");
                             count(Question.Part(Question.Part(e, "message"), "usage"));
                             break;
                         case "content_block_start":
                             // It is given back as it came, whatever it is.
-                            blocks.Add(Question.Part(e, "content_block") ?? new Dictionary<string, object>());
+                            block = Question.Part(e, "content_block") ?? new Dictionary<string, object>();
+                            blocks.Add(block);
                             json.Clear();
+                            if (Question.Word(block, "type") == "fallback") reasons.Add(Question.Word(Question.Part(block, "trigger"), "category") ?? "");
                             break;
                         case "content_block_delta":
                             Dictionary<string, object> delta = Question.Part(e, "delta");
@@ -136,6 +181,8 @@ namespace Kadraj.Assistant
                             break;
                         case "message_delta":
                             end = Question.Word(Question.Part(e, "delta"), "stop_reason") ?? end;
+                            // Nobody was left who would have done it.
+                            if (end == "refusal") reasons.Add(Question.Word(Question.Part(Question.Part(e, "delta"), "stop_details"), "category") ?? "");
                             count(Question.Part(e, "usage"));
                             break;
                         case "message_stop":
@@ -149,9 +196,16 @@ namespace Kadraj.Assistant
             finally
             {
                 // What broke off is paid as well.
-                Cost += Mind.Cost(fresh, cached, remembered, written);
+                if (tries.Count == 0 && used.Count > 0)
+                {
+                    used["model"] = model ?? Mind.Id;
+                    tries.Add(used);
+                    if (reasons.Count > 0) reasons = end == "refusal" ? reasons.GetRange(reasons.Count - 1, 1) : new List<string>();
+                }
+                Cost += CostOf(tries, reasons);
             }
             if (!isDone || end == null) throw new NoAnswerException();
+            Clean(blocks);
 
             Reply reply = new Reply { Words = said.ToString().Trim() };
             bool isWhole = true;
@@ -167,8 +221,27 @@ namespace Kadraj.Assistant
                 : end == "end_turn" || end == "stop_sequence" ? ReplyEnd.Done : ReplyEnd.Cut;
             if (reply.End == ReplyEnd.Calls && !isWhole) throw new NoAnswerException();
             if (reply.End != ReplyEnd.Calls) reply.Calls.Clear();
-            if (reply.End == ReplyEnd.Done || reply.End == ReplyEnd.Calls) history.Add(Object("role", "assistant", "content", blocks));
+            // One that has nothing to say has said nothing: an empty message would not be accepted the next time.
+            if ((reply.End == ReplyEnd.Done || reply.End == ReplyEnd.Calls) && blocks.Count > 0) history.Add(Object("role", "assistant", "content", blocks));
             return reply;
+        }
+
+        /// <summary>
+        /// Takes out of an answer what must not be sent back, and what is not to be done. If another model had to go on in the
+        /// middle, it has only seen the text that was there: the tools the first one wanted, and its thoughts, are void. Nothing
+        /// else may be touched. (platform.claude.com, Server-side fallback responses, "Send the turn back")
+        /// </summary>
+        static void Clean(List<object> blocks)
+        {
+            int last = blocks.FindLastIndex(b => TypeOf(b) == "fallback");
+            for (int i = last - 1; i >= 0; i--)
+                if (Array.IndexOf(new[] { "tool_use", "thinking", "redacted_thinking", "connector_text" }, TypeOf(blocks[i])) >= 0) blocks.RemoveAt(i);
+            blocks.RemoveAll(b => TypeOf(b) == "text" && string.IsNullOrEmpty(Question.Word((Dictionary<string, object>)b, "text")));
+        }
+
+        static string TypeOf(object block)
+        {
+            return Question.Word((Dictionary<string, object>)block, "type");
         }
     }
 }

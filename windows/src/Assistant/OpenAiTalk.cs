@@ -12,6 +12,8 @@ namespace Kadraj.Assistant
     /// </summary>
     sealed class OpenAiTalk : Talk
     {
+        /// <summary>For one answer, with everything it thinks before. A plan does not accept such a limit.</summary>
+        const int Longest = 24000;
         /// <summary>The functions have to stand in a group with a name.</summary>
         const string Group = "kadraj";
 
@@ -108,6 +110,7 @@ namespace Kadraj.Assistant
                 {
                     Object("type", "namespace", "name", Group, "description", "The recording that is open in the editor of Kadraj", "tools", functions)
                 });
+            if (Mind.HasPrice) body["max_output_tokens"] = (double)Longest;
 
             SortedDictionary<double, Dictionary<string, object>> items = new SortedDictionary<double, Dictionary<string, object>>();
             StringBuilder said = new StringBuilder();

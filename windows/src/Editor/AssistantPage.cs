@@ -70,6 +70,8 @@ namespace Kadraj.Editor
         sealed class Choice
         {
             public ClipIdea Idea;
+            /// <summary>The conversation it was proposed in</summary>
+            public Session From;
             public bool IsWanted = true;
             /// <summary>It is in the library.</summary>
             public Project Made;
@@ -81,18 +83,31 @@ namespace Kadraj.Editor
         readonly Button send;
 
         Session session;
-        RecordingEvents sessionEvents;
+        /// <summary>The text that this conversation knows, and which account or key it goes over (see Accounts.Turn)</summary>
+        SpokenText sessionSpoken;
+        int sessionTurn;
+        /// <summary>What the conversation had cost before the wish that is being fulfilled</summary>
+        double begun;
         Job<Finding> job;
+        Job<List<Mind>> learning;
         Doing doing;
         double done = double.NaN;
         string wish = "", writing = "";
+        /// <summary>The user has written the wish themselves; not one of the buttons.</summary>
+        bool isWritten;
         Finding finding;
         Project applied;
-        Kadraj.Assistant.Trouble trouble;
-        double paid;
+        /// <summary>The edit was to be applied, but was like that already.</summary>
+        bool isSame;
+        /// <summary>What went wrong; and what has ended a wish of which a part is there nevertheless</summary>
+        Kadraj.Assistant.Trouble trouble, halt;
+        /// <summary>US dollars: what the last wish has cost, and what one has cost at least that the user gave up</summary>
+        double paid, lost;
         readonly List<Choice> choices = new List<Choice>();
         Job<List<Project>> making;
         string makingProblem;
+        /// <summary>The recording is being deleted: no further clip is made of it.</summary>
+        volatile bool isGone;
         /// <summary>What Kadraj has done by itself; null = nothing</summary>
         string ownWords;
         bool isCutting;
@@ -122,31 +137,33 @@ namespace Kadraj.Editor
                     Lead(Text.Get("Ne istediğini yaz ya da birini seç. Kaydına bakar, kurguyu senin yerine yapar. Beğenmezsen tek tıkla geri alırsın.")))),
                 ShownWhile(() => job != null, Running()),
                 ShownWhile(() => !isChoosing && job == null && trouble != null, Failed()),
+                ShownWhile(() => !isChoosing && job == null && lost > 0, GivenUp()),
                 ShownWhile(() => !isChoosing && job == null && (finding != null || ownWords != null), Result()),
                 ShownWhile(() => !isChoosing && job == null && choices.Count > 0, Ideas()),
                 ShownWhile(() => IsReady && job == null, Wishes()),
                 ShownWhile(() => !IsReady, Beginning()));
 
-            // The accounts belong to all windows, and outlive this one.
-            Loaded += delegate
-            {
-                Accounts.Changed -= OnAccounts;
-                Accounts.Changed += OnAccounts;
-                OnAccounts();
-            };
-            Unloaded += delegate { Accounts.Changed -= OnAccounts; };
+            // The accounts belong to all windows, and outlive this one. It also has to be heard while another tab is shown.
+            Accounts.Changed += OnAccounts;
+            Loaded += delegate { OnAccounts(); };
             Model.Idle.Changed += OnIdle;
         }
 
         void OnAccounts()
         {
+            // In whatever window that was done: nothing more goes over an account or a key that the user has taken away.
+            if (session != null && sessionTurn != Accounts.Turn(session.Way))
+            {
+                Cancel();
+                End();
+            }
             // Without an account there is nothing to manage: that page is the beginning again.
             if (Accounts.Current == Way.None) isChoosing = false;
             Expire();
         }
 
         bool IsReady { get { return !isChoosing && Accounts.Current != Way.None; } }
-        bool HasNews { get { return job != null || trouble != null || finding != null || ownWords != null; } }
+        bool HasNews { get { return job != null || trouble != null || finding != null || ownWords != null || lost > 0; } }
         static bool KnowsPlan { get { return Accounts.Current != Way.ChatGpt || Settings.Shared.KnowsPlan; } }
 
         public void Stop()
@@ -156,6 +173,22 @@ namespace Kadraj.Editor
             Model.Idle.Changed -= OnIdle;
             Accounts.Changed -= OnAccounts;
             StopConnecting();
+            if (learning != null) learning.Cancel();
+            if (Model.IsDeleted)
+            {
+                // The recording goes to the recycle bin as soon as this returns: all of its files have to be closed.
+                isGone = true;
+                if (job != null)
+                {
+                    job.Cancel();
+                    job.Wait(5000);
+                    job = null;
+                }
+                if (session != null) session.Dispose();
+                session = null;
+                if (making != null) making.Wait(10000);
+                return;
+            }
             Cancel();
             End();
         }
@@ -218,10 +251,14 @@ namespace Kadraj.Editor
             manage.FontSize = 12;
             Theme.Paint(manage, ForegroundProperty, Theme.Text);
             UIElement plan = ShownWhile(() => Accounts.Current == Way.ChatGpt, Ui.Row(4, Ui.Text(Text.Get("ChatGPT planın kullanılıyor"), 12, null, Theme.Text2), Ui.Spacer(), Ui.Middle(manage)));
+            // The same model may be there in both ways, and only one of them costs extra.
+            TextBlock own = Ui.Text("", 12, null, Theme.Text2);
+            OnUpdate(delegate { own.Text = Text.Format("Kendi %@ anahtarın kullanılıyor", Accounts.NameOf(Accounts.Current)); });
+            UIElement key = ShownWhile(() => Accounts.Current == Way.OpenAi || Accounts.Current == Way.Claude, own);
             Grid box = new Grid();
             box.Children.Add(field);
             box.Children.Add(hint);
-            Border all = new Border { Padding = new Thickness(16, 13, 15, 13), BorderThickness = new Thickness(0, 1, 0, 0), Child = Ui.Column(9, box, Ui.Row(8, Ui.Middle(who), Ui.Spacer(), send), plan) };
+            Border all = new Border { Padding = new Thickness(16, 13, 15, 13), BorderThickness = new Thickness(0, 1, 0, 0), Child = Ui.Column(9, box, Ui.Row(8, Ui.Middle(who), Ui.Spacer(), send), plan, key) };
             Theme.Paint(all, Border.BorderBrushProperty, Theme.Line);
             OnUpdate(delegate
             {
@@ -257,9 +294,10 @@ namespace Kadraj.Editor
                 }
                 menu.Items.Add(new Separator());
             }
-            if (session != null) menu.Items.Add(Ui.MenuItem(Text.Get("Yeni Sohbete Başla"), delegate
+            if (session != null || choices.Count > 0) menu.Items.Add(Ui.MenuItem(Text.Get("Yeni Sohbete Başla"), delegate
             {
                 End();
+                choices.Clear();
                 Forget();
             }, Glyph.Refresh));
             menu.Items.Add(Ui.MenuItem(Text.Get("Hesapları Yönet…"), delegate { Choose(true); }, Glyph.Settings));
@@ -371,9 +409,12 @@ namespace Kadraj.Editor
             isCutting = false;
             List<IdlePart> parts = Model.IdleInVideo();
             double seconds = parts.Sum(p => p.Length);
+            Project before = Project;
             if (parts.Count > 0) Model.CutIdle();
-            applied = parts.Count > 0 ? Model.Project : null;
-            ownWords = parts.Count > 0 ? Text.Format("%lld boş yer kesildi, video %@ kısaldı.", parts.Count, OneDigit(seconds))
+            bool isCut = Project != before;
+            applied = isCut ? Project : null;
+            ownWords = isCut ? Text.Format("%lld boş yer kesildi, video %@ kısaldı.", parts.Count, OneDigit(seconds))
+                : parts.Count > 0 ? Text.Get("Videonun tamamı hareketsiz ve sessiz. Kessem geriye bir şey kalmazdı, o yüzden dokunmadım.")
                 : Text.Get("Kesilecek boş yer yok: görüntü ya da ses hep hareketli.") + (IsReady ? " " + Text.Get("Konuşma aralarını kestirmek istersen aşağıya yaz.") : "");
             Expire();
         }
@@ -421,15 +462,17 @@ namespace Kadraj.Editor
             }
         }
 
+        /// <summary>What was said about the last wish. The clips that were proposed stay: the next wish may be about one of them.</summary>
         void Forget()
         {
             finding = null;
             applied = null;
-            trouble = null;
+            isSame = false;
+            trouble = halt = null;
+            lost = 0;
             ownWords = null;
             isCutting = false;
             makingProblem = null;
-            choices.Clear();
             Expire();
         }
 
@@ -440,30 +483,29 @@ namespace Kadraj.Editor
             Way way = Accounts.Current;
             if (job != null || asked.Length == 0 || way == Way.None || Model.IsDeleted) return;
             Forget();
-            bool isWritten = name == null;
+            isWritten = name == null;
             wish = name ?? asked;
             writing = "";
             doing = Doing.Thinking;
             done = double.NaN;
-            // A text that was written down since then, another model: the old conversation knows nothing of it.
-            if (session != null && (session.IsOver || session.Way != way || session.Mind.Id != Accounts.MindOf(way).Id || sessionEvents != Model.Events)) End();
+            // A text that was written down since then, another model or key: the old conversation knows nothing of it.
+            if (session != null && (session.IsOver || session.Way != way || session.Mind.Id != Accounts.MindOf(way).Id || sessionTurn != Accounts.Turn(way) || sessionSpoken != Model.Events.Spoken)) End();
             if (session == null)
             {
                 Talk talk = Accounts.Begin(way, Workbench.Rules(), Workbench.Tools());
                 if (talk == null) return;
                 session = new Session(way, talk, Model.Folder, Model.Events);
-                sessionEvents = Model.Events;
+                sessionSpoken = Model.Events.Spoken;
+                sessionTurn = Accounts.Turn(way);
             }
             if (isWritten) field.Text = "";
             Session s = session;
             Project now = Json.Copy(Project);
-            double before = s.Cost;
-            List<Mind> learnt = null;
-            bool knows = Accounts.KnowsMinds(way);
+            begun = s.Cost;
             Job<Finding> mine = null;
             mine = job = new Job<Finding>("Assistant", delegate(CancellationToken cancel, Action<int, double> progress)
             {
-                Finding found = s.Fulfil(asked, now, (what, share) => progress((int)what, share), delegate(string more)
+                return s.Fulfil(asked, now, (what, share) => progress((int)what, share), delegate(string more)
                 {
                     Dispatcher.BeginInvoke((Action)delegate
                     {
@@ -472,24 +514,22 @@ namespace Kadraj.Editor
                         Expire();
                     });
                 }, cancel);
-                // Not before: it is only for the menu.
-                if (!knows) learnt = PlannedMinds(cancel);
-                return found;
             }, delegate(Finding found, Exception e)
             {
                 job = null;
-                paid = s.Cost - before;
-                Accounts.Learn(learnt);
+                paid = s.Cost - begun;
                 if (e != null)
                 {
                     if (!(e is UserException || e is RefusedException || e is NoAnswerException || e is SignedOutException)) CrashLog.Write(e);
                     trouble = Kadraj.Assistant.Trouble.Of(e, way);
-                    if (isWritten && field.Text.Length == 0) field.Text = asked;
-                    if (e is SignedOutException) Accounts.Tell();
                 }
-                else Take(found);
+                else Take(found, s, way);
+                Exception problem = e ?? found.Problem;
+                if (problem != null) GiveBack();
+                if (problem is SignedOutException) Accounts.Tell();
                 Expire();
                 ScrollToTop();
+                if (problem == null) LearnMinds(way);
             });
             job.Changed += delegate
             {
@@ -499,6 +539,25 @@ namespace Kadraj.Editor
             };
             Expire();
             ScrollToTop();
+        }
+
+        /// <summary>A wish that somebody has written is not lost because nothing came of it.</summary>
+        void GiveBack()
+        {
+            if (isWritten && field.Text.Length == 0) field.Text = wish;
+        }
+
+        /// <summary>What the plan includes, once since Kadraj began. Only for the menu, so nobody waits for it.</summary>
+        void LearnMinds(Way way)
+        {
+            if (learning != null || isStopped || Accounts.KnowsMinds(way)) return;
+            int turn = Accounts.Turn(way);
+            learning = new Job<List<Mind>>("Models", (cancel, progress) => PlannedMinds(cancel), delegate(List<Mind> found, Exception e)
+            {
+                learning = null;
+                if (e != null) CrashLog.Write(e);
+                else if (turn == Accounts.Turn(way)) Accounts.Learn(found);
+            });
         }
 
         /// <summary>Null: that is not known, and does not matter.</summary>
@@ -521,6 +580,9 @@ namespace Kadraj.Editor
             if (job == null) return;
             job.Cancel();
             job = null;
+            // The question that is on its way is paid, too, but nobody knows yet how much that is.
+            lost = session == null ? 0 : session.Cost - begun;
+            GiveBack();
             // What was begun cannot be continued.
             End();
             Expire();
@@ -528,45 +590,63 @@ namespace Kadraj.Editor
 
         // ------------------------------------------------------------------ What has come of it
 
-        void Take(Finding found)
+        void Take(Finding found, Session from, Way way)
         {
             finding = found;
-            foreach (ClipIdea idea in found.Clips) choices.Add(new Choice { Idea = idea });
-            // Whoever has gone on editing meanwhile decides themselves what counts.
-            if (found.Edited != null && Session.IsSame(Project, found.Before)) Apply();
-            Ui.Announce(this, found.Words);
+            // Those of this conversation in the order in which the model counts them; then what is left of earlier ones.
+            List<Choice> now = found.Clips.ConvertAll(idea => choices.Find(c => c.Idea == idea) ?? new Choice { Idea = idea, From = from });
+            now.AddRange(choices.FindAll(c => c.From != from));
+            choices.Clear();
+            choices.AddRange(now);
+            if (found.Problem != null) halt = Kadraj.Assistant.Trouble.Of(found.Problem, way);
+            // Whoever has gone on editing meanwhile decides themselves what counts, and what is only half done nobody has seen yet.
+            else if (found.Edited != null && Session.IsSame(Project, found.Before)) Apply();
+            Ui.Announce(this, halt != null ? halt.Words : found.Words);
         }
 
         void Apply()
         {
-            Project edited = finding.Edited;
+            Project edited = finding.Edited, before = Project;
             Change(Text.Get("Yapay Zekâ Kurgusu"), p => Session.Take(edited, p), false);
-            applied = Project;
+            if (Project != before) applied = Project;
+            else
+            {
+                // There is no step to be taken back: the last one belongs to the user.
+                finding.Edited = null;
+                isSame = true;
+            }
         }
 
         UIElement Result()
         {
             TextBlock words = Theme.Paint(Ui.Note("", 14), TextBlock.ForegroundProperty, Theme.Text), cost = Small(""), asked = Quote("");
             words.LineHeight = 21;
-            Button undo = Wide(Text.Get("Geri Al"), Glyph.Undo, delegate { Model.Undo(); }), copy = null;
+            Button undo = Wide(Text.Get("Geri Al"), Glyph.Undo, delegate { Model.Undo(); }), copy = null,
+                help = Wide("", Glyph.Globe, delegate { if (halt != null && halt.Page != null) Browse(halt.Page); });
             copy = Wide(Text.Get("Kopyala"), Glyph.Copy, delegate { Copy(copy, finding.Words); });
             OnUpdate(delegate
             {
                 asked.Text = "“" + wish + "”";
                 Ui.Show(asked, finding != null);
-                words.Text = finding == null ? ownWords ?? "" : finding.Words.Length > 0 ? finding.Words : finding.Edited != null ? Text.Get("Kurgu hazır.")
+                Ui.Show(help, halt != null && halt.Page != null);
+                if (halt != null && halt.Page != null) Ui.SetContent(help, halt.Button, Glyph.Globe);
+                words.Text = finding == null ? ownWords ?? "" : halt != null ? halt.Words : finding.Words.Length > 0 ? finding.Words : finding.Edited != null ? Text.Get("Kurgu hazır.")
                     : finding.Clips.Count > 0 ? Text.Get("Klipler hazır.") : Text.Get("Bir şey değişmedi.");
                 cost.Text = finding == null ? "" : paid > 0 ? Text.Format("Bu iş yaklaşık %@ tuttu.", Format.Dollars(paid)) : "";
                 Ui.Show(cost, cost.Text.Length > 0);
             });
-            return Section(() => finding == null ? Text.Get("Kadraj yaptı") : Text.Get("Hazır"), asked, words,
-                ShownWhile(() => finding != null && finding.IsCutShort, Hint(Text.Get("İş çok uzadığı için burada durdurdum. Eksik kalanı yeni bir istekle tamamlatabilirsin."), Glyph.Info)),
-                ShownWhile(() => finding != null && finding.Edited != null && applied == null, Ui.Column(12,
+            return Section(() => finding == null ? Text.Get("Kadraj yaptı") : halt != null ? Text.Get("Yarıda Kaldı") : Text.Get("Hazır"), asked, words, help,
+                ShownWhile(() => finding != null && halt != null && finding.Edited != null && applied == null, Ui.Column(12,
+                    Hint(Text.Get("Buraya kadar yapılan kurgu duruyor. Uygulayıp bakabilir, beğenmezsen geri alabilirsin."), Glyph.Info),
+                    Wide(Text.Get("Buraya Kadarını Uygula"), Glyph.Check, delegate { if (finding != null && finding.Edited != null) Apply(); Expire(); }))),
+                ShownWhile(() => isSame, Hint(Text.Get("Kurgu zaten böyle, değişen bir şey yok."), Glyph.Info)),
+                ShownWhile(() => finding != null && finding.IsCutShort && halt == null, Hint(Text.Get("İş çok uzadığı için burada durdurdum. Eksik kalanı yeni bir istekle tamamlatabilirsin."), Glyph.Info)),
+                ShownWhile(() => finding != null && halt == null && finding.Edited != null && applied == null, Ui.Column(12,
                     Hint(Text.Get("Bu sırada sen de kurguyu değiştirdin, o yüzden sormadan uygulamadım. Uygularsan seninkinin yerine geçer; geri alabilirsin."), Glyph.Info),
-                    Wide(Text.Get("Yine de Uygula"), Glyph.Check, delegate { if (finding != null) Apply(); Expire(); }))),
+                    Wide(Text.Get("Yine de Uygula"), Glyph.Check, delegate { if (finding != null && finding.Edited != null) Apply(); Expire(); }))),
                 // Once something else was changed, the last step is not this one any more.
                 ShownWhile(() => applied != null && Project == applied && Model.CanUndo, undo),
-                ShownWhile(() => finding != null && finding.Edited == null && choices.Count == 0 && finding.Words.Length > 0, copy), cost);
+                ShownWhile(() => finding != null && finding.Edited == null && finding.Clips.Count == 0 && finding.Words.Length > 0 && !isSame, copy), cost);
         }
 
         async void Copy(Button button, string text)
@@ -579,7 +659,7 @@ namespace Kadraj.Editor
 
         UIElement Failed()
         {
-            TextBlock text = Ui.Note("");
+            TextBlock text = Ui.Note(""), cost = Small("");
             Button way = Wide("", Glyph.Globe, delegate { if (trouble.Page != null) Browse(trouble.Page); }),
                 accounts = Wide(Text.Get("Hesapları Yönet…"), Glyph.Settings, delegate { Choose(true); });
             OnUpdate(delegate
@@ -588,8 +668,20 @@ namespace Kadraj.Editor
                 text.Text = trouble.Words;
                 Ui.Show(way, trouble.Page != null);
                 if (trouble.Page != null) Ui.SetContent(way, trouble.Button, Glyph.Globe);
+                // Where nobody is connected, the accounts are right below.
+                Ui.Show(accounts, Accounts.Current != Way.None);
+                cost.Text = paid > 0 ? Text.Format("Bu deneme yaklaşık %@ tuttu.", Format.Dollars(paid)) : "";
+                Ui.Show(cost, paid > 0);
             });
-            return Section(Text.Get("Olmadı"), Hint(text, Ui.Icon(Glyph.Warning, 18, Theme.Warning), null, Ui.Column(8, way, accounts)));
+            return Section(Text.Get("Olmadı"), Hint(text, Ui.Icon(Glyph.Warning, 18, Theme.Warning), null, Ui.Column(8, way, accounts)), cost);
+        }
+
+        /// <summary>Whoever gives up has nevertheless paid for what was asked until then.</summary>
+        UIElement GivenUp()
+        {
+            TextBlock text = Ui.Note("");
+            OnUpdate(delegate { text.Text = Text.Format("Vazgeçtin, kurgun olduğu gibi duruyor. O ana kadarki kısım en az %@ tuttu.", Format.Dollars(lost)); });
+            return Hint(text, Ui.Icon(Glyph.Info, 18), null, null);
         }
 
         // ------------------------------------------------------------------ Clips
@@ -602,11 +694,14 @@ namespace Kadraj.Editor
             make.Height = 42;
             Look.SetRadius(make, new CornerRadius(14));
             List<Choice> shown = new List<Choice>();
+            List<Project> made = new List<Project>();
             OnUpdate(delegate
             {
-                if (!shown.SequenceEqual(choices) || choices.Exists(c => c.Made != null))
+                List<Project> now = choices.ConvertAll(c => c.Made);
+                if (!shown.SequenceEqual(choices) || !made.SequenceEqual(now))
                 {
                     shown = new List<Choice>(choices);
+                    made = now;
                     rows.Children.Clear();
                     foreach (Choice c in choices) rows.Children.Add(Row(c));
                 }
@@ -634,7 +729,7 @@ namespace Kadraj.Editor
                 TextBlock sign = Ui.Icon(Glyph.Check, 14, Theme.Good), name = Caption(idea.Name);
                 name.TextWrapping = TextWrapping.Wrap;
                 head = Ui.Row(9, Ui.Middle(sign), Ui.Stretch(name));
-                button = Ui.IconButton(Glyph.Open, Text.Get("Klibi Aç"), delegate { KadrajApp.OpenEditor(choice.Made); });
+                button = Ui.IconButton(Glyph.Open, Text.Get("Klibi Aç"), delegate { Open(choice); });
                 AutomationProperties.SetName(button, Text.Get("Klibi Aç") + ": " + idea.Name);
             }
             else
@@ -658,6 +753,21 @@ namespace Kadraj.Editor
             Stack all = Ui.Column(3, head, Ui.Row(8, Ui.Stretch(Ui.Middle(times)), Ui.Margin(button, 0, 0, -9, 0)));
             if (idea.Why.Length > 0) all.Children.Add(Small(idea.Why));
             return Theme.Paint(new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 11, 14, 13), Child = all }, Border.BackgroundProperty, Theme.Fill);
+        }
+
+        void Open(Choice choice)
+        {
+            Guid id = choice.Made.Id;
+            Project there = ProjectStore.Shared.Projects.Find(p => p.Id == id);
+            if (there != null)
+            {
+                KadrajApp.OpenEditor(there);
+                return;
+            }
+            // It was deleted since. Its proposal is still good.
+            choice.Made = null;
+            makingProblem = Text.Get("Bu klip kütüphanende artık yok. İstersen yeniden yapabilirsin.");
+            Expire();
         }
 
         /// <summary>Each becomes a recording of its own in the library.</summary>
@@ -686,9 +796,10 @@ namespace Kadraj.Editor
             string root = store.Root, folder = Model.Folder;
             makingProblem = null;
             List<Project> made = new List<Project>();
+            HighlightClips.Making++;
             making = new Job<List<Project>>("Clips", delegate(CancellationToken cancel, Action<int, double> progress)
             {
-                for (int i = 0; i < clips.Count; i++)
+                for (int i = 0; i < clips.Count && !isGone; i++)
                 {
                     HighlightClips.Make(root, places[i], folder, clips[i], best[i]);
                     lock (made) made.Add(clips[i]);
@@ -696,6 +807,7 @@ namespace Kadraj.Editor
                 return made;
             }, delegate(List<Project> all, Exception e)
             {
+                HighlightClips.Making--;
                 making = null;
                 store.Reload();
                 // Those before the one that went wrong are there.
@@ -704,8 +816,10 @@ namespace Kadraj.Editor
                 if (e != null)
                 {
                     if (!(e is UserException)) CrashLog.Write(e);
-                    makingProblem = UserException.Describe(e, Text.Get("Klip yapılamadı"));
-                    if (isStopped) KadrajApp.Tell(Text.Get("Klip yapılamadı"), makingProblem);
+                    string problem = UserException.Describe(e, Text.Get("Klip yapılamadı"));
+                    // Where they were proposed nobody looks any more, or something else stands there now.
+                    if (isStopped || !choices.Exists(wanted.Contains)) KadrajApp.Tell(Text.Get("Klip yapılamadı"), problem);
+                    else makingProblem = problem;
                 }
                 Expire();
             });
@@ -746,7 +860,8 @@ namespace Kadraj.Editor
 
         UIElement Beginning()
         {
-            Button signIn = Ui.Button(Text.Get("ChatGPT ile Devam Et"), SignIn, "AccentButton");
+            Button signIn = Ui.Button(Text.Get("ChatGPT ile Devam Et"), delegate { SignIn(false); }, "AccentButton"),
+                other = Wide(Text.Get("Başka Bir Hesapla Gir"), Glyph.Refresh, delegate { SignIn(true); });
             signIn.Height = 42;
             Look.SetRadius(signIn, new CornerRadius(14));
             OnUpdate(delegate { signIn.IsEnabled = connecting == null; });
@@ -754,8 +869,10 @@ namespace Kadraj.Editor
                 ShownWhile(() => !Accounts.Has(Way.ChatGpt), Small(Text.Get("ChatGPT hesabınla girersin, işler planının kullanım hakkından düşer. OpenAI bazı hesaplarda buna izin vermiyor; o zaman kendi anahtarın gerekir."))),
                 ShownWhile(() => connecting != null && connectingWay == Way.ChatGpt, Ui.Column(11,
                     Ui.Row(12, Ui.Middle(new Spinner(18)), Ui.Stretch(Small(Text.Get("Tarayıcında OpenAI'ın sayfası açıldı. Girişi orada tamamla, burası kendiliğinden devam eder.")))),
-                    Wide(Text.Get("Vazgeç"), Glyph.Close, StopConnecting))),
-                ShownWhile(() => !Accounts.Has(Way.ChatGpt) && !(connecting != null && connectingWay == Way.ChatGpt), signIn),
+                    Wide(Text.Get("Vazgeç"), Glyph.Close, GiveUpConnecting))),
+                ShownWhile(() => !Accounts.Has(Way.ChatGpt) && !(connecting != null && connectingWay == Way.ChatGpt), Ui.Column(8, signIn,
+                    // OpenAI expects the account that was here before. Without this nobody could ever change it.
+                    ShownWhile(() => ChatGpt.KnowsAccount && connecting == null, other))),
                 Refusal(Way.ChatGpt), Bound(Way.ChatGpt), Divider(),
                 KeyForm(Way.OpenAi, openAiKey, Text.Get("OpenAI Anahtarı Kullan"),
                     Text.Get("Harcadığın kadar OpenAI hesabındaki bakiyeden düşer; en az 5 $ yüklenir. OpenAI otomatik yüklemeyi açık sunuyor, istemiyorsan kapat."), Accounts.OpenAiKeys));
@@ -770,7 +887,7 @@ namespace Kadraj.Editor
                     ShownWhile(() => Accounts.Current != Way.None, back),
                     ShownWhile(() => Accounts.Current == Way.None, Lead(Text.Get("Ne istediğini yaz, kurguyu ChatGPT ya da Claude yapsın: keser, kısa klipler çıkarır, dikeye çevirir, altyazıyı ve yakınlaştırmayı ayarlar."))),
                     chatGpt, claude,
-                    Hint(Text.Get("Kaydının metni, tıklama ve kısayol zamanları ve videodan küçük resimler seçtiğin şirkete gider: ChatGPT'de OpenAI'a, Claude'da Anthropic'e. Video ve ses dosyaların bilgisayarında kalır. Kadraj ücretsizdir, araya girip para almaz."), Glyph.Lock)),
+                    Hint(Text.Get("Kaydının metni, tıklama ve kısayol zamanları ve videodan küçük resimler seçtiğin şirkete gider: ChatGPT'de OpenAI'a, Claude'da Anthropic'e. Kaydın tamamı sayılır, kesip attığın yerler de; kapattığın yerler resimlerde de kapalıdır. Video ve ses dosyaların bilgisayarında kalır. Kadraj ücretsizdir, araya girip para almaz."), Glyph.Lock)),
                 ShownWhile(() => Accounts.Current == Way.None, Free()));
         }
 
@@ -781,6 +898,13 @@ namespace Kadraj.Editor
             who.TextTrimming = TextTrimming.CharacterEllipsis;
             OnUpdate(delegate { who.Text = way == Way.ChatGpt ? ChatGpt.Account : ""; });
             return ShownWhile(() => Accounts.Has(way), Ui.Column(11, Ui.Row(9, Ui.Icon(Glyph.Check, 14, Theme.Good), Caption(way == Way.ChatGpt ? Text.Get("Bağlı") : Text.Get("Anahtarın bağlı")), Ui.Spacer(), who),
+                ShownWhile(() => Accounts.Current != way && connecting == null, Wide(Text.Get("Bununla Devam Et"), Glyph.Check, delegate
+                {
+                    isChoosing = false;
+                    trouble = null;
+                    Accounts.Choose(way);
+                    ScrollToTop();
+                })),
                 Wide(Text.Get("Bağlantıyı Kaldır"), Glyph.Exit, delegate { Disconnect(way); })));
         }
 
@@ -794,7 +918,21 @@ namespace Kadraj.Editor
                 Cancel();
                 End();
             }
-            Accounts.Disconnect(way);
+            bool isGone = Accounts.Disconnect(way, delegate
+            {
+                Dispatcher.BeginInvoke((Action)delegate
+                {
+                    if (connecting == null && !Accounts.Has(way)) Remark(way, Text.Get("OpenAI, girişin kapatıldığını doğrulamadı. İstersen ChatGPT'nin ayarlarından Kadraj'ın erişimini de kaldır."));
+                });
+            });
+            if (!isGone) Remark(way, Text.Get("Bağlantı kapandı, ama giriş dosyası bu bilgisayardan silinemedi. Kadraj'ı kapatıp açtıktan sonra yeniden dene."));
+        }
+
+        /// <summary>Something that belongs to one of the accounts</summary>
+        void Remark(Way way, string text)
+        {
+            connectingWay = way;
+            Say(text, null);
         }
 
         /// <param name="known">There is a button for this page beside it already.</param>
@@ -847,14 +985,28 @@ namespace Kadraj.Editor
             Expire();
         }
 
+        /// <summary>Nobody waits for it any more. Who was signed in a moment ago wanted that, and stays it.</summary>
         public void StopConnecting()
         {
+            bool wasSigningIn = connecting != null && connectingWay == Way.ChatGpt;
             if (connecting != null) connecting.Cancel();
             connecting = null;
+            if (wasSigningIn && ChatGpt.IsConnected) Accounts.ConnectPlan(null);
             Expire();
         }
 
-        void SignIn()
+        /// <summary>The user has changed their mind. If OpenAI was faster, that is taken back.</summary>
+        void GiveUpConnecting()
+        {
+            bool wasSigningIn = connecting != null && connectingWay == Way.ChatGpt;
+            if (connecting != null) connecting.Cancel();
+            connecting = null;
+            if (wasSigningIn && ChatGpt.IsConnected) Accounts.Disconnect(Way.ChatGpt);
+            Expire();
+        }
+
+        /// <param name="isOther">Not with the account that was connected before</param>
+        void SignIn(bool isOther)
         {
             if (connecting != null) return;
             connectingWay = Way.ChatGpt;
@@ -862,7 +1014,7 @@ namespace Kadraj.Editor
             List<Mind> minds = null;
             connecting = new Job<object>("Sign in", delegate(CancellationToken cancel, Action<int, double> progress)
             {
-                ChatGpt.SignIn(address => Dispatcher.Invoke((Action)delegate { Outside.Open(address); }), cancel);
+                ChatGpt.SignIn(address => Dispatcher.Invoke((Action)delegate { Outside.Open(address); }), cancel, isOther);
                 // Whether the plan may be used at all is only seen when it is asked for something.
                 minds = OpenAiTalk.MindsOf(OpenAiTalk.Try(ChatGpt.Pass(false, cancel), cancel));
                 return null;
@@ -872,6 +1024,7 @@ namespace Kadraj.Editor
                 if (e == null)
                 {
                     isChoosing = false;
+                    trouble = null;
                     Accounts.ConnectPlan(minds);
                     return;
                 }
@@ -924,6 +1077,7 @@ namespace Kadraj.Editor
                         box.Value = "";
                         openForm = Way.None;
                         isChoosing = false;
+                        trouble = null;
                         Expire();
                         return;
                     }

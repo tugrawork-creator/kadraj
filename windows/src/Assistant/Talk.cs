@@ -133,9 +133,10 @@ namespace Kadraj.Assistant
         /// <summary>Whether it may work in a moment. Who has no money left does not get any by asking again.</summary>
         static bool IsBusy(RefusedException e)
         {
+            if (e.IsFinal || e.IsLimit) return false;
             switch (e.Code)
             {
-                case "credit_balance_exhausted": case "insufficient_quota": case "billing_not_active": case "spend_limit_exceeded":
+                case "credit_balance_exhausted": case "insufficient_quota": case "billing_not_active":
                 case "subscription_sharing_usage_limit_exceeded": return false;
                 case "server_is_overloaded": case "server_error": case "slow_down": case "rate_limit_exceeded": return true;
             }

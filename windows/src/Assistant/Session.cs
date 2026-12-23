@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Kadraj.App;
 using Kadraj.Claude;
@@ -19,6 +19,8 @@ namespace Kadraj.Assistant
         public string Words = "";
         /// <summary>It did not come to an end by itself.</summary>
         public bool IsCutShort;
+        /// <summary>That is why; null: it had taken too long already. What was made before is here nevertheless: it has been paid for.</summary>
+        public Exception Problem;
     }
 
     /// <summary>
@@ -32,6 +34,20 @@ namespace Kadraj.Assistant
         /// <summary>So much may go for one wish (US dollars), and so long may it take (minutes). Whoever needs more goes round in circles.</summary>
         public const double MostCost = 1;
         const double Longest = 20;
+
+        [DllImport("kernel32.dll")]
+        static extern bool QueryUnbiasedInterruptTime(out ulong time);
+
+        /// <summary>Minutes that this computer was awake. If it is put to sleep over a wish, that is no work.</summary>
+        static double Awake
+        {
+            get
+            {
+                ulong time;
+                QueryUnbiasedInterruptTime(out time);
+                return time / 6e8;
+            }
+        }
 
         readonly Workbench bench;
         readonly Talk talk;
@@ -89,7 +105,8 @@ namespace Kadraj.Assistant
         }
 
         /// <summary>
-        /// Does what the user wishes for. Throws what is said to them when it was not possible; then nothing has changed.
+        /// Does what the user wishes for. Throws what is said to them when it was not possible; then nothing has changed. If only
+        /// the end of it was not possible, what is there until then comes back, with the problem.
         /// </summary>
         /// <param name="wish">In words that the model understands</param>
         /// <param name="tell">What it is doing, and how much of that is done (0 ... 1; NaN = nobody knows)</param>
@@ -103,20 +120,27 @@ namespace Kadraj.Assistant
             talk.Say(news + "The user wishes: " + wish + "\n\nWrite to them in " + (Text.IsTurkish ? "Turkish, like to a friend (\"sen\")" : "the language of their wish, English if there is none") + ".");
 
             Finding finding = new Finding { Before = now };
-            double paid = talk.Cost;
-            Stopwatch clock = Stopwatch.StartNew();
+            double paid = talk.Cost, begun = Awake;
             for (int step = 1; ; step++)
             {
                 tell(Doing.Thinking, double.NaN);
-                Reply reply = talk.Ask(writes, cancel);
+                Reply reply;
+                try
+                {
+                    reply = Next(writes, cancel);
+                }
+                catch (Exception e)
+                {
+                    if (!(e is RefusedException || e is NoAnswerException || e is SignedOutException || e is UserException) || !HasMade(now)) throw;
+                    finding.Problem = e;
+                    finding.Words = "";
+                    isSpent = finding.IsCutShort = true;
+                    break;
+                }
                 if (reply.Words.Length > 0) finding.Words = reply.Words;
-                if (reply.End == ReplyEnd.Refused)
-                    throw new UserException(Text.Format("%@ bunu yapmak istemedi. İsteğini başka sözlerle yazmayı dene.", talk.Mind.Name));
-                if (reply.End == ReplyEnd.Cut)
-                    throw new UserException(Text.Format("%@ yanıtını yarıda kesti. Daha küçük bir istekle yeniden dene.", talk.Mind.Name));
                 if (reply.End == ReplyEnd.Done) break;
 
-                double share = Math.Max((talk.Cost - paid) / MostCost, Math.Max(step / (double)MostSteps, clock.Elapsed.TotalMinutes / Longest));
+                double share = Math.Max((talk.Cost - paid) / MostCost, Math.Max(step / (double)MostSteps, (Awake - begun) / Longest));
                 List<Outcome> outcomes = new List<Outcome>();
                 foreach (Call call in reply.Calls)
                 {
@@ -138,6 +162,22 @@ namespace Kadraj.Assistant
             finding.Clips.AddRange(bench.Clips);
             known = Json.Copy(bench.Draft);
             return finding;
+        }
+
+        /// <summary>For this wish there is something already that the user can have.</summary>
+        bool HasMade(Project now)
+        {
+            return bench.HasProposed || bench.HasChanged && !IsSame(bench.Draft, now);
+        }
+
+        Reply Next(Action<string> writes, CancellationToken cancel)
+        {
+            Reply reply = talk.Ask(writes, cancel);
+            if (reply.End == ReplyEnd.Refused)
+                throw new UserException(Text.Format("%@ bunu yapmak istemedi. İsteğini başka sözlerle yazmayı dene.", talk.Mind.Name));
+            if (reply.End == ReplyEnd.Cut)
+                throw new UserException(Text.Format("%@ yanıtını yarıda kesti. Daha küçük bir istekle yeniden dene.", talk.Mind.Name));
+            return reply;
         }
     }
 }

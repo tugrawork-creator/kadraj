@@ -20,6 +20,8 @@ namespace Kadraj.Assistant
         public readonly string Words;
         /// <summary>After so many seconds it may be asked again; null: nobody has said so.</summary>
         public double? Wait;
+        /// <summary>They say themselves that asking again is of no use.</summary>
+        public bool IsFinal;
 
         public RefusedException(int status, string type, string code, string words) : base(status + " " + type + " " + code)
         {
@@ -32,6 +34,18 @@ namespace Kadraj.Assistant
         public bool Is(string word)
         {
             return Type == word || Code == word;
+        }
+
+        /// <summary>
+        /// Somebody has set how much may be spent or used in a month, and that is reached. Neither money nor patience helps:
+        /// OpenAI names the organization, the project or the key; Anthropic means the cap of the account.
+        /// </summary>
+        public bool IsLimit
+        {
+            get
+            {
+                return Code.EndsWith("spend_limit_exceeded", StringComparison.Ordinal) || Code == "organization_usage_limit_exceeded" || Code == "enforced_spend_limit_reached";
+            }
         }
 
         /// <summary>All of them write their refusals in nearly the same way: {"error":{"type","code","message"}} or {"detail"}.</summary>
@@ -50,7 +64,9 @@ namespace Kadraj.Assistant
         {
             if (all == null) return new RefusedException(status, null, null, null);
             Dictionary<string, object> error = Question.Part(all, "error");
-            if (error != null) return new RefusedException(status, Question.Word(error, "type"), Question.Word(error, "code"), Question.Word(error, "message"));
+            // Anthropic puts the word that says it exactly one step deeper.
+            if (error != null)
+                return new RefusedException(status, Question.Word(error, "type"), Question.Word(error, "code") ?? Question.Word(Question.Part(error, "details"), "error_code"), Question.Word(error, "message"));
             // Those who sign people in write {"error":"invalid_grant","error_description":"..."}.
             return new RefusedException(status, Question.Word(all, "error"), Question.Word(all, "code"),
                 Question.Word(all, "error_description") ?? Question.Word(all, "detail") ?? Question.Word(all, "message"));
@@ -184,8 +200,8 @@ namespace Kadraj.Assistant
                     using (Stream s = response.GetResponseStream())
                     {
                         RefusedException refusal = RefusedException.From((int)response.StatusCode, Rest(s));
-                        double wait;
-                        if (double.TryParse(response.Headers["retry-after"], NumberStyles.Float, CultureInfo.InvariantCulture, out wait) && wait >= 0) refusal.Wait = wait;
+                        refusal.Wait = Pause(response.Headers["retry-after-ms"], response.Headers["retry-after"]);
+                        refusal.IsFinal = string.Equals(response.Headers["x-should-retry"], "false", StringComparison.OrdinalIgnoreCase);
                         throw refusal;
                     }
                 }
@@ -200,6 +216,19 @@ namespace Kadraj.Assistant
                     throw new NoAnswerException();
                 }
             }
+        }
+
+        /// <summary>After how many seconds they want to be asked again; null: they do not say, or nobody understands it.</summary>
+        /// <param name="exactly">Milliseconds</param>
+        /// <param name="after">Seconds, or the time of day as a date</param>
+        internal static double? Pause(string exactly, string after)
+        {
+            double n;
+            if (double.TryParse(exactly, NumberStyles.Float, CultureInfo.InvariantCulture, out n) && n >= 0 && Maths.IsFinite(n)) return n / 1000;
+            if (double.TryParse(after, NumberStyles.Float, CultureInfo.InvariantCulture, out n)) return n >= 0 && Maths.IsFinite(n) ? n : (double?)null;
+            DateTimeOffset when;
+            if (DateTimeOffset.TryParse(after, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out when)) return Math.Max(0, (when - DateTimeOffset.UtcNow).TotalSeconds);
+            return null;
         }
 
         static byte[] All(Stream s)

@@ -27,6 +27,13 @@ namespace Kadraj.App
             /// <summary>Not 0: refused at once with this number and code.</summary>
             public int Status;
             public string Code = "";
+            /// <summary>For a refusal: its type if that is another word than the code, the word that Anthropic puts deeper, and more lines for the head of the answer.</summary>
+            public string Type, Detail, Heads = "";
+            /// <summary>Only Claude: another model has to go on, because the first one was stopped for this reason. If that one had wanted tools already, they are void.</summary>
+            public string Stopped;
+            public string[] Void = new string[0];
+            /// <summary>Only Claude: a paragraph without a single letter comes first.</summary>
+            public bool IsBlank;
             /// <summary>The connection ends in the middle of the answer.</summary>
             public bool IsBroken;
             /// <summary>The model does not want to. / The answer is too long.</summary>
@@ -64,6 +71,13 @@ namespace Kadraj.App
         public bool IsEligible = true, IsSignedOut;
         /// <summary>How long a pass is good for (seconds)</summary>
         public int PassFor = 3600;
+        /// <summary>What the last sign-in has asked for</summary>
+        public Dictionary<string, string> SignedInWith = new Dictionary<string, string>();
+        /// <summary>The sign-ins that were ended, and how that is answered</summary>
+        public readonly List<string> Revoked = new List<string>();
+        public int RevokeStatus = 200;
+        /// <summary>In the middle of a sign-in: OpenAI has given everything, but Kadraj has not looked at it yet.</summary>
+        public Action Between;
 
         public FakeMinds()
         {
@@ -218,7 +232,14 @@ namespace Kadraj.App
                 case "/api/accounts/oauth/token":
                     Sign(s, Fields(a.Body));
                     return;
+                case "/api/accounts/oauth/revoke":
+                    lock (asked) Revoked.Add(Fields(a.Body)["token"]);
+                    if (Fields(a.Body)["client_id"] != Client) Complain("yanlış istemci");
+                    if (RevokeStatus == 200) Send(s, 200, "");
+                    else Send(s, RevokeStatus, "{}");
+                    return;
                 case "/.well-known/jwks.json":
+                    if (Between != null) Between();
                     RSAParameters key = rsa.ExportParameters(false);
                     Send(s, 200, Of(Object("keys", new List<object> { Object("kty", "RSA", "kid", "example", "alg", "RS256", "n", Plain(key.Modulus), "e", Plain(key.Exponent)) })));
                     return;
@@ -253,6 +274,7 @@ namespace Kadraj.App
         {
             Dictionary<string, string> q = Fields(new Uri(page).Query.TrimStart('?'));
             if (q["code_challenge_method"] != "S256" || q["response_type"] != "code" || q["resource"] != "https://api.openai.com/v1" || !q["scope"].Contains("chatgpt.tokens.use.direct")) Complain("giriş sorusu eksik");
+            SignedInWith = q;
             if (Nonce != "wrong") Nonce = q["nonce"];
             proof = q["code_challenge"];
             string back = q["redirect_uri"] + "?state=" + Uri.EscapeDataString(state ?? q["state"]) + (isYes ? "&code=code-1" : "&error=access_denied")
@@ -316,8 +338,12 @@ namespace Kadraj.App
                 {
                     List<object> content = m["content"] as List<object>;
                     if (content == null) continue;
+                    int last = content.FindLastIndex(b => Question.Word((Dictionary<string, object>)b, "type") == "fallback");
+                    if (content.Take(Math.Max(0, last)).Any(b => Question.Word((Dictionary<string, object>)b, "type") != "text")) Complain("yarıda bırakılanın araçları ya da düşünceleri geri gönderilmiş");
+                    if (content.Count == 0) Complain("boş mesaj");
                     foreach (Dictionary<string, object> b in content)
                     {
+                        if (Question.Word(b, "type") == "text" && Question.Word(b, "text") == "") Complain("boş paragraf geri gönderilmiş");
                         if (Question.Word(b, "type") == "tool_use") open.Add(Question.Word(b, "id"));
                         if (Question.Word(b, "type") == "tool_result" && !open.Remove(Question.Word(b, "tool_use_id"))) Complain("sorulmamış bir araca yanıt");
                     }
@@ -331,6 +357,7 @@ namespace Kadraj.App
                     if (Question.Word(item, "type") == "function_call_output" && !open.Remove(Question.Word(item, "call_id"))) Complain("sorulmamış bir araca yanıt");
                     if (item.ContainsKey("created_by")) Complain("created_by geri gönderilmiş");
                 }
+                if (q.ContainsKey("max_output_tokens") == a.Head("authorization").StartsWith("Bearer pass-", StringComparison.Ordinal)) Complain("yanıtın sınırı yalnızca anahtarla söylenir");
                 object store;
                 if (!q.TryGetValue("store", out store) || !false.Equals(store)) Complain("store kapalı değil");
             }
@@ -349,8 +376,10 @@ namespace Kadraj.App
             }
             if (t.Status != 0)
             {
-                Send(s, t.Status, Of(isClaude ? Object("type", "error", "error", Object("type", t.Code, "message", "Made up: " + t.Code)) : Object("error", Object("code", t.Code, "type", t.Code, "message", "Made up: " + t.Code))),
-                    t.Status == 429 ? "retry-after: 1\r\n" : "");
+                Dictionary<string, object> error = Object("type", t.Type ?? t.Code, "message", "Made up: " + (t.Detail ?? t.Code));
+                if (!isClaude) error["code"] = t.Code;
+                else if (t.Detail != null) error["details"] = Object("error_code", t.Detail);
+                Send(s, t.Status, Of(isClaude ? Object("type", "error", "error", error) : Object("error", error)), t.Heads.Length > 0 ? t.Heads : t.Status == 429 && t.Detail == null ? "retry-after: 1\r\n" : "");
                 return;
             }
             byte[] head = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
@@ -399,7 +428,37 @@ namespace Kadraj.App
         void Claude(Stream s, Turn t)
         {
             double index = 0;
+            Dictionary<string, object> usage = Object("output_tokens", 1000.0);
             Event(s, Object("type", "message_start", "message", Object("usage", Object("input_tokens", 5000.0, "cache_read_input_tokens", 15000.0, "cache_creation_input_tokens", 0.0, "output_tokens", 1.0))));
+            if (t.Stopped != null)
+            {
+                bool isLate = t.Void.Length > 0;
+                if (isLate)
+                {
+                    Event(s, Object("type", "content_block_start", "index", index, "content_block", Object("type", "thinking", "thinking", "", "signature", "void")));
+                    Event(s, Object("type", "content_block_stop", "index", index++));
+                }
+                for (int i = 0; i + 1 < t.Void.Length; i += 2)
+                {
+                    calls++;
+                    Event(s, Object("type", "content_block_start", "index", index, "content_block", Object("type", "tool_use", "id", "toolu_" + calls, "name", t.Void[i], "input", new Dictionary<string, object>())));
+                    Event(s, Object("type", "content_block_delta", "index", index, "delta", Object("type", "input_json_delta", "partial_json", t.Void[i + 1])));
+                    Event(s, Object("type", "content_block_stop", "index", index++));
+                }
+                Event(s, Object("type", "content_block_start", "index", index, "content_block", Object("type", "fallback", "from", Object("model", "claude-opus-5-6"), "to", Object("model", "claude-opus-4-8"),
+                    "trigger", Object("type", "refusal", "category", t.Stopped))));
+                Event(s, Object("type", "content_block_stop", "index", index++));
+                usage = Object("input_tokens", 6000.0, "cache_read_input_tokens", 0.0, "cache_creation_input_tokens", 15000.0, "output_tokens", 1000.0, "iterations", new List<object>
+                {
+                    Object("type", "message", "model", "claude-opus-5-6", "input_tokens", 5000.0, "cache_read_input_tokens", 15000.0, "cache_creation_input_tokens", 0.0, "output_tokens", isLate ? 300.0 : 0.0),
+                    Object("type", "fallback_message", "model", "claude-opus-4-8", "input_tokens", 6000.0, "cache_read_input_tokens", 0.0, "cache_creation_input_tokens", 15000.0, "output_tokens", 1000.0)
+                });
+            }
+            if (t.IsBlank)
+            {
+                Event(s, Object("type", "content_block_start", "index", index, "content_block", Object("type", "text", "text", "")));
+                Event(s, Object("type", "content_block_stop", "index", index++));
+            }
             Event(s, Object("type", "content_block_start", "index", index, "content_block", Object("type", "thinking", "thinking", "", "signature", "")));
             Event(s, Object("type", "content_block_delta", "index", index, "delta", Object("type", "signature_delta", "signature", "signed" + calls)));
             Event(s, Object("type", "content_block_stop", "index", index++));
@@ -420,7 +479,7 @@ namespace Kadraj.App
                 foreach (string piece in Pieces(t.Tools[i + 1])) Event(s, Object("type", "content_block_delta", "index", index, "delta", Object("type", "input_json_delta", "partial_json", piece)));
                 Event(s, Object("type", "content_block_stop", "index", index++));
             }
-            Event(s, Object("type", "message_delta", "delta", Object("stop_reason", t.IsRefused ? "refusal" : t.IsCut ? "max_tokens" : t.Tools.Length > 0 ? "tool_use" : "end_turn"), "usage", Object("output_tokens", 1000.0)));
+            Event(s, Object("type", "message_delta", "delta", Object("stop_reason", t.IsRefused ? "refusal" : t.IsCut ? "max_tokens" : t.Tools.Length > 0 ? "tool_use" : "end_turn"), "usage", usage));
             Event(s, Object("type", "message_stop"));
         }
     }

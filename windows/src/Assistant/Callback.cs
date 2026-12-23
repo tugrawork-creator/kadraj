@@ -22,6 +22,8 @@ namespace Kadraj.Assistant
         readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
         readonly string state;
         readonly ManualResetEvent hasCome = new ManualResetEvent(false);
+        readonly object closing = new object();
+        bool isClosed;
         Dictionary<string, string> answer;
 
         /// <param name="state">Only an answer that knows this word is the right one.</param>
@@ -29,14 +31,32 @@ namespace Kadraj.Assistant
         {
             this.state = state;
             listener.Start();
-            listener.BeginAcceptTcpClient(Accept, null);
+            Expect();
         }
 
         public string Address { get { return "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + Place; } }
 
         public void Dispose()
         {
-            listener.Stop();
+            lock (closing)
+            {
+                isClosed = true;
+                listener.Stop();
+            }
+        }
+
+        /// <summary>Lets the next one in.</summary>
+        void Expect()
+        {
+            lock (closing)
+            {
+                if (isClosed) return;
+                try
+                {
+                    listener.BeginAcceptTcpClient(Accept, null);
+                }
+                catch (SocketException) { }         // then nobody comes any more, and the user can begin again
+            }
         }
 
         /// <summary>What the browser has brought along; null: nobody came in this time (milliseconds).</summary>
@@ -48,15 +68,16 @@ namespace Kadraj.Assistant
 
         void Accept(IAsyncResult result)
         {
-            TcpClient client;
+            TcpClient client = null;
             try
             {
                 client = listener.EndAcceptTcpClient(result);
-                // Browsers like to open a second connection and say nothing on it. The next one need not wait for that.
-                listener.BeginAcceptTcpClient(Accept, null);
             }
             catch (ObjectDisposedException) { return; }
-            catch (SocketException) { return; }
+            catch (SocketException) { }             // this one has gone again already; the right one may still come
+            // Browsers like to open a second connection and say nothing on it. The next one need not wait for that.
+            Expect();
+            if (client == null) return;
             using (client)
             {
                 try

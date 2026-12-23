@@ -74,8 +74,6 @@ namespace Kadraj.Highlights
         /// <summary>What was said last about a clip that was made, and which one that is</summary>
         KeyValuePair<Guid, UIElement> clipNews;
         string saying;
-        /// <summary>Clips that are being made, also those whose windows were closed since</summary>
-        static int makingCount;
 
         /// <summary>It is long enough for having best moments, and more than somebody who talks to a camera.</summary>
         public static bool CanOpen(Project p)
@@ -100,7 +98,7 @@ namespace Kadraj.Highlights
         public bool TellsOfCopy { get { return copied != Guid.Empty && copied == ChatCopy.Shared.Id; } }
 
         /// <summary>A clip is not in the library yet. Its window may be closed already.</summary>
-        public static bool IsAnyMaking { get { return makingCount > 0; } }
+        public static bool IsAnyMaking { get { return HighlightClips.Making > 0; } }
 
         public HighlightsWindow(Project recording) : base(Text.Get("En İyi Anlar"), ResizeMode.CanResize, Theme.Studio, HeadBar.Room)
         {
@@ -685,7 +683,7 @@ namespace Kadraj.Highlights
             bool isSingle = !model.IsJoined;
             // Both cannot be pressed meanwhile, and lose the keyboard.
             Button pressed = make.IsKeyboardFocused ? make : copy.IsKeyboardFocused ? copy : null;
-            makingCount++;
+            HighlightClips.Making++;
             making = new Job<Project>("Clip", delegate(System.Threading.CancellationToken cancel, Action<int, double> progress)
             {
                 HighlightClips.Make(root, place, folder, clip, best);
@@ -693,7 +691,7 @@ namespace Kadraj.Highlights
             }, delegate(Project done, Exception problem)
             {
                 making = null;
-                makingCount--;
+                HighlightClips.Making--;
                 store.Reload();
                 if (!isClosed)
                 {

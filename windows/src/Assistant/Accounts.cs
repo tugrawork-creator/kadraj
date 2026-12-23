@@ -17,12 +17,14 @@ namespace Kadraj.Assistant
     /// </summary>
     static class Accounts
     {
-        public const string ClaudeKeys = "https://platform.claude.com/keys/api-keys", ClaudeMoney = "https://platform.claude.com/settings/billing",
-            OpenAiKeys = "https://platform.openai.com/api-keys", OpenAiMoney = "https://platform.openai.com/settings/organization/billing/overview";
+        public const string ClaudeKeys = "https://platform.claude.com/keys/api-keys", ClaudeMoney = "https://platform.claude.com/settings/billing", ClaudeLimits = "https://platform.claude.com/spending/rate-limits",
+            OpenAiKeys = "https://platform.openai.com/api-keys", OpenAiMoney = "https://platform.openai.com/settings/organization/billing/overview",
+            OpenAiLimits = "https://platform.openai.com/settings/organization/limits";
 
         static readonly Dictionary<Way, string> trial = new Dictionary<Way, string>();
         /// <summary>What the plan of the user includes was asked since Kadraj began. Until then what was known last counts.</summary>
         static bool isLearnt;
+        static readonly int[] turns = new int[Enum.GetValues(typeof(Way)).Length];
 
         /// <summary>Connected, not connected any more, or another model. It outlives the windows: they must let go of it.</summary>
         public static event Action Changed;
@@ -50,13 +52,22 @@ namespace Kadraj.Assistant
             return way == Way.ChatGpt ? ChatGpt.IsConnected : KeyOf(way) != null;
         }
 
-        /// <summary>The one the user has chosen last, as long as it is connected. Otherwise any that is.</summary>
+        /// <summary>Another number: this way has got another account or key since, or none. What was begun with the old one must end.</summary>
+        public static int Turn(Way way)
+        {
+            return turns[(int)way];
+        }
+
+        /// <summary>
+        /// The one the user has chosen last. If it is not connected any more, that is nobody: another company, or a key that has to
+        /// be paid, never takes its place without being asked for. Only who has never chosen gets any that there is.
+        /// </summary>
         public static Way Current
         {
             get
             {
                 Way chosen;
-                if (Enum.TryParse(Settings.Shared.Assistant, out chosen) && Enum.IsDefined(typeof(Way), chosen) && Has(chosen)) return chosen;
+                if (Enum.TryParse(Settings.Shared.Assistant, out chosen) && Enum.IsDefined(typeof(Way), chosen) && chosen != Way.None) return Has(chosen) ? chosen : Way.None;
                 foreach (Way way in new[] { Way.ChatGpt, Way.Claude, Way.OpenAi }) if (Has(way)) return way;
                 return Way.None;
             }
@@ -108,6 +119,7 @@ namespace Kadraj.Assistant
         {
             if (IsTrial) trial[way] = key;
             else Credentials.Write(Target(way), way == Way.Claude ? "claude.com" : "openai.com", key);
+            turns[(int)way]++;
             Choose(way);
         }
 
@@ -115,6 +127,7 @@ namespace Kadraj.Assistant
         /// <param name="minds">The models of their plan; null: not known yet</param>
         public static void ConnectPlan(List<Mind> minds)
         {
+            turns[(int)Way.ChatGpt]++;
             Learn(minds);
             Choose(Way.ChatGpt);
         }
@@ -131,18 +144,25 @@ namespace Kadraj.Assistant
             Tell();
         }
 
-        public static void Disconnect(Way way)
+        /// <summary>What was chosen stays chosen: nobody else takes its place (see Current).</summary>
+        /// <param name="unsure">OpenAI has not confirmed that the sign-in is over. Any thread.</param>
+        /// <returns>False: the sign-in with ChatGPT is still in a file on this computer.</returns>
+        public static bool Disconnect(Way way, Action unsure = null)
         {
+            bool isGone = true;
+            turns[(int)way]++;
             if (way == Way.ChatGpt)
             {
-                ChatGpt.SignOut();
+                isGone = ChatGpt.SignOut(unsure);
                 isLearnt = false;
                 Settings.Shared.AssistantPlanModels = "";
                 Settings.Shared.KnowsPlan = false;
+                Settings.Shared.Save();
             }
             else if (IsTrial) trial.Remove(way);
             else Credentials.Delete(Target(way));
-            Choose(Way.None);
+            Tell();
+            return isGone;
         }
 
         /// <summary>Kadraj is being removed from this computer: nothing of all this stays behind.</summary>
@@ -239,6 +259,12 @@ namespace Kadraj.Assistant
         static Trouble Of(RefusedException e, Way way)
         {
             string company = Accounts.CompanyOf(way);
+            // First of all: some of these also call themselves "no money left", but money does not help.
+            if (e.Code == "enforced_spend_limit_reached")
+                return new Trouble { Words = WithReason(Text.Get("Anthropic hesabın bu ayki harcama tavanına ulaştı. Bakiye yüklemek bunu açmaz."), e.Words), Page = Accounts.ClaudeLimits, Button = Text.Get("Sınırları Aç") };
+            if (e.IsLimit || e.Is("spend_limit_exceeded"))
+                return new Trouble { Words = WithReason(Text.Format("%@ hesabındaki harcama ya da kullanım sınırına ulaşıldı. Bakiye yüklemek bunu açmaz; sınırı yükseltmen ya da yenilenmesini beklemen gerekir.", company), e.Words),
+                    Page = way == Way.Claude ? Accounts.ClaudeLimits : e.Code == "api_key_spend_limit_exceeded" ? Accounts.OpenAiKeys : Accounts.OpenAiLimits, Button = Text.Get("Sınırları Aç") };
             switch (e.Code)
             {
                 case "subscription_sharing_user_not_eligible":
@@ -254,7 +280,6 @@ namespace Kadraj.Assistant
             if (isOutOfMoney)
                 return new Trouble { Words = Text.Format("%@ hesabında bu iş için bakiye yok. ChatGPT ya da Claude aboneliği bu bakiyeyi kendiliğinden doldurmaz.", company),
                     Page = way == Way.Claude ? Accounts.ClaudeMoney : Accounts.OpenAiMoney, Button = Text.Get("Bakiye Sayfasını Aç") };
-            if (e.Is("spend_limit_exceeded")) return new Trouble { Words = Text.Format("%@ hesabına koyduğun harcama sınırına ulaşıldı.", company) };
             if (way == Way.ChatGpt && (e.Status == 401 || e.Status == 403))
                 return new Trouble { Words = WithReason(Text.Get("OpenAI, ChatGPT planının burada kullanılmasını kabul etmedi."), e.Words) };
             if (e.Status == 401 || e.Is("authentication_error") || e.Is("invalid_api_key"))
@@ -279,7 +304,7 @@ namespace Kadraj.Assistant
         {
             reason = System.Text.RegularExpressions.Regex.Replace(reason ?? "", @"\s+", " ").Trim();
             if (reason.Length == 0) return sentence;
-            return sentence + " (" + (reason.Length > 200 ? reason.Substring(0, 200) + "…" : reason) + ")";
+            return sentence + " (" + (reason.Length > 260 ? reason.Substring(0, 260) + "…" : reason) + ")";
         }
     }
 }

@@ -22,6 +22,8 @@ namespace Kadraj.Assistant
         public string Account = "", Mail = "";
         /// <summary>With this a new pass is fetched every hour. Empty: the user has to sign in.</summary>
         public string Refresh = "";
+        /// <summary>The last time they have signed in, but not allowed the use of their plan. OpenAI only asks again if it is told to.</summary>
+        public bool HasDeclined;
     }
 
     /// <summary>The user has to sign in again.</summary>
@@ -45,6 +47,8 @@ namespace Kadraj.Assistant
         static readonly object working = new object();
         /// <summary>New passes are fetched one after the other: the word for it changes each time, and the old one is worth nothing any more.</summary>
         static readonly object renewing = new object();
+        /// <summary>One sign-in at a time, whatever window it was begun in: the later one would replace the other without a word.</summary>
+        static readonly SemaphoreSlim signing = new SemaphoreSlim(1);
         static ChatGptRecord record;
         /// <summary>Good for an hour; never written anywhere.</summary>
         static string pass;
@@ -109,6 +113,12 @@ namespace Kadraj.Assistant
             get { lock (working) return Record.Refresh.Length > 0; }
         }
 
+        /// <summary>Somebody was signed in before and is not now: next time OpenAI expects the same account, unless another one is asked for.</summary>
+        public static bool KnowsAccount
+        {
+            get { lock (working) return Record.Refresh.Length == 0 && Record.Client.Length > 0; }
+        }
+
         /// <summary>The address of the account, but only its beginning and its end: the window may be seen in a stream. "" if it is not known.</summary>
         public static string Account
         {
@@ -152,13 +162,34 @@ namespace Kadraj.Assistant
         /// back; UserException if it is not possible.
         /// </summary>
         /// <param name="open">Opens the page, on whatever thread it is called</param>
-        public static void SignIn(Action<string> open, CancellationToken cancel)
+        /// <param name="isOther">Not with the account that is known here, but with another one</param>
+        public static void SignIn(Action<string> open, CancellationToken cancel, bool isOther = false)
+        {
+            // One that was given up a moment ago needs that long to end.
+            if (!signing.Wait(3000, cancel)) throw new UserException(Text.Get("ChatGPT girişi başka bir pencerede zaten açık. Onu tamamla ya da vazgeç."));
+            try
+            {
+                SignInNow(open, cancel, isOther);
+            }
+            finally
+            {
+                signing.Release();
+            }
+        }
+
+        static void SignInNow(Action<string> open, CancellationToken cancel, bool isOther)
         {
             ChatGptRecord known;
             lock (working)
             {
                 known = Json.Copy(Record);
-                if (known.Host.Length == 0) known.Host = "urn:uuid:" + Guid.NewGuid().ToString("D");
+                if (known.Host.Length == 0)
+                {
+                    // Always the same from now on, whatever comes of this sign-in.
+                    known.Host = "urn:uuid:" + Guid.NewGuid().ToString("D");
+                    Keep(Json.Copy(known));
+                }
+                if (isOther) known = new ChatGptRecord { Host = known.Host };
             }
             bool isNew = known.Client.Length == 0;
             string state = Word(32), nonce = Word(32), proof = Word(48), hash;
@@ -173,6 +204,7 @@ namespace Kadraj.Assistant
                 };
                 if (isNew) question["agent_name_hint"] = "Kadraj";
                 else if (known.Mail.Length > 0) question["login_hint"] = known.Mail;
+                if (!isNew && known.HasDeclined) question["prompt"] = "consent";
                 StringBuilder address = new StringBuilder(Address("/api/accounts/authorize").AbsoluteUri);
                 char next = '?';
                 foreach (KeyValuePair<string, string> field in question)
@@ -186,7 +218,16 @@ namespace Kadraj.Assistant
                 if (answer == null || !answer.TryGetValue("code", out code)) throw new OperationCanceledException();
                 answer.TryGetValue("client_id", out client);
                 if (isNew ? string.IsNullOrEmpty(client) || client == Newcomer : !string.IsNullOrEmpty(client) && client != known.Client) throw Unfinished();
-                if (isNew) known.Client = client;
+                if (isNew)
+                {
+                    // Even if the rest goes wrong: the next time Kadraj need not introduce itself to this account again.
+                    known.Client = client;
+                    lock (working)
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        Keep(Json.Copy(known));
+                    }
+                }
 
                 DateTime asked = DateTime.UtcNow;
                 Dictionary<string, object> given = Question.Post(Address("/api/accounts/oauth/token"), new Dictionary<string, string>
@@ -194,23 +235,37 @@ namespace Kadraj.Assistant
                     { "grant_type", "authorization_code" }, { "client_id", known.Client }, { "code", code }, { "code_verifier", proof },
                     { "redirect_uri", callback.Address }, { "resource", Resource }
                 }, cancel);
-                Dictionary<string, object> who = Verify(Question.Word(given, "id_token"), Question.Get(Address("/.well-known/jwks.json"), null, cancel), known.Client, nonce);
-                string account = Question.Word(who, "sub") ?? "";
-                if (account.Length == 0) throw Unfinished();
-                if (known.Account.Length > 0 && known.Account != account)
-                    throw new UserException(Text.Get("Bu, daha önce bağladığın ChatGPT hesabı değil. Başka bir hesap kullanmak için önce bağlantıyı kes."));
-                known.Account = account;
-                known.Mail = Question.Word(who, "email") ?? "";
-                lock (working)
+                bool isTaken = false;
+                try
                 {
-                    if (Array.IndexOf((Question.Word(given, "scope") ?? "").Split(' '), Plan) < 0)
+                    Dictionary<string, object> who = Verify(Question.Word(given, "id_token"), Question.Get(Address("/.well-known/jwks.json"), null, cancel), known.Client, nonce);
+                    string account = Question.Word(who, "sub") ?? "";
+                    if (account.Length == 0) throw Unfinished();
+                    if (known.Account.Length > 0 && known.Account != account)
+                        throw new UserException(Text.Get("Bu, daha önce bağladığın ChatGPT hesabı değil. Bununla devam etmek için “Başka Bir Hesapla Gir” düğmesini kullan."));
+                    known.Account = account;
+                    known.Mail = Question.Word(who, "email") ?? "";
+                    known.HasDeclined = Array.IndexOf((Question.Word(given, "scope") ?? "").Split(' '), Plan) < 0;
+                    lock (working)
                     {
-                        // They are who they are, but have not allowed that.
-                        known.Refresh = "";
-                        Keep(known);
-                        throw new UserException(Text.Get("ChatGPT planının kullanılmasına izin verilmemiş. Yeniden bağlanıp izin verebilir ya da kendi anahtarını kullanabilirsin."));
+                        // From here on it counts. Whoever has given up before that is not signed in.
+                        cancel.ThrowIfCancellationRequested();
+                        if (Record.Client != known.Client || Record.Refresh.Length > 0) throw Unfinished();
+                        if (known.HasDeclined)
+                        {
+                            // They are who they are, but have not allowed that.
+                            Keep(known);
+                            throw new UserException(Text.Get("ChatGPT planının kullanılmasına izin verilmemiş. Yeniden bağlanıp izin verebilir ya da kendi anahtarını kullanabilirsin."));
+                        }
+                        isTaken = true;
+                        Take(known, given, asked);
                     }
-                    Take(known, given, asked);
+                }
+                finally
+                {
+                    // Nobody uses this sign-in, so nobody else shall either.
+                    string unused = Question.Word(given, "refresh_token");
+                    if (!isTaken && !string.IsNullOrEmpty(unused)) Job.Finish(delegate { Revoke(known.Client, unused); }, 0);
                 }
             }
         }
@@ -279,6 +334,8 @@ namespace Kadraj.Assistant
                     refresh = Record.Refresh;
                     if (refresh.Length == 0) throw new SignedOutException();
                     if (!isRefused && pass != null && DateTime.UtcNow < until.AddMinutes(-5)) return pass;
+                    LookAgain();
+                    refresh = Record.Refresh;
                 }
                 cancel.ThrowIfCancellationRequested();
                 DateTime asked = DateTime.UtcNow;
@@ -291,8 +348,13 @@ namespace Kadraj.Assistant
                     }, CancellationToken.None);
                     lock (working)
                     {
-                        // Meanwhile the user may have signed out.
-                        if (Record.Refresh != refresh) throw new SignedOutException();
+                        // Meanwhile the user may have signed out. Then this one is not to be used by anybody.
+                        if (Record.Refresh != refresh)
+                        {
+                            string unused = Question.Word(given, "refresh_token");
+                            if (!string.IsNullOrEmpty(unused)) Job.Finish(delegate { Revoke(client, unused); }, 0);
+                            throw new SignedOutException();
+                        }
                         Take(Json.Copy(Record), given, asked);
                         return pass;
                     }
@@ -302,7 +364,10 @@ namespace Kadraj.Assistant
                     if (!IsOver(e)) throw;
                     lock (working)
                     {
-                        if (Record.Refresh != refresh) throw new SignedOutException();
+                        LookAgain();
+                        // Another Kadraj was faster: its word is the one that counts now.
+                        if (Record.Refresh != refresh && Record.Refresh.Length > 0) return Pass(true, cancel);
+                        if (Record.Refresh.Length == 0) throw new SignedOutException();
                         ChatGptRecord left = Json.Copy(Record);
                         left.Refresh = "";
                         pass = null;
@@ -320,10 +385,31 @@ namespace Kadraj.Assistant
             return false;
         }
 
-        /// <summary>Forgets the account and tells OpenAI so. Whether that arrives does not matter: nothing is left here to use.</summary>
-        public static void SignOut()
+        /// <summary>
+        /// Two Kadraj share this file if the one from the Store lies beside the other. If that one has fetched a new pass since,
+        /// only its word is good. A file that cannot be read says nothing at all.
+        /// </summary>
+        static void LookAgain()
         {
-            Leave();
+            if (IsTrial) return;
+            ChatGptRecord other = Load();
+            if (other.Refresh.Length == 0 || other.Client != Record.Client || other.Refresh == Record.Refresh) return;
+            record = other;
+            pass = null;
+        }
+
+        /// <summary>
+        /// Forgets the sign-in and tells OpenAI so, in the background; Kadraj does not quit before that has arrived. Which account it
+        /// was stays known by a number, without its address, so that Kadraj need not introduce itself to it again. Never throws.
+        /// </summary>
+        /// <param name="unsure">OpenAI has not confirmed it. Any thread.</param>
+        /// <returns>False: the sign-in is still in a file on this computer.</returns>
+        public static bool SignOut(Action unsure = null)
+        {
+            string client, refresh;
+            bool isGone = Drop(out client, out refresh);
+            if (refresh.Length > 0) Job.Finish(delegate { if (!Revoke(client, refresh) && unsure != null) unsure(); }, 0);
+            return isGone;
         }
 
         /// <summary>
@@ -332,26 +418,48 @@ namespace Kadraj.Assistant
         /// </summary>
         public static void Forget()
         {
-            try
-            {
-                Leave().Wait(TimeSpan.FromSeconds(4));
-            }
-            catch (UserException) { }           // it cannot be written; then perhaps it can be deleted
+            string client, refresh;
+            Drop(out client, out refresh);
+            if (refresh.Length > 0) Task.Run(() => Revoke(client, refresh)).Wait(TimeSpan.FromSeconds(4));
+            lock (working) record = null;
             foreach (string file in new[] { FileName, FileName + ".new" }) if (File.Exists(file)) File.Delete(file);
         }
 
-        static Task Leave()
+        static bool Drop(out string client, out string refresh)
         {
-            string client, refresh;
             lock (working)
             {
                 client = Record.Client;
                 refresh = Record.Refresh;
                 pass = null;
-                Keep(new ChatGptRecord { Host = Record.Host });
+                ChatGptRecord left = Json.Copy(Record);
+                left.Refresh = left.Mail = "";
+                try
+                {
+                    Keep(left);
+                    return true;
+                }
+                catch (UserException) { }
+                // It cannot be written. Then perhaps it can be deleted: next time nobody must be signed in.
+                for (int tried = 1; ; tried++)
+                {
+                    try
+                    {
+                        foreach (string file in new[] { FileName, FileName + ".new" }) if (File.Exists(file)) File.Delete(file);
+                        return true;
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    if (tried == 3) return false;
+                    Thread.Sleep(100);
+                }
             }
-            if (refresh.Length == 0) return Task.FromResult(true);
-            return Task.Run(delegate
+        }
+
+        /// <summary>Tells OpenAI that this sign-in is over. False: they have not confirmed it.</summary>
+        static bool Revoke(string client, string refresh)
+        {
+            for (int tried = 1; ; tried++)
             {
                 try
                 {
@@ -359,10 +467,16 @@ namespace Kadraj.Assistant
                     {
                         { "token", refresh }, { "token_type_hint", "refresh_token" }, { "client_id", client }
                     }, CancellationToken.None);
+                    return true;
                 }
-                catch (RefusedException) { }
+                catch (RefusedException e)
+                {
+                    if (e.Status < 500 && e.Status != 429) return false;
+                }
                 catch (NoAnswerException) { }
-            });
+                if (tried == 3) return false;
+                Thread.Sleep(Talk.Hurry ? 0 : tried * 1500);
+            }
         }
     }
 }

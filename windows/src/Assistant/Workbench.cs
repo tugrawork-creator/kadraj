@@ -36,7 +36,8 @@ namespace Kadraj.Assistant
     /// </summary>
     sealed class Workbench : IDisposable
     {
-        const int MostClips = 10;
+        /// <summary>So many clips one wish may bring, and so many a whole conversation: they keep their numbers.</summary>
+        const int MostClips = 10, MostNumbers = 60;
         const double ShortestClip = 1;
 
         /// <summary>Nobody waits for an answer at the other end, so it may listen as long as it takes.</summary>
@@ -49,7 +50,11 @@ namespace Kadraj.Assistant
         /// <summary>The edit as it is now</summary>
         public Project Draft { get; private set; }
         public bool HasChanged { get; private set; }
+        /// <summary>All that were proposed in this conversation, also for earlier wishes: "make the second one longer" means one of them.</summary>
         public readonly List<ClipIdea> Clips = new List<ClipIdea>();
+        /// <summary>One of them belongs to this wish.</summary>
+        public bool HasProposed { get; private set; }
+        int proposed;
 
         public Workbench(string folder, RecordingEvents events)
         {
@@ -66,8 +71,8 @@ namespace Kadraj.Assistant
         public void Begin(Project now)
         {
             Draft = Json.Copy(now);
-            HasChanged = false;
-            Clips.Clear();
+            HasChanged = HasProposed = false;
+            proposed = 0;
         }
 
         // ------------------------------------------------------------------ The tools
@@ -97,7 +102,7 @@ namespace Kadraj.Assistant
                     about["description"] = ((string)about["description"]).Replace("list_recordings tells which ones there are", "the first message tells which ones there are");
                 }
                 if (name == "look")
-                    fields["clip"] = Object("type", "integer", "minimum", 1.0, "maximum", (double)MostClips, "description", "Look at the clip with this number instead of the open video.");
+                    fields["clip"] = Object("type", "integer", "minimum", 1.0, "maximum", (double)MostNumbers, "description", "Look at the clip with this number instead of the open video.");
                 if (name == "edit_recording")
                 {
                     Dictionary<string, object> clip = Object("name", "make_clip",
@@ -108,7 +113,7 @@ namespace Kadraj.Assistant
                     Dictionary<string, object> own = (Dictionary<string, object>)((Dictionary<string, object>)clip["inputSchema"])["properties"];
                     own["name"] = Object("type", "string", "description", "Name of the clip, short and in the user's language.");
                     own["why"] = Object("type", "string", "description", "For the user, in their language and in at most 12 words: what happens in it.");
-                    own["replaces"] = Object("type", "integer", "minimum", 1.0, "maximum", (double)MostClips,
+                    own["replaces"] = Object("type", "integer", "minimum", 1.0, "maximum", (double)MostNumbers,
                         "description", "Number of a clip of yours that this one takes the place of, as a correction. Give it completely then.");
                     ((Dictionary<string, object>)clip["inputSchema"])["required"] = new List<object> { "name", "why", "keep" };
                     tool["description"] = "Edits the open video. Each field that you give replaces that side of the edit as a whole, what you do not give stays as it is. So a correction needs only the field that "
@@ -172,7 +177,7 @@ namespace Kadraj.Assistant
                         outcome.Words = reader.Read(The(Draft), a, (done, what) => progress(done), cancel);
                         break;
                     case "look":
-                        int? number = a.Whole("clip", 1, MostClips);
+                        int? number = a.Whole("clip", 1, MostNumbers);
                         if (number > Clips.Count) a.Complain("clip", "there is no clip " + number);
                         Project seen = number.HasValue && number <= Clips.Count ? Clips[number.Value - 1].Project : Draft;
                         string what1;
@@ -241,18 +246,24 @@ namespace Kadraj.Assistant
         string Propose(Arguments a, Action<double> progress, CancellationToken cancel)
         {
             string why = a.Text("why") ?? "";
-            int? replaces = a.Whole("replaces", 1, MostClips);
+            int? replaces = a.Whole("replaces", 1, MostNumbers);
             if (a.Text("name") == null) a.Complain("name", "is missing");
             if (!a.Has("keep")) a.Complain("keep", "is missing: which part of the recording is the clip?");
             if (replaces > Clips.Count) a.Complain("replaces", "there is no clip " + replaces);
             List<string> notes = new List<string>();
             Project edited = Edited(a, notes, new List<Mask>(), progress, cancel);
             if (edited.OutputDuration < ShortestClip) throw new UserException("This clip is shorter than a second, so it was not taken.");
-            if (!replaces.HasValue && Clips.Count == MostClips) throw new UserException("There are " + MostClips + " clips already, more are not possible. With replaces one of them can be exchanged.");
+            if (!replaces.HasValue && (proposed == MostClips || Clips.Count == MostNumbers))
+                throw new UserException("There are " + proposed + " new clips already, more are not possible. With replaces one of them can be exchanged.");
             ClipIdea idea = new ClipIdea { Project = edited, Why = why.Length > 200 ? why.Substring(0, 200).Trim() + "…" : why };
             int number = replaces ?? Clips.Count + 1;
             if (replaces.HasValue) Clips[number - 1] = idea;
-            else Clips.Add(idea);
+            else
+            {
+                Clips.Add(idea);
+                proposed++;
+            }
+            HasProposed = true;
             return "Clip " + number + " \"" + edited.Name + "\" is on the user's list.\n\n" + Digest.Edit(edited, events) + Notes(notes);
         }
     }
