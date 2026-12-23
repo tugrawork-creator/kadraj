@@ -40,7 +40,7 @@ namespace Kadraj.Attempts
         readonly HeadBar bar;
         readonly ToolButton library, begin, end;
         readonly Button play, find, make, clear, cancel;
-        readonly PillRow speeds;
+        readonly Segments speeds;
         readonly TextBlock name, about, time, total, count, film = Ui.Text("", 14, FontWeights.Bold), note = Ui.Note("", 13), state = Ui.Note("", 13);
         readonly ProgressBar progress = new ProgressBar { Maximum = 1, Height = 4 };
         readonly FrameworkElement empty, filmRow, stateRow;
@@ -149,11 +149,11 @@ namespace Kadraj.Attempts
             scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = Ui.Margin(list, 12, 0, 8, 12), Focusable = false };
             KeyboardNavigation.SetTabNavigation(list, KeyboardNavigationMode.Once);
             KeyboardNavigation.SetDirectionalNavigation(list, KeyboardNavigationMode.Contained);
-            speeds = new PillRow(0, true);
-            foreach (double s in AttemptModel.Speeds) speeds.Add(Glyph.Speed, Format.Factor(s), s == 1 ? Text.Get("Denemeler olduğu hızda oynar") : Text.Format("Denemeler %@ hızda oynar", Format.Factor(s)));
-            speeds.HasSigns = false;
+            speeds = new Segments(Array.ConvertAll(AttemptModel.Speeds, s => Format.Factor(s)), 0);
+            for (int i = 0; i < AttemptModel.Speeds.Length; i++)
+                speeds.Explain(i, i == 0 ? Text.Get("Denemeler olduğu hızda oynar") : Text.Format("Denemeler %@ hızda oynar", Format.Factor(AttemptModel.Speeds[i])));
             AutomationProperties.SetName(speeds, Text.Get("Filmin hızı"));
-            speeds.Changed += delegate { model.Speed = AttemptModel.Speeds[speeds.Chosen]; };
+            speeds.Changed += delegate(int i) { model.Speed = AttemptModel.Speeds[i]; };
             film.TextWrapping = note.TextWrapping = TextWrapping.Wrap;
             Typography.SetNumeralAlignment(film, FontNumeralAlignment.Tabular);
             filmRow = Foot(Ui.Column(10, speeds, Ui.Column(2, film, note)));

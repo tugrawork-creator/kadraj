@@ -130,8 +130,7 @@ namespace Kadraj.App
             w.Player.Seek(10);
             press(Button(w, "Böyle Başlayanları Bul"), Keys.Left);
             Check(IsNear(w.Player.Time, 9, 0.001), "düğmelerdeyken de ok kayıtta gezdiriyor: " + w.Player.Time);
-            PillRow speeds = All<PillRow>(w).Single();
-            speeds.Choose(1);
+            All<RadioButton>(All<Segments>(w).Single()).ElementAt(1).IsChecked = true;
             Check(w.Model.Speed == 2 && IsNear(w.Model.Length, 3.1, 0.2), "iki kat hızlı: " + Format.Length(w.Model.Length));
 
             Console.WriteLine("Film");
