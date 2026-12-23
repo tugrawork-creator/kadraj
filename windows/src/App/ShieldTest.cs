@@ -38,6 +38,7 @@ namespace Kadraj.App
             if (part == null || part == "delay") CheckDelay();
             if (part == null || part == "stream") CheckStream();
             if (part == null || part == "texts") CheckTexts(pictures);
+            if (part == null || part == "scroll") CheckScrolling();
             if (part == null || part == "notes") CheckNotes();
             if (part == null || part == "recording")
             {

@@ -60,6 +60,13 @@ namespace Kadraj.App
             hidden = notes.Of(t => t - now + 60 * second);
             Check(hidden.Count >= 2 && hidden.All(h => h.End > 49) && IsHidden(hidden, 53, 0.2, 0.5) && !IsHidden(hidden, 55, 0.2, 0.5), Say("yalnızca son saniyeler saklanırken eskisi unutuluyor ({0} kapak)", hidden.Count));
 
+            // A clip of them: what was hidden ten seconds before it has begun must not flash up in its first picture.
+            notes = new ShieldNotes();
+            for (int i = 0; i <= 500; i++) notes.AddWindows(now - 20 * second + i * second / 25, second / 5, second / 2, i < 50 ? new List<Area> { new Area(0, 0, 1, 1) } : i >= 300 && i < 350 ? new List<Area> { left } : new List<Area>());
+            double end;
+            hidden = notes.Of(t => t - now + 20 * second, out end, 5 * second);
+            Check(!IsHidden(hidden, 0, 0.2, 0.5) && !IsHidden(hidden, 0, 0.8, 0.5) && IsHidden(hidden, 8, 0.2, 0.5) && !IsHidden(hidden, 8, 0.8, 0.5) && !IsHidden(hidden, 12, 0.2, 0.5), "klibin başında ondan önceki kapaklar yok, içindekiler var");
+
             CheckLongNotes();
             CheckResumed();
             CheckUnseenPause();
@@ -605,8 +612,14 @@ namespace Kadraj.App
         /// <summary>How much is written in a line of the test window (TestWindow.Says), behind the word that tells what it is.</summary>
         static int Letters(byte[] pixels, int line)
         {
-            int left = line % 2 == 1 ? 332 + 66 : 332;
-            return ReadingStream.Strokes(pixels, 640, new Kadraj.Interop.RectI(left, 192 + line * 30, 639, 216 + line * 30));
+            int left = line % 2 == 1 ? 332 + 66 : 332, count = 0;
+            for (int x = left; x < 638; x++)
+            {
+                int some = ReadingStream.Strokes(pixels, 640, new Kadraj.Interop.RectI(x, 192 + line * 30, x + 2, 216 + line * 30));
+                // From top to bottom: that is the edge of a cover.
+                if (some < 24) count += some;
+            }
+            return count;
         }
     }
 }

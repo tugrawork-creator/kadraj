@@ -21,8 +21,9 @@ namespace Kadraj.Shield
         public readonly ulong[] Marks;
         /// <summary>Strokes on plain ground</summary>
         public readonly bool[] HasInk;
-        /// <summary>For each row of points, and in it for each column of tiles. 0: all of these points are the same.</summary>
+        /// <summary>For each row of points, and in it for each column of tiles. Up to Plain: all of these points are the same, this one tells which. 0: nobody looks at it.</summary>
         public readonly uint[] Strips;
+        const uint Plain = 256;
         volatile Index index;
 
         TileMap(int width, int height)
@@ -61,7 +62,7 @@ namespace Kadraj.Shield
                         if (c < full)
                         {
                             h = p[0];
-                            if (h == p[1] && h == p[2] && h == p[3] && h == (h << 8 | h >> 56)) strip[c] = 0;
+                            if (h == p[1] && h == p[2] && h == p[3] && h == (h << 8 | h >> 56)) strip[c] = 1 + (uint)(h & 255);
                             else
                             {
                                 // Each step can be undone: two strips that differ in one of the four only never get the same number.
@@ -70,7 +71,7 @@ namespace Kadraj.Shield
                                 h = (h ^ h >> 29 ^ p[2]) * Prime;
                                 h = (h ^ h >> 29 ^ p[3]) * Prime;
                                 h ^= h >> 32;
-                                strip[c] = Math.Max(1, (uint)h);
+                                strip[c] = Math.Max(Plain + 1, (uint)h);
                             }
                         }
                         else strip[c] = Narrow(row + c * Side, width - c * Side, out h);
@@ -109,7 +110,7 @@ namespace Kadraj.Shield
                 h = (h ^ h >> 29 ^ p[x]) * Prime;
             }
             h ^= h >> 32;
-            return isPlain ? 0 : Math.Max(1, (uint)h);
+            return isPlain ? 1 + (uint)p[0] : Math.Max(Plain + 1, (uint)h);
         }
 
         /// <summary>Much of it has the same brightness, and some of it a wholly different one.</summary>
@@ -150,7 +151,7 @@ namespace Kadraj.Shield
             public void Fill(TileMap map)
             {
                 int count = 0;
-                foreach (uint s in map.Strips) if (s != 0) count++;
+                foreach (uint s in map.Strips) if (s > Plain) count++;
                 for (size = 1024; size < 2 * count;) size *= 2;
                 if (rows.Length < size)
                 {
@@ -161,7 +162,7 @@ namespace Kadraj.Shield
                 for (int y = 0, at = 0; y < map.Height; y++)
                     for (int c = 0; c < map.Columns; c++, at++)
                     {
-                        if (map.Strips[at] == 0) continue;
+                        if (map.Strips[at] <= Plain) continue;
                         uint key = Key(map.Strips[at], c);
                         int i = Slot(key, size);
                         while (rows[i] != 0 && keys[i] != key) i = i + 1 & size - 1;
@@ -220,7 +221,7 @@ namespace Kadraj.Shield
                 for (int y = i / Columns * Side, end = Math.Min(Height, y + Side); y < end; y++)
                 {
                     uint v = Strips[y * Columns + c];
-                    if (v == 0) continue;
+                    if (v <= Plain) continue;
                     int other = by.Find(v, c);
                     if (other < 0 || other == y) continue;
                     if (votes == null) votes = new int[2 * Height];
@@ -249,34 +250,83 @@ namespace Kadraj.Shield
             return count <= 0;
         }
 
-        /// <summary>So many rows of a tile may be other ones without that anything can be read there: a line, a caret.</summary>
+        /// <summary>What is not higher than so many rows is no text: a line.</summary>
         const int Few = 3;
 
-        /// <summary>How many rows of a tile are neither in this other picture nor empty. "isIn" gets those that are, one bit for each.</summary>
-        public void FindIn(TileMap then, int[] moves, int tile, ref uint isIn)
+        /// <summary>
+        /// Whether everything that is written in a tile was in one of two other pictures, there or where it was before it was
+        /// scrolled. Each line of it has to be in one of them from top to bottom, also what of it lies in the tiles above and
+        /// below: where only a part of it could be seen, at the edge of a page, perhaps nobody was able to read it. Nor where it
+        /// touched that edge.
+        /// </summary>
+        /// <param name="then">May be null, like the other one</param>
+        public bool IsIn(int tile, TileMap then, int[] moves, TileMap orThen = null, int[] orMoves = null)
         {
-            int c = tile % Columns, top = tile / Columns * Side;
-            for (int n = 0; n < Side && top + n < Height; n++)
+            int c = tile % Columns, top = tile / Columns * Side, end = Math.Min(Height, top + Side);
+            for (int y = top; y < end;)
             {
-                if ((isIn & 1u << n) != 0) continue;
-                int y = top + n;
-                uint v = Strips[y * Columns + c];
-                bool isThere = v == 0 || then.Strips[y * Columns + c] == v;
-                for (int m = 0; m < moves.Length && !isThere; m++)
+                if (Strips[y * Columns + c] <= Plain)
                 {
-                    int at = y + moves[m];
-                    isThere = at >= 0 && at < Height && then.Strips[at * Columns + c] == v;
+                    y++;
+                    continue;
                 }
-                if (isThere) isIn |= 1u << n;
+                int first = y, after = y + 1;
+                while (first > Math.Max(0, top - Side) && Strips[(first - 1) * Columns + c] > Plain) first--;
+                while (after < Math.Min(Height, end + Side) && Strips[after * Columns + c] > Plain) after++;
+                if (after - first > Few && !IsIn(then, moves, c, first, after) && !IsIn(orThen, orMoves, c, first, after)) return false;
+                y = after;
             }
+            return true;
         }
 
-        /// <summary>Whether that is all of the tile, but for a few rows.</summary>
-        public bool IsAll(int tile, uint isIn)
+        /// <summary>What is written in a tile goes on in the one below it.</summary>
+        public bool GoesOnBelow(int tile)
         {
-            int rows = Math.Min(Side, Height - tile / Columns * Side), others = 0;
-            for (int n = 0; n < rows; n++) if ((isIn & 1u << n) == 0) others++;
-            return others <= Few;
+            int y = (tile / Columns + 1) * Side, c = tile % Columns;
+            return y < Height && Strips[(y - 1) * Columns + c] > Plain && Strips[y * Columns + c] > Plain;
+        }
+
+        bool IsIn(TileMap then, int[] moves, int column, int top, int bottom)
+        {
+            if (then == null) return false;
+            for (int m = -1; m < moves.Length; m++)
+            {
+                int lower = m < 0 ? 0 : moves[m], y = top;
+                for (; y < bottom; y++)
+                {
+                    uint v = Strips[y * Columns + column];
+                    // What it lies under has perhaps stayed where it was.
+                    if (then.Strips[y * Columns + column] == v) continue;
+                    int at = y + lower;
+                    if (at < 0 || at >= Height || then.Strips[at * Columns + column] != v) break;
+                }
+                if (y == bottom && (lower == 0 || !TouchesEdge(then, lower, column, top, bottom))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Whether a line has less room above or below in another picture than in this one: there lies something over it, or the picture ends.</summary>
+        bool TouchesEdge(TileMap then, int lower, int column, int top, int bottom)
+        {
+            uint above = top > 0 ? Strips[(top - 1) * Columns + column] : 0, below = bottom < Height ? Strips[bottom * Columns + column] : 0;
+            for (int n = 0, room = Math.Max(Few, (bottom - top) / 3); n < 2 * room; n++)
+            {
+                int y = n < room ? top - 1 - n : bottom + n - room, at = y + lower;
+                if (y < 0 || y >= Height) continue;
+                uint v = Strips[y * Columns + column], other = n < room ? below : above;
+                // In this one it is at an edge itself, or there is another line.
+                if (v == 0 || v > Plain || other > 0 && other <= Plain && v != other) continue;
+                if (at < 0 || at >= Height || then.Strips[at * Columns + column] != v) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Something is in it, but nothing written: a photo, a game.</summary>
+        public bool IsPicture(int tile)
+        {
+            if (HasInk[tile]) return false;
+            for (int y = tile / Columns * Side, end = Math.Min(Height, y + Side); y < end; y++) if (Strips[y * Columns + tile % Columns] > Plain) return true;
+            return false;
         }
 
         /// <summary>In how many columns of tiles something of another picture is seen in this one, and in how many it could be.</summary>
@@ -291,7 +341,7 @@ namespace Kadraj.Shield
                 for (int y = top; y < bottom; y++)
                 {
                     uint v = then.Strips[y * Columns + c];
-                    if (v == 0) continue;
+                    if (v <= Plain) continue;
                     any++;
                     int here = y - lower;
                     if (here >= 0 && here < Height && Strips[here * Columns + c] == v) same++;

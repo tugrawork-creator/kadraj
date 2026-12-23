@@ -19,13 +19,13 @@ namespace Kadraj.Capture
         long start = long.MaxValue, end = long.MaxValue;
 
         /// <summary>The clock that Windows uses to date captured pictures and sound.</summary>
-        public static long Now
+        public static long Now { get { return Time(Stopwatch.GetTimestamp()); } }
+
+        /// <summary>What a Stopwatch has counted, in 100 ns. "ticks * Second / Frequency" would be too large for a long after a day.</summary>
+        public static long Time(long ticks)
         {
-            get
-            {
-                long t = Stopwatch.GetTimestamp(), f = Stopwatch.Frequency;
-                return f == Second ? t : t / f * Second + t % f * Second / f;
-            }
+            long f = Stopwatch.Frequency;
+            return f == Second ? ticks : ticks / f * Second + ticks % f * Second / f;
         }
 
         public bool HasStarted { get { lock (sync) return start != long.MaxValue; } }

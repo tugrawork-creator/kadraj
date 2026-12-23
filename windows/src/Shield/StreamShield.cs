@@ -488,7 +488,7 @@ namespace Kadraj.Shield
         void Note(long time, Unseen u)
         {
             // If nobody has looked at it, the looks before and after it tell more: they know the way between them, too.
-            if (u.IsLook) notes.AddTexts(time, u.Since, u.First, u.Places, u.Fog == null ? nothing : u.Fog.Places(), u.Lower);
+            if (u.IsLook) notes.AddTexts(time, u.Since, u.First, u.Places, u.Fog == null ? nothing : u.Fog.Places(), u.Lower, u.Drift);
             noted = Math.Max(noted, time);
         }
 

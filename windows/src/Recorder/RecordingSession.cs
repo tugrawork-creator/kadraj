@@ -588,13 +588,7 @@ namespace Kadraj.Recorder
             LiveSession l = live;
             lock (directed) parts.AddRange(directed);
             if (l != null && l.Director != null) parts.AddRange(l.Director.Parts());
-            // Shorter than that it would only flash (EditorModel.ShortestLayout).
-            foreach (LayoutPart part in parts)
-            {
-                part.Start = Math.Max(part.Start, from);
-                part.End = Math.Min(part.End, from + p.Duration);
-            }
-            LiveDirector.Give(parts.Where(part => part.End - part.Start >= 0.3), p, from);
+            LiveDirector.Keep(parts, p, from);
         }
 
         /// <summary>From this moment on everything is recorded.</summary>

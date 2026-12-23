@@ -394,8 +394,9 @@ namespace Kadraj.Shield
                 h += (int)(g.Height * scales[i]) + margin;
                 if (h > ScreenReader.Largest - 200)
                 {
+                    // No room for this one any more: the picture ends where it would have begun.
+                    h = tops[i];
                     tops[i] = -1;
-                    h = tops[i - 1 >= 0 ? i - 1 : 0] + margin;
                     break;
                 }
             }
@@ -622,6 +623,8 @@ namespace Kadraj.Shield
         /// <summary>A part of a picture, larger and without steps (cubic), at a place of another one.</summary>
         static unsafe void Enlarge(byte[] from, int stride, Area part, ref byte[] to, int toWidth, int toHeight, int left, int top, int width, int height)
         {
+            // Below it is written without asking.
+            if (left < 0 || top < 0 || left + width > toWidth || top + height > toHeight) throw new ArgumentOutOfRangeException("top");
             if (to.Length < toWidth * toHeight) to = new byte[toWidth * toHeight];
             int x0 = (int)part.Left, y0 = (int)part.Top, w = Math.Max(1, (int)part.Right - x0), h = Math.Max(1, (int)part.Bottom - y0);
             int[] at = new int[width * 4], weight = new int[width * 4];

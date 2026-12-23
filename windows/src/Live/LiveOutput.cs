@@ -63,7 +63,8 @@ namespace Kadraj.Live
     ///   sound is never dropped. WantsKey tells the encoder to make one soon.
     /// - When the connection is lost, it connects again by itself, with growing pauses, and goes on with the next key
     ///   picture. Times go on where they were, so the service sees one stream.
-    /// - A service that refuses the key (or the stream) ends it: trying again would not help.
+    /// - A service that refuses the key (or the stream) ends it: trying again would not help. Not so when it had taken the
+    ///   stream before: then it may still take the lost connection for a running stream, and is asked again for a while.
     /// </summary>
     sealed class LiveOutput : IDisposable
     {
@@ -81,7 +82,11 @@ namespace Kadraj.Live
         byte[] videoConfiguration, audioConfiguration, converted = new byte[1 << 16];
         long start = -1, lastVideoMs = -1;
         /// <summary>A stream that ends sooner than this after it began was probably not wanted by the service.</summary>
-        const long QuickEnd = 5 * RecordingClock.Second;
+        internal static long QuickEnd = 5 * RecordingClock.Second;
+        /// <summary>A service that had the stream and does not take it back for so long will not take it back.</summary>
+        internal static long MostRefused = 180 * RecordingClock.Second;
+        /// <summary>Longest pauses between two attempts (ms), before the stream ever began and afterwards</summary>
+        const int LongestFirst = 4000, Longest = 15000;
         /// <summary>A stream that could not begin for so long will not begin by waiting: the user should hear why.</summary>
         internal static long GiveUp = 20 * RecordingClock.Second;
         bool stopping, droppingVideo = true;
@@ -89,7 +94,12 @@ namespace Kadraj.Live
         volatile LiveState state = LiveState.Connecting;
         volatile string problem;
         RtmpClient client;
+        // Only for the worker
+        bool wasHeld, hasSent;
+        long refusedSince;
+        int pause = 1000;
 
+        /// <summary>Since the first picture went out</summary>
         public int DroppedPictures { get; private set; }
         public int Reconnects { get; private set; }
         /// <summary>The service took the stream at least once.</summary>
@@ -102,8 +112,11 @@ namespace Kadraj.Live
         /// <summary>The service's own words when it refused, or why the connection was lost.</summary>
         public string Problem { get { return problem; } }
 
-        /// <summary>True until a key picture went out after a start, a reconnect or dropped pictures; reading it does not reset it.</summary>
-        public bool WantsKey { get { return wantsKey; } }
+        /// <summary>
+        /// True until a key picture went out after a start, a reconnect or dropped pictures; reading it does not reset it.
+        /// While nobody is connected, nobody needs one.
+        /// </summary>
+        public bool WantsKey { get { return wantsKey && state == LiveState.Live; } }
 
         public LiveOutput(RtmpAddress address, string key, LiveSettings settings, byte[] audioSpecificConfig)
         {
@@ -157,13 +170,63 @@ namespace Kadraj.Live
                 queue.Clear();
                 foreach (Item i in all)
                 {
-                    if (i.Video) DroppedPictures++;
+                    if (i.Video) Drop();
                     else queue.Enqueue(i);
                 }
                 droppingVideo = true;
                 wantsKey = true;
             }
             Monitor.PulseAll(gate);
+        }
+
+        void Drop()
+        {
+            if (hasSent) DroppedPictures++;
+        }
+
+        /// <summary>What waits is too old by now. With the gate held.</summary>
+        void Forget()
+        {
+            foreach (Item i in queue) if (i.Video) Drop();
+            queue.Clear();
+        }
+
+        void Fail(string why)
+        {
+            problem = why;
+            state = LiveState.Failed;
+            lock (gate)
+            {
+                stopping = true;
+                queue.Clear();
+            }
+        }
+
+        /// <summary>
+        /// The service does not want the stream. Whether it is worth asking again: it had the stream before, so address and key
+        /// are right, but it may not have noticed yet that the last connection is gone.
+        /// </summary>
+        bool MayAskAgain()
+        {
+            if (!wasHeld) return false;
+            long now = RecordingClock.Now;
+            if (refusedSince == 0) refusedSince = now;
+            return now - refusedSince < MostRefused;
+        }
+
+        /// <summary>The pause before the next attempt, longer every time. False: the stream is to end.</summary>
+        bool Rest()
+        {
+            int ms = Began ? pause : Math.Min(pause, LongestFirst);
+            pause = Math.Min(pause * 2, Longest);
+            long until = RecordingClock.Now + ms * 10000L;
+            lock (gate)
+            {
+                // Every picture and every sound wakes this thread.
+                for (long left = ms; left > 0 && !stopping; left = (until - RecordingClock.Now + 9999) / 10000) Monitor.Wait(gate, (int)left);
+                Forget();
+                return !stopping;
+            }
         }
 
         long Span()
@@ -180,7 +243,7 @@ namespace Kadraj.Live
 
         void Work()
         {
-            int pause = 1000, quickEnds = 0;
+            int quickEnds = 0;
             long publishedAt = 0, firstTry = RecordingClock.Now;
             while (true)
             {
@@ -200,29 +263,42 @@ namespace Kadraj.Live
                         // changes nothing, and they might count it against the user.
                         if (RecordingClock.Now - publishedAt < QuickEnd)
                         {
-                            if (++quickEnds >= 3)
+                            quickEnds++;
+                            if (!MayAskAgain() && (wasHeld || quickEnds >= 3))
                             {
-                                problem = Text.Get("Servis yayını her seferinde hemen kapattı. Yayın anahtarı yanlış ya da eskimiş olabilir.");
-                                state = LiveState.Failed;
-                                lock (gate) { stopping = true; queue.Clear(); }
+                                Fail(Text.Get("Servis yayını her seferinde hemen kapattı. Yayın anahtarı yanlış ya da eskimiş olabilir."));
                                 return;
                             }
-                            lock (gate)
-                            {
-                                if (stopping) break;
-                                Monitor.Wait(gate, pause);
-                            }
-                            pause = Math.Min(pause * 2, 15000);
+                            if (!Rest()) break;
                         }
-                        else quickEnds = 0;
+                        else
+                        {
+                            wasHeld = true;
+                            refusedSince = 0;
+                            quickEnds = 0;
+                            pause = 1000;
+                        }
                     }
                     lock (gate) if (stopping) break;
                     try
                     {
                         client = RtmpClient.Publish(address, key, Timeout);
+                        // The user has ended the stream meanwhile: nobody should see what was not on air yet.
+                        lock (gate)
+                            if (stopping)
+                            {
+                                queue.Clear();
+                                break;
+                            }
                         client.SendMetadata(settings.Width, settings.Height, settings.Fps, settings.VideoBitRate, settings.AudioBitRate, settings.Channels);
                         if (audioConfiguration != null) client.SendAudioConfiguration(audioConfiguration, 0);
-                        lock (gate) { droppingVideo = true; wantsKey = true; }
+                        lock (gate)
+                        {
+                            // The stream begins now, not with what has waited for the connection.
+                            Forget();
+                            droppingVideo = true;
+                            wantsKey = true;
+                        }
                         state = LiveState.Live;
                         Began = true;
                         problem = null;
@@ -231,38 +307,33 @@ namespace Kadraj.Live
                     }
                     catch (RtmpException e)
                     {
-                        // The service said no: a wrong key, a stream it does not want. Asking again changes nothing.
-                        problem = Explain(e);
-                        state = LiveState.Failed;
                         if (client != null) client.Dispose();
                         client = null;
-                        lock (gate) { stopping = true; queue.Clear(); }
-                        return;
+                        // The service said no: a wrong key, a stream it does not want. Asking again changes nothing.
+                        if (!MayAskAgain())
+                        {
+                            Fail(Explain(e));
+                            return;
+                        }
+                        problem = Explain(e);
+                        state = LiveState.Reconnecting;
+                        if (!Rest()) break;
+                        continue;
                     }
                     catch (Exception e)
                     {
-                        problem = Explain(e);
                         if (client != null) client.Dispose();
                         client = null;
                         // A certificate that is not right does not become right; an address that cannot be reached for a while
                         // before the stream ever began is most likely wrong. Later the internet may only be gone for a moment.
                         if (e is AuthenticationException || !Began && RecordingClock.Now - firstTry >= GiveUp)
                         {
-                            state = LiveState.Failed;
-                            lock (gate) { stopping = true; queue.Clear(); }
+                            Fail(Explain(e));
                             return;
                         }
+                        problem = Explain(e);
                         state = Began ? LiveState.Reconnecting : LiveState.Connecting;
-                        // While nobody can be reached, nothing waits: the pictures would only be old.
-                        lock (gate)
-                        {
-                            Item[] all = queue.ToArray();
-                            queue.Clear();
-                            foreach (Item i in all) if (i.Video) DroppedPictures++;
-                            if (stopping) break;
-                            Monitor.Wait(gate, pause);
-                        }
-                        pause = Math.Min(pause * 2, 15000);
+                        if (!Rest()) break;
                         continue;
                     }
                 }
@@ -278,8 +349,9 @@ namespace Kadraj.Live
                     {
                         if (droppingVideo)
                         {
-                            if (!next.Key || videoConfiguration == null) { DroppedPictures++; continue; }
+                            if (!next.Key || videoConfiguration == null) { Drop(); continue; }
                             droppingVideo = false;
+                            hasSent = true;
                             wantsKey = false;
                             videoConfig = videoConfiguration;
                         }

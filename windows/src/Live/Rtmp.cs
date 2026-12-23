@@ -93,8 +93,10 @@ namespace Kadraj.Live
         readonly byte[] header = new byte[18];
         int streamId;
         Thread reader;
-        volatile bool closed, closedByServer, brokenByServer;
+        volatile bool closed, closedByServer, brokenByServer, refusedByServer;
         volatile string failure, lastCommand;
+        /// <summary>What Windows said when the connection broke</summary>
+        volatile Exception lost;
         /// <summary>The key: what the server writes is shown to the user, and never with it.</summary>
         string secret;
 
@@ -480,6 +482,10 @@ namespace Kadraj.Live
             catch (Exception e)
             {
                 if (e is InvalidDataException) brokenByServer = true;
+                // Not every service says goodbye.
+                SocketException socket = e as SocketException ?? e.InnerException as SocketException;
+                if (socket != null && socket.SocketErrorCode == SocketError.ConnectionReset) closedByServer = true;
+                lost = socket;
                 if (!closed) Fail(closedByServer || brokenByServer ? e.Message : "The connection was lost: " + e.Message);
             }
         }
@@ -521,7 +527,11 @@ namespace Kadraj.Live
                     if (name == "onStatus")
                     {
                         string code = Code(values);
-                        if (code.Contains("Error") || code.Contains("Failed") || code == "NetStream.Publish.BadName") Fail(Description(values));
+                        if (code.Contains("Error") || code.Contains("Failed") || code == "NetStream.Publish.BadName")
+                        {
+                            refusedByServer = true;
+                            Fail(Description(values));
+                        }
                     }
                     break;
             }
@@ -573,10 +583,14 @@ namespace Kadraj.Live
             return b.ToString().Trim();
         }
 
-        /// <summary>While connecting: what to throw now that the connection has ended.</summary>
-        RtmpException Failed()
+        /// <summary>
+        /// While connecting: what to throw now that the connection has ended. RtmpException is the service's doing; when the
+        /// network broke, it has said nothing.
+        /// </summary>
+        Exception Failed()
         {
             Step("ended after " + lastCommand + (closedByServer ? ", closed by the service" : "") + ": " + failure);
+            if (!closedByServer && !brokenByServer && !refusedByServer) return new IOException(failure, lost);
             return new RtmpException(failure, closedByServer ? lastCommand : null, brokenByServer);
         }
 
@@ -588,7 +602,7 @@ namespace Kadraj.Live
         {
             if (reader == null || failure == null) return null;
             reader.Join(500);
-            return closedByServer || brokenByServer ? Failed() : null;
+            return Failed() as RtmpException;
         }
 
         void Fail(string why)

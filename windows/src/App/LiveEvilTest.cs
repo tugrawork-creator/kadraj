@@ -19,7 +19,7 @@ namespace Kadraj.App
     /// channels than anybody needs, and a refusal with the key and lines in it. Kadraj must not end, must not fill its
     /// memory, and must show the user no more than one line without the key. Nothing leaves this computer.
     /// </summary>
-    static class LiveEvilTest
+    static partial class LiveEvilTest
     {
         const string Key = "live_123456789_EvilTestKeyAbCdEf";
 
@@ -51,6 +51,7 @@ namespace Kadraj.App
                 {
                     for (int channel = 3; channel < 3 + 65; channel++) s.Send(channel, 20, Amf((object)null));
                 });
+                failures += Returns();
             }
             finally
             {
@@ -551,6 +552,13 @@ namespace Kadraj.App
             public void Dispose()
             {
                 try { tcp.Close(); } catch (Exception) { }
+            }
+
+            /// <summary>Ends the connection without a goodbye, as a server that crashes.</summary>
+            public void Reset()
+            {
+                try { tcp.LingerState = new LingerOption(true, 0); } catch (Exception) { }
+                Dispose();
             }
         }
     }
