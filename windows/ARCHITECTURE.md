@@ -110,7 +110,8 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
   (`RecordingEvents.Reactions`) and has its flag in the editor, like a mark.
 - If the user wants it (`Settings.CopyClips`), such a clip goes to the clipboard as well, small enough for Discord (`ChatCopy`),
   while the game goes on: the graphics card does everything else first (`Gpu.Yield`), and the sign over the game says when it can
-  be pasted. A clip that a viewer asked for in the chat never touches the clipboard (`MarkForChat`).
+  be pasted. A clip that a viewer asked for in the chat never touches the clipboard (`MarkForChat`), and no clip that goes there
+  by itself replaces what the user has copied since it was begun (`Ui.ClipboardNumber`).
 - The shortcut that marks a moment or saves a clip is Ctrl+Alt+M, or K or J if another program has it (`HotKeys.MarkName`):
   the overlay of NVIDIA switches the microphone with it.
 - Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.

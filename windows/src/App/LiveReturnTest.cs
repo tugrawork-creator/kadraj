@@ -27,6 +27,8 @@ namespace Kadraj.App
 
             public Service(Action<Server, int> does)
             {
+                // What a slow server has not read yet waits at the client, and not in the memory of Windows (Server.Speed).
+                listener.Server.ReceiveBufferSize = 1 << 15;
                 listener.Start();
                 new Thread(delegate()
                 {

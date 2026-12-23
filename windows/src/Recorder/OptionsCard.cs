@@ -139,6 +139,7 @@ namespace Kadraj.Recorder
                 Settings.ClipSound = on;
                 if (on) Media.Chime.Good();
             });
+            Ui.Explain(sound, Text.Get("Kısa bir tık sesi. Bilgisayarın sesiyle birlikte kayda, kliplere ve yayına da girer."));
             foreach (UIElement e in new UIElement[] { rate, countdown, shortcuts, zoom, sound }) rows.Children.Add(e);
             Describe();
         }

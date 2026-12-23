@@ -124,6 +124,21 @@ namespace Kadraj.App
             Check(chat.IsRunning && WaitFor(() => !chat.IsRunning, 90000) && Ui.Copied == chat.Path && File.Exists(chat.Path), "istenince kendiliğinden panoda " + chat.Problem);
             Check(((TextBlock)Field(sign, "clock")).Text == Text.Get("Klip panoda: Ctrl+V"), "oyunun üstündeki işaret söylüyor: " + ((TextBlock)Field(sign, "clock")).Text);
             ShootFloating(sign, "chat-sign");
+            // Something else was copied while it was being made.
+            Ui.Copied = null;
+            clip(p);
+            Ui.TimesCopied++;
+            Check(WaitFor(() => !chat.IsRunning, 90000) && chat.Ready != null && Ui.Copied == null && chat.WasLeft, "bu arada kopyalanan başka bir şeyin üstüne yazılmıyor");
+            Check(((TextBlock)Field(sign, "clock")).Text == Text.Get("Klip hazır, kütüphanede") && Says(library, chat.Obstacle), "işaret de kütüphane de söylüyor: " + ((TextBlock)Field(sign, "clock")).Text);
+            Wait(100);
+            Shoot(library, "chat-left");
+            Press(Button(library, "Kopyala"));
+            Check(Ui.Copied == chat.Path && chat.IsCopied && !chat.WasLeft, "istenince panoya geçiyor");
+            clip(p);
+            library.CopyForChat(p, Settings.Shared.ChatLimit);
+            Ui.TimesCopied++;
+            Ui.Copied = null;
+            Check(WaitFor(() => !chat.IsRunning, 90000) && Ui.Copied == chat.Path, "elle istenen her zaman panoya gidiyor");
             Settings.Shared.CopyClips = false;
             sign.Close();
 

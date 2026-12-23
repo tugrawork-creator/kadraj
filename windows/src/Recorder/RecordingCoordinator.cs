@@ -473,7 +473,7 @@ namespace Kadraj.Recorder
         void AskForClip(RecordingSession s, Reaction reaction = null, bool isOfChat = false)
         {
             long clock = RecordingClock.Now, now = s.Clock.Position(clock);
-            bool isPress = reaction == null && !isOfChat, isHurried = now - lastPress < RecordingClock.Second;
+            bool isPress = reaction == null && !isOfChat, isNew = ClipOrder.IsNew(isPress, now - lastPress);
             lastPress = now;
             if (isPress && growing != null && growing.IsOpen(clock))
             {
@@ -482,7 +482,7 @@ namespace Kadraj.Recorder
                 TellAboutClips(s);
                 return;
             }
-            if (isHurried) return;          // while shouting, or the chat went wild at the same moment: that is one clip
+            if (!isNew) return;
             s.Hold();
             if (reaction == null) s.NoteClip(now);
             ClipOrder order = new ClipOrder(s.ClipLength, s.KeptLength, reaction != null ? reaction.Until : now, clock, Timestamp.Now) { Reaction = reaction, IsOfChat = isOfChat };

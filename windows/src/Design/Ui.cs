@@ -400,6 +400,13 @@ namespace Kadraj.Design
         /// <summary>For the automatic tests, which leave the clipboard of the user alone: what would be in it, and whether another program holds it</summary>
         public static string Copied;
         public static bool IsClipboardHeld;
+        public static uint TimesCopied = 1;
+
+        /// <summary>Another one whenever somebody has put something on the clipboard; 0 if Windows does not tell. What it is nobody looks at.</summary>
+        public static uint ClipboardNumber { get { return KadrajWindow.IsTest ? TimesCopied : GetClipboardSequenceNumber(); } }
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern uint GetClipboardSequenceNumber();
 
         /// <summary>False if another program holds the clipboard.</summary>
         public static bool Copy(string text)

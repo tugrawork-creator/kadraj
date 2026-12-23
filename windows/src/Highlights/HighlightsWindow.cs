@@ -775,7 +775,7 @@ namespace Kadraj.Highlights
             }
             else if (!chat.IsCopied)
             {
-                chatNews = News(Glyph.Copy, Text.Get("Klip hazır"), Text.Get("Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."), Ui.Button(Text.Get("Kopyala"), chat.CopyAgain, "AccentButton"));
+                chatNews = News(Glyph.Copy, Text.Get("Klip hazır"), chat.Obstacle, Ui.Button(Text.Get("Kopyala"), chat.CopyAgain, "AccentButton"));
                 stage.Tell(chatNews, 0);
             }
             else

@@ -49,6 +49,16 @@ namespace Kadraj.Recorder
         /// <summary>From its beginning to its end, in seconds. What has happened between the presses is in it as well.</summary>
         public double Length { get { return Reach + (Until - first) / (double)RecordingClock.Second; } }
 
+        /// <summary>
+        /// Whether a wish that does not make another clip longer is worth one of its own. A shout or a viewer right after
+        /// another wish means the same moment. The user's own press always counts: it can grow, and it goes to the clipboard.
+        /// </summary>
+        /// <param name="since">The wish before it, whoever had it</param>
+        public static bool IsNew(bool isPress, long since)
+        {
+            return isPress || since >= RecordingClock.Second;
+        }
+
         /// <summary>The user could still make it longer.</summary>
         public bool IsOpen(long now)
         {

@@ -66,8 +66,19 @@ namespace Kadraj.Library
         public ChatVideo Ready { get; private set; }
         /// <summary>Where that is</summary>
         public string Path { get; private set; }
-        /// <summary>Otherwise another program held the clipboard.</summary>
+        /// <summary>Otherwise "Obstacle" says why.</summary>
         public bool IsCopied { get; private set; }
+        /// <summary>
+        /// The user has copied something else while a clip was being made that nobody has asked for by hand: that stays on the
+        /// clipboard.
+        /// </summary>
+        public bool WasLeft { get; private set; }
+        public string Obstacle
+        {
+            get { return Text.Get(WasLeft ? "Bu arada başka bir şey kopyaladın, o yüzden panoya dokunulmadı." : "Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene."); }
+        }
+        /// <summary>See Ui.ClipboardNumber: when it began, if it goes to the clipboard by itself. 0: the user wants it there.</summary>
+        uint before;
         /// <summary>Why there is none; null = nothing went wrong, or the user knows about it.</summary>
         public string Problem { get; private set; }
         /// <summary>The number of the last wish</summary>
@@ -96,10 +107,14 @@ namespace Kadraj.Library
         }
 
         /// <param name="limit">Megabytes</param>
-        /// <param name="yields">Somebody is playing meanwhile: the game comes first, even if it takes longer.</param>
+        /// <param name="yields">
+        /// Nobody has asked for it by hand, and somebody is playing meanwhile: the game comes first, even if it takes longer, and
+        /// so does what the user copies until it is there.
+        /// </param>
         public void Start(Project p, int limit, bool yields = false)
         {
             Ask();
+            before = yields ? Ui.ClipboardNumber : 0;
             if (job != null && p.Id == Id && limit == Limit) return;
             Cancel();
             Ready = null;
@@ -137,7 +152,7 @@ namespace Kadraj.Library
             // An emoji is two letters, half of one is nothing.
             if (name.Length > room) name = name.Substring(0, room - (char.IsHighSurrogate(name[room - 2]) ? 2 : 1)).TrimEnd() + "…";
             title = about(name);
-            text = Problem ?? Text.Get(IsCopied ? "Discord'da sohbeti aç, Ctrl+V ile yapıştır." : "Panoyu başka bir program kullanıyor. Biraz sonra yeniden dene.");
+            text = Problem ?? (IsCopied ? Text.Get("Discord'da sohbeti aç, Ctrl+V ile yapıştır.") : Obstacle);
         }
 
         /// <summary>The user knows how it ended.</summary>
@@ -155,7 +170,8 @@ namespace Kadraj.Library
             {
                 Ready = known[folder] = made;
                 Path = System.IO.Path.Combine(folder, Exporter.ShareFolder, made.File);
-                IsCopied = Ui.CopyFile(Path);
+                WasLeft = before != 0 && Ui.ClipboardNumber != before;
+                IsCopied = !WasLeft && Ui.CopyFile(Path);
             }
             else
             {
@@ -166,10 +182,11 @@ namespace Kadraj.Library
             if (Ended != null) Ended();
         }
 
-        /// <summary>Another try, when the clipboard was held by another program.</summary>
+        /// <summary>Another try, when the clipboard was held by another program or had something else on it.</summary>
         public void CopyAgain()
         {
             if (Ready == null) return;
+            WasLeft = false;
             IsCopied = Ui.CopyFile(Path);
             Tell();
         }

@@ -88,6 +88,7 @@ namespace Kadraj.App
             o = new ClipOrder(30, 120, start, start, clock(0)) { Reaction = new Reaction() };
             ClipOrder ofChat = new ClipOrder(30, 120, start, start, clock(0)) { IsOfChat = true };
             Check(!o.IsOpen(start) && !ofChat.IsOpen(start), "bağırınca ve sohbet coşunca alınan klip beklemiyor");
+            Check(!ClipOrder.IsNew(false, Second / 2) && ClipOrder.IsNew(false, 2 * Second) && ClipOrder.IsNew(true, 0), "bağırınca alınan klibin hemen ardından basılan tuş yutulmuyor");
         }
 
         // ------------------------------------------------------------------ The memory alone

@@ -47,6 +47,7 @@ namespace Kadraj.App
                 failures += Several();
                 failures += Rules();
                 failures += Slow();
+                failures += SlowToAnswer();
                 failures += Refused(listener, address, "65 kanal", delegate(Server s)
                 {
                     for (int channel = 3; channel < 3 + 65; channel++) s.Send(channel, 20, Amf((object)null));
@@ -290,14 +291,7 @@ namespace Kadraj.App
             LiveTarget target = new LiveTarget { Url = "rtmp://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/app", Key = Key, Name = "Yavaş" };
             using (Gpu gpu = new Gpu())
             {
-                Random random = new Random(7);
-                Surface[] noise = new Surface[8];
-                for (int i = 0; i < noise.Length; i++)
-                {
-                    byte[] pixels = new byte[Width * Height * 4];
-                    random.NextBytes(pixels);
-                    noise[i] = gpu.CreatePicture(pixels, Width, Height);
-                }
+                Surface[] noise = Noise(gpu, Width, Height);
                 int n = 0;
                 using (LiveSession live = new LiveSession(gpu, delegate { return noise[n++ % noise.Length]; }, Width, Height, null, null, null, look, new LiveSettings { Width = Width, Height = Height, VideoBitRate = 6e6 }, new[] { target }))
                 {
@@ -328,6 +322,46 @@ namespace Kadraj.App
             listener.Stop();
             if (server != null) server.Dispose();
             return failures;
+        }
+
+        /// <summary>Pictures that no encoder can make small</summary>
+        static Surface[] Noise(Gpu gpu, int width, int height)
+        {
+            Random random = new Random(7);
+            Surface[] noise = new Surface[8];
+            for (int i = 0; i < noise.Length; i++)
+            {
+                byte[] pixels = new byte[width * height * 4];
+                random.NextBytes(pixels);
+                noise[i] = gpu.CreatePicture(pixels, width, height);
+            }
+            return noise;
+        }
+
+        /// <summary>What has waited for the connection says nothing about how fast it is.</summary>
+        static int SlowToAnswer()
+        {
+            const int Width = 640, Height = 360;
+            using (Service service = new Service(delegate(Server s, int n)
+            {
+                Thread.Sleep(2600);
+                // A little more than the stream needs
+                s.Speed = 9e6 / 8;
+                Take(s);
+            }))
+            using (Gpu gpu = new Gpu())
+            {
+                Surface[] noise = Noise(gpu, Width, Height);
+                int n = 0;
+                Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1, new ScreenSource { PixelWidth = Width, PixelHeight = Height, Scale = 1 }, null, new RecordingEvents());
+                using (LiveSession live = new LiveSession(gpu, () => noise[n++ % noise.Length], Width, Height, null, null, null, look, new LiveSettings { Width = Width, Height = Height, VideoBitRate = 6e6 }, new[] { new LiveTarget { Url = service.Url, Key = Key, Name = "Geç" } }))
+                {
+                    bool began = SpinUntil(() => live.Output.State == LiveState.Live, 10000), wasLowered = SpinUntil(() => live.IsLowered, 2500);
+                    live.Finish();
+                    foreach (Surface s in noise) s.Dispose();
+                    return Check(began && !wasLowered && service.Last.Pictures > 0, "servis geç yanıt verince yayın kalitesi düşmüyor");
+                }
+            }
         }
 
         static void Welcome(Server s)
@@ -483,7 +517,8 @@ namespace Kadraj.App
                         double slow = Interlocked.CompareExchange(ref speed, 0, 0);
                         if (slow > 0)
                         {
-                            owed += part / slow;
+                            // While nothing comes, nothing is saved up for later.
+                            owed = Math.Max(owed, watch.Elapsed.TotalSeconds - 0.1) + part / slow;
                             double sleeps = owed - watch.Elapsed.TotalSeconds;
                             if (sleeps > 0.02) Thread.Sleep((int)(sleeps * 1000));
                         }

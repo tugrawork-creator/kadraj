@@ -79,7 +79,8 @@ namespace Kadraj.Recorder
             ChatCopy chat = ChatCopy.Shared;
             // What is wrong with the clip matters more than where it is.
             if (coordinator.Status.Health == ClipHealth.Broken || coordinator.Status.Health == ClipHealth.Black) return;
-            Say(chat.Ready == null ? Text.Get("Klip panoya hazırlanamadı") : chat.IsCopied ? Text.Get("Klip panoda: Ctrl+V") : Text.Get("Pano meşgul, klip kütüphanede"), 4);
+            Say(chat.Ready == null ? Text.Get("Klip panoya hazırlanamadı") : chat.IsCopied ? Text.Get("Klip panoda: Ctrl+V")
+                : chat.WasLeft ? Text.Get("Klip hazır, kütüphanede") : Text.Get("Pano meşgul, klip kütüphanede"), 4);
             Update();
         }
 

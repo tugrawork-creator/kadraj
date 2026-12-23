@@ -412,6 +412,9 @@
 "Klip panoda: Ctrl+V" = "Clip copied: Ctrl+V";
 "Klip panoya hazırlanamadı" = "Couldn't prepare the clip for the clipboard";
 "Pano meşgul, klip kütüphanede" = "Clipboard is busy, the clip is in the library";
+"Klip hazır, kütüphanede" = "The clip is ready, in the library";
+"Bu arada başka bir şey kopyaladın, o yüzden panoya dokunulmadı." = "You copied something else meanwhile, so the clipboard was left alone.";
+"Kısa bir tık sesi. Bilgisayarın sesiyle birlikte kayda, kliplere ve yayına da girer." = "A short knock. It is recorded with the computer's sound, so it is also heard in recordings, clips and the stream.";
 "%@ klip kaydeder" = "%@ saves a clip";
 "Yalnızca sesinin yüksekliğine bakar" = "It only checks how loud you are";
 "Önce mikrofonu aç" = "Turn the microphone on first";
