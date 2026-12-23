@@ -24,7 +24,7 @@ namespace Kadraj.App
             public string Words = "";
             /// <summary>Tool and its fields as JSON, one after the other</summary>
             public string[] Tools = new string[0];
-            /// <summary>Not 0: refused at once with this number and code.</summary>
+            /// <summary>Not 0: refused at once with this number and code; Words is what they say about it.</summary>
             public int Status;
             public string Code = "";
             /// <summary>For a refusal: its type if that is another word than the code, the word that Anthropic puts deeper, and more lines for the head of the answer.</summary>
@@ -376,7 +376,7 @@ namespace Kadraj.App
             }
             if (t.Status != 0)
             {
-                Dictionary<string, object> error = Object("type", t.Type ?? t.Code, "message", "Made up: " + (t.Detail ?? t.Code));
+                Dictionary<string, object> error = Object("type", t.Type ?? t.Code, "message", t.Words.Length > 0 ? t.Words : "Made up: " + (t.Detail ?? t.Code));
                 if (!isClaude) error["code"] = t.Code;
                 else if (t.Detail != null) error["details"] = Object("error_code", t.Detail);
                 Send(s, t.Status, Of(isClaude ? Object("type", "error", "error", error) : Object("error", error)), t.Heads.Length > 0 ? t.Heads : t.Status == 429 && t.Detail == null ? "retry-after: 1\r\n" : "");

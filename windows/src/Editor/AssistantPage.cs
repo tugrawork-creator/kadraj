@@ -53,6 +53,11 @@ namespace Kadraj.Editor
             sheet.Cancel();
         }
 
+        /// <summary>A wish is being fulfilled. Whoever closes the window now loses what is done of it.</summary>
+        public bool IsRunning { get { return sheet.IsRunning; } }
+        /// <summary>What has to be paid for that wish so far (US dollars); 0 if nothing extra is</summary>
+        public double Spent { get { return sheet.Spent; } }
+
         internal AssistantSheet Sheet { get { return sheet; } }
     }
 
@@ -97,10 +102,21 @@ namespace Kadraj.Editor
         bool isWritten;
         Finding finding;
         Project applied;
+        /// <summary>
+        /// An edit that waits for the user to apply it, and what it was made from. If its wish broke off (isHalf) it outlives the next
+        /// one, too: whoever tries again shall not lose what is paid already.
+        /// </summary>
+        Project left, leftBefore;
+        bool isHalf;
+        /// <summary>The edit that was last compared with leftBefore, and whether it is still the same</summary>
+        Project compared;
+        bool isUntouched;
         /// <summary>The edit was to be applied, but was like that already.</summary>
         bool isSame;
         /// <summary>What went wrong; and what has ended a wish of which a part is there nevertheless</summary>
         Kadraj.Assistant.Trouble trouble, halt;
+        /// <summary>That was the sign-in with ChatGPT, which has ended.</summary>
+        bool wasSignedOut;
         /// <summary>US dollars: what the last wish has cost, and what one has cost at least that the user gave up</summary>
         double paid, lost;
         readonly List<Choice> choices = new List<Choice>();
@@ -115,6 +131,8 @@ namespace Kadraj.Editor
         // Connecting
         readonly SecretField openAiKey = new SecretField(Text.Get("OpenAI anahtarı"), "sk-…"), claudeKey = new SecretField(Text.Get("Claude anahtarı"), "sk-ant-…");
         Job<object> connecting;
+        /// <summary>The one that signs in with ChatGPT at the moment: one for all windows, for they all get the same account.</summary>
+        static AssistantSheet signer;
         Way connectingWay, openForm;
         string refusal = "";
         Kadraj.Assistant.Trouble refused;
@@ -139,6 +157,7 @@ namespace Kadraj.Editor
                 ShownWhile(() => !isChoosing && job == null && trouble != null, Failed()),
                 ShownWhile(() => !isChoosing && job == null && lost > 0, GivenUp()),
                 ShownWhile(() => !isChoosing && job == null && (finding != null || ownWords != null), Result()),
+                ShownWhile(() => !isChoosing && job == null && (left != null || finding == null && ownWords == null && (isSame || CanTakeBack)), Waiting()),
                 ShownWhile(() => !isChoosing && job == null && choices.Count > 0, Ideas()),
                 ShownWhile(() => IsReady && job == null, Wishes()),
                 ShownWhile(() => !IsReady, Beginning()));
@@ -157,11 +176,20 @@ namespace Kadraj.Editor
                 Cancel();
                 End();
             }
+            if (wasSignedOut && Accounts.Has(Way.ChatGpt))
+            {
+                // That is settled, in whatever window.
+                wasSignedOut = false;
+                trouble = null;
+                if (halt != null) halt = new Kadraj.Assistant.Trouble { Words = Text.Get("ChatGPT bağlantısı o sırada kapandığı için iş yarıda kaldı.") };
+            }
             // Without an account there is nothing to manage: that page is the beginning again.
             if (Accounts.Current == Way.None) isChoosing = false;
             Expire();
         }
 
+        public bool IsRunning { get { return job != null; } }
+        public double Spent { get { return job == null || session == null ? 0 : session.Cost - begun; } }
         bool IsReady { get { return !isChoosing && Accounts.Current != Way.None; } }
         bool HasNews { get { return job != null || trouble != null || finding != null || ownWords != null || lost > 0; } }
         static bool KnowsPlan { get { return Accounts.Current != Way.ChatGpt || Settings.Shared.KnowsPlan; } }
@@ -294,10 +322,11 @@ namespace Kadraj.Editor
                 }
                 menu.Items.Add(new Separator());
             }
-            if (session != null || choices.Count > 0) menu.Items.Add(Ui.MenuItem(Text.Get("Yeni Sohbete Başla"), delegate
+            if (session != null || choices.Count > 0 || left != null) menu.Items.Add(Ui.MenuItem(Text.Get("Yeni Sohbete Başla"), delegate
             {
                 End();
                 choices.Clear();
+                left = null;
                 Forget();
             }, Glyph.Refresh));
             menu.Items.Add(Ui.MenuItem(Text.Get("Hesapları Yönet…"), delegate { Choose(true); }, Glyph.Settings));
@@ -462,12 +491,16 @@ namespace Kadraj.Editor
             }
         }
 
-        /// <summary>What was said about the last wish. The clips that were proposed stay: the next wish may be about one of them.</summary>
+        /// <summary>
+        /// What was said about the last wish. The clips that were proposed stay, for the next wish may be about one of them, and so
+        /// does an edit that was only half done.
+        /// </summary>
         void Forget()
         {
             finding = null;
             applied = null;
-            isSame = false;
+            if (!isHalf) left = null;
+            isSame = wasSignedOut = false;
             trouble = halt = null;
             lost = 0;
             ownWords = null;
@@ -497,6 +530,12 @@ namespace Kadraj.Editor
                 session = new Session(way, talk, Model.Folder, Model.Events);
                 sessionSpoken = Model.Events.Spoken;
                 sessionTurn = Accounts.Turn(way);
+                // The user still sees these, and may mean one of them.
+                foreach (Choice c in choices)
+                {
+                    if (!session.Know(c.Idea)) break;
+                    c.From = session;
+                }
             }
             if (isWritten) field.Text = "";
             Session s = session;
@@ -526,7 +565,8 @@ namespace Kadraj.Editor
                 else Take(found, s, way);
                 Exception problem = e ?? found.Problem;
                 if (problem != null) GiveBack();
-                if (problem is SignedOutException) Accounts.Tell();
+                wasSignedOut = problem is SignedOutException;
+                if (wasSignedOut) Accounts.Tell();
                 Expire();
                 ScrollToTop();
                 if (problem == null) LearnMinds(way);
@@ -599,22 +639,70 @@ namespace Kadraj.Editor
             choices.Clear();
             choices.AddRange(now);
             if (found.Problem != null) halt = Kadraj.Assistant.Trouble.Of(found.Problem, way);
-            // Whoever has gone on editing meanwhile decides themselves what counts, and what is only half done nobody has seen yet.
-            else if (found.Edited != null && Session.IsSame(Project, found.Before)) Apply();
+            if (found.Edited != null)
+            {
+                left = found.Edited;
+                leftBefore = found.Before;
+                isHalf = halt != null;
+                compared = null;
+                // Whoever has gone on editing meanwhile decides themselves what counts, and what is only half done nobody has seen yet.
+                if (!isHalf && IsUntouched) Apply();
+            }
             Ui.Announce(this, halt != null ? halt.Words : found.Words);
         }
 
+        /// <summary>The user has not changed the edit since the one that waits was begun.</summary>
+        bool IsUntouched
+        {
+            get
+            {
+                // Every step makes another Project, so this is only worked out once for each.
+                if (compared != Project)
+                {
+                    compared = Project;
+                    isUntouched = Session.IsSame(Project, leftBefore);
+                }
+                return isUntouched;
+            }
+        }
+
+        /// <summary>Once something else was changed, the last step is not this one any more.</summary>
+        bool CanTakeBack { get { return applied != null && Project == applied && Model.CanUndo; } }
+
         void Apply()
         {
-            Project edited = finding.Edited, before = Project;
+            if (left == null) return;
+            Project edited = left, before = Project;
+            left = null;
             Change(Text.Get("Yapay Zekâ Kurgusu"), p => Session.Take(edited, p), false);
-            if (Project != before) applied = Project;
-            else
+            if (Project != before)
             {
-                // There is no step to be taken back: the last one belongs to the user.
-                finding.Edited = null;
-                isSame = true;
+                applied = Project;
+                isSame = false;
             }
+            // There is no step to be taken back: the last one belongs to the user.
+            else isSame = true;
+            Expire();
+        }
+
+        /// <summary>
+        /// The edit that waits for the user. If it was left by an earlier wish, nothing else on the page tells what came of applying it.
+        /// </summary>
+        UIElement Waiting()
+        {
+            TextBlock text = Ui.Note("");
+            Button apply = Wide("", Glyph.Check, Apply);
+            OnUpdate(delegate
+            {
+                if (left == null) return;
+                text.Text = !isHalf ? Text.Get("Bu sırada sen de kurguyu değiştirdin, o yüzden sormadan uygulamadım. Uygularsan seninkinin yerine geçer; geri alabilirsin.")
+                    : IsUntouched ? Text.Get("Yarıda kalan işin o ana kadarki kurgusu duruyor. Uygulayıp bakabilir, beğenmezsen geri alabilirsin.")
+                    : Text.Get("Yarıda kalan işin o ana kadarki kurgusu duruyor, ama sen kurguyu sonradan değiştirdin. Uygularsan seninkinin yerine geçer; geri alabilirsin.");
+                Ui.SetContent(apply, isHalf ? Text.Get("Buraya Kadarını Uygula") : Text.Get("Yine de Uygula"), Glyph.Check);
+            });
+            return Ui.Column(12, ShownWhile(() => left != null, Ui.Column(12, Hint(text, Ui.Icon(Glyph.Info, 18), null, null), apply)),
+                ShownWhile(() => left == null && isSame, Hint(Text.Get("Kurgu zaten böyle, değişen bir şey yok."), Glyph.Info)),
+                ShownWhile(() => left == null && CanTakeBack, Wide(Text.Get("Geri Al"), Glyph.Undo, delegate { Model.Undo(); })));
         }
 
         UIElement Result()
@@ -631,22 +719,15 @@ namespace Kadraj.Editor
                 Ui.Show(help, halt != null && halt.Page != null);
                 if (halt != null && halt.Page != null) Ui.SetContent(help, halt.Button, Glyph.Globe);
                 words.Text = finding == null ? ownWords ?? "" : halt != null ? halt.Words : finding.Words.Length > 0 ? finding.Words : finding.Edited != null ? Text.Get("Kurgu hazır.")
-                    : finding.Clips.Count > 0 ? Text.Get("Klipler hazır.") : Text.Get("Bir şey değişmedi.");
+                    : finding.HasProposed ? Text.Get("Klipler hazır.") : Text.Get("Bir şey değişmedi.");
                 cost.Text = finding == null ? "" : paid > 0 ? Text.Format("Bu iş yaklaşık %@ tuttu.", Format.Dollars(paid)) : "";
                 Ui.Show(cost, cost.Text.Length > 0);
             });
             return Section(() => finding == null ? Text.Get("Kadraj yaptı") : halt != null ? Text.Get("Yarıda Kaldı") : Text.Get("Hazır"), asked, words, help,
-                ShownWhile(() => finding != null && halt != null && finding.Edited != null && applied == null, Ui.Column(12,
-                    Hint(Text.Get("Buraya kadar yapılan kurgu duruyor. Uygulayıp bakabilir, beğenmezsen geri alabilirsin."), Glyph.Info),
-                    Wide(Text.Get("Buraya Kadarını Uygula"), Glyph.Check, delegate { if (finding != null && finding.Edited != null) Apply(); Expire(); }))),
                 ShownWhile(() => isSame, Hint(Text.Get("Kurgu zaten böyle, değişen bir şey yok."), Glyph.Info)),
                 ShownWhile(() => finding != null && finding.IsCutShort && halt == null, Hint(Text.Get("İş çok uzadığı için burada durdurdum. Eksik kalanı yeni bir istekle tamamlatabilirsin."), Glyph.Info)),
-                ShownWhile(() => finding != null && halt == null && finding.Edited != null && applied == null, Ui.Column(12,
-                    Hint(Text.Get("Bu sırada sen de kurguyu değiştirdin, o yüzden sormadan uygulamadım. Uygularsan seninkinin yerine geçer; geri alabilirsin."), Glyph.Info),
-                    Wide(Text.Get("Yine de Uygula"), Glyph.Check, delegate { if (finding != null && finding.Edited != null) Apply(); Expire(); }))),
-                // Once something else was changed, the last step is not this one any more.
-                ShownWhile(() => applied != null && Project == applied && Model.CanUndo, undo),
-                ShownWhile(() => finding != null && finding.Edited == null && finding.Clips.Count == 0 && finding.Words.Length > 0 && !isSame, copy), cost);
+                ShownWhile(() => CanTakeBack, undo),
+                ShownWhile(() => finding != null && finding.Edited == null && !finding.HasProposed && finding.Words.Length > 0, copy), cost);
         }
 
         async void Copy(Button button, string text)
@@ -991,6 +1072,7 @@ namespace Kadraj.Editor
             bool wasSigningIn = connecting != null && connectingWay == Way.ChatGpt;
             if (connecting != null) connecting.Cancel();
             connecting = null;
+            if (signer == this) signer = null;
             if (wasSigningIn && ChatGpt.IsConnected) Accounts.ConnectPlan(null);
             Expire();
         }
@@ -1001,6 +1083,7 @@ namespace Kadraj.Editor
             bool wasSigningIn = connecting != null && connectingWay == Way.ChatGpt;
             if (connecting != null) connecting.Cancel();
             connecting = null;
+            if (signer == this) signer = null;
             if (wasSigningIn && ChatGpt.IsConnected) Accounts.Disconnect(Way.ChatGpt);
             Expire();
         }
@@ -1010,6 +1093,12 @@ namespace Kadraj.Editor
         {
             if (connecting != null) return;
             connectingWay = Way.ChatGpt;
+            if (signer != null)
+            {
+                Say(Text.Get("ChatGPT girişi başka bir pencerede zaten açık. Onu tamamla ya da vazgeç."), null);
+                return;
+            }
+            signer = this;
             Say("", null);
             List<Mind> minds = null;
             connecting = new Job<object>("Sign in", delegate(CancellationToken cancel, Action<int, double> progress)
@@ -1021,6 +1110,7 @@ namespace Kadraj.Editor
             }, delegate(object nothing, Exception e)
             {
                 connecting = null;
+                signer = null;
                 if (e == null)
                 {
                     isChoosing = false;

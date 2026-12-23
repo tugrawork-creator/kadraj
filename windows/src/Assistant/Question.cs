@@ -38,14 +38,23 @@ namespace Kadraj.Assistant
 
         /// <summary>
         /// Somebody has set how much may be spent or used in a month, and that is reached. Neither money nor patience helps:
-        /// OpenAI names the organization, the project or the key; Anthropic means the cap of the account.
+        /// OpenAI names the organization, the project or the key; Anthropic means the cap of the account, or what its owner has set.
         /// </summary>
         public bool IsLimit
         {
             get
             {
-                return Code.EndsWith("spend_limit_exceeded", StringComparison.Ordinal) || Code == "organization_usage_limit_exceeded" || Code == "enforced_spend_limit_reached";
+                return Code.EndsWith("spend_limit_exceeded", StringComparison.Ordinal) || Code == "organization_usage_limit_exceeded" || Code == "enforced_spend_limit_reached" || IsOwnLimit;
             }
+        }
+
+        /// <summary>
+        /// The limit that the owner has set at Anthropic, for all or for one workspace. For this one there is no word of its own: their
+        /// documentation names the beginning of the sentence. Should that change, the user still reads what they write.
+        /// </summary>
+        public bool IsOwnLimit
+        {
+            get { return Status == 400 && Type == "invalid_request_error" && Words.StartsWith("You have reached your specified", StringComparison.OrdinalIgnoreCase); }
         }
 
         /// <summary>All of them write their refusals in nearly the same way: {"error":{"type","code","message"}} or {"detail"}.</summary>

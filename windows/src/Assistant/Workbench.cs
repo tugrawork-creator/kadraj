@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using Kadraj.App;
 using Kadraj.Claude;
@@ -73,6 +74,23 @@ namespace Kadraj.Assistant
             Draft = Json.Copy(now);
             HasChanged = HasProposed = false;
             proposed = 0;
+        }
+
+        /// <summary>A clip that the user has on their list already. False: there is no more room.</summary>
+        public bool Know(ClipIdea idea)
+        {
+            if (Clips.Count == MostNumbers) return false;
+            Clips.Add(idea);
+            return true;
+        }
+
+        /// <summary>What a model has to know about these before it begins; "" if there are none.</summary>
+        public string Known()
+        {
+            if (Clips.Count == 0) return "";
+            StringBuilder b = new StringBuilder("Clips that are on the user's list already, from an earlier conversation. Do not propose them once more. If the user wants one of them changed, use make_clip with replaces:\n<clips>\n");
+            for (int i = 0; i < Clips.Count; i++) b.Append("Clip " + (i + 1) + " \"" + Clips[i].Name + "\"\n" + Digest.Edit(Clips[i].Project, events) + "\n");
+            return b.Append("</clips>\n\n").ToString();
         }
 
         // ------------------------------------------------------------------ The tools

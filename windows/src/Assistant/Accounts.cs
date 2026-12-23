@@ -18,6 +18,7 @@ namespace Kadraj.Assistant
     static class Accounts
     {
         public const string ClaudeKeys = "https://platform.claude.com/keys/api-keys", ClaudeMoney = "https://platform.claude.com/settings/billing", ClaudeLimits = "https://platform.claude.com/spending/rate-limits",
+            ClaudeOwnLimits = "https://platform.claude.com/spending/spend-limits",
             OpenAiKeys = "https://platform.openai.com/api-keys", OpenAiMoney = "https://platform.openai.com/settings/organization/billing/overview",
             OpenAiLimits = "https://platform.openai.com/settings/organization/limits";
 
@@ -264,7 +265,7 @@ namespace Kadraj.Assistant
                 return new Trouble { Words = WithReason(Text.Get("Anthropic hesabın bu ayki harcama tavanına ulaştı. Bakiye yüklemek bunu açmaz."), e.Words), Page = Accounts.ClaudeLimits, Button = Text.Get("Sınırları Aç") };
             if (e.IsLimit || e.Is("spend_limit_exceeded"))
                 return new Trouble { Words = WithReason(Text.Format("%@ hesabındaki harcama ya da kullanım sınırına ulaşıldı. Bakiye yüklemek bunu açmaz; sınırı yükseltmen ya da yenilenmesini beklemen gerekir.", company), e.Words),
-                    Page = way == Way.Claude ? Accounts.ClaudeLimits : e.Code == "api_key_spend_limit_exceeded" ? Accounts.OpenAiKeys : Accounts.OpenAiLimits, Button = Text.Get("Sınırları Aç") };
+                    Page = way == Way.Claude ? Accounts.ClaudeOwnLimits : e.Code == "api_key_spend_limit_exceeded" ? Accounts.OpenAiKeys : Accounts.OpenAiLimits, Button = Text.Get("Sınırları Aç") };
             switch (e.Code)
             {
                 case "subscription_sharing_user_not_eligible":

@@ -56,9 +56,14 @@ namespace Kadraj.Assistant
 
         // ------------------------------------------------------------------ What is remembered
 
-        static bool IsTrial { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS")); } }
+        /// <summary>Whoever tries out Kadraj with other settings (like the tests) is not signed in any more when the program ends.</summary>
+        static bool IsTrial { get { return !IsKept && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS")); } }
+        /// <summary>For the test of the file: it lies beside those other settings then.</summary>
+        internal static bool IsKept;
+        /// <summary>The last time it could not be written: the file is older than what is known here.</summary>
+        static bool isUnsaved;
 
-        static string FileName { get { return Path.Combine(Path.GetDirectoryName(Settings.FileName), "chatgpt.bin"); } }
+        internal static string FileName { get { return Path.Combine(Path.GetDirectoryName(Settings.FileName), "chatgpt.bin"); } }
 
         static ChatGptRecord Record
         {
@@ -89,14 +94,15 @@ namespace Kadraj.Assistant
         {
             record = r;
             if (IsTrial) return;
+            isUnsaved = true;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FileName));
                 byte[] data = ProtectedData.Protect(Encoding.UTF8.GetBytes(Json.Write(Json.From(r), false)), null, DataProtectionScope.CurrentUser);
                 string fresh = FileName + ".new";
                 File.WriteAllBytes(fresh, data);
-                if (File.Exists(FileName)) File.Replace(fresh, FileName, null);
-                else File.Move(fresh, FileName);
+                Files.Move(fresh, FileName);
+                isUnsaved = false;
             }
             catch (IOException e) { throw Unkept(e); }
             catch (UnauthorizedAccessException e) { throw Unkept(e); }
@@ -387,11 +393,11 @@ namespace Kadraj.Assistant
 
         /// <summary>
         /// Two Kadraj share this file if the one from the Store lies beside the other. If that one has fetched a new pass since,
-        /// only its word is good. A file that cannot be read says nothing at all.
+        /// only its word is good. A file that cannot be read says nothing at all, and neither does one that this Kadraj could not write.
         /// </summary>
         static void LookAgain()
         {
-            if (IsTrial) return;
+            if (IsTrial || isUnsaved) return;
             ChatGptRecord other = Load();
             if (other.Refresh.Length == 0 || other.Client != Record.Client || other.Refresh == Record.Refresh) return;
             record = other;

@@ -14,7 +14,10 @@ namespace Kadraj.Assistant
     {
         /// <summary>The edit it began with, and what became of it; the latter is null if nothing was changed.</summary>
         public Project Before, Edited;
+        /// <summary>All that were proposed in this conversation, not only for this wish</summary>
         public readonly List<ClipIdea> Clips = new List<ClipIdea>();
+        /// <summary>One of them is new.</summary>
+        public bool HasProposed;
         /// <summary>What the model says about it</summary>
         public string Words = "";
         /// <summary>It did not come to an end by itself.</summary>
@@ -61,6 +64,15 @@ namespace Kadraj.Assistant
             Way = way;
             this.talk = talk;
             bench = new Workbench(folder, events);
+        }
+
+        /// <summary>
+        /// Clips that the user still sees from an earlier conversation. They keep their place in the list, so "the second one" means the
+        /// same for both. Before the first wish. False: there is no more room.
+        /// </summary>
+        public bool Know(ClipIdea idea)
+        {
+            return bench.Know(idea);
         }
 
         public Mind Mind { get { return talk.Mind; } }
@@ -115,7 +127,7 @@ namespace Kadraj.Assistant
         {
             bench.Begin(now);
             string news = "";
-            if (known == null) news = "The recording:\n<recording>\n" + bench.Read(done => tell(Doing.Listening, done), cancel) + "</recording>\n\n";
+            if (known == null) news = "The recording:\n<recording>\n" + bench.Read(done => tell(Doing.Listening, done), cancel) + "</recording>\n\n" + bench.Known();
             else if (!IsSame(known, now)) news = "The user has changed the edit since. It is now:\n" + bench.Edit() + "\n";
             talk.Say(news + "The user wishes: " + wish + "\n\nWrite to them in " + (Text.IsTurkish ? "Turkish, like to a friend (\"sen\")" : "the language of their wish, English if there is none") + ".");
 
@@ -160,6 +172,7 @@ namespace Kadraj.Assistant
             }
             if (bench.HasChanged && !IsSame(bench.Draft, now)) finding.Edited = Json.Copy(bench.Draft);
             finding.Clips.AddRange(bench.Clips);
+            finding.HasProposed = bench.HasProposed;
             known = Json.Copy(bench.Draft);
             return finding;
         }

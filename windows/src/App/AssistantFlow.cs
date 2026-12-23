@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -42,6 +44,7 @@ namespace Kadraj.App
                 TalkingTo(true);
                 TalkingTo(false);
                 SigningIn();
+                KeepingIt();
                 KadrajApp.OpenEditor(DirectedSample());
                 EditorWindow w = Open<EditorWindow>();
                 Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "düzenleyici açıldı " + w.Player.LoadError);
@@ -53,7 +56,7 @@ namespace Kadraj.App
                 GoingWrong(w);
                 OwnKeys(w, a => answer = a, questions);
                 ByItself(w);
-                Closing(w);
+                Closing(w, a => answer = a, questions);
             }
             return Finish();
         }
@@ -128,7 +131,8 @@ namespace Kadraj.App
                 Check(e is RefusedException && minds.Left == 1 && talk.IsBroken && t.Words.Length > 0 && (no.Status == 404 || no.Status == 413 || t.Page != null), no.Code + ": " + t.Words);
             }
             // A limit that somebody has set: neither money nor patience helps.
-            FakeMinds.Turn[] limits = isClaude ? new[] { new FakeMinds.Turn { Status = 429, Code = "rate_limit_error", Detail = "enforced_spend_limit_reached" } }
+            FakeMinds.Turn[] limits = isClaude ? new[] { new FakeMinds.Turn { Status = 429, Code = "rate_limit_error", Detail = "enforced_spend_limit_reached" },
+                    new FakeMinds.Turn { Status = 400, Code = "invalid_request_error", Words = "You have reached your specified workspace API usage limits. (Made up)" } }
                 : new[] { "organization_spend_limit_exceeded", "project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded" }
                     .Select(code => new FakeMinds.Turn { Status = 429, Code = code, Type = "insufficient_quota" }).ToArray();
             foreach (FakeMinds.Turn no in limits)
@@ -137,7 +141,7 @@ namespace Kadraj.App
                 talk = begin();
                 talk.Say("Kısalt");
                 Trouble t = Trouble.Of(ProblemOf(() => talk.Ask(null, never)), way);
-                Check(minds.Left == 1 && t.Page == (isClaude ? Accounts.ClaudeLimits : no.Code.StartsWith("api_key") ? Accounts.OpenAiKeys : Accounts.OpenAiLimits) && t.Words.Contains("Made up"), (no.Detail ?? no.Code) + ": " + t.Words);
+                Check(minds.Left == 1 && t.Page == (isClaude ? no.Status == 400 ? Accounts.ClaudeOwnLimits : Accounts.ClaudeLimits : no.Code.StartsWith("api_key") ? Accounts.OpenAiKeys : Accounts.OpenAiLimits) && t.Words.Contains("Made up"), (no.Detail ?? no.Code) + ": " + t.Words);
             }
             minds.Plan(new FakeMinds.Turn { Status = 503, Code = isClaude ? "overloaded_error" : "server_is_overloaded", Heads = "x-should-retry: false\r\n" }, Says("olmaz"));
             talk = begin();
@@ -283,6 +287,45 @@ namespace Kadraj.App
             Check(ProblemOf(() => ChatGpt.SignIn(page => Task.Run(() => minds.Agree(page)), never, true)) == null, "ilk hesaba dönülüyor");
             ChatGpt.SignOut();
             Check(minds.Complaints.Length == 0, "sunucunun bir itirazı yok " + minds.Complaints);
+        }
+
+        /// <summary>The file with the sign-in, beside the settings of this test: two Kadraj share it, and it is not always writable.</summary>
+        static void KeepingIt()
+        {
+            Console.WriteLine("ChatGPT girişinin dosyası");
+            CancellationToken never = CancellationToken.None;
+            string file = ChatGpt.FileName;
+            Check(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS")) && !File.Exists(file), "yalnızca bu denemenin klasöründe");
+            ChatGpt.IsKept = true;
+            try
+            {
+                minds.Plan();
+                Check(ProblemOf(() => ChatGpt.SignIn(page => Task.Run(() => minds.Agree(page)), never, true)) == null && File.Exists(file), "giriş dosyada");
+                byte[] kept = File.ReadAllBytes(file);
+                Check(!Encoding.UTF8.GetString(kept).Contains("refresh-"), "okunur halde değil");
+
+                // Another Kadraj was faster: its word is the one that counts.
+                Dictionary<string, object> all = (Dictionary<string, object>)Json.Parse(Encoding.UTF8.GetString(ProtectedData.Unprotect(kept, null, DataProtectionScope.CurrentUser)));
+                Dictionary<string, object> given = Question.Post(new Uri(minds.Address + "/api/accounts/oauth/token"),
+                    new Dictionary<string, string> { { "grant_type", "refresh_token" }, { "client_id", FakeMinds.Client }, { "refresh_token", Question.Word(all, "refresh") } }, never);
+                all["refresh"] = Question.Word(given, "refresh_token");
+                File.WriteAllBytes(file, ProtectedData.Protect(Encoding.UTF8.GetBytes(Json.Write(all, false)), null, DataProtectionScope.CurrentUser));
+                Check(ProblemOf(() => ChatGpt.Pass(true, never)) == null && ChatGpt.IsConnected, "öteki Kadraj'ın yenilediği giriş kullanılıyor");
+
+                // The file cannot be written once. It is older then than what is known here.
+                using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+                    Check(ProblemOf(() => ChatGpt.Pass(true, never)) is UserException && ChatGpt.IsConnected, "yazılamayınca söylüyor");
+                Check(ProblemOf(() => ChatGpt.Pass(false, never)) == null && ProblemOf(() => ChatGpt.Pass(true, never)) == null && ChatGpt.IsConnected, "eski dosya yenisinin yerine geçmiyor");
+                kept = File.ReadAllBytes(file);
+                Check(ProblemOf(() => ChatGpt.Pass(true, never)) == null && !kept.SequenceEqual(File.ReadAllBytes(file)), "sonra yeniden yazılıyor");
+                Check(ChatGpt.SignOut() && !Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser)).Contains("ornek@"), "çıkınca adres dosyada kalmıyor");
+                ChatGpt.Forget();
+                Check(!File.Exists(file) && !File.Exists(file + ".new") && !ChatGpt.KnowsAccount, "kaldırınca dosya da gidiyor");
+            }
+            finally
+            {
+                ChatGpt.IsKept = false;
+            }
         }
 
         // ------------------------------------------------------------------ In the editor
@@ -476,6 +519,16 @@ namespace Kadraj.App
             minds.Plan(Refuses(429, "subscription_sharing_usage_limit_exceeded"));
             Wish(w, "Dördüncü bir klip");
             Check(IsDone(w) && named("Klibi Aç") == 1 && All<ToggleButton>(page).Count(t => t.IsVisible) == 2, "olmayan bir istek önerileri götürmüyor");
+            // That conversation is over. The next one has to know what the user still sees.
+            minds.Forget();
+            minds.Plan(Says("", "look", "{\"clip\":3,\"view\":\"video\",\"times\":[33]}", "make_clip", "{\"name\":\"Kapanış, kısa\",\"why\":\"Vedalaşma\",\"replaces\":3,\"keep\":[{\"from\":34,\"to\":40}]}"), Says("Üçüncüyü kısalttım."), Says("Başlık: Kale savunması"));
+            Wish(w, "Üçüncüyü kısalt");
+            Check(IsDone(w) && minds.Questions[0].Body.Contains("WHAT HAPPENS") && minds.Questions[0].Body.Contains("Clip 2 \\\"Girişteki plan") && !minds.Questions[1].Body.Contains("there is no clip") && minds.Complaints.Length == 0,
+                "yeni sohbet de önceki önerileri biliyor " + minds.Complaints);
+            Check(named("Klibi Aç") == 1 && All<ToggleButton>(page).Count(t => t.IsVisible) == 2 && Tells(w, "Kapanış, kısa") && !Tells(w, "Kapanış, uzun") && Tells(w, Text.Format("%lld klip önerisi", 3)), "hiçbiri iki kez listede değil");
+            Press(Button(page, "Başlık ve Açıklama Yaz"));
+            Check(IsDone(w) && Has(page, "Kopyala") && Tells(w, Text.Format("%lld klip önerisi", 3)), "klip önerileri dururken de metin kopyalanabiliyor");
+            ShootAssistant(w, "clips-words");
         }
 
         static void GoingWrong(EditorWindow w)
@@ -503,6 +556,49 @@ namespace Kadraj.App
             Wish(w, "Bir de metne bak");
             Check(IsDone(w) && minds.Questions[0].Body.Contains("WHAT HAPPENS"), "yeni metinle yeniden okuyor");
             m.Events.Spoken = spoken;
+
+            // The sign-in ends in the middle of a wish.
+            minds.Forget();
+            minds.Plan(Says("", "edit_recording", "{\"keep\":[{\"from\":10,\"to\":20}]}"), Refuses(401, "token_expired"));
+            minds.IsSignedOut = true;
+            Wish(w, "Ortasını bırak");
+            string over = Text.Get("ChatGPT bağlantısının süresi dolmuş. Yeniden bağlan.");
+            Check(IsDone(w) && Tells(w, over) && Has(page, "Buraya Kadarını Uygula") && Has(page, "ChatGPT ile Devam Et") && m.Project == same, "iş sürerken girişi bitti: o ana kadarki duruyor");
+            minds.IsSignedOut = false;
+            Outside.Opened.Clear();
+            Press(Button(page, "ChatGPT ile Devam Et"));
+            WaitFor(() => Outside.Opened.Count == 1, 5000);
+            // Only one window at a time
+            KadrajApp.OpenEditor(ProjectStore.Shared.Projects.First(p => p.Id != m.Project.Id));
+            EditorWindow second = Application.Current.Windows.OfType<EditorWindow>().First(x => x != w);
+            second.Inspector.Tab = InspectorTab.Assistant;
+            Wait(300);
+            Press(Button(second.Inspector.Assistant, "ChatGPT ile Devam Et"));
+            Wait(100);
+            Check(Tells(second, Text.Get("ChatGPT girişi başka bir pencerede zaten açık. Onu tamamla ya da vazgeç.")) && Outside.Opened.Count == 1 && !Has(second.Inspector.Assistant, "Vazgeç"), "başka pencere ikinci bir giriş açmıyor");
+            string opened = Outside.Opened[0];
+            Task.Run(() => minds.Agree(opened));
+            Check(WaitFor(() => Has(page, "Yaptır") && Has(second.Inspector.Assistant, "Yaptır"), 10000) && !Tells(w, over) && Tells(w, Text.Get("ChatGPT bağlantısı o sırada kapandığı için iş yarıda kaldı.")) && Has(page, "Buraya Kadarını Uygula"),
+                "yeniden bağlanınca iki pencere de biliyor, “yeniden bağlan” demiyor");
+            second.Close();
+            Wait(200);
+            // It outlives the next wish, and says so if it would take the place of something.
+            minds.Forget();
+            minds.Plan(Refuses(429, "subscription_sharing_usage_limit_exceeded"));
+            Press(Button(page, "Yaptır"));
+            Check(IsDone(w) && Tells(w, Text.Get("ChatGPT planının kullanım sınırına ulaşıldı.")) && Has(page, "Buraya Kadarını Uygula"), "yeniden denemek yarım kurguyu götürmüyor");
+            m.Update("Sınama", p => p.CameraStyle.Corner = p.CameraStyle.Corner == ScreenCorner.TopLeft ? ScreenCorner.TopRight : ScreenCorner.TopLeft, false);
+            Wait(100);
+            Check(Tells(w, Text.Get("Yarıda kalan işin o ana kadarki kurgusu duruyor, ama sen kurguyu sonradan değiştirdin. Uygularsan seninkinin yerine geçer; geri alabilirsin.")), "kullanıcının kurgusunun yerine geçecekse söylüyor");
+            ShootAssistant(w, "half-later");
+            Press(Button(page, "Buraya Kadarını Uygula"));
+            Wait(100);
+            Check(m.Project.Clips.Count == 1 && Math.Abs(m.Project.OutputDuration - 10) < 1.5 && Has(page, "Geri Al") && !Has(page, "Buraya Kadarını Uygula"), "isteyince uygulanıyor, geri alınabiliyor");
+            Press(Button(page, "Geri Al"));
+            m.Undo();
+            Wait(80);
+            Check(Session.IsSame(m.Project, same) && !Has(page, "Geri Al") && !Has(page, "Buraya Kadarını Uygula"), "geri alındı");
+            same = m.Project;
 
             // Somebody else is connected as well, and has to be paid: not without a question.
             Accounts.Connect(Way.Claude, FakeMinds.ClaudeKey);
@@ -654,7 +750,7 @@ namespace Kadraj.App
             Check(minds.All.Count == 0, "bunlar için kimseye bir şey sorulmadı");
         }
 
-        static void Closing(EditorWindow w)
+        static void Closing(EditorWindow w, Action<int> answerWith, List<string> questions)
         {
             Console.WriteLine("Panel: pencere kapanırken");
             Accounts.Connect(Way.OpenAi, FakeMinds.OpenAiKey);
@@ -679,11 +775,17 @@ namespace Kadraj.App
                     minds.Plan(new FakeMinds.Turn { Words = "Hâlâ yazıyor", Until = until });
                     Wish(w, "Kısalt");
                     WaitFor(() => Tells(w, "Hâlâ"), 30000);
+                    questions.Clear();
                     if (round == 0)
                     {
+                        answerWith(1);
+                        w.Close();
+                        Wait(100);
+                        Check(questions.SequenceEqual(new[] { Text.Get("Yapay zekâ hâlâ çalışıyor") }) && Open<EditorWindow>() == w && Has(w.Inspector.Assistant, "Vazgeç"), "iş sürerken sormadan kapanmıyor");
+                        answerWith(0);
                         w.Close();
                         Wait(200);
-                        Check(Open<EditorWindow>() == null, "iş sürerken kapandı");
+                        Check(Open<EditorWindow>() == null && questions.Count == 2, "iş sürerken kapandı");
                         KadrajApp.OpenEditor(ProjectStore.Shared.Projects.Find(p => p.Id == recording.Id));
                         w = Open<EditorWindow>();
                         EditorWindow again = w;
@@ -694,7 +796,7 @@ namespace Kadraj.App
                     else
                     {
                         System.Diagnostics.Stopwatch time = System.Diagnostics.Stopwatch.StartNew();
-                        Check(ProjectStore.Shared.Delete(recording, true) && time.ElapsedMilliseconds < 4000 && Open<EditorWindow>() == null, "iş sürerken silinebiliyor: " + time.ElapsedMilliseconds + " ms");
+                        Check(ProjectStore.Shared.Delete(recording, true) && time.ElapsedMilliseconds < 4000 && Open<EditorWindow>() == null && questions.Count == 0, "iş sürerken silinebiliyor: " + time.ElapsedMilliseconds + " ms");
                     }
                     until.Set();
                     Wait(300);

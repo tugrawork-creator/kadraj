@@ -434,6 +434,16 @@ namespace Kadraj.Editor
                 e.Cancel = true;
                 return;
             }
+            if (Inspector.Assistant.IsRunning && !Model.IsDeleted)
+            {
+                double spent = Inspector.Assistant.Spent;
+                if (Dialog.Ask(this, Text.Get("Yapay zekâ hâlâ çalışıyor"), Text.Get("Pencereyi kapatırsan iş durur ve o ana kadar yaptığı kaybolur.")
+                    + (spent > 0 ? " " + Text.Format("Bu kısım en az %@ tuttu, ücreti yine alınır.", Format.Dollars(spent)) : ""), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+            }
             isClosing = true;
             name.Commit();
             Inspector.TextPage.Commit();

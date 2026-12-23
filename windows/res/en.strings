@@ -1091,7 +1091,12 @@
 "Bu deneme yaklaşık %@ tuttu." = "This attempt cost about %@.";
 "Vazgeçtin, kurgun olduğu gibi duruyor. O ana kadarki kısım en az %@ tuttu." = "You cancelled, and your edit is as it was. What was done until then cost at least %@.";
 "Yarıda Kaldı" = "Not Finished";
-"Buraya kadar yapılan kurgu duruyor. Uygulayıp bakabilir, beğenmezsen geri alabilirsin." = "The edit made so far is still here. Apply it and have a look; you can undo it if you don't like it.";
+"Yarıda kalan işin o ana kadarki kurgusu duruyor. Uygulayıp bakabilir, beğenmezsen geri alabilirsin." = "What was edited before it stopped is still here. Apply it and have a look; you can undo it if you don't like it.";
+"Yarıda kalan işin o ana kadarki kurgusu duruyor, ama sen kurguyu sonradan değiştirdin. Uygularsan seninkinin yerine geçer; geri alabilirsin." = "What was edited before it stopped is still here, but you have changed the edit since. If you apply it, it takes the place of yours; you can undo that.";
+"ChatGPT bağlantısı o sırada kapandığı için iş yarıda kaldı." = "The connection to ChatGPT had ended, so this was not finished.";
+"Yapay zekâ hâlâ çalışıyor" = "The AI is still working";
+"Pencereyi kapatırsan iş durur ve o ana kadar yaptığı kaybolur." = "If you close the window, it stops, and what it has done so far is lost.";
+"Bu kısım en az %@ tuttu, ücreti yine alınır." = "That part cost at least %@ and is charged all the same.";
 "Buraya Kadarını Uygula" = "Apply What Is There";
 "Kurgu zaten böyle, değişen bir şey yok." = "The edit is like that already; nothing has changed.";
 "Videonun tamamı hareketsiz ve sessiz. Kessem geriye bir şey kalmazdı, o yüzden dokunmadım." = "The whole video is still and silent. Cutting that would leave nothing, so Kadraj left it as it is.";
