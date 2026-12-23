@@ -15,6 +15,8 @@ What both share (the model, times and coordinates, what a frame is made of) is d
   Windows 10 does not know must be one of its own (`NoInlining`) and be called only after asking `ApiInformation`.
 - `windows\release.ps1 <version>` builds, checks and zips a release into `dist\`. The GitHub workflow "Release" runs it.
   The version is in `src/App/AssemblyInfo.cs`; it has to be that of `Resources/Info.plist`.
+- `windows\store.ps1 <version>` packs the same `Kadraj.exe` for the Microsoft Store. It needs the Windows SDK, which GitHub's
+  machines have. `-Test` gives the package a name of its own, and Windows 11 installs it without a signature.
 
 ## Map (`src/`)
 - `Models/` — the project, events and saved styles, and the JSON reader and writer for them.
@@ -610,6 +612,17 @@ editions lack it until the user adds the Media Feature Pack.
 Only one Kadraj runs at a time; a second start brings the first one forward, or asks it to quit if it is an older version.
 Processes that only answer Claude do not count (`McpServer.IsServer`).
 `App/UpdateChecker.cs` works as on the Mac and offers only releases that contain a file for Windows.
+
+**From the Microsoft Store** (`App/StorePackage.cs`, `store/`) it is the same file in a package. Windows installs, updates and
+removes that, so Kadraj offers neither to be installed nor a newer version. What is different in there:
+- Its folder is another one after every update, and nobody else may start something in it. Other programs (Claude) start it by
+  the name that Windows keeps in `%LOCALAPPDATA%\Microsoft\WindowsApps`.
+- New files in `AppData` land in a folder of the package that other programs do not see; those that are there already are
+  changed where they are. Whatever others have to find goes to `StorePackage.TemporaryFolder`.
+- A program that is started by one from the Store seems to belong to the package of that one. So the package counts only if
+  `Kadraj.exe` lies in it.
+- The downloaded Kadraj and the one from the Store share settings and keys. Whoever removes the first one keeps them.
+`tests/store-test.ps1` tries all of this with a real package, on GitHub's machines only (workflow "Store").
 
 ## Dev tools and tests
 `Kadraj.exe --help` lists the commands. Most of them need no window:

@@ -467,8 +467,11 @@ namespace Kadraj.App
             if (answer == 1) Outside.Open("ms-settings:easeofaccess-keyboard");
         }
 
+        /// <summary>Nothing in the Kadraj of the Store: there it is Windows that installs and updates.</summary>
         public static void AddUpdateItems(ContextMenu menu)
         {
+            if (StorePackage.IsOurs) return;
+            menu.Items.Add(new Separator());
             MenuItem check = Ui.MenuItem(Text.Get("Güncellemeleri Denetle…"), delegate { UpdateChecker.Shared.CheckNow(ActiveWindow); }, Glyph.Refresh);
             check.IsEnabled = !UpdateChecker.Shared.IsChecking && !Coordinator.IsBusy;
             menu.Items.Add(check);

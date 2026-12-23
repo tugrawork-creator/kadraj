@@ -44,7 +44,7 @@ namespace Kadraj.Claude
 
         // ------------------------------------------------------------------ The Claude app
 
-        public static string ExtensionFile { get { return Path.Combine(Path.GetTempPath(), "Kadraj", "Kadraj" + Ending); } }
+        public static string ExtensionFile { get { return Path.Combine(StorePackage.TemporaryFolder, "Kadraj", "Kadraj" + Ending); } }
 
         public static void GiveExtension(Window owner)
         {
@@ -128,7 +128,7 @@ namespace Kadraj.Claude
                     Add(archive, icon, picture.ToArray());
                 }
                 // The description has to name a program in the archive. There is none: the installed one shall always be used.
-                Add(archive, note, Encoding.UTF8.GetBytes("Kadraj is not in this archive. Claude starts the one that is installed:\r\n" + Setup.OwnFile + "\r\n"));
+                Add(archive, note, Encoding.UTF8.GetBytes("Kadraj is not in this archive. Claude starts the one that is installed:\r\n" + Setup.FileForOthers + "\r\n"));
             }
         }
 
@@ -145,7 +145,7 @@ namespace Kadraj.Claude
                 Dictionary<string, object> tool = (Dictionary<string, object>)t;
                 tools.Add(new Dictionary<string, object> { { "name", tool["name"] }, { "description", tool["title"] } });
             }
-            Dictionary<string, object> command = new Dictionary<string, object> { { "command", Setup.OwnFile }, { "args", new List<object> { McpServer.Command } } };
+            Dictionary<string, object> command = new Dictionary<string, object> { { "command", Setup.FileForOthers }, { "args", new List<object> { McpServer.Command } } };
             return new Dictionary<string, object>
             {
                 { "manifest_version", "0.3" },
@@ -168,7 +168,7 @@ namespace Kadraj.Claude
         /// <summary>For every folder the user works in. Understood by PowerShell, by the command prompt and by Git Bash.</summary>
         public static string CommandLine
         {
-            get { return "claude mcp add --scope user kadraj \"" + Setup.OwnFile + "\" " + McpServer.Command; }
+            get { return "claude mcp add --scope user kadraj \"" + Setup.FileForOthers + "\" " + McpServer.Command; }
         }
 
         public static void GiveCommand(Window owner)
