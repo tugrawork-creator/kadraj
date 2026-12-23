@@ -461,6 +461,7 @@ namespace Kadraj.Recorder
                         return place;
                     }, delegate { return s.Content; }, target.Settings.Shield, isWindow ? only : null, options.Source.Scale);
                     hidden = shield.Notes;
+                    s.Stray = hidden.AddStray;
                     if (IsKeeping) hidden.Memory = (long)((options.Replay + 60.0) * Second);
                 }
                 live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, seen, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
