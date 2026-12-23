@@ -32,7 +32,7 @@ The comment at the top says what the page is, then comes its text in HTML.
 | `date`, `changed` | first published; last time somebody checked or changed the facts (leave it out until then) |
 | `order` | guides only: their place in the lists |
 | `system` | products only, and needed there: `mac` or `windows` |
-| `tone`, `scene`, `alt` | landings and products: the color of the cover (`blue`, `orange`, `violet`, `mint`), the film beside the heading (`kayit`, `claude`, `oyun`, `dikey` in `site/assets/set`) and what it shows |
+| `tone`, `scene`, `alt` | landings and products: the color of the cover (`blue`, `orange`, `violet`, `mint`, `rose`), the film beside the heading (`kayit`, `claude`, `oyun`, `dikey`, `yayin` in `site/assets/set`) and what it shows |
 | `related` | optional: addresses of the two pages shown at the end |
 | `by`, `note` | optional: another byline, another sentence below it |
 | `script` | optional: a script in `site/assets` that only this page needs |
@@ -57,7 +57,7 @@ python site-src/toys/render.py oyun                             # the film as it
 python site-src/toys/render.py --encode oyun                    # writes its files into site/assets/set (Pillow, ffmpeg)
 ```
 
-`kayit`, `claude`, `oyun` and `dikey` are films of four seconds that run in a circle, `hero` is the opening picture, `pit` the
+`kayit`, `claude`, `oyun`, `dikey` and `yayin` are films of four seconds that run in a circle, `hero` is the opening picture, `pit` the
 ground under every page. Things that appear in several scenes are in `toys.glsl`.
 
 ## What belongs here

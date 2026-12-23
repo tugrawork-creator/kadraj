@@ -24,7 +24,7 @@ HOME = {
     "tr": ("og.jpg", "Ekranını kaydet, kurguyu Claude'a bırak.", "Mac ve Windows için ücretsiz ekran kaydı programı", "Kadraj'ın geliştiricisi"),
     "en": ("og-en.jpg", "Record your screen, let Claude edit.", "Free screen recorder for Mac and Windows", "Developer of Kadraj"),
 }
-TONES = {"blue": "#0a2c58", "orange": "#4a1d08", "violet": "#2c1268", "mint": "#053d2c"}  # the words on each ground, as in site.css
+TONES = {"blue": "#0a2c58", "orange": "#4a1d08", "violet": "#2c1268", "mint": "#053d2c", "rose": "#4d0c28"}  # the words on each ground, as in site.css
 # From left to right. White words stand on the left, so every row starts dark.
 COLORS = {
     "guide": "#0b1fb8 #14064d #7a1bd0 #e0267d #ff7a3d",

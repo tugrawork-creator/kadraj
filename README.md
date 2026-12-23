@@ -29,9 +29,12 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - **Clips**: keep only the last 15 to 120 seconds of a game and save them with one shortcut when something good happens
   (⌥⌘M, on Windows Ctrl+Alt+M). Until then nothing is written to the disk. On Windows a shout can take the clip, too,
   if you switch that on: Kadraj only looks at how loud you are
-- **Live streaming** on Windows: while you record, stream to Twitch, YouTube, Kick or any other RTMP address with the
-  look of the recording. The recording is saved as always; if the stream drops, it goes on. The stream key stays in
-  Windows Credential Manager
+- **Live streaming** on Windows: while you record, stream to Twitch, YouTube, Kick or any other RTMP address, or to
+  several of them at once, with the look of the recording. The recording is saved as always; if the stream drops, it goes
+  on. The stream key stays in Windows Credential Manager
+- **Stream Shield** on Windows: you choose which programs viewers see, and everything else on your screen is covered. On a
+  small **stream desk** you see what goes out and switch programs off, by picture or by sound. **Twitch chat** can stand
+  on top of your game, only for you
 - **Screenshots** on Windows, with Ctrl+Alt+F or the Print Screen key: an area, a window or a display, and a game in full
   screen at once. Add arrows, frames, text and a background, or hide a part for good. If you pressed too late while the last
   seconds of a game are being kept, choose a picture from the five seconds before
@@ -54,7 +57,9 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - **Auto zoom** generated from your clicks, plus manual zoom segments on the timeline
 - **Idle parts** in which nothing moves and nobody speaks are found for you: speed them up or cut them all at once
 - In a camera recording the **silent parts** are found by your voice alone. You choose how long a pause has to be
-- **Masks** blur, pixelate or cover what nobody should see, for as long as you like
+- **Masks** blur, pixelate or cover what nobody should see, for as long as you like. On Windows, **Find Private Info**
+  looks for e-mail addresses, phone and card numbers and covers them; it can miss something, so watch the video yourself
+- On Windows, the sound of each program is kept apart: take the music out later and leave the game
 - **Crop** the recording to the part that matters
 - **Keyboard shortcuts** you press can appear in the video as key caps. Only shortcuts, never what you type, and only
   if you switch it on before recording
