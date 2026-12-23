@@ -132,6 +132,7 @@
 "mikrofon" = "microphone";
 "bilgisayar sesi" = "computer sound";
 "Kamera, mikrofon, bilgisayar sesi" = "Camera, mic, computer sound";
+"Karakter, mikrofon, bilgisayar sesi" = "Character, mic, computer sound";
 "%@ ve %@" = "%@ and %@";
 "%@ kaydedilecek." = "%@ will be recorded.";
 "%@ kaydedilecek ve yayınlanacak." = "%@ will be recorded and streamed.";

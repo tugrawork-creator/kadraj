@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 using Kadraj.Capture;
 using Kadraj.Interop;
+using Kadraj.Models;
 using Kadraj.Recorder;
 using Kadraj.Rendering;
 using Kadraj.Shots;
@@ -143,14 +144,41 @@ namespace Kadraj.App
                 if (!Look(session, window, source, folder, "uzun", new RectI())) return false;
                 // A part of it, as somebody chooses one on the desktop
                 Look(session, window, source, folder, "alan", new RectI(160, 90, 480, 270));
+                CheckHurriedClip(session, Path.Combine(folder, "clip"));
             }
             finally
             {
+                RecordingSession.DiskDelay = 0;
                 if (session != null) session.Discard();
                 window.End();
             }
             Check(session.SavePast(Path.Combine(ShotPast.Folder, "x.tmp"), ShotPast.Wanted, 0) == null && !File.Exists(Path.Combine(ShotPast.Folder, "x.tmp")), "bitince de yok");
             return true;
+        }
+
+        /// <summary>Windows shuts down while a clip waits for the disk: it is completed first, and is found again the next time.</summary>
+        static void CheckHurriedClip(RecordingSession session, string folder)
+        {
+            Directory.CreateDirectory(folder);
+            RecordingSession.DiskDelay = 800;
+            session.Hold();
+            long until = session.Clock.Position(RecordingClock.Now);
+            Task<RecordingClip> saving = Task.Run(delegate { return session.SaveLast(Guid.NewGuid(), folder, until, Timestamp.Now); });
+            Thread.Sleep(300);
+            session.Discard();
+            string problem = "";
+            RecordingClip clip = null;
+            try
+            {
+                clip = saving.Result;
+            }
+            catch (AggregateException e)
+            {
+                problem = e.InnerException.Message;
+            }
+            Check(clip != null && new FileInfo(Path.Combine(folder, RecordingFolder.ScreenFile)).Length > 10000 && clip.Project.Duration > 3, "bilgisayar kapanırken kaydedilen klip tamamlanıyor: "
+                + (clip != null ? clip.Project.Duration.ToString("0.0") + " sn" : problem));
+            if (clip != null) clip.Close(true);
         }
 
         /// <summary>

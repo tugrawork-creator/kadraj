@@ -346,6 +346,13 @@ namespace Kadraj.App
             Check(Say(clip) == "100-105 + 108-114 ×2" && IsInOrder(clip) && IsNear(HighlightClips.Length(p, new[] { At(100, 114) }), 8), "kullanıcının kestiği dışarıda, hızlandırdığı hızlı: " + Say(clip));
             Check(HighlightClips.Length(p, new[] { At(20, 40) }) == 0 && HighlightClips.Length(p, new[] { At(300, 320) }) == 0, "tümü kesilmişse geriye bir şey kalmıyor");
             p.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 103 }, new Clip { SourceStart = 108.5, SourceEnd = 600 } };
+            // A word is short, and it must not come back.
+            Project word = Json.Copy(p);
+            word.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 105 }, new Clip { SourceStart = 105.15, SourceEnd = 600 } };
+            string cut = Say(HighlightClips.Of(word, new[] { At(100, 114) }, ClipShape.Same)), joined = Say(HighlightClips.Of(Recorded(true), new[] { At(100, 114), At(114.1, 120) }, ClipShape.Same));
+            Check(HighlightClips.Of(word, new[] { At(100, 114) }, ClipShape.Same).Clips.Count == 2 && HighlightClips.Of(Recorded(true), new[] { At(100, 114), At(114.1, 120) }, ClipShape.Same).Clips.Count == 1,
+                "kesilen kısacık kelime klipte de yok, yan yana iki an ise kesintisiz: " + cut + " | " + joined);
+
             clip = HighlightClips.Of(p, new[] { At(100, 112) }, ClipShape.Same);
             clip.Id = Guid.NewGuid();
             Project several = HighlightClips.Of(p, new[] { At(100, 112), At(150, 162) }, ClipShape.Same);
@@ -380,6 +387,7 @@ namespace Kadraj.App
 
             p = Recorded(false);
             p.Screen.Kind = ScreenSource.FilmKind;
+            p.CameraStyle.Visible = false;      // as FilmImport makes it
             Crop face = new Crop { X = 0.02, Y = 0.7, Width = 0.2, Height = 0.25 };
             clip = HighlightClips.Of(p, new[] { At(100, 114) }, ClipShape.Upright, face);
             Check(clip.IsFaceInFilm && Arrangement.IsStacked(clip) && IsInOrder(clip), "yayın kaydında yüzün yeri biliniyorsa o üstte");

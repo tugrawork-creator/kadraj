@@ -619,6 +619,44 @@ namespace Kadraj.App
             Check(held == "-- rh -- r- ", "tuşu başka bir program bırakılırken görmüşse yeni basış basılı tutulan sayılmıyor: " + held);
         }
 
+        /// <summary>
+        /// Windows that fill the screen come back after a recording, too. WPF throws when one of them shall be shown without the
+        /// front, and then it was gone until Kadraj was started again.
+        /// </summary>
+        static void FillingWindows()
+        {
+            KadrajWindow w = new KadrajWindow("Deneme", ResizeMode.CanResize) { Width = 500, Height = 400, ShowActivated = true };
+            w.Show();
+            w.WindowState = WindowState.Maximized;
+            Wait(100);
+            string way = "";
+            Action<string, Action> does = delegate(string name, Action act)
+            {
+                try { act(); }
+                catch (InvalidOperationException) { name += " HATA"; }
+                Wait(100);
+                way += name + " " + (w.IsVisible ? w.WindowState.ToString() : "yok") + (w.IsFilling ? "+" : "") + ", ";
+            };
+            does("önce", delegate { });
+            foreach (bool isInFront in new[] { false, true, false })
+            {
+                does("gizli", w.Hide);
+                does(isInFront ? "önde" : "arkada", delegate { KadrajWindow.ShowAgain(w, isInFront); });
+            }
+            does("gizli", w.Hide);
+            does("açılıyor", w.Reveal);
+            w.Hide();
+            w.ShowActivated = false;
+            does("yine", w.Reveal);
+            w.WindowState = WindowState.Normal;
+            Wait(100);
+            w.Hide();
+            does("küçük", delegate { KadrajWindow.ShowAgain(w, false); });
+            w.Close();
+            Check(way == "önce Maximized+, gizli yok+, arkada Minimized+, gizli yok+, önde Minimized+, gizli yok+, arkada Minimized+, gizli yok+, açılıyor Maximized+, yine Maximized+, küçük Normal, ",
+                "ekranı kaplayan pencere kayıttan sonra da geri geliyor: " + way);
+        }
+
         /// <summary>What the shortcut and the tray do before they record like the last time. A recording is not made here.</summary>
         static void Shortcuts(RecorderWindow recorder)
         {
@@ -640,6 +678,15 @@ namespace Kadraj.App
             string wrong = "";
             for (int i = 0; i < cases.GetLength(0); i++) if (chosen(cases[i, 0]) != cases[i, 1]) wrong += cases[i, 0] + " → " + chosen(cases[i, 0]) + "; ";
             Check(wrong == "", "kısayol en son seçilenlerle kaydediyor: " + cases.GetLength(0) + " durum " + wrong);
+            Func<bool, int, bool, string> listens = delegate(bool isGame, int kept, bool isOn)
+            {
+                RecordingOptions o = new RecordingOptions { Game = isGame, Replay = kept, Reactions = !isOn, Shortcuts = !isOn };
+                RecordingCoordinator.TakeDevices(o, new Settings { Reactions = isOn, Shortcuts = isOn });
+                return (o.Reactions ? "bağırış " : "- ") + (o.Shortcuts ? "tuşlar" : "-");
+            };
+            string all = string.Join(", ", new[] { listens(true, 30, true), listens(true, 30, false), listens(true, 0, true), listens(false, 0, true), listens(false, 0, false) });
+            Check(all == "bağırış -, - -, - -, - tuşlar, - -", "bağırınca klip ve tuşlar da en son seçildiği gibi: " + all);
+            FillingWindows();
 
             // A question that is still open would stay on the desktop. It goes, and that is no yes.
             Func<string, string[], int> usual = Dialog.Robot;

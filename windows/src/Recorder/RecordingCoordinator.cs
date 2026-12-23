@@ -761,6 +761,8 @@ namespace Kadraj.Recorder
         internal static void TakeDevices(RecordingOptions o, Settings chosen)
         {
             o.MicrophoneId = chosen.MicrophoneId.Length > 0 ? chosen.MicrophoneId : null;
+            o.Reactions = o.Replay > 0 && chosen.Reactions;
+            o.Shortcuts = !o.CameraOnly && !o.Game && chosen.Shortcuts;
             string camera = chosen.CameraId;
             if (o.CameraOnly)
             {
