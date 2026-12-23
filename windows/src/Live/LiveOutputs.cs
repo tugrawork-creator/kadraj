@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Kadraj.App;
+using Kadraj.Capture;
 using Kadraj.Media;
 
 namespace Kadraj.Live
@@ -26,6 +27,9 @@ namespace Kadraj.Live
     {
         readonly string[] names;
         readonly LiveOutput[] outputs;
+        readonly long[] counted;
+        readonly double[] speeds;
+        long countedAt;
 
         /// <param name="targets">Checked: their addresses can be read (RtmpAddress.Parse throws FormatException).</param>
         public LiveOutputs(IList<LiveTarget> targets, LiveSettings settings, byte[] audioConfiguration)
@@ -33,6 +37,8 @@ namespace Kadraj.Live
             RtmpAddress[] addresses = targets.Select(t => RtmpAddress.Parse(t.Url)).ToArray();
             names = targets.Select(t => t.Name).ToArray();
             outputs = new LiveOutput[addresses.Length];
+            counted = new long[outputs.Length];
+            speeds = new double[outputs.Length];
             for (int i = 0; i < outputs.Length; i++) outputs[i] = new LiveOutput(addresses[i], targets[i].Key, settings, audioConfiguration);
         }
 
@@ -56,6 +62,32 @@ namespace Kadraj.Live
         public int DroppedPictures { get { return outputs.Max(o => o.DroppedPictures); } }
         /// <summary>How far the slowest lags behind the encoders, ms.</summary>
         public long Behind { get { return outputs.Max(o => o.Behind); } }
+        /// <summary>
+        /// The same of the slowest and of the fastest that are connected (-1: nobody is), and how many bits a second the slowest
+        /// took in the last second or so. For one thread, a few times a second.
+        /// </summary>
+        public void Waiting(long now, out long most, out long least, out double carried)
+        {
+            most = least = -1;
+            carried = 0;
+            double passed = (now - countedAt) / (double)RecordingClock.Second;
+            countedAt = now;
+            for (int i = 0; i < outputs.Length; i++)
+            {
+                LiveOutput o = outputs[i];
+                long sent = o.BytesSent;
+                if (passed > 0) speeds[i] += ((sent - counted[i]) * 8 / passed - speeds[i]) * Math.Min(1, passed * 1.5);
+                counted[i] = sent;
+                if (o.State != LiveState.Live) continue;
+                long behind = o.Behind;
+                if (most < 0 || behind > most)
+                {
+                    most = behind;
+                    carried = speeds[i];
+                }
+                if (least < 0 || behind < least) least = behind;
+            }
+        }
         public int Reconnects { get { return outputs.Sum(o => o.Reconnects); } }
         /// <summary>At least one service took the stream at least once.</summary>
         public bool Began { get { return outputs.Any(o => o.Began); } }

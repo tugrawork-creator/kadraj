@@ -101,6 +101,8 @@ namespace Kadraj.Recorder
         /// <summary>Megabits a second, lately; and how many pictures did not go out in time.</summary>
         public double LiveRate;
         public int LiveDropped;
+        /// <summary>The internet cannot carry all of it, so the picture is less sharp for now (LiveQuality).</summary>
+        public bool LiveIsLowered;
         /// <summary>What the service said, or why the stream could not begin.</summary>
         public string LiveProblem;
         /// <summary>What the viewers do not get to see; null: the stream has no shield.</summary>
@@ -134,12 +136,13 @@ namespace Kadraj.Recorder
                 if (Live == LiveState.Failed) return IsKeeping ? Text.Get("Yayın durdu, son anlar saklanıyor") : Text.Get("Yayın durdu, kayıt sürüyor");
                 if (Live == LiveState.Reconnecting) return Text.Get("Yayın bağlantısı koptu, yeniden deneniyor");
                 if (Live == LiveState.Connecting && LiveProblem != null) return Text.Get("Yayına bağlanılamıyor, yeniden deneniyor");
-                if (Live != LiveState.Live || LiveParts.Length < 2) return null;
+                string slow = Live == LiveState.Live && LiveIsLowered ? Text.Get("İnternet yavaş, yayın kalitesi düşürüldü") : null;
+                if (Live != LiveState.Live || LiveParts.Length < 2) return slow;
                 // Somebody sees the stream, but not everybody.
                 string stopped = Names(LiveState.Failed), waits = string.Join(", ", LiveParts.Where(p => p.State == LiveState.Reconnecting || p.State == LiveState.Connecting && p.Problem != null).Select(p => p.Name));
                 if (stopped.Length > 0) return Text.Format("%@ yayını durdu, %@ sürüyor", stopped, Names(LiveState.Live));
                 if (waits.Length > 0) return Text.Format("%@ yayınına bağlanılamıyor, yeniden deneniyor", waits);
-                return null;
+                return slow;
             }
         }
 
@@ -698,6 +701,7 @@ namespace Kadraj.Recorder
                         s.LiveParts = o.Parts;
                         s.LiveProblem = o.Problem;
                         s.LiveDropped = o.DroppedPictures + l.Skipped;
+                        s.LiveIsLowered = l.IsLowered;
                         if (l.Shield != null) s.Shield = l.Shield.Status;
                         s.Replay = l.Replay.IsBusy ? ReplayState.Runs : l.CanReplay ? ReplayState.Can : ReplayState.None;
                         LiveSounds heard = options.Live.Settings.Sounds;

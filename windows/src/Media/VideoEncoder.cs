@@ -105,6 +105,8 @@ namespace Kadraj.Media
         /// <summary>The driver has crashed if its encoder says nothing for so many milliseconds although it has work.</summary>
         const int Patience = 10000;
         Exception failure;
+        /// <summary>Bits a second that somebody asked for and the encoder does not know yet; 0: none.</summary>
+        long wantedRate;
 
         public string Name { get; private set; }
         public bool IsHardware { get; private set; }
@@ -297,9 +299,21 @@ namespace Kadraj.Media
             control.SetValue(key, ref v);
         }
 
+        /// <summary>From one of the next pictures on. Not every encoder can do it; then all stays as it is. Any thread.</summary>
+        public void ChangeBitRate(double bitRate)
+        {
+            Interlocked.Exchange(ref wantedRate, (long)bitRate);
+        }
+
         /// <summary>To be called right before a picture goes in: it counts for the next one.</summary>
         void AskForKey(EncoderFrame f)
         {
+            long rate = Interlocked.Exchange(ref wantedRate, 0);
+            if (rate > 0 && control != null && settings.Quality == 0)
+            {
+                Set(MF.MeanBitrate, (uint)rate);
+                Set(MF.MaxBitrate, (uint)Math.Min(rate * (settings.Constant ? 1 : 2), uint.MaxValue));
+            }
             if (f.IsKey && control != null) Set(MF.ForceKeyframe, 1);
         }
 

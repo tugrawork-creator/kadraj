@@ -412,6 +412,17 @@ namespace Kadraj.App
             string bothTold = ((FrameworkElement)warningRow.GetValue(bar)).ToolTip as string ?? "";
             Check(bothTold.Contains("Twitch: ") && bothTold.Contains("Kick: ") && bothTold.Contains(wrongKey), "çubuktaki ipucu her servisi ayrı anlatıyor: " + bothTold.Replace("\n", " | "));
 
+            // The internet has become too slow: the stream goes on, only less sharp.
+            two.LiveParts = new LivePart[0];
+            two.LiveName = "Twitch";
+            two.LiveRate = 2.4;
+            two.LiveIsLowered = true;
+            set.Invoke(RecordingCoordinator.Shared, new object[] { two });
+            ShootFloating(bar, "bar-lowered");
+            Check(two.Warning == Text.Get("İnternet yavaş, yayın kalitesi düşürüldü"), "yavaş internet uyarısı");
+            string whyLowered = ((FrameworkElement)warningRow.GetValue(bar)).ToolTip as string ?? "";
+            Check(whyLowered.Contains(Text.Get("İnternetin hepsini taşıyamıyor. Yayın takılmasın diye görüntü şimdilik daha az ayrıntılı gidiyor, bağlantı düzelince kendiliğinden netleşir. Kaydın bundan etkilenmez.")), "uyarının üstüne gelince ne olduğu yazıyor");
+
             // The same bar without a stream, while it waits, and when it asks. And how all of it stands on a display.
             RecordingStatus plain = new RecordingStatus { Elapsed = 3725, Microphone = DeviceState.On, Camera = DeviceState.On, Peak = 0.1f, Marks = 2 };
             set.Invoke(RecordingCoordinator.Shared, new object[] { plain });

@@ -44,6 +44,8 @@ namespace Kadraj.Live
         readonly AudioEncoder audio;
         readonly LiveOutputs output;
         readonly VideoEncoder video;
+        readonly LiveQuality quality;
+        long lastQuality;
         readonly FrameRenderer renderer;
         readonly Surface canvas;
         /// <summary>So much later than it happened everything is sent, 100 ns.</summary>
@@ -89,6 +91,8 @@ namespace Kadraj.Live
         /// same graphics card and would stand still meanwhile.
         /// </summary>
         readonly Figure figure;
+        /// <summary>The pictures get fewer bits than the user wanted, because the internet cannot carry them.</summary>
+        public bool IsLowered { get { return quality.IsLowered; } }
         /// <summary>Pictures the graphics card could not take in time.</summary>
         public int Skipped { get; private set; }
         /// <summary>Chooses the look from moment to moment; the computer's sound and the microphone go to it as well. Null: the user's look stays.</summary>
@@ -141,6 +145,7 @@ namespace Kadraj.Live
                 });
                 output = new LiveOutputs(targets, settings, audio.Configuration);
                 Replay = new LiveReplay(gpu, settings.Width, settings.Height, settings.Fps);
+                quality = new LiveQuality(settings.VideoBitRate);
                 video = new VideoEncoder(gpu, new VideoSettings
                 {
                     Codec = VideoCodec.H264, Width = settings.Width, Height = settings.Height, Fps = settings.Fps,
@@ -340,6 +345,14 @@ namespace Kadraj.Live
                     lock (gpu.Sync) FrameRenderer.ToNv12(gpu, canvas, f.Luma, f.Chroma);
                     if (Drawn != null) Drawn(canvas, now, moment);
                     if (settings.Mirror != null) settings.Mirror.Take(gpu, canvas);
+                    if (now - lastQuality >= Second / 4)
+                    {
+                        lastQuality = now;
+                        long most, least;
+                        double carried;
+                        output.Waiting(now, out most, out least, out carried);
+                        if (quality.Follow(now, most, least, carried)) video.ChangeBitRate(quality.Rate);
+                    }
                     bool key = output.WantsKey && now - lastKey >= Second;
                     if (key) lastKey = now;
                     video.Encode(f, now, key);

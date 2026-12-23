@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
+using Kadraj.Capture;
 using Kadraj.Live;
 using Kadraj.Models;
 using Kadraj.Recorder;
@@ -44,6 +45,8 @@ namespace Kadraj.App
                 failures += Check(refused != null && refused.ClosedAfter == "releaseStream", "komuttan önce kapanan bağlantı: servis kapattı diye bitti");
                 RtmpClient.Trace = null;
                 failures += Several();
+                failures += Rules();
+                failures += Slow();
                 failures += Refused(listener, address, "65 kanal", delegate(Server s)
                 {
                     for (int channel = 3; channel < 3 + 65; channel++) s.Send(channel, 20, Amf((object)null));
@@ -192,6 +195,140 @@ namespace Kadraj.App
             return failures;
         }
 
+        /// <summary>LiveQuality alone, with a connection that is worked out: so much comes in, so much goes out, the rest waits.</summary>
+        static int Rules()
+        {
+            int failures = 0;
+            const double Full = 6e6;
+            const long Step = RecordingClock.Second / 4;
+            // Bits a second that get through, by the second
+            Func<Func<double, double>, double, Func<double, double>, Drive> drive = delegate(Func<double, double> line, double seconds, Func<double, double> other)
+            {
+                LiveQuality q = new LiveQuality(Full);
+                Drive d = new Drive();
+                // Quarters of a second of the stream, each with the bits it was made with
+                List<double> waits = new List<double>(), waitsToo = new List<double>();
+                for (long now = 0; now < seconds * RecordingClock.Second; now += Step)
+                {
+                    double t = now / (double)RecordingClock.Second;
+                    double ms = Send(waits, q.Rate / 4, line(t) / 4), too = other != null ? Send(waitsToo, q.Rate / 4, other(t) / 4) : ms;
+                    d.Worst = Math.Max(d.Worst, Math.Max(ms, too));
+                    if (Math.Max(ms, too) > 3000) { d.Lost++; waits.Clear(); waitsToo.Clear(); }
+                    if (q.Follow(now, (long)Math.Max(ms, too), (long)Math.Min(ms, too), Math.Min(q.Rate, other != null ? Math.Min(line(t), other(t)) : line(t)))) d.Changes++;
+                    d.Least = Math.Min(d.Least, q.Rate);
+                    d.End = q.Rate;
+                }
+                return d;
+            };
+            Drive good = drive(t => 20e6, 600, null);
+            failures += Check(good.Changes == 0 && good.End == Full, "hızlı bağlantıda kalite hiç değişmiyor");
+            Drive hiccup = drive(t => t > 30 && t < 30.5 ? 0 : 20e6, 120, null);
+            failures += Check(hiccup.Changes == 0, "yarım saniyelik takılma kaliteyi düşürmüyor");
+            Drive slow = drive(t => t < 20 ? 20e6 : 3.5e6, 600, null);
+            failures += Check(slow.Lost == 0 && slow.End <= 3.5e6 * 1.3 && slow.End > 1.5e6, "yavaşlayan bağlantıda kare atılmıyor: en çok " + slow.Worst.ToString("0") + " ms bekledi, sonda " + (slow.End / 1e6).ToString("0.0") + " Mb/sn");
+            failures += Check(slow.Changes <= 24, "yavaş bağlantıda on dakikada " + slow.Changes + " değişiklik");
+            Drive fall = drive(t => t < 20 ? 20e6 : 1.8e6, 120, null);
+            failures += Check(fall.Lost == 0, "üçte birine düşen bağlantıda kare atılmıyor: en çok " + fall.Worst.ToString("0") + " ms bekledi");
+            Drive back = drive(t => t > 20 && t < 60 ? 2.5e6 : 20e6, 240, null);
+            failures += Check(back.Least < 3e6 && back.End == Full, "bağlantı düzelince kalite geri geliyor");
+            Drive dead = drive(t => 0.2e6, 120, null);
+            failures += Check(dead.End == Full * LiveQuality.Least, "çok yavaş bağlantıda " + (dead.End / 1e6).ToString("0.0") + " Mb/sn altına inmiyor");
+            Drive one = drive(t => 20e6, 120, t => 0.2e6);
+            failures += Check(one.End == Full * LiveQuality.LeastForOne, "iki servisten yalnızca biri yavaşsa öteki en az yarısını alıyor");
+            LiveQuality away = new LiveQuality(Full);
+            bool changed = false;
+            for (long now = 0; now < 60 * RecordingClock.Second; now += Step) changed |= away.Follow(now, -1, -1, 0);
+            failures += Check(!changed, "bağlantı yokken kalite değişmiyor");
+            return failures;
+        }
+
+        /// <summary>A quarter of a second more waits, and as much goes out as the line carries. How long what is left lasts, ms.</summary>
+        static double Send(List<double> waits, double bits, double carries)
+        {
+            waits.Add(bits);
+            while (waits.Count > 0 && carries > 0)
+            {
+                double part = Math.Min(waits[0], carries);
+                carries -= part;
+                waits[0] -= part;
+                if (waits[0] < 1) waits.RemoveAt(0);
+            }
+            return waits.Count * 250;
+        }
+
+        /// <summary>What a worked out connection did.</summary>
+        sealed class Drive
+        {
+            public int Changes, Lost;
+            public double Worst, Least = double.MaxValue, End;
+        }
+
+        /// <summary>A whole stream of a restless picture over a connection that carries less than half of it: it must get smaller.</summary>
+        static int Slow()
+        {
+            const int Width = 640, Height = 360;
+            int failures = 0;
+            TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Server.ReceiveBufferSize = 1 << 15;
+            listener.Start();
+            Server server = null;
+            new Thread(delegate()
+            {
+                try
+                {
+                    server = new Server(listener);
+                    Welcome(server);
+                    server.Command("onStatus", 0.0, null, Status("status", "NetStream.Publish.Start", "Publishing"));
+                }
+                catch (Exception)
+                {
+                    // The listener was stopped.
+                }
+            }) { IsBackground = true }.Start();
+            Project look = RecordingRebuilder.MakeProject(Guid.NewGuid(), Timestamp.Now, 1, new ScreenSource { PixelWidth = Width, PixelHeight = Height, Scale = 1 }, null, new RecordingEvents());
+            LiveTarget target = new LiveTarget { Url = "rtmp://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/app", Key = Key, Name = "Yavaş" };
+            using (Gpu gpu = new Gpu())
+            {
+                Random random = new Random(7);
+                Surface[] noise = new Surface[8];
+                for (int i = 0; i < noise.Length; i++)
+                {
+                    byte[] pixels = new byte[Width * Height * 4];
+                    random.NextBytes(pixels);
+                    noise[i] = gpu.CreatePicture(pixels, Width, Height);
+                }
+                int n = 0;
+                using (LiveSession live = new LiveSession(gpu, delegate { return noise[n++ % noise.Length]; }, Width, Height, null, null, null, look, new LiveSettings { Width = Width, Height = Height, VideoBitRate = 6e6 }, new[] { target }))
+                {
+                    Thread.Sleep(3000);
+                    long first = live.Output.BytesSent;
+                    Thread.Sleep(3000);
+                    double before = (live.Output.BytesSent - first) * 8 / 3e6;
+                    bool wasLowered = live.IsLowered;
+                    if (server != null) server.Speed = 2.5e6 / 8;
+                    Stopwatch wait = Stopwatch.StartNew();
+                    while (!live.IsLowered && wait.ElapsedMilliseconds < 10000) Thread.Sleep(50);
+                    long lowered = wait.ElapsedMilliseconds;
+                    Thread.Sleep(12000);
+                    if (server != null) server.Speed = 0;
+                    // All that waited is gone, and what comes now is as much as the encoder makes.
+                    Thread.Sleep(2500);
+                    first = live.Output.BytesSent;
+                    Thread.Sleep(3000);
+                    double after = (live.Output.BytesSent - first) * 8 / 3e6;
+                    failures += Check(before > 4 && !wasLowered, "hızlı bağlantıda yayın " + before.ToString("0.0") + " Mb/sn");
+                    failures += Check(lowered < 10000, "bağlantı yavaşlayınca kalite " + lowered + " ms sonra düştü");
+                    failures += Check(after < before * 0.75 && after > 0.5, "kodlayıcı gerçekten daha az veri üretiyor: " + after.ToString("0.0") + " Mb/sn");
+                    failures += Check(live.Output.DroppedPictures < 60, live.Output.DroppedPictures + " kare gitmedi, sonda " + live.Output.Behind + " ms bekliyor");
+                    live.Finish();
+                }
+                foreach (Surface s in noise) s.Dispose();
+            }
+            listener.Stop();
+            if (server != null) server.Dispose();
+            return failures;
+        }
+
         static void Welcome(Server s)
         {
             s.Command("_result", 1.0, Status("status", "NetConnection.Connect.Success", "Connected"), null);
@@ -290,6 +427,9 @@ namespace Kadraj.App
             /// <summary>Of the stream, by now</summary>
             public volatile int Pictures, Keys, Commands;
             public volatile bool StartsWithKey;
+            /// <summary>Bytes a second that are taken; 0: all that come.</summary>
+            public double Speed { set { Interlocked.Exchange(ref speed, value); } }
+            double speed;
 
             public Server(TcpListener listener)
             {
@@ -321,6 +461,8 @@ namespace Kadraj.App
                 try
                 {
                     int chunk = 128;
+                    Stopwatch watch = Stopwatch.StartNew();
+                    double owed = 0;
                     Dictionary<int, int> length = new Dictionary<int, int>(), type = new Dictionary<int, int>();
                     Dictionary<int, MemoryStream> body = new Dictionary<int, MemoryStream>();
                     while (true)
@@ -337,6 +479,14 @@ namespace Kadraj.App
                         MemoryStream m = body[channel];
                         int part = Math.Min(chunk, length[channel] - (int)m.Length);
                         m.Write(Read(part), 0, part);
+                        double slow = Interlocked.CompareExchange(ref speed, 0, 0);
+                        if (slow > 0)
+                        {
+                            owed += part / slow;
+                            double sleeps = owed - watch.Elapsed.TotalSeconds;
+                            if (sleeps > 0.02) Thread.Sleep((int)(sleeps * 1000));
+                        }
+                        else owed = watch.Elapsed.TotalSeconds;
                         if (m.Length < length[channel]) continue;
                         byte[] message = m.ToArray();
                         m.SetLength(0);

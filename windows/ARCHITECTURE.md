@@ -41,7 +41,9 @@ What both share (the model, times and coordinates, what a frame is made of) is d
   `RtmpClient` send it, `LiveServices` knows where to, `LivePause` paints what is shown in place of the screen. It is encoded
   once, also for several services (`LiveOutputs`): each has its own connection, its own queue and its own troubles, and one
   that cannot be reached asks for no key pictures, since the others would pay for them. The user chooses them in `LiveCard`,
-  only from those whose address and key are known, and none is chosen by itself. `TwitchChat` reads the chat of a channel as a
+  only from those whose address and key are known, and none is chosen by itself. When the internet cannot carry all of it,
+  `LiveQuality` gives the pictures fewer bits before any have to be thrown away, and more again when nothing has waited for a
+  while; the recording on the disk has nothing to do with it. `TwitchChat` reads the chat of a channel as a
   guest: no account, no password, nothing can be written, no picture is loaded and no link followed. All of it comes from
   strangers, so `Plain` keeps a message in its line. `ChatRoom` (what is seen, and who gets a clip by typing `!klip`) and
   `ChatWindow` (over the game, in no picture) are in `Recorder/StreamChat.cs`; `--chat-test` tries all that with a made-up server.

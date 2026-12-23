@@ -56,6 +56,7 @@ namespace Kadraj.Recorder
                     break;
             }
             if (s.LiveParts.Length > 1) tip = string.Join("\n", s.LiveParts.Select(Tell)) + (s.Live == LiveState.Live ? "\n" + Text.Format("Toplam %@ Mb/sn", s.LiveRate.ToString("0.0", Text.Culture)) : "");
+            if (s.Live == LiveState.Live && s.LiveIsLowered) tip += "\n" + Text.Get("İnternetin hepsini taşıyamıyor. Yayın takılmasın diye görüntü şimdilik daha az ayrıntılı gidiyor, bağlantı düzelince kendiliğinden netleşir. Kaydın bundan etkilenmez.");
             if ((string)ToolTip != tip) ToolTip = tip;
         }
 

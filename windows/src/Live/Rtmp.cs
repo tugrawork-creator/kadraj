@@ -143,7 +143,8 @@ namespace Kadraj.Live
             secret = key;
             tcp = new TcpClient();
             tcp.NoDelay = true;
-            tcp.SendBufferSize = 1 << 20;
+            // Enough for a far server; more would only hide for longer that the connection is too slow (LiveQuality).
+            tcp.SendBufferSize = 1 << 19;
             IAsyncResult connecting = tcp.BeginConnect(address.Host, address.Port, null, null);
             if (!connecting.AsyncWaitHandle.WaitOne(timeout)) throw new TimeoutException("No connection to " + address.Host);
             tcp.EndConnect(connecting);
