@@ -162,7 +162,7 @@ namespace Kadraj.App
   Kadraj --face-test <klasör>                            yüzü üste, oyunu alta dizer ve çizileni ölçer (görünmez, sessiz)
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session|character [cutout]]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı, character: aynısı, kameranın yerinde bir karakterle (cutout: kartsız)
-  Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar
+  Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar; kopup geri gelen yayın
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır
   Kadraj --film <video> <kütüphane>                      Kadraj'la çekilmemiş bir videoyu o kütüphaneye alır
   Kadraj --capture-test <klasör> [ekran] [mouse] [pointer]  kendi penceresini kaydedip zamanları karşılaştırır

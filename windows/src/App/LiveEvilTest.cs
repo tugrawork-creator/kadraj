@@ -15,7 +15,7 @@ namespace Kadraj.App
     /// channels than anybody needs, and a refusal with the key and lines in it. Kadraj must not end, must not fill its
     /// memory, and must show the user no more than one line without the key. Nothing leaves this computer.
     /// </summary>
-    static class LiveEvilTest
+    static partial class LiveEvilTest
     {
         const string Key = "live_123456789_EvilTestKeyAbCdEf";
 
@@ -44,6 +44,7 @@ namespace Kadraj.App
                 {
                     for (int channel = 3; channel < 3 + 65; channel++) s.Send(channel, 20, Amf((object)null));
                 });
+                failures += Returns();
             }
             finally
             {
@@ -100,6 +101,12 @@ namespace Kadraj.App
                 server.Dispose();
             }
             return failures;
+        }
+
+        static void Welcome(Server s)
+        {
+            s.Command("_result", 1.0, Status("status", "NetConnection.Connect.Success", "Connected"), null);
+            s.Command("_result", 4.0, null, 1.0);
         }
 
         /// <summary>A connection that the server breaks before it answers: connecting must end with "broken".</summary>
@@ -191,6 +198,9 @@ namespace Kadraj.App
             readonly AutoResetEvent pong = new AutoResetEvent(false);
             /// <summary>A command has come.</summary>
             public readonly AutoResetEvent Asked = new AutoResetEvent(false);
+            /// <summary>Of the stream, by now</summary>
+            public volatile int Pictures, Keys, Commands;
+            public volatile bool StartsWithKey;
 
             public Server(TcpListener listener)
             {
@@ -243,7 +253,18 @@ namespace Kadraj.App
                         m.SetLength(0);
                         if (type[channel] == 1) chunk = message[0] << 24 | message[1] << 16 | message[2] << 8 | message[3];
                         else if (type[channel] == 4 && message.Length >= 2 && message[1] == 7) pong.Set();
-                        else if (type[channel] == 20) Asked.Set();
+                        else if (type[channel] == 20)
+                        {
+                            Commands++;
+                            Asked.Set();
+                        }
+                        else if (type[channel] == 9 && message.Length > 1 && message[1] == 1)
+                        {
+                            bool isKey = message[0] >> 4 == 1;
+                            if (Pictures == 0) StartsWithKey = isKey;
+                            if (isKey) Keys++;
+                            Pictures++;
+                        }
                     }
                 }
                 catch (Exception)
@@ -291,6 +312,13 @@ namespace Kadraj.App
             public void Dispose()
             {
                 try { tcp.Close(); } catch (Exception) { }
+            }
+
+            /// <summary>Ends the connection without a goodbye, as a server that crashes.</summary>
+            public void Reset()
+            {
+                try { tcp.LingerState = new LingerOption(true, 0); } catch (Exception) { }
+                Dispose();
             }
         }
     }

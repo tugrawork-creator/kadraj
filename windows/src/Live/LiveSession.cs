@@ -144,12 +144,12 @@ namespace Kadraj.Live
             }
         }
 
-        long StreamTime { get { return time.ElapsedTicks * Second / Stopwatch.Frequency; } }
+        long StreamTime { get { return RecordingClock.Time(time.ElapsedTicks); } }
 
         void DrawPictures()
         {
             long interval = Second / settings.Fps;
-            long next = 0, lastScene = long.MinValue, lastKey = long.MinValue;
+            long next = 0, lastScene = long.MinValue, lastKey = -Second;
             Scene scene = null;
             RecordingEvents events = null;
             double start = 0;
