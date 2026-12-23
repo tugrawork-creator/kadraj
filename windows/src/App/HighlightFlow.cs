@@ -663,25 +663,13 @@ namespace Kadraj.App
             WaitFor(() => w.Player.Time > 0.3, 5000);
             w.Player.Moved += seen;
             clock.Restart();
-            TimeSpan busy = OwnTime();
+            TimeSpan busy = Interop.ThreadTime.Own;
             Wait(3000);
-            busy = OwnTime() - busy;
+            busy = Interop.ThreadTime.Own - busy;
             w.Player.Moved -= seen;
             w.Player.Pause();
             Console.WriteLine("  " + when + " saniyede " + count / 3 + " kare, en uzun ara " + longest + " ms, arayüz " + Math.Round(busy.TotalMilliseconds / 30) + "% meşgul");
         }
-
-        /// <summary>How long this thread has worked so far</summary>
-        static TimeSpan OwnTime()
-        {
-            long created, ended, kernel, user;
-            return GetThreadTimes(GetCurrentThread(), out created, out ended, out kernel, out user) ? TimeSpan.FromTicks(kernel + user) : TimeSpan.Zero;
-        }
-
-        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-        static extern IntPtr GetCurrentThread();
-        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-        static extern bool GetThreadTimes(IntPtr thread, out long created, out long ended, out long kernel, out long user);
 
         /// <summary>Pictures of the window with a real recording, for the eye. The film gets a second name in the library of the test.</summary>
         static void ShowHighlights(string existing)
