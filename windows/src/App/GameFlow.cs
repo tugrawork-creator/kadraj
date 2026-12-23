@@ -252,8 +252,6 @@ namespace Kadraj.App
             Check(Coordinator.IsKeeping && sign != null && Open<CountdownWindow>() == null && Open<ControlBarWindow>() == null && !library.IsVisible, "yalnızca küçük işaret var");
             if (sign != null) Shoot(sign, "replay-hint", 3);
             Wait(6500);
-            Settings.Shared.CopyClips = true;
-            Ui.Copied = null;
             Check(Directory.GetDirectories(store.Root).Length == folders && store.Projects.Count == before, "istenmeden diske bir şey yazılmadı");
             if (sign != null) Shoot(sign, "replay-sign", 3);
             Coordinator.Mark();             // the shortcut
@@ -262,10 +260,6 @@ namespace Kadraj.App
             Wait(300);
             if (sign != null) Shoot(sign, "replay-saved", 3);
             Check(Coordinator.IsKeeping && store.Projects.Count == before + 1, "kütüphanede bir klip var, saklama sürüyor");
-            Check(WaitFor(delegate { return Ui.Copied != null; }, 60000) && File.Exists(Ui.Copied) && Ui.Copied.StartsWith(store.FolderOf(store.Projects[0]), StringComparison.OrdinalIgnoreCase), "klip oyun sürerken panoda: " + Ui.Copied);
-            if (sign != null) Check(Says(sign, Text.Get("Klip panoda: Ctrl+V")), "işaret söylüyor");
-            Ui.Copied = null;
-            Settings.Shared.CopyClips = false;
             CheckRealPast(window);
             Check(Coordinator.IsKeeping && Coordinator.Status.Clips == 1 && failed == null, "saklama sürüyor, ekran görüntüsü klip sayılmıyor " + failed);
             Wait(2500);
@@ -303,11 +297,20 @@ namespace Kadraj.App
             Coordinator.Toggle();
             Reaches(RecordingPhase.Recording);
             Wait(2500);
+            // First one that goes to the clipboard, too. Here and not above: making it can take longer than the pretended camera lasts.
+            Settings.Shared.CopyClips = true;
+            Ui.Copied = null;
+            Coordinator.Mark();
+            Check(WaitFor(delegate { return Ui.Copied != null; }, 60000) && File.Exists(Ui.Copied) && Ui.Copied.StartsWith(store.FolderOf(store.Projects[0]), StringComparison.OrdinalIgnoreCase), "klip oyun sürerken panoda: " + Ui.Copied);
+            sign = Open<RecordingSignWindow>();
+            Check(Coordinator.IsKeeping && sign != null && Says(sign, Text.Get("Klip panoda: Ctrl+V")), "saklama sürüyor, işaret söylüyor");
+            Ui.Copied = null;
+            Settings.Shared.CopyClips = false;
             Coordinator.Mark();
             window.End();                   // while the clip is being saved
             Reaches(RecordingPhase.Idle);
             Wait(1000);
-            Check(made == 1 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 5, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
+            Check(made == 2 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 6, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
         }
     }
 }
