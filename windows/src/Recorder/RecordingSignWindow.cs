@@ -21,6 +21,8 @@ namespace Kadraj.Recorder
         readonly TextBlock clock = Ui.Text("00:00", 13.5, FontWeights.Bold), markCount = Ui.Text("", 13.5, FontWeights.Bold);
         readonly Stack marks;
         readonly LiveBadge live = new LiveBadge(10.5, 18);
+        /// <summary>The viewers do not hear the user. It stays: nobody shall talk to them for minutes without knowing.</summary>
+        readonly TextBlock unheard = Ui.Middle(Ui.Icon(Glyph.MicrophoneOff, 13, Theme.Warning));
         /// <summary>What the sign says for a moment instead of the time, and until when.</summary>
         string news, told;
         long newsUntil;
@@ -43,7 +45,7 @@ namespace Kadraj.Recorder
             Border sign = new Border
             {
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(11, 0, 11, 1), Height = 28, Background = Theme.Brush(0xE009080B),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Row(8, dot, clock, live, marks)
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Row(8, dot, clock, unheard, live, marks)
             };
             Content = sign;
             coordinator.StatusChanged += Update;
@@ -96,6 +98,7 @@ namespace Kadraj.Recorder
             if (isFine != wasFine) Theme.Paint(dot, Shape.FillProperty, isFine ? Theme.Record : Theme.Warning);
             wasFine = isFine;
             live.Show(s);
+            Ui.Show(unheard, s.IsUnheard);
             // The only answer to the shortcut that marks a moment or makes a clip.
             int count = Math.Max(s.Marks, s.Clips);
             Ui.Show(marks, count > 0);
