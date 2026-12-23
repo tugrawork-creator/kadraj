@@ -284,7 +284,9 @@ The film of the screen has the sound of the computer as it was heard, and that n
 what each program has played into a file of its own (`sound-1.m4a` …), so that the music can be taken out of a game later.
 - Every half second it asks Windows who has opened the sound device, and listens to those (`SoundCapture.OfProgram`, process
   loopback). A program often plays from a process of its own, so what belongs together is found by the name of the file, up to
-  the first process. A launcher whose game plays, too, is left out: one would hear the game twice.
+  the first process. With a process one hears all those that it has started. So whoever has started another one that plays (a
+  launcher its game, a chat the browser with a link that was clicked in it) is heard without that one: only those of its
+  processes that play themselves, and if one of those has started the other, that one is left out (`ProgramSounds.Listened`).
 - A file begins with the first sound of its program, at a block of sound (`ProgramSound.Start`). Whoever is silent gets none, and
   if only one program was heard, its file goes again: the film has the same.
 - Nothing here may disturb the recording. If Windows does not want to, there is only the film's sound. `sounds.json` says whose
