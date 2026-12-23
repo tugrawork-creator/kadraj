@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,6 +11,7 @@ using Kadraj.Editor;
 using Kadraj.Export;
 using Kadraj.Library;
 using Kadraj.Models;
+using Kadraj.Recorder;
 
 namespace Kadraj.App
 {
@@ -108,6 +110,22 @@ namespace Kadraj.App
             string endless = new string('ş', 99);
             Check(ExportPanel.FileName(endless + "\U0001F600 ve daha uzun") == endless && ExportPanel.FileName(endless + " . ve daha uzun") == endless, "çok uzun bir ad kısalıyor");
             Check(Directory.GetFiles(place).Length == 1, "tek video duruyor: " + string.Join(", ", Directory.GetFiles(place).Select(f => Path.GetFileName(f))));
+
+            Console.WriteLine("Oyundan doğrudan panoya");
+            FieldInfo saved = typeof(RecordingCoordinator).GetField("ClipSaved", BindingFlags.NonPublic | BindingFlags.Instance);
+            Action<Project> clip = (Action<Project>)saved.GetValue(RecordingCoordinator.Shared);
+            RecordingSignWindow sign = new RecordingSignWindow(RecordingCoordinator.Shared, PaintedSources.Displays()[0]);
+            Ui.Copied = null;
+            Settings.Shared.CopyClips = false;
+            clip(p);
+            Check(!chat.IsRunning && Ui.Copied == null, "istenmedikçe klip panoya gitmiyor");
+            Settings.Shared.CopyClips = true;
+            clip(p);
+            Check(chat.IsRunning && WaitFor(() => !chat.IsRunning, 90000) && Ui.Copied == chat.Path && File.Exists(chat.Path), "istenince kendiliğinden panoda " + chat.Problem);
+            Check(((TextBlock)Field(sign, "clock")).Text == Text.Get("Klip panoda: Ctrl+V"), "oyunun üstündeki işaret söylüyor: " + ((TextBlock)Field(sign, "clock")).Text);
+            ShootFloating(sign, "chat-sign");
+            Settings.Shared.CopyClips = false;
+            sign.Close();
 
             Console.WriteLine("Başkasından gelen klasör");
             string mine = Ui.Copied;

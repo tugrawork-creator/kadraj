@@ -295,6 +295,9 @@ namespace Kadraj.Interop
     {
         void _VtblGap1_4();
         [return: MarshalAs(UnmanagedType.Interface)] IDXGIAdapter1 GetAdapter();
+        void _VtblGap2_2();
+        [PreserveSig] int SetGPUThreadPriority(int priority);
+        [PreserveSig] int GetGPUThreadPriority(out int priority);
     }
 
     [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

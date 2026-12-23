@@ -200,7 +200,13 @@ namespace Kadraj.App
             Press(shout);
             Wait(300);
             Check(Settings.Shared.Reactions, "seçildi");
+            ButtonBase copies = Button(recorder, "Klibi panoya da koy");
+            Press(copies);
+            Check(Settings.Shared.CopyClips, "klip panoya da konacak");
+            Wait(300);
             Shoot(recorder, "replay-shout");
+            Press(copies);
+            Check(!Settings.Shared.CopyClips, "ve vazgeçilebiliyor");
             Press(microphone);
             Wait(200);
             Check(!shout.IsEnabled && Says(recorder, why), "mikrofon kapanınca yine kapalı");
@@ -246,6 +252,8 @@ namespace Kadraj.App
             Check(Coordinator.IsKeeping && sign != null && Open<CountdownWindow>() == null && Open<ControlBarWindow>() == null && !library.IsVisible, "yalnızca küçük işaret var");
             if (sign != null) Shoot(sign, "replay-hint", 3);
             Wait(6500);
+            Settings.Shared.CopyClips = true;
+            Ui.Copied = null;
             Check(Directory.GetDirectories(store.Root).Length == folders && store.Projects.Count == before, "istenmeden diske bir şey yazılmadı");
             if (sign != null) Shoot(sign, "replay-sign", 3);
             Coordinator.Mark();             // the shortcut
@@ -254,6 +262,10 @@ namespace Kadraj.App
             Wait(300);
             if (sign != null) Shoot(sign, "replay-saved", 3);
             Check(Coordinator.IsKeeping && store.Projects.Count == before + 1, "kütüphanede bir klip var, saklama sürüyor");
+            Check(WaitFor(delegate { return Ui.Copied != null; }, 60000) && File.Exists(Ui.Copied) && Ui.Copied.StartsWith(store.FolderOf(store.Projects[0]), StringComparison.OrdinalIgnoreCase), "klip oyun sürerken panoda: " + Ui.Copied);
+            if (sign != null) Check(Says(sign, Text.Get("Klip panoda: Ctrl+V")), "işaret söylüyor");
+            Ui.Copied = null;
+            Settings.Shared.CopyClips = false;
             CheckRealPast(window);
             Check(Coordinator.IsKeeping && Coordinator.Status.Clips == 1 && failed == null, "saklama sürüyor, ekran görüntüsü klip sayılmıyor " + failed);
             Wait(2500);

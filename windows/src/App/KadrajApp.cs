@@ -190,6 +190,7 @@ namespace Kadraj.App
             {
                 if (tray != null) tray.Tell(Text.Get("Klip kaydedilemedi"), Coordinator.IsKeeping ? problem + " " + Text.Get("Son saniyeler saklanmaya devam ediyor.") : problem);
             };
+            Coordinator.ClipSaved += delegate(Project p) { if (Settings.Shared.CopyClips) ChatCopy.Shared.Start(p, Settings.Shared.ChatLimit, true); };
             Coordinator.KeepingEnded += OnKeepingEnded;
             ProjectStore.Shared.Deleted += delegate(Project p) { streamMoments.Forget(p.Id); };
             ChatCopy.Ended += OnCopyEnded;

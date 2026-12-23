@@ -35,6 +35,8 @@ namespace Kadraj.App
         public int ReplayLength = 30;
         /// <summary>A shout makes a clip of them as well. How loud the user speaks into which microphone is known from the last time (VoiceLevel).</summary>
         public bool Reactions;
+        /// <summary>Such a clip goes to the clipboard at once, small enough for Discord (ChatLimit).</summary>
+        public bool CopyClips;
         public string VoiceMicrophone = "";
         public double VoiceUsual, VoiceLoud, VoiceHeard;
         /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>

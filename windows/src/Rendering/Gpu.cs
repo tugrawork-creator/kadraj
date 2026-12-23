@@ -204,6 +204,13 @@ namespace Kadraj.Rendering
             CreateStates();
         }
 
+        /// <summary>Everybody else comes first on the graphics card, above all the game that is being played. False: Windows did not want to.</summary>
+        public bool Yield()
+        {
+            const int Last = -7;
+            return ((IDXGIDevice)Device).SetGPUThreadPriority(Last) >= 0;
+        }
+
         static bool CanUseNv12(ID3D11Device device)
         {
             uint support;

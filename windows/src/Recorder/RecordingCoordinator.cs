@@ -42,6 +42,8 @@ namespace Kadraj.Recorder
             public Timestamp Time;
             /// <summary>null: the user has asked for it.</summary>
             public Reaction Reaction;
+            /// <summary>Or somebody in the chat of the stream has.</summary>
+            public bool IsOfChat;
         }
 
         readonly RecordingOverlays overlays = new RecordingOverlays();
@@ -76,6 +78,8 @@ namespace Kadraj.Recorder
         public event Action RecorderWanted;
         /// <summary>Why there is no clip of the last seconds. They are still being kept.</summary>
         public event Action<string> ClipFailed;
+        /// <summary>A clip that the user wanted, by the shortcut or by shouting, is in the library. Not for one that a viewer wanted.</summary>
+        public event Action<Project> ClipSaved;
         /// <summary>The last seconds are not kept any more: how many clips were made, and why it ended if the user did not want it.</summary>
         public event Action<int, RecordingResult> KeepingEnded;
 
@@ -412,13 +416,19 @@ namespace Kadraj.Recorder
             TryMark();
         }
 
+        /// <summary>The same for a viewer who has written it in the chat.</summary>
+        public bool MarkForChat()
+        {
+            return TryMark(true);
+        }
+
         /// <returns>False: there is nothing to mark right now.</returns>
-        public bool TryMark()
+        bool TryMark(bool isOfChat = false)
         {
             if (Phase != RecordingPhase.Recording || session == null) return false;
             if (session.IsKeeping)
             {
-                AskForClip(session);
+                AskForClip(session, null, isOfChat);
                 return true;
             }
             if (!session.Mark()) return false;
@@ -461,7 +471,7 @@ namespace Kadraj.Recorder
         /// A clip of the last seconds until now. While another one is being saved it waits for its turn, and nothing of it
         /// gets lost by that: what is kept now stays in memory until then.
         /// </summary>
-        void AskForClip(RecordingSession s, Reaction reaction = null)
+        void AskForClip(RecordingSession s, Reaction reaction = null, bool isOfChat = false)
         {
             long now = s.Clock.Position(RecordingClock.Now);
             bool isHurried = now - lastPress < RecordingClock.Second;
@@ -469,7 +479,7 @@ namespace Kadraj.Recorder
             if (isHurried) return;          // pressed twice to be sure, or while shouting: that is one clip
             s.Hold();
             if (reaction == null) s.NoteClip(now);
-            wanted.Enqueue(new ClipOrder { Until = reaction != null ? reaction.Until : now, Time = Timestamp.Now, Reaction = reaction });
+            wanted.Enqueue(new ClipOrder { Until = reaction != null ? reaction.Until : now, Time = Timestamp.Now, Reaction = reaction, IsOfChat = isOfChat });
             if (!isSaving) saving = SaveClips(s);
         }
 
@@ -560,6 +570,8 @@ namespace Kadraj.Recorder
             TellAboutClips(s);
             Action<string> failed = ClipFailed;
             if (clipFailed && failed != null) failed(problem);
+            Action<Project> saved = ClipSaved;
+            if (!clipFailed && !order.IsOfChat && saved != null) saved(clip.Project);
         }
 
         public void TogglePause()

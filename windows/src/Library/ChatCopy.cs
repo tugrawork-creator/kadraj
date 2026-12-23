@@ -96,7 +96,8 @@ namespace Kadraj.Library
         }
 
         /// <param name="limit">Megabytes</param>
-        public void Start(Project p, int limit)
+        /// <param name="yields">Somebody is playing meanwhile: the game comes first, even if it takes longer.</param>
+        public void Start(Project p, int limit, bool yields = false)
         {
             Ask();
             if (job != null && p.Id == Id && limit == Limit) return;
@@ -113,7 +114,7 @@ namespace Kadraj.Library
             small.Export = new ExportSettings { Fps = p.Screen.IsAlone ? p.Export.Fps : 60, SizeLimit = limit };
             ChatVideo last;
             known.TryGetValue(folder, out last);
-            job = new Job<ChatVideo>("Chat", (cancel, progress) => Make(small, folder, last, cancel, done => progress(1, done)), delegate(ChatVideo made, Exception e) { Finish(made, folder, e); });
+            job = new Job<ChatVideo>("Chat", (cancel, progress) => Make(small, folder, last, yields, cancel, done => progress(1, done)), delegate(ChatVideo made, Exception e) { Finish(made, folder, e); });
             job.Changed += Tell;
             Tell();
         }
@@ -181,7 +182,7 @@ namespace Kadraj.Library
         // ------------------------------------------------------------------ The video, on the thread of the work
 
         /// <param name="last">The one that was made last; null = none since Kadraj is running</param>
-        static ChatVideo Make(Project p, string folder, ChatVideo last, CancellationToken cancel, Action<double> progress)
+        static ChatVideo Make(Project p, string folder, ChatVideo last, bool yields, CancellationToken cancel, Action<double> progress)
         {
             string place = System.IO.Path.Combine(folder, Exporter.ShareFolder), name = FileName(p), print = PrintOf(p, folder);
             if (last != null && last.Print == print && last.File == name && IsAsMade(last, place)) return last;
@@ -195,7 +196,7 @@ namespace Kadraj.Library
                 made.Width = width;
                 made.Height = height;
                 made.Fps = fps;
-            });
+            }, yields);
             FileInfo file = new FileInfo(path);
             made.File = file.Name;
             made.Bytes = file.Length;

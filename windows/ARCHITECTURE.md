@@ -103,6 +103,9 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
   back through the microphone. There is one rule for every game, no words are recognized, and nothing is kept but how
   loud the user speaks into this microphone, for the next time (`Settings.VoiceIn`). The moment itself is in the events
   (`RecordingEvents.Reactions`) and has its flag in the editor, like a mark.
+- If the user wants it (`Settings.CopyClips`), such a clip goes to the clipboard as well, small enough for Discord (`ChatCopy`),
+  while the game goes on: the graphics card does everything else first (`Gpu.Yield`), and the sign over the game says when it can
+  be pasted. A clip that a viewer asked for in the chat never touches the clipboard (`MarkForChat`).
 - The shortcut that marks a moment or saves a clip is Ctrl+Alt+M, or K or J if another program has it (`HotKeys.MarkName`):
   the overlay of NVIDIA switches the microphone with it.
 - Shortcuts are noted with Raw Input, if the user wants them: only combinations with Ctrl, Alt or Win, and function keys.

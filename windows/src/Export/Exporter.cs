@@ -118,8 +118,9 @@ namespace Kadraj.Export
         /// </summary>
         /// <param name="mayReplace">Otherwise the file gets another name if there is one like it when it is finished.</param>
         /// <param name="sized">Width, height and pictures per second of the video, as soon as they are known; with a limit more than once</param>
-        public static string Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel, bool mayReplace = true, Action<int, int, int> sized = null)
+        public static string Run(Project project, RecordingEvents events, string folder, string destination, Action<double> progress, CancellationToken cancel, bool mayReplace = true, Action<int, int, int> sized = null, bool yields = false)
         {
+            Exporter.yields = yields;
             Validate(project, folder, destination, mayReplace);
             if (mayReplace && IsHeld(destination)) throw new UserException(Text.Get("Aynı adlı dosya başka bir programda açık, belki bir oynatıcıda. Orada kapat ya da başka bir ad seç."));
             string temporary = Path.Combine(Path.GetDirectoryName(destination), "~" + Guid.NewGuid().ToString("N").Substring(0, 8) + Unfinished);
@@ -156,6 +157,9 @@ namespace Kadraj.Export
                 catch (UnauthorizedAccessException) { }
             }
         }
+
+        /// <summary>Somebody plays while this is written, see Gpu.Yield. Of the thread that writes.</summary>
+        [ThreadStatic] static bool yields;
 
         /// <summary>How long a virus scanner or a backup may take to look at the old file, in milliseconds.</summary>
         const int Patience = 2000;
@@ -476,6 +480,7 @@ namespace Kadraj.Export
                 Gpu = new Gpu();
                 try
                 {
+                    if (yields) Gpu.Yield();
                     renderer = new FrameRenderer(Gpu);
                     Canvas = Gpu.CreateCanvas(width, height);
                     screen = Open(folder, project.Screen.File);

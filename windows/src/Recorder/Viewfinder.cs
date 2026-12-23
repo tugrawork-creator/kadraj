@@ -156,7 +156,7 @@ namespace Kadraj.Recorder
         /// <summary>The two ways to a clip: with a shortcut, and with a shout.</summary>
         readonly Stack ways;
         readonly TextBlock keyTitle = Ui.Text("", 14), keyNote = Ui.Text("", 13, null, Theme.Text2), shoutNote = Ui.Text("", 13, null, Theme.Text2);
-        readonly ToggleButton shout;
+        readonly ToggleButton shout, copies;
         // When there is nothing to see
         readonly Stack message;
         readonly TextBlock messageSign = Ui.Icon("", 34, Theme.Text2), messageTitle = Ui.Text("", 17, FontWeights.Bold), messageNote = Ui.Note("", 14);
@@ -246,7 +246,8 @@ namespace Kadraj.Recorder
             Grid shouting = new Grid { Width = LengthsWide };
             shouting.Children.Add(shout);
             shouting.Children.Add(Way("", null, shoutNote));
-            FrameworkElement pressing = Way(Glyph.Keyboard, keyTitle, keyNote);
+            Grid pressing = Way(Glyph.Keyboard, keyTitle, keyNote);
+            pressing.Children.Add(copies = CopyButton());
             pressing.Width = KeepWide;
             ways = Ui.Row(12, pressing, shouting);
             Grid below = new Grid { Height = WayHigh };
@@ -300,6 +301,21 @@ namespace Kadraj.Recorder
             Ui.Explain(b, tip);
             // The user can change the shortcut at any time.
             b.ToolTipOpening += delegate { b.ToolTip = tip + (HotKeys.ShotName != null ? " (" + HotKeys.ShotName + ")" : ""); };
+            return b;
+        }
+
+        /// <summary>Whether a clip goes to the clipboard as well: whoever plays with friends wants to show it to them now and not later.</summary>
+        static ToggleButton CopyButton()
+        {
+            string title = Text.Get("Klibi panoya da koy");
+            ToggleButton b = new SwitchButton
+            {
+                Style = Theme.Style("Chip"), Height = 32, FontSize = 13, IsChecked = Settings.Shared.CopyClips, HorizontalAlignment = HorizontalAlignment.Right,
+                Content = Ui.Row(6, Ui.Middle(new TextBlock { Text = Glyph.Copy, FontFamily = Theme.Icons, FontSize = 13 }), Ui.Middle(new TextBlock { Text = Text.Get("Panoya da") }))
+            };
+            AutomationProperties.SetName(b, title);
+            Ui.Explain(b, Text.Format("Klip kaydedilince Discord'a sığacak boyutta (%lld MB) hazırlanıp panoya konur. Sohbete Ctrl+V ile yapıştırırsın. Panoda önceden ne varsa onun yerine geçer.", Settings.Shared.ChatLimit));
+            b.Click += delegate { Settings.Shared.CopyClips = b.IsChecked == true; };
             return b;
         }
 
@@ -367,7 +383,7 @@ namespace Kadraj.Recorder
             Ui.Show(lengths, settings.Replay);
             Ui.Show(ways, settings.Replay);
             Ui.Show(gameNote, !settings.Replay);
-            Ui.Emphasize(keyTitle, Text.Format("%@ o anı klip olarak kaydeder", HotKeys.MarkName), HotKeys.MarkName);
+            Ui.Emphasize(keyTitle, Text.Format("%@ klip kaydeder", HotKeys.MarkName), HotKeys.MarkName);
             keyNote.Text = Text.Format("Son %@ bellekte bekler", Format.Roughly(settings.ReplayLength));
         }
 

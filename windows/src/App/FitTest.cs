@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Kadraj.Export;
+using Kadraj.Interop;
 using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Rendering;
@@ -166,6 +167,11 @@ namespace Kadraj.App
             long bytes = new FileInfo(path).Length;
             Check(bytes <= limit * Exporter.Megabyte && bytes > limit * Exporter.Megabyte * least, format + ": " + limit + " MB için " + Format.FileSize(bytes) + ", " + size + ", " + attempts + " denemede");
             Check(!isBack && before > 0.5, "ilerleme hiç geri gitmiyor");
+            using (Gpu gpu = new Gpu())
+            {
+                int order;
+                Check(gpu.Yield() && ((IDXGIDevice)gpu.Device).GetGPUThreadPriority(out order) >= 0 && order < 0, "ekran kartında oyuna öncelik verilebiliyor");
+            }
             using (Gpu gpu = new Gpu())
             using (VideoReader video = new VideoReader(gpu, path))
             using (AudioReader sound = AudioReader.Open(path))

@@ -6,6 +6,7 @@ using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Interop;
+using Kadraj.Library;
 using Kadraj.Shield;
 
 namespace Kadraj.Recorder
@@ -47,7 +48,12 @@ namespace Kadraj.Recorder
             };
             Content = sign;
             coordinator.StatusChanged += Update;
-            Closed += delegate { coordinator.StatusChanged -= Update; };
+            ChatCopy.Ended += OnCopied;
+            Closed += delegate
+            {
+                coordinator.StatusChanged -= Update;
+                ChatCopy.Ended -= OnCopied;
+            };
             Update();
         }
 
@@ -61,6 +67,14 @@ namespace Kadraj.Recorder
         {
             news = text;
             newsUntil = RecordingClock.Now + (long)(seconds * RecordingClock.Second);
+        }
+
+        /// <summary>A clip was to go to the clipboard at once: from now on it can be pasted, without leaving the game for Kadraj.</summary>
+        void OnCopied()
+        {
+            ChatCopy chat = ChatCopy.Shared;
+            Say(chat.Ready == null ? Text.Get("Klip panoya hazırlanamadı") : chat.IsCopied ? Text.Get("Klip panoda: Ctrl+V") : Text.Get("Pano meşgul, klip kütüphanede"), 4);
+            Update();
         }
 
         void Update()
