@@ -11,8 +11,8 @@ recording in the same app: automatic zooms that follow the cursor, a smoothed cu
 ripples, gradient backgrounds, the camera as a bubble or beside the screen, subtitles, and a text of what you
 say: delete a sentence from it and the video is cut. Export to MP4 or GIF.
 
-There are two native apps with the same project files. The Windows app has some features of its own, which are marked
-below: characters, highlights, screenshots and live streaming. The Mac app is written in Swift with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
+There are two native apps with the same project files. The Windows app has some features of its own, such as
+characters, highlights, screenshots and live streaming; they are marked below. The Mac app is written in Swift with SwiftUI, ScreenCaptureKit and AVFoundation, and uses the Liquid Glass design language of macOS 26. The
 Windows app is written in C# on top of what Windows brings along: WPF, Direct3D 11 and Media Foundation.
 Neither has third-party dependencies. The interface is in English and Turkish.
 
@@ -38,7 +38,7 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - **Director** on Windows: your camera or your character grows when you speak on stream, goes back to its corner when the
   game heats up and jumps forward when you shout. It does the same for a finished recording. **Show Replay** plays the
   last four seconds to your viewers once more, in slow motion. After the stream, Kadraj looks for the best moments by itself
-- **Screenshots** on Windows, with Ctrl+Alt+F or the Print Screen key: an area, a window or a display, and a game in full
+- **Screenshots** on Windows, with Ctrl+Alt+F or, if you choose it, the Print Screen key: an area, a window or a display, and a game in full
   screen at once. Add arrows, frames, text and a background, or hide a part for good. If you pressed too late while the last
   seconds of a game are being kept, choose a picture from the five seconds before
 - Pause and resume; the breaks are not in the video
@@ -84,7 +84,7 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - **Camera** as a bubble anywhere in the picture, beside the screen (left, right, above or below) or all alone. Each part
   of the video can have its own layout, with a smooth transition from one to the next
 - **A character instead of the camera** on Windows: a cat, a fox, a robot, a frog, a ghost or a skull talks with your voice
-  and looks at your mouse, in recordings and in streams. Add one to an old recording, or use PNG pictures of your own
+  and looks at your mouse or, in a game, at the game, in recordings and in streams. Add one to an old recording, or use PNG pictures of your own
 - **Your face above, the game below**: one button turns a game into an upright clip for Shorts, Reels or TikTok. Where
   your camera is in the picture already, as in a stream, Kadraj looks for it
 - 42 gradient backgrounds (mesh, pastel, dark, classic), a color, a picture or **the recording itself, enlarged and

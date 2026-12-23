@@ -39,7 +39,7 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 - Windows'ta **Yönetmen**: kameran ya da karakterin yayında konuşunca büyür, oyun kızışınca köşesine çekilir, bağırınca öne
   çıkar. Bitmiş bir kayda da aynısını yapar. **Tekrar Göster** son dört saniyeyi izleyicine ağır çekimde bir kez daha
   gösterir. Yayın bitince Kadraj kaydın güzel anlarını kendisi arar
-- Windows'ta **ekran görüntüsü**, Ctrl+Alt+F ya da Print Screen ile: bir alan, bir pencere ya da bütün ekran; tam ekran
+- Windows'ta **ekran görüntüsü**, Ctrl+Alt+F ile, istersen ayarlayıp Print Screen ile: bir alan, bir pencere ya da bütün ekran; tam ekran
   oyunda hiç sormadan. Üstüne ok, çerçeve, yazı ve arka plan koy ya da bir yeri geri gelmeyecek biçimde gizle. Oyunun son
   saniyelerini saklarken geç bastıysan önceki beş saniyeden bir kare seç
 - Duraklat, sürdür; aralar videoda yer almaz
@@ -82,8 +82,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 
 - **Kamera** görüntünün istediğin yerinde bir balon olur, ekranın yanına, üstüne ya da altına geçer ya da tek başına
   görünür. Videonun her bölümü başka türlü olabilir; birinden ötekine yumuşakça geçilir
-- Windows'ta **kamera yerine karakter**: kedi, tilki, robot, kurbağa, hayalet ya da kuru kafa senin sesinle konuşur, fareni
-  izler; kayıtta da yayında da. Eski bir kayda sonradan ekle ya da kendi PNG resimlerini kullan
+- Windows'ta **kamera yerine karakter**: kedi, tilki, robot, kurbağa, hayalet ya da kuru kafa senin sesinle konuşur, fareni ya da
+  oyunu izler; kayıtta da yayında da. Eski bir kayda sonradan ekle ya da kendi PNG resimlerini kullan
 - **Yüz üstte, oyun altta**: tek düğmeyle oyundan Shorts, Reels ya da TikTok için dikey klip çıkar. Kameran
   yayınlardaki gibi zaten görüntünün içindeyse Kadraj onu arar
 - 42 gradyan arka plan (mesh, pastel, koyu, klasik), düz renk, görsel ya da **kaydın kendisi, büyütülmüş ve bulanık**:
