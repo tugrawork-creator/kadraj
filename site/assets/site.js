@@ -32,6 +32,10 @@ addEventListener('DOMContentLoaded', () => {
   if (stage) film(stage, stage.querySelector(os === 'win' ? 'video.s-win' : 'video.s-mac'), $('pp')); // the other one is never loaded
   document.querySelectorAll('[data-loop]').forEach(box => film(box, box.querySelector('video'), box.querySelector('.pp')));
 
+  /* ---- the stack of cards: how high each of them is ---- */
+  const high = new ResizeObserver(all => all.forEach(e => e.target.style.setProperty('--h', e.target.offsetHeight + 'px')));
+  document.querySelectorAll('.card').forEach(c => high.observe(c));
+
   /* ---- the menu ---- */
   const nav = document.querySelector('body > nav'), drops = [...document.querySelectorAll('.drop')], burger = nav?.querySelector('.burger');
   const wide = matchMedia('(min-width: 861px)'), mouse = matchMedia('(hover: hover)');
