@@ -128,6 +128,8 @@ namespace Kadraj.Recorder
                 game = coordinator.Shield.Game;
                 list.Fill();
             }
+            // Started since: whoever comes to the desk for it finds it there.
+            if (coordinator.Shield != null) list.Meet(s != null && s.Front != null ? s.Front : game);
             List<string> lines = new List<string>();
             if (s != null)
             {
