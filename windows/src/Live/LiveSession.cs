@@ -326,7 +326,7 @@ namespace Kadraj.Live
             if (pixels == null) return;
             if (cameraUpload != null) cameraUpload.Dispose();
             cameraUpload = gpu.CreatePicture(pixels, w, h);
-            cameras.Add(cameraUpload, w & ~1, h & ~1, time);
+            cameras.Add(cameraUpload, w & ~1, h & ~1, Math.Max(time, RecordingClock.Now));
         }
 
         void TakeScreen(long time)
@@ -336,6 +336,9 @@ namespace Kadraj.Live
             {
                 Surface newest = latest();
                 if (newest == null) return;
+                // It may have taken a while until the graphics card was free, and this picture came in the meantime. Taken for an
+                // older one, it would be judged by what was to be hidden before it was there.
+                time = Math.Max(time, RecordingClock.Now);
                 PictureDelay.Moment taken = screens.Add(newest, waitingWidth, waitingHeight, time);
                 if (Shield == null || !IsRecorded(time, times == null ? time : times.Newest)) return;
                 taken.IsRead = true;

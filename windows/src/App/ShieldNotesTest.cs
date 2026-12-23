@@ -117,17 +117,36 @@ namespace Kadraj.App
             Check(IsHidden(late, 3.19, 0.8, 0.8) && IsHidden(late, 3.235, 0.8, 0.8) && !IsHidden(late, 3.3, 0.8, 0.8), "sonra da, film o resmi göstermeyi bırakana kadar");
 
             // A slow computer gives the pictures of a pause so late that the recording gets one of them, and nobody has looked at that.
+            Action<double, bool> film = (t, isStray) => back.AddPicture(at(t), position(at(t)), isStray);
             foreach (bool isSeen in new[] { false, true })
             {
                 back = new ShieldNotes { AreTextsRead = true };
                 for (int i = 0; i <= 75; i++) back.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), places, new List<Area>(), null);
-                back.AddStray(at(3.7), at(3.91));
-                // This one still saw what was there before.
+                film(3, false);
+                film(3.7, true);
+                film(3.92, false);
+                // These still saw what was there before, one of them when the recording had already gone on.
                 back.AddTexts(at(3.8), at(3), at(3), places, new List<Area>(), null);
+                back.AddTexts(at(3.91), at(3), at(3), places, new List<Area>(), null);
                 back.AddTexts(at(3.95), at(isSeen ? 3.7 : 3.92), at(3.7), places, new List<Area>(), Unseen.Resting);
                 back.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
                 late = back.Of(position);
                 Check(IsHidden(late, 3.21, 0.8, 0.8) == !isSeen && !IsHidden(late, 3.3, 0.8, 0.8), isSeen ? "ona biri baktıysa boşuna kapanan yok" : "duraklatma sırasından kalan bir resim kayda girerse kapalı");
+            }
+
+            // The computer is so busy that the film goes on showing it for a while. It does not matter what somebody has seen since then.
+            foreach (bool isLast in new[] { false, true })
+            {
+                back = new ShieldNotes { AreTextsRead = true };
+                for (int i = 0; i <= 75; i++) back.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), places, new List<Area>(), null);
+                film(3, false);
+                film(3.7, true);
+                back.AddTexts(at(3.85), at(3.8), at(3.7), places, new List<Area>(), Unseen.Resting);
+                if (!isLast) film(4.5, false);
+                back.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+                late = back.Of(position);
+                Check(!IsHidden(late, 3.1, 0.8, 0.8) && IsHidden(late, 3.21, 0.8, 0.8) && IsHidden(late, 3.79, 0.8, 0.8) && IsHidden(late, 3.9, 0.8, 0.8) == isLast,
+                    isLast ? "ve filmin son resmi oysa sonuna kadar" : "film onu ne kadar gösterirse o kadar");
             }
 
             // The same if somebody has seen it, and private texts are not looked for any more when it goes on.
@@ -357,9 +376,11 @@ namespace Kadraj.App
         /// Records a window with private lines in it while it is streamed to nobody. They change right before a pause and right
         /// before the end: the stream never sends those pictures, but the recording has them.
         /// </summary>
-        static void CheckRecording()
+        /// <param name="isBusy">Something else needs the graphics card nearly all the time, as on a slow computer.</param>
+        static void CheckRecording(bool isBusy = false)
         {
-            Console.WriteLine("Kaydın kendisi");
+            string where = isBusy ? "ekran kartı meşgulken kayıtta" : "kayıtta";
+            Console.WriteLine("Kaydın kendisi" + (isBusy ? ", ekran kartı meşgulken" : ""));
             string folder = Path.Combine(Path.GetTempPath(), "kadraj-shield-" + Guid.NewGuid().ToString("N")), before = Environment.GetEnvironmentVariable("KADRAJ_SETTINGS");
             if (string.IsNullOrEmpty(before)) Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(folder, "settings", "settings.json"));
             string[] first = { "Bugün hava çok güzel", "E-posta: deniz.kaya@example.com", "Yeni harita yarın açılıyor", "Tel: 0591 555 01 47" };
@@ -379,7 +400,19 @@ namespace Kadraj.App
                 RecordingSession s = new RecordingSession(id, o, store.MakeFolder(id), null);
                 s.WaitForDevices(3000);
                 s.Begin();
-                Thread.Sleep(2600);
+                Thread.Sleep(2000);
+                bool isOver = false;
+                Random random = new Random(7);
+                Thread other = new Thread(delegate()
+                {
+                    while (!Volatile.Read(ref isOver))
+                    {
+                        lock (s.Card.Sync) Thread.Sleep(random.Next(150, 300));
+                        Thread.Sleep(random.Next(20, 90));
+                    }
+                }) { IsBackground = true };
+                if (isBusy) other.Start();
+                Thread.Sleep(600);
                 bool cannotRead = s.Poll().Shield == null || s.Poll().Shield.CannotRead;
                 window.Says = second;
                 Thread.Sleep(120);
@@ -391,6 +424,7 @@ namespace Kadraj.App
                 Thread.Sleep(2000);
                 window.Says = last;
                 Thread.Sleep(150);
+                Volatile.Write(ref isOver, true);
                 RecordingResult r = s.Finish();
                 Exception problem = r.Project == null ? new UserException(r.Reason) : store.Save(r.Project);
                 s.Close(problem == null);
@@ -403,7 +437,9 @@ namespace Kadraj.App
                 string place = store.FolderOf(r.Project);
                 Project saved = Json.To<Project>(Json.Parse(File.ReadAllText(Path.Combine(place, Project.FileName))));
                 Check(saved.Masks.Count > 0 && saved.Masks.All(m => m.Origin == MaskOrigin.Shield) && saved.Masks.Exists(m => m.Kind == MaskKind.Cover), Say("kaydın yanında {0} kapak var", saved.Masks.Count));
-                Compare(saved, place, HiddenPlace.Forever, "kayıtta");
+                // Where nobody comes to reading, more is covered than has to be. But not everything.
+                Compare(saved, place, HiddenPlace.Forever, where, isBusy ? 0.25 : 0.75);
+                if (isBusy) return;
 
                 BitmapDecoder decoder;
                 using (FileStream f = File.OpenRead(Path.Combine(place, Project.ThumbnailFileName))) decoder = BitmapDecoder.Create(f, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -441,9 +477,76 @@ namespace Kadraj.App
             }
         }
 
+        /// <summary>The same for a clip, while only the last seconds are kept. In between the computer has slept for a moment.</summary>
+        static void CheckClip()
+        {
+            Console.WriteLine("Son saniyelerden bir klip");
+            string folder = Path.Combine(Path.GetTempPath(), "kadraj-shield-" + Guid.NewGuid().ToString("N")), before = Environment.GetEnvironmentVariable("KADRAJ_SETTINGS");
+            if (string.IsNullOrEmpty(before)) Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(folder, "settings", "settings.json"));
+            string[] first = { "Bugün hava çok güzel", "E-posta: deniz.kaya@example.com", "Yeni harita yarın açılıyor", "Tel: 0591 555 01 47" };
+            string[] second = { "Bugün hava çok güzel", "IBAN: TR33 0006 1005 1978 6457 8413 26", "Yeni harita yarın açılıyor", "Tel: 0592 555 01 83" };
+            string[] last = { "Bugün hava çok güzel", "Kart: 5555 5555 5555 4444", "Yeni harita yarın açılıyor", "Tel: 0593 555 01 12" };
+            TestWindow window = TestWindow.Open(0, false, !ShotTest.IsOnGitHub);
+            try
+            {
+                window.Says = new[] { first[0], "", first[2], "" };
+                Thread.Sleep(100);
+                RecordingOptions o = new RecordingOptions { Source = CaptureSource.Window(window.Window), SystemAudio = false, Fps = 30, Countdown = false, Replay = 5 };
+                o.Live = new LiveTarget { Url = "rtmp://127.0.0.1:9/live", Key = "test", Name = "Deneme" };
+                o.Live.Settings.Shield = new ShieldRules(null) { ReadsTexts = true };
+                ProjectStore store = new ProjectStore(Path.Combine(folder, "Kadraj"));
+                RecordingSession s = new RecordingSession(Guid.NewGuid(), o, null, null);
+                s.WaitForDevices(3000);
+                s.Begin();
+                Thread.Sleep(3000);
+                bool cannotRead = s.Poll().Shield == null || s.Poll().Shield.CannotRead;
+                window.Says = first;
+                Thread.Sleep(1500);
+                window.Says = second;
+                Thread.Sleep(1000);
+                s.Clock.Pause(RecordingClock.Now);
+                Thread.Sleep(700);
+                s.Clock.Resume(RecordingClock.Now);
+                Thread.Sleep(1000);
+                window.Says = last;
+                Thread.Sleep(500);
+                Guid id = Guid.NewGuid();
+                string place = store.MakeFolder(id);
+                s.Hold();
+                RecordingClip clip = null;
+                string problem = "";
+                try
+                {
+                    clip = s.SaveLast(id, place, s.Clock.Position(RecordingClock.Now), Timestamp.Now);
+                }
+                catch (UserException e)
+                {
+                    problem = ": " + e.Message;
+                }
+                s.LetGo();
+                s.Discard();
+                if (!Check(clip != null, "klip kaydedildi" + problem)) return;
+                clip.Close(true);
+                if (cannotRead) Console.WriteLine("  bu Windows'ta yazı tanıma yok, gerisi denenemedi");
+                else Compare(clip.Project, place, HiddenPlace.Forever, "klipte");
+            }
+            finally
+            {
+                window.End();
+                Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", before);
+                try
+                {
+                    Directory.Delete(folder, true);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
         /// <summary>Every picture of a recording with and without its covers: nothing private may be left, and the rest has to be there.</summary>
         /// <param name="known">After that nothing at all may be read (seconds).</param>
-        static void Compare(Project p, string folder, double known, string where)
+        /// <param name="least">In so many of the pictures the rest has to be there.</param>
+        static void Compare(Project p, string folder, double known, string where, double least = 0.75)
         {
             Project covered = Sheet.ScreenOnly(p, null), bare = Json.Copy(covered);
             bare.Masks.Clear();
@@ -474,7 +577,7 @@ namespace Kadraj.App
                 }
             foreach (string t in times.Take(8)) Console.WriteLine("      açık: " + t);
             Check(leaks == 0 && shown > 60, Say("{0}: özel yazı {1} resimde var, {2} tanesinde okunuyor", where, shown, leaks));
-            Check(readable > 0.75 * harmless, Say("{0}: zararsız satırlar %{1:0} resimde okunuyor", where, 100.0 * readable / Math.Max(1, harmless)));
+            Check(readable > least * harmless, Say("{0}: zararsız satırlar %{1:0} resimde okunuyor", where, 100.0 * readable / Math.Max(1, harmless)));
         }
 
         static byte[] Bgra(BitmapSource picture)
