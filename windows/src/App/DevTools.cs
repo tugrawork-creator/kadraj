@@ -189,7 +189,7 @@ namespace Kadraj.App
   Kadraj --shield-read <resim> <çıktı.tsv> [ölçek]       bir resimde okunan kelimeleri ve yerlerini yazar
   Kadraj --shield-cover <resim> <çıktı.png> <sol,üst,sağ,alt>...  bu yerler kapalıyken izleyicinin gördüğünü çizer
   Kadraj --shield-windows                                ekranda kaç pencere göründüğünü ve bunu bulmanın ne kadar sürdüğünü yazar (hangileri olduğunu yazmaz)
-  Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar
+  Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar; kopup geri gelen yayın
   Kadraj --chat-test                                     Twitch sohbetini okuyanı bu bilgisayardaki uydurma bir sunucuyla sınar (görünmez, sessiz)
   Kadraj --chat-read <kanal> [saniye]                    bir Twitch kanalının sohbetinde kaç mesaj geldiğini sayar; mesajları ve yazanları söylemez
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır

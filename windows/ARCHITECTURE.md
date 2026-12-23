@@ -117,6 +117,12 @@ A disk can be busy for seconds, for example with a game that loads. Neither the 
 thread of its own writes (`DiskQueue`), and what it has not got to yet lies in memory, at most 200 MB for each film. The
 end of a recording waits for a slow disk as long as that takes anything (`Mp4Writer.Progress`), but not for one that hangs.
 
+A stream (`Live/LiveOutput`) that loses its connection connects again by itself, with growing pauses. What a service says then
+counts differently: one that has never held the stream and refuses it does so because of the key, and asking again would not
+help; one that has held it (`QuickEnd`) may only not have noticed yet that the old connection is gone, and is asked for three
+minutes. Nothing that was made while nobody was connected is sent afterwards. `--live-evil` plays all of that with services on
+this computer (`LiveReturnTest`).
+
 ## Screenshots
 `HotKeys` or a button -> `ShotTaker` (interface thread, leads) -> `DesktopNow` and `ShotCamera` (MTA) -> `ShotPicker` ->
 clipboard -> `ShotStore` (the file) -> `ShotCardWindow`, or in a game only `ShotSignWindow`.
@@ -587,6 +593,7 @@ nothing can be seen),
 `--own-windows <dir>` (what is shown beside a recording is in no picture and does not get in the way of the mouse; opens windows
 and clicks, only on GitHub's machines),
 `--ui-replay <dir>` (what can be chosen for the last seconds; nothing can be seen),
+`--live-evil` (servers of its own that mean harm, refuse, hang up and come back),
 `--face-test <dir>` (the face above the game, also out of a film that shows both, measured in what is drawn),
 `--recycle-test <dir>` (puts something in the recycle bin only on GitHub's machines), `--session-test <dir>` and
 `--capture-test <dir>` (record windows of their own), `--camera-test <dir>` and `--ui-camera <dir>` (record a camera alone,
