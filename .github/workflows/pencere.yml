@@ -1,0 +1,38 @@
+name: Window
+on: push
+permissions:
+  contents: read
+jobs:
+  window:
+    name: window ${{ matrix.n }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      KADRAJ_LANGUAGE: tr
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        shell: powershell
+        run: ./windows/build.ps1
+      - name: Allow to record without a frame
+        shell: powershell
+        run: |
+          foreach ($root in "HKLM:", "HKCU:") {
+            $key = "$root\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\graphicsCaptureWithoutBorder"
+            foreach ($path in $key, "$key\NonPackaged") {
+              if (-not (Test-Path $path)) { New-Item $path -Force -ErrorAction Continue | Out-Null }
+              Set-ItemProperty $path Value Allow -ErrorAction Continue
+            }
+          }
+      - name: Record a window again and again
+        run: |
+          failed=0
+          for i in $(seq 1 12); do echo "=== TUR $i"; windows/build/Kadraj.exe --capture-test "$RUNNER_TEMP/capture$i" pointer || failed=1; done
+          exit $failed
