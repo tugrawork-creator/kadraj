@@ -96,6 +96,34 @@ namespace Kadraj.App
             foreach (double x in new[] { 0.2, 0.7 })
                 Check(IsHidden(hidden, 1.9, x, 0.72) && !IsHidden(hidden, 1.9, x, 0.4) && new[] { 2.05, 2.17, 2.3 }.All(t => new[] { 0.12, 0.4, 0.72 }.All(y => IsHidden(hidden, t, x, y))) && !IsHidden(hidden, 2.36, x, 0.4) && IsHidden(hidden, 2.36, x, 0.12) && IsHidden(hidden, 3.5, x, 0.12),
                     (x < 0.5 ? "özel bir yazının" : "okunmamış bir yerin") + " kimse bakmazken gittiği yol yalnızca o sırada kapalı");
+
+            // The computer is late: the recording has the picture before this one until shortly before somebody looks.
+            notes = new ShieldNotes { AreTextsRead = true };
+            for (int i = 0; i <= 50; i++) notes.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), place(0.7), fog(0.7), null);
+            notes.AddTexts(at(2.45), at(2.3), at(2.05), place(0.1), fog(0.1), new[] { 0.6 });
+            for (int i = 0; i < 40; i++) notes.AddTexts(at(2.6 + 0.04 * i), at(2.59 + 0.04 * i), at(2.59 + 0.04 * i), place(0.1), fog(0.1), null);
+            notes.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+            hidden = notes.Of(t => t - start);
+            Check(new[] { 0.2, 0.7 }.All(x => IsHidden(hidden, 2.44, x, 0.4) && !IsHidden(hidden, 2.47, x, 0.4)), "resimler geç gelirse o yol, sonrakine bakılana kadar kapalı");
+
+            // One has gone, and another one stands exactly where it stood.
+            notes = new ShieldNotes { AreTextsRead = true };
+            for (int i = 0; i <= 50; i++) notes.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), place(0.5), new List<Area>(), null);
+            List<NamedPlace> next = new List<NamedPlace> { new NamedPlace { Place = new Area(0.1, 0.5, 0.3, 0.55), Name = 7 } };
+            notes.AddTexts(at(2.35), at(2.3), at(2.05), next, new List<Area>(), new[] { 0.45 });
+            notes.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+            hidden = notes.Of(t => t - start);
+            Check(new[] { 0.1, 0.3, 0.52, 0.7, 0.96 }.All(y => IsHidden(hidden, 2.17, 0.2, y)), "yerine başkası gelen bir yazının gittiği yol da kapalı");
+
+            // Something rests, and is found by two readings. What is beside it is scrolled.
+            notes = new ShieldNotes { AreTextsRead = true };
+            List<NamedPlace> twice = place(0.7).Concat(place(0.7)).ToList();
+            List<Area> low = new List<Area> { new Area(0.6, 0.97, 0.8, 1.007) };
+            for (int i = 0; i <= 50; i++) notes.AddTexts(at(0.04 * i + 0.01), at(0.04 * i), at(0.04 * i), place(0.7), low, null);
+            for (int i = 0; i < 10; i++) notes.AddTexts(at(2.11 + 0.1 * i), at(2.1 + 0.1 * i), at(2.02 + 0.1 * i), twice, low, new[] { 0.2 });
+            notes.AddWindows(RecordingClock.Now, 0, 0, new List<Area>());
+            hidden = notes.Of(t => t - start);
+            Check(new[] { 2.05, 2.25, 2.75 }.All(t => IsHidden(hidden, t, 0.2, 0.72) && !IsHidden(hidden, t, 0.2, 0.6) && !IsHidden(hidden, t, 0.2, 0.85) && IsHidden(hidden, t, 0.7, 0.98) && !IsHidden(hidden, t, 0.7, 0.85)), "yerinde duran bir şey, yanındaki kayarken bir yol almıyor");
         }
 
         /// <summary>The recorder waits for a new picture after a pause, and only then: at the beginning it would wait for ever.</summary>
@@ -464,7 +492,7 @@ namespace Kadraj.App
                 Project saved = Json.To<Project>(Json.Parse(File.ReadAllText(Path.Combine(place, Project.FileName))));
                 Check(saved.Masks.Count > 0 && saved.Masks.All(m => m.Origin == MaskOrigin.Shield) && saved.Masks.Exists(m => m.Kind == MaskKind.Cover), Say("kaydın yanında {0} kapak var", saved.Masks.Count));
                 // Where nobody comes to reading, more is covered than has to be. But not everything.
-                Compare(saved, place, HiddenPlace.Forever, where, isBusy ? 0.25 : 0.75);
+                Compare(saved, place, HiddenPlace.Forever, where, isBusy ? 0.25 : 0.5);
                 if (isBusy) return;
 
                 BitmapDecoder decoder;
@@ -585,8 +613,8 @@ namespace Kadraj.App
 
         /// <summary>Every picture of a recording with and without its covers: nothing private may be left, and the rest has to be there.</summary>
         /// <param name="known">After that nothing at all may be read (seconds).</param>
-        /// <param name="least">In so many of the pictures the rest has to be there.</param>
-        static void Compare(Project p, string folder, double known, string where, double least = 0.75)
+        /// <param name="least">In so many of the pictures the rest has to be there. How many there are depends on how often a busy machine misses a picture: then the whole way is covered on purpose. How long that lasts is what CheckWays looks at.</param>
+        static void Compare(Project p, string folder, double known, string where, double least = 0.5)
         {
             Project covered = Sheet.ScreenOnly(p, null), bare = Json.Copy(covered);
             bare.Masks.Clear();
