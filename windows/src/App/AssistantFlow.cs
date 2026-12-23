@@ -47,6 +47,7 @@ namespace Kadraj.App
                 TalkingTo(false);
                 SigningIn();
                 KeepingIt();
+                Covering();
                 KadrajApp.OpenEditor(DirectedSample());
                 EditorWindow w = Open<EditorWindow>();
                 Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "düzenleyici açıldı " + w.Player.LoadError);
@@ -330,6 +331,27 @@ namespace Kadraj.App
             }
         }
 
+        /// <summary>What becomes of a place that is covered in the open video, in an edit that was begun before</summary>
+        static void Covering()
+        {
+            Console.WriteLine("Kapatılan yerler");
+            Func<double, Mask> mask = width => new Mask { Start = 1, End = 2, Width = width, Height = 0.1 };
+            Mask first = mask(0.1), second = mask(0.2), third = mask(0.3), larger = Json.Copy(first);
+            larger.Width = 0.6;
+            Func<List<Mask>, List<Mask>, List<Mask>, string> covered = delegate(List<Mask> inEdit, List<Mask> now, List<Mask> known)
+            {
+                Project p = new Project { Masks = Json.Copy(inEdit) };
+                Session.KeepCovered(p, now, known);
+                return string.Join(" ", p.Masks.Select(m => Math.Round(m.Width * 10)));
+            };
+            Func<Mask[], List<Mask>> list = all => new List<Mask>(all);
+            Check(covered(list(new[] { first }), list(new[] { first, second }), list(new[] { first })) == "1 2", "sonradan kapatılan ekleniyor");
+            Check(covered(list(new[] { third }), list(new[] { first }), list(new[] { first })) == "3", "yapay zekânın bilerek kaldırdığı geri gelmiyor");
+            Check(covered(list(new[] { third }), list(new[] { larger }), list(new[] { first })) == "3 6", "ama kullanıcı onu sonradan büyüttüyse geliyor");
+            Check(covered(list(new[] { first }), list(new[] { larger }), list(new[] { first })) == "6", "büyütülen, büyük haliyle");
+            Check(covered(list(new[] { first }), list(new Mask[0]), list(new[] { first })) == "1", "açık videoda silinen burada duruyor");
+        }
+
         // ------------------------------------------------------------------ In the editor
 
         static AssistantSheet SheetOf(EditorWindow w)
@@ -549,6 +571,21 @@ namespace Kadraj.App
                 double plain = PlainShare(minds.Questions[1].Body);
                 Check(round == 0 ? plain < 0.5 : plain > 0.8, (round == 0 ? "klibin resminde ekran görünüyor: " : "sonradan kapatılan yer eski klibin resminde de kapalı: ") + (plain * 100).ToString("0") + " % tek renk");
             }
+            // Covered while the wish is being fulfilled: the next picture knows it already.
+            m.Undo();
+            foreach (string which in new[] { "", "\"clip\":2," })
+                using (ManualResetEvent until = new ManualResetEvent(false))
+                {
+                    minds.Plan(new FakeMinds.Turn { Words = "Şimdi bakacağım", Tools = new[] { "look", "{" + which + "\"view\":\"screen\",\"times\":[14]}" }, Until = until }, Says("Baktım."));
+                    Wish(w, "Bir bak");
+                    WaitFor(() => Tells(w, "Şimdi"), 30000);
+                    m.Update("Sınama", p => p.Masks.Add(Json.Copy(secret)), false);
+                    until.Set();
+                    IsDone(w);
+                    double plain = PlainShare(minds.Questions[1].Body);
+                    Check(plain > 0.8 && minds.Complaints.Length == 0, "iş sürerken kapatılan yer " + (which.Length > 0 ? "klibin" : "videonun") + " resminde de kapalı: " + (plain * 100).ToString("0") + " % tek renk");
+                    if (which.Length == 0) m.Undo();
+                }
             Press(Button(page, Text.Format("%lld Klibi Yap", 2)));
             WaitFor(() => Kadraj.Highlights.HighlightClips.Making == 0 && named("Klibi Aç") == 3, 30000);
             foreach (string clipName in new[] { "Girişteki plan", "Kapanış, kısa" })
@@ -904,34 +941,60 @@ namespace Kadraj.App
             Kadraj.Export.ExportPanel.Robot = null;
         }
 
-        /// <summary>Whoever closes the window all the same does not find an edit there that they have never seen.</summary>
+        /// <summary>
+        /// The wish is fulfilled while the window asks. Whoever stays gets the edit; whoever closes the window all the same does not
+        /// find one in the recording that they have never seen, also if it was another question.
+        /// </summary>
         static EditorWindow FinishingBehindTheQuestion(EditorWindow w)
         {
             Func<string, string[], int> robot = Dialog.Robot;
             Project before = w.Model.Project;
-            bool wasApplied = false;
+            string file = Path.Combine(folder, "yarım.mp4");
+            Kadraj.Export.ExportPanel.Robot = () => file;
+            for (int round = 0; round < 3; round++)
             using (ManualResetEvent until = new ManualResetEvent(false))
             {
+                List<string> asked = new List<string>();
+                bool wasApplied = false, isStaying = round == 0;
                 minds.Forget();
                 minds.Plan(Says("", "edit_recording", "{\"keep\":[{\"from\":12,\"to\":18}]}"), new FakeMinds.Turn { Words = "Hâlâ yazıyor", Until = until });
                 Wish(w, "Kısalt");
                 WaitFor(() => Tells(w, "Hâlâ"), 30000);
+                if (round == 2)
+                {
+                    w.OpenExport();
+                    Wait(150);
+                    Press(Button(w.Export, "Dışa Aktar…"));
+                    Wait(100);
+                }
                 Dialog.Robot = delegate(string title, string[] buttons)
                 {
+                    asked.Add(title);
                     until.Set();
-                    WaitFor(() => !w.Inspector.Assistant.IsRunning, 20000);
+                    WaitFor(() => !Has(w.Inspector.Assistant, "Vazgeç"), 20000);
                     Wait(700);      // long enough for it to be saved by itself
-                    wasApplied = w.Model.Project != before;
-                    return 0;
+                    wasApplied |= w.Model.Project != before;
+                    return isStaying ? 1 : 0;
                 };
                 w.Close();
                 Wait(200);
                 Dialog.Robot = robot;
+                Check(!wasApplied && asked.Last() == Text.Get("Yapay zekâ hâlâ çalışıyor") && asked.Count == (round == 2 ? 2 : 1), "iş, soru dururken bitti ve bekletildi: " + string.Join(", ", asked));
+                if (isStaying)
+                {
+                    Check(Open<EditorWindow>() == w && w.Model.Project != before && Has(w.Inspector.Assistant, "Geri Al") && !Has(w.Inspector.Assistant, "Yine de Uygula"), "pencere kaldı, kurgu uygulandı");
+                    w.Model.Undo();
+                    before = w.Model.Project;
+                    continue;
+                }
+                Check(Open<EditorWindow>() == null, "pencere kapandı");
+                Project saved = new ProjectStore(ProjectStore.Shared.Root).Projects.Find(p => p.Id == before.Id);
+                Check(saved != null && Session.IsSame(saved, before) && Session.IsSame(ProjectStore.Shared.Projects.Find(p => p.Id == before.Id), before), "istenmeyen kurgu kayıtta kalmadı");
+                w = Reopened(before.Id);
+                before = w.Model.Project;
             }
-            Check(wasApplied && Open<EditorWindow>() == null, "iş, soru dururken bitti ve pencere kapandı");
-            Project saved = new ProjectStore(ProjectStore.Shared.Root).Projects.Find(p => p.Id == before.Id);
-            Check(saved != null && Session.IsSame(saved, before) && Session.IsSame(ProjectStore.Shared.Projects.Find(p => p.Id == before.Id), before), "istenmeyen kurgu kayıtta kalmadı");
-            return Reopened(before.Id);
+            Kadraj.Export.ExportPanel.Robot = null;
+            return w;
         }
     }
 }

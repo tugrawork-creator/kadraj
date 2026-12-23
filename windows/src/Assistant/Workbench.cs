@@ -17,7 +17,7 @@ namespace Kadraj.Assistant
         /// <summary>Its edit. The recording it belongs to stays as it is.</summary>
         public Project Project;
         /// <summary>What was covered in the open video when it was proposed. If one of these is not in the clip, that was wanted.</summary>
-        public HashSet<Guid> Covered = new HashSet<Guid>();
+        public List<Mask> Covered = new List<Mask>();
         public string Why = "";
         public string Name { get { return Project.Name; } }
         public double Length { get { return Project.OutputDuration; } }
@@ -57,6 +57,9 @@ namespace Kadraj.Assistant
         readonly RecordingEvents events;
         /// <summary>The areas that were covered here, as they were left. One that the user has changed since is theirs.</summary>
         List<Mask> covered = new List<Mask>();
+        /// <summary>What was covered when this wish began, and what is by now</summary>
+        List<Mask> begun = new List<Mask>();
+        Func<List<Mask>> covers;
 
         /// <summary>The edit as it is now</summary>
         public Project Draft { get; private set; }
@@ -79,9 +82,12 @@ namespace Kadraj.Assistant
         }
 
         /// <summary>The next wish begins with this.</summary>
-        public void Begin(Project now)
+        /// <param name="covers">What is covered in the open video at that moment. A wish may take many minutes.</param>
+        public void Begin(Project now, Func<List<Mask>> covers)
         {
             Draft = Json.Copy(now);
+            begun = Json.Copy(now.Masks);
+            this.covers = covers;
             HasChanged = HasProposed = false;
             proposed = 0;
         }
@@ -207,7 +213,10 @@ namespace Kadraj.Assistant
                     case "look":
                         int? number = a.Whole("clip", 1, MostNumbers);
                         if (number > Clips.Count) a.Complain("clip", "there is no clip " + number);
-                        Project seen = number.HasValue && number <= Clips.Count ? Clips[number.Value - 1].CoveredAs(Draft) : Draft;
+                        // A place that the user has covered since this wish began must not be in the picture either.
+                        Project seen = Json.Copy(Draft);
+                        Session.KeepCovered(seen, covers(), begun);
+                        if (number.HasValue && number <= Clips.Count) seen = Clips[number.Value - 1].CoveredAs(seen);
                         string what1;
                         byte[] picture = reader.Look(The(seen), a, (done, what) => progress(done), cancel, out what1);
                         outcome.Words = (number.HasValue ? "Clip " + number + ". " : "") + what1;
@@ -283,7 +292,7 @@ namespace Kadraj.Assistant
             if (edited.OutputDuration < ShortestClip) throw new UserException("This clip is shorter than a second, so it was not taken.");
             if (!replaces.HasValue && (proposed == MostClips || Clips.Count == MostNumbers))
                 throw new UserException("There are " + proposed + " new clips already, more are not possible. With replaces one of them can be exchanged.");
-            ClipIdea idea = new ClipIdea { Project = edited, Covered = new HashSet<Guid>(Draft.Masks.Select(m => m.Id)), Why = why.Length > 200 ? why.Substring(0, 200).Trim() + "…" : why };
+            ClipIdea idea = new ClipIdea { Project = edited, Covered = Json.Copy(Draft.Masks), Why = why.Length > 200 ? why.Substring(0, 200).Trim() + "…" : why };
             int number = replaces ?? Clips.Count + 1;
             if (replaces.HasValue) Clips[number - 1] = idea;
             else

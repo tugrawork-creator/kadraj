@@ -121,14 +121,15 @@ namespace Kadraj.Assistant
         /// does not want to find it in what somebody else makes of the recording, or in a picture that goes to a model.
         /// </summary>
         /// <param name="now">What is covered in the open video</param>
-        /// <param name="known">What was covered when that edit was begun. If one of these is not in it, that was wanted.</param>
-        public static void KeepCovered(Project edit, List<Mask> now, ICollection<Guid> known)
+        /// <param name="known">What was covered when that edit was begun. If one of these is not in it, that was wanted, unless the user
+        /// has changed it since: then it is theirs.</param>
+        public static void KeepCovered(Project edit, List<Mask> now, List<Mask> known)
         {
             foreach (Mask m in Json.Copy(now))
             {
                 int at = edit.Masks.FindIndex(x => x.Id == m.Id);
                 if (at >= 0) edit.Masks[at] = m;
-                else if (!known.Contains(m.Id)) edit.Masks.Add(m);
+                else if (!known.Exists(k => Json.Same(k, m))) edit.Masks.Add(m);
             }
         }
 
@@ -137,11 +138,12 @@ namespace Kadraj.Assistant
         /// the end of it was not possible, what is there until then comes back, with the problem.
         /// </summary>
         /// <param name="wish">In words that the model understands</param>
+        /// <param name="covers">What is covered in the open video at that moment: the user goes on editing meanwhile. Any thread.</param>
         /// <param name="tell">What it is doing, and how much of that is done (0 ... 1; NaN = nobody knows)</param>
         /// <param name="writes">What it is writing to the user</param>
-        public Finding Fulfil(string wish, Project now, Action<Doing, double> tell, Action<string> writes, CancellationToken cancel)
+        public Finding Fulfil(string wish, Project now, Func<List<Mask>> covers, Action<Doing, double> tell, Action<string> writes, CancellationToken cancel)
         {
-            bench.Begin(now);
+            bench.Begin(now, covers);
             string news = "";
             if (known == null) news = "The recording:\n<recording>\n" + bench.Read(done => tell(Doing.Listening, done), cancel) + "</recording>\n\n" + bench.Known();
             else if (!IsSame(known, now)) news = "The user has changed the edit since. It is now:\n" + bench.Edit() + "\n";

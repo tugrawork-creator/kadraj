@@ -54,14 +54,23 @@ namespace Kadraj.Editor
         }
 
         /// <summary>A wish is being fulfilled. Whoever closes the window now loses what is done of it.</summary>
-        public bool IsRunning { get { return sheet.IsRunning; } }
+        public bool IsUnfinished { get { return sheet.IsUnfinished; } }
         /// <summary>What has to be paid for that wish so far (US dollars); 0 if nothing extra is</summary>
         public double Spent { get { return sheet.Spent; } }
 
-        /// <summary>The wish was fulfilled while the user was asked, and they do not want what came of it.</summary>
-        public void TakeBack()
+        /// <summary>
+        /// The window asks whether it may close. What is finished behind the question is not applied until Release, so that
+        /// whoever closes the window does not find an edit in the recording that they have never seen.
+        /// </summary>
+        public void Hold()
         {
-            sheet.TakeBack();
+            sheet.Hold();
+        }
+
+        /// <summary>The window stays.</summary>
+        public void Release()
+        {
+            sheet.Release();
         }
 
         internal AssistantSheet Sheet { get { return sheet; } }
@@ -114,6 +123,8 @@ namespace Kadraj.Editor
         /// </summary>
         Project left, leftBefore;
         bool isHalf;
+        /// <summary>Nothing may be applied at the moment, see Hold. / It would have been, otherwise.</summary>
+        bool isHeld, isDue;
         /// <summary>The edit that was last compared with leftBefore, and whether it is still the same</summary>
         Project compared;
         bool isUntouched;
@@ -194,8 +205,8 @@ namespace Kadraj.Editor
             Expire();
         }
 
-        public bool IsRunning { get { return job != null; } }
-        public double Spent { get { return job == null || session == null ? 0 : session.Cost - begun; } }
+        public bool IsUnfinished { get { return job != null || isDue; } }
+        public double Spent { get { return !IsUnfinished || session == null ? 0 : session.Cost - begun; } }
         bool IsReady { get { return !isChoosing && Accounts.Current != Way.None; } }
         bool HasNews { get { return job != null || trouble != null || finding != null || ownWords != null || lost > 0; } }
         static bool KnowsPlan { get { return Accounts.Current != Way.ChatGpt || Settings.Shared.KnowsPlan; } }
@@ -546,11 +557,13 @@ namespace Kadraj.Editor
             if (isWritten) field.Text = "";
             Session s = session;
             Project now = Json.Copy(Project);
+            EditorModel open = Model;
             begun = s.Cost;
             Job<Finding> mine = null;
             mine = job = new Job<Finding>("Assistant", delegate(CancellationToken cancel, Action<int, double> progress)
             {
-                return s.Fulfil(asked, now, (what, share) => progress((int)what, share), delegate(string more)
+                // Every step of the user makes another Project, so what is read here does not change.
+                return s.Fulfil(asked, now, () => open.Project.Masks, (what, share) => progress((int)what, share), delegate(string more)
                 {
                     Dispatcher.BeginInvoke((Action)delegate
                     {
@@ -652,7 +665,11 @@ namespace Kadraj.Editor
                 isHalf = halt != null;
                 compared = null;
                 // Whoever has gone on editing meanwhile decides themselves what counts, and what is only half done nobody has seen yet.
-                if (!isHalf && IsUntouched) Apply();
+                if (!isHalf && IsUntouched)
+                {
+                    if (isHeld) isDue = true;
+                    else Apply();
+                }
             }
             Ui.Announce(this, halt != null ? halt.Words : found.Words);
         }
@@ -675,16 +692,25 @@ namespace Kadraj.Editor
         /// <summary>Once something else was changed, the last step is not this one any more.</summary>
         bool CanTakeBack { get { return applied != null && Project == applied && Model.CanUndo; } }
 
-        public void TakeBack()
+        public void Hold()
         {
-            if (CanTakeBack) Model.Undo();
+            isHeld = true;
+        }
+
+        public void Release()
+        {
+            isHeld = false;
+            bool wasDue = isDue;
+            isDue = false;
+            if (wasDue && left != null && IsUntouched) Apply();
+            Expire();
         }
 
         void Apply()
         {
             if (left == null) return;
             Project edited = Json.Copy(left), before = Project;
-            Session.KeepCovered(edited, before.Masks, leftBefore.Masks.ConvertAll(m => m.Id));
+            Session.KeepCovered(edited, before.Masks, leftBefore.Masks);
             left = null;
             Change(Text.Get("Yapay Zekâ Kurgusu"), p => Session.Take(edited, p), false);
             if (Project != before)
@@ -714,7 +740,7 @@ namespace Kadraj.Editor
             });
             return Ui.Column(12, ShownWhile(() => left != null, Ui.Column(12, Hint(text, Ui.Icon(Glyph.Info, 18), null, null), apply)),
                 ShownWhile(() => left == null && isSame, Hint(Text.Get("Kurgu zaten böyle, değişen bir şey yok."), Glyph.Info)),
-                ShownWhile(() => left == null && CanTakeBack, Wide(Text.Get("Geri Al"), Glyph.Undo, TakeBack)));
+                ShownWhile(() => left == null && CanTakeBack, Wide(Text.Get("Geri Al"), Glyph.Undo, delegate { Model.Undo(); })));
         }
 
         UIElement Result()

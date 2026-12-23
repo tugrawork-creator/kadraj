@@ -412,38 +412,33 @@ namespace Kadraj.Editor
         {
             base.OnClosing(e);
             if (e.Cancel) return;
-            if (Export != null && Export.IsRunning)
+            Inspector.Assistant.Hold();
+            if (MayClose())
             {
-                if (Dialog.Ask(this, Text.Get("Dışa aktarma sürüyor"), Text.Get("Pencereyi kapatırsan dışa aktarma durur ve yarım kalan dosya silinir."), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
-                {
-                    e.Cancel = true;
-                    return;
-                }
-            }
-            if (Model.Privacy.IsSearching && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Özel bilgiler hâlâ aranıyor"), Text.Get("Pencereyi kapatırsan arama durur ve hiçbir yer kapatılmaz."), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1) != 0)
-            {
-                e.Cancel = true;
+                // Only now is it certain.
+                if (Export != null) Export.Stop();
                 return;
             }
+            Inspector.Assistant.Release();
+            e.Cancel = true;
+        }
+
+        /// <summary>Asks about everything that would be lost, and saves. Nothing is stopped yet: the last answer may be no.</summary>
+        bool MayClose()
+        {
+            if (Export != null && Export.IsRunning && Dialog.Ask(this, Text.Get("Dışa aktarma sürüyor"), Text.Get("Pencereyi kapatırsan dışa aktarma durur ve yarım kalan dosya silinir."),
+                new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0) return false;
+            if (Model.Privacy.IsSearching && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Özel bilgiler hâlâ aranıyor"), Text.Get("Pencereyi kapatırsan arama durur ve hiçbir yer kapatılmaz."), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1) != 0) return false;
             if (Model.Speech.IsRunning && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Konuşma yazıya dökülüyor"),
                 Text.Get("Pencereyi kapatırsan durur ve metin gelmez.") + " " + Text.Get("Wiro başlamış bir iş için yine de ücret alabilir.")
                     + (KadrajApp.IsQuitting ? " " + Text.Get("Hemen durdurulamazsa gönderilen ses orada bir ay kalabilir.") : ""),
-                new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
-            {
-                e.Cancel = true;
-                return;
-            }
-            if (Inspector.Assistant.IsRunning && !Model.IsDeleted)
+                new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0) return false;
+            // Also if it has finished behind one of the other questions: it is paid, and the user has not seen it yet.
+            if (Inspector.Assistant.IsUnfinished && !Model.IsDeleted)
             {
                 double spent = Inspector.Assistant.Spent;
                 if (Dialog.Ask(this, Text.Get("Yapay zekâ hâlâ çalışıyor"), Text.Get("Pencereyi kapatırsan iş durur ve o ana kadar yaptığı kaybolur.")
-                    + (spent > 0 ? " " + Text.Format("Bu kısım en az %@ tuttu, ücreti yine alınır.", Format.Dollars(spent)) : ""), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
-                {
-                    e.Cancel = true;
-                    return;
-                }
-                // It may have finished behind the question.
-                Inspector.Assistant.TakeBack();
+                    + (spent > 0 ? " " + Text.Format("Bu kısım en az %@ tuttu, ücreti yine alınır.", Format.Dollars(spent)) : ""), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0) return false;
             }
             isClosing = true;
             name.Commit();
@@ -453,11 +448,9 @@ namespace Kadraj.Editor
                 new[] { Text.Get("Kaydetmeden Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
             {
                 isClosing = false;
-                e.Cancel = true;
-                return;
+                return false;
             }
-            // Only now is it certain that the window closes.
-            if (Export != null) Export.Stop();
+            return true;
         }
 
         /// <summary>Nobody waits any more for what Wiro is doing for this window.</summary>
