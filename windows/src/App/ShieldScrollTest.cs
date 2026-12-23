@@ -87,10 +87,10 @@ namespace Kadraj.App
         }
 
         /// <summary>
-        /// Two lines are other ones, and the one between them has not moved: a list that somebody edits, not a page that was
-        /// scrolled. If everything is another one, nobody knows.
+        /// Nobody can tell how far a page was scrolled: then all of the way counts. Something in between that has not moved says
+        /// nothing: it may lie above the page or below it, like a window that is always on top, or a picture behind the letters.
         /// </summary>
-        static void CheckInPlace()
+        static void CheckUnknownWays()
         {
             Page page = PageToScroll();
             byte[] light = LightOf(page), one = new byte[Page.Width * ReadingStream.Height], other = (byte[])one.Clone(), far = (byte[])one.Clone();
@@ -98,28 +98,33 @@ namespace Kadraj.App
             for (int i = 0; i < Page.Width * bar; i++) one[i] = far[i] = 120;
             Buffer.BlockCopy(light, 0, one, bar * Page.Width, one.Length - bar * Page.Width);
             Buffer.BlockCopy(light, 1500 * Page.Width, far, bar * Page.Width, far.Length - bar * Page.Width);
-            Buffer.BlockCopy(one, 0, other, 0, one.Length);
-            // The third line and the fifth one are now what stands far below on the page.
-            foreach (int n in new[] { 2, 4 }) Buffer.BlockCopy(light, (10 + (n + 40) * line) * Page.Width, other, (top + n * line) * Page.Width, line * Page.Width);
-            TileMap before = MapOf(one), changed = MapOf(other), scrolled = MapOf(far);
-            int[] none = new int[0];
-            Func<TileMap, Area> way = delegate(TileMap now)
+            Buffer.BlockCopy(far, 0, other, 0, far.Length);
+            // The fifth line stands where it stood.
+            Buffer.BlockCopy(one, (top + 4 * line) * Page.Width, other, (top + 4 * line) * Page.Width, line * Page.Width);
+            Func<byte[], byte[]> onPicture = delegate(byte[] letters)
             {
-                Drift drift = Drift.Between(now, before, none, false, null);
+                byte[] all = (byte[])letters.Clone();
+                for (int i = Page.Width * bar; i < all.Length; i++) if (all[i] >= 160) all[i] = (byte)(200 + (i * 7 + i / Page.Width * 13 ^ i / 5) % 24);
+                return all;
+            };
+            Func<byte[], byte[], Area> way = delegate(byte[] then, byte[] now)
+            {
+                Drift drift = Drift.Between(MapOf(now), MapOf(then), null, null);
                 Area place = new Area(40.0 / Page.Width, (top + 2.0 * line) / ReadingStream.Height, 340.0 / Page.Width, (top + 2.0 * line + 24) / ReadingStream.Height);
                 return drift == null ? place : drift.Way(place);
             };
-            Area near = way(changed), all = way(scrolled);
-            // The letters of the lines above and below begin a few points inside of them.
-            Check(near.Top * ReadingStream.Height >= top + line + 12 && near.Bottom * ReadingStream.Height <= top + 3 * line + 10, Say("yerinde duran satırın ötesi kapanmıyor: {0:0} ... {1:0}", near.Top * ReadingStream.Height, near.Bottom * ReadingStream.Height));
-            Check(all.Top * ReadingStream.Height <= top + line && all.Bottom * ReadingStream.Height >= ReadingStream.Height - 2 * line, Say("hepsi değişince bütün yol kapanıyor: {0:0} ... {1:0}", all.Top * ReadingStream.Height, all.Bottom * ReadingStream.Height));
+            Action<Area, string> check = (all, what) => Check(all.Top * ReadingStream.Height <= top + line && all.Bottom * ReadingStream.Height >= ReadingStream.Height - 2 * line,
+                Say("{0} bütün yol kapanıyor: {1:0} ... {2:0}", what, all.Top * ReadingStream.Height, all.Bottom * ReadingStream.Height));
+            check(way(one, far), "ne kadar kaydığı bilinmeyince");
+            check(way(one, other), "arada bir satır yerinde dursa da");
+            check(way(onPicture(one), onPicture(far)), "yazının arkasındaki resim yerinde dursa da");
         }
 
         static void CheckScrolling()
         {
             CheckBorders();
             CheckCutOff();
-            CheckInPlace();
+            CheckUnknownWays();
             Console.WriteLine("Rastgele kaydırılan sayfa");
             List<string> open = new List<string>();
             int looks;
