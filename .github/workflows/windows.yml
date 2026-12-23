@@ -249,6 +249,14 @@ jobs:
           KADRAJ_LIBRARY="$RUNNER_TEMP/session/Kadraj" "$BIN" --ui-shots check/shots "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           exit $failed
 
+      # Kept from one run to the next: every download counts as if somebody had wanted the program.
+      - name: The first one for Windows
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
+        uses: actions/cache@v6
+        with:
+          path: older/Kadraj-windows-x64.zip
+          key: kadraj-2.0.0-windows-x64
+
       # The program as a user starts it, with the real mouse and keyboard: installs it, records the whole screen, edits,
       # exports, updates and removes it. The older one that has to make room is the first one for Windows as it was published.
       - name: Use the desktop
@@ -257,7 +265,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2.0.0 -R "$GITHUB_REPOSITORY" -p Kadraj-windows-x64.zip -D older
+          [ -s older/Kadraj-windows-x64.zip ] || gh release download v2.0.0 -R "$GITHUB_REPOSITORY" -p Kadraj-windows-x64.zip -D older
           powershell -NoProfile -Command "Expand-Archive older/Kadraj-windows-x64.zip older"
           cmd //c "windows\\tests\\desktop-test.cmd ..\\check\\desktop ..\\older\\Kadraj.exe"
 
