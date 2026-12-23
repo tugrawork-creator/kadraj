@@ -22,6 +22,13 @@ namespace Kadraj.App
         Thread thread;
         public Size Wanted;
         public IntPtr Window;
+        long painted, pause;
+        /// <summary>The longest time between two of its pictures since this was last asked, in milliseconds. It counts up to now.</summary>
+        public long LongestPause()
+        {
+            long now = RecordingClock.Now;
+            return Math.Max(Interlocked.Exchange(ref pause, 0), now - Interlocked.Read(ref painted)) / 10000;
+        }
 
         /// <summary>
         /// Nobody sees it: almost fully transparent, clicks go through it, and no button in the taskbar. Windows draws
@@ -75,7 +82,8 @@ namespace Kadraj.App
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            long ms = (RecordingClock.Now - Origin) / 10000;
+            long now = RecordingClock.Now, ms = (now - Origin) / 10000, before = Interlocked.Exchange(ref painted, now);
+            if (before != 0) Interlocked.Exchange(ref pause, Math.Max(Interlocked.Read(ref pause), now - before));
             int w = ClientSize.Width, h = ClientSize.Height;
             for (int b = 0; b < Bars; b++)
                 e.Graphics.FillRectangle((ms >> b & 1) != 0 ? Brushes.White : Brushes.Black, Rectangle.FromLTRB(b * w / Bars, 0, (b + 1) * w / Bars, h / 2));
