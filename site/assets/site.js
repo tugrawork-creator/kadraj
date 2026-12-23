@@ -19,7 +19,7 @@ addEventListener('DOMContentLoaded', () => {
       button.setAttribute('aria-label', take.paused ? button.dataset.play : button.dataset.pause);
     };
     take.addEventListener('playing', () => box.classList.add('on'), { once: true }); // until then the still is shown
-    take.addEventListener('play', sync);
+    take.addEventListener('play', () => { held = false; sync(); }); // also when one of its moments was chosen
     take.addEventListener('pause', sync);
     button.hidden = false;
     button.addEventListener('click', () => { held = !take.paused; held ? take.pause() : play(); });
@@ -100,11 +100,13 @@ addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.directed').forEach(box => {
     const take = box.querySelector('video'), cues = [...box.querySelectorAll('.cues button')], track = box.querySelector('.track');
     const long = () => take.duration || 24;
+    let beat;
     const show = () => {
+      cancelAnimationFrame(beat);
       const t = take.currentTime;
       box.style.setProperty('--t', t / long());
       cues.forEach(b => b.classList.toggle('now', t >= b.dataset.a && t < b.dataset.b));
-      if (!take.paused) requestAnimationFrame(show);
+      if (!take.paused) beat = requestAnimationFrame(show);
     };
     const go = t => { take.currentTime = t; take.play().catch(() => {}); };
     ['play', 'seeked'].forEach(e => take.addEventListener(e, show));

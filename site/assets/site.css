@@ -43,7 +43,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit}
 [data-os=phone] .cta .get:not(.send){display:none}
 .cta .anyway{padding:12px 6px;border:0;background:none;color:inherit;font:inherit;font-size:15px;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer;opacity:.86}
 [data-os=mac] .only-win,[data-os=win] .only-mac,[data-os=mac] .k-win,:root:not([data-os=mac]) .k-mac{display:none!important}
-:root:not([data-os=mac]) .k-win{display:grid!important}
+:root:not([data-os=mac]) .k-win:not(.combo){display:grid!important}
 
 /* ---------- Links in texts ---------- */
 .text a:not(.btn),.faq a,.tile p a,.article a:not(.btn,.tile),footer p a,.caption a,.meta a,.fine a,.sources a,.scroll a,.group p a{text-decoration:underline;text-decoration-color:rgba(23,20,28,.28);text-decoration-thickness:1.5px;text-underline-offset:3px;transition:text-decoration-color .2s}
@@ -159,7 +159,6 @@ html:not(.js) .field,html:not(.js) .desk,html:not(.js) .shelf{display:none}
 .arena .keep kbd{padding:.42em .6em .46em;background:rgba(29,7,3,.13);color:inherit;box-shadow:none;font-size:13px}
 .arena.now .keep{animation:beat .7s ease-in-out infinite}
 @keyframes beat{50%{box-shadow:0 0 0 7px rgba(255,74,53,.35)}}
-[data-os=win] .combo.k-win{display:flex!important}
 
 /* ---------- Night: Kadraj's own windows ---------- */
 .night{position:relative;z-index:3;padding:1px 0 clamp(96px,11vw,150px);background:#100c22;color:#fff;--muted:#b9b1cf;--link:#ffb38a}
@@ -184,13 +183,13 @@ html:not(.js) .field,html:not(.js) .desk,html:not(.js) .shelf{display:none}
 .beside p{color:#f3e6f2;font-size:clamp(16.5px,1.3vw,18.5px)}
 .beside>img{width:118%;margin:clamp(30px,4vw,56px) 0 -46px clamp(22px,3.4vw,48px);border-radius:16px;box-shadow:0 40px 80px -30px rgba(15,4,40,.85)}
 .cast{background:#2b1a4e}
-.cast .words{order:2}
+.cast .words{order:2;margin-block:auto}
 .cast>img{width:100%}
 .onair{background:linear-gradient(#2b1036,#6d1f3d)}
 .onair .words{order:2;margin-top:auto}
 .pair{padding:34px 0 0 34px}
 .pair img:first-child{width:min(88%,410px);margin-bottom:18px}
-.pair img:last-child{width:135%;border-radius:14px 0 0 14px;box-shadow:0 30px 60px -26px rgba(0,0,0,.9)}
+.pair img:last-child{width:112%;border-radius:14px 0 0 14px;box-shadow:0 30px 60px -26px rgba(0,0,0,.9)}
 .pane .peek{margin-top:auto;height:262px;overflow:hidden}
 .w4 .peek img{width:calc(100% - 48px);margin:0 auto;border-radius:12px;box-shadow:0 -10px 50px -10px rgba(0,0,0,.6)}
 .slim .peek{display:flex;align-items:center;gap:12px;padding:0 24px 24px}
@@ -521,7 +520,7 @@ footer li a:hover{text-decoration:underline;text-decoration-thickness:1.5px;text
 .both>div{position:relative;overflow:hidden;border-radius:var(--round)}
 .both img{display:block;width:100%;height:auto}
 .both b{position:absolute;left:18px;bottom:18px;padding:8px 15px;border-radius:999px;background:rgba(27,23,35,.82);color:#fff;font-size:14.5px;font-weight:750;line-height:1.35}
-.both .theirs b{left:auto;right:18px;background:var(--rec)}
+.both .theirs b{left:auto;right:18px;background:var(--rec);color:#1d0703}
 .both input{display:none}
 .js .both{display:block;overflow:hidden;border-radius:var(--round);box-shadow:0 40px 70px -44px rgba(40,20,80,.7);cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .js .both>div{border-radius:0;pointer-events:none}
@@ -693,6 +692,7 @@ pre code{padding:0!important;background:none;font-size:1em}
 @media (max-width:860px){
   .directed{grid-template-columns:1fr}.directed .heard{grid-row:2;padding:14px 14px 2px;gap:0 10px}.directed .track{height:74px}
   .directed .cues{grid-template-columns:1fr 1fr;padding:8px}.directed .cues b{font-size:16.5px}.directed .cues span{font-size:14px}.directed .cues button{padding:9px 8px 9px 20px;align-content:start}
+  .directed .cues{grid-auto-rows:auto}.directed .cues button::before{top:11px;margin-top:0}
   .burger{display:grid}html:not(.js) .burger{display:none}
   .bar{width:calc(100% - 24px);height:60px;padding-right:8px;border-radius:12px}
   .bar .btn{margin-left:auto}
@@ -745,6 +745,7 @@ pre code{padding:0!important;background:none;font-size:1em}
   .buffer .switch{display:flex;width:100%}.buffer .switch button{flex:1;padding:0 4px;font-size:14px;white-space:nowrap}.buffer .tools>.btn{width:100%}
   .wrap{width:calc(100% - 36px)}.article{width:calc(100% - 36px);padding-top:104px}
   .article .wide{width:calc(100vw - 36px)}
+  .directed .track path{stroke-width:1.2px}
   .both b{left:10px;bottom:10px;padding:5px 11px;font-size:12.5px}.both .theirs b{right:10px}
   .js .both>div,.js .both .theirs{height:100%}.js .both>div:first-child{height:auto}.js .both img{height:270px;object-fit:cover;object-position:100% 0}
   .js .both::after{width:44px;height:44px;margin:-22px 0 0 -22px;background-size:21px}
