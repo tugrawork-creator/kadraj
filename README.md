@@ -28,7 +28,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
   recording waits in the library until you want it
 - **Clips**: keep only the last 15 to 120 seconds of a game and save them with one shortcut when something good happens
   (⌥⌘M, on Windows Ctrl+Alt+M). Until then nothing is written to the disk. On Windows a shout can take the clip, too,
-  if you switch that on: Kadraj only looks at how loud you are
+  if you switch that on: Kadraj only looks at how loud you are. Pressed again right away, the shortcut makes the same clip
+  longer there. Every clip is opened and looked at as soon as it is saved, and can go to the clipboard at once
 - **Live streaming** on Windows: while you record, stream to Twitch, YouTube, Kick or any other RTMP address, or to
   several of them at once, with the look of the recording. The recording is saved as always; if the stream drops, it goes
   on. The stream key stays in Windows Credential Manager
@@ -55,6 +56,8 @@ Neither has third-party dependencies. The interface is in English and Turkish.
 - **Highlights** on Windows: Kadraj looks for the best moments of a long recording by your marks, your shouts, words that
   suddenly appear on the screen and the sound of the game. Make clips of them, join them or ask for a one-minute recap.
   It all happens on your computer
+- **A Thousand Tries** on Windows: point to one of your attempts at the same spot of a game, and Kadraj looks for the others
+  and makes a film in which all of them start at once. Those that are over go dark, and the last one fills the screen
 - **Videos from elsewhere** can be edited too: open an MP4 or MOV file, on Windows also MKV, or drop it on the library.
   The file itself stays as it is
 - **Auto zoom** generated from your clicks, plus manual zoom segments on the timeline

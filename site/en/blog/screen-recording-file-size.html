@@ -236,7 +236,7 @@
 <h2 id="kadraj">How much space does an hour take in Kadraj?</h2>
 <p>In the Kadraj screen recorder, the calculated guide value for an hour at 1080p and 60 fps is 6.7 GB on Windows and 4.5 GB on a Mac. On Windows, reading and typing take far less, and a picture that never stops changing takes far more.</p>
 <div class="scroll"><table>
-<caption>One hour of video in Kadraj 2.1.0 to 2.9.0, in GB. Guide values calculated from the source code, not measured; without sound and camera</caption>
+<caption>One hour of video in Kadraj 2.1.0 to 3.0.0, in GB. Guide values calculated from the source code, not measured; without sound and camera</caption>
 <thead><tr><th scope="col">Video</th><th scope="col">Recording, Windows</th><th scope="col">Recording, Mac</th><th scope="col">Export, H.264</th><th scope="col">Export, HEVC</th></tr></thead>
 <tbody>
 <tr><th scope="row">1080p, 30 fps</th><td>3.4</td><td>2.2</td><td>5.0</td><td>4.2</td></tr>
@@ -246,7 +246,7 @@
 <tr><th scope="row">4K, 60 fps</th><td>26.9</td><td>17.9</td><td>20.3</td><td>14.6</td></tr>
 </tbody>
 </table></div>
-<p>Kadraj 2.9 has no bitrate setting; on Windows, you can limit an exported file to 10, 20, 50 or 100 MB. The table’s value for a recording is width × height × fps × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0.12 (Windows)</a> or <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0.08 (Mac)</a>, capped at 80 and 40 Mbps: 1920 × 1080 × 60 × 0.12 is 14.9 million bits per second, or 14.9 Mbps. The export has <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">a formula of its own</a>. The real file can be smaller or larger:</p>
+<p>Kadraj 3.0 has no bitrate setting; on Windows, you can limit an exported file to 10, 20, 50 or 100 MB. The table’s value for a recording is width × height × fps × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0.12 (Windows)</a> or <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0.08 (Mac)</a>, capped at 80 and 40 Mbps: 1920 × 1080 × 60 × 0.12 is 14.9 million bits per second, or 14.9 Mbps. The export has <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">a formula of its own</a>. The real file can be smaller or larger:</p>
 <ul>
   <li>On Windows, the formula is only a guide: Kadraj records at <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Media/VideoEncoder.cs#L234-L240">constant quality</a>, so what happens on the screen decides the size. While nothing changes, it writes <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L27-L28">only 5 frames per second</a>.</li>
   <li>A fast game goes beyond the guide value. In a measured example, a 2560 × 1440 gameplay recording took 1.86 GB in 5 minutes and 17 seconds, about 21 GB per hour; the table says 11.9 GB. The other settings for games are in the guide on <a href="/en/record-gameplay-on-pc">recording gameplay on PC</a>.</li>

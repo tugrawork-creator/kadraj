@@ -12,7 +12,7 @@
  "og_title": "Az önce olan klip olsun",
  "og_alt": "Mor bir zeminde oyuncak bir oyun kolu ve geri dönen bir ok; yanında “Az önce olan klip olsun” yazısı, Kadraj ikonu ve Tuğra Avcı'nın adı",
  "date": "2026-12-15", "changed": "2026-12-23",
- "card": "Son saniyeleri klip yapmak, anı işaretlemek, yüz üstte oyun altta dikey video."
+ "card": "Son saniyeler klip olur, bütün denemelerin tek filmde oynar, oyun dikey videoya döner."
 }
 -->
 <p class="answer">Kadraj oyununu, yüzünü ve sesini birlikte kaydeder. İstersen baştan sona kayıt tutmaz: son saniyeleri bellekte döndürür, tuşa bastığın an onları klip yapar. Klibi aynı uygulamada kesersin ya da telefona göre dikey çevirirsin. Windows'ta kaydederken canlı yayın da yapar.</p>
@@ -20,7 +20,7 @@
 <section class="wrap" id="klip">
   <h2>Güzel an geçti mi? <em>Şimdi bas.</em></h2>
   <p class="under">Kadraj son saniyeleri bellekte tutar, eskiyeni unutur. Sen basana kadar diske tek bir dosya bile yazmaz. Burada deneyebilirsin:</p>
-  <div class="buffer" id="buffer" data-keeps="Son {s} elinde. Diskte henüz hiçbir şey yok." data-clip="Klip {n} · {s}" data-saved="Klip {n} kütüphanende. Saklama sürüyor.">
+  <div class="buffer" id="buffer" data-keeps="Son {s} elinde. Diskte henüz hiçbir şey yok." data-clip="Klip {n} · {s}" data-saved="Klip {n} kütüphanende. Saklama sürüyor." data-more="Klip {n}: son {s}. Az mı? Hemen bir daha bas." data-most="Klip {n}: son {s}. Daha uzunu yok.">
     <output aria-live="polite"></output>
     <div class="tape" aria-hidden="true"><div class="keep"></div></div>
     <div class="tools">
@@ -37,7 +37,7 @@
   <ol class="steps after">
     <li class="step"><h3>Süreyi seç</h3><p><b>Yeni Kayıt</b>'ta önce <b>Oyun</b>'u, altında <b>Yalnızca son saniyeler</b>'i seç (Mac'te <b>Oyun kaydı</b> ve <b>Yalnızca son saniyeleri sakla</b>). 15 saniyeden 2 dakikaya dört süre var.</p></li>
     <li class="step"><h3>Oyununa dön</h3><p>Tutulan bölüm belleğin sekizde birini ve 1 GB'ı aşmaz. Ekranın çok büyükse Kadraj bu sınıra uymak için süreyi kısaltabilir.</p></li>
-    <li class="step"><h3>Bas, devam et</h3><p>Her basışın ayrı bir klip olur ve kütüphanene düşer; saklama hiç durmaz. Oyun, kameran ve mikrofonun klipte de ayrı durur.</p></li>
+    <li class="step"><h3>Bas, devam et</h3><p>Klip kütüphanene düşer, saklama hiç durmaz. Az geldiyse hemen bir daha bas: Windows'ta aynı klip geriye doğru iki katına, sonra bir kez daha iki katına uzar. En uzunu iki dakika.</p></li>
   </ol>
 </section>
 
@@ -120,6 +120,25 @@
   </div>
 </section>
 
+<section class="wrap" id="bin-deneme">
+  <h2>36 kere denedin. <em>Hepsi aynı anda oynasın.</em></h2>
+  <p class="under">Aynı yeri geçmek için kaç kere uğraştıysan hepsi kaydında durur. Windows'ta <b>Bin Deneme</b> onları tek filmde birlikte başlatır: biten söner, sonuncusu bütün ekranı kaplar.</p>
+  <figure class="wide">
+    <div class="film" data-loop>
+      <img src="/assets/attempts.webp" width="1280" height="720" loading="lazy" alt="Aynı çizilmiş oyunun otuz altı küçük görüntüsü, altı sıra altı sütun; biten denemeler kararmış, ortadaki dairede 20 kaldı yazıyor">
+      <video width="1280" height="720" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/attempts-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/attempts.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Filmi oynat" data-pause="Filmi duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+    <figcaption>Bu filmi Kadraj yaptı. 3 dakika 24 saniyelik kaydın içindeki 36 denemeyi tek bir örnekten buldu. Oyunu bunun için çizdik.</figcaption>
+  </figure>
+  <ol class="steps after">
+    <li class="step"><h3>Birini göster</h3><p>Kütüphanede kaydına sağ tıkla, <b>Bin Deneme…</b>'yi seç. Denemelerinden birinin başladığı yere git ve <b>Böyle Başlayanları Bul</b>'a bas.</p></li>
+    <li class="step"><h3>Listeye bak</h3><p>Bütün denemeler süreleriyle dizilir. Yanlış olanı yuvarlağına tıklayıp çıkar, kaçanı <b>Buradan Başlasın</b> ile ekle, başardığın yerde <b>Burada Bitsin</b> de.</p></li>
+    <li class="step"><h3>Filmi yap</h3><p><b>Filmi Yap</b> kütüphanene yeni bir video koyar, kaydın olduğu gibi kalır. Normal hızda, iki ya da dört kat hızlı olur; en çok son 64 deneme girer.</p></li>
+  </ol>
+  <p class="fine">Kadraj hangi oyunu oynadığını bilmez, gösterdiğin yer gibi başlayan yerleri arar. Arama bilgisayarında yapılır. Şimdiye kadar yalnızca çizilmiş oyunlarla denedik; senin oyununda bulamazsa başlangıçları tek tek eklersin.</p>
+</section>
+
 <section class="wrap" id="karakter">
   <div class="two">
     <div class="text">
@@ -151,12 +170,13 @@
   <h2>Oyundan sonra <em>işin kısa sürsün.</em></h2>
   <figure class="wide"><img src="/assets/editor-fox.webp" width="1920" height="1234" loading="lazy" alt="Kadraj'ın düzenleyicisi: mor dağları olan çizilmiş bir oyun, sağ altında kulaklıklı bir tilki. Sağda Karakter bölümünde kedi, tilki, robot, kurbağa, hayalet ve kuru kafa; tilki seçili. Altta iki zoom'lu zaman çizelgesi"><figcaption>Kadraj'ın Windows'taki düzenleyicisi. Oyun bu resim için çizildi; tilki, Kadraj'ın karakterlerinden biri.</figcaption></figure>
   <div class="bento">
+    <div class="tile t3"><h3>Klibin sağlam mı?</h3><p>Windows'ta Kadraj her klibi kaydeder etmez açıp bakar. Simsiyahsa, oyunun sesi yoksa ya da açılmıyorsa oyun sürerken söyler, akşam öğrenmezsin.</p></div>
+    <div class="tile t3"><h3>Discord'a hazır</h3><p>Windows'ta <b>Panoya da</b>'yı aç: klip kaydolunca 20 MB'a sığdırılıp panoya konur. Sohbette <kbd>Ctrl</kbd> + <kbd>V</kbd>. Eski klipler için <b>Discord için Kopyala</b> var.</p></div>
     <div class="tile t2"><h3>Sesin duyulsun</h3><p>Oyunun sesi ve mikrofonun ayrı ayarlanır. Biri kısık kaldıysa dört katına kadar yükseltirsin, öbürüne dokunmadan.</p></div>
-    <div class="tile t2"><h3>Discord'a hazır</h3><p>Windows'ta <b>Discord için Kopyala</b> klibi 20 MB'a sığdırıp panoya koyar. Sohbeti aç, <kbd>Ctrl</kbd> + <kbd>V</kbd>.</p></div>
     <div class="tile t2"><h3>Bağır, klip olsun</h3><p>Windows'ta açarsan bağırdığın an kendiliğinden klip olur. Kadraj yalnızca sesinin yüksekliğine bakar, ne dediğine değil.</p></div>
     <div class="tile t2"><h3>Ekran görüntüsü</h3><p>Windows'ta oyunun içinden tek tuşla. Geç bastıysan önceki beş saniyeden doğru kareyi seçersin. <a href="/windows#ekran-goruntusu">Nasıl?</a></p></div>
-    <div class="tile t2"><h3>Başka klipler de olur</h3><p>Game Bar'ın ya da başka bir kaydedicinin dosyasını kütüphaneye bırak, burada düzenle: MP4, MOV, Windows'ta MKV.</p></div>
-    <div class="tile t2"><h3>Claude'a yazdır</h3><p>“İşaretlediğim her andan ayrı bir video çıkar” yaz, kurguyu kendi Claude'un yapsın. <a href="/claude-ile-video-duzenleme">Nasıl bağlanır?</a></p></div>
+    <div class="tile t3"><h3>Başka klipler de olur</h3><p>Game Bar'ın ya da başka bir kaydedicinin dosyasını kütüphaneye bırak, burada düzenle: MP4, MOV, Windows'ta MKV.</p></div>
+    <div class="tile t3"><h3>Claude'a yazdır</h3><p>“İşaretlediğim her andan ayrı bir video çıkar” yaz, kurguyu kendi Claude'un yapsın. <a href="/claude-ile-video-duzenleme">Nasıl bağlanır?</a></p></div>
   </div>
 </section>
 
@@ -183,7 +203,7 @@
     <details><summary><h3>Discord'daki arkadaşlarım da duyulur mu?</h3></summary><p>Windows'ta oyunla aynı kulaklıktan geliyorlarsa evet. Kadraj her programın sesini ayrıca da saklar: düzenleyicide <b>Ses</b> sekmesindeki <b>Programlar</b> bölümünden arkadaşlarını kısar, oyunu bırakırsın.</p></details>
     <details><summary><h3>Kaç GB yer tutar?</h3></summary><p>Ölçülmüş bir örnek: 1440p bir oyunun kamerayla birlikte 5 dakikası 2,6 GB tuttu. Klipler bunun küçük bir parçasıdır. Kendi ekranın için <a href="/blog/ekran-kaydi-boyutu">boyut hesabını</a> kullan.</p></details>
     <details><summary><h3>Canlı yayın yapar mı?</h3></summary><p>Windows'ta evet. <b>Yeni Kayıt</b>'ta <b>Canlı Yayın</b>'ı aç, Twitch, YouTube ya da Kick'i seç ve yayın anahtarını yapıştır. Yayın ve kayıt aynı anda gider; yayın koparsa kayıt sürer, sonra onu düzenlersin. <b>Yalnızca son saniyeler</b> seçiliyken de yayın yaparsın; diske yalnızca kliplerin yazılır. Gerisi <a href="/yayincilar">Yayıncılar için Kadraj</a> sayfasında. Mac'te canlı yayın yok.</p></details>
-    <details><summary><h3>Mac'te de var mı?</h3></summary><p>Evet, Apple çipli ve macOS 26 yüklü Mac'lerde. Klip, işaretler ve dikey video orada da var; karakterler, En İyi Anlar, Discord kopyası, bağırınca klip, ekran görüntüsü ve canlı yayın yalnızca Windows'ta. Ayrıntılar <a href="/mac#oyun">Mac sayfasında</a>.</p></details>
+    <details><summary><h3>Mac'te de var mı?</h3></summary><p>Evet, Apple çipli ve macOS 26 yüklü Mac'lerde. Klip, işaretler ve dikey video orada da var; karakterler, En İyi Anlar, Bin Deneme, Discord kopyası, bağırınca klip, ekran görüntüsü ve canlı yayın yalnızca Windows'ta. Ayrıntılar <a href="/mac#oyun">Mac sayfasında</a>.</p></details>
   </div>
   <p class="fine">Son güncelleme: {date}.</p>
 </section>

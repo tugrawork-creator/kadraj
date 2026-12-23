@@ -211,6 +211,11 @@ html:not(.js) .stage video{display:none}
 .pill{display:inline-flex;align-items:center;gap:8px;margin:0 0 22px;padding:7px 15px;border-radius:999px;background:rgba(255,255,255,.62);font-size:14.5px;font-weight:750;line-height:1.4}
 .card h3{margin:0 0 16px;font-size:clamp(31px,3.9vw,52px);line-height:1.03;letter-spacing:-.05em;font-weight:800;text-wrap:balance}
 .card h3 em{font-style:normal;opacity:.64}
+.card.night{--c:var(--night);--d:#fff}.card.night .btn{color:var(--ink)}.card.night .pill{background:rgba(255,255,255,.14)}
+.film{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:clamp(16px,2vw,28px);background:#0d0b12;transform:translateZ(0)}
+.film img,.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.film video{opacity:0;transition:opacity .3s}.film.on video{opacity:1}
+.film .pp{left:auto;right:14px;bottom:14px;width:40px;height:40px}
 .card .words>p:not(.pill){margin:0 0 26px;font-size:clamp(16.5px,1.4vw,19px);line-height:1.5;font-weight:550;text-wrap:pretty;max-width:27em}
 .card .btn{background:var(--d)}
 /* windows of Kadraj itself, not toys */

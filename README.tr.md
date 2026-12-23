@@ -29,7 +29,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
   kadar kütüphanede bekler
 - **Klip**: oyunun yalnızca son 15 ile 120 saniyesini sakla, güzel bir şey olunca tek kısayolla kaydet (⌥⌘M, Windows'ta
   Ctrl+Alt+M). O ana kadar diske hiçbir şey yazılmaz. Windows'ta istersen bağırınca da klip alır: Kadraj yalnızca sesinin
-  yüksekliğine bakar
+  yüksekliğine bakar. Orada kısayola hemen yine basınca aynı klip uzar; her klip kaydolur olmaz açılıp bakılır, istersen
+  panoya da konur
 - Windows'ta **canlı yayın**: kaydederken Twitch, YouTube, Kick ya da başka bir RTMP adresine, istersen birkaçına birden,
   kayıttaki görünümle yayın yap. Kayıt her zamanki gibi kaydedilir; yayın koparsa kayıt sürer. Yayın anahtarı Windows'un
   kimlik kasasında durur
@@ -54,6 +55,8 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
   Kurgusu kütüphanene yeni bir kayıt olarak gelir, seninki olduğu gibi kalır
 - Windows'ta **En İyi Anlar**: Kadraj uzun bir kaydın güzel yerlerini işaretlerinden, bağırdığın yerlerden, ekranda bir anda
   beliren yazılardan ve oyunun sesinden bulur. Klip yap, birleştir ya da bir dakikalık özet iste. Hepsi bilgisayarında olur
+- Windows'ta **Bin Deneme**: bir oyunda aynı yeri geçmek için yaptığın denemelerden birini göster, Kadraj öbürlerini arar ve
+  hepsinin aynı anda başladığı bir film yapar. Biten söner, sonuncusu ekranı kaplar
 - **Başka yerden gelen videolar** da düzenlenir: MP4 ya da MOV, Windows'ta MKV dosyasını da aç ya da kütüphanenin
   üstüne bırak. Dosyanın kendisi olduğu gibi kalır
 - **Otomatik zoom** tıklamalarından üretilir; zaman çizelgesine elle zoom da eklenir

@@ -67,7 +67,7 @@
    "description": "Kadraj ile Windows 11 ve 10'da ekranı, kamerayı ve sesi birlikte kaydet, istersen kaydederken Twitch ya da YouTube'a yayın yap, sonra düzenle. Ücretsiz, 1,7 MB.",
    "applicationCategory": "MultimediaApplication",
    "applicationSubCategory": "Screen recorder",
-   "softwareVersion": "2.9.0",
+   "softwareVersion": "3.0.0",
    "operatingSystem": "Windows 11, Windows 10",
    "downloadUrl": "https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip",
    "license": "https://github.com/tugrawork-creator/kadraj/blob/main/LICENSE",
@@ -189,7 +189,7 @@
       <h1>Windows için ücretsiz ekran kaydı programı</h1>
       <p class="answer">Kadraj, Windows 11 ve Windows 10 için ücretsiz ve açık kaynaklı bir ekran kaydı programıdır. Ekranı ya da tek bir pencereyi, kamerayı, mikrofonu ve bilgisayarın sesini birlikte kaydeder. Oyunlar için ayrı bir kipi vardır, ekran görüntüsü de alır. Kaydı ya da hazır bir videoyu aynı uygulamada düzenleyip MP4 ya da GIF olarak dışa aktarırsın. Kayıt için hesap istemez, filigran koymaz, kurmadan da çalışır.</p>
       <div class="cta"><a class="btn get" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a><a class="btn soft" href="https://github.com/tugrawork-creator/kadraj">Kaynak kodu</a></div>
-      <p class="meta">Kadraj 2.9.0 · Windows 10 ve 11, 64 bit, 1,7 MB · <a href="/mac">Mac'in mi var?</a></p>
+      <p class="meta">Kadraj 3.0.0 · Windows 10 ve 11, 64 bit, 1,7 MB · <a href="/mac">Mac'in mi var?</a></p>
     </div>
     <div class="scene" data-loop>
       <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" fetchpriority="high" alt="Oyuncak bir ekran: imleç bir düğmeye tıklıyor, pencere büyüyor, üstteki kamera ona bakıyor; yanda bir mikrofon duruyor"></picture>
@@ -243,18 +243,24 @@
 <p><b>Oyun</b>'un altında <b>Yalnızca son saniyeler</b>'i seçersen Kadraj oyunun son 15 ya da 30 saniyesini, istersen 1 ya da 2 dakikasını bellekte tutar ve sen istemeden diske hiçbir şey yazmaz.</p>
 <ol>
   <li><b>Yeni Kayıt</b>'ta <b>Oyun</b>'u, sonra <b>Yalnızca son saniyeler</b>'i seç. Süreyi belirle ve <b>Son Anları Sakla</b>'ya bas.</li>
-  <li>Güzel bir şey olunca <span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></span>'ye bas. O an klip olarak kütüphaneye kaydolur, saklama sürer. Bu tuşları başka bir program kullanıyorsa Kadraj boştaki bir tuşu alır ve oyunun üstündeki işarette yazar.</li>
+  <li>Güzel bir şey olunca <span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></span>'ye bas. O an klip olarak kütüphaneye kaydolur, saklama sürer. Az geldiyse hemen bir daha bas: aynı klip geriye doğru iki katına uzar, en çok iki dakikaya kadar. Bu tuşları başka bir program kullanıyorsa Kadraj boştaki bir tuşu alır ve oyunun üstündeki işarette yazar.</li>
   <li><span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd></span> ile bitir.</li>
 </ol>
 <p>Klibi öbür kayıtların gibi düzenlersin: oyun, kameran, mikrofonun ve oyunun sesi ayrı ayrı durur. Saklanan bölüm bilgisayarının belleğinin en çok sekizde birini kaplar, 1 GB'ı da hiç geçmez. Çok büyük bir ekranda bu yüzden seçtiğin süreden kısa olabilir.</p>
-<figure><img src="/assets/recorder-game.webp" alt="Kadraj'ın Yeni Kayıt penceresi: Oyun ve Yalnızca son saniyeler seçili, süre 30 saniye; kamera kartında bir kedi, sağda yuvarlak Son Anları Sakla düğmesi" width="1600" height="954" loading="lazy"><figcaption>Son 30 saniyeyi saklamaya hazır pencere. Kameranın yerinde bir karakter seçili.</figcaption></figure>
+<figure><img src="/assets/recorder-clip.webp" alt="Kadraj'ın Yeni Kayıt penceresi: Oyun ve Yalnızca son saniyeler seçili, süre 30 saniye. Altında Ctrl+Alt+M klip kaydeder, hemen yine basınca klip uzar yazıyor; Panoya da açık. Kamera kartında bir kedi, sağda yuvarlak Son Anları Sakla düğmesi" width="1600" height="954" loading="lazy"><figcaption>Son 30 saniyeyi saklamaya hazır pencere. Kameranın yerinde bir karakter seçili.</figcaption></figure>
 <p>Tuşa uzanmak istemiyorsan <b>Bağırınca kendiliğinden klip al</b> var. Mikrofonun açıkken Kadraj yalnızca sesinin yüksekliğine bakar, ne dediğini dinlemez ve bağırdığın anı klip yapar. Kural her oyunda aynıdır, sen açana kadar kapalı durur.</p>
-<p>Klip hazır olunca <b>Discord için Kopyala</b> onu sohbete sığacak boyuta indirip panoya koyar, sen <span class="combo"><kbd>Ctrl</kbd> + <kbd>V</kbd></span> ile yapıştırırsın. Sınırı 10, 20, 50 ya da 100 MB seçebilirsin; Discord'un ücretsiz sınırı <a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">20 MB</a>.</p>
+<p>Kadraj her klibi kaydeder etmez açıp bakar. Klip simsiyahsa, görüntüsü hiç değişmiyorsa, oyunun sesi yoksa ya da açılmıyorsa bunu oyunun üstündeki işarette söyler. Mikrofonun Windows'ta kapalı kaldıysa onu da oyun sürerken öğrenirsin.</p>
+<p><b>Panoya da</b> açıksa yeni klip kendiliğinden Discord'a sığacak boyuta iner ve panoya konur; panoda önceden ne varsa onun yerine geçer. Eski bir klipte <b>Discord için Kopyala</b> aynı işi yapar, sen <span class="combo"><kbd>Ctrl</kbd> + <kbd>V</kbd></span> ile yapıştırırsın. Sınırı 10, 20, 50 ya da 100 MB seçebilirsin; Discord'un ücretsiz sınırı <a href="https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ">20 MB</a>.</p>
 
 <h2 id="en-iyi-anlar">Uzun bir oyun kaydında güzel anlar nasıl bulunur?</h2>
 <p>Kütüphanede kaydın üstündeki <b>En İyi Anlar</b>'a bas. Kadraj önce koyduğun işaretlere, sonra bağırdığın yerlere, ekranda bir anda beliren yazılara ve oyunun sesinin yükseldiği yerlere bakar, en iyisi üstte bir liste çıkarır. Beğendiğini yatay, dikey ya da kırpılmadan dikey klip yaparsın; birkaçını seçip birleştirebilir, <b>1 Dakikalık Özet</b> de isteyebilirsin.</p>
 <figure><img src="/assets/highlights.webp" alt="Kadraj'ın En İyi Anlar penceresi: ortada çizilmiş bir oyun, sağda numaralı üç an, solda yatay, dikey ve kırpmadan dikey seçenekleri, altta kaydın hareketli yerlerini gösteren çubuklar" width="1463" height="960" loading="lazy"><figcaption>Sağda bulunan anlar, altta kaydın nabzı. Kaçan bir yer varsa nabızda oraya tıklarsın.</figcaption></figure>
 <p>Arama bilgisayarında yapılır, hiçbir şey internete gitmez. Ekrandaki yazılar yalnızca sayılır, tek bir sözcüğü saklanmaz. Bir saatlik kayıt birkaç dakika sürer, ilk liste birkaç saniyede gelir. Bunu şimdiye kadar tek bir gerçek oyun kaydıyla ayarladık: listeye göz at, yanlış bir an görürsen geç. 30 saniyeden kısa kayıtlarda düğme çıkmaz.</p>
+
+<h2 id="bin-deneme">Aynı yeri kaç kere denediğini tek filmde nasıl gösterirsin?</h2>
+<p>Kütüphanede kaydına sağ tıkla, <b>Bin Deneme…</b>'yi seç. Denemelerinden birinin başladığı yere gidip <b>Böyle Başlayanları Bul</b>'a bas. Kadraj öyle başlayan öbür yerleri arar, <b>Filmi Yap</b> da hepsini aynı anda başlatan yeni bir video çıkarır: biten denemeler söner, sonuncusu ekranı kaplar. <a href="/oyuncular#bin-deneme">Filmin nasıl göründüğünü oyuncular sayfasında izle</a>.</p>
+<figure><img src="/assets/attempts-window.webp" alt="Kadraj'ın Bin Deneme penceresi: ortada çizilmiş bir oyun ve 36 deneme bulundu yazısı, sağda numaralı denemeler süreleriyle, altta kaydın içindeki 36 parça ve Böyle Başlayanları Bul düğmesi" width="1463" height="960" loading="lazy"><figcaption>Sağda bulunan denemeler, altta kaydın içindeki yerleri.</figcaption></figure>
+<p>Kendi denememizde 3 dakika 24 saniyelik kayıttaki 36 denemenin 36'sı da bulundu; bu iş RTX 4060'lı bir bilgisayarda 14 saniye sürdü. Oyunu bunun için çizmiştik, gerçek oyunlarla henüz denemedik. Kadraj'da oyunların listesi yok, her oyunda aynı kurala bakar. Yanlış bulunanı çıkarır, kaçanı <b>Buradan Başlasın</b> ile eklersin. Filme en çok son 64 deneme girer, hiçbir şey internete gitmez.</p>
 
 <h2 id="karakter">Kamera açmadan videoda nasıl görünürsün?</h2>
 <p>Kameranın yerine bir karakter koyabilirsin: kedi, tilki, robot, kurbağa, hayalet ya da kuru kafa. Ağzı mikrofonundaki sesinle oynar, gözleri fareni izler, bağırınca zıplar. Kayıttan önce kamera kartından seçersin ya da eski bir kayda sonradan, düzenleyicinin <b>Kamera</b> sekmesinden eklersin. Canlı yayında da çalışır; başka yolları <a href="/kamerasiz-yayin">kamera açmadan yayın</a> rehberi anlatıyor.</p>
@@ -273,7 +279,7 @@
   <li><b>Kayda ve Yayına Başla</b>'ya bas. Kayıt çubuğunda <b>CANLI</b> yazar, yayının hızı da görünür.</li>
 </ol>
 <figure><img src="/assets/recorder-director.webp" width="1600" height="954" loading="lazy" alt="Yeni Kayıt penceresi: Canlı Yayın kartında Twitch seçili, Bunlara da satırında Kick açık; altında toplam 12,3 Mb/sn gönderileceği yazıyor. Yayın Kalkanı açık, Karakter kartında bir tilki" width="1600" height="954" loading="lazy"><figcaption>Yeni Kayıt penceresi, <b>Canlı Yayın</b> açık</figcaption></figure>
-<p>Yayın 1080p, saniyede 30 kare ve servis başına yaklaşık 6 Mb/sn ile gider; internetinin yükleme hızı toplamın üstünde olmalı. Bağlantı koparsa Kadraj yeniden bağlanmayı dener, kayıt hiç durmaz. Kaydı duraklatınca yayında “Kısa bir ara” kartı görünür ve ses kesilir. Yayın anahtarın Windows'un kimlik kasasında durur; ayar dosyasına, ekrana ya da kayda yazılmaz. Şifresiz bir <code>rtmp://</code> adresinde Kadraj uyarır, YouTube'un şifresiz adresini de kendisi şifreli olana çevirir. Neyin nereye gittiği <a href="/gizlilik#yayin">gizlilik sayfasında</a>.</p>
+<p>Yayın 1080p, saniyede 30 kare ve servis başına yaklaşık 6 Mb/sn ile gider; internetinin yükleme hızı toplamın üstünde olmalı. İnternetin yavaşlarsa görüntü bir süre daha az ayrıntılı gider, düzelince kendiliğinden netleşir. Bağlantı koparsa Kadraj yeniden bağlanmayı dener; kayıt ikisinden de etkilenmez. Kaydı duraklatınca yayında “Kısa bir ara” kartı görünür ve ses kesilir. Yayın anahtarın Windows'un kimlik kasasında durur; ayar dosyasına, ekrana ya da kayda yazılmaz. Şifresiz bir <code>rtmp://</code> adresinde Kadraj uyarır, YouTube'un şifresiz adresini de kendisi şifreli olana çevirir. Neyin nereye gittiği <a href="/gizlilik#yayin">gizlilik sayfasında</a>.</p>
 <p>Yayın yalnızca bu pencereden başlar; kısayol ve görev çubuğu menüsündeki <b>Son Ayarlarla Hemen Kaydet</b> yayına çıkmaz. Yalnızca kamera kaydında yayın yapılmaz. <b>Yalnızca son saniyeler</b> seçiliyken yayın gider, diske yalnızca kliplerin yazılır. Sahne, geçiş ve tarayıcı kaynağı (uyarı pencereleri) yok; bunlar gerekiyorsa <a href="/kadraj-vs-obs">OBS Studio</a> daha uygun. Mac'te canlı yayın yok.</p>
 
 <h2 id="hazir-video">Başka programla çekilmiş bir video nasıl düzenlenir?</h2>
@@ -301,7 +307,7 @@
   <tbody>
     <tr><th scope="row"><span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd></span></th><td>Kaydı başlatır, durdurur</td></tr>
     <tr><th scope="row"><span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>P</kbd></span></th><td>Kaydı duraklatır, sürdürür</td></tr>
-    <tr><th scope="row"><span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></span></th><td>Kayıt sürerken o anı işaretler, son saniyeler saklanırken klip alır</td></tr>
+    <tr><th scope="row"><span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></span></th><td>Kayıt sürerken o anı işaretler, son saniyeler saklanırken klip alır; hemen yine basınca klibi uzatır</td></tr>
     <tr><th scope="row"><span class="combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd></span></th><td>Ekran görüntüsü alır; F doluysa boş bir harf</td></tr>
     <tr><th scope="row"><kbd>Boşluk</kbd></th><td>Videoyu oynatır, durdurur</td></tr>
     <tr><th scope="row"><span class="combo"><kbd>←</kbd> <kbd>→</kbd></span></th><td>Bir kare geri, ileri gider; <kbd>Shift</kbd> ile bir saniye</td></tr>

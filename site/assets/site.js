@@ -119,12 +119,20 @@ addEventListener('DOMContentLoaded', () => {
     };
     sizes.forEach(b => b.addEventListener('click', () => set(b)));
     set(sizes[1]);
+    let growing, reach = 0; // on Windows, pressed again right away, the same clip reaches back twice as far
+    const saved = () => { growing = clearTimeout(growing); set(sizes.find(s => +s.dataset.s === seconds)); out.textContent = buffer.dataset.saved.replace('{n}', count); };
+    sizes.forEach(b => b.addEventListener('click', () => { growing = clearTimeout(growing); }));
     const snap = () => {
       buffer.classList.remove('snap'); void buffer.offsetWidth; buffer.classList.add('snap');
-      const b = document.createElement('b'), length = sizes.find(s => +s.dataset.s === seconds).textContent;
-      b.textContent = buffer.dataset.clip.replace('{n}', ++count).replace('{s}', length);
-      out.textContent = buffer.dataset.saved.replace('{n}', count);
-      clips.append(b); while (clips.children.length > 4) clips.firstChild.remove();
+      const grows = document.documentElement.dataset.os !== 'mac', say = (text, b) => text.replace('{n}', count).replace('{s}', b.textContent);
+      reach = growing ? Math.min(reach * 2, seconds * 4, 120) : seconds;
+      if (!growing) { count++; clips.append(document.createElement('b')); while (clips.children.length > 4) clips.firstChild.remove(); }
+      const size = sizes.find(s => +s.dataset.s === reach);
+      clips.lastChild.textContent = say(buffer.dataset.clip, size);
+      if (!grows) return saved();
+      buffer.querySelector('.keep').style.setProperty('--k', size.dataset.w);
+      out.textContent = say(reach < Math.min(seconds * 4, 120) ? buffer.dataset.more : buffer.dataset.most, size);
+      clearTimeout(growing); growing = setTimeout(saved, 2500);
     };
     buffer.querySelector('.snap-now').addEventListener('click', snap);
     addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); snap(); } }); // the real shortcut works here, too
