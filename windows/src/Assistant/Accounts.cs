@@ -145,6 +145,17 @@ namespace Kadraj.Assistant
             Choose(Way.None);
         }
 
+        /// <summary>Kadraj is being removed from this computer: nothing of all this stays behind.</summary>
+        public static void Forget()
+        {
+            foreach (Way way in new[] { Way.OpenAi, Way.Claude })
+            {
+                if (IsTrial) trial.Remove(way);
+                else Credentials.Delete(Target(way));
+            }
+            ChatGpt.Forget();
+        }
+
         /// <summary>Something has changed that is not seen from here, like a sign-in that has run out.</summary>
         public static void Tell()
         {

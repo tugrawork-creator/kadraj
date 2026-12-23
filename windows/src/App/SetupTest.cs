@@ -111,6 +111,10 @@ namespace Kadraj.App
 
             Console.WriteLine("Kaldırma");
             Settings.Shared.Save();
+            string signIn = Path.Combine(Path.GetDirectoryName(Settings.FileName), "chatgpt.bin");
+            foreach (string file in new[] { signIn, signIn + ".new" }) File.WriteAllBytes(file, new byte[8]);
+            Kadraj.Assistant.Accounts.Connect(Kadraj.Assistant.Way.OpenAi, FakeMinds.OpenAiKey);
+            Kadraj.Assistant.Accounts.Connect(Kadraj.Assistant.Way.Claude, FakeMinds.ClaudeKey);
             questions.Clear();
             running = LoadLibraryExW(Setup.InstalledFile, IntPtr.Zero, 0x20);
             Hold(Setup.ShortcutFile);
@@ -121,6 +125,7 @@ namespace Kadraj.App
             Check(Setup.Uninstall() == 0 && questions.Count == 1, "kaldırıldı: " + string.Join(", ", questions));
             Check(!Directory.Exists(films), "ekran görüntülerinin kısa filmleri de silindi");
             Check(Speech.WiroKey.Load() == null, "Wiro anahtarı da silindi");
+            Check(Kadraj.Assistant.Accounts.Current == Kadraj.Assistant.Way.None && !File.Exists(signIn) && !File.Exists(signIn + ".new"), "yapay zekâ anahtarları ve ChatGPT girişi de");
             Check(Kadraj.Shield.NeverShown.Words.Length == 0, "asla görünmesin denen sözler de");
             Check(Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) == null, "yayın anahtarı da silindi");
             FreeLibrary(running);
@@ -138,12 +143,15 @@ namespace Kadraj.App
             new Speech.WiroKey("deneme-anahtar", "").Save();
             Kadraj.Shield.NeverShown.Keep("Deneme Sokağı");
             Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
+            Kadraj.Assistant.Accounts.Connect(Kadraj.Assistant.Way.Claude, FakeMinds.ClaudeKey);
             haveFilm();
             Dialog.Robot = null;
             ShootDialog("setup-remove-store", delegate { Check(Setup.Uninstall() == 1, "kapatılınca kaldırılmıyor"); });
             Dialog.Robot = delegate { return 0; };
             Check(Setup.Uninstall() == 0 && !File.Exists(Setup.InstalledFile), "mağazadaki kalırken bu kaldırıldı");
             Check(File.Exists(Settings.FileName) && Speech.WiroKey.Load() != null && Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) != null, "ayarlar ve anahtarlar ona kaldı");
+            Check(Kadraj.Assistant.Accounts.Current == Kadraj.Assistant.Way.Claude, "yapay zekâ anahtarı da");
+            Kadraj.Assistant.Accounts.Forget();
             Check(Kadraj.Shield.NeverShown.Words.Length == 1, "asla görünmesin denen sözler de");
             Kadraj.Shield.NeverShown.Forget();
             Check(Directory.GetFiles(films).Length == 3, "kısa filmler de");

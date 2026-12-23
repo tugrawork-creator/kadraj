@@ -4,6 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Kadraj.App;
 using Kadraj.Interop;
 using Kadraj.Models;
@@ -322,6 +323,25 @@ namespace Kadraj.Assistant
         /// <summary>Forgets the account and tells OpenAI so. Whether that arrives does not matter: nothing is left here to use.</summary>
         public static void SignOut()
         {
+            Leave();
+        }
+
+        /// <summary>
+        /// The end of Kadraj on this computer: signs out, and takes away the file as well. It waits a moment for OpenAI, because the
+        /// program ends right after that. Throws IOException and UnauthorizedAccessException.
+        /// </summary>
+        public static void Forget()
+        {
+            try
+            {
+                Leave().Wait(TimeSpan.FromSeconds(4));
+            }
+            catch (UserException) { }           // it cannot be written; then perhaps it can be deleted
+            foreach (string file in new[] { FileName, FileName + ".new" }) if (File.Exists(file)) File.Delete(file);
+        }
+
+        static Task Leave()
+        {
             string client, refresh;
             lock (working)
             {
@@ -330,8 +350,8 @@ namespace Kadraj.Assistant
                 pass = null;
                 Keep(new ChatGptRecord { Host = Record.Host });
             }
-            if (refresh.Length == 0) return;
-            ThreadPool.QueueUserWorkItem(delegate
+            if (refresh.Length == 0) return Task.FromResult(true);
+            return Task.Run(delegate
             {
                 try
                 {

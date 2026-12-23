@@ -202,7 +202,8 @@ namespace Kadraj.Assistant
             catch (Exception e)
             {
                 CrashLog.Write(e);
-                outcome.Words = "Something went wrong in Kadraj, so nothing was done: " + e.Message;
+                // Not what the system says about it: that can have a path in it, and with it the name of the user.
+                outcome.Words = "Something went wrong in Kadraj, so nothing was done.";
                 outcome.HasFailed = true;
             }
             return outcome;

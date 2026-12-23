@@ -460,7 +460,6 @@ namespace Kadraj.Editor
             double before = s.Cost;
             List<Mind> learnt = null;
             bool knows = Accounts.KnowsMinds(way);
-            string soFar = "";
             Job<Finding> mine = null;
             mine = job = new Job<Finding>("Assistant", delegate(CancellationToken cancel, Action<int, double> progress)
             {
