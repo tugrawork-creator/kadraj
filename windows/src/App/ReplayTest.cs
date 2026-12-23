@@ -46,6 +46,7 @@ namespace Kadraj.App
                 t.BusyDisk();
                 t.FullDisk();
                 t.Footprint();
+                t.Behind();
                 Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
                 return t.problems == 0 ? 0 : 1;
             }
@@ -247,6 +248,41 @@ namespace Kadraj.App
             long after = PrivateBytes;
             Check(kept > 15 && peak - before < most + 64 * mega && collections == 0, kept.ToString("0.0") + " sn saklandı, " + most / mega + " MB yerine en çok " + (peak - before) / mega + " MB, çöp toplama " + collections);
             Check(after - before < 48 * mega, "bitince geri verildi, kalan " + (after - before) / mega + " MB");
+        }
+
+        /// <summary>A graphics card that is seconds behind has the end of a clip later. One that has stopped must not hold it up for long.</summary>
+        void Behind()
+        {
+            Console.WriteLine("Ekran kartı geride");
+            const int fps = 60;
+            byte[] picture = { 0, 0, 0, 1, 0x67, 0x64, 0, 0x28, 0x11, 0x22, 0x33, 0, 0, 0, 1, 0x68, 0xEE, 0x3C, 0x80, 0, 0, 0, 1, 0x65, 7, 7, 7, 7 };
+            RecordingClock clock = new RecordingClock();
+            clock.Start(RecordingClock.Now);
+            long[] took = new long[2];
+            bool[] isThere = new bool[2];
+            Task[] both = new Task[2];
+            for (int k = 0; k < 2; k++)
+            {
+                bool goesOn = k == 0;
+                int which = k;
+                MovieFile file = Open(goesOn ? "geride" : "durmus", 640, 360, fps, 0, new Keeping { Length = 10 * Second, Most = 1 << 24 }).File;
+                Action<int> give = delegate(int n) { file.Keep(new Packet { Data = picture, Length = picture.Length, Time = n * Second / fps, IsKey = true }); };
+                for (int n = 0; n < fps; n++) give(n);
+                // The rest of the two seconds takes five.
+                Task slow = Task.Factory.StartNew(delegate { for (int n = fps; goesOn && n <= 2 * fps; n += 6) { Thread.Sleep(500); give(n); } }, TaskCreationOptions.LongRunning);
+                both[k] = Task.Factory.StartNew(delegate
+                {
+                    Stopwatch watch = Stopwatch.StartNew();
+                    file.WaitFor(2 * Second, clock);
+                    took[which] = watch.ElapsedMilliseconds;
+                    isThere[which] = file.Newest >= 2 * Second;
+                    slow.Wait();
+                    file.Dispose();
+                }, TaskCreationOptions.LongRunning);
+            }
+            Task.WaitAll(both);
+            Check(isThere[0] && took[0] > 4000, "klip sonunu bekledi: " + took[0] + " ms");
+            Check(!isThere[1] && took[1] > 2500 && took[1] < 6000, "hiçbir şey gelmeyince beklemiyor: " + took[1] + " ms");
         }
 
         // ------------------------------------------------------------------ Movies
