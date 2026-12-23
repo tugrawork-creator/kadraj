@@ -35,7 +35,9 @@ namespace Kadraj.Shots
             try
             {
                 List<Area> found = await Task.Run(() => Find(shot));
-                if (model.Shot != shot || model.IsDragging) return -1;
+                // What somebody has in the hand or writes is a step of its own: the places come after it.
+                while (model.IsDragging && model.Shot == shot) await Task.Delay(50);
+                if (model.Shot != shot) return -1;
                 found.RemoveAll(a => model.Edit.Marks.Exists(m => m.Kind == MarkKind.Hide && Holds(m.Area, a)));
                 if (found.Count > 0) model.AddAll(found.ConvertAll(a =>
                 {

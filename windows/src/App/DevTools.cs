@@ -90,6 +90,7 @@ namespace Kadraj.App
                     case "--shield-windows": return ShieldTools.Windows();
                     case "--shield-cover": return ShieldTools.Cover(a[1], a[2], a.Skip(3));
                     case "--shield-film": return ShieldTools.Search(a[1], a.Length > 2 ? Number(a[2]) : 1, a.Length > 3 ? a[3] : null);
+                    case "--shield-scrolls": return ShieldTest.Scrolls((int)Number(a[1]), (int)Number(a[2]));
                     case "--shield-find": return ShieldTools.Find(a[1], a[2], a.Length > 3 ? a[3] : null, a.Length > 4 ? Number(a[4]) : 1);
                     case "--own-windows": return OwnWindowsTest.Run(a[1]);
                     case "--shield-desk": return ShieldDeskTest.Run(a[1]);
@@ -189,13 +190,14 @@ namespace Kadraj.App
   Kadraj --encoder-test [sayı]                           kodlayıcıları işin her anında bitirip durdurur
   Kadraj --live-test <rtmp-adresi> [saniye] [anahtar] [scene|session|character [cutout]] [delay] [shield]  deneme yayını; scene: Kadraj'ın görünümüyle, session: görünmeyen bir pencerenin tam kaydı, character: aynısı, kameranın yerinde bir karakterle (cutout: kartsız); delay: 1,5 saniye geriden, shield: penceredeki özel yazılar kapalı
   Kadraj --shield-test [bölüm] [klasör]                  yayında yalnızca izin verilenin göründüğünü uydurma pencerelerle ve yazılarla sınar (görünmez, sessiz)
-                                                         bölüm: rules, reading, windows, moments, cover, delay, stream, texts (klasöre izleyicinin gördüklerini koyar); time: hızını ölçer
+                                                         bölüm: rules, reading, windows, moments, cover, delay, stream, scroll, texts (klasöre izleyicinin gördüklerini koyar); time: hızını ölçer
+  Kadraj --shield-scrolls <ilk> <kaç>                    bir sayfayı rastgele kaydırır, özel bir yazı açık kalırsa söyler (saniyede bir tane kadar)
   Kadraj --shield-find <klasör> <uzantı> [kelime;kelime] [ölçek]  klasördeki resimlerde neyin özel sayıldığını her birinin yanına yazar
   Kadraj --shield-film <video> [ölçek] [çıktı.tsv]       bir videoda kaç yerin özel sayıldığını ve ne kadar sürdüğünü söyler, yazıları söylemez
   Kadraj --shield-read <resim> <çıktı.tsv> [ölçek]       bir resimde okunan kelimeleri ve yerlerini yazar
   Kadraj --shield-cover <resim> <çıktı.png> <sol,üst,sağ,alt>...  bu yerler kapalıyken izleyicinin gördüğünü çizer
   Kadraj --shield-windows                                ekranda kaç pencere göründüğünü ve bunu bulmanın ne kadar sürdüğünü yazar (hangileri olduğunu yazmaz)
-  Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar
+  Kadraj --live-evil                                     kötü niyetli bir yayın sunucusuna karşı: çökme, bellek, anahtar; kopup geri gelen yayın
   Kadraj --chat-test                                     Twitch sohbetini okuyanı bu bilgisayardaki uydurma bir sunucuyla sınar (görünmez, sessiz)
   Kadraj --chat-read <kanal> [saniye]                    bir Twitch kanalının sohbetinde kaç mesaj geldiğini sayar; mesajları ve yazanları söylemez
   Kadraj --media-info <video>                            bir videonun nasıl okunduğunu yazdırır

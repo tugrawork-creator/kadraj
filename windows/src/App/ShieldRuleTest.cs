@@ -246,9 +246,22 @@ namespace Kadraj.App
             Console.WriteLine(Say("    el yazısı gibi bir yazıda {0} yer kapandı, {1} satır okunamadı", hidden.Count, finder.Unread.Count));
             // Whole pages must not vanish because this Windows has not learned to read them.
             string[] foreign = { "こんにちは、元気ですか|", "今日は新しいマップで遊びます|", "設定を保存しました|", "明日の夜八時に始めます|", "友達が三人オンラインです|", "素晴らしい試合でした|", "メール:|deniz.kaya@example.com" };
+            List<Area> at2;
             byte[] other = Paint(foreign, "Yu Gothic UI", 17, 900, 280, 1, out at);
             hidden = finder.Find(other, 900, 280);
             int covered = Enumerable.Range(0, 6).Count(i => Covered(at[2 * i], hidden) > 0.3);
+            // Runs of strokes that are no letters: each is worth a second look, and there is no room for all of them in it.
+            const int wide = 1200, high = 6000;
+            byte[] many = new byte[wide * high], mail = Paint(new[] { foreign[6] }, "Yu Gothic UI", 17, wide, 60, 1, out at2);
+            for (int i = 0; i < many.Length; i++) many[i] = 255;
+            Random random = new Random(5);
+            for (int y = 80; y + 40 < high; y += 40)
+                for (int column = 0; column < 3; column++)
+                    for (int x = 40 + column * 390, end = x + 240; x < end; x += 4)
+                        for (int k = random.Next(0, 5), last = random.Next(11, 16); k < last; k++) many[(y + k) * wide + x] = many[(y + k) * wide + x + 1] = 0;
+            Buffer.BlockCopy(mail, 0, many, 0, mail.Length);
+            List<PrivatePlace> among = finder.Find(many, wide, high);
+            Check(finder.Unread.Count > 300 && Covered(at2[1], among) >= 0.9, Say("okunamayan yüzlerce satır arasında da adres kapanıyor, bir şey çökmüyor ({0} yer okunamadı)", finder.Unread.Count));
             Check(covered <= 1 && Covered(at[13], hidden) >= 0.9, Say("Japonca bir sayfada altı satırdan {0} tanesi kapandı, posta adresinin %{1:0} kadarı", covered, 100 * Covered(at[13], hidden)));
         }
 

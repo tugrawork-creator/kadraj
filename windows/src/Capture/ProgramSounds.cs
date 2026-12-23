@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Kadraj.App;
@@ -156,14 +157,25 @@ namespace Kadraj.Capture
                         if (v.Movie != null && !v.HasFailed) Try(v, () => v.Movie.FillSilence(clock.Position(RecordingClock.Now) - v.Start));
         }
 
-        /// <summary>Everybody who plays on the device that the film hears, and has not said that it is only a part of another one of them.</summary>
+        /// <summary>Everybody who plays on the device that the film hears.</summary>
         static List<Program> Playing()
         {
-            List<Program> all = new List<Program>();
             List<uint> processes = CoreAudio.PlayingProcesses();
-            if (processes.Count == 0) return all;
-            Dictionary<uint, Desktop.ProcessEntry> running = Desktop.Processes();
-            uint own = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            if (processes.Count == 0) return new List<Program>();
+            return Listened(processes, Desktop.Processes(), (uint)System.Diagnostics.Process.GetCurrentProcess().Id, Desktop.ProgramOf);
+        }
+
+        /// <summary>
+        /// Whom to listen to, so that everybody is heard and nobody twice: with a process one hears all those that it has
+        /// started. Somebody who has started another one that plays (a launcher its game, a chat the browser with a link that was
+        /// clicked in it) is heard without that one: only those of its processes that play themselves.
+        /// </summary>
+        /// <param name="processes">Those that play</param>
+        /// <param name="pathOf">Where the program of a process lies; null: nobody knows</param>
+        public static List<Program> Listened(List<uint> processes, Dictionary<uint, Desktop.ProcessEntry> running, uint own, Func<uint, string> pathOf)
+        {
+            List<Program> all = new List<Program>();
+            Dictionary<uint, List<uint>> groups = new Dictionary<uint, List<uint>>();
             foreach (uint process in processes)
             {
                 Desktop.ProcessEntry e;
@@ -176,12 +188,23 @@ namespace Kadraj.Capture
                     if (!running.TryGetValue(running[first].Parent, out above) || above.Name != e.Name || running[first].Parent == first) break;
                     first = running[first].Parent;
                 }
-                if (all.Exists(p => p.Process == first)) continue;
-                string path = Desktop.ProgramOf(process);
-                all.Add(new Program { Process = first, Key = path ?? e.Name, Name = path != null ? CaptureSource.NameOfProgram(path) : Path.GetFileNameWithoutExtension(e.Name) });
+                if (!groups.ContainsKey(first)) groups.Add(first, new List<uint>());
+                groups[first].Add(process);
             }
-            // Who has started another one of them would be heard together with it: a launcher and its game.
-            all.RemoveAll(p => all.Exists(other => other.Process != p.Process && IsBelow(running, other.Process, p.Process)));
+            foreach (KeyValuePair<uint, List<uint>> group in groups)
+            {
+                uint first = group.Key;
+                Func<uint, bool> isAboveOthers = p => groups.Keys.Any(other => other != first && IsBelow(running, other, p));
+                List<uint> ears = new List<uint> { first };
+                if (isAboveOthers(first))
+                {
+                    ears = group.Value.FindAll(p => !isAboveOthers(p));
+                    ears.RemoveAll(p => ears.Exists(other => other != p && IsBelow(running, p, other)));
+                }
+                if (ears.Count == 0) continue;
+                string path = pathOf(group.Value[0]), name = running[first].Name;
+                foreach (uint ear in ears) all.Add(new Program { Process = ear, Key = path ?? name, Name = path != null ? CaptureSource.NameOfProgram(path) : Path.GetFileNameWithoutExtension(name) });
+            }
             return all;
         }
 
