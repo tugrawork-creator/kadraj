@@ -205,8 +205,11 @@ html:not(.js) .stage video{display:none}
 .ask[data-now="3"] .veil{opacity:1;transform:none}
 
 /* ---------- Four cards that lie down on each other ---------- */
-.stack{display:grid;gap:26px}
-.card{position:sticky;top:calc(92px + var(--i,0)*12px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);min-height:min(620px,calc(100svh - 150px));border-radius:38px;overflow:hidden;background:var(--g,var(--c));color:var(--d);box-shadow:0 -14px 40px -26px rgba(40,20,80,.35)}
+.stack{display:grid;gap:26px;clip-path:inset(-60px -60px 0)} /* no shadow falls on what comes after it */
+/* A card that is higher than the screen goes on until its end is seen, and only then waits for the next one. Without the script nobody knows
+   its height (--h), and no card waits. The lower shadow hides the end of a higher card behind it. */
+.card{--top:calc(92px + var(--i,0)*12px);position:sticky;top:min(var(--top),100svh - var(--h,9999px) - 14px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);min-height:min(620px,calc(100svh - 150px));border-radius:38px;overflow:hidden;background:var(--g,var(--c));color:var(--d);box-shadow:0 -14px 40px -26px rgba(40,20,80,.35),0 240px 0 0 var(--sheet)}
+.card:last-child{box-shadow:0 -14px 40px -26px rgba(40,20,80,.35)}
 .card .words{padding:clamp(28px,4.2vw,60px);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;position:relative;z-index:1}
 .pill{display:inline-flex;align-items:center;gap:8px;margin:0 0 22px;padding:7px 15px;border-radius:999px;background:rgba(255,255,255,.62);font-size:14.5px;font-weight:750;line-height:1.4}
 .card h3{margin:0 0 16px;font-size:clamp(31px,3.9vw,52px);line-height:1.03;letter-spacing:-.05em;font-weight:800;text-wrap:balance}
@@ -583,7 +586,7 @@ pre code{padding:0!important;background:none;font-size:1em}
   .drop[open] summary{background:none}
   .t2,.t3,.t4{grid-column:span 6}
   .steps,.oss,.two,.final{grid-template-columns:1fr}
-  .card{grid-template-columns:1fr;min-height:0;top:calc(80px + var(--i,0)*8px);border-radius:30px}
+  .card{--top:calc(80px + var(--i,0)*8px);grid-template-columns:1fr;min-height:0;border-radius:30px}
   .card .scene{order:-1;aspect-ratio:1.2;-webkit-mask:linear-gradient(#000 76%,transparent);mask:linear-gradient(#000 76%,transparent)}
   .card .words{padding-top:8px;padding-bottom:30px}
   .card .real{order:-1;padding:26px 22px 12px;gap:16px}.real .win-live{border-radius:18px}
