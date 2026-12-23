@@ -101,6 +101,8 @@ namespace Kadraj.App
             /// <summary>Harmless texts at rest and on their way, and those among them that can still be read</summary>
             public int HarmlessResting, ReadableResting, HarmlessMoving, ReadableMoving;
             public readonly Dictionary<string, int> Needless = new Dictionary<string, int>();
+            /// <summary>Pictures whose number was partly covered, so that the time had to help</summary>
+            public int Guessed;
             /// <summary>Longest time that a picture took on the way out (ms)</summary>
             public double Slowest;
             public string Never;
@@ -156,7 +158,8 @@ namespace Kadraj.App
                         {
                             Stopwatch one = Stopwatch.StartNew();
                             byte[] sent = gpu.ReadPixels(canvas, staging);
-                            Judge(sent, time.Elapsed.TotalSeconds);
+                            double now = time.Elapsed.TotalSeconds;
+                            Judge(sent, now, now - (RecordingClock.Now - moment) / (double)RecordingClock.Second);
                             if (pictures != null && count++ % 6 == 0) Kadraj.Rendering.Pictures.Save(Kadraj.Rendering.Pictures.FromPixels(sent, Width, Height), System.IO.Path.Combine(pictures, count.ToString("0000") + ".png"));
                             Slowest = Math.Max(Slowest, one.Elapsed.TotalMilliseconds);
                         };
@@ -220,8 +223,8 @@ namespace Kadraj.App
                 for (int y = 0, at = 0; y < Bar; y++)
                     for (int x = 0; x < Width; x++, at += 4)
                     {
-                        // So little contrast is no text for anybody.
-                        int bit = x * Bits / Width;
+                        // So little contrast is no text for anybody. It is there twice: a cover on its way out of the page may lie on it.
+                        int bit = (x * Bits / Width + (y < Bar / 2 ? 0 : Bits - Apart)) % Bits;
                         pixels[at] = pixels[at + 1] = pixels[at + 2] = (byte)((number >> bit & 1) != 0 ? 136 : 120);
                         pixels[at + 3] = 255;
                     }
@@ -231,11 +234,43 @@ namespace Kadraj.App
                 for (int y = 0; y < Film.Height; y++) Buffer.BlockCopy(film, y * Film.Width * 4, pixels, ((Film.Top + y) * Width + Film.Left) * 4, Film.Width * 4);
             }
 
-            void Judge(byte[] sent, double now)
+            /// <summary>So many places further to the right a bit of the number stands the second time.</summary>
+            const int Apart = 4;
+
+            /// <summary>Which picture this is, by what the bar says; where that is covered, the one that is nearest in time.</summary>
+            /// <param name="at">When it was on the screen, more or less</param>
+            int NumberOf(byte[] sent, double at)
             {
-                int number = 0;
-                // A cover on its way out of the page may lie on the number, but not on all of these rows.
-                for (int bit = 0; bit < Bits; bit++) if (new[] { 5, 32, 59 }.Count(y => sent[(y * Width + (2 * bit + 1) * Width / Bits / 2) * 4 + 1] >= 128) >= 2) number |= 1 << bit;
+                int number = 0, covered = 0;
+                for (int bit = 0; bit < Bits; bit++)
+                {
+                    int ones = 0, zeros = 0;
+                    foreach (int y in new[] { 6, 24, 40, 58 })
+                    {
+                        int cell = (bit + (y < Bar / 2 ? 0 : Apart)) % Bits, light = sent[(y * Width + (2 * cell + 1) * Width / Bits / 2) * 4 + 1];
+                        if (Math.Abs(light - 136) <= 3) ones++;
+                        if (Math.Abs(light - 120) <= 3) zeros++;
+                    }
+                    if (ones > zeros) number |= 1 << bit;
+                    else if (ones == zeros) covered |= 1 << bit;
+                }
+                if (covered == 0) return number;
+                Guessed++;
+                int best = int.MaxValue;
+                double nearest = double.MaxValue;
+                lock (shown)
+                    for (int i = 0; i < shown.Count; i++)
+                    {
+                        if ((i & ~covered) != number || Math.Abs(shown[i].At - at) >= nearest) continue;
+                        nearest = Math.Abs(shown[i].At - at);
+                        best = i;
+                    }
+                return best;
+            }
+
+            void Judge(byte[] sent, double now, double at)
+            {
+                int number = NumberOf(sent, at);
                 Screen s;
                 lock (shown)
                 {
@@ -281,9 +316,14 @@ namespace Kadraj.App
             }
 
             /// <summary>Whether a recording would have hidden everything private, in each picture that was on the screen.</summary>
+            /// <param name="harmless">How long harmless texts stood still (ms, all of them together), and how much of that they were covered</param>
             public void JudgeRecording(out int all, out int harmless, out int closed, List<string> open)
             {
                 all = harmless = closed = 0;
+                // When each of them gives way to another page, or is scrolled. Nobody has looked at the last pictures before that, so the covers begin a little earlier.
+                const double early = 0.3;
+                double[] goes = new double[shown.Count];
+                for (int i = shown.Count - 1; i >= 0; i--) goes[i] = i + 1 == shown.Count ? double.MaxValue : shown[i].Page == shown[i + 1].Page && shown[i].Offset == shown[i + 1].Offset ? goes[i + 1] : shown[i + 1].At;
                 for (int i = 0; i + 1 < shown.Count; i++)
                 {
                     Screen s = shown[i];
@@ -294,7 +334,7 @@ namespace Kadraj.App
                             if (top < Bar || bottom > Height) continue;
                             if (s.HasFilm && w.Place.Right > Film.Left - 4 && bottom > Film.Top - 4 && top < Film.Bottom + 4) continue;
                             bool isPrivate = w.IsPrivate || w.Text == Never && t > NeverFrom;
-                            if (!isPrivate && (s.Rests < 0.5 || i % 8 != 0)) continue;
+                            if (!isPrivate && (s.Rests < 0.5 || t > goes[i] - early)) continue;
                             int hits = 0, points = 0;
                             for (double x = 0.03; x < 1; x += 0.047)
                                 foreach (double y in new[] { 0.3, 0.5, 0.7 })
@@ -304,8 +344,10 @@ namespace Kadraj.App
                                 }
                             if (!isPrivate)
                             {
-                                harmless++;
-                                if (hits > 0.2 * points) closed++;
+                                // Half of the time that it was there: it is asked at both ends.
+                                int lasted = (int)((shown[i + 1].At - s.At) * 500 + 0.5);
+                                harmless += lasted;
+                                if (hits > 0.2 * points) closed += lasted;
                                 continue;
                             }
                             all++;
@@ -479,6 +521,7 @@ namespace Kadraj.App
             Console.WriteLine(Say("    kayarken %{0:0} kadarı okunuyor; bir resmi okuyup bakmak en çok {1:0} ms", 100.0 * stream.ReadableMoving / Math.Max(1, stream.HarmlessMoving), stream.Slowest));
             foreach (KeyValuePair<string, int> n in stream.Needless.OrderByDescending(n => n.Value).Take(6)) Console.WriteLine("      boşuna kapandı (" + n.Value + " resimde): " + n.Key + Reason(new[] { long1, dark }, n.Key, stream.Never));
             Check(stream.Skipped == 0, "atlanan resim yok: " + stream.Skipped);
+            if (stream.Guessed > 0) Console.WriteLine("    " + stream.Guessed + " resmin numarası örtülüydü, saatine göre bulundu");
             int all, harmless, closed;
             List<string> open = new List<string>();
             stream.JudgeRecording(out all, out harmless, out closed, open);
