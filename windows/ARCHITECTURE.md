@@ -439,7 +439,7 @@ removes that, so Kadraj offers neither to be installed nor a newer version. What
 - A program that is started by one from the Store seems to belong to the package of that one. So the package counts only if
   `Kadraj.exe` lies in it.
 - The downloaded Kadraj and the one from the Store share settings and keys. Whoever removes the first one keeps them.
-`tests/store-test.ps1` tries all of this with a real package, on GitHub's machines only (workflow "Store").
+`tests/store-test.ps1` tries all of this with a real package, and updates it to a later one, on GitHub's machines only (workflow "Store").
 
 ## Dev tools and tests
 `Kadraj.exe --help` lists the commands. Most of them need no window:

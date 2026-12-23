@@ -1,14 +1,16 @@
 # Installs the package that windows\store.ps1 -Test has made, uses it from inside and from outside, and removes it.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File windows\tests\store-test.ps1 <package> <Kadraj.exe> <folder>
+#   powershell -NoProfile -ExecutionPolicy Bypass -File windows\tests\store-test.ps1 <package> <Kadraj.exe> <folder> <later package>
 #
-# <Kadraj.exe> is the same program without a package, as people download it: it has been there first. The pictures and the
-# protocols land in <folder>. Installs a program for all users and changes the settings of Kadraj: for GitHub's computers only.
-param([Parameter(Mandatory = $true)][string]$Package, [Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$Folder)
+# <Kadraj.exe> is the same program without a package, as people download it: it has been there first. The later
+# package is the one of the next version. The pictures and the protocols land in <folder>. Installs a program for all users and changes the settings of Kadraj: for GitHub's computers only.
+param([Parameter(Mandatory = $true)][string]$Package, [Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$Folder,
+    [Parameter(Mandatory = $true)][string]$Later)
 $ErrorActionPreference = "Stop"
 if ($env:CI -ne "true") { throw "This is for GitHub's computers." }
 $Package = (Resolve-Path $Package).Path
 $Exe = (Resolve-Path $Exe).Path
+$Later = (Resolve-Path $Later).Path
 New-Item $Folder -ItemType Directory -Force | Out-Null
 $Folder = (Resolve-Path $Folder).Path
 $Temp = Join-Path $env:RUNNER_TEMP "store"
@@ -23,6 +25,7 @@ function Check($good, $what) {
 # Shows what the program writes, and whether it was content.
 function Run($program, [string]$arguments, $seconds, [switch]$Quiet) {
     $name = ($arguments -split " ")[0].Trim("-")
+    if ($name -eq "store-test") { $name += "-" + ($arguments -split " ")[1] }
     $log = Join-Path $Folder "$name.log.txt"
     Write-Output "==> $name"
     $p = Start-Process $program $arguments -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.errors"
@@ -90,6 +93,29 @@ $second = Running
 Check ($second.Count -eq 1 -and $second[0].Id -eq $first[0].Id) "opened once more: still the same one"
 Shoot "started-again"
 $second | Stop-Process -Force
+Wait-Process -InputObject $second -Timeout 20 -ErrorAction SilentlyContinue
+
+# From here on as for somebody who has never downloaded Kadraj: the settings lie in the folder of the package.
+Remove-Item $plain
+Run $alias "--store-test new `"$Temp`"" 60
+Check ((Test-Path $own) -and -not (Test-Path $plain)) "its settings are in the folder of the package"
+
+# The Store does it like this when Kadraj is closed. Whoever has chosen something must not have to choose it again.
+Write-Output "==> updating"
+$before = (Get-FileHash $own).Hash
+Add-AppxPackage -Path $Later -AllowUnsigned
+$old = $app
+$app = Get-AppxPackage Kadraj.Test
+Check (@($app).Count -eq 1 -and [version]$app.Version -gt [version]$old.Version) "updated: $($old.Version) -> $($app.Version)"
+Check ((Test-Path $own) -and (Get-FileHash $own).Hash -eq $before) "its settings are as they were"
+Run $alias "--store-test updated `"$Temp`"" 60
+explorer.exe $name
+Start-Sleep 15
+Shoot "updated"
+$third = Running
+Check ($third.Count -eq 1 -and $third[0].Path -like "*$($app.Version)*") "the new one opens: $($third.Path)"
+$third | Stop-Process -Force
+Wait-Process -InputObject $third -Timeout 20 -ErrorAction SilentlyContinue
 
 Write-Output "==> removing"
 $film = Join-Path ([Environment]::GetFolderPath("MyVideos")) "Kadraj\stays.txt"

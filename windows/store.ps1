@@ -1,17 +1,18 @@
 # Makes the package for the Microsoft Store: dist\Kadraj-<version>-store.msix, out of the same Kadraj.exe as the zip.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File windows\store.ps1 <version> [-Exe <Kadraj.exe>] [-Test]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File windows\store.ps1 <version> [-Exe <Kadraj.exe>] [-Test [-Later]]
 #
 # Without -Exe it builds one. It needs makeappx and makepri of the Windows SDK, which GitHub's computers have. The package is
 # not signed: Microsoft signs it when it goes to the Store, and Windows installs no other. With -Test it gets a name that
-# Windows 11 installs unsigned, for windows\tests\store-test.ps1.
-param([Parameter(Mandatory = $true)][string]$Version, [string]$Exe, [switch]$Test)
+# Windows 11 installs unsigned, for windows\tests\store-test.ps1. With -Later it says that it is the version after this one,
+# so that the test can update to it.
+param([Parameter(Mandatory = $true)][string]$Version, [string]$Exe, [switch]$Test, [switch]$Later)
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
 $Work = "dist\work-store"
 $Layout = "$Work\package"
-$Package = if ($Test) { "dist\Kadraj-$Version-test.msix" } else { "dist\Kadraj-$Version-store.msix" }
+$Package = if ($Test -and $Later) { "dist\Kadraj-$Version-later.msix" } elseif ($Test) { "dist\Kadraj-$Version-test.msix" } else { "dist\Kadraj-$Version-store.msix" }
 
 function Fail($message) {
     [Console]::Error.WriteLine("store.ps1: $message")
@@ -20,7 +21,10 @@ function Fail($message) {
 
 if ($Version -notmatch '^[1-9]\d*(\.\d+){1,2}$') { Fail "usage: windows\store.ps1 <version, such as 2.7.0> [-Exe <Kadraj.exe>] [-Test]" }
 # Four numbers, and the last one belongs to the Store.
-$four = (($Version + ".0.0").Split(".")[0..2] -join ".") + ".0"
+$numbers = [int[]]($Version + ".0.0").Split(".")[0..2]
+if ($Later -and -not $Test) { Fail "-Later is for the test only" }
+if ($Later) { $numbers[2]++ }
+$four = ($numbers -join ".") + ".0"
 
 # Who publishes it. The three lines are in the Partner Center under "Product identity". They are in every package that the
 # Store gives out, so they are no secret.
