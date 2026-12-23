@@ -151,3 +151,18 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
           retention-days: 30
+
+      # The package for the Microsoft Store, out of the same program as the zip. Only once it is written down who publishes it.
+      - name: Pack for the Microsoft Store
+        if: ${{ hashFiles('windows/store/identity.txt') != '' }}
+        shell: powershell
+        run: windows\store.ps1 (Get-Item windows\build\Kadraj.exe).VersionInfo.ProductVersion -Exe windows\build\Kadraj.exe
+
+      - name: Upload the package
+        if: ${{ hashFiles('windows/store/identity.txt') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kadraj-release-store
+          path: dist/*-store.msix
+          if-no-files-found: error
+          retention-days: 30
