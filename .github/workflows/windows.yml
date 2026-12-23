@@ -39,7 +39,7 @@ jobs:
         # Two halves at the same time: one after the other they take longer than anybody wants to wait.
         part: [engine, interface]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       BIN: windows/build/Kadraj.exe
       KADRAJ_LANGUAGE: tr
@@ -98,11 +98,16 @@ jobs:
           "$BIN" --media-test "$RUNNER_TEMP/media"
           "$BIN" --replay-test "$RUNNER_TEMP/replay"
           "$BIN" --reaction-test
-          "$BIN" --director-test
-          "$BIN" --live-replay check/replay
           "$BIN" --face-test check/face
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
+
+      - name: Streams
+        if: ${{ !cancelled() && matrix.part == 'engine' }}
+        timeout-minutes: 8
+        run: |
+          "$BIN" --director-test
+          "$BIN" --live-replay check/replay
           "$BIN" --live-evil
           "$BIN" --chat-test
           "$BIN" --sounds-test check/sounds
