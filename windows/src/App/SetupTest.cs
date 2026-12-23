@@ -42,6 +42,13 @@ namespace Kadraj.App
             if (Directory.Exists(place)) Directory.Delete(place, true);
             if (File.Exists(Settings.FileName)) File.Delete(Settings.FileName);
             Environment.SetEnvironmentVariable("KADRAJ_SETUP", place);
+            Environment.SetEnvironmentVariable("KADRAJ_SHOTS", Path.Combine(folder, "goruntuler"));
+            string films = Kadraj.Shots.ShotPast.Folder;
+            Action haveFilm = delegate
+            {
+                Directory.CreateDirectory(films);
+                foreach (string name in new[] { "a.mp4", "a.json", "b.tmp" }) File.WriteAllBytes(Path.Combine(films, name), new byte[4]);
+            };
             byte[] own = File.ReadAllBytes(Setup.OwnFile);
             byte[] other = own.Concat(new byte[] { 0 }).ToArray();
             Action<byte[]> haveInstalled = delegate(byte[] content)
@@ -110,7 +117,9 @@ namespace Kadraj.App
             new Speech.WiroKey("deneme-anahtar", "").Save();
             Kadraj.Shield.NeverShown.Keep("Deneme Sokağı");
             Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
+            haveFilm();
             Check(Setup.Uninstall() == 0 && questions.Count == 1, "kaldırıldı: " + string.Join(", ", questions));
+            Check(!Directory.Exists(films), "ekran görüntülerinin kısa filmleri de silindi");
             Check(Speech.WiroKey.Load() == null, "Wiro anahtarı da silindi");
             Check(Kadraj.Shield.NeverShown.Words.Length == 0, "asla görünmesin denen sözler de");
             Check(Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) == null, "yayın anahtarı da silindi");
@@ -129,6 +138,7 @@ namespace Kadraj.App
             new Speech.WiroKey("deneme-anahtar", "").Save();
             Kadraj.Shield.NeverShown.Keep("Deneme Sokağı");
             Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
+            haveFilm();
             Dialog.Robot = null;
             ShootDialog("setup-remove-store", delegate { Check(Setup.Uninstall() == 1, "kapatılınca kaldırılmıyor"); });
             Dialog.Robot = delegate { return 0; };
@@ -136,6 +146,11 @@ namespace Kadraj.App
             Check(File.Exists(Settings.FileName) && Speech.WiroKey.Load() != null && Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) != null, "ayarlar ve anahtarlar ona kaldı");
             Check(Kadraj.Shield.NeverShown.Words.Length == 1, "asla görünmesin denen sözler de");
             Kadraj.Shield.NeverShown.Forget();
+            Check(Directory.GetFiles(films).Length == 3, "kısa filmler de");
+            File.WriteAllBytes(Path.Combine(films, "baskasinin.txt"), new byte[4]);
+            Kadraj.Shots.ShotPast.ForgetAll();
+            Check(Directory.GetFiles(films).Length == 1, "o klasördeki başka bir dosyaya dokunulmuyor");
+            Directory.Delete(films, true);
             Speech.WiroKey.Delete();
             Kadraj.Live.LiveServices.ForgetKey(Kadraj.Live.LiveServices.Twitch);
 

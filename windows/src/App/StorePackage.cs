@@ -23,7 +23,7 @@ namespace Kadraj.App
         delegate int Question(ref int length, StringBuilder answer);
 
         /// <summary>For the automatic tests: the name of a package that Kadraj is to believe itself in.</summary>
-        public static string Pretended;
+        internal static string Pretended;
 
         static readonly string family = Find();
 
