@@ -86,10 +86,40 @@ namespace Kadraj.App
             Check(isKnown(-20) && !isKnown(8) && !isKnown(12), "kenarda yarısı görünen bir satır okunmuş sayılmıyor");
         }
 
+        /// <summary>
+        /// Two lines are other ones, and the one between them has not moved: a list that somebody edits, not a page that was
+        /// scrolled. If everything is another one, nobody knows.
+        /// </summary>
+        static void CheckInPlace()
+        {
+            Page page = PageToScroll();
+            byte[] light = LightOf(page), one = new byte[Page.Width * ReadingStream.Height], other = (byte[])one.Clone(), far = (byte[])one.Clone();
+            const int bar = ReadingStream.Bar, line = Page.Line, top = bar + 10;
+            for (int i = 0; i < Page.Width * bar; i++) one[i] = far[i] = 120;
+            Buffer.BlockCopy(light, 0, one, bar * Page.Width, one.Length - bar * Page.Width);
+            Buffer.BlockCopy(light, 1500 * Page.Width, far, bar * Page.Width, far.Length - bar * Page.Width);
+            Buffer.BlockCopy(one, 0, other, 0, one.Length);
+            // The third line and the fifth one are now what stands far below on the page.
+            foreach (int n in new[] { 2, 4 }) Buffer.BlockCopy(light, (10 + (n + 40) * line) * Page.Width, other, (top + n * line) * Page.Width, line * Page.Width);
+            TileMap before = MapOf(one), changed = MapOf(other), scrolled = MapOf(far);
+            int[] none = new int[0];
+            Func<TileMap, Area> way = delegate(TileMap now)
+            {
+                Drift drift = Drift.Between(now, before, none, false, null);
+                Area place = new Area(40.0 / Page.Width, (top + 2.0 * line) / ReadingStream.Height, 340.0 / Page.Width, (top + 2.0 * line + 24) / ReadingStream.Height);
+                return drift == null ? place : drift.Way(place);
+            };
+            Area near = way(changed), all = way(scrolled);
+            // The letters of the lines above and below begin a few points inside of them.
+            Check(near.Top * ReadingStream.Height >= top + line + 12 && near.Bottom * ReadingStream.Height <= top + 3 * line + 10, Say("yerinde duran satırın ötesi kapanmıyor: {0:0} ... {1:0}", near.Top * ReadingStream.Height, near.Bottom * ReadingStream.Height));
+            Check(all.Top * ReadingStream.Height <= top + line && all.Bottom * ReadingStream.Height >= ReadingStream.Height - 2 * line, Say("hepsi değişince bütün yol kapanıyor: {0:0} ... {1:0}", all.Top * ReadingStream.Height, all.Bottom * ReadingStream.Height));
+        }
+
         static void CheckScrolling()
         {
             CheckBorders();
             CheckCutOff();
+            CheckInPlace();
             Console.WriteLine("Rastgele kaydırılan sayfa");
             List<string> open = new List<string>();
             int looks;
