@@ -230,6 +230,8 @@ namespace Kadraj.App
             public int Learned, Covered;
             /// <summary>From here on the other program may be seen (RecordingClock).</summary>
             public long Allowed = long.MaxValue;
+            /// <summary>From here on somebody else is there: only such pictures are worth keeping.</summary>
+            public long Since = long.MaxValue;
             int kept;
 
             public Viewer(Gpu gpu, string folder)
@@ -268,15 +270,28 @@ namespace Kadraj.App
                     all++;
                     if (isGame) green++;
                     bool isOther = IsOther(p, i);
-                    if (r > 60) s.Strange++;
+                    // A point on the round edge of the screen is mixed with the background, and more so when the picture moves by a
+                    // part of a point. There only the colour of the other program counts.
+                    bool isStrange = r > 60 && IsInside(n, canvas.Width);
+                    if (isStrange) s.Strange++;
                     if (isOther) s.Other++;
-                    if (r > 60 || isOther) box.Add(n);
+                    if (isStrange || isOther) box.Add(n);
                 }
                 size = all;
                 s.Game = green / (double)Math.Max(1, all);
                 s.Where = box.ToString();
                 lock (sent) sent.Add(s);
-                if (moment < Interlocked.Read(ref Allowed) && IsLeak(s) && kept++ < 5) Keep(p, canvas.Width, canvas.Height, "acik-" + kept);
+                if (moment >= Interlocked.Read(ref Since) && moment < Interlocked.Read(ref Allowed) && IsLeak(s) && kept++ < 5) Keep(p, canvas.Width, canvas.Height, "acik-" + kept);
+            }
+
+            /// <summary>Whether all points around this one belong to the screen, too</summary>
+            bool IsInside(int n, int width)
+            {
+                int x = n % width;
+                if (x == 0 || x == width - 1 || n < width || n >= screen.Length - width) return false;
+                for (int row = n - width; row <= n + width; row += width)
+                    if (!screen[row - 1] || !screen[row] || !screen[row + 1]) return false;
+                return true;
             }
 
             /// <summary>While the card is shown it is unlike the game everywhere; there only the colour of the other program tells.</summary>
@@ -365,6 +380,7 @@ namespace Kadraj.App
             viewer.Learns = true;
             Thread.Sleep(1200);
             viewer.Learns = false;
+            Interlocked.Exchange(ref viewer.Since, RecordingClock.Now);
             step("açılıyor", other.Do("show"), 900);
             bool isKnown = Comes(() => s.Live.Shield.Status.Hidden.Contains(other.Key), 1000);
             string front = s.Live.Shield.Status.Front;
