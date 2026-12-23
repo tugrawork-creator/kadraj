@@ -28,9 +28,8 @@ NAME = "Tuğra Avcı"
 LINKEDIN = "https://www.linkedin.com/in/tugravci/"
 X = "https://x.com/growthtugra"
 OWN = "https://tugravci.com"
-SET = "/assets/set/"  # the pictures and films of the toy film set
 CLOCK = "T09:00:00+03:00"  # pages carry a day, search engines want a time
-RELEASED = "2026-12-21"  # the day on which the pages got the version in Info.plist: the home and product pages
+RELEASED = "2026-12-23"  # the day on which the pages got the version in Info.plist: the home and product pages
 HOMES = "2026-12-23"  # the day on which the two home pages, written by hand, changed last
 
 MONTHS = {
@@ -133,7 +132,7 @@ class Page:
     def picture(self):
         """The social picture: scripts/og_pictures.py makes one for every guide and post."""
         own = f"/assets/og/{self.path.strip('/').replace('/', '-')}.jpg"
-        return own if (OUT / own[1:]).exists() else "/assets/og.jpg" if self.lang == "tr" else "/assets/og-en.jpg"
+        return own if (OUT / own[1:]).exists() else "/assets/og-tr.jpg" if self.lang == "tr" else "/assets/og-us.jpg"
 
 
 def load():
@@ -157,6 +156,11 @@ def version():
 ICONS = {
     "window": '<path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/>',
     "laptop": '<path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/>',
+    "kayit": '<circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="3.4" fill="currentColor"/>',
+    "claude": '<path d="M5 6.5h14M5 11.5h9M5 16.5h6"/><path d="m18 12.5.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/>',
+    "oyun": '<path d="M7.6 7.5h8.8a4.6 4.6 0 0 1 4.6 4.9l-.3 3a2.6 2.6 0 0 1-4.7 1.2l-1-1.4H9l-1 1.4a2.6 2.6 0 0 1-4.7-1.2l-.3-3a4.6 4.6 0 0 1 4.6-4.9zM8.3 10v3M6.8 11.5h3M15.4 10.6h.1M17.2 12.6h.1"/>',
+    "yayin": '<circle cx="12" cy="10" r="2.2" fill="currentColor"/><path d="M12 12.5V21M8.3 13.8a5.3 5.3 0 0 1 0-7.6M15.7 13.8a5.3 5.3 0 0 0 0-7.6M5.4 16.6a9.4 9.4 0 0 1 0-13.2M18.6 16.6a9.4 9.4 0 0 0 0-13.2"/>',
+    "dikey": '<rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M7 11h10M12 6.9h.1"/>',
 }
 
 
@@ -258,32 +262,23 @@ def footer(lang, path, other, pages):
 
 
 def end(lang, path, other, pages, final=True):
-    """The footer over a pit of toys; before it, on pages without a download at their end, the two buttons."""
+    """The footer in the morning land; before it, on pages without a download at their end, the two buttons."""
     t = T[lang]
     last = f'''  <div class="final wrap">
     <p class="say">{t["end"]}</p>
     {buttons(lang)}
   </div>
 ''' if final else ""
-    return f'''<div class="pit">
-  <picture><source type="image/avif" srcset="{SET}pit-1440.avif 1440w, {SET}pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="{SET}pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+    return f'''<div class="morning{"" if final else " low"}">
 {last}{footer(lang, path, other, pages)}
 </div>'''
 
 
-def scene(name, alt, lang):
-    """A corner of the film set that moves: a picture, and a film that site.js plays while it is on screen."""
-    t = T[lang]
-    return f'''<div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="{SET}{name}.avif"><img src="{SET}{name}.webp" width="1080" height="900" fetchpriority="high" alt="{quoted(alt)}"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="{SET}{name}-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="{SET}{name}.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="{t["play"]}" data-pause="{t["pause"]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>'''
-
-
 def cover(page, answer, lower):
-    """The coloured top of a page: what it is about, the download and a corner of the film set."""
-    return f'''<header class="cover {page.tone}">
+    """The top of a page: what it is about, the download and one of Kadraj's windows ("window", with -en in English if there is one)."""
+    name = page.window + ("-en" if page.lang == "en" and (OUT / "assets" / f"{page.window}-en.webp").exists() else "")
+    width, height = size(f"/assets/{name}.webp")
+    return f'''<header class="cover">
   <div class="wrap">
     <div class="words">
       <p class="crumbs"><a href="{T[page.lang]["home"]}">Kadraj</a></p>
@@ -291,7 +286,7 @@ def cover(page, answer, lower):
       {answer}
       {lower}
     </div>
-    {scene(page.scene, page.alt, page.lang)}
+    <figure class="window"><img src="/assets/{name}.webp" width="{width}" height="{height}" fetchpriority="high" alt="{quoted(page.alt)}"></figure>
   </div>
 </header>'''
 
@@ -416,7 +411,7 @@ def script(page):
 
 
 def shared_head(lang):
-    return f'''<meta name="theme-color" content="#f7f4ef">
+    return f'''<meta name="theme-color" content="#12143a">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -595,7 +590,7 @@ def home(lang, pages):
         (r'<nav aria-label=.*?</nav>', menu(lang, t["home"], other, pages)),
         (r'(?<=class="wrap">\n  )<div class="maker">.*?</div>(?=\n</section>)', maker(lang, 230)),
         (r'<div class="bento guides">\n.*?  </div>', f'<div class="bento guides">\n{guides}  </div>'),
-        (r'<div class="pit">.*?</div>(?=\n\n</body>)', end(lang, t["home"], other, pages)),
+        (r'<div class="(?:pit|morning)">.*?</div>(?=\n\n</body>)', end(lang, t["home"], other, pages)),
         (r'"softwareVersion": "[^"]*"', f'"softwareVersion": "{version()}"'),
     ):
         text, count = re.subn(pattern, lambda _: new, text, flags=re.S)
