@@ -129,6 +129,14 @@ namespace Kadraj.Shots
             Remove(FilmOf(name));
         }
 
+        /// <summary>Whoever removes Kadraj does not leave them behind. What is not ours stays, and its folder with it.</summary>
+        public static void ForgetAll()
+        {
+            DirectoryInfo folder = new DirectoryInfo(Folder);
+            if (!folder.Exists) return;
+            foreach (FileInfo f in folder.GetFiles().Where(f => f.Extension == ".mp4" || f.Extension == ".json" || f.Extension == ".tmp")) Remove(f.FullName);
+        }
+
         static void Remove(string path)
         {
             try
