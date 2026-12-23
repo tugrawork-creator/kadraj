@@ -4,8 +4,16 @@
   <link href="https://kadraj.space/blog"/>
   <link rel="self" href="https://kadraj.space/feed.xml"/>
   <id>https://kadraj.space/blog</id>
-  <updated>2026-12-22T09:00:00+03:00</updated>
+  <updated>2026-12-23T09:00:00+03:00</updated>
   <author><name>Tuğra Avcı</name><uri>https://www.linkedin.com/in/tugravci/</uri></author>
+  <entry>
+    <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
+    <link href="https://kadraj.space/ekran-kaydi-alma"/>
+    <id>https://kadraj.space/ekran-kaydi-alma</id>
+    <published>2026-12-14T09:00:00+03:00</published>
+    <updated>2026-12-23T09:00:00+03:00</updated>
+    <summary>Ekran kaydı için program kurman gerekmez: Windows 11&#x27;de Win + Shift + R, Windows 10&#x27;da Win + Alt + R, Mac&#x27;te Shift + Command + 5. Ses ayarları da burada.</summary>
+  </entry>
   <entry>
     <title>Ekran kaydı kaç GB yer tutar?</title>
     <link href="https://kadraj.space/blog/ekran-kaydi-boyutu"/>
@@ -61,14 +69,6 @@
     <published>2026-12-15T09:00:00+03:00</published>
     <updated>2026-12-15T09:00:00+03:00</updated>
     <summary>Yatay videoyu 9:16 yapmanın iki yolu var: ortasını kırpmak ya da boşluğu bulanık görüntüyle doldurmak. Hangisi ne zaman, Windows ve Mac&#x27;te adım adım.</summary>
-  </entry>
-  <entry>
-    <title>Ekran kaydı nasıl alınır? Windows 11, Windows 10 ve Mac</title>
-    <link href="https://kadraj.space/ekran-kaydi-alma"/>
-    <id>https://kadraj.space/ekran-kaydi-alma</id>
-    <published>2026-12-14T09:00:00+03:00</published>
-    <updated>2026-12-15T09:00:00+03:00</updated>
-    <summary>Ekran kaydı için program kurman gerekmez: Windows 11&#x27;de Win + Shift + R, Windows 10&#x27;da Win + Alt + R, Mac&#x27;te Shift + Command + 5. Ses ayarları da burada.</summary>
   </entry>
   <entry>
     <title>Xbox Game Bar kayıt almıyorsa ne yapmalı?</title>

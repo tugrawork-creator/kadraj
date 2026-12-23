@@ -170,7 +170,7 @@
     </div>
     <h1><small>Mac ve Windows için ücretsiz ekran kaydı programı</small> <b>Ekranını kaydet, kurguyu Claude'a bırak.</b></h1>
     <div>
-      <p class="lead">Kadraj ekranını, kameranı ve sesini birlikte kaydeder. Ne istediğini yazarsın; kendi Claude'un keser, yakınlaştırır, kameranı yerleştirir.</p>
+      <p class="lead">Ekranını ya da oyununu, kameranı ve sesini birlikte kaydet. Ne istediğini yaz, kendi Claude'un kurgulasın. Windows'ta kaydederken canlı yayın da yapar.</p>
       <div class="cta">
         <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
         <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
@@ -191,6 +191,7 @@
     <li><i></i><span><b>0,9 MB</b>Windows'ta; Mac'te 3,7 MB</span></li>
     <li><i></i><span><b>4K, 60 fps</b>Kaydın o kadar büyükse</span></li>
   </ul>
+  <ul class="ways"><li><a href="/oyuncular">Oyun klibi</a></li><li><a href="/windows#canli-yayin">Canlı yayın</a></li><li><a href="/yatay-videoyu-dikey-yapma">Dikey video</a></li><li><a href="/claude-ile-video-duzenleme">Claude ile kurgu</a></li><li><a href="/ozellikler">Bütün özellikler</a></li></ul>
 </section>
 
 <section class="wrap" id="ozellikler">
@@ -241,33 +242,7 @@
 
 <section class="wrap" aria-label="Kadraj ile neler yaparsın">
   <div class="stack">
-  <article class="card blue" style="--i:0">
-    <div class="words">
-      <p class="pill">Kayıt</p>
-      <h3>Ekran, kamera, mikrofon. <em>Aynı anda.</em></h3>
-      <p>Bir ekranı, tek bir pencereyi ya da yalnızca kameranı kaydet; bilgisayarın sesi de girer. Hepsi ayrı durur, sonradan ayrı ayrı ayarlarsın.</p>
-      <a class="btn" href="/ozellikler">Bütün özellikler</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" loading="lazy" alt="Oyuncak bir ekran: imleç bir düğmeye tıklıyor, üstteki kamera ona bakıyor, yanda bir mikrofon duruyor"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
-  </article>
-  <article class="card orange" style="--i:1">
-    <div class="words">
-      <p class="pill">Kurgu</p>
-      <h3>Cümleyi sil, <em>video kesilsin.</em></h3>
-      <p>Söylediklerin yazıya dökülür, metinden sildiğin söz videodan da çıkar. Dolgu sözlerini ve uzun duraklamaları Kadraj bulur, altyazı da aynı metinden gelir.</p>
-      <a class="btn" href="/ozellikler#yazi">Metinden kurgu</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/claude.avif"><img src="/assets/set/claude.webp" width="1080" height="900" loading="lazy" alt="Oyuncak bir makas film şeridini kesiyor, kesilen parça sağa kayıyor; yanında bir konuşma balonu"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/claude-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/claude.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
-  </article>
-  <article class="card violet" style="--i:2">
+  <article class="card violet" style="--i:0">
     <div class="words">
       <p class="pill">Oyuncular için</p>
       <h3>Az önce olan <em>klip olsun.</em></h3>
@@ -280,7 +255,19 @@
       <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
     </div>
   </article>
-  <article class="card mint" style="--i:3">
+  <article class="card rose" style="--i:1">
+    <div class="words">
+      <p class="pill">Canlı yayın</p>
+      <h3>Kaydederken <em>yayında ol.</em></h3>
+      <p>Windows'ta Twitch, YouTube, Kick ya da kendi RTMP adresine yayın yap. Sahne kurmazsın: izleyici, kayıttaki görünümü görür. Yayın koparsa kayıt sürer.</p>
+      <a class="btn" href="/windows#canli-yayin">Yayın nasıl açılır?</a>
+    </div>
+    <div class="real">
+      <img class="bar-live" src="/assets/stream-bar.webp" width="1100" height="153" loading="lazy" alt="Kadraj'ın kayıt çubuğu: 12:34, kırmızı CANLI yazısı, 5,8 Mb/sn, mikrofon, duraklatma ve Durdur düğmesi">
+      <img class="win-live" src="/assets/stream.webp" width="960" height="680" loading="lazy" alt="Kadraj'ın kayıt penceresindeki Canlı Yayın kartı: anahtar açık, Twitch seçili, yanında YouTube, Kick ve Özel. Yayın anahtarının Windows'un kimlik kasasında durduğu yazıyor. Altta Kayda ve Yayına Başla düğmesi">
+    </div>
+  </article>
+  <article class="card mint" style="--i:2">
     <div class="words">
       <p class="pill">Dikey video</p>
       <h3>Yüz üstte, <em>oyun altta.</em></h3>
@@ -290,6 +277,32 @@
     <div class="scene" data-loop>
       <picture><source type="image/avif" srcset="/assets/set/dikey.avif"><img src="/assets/set/dikey.webp" width="1080" height="900" loading="lazy" alt="Yatık duran oyuncak bir telefon dikleşiyor; köşedeki yüz yukarıya çıkıp büyüyor, oyun altta kalıyor"></picture>
       <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/dikey-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/dikey.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </article>
+  <article class="card blue" style="--i:3">
+    <div class="words">
+      <p class="pill">Kayıt</p>
+      <h3>Ekran, kamera, mikrofon. <em>Aynı anda.</em></h3>
+      <p>Bir ekranı, tek bir pencereyi ya da yalnızca kameranı kaydet; bilgisayarın sesi de girer. Hepsi ayrı durur, sonradan ayrı ayrı ayarlarsın.</p>
+      <a class="btn" href="/ozellikler">Bütün özellikler</a>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" loading="lazy" alt="Oyuncak bir ekran: imleç bir düğmeye tıklıyor, üstteki kamera ona bakıyor, yanda bir mikrofon duruyor"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
+      <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+    </div>
+  </article>
+  <article class="card orange" style="--i:4">
+    <div class="words">
+      <p class="pill">Kurgu</p>
+      <h3>Cümleyi sil, <em>video kesilsin.</em></h3>
+      <p>Söylediklerin yazıya dökülür, metinden sildiğin söz videodan da çıkar. Dolgu sözlerini ve uzun duraklamaları Kadraj bulur, altyazı da aynı metinden gelir.</p>
+      <a class="btn" href="/ozellikler#yazi">Metinden kurgu</a>
+    </div>
+    <div class="scene" data-loop>
+      <picture><source type="image/avif" srcset="/assets/set/claude.avif"><img src="/assets/set/claude.webp" width="1080" height="900" loading="lazy" alt="Oyuncak bir makas film şeridini kesiyor, kesilen parça sağa kayıyor; yanında bir konuşma balonu"></picture>
+      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/claude-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/claude.mp4" type='video/mp4; codecs="avc1.640028"'></video>
       <button class="pp" type="button" hidden data-play="Canlandırmayı oynat" data-pause="Canlandırmayı duraklat"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
     </div>
   </article>
@@ -335,24 +348,9 @@
         <li><b>Uygulama veri toplamaz.</b> Günde en fazla bir kez GitHub'da yeni sürüm var mı diye bakar, bunu da kapatabilirsin.</li>
         <li><b>Sisteminin kendi parçalarıyla çalışır.</b> Mac'te Swift ve ScreenCaptureKit, Windows'ta C# ve Direct3D 11. Üçüncü taraf bağımlılığı yok.</li>
         <li><b>MIT lisanslı.</b> Oku, değiştir, kendi sürümünü yap.</li>
+        <li><b>Kendin de derleyebilirsin.</b> Mac'te Xcode gerekmez, Windows'ta kuracak bir şey yok; komutlar GitHub'da.</li>
       </ul>
       <div class="cta"><a class="btn small" href="https://github.com/tugrawork-creator/kadraj">GitHub'da aç</a><a class="btn soft small" href="/gizlilik">Neler nereye gider?</a></div>
-    </div>
-    <div class="tile build">
-      <div>
-        <p class="kicker">Mac'te derle, Xcode gerekmez</p>
-<pre><b>$ </b>git clone https://github.com/tugrawork-creator/kadraj.git
-<b>$ </b>cd kadraj
-<b>$ </b>./build.sh
-<b>$ </b>open build/Kadraj.app</pre>
-      </div>
-      <div>
-        <p class="kicker">Windows'ta derle, kuracak bir şey yok</p>
-<pre><b>&gt; </b>git clone https://github.com/tugrawork-creator/kadraj.git
-<b>&gt; </b>cd kadraj
-<b>&gt; </b>windows\build.cmd
-<b>&gt; </b>windows\build\Kadraj.exe</pre>
-      </div>
     </div>
   </div>
 </section>
