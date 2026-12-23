@@ -101,9 +101,9 @@ namespace Kadraj.Shield
         /// <summary>A picture that the recording has from a pause</summary>
         sealed class Stray
         {
-            public long Time, Written;
-            /// <summary>When the one came that somebody has looked at after it; long.MinValue: none so far</summary>
-            public long Until = long.MinValue;
+            public long Time;
+            /// <summary>Where the recording begins to show it, and where the next one comes; long.MaxValue: it is the last one so far.</summary>
+            public long From, Until = long.MaxValue;
         }
 
         /// <summary>Those that nobody has looked at</summary>
@@ -133,15 +133,20 @@ namespace Kadraj.Shield
         }
 
         /// <summary>
-        /// When a recording goes on, its first picture may still be one of the pause. Usually it is what the screen shows by then, and
-        /// somebody looks at it. If not, nobody knows what was in it, and it is hidden.
+        /// Every picture that goes into the recording. When that goes on after a pause, the first one may still be one of the pause.
+        /// Usually it is what the screen shows by then, and somebody looks at it. If not, nobody knows what was in it, and it is
+        /// hidden for as long as the recording shows it: on a slow computer the next one comes late.
         /// </summary>
         /// <param name="time">When it came to the screen</param>
-        /// <param name="written">When it goes into the recording: nobody can have seen it before</param>
-        public void AddStray(long time, long written)
+        /// <param name="at">Where the recording has it</param>
+        /// <param name="isStray">It came while the recording stood still.</param>
+        public void AddPicture(long time, long at, bool isStray)
         {
-            if (!AreTextsRead) return;
-            lock (gate) strays.Add(new Stray { Time = time, Written = written });
+            lock (gate)
+            {
+                if (strays.Count > 0 && strays[strays.Count - 1].Until == long.MaxValue) strays[strays.Count - 1].Until = at;
+                if (isStray && areTextsRead) strays.Add(new Stray { Time = time, From = at });
+            }
         }
 
         /// <summary>What was private on the screen when somebody looked, and what nobody had read by the time that was sent.</summary>
@@ -153,8 +158,8 @@ namespace Kadraj.Shield
             if (places.Count > MostAtOnce) places = new List<NamedPlace> { new NamedPlace { Place = places.Select(p => p.Place).Aggregate(Both), Name = -1 } };
             lock (gate)
             {
-                strays.RemoveAll(s => since <= s.Time && time >= s.Written);
-                foreach (Stray s in strays) if (s.Until == long.MinValue && since > s.Time) s.Until = since;
+                // What somebody looked at was this very picture.
+                strays.RemoveAll(s => since == s.Time);
                 if (!texts.IsOpen && texts.Steps.Count > 0 || first >= since)
                 {
                     first = since;
@@ -366,13 +371,20 @@ namespace Kadraj.Shield
 
         // ------------------------------------------------------------------ For the recording
 
-        /// <summary>Waits until it is known what was private at a moment: that is read a little later. Not for long, though.</summary>
-        public void WaitFor(long time)
+        /// <summary>Waits until it is known what had to be hidden at a moment of the recording: texts are read a little later. Not for long, though.</summary>
+        /// <param name="position">See Of</param>
+        public void WaitFor(long moment, Func<long, long> position)
         {
             for (int i = 0; i < 300; i++)
             {
+                long looked, read;
                 lock (gate)
-                    if (!AreTextsRead || texts.GivenAt >= time + Late || RecordingClock.Now - Math.Max(texts.GivenAt, 0) > 3 * Second) return;
+                {
+                    looked = windows.GivenAt;
+                    read = AreTextsRead ? texts.GivenAt : looked;
+                }
+                // Who has not said anything for so long will not say anything any more.
+                if (new[] { looked, read }.All(at => RecordingClock.Now - Math.Max(at, 0) > 3 * Second || position(at) >= moment + Late)) return;
                 Thread.Sleep(10);
             }
         }
@@ -386,8 +398,11 @@ namespace Kadraj.Shield
         /// <summary>What has to be covered in a recording, in order.</summary>
         /// <param name="position">When a moment is in the recording (RecordingClock.Position)</param>
         /// <param name="until">Seconds: after that something may still be missing.</param>
-        public List<HiddenPlace> Of(Func<long, long> position, out double until)
+        /// <param name="from">Where in the recording a clip of it begins: all times are counted from there.</param>
+        public List<HiddenPlace> Of(Func<long, long> position, out double until, long from = 0)
         {
+            Func<long, long> whole = position;
+            position = t => whole(t) - from;
             Track[] tracks;
             long[][] unknown, unseen;
             long looked;
@@ -396,7 +411,7 @@ namespace Kadraj.Shield
             {
                 tracks = new[] { windows.Copy(), texts.Copy(), unread.Copy() };
                 unknown = missed.ToArray();
-                unseen = strays.Select(s => new[] { s.Time, s.Until }).ToArray();
+                unseen = strays.Where(s => s.Until > from).Select(s => new[] { Math.Max(0, s.From - from), s.Until == long.MaxValue ? s.Until : s.Until - from }).ToArray();
                 // What came to the screen after that nobody has seen yet.
                 looked = texts.GivenAt == long.MinValue ? long.MinValue : Math.Max(appeared, texts.GivenAt - Late);
             }
@@ -429,10 +444,7 @@ namespace Kadraj.Shield
                 if (wasPaused || over - start > Gap / (double)Second) all.Add(new HiddenPlace { Kind = HiddenKind.Unread, Start = start, End = over + Lasts, Width = 1, Height = 1 });
             }
             foreach (long[] u in unseen)
-            {
-                double start = At(u[0], position);
-                all.Add(new HiddenPlace { Kind = HiddenKind.Unread, Start = start, End = u[1] == long.MinValue ? start + Gap / (double)Second : At(u[1], position) + Lasts, Width = 1, Height = 1 });
-            }
+                all.Add(new HiddenPlace { Kind = HiddenKind.Unread, Start = u[0] / (double)Second, End = u[1] == long.MaxValue ? HiddenPlace.Forever : u[1] / (double)Second + Lasts, Width = 1, Height = 1 });
             until = AreTextsRead ? Math.Min(known, At(looked, position)) : known;
             return all.OrderBy(h => h.Start).ToList();
         }

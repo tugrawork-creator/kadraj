@@ -286,6 +286,8 @@ namespace Kadraj.Recorder
 
         readonly RecordingOptions options;
         readonly Gpu gpu;
+        /// <summary>For tests: while somebody holds its lock, this computer is a slow one.</summary>
+        internal Gpu Card { get { return gpu; } }
         readonly CameraCapture camera;
         /// <summary>null: a recording of the camera alone</summary>
         readonly ScreenRecorder screen;
@@ -508,7 +510,7 @@ namespace Kadraj.Recorder
                         return place;
                     }, delegate { return s.Content; }, target.Settings.Shield, isWindow ? only : null, options.Source.Scale);
                     hidden = shield.Notes;
-                    s.Stray = hidden.AddStray;
+                    s.Wrote = hidden.AddPicture;
                     if (IsKeeping) hidden.Memory = (long)((KeptLength + 60.0) * Second);
                 }
                 live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, seen, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
@@ -859,8 +861,10 @@ namespace Kadraj.Recorder
                     if (reaction != null) events.Reactions.Add(Math.Max(0, (reaction.From - from) / (double)Second));
                     if (hidden != null)
                     {
-                        hidden.WaitFor(until);
-                        events.Hidden = hidden.Of(delegate(long t) { return t - from; }, out events.ShieldedUntil);
+                        hidden.WaitFor(until, Clock.Position);
+                        double known;
+                        events.Hidden = hidden.Of(Clock.Position, out known, from);
+                        if (known < (until - from) / (double)Second) events.Hidden.Add(new HiddenPlace { Kind = HiddenKind.Unread, Start = known, End = HiddenPlace.Forever, Width = 1, Height = 1 });
                         events.ShieldedUntil = HiddenPlace.Forever;
                         RecordingRebuilder.Trim(events, (until - from) / (double)Second);
                     }
