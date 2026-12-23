@@ -25,7 +25,10 @@ namespace Kadraj.App
             try
             {
                 CheckTidying(folder);
-                CheckFilm(folder);
+                // Once, on one of GitHub's machines, nothing moved on the screen any more for seven seconds.
+                int round = 1;
+                while (!CheckFilm(folder) && round++ < 3) Console.WriteLine("  yeniden");
+                Check(round <= 3, "pencere film boyunca yürüdü");
                 CheckBroken(folder);
             }
             finally
@@ -120,7 +123,8 @@ namespace Kadraj.App
         }
 
         /// <summary>A window that shows the time is recorded as a game is, only its last seconds. A screenshot later each moment is looked for.</summary>
-        static void CheckFilm(string folder)
+        /// <returns>false = the window itself stood still, which says nothing about Kadraj</returns>
+        static bool CheckFilm(string folder)
         {
             Console.WriteLine("Geçmişteki kareler");
             Directory.CreateDirectory(folder);
@@ -132,10 +136,11 @@ namespace Kadraj.App
                 session = new RecordingSession(Guid.NewGuid(), new RecordingOptions { Source = source, SystemAudio = false, Game = true, Replay = 15 }, null, null);
                 Check(session.SavePast(Path.Combine(ShotPast.Folder, "x.tmp"), ShotPast.Wanted, 0) == null, "daha başlamadan geçmiş yok");
                 session.Begin();
+                window.LongestPause();
                 Thread.Sleep(1700);
-                Look(session, window, source, folder, "kısa", new RectI());
+                if (!Look(session, window, source, folder, "kısa", new RectI())) return false;
                 Thread.Sleep(5200);
-                Look(session, window, source, folder, "uzun", new RectI());
+                if (!Look(session, window, source, folder, "uzun", new RectI())) return false;
                 // A part of it, as somebody chooses one on the desktop
                 Look(session, window, source, folder, "alan", new RectI(160, 90, 480, 270));
             }
@@ -145,6 +150,27 @@ namespace Kadraj.App
                 window.End();
             }
             Check(session.SavePast(Path.Combine(ShotPast.Folder, "x.tmp"), ShotPast.Wanted, 0) == null && !File.Exists(Path.Combine(ShotPast.Folder, "x.tmp")), "bitince de yok");
+            return true;
+        }
+
+        /// <summary>
+        /// The film shows other moments than it should. Whose fault is it? Another capture, which has nothing to do with the recording,
+        /// looks at the window: if that sees an old picture as well, or the window has not drawn anything, it was not the recording.
+        /// </summary>
+        static bool StoodStill(TestWindow window, CaptureSource source, string name)
+        {
+            long pause = window.LongestPause();
+            List<int> late = new List<int>();
+            for (int i = 0; i < 2; i++)
+                using (ShotCamera camera = new ShotCamera())
+                {
+                    long now = RecordingClock.Now;
+                    late.Add(Lateness(camera.Take(new List<CaptureSource> { source })[0], window, now));
+                    Thread.Sleep(100);
+                }
+            bool stood = IsOnGitHub && (pause > 1000 || late.All(l => l < -1000));
+            Console.WriteLine("         " + name + ": pencerenin en uzun duraklaması " + pause + " ms, ayrı bir yakalamanın gördüğü (ms) " + string.Join(" ", late) + (stood ? ": pencere durmuş" : ": pencere yürüyordu"));
+            return stood;
         }
 
         /// <summary>Whatever happens to the file: there is a picture, or words for the user.</summary>
@@ -196,7 +222,8 @@ namespace Kadraj.App
         }
 
         /// <param name="part">Of the window; empty = all of it</param>
-        static void Look(RecordingSession session, TestWindow window, CaptureSource source, string folder, string name, RectI part)
+        /// <returns>false = the window stood still</returns>
+        static bool Look(RecordingSession session, TestWindow window, CaptureSource source, string folder, string name, RectI part)
         {
             long pressed = RecordingClock.Now, until = session.Clock.Position(pressed);
             Stopwatch saving = Stopwatch.StartNew();
@@ -217,7 +244,7 @@ namespace Kadraj.App
                 if (past == null)
                 {
                     Check(false, name + ": film bulunamadı");
-                    return;
+                    return true;
                 }
                 int slots = 0;
                 bool isRight = true;
@@ -252,6 +279,11 @@ namespace Kadraj.App
                     isRight &= Different(past.At(back), 0, 0, then, new RectI(0, 0, then.Width, then.Height)) == 0;
                 }
                 long each = going.ElapsedMilliseconds / (2 * late.Count + 1);
+                if (!right.All(r => r) && StoodStill(window, source, name))
+                {
+                    Console.WriteLine("         " + name + ": o andaki resim, sapması (ms) " + string.Join(" ", late));
+                    return false;
+                }
                 if (part.Width == 0) Check(isRight && right.All(r => r), name + ": o andaki resim, sapması (ms) " + string.Join(" ", late) + "; biri " + each + " ms");
                 else
                 {
@@ -266,6 +298,8 @@ namespace Kadraj.App
                         Check(isRight && wrong == 0 && then.Bounds.Left == film.Bounds.Left + part.Left, name + ": seçilen alan, bütün resimdeki yeriyle piksel piksel aynı, farklı " + wrong);
                     }
                 }
+                window.LongestPause();
+                return true;
             }
         }
     }
