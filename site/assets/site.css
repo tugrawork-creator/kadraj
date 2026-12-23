@@ -184,13 +184,13 @@ html:not(.js) .field,html:not(.js) .desk,html:not(.js) .shelf{display:none}
 .beside p{color:#f3e6f2;font-size:clamp(16.5px,1.3vw,18.5px)}
 .beside>img{width:118%;margin:clamp(30px,4vw,56px) 0 -46px clamp(22px,3.4vw,48px);border-radius:16px;box-shadow:0 40px 80px -30px rgba(15,4,40,.85)}
 .cast{background:#2b1a4e}
-.cast .words{order:2}
+.cast .words{order:2;margin-block:auto}
 .cast>img{width:100%}
 .onair{background:linear-gradient(#2b1036,#6d1f3d)}
 .onair .words{order:2;margin-top:auto}
 .pair{padding:34px 0 0 34px}
 .pair img:first-child{width:min(88%,410px);margin-bottom:18px}
-.pair img:last-child{width:135%;border-radius:14px 0 0 14px;box-shadow:0 30px 60px -26px rgba(0,0,0,.9)}
+.pair img:last-child{width:112%;border-radius:14px 0 0 14px;box-shadow:0 30px 60px -26px rgba(0,0,0,.9)}
 .pane .peek{margin-top:auto;height:262px;overflow:hidden}
 .w4 .peek img{width:calc(100% - 48px);margin:0 auto;border-radius:12px;box-shadow:0 -10px 50px -10px rgba(0,0,0,.6)}
 .slim .peek{display:flex;align-items:center;gap:12px;padding:0 24px 24px}
@@ -514,7 +514,7 @@ footer li a:hover{text-decoration:underline;text-decoration-thickness:1.5px;text
 .both>div{position:relative;overflow:hidden;border-radius:var(--round)}
 .both img{display:block;width:100%;height:auto}
 .both b{position:absolute;left:18px;bottom:18px;padding:8px 15px;border-radius:999px;background:rgba(27,23,35,.82);color:#fff;font-size:14.5px;font-weight:750;line-height:1.35}
-.both .theirs b{left:auto;right:18px;background:var(--rec)}
+.both .theirs b{left:auto;right:18px;background:var(--rec);color:#1d0703}
 .both input{display:none}
 .js .both{display:block;overflow:hidden;border-radius:var(--round);box-shadow:0 40px 70px -44px rgba(40,20,80,.7);cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .js .both>div{border-radius:0;pointer-events:none}
@@ -546,7 +546,7 @@ footer li a:hover{text-decoration:underline;text-decoration-thickness:1.5px;text
 .buffer .btn kbd{padding:.55em .8em;border-radius:12px;background:rgba(29,7,3,.13);color:inherit;font-size:14px;box-shadow:none}
 .buffer p{margin:0;color:rgba(255,255,255,.75);font-size:14.5px}
 .buffer output{display:block;margin:0 0 18px;font-size:17px;font-weight:650;color:#fff}
-html:not(.js) .buffer{display:none}
+html:not(.js) :is(.buffer,.needs-js){display:none}
 
 /* ---------- A page to read ---------- */
 .article{width:min(740px,100% - 48px);margin-inline:auto;padding:132px 0 120px;color:#3d3755;line-height:1.65}
