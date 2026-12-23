@@ -58,6 +58,12 @@ namespace Kadraj.Editor
         /// <summary>What has to be paid for that wish so far (US dollars); 0 if nothing extra is</summary>
         public double Spent { get { return sheet.Spent; } }
 
+        /// <summary>The wish was fulfilled while the user was asked, and they do not want what came of it.</summary>
+        public void TakeBack()
+        {
+            sheet.TakeBack();
+        }
+
         internal AssistantSheet Sheet { get { return sheet; } }
     }
 
@@ -669,10 +675,16 @@ namespace Kadraj.Editor
         /// <summary>Once something else was changed, the last step is not this one any more.</summary>
         bool CanTakeBack { get { return applied != null && Project == applied && Model.CanUndo; } }
 
+        public void TakeBack()
+        {
+            if (CanTakeBack) Model.Undo();
+        }
+
         void Apply()
         {
             if (left == null) return;
-            Project edited = left, before = Project;
+            Project edited = Json.Copy(left), before = Project;
+            Session.KeepCovered(edited, before.Masks, leftBefore.Masks.ConvertAll(m => m.Id));
             left = null;
             Change(Text.Get("Yapay Zekâ Kurgusu"), p => Session.Take(edited, p), false);
             if (Project != before)
@@ -702,7 +714,7 @@ namespace Kadraj.Editor
             });
             return Ui.Column(12, ShownWhile(() => left != null, Ui.Column(12, Hint(text, Ui.Icon(Glyph.Info, 18), null, null), apply)),
                 ShownWhile(() => left == null && isSame, Hint(Text.Get("Kurgu zaten böyle, değişen bir şey yok."), Glyph.Info)),
-                ShownWhile(() => left == null && CanTakeBack, Wide(Text.Get("Geri Al"), Glyph.Undo, delegate { Model.Undo(); })));
+                ShownWhile(() => left == null && CanTakeBack, Wide(Text.Get("Geri Al"), Glyph.Undo, TakeBack)));
         }
 
         UIElement Result()
@@ -862,7 +874,7 @@ namespace Kadraj.Editor
             List<string> places = new List<string>();
             foreach (Choice c in wanted)
             {
-                Project clip = Json.Copy(c.Idea.Project);
+                Project clip = c.Idea.CoveredAs(Project);
                 clip.Id = Guid.NewGuid();
                 clip.Name = Versions.FreeName(store, c.Idea.Name);
                 for (int i = 2; clips.Exists(x => string.Equals(x.Name, clip.Name, StringComparison.OrdinalIgnoreCase)); i++) clip.Name = c.Idea.Name + " " + i;

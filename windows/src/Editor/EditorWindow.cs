@@ -419,7 +419,6 @@ namespace Kadraj.Editor
                     e.Cancel = true;
                     return;
                 }
-                if (Export != null) Export.Stop();
             }
             if (Model.Privacy.IsSearching && !Model.IsDeleted && Dialog.Ask(this, Text.Get("Özel bilgiler hâlâ aranıyor"), Text.Get("Pencereyi kapatırsan arama durur ve hiçbir yer kapatılmaz."), new[] { Text.Get("Durdur ve Kapat"), Text.Get("Vazgeç") }, 1) != 0)
             {
@@ -443,15 +442,22 @@ namespace Kadraj.Editor
                     e.Cancel = true;
                     return;
                 }
+                // It may have finished behind the question.
+                Inspector.Assistant.TakeBack();
             }
             isClosing = true;
             name.Commit();
             Inspector.TextPage.Commit();
             Exception problem = Model.SaveNow();
-            if (problem == null || Dialog.Ask(this, Text.Get("Son değişiklikler kaydedilemedi"), problem.Message + "\n\n" + Text.Get("Pencereyi şimdi kapatırsan kaybolurlar."),
-                new[] { Text.Get("Kaydetmeden Kapat"), Text.Get("Vazgeç") }, 1, 0) == 0) return;
-            isClosing = false;
-            e.Cancel = true;
+            if (problem != null && Dialog.Ask(this, Text.Get("Son değişiklikler kaydedilemedi"), problem.Message + "\n\n" + Text.Get("Pencereyi şimdi kapatırsan kaybolurlar."),
+                new[] { Text.Get("Kaydetmeden Kapat"), Text.Get("Vazgeç") }, 1, 0) != 0)
+            {
+                isClosing = false;
+                e.Cancel = true;
+                return;
+            }
+            // Only now is it certain that the window closes.
+            if (Export != null) Export.Stop();
         }
 
         /// <summary>Nobody waits any more for what Wiro is doing for this window.</summary>

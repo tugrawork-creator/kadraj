@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Kadraj.Assistant;
 using Kadraj.Design;
 using Kadraj.Editor;
@@ -449,7 +451,11 @@ namespace Kadraj.App
                 minds.Plan(Says("", "edit_recording", "{\"keep\":[{\"from\":12,\"to\":18}]}"), new FakeMinds.Turn { Words = "Kısalttım.", Until = until });
                 Wish(w, "Daha da kısalt");
                 WaitFor(() => Tells(w, "Kısalttım"), 30000);
-                m.Update("Sınama", p => p.CameraStyle.Corner = ScreenCorner.TopLeft, false);
+                m.Update("Sınama", delegate(Project p)
+                {
+                    p.CameraStyle.Corner = ScreenCorner.TopLeft;
+                    p.Masks.Add(new Mask { Start = 12, End = 14, X = 0.1, Y = 0.1, Width = 0.2, Height = 0.1 });
+                }, false);
                 Project mine = m.Project;
                 until.Set();
                 Check(IsDone(w) && m.Project == mine && Has(page, "Yine de Uygula") && !Has(page, "Geri Al"), "kullanıcı bu sırada düzenlediyse üstüne yazmıyor");
@@ -457,6 +463,8 @@ namespace Kadraj.App
                 Press(Button(page, "Yine de Uygula"));
                 Wait(80);
                 Check(m.Project.Clips.Count == 1 && Has(page, "Geri Al") && !Has(page, "Yine de Uygula"), "isteyince uyguluyor");
+                Check(m.Project.Masks.Count == 1 && Json.Same(m.Project.Masks, mine.Masks), "bu sırada kapatılan yer kapalı kalıyor");
+                m.Undo();
                 m.Undo();
             }
 
@@ -529,6 +537,44 @@ namespace Kadraj.App
             Press(Button(page, "Başlık ve Açıklama Yaz"));
             Check(IsDone(w) && Has(page, "Kopyala") && Tells(w, Text.Format("%lld klip önerisi", 3)), "klip önerileri dururken de metin kopyalanabiliyor");
             ShootAssistant(w, "clips-words");
+
+            // What the user covers now is covered in the clips from before as well: in the pictures for the model, and once they are made.
+            Mask secret = new Mask { Start = 0, End = m.Project.Duration, X = 0, Y = 0, Width = 1, Height = 1, Kind = MaskKind.Cover };
+            for (int round = 0; round < 2; round++)
+            {
+                if (round == 1) m.Update("Sınama", p => p.Masks.Add(Json.Copy(secret)), false);
+                minds.Plan(Says("", "look", "{\"clip\":2,\"view\":\"screen\",\"times\":[14]}"), Says("Baktım."));
+                Wish(w, "İkinci klibe bak");
+                IsDone(w);
+                double plain = PlainShare(minds.Questions[1].Body);
+                Check(round == 0 ? plain < 0.5 : plain > 0.8, (round == 0 ? "klibin resminde ekran görünüyor: " : "sonradan kapatılan yer eski klibin resminde de kapalı: ") + (plain * 100).ToString("0") + " % tek renk");
+            }
+            Press(Button(page, Text.Format("%lld Klibi Yap", 2)));
+            WaitFor(() => Kadraj.Highlights.HighlightClips.Making == 0 && named("Klibi Aç") == 3, 30000);
+            foreach (string clipName in new[] { "Girişteki plan", "Kapanış, kısa" })
+            {
+                Project covered = store.Projects.Find(p => !known.Contains(p.Id) && p.Name.StartsWith(clipName));
+                Check(covered != null && covered.Masks.Count == 1 && covered.Masks[0].Id == secret.Id, "yapılan klipte de kapalı: " + clipName);
+            }
+            m.Undo();
+            Wait(80);
+            Check(m.Project.Masks.Count == 0, "kapatılan yer geri açıldı");
+        }
+
+        /// <summary>How much of the last picture in this question has one and the same colour (0 ... 1)</summary>
+        static double PlainShare(string body)
+        {
+            const string Before = "data:image/jpeg;base64,";
+            int from = body.LastIndexOf(Before, StringComparison.Ordinal);
+            if (from < 0) return -1;
+            from += Before.Length;
+            byte[] data = Convert.FromBase64String(body.Substring(from, body.IndexOf('"', from) - from).Replace("\\/", "/"));
+            BitmapSource picture = new FormatConvertedBitmap(BitmapDecoder.Create(new MemoryStream(data), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0], PixelFormats.Gray8, null, 0);
+            byte[] grey = new byte[picture.PixelWidth * picture.PixelHeight];
+            picture.CopyPixels(grey, picture.PixelWidth, 0);
+            int[] counts = new int[256 / 8 + 1];
+            foreach (byte b in grey) counts[b / 8]++;
+            return counts.Max() / (double)grey.Length;
         }
 
         static void GoingWrong(EditorWindow w)
@@ -768,6 +814,8 @@ namespace Kadraj.App
                 until.Set();
             }
             Project recording = w.Model.Project;
+            StayingOpen(w);
+            w = FinishingBehindTheQuestion(w);
             for (int round = 0; round < 2; round++)
                 using (ManualResetEvent until = new ManualResetEvent(false))
                 {
@@ -786,12 +834,7 @@ namespace Kadraj.App
                         w.Close();
                         Wait(200);
                         Check(Open<EditorWindow>() == null && questions.Count == 2, "iş sürerken kapandı");
-                        KadrajApp.OpenEditor(ProjectStore.Shared.Projects.Find(p => p.Id == recording.Id));
-                        w = Open<EditorWindow>();
-                        EditorWindow again = w;
-                        WaitFor(() => !again.Player.IsLoading, 20000);
-                        w.Inspector.Tab = InspectorTab.Assistant;
-                        Wait(200);
+                        w = Reopened(recording.Id);
                     }
                     else
                     {
@@ -802,6 +845,93 @@ namespace Kadraj.App
                     Wait(300);
                 }
             Accounts.Disconnect(Way.OpenAi);
+        }
+
+        static EditorWindow Reopened(Guid id)
+        {
+            KadrajApp.OpenEditor(ProjectStore.Shared.Projects.Find(p => p.Id == id));
+            EditorWindow w = Open<EditorWindow>();
+            WaitFor(() => !w.Player.IsLoading, 20000);
+            w.Inspector.Tab = InspectorTab.Assistant;
+            Wait(200);
+            return w;
+        }
+
+        /// <summary>The first question is answered with yes, the second one with no: then nothing has been stopped yet.</summary>
+        static void StayingOpen(EditorWindow w)
+        {
+            Func<string, string[], int> robot = Dialog.Robot;
+            List<string> asked = new List<string>();
+            string file = Path.Combine(folder, "yarım.mp4");
+            Kadraj.Export.ExportPanel.Robot = () => file;
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                minds.Forget();
+                minds.Plan(new FakeMinds.Turn { Words = "Hâlâ yazıyor", Until = until });
+                w.Model.Update("Sınama", delegate(Project p)
+                {
+                    p.Export.Quality = ExportQuality.Uhd2160;
+                    p.Export.Fps = 60;
+                }, false);
+                Wish(w, "Kısalt");
+                WaitFor(() => Tells(w, "Hâlâ"), 30000);
+                w.OpenExport();
+                Wait(150);
+                Press(Button(w.Export, "Dışa Aktar…"));
+                Wait(100);
+                bool wasRunning = false;
+                Dialog.Robot = delegate(string title, string[] buttons)
+                {
+                    asked.Add(title);
+                    if (title == Text.Get("Dışa aktarma sürüyor")) return 0;
+                    wasRunning = w.Export != null && w.Export.IsRunning;
+                    return 1;
+                };
+                w.Close();
+                Check(asked.SequenceEqual(new[] { Text.Get("Dışa aktarma sürüyor"), Text.Get("Yapay zekâ hâlâ çalışıyor") }) && Open<EditorWindow>() == w && wasRunning, "iki soru, ikincisinde vazgeçildi: " + string.Join(", ", asked));
+                Check(w.Export != null && (w.Export.IsRunning || w.Export.Result != null), "pencere açık kaldıysa dışa aktarma da sürüyor");
+                if (w.Export.IsRunning) Press(Button(w.Export, "İptal"));
+                WaitFor(() => !w.Export.IsRunning, 15000);
+                Wait(100);
+                w.Export.Close();
+                Wait(100);
+                Check(w.Export == null, "sayfa kapanabiliyor");
+                Dialog.Robot = robot;
+                Press(Button(w.Inspector.Assistant, "Vazgeç"));
+                until.Set();
+                Wait(200);
+            }
+            Kadraj.Export.ExportPanel.Robot = null;
+        }
+
+        /// <summary>Whoever closes the window all the same does not find an edit there that they have never seen.</summary>
+        static EditorWindow FinishingBehindTheQuestion(EditorWindow w)
+        {
+            Func<string, string[], int> robot = Dialog.Robot;
+            Project before = w.Model.Project;
+            bool wasApplied = false;
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                minds.Forget();
+                minds.Plan(Says("", "edit_recording", "{\"keep\":[{\"from\":12,\"to\":18}]}"), new FakeMinds.Turn { Words = "Hâlâ yazıyor", Until = until });
+                Wish(w, "Kısalt");
+                WaitFor(() => Tells(w, "Hâlâ"), 30000);
+                Dialog.Robot = delegate(string title, string[] buttons)
+                {
+                    until.Set();
+                    WaitFor(() => !w.Inspector.Assistant.IsRunning, 20000);
+                    Wait(700);      // long enough for it to be saved by itself
+                    wasApplied = w.Model.Project != before;
+                    return 0;
+                };
+                w.Close();
+                Wait(200);
+                Dialog.Robot = robot;
+            }
+            Check(wasApplied && Open<EditorWindow>() == null, "iş, soru dururken bitti ve pencere kapandı");
+            Project saved = new ProjectStore(ProjectStore.Shared.Root).Projects.Find(p => p.Id == before.Id);
+            Check(saved != null && Session.IsSame(saved, before) && Session.IsSame(ProjectStore.Shared.Projects.Find(p => p.Id == before.Id), before), "istenmeyen kurgu kayıtta kalmadı");
+            return Reopened(before.Id);
         }
     }
 }

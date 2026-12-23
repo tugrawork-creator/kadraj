@@ -16,6 +16,8 @@ namespace Kadraj.Assistant
     {
         /// <summary>Its edit. The recording it belongs to stays as it is.</summary>
         public Project Project;
+        /// <summary>What was covered in the open video when it was proposed. If one of these is not in the clip, that was wanted.</summary>
+        public HashSet<Guid> Covered = new HashSet<Guid>();
         public string Why = "";
         public string Name { get { return Project.Name; } }
         public double Length { get { return Project.OutputDuration; } }
@@ -24,6 +26,14 @@ namespace Kadraj.Assistant
         public double End { get { return Project.Clips.Max(c => c.SourceEnd); } }
         /// <summary>A moment that says what it is about: early, but after its first look (seconds of the recording)</summary>
         public double Best { get { return Project.TimeMap.SourceTime(Length * 0.3); } }
+
+        /// <summary>A copy of its edit in which everything is covered that the user has covered in the open video since</summary>
+        public Project CoveredAs(Project now)
+        {
+            Project clip = Json.Copy(Project);
+            Session.KeepCovered(clip, now.Masks, Covered);
+            return clip;
+        }
     }
 
     /// <summary>What a model is doing at the moment, for the user</summary>
@@ -89,7 +99,7 @@ namespace Kadraj.Assistant
         {
             if (Clips.Count == 0) return "";
             StringBuilder b = new StringBuilder("Clips that are on the user's list already, from an earlier conversation. Do not propose them once more. If the user wants one of them changed, use make_clip with replaces:\n<clips>\n");
-            for (int i = 0; i < Clips.Count; i++) b.Append("Clip " + (i + 1) + " \"" + Clips[i].Name + "\"\n" + Digest.Edit(Clips[i].Project, events) + "\n");
+            for (int i = 0; i < Clips.Count; i++) b.Append("Clip " + (i + 1) + " \"" + Clips[i].Name + "\"\n" + Digest.Edit(Clips[i].CoveredAs(Draft), events) + "\n");
             return b.Append("</clips>\n\n").ToString();
         }
 
@@ -197,7 +207,7 @@ namespace Kadraj.Assistant
                     case "look":
                         int? number = a.Whole("clip", 1, MostNumbers);
                         if (number > Clips.Count) a.Complain("clip", "there is no clip " + number);
-                        Project seen = number.HasValue && number <= Clips.Count ? Clips[number.Value - 1].Project : Draft;
+                        Project seen = number.HasValue && number <= Clips.Count ? Clips[number.Value - 1].CoveredAs(Draft) : Draft;
                         string what1;
                         byte[] picture = reader.Look(The(seen), a, (done, what) => progress(done), cancel, out what1);
                         outcome.Words = (number.HasValue ? "Clip " + number + ". " : "") + what1;
@@ -273,7 +283,7 @@ namespace Kadraj.Assistant
             if (edited.OutputDuration < ShortestClip) throw new UserException("This clip is shorter than a second, so it was not taken.");
             if (!replaces.HasValue && (proposed == MostClips || Clips.Count == MostNumbers))
                 throw new UserException("There are " + proposed + " new clips already, more are not possible. With replaces one of them can be exchanged.");
-            ClipIdea idea = new ClipIdea { Project = edited, Why = why.Length > 200 ? why.Substring(0, 200).Trim() + "…" : why };
+            ClipIdea idea = new ClipIdea { Project = edited, Covered = new HashSet<Guid>(Draft.Masks.Select(m => m.Id)), Why = why.Length > 200 ? why.Substring(0, 200).Trim() + "…" : why };
             int number = replaces ?? Clips.Count + 1;
             if (replaces.HasValue) Clips[number - 1] = idea;
             else

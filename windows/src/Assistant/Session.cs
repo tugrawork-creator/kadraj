@@ -117,6 +117,22 @@ namespace Kadraj.Assistant
         }
 
         /// <summary>
+        /// What the user has covered since an edit was begun stays covered in it, as they have it now: whoever hides a password
+        /// does not want to find it in what somebody else makes of the recording, or in a picture that goes to a model.
+        /// </summary>
+        /// <param name="now">What is covered in the open video</param>
+        /// <param name="known">What was covered when that edit was begun. If one of these is not in it, that was wanted.</param>
+        public static void KeepCovered(Project edit, List<Mask> now, ICollection<Guid> known)
+        {
+            foreach (Mask m in Json.Copy(now))
+            {
+                int at = edit.Masks.FindIndex(x => x.Id == m.Id);
+                if (at >= 0) edit.Masks[at] = m;
+                else if (!known.Contains(m.Id)) edit.Masks.Add(m);
+            }
+        }
+
+        /// <summary>
         /// Does what the user wishes for. Throws what is said to them when it was not possible; then nothing has changed. If only
         /// the end of it was not possible, what is there until then comes back, with the problem.
         /// </summary>
