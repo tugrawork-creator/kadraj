@@ -66,6 +66,16 @@ namespace Kadraj.App
                 {
                     Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
                     CaptureTest t = new CaptureTest(gpu);
+                    if (Environment.GetEnvironmentVariable("PROBE_ATONCE") == "1")
+                    {
+                        window.End();
+                        window = TestWindow.Open(display, true);
+                        t.RecordFramed(window, folder);
+                        Watch(System.Threading.Thread.CurrentThread);
+                        for (int i = 0; i < 25; i++) t.OpenAtOnce(display);
+                        Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
+                        return t.problems == 0 ? 0 : 1;
+                    }
                     t.Record(window, folder, moveMouse);
                     if (moveMouse || movePointer) t.RecordPointer(window, folder);
                     window.End();
@@ -97,6 +107,52 @@ namespace Kadraj.App
             }
         }
 
+        static volatile string step = "";
+        static long stepAt;
+        static volatile TestWindow current;
+
+        static void Step(string what)
+        {
+            step = what;
+            System.Threading.Interlocked.Exchange(ref stepAt, RecordingClock.Now);
+        }
+
+        static string StackOf(System.Threading.Thread t)
+        {
+#pragma warning disable 618
+            t.Suspend();
+            string s;
+            try { s = new System.Diagnostics.StackTrace(t, false).ToString(); }
+            catch (Exception e) { s = e.Message; }
+            t.Resume();
+#pragma warning restore 618
+            return s;
+        }
+
+        static void Watch(System.Threading.Thread main)
+        {
+            Step("begin");
+            System.Threading.Thread w = new System.Threading.Thread(delegate()
+            {
+                while (true)
+                {
+                    System.Threading.Thread.Sleep(500);
+                    long waits = RecordingClock.Now - System.Threading.Interlocked.Read(ref stepAt);
+                    if (waits < Second * 8) continue;
+                    Console.WriteLine("TAKILDI: " + step + ", " + Ms(waits) + " ms");
+                    Console.WriteLine("ana iş parçacığı:\n" + StackOf(main));
+                    TestWindow c = current;
+                    if (c != null && c.Painter != null) Console.WriteLine("pencerenin iş parçacığı (" + c.Painter.ThreadState + "):\n" + StackOf(c.Painter));
+                    System.Threading.Thread.Sleep(20000);
+                    Console.WriteLine("20 sn sonra: " + step + ", " + Ms(RecordingClock.Now - System.Threading.Interlocked.Read(ref stepAt)) + " ms");
+                    Console.Out.Flush();
+                    Environment.FailFast("stuck");
+                }
+            });
+            w.IsBackground = true;
+            w.Start();
+        }
+
         /// <summary>Windows may refuse a window in the moment in which it appears.</summary>
         void OpenAtOnce(int display)
         {
@@ -104,8 +160,11 @@ namespace Kadraj.App
             int accepted = 0;
             for (int i = 0; i < 20; i++)
             {
+                Step("open " + i);
                 TestWindow window = TestWindow.Open(display);
+                current = window;
                 long begin = RecordingClock.Now;
+                Step("item " + i);
                 try
                 {
                     GraphicsCapture.ForWindow(window.Window);
@@ -113,7 +172,9 @@ namespace Kadraj.App
                 }
                 catch (UserException) { }
                 longest = Math.Max(longest, RecordingClock.Now - begin);
+                Step("end " + i);
                 window.End();
+                Step("done " + i);
             }
             Check(accepted == 20, accepted + " yeni pencere kaydedilebiliyor, en uzun bekleme " + Ms(longest) + " ms");
         }

@@ -22,6 +22,7 @@ namespace Kadraj.App
         /// <summary>Lines that stand in the lower right quarter, dark on white; null: none</summary>
         public volatile string[] Says;
         Thread thread;
+        public Thread Painter { get { return thread; } }
         public Size Wanted;
         public IntPtr Window;
         long painted, pause;
