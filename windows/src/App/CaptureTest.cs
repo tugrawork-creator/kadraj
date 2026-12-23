@@ -81,7 +81,9 @@ namespace Kadraj.App
                     window.End();
                     window = TestWindow.Open(display, true);
                     t.RecordFramed(window, folder);
+                    Watch(System.Threading.Thread.CurrentThread);
                     t.OpenAtOnce(display);
+                    Step("changed display");
                     t.ChangedDisplay();
                     Console.WriteLine(t.problems == 0 ? "TÜMÜ GEÇTİ" : t.problems + " SORUN");
                     return t.problems == 0 ? 0 : 1;
