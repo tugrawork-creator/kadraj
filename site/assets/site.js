@@ -30,11 +30,6 @@ addEventListener('DOMContentLoaded', () => {
   };
   const stage = $('stage');
   if (stage) film(stage, stage.querySelector(os === 'win' ? 'video.s-win' : 'video.s-mac'), $('pp')); // the other one is never loaded
-  document.querySelectorAll('[data-loop]').forEach(box => film(box, box.querySelector('video'), box.querySelector('.pp')));
-
-  /* ---- the stack of cards: how high each of them is ---- */
-  const high = new ResizeObserver(all => all.forEach(e => e.target.style.setProperty('--h', e.target.offsetHeight + 'px')));
-  document.querySelectorAll('.card').forEach(c => high.observe(c));
 
   /* ---- the menu ---- */
   const nav = document.querySelector('body > nav'), drops = [...document.querySelectorAll('.drop')], burger = nav?.querySelector('.burger');
@@ -55,48 +50,6 @@ addEventListener('DOMContentLoaded', () => {
     const open = drops.find(d => d.open);
     if (open) { open.open = false; open.querySelector('summary').focus(); } else if (nav?.classList.contains('open')) { menu(false); burger.focus(); }
   });
-
-  /* ---- the film set: the picture moves in the way Kadraj zooms ---- */
-  const hero = $('set');
-  if (hero) {
-    const view = hero.querySelector('.view'), set = hero.querySelector('.set'), frame = hero.querySelector('.frame');
-    const hold = hero.querySelector('.hold'), front = hero.querySelector('.front'), steps = [...hero.querySelectorAll('.go')];
-    const places = [null, [.10, .185, .395, .665], [.335, .145, .64, .67], [.615, .255, .945, .70]]; // left, top, right, bottom in parts of the picture
-    const between = (v, a, b) => Math.min(Math.max(v, a), b), STAY = [2600, 4600, 4600, 4600];
-    let at = 0, timer, held = still, seen = true;
-    const place = () => {
-      const w = view.clientWidth, h = view.clientHeight, W = set.offsetWidth, H = set.offsetHeight, phone = w <= 860;
-      let z = 1, x = (w - W) / 2, y = (h - H) * (phone ? 0 : .6);
-      if (at) {
-        const [a, b, c, d] = places[at], pw = (c - a) * W, ph = (d - b) * H, room = phone ? h * .8 : h * .63;
-        z = phone ? Math.min(w * .84 / pw, room / ph) : between(Math.min(w * .52 / pw, room / ph), 1.05, 1.7);
-        x = between(w * (phone ? .5 : [0, .6, .56, .54][at]) - (a + c) / 2 * W * z, w - W * z, 0);
-        y = between((phone ? h * .47 : 92 + ph * z / 2) - (b + d) / 2 * H * z, h - H * z, 0);
-        const m = phone ? 10 : 18, s = (k, v) => frame.style.setProperty(k, v + 'px');
-        const top = Math.max(y + b * H * z - m, phone ? 78 : 88), end = y + d * H * z + m;
-        s('--fx', x + a * W * z - m); s('--fy', top); s('--fw', pw * z + 2 * m);
-        s('--fh', (phone ? end : Math.min(end, front.offsetTop - 14)) - top); // the words stay free
-      }
-      set.style.setProperty('--z', z); set.style.setProperty('--tx', x + 'px'); set.style.setProperty('--ty', y + 'px');
-    };
-    const show = n => {
-      at = n; hero.dataset.at = n; place(); clearTimeout(timer);
-      const run = !held && seen && !document.hidden;
-      steps.forEach(b => { const on = +b.dataset.at === n; b.setAttribute('aria-pressed', on); b.style.setProperty('--stay', STAY[n] + 'ms'); b.classList.toggle('run', on && run); });
-      if (run) timer = setTimeout(show, STAY[n], (n + 1) % 4);
-    };
-    const keep = on => { held = on; hero.classList.toggle('held', held); hold.setAttribute('aria-label', held ? hold.dataset.play : hold.dataset.pause); };
-    hold.addEventListener('click', () => { keep(!held); show(held ? at : (at + 1) % 4); });
-    steps.forEach(b => b.addEventListener('click', () => { keep(true); show(at === +b.dataset.at ? 0 : +b.dataset.at); }));
-    keep(still);
-    hero.classList.add('still'); place(); hero.classList.add('ready');
-    requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.remove('still')));
-    new ResizeObserver(() => { hero.classList.add('still'); place(); requestAnimationFrame(() => hero.classList.remove('still')); }).observe(view);
-    new IntersectionObserver(es => { const now = es.at(-1).intersectionRatio > .35; if (now !== seen) { seen = now; show(at); } }, { threshold: [0, .35, .7] }).observe(hero);
-    document.addEventListener('visibilitychange', () => show(at));
-    const picture = set.querySelector('img');
-    picture.complete ? show(0) : picture.addEventListener('load', () => show(0), { once: true });
-  }
 
   /* ---- what shall Claude do? ---- */
   const ask = $('ask');

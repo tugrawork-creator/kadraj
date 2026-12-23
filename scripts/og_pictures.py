@@ -6,7 +6,7 @@
     python scripts/og_pictures.py /mac      only these pages (in Git Bash write //mac, //en/mac); / and /en are the home pages
 
 Needs Pillow and numpy (pip install pillow numpy) and a Windows PC, because the words of guides and posts are set in Segoe UI.
-Pages with a "scene", and the home pages, get their toys from site/assets/set and their words in Manrope, like the site.
+Pages with a "window", and the home pages, stand in the evening land of site/assets/land, with their words in Manrope, like the site.
 The words come from "og_title" of each text in site-src/pages. Afterwards run scripts/build_site.py: it puts the new addresses
 on the pages.
 """
@@ -21,10 +21,9 @@ SIZE = WIDTH, HEIGHT = 1200, 630
 FONT = r"C:\Windows\Fonts\SegUIVar.ttf"
 SIDE = 72
 HOME = {
-    "tr": ("og.jpg", "Ekranını kaydet, kurguyu Claude'a bırak.", "Mac ve Windows için ücretsiz ekran kaydı programı", "Kadraj'ın geliştiricisi"),
-    "en": ("og-en.jpg", "Record your screen, let Claude edit.", "Free screen recorder for Mac and Windows", "Developer of Kadraj"),
+    "tr": ("og-tr.jpg", "Sen oyna, Kadraj çeksin.", "Windows ve Mac için ücretsiz ekran kaydı programı", "Kadraj'ın geliştiricisi"),
+    "en": ("og-us.jpg", "You play. Kadraj films it.", "Free, open-source screen recorder for Windows and Mac", "Developer of Kadraj"),
 }
-TONES = {"blue": "#0a2c58", "orange": "#4a1d08", "violet": "#2c1268", "mint": "#053d2c"}  # the words on each ground, as in site.css
 # From left to right. White words stand on the left, so every row starts dark.
 COLORS = {
     "guide": "#0b1fb8 #14064d #7a1bd0 #e0267d #ff7a3d",
@@ -178,24 +177,25 @@ class Manrope:
             x += step
 
 
-def toys(scene):
-    """The set on the right; its colors run on to the left, as beside the pictures on the site."""
-    picture = Image.open(OUT / "assets" / "set" / f"{scene}.webp").convert("RGB")
-    picture = picture.resize((round(picture.width * HEIGHT / picture.height), HEIGHT), Image.LANCZOS)
-    pixels = numpy.asarray(picture).astype(float)
-    edge = numpy.median(pixels[:, 24:48], axis=1)
-    rows = numpy.arange(HEIGHT)
-    if scene in ("oyun", "claude"):  # the film strip leaves the picture here
-        free = (rows < HEIGHT * .5) | (rows > HEIGHT * .88)
-        edge = numpy.stack([numpy.interp(rows, rows[free], edge[free, c]) for c in range(3)], 1)
-    soft = numpy.ones(61) / 61
-    edge = numpy.stack([numpy.convolve(numpy.pad(edge[:, c], 30, "edge"), soft, "valid") for c in range(3)], 1)
-    ground = numpy.repeat(edge[:, None], WIDTH, 1)
-    left = WIDTH - picture.width + 64
-    part = pixels[:, :WIDTH - left]
-    fade = numpy.clip(numpy.arange(part.shape[1]) / 90, 0, 1)[None, :, None]
-    ground[:, left:] = ground[:, left:] * (1 - fade) + part * fade
-    return Image.fromarray(numpy.clip(ground + .5, 0, 255).astype("uint8"))
+def evening(left, across):
+    """The land of the site in the evening, darker under the words on the left."""
+    land = Image.open(OUT / "assets" / "land" / "dusk-1920.webp").convert("RGB")
+    land = land.resize((round(land.width * across / land.width), round(land.height * across / land.width)), Image.LANCZOS)
+    canvas = land.crop((left, land.height - HEIGHT - 24, left + WIDTH, land.height - 24))
+    dark = numpy.clip(1 - (numpy.arange(WIDTH) / WIDTH) / .72, 0, 1) * .78
+    canvas.paste((15, 12, 48), mask=Image.fromarray(numpy.repeat((dark * 255).astype("uint8")[None], HEIGHT, 0)))
+    return canvas
+
+
+def frame(canvas, box, long, wide):
+    """The corners of Kadraj's viewfinder."""
+    big = Image.new("L", (WIDTH * 3, HEIGHT * 3))
+    draw = ImageDraw.Draw(big)
+    left, top, right, bottom = (3 * at for at in box)
+    draw.rounded_rectangle((left, top, right, bottom), 42, outline=235, width=wide * 3)
+    draw.rectangle((left + long * 3, top - 9, right - long * 3, bottom + 9), fill=0)
+    draw.rectangle((left - 9, top + long * 3, right + 9, bottom - long * 3), fill=0)
+    canvas.paste("white", mask=big.resize(SIZE, Image.LANCZOS))
 
 
 def signed(canvas, color, role, left=SIDE):
@@ -224,26 +224,36 @@ def headline(canvas, text, left, top, width, height, sizes, color, rows=5):
     return y - round(size * .74)
 
 
-def of_scene(page):
-    canvas, color = toys(page.scene), TONES[page.tone]
-    logo(canvas, color)
-    headline(canvas, page.og_title, SIDE, 150, 500, 310, range(84, 46, -2), color)
-    signed(canvas, color, HOME[page.lang][3])
+def of_window(page):
+    """One of Kadraj's windows runs out of the picture on the right."""
+    canvas = evening(60, 1500)
+    own = OUT / "assets" / f"{page.window}-en.webp"
+    window = Image.open(own if page.lang == "en" and own.exists() else OUT / "assets" / f"{page.window}.webp").convert("RGB")
+    window = window.resize((820, round(window.height * 820 / window.width)), Image.LANCZOS)
+    left, top = 640, (HEIGHT - window.height) // 2
+    shape = Image.new("L", (window.width * 3, window.height * 3))
+    ImageDraw.Draw(shape).rounded_rectangle((0, 0, shape.width - 1, shape.height - 1), 48, fill=255)
+    shadow = Image.new("L", SIZE)
+    ImageDraw.Draw(shadow).rounded_rectangle((left - 6, top + 26, WIDTH + 60, top + window.height + 34), 30, fill=190)
+    canvas.paste((8, 4, 28), mask=shadow.filter(ImageFilter.GaussianBlur(26)))
+    canvas.paste(window, (left, top), shape.resize(window.size, Image.LANCZOS))
+    logo(canvas, "white")
+    headline(canvas, page.og_title, SIDE, 150, 510, 310, range(80, 42, -2), "white")
+    signed(canvas, "white", HOME[page.lang][3])
     return canvas
 
 
 def of_home(lang):
     file, text, line, role = HOME[lang]
-    picture = Image.open(OUT / "assets" / "set" / "hero-1920.webp").convert("RGB")
-    picture = picture.resize((1330, round(picture.height * 1330 / picture.width)), Image.LANCZOS)
-    canvas = picture.crop((50, picture.height - HEIGHT, 50 + WIDTH, picture.height))  # the toys stand on top, the words below them
-    dark = numpy.clip((numpy.arange(HEIGHT) / HEIGHT - .5) / .16, 0, 1) * .86
-    dark = Image.fromarray(numpy.repeat((dark * 255).astype("uint8")[:, None], WIDTH, 1))
-    canvas.paste((58, 34, 122), mask=dark)
-    logo(canvas, "white", 858, 414)
-    above = headline(canvas, text, SIDE, 432, 720, 150, range(76, 40, -2), "white", 2)
-    Manrope(23, 700, -.015).write(ImageDraw.Draw(canvas), SIDE, above - 16, line, "white")
-    signed(canvas, "white", role, 850)
+    canvas = evening(150, 1500)
+    fox = Image.open(OUT / "assets" / "land" / "fox-talk.webp").convert("RGBA")
+    fox = fox.resize((round(fox.width * 440 / fox.height), 440), Image.LANCZOS)
+    canvas.paste(fox, (WIDTH - fox.width - 74, HEIGHT - fox.height), fox)
+    frame(canvas, (28, 28, WIDTH - 28, HEIGHT - 28), 54, 5)
+    logo(canvas, "white")
+    above = headline(canvas, text, SIDE, 150, 760, 300, range(112, 60, -2), "white", 2)
+    Manrope(24, 700, -.015).write(ImageDraw.Draw(canvas), SIDE, above - 20, line, "#ffd9bd")
+    signed(canvas, "white", role)
     return OUT / "assets" / file, canvas
 
 
@@ -257,7 +267,7 @@ def main():
     for page in load():
         file = OUT / "assets" / "og" / (page.path.strip("/").replace("/", "-") + ".jpg")
         if page.path in wanted or not wanted and hasattr(page, "og_title") and (everything or not file.exists()):
-            made.append((file, (of_scene if hasattr(page, "scene") else of_page)(page)))
+            made.append((file, (of_window if hasattr(page, "window") else of_page)(page)))
     for file, picture in made:
         file.parent.mkdir(exist_ok=True)
         picture.save(file, quality=86, optimize=True, progressive=True)
