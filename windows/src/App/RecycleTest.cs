@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Kadraj.Interop;
@@ -30,6 +31,54 @@ namespace Kadraj.App
 
         static string folder;
         static int problems;
+
+        /// <summary>
+        /// The user saves again and again while Claude writes the same file. Claude only goes on from what it finds, so the number
+        /// of the user never gets smaller.
+        /// </summary>
+        static void AtTheSameMoment(string folder)
+        {
+            string file = Path.Combine(folder, "same.json");
+            File.WriteAllText(file, "0:");
+            bool isOver = false;
+            int written = 0, refused = 0, lost = 0;
+            Task claude = Task.Run(delegate
+            {
+                while (!Volatile.Read(ref isOver))
+                {
+                    Thread.Sleep(12);       // whoever reads without a pause lets nobody write
+                    string old;
+                    try
+                    {
+                        old = File.ReadAllText(file);
+                    }
+                    catch (IOException) { continue; }
+                    catch (UnauthorizedAccessException) { continue; }
+                    if (Files.WriteIfStill(file, old.Split(':')[0] + ":" + Guid.NewGuid(), old)) written++;
+                    else refused++;
+                }
+            });
+            const int times = 400;
+            for (int n = 1; n <= times; n++)
+            {
+                string text = n + ":";
+                Files.InTurn(file, () => Files.WriteSafely(file, text));
+                Thread.Sleep(n % 5 + 3);
+                for (int tries = 0; tries < 50; tries++)
+                {
+                    try
+                    {
+                        if (File.ReadAllText(file).Split(':')[0] != n.ToString()) lost++;
+                        break;
+                    }
+                    catch (IOException) { Thread.Sleep(1); }
+                    catch (UnauthorizedAccessException) { Thread.Sleep(1); }
+                }
+            }
+            Volatile.Write(ref isOver, true);
+            claude.Wait();
+            Check(lost == 0 && written > 20, "Claude aynı anda yazarken kullanıcının kaydı ezilmiyor: " + times + " kayıtta " + lost + " kayıp, Claude " + written + " kez yazdı, " + refused + " kez vazgeçti");
+        }
 
         /// <summary>A recording that is being saved at this moment is not missing from the library.</summary>
         static void WhileWritten()
@@ -81,6 +130,7 @@ namespace Kadraj.App
         {
             folder = Path.GetFullPath(output);
             WhileWritten();
+            AtTheSameMoment(folder);
             string path = Make("kutuya");
             Check(RecycleBin.Takes(path) && Exists(path), "sıradan bir klasör kutuya gidebilir");
             string single = Path.Combine(folder, "altyazi-" + Guid.NewGuid().ToString("N") + ".srt");

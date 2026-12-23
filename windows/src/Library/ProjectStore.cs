@@ -228,7 +228,8 @@ namespace Kadraj.Library
             {
                 // A recording is complete by itself.
                 OwnCharacters.Give(p.Character, folder);
-                Files.WriteSafely(Path.Combine(folder, Project.FileName), p.ToText());
+                string file = Path.Combine(folder, Project.FileName), text = p.ToText();
+                Files.InTurn(file, () => Files.WriteSafely(file, text));
                 return null;
             }
             catch (IOException e)

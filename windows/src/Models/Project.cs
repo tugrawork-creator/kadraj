@@ -987,7 +987,7 @@ namespace Kadraj.Models
 
         /// <summary>As WriteSafely, unless the file no longer has the old text, as File.ReadAllText reads it: then nothing
         /// is written, and the answer is false. What takes time comes first, and the file is looked at again right before
-        /// each try, so that hardly a moment is left in which somebody could put another one in its place unseen.</summary>
+        /// each try. Whoever writes it with InTurn does not come in between.</summary>
         public static bool WriteIfStill(string path, string text, string old)
         {
             const uint replace = 1, copyAllowed = 2, writeThrough = 8;
@@ -1000,10 +1000,18 @@ namespace Kadraj.Models
                 f.Write(data, 0, data.Length);
                 f.Flush(true);
             }
-            for (int patience = 300; TextOf(path) == old; patience -= pause)
+            for (int patience = 300; ; patience -= pause)
             {
-                if (MoveFileEx(temporary, path, replace | copyAllowed | writeThrough)) return true;
-                int error = Marshal.GetLastWin32Error();
+                int error = 0;
+                bool isStill = false, isDone = false;
+                InTurn(path, delegate
+                {
+                    isStill = TextOf(path) == old;
+                    if (isStill) isDone = MoveFileEx(temporary, path, replace | copyAllowed | writeThrough);
+                    if (!isDone) error = Marshal.GetLastWin32Error();
+                });
+                if (isDone) return true;
+                if (!isStill) break;
                 // Somebody is reading it, and may write it next.
                 if (patience > 0 && (error == denied || error == inUse))
                 {
@@ -1017,6 +1025,40 @@ namespace Kadraj.Models
             }
             File.Delete(temporary);
             return false;
+        }
+
+        /// <summary>
+        /// One after the other, also when another Kadraj wants to write the same file: the one of Claude and the one with the
+        /// editor are two. Nobody waits for long, and without a turn it is done all the same.
+        /// </summary>
+        public static void InTurn(string path, Action write)
+        {
+            string name;
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                name = "Local\\Kadraj-" + BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())), 0, 16).Replace("-", "");
+            System.Threading.Mutex turn = null;
+            bool isMine = false;
+            try
+            {
+                turn = new System.Threading.Mutex(false, name);
+                isMine = turn.WaitOne(1000);
+            }
+            catch (System.Threading.AbandonedMutexException)
+            {
+                isMine = true;      // the other one has ended in the middle of it
+            }
+            catch (UnauthorizedAccessException) { }     // it belongs to a Kadraj that runs as administrator
+            catch (IOException) { }
+            catch (System.Threading.WaitHandleCannotBeOpenedException) { }
+            try
+            {
+                write();
+            }
+            finally
+            {
+                if (isMine) turn.ReleaseMutex();
+                if (turn != null) turn.Dispose();
+            }
         }
 
         /// <summary>As File.ReadAllText; null if it cannot be read.</summary>

@@ -17,6 +17,7 @@ Both apps have to give the same answers. Only this is different on a Mac:
   - Nobody can stand in for the camera there yet.
 """
 import base64
+import ctypes
 import hashlib
 import json
 import os
@@ -202,6 +203,29 @@ def put(library, name=None, without=()):
     return number_of(project), place
 
 
+def replace_in_turn(new, path):
+    """Puts a file in the place of another as the editor does it: not while somebody else is writing there (Files.InTurn)."""
+    turn = None
+    if os.name == "nt":
+        name = "Local\\Kadraj-" + hashlib.sha256(str(path.resolve()).upper().encode("utf-8")).hexdigest()[:32].upper()
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.CreateMutexW.restype = ctypes.c_void_p
+        kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        turn = ctypes.c_void_p(kernel.CreateMutexW(None, False, name))
+        kernel.WaitForSingleObject(turn, 1000)
+    try:
+        for patience in range(100):
+            try:
+                return new.replace(path)
+            except PermissionError:   # Windows, while somebody reads it
+                time.sleep(0.01)
+        raise PermissionError(path)
+    finally:
+        if turn:
+            kernel.ReleaseMutex(turn)
+            kernel.CloseHandle(turn)
+
+
 def prints(place):
     return {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in place.iterdir()}
 
@@ -348,12 +372,7 @@ def test_editing():
         # All at once, as the editor does it.
         whole = path.with_suffix(".new")
         whole.write_text(json.dumps(project, ensure_ascii=False), "utf-8")
-        for patience in range(100):
-            try:
-                return whole.replace(path)
-            except PermissionError:   # Windows, while somebody reads it
-                time.sleep(0.01)
-        raise PermissionError(path)
+        replace_in_turn(whole, path)
 
     text, first, _ = edit(number, keep=[{"from": 0, "to": 5}, {"from": 9.6, "to": 12, "speed": 2}], camera={"view": "corner", "corner": "top right", "size": 0.2},
                           camera_parts=[{"from": 0, "to": 2, "view": "full"}], zooms=[{"from": 2, "to": 4.5, "scale": 1.5, "x": 0.4, "y": 0.6}], subtitles={"length": "one line"})
