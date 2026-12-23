@@ -111,6 +111,7 @@ namespace Kadraj.App
                     case "--capture-sizes": return CaptureCheck.Resized();
                     case "--speech-test": return SpeechTest.Run(a[1]);
                     case "--text": return TextTools.Run(a[1], a[2]);
+                    case "--store-test": return StoreTest.Run(a[1], Path.GetFullPath(a[2]));
                     case "--ui-test": return UiTest.Flow(a[1], Path.GetFullPath(a[2]));
                     case "--ui-shots": return UiTest.Shots(a[1], Path.GetFullPath(a[2]));
                     case "--ui-live": return UiTest.LiveShots(a[1]);
@@ -206,6 +207,7 @@ namespace Kadraj.App
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar
   Kadraj --camera-test <klasör>                          yalnızca kamerayla kayıtlar yapar (kamera bir video dosyası; görünmez, sessiz)
   Kadraj --recycle-test <klasör>                         silinenlerin nereye gittiğini sınar
+  Kadraj --store-test <before|inside> <klasör>           Microsoft Store paketinde neyin başka olduğunu sınar (yalnızca GitHub'da)
   Kadraj --ui-test <klasör> <video>                      pencerelerin düğmeleriyle baştan sona kayıtlar yapar
   Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker
   Kadraj --ui-library <boş-klasör>                       kütüphaneyi uydurma kayıtlarla doldurup resmini çeker (görünmez, sessiz)

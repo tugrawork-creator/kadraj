@@ -797,7 +797,6 @@ namespace Kadraj.Library
             menu.Items.Add(Ui.MenuItem(Text.Get("Kayıtların Klasörünü Aç"), Store.OpenFolder, Glyph.Folder));
             if (shots.Count > 0) menu.Items.Add(Ui.MenuItem(Text.Get("Görüntülerin Klasörünü Aç"), delegate { ProjectStore.OpenFolder(Kadraj.Shots.ShotStore.Folder); }, Glyph.Folder));
             menu.Items.Add(Ui.MenuItem(Text.Get("Claude'a Bağla…"), delegate { Claude.Introduction.Begin(this); }, Glyph.Wand));
-            menu.Items.Add(new Separator());
             KadrajApp.AddUpdateItems(menu);
             menu.Items.Add(new Separator());
             menu.Items.Add(Ui.MenuItem(Text.Get("Kadraj Hakkında"), delegate { KadrajApp.ShowAbout(this); }, Glyph.Info));
