@@ -510,7 +510,7 @@ namespace Kadraj.Recorder
             Kadraj.Live.TwitchChat reads = new Kadraj.Live.TwitchChat(options.Channel);
             try
             {
-                chat = new ChatWindow(options, reads, coordinator.TryMark, source);
+                chat = new ChatWindow(options, reads, coordinator.TryMark, source, coordinator.CountChat);
             }
             catch (Exception)
             {

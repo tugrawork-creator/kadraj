@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Kadraj.Capture;
 using Kadraj.Media;
@@ -41,6 +42,9 @@ namespace Kadraj.Highlights
         /// <summary>Where the user got loud</summary>
         public List<Reaction> Reactions = new List<Reaction>();
 
+        /// <summary>How many messages came in the chat of the stream (RecordingEvents.Chat). Null: there was none.</summary>
+        public int[] Chat;
+
         public int Steps { get { return (int)Math.Ceiling(Duration / Step); } }
 
         /// <summary>
@@ -57,6 +61,7 @@ namespace Kadraj.Highlights
             string screen = Path.Combine(folder, p.Screen.File), camera = p.Camera == null ? null : Path.Combine(folder, p.Camera.File);
             RecordingPulse pulse = new RecordingPulse { Duration = p.Duration > 0 ? Math.Min(p.Duration, Longest) : 0 };
             pulse.Marks.AddRange(events.Marks);
+            if (events.Chat.Any(n => n > 0)) pulse.Chat = events.Chat.ToArray();
             pulse.Pace = Mp4Info.Read(screen, Step).Pace;
             using (AudioReader game = p.Screen.HasSystemAudio ? AudioReader.Open(screen) : null)
             using (AudioReader voice = p.HasMicAudio && camera != null ? AudioReader.Open(camera) : null)

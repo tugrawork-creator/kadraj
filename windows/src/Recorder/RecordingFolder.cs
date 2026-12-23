@@ -431,6 +431,8 @@ namespace Kadraj.Recorder
             e.Keys.RemoveAll(delegate(KeyPress k) { return k.T > duration; });
             e.Marks.RemoveAll(delegate(double t) { return t > duration; });
             e.Reactions.RemoveAll(delegate(double t) { return t > duration; });
+            int chat = (int)Math.Ceiling(Math.Max(0, duration) / RecordingEvents.ChatStep);
+            if (e.Chat.Count > chat) e.Chat.RemoveRange(chat, e.Chat.Count - chat);
             e.Hidden.RemoveAll(delegate(HiddenPlace h) { return h.Start >= duration; });
             for (int i = 0; i < e.Hidden.Count; i++)
             {

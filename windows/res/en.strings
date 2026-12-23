@@ -927,6 +927,12 @@
 "Yönetmen" = "Director";
 "Tekrar" = "Replay";
 "Tekrar Göster" = "Show Replay";
+"Yayının klipleri hazır" = "Your stream's clips are ready";
+"%lld güzel an bulundu. Seçip paylaşmak için buraya tıkla." = "Found %lld good moment. Click here to pick and share it.|Found %lld good moments. Click here to pick and share them.";
+"Yayının kütüphanede" = "Your stream is in the library";
+"Öne çıkan bir an bulunamadı. Kaydın tamamı için buraya tıkla." = "No moment stood out. Click here for the whole recording.";
+"Sohbet coştu" = "Chat went wild";
+"sohbet" = "chat";
 "Canlıya Dön" = "Back to Live";
 "Son 4 saniye izleyicine ağır çekimde bir kez daha gösterilir. Mikrofonun canlı kalır." = "Viewers see the last 4 seconds once more, in slow motion. Your microphone stays live.";
 "İzleyicin tekrarı görüyor. Basarsan hemen canlıya dönersin." = "Viewers are watching the replay. Press to go back to live at once.";

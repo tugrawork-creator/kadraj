@@ -191,6 +191,7 @@ namespace Kadraj.App
                 if (tray != null) tray.Tell(Text.Get("Klip kaydedilemedi"), Coordinator.IsKeeping ? problem + " " + Text.Get("Son saniyeler saklanmaya devam ediyor.") : problem);
             };
             Coordinator.KeepingEnded += OnKeepingEnded;
+            ProjectStore.Shared.Deleted += delegate(Project p) { streamMoments.Forget(p.Id); };
             ChatCopy.Ended += OnCopyEnded;
             app.SessionEnding += delegate
             {
@@ -302,10 +303,21 @@ namespace Kadraj.App
             Tell(title, text);
         }
 
+        /// <summary>The best moments of the stream that has just ended</summary>
+        static readonly StreamMoments streamMoments = new StreamMoments(OnStreamMoments);
+
+        static void OnStreamMoments(Guid id, int count)
+        {
+            if (tray == null || isQuitting || Coordinator.IsBusy) return;
+            if (count > 0) tray.Tell(Text.Get("Yayının klipleri hazır"), Text.Format("%lld güzel an bulundu. Seçip paylaşmak için buraya tıkla.", count), delegate { OpenHighlights(id); });
+            else tray.Tell(Text.Get("Yayının kütüphanede"), Text.Get("Öne çıkan bir an bulunamadı. Kaydın tamamı için buraya tıkla."), OpenLibrary);
+        }
+
         /// <summary>The best moments of a recording</summary>
         public static void OpenHighlights(Project p)
         {
             if (Coordinator.IsBusy) return;
+            streamMoments.Forget(p.Id);
             HighlightsWindow window;
             if (!highlights.TryGetValue(p.Id, out window))
             {
@@ -493,6 +505,7 @@ namespace Kadraj.App
             }
             FilmQueue.Shared.Cancel();
             ChatCopy.Shared.Cancel();
+            streamMoments.Stop();
             if (recorder != null) recorder.Close();
             if (library != null) library.Close();
             if (last != null) last();
@@ -535,6 +548,7 @@ namespace Kadraj.App
             if (isBusy && hidden.Count == 0 && Coordinator.Phase == RecordingPhase.Preparing)
             {
                 session++;
+                streamMoments.Rest(true);
                 wasInFront = ActiveWindow != null;
                 foreach (Window w in Application.Current.Windows)
                     if (w is KadrajWindow && !(w is Dialog) && w.IsVisible) hidden.Add(w);
@@ -547,6 +561,7 @@ namespace Kadraj.App
                 tray.Tell(Text.Get("Klip tuşu başka bir programda"), Text.Get("Klipleri görev çubuğundaki Kadraj simgesinin menüsünden kaydedebilirsin."));
             if (isBusy) return;
             ShowWindows();
+            streamMoments.Rest(false);
             // Not at once: after a recording that worked out the window is closed, and the camera would light up for nothing.
             Application.Current.Dispatcher.BeginInvoke((Action)delegate { if (!Coordinator.IsBusy && recorder != null) recorder.ResumePreview(); }, System.Windows.Threading.DispatcherPriority.Background);
         }
@@ -609,13 +624,16 @@ namespace Kadraj.App
             if (recorder != null) recorder.Close();
             string title, text;
             bool hasNews = RecordingAlerts.Describe(result, out title, out text);
+            bool looks = result.LiveBegan && tray != null && HighlightsWindow.CanOpen(result.Project);
+            if (looks) streamMoments.Look(result.Project);
             if (Coordinator.LastOptions != null && Coordinator.LastOptions.Game)
             {
                 // Whoever is playing does not want a window in front of the game: the recording waits in the library.
                 if (tray == null) return;
                 if (hasNews) tray.Tell(title, text);
                 else if (!HighlightsWindow.CanOpen(result.Project)) tray.Tell(Text.Get("Kayıt kütüphanede"), result.Project.Name);
-                else tray.Tell(Text.Get("Kayıt kütüphanede"), Text.Get("En iyi anlarını görmek için buraya tıkla."), delegate { OpenHighlights(result.Project.Id); });
+                // They are told of in a moment.
+                else if (!looks) tray.Tell(Text.Get("Kayıt kütüphanede"), Text.Get("En iyi anlarını görmek için buraya tıkla."), delegate { OpenHighlights(result.Project.Id); });
                 return;
             }
             OpenEditor(result.Project);

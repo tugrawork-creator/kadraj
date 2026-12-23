@@ -49,6 +49,7 @@ namespace Kadraj.App
         public static int Run()
         {
             CheckRules();
+            CheckChat();
             CheckLong();
             CheckOdd();
             CheckIndex();
@@ -166,6 +167,52 @@ namespace Kadraj.App
             Check(found.Count == 1, "sessiz oynanan bir oyun: " + Say(found));
         }
 
+        /// <summary>A chat in which so many messages come every two seconds, and something happened that so many write about nine seconds later</summary>
+        static int[] Chatting(double seconds, double usual, Random random, params double[] bursts)
+        {
+            int[] chat = new int[(int)(seconds / RecordingEvents.ChatStep)];
+            for (int i = 0; i < chat.Length; i++) chat[i] = (int)usual + (random.NextDouble() < usual % 1 ? 1 : 0);
+            foreach (double at in bursts) for (int k = 0; k < 6; k++) chat[(int)((at + 9) / RecordingEvents.ChatStep) + k] += (int)Math.Ceiling(5 * Math.Max(1, usual));
+            return chat;
+        }
+
+        static void CheckChat()
+        {
+            Console.WriteLine("Sohbet");
+            RecordingPulse p = Quiet(1200);
+            foreach (double usual in new[] { 0, 0.3, 3, 40 })
+            {
+                Random random = new Random(5);
+                p.Chat = Chatting(1200, usual, random);
+                List<Highlight> calm = HighlightFinder.Find(p);
+                p.Chat = Chatting(1200, usual, random, 400, 900);
+                List<Highlight> found = HighlightFinder.Find(p);
+                Check(calm.Count == 0 && found.Count == 2 && found.All(h => h.Reasons == HighlightReason.Chat) && found.Any(h => IsNear(h.Best, 400, 4) && h.From < 395 && h.Until > 403) && found.Any(h => IsNear(h.Best, 900, 4)),
+                    string.Format(CultureInfo.InvariantCulture, "iki saniyede {0} mesaj gelirken: olaysızda hiç, sonra {1}", usual, Say(found)));
+            }
+            p.Chat = Chatting(1200, 3, new Random(5), 400);
+            p.Reactions.Add(Shout(402, 404, 15));
+            List<Highlight> both = HighlightFinder.Find(p);
+            Check(both.Count == 1 && both[0].Reasons == (HighlightReason.Voice | HighlightReason.Chat) && both[0].Best == 402 && both[0].Score > 1.9, "bağırınca sohbet de coşarsa tek an, daha önde: " + Say(both));
+            p = Quiet(1200);
+            p.Chat = Chatting(1200, 3, new Random(5), 400);
+            Set(p.Game, 401, 403, -36);
+            both = HighlightFinder.Find(p);
+            Check(both.Count == 1 && both[0].Reasons == (HighlightReason.Game | HighlightReason.Chat) && IsNear(both[0].Best, 401.75, 1), "yerini daha kesin bilen söylüyor: " + Say(both));
+            p = Quiet(1200);
+            p.Chat = Enumerable.Range(0, 600).Select(i => i / 60).ToArray();
+            Check(HighlightFinder.Find(p).Count == 0, "yavaş yavaş kalabalıklaşan bir sohbet an değil: " + Say(HighlightFinder.Find(p)));
+            RecordingEvents e = new RecordingEvents { Chat = new List<int> { 1, 0, 5, 7 } };
+            RecordingEvents again = Json.To<RecordingEvents>(Json.Parse(Json.Write(Json.From(e))));
+            RecordingFolderTrim(again);
+            Check(again.Chat.SequenceEqual(new[] { 1, 0, 5 }), "sayılar kaydın yanında duruyor, sondan sonrası atılıyor");
+        }
+
+        static void RecordingFolderTrim(RecordingEvents e)
+        {
+            Kadraj.Recorder.RecordingRebuilder.Trim(e, 5);
+        }
+
         static void CheckLong()
         {
             RecordingPulse p = Quiet(3 * 3600);
@@ -196,6 +243,7 @@ namespace Kadraj.App
                 if (n % 5 != 0) p.Pace = Noise(random, 0, 5e6);
                 if (n % 4 != 0) p.News = Noise(random, 0, 12);
                 if (n % 4 != 0) p.Words = Noise(random, 0, 120);
+                if (n % 2 != 0) p.Chat = Enumerable.Range(0, random.Next(300)).Select(i => random.Next(20) == 0 ? random.Next(200) : random.Next(3)).ToArray();
                 for (int i = random.Next(6); i > 0; i--) p.Marks.Add(random.NextDouble() * p.Duration);
                 for (int i = random.Next(6); i > 0; i--) p.Reactions.Add(Shout(random.NextDouble() * p.Duration, p.Duration, random.NextDouble() * 40));
                 try

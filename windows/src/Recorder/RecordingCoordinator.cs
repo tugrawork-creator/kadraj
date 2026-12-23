@@ -427,6 +427,12 @@ namespace Kadraj.Recorder
             return true;
         }
 
+        /// <summary>Somebody has written in the chat.</summary>
+        public void CountChat()
+        {
+            if (session != null) session.CountChat();
+        }
+
         /// <summary>
         /// Shows the viewers the last seconds once more; or, while that goes on, what happens now. A moment that is worth a replay is
         /// worth finding again, so it is marked in the recording.

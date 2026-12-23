@@ -276,6 +276,8 @@ namespace Kadraj.Recorder
         RecordingStatus status = new RecordingStatus();
         /// <summary>The moments that the user has marked, seconds of the recording.</summary>
         readonly List<double> marks = new List<double>();
+        /// <summary>See RecordingEvents.Chat</summary>
+        readonly List<int> chat = new List<int>();
         long lastSpaceCheck;
         bool spaceIsCritical, ended, cameraIsGone;
         Action filmEnded;
@@ -585,6 +587,7 @@ namespace Kadraj.Recorder
                 : film != null ? new RecordingEvents { CaptureWidth = film.Width, CaptureHeight = film.Height }
                 : new RecordingEvents { CaptureWidth = pointWidth, CaptureHeight = pointHeight };
             lock (marks) e.Marks = new List<double>(marks);
+            lock (chat) e.Chat = new List<int>(chat);
             return Shielded(e);
         }
 
@@ -605,6 +608,20 @@ namespace Kadraj.Recorder
             if (!isRunning || position < 0) return false;
             lock (marks) marks.Add(position / (double)Second);
             return true;
+        }
+
+        /// <summary>Somebody has written in the chat of the stream. How many do says when something was going on.</summary>
+        public void CountChat()
+        {
+            bool isRunning;
+            long position = Clock.Position(RecordingClock.Now, out isRunning);
+            if (!isRunning || position < 0 || IsKeeping) return;
+            int step = (int)(position / (double)Second / RecordingEvents.ChatStep);
+            lock (chat)
+            {
+                while (chat.Count <= step) chat.Add(0);
+                chat[step]++;
+            }
         }
 
         public int MarkCount { get { lock (marks) return marks.Count; } }

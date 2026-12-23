@@ -60,6 +60,31 @@ namespace Kadraj.App
             w.Model.Stretch(h, h.Best - 1.5, h.Best + 1.5);
         }
 
+        /// <summary>When a stream is over, somebody looks for its best moments by themself.</summary>
+        static void AfterAStream(Project p)
+        {
+            Console.WriteLine("Yayından sonra");
+            int count = -1, calls = 0;
+            StreamMoments moments = new StreamMoments(delegate(Guid id, int n) { calls++; count = id == p.Id ? n : -1; });
+            moments.Look(p);
+            Check(moments.IsRunning && calls == 0, "yayın bitince kendiliğinden arıyor");
+            // Another recording begins.
+            moments.Rest(true);
+            Wait(400);
+            Check(!moments.IsRunning && calls == 0, "yeni kayıt sırasında bekliyor");
+            moments.Rest(false);
+            Check(moments.IsRunning && WaitFor(() => calls > 0, 30000) && calls == 1 && count >= 1, "sonra yeniden arayıp haber veriyor: " + count + " an");
+            moments.Rest(false);
+            Check(!moments.IsRunning, "bir kez yetiyor");
+            moments.Look(p);
+            moments.Forget(Guid.NewGuid());
+            Check(moments.IsRunning, "başka bir kayıt silinince sürüyor");
+            moments.Forget(p.Id);
+            Wait(400);
+            Check(!moments.IsRunning && calls == 1, "kullanıcı kendisi bakınca ya da silince susuyor");
+            Check(!File.Exists(Path.Combine(ProjectStore.Shared.FolderOf(p), HighlightNotes.FileName)), "ekran okunmadan bitmiş sayılmıyor");
+        }
+
         static HighlightsWindow OpenHighlights(Project p)
         {
             KadrajApp.OpenHighlights(p);
@@ -98,6 +123,7 @@ namespace Kadraj.App
             // Whoever plays with friends gives long names.
             Project p = AddGame("Cumartesi gecesi arkadaşlarla uzun kampanya turu, ikinci bölüm", film => Task.Run(delegate { using (Gpu gpu = new Gpu()) HighlightTest.WriteGame(gpu, film); }).Wait(), 25);
             string own = store.FolderOf(p);
+            AfterAStream(p);
 
             KadrajApp.OpenLibrary();
             LibraryWindow library = Open<LibraryWindow>();

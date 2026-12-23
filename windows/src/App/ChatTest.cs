@@ -131,8 +131,11 @@ namespace Kadraj.App
             Check(made == 4, "herkese açıkken herkes alıyor");
             Check(!new ChatOptions { Clips = "başka" }.MayClip(ChatRank.Trusted), "bilinmeyen ayar kimseye izin vermiyor");
 
+            int said = 0;
+            room = new ChatRoom(o, () => time, () => false, () => said++);
             for (int i = 0; i < 100; i++) room.Said(new ChatMessage { Id = "m" + i, UserId = i % 2 == 0 ? "çift" : "tek", Name = "a", Text = "" + i });
             Check(room.Messages.Count == ChatRoom.Most && room.Messages.Last().Id == "m99", "yalnızca son " + ChatRoom.Most + " mesaj tutuluyor");
+            Check(said == 100, "hepsi sayılıyor");
             room.TakenAway("m99");
             Check(!room.Messages.Exists(m => m.Id == "m99") && room.Messages.Count == ChatRoom.Most - 1, "silinen mesaj gidiyor");
             room.Banned("çift");

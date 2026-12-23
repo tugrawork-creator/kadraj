@@ -911,6 +911,9 @@ namespace Kadraj.Models
         public List<double> Marks = new List<double>();
         /// <summary>The moments in which the user got loud, where Kadraj has listened for that while recording.</summary>
         public List<double> Reactions = new List<double>();
+        /// <summary>How many messages came in the chat of the stream, for every ChatStep seconds. Nothing of who wrote or what.</summary>
+        public List<int> Chat = new List<int>();
+        public const double ChatStep = 2;
         /// <summary>What a stream did not show of the screen meanwhile (ShieldNotes).</summary>
         public List<HiddenPlace> Hidden = new List<HiddenPlace>();
         /// <summary>

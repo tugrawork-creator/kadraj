@@ -333,6 +333,13 @@ speed (`LiveReplay`). Then the stream goes on with what happens by then; the rec
 - Viewers miss what happens during these eight seconds. Pressing the key again goes back at once.
 - `--live-replay` tries it in streams to nobody whose screen gets brighter all the time, so that every picture says from when it is.
 
+## After a stream
+- While the chat is shown, the recording counts its messages, for every two seconds (`RecordingEvents.Chat`): numbers only, nothing
+  of who wrote or what. Where many more come than usual around that time, something has happened some seconds before. `HighlightFinder`
+  counts that as one more reason; whatever else says when it was knows it better than the chat does.
+- When a stream has ended, `StreamMoments` listens to the recording and tells the user how many moments there are. Reading the
+  screen takes minutes and waits until somebody opens the window: whoever has streamed may still be playing.
+
 ## What a stream may show
 With a shield (`LiveSettings.Shield`) viewers only see the windows of programs that the user has allowed. It is a rule about
 who may be seen, not a list of what is dangerous: a program that nobody has thought of stays hidden.

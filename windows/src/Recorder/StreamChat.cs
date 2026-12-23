@@ -47,6 +47,7 @@ namespace Kadraj.Recorder
         readonly Func<double> now;
         /// <summary>Makes a clip, or marks the moment; false: not right now.</summary>
         readonly Func<bool> clip;
+        readonly Action said;
         double last = double.NegativeInfinity;
 
         /// <summary>The newest one last</summary>
@@ -57,8 +58,10 @@ namespace Kadraj.Recorder
         public int Version { get; private set; }
 
         /// <param name="now">Seconds, from any moment on</param>
-        public ChatRoom(ChatOptions options, Func<double> now, Func<bool> clip)
+        /// <param name="said">Called with every message; null = nobody counts them</param>
+        public ChatRoom(ChatOptions options, Func<double> now, Func<bool> clip, Action said = null)
         {
+            this.said = said;
             this.options = options;
             this.now = now;
             this.clip = clip;
@@ -68,6 +71,7 @@ namespace Kadraj.Recorder
         {
             Version++;
             Messages.Add(m);
+            if (said != null) said();
             if (Messages.Count > Most) Messages.RemoveAt(0);
             if (!TwitchChat.IsClip(m.Text) || !options.MayClip(m.Rank) || now() - last < Pause || !clip()) return;
             last = now();
@@ -119,11 +123,11 @@ namespace Kadraj.Recorder
 
         /// <param name="chat">Belongs to the window from now on.</param>
         /// <param name="clip">See ChatRoom</param>
-        public ChatWindow(ChatOptions options, TwitchChat chat, Func<bool> clip, CaptureSource source) : base(Wide, High, source)
+        public ChatWindow(ChatOptions options, TwitchChat chat, Func<bool> clip, CaptureSource source, Action said = null) : base(Wide, High, source)
         {
             this.options = options;
             this.chat = chat;
-            room = new ChatRoom(options, () => RecordingClock.Now / (double)RecordingClock.Second, clip);
+            room = new ChatRoom(options, () => RecordingClock.Now / (double)RecordingClock.Second, clip, said);
             IsHitTestVisible = false;
             IsOnlySeen = true;
             Corner = 14;

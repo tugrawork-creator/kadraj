@@ -184,7 +184,7 @@ namespace Kadraj.Highlights
 
         // ------------------------------------------------------------------ What it shows
 
-        static readonly HighlightReason[] Order = { HighlightReason.Mark, HighlightReason.Voice, HighlightReason.News, HighlightReason.Game };
+        static readonly HighlightReason[] Order = { HighlightReason.Mark, HighlightReason.Voice, HighlightReason.Chat, HighlightReason.News, HighlightReason.Game };
 
         string TitleOf(HighlightReason reason)
         {
@@ -193,6 +193,7 @@ namespace Kadraj.Highlights
                 case HighlightReason.Mark: return Text.Get("İşaretledin");
                 // An opened video has one sound only, and nobody knows whose voice is in it.
                 case HighlightReason.Voice: return screen.IsFilm ? Text.Get("Ses yükseldi") : Text.Get("Sesin yükseldi");
+                case HighlightReason.Chat: return Text.Get("Sohbet coştu");
                 case HighlightReason.News: return Text.Get("Ekran hareketlendi");
                 case HighlightReason.Game: return screen.Game ? Text.Get("Oyunun sesi yükseldi") : Text.Get("Bilgisayar sesi yükseldi");
                 default: return Text.Get("Sen buldun");
@@ -202,7 +203,7 @@ namespace Kadraj.Highlights
         /// <summary>What else there was, in a word or two: the best moments have the most reasons.</summary>
         string ShortOf(HighlightReason reason)
         {
-            return reason == HighlightReason.Voice ? Text.Get("sesin") : reason == HighlightReason.News ? Text.Get("hareket") : screen.Game ? Text.Get("oyunun sesi") : Text.Get("bilgisayar sesi");
+            return reason == HighlightReason.Voice ? Text.Get("sesin") : reason == HighlightReason.Chat ? Text.Get("sohbet") : reason == HighlightReason.News ? Text.Get("hareket") : screen.Game ? Text.Get("oyunun sesi") : Text.Get("bilgisayar sesi");
         }
 
         /// <param name="number">Its place among the best; 0 = the user has pointed to it.</param>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Kadraj.Capture;
+using Kadraj.Models;
 using Kadraj.Recorder;
 
 namespace Kadraj.Highlights
@@ -17,7 +18,9 @@ namespace Kadraj.Highlights
         /// <summary>A lot was written on the screen all at once.</summary>
         News = 4,
         /// <summary>The game got louder.</summary>
-        Game = 8
+        Game = 8,
+        /// <summary>A lot more was written in the chat of the stream than around that time.</summary>
+        Chat = 16
     }
 
     /// <summary>A moment worth showing. Seconds of the recording.</summary>
@@ -102,9 +105,48 @@ namespace Kadraj.Highlights
                 double at = (i + 0.5) * Step;
                 all.Add(new Highlight { Best = at, From = at - Before, Until = at + After, Score = 0.4 * game[i], Reasons = HighlightReason.Game });
             }
+            all.AddRange(Chats(pulse));
             List<Highlight> best = Choose(all, pulse.Duration);
             foreach (Highlight h in best) Fit(h, pulse);
             return best;
+        }
+
+        /// <summary>
+        /// Where the chat gets excited. What it is about has happened before: viewers see a stream some seconds later, how many
+        /// depends on the service and on them, and then they have to write. So such a clip is long, and where something else says
+        /// more exactly when it was, that counts.
+        /// </summary>
+        static IEnumerable<Highlight> Chats(RecordingPulse pulse)
+        {
+            // Seconds: what is written within so long belongs together; from the moment to the first messages; what is usual is looked for so far around
+            const double together = 8, later = 9, around = 240, step = RecordingEvents.ChatStep;
+            // So many messages at least, and so many times what is usual; from the second number on it cannot count more.
+            const double few = 6, more = 2.5, most = 8;
+            int[] chat = pulse.Chat;
+            if (chat == null) yield break;
+            int wide = (int)(together / step), far = (int)(around / step);
+            double[] all = new double[chat.Length], rises = new double[chat.Length];
+            for (int i = 0; i < all.Length; i++) for (int k = i; k < Math.Min(chat.Length, i + wide); k++) all[i] += chat[k];
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] < few) continue;
+                List<double> near = new List<double>();
+                for (int k = Math.Max(0, i - far); k <= Math.Min(all.Length - 1, i + far); k++) near.Add(all[k]);
+                near.Sort();
+                // In a quiet chat a few messages are not many times nothing.
+                double usual = Math.Max(near[near.Count / 2], few / more);
+                rises[i] = Math.Max(0, Math.Min(1, (all[i] / usual - more) / (most - more) + 0.1));
+                if (all[i] / usual < more) rises[i] = 0;
+            }
+            foreach (int i in Peaks(rises))
+            {
+                int first = i;
+                while (first > 0 && rises[first - 1] > rises[i] / 3) first--;
+                // What was counted together begins before it: it is there where half as much is written as in the middle of it.
+                while (first < i + wide - 1 && first < chat.Length - 1 && chat[first] < all[i] / wide / 2) first++;
+                double at = Math.Max(0, first * step - later);
+                yield return new Highlight { Best = at, From = at - Before, Until = first * step, Score = 0.45 + 0.5 * rises[i], Reasons = HighlightReason.Chat };
+            }
         }
 
         static double[] News(RecordingPulse pulse, bool[] plays, int count)
@@ -189,7 +231,15 @@ namespace Kadraj.Highlights
                 }
                 // Each kind of reason counts once: a long fight has many peaks. They do not make a clip of it longer either, and
                 // where a game that is loud anyway begins to be loud says nothing.
-                bool isNews = (near.Reasons & h.Reasons & HighlightReason.News) == 0 && h.Reasons != HighlightReason.Game;
+                bool isNews = (near.Reasons & h.Reasons & HighlightReason.News) == 0 && h.Reasons != HighlightReason.Game && h.Reasons != HighlightReason.Chat;
+                if (near.Reasons == HighlightReason.Chat)
+                {
+                    // The chat only knows that there was something.
+                    near.Best = h.Best;
+                    near.From = h.From;
+                    near.Until = h.Until;
+                    isNews = false;
+                }
                 if ((near.Reasons & h.Reasons) == 0) near.Score += h.Score / 2;
                 near.Reasons |= h.Reasons;
                 if (!isNews || !isShort) continue;
