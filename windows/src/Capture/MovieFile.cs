@@ -263,6 +263,9 @@ namespace Kadraj.Capture
         /// <summary>Before this moment there is no sound any more. Every sound of a clip has to begin with the clip.</summary>
         public long EarliestSound { get { return keptSound != null ? Math.Max(0, keptSound.KeyBefore(0)) * 625 / 3 : 0; } }
 
+        /// <summary>When the last picture came that is kept.</summary>
+        internal long Newest { get { return keptPictures.Newest; } }
+
         /// <summary>How much is kept right now (100 ns units).</summary>
         public long Kept { get { return keptPictures.Span; } }
 
@@ -313,14 +316,21 @@ namespace Kadraj.Capture
         }
 
         /// <summary>
-        /// What was seen and heard until a moment is still on its way for a while: waits until it is kept, but no longer than
-        /// three seconds. A graphics card that is asleep or has too much to do can take more than one of them.
+        /// What was seen and heard until a moment is still on its way for a while: waits until it is kept. A graphics card that
+        /// is asleep or has too much to do can be some seconds behind. As long as something comes from it, the moment will come,
+        /// too: a clip without it would end before what it was made for. Where nothing has come for three seconds, nothing will.
         /// </summary>
         public void WaitFor(long position, RecordingClock clock)
         {
-            for (long limit = RecordingClock.Now + 3 * Second; RecordingClock.Now < limit; Thread.Sleep(10))
+            long began = RecordingClock.Now, came = began, newest = -1;
+            for (; RecordingClock.Now < Math.Min(came + 3 * Second, began + 20 * Second); Thread.Sleep(10))
             {
                 bool isComplete = pictures == null || keptPictures.Newest >= position;
+                if (!isComplete && keptPictures.Newest > newest)
+                {
+                    newest = keptPictures.Newest;
+                    came = RecordingClock.Now;
+                }
                 lock (soundSync)
                 {
                     if (sound == null || finished)
