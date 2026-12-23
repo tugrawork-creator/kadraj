@@ -384,7 +384,8 @@ namespace Kadraj.Recorder
             Ui.Show(ways, settings.Replay);
             Ui.Show(gameNote, !settings.Replay);
             Ui.Emphasize(keyTitle, Text.Format("%@ klip kaydeder", HotKeys.MarkName), HotKeys.MarkName);
-            keyNote.Text = Text.Format("Son %@ bellekte bekler", Format.Roughly(settings.ReplayLength));
+            // How long it is stands beside it. The longest one has nothing left to grow.
+            keyNote.Text = settings.ReplayLength < ClipOrder.Longest ? Text.Get("Hemen yine basınca klip uzar") : Text.Format("Son %@ bellekte bekler", Format.Roughly(settings.ReplayLength));
         }
 
         /// <summary>Without a microphone nobody can be heard shouting.</summary>

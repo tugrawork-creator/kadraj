@@ -103,7 +103,8 @@ namespace Kadraj.Recorder
             wasSaving = s.IsSaving;
             hasFailed = s.ClipFailed;
             string time = coordinator.IsKeeping ? Format.Last(s.Kept) : Format.Clock(s.Elapsed);
-            string text = news != null && RecordingClock.Now < newsUntil ? news : s.IsSaving ? Text.Get("Klip kaydediliyor…") : s.IsPaused ? Text.Get("Duraklatıldı") + "  " + time : time;
+            // How long the clip gets if nothing more is pressed: with every press the number grows.
+            string text = s.Growing > 0 ? Text.Format("Klip: %@", Format.Last(s.Growing).ToLower(Text.Culture)) : news != null && RecordingClock.Now < newsUntil ? news : s.IsSaving ? Text.Get("Klip kaydediliyor…") : s.IsPaused ? Text.Get("Duraklatıldı") + "  " + time : time;
             if (clock.Text != text) clock.Text = text;
             // It waits, or something is wrong: the colour says so without a word.
             bool isFine = !s.IsPaused && s.Warning == null;

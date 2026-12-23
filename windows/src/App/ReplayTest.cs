@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Kadraj.Capture;
 using Kadraj.Media;
 using Kadraj.Rendering;
+using Kadraj.Models;
+using Kadraj.Recorder;
 
 namespace Kadraj.App
 {
@@ -37,6 +39,7 @@ namespace Kadraj.App
             {
                 Console.WriteLine(gpu.Name + (gpu.IsSoftware ? " (yazılım)" : ""));
                 ReplayTest t = new ReplayTest(folder, gpu);
+                t.Growing();
                 t.Memory();
                 t.Clips();
                 t.Scarce();
@@ -52,6 +55,38 @@ namespace Kadraj.App
         {
             if (!fine) problems++;
             Console.WriteLine((fine ? "  tamam  " : "  HATA   ") + what);
+        }
+
+        // ------------------------------------------------------------------ Pressing again
+
+        /// <summary>What becomes of a clip when the shortcut is pressed more than once.</summary>
+        void Growing()
+        {
+            Console.WriteLine("Yine basınca uzayan klip");
+            const long much = 32L << 30, little = 8L << 30;
+            Check(ClipOrder.Kept(15, much) == 60 && ClipOrder.Kept(30, much) == 120 && ClipOrder.Kept(60, much) == 120 && ClipOrder.Kept(120, much) == 120, "bellekte dört katı, en çok iki dakika");
+            Check(ClipOrder.Kept(15, little) == 30 && ClipOrder.Kept(30, little) == 60 && ClipOrder.Kept(120, little) == 120 && ClipOrder.Kept(30, -1) == 60, "belleği az olan bilgisayarda iki katı");
+
+            long start = 500 * Second;
+            Func<double, Timestamp> clock = delegate(double after) { return new Timestamp { Seconds = 1000 + after }; };
+            ClipOrder o = new ClipOrder(30, 120, start, start, clock(0));
+            Check(o.Reach == 30 && o.Length == 30 && o.Until == start && o.IsOpen(start + 2 * Second) && !o.IsOpen(start + ClipOrder.Patience), "bir basış: 30 sn, iki buçuk saniye bekliyor");
+            o.Grow(start + Second, start + Second, clock(1));
+            Check(o.Reach == 60 && o.Length == 61 && o.Until == start + Second && o.Time.Seconds == 1001 && o.IsOpen(start + 3 * Second) && !o.IsOpen(start + Second + ClipOrder.Patience), "ikincisi: bir dakika ve aradaki saniye, yeniden bekliyor");
+            o.Grow(start + 2 * Second, start + 2 * Second, clock(2));
+            Check(o.Reach == 120 && o.Length == 122, "üçüncüsü: iki dakika");
+            for (int i = 0; i < 100; i++) o.Grow(start + 2 * Second, start + 2 * Second, clock(2));
+            Check(o.Reach == 120 && o.Length == 122, "yüz kere daha: saklanandan fazlası yok");
+            o = new ClipOrder(120, 120, start, start, clock(0));
+            o.Grow(start, start, clock(0));
+            Check(o.Reach == 120, "en uzun seçenek uzamıyor");
+            // Paused in between: the recording stands still, the patience does not.
+            o = new ClipOrder(15, 60, start, 0, clock(0));
+            o.Grow(start, 2 * Second, clock(2));
+            Check(o.Reach == 30 && o.Length == 30 && !o.IsOpen(5 * Second), "duraklatılmışken de");
+            o = new ClipOrder(30, 120, start, start, clock(0)) { Reaction = new Reaction() };
+            ClipOrder ofChat = new ClipOrder(30, 120, start, start, clock(0)) { IsOfChat = true };
+            Check(!o.IsOpen(start) && !ofChat.IsOpen(start), "bağırınca ve sohbet coşunca alınan klip beklemiyor");
         }
 
         // ------------------------------------------------------------------ The memory alone

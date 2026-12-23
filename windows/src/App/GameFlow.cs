@@ -256,6 +256,8 @@ namespace Kadraj.App
             if (sign != null) Shoot(sign, "replay-sign", 3);
             Coordinator.Mark();             // the shortcut
             Coordinator.Mark();             // pressed twice in a hurry: still one clip
+            Check(Coordinator.Status.IsSaving && Coordinator.Status.Growing > 4 && sign != null && Says(sign, Text.Format("Klip: %@", Format.Last(Coordinator.Status.Growing).ToLower(Text.Culture))), "işaret hemen yanıt veriyor: son " + Coordinator.Status.Growing.ToString("0.0") + " sn");
+            if (sign != null) Shoot(sign, "replay-growing", 3);
             Check(WaitFor(delegate { return Coordinator.Status.Clips == 1; }, 10000), "ilk klip kaydedildi " + failed);
             Wait(300);
             if (sign != null) Shoot(sign, "replay-saved", 3);
@@ -269,23 +271,29 @@ namespace Kadraj.App
             double[] pressed = new double[2];
             pressed[0] = Timestamp.Now.Seconds;
             Coordinator.Mark();
-            Check(Coordinator.Status.IsSaving && sign != null && Says(sign, Text.Get("Klip kaydediliyor…")), "işaret hemen yanıt veriyor");
+            Wait(3200);                     // by now pressing again is another clip
+            Check(Coordinator.Status.IsSaving && Coordinator.Status.Growing == 0 && sign != null && Says(sign, Text.Get("Klip kaydediliyor…")), "bekleme bitti, klip kaydediliyor");
             if (sign != null) Shoot(sign, "replay-saving", 3);
-            Wait(1300);
             pressed[1] = Timestamp.Now.Seconds;
             Coordinator.Mark();
             Check(Coordinator.Status.Clips == 1 && Coordinator.Status.IsSaving, "ilki kaydedilirken ikincisi istendi");
             Check(WaitFor(delegate { return Coordinator.Status.Clips == 3 && !Coordinator.Status.IsSaving; }, 30000), "ikisi de kaydedildi " + failed);
             RecordingSession.DiskDelay = 0;
+            Coordinator.Mark();
+            double reach = Coordinator.Status.Growing;
+            Wait(700);
+            Coordinator.Mark();             // the same clip once more: it reaches back twice as far
+            Check(Near(reach, 15, 0.1) && Coordinator.Status.Growing > 18, "yine basınca aynı klip uzuyor: " + reach.ToString("0.0") + " sn, sonra " + Coordinator.Status.Growing.ToString("0.0") + " sn");
+            Check(WaitFor(delegate { return Coordinator.Status.Clips == 4 && !Coordinator.Status.IsSaving; }, 30000) && store.Projects[0].Duration > 18 && store.Projects[0].Duration < 33, "uzayan klip: " + store.Projects[0].Duration.ToString("0.00") + " sn " + failed);
             Coordinator.Toggle();           // the shortcut
             Reaches(RecordingPhase.Idle);
             Wait(1000);
-            Check(made == 3 && reason == null && store.Projects.Count == before + 3 && failed == null, "bitti: " + made + " klip, " + (store.Projects.Count - before) + " yeni kayıt " + reason);
+            Check(made == 4 && reason == null && store.Projects.Count == before + 4 && failed == null, "bitti: " + made + " klip, " + (store.Projects.Count - before) + " yeni kayıt " + reason);
             Check(Open<EditorWindow>() == null && Open<RecorderWindow>() == null && Open<RecordingSignWindow>() == null && library.IsVisible && !library.IsActive && questions.Count == 0, "hiçbir pencere öne gelmedi");
             for (int i = 0; i < 2; i++)
             {
                 // The newest is the first.
-                Project p = store.Projects[1 - i];
+                Project p = store.Projects[2 - i];
                 Check(p.Name.StartsWith(Text.IsTurkish ? "Klip " : "Clip ") && p.Screen.Game && p.HasCameraVideo && p.Duration > 8 && p.Duration <= 16.1, p.Name + ", " + p.Duration.ToString("0.00") + " sn");
                 Check(Near(p.CreatedAt.Seconds, pressed[i], 0.5), "basıldığı ana kadar, kaydedildiği ana kadar değil: " + (p.CreatedAt.Seconds - pressed[i]).ToString("0.00") + " sn");
                 Check(Directory.GetFiles(store.FolderOf(p), "*.json").Length == 2, "kayıt günlüğü silindi");
@@ -310,7 +318,7 @@ namespace Kadraj.App
             window.End();                   // while the clip is being saved
             Reaches(RecordingPhase.Idle);
             Wait(1000);
-            Check(made == 2 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 6, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
+            Check(made == 2 && reason == Text.Get("Kaydedilen pencere kapandı.") && store.Projects.Count == before + 7, "son klip tamamlandı, nedeni söylendi: " + made + ", " + reason + " " + failed);
         }
     }
 }

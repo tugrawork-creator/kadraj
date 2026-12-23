@@ -35,17 +35,6 @@ namespace Kadraj.Recorder
     {
         public static readonly RecordingCoordinator Shared = new RecordingCoordinator();
 
-        /// <summary>A clip that the user wants to have: when that was, in the time of the recording and on the clock.</summary>
-        sealed class ClipOrder
-        {
-            public long Until;
-            public Timestamp Time;
-            /// <summary>null: the user has asked for it.</summary>
-            public Reaction Reaction;
-            /// <summary>Or somebody in the chat of the stream has.</summary>
-            public bool IsOfChat;
-        }
-
         readonly RecordingOverlays overlays = new RecordingOverlays();
         RecordingSession session;
         bool wantsToCancel, sourceIsGone;
@@ -53,6 +42,8 @@ namespace Kadraj.Recorder
         Task saving = Task.FromResult(0);
         /// <summary>Those that come after it. Each of them holds what is kept, see RecordingSession.Hold.</summary>
         readonly Queue<ClipOrder> wanted = new Queue<ClipOrder>();
+        /// <summary>The one that the user has asked for just now, as long as pressing again makes it longer.</summary>
+        ClipOrder growing;
         /// <summary>When a clip was asked for last, in the time of the recording.</summary>
         long lastPress;
         int clips;
@@ -188,6 +179,7 @@ namespace Kadraj.Recorder
             stream = options.Live != null ? options.Live.Settings : null;
             wantsToCancel = sourceIsGone = clipFailed = false;
             clips = 0;
+            growing = null;
             lastPress = long.MinValue / 2;
             SetStatus(new RecordingStatus());
             SetPhase(RecordingPhase.Preparing);
@@ -396,6 +388,7 @@ namespace Kadraj.Recorder
                 status.IsPaused = s.Clock.IsPaused;
                 status.Clips = clips;
                 status.IsSaving = isSaving;
+                status.Growing = LengthOfGrowing(s);
                 status.ClipFailed = clipFailed;
                 SetStatus(status);
                 if (s.IsSpaceCritical)
@@ -473,14 +466,30 @@ namespace Kadraj.Recorder
         /// </summary>
         void AskForClip(RecordingSession s, Reaction reaction = null, bool isOfChat = false)
         {
-            long now = s.Clock.Position(RecordingClock.Now);
-            bool isHurried = now - lastPress < RecordingClock.Second;
+            long clock = RecordingClock.Now, now = s.Clock.Position(clock);
+            bool isPress = reaction == null && !isOfChat, isHurried = now - lastPress < RecordingClock.Second;
             lastPress = now;
-            if (isHurried) return;          // pressed twice to be sure, or while shouting: that is one clip
+            if (isPress && growing != null && growing.IsOpen(clock))
+            {
+                growing.Grow(now, clock, Timestamp.Now);
+                s.NoteClip(now);
+                TellAboutClips(s);
+                return;
+            }
+            if (isHurried) return;          // while shouting, or the chat went wild at the same moment: that is one clip
             s.Hold();
             if (reaction == null) s.NoteClip(now);
-            wanted.Enqueue(new ClipOrder { Until = reaction != null ? reaction.Until : now, Time = Timestamp.Now, Reaction = reaction, IsOfChat = isOfChat });
+            ClipOrder order = new ClipOrder(s.ClipLength, s.KeptLength, reaction != null ? reaction.Until : now, clock, Timestamp.Now) { Reaction = reaction, IsOfChat = isOfChat };
+            if (isPress) growing = order;
+            wanted.Enqueue(order);
             if (!isSaving) saving = SaveClips(s);
+            else TellAboutClips(s);
+        }
+
+        /// <summary>Seconds; 0: pressing the shortcut makes a new clip.</summary>
+        double LengthOfGrowing(RecordingSession s)
+        {
+            return growing != null && growing.IsOpen(RecordingClock.Now) ? Math.Min(growing.Reach, s.KeptNow) : 0;
         }
 
         /// <summary>What was seen until a moment, see RecordingSession.SavePast. Null if the last seconds are not kept.</summary>
@@ -531,6 +540,7 @@ namespace Kadraj.Recorder
             if (session != s || Phase != RecordingPhase.Recording) return;
             Status.Clips = clips;
             Status.IsSaving = isSaving;
+            Status.Growing = LengthOfGrowing(s);
             Status.ClipFailed = clipFailed;
             SetStatus(Status);
         }
@@ -541,6 +551,10 @@ namespace Kadraj.Recorder
             RecordingClip clip = null;
             clipFailed = false;             // another try
             TellAboutClips(s);
+            // Nobody waits for that when the recording ends.
+            while (order.IsOpen(RecordingClock.Now) && session == s && Phase == RecordingPhase.Recording) await Task.Delay(50);
+            if (growing == order) growing = null;
+            TellAboutClips(s);
             try
             {
                 Guid id = Guid.NewGuid();
@@ -549,7 +563,7 @@ namespace Kadraj.Recorder
                 clip = await Task.Run(delegate
                 {
                     CheckSpace();
-                    return s.SaveLast(id, MakeFolder(folder), order.Until, order.Time, order.Reaction);
+                    return s.SaveLast(id, MakeFolder(folder), order.Until, order.Time, order.Reaction, order.Length);
                 });
                 Exception notSaved = ProjectStore.Shared.Save(clip.Project);
                 if (notSaved != null)

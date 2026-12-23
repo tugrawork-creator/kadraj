@@ -90,6 +90,8 @@ namespace Kadraj.Recorder
         /// <summary>How many clips were made of them, whether one is being saved, and whether the last one could not be.</summary>
         public int Clips;
         public bool IsSaving, ClipFailed;
+        /// <summary>Seconds of the clip that gets longer if the user presses the shortcut again; 0: there is none.</summary>
+        public double Growing;
         /// <summary>The loudest sample of the microphone since the last status, 0 ... 1.</summary>
         public float Peak;
         /// <summary>null: not streamed. Failed also when the stream could not begin.</summary>
@@ -328,7 +330,7 @@ namespace Kadraj.Recorder
                 pointWidth = area.Width / scale;
                 pointHeight = area.Height / scale;
                 Keeping screenShare = null, cameraShare = null;
-                if (IsKeeping) Divide(options.Replay, camera, out screenShare, out cameraShare);
+                if (IsKeeping) Divide(KeptLength, camera, out screenShare, out cameraShare);
                 try
                 {
                     gpu = new Gpu();
@@ -351,7 +353,7 @@ namespace Kadraj.Recorder
                         throw new UserException(UserException.Describe(e, Text.Get("Kamera veya mikrofon başlatılamadı.")));
                     }
                 }
-                if (options.SeparateSounds && (options.SystemAudio || Listened != null)) programs = new ProgramSounds(folder, Clock, IsKeeping ? new Keeping { Length = options.Replay * Second } : null, Listened);
+                if (options.SeparateSounds && (options.SystemAudio || Listened != null)) programs = new ProgramSounds(folder, Clock, IsKeeping ? new Keeping { Length = KeptLength * Second } : null, Listened);
                 if (!screen.WaitForPicture(5000)) throw new UserException(Text.Get("Ekrandan hiç görüntü alınamadı. Tekrar dene."));
             }
             catch
@@ -391,6 +393,14 @@ namespace Kadraj.Recorder
         public bool HasCamera { get { return camera != null; } }
         /// <summary>Nothing is written; the last seconds wait in memory for SaveLast.</summary>
         public bool IsKeeping { get { return options.Replay > 0; } }
+        /// <summary>Of a clip, in seconds; 0: everything is recorded.</summary>
+        public int ClipLength { get { return options.Replay; } }
+        /// <summary>So many seconds are kept in memory: a clip can grow, see ClipOrder.</summary>
+        public int KeptLength { get { return IsKeeping ? ClipOrder.Kept(options.Replay, ComputerMemory) : 0; } }
+        /// <summary>And so many there are by now.</summary>
+        public double KeptNow { get { return screen != null ? Math.Min(KeptLength, screen.Kept / (double)Second) : 0; } }
+        /// <summary>Of the computer. For the automatic tests it can be less.</summary>
+        internal static long ComputerMemory = Desktop.Memory;
         /// <summary>The recording ended because its file could not be written, not because the source is gone.</summary>
         public bool HasFailed { get { return screen != null ? screen.Failure != null : film.Failure != null; } }
 
@@ -476,7 +486,7 @@ namespace Kadraj.Recorder
                     }, delegate { return s.Content; }, target.Settings.Shield, isWindow ? only : null, options.Source.Scale);
                     hidden = shield.Notes;
                     s.Stray = hidden.AddStray;
-                    if (IsKeeping) hidden.Memory = (long)((options.Replay + 60.0) * Second);
+                    if (IsKeeping) hidden.Memory = (long)((KeptLength + 60.0) * Second);
                 }
                 live = new LiveSession(gpu, delegate { return s.Latest; }, s.Width, s.Height, seen, input != null ? (Func<double, RecordingEvents>)input.SnapshotSince : null, Clock, look, target.Settings,
                     target.All, shield, s.Times);
@@ -760,9 +770,9 @@ namespace Kadraj.Recorder
         }
 
         /// <summary>Where a clip begins that ends at a moment. Throws UserException when there is too little for one.</summary>
-        long BeginningOf(long until)
+        long BeginningOf(long until, double seconds)
         {
-            long from = ended ? -1 : screen.BeginningFor(until - options.Replay * Second);
+            long from = ended ? -1 : screen.BeginningFor(until - (long)(seconds * Second));
             if (from >= 0 && cameraFile != null) from = Math.Max(from, cameraFile.EarliestSound);
             if (from < 0 || until - from < Second / 2) throw new UserException(Text.Get("Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene."));
             return from;
@@ -797,14 +807,16 @@ namespace Kadraj.Recorder
         /// <param name="until">Where the clip ends: the moment in which the user asked for it</param>
         /// <param name="time">What the clock on the wall showed then</param>
         /// <param name="reaction">Why there is a clip without the user having asked for it</param>
-        public RecordingClip SaveLast(Guid id, string folder, long until, Timestamp time, Reaction reaction = null)
+        /// <param name="seconds">How long it is, if there is so much; 0: as long as all of them</param>
+        public RecordingClip SaveLast(Guid id, string folder, long until, Timestamp time, Reaction reaction = null, double seconds = 0)
         {
+            if (seconds <= 0) seconds = options.Replay;
             RecordingJournal own = new RecordingJournal(folder);
             try
             {
                 lock (clipSync)
                 {
-                    BeginningOf(until);             // is there enough at all?
+                    BeginningOf(until, seconds);    // is there enough at all?
                     RecordingEvents events = Events();
                     if (DiskDelay > 0) Thread.Sleep(DiskDelay);
                     try
@@ -816,7 +828,7 @@ namespace Kadraj.Recorder
                     screen.WaitFor(until);
                     if (cameraFile != null) cameraFile.WaitFor(until);
                     // Only now: if all of this has taken very long, the oldest may be gone in spite of Hold.
-                    long from = BeginningOf(until);
+                    long from = BeginningOf(until, seconds);
                     if (reaction != null) events.Reactions.Add(Math.Max(0, (reaction.From - from) / (double)Second));
                     if (hidden != null)
                     {
