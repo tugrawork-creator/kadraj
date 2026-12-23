@@ -216,7 +216,12 @@ jobs:
         run: |
           failed=0
           "$BIN" --session-test "$RUNNER_TEMP/session" || failed=1
-          "$BIN" --capture-test "$RUNNER_TEMP/capture" pointer || failed=1
+          # Without a graphics card Windows Server 2022 now and then shows a window for a second as it was, about once in 200
+          # rounds. Once may be that. Twice is Kadraj.
+          if ! timeout 120 "$BIN" --capture-test "$RUNNER_TEMP/capture" pointer; then
+            echo "::warning::Recording a window failed once and is tried again."
+            "$BIN" --capture-test "$RUNNER_TEMP/capture-again" pointer || failed=1
+          fi
           exit $failed
 
       # From the button "new recording" to the exported file, then everything that can go wrong. The camera is the video

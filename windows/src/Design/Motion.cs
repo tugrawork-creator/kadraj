@@ -59,6 +59,30 @@ namespace Kadraj.Design
             }
         }
 
+        /// <summary>
+        /// Again and again, as long as an element is seen. An animation that is only taken away runs on until the memory is
+        /// tidied up and keeps the window drawing for nothing: its clock has to be stopped. Half the pictures are enough, and
+        /// leave the window time for what is not urgent, such as saving.
+        /// </summary>
+        public static void Repeat(UIElement element, IAnimatable target, DependencyProperty property, double from, double to, double seconds)
+        {
+            AnimationClock clock = null;
+            element.IsVisibleChanged += delegate
+            {
+                if (clock != null)
+                {
+                    clock.Controller.Stop();
+                    target.ApplyAnimationClock(property, null);
+                    clock = null;
+                }
+                if (!element.IsVisible) return;
+                DoubleAnimation way = new DoubleAnimation(from, to, TimeSpan.FromSeconds(seconds)) { RepeatBehavior = RepeatBehavior.Forever };
+                Timeline.SetDesiredFrameRate(way, 30);
+                clock = way.CreateClock();
+                target.ApplyAnimationClock(property, clock);
+            };
+        }
+
         static DoubleAnimation Way(double? from, double to, double seconds)
         {
             return new DoubleAnimation { From = from, To = to, Duration = TimeSpan.FromSeconds(seconds), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };

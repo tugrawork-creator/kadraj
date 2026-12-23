@@ -186,7 +186,7 @@ namespace Kadraj.App
             }
             output.Dispose();
             double length = clock.Position(long.MaxValue) / 1e7;
-            Pictures(path, window.Origin, clock, length, width, height, resumed);
+            Pictures(path, window, clock, length, width, height, resumed);
             if (audible) Tones(path, clock, toneStarts, length);
             Cursor(events, length, clicksWanted);
         }
@@ -387,7 +387,8 @@ namespace Kadraj.App
                 Thread.Sleep(16);
             }
             pullEnd = clock.Position(RecordingClock.Now);
-            Wait(clock, pullEnd / 1e7 + 0.6);
+            // Longer than "Settling", so that what it draws afterwards is looked at, too.
+            Wait(clock, pullEnd / 1e7 + 1);
             phases.Add(new Phase { Start = pullEnd, Content = recorder.Content });
             Check(Math.Abs(recorder.Content.Width - 1) < 0.02 && Math.Abs(recorder.Content.Height - 1) < 0.02, "kenarından çekildikten sonra yeri " + Print(recorder.Content));
         }
@@ -408,7 +409,7 @@ namespace Kadraj.App
 
         // ------------------------------------------------------------------ Comparison
 
-        void Pictures(string path, long origin, RecordingClock clock, double length, int width, int height, long resumed)
+        void Pictures(string path, TestWindow window, RecordingClock clock, double length, int width, int height, long resumed)
         {
             using (VideoReader reader = new VideoReader(gpu, path))
             using (FrameRenderer renderer = new FrameRenderer(gpu))
@@ -421,7 +422,7 @@ namespace Kadraj.App
                 Scene scene = new Scene(p, new RecordingEvents(), width, height, null);
                 List<double> delays = new List<double>(), steps = new List<double>();
                 double last = -1;
-                int unreadable = 0;
+                int unreadable = 0, stood = 0;
                 string odd = "", paused = "", broken = "";
                 long sketched = -1;
                 double still = 0;
@@ -445,17 +446,24 @@ namespace Kadraj.App
                     }
                     if (!settled) continue;
                     int ms = Read(pixels, width, height, phase.Content);
-                    long drawn = origin + ms * 10000L;
+                    long drawn = window.Origin + ms * 10000L;
                     bool running;
                     double delay = last * 1e7 - clock.Position(drawn, out running);
                     // The very first picture was drawn before the beginning and is shown from zero on.
                     if (last == 0) continue;
                     // Only what is on the screen when it goes on may come from a pause.
                     if (!running && clock.Position(drawn) > 0 && (drawn < resumed - Second / 10 || drawn > resumed)) paused += " " + last.ToString("0.000");
+                    // An old picture is right as long as the window itself has drawn no newer one. The next one is at least 1 ms away.
+                    long next = window.PaintedAfter(drawn + Second / 1000);
+                    if (delay > Second / 4 && (next == long.MaxValue || last * 1e7 - clock.Position(next) < Second / 4))
+                    {
+                        stood++;
+                        continue;
+                    }
                     if (delay < -Second / 20 || delay > Second / 4)
                     {
                         unreadable++;
-                        if (odd.Length < 200) odd += " " + last.ToString("0.000") + ":" + Ms(delay);
+                        if (odd.Length < 200) odd += " " + last.ToString("0.000") + ":" + Ms(delay) + "/" + Ms(last * 1e7 - clock.Position(next));
                     }
                     else delays.Add(delay);
                 }
@@ -463,6 +471,7 @@ namespace Kadraj.App
                 steps.Sort();
                 // Without a graphics card, Windows itself draws fewer pictures, and not at regular times.
                 Check(steps.Count > length * (gpu.IsSoftware ? 15 : 40) && delays.Count > length * 10, delays.Count + " kare okundu, " + (steps.Count / length).ToString("0.0") + " kare/sn");
+                if (stood > 0) Console.WriteLine("  (" + stood + " karede pencerenin kendisi durmuştu)");
                 Check(unreadable <= 1, unreadable + " kare yanlış zamanda" + odd);
                 Check(paused == "", "duraklatılmışken görünenler filmde yok" + paused);
                 Check(broken == "", "boyut değişirken de bozuk kare yok" + broken);
