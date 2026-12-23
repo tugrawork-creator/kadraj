@@ -28,8 +28,9 @@ Neither has third-party dependencies. The interface is in English and Turkish.
   recording waits in the library until you want it
 - **Clips**: keep only the last 15 to 120 seconds of a game and save them with one shortcut when something good happens
   (⌥⌘M, on Windows Ctrl+Alt+M). Until then nothing is written to the disk. On Windows a shout can take the clip, too,
-  if you switch that on: Kadraj only looks at how loud you are. Pressed again right away, the shortcut makes the same clip
-  longer there. Every clip is opened and looked at as soon as it is saved, and can go to the clipboard at once
+  if you switch that on: Kadraj only looks at how loud you are. Also on Windows, pressing the shortcut again right away
+  makes the same clip longer, and every clip is opened and looked at as soon as it is saved and can go to the clipboard at
+  once
 - **Live streaming** on Windows: while you record, stream to Twitch, YouTube, Kick or any other RTMP address, or to
   several of them at once, with the look of the recording. The recording is saved as always; if the stream drops, it goes
   on. The stream key stays in Windows Credential Manager

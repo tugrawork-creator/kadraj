@@ -18,6 +18,7 @@ img,video{max-width:100%}
 button{font:inherit;letter-spacing:inherit;color:inherit}
 .wrap{width:min(1200px,100% - 48px);margin-inline:auto}
 :focus-visible{outline:3px solid var(--link);outline-offset:3px;border-radius:10px}
+.card.night :focus-visible,.film :focus-visible,.buffer :focus-visible,.directed :focus-visible{outline-color:#fff}
 .hide-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* ---------- Buttons ---------- */
@@ -40,8 +41,8 @@ button{font:inherit;letter-spacing:inherit;color:inherit}
 /* a phone cannot open Kadraj: it sends the page to the computer instead */
 [data-os=phone] .cta .get:not(.send){display:none}
 .cta .anyway{padding:12px 6px;border:0;background:none;color:inherit;font:inherit;font-size:15px;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer;opacity:.86}
-[data-os=mac] .only-win,[data-os=win] .only-mac,.k-win,[data-os=win] .k-mac{display:none!important}
-[data-os=win] .k-win{display:grid!important}
+[data-os=mac] .only-win,[data-os=win] .only-mac,[data-os=mac] .k-win,:root:not([data-os=mac]) .k-mac{display:none!important}
+:root:not([data-os=mac]) .k-win{display:grid!important}
 
 /* ---------- Links in texts ---------- */
 .text a:not(.btn),.faq a,.tile p a,.article a:not(.btn,.tile),footer p a,.caption a,.meta a,.fine a{text-decoration:underline;text-decoration-color:rgba(23,20,28,.28);text-decoration-thickness:1.5px;text-underline-offset:3px;transition:text-decoration-color .2s}
@@ -488,7 +489,7 @@ footer li a:hover{text-decoration:underline;text-decoration-thickness:1.5px;text
 .buffer .btn kbd{padding:.55em .8em;border-radius:999px;background:rgba(255,255,255,.2);color:#fff;font-size:14px;box-shadow:none}
 .buffer p{margin:0;color:rgba(255,255,255,.75);font-size:14.5px}
 .buffer output{display:block;margin:0 0 18px;font-size:17px;font-weight:650;color:#fff}
-html:not(.js) .buffer{display:none}
+html:not(.js) :is(.buffer,.needs-js){display:none}
 
 /* ---------- A page to read ---------- */
 .article{width:min(740px,100% - 48px);margin-inline:auto;padding:132px 0 120px;color:#3b3643;line-height:1.65}

@@ -119,7 +119,7 @@ addEventListener('DOMContentLoaded', () => {
     let seconds = 30, count = 0;
     const set = b => {
       seconds = +b.dataset.s; sizes.forEach(s => s.setAttribute('aria-pressed', s === b));
-      buffer.querySelector('.keep').style.setProperty('--k', b.dataset.w); out.textContent = buffer.dataset.keeps.replace('{s}', b.textContent);
+      buffer.querySelector('.keep').style.setProperty('--k', b.dataset.w); out.textContent = (count ? buffer.dataset.again : buffer.dataset.keeps).replace('{s}', b.textContent);
     };
     sizes.forEach(b => b.addEventListener('click', () => set(b)));
     set(sizes[1]);
