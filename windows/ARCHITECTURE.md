@@ -79,7 +79,8 @@ devices open and deliver, nothing is written -> countdown -> `RecordingClock.Sta
 `CameraRecorder` write, `InputTracker` notes the mouse -> stop -> `AutoZoom` -> project, thumbnail -> editor.
 
 - `RecordingClock` translates the performance counter into the time of the recording and leaves pauses out. Everything
-  uses the same one, so nothing can drift apart. Windows going to sleep pauses, too.
+  uses the same one, so nothing can drift apart. Windows going to sleep pauses, too. It stands still from the moment the user
+  presses pause or stop, not from when a busy computer gets around to it.
 - The screen comes from Windows.Graphics.Capture. A picture arrives whenever something changed and keeps the time at
   which it was on the screen. The pointer is left out, Kadraj draws its own.
 - Kadraj's floating windows are kept out of the picture with `WDA_EXCLUDEFROMCAPTURE`.
@@ -385,8 +386,10 @@ who may be seen, not a list of what is dangerous: a program that nobody has thou
   A line that touched the edge of the page when it was read, or was only partly there, counts as unread: it was read wrong, and
   nobody would look at it again. A line on the border of two pieces belongs to both. For a picture that nobody had time to look
   at, the covers go all the way between the ones before and after it, and where nobody can tell how far a page was scrolled
-  (`Drift`), from top to bottom of what was scrolled. Such gaps are rare and depend on the moment: `--shield-test scroll` looks
-  for them by scrolling at random, `--shield-scrolls <first> <count>` does it hundreds of times.
+  (`Drift`), from top to bottom of what was scrolled. A word in between that has not moved is no reason to stop there: it may
+  belong to a window that is always on top, or to a picture behind the text. The recording covers such a way only for as long as
+  it shows those pictures. Such gaps are rare and depend on the moment: `--shield-test scroll` looks for them by scrolling at
+  random, `--shield-scrolls <first> <count>` does it hundreds of times.
 - The rules (`PrivateText`) expect that letters are mixed up and spaces are read where there are none, and hide rather one thing
   too many. Whoever writes a page must not be able to stop them: each has a time limit, and a line that reaches it is hidden.
   An English Windows reads a zero with a stroke in it as "ø" or "€"; `PrivateText.Straight` puts that right before the rules
