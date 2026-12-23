@@ -99,6 +99,7 @@ namespace Kadraj.App
         {
             long now = RecordingClock.Now, ms = (now - Origin) / 10000, before = Interlocked.Exchange(ref painted, now);
             lock (paints) paints.Add(now);
+            Probe.Add(Probe.Paint);
             if (before != 0) Interlocked.Exchange(ref pause, Math.Max(Interlocked.Read(ref pause), now - before));
             int w = ClientSize.Width, h = ClientSize.Height;
             for (int b = 0; b < Bars; b++)

@@ -175,6 +175,7 @@ namespace Kadraj.Capture
 
         void OnFrame(Direct3D11CaptureFramePool sender, object e)
         {
+            Kadraj.App.Probe.Add(Kadraj.App.Probe.Arrived);
             wake.Set();
         }
 
@@ -212,6 +213,7 @@ namespace Kadraj.Capture
             {
                 while (!closing)
                 {
+                    Kadraj.App.Probe.Add(Kadraj.App.Probe.Loop);
                     TakeNewest();
                     long wait = Second;
                     if (!clock.HasStarted)
@@ -235,6 +237,7 @@ namespace Kadraj.Capture
             {
                 Direct3D11CaptureFrame next = pool.TryGetNextFrame();
                 if (next == null) break;
+                Kadraj.App.Probe.Add(Kadraj.App.Probe.Taken);
                 pictureAt = RecordingClock.Now;
                 isAwaited = false;
                 patience = 2 * Second;
@@ -270,6 +273,21 @@ namespace Kadraj.Capture
             }
             if (HasEnded()) OpenAgain();
             else if (!isAwaited && HasLostSize()) Reopen();
+        }
+
+        /// <summary>Temporary: a second one that looks at the same.</summary>
+        public Action Beside()
+        {
+            Direct3D11CaptureFramePool other = Direct3D11CaptureFramePool.CreateFreeThreaded(device, format, Buffers, room);
+            other.FrameArrived += delegate(Direct3D11CaptureFramePool p, object e)
+            {
+                Kadraj.App.Probe.Add(Kadraj.App.Probe.Second);
+                for (Direct3D11CaptureFrame f = p.TryGetNextFrame(); f != null; f = p.TryGetNextFrame()) f.Dispose();
+            };
+            GraphicsCaptureSession s = other.CreateCaptureSession(NewItem());
+            GraphicsCapture.HideBorder(s);
+            s.StartCapture();
+            return delegate { s.Dispose(); other.Dispose(); };
         }
 
         GraphicsCaptureItem NewItem()
@@ -477,6 +495,7 @@ namespace Kadraj.Capture
 
         void Encode(EncoderFrame f)
         {
+            Kadraj.App.Probe.Add(Kadraj.App.Probe.Wrote);
             FrameRenderer.ToNv12(gpu, latest, f.Luma, f.Chroma);
             file.WritePicture(f, last);
         }
