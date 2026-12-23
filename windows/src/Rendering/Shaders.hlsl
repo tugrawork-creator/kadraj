@@ -154,9 +154,8 @@ float4 RowsPicture(float4 position : SV_Position) : SV_Target
 // Columns  A: source rows per canvas pixel, source row of canvas y = 0, kernel scale, number of taps (rows of the surface)
 //          B: first and last usable row, canvas x of the surface's first column
 //          C: rounded rectangle that stays visible      D: its radius, opacity
-float4 Columns(float4 position : SV_Position) : SV_Target
+float4 MixedColumns(float2 p)
 {
-    float2 p = At(position);
     float source = p.y * A.x + A.y;
     int first = (int)ceil(source - 2 * A.z - 0.5), column = (int)floor(p.x - B.z);
     float4 sum = 0;
@@ -165,8 +164,22 @@ float4 Columns(float4 position : SV_Position) : SV_Target
         float weight = Cubic((first + i + 0.5 - source) / A.z);
         sum += float4(First.Load(int3(column, clamp(first + i, (int)B.x, (int)B.y), 0)).rgb, 1) * weight;
     }
-    float alpha = Coverage(RoundedDistance(p, C, D.x)) * D.y;
-    return float4(ToLinear(sum.rgb / sum.a) * alpha, alpha);
+    return float4(ToLinear(sum.rgb / sum.a), Coverage(RoundedDistance(p, C, D.x)) * D.y);
+}
+
+float4 Columns(float4 position : SV_Position) : SV_Target
+{
+    float4 c = MixedColumns(At(position));
+    return float4(c.rgb * c.a, c.a);
+}
+
+/// The same, E: how much of the colours is gone, how much of the light stays (0 ... 1), how much more of what is bright goes
+float4 FadedColumns(float4 position : SV_Position) : SV_Target
+{
+    float4 c = MixedColumns(At(position));
+    c.rgb = lerp(c.rgb, dot(c.rgb, float3(0.2126, 0.7152, 0.0722)), E.x) * E.y;
+    c.rgb /= 1 + E.z * max(c.r, max(c.g, c.b));
+    return float4(c.rgb * c.a, c.a);
 }
 
 // The same two passes for masks: the plain average of what a cell covers, in linear light.

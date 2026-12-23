@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using Kadraj.Attempts;
 using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Highlights;
@@ -32,6 +33,7 @@ namespace Kadraj.App
         static RecorderWindow recorder;
         static readonly Dictionary<Guid, EditorWindow> editors = new Dictionary<Guid, EditorWindow>();
         static readonly Dictionary<Guid, HighlightsWindow> highlights = new Dictionary<Guid, HighlightsWindow>();
+        static readonly Dictionary<Guid, AttemptsWindow> attempts = new Dictionary<Guid, AttemptsWindow>();
         static readonly List<ShotWindow> shots = new List<ShotWindow>();
         static TrayIcon tray;
         static HotKeys hotKeys;
@@ -333,6 +335,24 @@ namespace Kadraj.App
             window.Reveal();
         }
 
+        /// <summary>Many tries at the same thing, out of which one film is made</summary>
+        public static void OpenAttempts(Project p)
+        {
+            if (Coordinator.IsBusy) return;
+            AttemptsWindow window;
+            if (!attempts.TryGetValue(p.Id, out window))
+            {
+                Guid id = p.Id;
+                window = attempts[id] = new AttemptsWindow(ProjectStore.Shared.Latest(p));
+                window.Closed += delegate
+                {
+                    attempts.Remove(id);
+                    TellAboutTray();
+                };
+            }
+            window.Reveal();
+        }
+
         /// <summary>From a message that may be some minutes old: the recording may have been deleted or cut meanwhile.</summary>
         static void OpenHighlights(Guid id)
         {
@@ -392,7 +412,7 @@ namespace Kadraj.App
         /// <summary>The first time the last window is closed: Kadraj is still there.</summary>
         static void TellAboutTray()
         {
-            if (tray == null || isQuitting || Settings.Shared.ToldAboutTray || library != null || recorder != null || editors.Count > 0 || highlights.Count > 0 || shots.Count > 0
+            if (tray == null || isQuitting || Settings.Shared.ToldAboutTray || library != null || recorder != null || editors.Count > 0 || highlights.Count > 0 || attempts.Count > 0 || shots.Count > 0
                 || Coordinator.IsBusy) return;
             Settings.Shared.ToldAboutTray = true;
             Settings.Shared.Save();
@@ -495,7 +515,7 @@ namespace Kadraj.App
             if (Coordinator.Phase == RecordingPhase.Recording) await Coordinator.Stop();
             else if (Coordinator.Phase != RecordingPhase.Finishing) await Coordinator.Cancel();
             while (Coordinator.IsBusy || shots.Any(w => w.IsWorking) || HighlightsWindow.IsAnyMaking) await Task.Delay(100);
-            foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(shots).ToList())
+            foreach (KadrajWindow w in editors.Values.Concat<KadrajWindow>(highlights.Values).Concat(attempts.Values).Concat(shots).ToList())
             {
                 w.Close();
                 if (w.Handle == IntPtr.Zero) continue;

@@ -14,6 +14,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Kadraj.App;
+using Kadraj.Attempts;
 using Kadraj.Design;
 using Kadraj.Export;
 using Kadraj.Highlights;
@@ -547,6 +548,7 @@ namespace Kadraj.Library
             ContextMenu menu = new ContextMenu();
             menu.Items.Add(Ui.MenuItem(Text.Get("Düzenle"), delegate { Open(p); }, Glyph.Edit, "Enter"));
             if (HighlightsWindow.CanOpen(p)) menu.Items.Add(Ui.MenuItem(Text.Get("En İyi Anlar…"), delegate { KadrajApp.OpenHighlights(p); }, HighlightsWindow.Star));
+            if (AttemptsWindow.CanOpen(p)) menu.Items.Add(Ui.MenuItem(Text.Get("Bin Deneme…"), delegate { KadrajApp.OpenAttempts(p); }, AttemptsWindow.Tiles));
             menu.Items.Add(ChatItem(p, Text.Format("Discord için Kopyala (%lld MB)", Settings.Shared.ChatLimit), Settings.Shared.ChatLimit, Glyph.Copy, "Ctrl+C"));
             MenuItem sizes = new MenuItem { Header = Text.Get("Başka Boyutta Kopyala") };
             foreach (int limit in ChatCopy.Limits)

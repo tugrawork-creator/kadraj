@@ -190,6 +190,16 @@ jobs:
           "$BIN" --ui-highlights check/highlights || failed=1
           exit $failed
 
+      # A made-up game with eight tries: all of them are found, and play at once in one film.
+      - name: A thousand tries
+        if: ${{ !cancelled() && matrix.part == 'interface' }}
+        timeout-minutes: 10
+        run: |
+          failed=0
+          "$BIN" --attempts-test check/attempts || failed=1
+          "$BIN" --ui-attempts check/ui-attempts || failed=1
+          exit $failed
+
       # A character that speaks with the user's voice: whether its mouth fits, and how it is chosen in the editor.
       - name: Somebody in place of the camera
         if: ${{ !cancelled() && matrix.part == 'interface' }}

@@ -268,8 +268,8 @@ namespace Kadraj.Export
                         cancel.ThrowIfCancellationRequested();
                         source.Draw(begin + i / (double)fps);
                         double time = (pieces * length + i) / (double)fps;
-                        Encode(source, first, time, i == 0);
-                        Encode(source, second, time, i == 0);
+                        Encode(source.Gpu, source.Canvas, first, time, i == 0);
+                        Encode(source.Gpu, source.Canvas, second, time, i == 0);
                     }
                 }
                 first.Finish();
@@ -306,12 +306,12 @@ namespace Kadraj.Export
         }
 
         /// <summary>Hands the picture that was just drawn to the encoder.</summary>
-        static void Encode(Source source, VideoEncoder encoder, double time, bool asKey = false)
+        static void Encode(Gpu gpu, Surface canvas, VideoEncoder encoder, double time, bool asKey = false)
         {
             EncoderFrame f = encoder.Rent(true);
             try
             {
-                FrameRenderer.ToNv12(source.Gpu, source.Canvas, f.Luma, f.Chroma);
+                FrameRenderer.ToNv12(gpu, canvas, f.Luma, f.Chroma);
             }
             catch
             {
@@ -330,6 +330,18 @@ namespace Kadraj.Export
             WriteMovie(project, events, folder, path, fit, progress, cancel, sized, out wasGivenUp);
         }
 
+        /// <summary>
+        /// Writes a film that becomes a part of another one, in exactly this size; call on an MTA thread. Whatever goes wrong
+        /// comes as it is, and the file is that of the caller.
+        /// </summary>
+        /// <param name="bitRate">Bits per second for the pictures</param>
+        public static void WritePiece(Project project, RecordingEvents events, string folder, string path, int width, int height, int fps, double bitRate, Action<double> progress, CancellationToken cancel)
+        {
+            bool wasGivenUp;
+            VideoSettings settings = new VideoSettings { Codec = VideoCodec.H264, Width = width, Height = height, Fps = fps, KeyframeInterval = fps, BitRate = bitRate };
+            WriteMovie(project, events, folder, path, settings, null, progress, cancel, out wasGivenUp);
+        }
+
         /// <returns>Bytes of the pictures; if it was given up because the file got too large: about what they would have been</returns>
         /// <param name="fit">How it has to be; null = as the user has chosen it</param>
         static double WriteMovie(Project project, RecordingEvents events, string folder, string path, Fit fit, Action<double> progress, CancellationToken cancel, Action<int, int, int> sized, out bool wasGivenUp)
@@ -337,71 +349,89 @@ namespace Kadraj.Export
             int width, height, fps = fit != null ? fit.Fps : Fps(project);
             Scene.CanvasSize(project, fit != null ? fit.LongSide : LongSide(project), out width, out height);
             if (sized != null) sized(width, height, fps);
-            double duration = project.OutputDuration, pictures = 0;
-            int count = FrameCount(duration, fps);
-            wasGivenUp = false;
-            using (Source source = new Source(project, events, folder, width, height))
-            using (AudioMix sound = new AudioMix(project, folder))
+            VideoSettings settings = new VideoSettings { Codec = CodecOf(project), Width = width, Height = height, Fps = fps, KeyframeInterval = fps };
+            if (fit != null)
             {
-                VideoSettings settings = new VideoSettings { Codec = CodecOf(project), Width = width, Height = height, Fps = fps, KeyframeInterval = fps };
-                if (fit != null)
+                settings.KeyframeInterval = KeySeconds * fps;
+                settings.Quality = fit.Quality;
+                settings.BitRate = fit.BitRate;
+            }
+            return WriteMovie(project, events, folder, path, settings, fit, progress, cancel, out wasGivenUp);
+        }
+
+        static double WriteMovie(Project project, RecordingEvents events, string folder, string path, VideoSettings settings, Fit fit, Action<double> progress, CancellationToken cancel, out bool wasGivenUp)
+        {
+            using (Source source = new Source(project, events, folder, settings.Width, settings.Height))
+            using (AudioMix sound = new AudioMix(project, folder))
+                return Write(source.Gpu, source.Canvas, source.Draw, sound.HasSound ? sound.Channels : 0, sound.Read, project.OutputDuration, path, settings, fit, progress, cancel, out wasGivenUp);
+        }
+
+        /// <summary>Writes a film out of whatever is drawn and heard; call on an MTA thread. What goes wrong comes as it is.</summary>
+        /// <param name="draw">Draws the picture of a moment (seconds) onto the canvas; they come in their order</param>
+        /// <param name="channels">0: there is no sound.</param>
+        /// <param name="listen">Fills so many frames of a stereo buffer, one piece after the other</param>
+        public static void Write(Gpu gpu, Surface canvas, Action<double> draw, int channels, Action<float[], int> listen, double duration, string path, VideoSettings settings, Action<double> progress, CancellationToken cancel)
+        {
+            bool wasGivenUp;
+            Write(gpu, canvas, draw, channels, listen, duration, path, settings, null, progress, cancel, out wasGivenUp);
+        }
+
+        static double Write(Gpu gpu, Surface canvas, Action<double> draw, int channels, Action<float[], int> listen, double duration, string path, VideoSettings settings, Fit fit, Action<double> progress, CancellationToken cancel, out bool wasGivenUp)
+        {
+            int fps = settings.Fps, count = FrameCount(duration, fps);
+            double pictures = 0;
+            bool hasSound = channels > 0;
+            wasGivenUp = false;
+            object gate = new object();
+            Mp4Writer.Track picture = null, voice = null;
+            using (Mp4Writer file = Mp4Writer.Export(path, duration, fps, settings.KeyframeInterval, hasSound))
+            using (VideoEncoder encoder = Encoder(gpu, settings, delegate(Packet p)
+            {
+                lock (gate)
                 {
-                    settings.KeyframeInterval = KeySeconds * fps;
-                    settings.Quality = fit.Quality;
-                    settings.BitRate = fit.BitRate;
+                    file.WriteVideo(picture, p);
+                    pictures += p.Length;
                 }
-                object gate = new object();
-                Mp4Writer.Track picture = null, voice = null;
-                using (Mp4Writer file = Mp4Writer.Export(path, duration, fps, settings.KeyframeInterval, sound.HasSound))
-                using (VideoEncoder encoder = Encoder(source.Gpu, settings, delegate(Packet p)
+            }))
+            {
+                picture = file.AddVideo(settings.Codec, settings.Width, settings.Height);
+                AudioEncoder audio = null;
+                try
                 {
-                    lock (gate)
+                    long soundDone = 0, soundLength = (long)Math.Round(duration * AudioMix.Rate);
+                    float[] buffer = new float[AudioMix.Rate / 4 * 2];
+                    if (hasSound)
                     {
-                        file.WriteVideo(picture, p);
-                        pictures += p.Length;
+                        audio = new AudioEncoder(channels, fit != null ? fit.SoundRate : channels == 1 ? 128000 : 192000, delegate(byte[] data, long first) { lock (gate) file.WriteAudio(voice, data, first); });
+                        voice = file.AddAudio(AudioEncoder.Rate, channels, audio.Configuration, AudioEncoder.Priming);
                     }
-                }))
+                    for (int i = 0; i < count; i++)
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        // Sound stays half a second ahead, so that both lie side by side in the file.
+                        while (audio != null && soundDone < soundLength && soundDone < (i / (double)fps + 0.5) * AudioMix.Rate)
+                        {
+                            int frames = (int)Math.Min(buffer.Length / 2, soundLength - soundDone);
+                            listen(buffer, frames);
+                            if (channels == 1) for (int k = 0; k < frames; k++) buffer[k] = buffer[k * 2];
+                            audio.Write(buffer, frames);
+                            soundDone += frames;
+                        }
+                        draw(i / (double)fps);
+                        Encode(gpu, canvas, encoder, i / (double)fps);
+                        progress((i + 1) / (double)count * 0.99);
+                        if (fit == null) continue;
+                        // A little too much is worth knowing exactly; far too much is not worth waiting for.
+                        lock (gate) wasGivenUp = pictures > fit.Most * 1.3;
+                        if (wasGivenUp) return pictures * count / (i + 1);
+                    }
+                    encoder.Finish();
+                    if (audio != null) audio.Finish();
+                    lock (gate) file.Finish(duration);
+                }
+                finally
                 {
-                    picture = file.AddVideo(settings.Codec, width, height);
-                    AudioEncoder audio = null;
-                    try
-                    {
-                        int channels = sound.Channels;
-                        long soundDone = 0, soundLength = sound.Length;
-                        float[] buffer = new float[AudioMix.Rate / 4 * 2];
-                        if (sound.HasSound)
-                        {
-                            audio = new AudioEncoder(channels, fit != null ? fit.SoundRate : channels == 1 ? 128000 : 192000, delegate(byte[] data, long first) { lock (gate) file.WriteAudio(voice, data, first); });
-                            voice = file.AddAudio(AudioEncoder.Rate, channels, audio.Configuration, AudioEncoder.Priming);
-                        }
-                        for (int i = 0; i < count; i++)
-                        {
-                            cancel.ThrowIfCancellationRequested();
-                            // Sound stays half a second ahead, so that both lie side by side in the file.
-                            while (audio != null && soundDone < soundLength && soundDone < (i / (double)fps + 0.5) * AudioMix.Rate)
-                            {
-                                int frames = (int)Math.Min(buffer.Length / 2, soundLength - soundDone);
-                                sound.Read(buffer, frames);
-                                if (channels == 1) for (int k = 0; k < frames; k++) buffer[k] = buffer[k * 2];
-                                audio.Write(buffer, frames);
-                                soundDone += frames;
-                            }
-                            source.Draw(i / (double)fps);
-                            Encode(source, encoder, i / (double)fps);
-                            progress((i + 1) / (double)count * 0.99);
-                            if (fit == null) continue;
-                            // A little too much is worth knowing exactly; far too much is not worth waiting for.
-                            lock (gate) wasGivenUp = pictures > fit.Most * 1.3;
-                            if (wasGivenUp) return pictures * count / (i + 1);
-                        }
-                        encoder.Finish();
-                        if (audio != null) audio.Finish();
-                        lock (gate) file.Finish(duration);
-                    }
-                    finally
-                    {
-                        if (audio != null) audio.Dispose();
-                    }
+                    if (audio != null) audio.Dispose();
                 }
             }
             return pictures;

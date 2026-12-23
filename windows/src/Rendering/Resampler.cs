@@ -165,14 +165,15 @@ namespace Kadraj.Rendering
         }
 
         /// <summary>The second pass: to the final height, onto the current target and inside a rounded rectangle.</summary>
-        public void Columns(ref Constants c, Resampling r, int slot, double radius, double opacity = 1)
+        /// <param name="shader">Or FadedColumns, which wants to know more in E</param>
+        public void Columns(ref Constants c, Resampling r, int slot, double radius, double opacity = 1, string shader = "Columns")
         {
             c.Quad = r.Visible.ToFloat4();
             c.A = Resampling.Axis(r.ScaleY, r.OffsetY - r.FirstRow);
             c.B = new Float4(0, r.RowCount - 1, r.Visible.Left, 0);
             c.C = r.Frame.ToFloat4();
             c.D = new Float4(radius > 0.5 ? radius : 0, opacity, 0, 0);
-            gpu.Draw("Columns", ref c, true, slots[slot].View);
+            gpu.Draw(shader, ref c, true, slots[slot].View);
         }
 
         /// <summary>Fills a canvas with a whole picture that is no video. Takes the lock itself.</summary>

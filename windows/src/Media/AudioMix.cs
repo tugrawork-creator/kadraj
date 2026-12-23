@@ -231,7 +231,7 @@ namespace Kadraj.Media
         /// Two loud sources together, or one that was raised, can go over the top: bends the loudest parts instead of cutting
         /// them off.
         /// </summary>
-        static float Limit(float v)
+        internal static float Limit(float v)
         {
             const float knee = 0.85f;
             float a = Math.Abs(v);

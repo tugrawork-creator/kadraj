@@ -728,40 +728,12 @@ namespace Kadraj.Highlights
         /// <summary>What has just happened, and what can be done about it</summary>
         UIElement News(string glyph, string title, string detail, params Button[] buttons)
         {
-            return NewsOf(Ui.Icon(glyph, 18, glyph == Glyph.Warning ? Theme.Warning : glyph == Glyph.Check ? Theme.Good : Theme.Text), title, new[] { Ui.Note(detail, 13) }, buttons);
+            return stage.Notice(glyph, title, detail, buttons);
         }
 
         UIElement NewsOf(UIElement sign, string title, TextBlock[] notes, params Button[] buttons)
         {
-            // The words get what the rest leaves on the stage, but not more than one likes to read in a line.
-            double widest = stage.ActualWidth - 84;
-            foreach (Button b in buttons)
-            {
-                b.Height = 40;
-                b.FontFamily = Theme.Font;
-                Look.SetRadius(b, new CornerRadius(20));
-                b.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                widest -= b.DesiredSize.Width + 8;
-            }
-            widest = Math.Max(150, Math.Min(buttons.Length == 0 ? 400 : 320, widest));
-            TextBlock t = Ui.Text(title, 14.5, FontWeights.Bold);
-            t.MaxWidth = widest;
-            t.HorizontalAlignment = HorizontalAlignment.Left;
-            string all = title + ". " + string.Join(". ", notes.Select(n => n.Text));
-            t.Loaded += delegate { Ui.Announce(t, all); };
-            Stack words = Ui.Column(1, t);
-            foreach (TextBlock note in notes)
-            {
-                note.MaxWidth = widest;
-                // Not more than two lines of a name that somebody has given.
-                note.MaxHeight = 2 * 18 + 1;
-                note.TextTrimming = TextTrimming.CharacterEllipsis;
-                note.HorizontalAlignment = HorizontalAlignment.Left;
-                words.Children.Add(note);
-            }
-            Stack row = Ui.Row(14, sign, Ui.Margin(Ui.Middle(words), 0, 0, buttons.Length == 0 ? 10 : 6, 0));
-            if (buttons.Length > 0) row.Children.Add(Ui.Middle(Ui.Row(8, buttons)));
-            return row;
+            return stage.Notice(sign, title, notes, buttons);
         }
 
         void FollowChat()

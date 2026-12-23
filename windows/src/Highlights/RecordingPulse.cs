@@ -140,7 +140,7 @@ namespace Kadraj.Highlights
                 nextToRead = 0;
             }
             bool[] plays = HighlightFinder.Plays(this, Steps);
-            List<double> moments = MomentsIn(path, least);
+            List<double> moments = MomentsIn(path, Duration, least);
             using (Gpu gpu = new Gpu())
             using (Resampler resampler = new Resampler(gpu))
             using (VideoReader reader = new VideoReader(gpu, path))
@@ -192,7 +192,7 @@ namespace Kadraj.Highlights
         }
 
         /// <summary>Pictures that need no other one, or one in each second if the file does not name them or has too few.</summary>
-        List<double> MomentsIn(string path, double least)
+        static List<double> MomentsIn(string path, double duration, double least)
         {
             // Not before it begins: times are rounded in many places.
             const double later = 0.002, rare = 2.5;
@@ -200,13 +200,13 @@ namespace Kadraj.Highlights
             double last = -1;
             foreach (double key in Mp4Info.Read(path, Step).Keys)
             {
-                if (key >= Duration) break;
+                if (key >= duration) break;
                 for (; key - last > rare; last++) moments.Add(last + 1);
                 if (key - last < least) continue;
                 moments.Add(key + later);
                 last = key;
             }
-            for (; last + 1 < Duration; last++) moments.Add(last + 1);
+            for (; last + 1 < duration; last++) moments.Add(last + 1);
             return moments;
         }
 

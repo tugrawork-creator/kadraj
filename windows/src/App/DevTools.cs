@@ -76,6 +76,8 @@ namespace Kadraj.App
                     case "--guard-test": return GuardTest.Run(a[1]);
                     case "--reaction-test": return ReactionTest.Run();
                     case "--direct": return DirectorTest.Direct(a[1]);
+                    case "--attempts-test": return AttemptTest.Run(a[1]);
+                    case "--attempts": return AttemptTest.Try(a[1], Number(a[2]), a[3], a.Length > 4 ? Number(a[4]) : 1);
                     case "--cost-game": return CostTest.Play(Number(a[1]));
                     case "--cost-test": return CostTest.Run(a.Length > 1 ? (int)Number(a[1]) : 2, a.Length > 2 ? Number(a[2]) : 7);
                     case "--live-replay": return LiveReplayTest.Run(a.Length > 1 ? a[1] : null);
@@ -131,6 +133,7 @@ namespace Kadraj.App
                     case "--ui-replay": return UiTest.ReplayShots(a[1]);
                     case "--ui-chat": return UiTest.ChatFlow(a[1]);
                     case "--ui-screenshot": return UiTest.ScreenshotFlow(a[1]);
+                    case "--ui-attempts": return UiTest.AttemptFlow(a[1]);
                     case "--ui-highlights": return UiTest.HighlightFlow(a[1], a.Length > 2 ? Path.GetFullPath(a[2]) : null);
                     case "--ui-character": return UiTest.CharacterFlow(a[1]);
                     case "--ui-shield": return UiTest.ShieldFlow(a[1]);
@@ -183,6 +186,8 @@ namespace Kadraj.App
   Kadraj --director-test [rules|stream]                   yayının ne zaman kamerayı öne aldığını sınar (görünmez, sessiz)
   Kadraj --reactions <proje-klasörü> [klip-sn]           bir kayıtta sesin nerede yükseldiğini yazar
   Kadraj --highlight-test                                bir oyunun en iyi anlarını uydurma kayıtlarla ve uydurma bir oyunla sınar (görünmez, sessiz)
+  Kadraj --attempts-test <klasör>                        bir oyundaki bütün denemeleri bulup tek filmde oynatmayı uydurma bir oyunla sınar (görünmez, sessiz)
+  Kadraj --attempts <film|proje-klasörü> <sn> <klasör> [hız]  bir filmdeki denemeleri bulur ve filmlerini yapar; <sn> birinin başladığı yer, hız 0 ise yalnızca bulur
   Kadraj --highlights <proje-klasörü>                    bir kaydın en iyi anlarını yazar
   Kadraj --fit-test <klasör>                             videoları bir dosya boyutuna sığdırmayı sınar (görünmez, sessiz)
   Kadraj --shot-test                                     ekran görüntüsünün kurallarını, dosyasını, panosunu ve hızını sınar (görünmez, sessiz)
@@ -222,6 +227,7 @@ namespace Kadraj.App
   Kadraj --ui-replay <klasör>                            son saniyeleri saklamanın seçeneklerini gösterir (görünmez, sessiz)
   Kadraj --ui-chat <klasör>                              bir kaydı Discord'a sığdırıp panoya koymayı dener (görünmez, sessiz; panoya dokunmaz)
   Kadraj --ui-screenshot <klasör>                        ekran görüntüsünü kısayoldan dosyaya, yapma bir masaüstünde dener (görünmez, sessiz; panoya dokunmaz)
+  Kadraj --ui-attempts <klasör>                          aynı uydurma oyunu Bin Deneme penceresinde kütüphaneden filme kadar dener (görünmez, sessiz)
   Kadraj --ui-highlights <klasör> [proje-klasörü]        bir oyunun en iyi anlarını pencerede arar, klip yapar (görünmez, sessiz; panoya dokunmaz); kayıt verilirse yalnızca resim çeker
   Kadraj --ui-character <klasör>                         kameranın yerine bir karakter seçer, geri alır, önizlemede konuşturur (görünmez, sessiz)
   Kadraj --ui-shield-panel <klasör>                      Yayın Kalkanı'nın kartını, listesini ve yayın sürerken sorduğunu dener (görünmez, sessiz)

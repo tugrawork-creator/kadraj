@@ -33,7 +33,8 @@ namespace Kadraj.Library
 
         /// <summary>MTA threads. Throws UserException, or OperationCanceledException.</summary>
         /// <param name="copied">0 ... 1; not called if nothing has to be copied</param>
-        public static ImportedFilm Run(string path, string library, CancellationToken cancel, Action<double> copied)
+        /// <param name="title">Null: as the file is called</param>
+        public static ImportedFilm Run(string path, string library, CancellationToken cancel, Action<double> copied, string title = null)
         {
             string place = null;
             try
@@ -55,7 +56,7 @@ namespace Kadraj.Library
                         film = FilmFile.Look(gpu, file);
                     }
                     cancel.ThrowIfCancellationRequested();
-                    Project p = Describe(gpu, film, id, Path.GetFileNameWithoutExtension(path), place, name);
+                    Project p = Describe(gpu, film, id, title ?? Path.GetFileNameWithoutExtension(path), place, name);
                     string final = Path.ChangeExtension(place, ProjectStore.Extension);
                     Directory.Move(place, final);
                     place = null;

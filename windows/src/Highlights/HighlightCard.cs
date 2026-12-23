@@ -133,7 +133,7 @@ namespace Kadraj.Highlights
         static Style tickStyle;
 
         /// <summary>A circle; with a check when it is chosen</summary>
-        static Style TickStyle
+        internal static Style TickStyle
         {
             get
             {

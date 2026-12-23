@@ -33,6 +33,9 @@ What both share (the model, times and coordinates, what a frame is made of) is d
   seconds before.
 - `Highlights/` — the best moments of a recording: `RecordingPulse` (how lively it is), `ScreenWords`, `HighlightFinder`,
   `HighlightClips` (what becomes of them), `HighlightNotes` (`highlights.json`), and their window (`HighlightsWindow`).
+- `Attempts/` — "A Thousand Tries": all attempts at the same thing, at once in one film. `AttemptFinder` (where they begin and
+  end), `AttemptModel` (which ones the user wants), `AttemptPlan` (what is where at which moment), `AttemptFilm`,
+  `AttemptPictures`, `AttemptSigns` and `AttemptSound` (make the film), and the window (`AttemptsWindow`).
 - `Characters/` — somebody in place of the camera: `Figure` and `Figures` (what they look like), `Cast` (who there is),
   `CharacterPainter` (draws them), `VoiceEar` and `VoiceScale` (what the mouth does), `CharacterMind` (everything else they
   do), `CharacterMotion` and `LiveCharacter` (all of that for a recording and for a stream), `CharacterView` (one of them in a
@@ -210,6 +213,31 @@ In the window (`HighlightsWindow`) whatever is looked at is what will be made: o
   to screen readers (`Ui.Announce`).
 - The ways in: `MomentsButton` on a card of the library, its menu, the page Klip of the editor (`ClipPage`), and the message
   after a game.
+
+## A thousand tries
+Whoever tries the same thing in a game thirty times has one recording of all that. `Attempts/` makes a film of it in which all
+attempts begin at once: the first one is seen alone, shrinks into its tile, tiles go dark one after the other, and the last one
+grows over the whole picture.
+
+- The user points to one beginning, `AttemptFinder` finds the others. It knows what the picture looks like around that place, in
+  64 × 36 pixels, and looks at one picture in every second or so. What looks alike is then followed picture by picture
+  (`BeginningNear`): it has to go on alike as well, and mostly the picture jumps where an attempt begins. How alike is alike
+  depends on how different the pictures of this film are anyway. There is one rule for every game, and nothing that has learned
+  games: no list of them, no network.
+- Nearly all of the time is decoding, so each stretch of the film is read once and forwards. Going back costs a jump for every
+  picture.
+- An attempt is over where something to wait for begins, if there is anything: right before the next one next to nothing moves for
+  a while, on one screen or on several (`WaitingBefore`). A death that is an animation counts as a part of the attempt. The last
+  attempt has no next one, so the user says where it ends; the window asks for that if it is much longer than the others.
+- What was found and what the user has said are not the same (`Beginning.IsFound`): looking again changes only the former.
+- Sixty places of a recording cannot be read at once. `AttemptFilm` writes each attempt as a small film of its own first, as
+  large as its tile, with everything the user has chosen in the editor but the margin around the picture (`Exporter.WritePiece`),
+  then the film out of these. They lie in a folder that the library clears away if Kadraj ends in between.
+- `AttemptPlan` says what is where at which moment, and nothing else does. Tiles that are over and will not change any more are
+  drawn once onto a picture of their own, and their films are closed.
+- `AttemptSound` lets every tile sound from its place, all of them together not louder than a few, and at the end only the last.
+- The film is as long as the last attempt, and that is always the last one that is in it: more than 64 have no room, so the last
+  64 are shown, with the numbers they really have.
 
 ## Somebody in place of the camera
 A character (`Project.Character`) is seen where the camera would be, speaks with the voice of the microphone and looks at the
@@ -585,7 +613,8 @@ Processes that only answer Claude do not count (`McpServer.IsServer`).
 `Kadraj.exe --help` lists the commands. Most of them need no window:
 `--make-sample`, `--frame`, `--timeline`, `--export`, `--backgrounds`, `--json`, `--compare`, `--media-info`, `--devices`,
 `--reactions <project> [seconds]` (where in a recording the user got loud enough for a clip), `--highlights <project>` (its best
-moments; nothing is changed), `--character <dir> [name]` (all characters or one, and their poses; with a folder of pictures the
+moments; nothing is changed), `--attempts <film or project> <seconds> <dir> [speed]` (all attempts that begin like the one at this
+place, and their film; nothing is changed), `--character <dir> [name]` (all characters or one, and their poses; with a folder of pictures the
 one that they make), `--character-voice <dir> <sound>` (how one of them says something), `--shield-find <dir> <ending>` (what counts
 as private in the pictures of a folder), `--shield-read`, `--shield-cover` and `--shield-windows` (counts windows, names none).
 
@@ -595,6 +624,8 @@ every possible moment; run them for some minutes after changes to `VideoEncoder`
 `--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--director-test` (where the camera goes), `--highlight-test` (which moments are the
 best ones, with made-up recordings and a made-up game; silent), `--ui-highlights <dir>` (the same game in its window, and the
 clips of it; nothing can be seen or heard. With a recording as a second argument it only makes pictures of the window),
+`--attempts-test <dir>` and `--ui-attempts <dir>` (another made-up game, in which somebody tries eight times: whether all are
+found, whether every tile of the film shows its own at the right moment, and the window; nothing can be seen or heard),
 `--character-test` (a mouth and a made-up voice, in a recording and in a stream; the pictures of all characters, and those of
 the user: their files, their list and what a recording has of them; silent),
 `--ui-character <dir>` (choosing one in the editor, what the preview shows then; nothing can be seen or heard),

@@ -60,7 +60,7 @@ namespace Kadraj.Highlights
         }
 
         /// <summary>What the user has cut out stays out, and what they have made faster stays fast.</summary>
-        static List<Clip> Parts(Project recording, IEnumerable<Highlight> moments)
+        internal static List<Clip> Parts(Project recording, IEnumerable<Highlight> moments)
         {
             List<Clip> parts = new List<Clip>();
             double end = 0;

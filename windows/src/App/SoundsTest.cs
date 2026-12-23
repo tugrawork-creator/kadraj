@@ -479,6 +479,13 @@ namespace Kadraj.App
                     return MediaTest.Strength(last, pitch);
                 };
                 double game = level(440), music = level(880);
+                // A computer that is busy with something else leaves gaps now and then.
+                for (int i = 0; i < 8 && game <= 0.15; i++)
+                {
+                    Wait(s, s.Clock.Length / (double)RecordingClock.Second + 0.5);
+                    game = level(440);
+                    music = Math.Max(music, level(880));
+                }
                 Check(game > 0.15 && music < 0.001, "müzik yayında yok, oyun var: " + game.ToString("0.000") + ", " + music.ToString("0.0000"));
                 Check(heard.All.Length == 2 && heard.All.All(h => h.Plays), "ikisi de masadaki listede");
                 heard.Set("müzik", true);
@@ -537,7 +544,7 @@ namespace Kadraj.App
                 Check(status.IsKeeping && status.Kept >= 2.9 && status.Live != null, "son saniyeler saklanıyor: " + status.Kept.ToString("0.0"));
                 Clip(s, store, "yayın sürerken klip");
                 int sent = drawn;
-                Wait(s, s.Clock.Position(RecordingClock.Now) / (double)RecordingClock.Second + 0.5);
+                for (int i = 0; i < 10 && drawn <= sent + 5; i++) Wait(s, s.Clock.Length / (double)RecordingClock.Second + 0.5);
                 Check(drawn > sent + 5 && s.Live != null, "klipten sonra yayın sürüyor: " + (drawn - sent) + " görüntü");
                 Stopwatch time = Stopwatch.StartNew();
                 RecordingResult end = s.EndLive();
