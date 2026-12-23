@@ -162,10 +162,10 @@ namespace Kadraj.App
                         }
                         player.Join();
                         Skipped = live.Skipped;
-                        // From many pictures: the one or other is sent late.
-                        List<double> all = Pictures.Select(s => s.InStream - (s.At - delay)).OrderBy(s => s).ToList();
-                        Began = all.Count == 0 ? 0 : all[all.Count / 2];
                     }
+                    // From many pictures: the one or other is sent late. Only now does nobody add to them any more.
+                    List<double> all = Pictures.Select(s => s.InStream - (s.At - delay)).OrderBy(s => s).ToList();
+                    Began = all.Count == 0 ? 0 : all[all.Count / 2];
                     current.Dispose();
                     System.Runtime.InteropServices.Marshal.Release(staging);
                 }
