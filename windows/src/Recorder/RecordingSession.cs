@@ -960,7 +960,7 @@ namespace Kadraj.Recorder
         /// <summary>Ends the recording and makes a project of it. Takes a moment.</summary>
         public RecordingResult Finish()
         {
-            // The recording ends when the user says so; saying goodbye to a streaming service may take a moment longer.
+            // If nobody has ended it already (RecordingCoordinator.Stop); saying goodbye to a streaming service may take a moment longer.
             Clock.Stop(RecordingClock.Now);
             // The shield looks at everything that gets into the film.
             if (live != null && live.Shield != null && screen != null) screen.WaitForLast(1000);

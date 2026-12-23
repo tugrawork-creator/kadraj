@@ -124,6 +124,8 @@ namespace Kadraj.App
         Project Save(RecordingSession s)
         {
             Stopwatch clock = Stopwatch.StartNew();
+            // As RecordingCoordinator.Stop does it
+            s.Clock.Stop(RecordingClock.Now);
             length = s.Clock.Length / (double)RecordingClock.Second;
             RecordingResult r = s.Finish();
             Exception problem = r.Project == null ? null : store.Save(r.Project);
