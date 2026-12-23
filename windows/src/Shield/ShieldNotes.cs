@@ -38,6 +38,8 @@ namespace Kadraj.Shield
         const long Longest = 64 * Second;
         /// <summary>A place that is off by so little is still the same one: it was read again.</summary>
         const double Near = 0.004;
+        /// <summary>And by so much of the width the same line can be read longer or shorter.</summary>
+        const double Letters = 0.03;
         /// <summary>What changes back and forth within this time is one step.</summary>
         const long Short = Second / 10;
         /// <summary>What was noted for a picture is true so long before and after it.</summary>
@@ -198,6 +200,8 @@ namespace Kadraj.Shield
                 {
                     int was = names != null ? Partner(t.Given, t.GivenNames, p, names[i]) : t.Given.FindIndex(a => IsNear(a, p, 0));
                     if (was >= 0) way = Both(way, t.Given[was]);
+                    // Read again a little wider or narrower, although nothing there has moved: it was as wide before, too.
+                    if (was >= 0 && names != null && lower.Length == 0 && drift == null && IsReadAgain(places[i], t.Given[was])) Widen(s, p, names[i]);
                     if (was >= 0 && IsNear(places[i], t.Given[was], Near)) rests[was] = true;
                     else way = Way(way, places[i], lower, 1, drift);
                 }
@@ -334,6 +338,17 @@ namespace Kadraj.Shield
         static bool IsNear(Area a, Area b, double by)
         {
             return Math.Abs(a.Left - b.Left) <= by && Math.Abs(a.Top - b.Top) <= by && Math.Abs(a.Right - b.Right) <= by && Math.Abs(a.Bottom - b.Bottom) <= by;
+        }
+
+        /// <summary>On the same line, and at most a few letters more or less of it</summary>
+        static bool IsReadAgain(Area a, Area b)
+        {
+            return Math.Abs(a.Top - b.Top) <= Near && Math.Abs(a.Bottom - b.Bottom) <= Near && Math.Abs(a.Left - b.Left) <= Letters && Math.Abs(a.Right - b.Right) <= Letters;
+        }
+
+        static void Widen(Step s, Area place, int name)
+        {
+            for (int i = 0; i < s.Places.Count; i++) if (s.Names[i] == name && IsReadAgain(s.Places[i], place)) s.Places[i] = Both(s.Places[i], place);
         }
 
         static bool Contains(Area a, Area b)
