@@ -130,6 +130,9 @@ addEventListener('DOMContentLoaded', () => {
     addEventListener('keydown', e => { if (e.code === 'KeyM' && e.altKey && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); snap(); } }); // the real shortcut works here, too
   }
 
+  /* ---- presses are counted like visits, without anything about who it was: see the privacy page ---- */
+  const count = (name, data) => window.va?.('event', { name, data });
+
   /* ---- the button in the menu ---- */
   const download = os && document.querySelector('.get.' + os);
   if (download && $('get')) { $('get').href = download.href; $('get').download = ''; }
@@ -140,6 +143,7 @@ addEventListener('DOMContentLoaded', () => {
     const [send, copied, anyway, bar] = turkish ? ['Bilgisayarıma gönder', 'Bağlantı kopyalandı', 'Dosyayı yine de indir', 'Gönder'] : ['Send to my computer', 'Link copied', 'Download it here anyway', 'Send'];
     const address = location.origin + location.pathname;
     const give = async button => {
+      count('Send to computer');
       try {
         if (navigator.share) await navigator.share({ title: document.title, url: address });
         else {
@@ -210,7 +214,9 @@ addEventListener('DOMContentLoaded', () => {
     box.showModal();
   };
   document.querySelectorAll('a[href*="/releases/latest/download/Kadraj-"]').forEach(a => a.addEventListener('click', e => {
-    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(tell, 400, a.href.includes('-macos-') ? 'mac' : 'win'); // the download itself comes first
+    const system = a.href.includes('-macos-') ? 'mac' : 'win';
+    count('Download', { system });
+    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(tell, 400, system); // the download itself comes first
   }));
 
   /* ---- how to install: one system at a time ---- */
