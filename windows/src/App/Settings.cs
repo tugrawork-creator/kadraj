@@ -187,7 +187,7 @@ namespace Kadraj.App
             Places.Add(new WindowPlace
             {
                 Name = name, Place = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0} {1:0} {2:0} {3:0}", r.Left, r.Top, r.Width, r.Height)
-                    + (window.WindowState == WindowState.Maximized ? " max" : "")
+                    + (window is Design.KadrajWindow ? ((Design.KadrajWindow)window).IsFilling ? " max" : "" : window.WindowState == WindowState.Maximized ? " max" : "")
             });
             Save();
         }

@@ -584,11 +584,7 @@ namespace Kadraj.App
                     hidden.AddRange(windows);
                     return;
                 }
-                foreach (Window w in windows)
-                {
-                    w.ShowActivated = isInFront;
-                    w.Show();
-                }
+                foreach (Window w in windows) KadrajWindow.ShowAgain(w, isInFront);
             };
         }
 
@@ -597,13 +593,8 @@ namespace Kadraj.App
             if (hidden.Count == 0) return;
             List<Window> windows = new List<Window>(hidden);
             hidden.Clear();
-            foreach (Window w in windows)
-            {
-                // After a recording that worked out, the window that began it has done its duty. And nothing comes to the
-                // front of a game.
-                w.ShowActivated = wasInFront && !(Coordinator.LastOptions != null && Coordinator.LastOptions.Game);
-                w.Show();
-            }
+            // After a recording that worked out, the window that began it has done its duty. And nothing comes to the front of a game.
+            foreach (Window w in windows) KadrajWindow.ShowAgain(w, wasInFront && !(Coordinator.LastOptions != null && Coordinator.LastOptions.Game));
         }
 
         static async void OnFinished(RecordingResult result)

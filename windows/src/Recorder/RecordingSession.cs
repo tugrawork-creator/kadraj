@@ -598,9 +598,10 @@ namespace Kadraj.Recorder
         }
 
         /// <summary>Where a clip begins that ends at a moment. Throws UserException when there is too little for one.</summary>
-        long BeginningOf(long until)
+        /// <param name="isBegun">The clip is being made. If the recording ends meanwhile, it waits for that; see Dispose.</param>
+        long BeginningOf(long until, bool isBegun = false)
         {
-            long from = ended ? -1 : screen.BeginningFor(until - options.Replay * Second);
+            long from = ended && !isBegun ? -1 : screen.BeginningFor(until - options.Replay * Second);
             if (from >= 0 && cameraFile != null) from = Math.Max(from, cameraFile.EarliestSound);
             if (from < 0 || until - from < Second / 2) throw new UserException(Text.Get("Henüz saklanan bir şey yok. Birkaç saniye sonra yeniden dene."));
             return from;
@@ -654,7 +655,7 @@ namespace Kadraj.Recorder
                     screen.WaitFor(until);
                     if (cameraFile != null) cameraFile.WaitFor(until);
                     // Only now: if all of this has taken very long, the oldest may be gone in spite of Hold.
-                    long from = BeginningOf(until);
+                    long from = BeginningOf(until, true);
                     if (reaction != null) events.Reactions.Add(Math.Max(0, (reaction.From - from) / (double)Second));
 
                     bool hasFace = false;

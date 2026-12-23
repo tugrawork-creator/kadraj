@@ -42,7 +42,11 @@ namespace Kadraj.Highlights
                 clip.CameraStyle.Visible = false;
                 clip.Layouts.Clear();       // they only say when the camera is where
             }
-            else if (shape == ClipShape.Upright && face != null && !clip.HasCameraVideo) clip.Face = face;
+            else if (shape == ClipShape.Upright && face != null && !clip.HasCameraVideo)
+            {
+                clip.Face = face;
+                clip.CameraStyle.Visible = true;        // it is off where there is no camera, but now there is somebody to show
+            }
             Turn(clip, shape);
             return clip;
         }
@@ -73,7 +77,9 @@ namespace Kadraj.Highlights
                     double first = Math.Max(c.SourceStart, from), last = Math.Min(c.SourceEnd, h.Until);
                     if (last - first < Scrap) continue;
                     Clip before = parts.Count > 0 ? parts[parts.Count - 1] : null;
-                    if (before != null && before.Speed == c.Speed && first - before.SourceEnd < Scrap) before.SourceEnd = last;
+                    // A little that lies between two moments is not worth a cut. What the user has cut out is one, however short.
+                    double gap = c.SourceStart <= (before != null ? before.SourceEnd : 0) ? Scrap : 0.001;
+                    if (before != null && before.Speed == c.Speed && first - before.SourceEnd < gap) before.SourceEnd = last;
                     else parts.Add(new Clip { SourceStart = first, SourceEnd = last, Speed = c.Speed });
                 }
                 end = Math.Max(end, h.Until);

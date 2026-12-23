@@ -88,7 +88,8 @@ namespace Kadraj.Shots
 
         /// <summary>
         /// Shows another part. What was on the picture and is outside of it now goes with what was cut away. What lay beside the
-        /// picture, for example a heading on the background, stays beside it.
+        /// picture, for example a heading on the background, stays beside it. What covers something belongs to its place in the
+        /// picture, also while that is cut away: whoever shows more again has not said that it may be read.
         /// </summary>
         /// <param name="bounds">Where a mark is</param>
         public void Crop(RectI part, int width, int height, Func<ShotMark, Area> bounds)
@@ -96,6 +97,7 @@ namespace Kadraj.Shots
             Area before = AreaOf(PartOf(width, height)), after = AreaOf(part);
             foreach (ShotMark m in Marks.ToArray())
             {
+                if (m.Kind == MarkKind.Hide) continue;
                 Area b = bounds(m);
                 if (b.Intersect(before).IsEmpty)
                     m.Move(b.CenterX < before.Left ? after.Left - before.Left : b.CenterX > before.Right ? after.Right - before.Right : after.CenterX - before.CenterX,

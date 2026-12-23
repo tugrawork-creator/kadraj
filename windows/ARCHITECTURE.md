@@ -390,9 +390,12 @@ The idea of the look is the viewfinder. What holds it together:
 Before a recording Kadraj looks and listens only while somebody can see that it does: the camera (`CameraWatch`) and the
 microphone (`SoundLevels`) are on while the recorder is in sight and the window in use, and nothing of either is kept. As long
 as the recorder is open, the shortcut begins what is chosen there, as if one had pressed its button; otherwise it records what
-was recorded last, with the camera, the character and the sound that are chosen by now (`RecordingCoordinator.TakeDevices`).
+was recorded last, with what is chosen by now for the camera, the character, the sound, the clips on a shout and the keys
+(`RecordingCoordinator.TakeDevices`).
 All windows of Kadraj go away then, also questions that are still open: they would be in the recording
-(`KadrajApp.CloseQuestions`).
+(`KadrajApp.CloseQuestions`). Afterwards they are back, but not in front of a game or of another program that is in use by
+then. One that fills the screen waits in the taskbar in that case: WPF throws when such a window shall be shown without the
+front (`KadrajWindow.ShowAgain`).
 
 What Kadraj shows beside a recording (`OverlayWindow`: the bar, the camera, the signs, the card of a screenshot) is in no
 picture. Windows Server 2022 refuses that for windows that WPF makes transparent, and Windows 10 is so close to it that it

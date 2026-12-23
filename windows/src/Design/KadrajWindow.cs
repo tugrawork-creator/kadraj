@@ -93,7 +93,11 @@ namespace Kadraj.Design
             CaptionWidth = buttons.Children.Count * 46;
             TitleBar.Children.Add(buttons);
             Content = frame;
-            StateChanged += delegate { FitToState(); };
+            StateChanged += delegate
+            {
+                if (WindowState != WindowState.Minimized) IsFilling = WindowState == WindowState.Maximized;
+                FitToState();
+            };
             GotKeyboardFocus += delegate { isFocusFromKeys = InputManager.Current.MostRecentInputDevice is KeyboardDevice; };
             // Most of what can be clicked leaves the focus where it is, but whoever clicks goes on with the mouse.
             PreviewMouseDown += delegate { isFocusFromKeys = false; };
@@ -188,12 +192,31 @@ namespace Kadraj.Design
 
         public IntPtr Handle { get { return new WindowInteropHelper(this).Handle; } }
 
+        /// <summary>The window fills the screen, or does so again as soon as it comes out of the taskbar.</summary>
+        public bool IsFilling { get; private set; }
+
         /// <summary>Opens the window or brings it to the front.</summary>
         public void Reveal()
         {
-            if (!IsVisible) Show();
-            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            if (!IsVisible)
+            {
+                // It may have been shown without the front the last time. WPF throws if one that fills the screen shall do that.
+                if (!IsTest || WindowState == WindowState.Maximized) ShowActivated = true;
+                Show();
+            }
+            if (WindowState == WindowState.Minimized) WindowState = IsFilling ? WindowState.Maximized : WindowState.Normal;
             if (!IsTest) Activate();
+        }
+
+        /// <summary>
+        /// Shows a window that was hidden. Whoever is in another program by now stays there. Windows cannot let one fill the
+        /// screen behind that, and WPF throws: such a window waits in the taskbar and fills the screen from there.
+        /// </summary>
+        public static void ShowAgain(Window w, bool isInFront)
+        {
+            if (!isInFront && w.WindowState == WindowState.Maximized) w.WindowState = WindowState.Minimized;
+            w.ShowActivated = isInFront;
+            w.Show();
         }
 
         void ToggleMaximized()
