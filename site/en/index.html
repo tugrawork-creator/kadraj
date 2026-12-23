@@ -18,15 +18,15 @@
 <meta property="og:url" content="https://kadraj.space/en">
 <meta property="og:title" content="Kadraj: free, open-source screen recorder for Mac and Windows">
 <meta property="og:description" content="Record your screen, let Claude edit. Free and open source.">
-<meta property="og:image" content="https://kadraj.space/assets/og-en.jpg">
+<meta property="og:image" content="https://kadraj.space/assets/og-us.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A row of toys: a screen with a camera, a microphone, scissors cutting a film strip, a speech bubble, a gamepad and a phone. Below them the words “Record your screen, let Claude edit.”, the Kadraj icon and a photo of its developer, Tuğra Avcı.">
+<meta property="og:image:alt" content="Mountains at sunset. On the left the words “You play. Kadraj films it.”, the Kadraj icon and a photo of its developer, Tuğra Avcı; on the right a fox wearing headphones.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://kadraj.space/assets/og-en.jpg">
+<meta name="twitter:image" content="https://kadraj.space/assets/og-us.jpg">
 <meta name="twitter:creator" content="@growthtugra">
-<meta name="theme-color" content="#f7f4ef">
+<meta name="theme-color" content="#12143a">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="120x120" href="/favicon-120.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -34,6 +34,7 @@
 <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css">
 <script src="/assets/site.js"></script>
+<script defer src="/assets/game.js"></script>
 <!-- Vercel Web Analytics: counts page views, sets no cookies -->
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script>
@@ -127,11 +128,11 @@
   <a class="brand" href="#top"><img src="/assets/icon-48.webp" width="30" height="30" alt="">Kadraj</a>
   <div class="links" id="links">
     <details class="drop"><summary>Product</summary><div class="panel">
-      <a href="/en/features#record"><img src="/assets/set/kayit-small.webp" width="54" height="54" loading="lazy" alt=""><b>Record</b><span>Screen, camera, microphone, system sound</span></a>
-      <a href="/en/edit-videos-with-claude"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Edit with Claude</b><span>Say what you want, your Claude edits</span></a>
-      <a href="/en/gamers"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Game clips</b><span>Keep what just happened with one key</span></a>
-      <a href="/en/streamers"><img src="/assets/set/yayin-small.webp" width="54" height="54" loading="lazy" alt=""><b>Live streaming</b><span>You choose what viewers see</span></a>
-      <a href="/en/features#vertical"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Vertical video</b><span>For Shorts, Reels and TikTok</span></a>
+      <a href="/en/features#record"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="3.4" fill="currentColor"/></svg></i><b>Record</b><span>Screen, camera, microphone, system sound</span></a>
+      <a href="/en/edit-videos-with-claude"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14M5 11.5h9M5 16.5h6"/><path d="m18 12.5.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg></i><b>Edit with Claude</b><span>Say what you want, your Claude edits</span></a>
+      <a href="/en/gamers"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 7.5h8.8a4.6 4.6 0 0 1 4.6 4.9l-.3 3a2.6 2.6 0 0 1-4.7 1.2l-1-1.4H9l-1 1.4a2.6 2.6 0 0 1-4.7-1.2l-.3-3a4.6 4.6 0 0 1 4.6-4.9zM8.3 10v3M6.8 11.5h3M15.4 10.6h.1M17.2 12.6h.1"/></svg></i><b>Game clips</b><span>Keep what just happened with one key</span></a>
+      <a href="/en/streamers"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="2.2" fill="currentColor"/><path d="M12 12.5V21M8.3 13.8a5.3 5.3 0 0 1 0-7.6M15.7 13.8a5.3 5.3 0 0 0 0-7.6M5.4 16.6a9.4 9.4 0 0 1 0-13.2M18.6 16.6a9.4 9.4 0 0 0 0-13.2"/></svg></i><b>Live streaming</b><span>You choose what viewers see</span></a>
+      <a href="/en/features#vertical"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M7 11h10M12 6.9h.1"/></svg></i><b>Vertical video</b><span>For Shorts, Reels and TikTok</span></a>
       <a href="/en/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Kadraj for Windows</b><span>Windows 10 and 11, 1.6 MB</span></a>
       <a href="/en/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Kadraj for Mac</b><span>Apple silicon Macs, 3.7 MB</span></a>
       <a class="row" href="/en/features"><b>All features</b></a>
@@ -141,8 +142,8 @@
     <details class="drop"><summary>Guides</summary><div class="panel texts">
       <a href="/en/open-source-screen-recorder"><b>Open-source screen recorders</b><span>What each one does and where it runs, checked in its own documentation.</span></a>
       <a href="/en/how-to-clip-on-pc"><b>Clip on PC</b><span>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</span></a>
+      <a href="/en/record-gameplay-on-pc"><b>Record gameplay on PC</b><span>Record a game on Windows: settings, shortcuts, the effect on FPS, and disk space.</span></a>
       <a href="/en/screen-recording-for-youtube"><b>Screen recording for YouTube</b><span>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</span></a>
-      <a href="/en/mac-screen-recording-with-audio"><b>Mac screen recording with audio</b><span>Why the computer’s sound goes missing, and how to get it on each version of macOS.</span></a>
       <a href="/en/screen-studio-for-windows"><b>Screen Studio for Windows</b><span>Automatic zoom, smooth cursor and backgrounds on Windows, and how it differs from Screen Studio.</span></a>
       <a href="/en/blog"><b>All posts</b><span>File sizes, automatic zoom, checksums and more</span></a>
     </div></details>
@@ -153,49 +154,76 @@
 </div></nav>
 
 <main id="top">
-<header class="hero" id="set" data-at="0">
-  <div class="view">
-    <div class="set"><picture>
-      <source type="image/avif" srcset="/assets/set/hero-1280.avif 1280w, /assets/set/hero-1920.avif 1920w, /assets/set/hero-2560.avif 2560w, /assets/set/hero-3840.avif 3840w" sizes="(max-width: 860px) 150vw, max(100vw, 178svh)">
-      <img src="/assets/set/hero-1920.webp" srcset="/assets/set/hero-1280.webp 1280w, /assets/set/hero-1920.webp 1920w, /assets/set/hero-2560.webp 2560w" sizes="(max-width: 860px) 150vw, max(100vw, 178svh)" width="3840" height="2160" fetchpriority="high" alt="A small film set made of toys: big scissors cut the film strip that comes out of a screen with a camera and a microphone, a speech bubble stands next to them, and the strip leads to an upright phone with a face above and a game below. The setting sun behind them is a record button.">
-    </picture></div>
-    <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  </div>
-  <div class="front wrap">
-    <div class="steps3" role="group" aria-label="Three steps with Kadraj">
-      <button class="hold" type="button" data-play="Start the tour" data-pause="Pause the tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-      <button class="go" type="button" data-at="1" aria-pressed="false">Record</button>
-      <button class="go" type="button" data-at="2" aria-pressed="false">Edit</button>
-      <button class="go" type="button" data-at="3" aria-pressed="false">Share</button>
-    </div>
-    <h1><small>Free, open-source screen recorder for Mac and Windows</small> <b>Record your screen. Let Claude edit.</b></h1>
-    <div>
-      <p class="lead">Record your screen or your game with your camera and sound. Say what you want, and your own Claude edits it. On Windows, Kadraj can stream while it records.</p>
+<header class="arena" id="play" data-ouch="Ouch!" data-clip="Clip {n}" data-length="{s} s · just now" data-saved="Clip {n} is ready: the last {s} seconds.">
+  <picture class="back"><source type="image/avif" srcset="/assets/land/dusk-1280.avif 1280w, /assets/land/dusk-1920.avif 1920w, /assets/land/dusk-2880.avif 2880w" sizes="max(100vw, 178svh)"><img src="/assets/land/dusk-1920.webp" srcset="/assets/land/dusk-1280.webp 1280w, /assets/land/dusk-1920.webp 1920w, /assets/land/dusk-2880.webp 2880w" sizes="max(100vw, 178svh)" width="1920" height="1080" fetchpriority="high" alt=""></picture>
+  <canvas aria-hidden="true"></canvas>
+  <button class="field" type="button" aria-label="Play the small game: click, or press Enter or Space, to jump"></button>
+  <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="wrap">
+    <div class="words">
+      <h1><small>Free, open-source screen recorder for Windows and Mac</small> <b>You play. Kadraj&nbsp;films&nbsp;it.</b></h1>
+      <p class="lead">It records your game or your screen together with your camera and sound. When something good happens, press one shortcut: the last seconds become a clip.</p>
       <div class="cta">
         <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Download for Mac</a>
         <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Download for Windows</a>
       </div>
-      <p class="meta"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 1.6 MB<i> · </i></span><a href="#install">What to do about the first warning</a></p>
+      <p class="meta"><span class="long"><span class="only-mac">Apple silicon, macOS 26 or later, 3.7 MB<i> · </i></span><span class="only-win">Windows 10 and 11, 64-bit, 1.6 MB<i> · </i></span><a href="#install">What to do about the first warning</a></span><span class="brief-one">Windows 10/11 or a Mac with Apple silicon (macOS 26)</span></p>
+    </div>
+    <div class="fox" aria-hidden="true"><p>Clip that!</p><img class="on" data-face="calm" src="/assets/land/fox-calm.webp" width="420" height="586" alt=""><img data-face="talk" src="/assets/land/fox-talk.webp" width="420" height="586" alt=""><img data-face="oh" src="/assets/land/fox-oh.webp" width="420" height="586" alt=""><img data-face="blink" src="/assets/land/fox-blink.webp" width="420" height="586" alt=""></div>
+    <div class="shelf"><p class="slot" aria-hidden="true">Your clip lands here</p><ul class="clips" aria-label="Your clips"></ul></div>
+    <output class="hide-text"></output>
+    <div class="desk">
+      <p class="tip"><span class="t1"><i>Click</i><u>Tap</u> the scene and play.</span><span class="t2"><i><kbd>Space</kbd> jumps, and once more in the air.</i><u>Tap to jump, and once more in the air.</u></span></p>
+      <div class="deck">
+        <button class="hold" type="button" data-play="Start the game" data-pause="Pause the game" aria-label="Pause the game"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
+        <span class="clock">00:02</span>
+        <span class="tape"><i></i><b>Last 5 seconds<em> in memory</em></b></span>
+        <button class="keep" type="button">Clip it<span class="combo k-win"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd></span><span class="combo k-mac"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd></span></button>
+      </div>
+      <p class="note-s">A tiny game inside this page. Kadraj does the same with your real one.</p>
     </div>
   </div>
 </header>
 
-<div class="sheet">
+<div class="night">
 
-<section class="wrap" aria-label="Kadraj in short">
-  <ul class="facts">
-    <li><i></i><span><b>Free</b>No trial, no paid version</span></li>
-    <li><i></i><span><b>No watermark</b>No time limit either</span></li>
-    <li><i></i><span><b>No account</b>Download, open, record</span></li>
-    <li><i></i><span><b>Open source</b>On GitHub, MIT licensed</span></li>
-    <li><i></i><span><b>1.6 MB</b>On Windows; 3.7 MB on a Mac</span></li>
-    <li><i></i><span><b>4K, 60 fps</b>If your recording is that large</span></li>
-  </ul>
-  <ul class="ways"><li><a href="/en/gamers">Game clips</a></li><li><a href="/en/streamers">Live streaming</a></li><li><a href="/en/horizontal-video-to-vertical">Vertical video</a></li><li><a href="/en/edit-videos-with-claude">Editing with Claude</a></li><li><a href="/en/features">All features</a></li></ul>
+<section class="wrap short" aria-label="Kadraj in short">
+  <ul class="brief"><li>Free</li><li>No watermark</li><li>No account</li><li>Open source</li><li>1.6 MB on Windows</li><li>4K, 60 fps</li></ul>
+</section>
+
+<section class="wrap" id="games">
+  <h2>Game over. Your clip is ready.</h2>
+  <p class="under">All of it runs on Windows, and vertical video on the Mac, too. The pictures come from Kadraj itself.</p>
+  <div class="wall">
+  <article class="pane w12 beside">
+    <div class="words"><h3>Missed the moment? Let Kadraj look.</h3><p>In a long recording it checks your marks, where you shouted, words that appear on the screen and the sound of the game, and puts the best one on top. Clip one, or put the best of them into one minute.</p><a class="to" href="/en/gamers#highlights">How highlights are found</a></div>
+    <img src="/assets/highlights-en.webp" srcset="/assets/highlights-en-1000.webp 1000w, /assets/highlights-en.webp 1463w" sizes="(max-width: 860px) 85vw, 820px" width="1463" height="960" loading="lazy" alt="Kadraj’s Highlights window: a clip of a drawn game in the middle with a cat wearing headphones in its corner, three moments on the right, the pulse of the recording’s sound below">
+  </article>
+  <article class="pane w7 cast">
+    <div class="words"><h3>No camera? Let a character talk.</h3><p>Its mouth moves with your voice, and it jumps when you shout. In recordings and in live streams. You can use a drawing of your own, too.</p><a class="to" href="/en/stream-without-face-cam">Streaming without a face cam</a></div>
+    <img src="/assets/characters.webp" srcset="/assets/characters-1000.webp 1000w, /assets/characters.webp 1600w" sizes="(max-width: 860px) 85vw, 820px" width="1600" height="900" loading="lazy" alt="Kadraj’s six characters side by side in front of a game: fox, cat, robot, ghost, frog and skull, all wearing headphones">
+  </article>
+  <article class="pane w5 onair">
+    <div class="words"><h3>Viewers see only what you allow.</h3><p>On Windows, stream your game to Twitch and Kick at once. Turn on <b>Stream Shield</b>, choose which programs are seen, and the rest stays covered. Read your chat on top of the game.</p><a class="to" href="/en/streamers">Kadraj for streamers</a></div>
+    <div class="pair"><img src="/assets/live-bar-question-en.webp" width="1100" height="182" loading="lazy" alt="The recording bar asks during a stream: Mail is hidden from the stream, Keep Hidden or Show"><img src="/assets/recorder-several-en.webp" width="1600" height="954" loading="lazy" alt="The New Recording window: Twitch is chosen on the Live Stream card, Kick is on under Also to, and the card says that 12.3 Mb/s are sent in total. Stream Shield is on, and a fox is on the Character card"></div>
+  </article>
+  <article class="pane w4 slim">
+    <div class="words"><h3>Face on top, game below.</h3><p>One button makes a wide recording vertical for Shorts, Reels and TikTok.</p><a class="to" href="/en/horizontal-video-to-vertical">From wide to vertical</a></div>
+    <div class="peek"><img src="/assets/cut-wide.webp" width="720" height="405" loading="lazy" alt="The same recording in its wide form: the fox character in the bottom right corner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5.5 19.5 12 13 18.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><img src="/assets/cut-upright.webp" width="460" height="819" loading="lazy" alt="A video made vertical in Kadraj: the fox character with headphones above, the mountains of the game below"></div>
+  </article>
+  <article class="pane w4">
+    <div class="words"><h3>Pressed too late?</h3><p>While the last moments are kept, a screenshot also has the five seconds before it. Pick the right picture.</p><a class="to" href="/en/windows#screenshots">Screenshots</a></div>
+    <div class="peek"><img src="/assets/cut-shot-en.webp" width="854" height="517" loading="lazy" alt="A game screenshot edited in Kadraj: an arrow labeled “Right here!” and a colored background"></div>
+  </article>
+  <article class="pane w4">
+    <div class="words"><h3>Fits into Discord.</h3><p>Makes the clip fit into 10, 20, 50 or 100 MB and puts it on the clipboard. Paste it into the chat.</p><a class="to" href="/en/gamers#afterward">After the game</a></div>
+    <div class="peek"><img src="/assets/cut-export-en.webp" width="868" height="571" loading="lazy" alt="Kadraj’s export window: 20 MB is selected as the file size, beside it “Discord, free”, below it “up to 20 MB”"></div>
+  </article>
+  </div>
 </section>
 
 <section class="wrap" id="features">
-  <h2>Hit stop. <em>Your first cut is ready.</em></h2>
+  <h2>Hit stop. Your first cut is ready.</h2>
   <p class="under">It opens with zooms where you clicked, a smoother cursor and a background behind it. Change what you don’t like; every step can be undone.</p>
   <div class="stage" id="stage">
       <img class="s-mac" src="/assets/demo-mac.webp" srcset="/assets/demo-mac-960.webp 960w, /assets/demo-mac.webp 1920w" sizes="(max-width: 1248px) calc(100vw - 48px), 1200px" width="1920" height="1246" loading="lazy" alt="A frame of a recording made with Kadraj on a Mac: a browser window on a pink and orange gradient, and Tuğra Avcı in the camera bubble at the bottom right">
@@ -215,8 +243,7 @@
 </section>
 
 <section class="wrap" id="claude">
-  <p class="kicker">Edit with Claude</p>
-  <h2>What should it do? <em>Write it, and Claude edits.</em></h2>
+  <h2>What should it do? Write it, and Claude edits.</h2>
   <div class="ask" id="ask" data-now="0">
     <div class="left">
       <ul>
@@ -240,77 +267,23 @@
   </div>
 </section>
 
-<section class="wrap" aria-label="What you can do with Kadraj">
-  <div class="stack">
-  <article class="card violet" style="--i:0">
-    <div class="words">
-      <p class="pill">For gamers</p>
-      <h3>What just happened <em>is now a clip.</em></h3>
-      <p>Kadraj holds the last seconds of your game in memory. When something good happens, press one shortcut and that moment is in your library. On Windows, it also looks for the best moments of a long recording and lets a character talk with your voice in the camera’s place.</p>
-      <a class="btn" href="/en/gamers">Kadraj for gamers</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/oyun.avif"><img src="/assets/set/oyun.webp" width="1080" height="900" loading="lazy" alt="The red button of a toy gamepad is pressed, an arrow above it turns back around the number 30, and the film strip rewinds"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/oyun-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/oyun.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
+<section class="wrap short" aria-label="Recording and editing by text">
+  <div class="wall">
+  <article class="pane w6 plain">
+    <div class="words"><h3>Screen, camera, microphone. All at once.</h3><p>Take a whole screen, a single window or just your camera, with the computer’s sound. Each part is kept separately, so you can adjust them one by one later.</p><a class="to" href="/en/features">All features</a></div>
+    <div class="trio" aria-hidden="true"><b><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12.5" rx="2.2"/><path d="M9 20.5h6"/></svg></b><b><svg viewBox="0 0 24 24"><rect x="2.8" y="6.5" width="12.4" height="11" rx="2.6"/><path d="m15.2 10.6 5.6-3v8.8l-5.6-3z"/></svg></b><b><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></b></div>
   </article>
-  <article class="card rose" style="--i:1">
-    <div class="words">
-      <p class="pill">Live stream</p>
-      <h3>Viewers see only <em>what you allow.</em></h3>
-      <p>On Windows, stream your game to Twitch and Kick at once. Turn on <b>Stream Shield</b>, choose which programs are seen, and the rest stays covered. Read your chat on top of the game.</p>
-      <a class="btn" href="/en/streamers">Kadraj for streamers</a>
-    </div>
-    <div class="real">
-      <img class="bar-live" src="/assets/live-bar-question-en.webp" width="1100" height="182" loading="lazy" alt="The recording bar asks during a stream: Mail is hidden from the stream, Keep Hidden or Show">
-      <img class="win-live" src="/assets/recorder-several-en.webp" width="1600" height="954" loading="lazy" alt="The New Recording window: Twitch is chosen on the Live Stream card, Kick is on under Also to, and the card says that 12.3 Mb/s are sent in total. Stream Shield is on, and a fox is on the Character card">
-    </div>
-  </article>
-  <article class="card mint" style="--i:2">
-    <div class="words">
-      <p class="pill">Vertical video</p>
-      <h3>Your face on top, <em>the game below.</em></h3>
-      <p>One button turns a wide recording into an upright one for Shorts, Reels and TikTok. If your camera is already part of the picture, Kadraj looks for it.</p>
-      <a class="btn" href="/en/horizontal-video-to-vertical">From wide to vertical</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/dikey.avif"><img src="/assets/set/dikey.webp" width="1080" height="900" loading="lazy" alt="A toy phone turns from lying to standing; the face in its corner moves to the top and grows, the game stays below"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/dikey-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/dikey.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
-  </article>
-  <article class="card blue" style="--i:3">
-    <div class="words">
-      <p class="pill">Record</p>
-      <h3>Screen, camera, microphone. <em>All at once.</em></h3>
-      <p>Take a whole screen, a single window or just your camera, with the computer’s sound. Each part is kept separately, so you can adjust them one by one later.</p>
-      <a class="btn" href="/en/features">All features</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/kayit.avif"><img src="/assets/set/kayit.webp" width="1080" height="900" loading="lazy" alt="A toy screen: the cursor clicks a button, the camera on top looks at it, and a microphone stands beside it"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/kayit-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/kayit.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
-  </article>
-  <article class="card orange" style="--i:4">
-    <div class="words">
-      <p class="pill">Edit</p>
-      <h3>Delete the sentence, <em>cut the video.</em></h3>
-      <p>What you say is written down, and a sentence you take out of the text leaves the video. Kadraj finds filler words and long pauses, and the same text becomes your subtitles.</p>
-      <a class="btn" href="/en/features#text">Editing by text</a>
-    </div>
-    <div class="scene" data-loop>
-      <picture><source type="image/avif" srcset="/assets/set/claude.avif"><img src="/assets/set/claude.webp" width="1080" height="900" loading="lazy" alt="Toy scissors cut a film strip, the piece they cut off slides to the right, and a speech bubble stands next to them"></picture>
-      <video width="1080" height="900" muted loop playsinline preload="none" aria-hidden="true"><source src="/assets/set/claude-av1.mp4" type='video/mp4; codecs="av01.0.05M.08"'><source src="/assets/set/claude.mp4" type='video/mp4; codecs="avc1.640028"'></video>
-      <button class="pp" type="button" hidden data-play="Play the animation" data-pause="Pause the animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6.6 4.5h3.2v15H6.6zM14.2 4.5h3.2v15h-3.2z"/><path class="play" d="M7.2 4.2 19.6 12 7.2 19.8z"/></svg></button>
-    </div>
+  <article class="pane w6 plain">
+    <div class="words"><h3>Delete the sentence, cut the video.</h3><p>What you say is written down, and a sentence you take out of the text leaves the video. Kadraj finds filler words and long pauses, and the same text becomes your subtitles.</p><a class="to" href="/en/features#text">Editing by text</a></div>
+    <div class="said" aria-hidden="true"><p>To get past this part, <s>um,</s> take the key first, <s>you know,</s> then run to the bridge.</p></div>
   </article>
   </div>
 </section>
 
+</div>
+<div class="sheet">
+
 <section id="install" class="wrap">
-  <p class="kicker">Install</p>
   <h2>Ready in three steps.</h2>
   <div class="switch" role="tablist" aria-label="Operating system">
     <button type="button" role="tab" id="tab-mac" aria-controls="on-mac" aria-selected="true">Mac</button>
@@ -339,8 +312,7 @@
 </section>
 
 <section id="open-source" class="wrap">
-  <p class="kicker">Open source</p>
-  <h2>Your recordings stay yours. <em>The code is everyone’s.</em></h2>
+  <h2>Your recordings stay yours. The code is everyone’s.</h2>
   <div class="oss">
     <div class="tile">
       <ul>
@@ -368,21 +340,20 @@
 </section>
 
 <section id="guides" class="wrap">
-  <p class="kicker">Guides</p>
-  <h2>Useful <em>even without Kadraj.</em></h2>
+  <h2>Useful even without Kadraj.</h2>
   <div class="bento guides">
     <a class="tile guide t2" href="/en/open-source-screen-recorder"><div><h3>Open-source screen recorders</h3><p>What each one does and where it runs, checked in its own documentation.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/free-screen-recorders-for-windows"><div><h3>Free recorders for Windows</h3><p>Seven programs, their limits, and which one fits which job.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/how-to-clip-on-pc"><div><h3>Clip on PC</h3><p>Save what just happened in a game: five tools, their shortcuts, and how much each one keeps.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/kadraj-vs-obs"><div><h3>Kadraj vs OBS</h3><p>Scenes and plugins, or a recording that comes out edited.</p></div><span class="go">Read ›</span></a>
+    <a class="tile guide t2" href="/en/record-gameplay-on-pc"><div><h3>Record gameplay on PC</h3><p>Record a game on Windows: settings, shortcuts, the effect on FPS, and disk space.</p></div><span class="go">Read ›</span></a>
     <a class="tile guide t2" href="/en/screen-recording-for-youtube"><div><h3>Screen recording for YouTube</h3><p>Resolution, frame rate, bitrate, sound, and vertical video for Shorts.</p></div><span class="go">Read ›</span></a>
   </div>
   <p class="all"><a href="/en/blog">All posts ›</a></p>
 </section>
 
 <section id="questions" class="wrap">
-  <p class="kicker">Questions</p>
-  <h2>Short questions, <em>short answers.</em></h2>
+  <h2>Short questions, short answers.</h2>
   <div class="faq">
     <details><summary><h3>What is Kadraj?</h3></summary><p>Kadraj (kadraj.space) is a free, open-source screen recorder for Mac and Windows with an editor inside. It takes the screen, the camera, the microphone and the computer’s sound together. You edit the result yourself or have Claude do it, then export an MP4 or a GIF.</p></details>
     <details><summary><h3>Who makes Kadraj?</h3></summary><p><a href="/en/tugra-avci">Tuğra Avcı</a> does: a growth leader and community founder who works on helping the SaaS and AI ecosystem grow. Questions and ideas reach Tuğra on <a href="https://www.linkedin.com/in/tugravci/">LinkedIn</a> and <a href="https://x.com/growthtugra">X</a>, bugs belong on <a href="https://github.com/tugrawork-creator/kadraj/issues">GitHub</a>.</p></details>
@@ -404,8 +375,7 @@
 </div>
 </main>
 
-<div class="pit">
-  <picture><source type="image/avif" srcset="/assets/set/pit-1440.avif 1440w, /assets/set/pit-2880.avif 2880w" sizes="max(100vw, 1440px)"><img src="/assets/set/pit-1440.webp" width="2880" height="2000" loading="lazy" alt=""></picture>
+<div class="morning">
   <div class="final wrap">
     <p class="say">Record. Edit. Share.</p>
     <div class="cta">
@@ -444,9 +414,9 @@
     <ul>
       <li><a href="/en/open-source-screen-recorder">Open-source screen recorders</a></li>
       <li><a href="/en/how-to-clip-on-pc">Clip on PC</a></li>
+      <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
       <li><a href="/en/screen-recording-for-youtube">Screen recording for YouTube</a></li>
       <li><a href="/en/mac-screen-recording-with-audio">Mac screen recording with audio</a></li>
-      <li><a href="/en/record-gameplay-on-pc">Record gameplay on PC</a></li>
       <li><a href="/en/horizontal-video-to-vertical">Horizontal video to vertical</a></li>
       <li><a href="/en/stream-without-face-cam">Stream without a face cam</a></li>
     </ul>

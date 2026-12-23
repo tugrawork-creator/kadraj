@@ -24,7 +24,7 @@ The comment at the top says what the page is, then comes its text in HTML.
 
 | | |
 |---|---|
-| `kind` | `guide` (a lasting how-to), `post` (blog), `landing` (a page with a colored cover and free sections), `product`, `profile`, `hub` (the list), `page` |
+| `kind` | `guide` (a lasting how-to), `post` (blog), `landing` (a page with a cover and free sections), `product`, `profile`, `hub` (the list), `page` |
 | `twin` | the address of the same page in the other language, or `null` |
 | `title`, `description` | for search results: 45 to 62 and 120 to 158 characters |
 | `h1`, `crumb`, `card` | the heading, the short name for menus and lists, one sentence for the lists |
@@ -32,7 +32,7 @@ The comment at the top says what the page is, then comes its text in HTML.
 | `date`, `changed` | first published; last time somebody checked or changed the facts (leave it out until then) |
 | `order` | guides only: their place in the lists |
 | `system` | products only, and needed there: `mac` or `windows` |
-| `tone`, `scene`, `alt` | landings and products: the color of the cover (`blue`, `orange`, `violet`, `mint`, `rose`), the film beside the heading (`kayit`, `claude`, `oyun`, `dikey`, `yayin` in `site/assets/set`) and what it shows |
+| `window`, `alt` | landings and products: the picture of Kadraj beside the heading (`recorder-live` is `site/assets/recorder-live.webp`, on English pages `recorder-live-en.webp` if there is one) and what it shows |
 | `related` | optional: addresses of the two pages shown at the end |
 | `by`, `note` | optional: another byline, another sentence below it |
 | `script` | optional: a script in `site/assets` that only this page needs |
@@ -45,20 +45,21 @@ stand for parts that the script makes.
 
 Landings and products begin with `<p class="answer">`, too: it goes on the cover, with the download buttons below it.
 
-## The toys
+## The look
 
-The pictures and films in `site/assets/set` are drawn by this project itself. Each scene in `toys/` is a formula that says how
-far every point is from the nearest thing; a small path tracer follows the light through it on the graphics card, in a Chrome
-without a window.
+Every page stands in the same land: it begins at sunset and ends in the morning, above the footer. `land/land.py` draws it
+(Pillow, numpy) and writes `site/assets/land`, also the layers that move in the small game on the home page.
 
 ```bash
-python site-src/toys/render.py hero look w=960 h=540 spp=60     # a quick look, as look/hero.png
-python site-src/toys/render.py oyun                             # the film as it is on the site, about ten minutes
-python site-src/toys/render.py --encode oyun                    # writes its files into site/assets/set (Pillow, ffmpeg)
+python site-src/land/land.py          # draws the land again, about 15 seconds
+python scripts/og_pictures.py --all   # the social pictures, in the same land
 ```
 
-`kayit`, `claude`, `oyun`, `dikey` and `yayin` are films of four seconds that run in a circle, `hero` is the opening picture, `pit` the
-ground under every page. Things that appear in several scenes are in `toys.glsl`.
+- What Kadraj looks like is shown with pictures of its own windows, not with drawings of them. Games in them are made up.
+- Red (`--rec`) is for recording and downloading, with dark words on it. Everything else is white, ink or a color of the land.
+- The game at the top (`site/assets/game.js`) keeps the last five seconds, like Kadraj. It sends nothing, counts nothing and
+  makes no sound; it stands still off the screen, on its pause button and for people who asked for less motion.
+- `site/index.html` and `site/en/index.html` are written by hand; the script only fills in menu, guides, maker, version and footer.
 
 ## What belongs here
 
