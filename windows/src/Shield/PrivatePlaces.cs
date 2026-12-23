@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Kadraj.App;
+using Kadraj.Interop;
 using Kadraj.Rendering;
 
 namespace Kadraj.Shield
@@ -21,7 +21,10 @@ namespace Kadraj.Shield
         const double WorthKnowing = 1.8;
         /// <summary>Text that is lower than this many pixels is the text in small pictures of something, not that of a program.</summary>
         const double Smallest = 7.5;
-        /// <summary>A page takes a few milliseconds. One that has been made to take longer than this (ms) is hidden from there on.</summary>
+        /// <summary>
+        /// A page takes a few milliseconds. One that has been made to take longer than this (ms) is hidden from there on. Only the
+        /// time in which this thread works counts: a game that needs all of the processor is no reason to hide a whole page.
+        /// </summary>
         const int Longest = 1000;
 
         readonly ScreenReader reader;
@@ -99,9 +102,10 @@ namespace Kadraj.Shield
             for (int i = 0; i < lines.Count; i++) lines[i] = WithUnderscores(lines[i], brightness, width, height);
             Lines = lines;
             int first = found.Count;
-            Stopwatch patience = Stopwatch.StartNew();
+            PrivateText.Prepare();
+            TimeSpan begin = ThreadTime.Own;
             foreach (ReadLine line in lines)
-                if (patience.ElapsedMilliseconds < Longest) PrivateText.Find(line, Own, found, HidesUnread);
+                if ((ThreadTime.Own - begin).TotalMilliseconds < Longest) PrivateText.Find(line, Own, found, HidesUnread);
                 else found.Add(new PrivatePlace { Place = line.Words.Select(word => word.Place).Aggregate(PrivateText.Around), Kind = PrivateKind.Unread });
             for (int i = 0; i < found.Count; i++)
             {
