@@ -41,11 +41,12 @@ MONTHS = {
 T = {
     "tr": {
         "home": "/", "blog": "/blog", "maker": "/tugra-avci", "privacy": "/gizlilik", "windows": "/windows", "mac": "/mac", "feed": "/feed.xml",
-        "features": "/ozellikler", "claude": "/claude-ile-video-duzenleme", "gamers": "/oyuncular", "install": "kurulum",
+        "features": "/ozellikler", "claude": "/claude-ile-video-duzenleme", "gamers": "/oyuncular", "streamers": "/yayincilar", "install": "kurulum",
         "menu": "Ana menü", "open": "Menüyü aç, kapat", "product": "Ürün", "by_claude": "Claude ile kurgu", "for_gamers": "Oyuncular", "resources": "Rehberler",
         "panel": (("/ozellikler#kayit", "kayit", "Kayıt", "Ekran, kamera, mikrofon, sistem sesi"), ("/claude-ile-video-duzenleme", "claude", "Claude ile kurgu", "Yaz, kendi Claude'un kurgulasın"),
-                  ("/oyuncular", "oyun", "Oyun klipleri", "Az önce olan, tek tuşla klip"), ("/ozellikler#dikey", "dikey", "Dikey video", "Shorts, Reels ve TikTok için"),
-                  ("/windows", "window", "Windows için Kadraj", "Windows 10 ve 11, 1,4 MB"), ("/mac", "laptop", "Mac için Kadraj", "Apple çipli Mac'ler, 3,7 MB")),
+                  ("/oyuncular", "oyun", "Oyun klipleri", "Az önce olan, tek tuşla klip"), ("/yayincilar", "yayin", "Canlı yayın", "Ne görüneceğini sen seç"),
+                  ("/ozellikler#dikey", "dikey", "Dikey video", "Shorts, Reels ve TikTok için"),
+                  ("/windows", "window", "Windows için Kadraj", "Windows 10 ve 11, 1,6 MB"), ("/mac", "laptop", "Mac için Kadraj", "Apple çipli Mac'ler, 3,7 MB")),
         "all_features": "Bütün özellikler", "compare": "Karşılaştır", "play": "Canlandırmayı oynat", "pause": "Canlandırmayı duraklat",
         "end": "Kaydet. Düzenle. Paylaş.",
         "other": ("English", "en"), "download": "İndir", "locale": "tr_TR",
@@ -59,18 +60,19 @@ T = {
         "byline": '<a href="/tugra-avci"><b>Tuğra Avcı</b></a>, Kadraj\'ın geliştiricisi',
         "note": "Kadraj ücretsiz ve açık kaynaklıdır; bu sayfadaki diğer yollar da işini görür.", "checked": "Son kontrol",
         "toc": "Bu sayfada", "read": "Oku ›", "next": "Bunlar da var", "sources": "kaynaklar",
-        "all_text": "Boyut hesabı, otomatik zoom, Game Bar ve diğerleri", "for_gamers_long": "Oyuncular için Kadraj", "get": "Kadraj'ı dene.", "get_text": "Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.",
-        "get_mac": "Mac için indir", "get_win": "Windows için indir", "mac_needs": "Apple çipli Mac, macOS 26 ve üstü, 3,7 MB", "win_needs": "Windows 10 ve 11, 64 bit, 1,4 MB",
+        "all_text": "Boyut hesabı, otomatik zoom, Game Bar ve diğerleri", "for_gamers_long": "Oyuncular için Kadraj", "for_streamers_long": "Yayıncılar için Kadraj", "get": "Kadraj'ı dene.", "get_text": "Ücretsiz ve açık kaynak. Kayıt için hesap gerekmez; filigran ve süre sınırı yok.",
+        "get_mac": "Mac için indir", "get_win": "Windows için indir", "mac_needs": "Apple çipli Mac, macOS 26 ve üstü, 3,7 MB", "win_needs": "Windows 10 ve 11, 64 bit, 1,6 MB",
         "warning": "İlk açılışta sistem uyarı verir, böyle açılır", "code": "Kaynak kodu", "for_others": {"windows": "Mac'in mi var?", "mac": "Windows mu kullanıyorsun?"}, "feed_title": "Kadraj blogu",
         "lost": ("Böyle bir sayfa yok.", "Adres değişmiş ya da yanlış yazılmış olabilir. Buradan devam et:", "Ana sayfa"),
     },
     "en": {
         "home": "/en", "blog": "/en/blog", "maker": "/en/tugra-avci", "privacy": "/en/privacy", "windows": "/en/windows", "mac": "/en/mac", "feed": "/en/feed.xml",
-        "features": "/en/features", "claude": "/en/edit-videos-with-claude", "gamers": "/en/gamers", "install": "install",
+        "features": "/en/features", "claude": "/en/edit-videos-with-claude", "gamers": "/en/gamers", "streamers": "/en/streamers", "install": "install",
         "menu": "Main menu", "open": "Open or close the menu", "product": "Product", "by_claude": "Edit with Claude", "for_gamers": "For gamers", "resources": "Guides",
         "panel": (("/en/features#record", "kayit", "Record", "Screen, camera, microphone, system sound"), ("/en/edit-videos-with-claude", "claude", "Edit with Claude", "Say what you want, your Claude edits"),
-                  ("/en/gamers", "oyun", "Game clips", "Keep what just happened with one key"), ("/en/features#vertical", "dikey", "Vertical video", "For Shorts, Reels and TikTok"),
-                  ("/en/windows", "window", "Kadraj for Windows", "Windows 10 and 11, 1.4 MB"), ("/en/mac", "laptop", "Kadraj for Mac", "Apple silicon Macs, 3.7 MB")),
+                  ("/en/gamers", "oyun", "Game clips", "Keep what just happened with one key"), ("/en/streamers", "yayin", "Live streaming", "You choose what viewers see"),
+                  ("/en/features#vertical", "dikey", "Vertical video", "For Shorts, Reels and TikTok"),
+                  ("/en/windows", "window", "Kadraj for Windows", "Windows 10 and 11, 1.6 MB"), ("/en/mac", "laptop", "Kadraj for Mac", "Apple silicon Macs, 3.7 MB")),
         "all_features": "All features", "compare": "Compare", "play": "Play the animation", "pause": "Pause the animation",
         "end": "Record. Edit. Share.",
         "other": ("Türkçe", "tr"), "download": "Download", "locale": "en_US",
@@ -84,8 +86,8 @@ T = {
         "byline": 'By <a href="/en/tugra-avci"><b>Tuğra Avcı</b></a>, the developer of Kadraj',
         "note": "Kadraj is free and open source; the other ways on this page get the job done, too.", "checked": "Last checked",
         "toc": "On this page", "read": "Read ›", "next": "Read next", "sources": "sources",
-        "all_text": "File sizes, automatic zoom, checksums and more", "for_gamers_long": "Kadraj for gamers", "get": "Try Kadraj.", "get_text": "Free and open source. No account needed to record, no watermark, no time limit.",
-        "get_mac": "Download for Mac", "get_win": "Download for Windows", "mac_needs": "Apple silicon, macOS 26 or later, 3.7 MB", "win_needs": "Windows 10 and 11, 64-bit, 1.4 MB",
+        "all_text": "File sizes, automatic zoom, checksums and more", "for_gamers_long": "Kadraj for gamers", "for_streamers_long": "Kadraj for streamers", "get": "Try Kadraj.", "get_text": "Free and open source. No account needed to record, no watermark, no time limit.",
+        "get_mac": "Download for Mac", "get_win": "Download for Windows", "mac_needs": "Apple silicon, macOS 26 or later, 3.7 MB", "win_needs": "Windows 10 and 11, 64-bit, 1.6 MB",
         "warning": "Your system shows a warning the first time you open Kadraj. Here’s what to do", "code": "Source code", "for_others": {"windows": "On a Mac?", "mac": "On Windows?"}, "feed_title": "Kadraj blog",
         "lost": ("There’s no such page.", "The address may have changed or been mistyped. Go on from here:", "Home page"),
     },
@@ -217,7 +219,7 @@ def needs(lang):
 def footer(lang, path, other, pages):
     t = T[lang]
     rows = lambda links: "".join(f'      <li><a href="{a}">{n}</a></li>\n' for a, n in links)
-    product = rows([(t["features"], t["all_features"]), (t["claude"], t["by_claude"]), (t["gamers"], t["for_gamers_long"]), (t["windows"], t["for_windows"]), (t["mac"], t["for_mac"])])
+    product = rows([(t["features"], t["all_features"]), (t["claude"], t["by_claude"]), (t["gamers"], t["for_gamers_long"]), (t["streamers"], t["for_streamers_long"]), (t["windows"], t["for_windows"]), (t["mac"], t["for_mac"])])
     guides = rows((p.path, p.crumb) for p in pages if p.lang == lang and p.kind == "guide" and not compare(p))
     others = rows((p.path, p.crumb) for p in pages if p.lang == lang and compare(p))
     links = rows([(t["blog"], "Blog"), (REPO, "GitHub"), (REPO + "/releases", t["releases"]), (REPO + "/issues", t["issues"]), (t["privacy"], t["privacy_name"])])

@@ -55,6 +55,13 @@ namespace Kadraj.Shield
             lock (gate) words = next;
         }
 
+        /// <summary>Whoever removes Kadraj does not leave them behind.</summary>
+        public static void Forget()
+        {
+            if (!IsTrial) Credentials.Delete(Target);
+            lock (gate) words = new string[0];
+        }
+
         /// <summary>What stands on a button that leads here.</summary>
         public static string Title
         {

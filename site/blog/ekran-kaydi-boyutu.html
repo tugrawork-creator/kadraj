@@ -145,8 +145,9 @@
       <a href="/ozellikler#kayit"><img src="/assets/set/kayit-small.webp" width="54" height="54" loading="lazy" alt=""><b>Kayıt</b><span>Ekran, kamera, mikrofon, sistem sesi</span></a>
       <a href="/claude-ile-video-duzenleme"><img src="/assets/set/claude-small.webp" width="54" height="54" loading="lazy" alt=""><b>Claude ile kurgu</b><span>Yaz, kendi Claude'un kurgulasın</span></a>
       <a href="/oyuncular"><img src="/assets/set/oyun-small.webp" width="54" height="54" loading="lazy" alt=""><b>Oyun klipleri</b><span>Az önce olan, tek tuşla klip</span></a>
+      <a href="/yayincilar"><img src="/assets/set/yayin-small.webp" width="54" height="54" loading="lazy" alt=""><b>Canlı yayın</b><span>Ne görüneceğini sen seç</span></a>
       <a href="/ozellikler#dikey"><img src="/assets/set/dikey-small.webp" width="54" height="54" loading="lazy" alt=""><b>Dikey video</b><span>Shorts, Reels ve TikTok için</span></a>
-      <a href="/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Windows için Kadraj</b><span>Windows 10 ve 11, 1,4 MB</span></a>
+      <a href="/windows"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v14h-17zM3.5 9.2h17M6.2 7.1h.1M8.7 7.1h.1"/></svg></i><b>Windows için Kadraj</b><span>Windows 10 ve 11, 1,6 MB</span></a>
       <a href="/mac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5h13v9.5h-13zM2.8 18.5h18.4"/></svg></i><b>Mac için Kadraj</b><span>Apple çipli Mac'ler, 3,7 MB</span></a>
       <a class="row" href="/ozellikler"><b>Bütün özellikler</b></a>
     </div></details>
@@ -208,7 +209,7 @@
 <ul>
   <li>Her 1 Mbit/s, saatte 0,45 GB demektir.</li>
   <li>8 Mbit/s'de 1 saniye tam 1 MB'tır.</li>
-  <li>Ses az yer tutar: 192 kbit/s'lik ses saatte yaklaşık 0,09 GB ekler.</li>
+  <li>Ses az yer tutar: 192 kbit/s'lik ses saatte yaklaşık 0,09 GB ekler. Kadraj, Windows'ta 2.8'den beri sesi çıkan her programı ayrıca yazar; her biri saatte yaklaşık 0,07 GB ekler.</li>
 </ul>
 <p>Bu sayfada 1 GB, 1 milyar bayttır; <a href="https://support.apple.com/tr-tr/102119">Mac de böyle sayar</a>. Windows'ta Dosya Gezgini <a href="https://devblogs.microsoft.com/oldnewthing/20090611-00/?p=17933">1 KB'ı 1.024 bayt saydığı için</a> 5,4 GB'lık kayıt orada 5,02 GB, yani yaklaşık %7 küçük görünür.</p>
 
@@ -235,7 +236,7 @@
 <h2 id="kadraj">Kadraj'da 1 saatlik kayıt ne kadar yer tutar?</h2>
 <p>Kadraj ekran kaydı programında 1080p ve 60 kareyle 1 saatlik kayıt için hesaplanan kılavuz değer Windows'ta 6,7 GB, Mac'te 4,5 GB'tır. Windows'ta belge okuyup yazı yazdığın bir saat çok daha az, durmadan değişen bir görüntü çok daha fazla yer tutar.</p>
 <div class="scroll"><table>
-<caption>Kadraj 2.1.0'dan 2.7.0'a kadar 1 saatlik görüntü, GB. Ölçüm değil, kaynak koddan hesaplanan kılavuz değerler; ses ve kamera hariç</caption>
+<caption>Kadraj 2.1.0'dan 2.8.0'a kadar 1 saatlik görüntü, GB. Ölçüm değil, kaynak koddan hesaplanan kılavuz değerler; ses ve kamera hariç</caption>
 <thead><tr><th scope="col">Görüntü</th><th scope="col">Kayıt, Windows</th><th scope="col">Kayıt, Mac</th><th scope="col">Dışa aktarma, H.264</th><th scope="col">Dışa aktarma, HEVC</th></tr></thead>
 <tbody>
 <tr><th scope="row">1080p, 30 kare</th><td>3,4</td><td>2,2</td><td>5,0</td><td>4,2</td></tr>
@@ -245,7 +246,7 @@
 <tr><th scope="row">4K, 60 kare</th><td>26,9</td><td>17,9</td><td>20,3</td><td>14,6</td></tr>
 </tbody>
 </table></div>
-<p>Kadraj 2.7'de bit hızı ayarı yok; Windows'ta dışa aktarırken dosyaya 10, 20, 50 ya da 100 MB sınırı koyabilirsin. Tablodaki kayıt değeri şu hesaptan çıkar: genişlik × yükseklik × saniyedeki kare × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0,12 (Windows)</a> ya da <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0,08 (Mac)</a>; sonuç Windows'ta 80, Mac'te 40 Mbit/s'yi geçmez. 1920 × 1080 × 60 × 0,12 çarpımı saniyede 14,9 milyon bit, yani 14,9 Mbit/s eder. Dışa aktarmanın <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">kendi formülü</a> var. Gerçek dosya bundan küçük de büyük de olabilir:</p>
+<p>Kadraj 2.8'de bit hızı ayarı yok; Windows'ta dışa aktarırken dosyaya 10, 20, 50 ya da 100 MB sınırı koyabilirsin. Tablodaki kayıt değeri şu hesaptan çıkar: genişlik × yükseklik × saniyedeki kare × <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L109-L110">0,12 (Windows)</a> ya da <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/Sources/Kadraj/Recording/ScreenRecorder.swift#L359-L363">0,08 (Mac)</a>; sonuç Windows'ta 80, Mac'te 40 Mbit/s'yi geçmez. 1920 × 1080 × 60 × 0,12 çarpımı saniyede 14,9 milyon bit, yani 14,9 Mbit/s eder. Dışa aktarmanın <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Export/Exporter.cs#L47-L53">kendi formülü</a> var. Gerçek dosya bundan küçük de büyük de olabilir:</p>
 <ul>
   <li>Windows'ta bu hesap yalnızca kılavuzdur: Kadraj <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Media/VideoEncoder.cs#L234-L240">sabit kaliteyle</a> kaydeder, boyutu ekranda olup biten belirler. Ekran hiç değişmiyorsa <a href="https://github.com/tugrawork-creator/kadraj/blob/v2.1.0/windows/src/Capture/ScreenRecorder.cs#L27-L28">saniyede yalnızca 5 kare</a> yazar.</li>
   <li>Hareketli bir oyun kılavuz değerin üstüne çıkar. Ölçülen bir örnekte 2560 × 1440 bir oyun kaydı 5 dakika 17 saniyede 1,86 GB, yani saatte yaklaşık 21 GB tuttu; tablodaki değer 11,9 GB'tır. Oyun kaydının öbür ayarları <a href="/oyun-oynarken-ekran-kaydi">oyun oynarken ekran kaydı</a> rehberinde.</li>
@@ -325,7 +326,7 @@
       <a class="btn get mac" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-macos-arm64.zip" download>Mac için indir</a>
       <a class="btn get win" href="https://github.com/tugrawork-creator/kadraj/releases/latest/download/Kadraj-windows-x64.zip" download>Windows için indir</a>
     </div>
-    <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 1,4 MB<i> · </i></span><a href="/#kurulum">İlk açılışta sistem uyarı verir, böyle açılır</a></p>
+    <p class="meta"><span class="only-mac">Apple çipli Mac, macOS 26 ve üstü, 3,7 MB<i> · </i></span><span class="only-win">Windows 10 ve 11, 64 bit, 1,6 MB<i> · </i></span><a href="/#kurulum">İlk açılışta sistem uyarı verir, böyle açılır</a></p>
   </div>
 
   <div class="maker">
@@ -360,6 +361,7 @@
       <li><a href="/ozellikler">Bütün özellikler</a></li>
       <li><a href="/claude-ile-video-duzenleme">Claude ile kurgu</a></li>
       <li><a href="/oyuncular">Oyuncular için Kadraj</a></li>
+      <li><a href="/yayincilar">Yayıncılar için Kadraj</a></li>
       <li><a href="/windows">Windows için Kadraj</a></li>
       <li><a href="/mac">Mac için Kadraj</a></li>
     </ul>

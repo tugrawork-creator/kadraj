@@ -113,9 +113,10 @@ namespace Kadraj.App
         }
 
         /// <summary>Whether that is what was seen at the moment. GitHub's machines draw everything themselves, sometimes only five pictures in a second.</summary>
-        internal static bool IsThen(int lateness)
+        /// <param name="widest">The longest time between two pictures of the film, in seconds: the nearest picture may be half of it too late.</param>
+        internal static bool IsThen(int lateness, double widest = 0)
         {
-            return lateness > (IsOnGitHub ? -300 : -130) && lateness < 60;
+            return lateness > (IsOnGitHub ? -300 : -130) && lateness < Math.Max(60, widest * 500 + 30);
         }
 
         /// <summary>A window that shows the time is recorded as a game is, only its last seconds. A screenshot later each moment is looked for.</summary>
@@ -245,7 +246,7 @@ namespace Kadraj.App
                     isRight &= Different(past.At(back), 0, 0, then, new RectI(0, 0, then.Width, then.Height)) == 0;
                 }
                 long each = going.ElapsedMilliseconds / (2 * late.Count + 1);
-                if (part.Width == 0) Check(isRight && late.All(IsThen), name + ": o andaki resim, sapması (ms) " + string.Join(" ", late) + "; biri " + each + " ms");
+                if (part.Width == 0) Check(isRight && late.All(l => IsThen(l, widest)), name + ": o andaki resim, sapması (ms) " + string.Join(" ", late) + "; biri " + each + " ms");
                 else
                 {
                     // The same film as if all of it had been taken

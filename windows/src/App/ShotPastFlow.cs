@@ -222,7 +222,7 @@ namespace Kadraj.App
                     WaitFor(() => model.ShownBack == back, 5000);
                     late.Add(ShotTest.Lateness(model.Shot, window, pressed - (long)(back * RecordingClock.Second)));
                 }
-                Check(late.All(ShotTest.IsThen), "her biri o anın karesi, sapması (ms) " + string.Join(" ", late) + "; görüntünün kendisi basıştan " + ShotTest.Lateness(model.Taken, window, pressed) + " ms sonrası");
+                Check(late.All(l => ShotTest.IsThen(l)), "her biri o anın karesi, sapması (ms) " + string.Join(" ", late) + "; görüntünün kendisi basıştan " + ShotTest.Lateness(model.Taken, window, pressed) + " ms sonrası");
                 Wait(300);
                 Shoot(drawing, "shot-real-past");
             }

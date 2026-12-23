@@ -24,7 +24,8 @@ namespace Kadraj.App
             Console.WriteLine((good ? "  tamam  " : "  HATA   ") + what);
         }
 
-        /// <param name="part">"before": as the downloaded Kadraj, which has been here first. "inside": in the package.</param>
+        /// <param name="part">"before": as the downloaded Kadraj, which has been here first. "inside": in the package. "new": in the package, for somebody who has never had
+        /// another Kadraj. "updated": in the package that has taken its place.</param>
         public static int Run(string part, string folder)
         {
             if (Environment.GetEnvironmentVariable("CI") != "true" || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("KADRAJ_SETTINGS")))
@@ -34,6 +35,8 @@ namespace Kadraj.App
             }
             Directory.CreateDirectory(folder);
             if (part == "before") Before();
+            else if (part == "new") New();
+            else if (part == "updated") Updated();
             else Inside(folder);
             Console.WriteLine(problems == 0 ? "TÜMÜ GEÇTİ" : problems + " SORUN");
             return problems == 0 ? 0 : 1;
@@ -48,6 +51,24 @@ namespace Kadraj.App
             Settings.Shared.Save();
             Check(File.Exists(Settings.FileName), "ayarları: " + Settings.FileName);
             Credentials.Write(KeyName, "test", "eski");
+        }
+
+        static void New()
+        {
+            Check(StorePackage.IsOurs && Settings.Shared.LatestVersion != "99.2", "ayarları olmadan başlıyor");
+            Settings.Shared.LatestVersion = "99.2";
+            Settings.Shared.UsedWithoutSetup = true;
+            Settings.Shared.Save();
+            Check(Settings.Load().LatestVersion == "99.2", "ayarlar kaydediliyor");
+        }
+
+        static void Updated()
+        {
+            Console.WriteLine("Paket: " + StorePackage.Family + ", " + Setup.OwnFile);
+            Check(StorePackage.IsOurs && Setup.IsInstalled && !Setup.IsDue, "güncellenen Kadraj da pakette");
+            Check(Settings.Shared.LatestVersion == "99.2" && Settings.Shared.UsedWithoutSetup, "ayarlar duruyor");
+            Check(Credentials.Read(KeyName) == "yeni", "anahtar duruyor");
+            Check(File.Exists(StorePackage.AliasFile), "başka programlar için adı aynı: " + StorePackage.AliasFile);
         }
 
         static void Inside(string folder)

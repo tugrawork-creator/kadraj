@@ -30,8 +30,12 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 - **Klip**: oyunun yalnızca son 15 ile 120 saniyesini sakla, güzel bir şey olunca tek kısayolla kaydet (⌥⌘M, Windows'ta
   Ctrl+Alt+M). O ana kadar diske hiçbir şey yazılmaz. Windows'ta istersen bağırınca da klip alır: Kadraj yalnızca sesinin
   yüksekliğine bakar
-- Windows'ta **canlı yayın**: kaydederken Twitch, YouTube, Kick ya da başka bir RTMP adresine kayıttaki görünümle yayın
-  yap. Kayıt her zamanki gibi kaydedilir; yayın koparsa kayıt sürer. Yayın anahtarı Windows'un kimlik kasasında durur
+- Windows'ta **canlı yayın**: kaydederken Twitch, YouTube, Kick ya da başka bir RTMP adresine, istersen birkaçına birden,
+  kayıttaki görünümle yayın yap. Kayıt her zamanki gibi kaydedilir; yayın koparsa kayıt sürer. Yayın anahtarı Windows'un
+  kimlik kasasında durur
+- Windows'ta **Yayın Kalkanı**: izleyicinin hangi programları göreceğini sen seçersin, ekranındaki her şeyin gerisi örtülür.
+  Küçük **yayın masasında** gidenleri görür, bir programın görüntüsünü ya da sesini kapatırsın. **Twitch sohbeti** oyununun
+  üstünde durur, yalnızca sen görürsün
 - Windows'ta **ekran görüntüsü**, Ctrl+Alt+F ya da Print Screen ile: bir alan, bir pencere ya da bütün ekran; tam ekran
   oyunda hiç sormadan. Üstüne ok, çerçeve, yazı ve arka plan koy ya da bir yeri geri gelmeyecek biçimde gizle. Oyunun son
   saniyelerini saklarken geç bastıysan önceki beş saniyeden bir kare seç
@@ -53,7 +57,9 @@ uygulaması C# ile, Windows'un kendi getirdikleri üzerine yazıldı: WPF, Direc
 - **Boş anları**, yani hiçbir şeyin kımıldamadığı ve kimsenin konuşmadığı yerleri senin için bulur: hepsini birden
   hızlandır ya da kes
 - Kamera kaydında **sustuğun yerleri** yalnızca sesinden bulur. Bir susmanın en az ne kadar süreceğini sen seçersin
-- **Maskeler** kimsenin görmemesi gerekeni istediğin süre boyunca bulanıklaştırır, piksellere böler ya da örter
+- **Maskeler** kimsenin görmemesi gerekeni istediğin süre boyunca bulanıklaştırır, piksellere böler ya da örter. Windows'ta
+  **Özel Bilgileri Bul** e-posta, telefon ve kart numarası arayıp örter; kaçırabilir, videoyu yine kendin izle
+- Windows'ta her programın sesi ayrı durur: müziği sonradan çıkar, oyunu bırak
 - **Kırpma** kaydın yalnızca önemli yerini gösterir
 - Bastığın **klavye kısayolları** videoda tuş olarak görünebilir. Yalnızca kısayollar; yazdıkların asla, o da kayıttan
   önce açarsan

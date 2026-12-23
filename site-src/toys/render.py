@@ -32,10 +32,12 @@ SITE = {  # scene: how it was drawn for the site
     "claude": FILM + " def=PAPER=hex(FFA67C)|PICS=3.",
     "oyun": FILM + " def=PAPER=hex(A98EFF)|PAD=INK|SA=.3|SK=.9|SP=1.2",
     "dikey": FILM + " def=PAPER=hex(6CCBA6)|PHONEC=CREAM",
+    "yayin": FILM + " def=PAPER=hex(FF93A3)|PAD=INK",
 }
 SMALL = {  # for the menu: which picture of the film, and the square around its main thing
     "kayit": (62, (215, 140, 815, 740)), "claude": (0, (380, 130, 970, 720)),
     "oyun": (0, (250, 320, 830, 900)), "dikey": (62, (270, 210, 810, 750)),
+    "yayin": (0, (190, 205, 700, 715)),
 }
 
 

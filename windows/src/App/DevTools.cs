@@ -216,7 +216,7 @@ namespace Kadraj.App
   Kadraj --session-test <klasör>                         kendi penceresiyle baştan sona kayıtlar yapar
   Kadraj --camera-test <klasör>                          yalnızca kamerayla kayıtlar yapar (kamera bir video dosyası; görünmez, sessiz)
   Kadraj --recycle-test <klasör>                         silinenlerin nereye gittiğini sınar
-  Kadraj --store-test <before|inside> <klasör>           Microsoft Store paketinde neyin başka olduğunu sınar (yalnızca GitHub'da)
+  Kadraj --store-test <before|inside|new|updated> <klasör>  Microsoft Store paketinde neyin başka olduğunu sınar (yalnızca GitHub'da)
   Kadraj --ui-test <klasör> <video>                      pencerelerin düğmeleriyle baştan sona kayıtlar yapar
   Kadraj --ui-shots <klasör> <video>                     pencerelerin ekran dışında resmini çeker
   Kadraj --ui-library <boş-klasör>                       kütüphaneyi uydurma kayıtlarla doldurup resmini çeker (görünmez, sessiz)
