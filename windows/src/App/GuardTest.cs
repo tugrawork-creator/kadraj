@@ -213,7 +213,8 @@ namespace Kadraj.App
                 clip = Clip(s, store, 12);
                 Check(clip.Health == ClipHealth.Still, "görüntü altı saniyedir aynı: " + clip.Health);
                 window.IsStill = false;
-                clip = Clip(s, store, 13);
+                // Saving takes a slow computer longer than the picture has stood still.
+                clip = Clip(s, store, s.Clock.Length / (double)Second + 1.5);
                 Check(clip.Health == ClipHealth.Fine, "yine kıpırdıyor: " + clip.Health);
             }
             finally
