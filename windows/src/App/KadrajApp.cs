@@ -199,7 +199,11 @@ namespace Kadraj.App
             app.SessionEnding += delegate
             {
                 // This first: it needs the network, and goes on while the rest is done.
-                foreach (EditorWindow e in editors.Values) e.StopAtWiro();
+                foreach (EditorWindow e in editors.Values)
+                {
+                    e.StopAtWiro();
+                    e.Inspector.Assistant.Cancel();
+                }
                 FilmQueue.Shared.Cancel();
                 ChatCopy.Shared.Cancel();
                 Coordinator.FinishInAHurry();

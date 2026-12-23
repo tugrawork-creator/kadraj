@@ -71,7 +71,7 @@ namespace Kadraj.App
                 Type(System.Windows.Input.Key.Tab);
                 Check(!set.Contains(Keyboard.FocusedElement as UIElement), "sekme tuşu gradyanların hepsini birden geçiyor");
 
-                RadioButton[] tabs = All<RadioButton>(w.Inspector).Where(b => b.IsVisible && b.GroupName == "tabs").ToArray();
+                RadioButton[] tabs = All<RadioButton>(w.Inspector).Where(b => b.IsVisible && b.GroupName == "tabs").Skip((int)InspectorTab.Background).ToArray();
                 tabs[0].Focus();
                 Type(System.Windows.Input.Key.Down);
                 arrives = tabs[1].IsKeyboardFocused && w.Inspector.Tab == InspectorTab.Background;

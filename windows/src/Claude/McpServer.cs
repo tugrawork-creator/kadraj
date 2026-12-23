@@ -59,7 +59,7 @@ namespace Kadraj.Claude
         }
 
         /// <summary>What Claude is told about the tools. The Mac has the same ones; what only this program can do is added here.</summary>
-        static List<object> Tools()
+        public static List<object> Tools()
         {
             List<object> tools = (List<object>)Json.Parse(Resources.Text("claude.tools.json"));
             foreach (Dictionary<string, object> tool in tools)

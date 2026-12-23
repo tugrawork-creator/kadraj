@@ -14,7 +14,7 @@ if errorlevel 1 exit /b 1
 "%FW%\csc.exe" /nologo /noconfig /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /unsafe %DEBUG% ^
  /warn:4 /nowarn:0649 /out:build\Kadraj.exe /win32manifest:res\app.manifest /win32icon:res\kadraj.ico ^
  "/lib:%FW%,%FW%\WPF,%WINDIR%\System32\WinMetadata" ^
- /r:System.dll /r:System.Core.dll /r:System.IO.Compression.dll /r:System.Xml.dll /r:System.Runtime.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
+ /r:System.dll /r:System.Core.dll /r:System.IO.Compression.dll /r:System.Xml.dll /r:System.Runtime.dll /r:System.Security.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
  /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll ^
  /r:UIAutomationTypes.dll /r:UIAutomationProvider.dll ^
  /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll ^
@@ -29,4 +29,5 @@ if errorlevel 1 exit /b 1
  /res:res\kadraj.ico,kadraj.ico ^
  /res:..\Resources\claude\tools.json,claude.tools.json ^
  /res:..\Resources\claude\instructions.txt,claude.instructions.txt ^
+ /res:..\Resources\claude\panel.txt,claude.panel.txt ^
  /recurse:src\*.cs

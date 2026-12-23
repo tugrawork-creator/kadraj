@@ -9,7 +9,7 @@ using Kadraj.Design;
 
 namespace Kadraj.Editor
 {
-    enum InspectorTab { Background, Camera, Cursor, Zoom, Mask, Clip, Sound, Text }
+    enum InspectorTab { Assistant, Background, Camera, Cursor, Zoom, Mask, Clip, Sound, Text }
 
     /// <summary>
     /// The panel on the right: everything that can be set. The names of its pages stand at the side, all of them in sight.
@@ -18,7 +18,7 @@ namespace Kadraj.Editor
     sealed class Inspector : Grid
     {
         const double ButtonHeight = 66, Between = 6;
-        static readonly string[] Signs = { Glyph.Picture, Glyph.Video, Glyph.Mouse, Glyph.ZoomIn, Glyph.Hide, Glyph.Film, Glyph.Speaker, Glyph.Letters };
+        static readonly string[] Signs = { Glyph.Wand, Glyph.Picture, Glyph.Video, Glyph.Mouse, Glyph.ZoomIn, Glyph.Hide, Glyph.Film, Glyph.Speaker, Glyph.Letters };
 
         readonly EditorModel model;
         readonly RadioButton[] buttons = new RadioButton[Signs.Length];
@@ -30,7 +30,7 @@ namespace Kadraj.Editor
             this.model = model;
             ColumnDefinitions.Add(new ColumnDefinition());
             ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            string[] names = { Text.Get("Arka Plan"), Text.Get("Kamera"), Text.Get("İmleç"), Text.Get("Zoom"), Text.Get("Maske"), Text.Get("Klip"), Text.Get("Ses"), Text.Get("Yazı") };
+            string[] names = { Text.Get("Yapay Zekâ"), Text.Get("Arka Plan"), Text.Get("Kamera"), Text.Get("İmleç"), Text.Get("Zoom"), Text.Get("Maske"), Text.Get("Klip"), Text.Get("Ses"), Text.Get("Yazı") };
             // What a camera has seen has no second picture, and neither that nor a film nor a game have a pointer: the pages
             // would have nothing to set.
             bool[] isLeftOut = new bool[names.Length];
@@ -63,9 +63,14 @@ namespace Kadraj.Editor
 
             TextPage = new TextPage(model, thumbnails);
             Glimpse own = new Glimpse(model, thumbnails);
+            Assistant = new AssistantPage(model, tab => Tab = tab, delegate(int section)
+            {
+                Tab = InspectorTab.Text;
+                TextPage.Section = section;
+            });
             pages = new FrameworkElement[]
             {
-                new BackgroundPage(model, own), new CameraPage(model, own), new CursorPage(model), new ZoomPage(model, thumbnails), new MaskPage(model, own), new ClipPage(model), new SoundPage(model), TextPage
+                Assistant, new BackgroundPage(model, own), new CameraPage(model, own), new CursorPage(model), new ZoomPage(model, thumbnails), new MaskPage(model, own), new ClipPage(model), new SoundPage(model), TextPage
             };
             foreach (FrameworkElement p in pages)
             {
@@ -84,6 +89,7 @@ namespace Kadraj.Editor
 
         public FrameworkElement Page { get { return pages[(int)Tab]; } }
         public TextPage TextPage { get; private set; }
+        public AssistantPage Assistant { get; private set; }
 
         void Show(InspectorTab tab)
         {

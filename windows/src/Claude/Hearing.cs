@@ -43,8 +43,6 @@ namespace Kadraj.Claude
     /// </summary>
     sealed class Hearing : IDisposable
     {
-        /// <summary>Most programs give up after a minute (milliseconds).</summary>
-        const int Patience = 40000;
         /// <summary>For the loudest moments: the length of one field, how far a field looks around itself, and how far two moments are apart (seconds).</summary>
         const double Field = 0.25, Around = 0.5, Apart = 6;
         /// <summary>From here on something is louder than usual (dB).</summary>
@@ -56,9 +54,13 @@ namespace Kadraj.Claude
         readonly Dictionary<string, Listening> known = new Dictionary<string, Listening>();
         readonly CancellationTokenSource stop = new CancellationTokenSource();
 
+        /// <summary>Returns when the films are closed: then their folder may go.</summary>
         public void Dispose()
         {
             stop.Cancel();
+            Listening[] all;
+            lock (known) all = known.Values.ToArray();
+            for (Stopwatch waited = Stopwatch.StartNew(); waited.ElapsedMilliseconds < 2000 && all.Any(l => !l.IsDone); ) Thread.Sleep(5);
         }
 
         /// <summary>Begins to listen to a film, unless that was done before.</summary>
@@ -94,10 +96,10 @@ namespace Kadraj.Claude
             to.IsDone = true;
         }
 
-        /// <summary>Waits until all of them are done, but not for long.</summary>
-        public static void Wait(IEnumerable<Listening> all, Action<double, string> progress, CancellationToken cancel)
+        /// <summary>Waits until all of them are done, but not longer than that (milliseconds).</summary>
+        public static void Wait(IEnumerable<Listening> all, Action<double, string> progress, CancellationToken cancel, int patience)
         {
-            for (Stopwatch waited = Stopwatch.StartNew(); waited.ElapsedMilliseconds < Patience && all.Any(l => !l.IsDone); Thread.Sleep(20))
+            for (Stopwatch waited = Stopwatch.StartNew(); waited.ElapsedMilliseconds < patience && all.Any(l => !l.IsDone); Thread.Sleep(20))
             {
                 cancel.ThrowIfCancellationRequested();
                 progress(all.Min(l => l.IsDone ? 1 : l.Progress), "Listening to the recording");

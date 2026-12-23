@@ -162,7 +162,17 @@ namespace Kadraj.App
                 Check(m.Project.Clips.Count == 1 && Near(pause.Value, 0.6, 0.001), "tek adımda geri alındı, ayar yerinde");
                 pause.Choose(IdleRules.CalmestPause);
                 Check(WaitFor(() => Says(w, "Yok"), 3000) && !Button(w.Inspector, "Kes").IsEnabled, "en sakin ayarda kesilecek yer yok");
+                pause.Choose(IdleRules.StandardPause);
             }
+            // The same with one button, on the page of the assistant. No account is needed for it.
+            w.Inspector.Tab = InspectorTab.Assistant;
+            Wait(50);
+            Press(Button(w.Inspector, "Boş Yerleri Kes"));
+            Check(WaitFor(() => m.Project.Clips.Count > 1, 20000) && m.Duration < 9 && Has(w.Inspector, "Geri Al") && Kadraj.Assistant.Accounts.Current == Kadraj.Assistant.Way.None, "tek düğmeyle, hesapsız: süre " + m.Duration.ToString("0.00"));
+            ShootPage(w, "assistant-idle");
+            Press(Button(w.Inspector, "Geri Al"));
+            Wait(50);
+            Check(m.Project.Clips.Count == 1 && !Has(w.Inspector, "Geri Al"), "geri alındı");
             Project latest = ProjectStore.Shared.Projects.Find(x => x.Id == p.Id);
             ProjectStore.Shared.Delete(latest ?? p);
             Wait(100);

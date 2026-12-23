@@ -102,6 +102,7 @@ jobs:
           "$BIN" --face-test check/face
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
+          "$BIN" --ui-assistant check/assistant
 
       - name: Streams
         if: ${{ !cancelled() && matrix.part == 'engine' }}

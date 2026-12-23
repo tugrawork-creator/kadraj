@@ -1,0 +1,527 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using Kadraj.Assistant;
+using Kadraj.Design;
+using Kadraj.Editor;
+using Kadraj.Interop;
+using Kadraj.Library;
+using Kadraj.Models;
+
+namespace Kadraj.App
+{
+    /// <summary>
+    /// --ui-assistant: somebody else edits. OpenAI, the sign-in and Anthropic are a small server on this computer (FakeMinds):
+    /// nothing leaves it, nothing costs anything, and no key is a real one.
+    /// </summary>
+    static partial class UiTest
+    {
+        static FakeMinds minds;
+
+        public static int AssistantFlow(string output)
+        {
+            Start(output);
+            if (File.Exists(Settings.FileName)) File.Delete(Settings.FileName);
+            Kadraj.Assistant.Talk.Hurry = true;
+            List<string> questions = new List<string>();
+            int answer = 0;
+            Dialog.Robot = delegate(string title, string[] buttons)
+            {
+                questions.Add(title);
+                return answer;
+            };
+            using (minds = new FakeMinds())
+            {
+                foreach (string name in new[] { "KADRAJ_CLAUDE_URL", "KADRAJ_OPENAI_URL", "KADRAJ_CHATGPT_URL" }) Environment.SetEnvironmentVariable(name, minds.Address);
+                TalkingTo(true);
+                TalkingTo(false);
+                SigningIn();
+                KadrajApp.OpenEditor(DirectedSample());
+                EditorWindow w = Open<EditorWindow>();
+                Check(WaitFor(() => !w.Player.IsLoading, 20000) && w.Player.LoadError == null, "düzenleyici açıldı " + w.Player.LoadError);
+                w.Inspector.Tab = InspectorTab.Assistant;
+                Wait(300);
+                Connecting(w);
+                Wishing(w);
+                Clipping(w);
+                GoingWrong(w);
+                OwnKeys(w, a => answer = a, questions);
+                ByItself(w);
+                Closing(w);
+            }
+            return Finish();
+        }
+
+        static FakeMinds.Turn Says(string words, params string[] tools)
+        {
+            return new FakeMinds.Turn { Words = words, Tools = tools };
+        }
+
+        static FakeMinds.Turn Refuses(int status, string code)
+        {
+            return new FakeMinds.Turn { Status = status, Code = code };
+        }
+
+        static Exception ProblemOf(Action action)
+        {
+            try
+            {
+                action();
+                return null;
+            }
+            catch (Exception e)
+            {
+                return e;
+            }
+        }
+
+        // ------------------------------------------------------------------ Without a window
+
+        static void TalkingTo(bool isClaude)
+        {
+            Way way = isClaude ? Way.Claude : Way.OpenAi;
+            string key = isClaude ? FakeMinds.ClaudeKey : FakeMinds.OpenAiKey;
+            Console.WriteLine("Konuşma: " + Accounts.NameOf(way));
+            CancellationToken never = CancellationToken.None;
+            Func<Talk> begin = delegate
+            {
+                minds.Forget();
+                return isClaude ? (Talk)new ClaudeTalk(key, ClaudeTalk.Minds[0], "Rules", Workbench.Tools()) : new OpenAiTalk((again, cancel) => key, OpenAiTalk.Minds[0], "Rules", Workbench.Tools());
+            };
+            minds.Plan();
+            Check(ProblemOf(() => Accounts.Try(way, key, never)) == null, "doğru anahtar tanınıyor");
+            RefusedException refusal = ProblemOf(() => Accounts.Try(way, key + "x", never)) as RefusedException;
+            Check(refusal != null && refusal.Status == 401 && Trouble.Of(refusal, way).Page == (isClaude ? Accounts.ClaudeKeys : Accounts.OpenAiKeys), "yanlış anahtar: " + (refusal == null ? "?" : Trouble.Of(refusal, way).Words));
+
+            // Two tools in one answer, one of them with nonsense; then busy, broken off, and well again.
+            minds.Plan(Says("Bakıyorum.", "look", "{\"times\":[1,2]}", "edit_recording", "{\"keep\":\"}{\"}"), Refuses(isClaude ? 529 : 503, isClaude ? "overloaded_error" : "server_is_overloaded"),
+                Refuses(429, isClaude ? "rate_limit_error" : "rate_limit_exceeded"), new FakeMinds.Turn { Words = "Yarım kalan", IsBroken = true }, Says("Hazır: ilk bölüm kesildi."));
+            Talk talk = begin();
+            List<string> written = new List<string>();
+            talk.Say("Kısalt");
+            Reply reply = talk.Ask(written.Add, never);
+            Check(reply.End == ReplyEnd.Calls && reply.Calls.Count == 2 && reply.Calls[0].Name == "look" && reply.Calls[0].Fields != null && reply.Words == "Bakıyorum." && written.Count > 1, "iki araç istedi, yazarken görünüyor");
+            talk.Give(reply.Calls.ConvertAll(c => new Outcome { Id = c.Id, Words = "Tamam", HasFailed = c.Name != "look" }));
+            written.Clear();
+            reply = talk.Ask(written.Add, never);
+            Check(reply.End == ReplyEnd.Done && reply.Words == "Hazır: ilk bölüm kesildi." && minds.Left == 0, "yoğunluk, sınır ve kopan bağlantıdan sonra yanıt tam geldi: " + reply.Words);
+            Check(minds.Complaints.Length == 0 && !talk.IsBroken, "sunucunun bir itirazı yok " + minds.Complaints);
+            double wanted = isClaude ? 5000 * 4e-6 + 15000 * 0.2e-6 + 1000 * 20e-6 : 5000 * 2e-6 + 15000 * 0.1e-6 + 1000 * 10e-6;
+            Check(talk.Cost >= 2 * wanted - 1e-9 && talk.Cost < 3 * wanted + 1e-9, "tutar " + talk.Cost.ToString("0.0000") + " $, bir soru " + wanted.ToString("0.0000") + " $");
+            string body = minds.Questions[0].Body;
+            Check(body.Contains("\"make_clip\"") && !body.Contains("\"new_version\"") && !body.Contains("\"export_video\"") && !body.Contains("list_recordings"), "araçlar bu kayda göre");
+
+            // What does not get better by waiting is asked once.
+            foreach (FakeMinds.Turn no in new[] { isClaude ? Refuses(402, "billing_error") : Refuses(429, "credit_balance_exhausted"), Refuses(404, isClaude ? "not_found_error" : "model_not_found"), Refuses(413, "request_too_large") })
+            {
+                minds.Plan(no, Says("olmaz"));
+                talk = begin();
+                talk.Say("Kısalt");
+                Exception e = ProblemOf(() => talk.Ask(null, never));
+                Trouble t = Trouble.Of(e, way);
+                Check(e is RefusedException && minds.Left == 1 && talk.IsBroken && t.Words.Length > 0 && (no.Status == 404 || no.Status == 413 || t.Page != null), no.Code + ": " + t.Words);
+            }
+            minds.Plan(Refuses(500, "server_error"), Refuses(500, "server_error"), Refuses(500, "server_error"), Refuses(500, "server_error"), Says("olmaz"));
+            talk = begin();
+            talk.Say("Kısalt");
+            Check(ProblemOf(() => talk.Ask(null, never)) is RefusedException && minds.Left == 1, "dört denemeden sonra bırakıyor");
+            foreach (bool isRefused in new[] { true, false })
+            {
+                minds.Plan(new FakeMinds.Turn { Words = "Yok", IsRefused = isRefused, IsCut = !isRefused });
+                talk = begin();
+                talk.Say("Kısalt");
+                reply = talk.Ask(null, never);
+                Check(reply.End == (isRefused ? ReplyEnd.Refused : ReplyEnd.Cut) && talk.IsBroken, isRefused ? "yapmak istemedi" : "yarıda kesildi");
+            }
+            // Given up while it is writing
+            using (CancellationTokenSource stop = new CancellationTokenSource())
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                minds.Plan(new FakeMinds.Turn { Words = "Uzun uzun anlatıyor", Until = until });
+                talk = begin();
+                talk.Say("Kısalt");
+                Exception e = ProblemOf(() => talk.Ask(delegate { stop.Cancel(); }, stop.Token));
+                Check(e is OperationCanceledException && talk.IsBroken, "vazgeçince hemen duruyor " + (e == null ? "?" : e.GetType().Name));
+                until.Set();
+            }
+        }
+
+        static void SigningIn()
+        {
+            Console.WriteLine("ChatGPT ile giriş");
+            CancellationToken never = CancellationToken.None;
+            Func<Func<string, int>, Exception> signIn = browser => ProblemOf(() => ChatGpt.SignIn(page => Task.Run(() => browser(page)), never));
+            minds.Plan();
+            Check(!ChatGpt.IsConnected && ProblemOf(() => ChatGpt.Pass(false, never)) is SignedOutException, "başta kimse yok");
+            Check(signIn(page => minds.Agree(page, false)) is OperationCanceledException && !ChatGpt.IsConnected, "izin vermeyen bağlanmıyor");
+            int stranger = 0;
+            Exception e = signIn(delegate(string page)
+            {
+                stranger = minds.Agree(page, true, "somebody-else");
+                return minds.Agree(page);
+            });
+            Check(e == null && stranger == 404 && ChatGpt.IsConnected && ChatGpt.Account == "o•••@example.com", "başkasının yanıtı sayılmıyor, doğrusu bağlıyor: " + ChatGpt.Account + " " + e);
+            string first = ChatGpt.Pass(false, never);
+            Check(first == ChatGpt.Pass(false, never) && ChatGpt.Pass(true, never) != first && minds.Complaints.Length == 0, "geçiş saklanıyor, kabul edilmeyince yenisi alınıyor " + minds.Complaints);
+
+            minds.Account = "user-example-2";
+            Check(signIn(page => minds.Agree(page)) is UserException, "başka bir hesapla sessizce değişmiyor");
+            minds.Account = "user-example-1";
+            minds.Nonce = "wrong";
+            Check(signIn(page => minds.Agree(page)) is UserException, "bu soruya verilmemiş kimlik kabul edilmiyor");
+            minds.Nonce = "";
+            minds.Audience = "app_someone_else";
+            Check(signIn(page => minds.Agree(page)) is UserException, "başka bir uygulamaya verilmiş kimlik kabul edilmiyor");
+            minds.Audience = FakeMinds.Client;
+            string scope = minds.Scope;
+            minds.Scope = "openid profile email offline_access";
+            Check(signIn(page => minds.Agree(page)) is UserException && !ChatGpt.IsConnected, "plan izni yoksa bağlı sayılmıyor");
+            minds.Scope = scope;
+            Check(signIn(page => minds.Agree(page)) == null && ChatGpt.IsConnected, "yeniden girince bağlı");
+            minds.IsSignedOut = true;
+            Check(ProblemOf(() => ChatGpt.Pass(true, never)) is SignedOutException && !ChatGpt.IsConnected, "girişi biten yeniden girmek zorunda");
+            minds.IsSignedOut = false;
+            ChatGpt.SignOut();
+            Check(minds.Complaints.Length == 0, "sunucunun bir itirazı yok " + minds.Complaints);
+        }
+
+        // ------------------------------------------------------------------ In the editor
+
+        static AssistantSheet SheetOf(EditorWindow w)
+        {
+            return w.Inspector.Assistant.Sheet;
+        }
+
+        static void ShootAssistant(EditorWindow w, string name)
+        {
+            Wait(120);
+            ShootPart((FrameworkElement)SheetOf(w).Content, "assistant-" + name);
+            ShootPart(w.Inspector.Assistant, "assistant-" + name + "-panel");
+        }
+
+        static bool Tells(EditorWindow w, string beginning)
+        {
+            return All<TextBlock>(w.Inspector.Assistant).Any(t => t.IsVisible && t.Text.StartsWith(beginning, StringComparison.Ordinal));
+        }
+
+        static TextBox WishOf(EditorWindow w)
+        {
+            return All<TextBox>(w.Inspector.Assistant).Single(t => t.IsVisible);
+        }
+
+        static void Wish(EditorWindow w, string words)
+        {
+            WishOf(w).Text = words;
+            Press(Button(w.Inspector, "Yaptır"));
+        }
+
+        static bool IsDone(EditorWindow w)
+        {
+            bool isOver = WaitFor(() => !Has(w.Inspector.Assistant, "Vazgeç"), 60000);
+            Wait(120);
+            return isOver;
+        }
+
+        static void Connecting(EditorWindow w)
+        {
+            Console.WriteLine("Panel: bağlanmak");
+            AssistantPage page = w.Inspector.Assistant;
+            Check(Has(page, "ChatGPT ile Devam Et") && Has(page, "Claude Anahtarı Kullan") && Has(page, "Boş Yerleri Kes") && !Has(page, "Yaptır") && minds.All.Count(a => a.Path == "/v1/models") == 0,
+                "hesap yokken yollar görünüyor, hiçbir şey sorulmuyor");
+            Shoot(w, "assistant-window");
+            ShootAssistant(w, "start");
+            minds.Plan();
+            Outside.Opened.Clear();
+            minds.IsEligible = false;
+            Press(Button(page, "ChatGPT ile Devam Et"));
+            Check(WaitFor(() => Outside.Opened.Count == 1, 5000) && Has(page, "Vazgeç"), "tarayıcı açıldı, bekliyor");
+            ShootAssistant(w, "signing-in");
+            string opened = Outside.Opened[0];
+            Task.Run(() => minds.Agree(opened));
+            Check(WaitFor(() => Tells(w, Text.Get("OpenAI, bu ChatGPT hesabının planını başka uygulamalarda kullanmasına izin vermiyor. Kendi anahtarınla ya da Claude ile devam edebilirsin.")), 10000) && !ChatGpt.IsConnected && !Has(page, "Yaptır"),
+                "izin verilmeyen hesap: nedenini söylüyor");
+            ShootAssistant(w, "not-eligible");
+            minds.IsEligible = true;
+            Press(Button(page, "ChatGPT ile Devam Et"));
+            Check(WaitFor(() => Outside.Opened.Count == 2, 5000), "yeniden deneniyor");
+            opened = Outside.Opened[1];
+            Task.Run(() => minds.Agree(opened));
+            Check(WaitFor(() => Has(page, "Yaptır"), 10000) && Has(page, "Tamam") && Tells(w, Text.Get("ChatGPT planın kullanılıyor")) && Has(page, "Kullanımı Yönet"), "bağlandı, neyin kullanıldığı yazıyor");
+            ShootAssistant(w, "connected");
+            Shoot(w, "assistant-window-connected");
+            Press(Button(page, "Tamam"));
+            Check(!Has(page, "Tamam") && minds.Complaints.Length == 0, "bir kere söyleniyor " + minds.Complaints);
+            RingsAreWhole(w, page, "yapay zekâ sayfası");
+        }
+
+        static void Wishing(EditorWindow w)
+        {
+            Console.WriteLine("Panel: kurgulatmak");
+            EditorModel m = w.Model;
+            AssistantPage page = w.Inspector.Assistant;
+            Project before = Json.Copy(m.Project);
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                minds.Forget();
+                minds.Plan(Says("", "look", "{\"times\":[2,14,30]}"), Says("", "edit_recording", "{\"keep\":[{\"from\":3,\"to\":2}]}"),
+                    Says("", "edit_recording", "{\"recording\":\"last\",\"name\":\"Başka ad\",\"keep\":[{\"from\":10,\"to\":20},{\"from\":25,\"to\":42}],\"zooms\":[{\"from\":26,\"to\":28,\"scale\":1.6,\"x\":0.4,\"y\":0.5}]}"),
+                    Says("", "look", "{\"view\":\"video\",\"times\":[12,27]}"),
+                    new FakeMinds.Turn { Words = "Başındaki ve sonundaki boşluğu attım, bağırdığın yere yakınlaştım. 25. saniyeye bir bak.", Until = until });
+                Press(Button(page, "Baştan Sona Düzenle"));
+                Check(Has(page, "Vazgeç") && !Has(page, "Dikey Yap") && Tells(w, "“" + Text.Get("Baştan Sona Düzenle")), "çalışıyor, ne istendiği yazıyor");
+                Check(WaitFor(() => Tells(w, "Başındaki ve sonundaki"), 60000), "yazdığı geldikçe görünüyor");
+                Check(Json.Same(m.Project.Clips, before.Clips), "bitene kadar kurguya dokunmuyor");
+                ShootAssistant(w, "running");
+                until.Set();
+            }
+            Check(IsDone(w) && minds.Left == 0 && minds.Complaints.Length == 0, "bitti " + minds.Complaints);
+            List<FakeMinds.Asked> asked = minds.Questions;
+            Check(asked.Count == 5 && asked[0].Body.Contains("WHAT HAPPENS") && asked[0].Body.Contains("HOW IT IS EDITED NOW") && asked[0].Head("authorization").StartsWith("Bearer pass-"), "kaydın anlatımı ilk soruda, planın geçişiyle");
+            Check(asked[1].Body.Contains("data:image/jpeg;base64,") && !asked[0].Body.Contains("data:image"), "resim yalnızca istenince gidiyor");
+            Check(m.Project.Clips.Count == 2 && Math.Abs(m.Project.Clips[0].SourceStart - 10) < 0.7 && m.Project.Zooms.Count == 1 && m.Project.Name == before.Name && m.UndoTitle == Text.Format("Geri Al: %@", Text.Get("Yapay Zekâ Kurgusu")),
+                "kurgu uygulandı, adı değişmedi: " + string.Join(", ", m.Project.Clips.Select(c => Say(c.SourceStart) + "-" + Say(c.SourceEnd))));
+            Check(Has(page, "Geri Al") && !Tells(w, Text.Get("Bu iş yaklaşık %@ tuttu.").Split('%')[0]), "geri alınabiliyor, planda tutar yazmıyor");
+            ShootAssistant(w, "done");
+            Shoot(w, "assistant-window-done");
+            Press(Button(page, "Geri Al"));
+            Wait(80);
+            Check(Session.IsSame(m.Project, before) && !Has(page, "Geri Al"), "tek adımda geri alındı");
+            m.Redo();
+            Wait(80);
+            Check(m.Project.Clips.Count == 2, "yinelendi");
+
+            // It remembers what was said, and hears that the user has changed something.
+            m.Update("Sınama", p => p.Zooms.Clear(), false);
+            minds.Plan(Says("", "edit_recording", "{\"shape\":\"9:16\",\"fill\":true}"), Says("Dikey oldu."));
+            Wish(w, "Şimdi dikey yap");
+            Check(WishOf(w).Text.Length == 0 && IsDone(w) && minds.Complaints.Length == 0, "aynı sohbet sürüyor " + minds.Complaints);
+            string news = minds.Questions[0].Body;
+            Check(news.Contains("The user has changed the edit since") && news.Contains("Şimdi dikey yap") && m.Project.Style.Aspect == AspectRatio.Portrait9x16 && m.Project.Clips.Count == 2 && m.Project.Zooms.Count == 0,
+                "değişikliği duydu, kendi yaptığını bozmadı");
+            m.Undo();
+
+            // The user goes on editing meanwhile.
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                minds.Plan(Says("", "edit_recording", "{\"keep\":[{\"from\":12,\"to\":18}]}"), new FakeMinds.Turn { Words = "Kısalttım.", Until = until });
+                Wish(w, "Daha da kısalt");
+                WaitFor(() => Tells(w, "Kısalttım"), 30000);
+                m.Update("Sınama", p => p.CameraStyle.Corner = ScreenCorner.TopLeft, false);
+                Project mine = m.Project;
+                until.Set();
+                Check(IsDone(w) && m.Project == mine && Has(page, "Yine de Uygula") && !Has(page, "Geri Al"), "kullanıcı bu sırada düzenlediyse üstüne yazmıyor");
+                ShootAssistant(w, "meanwhile");
+                Press(Button(page, "Yine de Uygula"));
+                Wait(80);
+                Check(m.Project.Clips.Count == 1 && Has(page, "Geri Al") && !Has(page, "Yine de Uygula"), "isteyince uyguluyor");
+                m.Undo();
+            }
+
+            // Only words
+            minds.Plan(Says("1. Kaleyi son anda kurtardık\n2. Bu nasıl oldu?\n3. Kale savunması\n\nKaleyi üç kişi savunduk."));
+            Project same = m.Project;
+            Press(Button(page, "Başlık ve Açıklama Yaz"));
+            Check(IsDone(w) && m.Project == same && Has(page, "Kopyala") && !Has(page, "Geri Al"), "yalnızca metin: kurgu değişmedi");
+            Ui.Copied = null;
+            Press(Button(page, "Kopyala"));
+            Check(Ui.Copied != null && Ui.Copied.StartsWith("1. Kaleyi"), "kopyalandı");
+            ShootAssistant(w, "words");
+        }
+
+        static void Clipping(EditorWindow w)
+        {
+            Console.WriteLine("Panel: klipler");
+            EditorModel m = w.Model;
+            AssistantPage page = w.Inspector.Assistant;
+            ProjectStore store = ProjectStore.Shared;
+            int before = store.Projects.Count;
+            HashSet<Guid> known = new HashSet<Guid>(store.Projects.Select(p => p.Id));
+            Project same = m.Project;
+            string clip = "{\"name\":\"Kale savunması\",\"why\":\"Son anda gelen kurtarış ve bağırış\",\"keep\":[{\"from\":24,\"to\":31}],\"shape\":\"9:16\",\"fill\":true}";
+            minds.Plan(Says("", "make_clip", clip, "make_clip", "{\"name\":\"Giriş\",\"keep\":[{\"from\":10,\"to\":19}]}"), Says("", "make_clip", "{\"name\":\"\",\"why\":\"?\"}"),
+                Says("", "make_clip", "{\"name\":\"Kapanış\",\"why\":\"Vedalaşma\",\"keep\":[{\"from\":33,\"to\":41}]}", "make_clip", "{\"name\":\"Girişteki plan\",\"why\":\"Ne yapacağını anlatıyor\",\"replaces\":2,\"keep\":[{\"from\":11,\"to\":18}]}"),
+                Says("", "look", "{\"clip\":1,\"view\":\"video\",\"times\":[26]}"), Says("Üç klip önerdim, en iyisi kaledeki."));
+            Press(Button(page, "Kısa Klipler Çıkar"));
+            Check(IsDone(w) && minds.Left == 0 && minds.Complaints.Length == 0, "bitti " + minds.Complaints);
+            Check(minds.Questions[2].Body.Contains("is missing") && minds.Questions[4].Body.Contains("Clip 1."), "yanlış isteneni düzeltmesi için söyledi, kendi klibine baktı");
+            ToggleButton[] rows = All<ToggleButton>(page).Where(t => t.IsVisible).ToArray();
+            Check(m.Project == same && store.Projects.Count == before && rows.Length == 3 && rows.All(r => r.IsChecked == true) && Has(page, "3 Klibi Yap") || Tells(w, Text.Format("%lld klip önerisi", 3)), "üç öneri, seçilmeden hiçbiri yapılmadı: " + rows.Length);
+            ShootAssistant(w, "clips");
+            Press(rows[2]);
+            Wait(80);
+            ButtonBase make = All<Button>(page).FirstOrDefault(b => b.IsVisible && TextOf(b) == Text.Format("%lld Klibi Yap", 2));
+            Check(make != null, "seçilmeyen sayılmıyor");
+            if (make == null) return;
+            Press(make);
+            Check(WaitFor(() => store.Projects.Count == before + 2, 30000), "iki klip kütüphanede");
+            Wait(200);
+            Project made = store.Projects.Find(p => !known.Contains(p.Id) && p.Name.StartsWith("Kale savunması")), second = store.Projects.Find(p => !known.Contains(p.Id) && p.Name.StartsWith("Girişteki plan"));
+            Check(made != null && second != null && made.Style.Aspect == AspectRatio.Portrait9x16 && Math.Abs(made.OutputDuration - 7) < 1 && File.Exists(Path.Combine(store.FolderOf(made), made.Screen.File)) && store.Projects.All(p => known.Contains(p.Id) || p.Name != "Kapanış"),
+                "ikisi de kendi kurgusuyla: " + (made == null ? "?" : Say(made.OutputDuration)));
+            Check(All<Button>(page).Count(b => b.IsVisible && System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(Text.Get("Klibi Aç"))) == 2 && Has(page, "Klibi Yap") && m.Project == same, "yapılanlar açılabiliyor, kalan hâlâ yapılabiliyor");
+            ShootAssistant(w, "clips-made");
+        }
+
+        static void GoingWrong(EditorWindow w)
+        {
+            Console.WriteLine("Panel: olmayınca");
+            EditorModel m = w.Model;
+            AssistantPage page = w.Inspector.Assistant;
+            Project same = m.Project;
+            minds.Plan(Refuses(429, "subscription_sharing_usage_limit_exceeded"));
+            Wish(w, "Bunu kısalt");
+            Check(IsDone(w) && Tells(w, Text.Get("ChatGPT planının kullanım sınırına ulaşıldı.")) && WishOf(w).Text == "Bunu kısalt" && All<Button>(page).Count(b => b.IsVisible && TextOf(b) == Text.Get("Kullanımı Yönet")) == 2,
+                "sınır: nereye bakılacağı ve yazılan duruyor");
+            ShootAssistant(w, "limit");
+            // The pass has run out in the middle: another one is fetched, and nobody notices.
+            minds.Forget();
+            minds.Plan(Says("Tamam."));
+            ChatGpt.Pass(true, CancellationToken.None);
+            Press(Button(page, "Yaptır"));
+            Check(IsDone(w) && Tells(w, "Tamam."), "yeni bir sohbetle sürüyor");
+            minds.IsSignedOut = true;
+            minds.Forget();
+            minds.PassFor = 60;
+            ProblemOf(() => ChatGpt.Pass(true, CancellationToken.None));
+            Wait(100);
+            minds.IsSignedOut = false;
+            minds.PassFor = 3600;
+            Accounts.Tell();
+            Wait(100);
+            Check(Has(page, "ChatGPT ile Devam Et") && !Has(page, "Yaptır"), "girişi bitince yeniden bağlanmak isteniyor");
+            Outside.Opened.Clear();
+            Press(Button(page, "ChatGPT ile Devam Et"));
+            WaitFor(() => Outside.Opened.Count == 1, 5000);
+            Press(Button(page, "Vazgeç"));
+            Wait(150);
+            Check(Has(page, "ChatGPT ile Devam Et") && !ChatGpt.IsConnected, "girişten vazgeçiliyor");
+            Check(m.Project == same, "kurguya dokunulmadı");
+        }
+
+        static void OwnKeys(EditorWindow w, Action<int> answerWith, List<string> questions)
+        {
+            Console.WriteLine("Panel: kendi anahtarın");
+            EditorModel m = w.Model;
+            AssistantPage page = w.Inspector.Assistant;
+            minds.Plan();
+            Press(Button(page, "OpenAI Anahtarı Kullan"));
+            Wait(100);
+            ShootAssistant(w, "key");
+            PasswordBox box = All<PasswordBox>(page).Single(b => b.IsVisible);
+            box.Password = "kısa";
+            Press(Button(page, "Bağla"));
+            Check(minds.All.Count == 0 && Tells(w, Text.Get("Bu bir API anahtarına benzemiyor. Anahtarı oluşturduğun sayfadan kopyalayıp olduğu gibi yapıştır.")), "anahtara benzemeyen gönderilmiyor");
+            box.Password = "sk-proj-unknown-0000";
+            Press(Button(page, "Bağla"));
+            Check(WaitFor(() => Tells(w, Text.Format("%@ bu anahtarı tanımadı. Eksik kopyalanmış, silinmiş ya da süresi dolmuş olabilir.", "OpenAI")), 10000), "bilinmeyen anahtar: nedenini söylüyor");
+            ShootAssistant(w, "key-refused");
+            minds.Plan();
+            box.Password = " " + FakeMinds.ClaudeKey + "\r\n";
+            Press(Button(page, "Bağla"));
+            Check(WaitFor(() => Has(page, "Yaptır"), 10000) && Accounts.Current == Way.Claude && minds.All.TrueForAll(a => a.Head("authorization").Length == 0) && box.Password.Length == 0, "Claude anahtarı yanlış kutuya yapıştırılsa da yalnızca Anthropic'e gidiyor");
+
+            minds.Forget();
+            minds.Plan(Says("Bakıyorum.", "look", "{\"times\":[14]}"), Says("", "edit_recording", "{\"keep\":[{\"from\":10,\"to\":30}]}"), Says("Kısalttım."));
+            Project before = m.Project;
+            Wish(w, "Kısalt");
+            Check(IsDone(w) && minds.Complaints.Length == 0 && m.Project != before && Tells(w, Text.Get("Bu iş yaklaşık %@ tuttu.").Split('%')[0]), "Claude da aynı araçlarla kurguluyor, tutarı yazıyor " + minds.Complaints);
+            ShootAssistant(w, "claude");
+            m.Undo();
+
+            // Given up in the middle
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                before = m.Project;
+                minds.Plan(Says("", "edit_recording", "{\"keep\":[{\"from\":10,\"to\":12}]}"), new FakeMinds.Turn { Words = "Uzun bir yanıt", Until = until });
+                Wish(w, "Çok kısalt");
+                WaitFor(() => Tells(w, "Uzun bir"), 30000);
+                Press(Button(page, "Vazgeç"));
+                until.Set();
+                Wait(300);
+                Check(m.Project == before && Has(page, "Dikey Yap") && !Has(page, "Geri Al"), "vazgeçince hiçbir şey değişmiyor");
+            }
+            Button who = All<Button>(page).First(b => b.IsVisible && System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(Text.Get("Kim yapsın?")));
+            who.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Wait(150);
+            ContextMenu menu = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>().Select(s => s.RootVisual).Where(v => v != null).SelectMany(v => All<ContextMenu>(v)).FirstOrDefault();
+            Check(menu != null && menu.Items.OfType<MenuItem>().Count() >= 4, "modeller menüde");
+            if (menu != null)
+            {
+                MenuItem other = menu.Items.OfType<MenuItem>().ElementAt(1);
+                other.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                menu.IsOpen = false;
+                Wait(100);
+                Check(Accounts.MindOf(Way.Claude).Id == ClaudeTalk.Minds[1].Id, "seçilen model: " + Accounts.MindOf(Way.Claude).Name);
+                minds.Forget();
+                minds.Plan(Says("Tamam."));
+                Wish(w, "Bak");
+                Check(IsDone(w) && minds.Questions.Count == 1 && Question.Word(minds.Questions[0].Json, "model") == ClaudeTalk.Minds[1].Id && minds.Questions[0].Body.Contains("WHAT HAPPENS"), "yeni modelle yeni sohbet");
+                who.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Wait(100);
+                menu = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>().Select(s => s.RootVisual).Where(v => v != null).SelectMany(v => All<ContextMenu>(v)).First();
+                menu.Items.OfType<MenuItem>().Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                menu.IsOpen = false;
+                Wait(150);
+            }
+            Check(Has(page, "Geri Dön") && Has(page, "Bağlantıyı Kaldır") && !Has(page, "Kopyala"), "hesaplar yönetiliyor");
+            ShootAssistant(w, "accounts");
+            questions.Clear();
+            answerWith(1);
+            Press(Button(page, "Bağlantıyı Kaldır"));
+            Check(questions.Count == 1 && Accounts.Has(Way.Claude), "sormadan kaldırmıyor");
+            answerWith(0);
+            Press(Button(page, "Bağlantıyı Kaldır"));
+            Wait(100);
+            Check(!Accounts.Has(Way.Claude) && Accounts.Current == Way.None && Has(page, "ChatGPT ile Devam Et"), "kaldırıldı");
+        }
+
+        static void ByItself(EditorWindow w)
+        {
+            Console.WriteLine("Panel: hesap gerektirmeyenler");
+            EditorModel m = w.Model;
+            AssistantPage page = w.Inspector.Assistant;
+            minds.Plan();
+            Reset(m);
+            m.Update("Sınama", p => p.Audio.MicMuted = p.Audio.SystemMuted = false, false);
+            double whole = m.Duration;
+            Press(Button(page, "Boş Yerleri Kes"));
+            Check(WaitFor(() => m.Idle.Parts != null, 60000), "arandı");
+            Wait(150);
+            int parts = m.IdleInVideo().Count;
+            Check(Tells(w, Text.Get("Kesilecek boş yer yok: görüntü ya da ses hep hareketli.")) ? m.Duration == whole : m.Duration < whole && Has(page, "Geri Al"), "boş yerler: " + Say(whole) + " saniyeden " + Say(m.Duration) + ", kalan " + parts);
+            ShootAssistant(w, "idle");
+            Press(Button(page, "Altyazı Ekle"));
+            Wait(100);
+            Check(w.Inspector.Tab == InspectorTab.Text, "metin yokken yazıya dökme sayfası açılıyor");
+            w.Inspector.Tab = InspectorTab.Assistant;
+            Wait(100);
+            Check(minds.All.Count == 0, "bunlar için kimseye bir şey sorulmadı");
+        }
+
+        static void Closing(EditorWindow w)
+        {
+            Console.WriteLine("Panel: pencere kapanırken");
+            Accounts.Connect(Way.OpenAi, FakeMinds.OpenAiKey);
+            Wait(100);
+            using (ManualResetEvent until = new ManualResetEvent(false))
+            {
+                minds.Forget();
+                minds.Plan(new FakeMinds.Turn { Words = "Hâlâ yazıyor", Until = until });
+                Wish(w, "Kısalt");
+                WaitFor(() => Tells(w, "Hâlâ"), 30000);
+                w.Close();
+                Wait(200);
+                until.Set();
+                Check(Open<EditorWindow>() == null, "iş sürerken kapandı");
+                Wait(500);
+            }
+            Accounts.Disconnect(Way.OpenAi);
+        }
+    }
+}

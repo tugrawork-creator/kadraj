@@ -128,6 +128,7 @@ namespace Kadraj.App
                     case "--ui-text": return UiTest.Speak(a[1]);
                     case "--ui-setup": return UiTest.SetUp(a[1]);
                     case "--ui-director": return UiTest.DirectorFlow(a[1]);
+                    case "--ui-assistant": return UiTest.AssistantFlow(a[1]);
                     case "--ui-sounds": return UiTest.SoundsFlow(a[1]);
                     case "--ui-camera": return UiTest.CameraFlow(a[1]);
                     case "--ui-claude": return UiTest.Introduce(a[1]);

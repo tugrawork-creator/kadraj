@@ -58,6 +58,12 @@ namespace Kadraj.App
         public bool LiveZoom = true;
         /// <summary>The camera in the stream comes forward for whoever speaks and goes back when something happens (LiveDirector).</summary>
         public bool LiveDirector;
+        /// <summary>Who edits when the user asks for it (Assistant.Way), and which model of theirs. The keys are not here.</summary>
+        public string Assistant = "", AssistantPlan = "", AssistantOpenAi = "", AssistantClaude = "";
+        /// <summary>The models that their ChatGPT plan includes: an id, a tab and a name in each line.</summary>
+        public string AssistantPlanModels = "";
+        /// <summary>The user knows that it goes on the account of their ChatGPT plan.</summary>
+        public bool KnowsPlan;
         /// <summary>The viewers see only what the user has allowed (StreamShield): these programs, or everything but private texts.</summary>
         public bool Shield, ShieldShowsAll;
         /// <summary>In what may be seen, private texts are covered nevertheless.</summary>

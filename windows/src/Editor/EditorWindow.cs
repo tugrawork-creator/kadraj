@@ -464,6 +464,7 @@ namespace Kadraj.Editor
             Model.StopDirecting(true);
             Model.LetCharactersGo();
             Inspector.TextPage.Stop();
+            Inspector.Assistant.Stop();
         }
 
         // ------------------------------------------------------------------ The name

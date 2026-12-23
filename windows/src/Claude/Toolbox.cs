@@ -23,7 +23,8 @@ namespace Kadraj.Claude
         delegate List<object> Tool(Arguments a, Action<double, string> progress, CancellationToken cancel);
 
         readonly Dictionary<string, Tool> tools = new Dictionary<string, Tool>();
-        readonly Hearing hearing = new Hearing();
+        /// <summary>Most programs give up after a minute.</summary>
+        readonly RecordingReader reader = new RecordingReader(40000);
         readonly Exports exports = new Exports();
         /// <summary>Versions are written one after the other.</summary>
         readonly object writing = new object();
@@ -39,7 +40,7 @@ namespace Kadraj.Claude
 
         public void Dispose()
         {
-            hearing.Dispose();
+            reader.Dispose();
             exports.Dispose();
         }
 
@@ -70,20 +71,6 @@ namespace Kadraj.Claude
         static ProjectStore Open()
         {
             return new ProjectStore(ProjectStore.Shared.Root);
-        }
-
-        /// <summary>A recording with everything that belongs to it.</summary>
-        sealed class Recording
-        {
-            public Project Project;
-            /// <summary>What is in its project.json. It is another text as soon as somebody changes the recording.</summary>
-            public string Text;
-            public string Folder;
-            public RecordingEvents Events;
-            /// <summary>Null: it is one of the user's.</summary>
-            public VersionNote Note;
-
-            public Guid? Original { get { return Note == null ? (Guid?)null : Note.Original; } }
         }
 
         static Recording Find(ProjectStore store, Arguments a)
@@ -143,111 +130,18 @@ namespace Kadraj.Claude
             return new List<object> { Words(b.ToString()) };
         }
 
-        // ------------------------------------------------------------------ Reading
+        // ------------------------------------------------------------------ Reading and looking
 
         List<object> Read(Arguments a, Action<double, string> progress, CancellationToken cancel)
         {
-            Recording r = Find(Open(), a);
-            Project p = r.Project;
-            bool isPart = a.Has("from") || a.Has("to");
-            double from = a.Time("from", p.Duration) ?? 0, to = a.Time("to", p.Duration) ?? p.Duration;
-            if (to <= from) a.Complain("to", "has to be later than from");
-            a.Check();
-            Listening microphone = Microphone(r), computer = p.Screen.HasSystemAudio ? hearing.Begin(Path.Combine(r.Folder, p.Screen.File), p.Duration) : null;
-            Hearing.Wait(new[] { microphone, computer }.Where(l => l != null), progress, cancel);
-            // Once is enough: who reads a part has read all of it before.
-            Area? camera = isPart ? null : CameraInside(r, cancel);
-            return new List<object> { Words(Digest.Write(p, r.Events, r.Original, from, to, isPart, microphone, computer, camera)) };
+            return new List<object> { Words(reader.Read(Find(Open(), a), a, progress, cancel)) };
         }
-
-        /// <summary>Where a film from elsewhere seems to have a camera in its picture, as streams do. Null: nowhere, or that is known already.</summary>
-        static Area? CameraInside(Recording r, CancellationToken cancel)
-        {
-            if (!r.Project.Screen.IsFilm || r.Project.HasCameraVideo) return null;
-            try
-            {
-                return FaceFinder.Find(Path.Combine(r.Folder, r.Project.Screen.File), FaceFinder.Moments(r.Project), cancel);
-            }
-            catch (Exception e)
-            {
-                // Everything else can be told without it.
-                CrashLog.Write(e);
-                return null;
-            }
-        }
-
-        /// <summary>Null: there is none.</summary>
-        Listening Microphone(Recording r)
-        {
-            return r.Project.HasMicAudio ? hearing.Begin(Path.Combine(r.Folder, r.Project.Camera.File), r.Project.Duration) : null;
-        }
-
-        /// <summary>Null: nobody can be heard.</summary>
-        WordTimes Voice(Recording r, Action<double, string> progress, CancellationToken cancel)
-        {
-            Listening microphone = Microphone(r);
-            if (microphone == null) return null;
-            Hearing.Wait(new[] { microphone }, progress, cancel);
-            if (!microphone.IsDone) throw new UserException("Still listening to the sound (" + Arguments.Say(microphone.Progress * 100, 0) + " %), so nothing was changed yet. Call this again with the same arguments.");
-            return Digest.VoiceOf(microphone, r.Project);
-        }
-
-        // ------------------------------------------------------------------ Looking
 
         List<object> Look(Arguments a, Action<double, string> progress, CancellationToken cancel)
         {
-            Recording r = Find(Open(), a);
-            Project p = r.Project;
-            TimeMap map = p.TimeMap;
-            int view = Math.Max(0, a.Choice("view", "screen", "camera", "video"));
-            bool isVideo = view == 2;
-            if (view == 1 && !p.HasCameraVideo) a.Complain("view", p.Screen.IsCamera ? "this recording is one of the camera alone: use \"screen\"" : "there is no camera picture in this recording. If a face is seen in it, use \"screen\" with area");
-            List<double> times = a.Times("times", p.Duration, Sheet.Most);
-            double from = a.Time("from", p.Duration) ?? 0, to = a.Time("to", p.Duration) ?? p.Duration;
-            int count = a.Whole("count", 1, Sheet.Most) ?? 12;
-            if (to <= from) a.Complain("to", "has to be later than from");
-            Crop part = null;
-            Area area;
-            Arguments wanted = a.Object("area");
-            if (wanted != null && wanted.Rectangle(0.02, out area))
-            {
-                if (view != 0) a.Complain("area", "is only for view \"screen\"");
-                part = area.ToCrop();
-            }
-            a.Check();
-            if (times == null || times.Count == 0) times = Spread(from, to, count, isVideo ? map : null);
-
-            List<double> moments = new List<double>();
-            List<string> labels = new List<string>(), where = new List<string>();
-            foreach (double t in times)
-            {
-                // The last picture of a film stands a little before its end.
-                double moment = Math.Min(t, Math.Max(0, p.Duration - 0.05));
-                double? shown = isVideo ? map.OutputTime(moment) : null;
-                bool isCut = isVideo && !shown.HasValue;
-                moments.Add(isCut ? double.NaN : moment);
-                bool isElsewhere = isVideo && !isCut && Math.Abs(shown.Value - moment) > 0.05;
-                labels.Add(Arguments.Say(t) + (isCut ? " cut out" : ""));
-                where.Add(Arguments.Say(t) + (isCut ? " (cut out)" : isElsewhere ? " (in the video at " + Arguments.Say(shown.Value, 1) + ")" : ""));
-            }
-            Project drawn = view == 0 ? Sheet.ScreenOnly(p, part) : view == 1 ? Sheet.CameraOnly(p) : p;
-            byte[] picture = Sheet.Draw(drawn, r.Events, r.Folder, moments, labels, done => progress(done, "Drawing"), cancel);
-            string what = (view == 0 ? "The screen" : view == 1 ? "The camera" : "The edited video") + " of " + Digest.IdOf(p.Id) + " at " + string.Join(", ", where) + " s" + (times.Count > 1 ? ", row by row from the left." : ".");
+            string what;
+            byte[] picture = reader.Look(Find(Open(), a), a, progress, cancel, out what);
             return new List<object> { Words(what), Picture(picture) };
-        }
-
-        /// <param name="map">Null: spread over the recording. Otherwise over what the video has of it.</param>
-        static List<double> Spread(double from, double to, int count, TimeMap map)
-        {
-            List<double> times = new List<double>();
-            double a = map == null ? from : map.NearestOutputTime(from), b = map == null ? to : map.NearestOutputTime(to);
-            for (int i = 0; i < count; i++)
-            {
-                // The middle of each of as many equal parts: the very beginning and the very end are seldom worth a look.
-                double t = a + (b - a) * (i + 0.5) / count;
-                times.Add(Math.Round(map == null ? t : map.SourceTime(t), 2));
-            }
-            return times;
         }
 
         // ------------------------------------------------------------------ Editing
@@ -273,7 +167,7 @@ namespace Kadraj.Claude
                         edited = Json.Copy(r.Project);
                         plan = new EditPlan(edited, r.Events, a);
                         own = r.Note == null ? new List<Guid>() : r.Note.AreasIn(r.Project);
-                        masks = plan.Apply(own, () => Voice(r, progress, cancel));
+                        masks = plan.Apply(own, () => reader.Voice(r, progress, cancel));
                         // Listening takes a while. If the user has changed or renamed the recording meanwhile, this begins
                         // anew with what they have made of it; what was heard is remembered.
                     }
