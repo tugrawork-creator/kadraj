@@ -481,6 +481,12 @@ namespace Kadraj.App
         static void CheckClip()
         {
             Console.WriteLine("Son saniyelerden bir klip");
+            for (int tries = 1; !TryClip(tries == 3); tries++) { }
+        }
+
+        /// <returns>False: Windows did not let the test window paint, so there is nothing to see in the clip.</returns>
+        static bool TryClip(bool isLast)
+        {
             string folder = Path.Combine(Path.GetTempPath(), "kadraj-shield-" + Guid.NewGuid().ToString("N")), before = Environment.GetEnvironmentVariable("KADRAJ_SETTINGS");
             if (string.IsNullOrEmpty(before)) Environment.SetEnvironmentVariable("KADRAJ_SETTINGS", Path.Combine(folder, "settings", "settings.json"));
             string[] first = { "Bugün hava çok güzel", "E-posta: deniz.kaya@example.com", "Yeni harita yarın açılıyor", "Tel: 0591 555 01 47" };
@@ -525,10 +531,18 @@ namespace Kadraj.App
                 }
                 s.LetGo();
                 s.Discard();
-                if (!Check(clip != null, "klip kaydedildi" + problem)) return;
+                long still = window.LongestPause();
+                if (still > 1000) Console.WriteLine("  test penceresi " + still + " ms çizilemedi");
+                if (still > 1000 && !isLast)
+                {
+                    if (clip != null) clip.Close(true);
+                    return false;
+                }
+                if (!Check(clip != null, "klip kaydedildi" + problem)) return true;
                 clip.Close(true);
                 if (cannotRead) Console.WriteLine("  bu Windows'ta yazı tanıma yok, gerisi denenemedi");
                 else Compare(clip.Project, place, HiddenPlace.Forever, "klipte");
+                return true;
             }
             finally
             {
