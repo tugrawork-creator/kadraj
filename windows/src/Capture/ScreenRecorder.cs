@@ -85,8 +85,8 @@ namespace Kadraj.Capture
         /// <summary>When that came to the screen, and the ones before it: the film has each of them from then on.</summary>
         internal readonly PictureTimes Times = new PictureTimes();
 
-        /// <summary>The film gets a picture that came to the screen during a pause: when that was, and now. Before anybody can see it in Latest.</summary>
-        internal Action<long, long> Stray;
+        /// <summary>The film gets a picture: when that came to the screen, where the film has it, and whether that was during a pause.</summary>
+        internal Action<long, long, bool> Wrote;
         /// <summary>
         /// After a pause so long is waited for a newer picture than the last one of the pause. That may still show what the user has
         /// paused for: a computer that has much to do gives the pictures late.
@@ -454,8 +454,7 @@ namespace Kadraj.Capture
             if (f == null) return Second / 500;
             bool belongs;
             clock.Position(pendingTime, out belongs);
-            Action<long, long> stray = Stray;
-            if (!belongs && last >= 0 && stray != null && clock.HasResumed) stray(pendingTime, RecordingClock.Now);
+            bool isStray = !belongs && last >= 0 && clock.HasResumed;
             try
             {
                 Convert(pending);
@@ -470,6 +469,8 @@ namespace Kadraj.Capture
             at = Math.Max(at, last + 1);
             due = last < 0 || at - due > interval ? at + interval : due + interval;
             last = at;
+            Action<long, long, bool> wrote = Wrote;
+            if (wrote != null) wrote(pendingTime, at, isStray);
             Encode(f);
             return Math.Min(Idle, due - at);
         }

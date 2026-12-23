@@ -39,7 +39,12 @@ namespace Kadraj.App
             if (part == null || part == "stream") CheckStream();
             if (part == null || part == "texts") CheckTexts(pictures);
             if (part == null || part == "notes") CheckNotes();
-            if (part == null || part == "recording") CheckRecording();
+            if (part == null || part == "recording")
+            {
+                CheckRecording();
+                CheckRecording(true);
+                CheckClip();
+            }
             if (part == null || part == "film") CheckFilm(pictures);
             if (part == "time") TimeCover();
             if (part == "time" || part == "texttime") TimeTexts();
