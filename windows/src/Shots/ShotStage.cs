@@ -563,7 +563,8 @@ namespace Kadraj.Shots
             for (int i = model.Edit.Marks.Count - 1; i >= 0; i--)
             {
                 ShotMark m = model.Edit.Marks[i];
-                if (m.Kind == MarkKind.Hide && ShotMarks.IsAt(m, model.Unit, v, 0, i == model.SelectedIndex || model.Tool == ShotTool.Hide)) return i;
+                if (m.Kind != MarkKind.Hide || ShotMarks.Bounds(m, model.Unit).Intersect(Part).IsEmpty) continue;      // cut away for now
+                if (ShotMarks.IsAt(m, model.Unit, v, 0, i == model.SelectedIndex || model.Tool == ShotTool.Hide)) return i;
             }
             return -1;
         }
