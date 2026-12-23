@@ -259,7 +259,11 @@ namespace Kadraj.Live
                         // What is covered is nothing to look at more closely.
                         double begins = start, shows = seconds;
                         if (settings.ZoomOnClick) zooms.Follow(events, start, c => Shield != null && Shield.IsHidden(c.X, c.Y, moment + (long)((begins + c.T - shows) * Second)));
-                        if (Director != null) Director.Follow(events, start, seconds);
+                        if (Director != null)
+                        {
+                            Director.IsOff = settings.IsDirectorOff;
+                            Director.Follow(events, start, seconds);
+                        }
                         if (away) events = new RecordingEvents();
                         if (Character != null && figure.IsReady) events.Motion = Character;
                         Project piece = Piece(look, seconds - start + 1, start, away ? null : zooms);

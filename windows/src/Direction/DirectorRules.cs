@@ -65,8 +65,17 @@ namespace Kadraj.Direction
         const double Before = 0.3, After = 0.9;
         /// <summary>Who has spoken for so long, while nothing has happened for Calm, tells something.</summary>
         const double Tells = 8, Calm = 6;
-        /// <summary>So much louder than usual is a game in which something happens (dB). What is not even this loud never is.</summary>
-        const double Livelier = 6, Quietest = -45;
+        /// <summary>
+        /// So much louder than usual is a game in which something happens (dB). What is not even as loud as Quietest never is, and
+        /// what is below Audible is silence: that says nothing about how loud this game usually is. Some play very quietly.
+        /// </summary>
+        const double Livelier = 6, Quietest = -58, Audible = -70;
+        /// <summary>
+        /// A mouse that rests says little about a game: many hold it in the middle of the picture. So only a game that has been so
+        /// much quieter than usual (dB) for Rests seconds makes room for somebody beside it: a lobby, a loading screen, a way home.
+        /// As loud as usual again, it gets its room back.
+        /// </summary>
+        const double Quieter = 4, Rests = 3, Wakes = 1.5;
         /// <summary>So many clicks in so many seconds are a fight as well, and it lasts so long after the last sign of it.</summary>
         const int Clicks = 4;
         const double ClickWindow = 2, Fight = 2.5;
@@ -83,6 +92,10 @@ namespace Kadraj.Direction
         readonly Queue<double> clicks = new Queue<double>();
         readonly Queue<KeyValuePair<double, double>> ways = new Queue<KeyValuePair<double, double>>();
         double way;
+        /// <summary>The computer has played something for a while: then that tells more than the mouse.</summary>
+        bool isHeard;
+        int played;
+        double quietFrom = double.NaN, wokeAt = double.NaN;
         double spoke = double.NegativeInfinity, speaksFrom = double.NaN, fought = double.NegativeInfinity, fightFrom = double.NaN, worked = double.NegativeInfinity, first = double.NaN;
 
         /// <param name="knowsMouse">False: nobody watches the mouse, as in a game. Then only the sound tells whether something happens.</param>
@@ -127,9 +140,10 @@ namespace Kadraj.Direction
             else if (fights) from = double.IsNaN(fightFrom) ? now : fightFrom;
             else if (speaks)
             {
-                bool tells = now - speaksFrom >= Tells && now - fought >= Calm && now - worked >= Calm && now - first >= Calm;
+                bool rests = isHeard ? now - quietFrom >= Rests : knowsMouse, wakes = isHeard && now - wokeAt >= Wakes;
+                bool tells = now - speaksFrom >= Tells && now - fought >= Calm && now - worked >= Calm && rests && now - first >= Calm;
                 // Whoever has begun to tell something is not left because the mouse was touched: a click or two are no fight.
-                wanted = tells || Now == Shot.Chat ? Shot.Chat : Shot.Talk;
+                wanted = tells || Now == Shot.Chat && !wakes ? Shot.Chat : Shot.Talk;
                 from = Now == Shot.Usual ? speaksFrom - Before : now;
             }
             if (wanted == Now) return;
@@ -174,8 +188,17 @@ namespace Kadraj.Direction
             // A second of it: a single shot is no fight.
             power += (h.Computer - power) * Step;
             double level = 10 * Math.Log10(power + 1e-9);
-            bool isLively = level > Quietest && now - first > 5 && level > levels.At(0.5) + Livelier;
-            levels.Add(level);
+            double usual = levels.At(0.5);
+            bool isLively = isHeard && level > Quietest && level > usual + Livelier;
+            if (!(isHeard && level < usual - Quieter)) quietFrom = double.NaN;
+            else if (double.IsNaN(quietFrom)) quietFrom = now;
+            if (level < usual - 1) wokeAt = double.NaN;
+            else if (double.IsNaN(wokeAt)) wokeAt = now;
+            if (level > Audible)
+            {
+                levels.Add(level);
+                isHeard |= ++played * Step > 5;
+            }
             lively = isLively ? lively + 1 : 0;
             if (lively * Step >= 0.5) FightAt(now, now - lively * Step);
         }
@@ -224,6 +247,17 @@ namespace Kadraj.Direction
         public static bool CanDirect(Project p)
         {
             return p.HasCameraVideo && ((IPlacement)p.CameraStyle).Kind == LayoutKind.Bubble;
+        }
+
+        /// <summary>The user has given the camera another place or size: what was directed goes with it.</summary>
+        public static void Follow(LayoutPart part, IPlacement old, IPlacement look, bool isWide)
+        {
+            Shot shot = part.Layout == LayoutKind.Split ? Shot.Chat : part.Size > (Of(Shot.Talk, old, isWide).Size + Of(Shot.Shout, old, isWide).Size) / 2 ? Shot.Shout : Shot.Talk;
+            LayoutPart now = Of(shot, look, isWide);
+            part.Side = now.Side;
+            part.Size = now.Size;
+            part.Corner = now.Corner;
+            part.Place = now.Place;
         }
 
         /// <summary>The larger camera stays in its corner; beside the screen it is on the same side.</summary>

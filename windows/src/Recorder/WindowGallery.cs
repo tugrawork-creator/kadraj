@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -109,6 +110,9 @@ namespace Kadraj.Recorder
         readonly TextBlock question = Ui.Text(Text.Get("Hangi pencere kaydedilsin?"), 15, FontWeights.Bold);
         bool isFilling;
 
+        /// <summary>See Viewfinder.DirectorButton</summary>
+        public readonly ToggleButton Director = Viewfinder.DirectorButton();
+
         /// <summary>The user has chosen this one.</summary>
         public event Action<CaptureSource> Picked;
         /// <summary>The user wants the list as it is now.</summary>
@@ -123,7 +127,7 @@ namespace Kadraj.Recorder
             Look.SetRadius(reload, new CornerRadius(20));
             Theme.Paint(reload, BackgroundProperty, Theme.Card);
             Ui.Explain(reload, Text.Get("Pencere listesini yenile") + " (F5)");
-            Stack head = Ui.Row(10, Ui.Stretch(question), Viewfinder.ShotButton(), reload);
+            Stack head = Ui.Row(10, Ui.Stretch(question), Director, Viewfinder.ShotButton(), reload);
             head.Height = 44;
             head.VerticalAlignment = VerticalAlignment.Top;
             head.Margin = new Thickness(22, 10, 16, 0);

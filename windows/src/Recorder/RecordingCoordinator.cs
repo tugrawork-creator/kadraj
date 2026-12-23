@@ -95,6 +95,10 @@ namespace Kadraj.Recorder
         public LiveSounds Sounds { get { return HasDesk ? stream.Sounds : null; } }
         /// <summary>The picture of the stream; null: there is none.</summary>
         public LiveMirror Mirror { get { return HasDesk ? stream.Mirror : null; } }
+        /// <summary>The camera of the stream comes forward and goes back by itself.</summary>
+        public bool HasDirector { get { return HasDesk && stream.Directs && LastOptions != null && LastOptions.MicrophoneId != null && (LastOptions.CameraId != null || LastOptions.Character != null) && !LastOptions.CameraOnly; } }
+        /// <summary>Only for this stream.</summary>
+        public bool IsDirectorOff { get { return HasDesk && stream.IsDirectorOff; } set { if (stream != null) stream.IsDirectorOff = value; } }
         /// <summary>It is streamed, so there is something for the desk to show.</summary>
         public bool HasDesk { get { return Phase == RecordingPhase.Recording && stream != null; } }
 
@@ -583,6 +587,7 @@ namespace Kadraj.Recorder
             try
             {
                 result = await finishing;
+                Settings.Shared.KeepVoice(LastOptions.MicrophoneId, s.Voice);
                 if (result.Reason == null && reason != null) result.Reason = reason;
             }
             catch (Exception e)

@@ -45,6 +45,8 @@ What both share (the model, times and coordinates, what a frame is made of) is d
   guest: no account, no password, nothing can be written, no picture is loaded and no link followed. All of it comes from
   strangers, so `Plain` keeps a message in its line. `ChatRoom` (what is seen, and who gets a clip by typing `!klip`) and
   `ChatWindow` (over the game, in no picture) are in `Recorder/StreamChat.cs`; `--chat-test` tries all that with a made-up server.
+- `Direction/` — who decides where the camera is: `DirectorRules` (one set of rules, the same for every recording and every
+  game), `FilmDirector` (for a recording that exists) and, in `Live/`, `LiveDirector` (for a stream that is running).
 - `Shield/` — what a stream may show: `StreamShield` (leads), `WindowWatch` and `Programs` (whose windows are where),
   `ShieldPainter` (covers), `TextWatch` with `PrivatePlaces`, `ScreenReader`, `InkFinder`, `PrivateText` and `TileMap`
   (private things in windows that may be seen), and `ShieldNotes` (what of all that the recording has to cover).
@@ -301,6 +303,23 @@ there is one (`Settings.LiveDesk`, off once the user has closed it there).
   still waiting for the disk.
 - Programs that were left out are remembered (`Settings.LiveQuiet`). The microphone is not: every stream begins with it.
 
+## The director
+The camera, or whoever stands in for it, comes forward when the user speaks, moves beside the screen when they talk for a while
+and nothing happens, goes back to its corner when things get busy, and jumps forward when they shout. `DirectorRules` decides
+that from four things: how loud the voice is, how loud the computer is compared with what is usual there, how much the mouse and
+the keys are used, and shouts (`Reactions`). It does not know which game it is, asks nobody on the internet and has learnt nothing.
+- A look stays for at least 1.2 seconds. A shout alone is no speech. Where the computer has been heard, a mouse at rest is not
+  enough for the camera to move beside the screen: many games are played without it. It has to be quieter than usual as well.
+- In a stream (`Settings.LiveDirector`, off at first) the rules look one second ahead, so the stream runs one second behind.
+  What has been sent is never changed. The user can let the director rest until the stream ends (`LiveSettings.IsDirectorOff`).
+- The recording keeps what the director did as layouts that can be edited (`LayoutPart.IsAuto`). In the editor "Kadraj Yönetsin"
+  does the same for every recording with a voice. It listens twice, the first time only for how loud the voice is.
+- A layout that the user changes belongs to them (`EditorModel.KeepDirected`), and the director works around it. If the camera
+  gets another place, size or format, its layouts follow.
+- The limits were chosen with made-up evenings and one real recording of a game.
+- `--director-test` tries the rules and a stream to nobody, `--ui-director <dir>` the buttons for it, `--direct <project>` prints
+  what it would do with a recording and changes nothing.
+
 ## What a stream may show
 With a shield (`LiveSettings.Shield`) viewers only see the windows of programs that the user has allowed. It is a rule about
 who may be seen, not a list of what is dangerous: a program that nobody has thought of stays hidden.
@@ -548,7 +567,7 @@ as private in the pictures of a folder), `--shield-read`, `--shield-cover` and `
 Tests: `--media-test` (encoders and files), `--encoder-test` and `--cancel-test <project>` (end encoders and exports at
 every possible moment; run them for some minutes after changes to `VideoEncoder`, on a real graphics card),
 `--replay-test <dir>` (the last seconds in memory, and clips of them, picture by picture; no window, nothing to hear),
-`--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--highlight-test` (which moments are the
+`--reaction-test` (what is a shout and what is none, with made-up voices; silent), `--director-test` (where the camera goes), `--highlight-test` (which moments are the
 best ones, with made-up recordings and a made-up game; silent), `--ui-highlights <dir>` (the same game in its window, and the
 clips of it; nothing can be seen or heard. With a recording as a second argument it only makes pictures of the window),
 `--character-test` (a mouth and a made-up voice, in a recording and in a stream; the pictures of all characters, and those of

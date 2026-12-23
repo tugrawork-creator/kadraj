@@ -98,6 +98,7 @@ jobs:
           "$BIN" --media-test "$RUNNER_TEMP/media"
           "$BIN" --replay-test "$RUNNER_TEMP/replay"
           "$BIN" --reaction-test
+          "$BIN" --director-test
           "$BIN" --face-test check/face
           "$BIN" --recycle-test check/recycle
           "$BIN" --ui-idle check/idle
@@ -222,6 +223,7 @@ jobs:
           "$BIN" --ui-test check/ui "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           "$BIN" --ui-camera check/camera || failed=1
           "$BIN" --ui-sounds check/ui-sounds || failed=1
+          "$BIN" --ui-director check/director || failed=1
           "$BIN" --ui-game check/game "$RUNNER_TEMP/session/kamera.mp4" || failed=1
           "$BIN" --ui-replay check/replay || failed=1
           "$BIN" --ui-setup check/setup || failed=1

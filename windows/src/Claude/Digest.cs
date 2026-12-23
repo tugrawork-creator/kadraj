@@ -354,7 +354,7 @@ namespace Kadraj.Claude
             {
                 b.Append("camera: " + Placement(p.CameraStyle) + ", " + (p.CameraStyle.Shape == CameraShape.RoundedRect ? "rounded" : NameOf(p.CameraStyle.Shape)) + Covered(p, p.CameraStyle, width, height) + "\n");
                 if (p.Layouts.Count > 0) b.Append("camera_parts:\n");
-                foreach (LayoutPart l in p.Layouts) b.Append("  " + Say(l.Start) + "-" + Say(l.End) + " " + Placement(l) + Covered(p, l, width, height) + "\n");
+                foreach (LayoutPart l in p.Layouts) b.Append("  " + Say(l.Start) + "-" + Say(l.End) + " " + Placement(l) + Covered(p, l, width, height) + (l.IsAuto ? " (made automatically)" : "") + "\n");
             }
             b.Append(p.Zooms.Count == 0 ? "zooms: none\n" : "zooms:\n");
             foreach (Zoom z in p.Zooms)

@@ -74,6 +74,7 @@ namespace Kadraj.App
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--replay-test": return ReplayTest.Run(a[1]);
                     case "--reaction-test": return ReactionTest.Run();
+                    case "--direct": return DirectorTest.Direct(a[1]);
                     case "--director-test": return DirectorTest.Run(a.Length > 1 ? a[1] : null);
                     case "--reactions": return ReactionTest.Listen(a[1], a.Length > 2 ? Number(a[2]) : 30);
                     case "--highlights": return HighlightTest.Show(a[1]);
@@ -118,6 +119,7 @@ namespace Kadraj.App
                     case "--ui-idle": return UiTest.Idle(a[1]);
                     case "--ui-text": return UiTest.Speak(a[1]);
                     case "--ui-setup": return UiTest.SetUp(a[1]);
+                    case "--ui-director": return UiTest.DirectorFlow(a[1]);
                     case "--ui-sounds": return UiTest.SoundsFlow(a[1]);
                     case "--ui-camera": return UiTest.CameraFlow(a[1]);
                     case "--ui-claude": return UiTest.Introduce(a[1]);
@@ -170,6 +172,8 @@ namespace Kadraj.App
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
   Kadraj --replay-test <klasör>                          son saniyelerin bellekten, sonra da meşgul bir diske kaydedilmesini sınar (görünmez, sessiz)
   Kadraj --reaction-test                                 bağırışı konuşmadan, masaya vurmaktan ve hoparlörden gelen oyundan ayırmayı sınar (görünmez, sessiz)
+  Kadraj --ui-director <klasör>                           yönetmeni düzenleyicide, kayıt penceresinde ve yayın masasında sınar (görünmez)
+  Kadraj --direct <proje-klasörü>                         yönetmenin bir kayıtta kamerayı ne zaman öne alacağını yazar (kayda dokunmaz)
   Kadraj --director-test [rules|stream]                   yayının ne zaman kamerayı öne aldığını sınar (görünmez, sessiz)
   Kadraj --reactions <proje-klasörü> [klip-sn]           bir kayıtta sesin nerede yükseldiğini yazar
   Kadraj --highlight-test                                bir oyunun en iyi anlarını uydurma kayıtlarla ve uydurma bir oyunla sınar (görünmez, sessiz)

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Kadraj.App;
 using Kadraj.Design;
+using Kadraj.Direction;
 using Kadraj.Models;
 using Kadraj.Rendering;
 
@@ -48,6 +49,7 @@ namespace Kadraj.Editor
                         Times(() => OfPart(l => l.Start), () => OfPart(l => l.End)),
                         Small(Text.Get("Bunlar yalnızca seçili bölüm için. Videonun geri kalanını değiştirmek için Esc tuşuna bas.")),
                         Wide(Text.Get("Görünümü Sil"), Glyph.Delete, delegate { if (isPart()) model.DeleteLayout(model.SelectedLayout.Id); }, true))))),
+                Director(),
                 ShownWhile(has, Section(Text.Get("Görünümler"),
                     Small(Text.Get("Videonun istediğin bölümünde kamerayı yana al, tüm görüntüye yay ya da gizle. Bir görünümden ötekine yumuşakça geçilir.")),
                     UsableWhile(() => !model.IsCropping, add),
@@ -65,6 +67,32 @@ namespace Kadraj.Editor
                         ShownWhile(() => Project.CameraStyle.BorderWidth > 0, Colour(Text.Get("Çerçeve rengi"), Text.Get("Kamera çerçeve rengi"), true, p => p.CameraStyle.BorderColor, (p, c) => p.CameraStyle.BorderColor = c)))))));
             if (!isCharacterFirst) Add(character);
             if (!isUprightFirst) Add(upright);
+        }
+
+        /// <summary>One button for the whole video: the camera comes forward for whoever speaks and goes back when something happens.</summary>
+        UIElement Director()
+        {
+            Func<bool> isWorking = () => Model.IsDirecting, isDone = () => Project.Layouts.Exists(l => l.IsAuto);
+            Button direct = Adds(Text.Get("Kadraj Yönetsin"), Glyph.Wand, Theme.Layout, Model.Direct);
+            Ui.Explain(direct, Text.Get("Kaydın sesini dinler ve kameranın görünümlerini senin yerine yerleştirir"));
+            ProgressBar bar = new ProgressBar { Maximum = 1, Height = 4 };
+            TextBlock share = Value(""), about = Small("");
+            AutomationProperties.SetName(bar, Text.Get("Kayıt dinleniyor"));
+            OnUpdate(delegate
+            {
+                bar.Value = Model.DirectingShare;
+                share.Text = Text.Percent(Model.DirectingShare);
+                about.Text = Text.Get(Project.Character != null ? "Konuşunca karakterin büyür, uzun uzun anlatınca yana geçer, ortalık hareketlenince köşesine döner, bağırınca öne çıkar."
+                    : "Konuşunca kameran büyür, uzun uzun anlatınca yana geçer, ortalık hareketlenince köşesine döner, bağırınca öne çıkar.");
+            });
+            return ShownWhile(() => FilmDirector.CanDirect(Project) || isWorking() || isDone(), Section(Text.Get("Yönetmen"),
+                about,
+                ShownWhile(() => !isWorking() && FilmDirector.CanDirect(Project), UsableWhile(() => !Model.IsCropping, direct)),
+                ShownWhile(isWorking, Ui.Column(10, Info(Text.Get("Dinleniyor…"), share), bar, Wide(Text.Get("Durdur"), Glyph.Close, () => Model.StopDirecting()))),
+                ShownWhile(() => !isWorking() && Model.DirectingProblem != null, Hint(Told(() => Model.DirectingProblem ?? ""), Ui.Icon(Glyph.Info, 18), null, null)),
+                ShownWhile(() => !isWorking() && isDone(), Ui.Column(8,
+                    Small(Text.Get("Kendi eklediğin ve değiştirdiğin görünümler olduğu gibi kalır.")),
+                    Wide(Text.Get("Yönetmenin Görünümlerini Sil"), Glyph.Delete, Model.RemoveDirected, true)))));
         }
 
         /// <summary>The face above, the game below. In a film that shows both together, also where the face is.</summary>

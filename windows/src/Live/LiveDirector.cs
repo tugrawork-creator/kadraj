@@ -27,7 +27,7 @@ namespace Kadraj.Live
         readonly bool isWide;
         double lastClick = -1, lastMove = -1, shown;
         CursorSample pointer;
-        volatile bool isOff;
+        bool isOff;
 
         /// <param name="look">What the recording looks like while nothing is directed</param>
         /// <param name="voice">What is known about the voice from earlier</param>
@@ -45,7 +45,7 @@ namespace Kadraj.Live
             };
         }
 
-        /// <summary>The user would rather have their own look for a while. Any thread.</summary>
+        /// <summary>The user would rather have their own look for a while. On the thread of the pictures.</summary>
         public bool IsOff { get { return isOff; } set { isOff = value; } }
 
         /// <summary>How loud the user speaks, as far as that was heard.</summary>

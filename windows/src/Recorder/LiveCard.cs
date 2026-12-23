@@ -392,6 +392,7 @@ namespace Kadraj.Recorder
             target.Also = Also().Select(s => LiveServices.TargetOf(Settings, s)).ToArray();
             target.Settings.Fps = Settings.Fps;
             target.Settings.ZoomOnClick = Settings.LiveZoom;
+            target.Settings.Directs = Settings.LiveDirector;
             return target;
         }
 

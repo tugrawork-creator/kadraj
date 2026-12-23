@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Kadraj.Capture;
@@ -41,6 +43,30 @@ namespace Kadraj.App
             if (part == null || part == "stream") Stream();
             Console.WriteLine(failures == 0 ? "TÜMÜ GEÇTİ" : failures + " SORUN");
             return failures == 0 ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ A recording
+
+        /// <summary>Only times and looks: what is said in it nobody finds out.</summary>
+        public static int Direct(string folder)
+        {
+            Project p = Project.FromText(File.ReadAllText(Path.Combine(folder, "project.json")));
+            // Whoever was not filmed gets somebody for this.
+            if (!p.HasCameraVideo) p.Character = new CharacterStyle();
+            p.CameraStyle.Visible = true;
+            p.CameraStyle.Layout = LayoutKind.Bubble;
+            if (!FilmDirector.CanDirect(p)) throw new InvalidDataException("mikrofon sesi yok");
+            Stopwatch clock = Stopwatch.StartNew();
+            List<LayoutPart> parts = FilmDirector.Direct(p, RecordingEvents.Load(folder), folder, share => { }, CancellationToken.None);
+            double talk = FilmLength(parts, l => l.Layout == LayoutKind.Bubble && l.Size < 0.45), chat = FilmLength(parts, l => l.Layout == LayoutKind.Split), shout = FilmLength(parts, l => l.Size >= 0.45);
+            foreach (LayoutPart l in parts) Console.WriteLine("  " + Say(l.Start) + " - " + Say(l.End) + "  " + (l.Layout == LayoutKind.Split ? "yan yana" : "boy " + Say(l.Size)));
+            Console.WriteLine(Say(p.Duration) + " sn'de " + parts.Count + " görünüm: büyük " + Say(talk) + ", yan yana " + Say(chat) + ", bağırış " + Say(shout) + " sn; dinlemek " + Say(clock.Elapsed.TotalSeconds) + " sn sürdü");
+            return 0;
+        }
+
+        static double FilmLength(List<LayoutPart> parts, Predicate<LayoutPart> which)
+        {
+            return parts.FindAll(which).Sum(l => l.End - l.Start);
         }
 
         // ------------------------------------------------------------------ The rules
@@ -138,8 +164,13 @@ namespace Kadraj.App
             t = new Tale().Go(20).Go(4, true).Go(1.2, false, true).Go(4, true);
             Check(t.Rules.Now != Shot.Usual && t.When(Shot.Shout) != null && !t.Shots.Exists(s => s.Key == Shot.Usual), "bağırıp konuşmaya devam edince önde kalıyor: " + t.Story);
 
-            t = new Tale().Go(20).Go(14, true).Go(6);
+            t = new Tale(true).Go(20).Go(14, true).Go(6);
             Check((t.When(Shot.Chat) ?? 99) > 27 && t.When(Shot.Chat) < 30 && t.When(Shot.Talk) < 21, "uzun anlatınca yan yana: " + t.Story);
+
+            t = new Tale().Game(-30).Go(30).Go(20, true);
+            Check(t.When(Shot.Chat) == null && t.When(Shot.Talk) != null, "oyun sürerken anlatınca oyun küçülmüyor: " + t.Story);
+            t = new Tale().Game(-30).Go(60).Game(-42).Go(3).Go(14, true).Game(-30).Go(6, true);
+            Check(t.When(Shot.Chat) > 65 && t.Rules.Now == Shot.Talk, "oyun susunca yan yana, başlayınca yerini geri veriyor: " + t.Story);
 
             t = new Tale(true).Go(20).Go(12, true);
             t.Rules.Click(t.Now);
@@ -198,7 +229,7 @@ namespace Kadraj.App
             Project p = Project.New("Deneme", 60, new ScreenSource { PixelWidth = 1920, PixelHeight = 1080 }, new CameraSource { HasVideo = true, PixelWidth = 1280, PixelHeight = 720 });
             p.CameraStyle.Corner = ScreenCorner.TopLeft;
             Check(DirectorRules.CanDirect(p), "köşedeki kamera yönetilir");
-            Tale t = new Tale().Go(12).Go(4, true).Go(5).Go(1, false, true).Go(6).Go(14, true).Go(5);
+            Tale t = new Tale(true).Go(12).Go(4, true).Go(5).Go(1, false, true).Go(6).Go(14, true).Go(5);
             List<LayoutPart> parts = t.Rules.Parts(p.CameraStyle, true, 0, t.Now);
             LayoutPart talk = parts[0], shout = parts.Find(x => x.Size > 0.5), chat = parts.Find(x => x.Layout == LayoutKind.Split);
             Check(parts.TrueForAll(x => x.IsAuto && x.Corner == ScreenCorner.TopLeft && x.End > x.Start), "hep aynı köşede: " + parts.Count + " bölüm");

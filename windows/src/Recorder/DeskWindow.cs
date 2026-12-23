@@ -53,7 +53,7 @@ namespace Kadraj.Recorder
             close.Focusable = false;
             foreach (TextBlock t in new[] { clock, rate }) System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
             Stack all = Ui.Column(0, Ui.Row(9, Ui.Middle(Ui.Text(Text.Get("Yayın masası"), 17, FontWeights.ExtraBold)), Ui.Stretch(live), close), Ui.Margin(preview, 0, 6, 6, 0),
-                Ui.Margin(Ui.Row(12, clock, rate), 0, 8, 0, 0));
+                Ui.Margin(coordinator.HasDirector ? Ui.Row(12, Ui.Middle(clock), Ui.Stretch(Ui.Middle(rate)), Director()) : Ui.Row(12, clock, rate), 0, 8, 6, 0));
             live.HorizontalAlignment = HorizontalAlignment.Left;
 
             Stack seen = Ui.Column(0);
@@ -99,6 +99,22 @@ namespace Kadraj.Recorder
             };
             Update();
             if (coordinator.Shield != null) list.Load();
+        }
+
+        /// <summary>While something matters the user may want to have their own look back, without stopping anything.</summary>
+        UIElement Director()
+        {
+            string title = Text.Get("Yönetmen");
+            ToggleButton b = new SwitchButton
+            {
+                Style = Theme.Style("Chip"), Height = 28, FontSize = 13, IsChecked = !coordinator.IsDirectorOff, Focusable = false,
+                Content = Ui.Row(6, Ui.Middle(new TextBlock { Text = Glyph.Wand, FontFamily = Theme.Icons, FontSize = 13 }), Ui.Middle(new TextBlock { Text = title }))
+            };
+            AutomationProperties.SetName(b, title);
+            Look.SetRadius(b, new CornerRadius(14));
+            Ui.Explain(b, Text.Get("Kameran sen konuşunca büyür, oyun kızışınca köşesine döner. Kapatırsan yayının sonuna kadar yerinde durur."));
+            b.Click += delegate { coordinator.IsDirectorOff = b.IsChecked != true; };
+            return b;
         }
 
         protected override Desktop.PointI Position(int width, int height)

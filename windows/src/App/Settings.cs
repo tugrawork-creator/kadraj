@@ -52,6 +52,8 @@ namespace Kadraj.App
         public int ChatCorner;
         /// <summary>The stream zooms in where the user clicks.</summary>
         public bool LiveZoom = true;
+        /// <summary>The camera in the stream comes forward for whoever speaks and goes back when something happens (LiveDirector).</summary>
+        public bool LiveDirector;
         /// <summary>The viewers see only what the user has allowed (StreamShield): these programs, or everything but private texts.</summary>
         public bool Shield, ShieldShowsAll;
         /// <summary>In what may be seen, private texts are covered nevertheless.</summary>

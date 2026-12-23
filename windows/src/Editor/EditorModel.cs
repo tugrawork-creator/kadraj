@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using Kadraj.App;
 using Kadraj.Capture;
 using Kadraj.Characters;
+using Kadraj.Direction;
 using Kadraj.Library;
 using Kadraj.Media;
 using Kadraj.Models;
@@ -229,6 +230,7 @@ namespace Kadraj.Editor
             change(next);
             MarkChangedZooms(next, old);
             MarkChangedMasks(next, old);
+            KeepDirected(next, old);
             bool isChosen = !Json.Same(next.Crop, old.Crop);
             Normalize(next, old, chosen);
             if (Json.Same(next, old)) return;
@@ -271,6 +273,24 @@ namespace Kadraj.Editor
                 }
                 Mask before;
                 if (were.TryGetValue(mask.Id, out before) && !Json.Same(before, mask)) mask.Origin = null;
+            }
+        }
+
+        /// <summary>A look of the director is the user's own as soon as they change it. When they change the usual look, the others go with it.</summary>
+        static void KeepDirected(Project next, Project old)
+        {
+            if (!next.Layouts.Exists(l => l.IsAuto)) return;
+            CameraStyle look = next.CameraStyle, before = old.CameraStyle;
+            bool isWide = Arrangement.IsWide(next), isSame = look.Size == before.Size && look.Corner == before.Corner && Json.Same(look.Place, before.Place);
+            // With another shape of the picture all of them have been turned.
+            if (isSame && isWide != Arrangement.IsWide(old)) return;
+            foreach (LayoutPart part in next.Layouts)
+            {
+                if (!part.IsAuto) continue;
+                LayoutPart was = old.Layouts.Find(l => l.Id == part.Id);
+                if (was == null) continue;
+                if (!isSame) DirectorRules.Follow(part, before, look, isWide);
+                else if (!Json.Same(was, part)) part.IsAuto = false;
             }
         }
 
@@ -1070,6 +1090,93 @@ namespace Kadraj.Editor
         public void DeleteLayout(Guid id)
         {
             Update(Text.Get("Görünümü Sil"), delegate(Project p) { p.Layouts.RemoveAll(delegate(LayoutPart l) { return l.Id == id; }); }, false);
+        }
+
+        // ------------------------------------------------------------------ The director
+
+        /// <summary>What the director makes no longer than this beside a look of the user would only flicker (seconds).</summary>
+        const double LeastDirected = 1;
+        Job<List<LayoutPart>> directing;
+
+        public bool IsDirecting { get { return directing != null; } }
+        /// <summary>How far that is, 0 ... 1</summary>
+        public double DirectingShare { get { return directing == null ? 0 : directing.Progress; } }
+        /// <summary>What came of it the last time, if nothing did: in words for the user. Otherwise null.</summary>
+        public string DirectingProblem { get; private set; }
+
+        /// <summary>Listens to the recording and lets the camera come forward and go back. In place of what was directed before.</summary>
+        public void Direct()
+        {
+            if (directing != null || IsDeleted || !FilmDirector.CanDirect(Project)) return;
+            Project p = Project;
+            DirectingProblem = null;
+            directing = new Job<List<LayoutPart>>("Director", (cancel, tell) => FilmDirector.Direct(p, Events, Folder, share => tell(0, share), cancel), delegate(List<LayoutPart> parts, Exception problem)
+            {
+                directing = null;
+                if (problem != null)
+                {
+                    if (!(problem is UserException)) CrashLog.Write(problem);
+                    DirectingProblem = problem is UserException ? problem.Message : Text.Get("Kaydın sesi baştan sona okunamadı.");
+                }
+                else TakeDirected(parts, p.CameraStyle);
+                Raise(StateChanged);
+            });
+            directing.Changed += delegate { Raise(StateChanged); };
+            Raise(StateChanged);
+        }
+
+        /// <param name="look">The usual look that the director went by</param>
+        void TakeDirected(List<LayoutPart> parts, CameraStyle look)
+        {
+            if (IsDeleted) return;
+            // Meanwhile the camera may have gone somewhere else, or away.
+            if (!FilmDirector.CanDirect(Project)) return;
+            bool isWide = Arrangement.IsWide(Project);
+            foreach (LayoutPart own in Project.Layouts) if (!own.IsAuto) parts = Beside(parts, own);
+            if (parts.Count == 0) DirectingProblem = Text.Get("Öne çıkacak bir an bulunamadı: bu kayıtta çok az konuşulmuş ya da ses çok kısık.");
+            if (parts.Count == 0 && !Project.Layouts.Exists(l => l.IsAuto)) return;
+            Update(Text.Get("Kadraj Yönetsin"), delegate(Project p)
+            {
+                p.Layouts.RemoveAll(l => l.IsAuto);
+                foreach (LayoutPart part in parts) DirectorRules.Follow(part, look, p.CameraStyle, isWide);
+                p.Layouts.AddRange(parts);
+            }, false);
+        }
+
+        /// <summary>What is left of them beside a look of the user.</summary>
+        static List<LayoutPart> Beside(List<LayoutPart> parts, LayoutPart own)
+        {
+            List<LayoutPart> left = new List<LayoutPart>();
+            foreach (LayoutPart part in parts)
+            {
+                if (part.End <= own.Start || part.Start >= own.End)
+                {
+                    left.Add(part);
+                    continue;
+                }
+                LayoutPart after = Json.Copy(part);
+                after.Id = Guid.NewGuid();
+                after.Start = own.End;
+                part.End = own.Start;
+                if (part.End - part.Start >= LeastDirected) left.Add(part);
+                if (after.End - after.Start >= LeastDirected) left.Add(after);
+            }
+            return left;
+        }
+
+        /// <param name="isClosing">It returns only when the films are closed: then their folder may go.</param>
+        public void StopDirecting(bool isClosing = false)
+        {
+            if (directing == null) return;
+            directing.Cancel();
+            if (isClosing) directing.Wait(5000);
+            directing = null;
+            Raise(StateChanged);
+        }
+
+        public void RemoveDirected()
+        {
+            Update(Text.Get("Yönetmenin Görünümlerini Sil"), delegate(Project p) { p.Layouts.RemoveAll(l => l.IsAuto); }, false);
         }
 
         public void SetAspect(AspectRatio aspect)

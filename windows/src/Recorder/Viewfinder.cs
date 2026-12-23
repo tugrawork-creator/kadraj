@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -160,6 +161,10 @@ namespace Kadraj.Recorder
         readonly Stack message;
         readonly TextBlock messageSign = Ui.Icon("", 34, Theme.Text2), messageTitle = Ui.Text("", 17, FontWeights.Bold), messageNote = Ui.Note("", 14);
         readonly Button openSettings, shot = ShotButton();
+        readonly ToggleButton director = DirectorButton();
+        /// <summary>The camera shows for a moment how it comes forward.</summary>
+        readonly ScaleTransform forward = new ScaleTransform(1, 1);
+        bool hasMicrophone;
         readonly Spinner spinner = Ui.Centered(new Spinner(28));
 
         RecordingKind kind;
@@ -204,6 +209,13 @@ namespace Kadraj.Recorder
             foreach (UIElement e in new UIElement[] { shade, none, face, ring, character }) bubble.Children.Add(e);
 
             gallery.Picked += delegate(CaptureSource s) { if (Picked != null) Picked(s); };
+            bubble.RenderTransform = forward;
+            bubble.RenderTransformOrigin = new Point(1, 1);
+            foreach (ToggleButton each in new[] { director, gallery.Director }) each.Click += delegate
+            {
+                ShowDirector();
+                if (Settings.Shared.LiveDirector) ComeForward();
+            };
             gallery.Reload += delegate { if (Reload != null) Reload(); };
             gallery.Scrolled += delegate { if (kind == RecordingKind.Window) PlaceChosen(false); };
 
@@ -254,7 +266,7 @@ namespace Kadraj.Recorder
             message.MaxWidth = 420;
 
             waiting.IsHitTestVisible = false;
-            foreach (UIElement e in new UIElement[] { glass, waiting, picture, whole, message, spinner, gallery, bubble, corners, gameOptions, shot }) Children.Add(e);
+            foreach (UIElement e in new UIElement[] { glass, waiting, picture, whole, message, spinner, gallery, bubble, corners, gameOptions, shot, director }) Children.Add(e);
 
             views.Arrived += delegate(CaptureSource s)
             {
@@ -288,6 +300,24 @@ namespace Kadraj.Recorder
             Ui.Explain(b, tip);
             // The user can change the shortcut at any time.
             b.ToolTipOpening += delegate { b.ToolTip = tip + (HotKeys.ShotName != null ? " (" + HotKeys.ShotName + ")" : ""); };
+            return b;
+        }
+
+        /// <summary>
+        /// Whether the camera of the stream is directed. Where the camera is seen before, because that is what it changes. Its look
+        /// is that of the button for a picture; there may be several, and all of them are the same switch.
+        /// </summary>
+        public static ToggleButton DirectorButton()
+        {
+            string title = Text.Get("Yönetmen");
+            ToggleButton b = new SwitchButton
+            {
+                Style = Theme.Style("Chip"), Height = 40, FontSize = 14, IsChecked = Settings.Shared.LiveDirector,
+                Content = Ui.Row(8, Ui.Middle(new TextBlock { Text = Glyph.Wand, FontFamily = Theme.Icons, FontSize = 15 }), Ui.Middle(new TextBlock { Text = title }))
+            };
+            AutomationProperties.SetName(b, title);
+            Look.SetRadius(b, new CornerRadius(20));
+            b.Click += delegate { Settings.Shared.LiveDirector = b.IsChecked == true; };
             return b;
         }
 
@@ -346,6 +376,8 @@ namespace Kadraj.Recorder
         {
             set
             {
+                hasMicrophone = value;
+                ShowDirector();
                 shout.IsEnabled = value;
                 shoutNote.Text = value ? Text.Get("Yalnızca sesinin yüksekliğine bakar") : Text.Get("Önce mikrofonu aç");
                 Ui.Explain(shout, value ? Text.Get("Sesin her zamankinden çok yükselince o an klip olur. Kadraj ne dediğine bakmaz, yalnızca ne kadar yüksek söylediğine.") : shoutNote.Text);
@@ -452,6 +484,7 @@ namespace Kadraj.Recorder
         {
             bool isCharacter = character.Character != null, hasCamera = camera.State != CameraState.Off && camera.State != CameraState.Missing;
             bool on = !Place.IsEmpty && (kind == RecordingKind.Screen || kind == RecordingKind.Window) && (isCharacter || hasCamera);
+            ShowDirector();
             Ui.Show(bubble, on);
             // Whoever has just chosen somebody would look for them there.
             bool isSeen = camera.State == CameraState.Showing || camera.State == CameraState.Opening || camera.State == CameraState.Paused;
@@ -472,6 +505,37 @@ namespace Kadraj.Recorder
             Ui.Show(face, !isCharacter && camera.State == CameraState.Showing);
             Ui.Show(bubbleSign, !isCharacter && camera.State != CameraState.Showing);
             camera.Picture.Rows = Rows(Math.Max(side, 52));
+        }
+
+        /// <summary>Only a stream has a director, and only one with somebody to be seen and heard.</summary>
+        void ShowDirector()
+        {
+            bool isSomebody = character.Character != null || camera.State != CameraState.Off && camera.State != CameraState.Missing, on = Settings.Shared.LiveDirector;
+            bool isWanted = isStreaming && isSomebody && kind != RecordingKind.Camera && !Place.IsEmpty;
+            foreach (ToggleButton b in new[] { director, gallery.Director })
+            {
+                b.IsChecked = on && hasMicrophone;
+                b.IsEnabled = hasMicrophone;
+                b.Opacity = hasMicrophone ? 1 : 0.6;
+                Ui.Explain(b, hasMicrophone ? Text.Get("Konuşunca büyür, oyun kızışınca köşeye çekilir, bağırınca öne çıkar. Yayın bunun için bir saniye geriden gider.") : Text.Get("Önce mikrofonu aç"));
+            }
+            Ui.Show(gallery.Director, isWanted);
+            Ui.Show(director, isWanted && kind != RecordingKind.Window);
+            if (isWanted) Ui.At(director, Place.X + 16, Place.Y + 16);
+        }
+
+        /// <summary>So that everybody sees at once what the switch is about.</summary>
+        void ComeForward()
+        {
+            if (!SystemParameters.ClientAreaAnimation) return;
+            DoubleAnimationUsingKeyFrames way = new DoubleAnimationUsingKeyFrames();
+            SineEase ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+            way.KeyFrames.Add(new EasingDoubleKeyFrame(1.45, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.5)), ease));
+            way.KeyFrames.Add(new EasingDoubleKeyFrame(1.45, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.5)), ease));
+            way.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2)), ease));
+            way.FillBehavior = FillBehavior.Stop;
+            forward.BeginAnimation(ScaleTransform.ScaleXProperty, way);
+            forward.BeginAnimation(ScaleTransform.ScaleYProperty, way);
         }
 
         void Say(string glyph, string title, string note, bool settings = false)

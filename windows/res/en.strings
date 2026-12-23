@@ -924,3 +924,17 @@
 "%@ bunun için çok büyük." = "%@ is too large for this.";
 "%@ açılamadı. PNG olarak kaydedip yeniden dene." = "%@ could not be opened. Save it as a PNG and try again.";
 "Bu resimlerde hiçbir şey görünmüyor." = "There is nothing to see in these pictures.";
+"Yönetmen" = "Director";
+"Yönetmen · %@" = "Director · %@";
+"Kadraj Yönetsin" = "Let Kadraj Direct";
+"Kaydın sesini dinler ve kameranın görünümlerini senin yerine yerleştirir" = "Listens to the recording and places the camera layouts for you";
+"Kayıt dinleniyor" = "Listening to the recording";
+"Dinleniyor…" = "Listening…";
+"Konuşunca kameran büyür, uzun uzun anlatınca yana geçer, ortalık hareketlenince köşesine döner, bağırınca öne çıkar." = "Your camera grows when you speak, moves beside the screen when you talk for a while, goes back to its corner when things get busy, and jumps forward when you shout.";
+"Konuşunca karakterin büyür, uzun uzun anlatınca yana geçer, ortalık hareketlenince köşesine döner, bağırınca öne çıkar." = "Your character grows when you speak, moves beside the screen when you talk for a while, goes back to its corner when things get busy, and jumps forward when you shout.";
+"Kendi eklediğin ve değiştirdiğin görünümler olduğu gibi kalır." = "Layouts you have added or changed stay as they are.";
+"Yönetmenin Görünümlerini Sil" = "Delete the Director's Layouts";
+"Kaydın sesi baştan sona okunamadı." = "The sound of the recording could not be read to the end.";
+"Öne çıkacak bir an bulunamadı: bu kayıtta çok az konuşulmuş ya da ses çok kısık." = "No moment to come forward was found: there is little speech in this recording, or it is very quiet.";
+"Kameran sen konuşunca büyür, oyun kızışınca köşesine döner. Kapatırsan yayının sonuna kadar yerinde durur." = "Your camera grows when you speak and goes back to its corner when the game heats up. Switch it off and it stays put until the stream ends.";
+"Konuşunca büyür, oyun kızışınca köşeye çekilir, bağırınca öne çıkar. Yayın bunun için bir saniye geriden gider." = "Grows when you speak, goes back to its corner when the game heats up, jumps forward when you shout. The stream runs one second behind for this.";

@@ -398,7 +398,7 @@ namespace Kadraj.Editor
             if (b.Clip != null && edge != Edge.None) return Text.Get(edge == Edge.Start ? "Başlangıcı kırpmak için sürükle" : "Sonu kırpmak için sürükle");
             if (b.Clip != null) return Text.Format("Klip · %@", Format.Length(b.Clip.OutputDuration)) + (b.Clip.Speed != 1 ? " · " + Format.Factor(b.Clip.Speed) : "");
             if (b.Zoom != null) return Text.Format(b.Zoom.IsAuto ? "Otomatik zoom · %@" : "Zoom · %@", Format.Factor(b.Zoom.Scale));
-            if (b.Layout != null) return Text.Format("Görünüm · %@", Titles.Of(b.Layout.Layout, b.Layout.Side));
+            if (b.Layout != null) return Text.Format(b.Layout.IsAuto ? "Yönetmen · %@" : "Görünüm · %@", Titles.Of(b.Layout.Layout, b.Layout.Side));
             if (b.Group.HasValue) return Text.Format(b.Group == MaskOrigin.Shield ? "Kalkanın kapattıkları · %lld yer" : "Bulunan özel bilgiler · %lld yer", b.Count);
             return Text.Format("Maske · %@", Titles.Of(b.Mask.Kind));
         }

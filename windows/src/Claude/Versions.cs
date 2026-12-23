@@ -85,6 +85,13 @@ namespace Kadraj.Claude
             screen.Remove("live");
             if (p.Export.SizeLimit == 0) export.Remove("sizeLimit");
             if (p.Sounds.Count == 0) all.Remove("sounds");
+            object layouts;
+            if (all.TryGetValue("layouts", out layouts))
+                foreach (object part in (System.Collections.IEnumerable)layouts)
+                {
+                    Dictionary<string, object> of = (Dictionary<string, object>)part;
+                    if (Equals(of["isAuto"], false)) of.Remove("isAuto");
+                }
             using (SHA256 sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(Json.Write(all))));
         }
 

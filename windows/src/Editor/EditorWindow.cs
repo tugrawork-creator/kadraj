@@ -403,6 +403,7 @@ namespace Kadraj.Editor
             Model.WasDeleted();
             Model.Speech.Dispose();
             Model.Privacy.Dispose();
+            Model.StopDirecting(true);
             if (Export != null) Export.Stop();
             Close();
         }
@@ -460,6 +461,7 @@ namespace Kadraj.Editor
             Model.Privacy.Dispose();
             Model.Speech.Dispose();
             Model.StopLooking(true);
+            Model.StopDirecting(true);
             Model.LetCharactersGo();
             Inspector.TextPage.Stop();
         }
