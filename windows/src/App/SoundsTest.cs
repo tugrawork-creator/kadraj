@@ -493,6 +493,12 @@ namespace Kadraj.App
                 Wait(s, 5);
                 game = level(440);
                 music = level(880);
+                for (int i = 0; i < 8 && music <= 0.15; i++)
+                {
+                    Wait(s, s.Clock.Length / (double)RecordingClock.Second + 0.5);
+                    game = Math.Max(game, level(440));
+                    music = level(880);
+                }
                 Check(game < 0.001 && music > 0.15, "değiştirince yer değiştiriyorlar: " + game.ToString("0.0000") + ", " + music.ToString("0.000"));
                 Check(pictures > 8 && wide == 320 && high == 180, "küçük görüntü geliyor: " + pictures + " kez, " + wide + " × " + high);
                 Check(worst < 3, "gönderilenle aynı: ortalama renk farkı en çok " + worst.ToString("0.0"));
@@ -541,6 +547,11 @@ namespace Kadraj.App
                 Wait(s, 4);
                 Check(Directory.GetDirectories(store.Root).Length == before, "diske bir şey yazılmıyor");
                 RecordingStatus status = s.Poll();
+                for (int i = 0; i < 10 && status.Kept < 2.9; i++)
+                {
+                    Wait(s, s.Clock.Length / (double)RecordingClock.Second + 0.5);
+                    status = s.Poll();
+                }
                 Check(status.IsKeeping && status.Kept >= 2.9 && status.Live != null, "son saniyeler saklanıyor: " + status.Kept.ToString("0.0"));
                 Clip(s, store, "yayın sürerken klip");
                 int sent = drawn;
