@@ -121,6 +121,12 @@ namespace Kadraj.Attempts
             Stack above = Ui.Row(8, play, Ui.Margin(Ui.Middle(Ui.Row(8, time, total)), 6, 0, 0, 0), Ui.Spacer(), Ui.Middle(begin), Ui.Middle(end), Ui.Middle(find));
             FrameworkElement transport = Ui.Column(13 - AttemptStrip.Above, Ui.Margin(above, HighlightStage.Side, 0, HighlightStage.Side, 0), Ui.Margin(strip, HighlightStage.Side - AttemptStrip.Side, 0, HighlightStage.Side - AttemptStrip.Side, 0));
             transport.Margin = new Thickness(0, 0, 0, 14);
+            // Whoever came to its buttons with the Tab key goes through the recording from there.
+            transport.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                bool isFar = Keyboard.Modifiers == ModifierKeys.Shift;
+                if (!e.Handled && (isFar || Keyboard.Modifiers == ModifierKeys.None)) e.Handled = Go(e.Key, isFar);
+            };
             Grid well = new Grid();
             well.RowDefinitions.Add(new RowDefinition());
             well.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -341,9 +347,10 @@ namespace Kadraj.Attempts
         void Step(int way)
         {
             IList<Beginning> all = model.Beginnings;
-            double now = Now;
+            // Where they are in what is played: all that lie in a part that the user has cut out are at the same place there.
+            double now = player.Time;
             // Back goes to where this one begins, and only from there to the one before.
-            Beginning next = way > 0 ? all.FirstOrDefault(b => b.At > now + 0.05) : all.LastOrDefault(b => b.At < now - (player.IsPlaying ? 1 : 0.05));
+            Beginning next = way > 0 ? all.FirstOrDefault(b => PlaceOf(b.At) > now + 0.05) : all.LastOrDefault(b => PlaceOf(b.At) < now - (player.IsPlaying ? 1 : 0.05));
             if (next == null) return;
             Choose(next, player.IsPlaying);
             AttemptTile tile = tiles.Find(t => t.Beginning == next);
@@ -454,6 +461,14 @@ namespace Kadraj.Attempts
             AttemptTile tile = new AttemptTile();
             tile.Chosen += delegate { Choose(tile.Beginning, true); };
             tile.Ticked += delegate(bool isIn) { model.Leave(tile.Beginning, !isIn); };
+            tile.Removed += delegate
+            {
+                int i = tiles.IndexOf(tile);
+                model.Remove(tile.Beginning);
+                // The keyboard stays in the list as long as there is one.
+                if (tiles.Count > 0) tiles[Math.Min(i, tiles.Count - 1)].Circle.Focus();
+                else play.Focus();
+            };
             tile.MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e)
             {
                 e.Handled = true;
@@ -517,7 +532,6 @@ namespace Kadraj.Attempts
         {
             bool shift = modifiers == ModifierKeys.Shift;
             if (modifiers != ModifierKeys.None && !shift || IsForControl(key)) return false;
-            double step = shift ? 5 : 1;
             switch (key)
             {
                 case Key.Space:
@@ -526,18 +540,12 @@ namespace Kadraj.Attempts
                 case Key.Enter:
                     if (!isHeld) Make();
                     break;
-                case Key.Left: player.Seek(player.Time - step); break;
-                case Key.Right: player.Seek(player.Time + step); break;
-                case Key.Home: player.Seek(0); break;
-                case Key.End: player.Seek(player.Duration); break;
                 case Key.OemComma:
                 case Key.OemPeriod:
                     // For the very picture with which it begins
                     player.Pause();
                     player.Seek(player.Time + (key == Key.OemComma ? -1 : 1) / 30.0);
                     break;
-                case Key.Up: Step(-1); break;
-                case Key.Down: Step(1); break;
                 case Key.B:
                     if (!isHeld) Find();
                     break;
@@ -551,6 +559,23 @@ namespace Kadraj.Attempts
                     if (isHeld || shown == null || making != null) return false;
                     model.Remove(shown);
                     break;
+                default: return Go(key, shift);
+            }
+            return true;
+        }
+
+        /// <summary>The keys that go through the recording. True if it is one of them.</summary>
+        bool Go(Key key, bool isFar)
+        {
+            double step = isFar ? 5 : 1;
+            switch (key)
+            {
+                case Key.Left: player.Seek(player.Time - step); break;
+                case Key.Right: player.Seek(player.Time + step); break;
+                case Key.Home: player.Seek(0); break;
+                case Key.End: player.Seek(player.Duration); break;
+                case Key.Up: Step(-1); break;
+                case Key.Down: Step(1); break;
                 default: return false;
             }
             return true;

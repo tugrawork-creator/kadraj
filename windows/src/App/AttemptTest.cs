@@ -48,7 +48,7 @@ namespace Kadraj.App
             List<double> starts = found.Select(b => b.At).ToList();
             Console.WriteLine(starts.Count + " deneme, " + Say(clock.Elapsed.TotalSeconds) + " sn'de bulundu (" + Say(p.Duration) + " sn'lik kayıt):");
             Console.WriteLine("  " + string.Join(" ", starts.Select(Say).ToArray()));
-            Console.WriteLine("  bitiş: " + string.Join(" ", found.Select(b => b.End.HasValue ? Say(b.End.Value) : "-").ToArray()));
+            Console.WriteLine("  bitiş: " + string.Join(" ", found.Select((b, i) => IsOverBefore(found, i) ? Say(Attempt.UntilOf(p, found, i)) : "-").ToArray()));
             if (speed <= 0) return 0;
             List<Attempt> attempts = Attempt.Of(p, found, speed);
             if (attempts.Count > AttemptPlan.Most) attempts.RemoveRange(0, attempts.Count - AttemptPlan.Most);
@@ -60,6 +60,12 @@ namespace Kadraj.App
             Console.WriteLine("Film: " + plan.Count + " karo, " + plan.Columns + "x" + plan.Rows + ", " + plan.Width + "x" + plan.Height + ", " + Say(plan.End) + " sn; " + Say(clock.Elapsed.TotalSeconds) + " sn'de yazıldı");
             Console.WriteLine("  küçülme " + Say(plan.Reveal) + ", büyüme " + Say(plan.Grow));
             return 0;
+        }
+
+        /// <summary>Something else comes before the next one.</summary>
+        static bool IsOverBefore(IList<Beginning> all, int i)
+        {
+            return i + 1 < all.Count && all[i + 1].Waiting - all[i].At >= Attempt.Least;
         }
 
         // ------------------------------------------------------------------ --attempts-test
@@ -176,16 +182,16 @@ namespace Kadraj.App
                 if (p.TileWidth % 2 != 0 || p.TileHeight % 2 != 0) what = "tek sayı";
                 // What is seen of the game keeps its shape, but for a pixel or two.
                 if (Math.Abs(p.TileWidth * (double)p.Height / p.Width - p.TileHeight) > 2 && p.TileHeight * p.Rows < p.Height - 2 * p.Rows) what = "karo ezik";
-                if (!(p.Reveal > 0 && p.Reveal < p.Grow && p.Grow < p.Grown && p.Grown < p.End && p.End == p.Lengths[p.Last])) what = "zamanlar karışık";
+                if (!(p.Reveal > 0 && p.Reveal < p.Tiled && p.Tiled <= p.Grow && p.Grow < p.Grown && p.Grown < p.End && p.End == p.Lengths[p.Last])) what = "zamanlar karışık";
                 if (p.Left(0) != n || p.Left(p.End) != p.Lengths.Count(l => l > p.End) + (p.Lengths.Take(p.Last).Any(l => l == p.End) ? 0 : 1)) what = "kalan sayısı";
-                if (p.Shrunk(p.Reveal) != 0 || p.Grew(p.Grow) != 0 || p.Grew(p.Grown) != 1 || p.Grew(p.End) != 1) what = "büyüme bitmiyor";
+                if (p.Shrunk(p.Reveal) != 0 || p.Shrunk(p.Tiled) != 1 || p.Grew(p.Grow) != 0 || p.Grew(p.Grown) != 1 || p.Grew(p.End) != 1) what = "büyüme bitmiyor";
                 if (what == null) continue;
                 wrong++;
                 if (first == "") first = what + ": " + n + " deneme, " + p.Width + "x" + p.Height + ", son " + Say(p.End);
             }
             Check(wrong == 0, "3000 rastgele film: karolar içeride ve ayrı, zamanlar sırayla " + first);
-            AttemptPlan usual = new AttemptPlan(new double[] { 4, 3, 5, 2, 12 }, 1920, 1080, 7);
-            Check(usual.Columns == 3 && usual.Rows == 2 && usual.First == 7 && usual.Tile(3).Left == 320 && usual.Tile(4).Right == 1600, "beş deneme 3x2, son sıra ortada");
+            AttemptPlan usual = new AttemptPlan(new double[] { 4, 3, 5, 2, 12 }, 1920, 1080, new[] { 7, 8, 10, 11, 12 });
+            Check(usual.Columns == 3 && usual.Rows == 2 && usual.Numbers[2] == 10 && usual.Tile(3).Left == 320 && usual.Tile(4).Right == 1600, "beş deneme 3x2, son sıra ortada");
             Check(Math.Abs(usual.Grow - 5.35) < 0.001 && usual.Left(3.5) == 3 && Math.Abs(usual.SinceLoss(3.5) - 0.5) < 0.001, "herkes düşünce sonuncusu büyüyor: " + Say(usual.Grow));
         }
 
@@ -212,20 +218,38 @@ namespace Kadraj.App
             Check(m.Attempts.Count == 2 && m.Attempts[0].Until == 30, "başlangıç değilse bir öncekinin parçası");
             Beginning moved = m.Begin(10.4);
             Check(m.Beginnings.Count == 2 && moved == m.Beginnings[0] && m.Attempts[0].From == 10.4, "yakına koyunca var olan kayıyor");
+            Beginning wrong = m.Begin(40);
+            Check(m.Attempts[1].Until == 40 && m.Attempts[2].Until == 48, "bitişten önce eklenen de orada bitiyor");
+            m.Remove(wrong);
+            Check(m.Attempts.Count == 2 && m.Attempts[1].Until == 48, "yanlışlıkla eklenen silinince verilen bitiş duruyor");
+            wrong = m.Begin(40);
+            Check(m.End(45) && m.Attempts[2].Until == 45, "onun bitişi değişebiliyor");
+            m.Remove(wrong);
+            Check(m.Attempts[1].Until == 45 && m.End(48), "silinince bitişi bir öncekine geçiyor");
+            wrong = m.Begin(48.3);
+            m.Begin(47.9);
+            Check(m.Attempts[1].Until == 47.9 && m.Attempts[2].Until == 100, "bitişin önüne çekilen orada bitmiyor");
+            m.Remove(wrong);
+            m.End(48);
             Check(m.Begin(60).End == null && m.Attempts.Count == 3 && m.Attempts[1].Until == 48, "yenisi ekleniyor, verilen bitiş duruyor");
             m.Add(Found(10.2, 80));
             Check(m.Beginnings.Count == 4 && m.Beginnings[0].At == 10.4, "yeniden aramak elle yapılanı bozmuyor");
             AttemptModel own = new AttemptModel(p);
-            own.Add(new[] { new Beginning { At = 10, End = 15 }, new Beginning { At = 20, End = 24 }, new Beginning { At = 30 } });
+            own.Add(new[] { new Beginning { At = 10 }, new Beginning { At = 20, Waiting = 15 }, new Beginning { At = 30, Waiting = 24 } });
             Check(own.Attempts[0].Length == 5 && own.Attempts[1].Until == 24 && own.At(17) == null, "bulunan bitişler geçerli");
             own.Remove(own.Beginnings[1]);
             Check(own.Attempts[0].Until == 24, "yanlış bulunan silinince önceki onun bittiği yere kadar sürüyor");
             own.Begin(26);
             own.Remove(own.Beginnings[1]);
             Check(own.Beginnings.Count == 2 && own.Attempts[0].Until == 24, "elle eklenip silinen hiçbir şeyi değiştirmiyor");
+            own.Begin(14);
+            Check(own.Attempts[0].Until == 14 && own.Attempts[1].Until == 24, "elle eklenen, beklenen ekrana kadar sürüyor");
+            own.Add(new[] { new Beginning { At = 10.1 }, new Beginning { At = 30.1, Waiting = 24.1 } });
+            Check(own.Attempts[0].Until == 14 && own.Attempts[1].Until == 24.1, "yeniden aramada bulunmayanın da bitişi doğru");
+            own.Remove(own.Beginnings[1]);
             own.End(12);
             string key = own.Key;
-            own.Add(new[] { new Beginning { At = 10.1, End = 24 } });
+            own.Add(new[] { new Beginning { At = 10.1 }, new Beginning { At = 30, Waiting = 24 } });
             Check(own.Attempts[0].Until == 12 && own.Key == key, "elle verilen bitiş yeniden aramada kalıyor");
             m.Speed = 4;
             Check(Math.Abs(m.Length - 5) < 0.001 && p.Clips[0].Speed == 1, "dört kat hızlı film dörtte bir, kayıt olduğu gibi");
@@ -235,6 +259,9 @@ namespace Kadraj.App
             cut.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 62 }, new Clip { SourceStart = 70, SourceEnd = 100 } };
             m.Recording = cut;
             Check(Math.Abs(m.Attempts[2].Length - 12) < 0.001 && m.Attempts[2].Parts.Count == 2, "kaydından kestiğin yer filmde de yok");
+            cut.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 25 }, new Clip { SourceStart = 58, SourceEnd = 100 } };
+            m.Recording = cut;
+            Check(string.Join(" ", m.Attempts.Select(x => x.Number)) == "1 3 4", "tamamı kesilenin numarası başkasına geçmiyor");
             m.Recording = p;
             m.Clear();
             m.Add(Found(Enumerable.Range(0, 90).Select(i => (double)i).ToArray()));
@@ -325,6 +352,9 @@ namespace Kadraj.App
             Directory.CreateDirectory(library);
             Stopwatch clock = Stopwatch.StartNew();
             using (Gpu gpu = new Gpu()) WriteGame(gpu, film);
+            // Measured where an attempt begins calmly after a busy second, and where a picture comes slowly out of the dark.
+            double[] calm = { 0, 3.1, 3.3, 3.2, 3.3, 2.7, 2.5, 2.2, 2.1, 2.0, 1.8, 1.8, 1.7, 8.2, 1.1, 1.1, 1.2, 1.1, 1.1, 1.2, 1.1 }, slow = { 0, 0.1, 0, 0, 0.1, 0, 0, 2.8, 8.0, 8.4, 8.5, 8.6, 8.4, 8.7, 8.9, 8.6, 4.9, 1.1, 1.1, 1.0, 1.1 };
+            Check(string.Join(" ", Enumerable.Range(0, calm.Length).Where(i => AttemptFinder.IsAlone(calm, i))) == "13" && !Enumerable.Range(0, slow.Length).Any(i => AttemptFinder.IsAlone(slow, i)), "tek başına duran sıçrama görülüyor, yavaş açılan karanlık sıçrama sayılmıyor");
             Console.WriteLine("Aramak (uydurma oyun " + Say(clock.Elapsed.TotalSeconds) + " sn'de yazıldı)");
             Project p = Project.New("Oyun", Length, new ScreenSource { File = "screen.mp4", PixelWidth = Width, PixelHeight = Height, HasSystemAudio = true, Game = true }, null);
             List<Beginning> found = null;
@@ -336,8 +366,8 @@ namespace Kadraj.App
                 bool isBack = false;
                 found = AttemptFinder.Find(film, Length, example, delegate(double part) { isBack |= part < most; most = part; }, CancellationToken.None);
                 bool isRight = found.Count == Starts.Length && found.Select((b, i) => Math.Abs(b.At - Starts[i])).All(d => d < 0.07);
-                bool isOver = isRight && found.Select((b, i) => i == Starts.Length - 1 || Ends[i] == Starts[i + 1] ? !b.End.HasValue : b.End.HasValue && Math.Abs(b.End.Value - Ends[i]) < 0.15).All(x => x);
-                Check(isRight && isOver && !isBack && most > 0.99, Say(example) + " gösterilince: " + string.Join(" ", found.Select(b => Say(b.At) + (b.End.HasValue ? "–" + Say(b.End.Value) : ""))) + " (" + Say(clock.Elapsed.TotalSeconds) + " sn)");
+                bool isOver = isRight && found.Select((b, i) => i == Starts.Length - 1 || Ends[i] == Starts[i + 1] ? !IsOverBefore(found, i) : IsOverBefore(found, i) && Math.Abs(Attempt.UntilOf(p, found, i) - Ends[i]) < 0.15).All(x => x);
+                Check(isRight && isOver && !isBack && most > 0.99, Say(example) + " gösterilince: " + string.Join(" ", found.Select((b, i) => Say(b.At) + (IsOverBefore(found, i) ? "–" + Say(Attempt.UntilOf(p, found, i)) : ""))) + " (" + Say(clock.Elapsed.TotalSeconds) + " sn)");
             }
             bool hasStopped = false;
             using (CancellationTokenSource stop = new CancellationTokenSource())
@@ -352,6 +382,9 @@ namespace Kadraj.App
             Check(hasStopped, "vazgeçilince duruyor");
             List<Beginning> none = AttemptFinder.Find(film, Length, 1.5, delegate { }, CancellationToken.None);
             Check(none.All(b => Starts.All(s => Math.Abs(s - b.At) > 0.1)), "menü gösterilince oyunun başlangıçları çıkmıyor: " + string.Join(" ", none.Select(b => Say(b.At))));
+
+            List<Beginning> last = AttemptFinder.Find(film, Length, Length, delegate { }, CancellationToken.None);
+            Check(last.Count > 0, "kaydın sonu gösterilince de arıyor: " + last.Count);
 
             Console.WriteLine("Film");
             AttemptModel m = new AttemptModel(p);
@@ -375,7 +408,7 @@ namespace Kadraj.App
                 foreach (double t in new[] { 0.1, 0.3 }) worst = Math.Max(worst, Apart(seen.At(t), whole, game.At(Starts[0] + t)));
                 Check(worst < 14, "başta yalnızca ilk deneme var, bütün ekranda: fark " + Say(worst));
                 worst = 0;
-                double least = 255, dark = 0, tiled = plan.Reveal + AttemptPlan.Shrinking;
+                double least = 255, dark = 0, tiled = plan.Tiled;
                 foreach (double t in new[] { 0.02, 0.4, 1, plan.Grow - tiled - 0.05 }.Select(d => tiled + d))
                 {
                     byte[] now = seen.At(t);

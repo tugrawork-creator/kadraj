@@ -229,7 +229,9 @@ grows over the whole picture.
 - An attempt is over where something to wait for begins, if there is anything: right before the next one next to nothing moves for
   a while, on one screen or on several (`WaitingBefore`). A death that is an animation counts as a part of the attempt. The last
   attempt has no next one, so the user says where it ends; the window asks for that if it is much longer than the others.
-- What was found and what the user has said are not the same (`Beginning.IsFound`): looking again changes only the former.
+- What was found and what the user has said are not the same. `Beginning.Waiting` is found and belongs to the attempt that comes
+  after it, so whichever one comes before it is over then; looking again changes it. `Beginning.End` is what the user has said, and
+  counts more. It stays where it is if they add an attempt or take one away (`Attempt.EndOf`).
 - Sixty places of a recording cannot be read at once. `AttemptFilm` writes each attempt as a small film of its own first, as
   large as its tile, with everything the user has chosen in the editor but the margin around the picture (`Exporter.WritePiece`),
   then the film out of these. They lie in a folder that the library clears away if Kadraj ends in between.

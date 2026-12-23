@@ -79,7 +79,7 @@ namespace Kadraj.Attempts
         {
             get
             {
-                if (Attempts.Count < AttemptPlan.Fewest || IndexOf(Attempts[Attempts.Count - 1]) != beginnings.Count - 1 || beginnings[beginnings.Count - 1].End.HasValue) return false;
+                if (Attempts.Count < AttemptPlan.Fewest || IndexOf(Attempts[Attempts.Count - 1]) != beginnings.Count - 1 || Attempt.EndOf(beginnings, beginnings.Count - 1).HasValue) return false;
                 double others = Attempts.Take(Attempts.Count - 1).Max(a => a.Length);
                 return Length > 20 && Length > 2 * others;
             }
@@ -125,9 +125,8 @@ namespace Kadraj.Attempts
             foreach (Beginning f in found.OrderBy(f => f.At))
             {
                 Beginning known = beginnings.Find(b => Math.Abs(b.At - f.At) < Same);
-                if (known == null) beginnings.Add(new Beginning { At = f.At, End = f.End, IsFound = true });
-                // The next one may have been unknown before.
-                else if (known.IsFound) known.End = f.End;
+                if (known == null) beginnings.Add(new Beginning { At = f.At, Waiting = f.Waiting });
+                else known.Waiting = f.Waiting;
             }
             Sort();
             Say();
@@ -138,10 +137,12 @@ namespace Kadraj.Attempts
         public Beginning Begin(double time)
         {
             Beginning b = beginnings.Where(x => Math.Abs(x.At - time) < Same).OrderBy(x => Math.Abs(x.At - time)).FirstOrDefault();
-            if (b == null) beginnings.Add(b = new Beginning());
-            b.At = time;
-            b.IsOut = b.IsFound = false;
+            if (b == null) beginnings.Add(b = new Beginning { At = time });
+            // Where the one before was over it goes on already.
+            foreach (Beginning x in beginnings) if (x.End > time && x.End <= b.At) x.End = null;
             if (b.End <= time) b.End = null;
+            b.At = time;
+            b.IsOut = false;
             Sort();
             Say();
             return b;
@@ -153,8 +154,8 @@ namespace Kadraj.Attempts
             // Whoever wants more of it again points to a place behind its end.
             Beginning b = beginnings.LastOrDefault(x => x.At <= time);
             if (b == null || time - b.At < Attempt.Least) return false;
+            foreach (Beginning x in beginnings) if (x.End > b.At) x.End = null;
             b.End = time;
-            b.IsFound = false;
             Say();
             return true;
         }
@@ -171,10 +172,8 @@ namespace Kadraj.Attempts
         {
             int i = beginnings.IndexOf(b);
             if (i < 0) return;
-            Beginning before = i > 0 ? beginnings[i - 1] : null;
-            // Otherwise the one before would end where nobody has said that it does.
-            if (before != null && before.IsFound && b.IsFound) before.End = b.End;
-            else if (before != null && before.End >= b.At - 0.02) before.End = null;
+            // What the user has said about it is true of that one now.
+            if (i > 0 && b.End.HasValue && !Attempt.EndOf(beginnings, i - 1).HasValue) beginnings[i - 1].End = b.End;
             beginnings.RemoveAt(i);
             Say();
         }

@@ -49,7 +49,7 @@ namespace Kadraj.Attempts
         public void Pill(int attempt, double opacity)
         {
             if (opacity <= 0) return;
-            string text = Text.Format("%lld. deneme", plan.First + attempt);
+            string text = Text.Format("%lld. deneme", plan.Numbers[attempt]);
             Surface s;
             if (!pills.TryGetValue(text, out s))
             {
@@ -75,7 +75,7 @@ namespace Kadraj.Attempts
             Surface s = numbers[attempt];
             if (s == null)
             {
-                FormattedText t = Write((plan.First + attempt).ToString(CultureInfo.InvariantCulture), size, FontWeights.Bold, Brushes.White);
+                FormattedText t = Write(plan.Numbers[attempt].ToString(CultureInfo.InvariantCulture), size, FontWeights.Bold, Brushes.White);
                 double height = size * 1.5, width = Math.Max(height, t.Width + size * 0.8);
                 DrawingVisual v = new DrawingVisual();
                 using (DrawingContext d = v.RenderOpen())

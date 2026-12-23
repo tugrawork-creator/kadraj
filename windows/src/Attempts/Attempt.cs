@@ -12,12 +12,18 @@ namespace Kadraj.Attempts
     {
         /// <summary>Seconds of the recording</summary>
         public double At;
-        /// <summary>That try is over there, and something else comes before the next one begins; null = nothing does.</summary>
+        /// <summary>
+        /// From here on there was something to wait for before this one could begin: that it loads, a menu. So the one before it was
+        /// over by then. Kadraj has found that out; null = there was nothing.
+        /// </summary>
+        public double? Waiting;
+        /// <summary>
+        /// The user says that whatever is going on there is over then. That is another try if they have added one in between only
+        /// afterwards, see Attempt.EndOf.
+        /// </summary>
         public double? End;
         /// <summary>It does not get into the film.</summary>
         public bool IsOut;
-        /// <summary>Kadraj has found it, and nobody has moved its beginning or its end since then.</summary>
-        public bool IsFound;
     }
 
     /// <summary>
@@ -61,8 +67,23 @@ namespace Kadraj.Attempts
         /// <summary>Where one of them is over (seconds of the recording)</summary>
         public static double UntilOf(Project recording, IList<Beginning> beginnings, int i)
         {
-            double next = i + 1 < beginnings.Count ? beginnings[i + 1].At : recording.Duration;
-            return Math.Min(next, beginnings[i].End ?? next);
+            Beginning next = i + 1 < beginnings.Count ? beginnings[i + 1] : null;
+            double? end = EndOf(beginnings, i);
+            if (!end.HasValue && next != null && next.Waiting - beginnings[i].At >= Least) end = next.Waiting;
+            double until = next == null ? recording.Duration : next.At;
+            return Math.Min(until, end ?? until);
+        }
+
+        /// <summary>Where one of them is over because the user has said so; null = they have not.</summary>
+        public static double? EndOf(IList<Beginning> beginnings, int i)
+        {
+            double? first = null;
+            for (int k = 0; k <= i; k++)
+            {
+                double? end = beginnings[k].End;
+                if (end - beginnings[i].At >= Least && !(end >= first)) first = end;
+            }
+            return first;
         }
 
         /// <summary>The recording with nothing but a piece of this attempt.</summary>

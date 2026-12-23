@@ -40,12 +40,17 @@ namespace Kadraj.Attempts
         const double Before = 1.3, After = 0.4, Picture = 1 / 30.0;
         /// <summary>Mostly the picture jumps where an attempt begins: so many times further than it usually moves on, and at least so far.</summary>
         const double Jump = 4, LeastJump = 5;
+        /// <summary>Or it jumps once where it goes on calmly right before and after: so many times further than the pictures around it (so many on each side), and than the two next to it.</summary>
+        const double JumpAround = 3, JumpBeside = 1.5;
+        const int Around = 6;
         /// <summary>Less than this moves on a screen that only waits, from one Step to the next.</summary>
         const double Still = 0.2;
         /// <summary>It is there for so many steps at least, and in between one goes over into the other in so many at most.</summary>
         const int LeastStill = 3, MostMoving = 7;
-        /// <summary>How much of the time is over when it has looked through the film</summary>
-        internal const double Looked = 0.3;
+        /// <summary>If no earlier attempt is known, nobody has waited longer than this for this one (seconds).</summary>
+        const double LongestWait = 60;
+        /// <summary>How much of the time is over when it has looked through the film, and when all beginnings are known</summary>
+        internal const double Looked = 0.3, Known = 0.85;
         /// <summary>A moment that looks like a beginning so near to one that is known already means that one (seconds).</summary>
         const double Near = 0.35;
         /// <summary>In these pictures after the beginning the two are compared; they are as many of Step as of Picture apart.</summary>
@@ -59,6 +64,8 @@ namespace Kadraj.Attempts
         readonly IntPtr staging;
         readonly string path;
         readonly double duration;
+        /// <summary>Which moments of the film were looked at, and how far each picture is from the one before it</summary>
+        readonly List<double> moments = new List<double>(), moved = new List<double>();
 
         AttemptFinder(string path, double duration)
         {
@@ -88,8 +95,8 @@ namespace Kadraj.Attempts
         }
 
         /// <summary>
-        /// Where attempts begin that look like the one that begins here, this one among them, and where they are over if something
-        /// else comes before the next one; in the order of the film. MTA threads. Takes some seconds for half an hour.
+        /// Where attempts begin that look like the one that begins here, this one among them, and since when there was something to
+        /// wait for before them; in the order of the film. MTA threads. Takes a minute or two for half an hour.
         /// </summary>
         /// <param name="path">The film of the screen</param>
         /// <param name="example">About where one of them begins (seconds)</param>
@@ -103,8 +110,16 @@ namespace Kadraj.Attempts
             public double At;
             /// <summary>It begins where the picture jumps.</summary>
             public bool IsJump;
-            /// <summary>Somewhere before it something to wait for has begun, see WaitingBefore.</summary>
-            public double? Waiting;
+            /// <summary>What is known of the time before it: pictures that are one Step apart, that of the beginning first</summary>
+            public List<byte[]> Earlier;
+
+            /// <param name="pictures">One Picture apart, in the order of the film; the last one is that of the beginning</param>
+            public Found(double at, bool isJump, IEnumerable<byte[]> pictures)
+            {
+                At = at;
+                IsJump = isJump;
+                Earlier = pictures.Reverse().Where((p, i) => i % PicturesPerStep == 0).ToList();
+            }
         }
 
         /// <summary>What it looks like around the known beginning, at Offset (seconds) from it</summary>
@@ -116,6 +131,8 @@ namespace Kadraj.Attempts
 
         List<Beginning> Find(double example, Action<double> progress, CancellationToken cancel)
         {
+            // At the very end nothing begins any more.
+            example = Math.Max(0, Math.Min(example, duration - Step));
             double begin = LastJump(example) ?? example;
             List<Look> looks = new List<Look>();
             for (int i = -StepsBefore; i < Steps; i++)
@@ -123,11 +140,15 @@ namespace Kadraj.Attempts
             List<byte[]> after = looks.Where(l => l.Offset >= 0).Select(l => l.Picture).ToList();
             looks.AddRange(Mixed(looks));
 
-            List<double> moments = Moments(path, duration), distances = new List<double>(), nearest = new List<double>(), candidates = new List<double>();
+            moments.AddRange(Moments(path, duration));
+            List<double> distances = new List<double>(), nearest = new List<double>(), candidates = new List<double>();
+            byte[] previous = null;
             for (int i = 0; i < moments.Count; i++)
             {
                 cancel.ThrowIfCancellationRequested();
                 byte[] picture = At(moments[i]);
+                moved.Add(previous == null ? double.MaxValue : Distance(picture, previous));
+                previous = picture;
                 distances.Add(after.Min(k => Distance(picture, k)));
                 Look best = new Look();
                 double least = double.MaxValue;
@@ -144,23 +165,32 @@ namespace Kadraj.Attempts
             }
 
             double limit = Limit(distances), last = double.NegativeInfinity;
-            bool isGoingOn = false;
-            Found given = new Found { At = begin }, exact;
-            given.Waiting = WaitingBefore(begin, Between(begin - Before, begin + Picture / 2).AsEnumerable().Reverse().ToList());
+            bool isGoingOn = false, isTaken = false;
+            Found given = new Found(begin, false, Between(begin - Before, begin + Picture / 2)), exact;
             List<Found> found = new List<Found> { given };
             for (int i = 0; i < moments.Count; i++)
             {
                 cancel.ThrowIfCancellationRequested();
-                progress(Looked + (1 - Looked) * (i + 1) / moments.Count);
+                progress(Looked + (Known - Looked) * (i + 1) / moments.Count);
                 bool wasGoingOn = isGoingOn;
                 isGoingOn = nearest[i] <= limit;
-                if (!isGoingOn || candidates[i] > moments[i]) continue;
-                if (found.Any(f => Math.Abs(f.At - candidates[i]) < Near)) exact = null;
-                else if ((exact = BeginningNear(candidates[i] - Before, candidates[i] + After, after, limit)) == null) continue;
-                // While nothing happens yet, one picture after the other looks like the beginning.
-                bool isSame = exact == null || !exact.IsJump && wasGoingOn && candidates[i] - last < Apart;
-                last = candidates[i];
-                if (!isSame && Math.Abs(exact.At - begin) >= Apart / 2) found.Add(exact);
+                double candidate = candidates[i];
+                if (!isGoingOn || candidate > moments[i]) continue;
+                // Nobody moves: what was true of the last moment is true of this one.
+                if (wasGoingOn && moved[i] < Still)
+                {
+                    if (isTaken) last = Math.Max(last, candidate);
+                    continue;
+                }
+                // While nothing happens yet, one picture after the other looks like the beginning. Then only a jump would be another
+                // one, and what was looked at for the last one is not looked at again.
+                bool isSame = wasGoingOn && candidate - last < Apart, isKnown = found.Any(f => Math.Abs(f.At - candidate) < Near);
+                double from = isSame ? Math.Max(candidate - Before, Math.Min(last + After, candidate) - 2 * Picture) : candidate - Before;
+                exact = isKnown ? null : BeginningNear(from, candidate + After, after, limit, isSame);
+                isTaken = exact != null || isKnown || isSame;
+                if (!isTaken) continue;
+                last = Math.Max(last, candidate);
+                if (exact != null && Math.Abs(exact.At - begin) >= Apart / 2) found.Add(exact);
             }
             // Where it looks like just before a beginning, and at the next moment no more: there may be one in between.
             for (int i = 0; i < moments.Count; i++)
@@ -178,10 +208,9 @@ namespace Kadraj.Attempts
             List<Beginning> all = new List<Beginning>();
             for (int i = 0; i < found.Count; i++)
             {
-                double? end = i + 1 < found.Count ? found[i + 1].Waiting : null;
-                all.Add(new Beginning { At = found[i].At, End = end - found[i].At > Attempt.Least ? end : null });
+                all.Add(new Beginning { At = found[i].At, Waiting = WaitingBefore(found[i], i > 0 ? found[i - 1].At : (double?)null, cancel) });
+                progress(Known + (1 - Known) * (i + 1) / found.Count);
             }
-            progress(1);
             return all;
         }
 
@@ -236,21 +265,33 @@ namespace Kadraj.Attempts
 
         List<byte[]> Between(double from, double until)
         {
-            double[] changes;
-            double far;
-            return Between(Math.Max(0, from), until, out changes, out far);
+            bool[] jumps;
+            return Between(Math.Max(0, from), until, out jumps);
         }
 
-        /// <summary>The pictures from one time to another, one after the other, and how far each is from the one before.</summary>
-        List<byte[]> Between(double from, double until, out double[] changes, out double far)
+        /// <summary>The pictures from one time to another, one after the other, and which of them are a jump away from the one before.</summary>
+        List<byte[]> Between(double from, double until, out bool[] jumps)
         {
             List<byte[]> pictures = new List<byte[]>();
             for (int i = 0; from + i * Picture < until; i++) pictures.Add(At(from + i * Picture));
-            changes = new double[pictures.Count];
+            double[] changes = new double[pictures.Count];
             for (int i = 1; i < pictures.Count; i++) changes[i] = Distance(pictures[i - 1], pictures[i]);
             double[] sorted = changes.OrderBy(c => c).ToArray();
-            far = sorted.Length < 4 ? double.MaxValue : Math.Max(LeastJump, Jump * sorted[sorted.Length * 3 / 4]);
+            double far = sorted.Length < 4 ? double.MaxValue : Math.Max(LeastJump, Jump * sorted[sorted.Length * 3 / 4]);
+            jumps = changes.Select((c, i) => c >= far || IsAlone(changes, i)).ToArray();
             return pictures;
+        }
+
+        /// <summary>
+        /// After a busy second the jump to a calm beginning is not far compared with all of that second, but it is compared with what
+        /// is right beside it. (The first of the changes is none.)
+        /// </summary>
+        internal static bool IsAlone(double[] changes, int i)
+        {
+            if (i < 1 || changes[i] < LeastJump) return false;
+            if (i > 1 && changes[i] < JumpBeside * changes[i - 1] || i + 1 < changes.Length && changes[i] < JumpBeside * changes[i + 1]) return false;
+            double[] around = changes.Where((c, k) => k > 0 && k != i && Math.Abs(k - i) <= Around).OrderBy(c => c).ToArray();
+            return around.Length >= Around / 2 && changes[i] >= JumpAround * around[around.Length / 2];
         }
 
         /// <summary>
@@ -258,22 +299,27 @@ namespace Kadraj.Attempts
         /// </summary>
         double? LastJump(double time)
         {
-            double[] changes;
-            double far, from = Math.Max(0, time - Before);
-            Between(from, Math.Min(duration, time + 2 * Picture), out changes, out far);
-            int last = Array.FindLastIndex(changes, c => c >= far);
+            bool[] jumps;
+            double from = Math.Max(0, time - Before);
+            Between(from, Math.Min(duration, time + 2 * Picture), out jumps);
+            int last = Array.LastIndexOf(jumps, true);
             return last < 0 ? (double?)null : from + last * Picture;
         }
 
         /// <summary>
         /// Where between two times it goes on like after the known beginning. Null: nowhere, one picture was like it by chance.
         /// </summary>
-        Found BeginningNear(double from, double until, List<byte[]> look, double limit)
+        /// <param name="onlyJump">Only where the picture jumps</param>
+        Found BeginningNear(double from, double until, List<byte[]> look, double limit, bool onlyJump = false)
         {
-            double[] changes;
-            double far;
+            bool[] jumps;
             from = Math.Max(0, from);
-            List<byte[]> pictures = Between(from, Math.Min(duration, until + Compared[Compared.Length - 1] * Step), out changes, out far);
+            if (onlyJump)
+            {
+                Between(from, Math.Min(duration, until), out jumps);
+                if (!jumps.Contains(true)) return null;
+            }
+            List<byte[]> pictures = Between(from, Math.Min(duration, until + Compared[Compared.Length - 1] * Step), out jumps);
             List<double> scores = new List<double>();
             for (int i = 0; i < pictures.Count && from + i * Picture <= until; i++)
             {
@@ -285,9 +331,10 @@ namespace Kadraj.Attempts
             if (least > limit) return null;
             // As long as nothing moves yet, many are equally good. The one right after a jump is meant.
             int best = scores.FindIndex(s => s == least), jump = -1;
-            for (int i = 0; i < scores.Count; i++) if (changes[i] >= far && scores[i] <= least + LeastAlike / 2) jump = i;
+            for (int i = 0; i < scores.Count; i++) if (jumps[i] && scores[i] <= least + LeastAlike / 2) jump = i;
             if (jump >= 0) best = jump;
-            return new Found { At = from + best * Picture, IsJump = jump >= 0, Waiting = WaitingBefore(from + best * Picture, pictures.Take(best + 1).Reverse().ToList()) };
+            else if (onlyJump) return null;
+            return new Found(from + best * Picture, jump >= 0, pictures.Take(best + 1));
         }
 
         /// <summary>
@@ -295,35 +342,47 @@ namespace Kadraj.Attempts
         /// screen next to nothing moves. Where the first one begins of those that lie right before an attempt; null = there are
         /// none.
         /// </summary>
-        /// <param name="known">The pictures before it as far as they are known, the last one first, one Picture apart</param>
-        double? WaitingBefore(double begin, List<byte[]> known)
+        /// <param name="before">Where the attempt before it begins: earlier than that there may be another screen like this one. Null: none is known.</param>
+        double? WaitingBefore(Found f, double? before, CancellationToken cancel)
         {
-            // Longer than this nobody waits.
-            const double most = 60;
-            // One Step apart, the last one first
-            List<byte[]> pictures = known.Where((p, i) => i % PicturesPerStep == 0).ToList();
+            double earliest = before ?? Math.Max(0, f.At - LongestWait);
+            // So many pictures lie in between, one Step apart.
+            int all = (int)Math.Floor((f.At - earliest) / Step + 1e-6) + 1;
+            List<byte[]> pictures = f.Earlier.Take(all).ToList();
+            List<double> changes = new List<double>();
             while (true)
             {
-                int over = pictures.Count < 2 ? -1 : FirstStill(Enumerable.Range(1, pictures.Count - 1).Select(i => Distance(pictures[i - 1], pictures[i])).ToList());
-                double earliest = begin - (pictures.Count - 1) * Step;
-                bool isEnough = pictures.Count - Math.Max(over, 0) > MostMoving + LeastStill || earliest < Step || begin - earliest > most;
+                cancel.ThrowIfCancellationRequested();
+                for (int i = changes.Count + 1; i < pictures.Count; i++) changes.Add(Distance(pictures[i - 1], pictures[i]));
+                int over = FirstStill(changes);
+                if (pictures.Count < all && pictures.Count - Math.Max(over, 0) <= MostMoving + LeastStill)
+                {
+                    Earlier(pictures, f.At, all);
+                    continue;
+                }
+                // It has been there since nobody knows when.
+                if (over < 0 || !before.HasValue && over == changes.Count) return null;
                 // The last picture before it: the one after it may show the screen already.
-                if (isEnough) return over < 0 ? (double?)null : Math.Max(0, begin - (over + 1) * Step + Picture);
-                Earlier(pictures, begin);
+                return Math.Max(earliest, f.At - (over + 1) * Step + Picture);
             }
         }
 
-        /// <summary>Adds those of the second before.</summary>
-        void Earlier(List<byte[]> pictures, double begin)
+        /// <summary>Adds those of the second before, or of all the time in which nothing has moved.</summary>
+        /// <param name="all">There are no more than so many.</param>
+        void Earlier(List<byte[]> pictures, double begin, int all)
         {
-            int count = pictures.Count, until = (int)Math.Min(count + 1 / Step, Math.Floor(begin / Step + 1e-6) + 1);
-            byte[] last = pictures[count - 1], first = At(begin - (until - 1) * Step);
+            int count = pictures.Count, until = Math.Min(count + (int)Math.Round(1 / Step), all);
+            byte[] last = pictures[count - 1];
             // A screen that looks the same a second before was there all the time.
-            if (Distance(first, last) < Still)
+            int still = moments.FindLastIndex(m => m <= begin - count * Step);
+            if (still >= 0 && Distance(At(moments[still]), last) < Still)
             {
-                for (int i = count; i < until; i++) pictures.Add(first);
-                return;
+                while (still > 0 && moved[still] < Still) still--;
+                int same = Math.Min(all, (int)Math.Floor((begin - moments[still]) / Step + 1e-6) + 1);
+                for (int i = count; i < same; i++) pictures.Add(last);
+                if (same > count) return;
             }
+            byte[] first = At(begin - (until - 1) * Step);
             // In the order of the film: going back takes a hundred times as long.
             List<byte[]> earlier = new List<byte[]> { first };
             for (int i = until - 2; i >= count; i--) earlier.Add(At(begin - i * Step));

@@ -112,6 +112,24 @@ namespace Kadraj.App
             w.React(Keys.Delete, ModifierKeys.None);
             Check(w.Model.Beginnings.Count == AttemptTest.Starts.Length && !w.Model.Beginnings.Any(b => b.At > 17 && b.At < 19), "Sil onu kaldırıyor");
             Check(w.ItemsFor(w.Model.Beginnings[2]).Count() == 2, "sağ tık menüsü var");
+            // With the keyboard on something of the window, the keys are for that.
+            Action<UIElement, Key> press = delegate(UIElement at, Key key)
+            {
+                KadrajWindow.RobotFocus = at;
+                if (!w.React(key, ModifierKeys.None)) at.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(at), 0, key) { RoutedEvent = UIElement.KeyDownEvent });
+                KadrajWindow.RobotFocus = null;
+            };
+            w.Player.Seek(w.Model.Beginnings[1].At + 0.2);
+            double wrongAt = w.Model.Begin(18).At;
+            AttemptTile wrong = w.Shown.Single(t => t.Beginning.At == wrongAt);
+            press(wrong.Circle, Keys.Delete);
+            Check(w.Model.Beginnings.Count == AttemptTest.Starts.Length && !w.Model.Beginnings.Any(b => b.At == wrongAt) && IsNear(w.Model.Beginnings[1].At, AttemptTest.Starts[1], 0.1), "listede Sil, üstünde durulanı kaldırıyor, oynayanı değil");
+            press(w.Shown[3].Circle, Keys.Enter);
+            Check(w.Player.IsPlaying && !w.IsMaking && w.Player.Time > AttemptTest.Starts[3] - 0.1, "listede Enter o denemeyi oynatıyor: " + w.Player.Time);
+            w.React(Keys.Space, ModifierKeys.None);
+            w.Player.Seek(10);
+            press(Button(w, "Böyle Başlayanları Bul"), Keys.Left);
+            Check(IsNear(w.Player.Time, 9, 0.001), "düğmelerdeyken de ok kayıtta gezdiriyor: " + w.Player.Time);
             PillRow speeds = All<PillRow>(w).Single();
             speeds.Choose(1);
             Check(w.Model.Speed == 2 && IsNear(w.Model.Length, 3.1, 0.2), "iki kat hızlı: " + Format.Length(w.Model.Length));
@@ -156,6 +174,14 @@ namespace Kadraj.App
             Wait(100);
             typeof(AttemptsWindow).GetMethod("LookAgain", Inner).Invoke(w, null);
             Check(w.Model.Recording.Clips.Count == 2 && IsNear(w.Player.Duration, AttemptTest.Length - 1, 0.001) && w.Model.Attempts[2].Parts.Count == 2, "düzenleyicide kesilen yer burada da yok");
+            cut = Json.Copy(store.Latest(p));
+            cut.Clips = new List<Clip> { new Clip { SourceStart = 0, SourceEnd = 4 }, new Clip { SourceStart = 13, SourceEnd = AttemptTest.Length } };
+            store.Save(cut);
+            store.Reload();
+            typeof(AttemptsWindow).GetMethod("LookAgain", Inner).Invoke(w, null);
+            w.React(Keys.End, ModifierKeys.None);
+            for (int i = 0; i < AttemptTest.Starts.Length; i++) w.React(Keys.Up, ModifierKeys.None);
+            Check(IsNear(w.Player.Time, w.Model.Beginnings[0].At, 0.001), "yukarı ok kesilen yerde takılmıyor: " + w.Player.Time);
             Press(Button(w, "Listeyi boşalt"));
             Check(w.Model.Beginnings.Count > 0 && asked == Text.Get("Liste boşaltılsın mı?"), "boşaltmadan soruyor");
             answer = 0;

@@ -85,9 +85,9 @@ namespace Kadraj.Attempts
         {
             int width, height, fps;
             Project shaped = Shape(recording, out width, out height, out fps);
-            AttemptPlan plan = new AttemptPlan(attempts.Select(a => a.Length), width, height, attempts[0].Number);
+            AttemptPlan plan = new AttemptPlan(attempts.Select(a => a.Length), width, height, attempts.Select(a => a.Number));
             double tileRate = Math.Max(LeastTileRate, TileBits * plan.TileWidth * plan.TileHeight * fps), largeRate = 1.5 * Exporter.BitRate(width, height, fps, VideoCodec.H264);
-            double opening = Math.Min(plan.Reveal + AttemptPlan.Shrinking, plan.Lengths[0]), closing = plan.End - plan.Grow, all = plan.Lengths.Sum();
+            double opening = Math.Min(plan.Tiled, plan.Lengths[0]), closing = plan.End - plan.Grow, all = plan.Lengths.Sum();
             CheckRoom(place, (all * (tileRate + 192000) + (opening + closing) * largeRate + plan.End * largeRate) / 8);
             if (shaped.Character != null) CharacterMotion.Of(shaped, events, folder, cancel);
 

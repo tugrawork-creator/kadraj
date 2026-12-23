@@ -39,6 +39,8 @@ namespace Kadraj.Attempts
         public event Action Chosen;
         /// <summary>It shall get into the film, or not.</summary>
         public event Action<bool> Ticked;
+        /// <summary>None begins here.</summary>
+        public event Action Removed;
 
         public AttemptTile()
         {
@@ -60,8 +62,9 @@ namespace Kadraj.Attempts
                 Style = HighlightCard.TickStyle, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -6, -6, 0)
             };
             Ui.Explain(tick, Text.Get("Filme girsin mi?"));
-            // Space changes it, as with every such button. Enter makes the film, wherever the keyboard is.
+            // Space changes it, as with every such button. Enter and Delete are for the attempt itself, see OnKeyDown.
             KeyboardNavigation.SetAcceptsReturn(tick, false);
+            KadrajWindow.SetDeletes(tick, true);
             tick.Click += delegate { if (Ticked != null) Ticked(tick.IsChecked == true); };
             Border rim = new Border { CornerRadius = new CornerRadius(Round), BorderBrush = Finder.GlassEdge, BorderThickness = new Thickness(1), IsHitTestVisible = false };
             foreach (UIElement e in new UIElement[] { new Border { CornerRadius = new CornerRadius(Round), Background = Theme.Lane }, picture, veil, rim, sign, plate, tick, corners }) Children.Add(e);
@@ -75,6 +78,17 @@ namespace Kadraj.Attempts
         void Choose()
         {
             if (Chosen != null) Chosen();
+        }
+
+        /// <summary>For whoever came to the circle with the keys: Enter does what a click on the picture does.</summary>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.Handled || e.Key != Key.Enter && e.Key != Key.Delete || Keyboard.Modifiers != ModifierKeys.None) return;
+            e.Handled = true;
+            if (KadrajWindow.IsHeld(e)) return;
+            if (e.Key == Key.Enter) Choose();
+            else if (Removed != null) Removed();
         }
 
         /// <param name="attempt">Null: it does not get into the film.</param>

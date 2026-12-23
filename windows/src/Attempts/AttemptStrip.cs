@@ -96,7 +96,7 @@ namespace Kadraj.Attempts
             {
                 Beginning b = all[i];
                 Attempt a = attempts.Find(x => x.From == b.At);
-                bool isLast = a != null && a.Number == attempts.Count;
+                bool isLast = a != null && a == attempts[attempts.Count - 1];
                 double left = PlaceOf(b.At), right = PlaceOf(model.UntilOf(b));
                 Rect block = new Rect(left, Above, Math.Max(1.5, right - left - Between), High);
                 double corner = Math.Min(Corner, block.Width / 2);
