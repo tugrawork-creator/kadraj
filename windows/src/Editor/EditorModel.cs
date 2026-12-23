@@ -276,11 +276,20 @@ namespace Kadraj.Editor
             }
         }
 
-        /// <summary>A look of the director is the user's own as soon as they change it. When they change the usual look, the others go with it.</summary>
+        /// <summary>
+        /// A look of the director is the user's own as soon as they change it. When they change the usual look, the others go with
+        /// it; when the camera does not lie over the screen any more, there is nothing left to direct.
+        /// </summary>
         static void KeepDirected(Project next, Project old)
         {
             if (!next.Layouts.Exists(l => l.IsAuto)) return;
             CameraStyle look = next.CameraStyle, before = old.CameraStyle;
+            // Not when only the camera or the character is gone for now: another one may take its place.
+            if (next.HasCameraVideo && ((IPlacement)before).Kind == LayoutKind.Bubble && ((IPlacement)look).Kind != LayoutKind.Bubble)
+            {
+                next.Layouts.RemoveAll(l => l.IsAuto);
+                return;
+            }
             bool isWide = Arrangement.IsWide(next), isSame = look.Size == before.Size && look.Corner == before.Corner && Json.Same(look.Place, before.Place);
             // With another shape of the picture all of them have been turned.
             if (isSame && isWide != Arrangement.IsWide(old)) return;

@@ -108,6 +108,13 @@ namespace Kadraj.App
             LayoutPart shout = parts.Find(l => l.Size > 0.45);
             m.Update("Sınama", x => x.CameraStyle.Corner = ScreenCorner.TopLeft, false);
             Check(made().Count == parts.Count && made().TrueForAll(l => l.Corner == ScreenCorner.TopLeft), "kameranın köşesi değişince onlar da oraya gidiyor");
+            foreach (LayoutKind kind in new[] { LayoutKind.Screen, LayoutKind.Split })
+            {
+                m.Update("Sınama", x => Arrangement.Become(x.CameraStyle, kind, Arrangement.IsWide(x)), false);
+                Check(made().Count == 0 && m.LayoutOf(own.Id) != null, kind + ": kamera ekranın üstünde değilse yönetilecek bir şey de yok");
+                m.Undo();
+                Check(made().Count == parts.Count, "geri alınca yönetmeninkiler de geliyor");
+            }
             m.Update("Sınama", x => Arrangement.SetAspect(x, AspectRatio.Portrait9x16), false);
             Check(made().Count == parts.Count, "video dikey olunca yönetmenin olarak kalıyorlar");
             m.UpdateLayout(shout.Id, l => l.Size = 0.5);

@@ -121,5 +121,18 @@ namespace Kadraj.Live
                 p.Layouts.Add(own);
             }
         }
+
+        /// <summary>The same for a piece that is saved: nothing reaches beyond it. The parts stay as they are, other pieces may have them, too.</summary>
+        public static void Keep(IEnumerable<LayoutPart> parts, Project p, double start)
+        {
+            foreach (LayoutPart part in parts)
+            {
+                LayoutPart own = Json.Copy(part);
+                own.Start = Math.Max(0, part.Start - start);
+                own.End = Math.Min(p.Duration, part.End - start);
+                // Shorter than that it would only flash (EditorModel.ShortestLayout).
+                if (own.End - own.Start >= 0.3) p.Layouts.Add(own);
+            }
+        }
     }
 }

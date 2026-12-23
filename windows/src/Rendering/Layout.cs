@@ -368,6 +368,8 @@ namespace Kadraj.Rendering
         public static void Stack(Project project)
         {
             Project before = Json.Copy(project);
+            // The director only moves a camera that lies over the screen (DirectorRules.CanDirect).
+            project.Layouts.RemoveAll(l => l.IsAuto);
             SetAspect(project, AspectRatio.Portrait9x16);
             project.Style.Padding = project.Style.CornerRadius = 0;
             IPlacement camera = project.CameraStyle;

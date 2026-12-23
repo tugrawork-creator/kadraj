@@ -238,6 +238,21 @@ namespace Kadraj.App
             p.Layouts.AddRange(parts);
             Project again = Project.FromText(p.ToText());
             Check(again.Layouts.Count == parts.Count && again.Layouts[0].IsAuto && Json.Same(again.Layouts[0], parts[0]), "projede olduğu gibi duruyor");
+            // Two clips of the same stream, the first one from its beginning
+            Project early = Json.Copy(p), late = Json.Copy(p);
+            early.Layouts.Clear();
+            late.Layouts.Clear();
+            early.Duration = late.Duration = 15;
+            LiveDirector.Keep(parts, early, 0);
+            LiveDirector.Keep(parts, late, t.Now - 15);
+            Check(early.Layouts.Count > 0 && late.Layouts.Count > 0 && early.Layouts.Concat(late.Layouts).All(x => x.IsAuto && x.Start >= 0 && x.End <= 15 && x.End > x.Start) && Json.Same(again.Layouts, parts),
+                "ardı ardına iki klip de görünümlerini alıyor: " + early.Layouts.Count + " ve " + late.Layouts.Count);
+            LayoutPart mine = Json.Copy(parts[0]);
+            mine.Id = Guid.NewGuid();
+            mine.IsAuto = false;
+            again.Layouts.Add(mine);
+            Arrangement.Stack(again);
+            Check(again.Layouts.Count == 1 && again.Layouts[0].Id == mine.Id, "yüz üstte, oyun altta olunca yalnızca kullanıcının görünümleri kalıyor");
             p.CameraStyle.Layout = LayoutKind.Split;
             Check(!DirectorRules.CanDirect(p), "zaten yan yanaysa karışmaz");
         }
