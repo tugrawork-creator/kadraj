@@ -374,6 +374,19 @@ namespace Kadraj.App
             m.SelectedIndex = 1;
             m.RemoveSelected();
             Check(m.Edit.Marks.Count == 1 && m.Selected == null, "seçili silindi");
+
+            // Cut away and back again: what the user has covered must not be readable then.
+            ShotMark cover = m.NewMark(MarkKind.Hide);
+            cover.Area = new Area(20, 20, 120, 60);
+            m.Add(cover);
+            foreach (RectI part in new[] { new RectI(200, 100, 600, 380), new RectI(300, 150, 600, 380), new RectI(0, 0, 640, 400) })
+            {
+                m.Tool = ShotTool.Crop;
+                m.Cropping = part;
+                m.ApplyCrop();
+            }
+            List<ShotMark> covers = m.Edit.Marks.Where(x => x.Kind == MarkKind.Hide).ToList();
+            Check(covers.Count == 1 && covers[0].X1 == 20 && covers[0].Y1 == 20 && covers[0].X2 == 120 && covers[0].Y2 == 60, "iki kez kırpılıp geri açılınca gizlenen yer yine gizli");
             while (m.CanUndo) m.Undo();
             Check(!m.HasAnything && !m.HasNews && told > 40, "en başa kadar geri");
             Check(Json.Same(m.Shot.Pixels.Length, 640 * 400 * 4), "resim yerinde");

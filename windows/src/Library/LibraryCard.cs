@@ -201,7 +201,7 @@ namespace Kadraj.Library
             if (sources != null)
             {
                 // For the usual three there is a line of their own: the longer words of some languages do not fit.
-                sources.Text = found.Count == 3 ? Text.Get("Kamera, mikrofon, bilgisayar sesi") : all;
+                sources.Text = found.Count < 3 ? all : p.Character != null ? Text.Get("Karakter, mikrofon, bilgisayar sesi") : Text.Get("Kamera, mikrofon, bilgisayar sesi");
                 sources.ToolTip = all;
             }
             else
