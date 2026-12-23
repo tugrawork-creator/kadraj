@@ -16,6 +16,8 @@ namespace Kadraj.App
     ///
     /// Once a day it asks GitHub for the latest release. All it takes from the answer is a version number, and the page
     /// it opens is fixed: whatever comes back, Kadraj can neither show nor open anything else.
+    ///
+    /// The Kadraj of the Microsoft Store never asks: the Store brings its updates.
     /// </summary>
     sealed class UpdateChecker
     {
@@ -53,7 +55,7 @@ namespace Kadraj.App
         /// <summary>Begins the daily check. Not called in developer commands.</summary>
         public async void Start()
         {
-            if (isStarted) return;
+            if (isStarted || StorePackage.IsOurs) return;
             isStarted = true;
             await Task.Delay(10000);        // not while the program is busy starting
             while (true)
@@ -136,14 +138,14 @@ namespace Kadraj.App
             return version;
         }
 
-        void Update()
+        public void Update()
         {
             // Remembered, so that the notice is still there when Kadraj is opened again before the next check.
             Timestamp? at = Settings.DismissedAt;
             double passed = at.HasValue ? Timestamp.Now.Seconds - at.Value.Seconds : -1;
             string seen = passed >= 0 && passed < DismissalTime ? Settings.DismissedVersion : "0";
             string latest = Settings.LatestVersion;
-            AvailableVersion = IsNewer(latest, CurrentVersion) && IsNewer(latest, seen) ? latest : null;
+            AvailableVersion = !StorePackage.IsOurs && IsNewer(latest, CurrentVersion) && IsNewer(latest, seen) ? latest : null;
             Action changed = Changed;
             if (changed != null) changed();
         }

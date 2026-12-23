@@ -213,6 +213,7 @@
 "Kayıtların silinmez, %@ klasöründe kalır." = "Your recordings are not deleted. They stay in %@.";
 "Kaydettiğin stiller de kalır." = "The styles you saved stay as well.";
 "Ayarların ile Wiro ve yayın anahtarların silinir." = "Your settings and your Wiro and streaming keys are deleted.";
+"Ayarların ve anahtarların, Microsoft Store'dan kurduğun Kadraj için kalır." = "Your settings and keys stay for the Kadraj you installed from the Microsoft Store.";
 "Kadraj'ı Kaldır" = "Uninstall";
 "Kadraj tam olarak kaldırılamadı" = "Kadraj could not be removed completely";
 

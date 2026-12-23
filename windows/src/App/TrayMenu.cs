@@ -99,7 +99,6 @@ namespace Kadraj.App
                     menu.Items.Add(Ui.MenuItem(Text.Get("Kütüphane"), KadrajApp.OpenLibrary, Glyph.Library));
                     string version = UpdateChecker.Shared.AvailableVersion;
                     if (version != null) menu.Items.Add(Ui.MenuItem(Text.Format("Yeni Sürümü İndir (%@)…", version), UpdateChecker.OpenDownloadPage, Glyph.Download));
-                    menu.Items.Add(new Separator());
                     KadrajApp.AddUpdateItems(menu);
                     break;
             }

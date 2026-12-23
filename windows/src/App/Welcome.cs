@@ -147,13 +147,15 @@ namespace Kadraj.App
         }
 
         /// <param name="folder">Where the recordings are</param>
-        public static UIElement ToRemove(string folder)
+        /// <param name="isNeeded">Another Kadraj goes on with the settings and keys of this one.</param>
+        public static UIElement ToRemove(string folder, bool isNeeded = false)
         {
             TextBlock gone = Ui.Icon(Glyph.Close, 15, Theme.Text2);
             gone.FontWeight = FontWeights.Bold;
             gone.Margin = new Thickness(0, 4, 0, 0);
             return Page(Text.Get("Kadraj kaldırılsın mı?"), Ui.Margin(Ui.Column(8, Good(Text.Format("Kayıtların silinmez, %@ klasöründe kalır.", folder)), Good(Text.Get("Kaydettiğin stiller de kalır.")),
-                Point(gone, Text.Get("Ayarların ile Wiro ve yayın anahtarların silinir."))), 0, 14, 0, 0));
+                isNeeded ? Good(Text.Get("Ayarların ve anahtarların, Microsoft Store'dan kurduğun Kadraj için kalır."))
+                    : Point(gone, Text.Get("Ayarların ile Wiro ve yayın anahtarların silinir."))), 0, 14, 0, 0));
         }
 
         public static UIElement AboutWindows()

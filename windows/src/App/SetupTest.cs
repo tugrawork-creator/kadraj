@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Windows.Controls;
+using Kadraj.Claude;
 using Kadraj.Design;
+using Kadraj.Library;
+using Kadraj.Recorder;
 using Microsoft.Win32;
 
 namespace Kadraj.App
@@ -112,8 +116,83 @@ namespace Kadraj.App
             Check(!Directory.Exists(Path.GetDirectoryName(Setup.InstalledFile)) && !File.Exists(Setup.ShortcutFile) && !File.Exists(Settings.FileName), "geride dosya kalmadı");
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(Setup.RegistryPath)) Check(key == null, "uygulama listesinden çıktı");
             Check(Directory.Exists(place), "başka bir şeye dokunulmadı");
+
+            Console.WriteLine("Microsoft Store");
+            // The one from the Store is there as well, and needs what both of them use.
+            haveInstalled(own);
+            string alias = Path.Combine(place, StorePackage.Alias);
+            Directory.CreateDirectory(Path.GetDirectoryName(alias));
+            File.WriteAllBytes(alias, new byte[0]);
+            Settings.Shared.Save();
+            new Speech.WiroKey("deneme-anahtar", "").Save();
+            Kadraj.Live.LiveServices.SaveKey(Kadraj.Live.LiveServices.Twitch, "live_deneme_anahtari");
+            Dialog.Robot = null;
+            ShootDialog("setup-remove-store", delegate { Check(Setup.Uninstall() == 1, "kapatılınca kaldırılmıyor"); });
+            Dialog.Robot = delegate { return 0; };
+            Check(Setup.Uninstall() == 0 && !File.Exists(Setup.InstalledFile), "mağazadaki kalırken bu kaldırıldı");
+            Check(File.Exists(Settings.FileName) && Speech.WiroKey.Load() != null && Kadraj.Live.LiveServices.Key(Kadraj.Live.LiveServices.Twitch) != null, "ayarlar ve anahtarlar ona kaldı");
+            Speech.WiroKey.Delete();
+            Kadraj.Live.LiveServices.ForgetKey(Kadraj.Live.LiveServices.Twitch);
+
+            haveInstalled(other);
+            Settings.Shared.LatestVersion = "99.0";
+            UpdateChecker.Shared.Update();
+            string offered = UpdateChecker.Shared.AvailableVersion;
+            string items = Updates(KadrajApp.OpenLibrary);
+            StorePackage.Pretended = "Kadraj.Deneme_0123456789abc";
+            try
+            {
+                questions.Clear();
+                Dialog.Robot = delegate(string title, string[] buttons)
+                {
+                    questions.Add(title);
+                    return 0;
+                };
+                Check(Setup.IsInstalled && !Setup.IsDue, "mağazadan gelen kurulu sayılıyor, eskisi yanında dursa da sormuyor");
+                Check(Setup.Uninstall() == 1 && questions.Count == 0 && File.Exists(Setup.InstalledFile), "kendini kaldırmıyor");
+                UpdateChecker.Shared.Update();
+                Check(offered == "99.0" && UpdateChecker.Shared.AvailableVersion == null, "yeni sürümü yalnızca mağaza haber veriyor");
+                string left = Updates(null);
+                Check(items == "3 3" && left == "0 0", "menülerde güncelleme ve kurma yok: " + items + " yerine " + left);
+                Check(Introduction.CommandLine.Contains(Setup.OwnFile) || Introduction.CommandLine.Contains(StorePackage.AliasFile), "Claude bir yol buluyor");
+            }
+            finally
+            {
+                StorePackage.Pretended = null;
+                Dialog.Robot = null;
+                Settings.Shared.LatestVersion = "";
+                UpdateChecker.Shared.Update();
+            }
+            Open<LibraryWindow>().Close();
+            Wait(300);
             Directory.Delete(place, true);
             return Finish();
+        }
+
+        /// <summary>How many of the items for updates and for installing are in the menu of the library and in the one beside the clock.</summary>
+        static string Updates(Action open)
+        {
+            if (open != null)
+            {
+                open();
+                Wait(500);
+            }
+            LibraryWindow library = Open<LibraryWindow>();
+            string counted = "";
+            foreach (ContextMenu menu in new[] { library.BuildMenu(library), TrayIcon.BuildMenu(RecordingPhase.Idle, false, Coordinator.Status) })
+            {
+                int found = 0;
+                bool isTorn = menu.Items[0] is Separator || menu.Items[menu.Items.Count - 1] is Separator;
+                for (int i = 0; i < menu.Items.Count; i++)
+                {
+                    MenuItem item = menu.Items[i] as MenuItem;
+                    if (item == null) isTorn |= i > 0 && menu.Items[i - 1] is Separator;
+                    else if (new[] { Text.Get("Güncellemeleri Denetle…"), Text.Get("Güncellemeleri Otomatik Denetle"), Text.Get("Kadraj'ı Bilgisayara Kur…") }.Contains(item.Header as string)) found++;
+                }
+                Check(!isTorn, "menüde boş yere çizgi yok");
+                counted += (counted.Length == 0 ? "" : " ") + found;
+            }
+            return counted;
         }
     }
 }
