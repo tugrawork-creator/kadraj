@@ -23,6 +23,8 @@ namespace Kadraj.App
         public volatile string[] Says;
         Thread thread;
         public Size Wanted;
+        /// <summary>How often it was drawn</summary>
+        public volatile int Painted;
         public IntPtr Window;
 
         /// <summary>
@@ -45,7 +47,7 @@ namespace Kadraj.App
         [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
         class TaskbarList { }
 
-        TestWindow(int display, bool isFramed, bool hidden)
+        TestWindow(int display, bool isFramed, bool hidden, Size? size)
         {
             this.hidden = hidden;
             FormBorderStyle = isFramed ? FormBorderStyle.Sizable : FormBorderStyle.None;
@@ -57,6 +59,11 @@ namespace Kadraj.App
             ClientSize = Wanted = new Size(640, 360);
             // Windows 10 does not show what lies beyond the edge of the display. Up to 700 pixels are needed.
             Location = new Point(area.Right - 720, area.Bottom - 440);
+            if (size.HasValue)
+            {
+                ClientSize = Wanted = size.Value;
+                Location = new Point(area.Left, area.Top);
+            }
             if (hidden) Opacity = 1 / 255.0;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             Text = "Kadraj deneme penceresi";
@@ -77,6 +84,7 @@ namespace Kadraj.App
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            Painted++;
             long ms = (RecordingClock.Now - Origin) / 10000;
             int w = ClientSize.Width, h = ClientSize.Height;
             for (int b = 0; b < Bars; b++)
@@ -94,13 +102,14 @@ namespace Kadraj.App
         /// <summary>On a thread of its own.</summary>
         /// <param name="display">0 = the main one</param>
         /// <param name="isFramed">With a title and edges, like most windows</param>
-        public static TestWindow Open(int display, bool isFramed = false, bool hidden = false)
+        /// <param name="size">In the upper left corner; null: a small one at the lower right</param>
+        public static TestWindow Open(int display, bool isFramed = false, bool hidden = false, Size? size = null)
         {
             TestWindow window = null;
             ManualResetEvent made = new ManualResetEvent(false);
             Thread thread = new Thread(delegate()
             {
-                window = new TestWindow(display, isFramed, hidden);
+                window = new TestWindow(display, isFramed, hidden, size);
                 made.Set();
                 window.Loop();
             });

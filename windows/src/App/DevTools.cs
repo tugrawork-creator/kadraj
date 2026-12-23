@@ -75,6 +75,8 @@ namespace Kadraj.App
                     case "--replay-test": return ReplayTest.Run(a[1]);
                     case "--reaction-test": return ReactionTest.Run();
                     case "--direct": return DirectorTest.Direct(a[1]);
+                    case "--cost-game": return CostTest.Play(Number(a[1]));
+                    case "--cost-test": return CostTest.Run(a.Length > 1 ? (int)Number(a[1]) : 2, a.Length > 2 ? Number(a[2]) : 7);
                     case "--live-replay": return LiveReplayTest.Run(a.Length > 1 ? a[1] : null);
                     case "--director-test": return DirectorTest.Run(a.Length > 1 ? a[1] : null);
                     case "--reactions": return ReactionTest.Listen(a[1], a.Length > 2 ? Number(a[2]) : 30);
