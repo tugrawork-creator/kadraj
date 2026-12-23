@@ -185,6 +185,13 @@ namespace Kadraj.Assistant
                     isSpent = finding.IsCutShort = true;
                     break;
                 }
+                // No picture leaves this computer that shows what is covered by now.
+                for (int i; (i = outcomes.FindIndex(bench.IsOutdated)) >= 0; )
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    tell(Doing.Looking, double.NaN);
+                    outcomes[i] = bench.Do(reply.Calls[i], done => tell(Doing.Looking, done), cancel);
+                }
                 if (share >= 0.75) outcomes[outcomes.Count - 1].Words += "\n\nThere is room for only a few more steps: finish now, and write to the user.";
                 talk.Give(outcomes);
             }

@@ -123,8 +123,9 @@ namespace Kadraj.Editor
         /// </summary>
         Project left, leftBefore;
         bool isHalf;
-        /// <summary>Nothing may be applied at the moment, see Hold. / It would have been, otherwise.</summary>
-        bool isHeld, isDue;
+        /// <summary>Nothing may be applied at the moment, see Hold. / It would have been, otherwise. / Something has been finished
+        /// since, and the user has not seen it.</summary>
+        bool isHeld, isDue, isUnseen;
         /// <summary>The edit that was last compared with leftBefore, and whether it is still the same</summary>
         Project compared;
         bool isUntouched;
@@ -205,7 +206,7 @@ namespace Kadraj.Editor
             Expire();
         }
 
-        public bool IsUnfinished { get { return job != null || isDue; } }
+        public bool IsUnfinished { get { return job != null || isUnseen; } }
         public double Spent { get { return !IsUnfinished || session == null ? 0 : session.Cost - begun; } }
         bool IsReady { get { return !isChoosing && Accounts.Current != Way.None; } }
         bool HasNews { get { return job != null || trouble != null || finding != null || ownWords != null || lost > 0; } }
@@ -652,6 +653,7 @@ namespace Kadraj.Editor
         void Take(Finding found, Session from, Way way)
         {
             finding = found;
+            isUnseen = isHeld;
             // Those of this conversation in the order in which the model counts them; then what is left of earlier ones.
             List<Choice> now = found.Clips.ConvertAll(idea => choices.Find(c => c.Idea == idea) ?? new Choice { Idea = idea, From = from });
             now.AddRange(choices.FindAll(c => c.From != from));
@@ -701,7 +703,7 @@ namespace Kadraj.Editor
         {
             isHeld = false;
             bool wasDue = isDue;
-            isDue = false;
+            isDue = isUnseen = false;
             if (wasDue && left != null && IsUntouched) Apply();
             Expire();
         }

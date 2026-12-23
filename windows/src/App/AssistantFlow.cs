@@ -584,8 +584,19 @@ namespace Kadraj.App
                     IsDone(w);
                     double plain = PlainShare(minds.Questions[1].Body);
                     Check(plain > 0.8 && minds.Complaints.Length == 0, "iş sürerken kapatılan yer " + (which.Length > 0 ? "klibin" : "videonun") + " resminde de kapalı: " + (plain * 100).ToString("0") + " % tek renk");
-                    if (which.Length == 0) m.Undo();
+                    m.Undo();
                 }
+            // Covered while the pictures are being drawn: one of them is finished by then, or has just been begun.
+            string many = "\"view\":\"screen\",\"times\":[5,7,9,11,13,14,15,17,19,21,23,25,27,29,31,33]}";
+            minds.Plan(Says("", "look", "{" + many, "look", "{\"clip\":2," + many), Says("Baktım."));
+            Wish(w, "İyice bak");
+            bool wasLooking = WaitFor(() => Tells(w, Text.Get("Görüntülere bakıyor…")), 30000);
+            Wait(60);
+            m.Update("Sınama", p => p.Masks.Add(Json.Copy(secret)), false);
+            IsDone(w);
+            // Between so many small pictures there is more that is not covered. Two sheets with nothing but covers look the same.
+            double one = PlainShare(minds.Questions[1].Body, 1, "covered-1"), other = PlainShare(minds.Questions[1].Body, 0, "covered-2");
+            Check(wasLooking && minds.Complaints.Length == 0 && one > 0.3 && Math.Abs(one - other) < 0.02, "resimler çizilirken kapatılan yer hepsinde kapalı: " + (one * 100).ToString("0") + " ve " + (other * 100).ToString("0") + " % tek renk");
             Press(Button(page, Text.Format("%lld Klibi Yap", 2)));
             WaitFor(() => Kadraj.Highlights.HighlightClips.Making == 0 && named("Klibi Aç") == 3, 30000);
             foreach (string clipName in new[] { "Girişteki plan", "Kapanış, kısa" })
@@ -598,14 +609,17 @@ namespace Kadraj.App
             Check(m.Project.Masks.Count == 0, "kapatılan yer geri açıldı");
         }
 
-        /// <summary>How much of the last picture in this question has one and the same colour (0 ... 1)</summary>
-        static double PlainShare(string body)
+        /// <summary>How much of a picture in this question has one and the same colour (0 ... 1)</summary>
+        /// <param name="back">0: the last one, 1: the one before that ...</param>
+        static double PlainShare(string body, int back = 0, string name = null)
         {
             const string Before = "data:image/jpeg;base64,";
             int from = body.LastIndexOf(Before, StringComparison.Ordinal);
+            while (back-- > 0 && from > 0) from = body.LastIndexOf(Before, from - 1, StringComparison.Ordinal);
             if (from < 0) return -1;
             from += Before.Length;
             byte[] data = Convert.FromBase64String(body.Substring(from, body.IndexOf('"', from) - from).Replace("\\/", "/"));
+            if (name != null) File.WriteAllBytes(Path.Combine(folder, "assistant-" + name + ".jpg"), data);
             BitmapSource picture = new FormatConvertedBitmap(BitmapDecoder.Create(new MemoryStream(data), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0], PixelFormats.Gray8, null, 0);
             byte[] grey = new byte[picture.PixelWidth * picture.PixelHeight];
             picture.CopyPixels(grey, picture.PixelWidth, 0);
@@ -951,16 +965,18 @@ namespace Kadraj.App
             Project before = w.Model.Project;
             string file = Path.Combine(folder, "yarım.mp4");
             Kadraj.Export.ExportPanel.Robot = () => file;
-            for (int round = 0; round < 3; round++)
+            for (int round = 0; round < 4; round++)
             using (ManualResetEvent until = new ManualResetEvent(false))
             {
                 List<string> asked = new List<string>();
                 bool wasApplied = false, isStaying = round == 0;
                 minds.Forget();
-                minds.Plan(Says("", "edit_recording", "{\"keep\":[{\"from\":12,\"to\":18}]}"), new FakeMinds.Turn { Words = "Hâlâ yazıyor", Until = until });
+                // The last one brings no edit, but clips: they are paid as well.
+                minds.Plan(round == 3 ? Says("", "make_clip", "{\"name\":\"Kale\",\"why\":\"Kurtarış\",\"keep\":[{\"from\":24,\"to\":31}]}") : Says("", "edit_recording", "{\"keep\":[{\"from\":12,\"to\":18}]}"),
+                    new FakeMinds.Turn { Words = "Hâlâ yazıyor", Until = until });
                 Wish(w, "Kısalt");
                 WaitFor(() => Tells(w, "Hâlâ"), 30000);
-                if (round == 2)
+                if (round >= 2)
                 {
                     w.OpenExport();
                     Wait(150);
@@ -979,7 +995,7 @@ namespace Kadraj.App
                 w.Close();
                 Wait(200);
                 Dialog.Robot = robot;
-                Check(!wasApplied && asked.Last() == Text.Get("Yapay zekâ hâlâ çalışıyor") && asked.Count == (round == 2 ? 2 : 1), "iş, soru dururken bitti ve bekletildi: " + string.Join(", ", asked));
+                Check(!wasApplied && asked.Last() == Text.Get("Yapay zekâ hâlâ çalışıyor") && asked.Count == (round >= 2 ? 2 : 1), "iş, soru dururken bitti ve bekletildi: " + string.Join(", ", asked));
                 if (isStaying)
                 {
                     Check(Open<EditorWindow>() == w && w.Model.Project != before && Has(w.Inspector.Assistant, "Geri Al") && !Has(w.Inspector.Assistant, "Yine de Uygula"), "pencere kaldı, kurgu uygulandı");

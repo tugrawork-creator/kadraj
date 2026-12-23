@@ -49,6 +49,8 @@ namespace Kadraj.Assistant
         public string Id = "", Words = "";
         /// <summary>JPEG files</summary>
         public readonly List<byte[]> Pictures = new List<byte[]>();
+        /// <summary>What was covered in the open video when these were begun; null: there are none.</summary>
+        public List<Models.Mask> Covers;
         public bool HasFailed;
     }
 

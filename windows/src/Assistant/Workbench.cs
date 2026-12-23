@@ -192,6 +192,12 @@ namespace Kadraj.Assistant
             return tool == "look" ? Doing.Looking : tool == "edit_recording" ? Doing.Editing : tool == "make_clip" ? Doing.Clipping : Doing.Listening;
         }
 
+        /// <summary>The user has covered something, or changed that, since these pictures were begun: a sheet of many takes seconds.</summary>
+        public bool IsOutdated(Outcome outcome)
+        {
+            return outcome.Covers != null && !Json.Same(outcome.Covers, covers());
+        }
+
         /// <summary>Does what a model wants to have done. What is wrong with it the model is told, so that it can do better.</summary>
         public Outcome Do(Call call, Action<double> progress, CancellationToken cancel)
         {
@@ -214,13 +220,15 @@ namespace Kadraj.Assistant
                         int? number = a.Whole("clip", 1, MostNumbers);
                         if (number > Clips.Count) a.Complain("clip", "there is no clip " + number);
                         // A place that the user has covered since this wish began must not be in the picture either.
+                        List<Mask> now = covers();
                         Project seen = Json.Copy(Draft);
-                        Session.KeepCovered(seen, covers(), begun);
+                        Session.KeepCovered(seen, now, begun);
                         if (number.HasValue && number <= Clips.Count) seen = Clips[number.Value - 1].CoveredAs(seen);
                         string what1;
                         byte[] picture = reader.Look(The(seen), a, (done, what) => progress(done), cancel, out what1);
                         outcome.Words = (number.HasValue ? "Clip " + number + ". " : "") + what1;
                         outcome.Pictures.Add(picture);
+                        outcome.Covers = now;
                         break;
                     case "edit_recording":
                         outcome.Words = Change(a, progress, cancel);
