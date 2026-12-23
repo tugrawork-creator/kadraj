@@ -94,6 +94,12 @@ namespace Kadraj.Recorder
         public double Growing;
         /// <summary>The loudest sample of the microphone since the last status, 0 ... 1.</summary>
         public float Peak;
+        /// <summary>It runs, but is switched off in Windows; or nothing at all was heard of it for the whole first half minute.</summary>
+        public bool IsMuted, IsSilent;
+        /// <summary>Something was heard of it since the recording began.</summary>
+        public bool WasHeard;
+        /// <summary>What a look into the last clip has shown.</summary>
+        public ClipHealth Health;
         /// <summary>null: not streamed. Failed also when the stream could not begin.</summary>
         public LiveState? Live;
         /// <summary>Of the service, for the user.</summary>
@@ -123,7 +129,7 @@ namespace Kadraj.Recorder
             {
                 if (ClipFailed) return Text.Get("Klip kaydedilemedi");
                 if (DiskLow) return Text.Get("Diskte yer azalıyor");
-                return DeviceWarning ?? LiveWarning ?? (IsComputerUnheard ? Text.Get("İzleyicin bilgisayarın sesini duymuyor: programlar ayrılamıyor") : null) ?? (Shield != null && Shield.CannotRead ? Text.Get("Özel yazılar kapatılamıyor: Windows yazıları okuyamıyor") : null);
+                return DeviceWarning ?? LiveWarning ?? VoiceWarning ?? (IsComputerUnheard ? Text.Get("İzleyicin bilgisayarın sesini duymuyor: programlar ayrılamıyor") : null) ?? (Shield != null && Shield.CannotRead ? Text.Get("Özel yazılar kapatılamıyor: Windows yazıları okuyamıyor") : null);
             }
         }
 
@@ -151,6 +157,18 @@ namespace Kadraj.Recorder
         string Names(LiveState state)
         {
             return string.Join(", ", LiveParts.Where(p => p.State == state).Select(p => p.Name));
+        }
+
+        /// <summary>
+        /// Worth a sound as well: something is lost if nobody does anything about it. A stream mends itself, and whoever has
+        /// spoken before has switched the microphone off on purpose.
+        /// </summary>
+        public bool IsUrgent { get { return ClipFailed || DiskLow || DeviceWarning != null || Live == LiveState.Failed || IsMuted && !WasHeard; } }
+
+        /// <summary>Everything runs, and yet the user is not heard. Many find that out only when they watch the recording.</summary>
+        string VoiceWarning
+        {
+            get { return IsMuted ? Text.Get("Mikrofonun Windows'ta kapalı") : IsSilent ? Text.Get("Mikrofonundan henüz hiç ses gelmedi") : null; }
         }
 
         /// <summary>These come first: nothing else says that the camera or the microphone is missing.</summary>
@@ -201,11 +219,13 @@ namespace Kadraj.Recorder
     {
         /// <summary>Still has to be saved.</summary>
         public readonly Project Project;
+        public readonly ClipHealth Health;
         readonly RecordingJournal journal;
 
-        public RecordingClip(Project project, RecordingJournal journal)
+        public RecordingClip(Project project, ClipHealth health, RecordingJournal journal)
         {
             Project = project;
+            Health = health;
             this.journal = journal;
         }
 
@@ -249,6 +269,9 @@ namespace Kadraj.Recorder
     sealed class RecordingSession : IDisposable
     {
         const long Second = RecordingClock.Second, LostAfter = 3 * Second;
+        internal static long SilentAfter = 30 * Second;
+        /// <summary>Below that a sample is nothing.</summary>
+        internal const float Heard = 0.0001f;
         /// <summary>
         /// The longest wait for a disk that does not take anything, in milliseconds: one that hangs must not block Kadraj
         /// forever. The automatic tests have less patience.
@@ -693,6 +716,10 @@ namespace Kadraj.Recorder
                     {
                         s.Microphone = s.CameraFileFailed || m.Failure != 0 || m.Quiet > LostAfter ? DeviceState.Lost : DeviceState.On;
                         s.Peak = s.Microphone == DeviceState.On ? m.TakePeak() : 0;
+                        s.IsMuted = s.Microphone == DeviceState.On && m.IsMuted;
+                        s.WasHeard = cameraFile.Loudest >= Heard;
+                        // Some microphones send nothing at all between two sentences.
+                        s.IsSilent = s.Microphone == DeviceState.On && Clock.Length > SilentAfter && !s.WasHeard;
                     }
                 }
                 LiveSession l = live;
@@ -840,10 +867,20 @@ namespace Kadraj.Recorder
 
                     bool hasFace = false;
                     string screenPath = Path.Combine(folder, RecordingFolder.ScreenFile), cameraPath = Path.Combine(folder, RecordingFolder.CameraFile);
-                    Task<Exception> first = Attempt(delegate { screen.Save(screenPath, from, until); });
-                    Task<Exception> second = cameraFile != null ? Attempt(delegate { hasFace = cameraFile.Save(cameraPath, from, until); }) : Task.FromResult<Exception>(null);
-                    if (!AreDone(first, second)) throw new UserException(Text.Get("Disk zamanında yanıt vermedi."));
-                    if (first.Result != null || second.Result != null) throw new IOException((first.Result ?? second.Result).Message, first.Result ?? second.Result);
+                    ClipHealth health;
+                    for (int attempt = 1; ; attempt++)
+                    {
+                        Task<Exception> first = Attempt(delegate { screen.Save(screenPath, from, until); });
+                        Task<Exception> second = cameraFile != null ? Attempt(delegate { hasFace = cameraFile.Save(cameraPath, from, until); }) : Task.FromResult<Exception>(null);
+                        if (!AreDone(first, second)) throw new UserException(Text.Get("Disk zamanında yanıt vermedi."));
+                        if (first.Result != null || second.Result != null) throw new IOException((first.Result ?? second.Result).Message, first.Result ?? second.Result);
+                        if (Spoil != null) Spoil(screenPath, attempt);
+                        health = LookAside(folder, events.Hidden, (until - from) / (double)Second);
+                        // The disk has not kept what it was given. In memory it still is.
+                        if (health != ClipHealth.Broken || attempt == 2) break;
+                        RecordingFolder.Remove(screenPath);
+                        RecordingFolder.Remove(cameraPath);
+                    }
 
                     CameraSource recorded = null;
                     if (cameraFile != null && (hasFace || cameraFile.HasSound))
@@ -859,8 +896,7 @@ namespace Kadraj.Recorder
                     LiveSession l = live;
                     p.Screen.Live = l != null && l.Output.Began;
                     own.Finish(events);
-                    WriteThumbnailAside(folder, events.Hidden);
-                    return new RecordingClip(p, own);
+                    return new RecordingClip(p, health, own);
                 }
             }
             catch (Exception e)
@@ -872,24 +908,52 @@ namespace Kadraj.Recorder
             }
         }
 
-        /// <summary>While the recording goes on and somebody is playing: with a device of its own, and after everybody else.</summary>
-        static void WriteThumbnailAside(string folder, List<HiddenPlace> hidden)
+        /// <summary>For the automatic tests: does something to the film of a clip before anybody has looked at it (path, which attempt).</summary>
+        internal static Action<string, int> Spoil;
+
+        /// <summary>
+        /// Looks at a clip that has just been written, and makes its picture for the library. While the recording goes on and
+        /// somebody is playing: with a device of its own, and after everybody else.
+        /// </summary>
+        ClipHealth LookAside(string folder, List<HiddenPlace> hidden, double length)
         {
             ThreadPriority before = Thread.CurrentThread.Priority;
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
             try
             {
-                using (Gpu own = new Gpu()) WriteThumbnail(own, folder, hidden);
+                ClipHealth seen = LookWith(false, folder, hidden, length);
+                // A graphics card that is full of the game may not open any film. The processor says whether it is this one.
+                return seen == ClipHealth.Broken ? LookWith(true, folder, hidden, length) : seen;
             }
             catch (Exception e)
             {
                 // The graphics card has no room for another device: the clip is complete, and only looks bare in the library.
                 CrashLog.Write(e);
+                return ClipHealth.Fine;
             }
             finally
             {
                 Thread.CurrentThread.Priority = before;
             }
+        }
+
+        ClipHealth LookWith(bool processor, string folder, List<HiddenPlace> hidden, double length)
+        {
+            string path = Path.Combine(folder, RecordingFolder.ScreenFile);
+            using (Gpu own = new Gpu(processor))
+                try
+                {
+                    using (Media.VideoReader film = new Media.VideoReader(own, path))
+                    {
+                        RecordingRebuilder.WriteThumbnail(own, film, folder, hidden);
+                        return ClipGuard.Look(own, film, path, length, options.SystemAudio);
+                    }
+                }
+                catch (Exception e)
+                {
+                    if (!RecordingRebuilder.IsUnplayable(e)) throw;
+                    return own.IsLost ? ClipHealth.Fine : ClipHealth.Broken;
+                }
         }
 
         // ------------------------------------------------------------------ End
@@ -983,7 +1047,7 @@ namespace Kadraj.Recorder
         {
             // A recording of the camera alone ends with its camera, and that is said where it ends.
             result.CameraMissing = film == null && camera != null && !result.Project.HasCameraFilm;
-            result.SoundMissing = options.MicrophoneId != null && (!result.Project.HasMicAudio || cameraFile.Loudest < 0.0001f);
+            result.SoundMissing = options.MicrophoneId != null && (!result.Project.HasMicAudio || cameraFile.Loudest < Heard);
             result.CameraCut = film == null && !result.CameraMissing && devices.Camera == DeviceState.Lost;
             result.SoundCut = !result.SoundMissing && devices.Microphone == DeviceState.Lost;
         }

@@ -367,6 +367,16 @@ namespace Kadraj.Interop
         [PreserveSig] int ReleaseBuffer(uint frames, uint flags);
     }
 
+    /// <summary>What the user has set for a device in the sound settings of Windows.</summary>
+    [ComImport, Guid("5cdf2c82-841e-4546-9722-0cf74078229a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioEndpointVolume
+    {
+        void _VtblGap1_6();
+        [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
+        void _VtblGap2_5();
+        [PreserveSig] int GetMute(out int isMuted);
+    }
+
     [ComImport, Guid("cd63314f-3fba-4a1b-812c-ef96358728e7"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IAudioClock
     {

@@ -37,6 +37,8 @@ namespace Kadraj.App
         public bool Reactions;
         /// <summary>Such a clip goes to the clipboard at once, small enough for Discord (ChatLimit).</summary>
         public bool CopyClips;
+        /// <summary>A short knock tells that a clip is saved and can be played. When something is wrong there are always two.</summary>
+        public bool ClipSound;
         public string VoiceMicrophone = "";
         public double VoiceUsual, VoiceLoud, VoiceHeard;
         /// <summary>Tells "nothing chosen yet" (false) from "deliberately off" (true): both look like an empty id.</summary>

@@ -48,6 +48,9 @@ namespace Kadraj.Recorder
         long lastPress;
         int clips;
         bool isSaving, clipFailed;
+        ClipHealth health;
+        /// <summary>Whoever plays without sound does not want to hear of it with every clip.</summary>
+        bool saidSilent;
         /// <summary>How this recording is streamed; null: it is not.</summary>
         LiveSettings stream;
 
@@ -180,6 +183,8 @@ namespace Kadraj.Recorder
             wantsToCancel = sourceIsGone = clipFailed = false;
             clips = 0;
             growing = null;
+            health = ClipHealth.Fine;
+            saidSilent = false;
             lastPress = long.MinValue / 2;
             SetStatus(new RecordingStatus());
             SetPhase(RecordingPhase.Preparing);
@@ -390,6 +395,7 @@ namespace Kadraj.Recorder
                 status.IsSaving = isSaving;
                 status.Growing = LengthOfGrowing(s);
                 status.ClipFailed = clipFailed;
+                status.Health = health;
                 SetStatus(status);
                 if (s.IsSpaceCritical)
                 {
@@ -542,6 +548,7 @@ namespace Kadraj.Recorder
             Status.IsSaving = isSaving;
             Status.Growing = LengthOfGrowing(s);
             Status.ClipFailed = clipFailed;
+            Status.Health = health;
             SetStatus(Status);
         }
 
@@ -578,7 +585,12 @@ namespace Kadraj.Recorder
                 problem = UserException.Describe(e, Text.Get("Klip kaydedilemedi."));
             }
             if (clip != null) await CleanUp(delegate { clip.Close(problem == null); });
-            if (problem == null) clips++;
+            if (problem == null)
+            {
+                clips++;
+                health = clip.Health == ClipHealth.Silent && saidSilent ? ClipHealth.Fine : clip.Health;
+                saidSilent |= clip.Health == ClipHealth.Silent;
+            }
             else if (wanted.Count == 0) lastPress = long.MinValue / 2;      // trying again at once is no hurry
             clipFailed = problem != null;
             TellAboutClips(s);

@@ -396,6 +396,14 @@
 "Kameran oyununu örtmez, videoda ve yayında görünür. Bastığın tuşlar izlenmez." = "Your camera is in the video and the stream, never over the game. The keys you press are not watched.";
 "Son %@ bellekte bekler" = "The last %@ stay in memory";
 "Hemen yine basınca klip uzar" = "Press again to extend it";
+"Klip kaydedildi ama açılamıyor" = "Clip saved, but it won't open";
+"Klip simsiyah: oyunu kenarlıksız pencereye al" = "Clip is all black: switch the game to borderless";
+"Klipte görüntü hiç değişmiyor" = "The picture in the clip never changes";
+"Klipte oyunun sesi yok" = "No game sound in the clip";
+"Mikrofonun Windows'ta kapalı" = "Your microphone is muted in Windows";
+"Mikrofonundan henüz hiç ses gelmedi" = "Nothing heard from your microphone yet";
+"Klip kaydedilince ses çal" = "Sound when a clip is saved";
+"Sorun olunca kapalıyken de çalar." = "Plays on problems even when off.";
 "Panoya da" = "Copy it, too";
 "Klibi panoya da koy" = "Put the clip on the clipboard as well";
 "Klip kaydedilince Discord'a sığacak boyutta (%lld MB) hazırlanıp panoya konur. Sohbete Ctrl+V ile yapıştırırsın. Panoda önceden ne varsa onun yerine geçer." = "Once saved, the clip is made small enough for Discord (%lld MB) and put on the clipboard. Paste it into a chat with Ctrl+V. It takes the place of whatever was on the clipboard.";

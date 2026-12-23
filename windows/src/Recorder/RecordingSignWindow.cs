@@ -7,6 +7,8 @@ using Kadraj.Capture;
 using Kadraj.Design;
 using Kadraj.Interop;
 using Kadraj.Library;
+using Kadraj.Live;
+using Kadraj.Media;
 using Kadraj.Shield;
 
 namespace Kadraj.Recorder
@@ -26,7 +28,7 @@ namespace Kadraj.Recorder
         string news, told;
         long newsUntil;
         int clips;
-        bool wasSaving, hasFailed, wasUnheard, wasFine = true;
+        bool wasSaving, hasFailed, wasUnheard, hadStopped, wasFine = true;
         readonly ShieldQuestion question = new ShieldQuestion();
 
         public RecordingSignWindow(RecordingCoordinator coordinator, CaptureSource source) : base(480, 44, source)
@@ -73,6 +75,8 @@ namespace Kadraj.Recorder
         void OnCopied()
         {
             ChatCopy chat = ChatCopy.Shared;
+            // What is wrong with the clip matters more than where it is.
+            if (coordinator.Status.Health == ClipHealth.Broken || coordinator.Status.Health == ClipHealth.Black) return;
             Say(chat.Ready == null ? Text.Get("Klip panoya hazırlanamadı") : chat.IsCopied ? Text.Get("Klip panoda: Ctrl+V") : Text.Get("Pano meşgul, klip kütüphanede"), 4);
             Update();
         }
@@ -80,14 +84,29 @@ namespace Kadraj.Recorder
         void Update()
         {
             RecordingStatus s = coordinator.Status;
-            if (s.Clips != clips) Say(Text.Get("Klip kaydedildi"), 2.5);
-            else if (s.ClipFailed && !hasFailed) Say(Text.Get("Klip kaydedilemedi"), 5);
+            if (s.Clips != clips)
+            {
+                bool isGood = s.Health == ClipHealth.Fine;
+                Say(ClipGuard.Describe(s.Health), isGood ? 2.5 : 6);
+                // A game that fills the whole screen covers this sign.
+                if (!isGood) Chime.Bad();
+                else if (Settings.Shared.ClipSound) Chime.Good();
+            }
+            else if (s.ClipFailed && !hasFailed)
+            {
+                Say(Text.Get("Klip kaydedilemedi"), 5);
+                Chime.Bad();
+            }
             else if (s.IsSaving && !wasSaving) news = null;     // the shortcut gets its answer at once
             else
             {
                 // Nothing else is there to say what is wrong. The stream has its own sign, and a clip was dealt with above.
                 string problem = s.ClipFailed || s.WarnsOfLiveOnly ? null : s.Warning;
-                if (problem != null && problem != told) Say(problem, 5);
+                if (problem != null && problem != told)
+                {
+                    Say(problem, 5);
+                    if (s.IsUrgent) Chime.Bad();
+                }
                 told = problem;
                 // In a game there is no button to press. Whoever wants to change it finds the list in the menu beside the clock.
                 if (s.IsUnheard && !wasUnheard && problem == null) Say(Text.Get("İzleyicin seni duymuyor"), 5);
@@ -98,6 +117,9 @@ namespace Kadraj.Recorder
                     question.Answer(hidden);
                 }
             }
+            bool hasStopped = s.Live == LiveState.Failed;
+            if (hasStopped && !hadStopped) Chime.Bad();
+            hadStopped = hasStopped;
             clips = s.Clips;
             wasUnheard = s.IsUnheard;
             wasSaving = s.IsSaving;

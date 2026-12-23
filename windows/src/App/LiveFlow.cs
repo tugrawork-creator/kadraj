@@ -444,7 +444,6 @@ namespace Kadraj.App
             ShootScene(bar, "scene-recording", true, false);
             typeof(ControlBarWindow).GetMethod("Ask", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(bar, new object[] { true });
             ShootFloating(bar, "bar-question");
-            SignAnswers(bar, display);
             CountdownWindow countdown = new CountdownWindow(3, display, false, true);
             ShootScene(countdown, "scene-countdown", true, true);
             countdown.Close();
@@ -458,8 +457,9 @@ namespace Kadraj.App
                 alertTitle == Text.Get("Yayın yarıda kaldı"), "yarıda kalan yayın kayıttan sonra söyleniyor");
             Check(!RecordingAlerts.Describe(new RecordingResult { Project = p }, out alertTitle, out alertText), "iyi giden yayından sonra uyarı yok");
             set.Invoke(RecordingCoordinator.Shared, new object[] { new RecordingStatus() });
-            bar.Close();
             sign.Close();
+            SignAnswers(bar, display);
+            bar.Close();
             return Finish();
         }
 

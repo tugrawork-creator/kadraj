@@ -108,7 +108,7 @@ namespace Kadraj.Recorder
         static Settings Settings { get { return Settings.Shared; } }
 
         readonly TextBlock chevron;
-        readonly FrameworkElement rate, countdown, shortcuts, zoom;
+        readonly FrameworkElement rate, countdown, shortcuts, zoom, sound;
         RecordingKind kind;
 
         public OptionsCard() : this(Ui.Icon(Glyph.ChevronDown, 12), Ui.Column(0)) { }
@@ -134,7 +134,12 @@ namespace Kadraj.Recorder
             });
             shortcuts = Row(Text.Get("Klavye kısayollarını kaydet"), Text.Get("Ctrl+C gibi; yazdıkların kaydedilmez."), Settings.Shortcuts, delegate(bool on) { Settings.Shortcuts = on; });
             zoom = Row(Text.Get("Tıkladığın yere yakınlaştır"), Text.Get("Yalnızca canlı yayında"), Settings.LiveZoom, delegate(bool on) { Settings.LiveZoom = on; });
-            foreach (UIElement e in new UIElement[] { rate, countdown, shortcuts, zoom }) rows.Children.Add(e);
+            sound = Row(Text.Get("Klip kaydedilince ses çal"), Text.Get("Sorun olunca kapalıyken de çalar."), Settings.ClipSound, delegate(bool on)
+            {
+                Settings.ClipSound = on;
+                if (on) Media.Chime.Good();
+            });
+            foreach (UIElement e in new UIElement[] { rate, countdown, shortcuts, zoom, sound }) rows.Children.Add(e);
             Describe();
         }
 
@@ -158,6 +163,7 @@ namespace Kadraj.Recorder
             // A game has no countdown in front of it, and nobody listens to its keys.
             Ui.Show(countdown, kind != RecordingKind.Game);
             Ui.Show(shortcuts, isScreen);
+            Ui.Show(sound, kind == RecordingKind.Game && Settings.Replay);
             Ui.Show(zoom, isScreen && isStreaming);
             Describe();
         }

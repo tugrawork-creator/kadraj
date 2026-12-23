@@ -19,6 +19,7 @@ using Kadraj.Design;
 using Kadraj.Editor;
 using Kadraj.Interop;
 using Kadraj.Live;
+using Kadraj.Media;
 using Kadraj.Models;
 using Kadraj.Recorder;
 using Keys = System.Windows.Input.Key;
@@ -879,7 +880,74 @@ namespace Kadraj.App
             again();
             Check(clock.Text.StartsWith(Text.Get("Duraklatıldı")) && clock.Text.EndsWith("12:34"), "duraklatıldığı yazıyor: " + clock.Text);
             Shoot(Laid((FrameworkElement)sign.Content), "sign-waits");
+            runs.IsPaused = false;
+            CheckHealth(sign, clock, runs, tell, again);
             sign.Close();
+        }
+
+        /// <summary>What the sign says about a clip that has just been saved, and what is heard of it.</summary>
+        static void CheckHealth(RecordingSignWindow sign, TextBlock clock, RecordingStatus runs, Action<RecordingStatus> tell, Action again)
+        {
+            List<bool> knocks = new List<bool>();
+            Chime.Instead = knocks.Add;
+            bool before = Settings.Shared.ClipSound;
+            Func<string> heard = delegate
+            {
+                string all = string.Concat(knocks.Select(k => k ? "+" : "-"));
+                knocks.Clear();
+                return all;
+            };
+            try
+            {
+                foreach (bool wanted in new[] { false, true })
+                {
+                    Settings.Shared.ClipSound = wanted;
+                    foreach (ClipHealth h in Enum.GetValues(typeof(ClipHealth)))
+                    {
+                        again();
+                        runs.Clips++;
+                        runs.Health = h;
+                        tell(runs);
+                        tell(runs);
+                        string sound = heard();
+                        Check(clock.Text == ClipGuard.Describe(h) && sound == (h != ClipHealth.Fine ? "-" : wanted ? "+" : ""), "klip " + h + ": " + clock.Text + " " + sound);
+                        if (!wanted) Shoot(Laid((FrameworkElement)sign.Content), "sign-clip-" + h.ToString().ToLowerInvariant());
+                    }
+                }
+                runs.Health = ClipHealth.Fine;
+                again();
+                heard();
+                runs.IsMuted = true;
+                tell(runs);
+                tell(runs);
+                Check(clock.Text == Text.Get("Mikrofonun Windows'ta kapalı") && heard() == "-", "baştan beri kapalı mikrofon bir kez sesle de söyleniyor");
+                Shoot(Laid((FrameworkElement)sign.Content), "sign-muted");
+                runs.IsMuted = false;
+                again();
+                runs.WasHeard = runs.IsMuted = true;
+                tell(runs);
+                Check(clock.Text == Text.Get("Mikrofonun Windows'ta kapalı") && heard() == "", "konuşurken kapatana yalnızca yazıyla");
+                runs.WasHeard = runs.IsMuted = false;
+                again();
+                runs.IsSilent = true;
+                tell(runs);
+                Check(clock.Text == Text.Get("Mikrofonundan henüz hiç ses gelmedi") && heard() == "", "hiç ses gelmeyen mikrofon da yalnızca yazıyla");
+                Shoot(Laid((FrameworkElement)sign.Content), "sign-silent");
+                runs.IsSilent = false;
+                again();
+                runs.ClipFailed = true;
+                tell(runs);
+                tell(runs);
+                Check(clock.Text == Text.Get("Klip kaydedilemedi") && heard() == "-", "kaydedilemeyen klip de iki kez tıklıyor");
+                runs.ClipFailed = false;
+                again();
+                Check(heard() == "" && clock.Text != Text.Get("Klip kaydedilemedi"), "düzelince ses yok");
+            }
+            finally
+            {
+                Chime.Instead = null;
+                Settings.Shared.ClipSound = before;
+            }
         }
     }
 }

@@ -180,12 +180,26 @@ namespace Kadraj.Capture
             }
         }
 
+        /// <summary>For the automatic tests: every microphone is switched off in Windows.</summary>
+        internal static bool AllMuted;
+        volatile bool isMuted;
+
+        /// <summary>The user has switched this microphone off in the settings of Windows, or turned it down all the way: it runs, and only silence comes.</summary>
+        public bool IsMuted { get { return isMuted || AllMuted; } }
+
+        static bool Ask(IAudioEndpointVolume volume)
+        {
+            int mute;
+            float level;
+            return volume.GetMute(out mute) >= 0 && mute != 0 || volume.GetMasterVolumeLevelScalar(out level) >= 0 && level <= 0;
+        }
+
         /// <summary>Until it is stopped, the device disappears or another one takes its place.</summary>
         int Listen()
         {
             IMMDeviceEnumerator all = CoreAudio.Enumerator();
             IMMDevice device = null;
-            object client = null, capture = null;
+            object client = null, capture = null, volume = null;
             try
             {
                 bool computer = id == null || id == LoopbackId || program != 0;
@@ -219,6 +233,7 @@ namespace Kadraj.Capture
                 if (hr >= 0) hr = c.GetService(typeof(IAudioCaptureClient).GUID, out capture);
                 if (hr >= 0) hr = c.Start();
                 if (hr < 0) return hr;
+                if (!computer && device.Activate(typeof(IAudioEndpointVolume).GUID, 23, IntPtr.Zero, out volume) >= 0) isMuted = Ask((IAudioEndpointVolume)volume);
                 opened.Set();
                 try
                 {
@@ -228,8 +243,10 @@ namespace Kadraj.Capture
                     {
                         hr = ReadAll((IAudioCaptureClient)capture);
                         if (hr < 0) return hr;
-                        if (id != null || RecordingClock.Now - lastCheck < RecordingClock.Second) continue;
+                        if (RecordingClock.Now - lastCheck < RecordingClock.Second) continue;
                         lastCheck = RecordingClock.Now;
+                        if (volume != null) isMuted = Ask((IAudioEndpointVolume)volume);
+                        if (id != null) continue;
                         if (CoreAudio.DefaultId(all, CoreAudio.Render) != current) return 0;
                     }
                 }
@@ -242,6 +259,7 @@ namespace Kadraj.Capture
             finally
             {
                 MF.Free(capture);
+                MF.Free(volume);
                 MF.Free(client);
                 MF.Free(device);
                 MF.Free(all);

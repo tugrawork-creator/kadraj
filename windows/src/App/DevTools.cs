@@ -73,6 +73,7 @@ namespace Kadraj.App
                         return LiveTest.Run(a[1], a.Length > 2 ? (int)Number(a[2]) : 10, a.Length > 3 ? a[3] : "test");
                     case "--media-test": return MediaTest.Run(a[1]);
                     case "--replay-test": return ReplayTest.Run(a[1]);
+                    case "--guard-test": return GuardTest.Run(a[1]);
                     case "--reaction-test": return ReactionTest.Run();
                     case "--direct": return DirectorTest.Direct(a[1]);
                     case "--cost-game": return CostTest.Play(Number(a[1]));
@@ -173,6 +174,7 @@ namespace Kadraj.App
   Kadraj --backgrounds <çıktı.png>                       tüm arka planları tek görselde çizer
   Kadraj --claude-extension <çıktı.mcpb>                 Claude uygulamasının uzantısını yazar, Claude Code komutunu gösterir
   Kadraj --media-test <klasör>                           kodlayıcıları, dosya yazıcıyı ve okuyucuları sınar
+  Kadraj --guard-test <klasör>                           kaydedilen klibe bakılmasını, kapalı mikrofonu ve kısa sesi sınar (görünmez, sessiz)
   Kadraj --replay-test <klasör>                          son saniyelerin bellekten, sonra da meşgul bir diske kaydedilmesini sınar (görünmez, sessiz)
   Kadraj --reaction-test                                 bağırışı konuşmadan, masaya vurmaktan ve hoparlörden gelen oyundan ayırmayı sınar (görünmez, sessiz)
   Kadraj --ui-director <klasör>                           yönetmeni düzenleyicide, kayıt penceresinde ve yayın masasında sınar (görünmez)
